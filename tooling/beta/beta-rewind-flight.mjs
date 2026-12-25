@@ -68,6 +68,7 @@ function withShiftedTime(event, cutoffMs) {
       tMs,
       downMs: Math.max(0, event.downMs - cutoffMs),
       upMs: Math.max(0, event.upMs - cutoffMs),
+      ...(Number.isFinite(event.peakAtMs) ? { peakAtMs: Math.max(0, event.peakAtMs - cutoffMs) } : {}),
     };
   }
   return { ...event, tMs };
@@ -598,12 +599,39 @@ function eventsOf(source) {
   return source && typeof source === 'object' && 'events' in source ? source.events : source;
 }
 
+// Keep the zero-dependency CLI in sync with venue-practice/replay/flight/schedule.ts.
+const UNCAUGHT_PREFIX_RE = /^Uncaught\s+/i;
+const NAMED_ERROR_PREFIX_RE = /^((?:[A-Za-z_$][\w$]*)?Error|DOMException):\s*(.*)$/;
+
+function normalizeFaultSignature(fault) {
+  let name = String(fault.name ?? '').trim();
+  let message = String(fault.message ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  message = message.replace(UNCAUGHT_PREFIX_RE, '').trim();
+
+  const embedded = NAMED_ERROR_PREFIX_RE.exec(message);
+  if (embedded) {
+    const [, embeddedName, rest] = embedded;
+    if (embeddedName && (name === '' || name === 'Error' || name === 'UnhandledRejection' || name === embeddedName)) {
+      name = embeddedName;
+      message = (rest ?? '').trim();
+    }
+  } else if (name !== '' && message.startsWith(`${name}:`)) {
+    message = message.slice(name.length + 1).trim();
+  }
+
+  return { name: name || 'Error', message };
+}
+
 function faultReasonKey(fault) {
-  return `${fault.faultKind}:${String(fault.name ?? '').trim()}:${String(fault.message ?? '').trim()}`;
+  const sig = normalizeFaultSignature(fault);
+  return `${fault.faultKind}:${sig.name}:${sig.message}`;
 }
 
 function formatFaultSummary(fault) {
-  return `${fault.faultKind} ${fault.name}: ${fault.message}`;
+  const sig = normalizeFaultSignature(fault);
+  return `${fault.faultKind} ${sig.name}: ${sig.message}`;
 }
 
 export function computeVerdictFallback(input) {
@@ -773,7 +801,16 @@ export async function loadFlightEngine({ repoRoot = DEFAULT_REPO_ROOT, preferFal
           FlightScheduleError: mod.FlightScheduleError ?? FlightScheduleError,
           normalizeTape: mod.normalizeTape,
           applyPerturbations: mod.applyPerturbations,
-          sliceWindow: mod.sliceWindow,
+          sliceWindow(tape, options) {
+            // The built engine shifts downMs and upMs, but does not know the probe's absolute peakAtMs.
+            const sliced = mod.sliceWindow(tape, options);
+            const offset = sliced.startedAtMs - tape.startedAtMs;
+            if (!offset) return sliced;
+            const events = sliced.events.map((ev) =>
+              ev.kind === 'ui.hold' && Number.isFinite(ev.peakAtMs) ? { ...ev, peakAtMs: Math.max(0, ev.peakAtMs - offset) } : ev,
+            );
+            return { ...sliced, events };
+          },
           compareBeliefs: mod.compareBeliefs,
           computeVerdict: mod.computeVerdict,
           buildFlightPublicScenario: mod.buildFlightPublicScenario,
@@ -885,8 +922,12 @@ function convertRawEvent(ev, startedAtMs, httpByRid) {
     case 'http_headers': {
       const status = typeof ev.status === 'number' ? ev.status : typeof srv?.status === 'number' ? srv.status : 200;
       const ok = typeof ev.ok === 'boolean' ? ev.ok : typeof srv?.ok === 'boolean' ? srv.ok : status >= 200 && status < 400;
+      const retryAfter = ev.headers?.['retry-after'];
       return {
         kind: 'http.headers',
+        ...((typeof retryAfter === 'string' || typeof retryAfter === 'number') && /^[0-9]+$/.test(retryAfter)
+          ? { headers: { 'retry-after': String(retryAfter) } }
+          : {}),
         seq: ev.seq,
         tMs,
         rid: String(ev.rid ?? `rid-${tMs}`),
@@ -902,6 +943,19 @@ function convertRawEvent(ev, startedAtMs, httpByRid) {
     case 'http_meta': {
       const status = typeof ev.status === 'number' ? ev.status : typeof srv?.status === 'number' ? srv.status : 200;
       const ok = typeof ev.ok === 'boolean' ? ev.ok : typeof srv?.ok === 'boolean' ? srv.ok : status >= 200 && status < 400;
+      // The store joins server bytes onto the client marker even if the browser failed to read them.
+      if (ev.error) {
+        return {
+          kind: 'http.body',
+          seq: ev.seq,
+          tMs,
+          rid: String(ev.rid ?? `rid-${tMs}`),
+          status,
+          ok,
+          error: isJsonObject(ev.error) ? (ev.error.name ?? 'Error') : ev.error,
+          errorMessage: ev.errorMessage ?? ev.error.message ?? '',
+        };
+      }
       const body = ev.body !== undefined ? ev.body : srv?.body;
       const urlPath = ev.path ?? ev.url ?? srv?.url ?? '';
       const serverMode = ev.serverMode ?? ev.mode ?? srv?.mode;
@@ -950,7 +1004,7 @@ function convertRawEvent(ev, startedAtMs, httpByRid) {
         seq: ev.seq,
         tMs,
         connId: String(ev.connId ?? ev.id ?? 'ws-1'),
-        data: ev.data,
+        data: ev.frame ?? ev.data,
       };
 
     case 'ws.out':
@@ -960,7 +1014,7 @@ function convertRawEvent(ev, startedAtMs, httpByRid) {
         seq: ev.seq,
         tMs,
         connId: String(ev.connId ?? ev.id ?? 'ws-1'),
-        data: ev.data,
+        data: ev.frame ?? ev.data,
       };
 
     case 'ws.close':
@@ -1011,6 +1065,11 @@ function convertRawEvent(ev, startedAtMs, httpByRid) {
         upMs,
         durationMs: upMs - downMs,
         cancelled: Boolean(ev.cancelled),
+        ...(Number.isFinite(ev.peakDx) ? { peakDx: ev.peakDx } : {}),
+        ...(Number.isFinite(ev.peakDy) ? { peakDy: ev.peakDy } : {}),
+        ...(Number.isFinite(ev.peakAtMs) ? { peakAtMs: ev.peakAtMs } : {}),
+        ...(Number.isFinite(ev.endDx) ? { endDx: ev.endDx } : {}),
+        ...(Number.isFinite(ev.endDy) ? { endDy: ev.endDy } : {}),
         ...(typeof ev.movedPx === 'number' && Number.isFinite(ev.movedPx) ? { movedPx: ev.movedPx } : {}),
       };
     }
@@ -1115,33 +1174,35 @@ function convertRawEvent(ev, startedAtMs, httpByRid) {
         outcome: String(ev.outcome ?? 'unavailable'),
       };
 
-    case 'belief':
+    case 'belief': {
+      const snap = isJsonObject(ev.snapshot) ? ev.snapshot : ev;
       return {
         kind: 'belief',
         seq: ev.seq,
         tMs,
-        route: scrubRoute(String(ev.route ?? '/')),
-        product: ev.product === 'desk' || ev.product === 'phone' ? ev.product : 'home',
-        mode: String(ev.mode ?? 'unknown'),
-        signedIn: Boolean(ev.signedIn),
-        ...(ev.market !== undefined ? { market: ev.market } : {}),
-        ...(ev.quote !== undefined ? { quote: ev.quote } : {}),
-        ...(ev.account !== undefined ? { account: ev.account } : {}),
-        ...(Array.isArray(ev.positions) ? { positions: ev.positions } : {}),
-        ...(typeof ev.ordersCount === 'number' ? { ordersCount: ev.ordersCount } : {}),
-        ...(Array.isArray(ev.openOrderIds) ? { openOrderIds: ev.openOrderIds } : {}),
-        ...(typeof ev.holdsCount === 'number' ? { holdsCount: ev.holdsCount } : {}),
-        ...(ev.copyAt !== undefined ? { copyAt: ev.copyAt } : {}),
+        route: scrubRoute(String(snap.route ?? '/')),
+        product: snap.product === 'desk' || snap.product === 'phone' ? snap.product : 'home',
+        mode: String(snap.mode ?? 'unknown'),
+        signedIn: Boolean(snap.signedIn),
+        ...(snap.market !== undefined ? { market: snap.market } : {}),
+        ...(snap.quote !== undefined ? { quote: snap.quote } : {}),
+        ...(snap.account !== undefined ? { account: snap.account } : {}),
+        ...(Array.isArray(snap.positions) ? { positions: snap.positions } : {}),
+        ...(typeof snap.ordersCount === 'number' ? { ordersCount: snap.ordersCount } : {}),
+        ...(Array.isArray(snap.openOrderIds) ? { openOrderIds: snap.openOrderIds } : {}),
+        ...(typeof snap.holdsCount === 'number' ? { holdsCount: snap.holdsCount } : {}),
+        ...(snap.copyAt !== undefined ? { copyAt: snap.copyAt } : {}),
       };
+    }
 
     case 'fault':
     case 'error':
     case 'rejection':
     case 'boundary': {
       const faultKind =
-        ev.faultKind === 'rejection' || rawKind === 'rejection'
+        ev.faultKind === 'rejection' || ev.source === 'rejection' || rawKind === 'rejection'
           ? 'rejection'
-          : ev.faultKind === 'boundary' || rawKind === 'boundary'
+          : ev.faultKind === 'boundary' || ev.source === 'boundary' || rawKind === 'boundary'
             ? 'boundary'
             : 'error';
       return {
@@ -1189,11 +1250,19 @@ export function sessionRecordToFlightTape(loadedSession, opts = {}) {
       },
       reducedMotion: Boolean(loadedSession.reducedMotion),
       initialStorage: isJsonObject(loadedSession.initialStorage) ? { ...loadedSession.initialStorage } : {},
-      events: loadedSession.events.map((ev, idx) => ({
-        ...ev,
-        seq: Number.isSafeInteger(ev.seq) && ev.seq >= 0 ? ev.seq : idx + 1,
-        tMs: Number.isFinite(ev.tMs) && ev.tMs >= 0 ? ev.tMs : 0,
-      })),
+      events: loadedSession.events.map((ev, idx) => {
+        // Standalone tapes can contain probe envelopes alongside already normalized events.
+        const probeEvent =
+          (ev.kind === 'belief' && ev.snapshot) ||
+          (ev.kind === 'fault' && !ev.faultKind) ||
+          ((ev.kind === 'ws.in' || ev.kind === 'ws.out') && ev.frame !== undefined) ||
+          (ev.kind === 'http.body' && ev.error);
+        return {
+          ...(probeEvent ? convertRawEvent(ev, loadedSession.startedAtMs, null) : ev),
+          seq: Number.isSafeInteger(ev.seq) && ev.seq >= 0 ? ev.seq : idx + 1,
+          tMs: Number.isFinite(ev.tMs) && ev.tMs >= 0 ? ev.tMs : 0,
+        };
+      }),
       ...(isJsonObject(loadedSession.blobs) ? { blobs: loadedSession.blobs } : {}),
       ...(typeof loadedSession.warmStart === 'boolean' ? { warmStart: loadedSession.warmStart } : {}),
       ...(typeof loadedSession.truncated === 'boolean' ? { truncated: loadedSession.truncated } : {}),
@@ -1228,14 +1297,14 @@ export function sessionRecordToFlightTape(loadedSession, opts = {}) {
 
   // First pass: identify which rids have client HTTP lifecycle markers so server-only records don't duplicate them.
   const clientStartRids = new Set();
-  const clientHeaderRids = new Set();
-  const clientBodyRids = new Set();
+  const clientTerminalRids = new Set();
   for (const ev of rawEvents) {
     if (!isJsonObject(ev) || typeof ev.rid !== 'string') continue;
     const k = ev.kind ?? ev.type;
     if (k === 'http.start' || k === 'http_start') clientStartRids.add(ev.rid);
-    else if (k === 'http.headers' || k === 'http_headers') clientHeaderRids.add(ev.rid);
-    else if (k === 'http.body' || (k === 'http_body' && ev.client === true)) clientBodyRids.add(ev.rid);
+    else if (k === 'http.error' || k === 'http_error' || k === 'http.body' || (k === 'http_body' && ev.client === true)) {
+      clientTerminalRids.add(ev.rid);
+    }
   }
 
   const converted = [];
@@ -1250,11 +1319,11 @@ export function sessionRecordToFlightTape(loadedSession, opts = {}) {
     // Raw server-side records in RewindStore (`type: 'http_body' | 'http_meta'`) share `rid` with client markers.
     if ((rawKind === 'http_body' || rawKind === 'http_meta') && ev.client !== true && typeof ev.rid === 'string') {
       if (clientStartRids.has(ev.rid)) {
-        // If client recorded start/headers but never emitted `http.body`, attach body now.
-        if (!clientBodyRids.has(ev.rid)) {
+        // A client rejection wins over server bytes, even if the server finished first.
+        if (!clientTerminalRids.has(ev.rid)) {
           const bodyEv = convertRawEvent(ev, startedAtMs, httpByRid);
           if (bodyEv) {
-            clientBodyRids.add(ev.rid);
+            clientTerminalRids.add(ev.rid);
             converted.push({ event: bodyEv, order: idx });
           }
         }
@@ -1282,6 +1351,7 @@ export function sessionRecordToFlightTape(loadedSession, opts = {}) {
           },
           order: idx,
         });
+        if (clientTerminalRids.has(ev.rid)) continue;
         converted.push({
           event: {
             kind: 'http.headers',
@@ -1323,10 +1393,10 @@ export function sessionRecordToFlightTape(loadedSession, opts = {}) {
   for (const [rid, srv] of Object.entries(httpByRid)) {
     if (!isJsonObject(srv)) continue;
     if (clientStartRids.has(rid)) {
-      if (!clientBodyRids.has(rid)) {
+      if (!clientTerminalRids.has(rid)) {
         const bodyEv = convertRawEvent({ ...srv, type: 'http_body', rid }, startedAtMs, httpByRid);
         if (bodyEv) {
-          clientBodyRids.add(rid);
+          clientTerminalRids.add(rid);
           converted.push({ event: bodyEv, order: (synthIdx += 1) });
         }
       }
@@ -1352,6 +1422,7 @@ export function sessionRecordToFlightTape(loadedSession, opts = {}) {
       },
       order: (synthIdx += 1),
     });
+    if (clientTerminalRids.has(rid)) continue;
     converted.push({
       event: {
         kind: 'http.headers',
