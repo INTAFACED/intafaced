@@ -19,9 +19,10 @@ export interface Refusal {
 /** What the rules say of a figure they couldn't get. A market that the exchange doesn't list isn't one of them. */
 const UNREAD = /(?:_unread|(?<!market)_unknown|\.exchange_away|\.venue_down|\.no_reference_price|\.fee_unpublished)$/;
 export const passes = ({ refused, passes: said, allow }: Refusal): boolean => !allow && (said === true || UNREAD.test(refused));
+/** A read got no answer at all, or the door's own while a new version starts (never `uncertain`, which belongs to writes). */
+export const readNoAnswer = (answer: ApiResult<unknown>): boolean => !answer.ok && (wentNowhere(answer) || answer.reason === 'unreachable');
 /** No answer at all, or the door's own while a new version starts: the call never reached a service or got no reply. */
-export const noAnswer = (answer: ApiResult<unknown>): boolean =>
-  !answer.ok && (wentNowhere(answer) || answer.reason === 'uncertain' || answer.reason === 'unreachable');
+export const noAnswer = (answer: ApiResult<unknown>): boolean => readNoAnswer(answer) || (!answer.ok && answer.reason === 'uncertain');
 /** No answer at all, one that nobody could read, or the door's own while a new version starts: the question went nowhere. */
 export const unheard = (answer: Extract<ApiResult<unknown>, { ok: false }>): Pick<Refusal, 'passes'> =>
   noAnswer(answer) || answer.reason === 'invalid_response' ? { passes: true } : {};
