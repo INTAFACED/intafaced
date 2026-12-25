@@ -17,7 +17,8 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Holding, Live, Plug, Position, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
-import { booked, sumDigits } from '../columns/cents.ts';
+import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
+import { feeAhead } from '../columns/outcome.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, waitingOrder, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
 import { sharesOf, shareText } from '../columns/home.tsx';
@@ -1620,16 +1621,18 @@ function costs(plug: Plug, t: string): Asked | null {
           target: 'none',
         }).fee
       : null,
-    out = (known(plug.money?.ways.read()) ?? []).find((w) => w.from === 'trading' && w.to === 'wallet'),
+    ways = plug.money?.ways?.read(),
+    out = ways?.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'wallet') : undefined,
     paid = known(plug.change('1M', 'everything').read())?.fees;
+  // the fee of a withdrawal alone would stand in front of the page that names them all
   if (!buy && !trade) return null;
   return say(
     'What things cost here',
     [
-      ...(buy ? [says('Buying a coin for $1,000', usd(buy, false))] : []),
-      ...(trade ? [says('A trade of $1,000, each way', usd(trade, false))] : []),
-      ...(out?.fee ? [says('Withdrawing to your wallet', usd(out.fee, false))] : []),
-      ...(paid ? [gain('You paid in 30 days', paid)] : []),
+      ...(buy ? [says('Buying a coin for $1,000', estimatedCost(buy))] : []),
+      ...(trade ? [says('A trade of $1,000, each way', estimatedCost(trade))] : []),
+      ...(out ? [says('Withdrawing to your wallet', feeAhead({ way: out, fee: out.fee }))] : []),
+      ...(paid ? [made('You paid in 30 days', paid, 2)] : []),
     ],
     ACTIVITY,
     'Every review shows the fee before you hold.',

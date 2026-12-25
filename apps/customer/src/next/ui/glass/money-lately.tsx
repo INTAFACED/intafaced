@@ -1,10 +1,10 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { add, isZero, mul, sub } from '../../base/dec.ts';
+import { add, isZero, mul, neg, sub } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
-import { listed } from '../columns/cents.ts';
+import { booked, listed } from '../columns/cents.ts';
 import { everywhere, numberWords } from '../columns/locale.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { Why, useNoMoves } from '../columns/state.tsx';
@@ -39,8 +39,15 @@ export const coinIn = (l: Line): { asset: string; size: string; way: string; at:
       }
     : null;
 };
+/** A line's amount holds its fee and `out` doesn't, so the fees are named beside it: −$145.00 is "$144.00 went out, $1.00 in fees". */
 const inOut = (s: Sums): string =>
-  [Number(s.in) ? `${cash(s.in)} came in` : '', Number(s.out) ? `${cash(s.out.replace('-', ''))} went out` : ''].filter(Boolean).join(', ');
+  [
+    isZero(s.in) ? '' : `${cash(s.in)} came in`,
+    isZero(s.out) ? '' : `${cash(neg(s.out))} went out`,
+    isZero(s.fees) ? '' : `${booked(neg(s.fees))} in fees`,
+  ]
+    .filter(Boolean)
+    .join(', ');
 /** What came before the lines that have room, with its own sums. */
 function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
   const open = useOpen(),

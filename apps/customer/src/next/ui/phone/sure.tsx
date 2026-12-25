@@ -93,7 +93,8 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       no,
       waits,
       awake,
-      step = first,
+      retired,
+      step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined);
   useEffect(() => {
     if (!market) return;
@@ -444,7 +445,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
             {retry.words}
           </button>
         ) : null}
-        {step && !r ? (
+        {step && !r && !look.retired ? (
           <StepBar step={step} />
         ) : (
           <Hold thumb off={!r || !ready || state !== 'read'} red={draft.do === 'send'} go={go}>
