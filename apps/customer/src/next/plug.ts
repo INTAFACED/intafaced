@@ -381,8 +381,10 @@ export interface Holding {
   value: Dec | null;
   change24h: Dec | null;
   where: 'wallet' | 'trading' | 'spending';
-  /** What it did in the last 24 hours, fees included, and only since it was bought. Null: not known. */
+  /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */
   day?: Dec | null;
+  /** Some of it was sold in these 24 hours. What that made isn't in `day`; the `Change` of the day counts both. */
+  sold?: true;
   /** When it was bought, at what average price, what it cost with its fees, and what it gained since. Absent when some of it came another way. */
   bought?: { at: Time; price: Dec; cost: Dec; gain: Dec };
   /** Between two of the person's own places: it is theirs and counts in `everything`, and it lies at `where` as soon as it arrives. */
