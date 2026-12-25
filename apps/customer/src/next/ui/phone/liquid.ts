@@ -154,10 +154,12 @@ export class Liquid {
   flying = false;
   readonly fixed: boolean;
   private readonly soft: boolean;
+  private lateFrames = 0;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   constructor(
     readonly canvas: HTMLCanvasElement,
     seed: number | null,
+    private readonly onStall: () => void,
   ) {
     this.fixed = seed !== null;
     if (seed !== null) this.t = seed;
@@ -325,7 +327,11 @@ export class Liquid {
     if (this.raf === -1) return;
     this.raf = 0;
     if (document.hidden) return;
-    const dt = Math.min(80, now - this.last);
+    // go() resets the clock after an idle spell. Count only consecutive late frames during motion.
+    const gap = now - this.last;
+    this.lateFrames = gap > 200 ? this.lateFrames + 1 : 0;
+    if (this.lateFrames === 3) return this.onStall();
+    const dt = Math.min(80, gap);
     this.last = now;
     const moving = this.measure(),
       f = this.finger,
