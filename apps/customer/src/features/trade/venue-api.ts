@@ -292,7 +292,7 @@ const sharedStatuses = new WeakMap<
   { inFlight: Promise<ApiResult<VenueStatus>> | null; status: VenueStatus | null; at: number }
 >();
 
-export function noteVenueStatusFlight(api: ApiClient, flight: Promise<ApiResult<VenueStatus>>): void {
+function noteVenueStatusFlight(api: ApiClient, flight: Promise<ApiResult<VenueStatus>>): void {
   const box = sharedStatuses.get(api) ?? { inFlight: null, status: null, at: 0 };
   box.inFlight = flight;
   sharedStatuses.set(api, box);
@@ -391,7 +391,7 @@ export function heldReadSeconds(answer: ApiResult<unknown>): number | null {
   return typeof s === 'number' && Number.isInteger(s) && s > 0 ? s : null;
 }
 
-export const PREVIEW_HOLD_WAIT_MAX_MS = 300_000;
+const PREVIEW_HOLD_WAIT_MAX_MS = 300_000;
 
 export type HoldWait = {
   readonly onWait?: (seconds: number | null) => void;
@@ -412,7 +412,7 @@ function pauseUnlessStopped(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-export async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
+async function throughHeldReads<T>(call: () => Promise<ApiResult<T>>, wait: HoldWait = {}): Promise<ApiResult<T>> {
   let answer = await call();
   let waitedMs = 0;
   for (let seconds = heldReadSeconds(answer); seconds !== null; seconds = heldReadSeconds(answer)) {
@@ -431,7 +431,7 @@ type Refused = Extract<ApiResult<never>, { ok: false }>;
 const named = <T>(answer: ApiResult<T>): ApiResult<T> =>
   answer.ok ? answer : { ...answer, message: serviceWords(answer.message, answer.code) };
 /** The answer to a call that only checks an order or prepares what gets signed. When it is lost, there is no order to look for. */
-export const sentNothing = <T>(answer: ApiResult<T>): ApiResult<T> =>
+const sentNothing = <T>(answer: ApiResult<T>): ApiResult<T> =>
   !answer.ok && answer.reason === 'uncertain' && answer.messageCopy !== undefined
     ? { ...answer, ...authoredRefusal(answer.reason, { key: 'checkUnanswered' }, answer.status) }
     : answer;
