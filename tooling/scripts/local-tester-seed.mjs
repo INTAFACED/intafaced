@@ -70,10 +70,12 @@ export function main(argv, env = process.env, { spawn = spawnSync, log = (line) 
       ...(step.state && plan.state ? ['--state', plan.state] : []),
     ];
     log(`seed: ${name}`);
+    const began = Date.now();
     const res = spawn(process.execPath, [path.join(SCRIPTS, step.script), ...args], {
       env: { ...env, [step.flag]: '1', ...(step.stateEnv && plan.state ? { LOCAL_STACK_STATE: plan.state } : {}) },
       stdio: 'inherit',
     });
+    log('PROFILE seed ' + plan.steps.indexOf(name) + ' ' + (Date.now() - began));
     const code = res.status ?? 1;
     if (code !== 0) {
       log(`seed: ${name} exited ${code}; the steps after it did not run`);

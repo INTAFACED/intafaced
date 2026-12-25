@@ -30,6 +30,7 @@ test.describe.configure({ mode: 'default' });
  */
 const testerEnvFile = (env) => path.join(env.LOCAL_STACK_STATE, 'tester.env.local');
 function compose(args, env, { timeout = 120_000 } = {}) {
+  const began = Date.now();
   const files = COMPOSE.flatMap((name) => ['-f', name]);
   const res = spawnSync(
     'docker',
@@ -49,6 +50,9 @@ function compose(args, env, { timeout = 120_000 } = {}) {
     { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout },
   );
   const out = `${res.stdout ?? ''}${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
+  console.log('PROFILE', args[0], Date.now() - began, res.status);
+  for (const hit of out.matchAll(/PROFILE seed (\d+) (\d+)/g)) console.log('PROFILE seed', hit[1], hit[2]);
+  if (res.status !== 0 && args[0] === 'config') console.log('PROFILE config flag failure:', out.includes('unknown flag'));
   return { status: res.status ?? 1, out, stdout: res.stdout };
 }
 
@@ -85,7 +89,10 @@ function stack(env, seeded) {
       // Compose may run a successful one-shot migration again. No running service may restart.
       return [name, id, image, hash, restarts, state, health, state === 'running' ? start : code];
     });
-  return { services: services.sort(), config: lines(compose(['config', '--hash', '*'], env), 'Compose hashes').sort() };
+  const config = lines(compose(['config', '--hash', '*'], env), 'Compose hashes').sort();
+  const conf = new Map(config.map((line) => line.split(/\s+/)));
+  console.log('PROFILE hashes', rows.length, rows.filter(([name, , , , hash]) => conf.get(name) === hash).length);
+  return { services: services.sort(), config };
 }
 
 /**
