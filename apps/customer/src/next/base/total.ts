@@ -18,6 +18,24 @@ export const placesRead = (all: readonly Place[]): boolean => all.every((p) => p
 export const pricesRead = (all: readonly Gap[]): boolean =>
   all.every((g) => g.aside || /^(leaves-|vault-|vaults$)|^price-.+-unsure$/.test(g.id));
 
+/** What an unread piece of the wallet is called when the list of its coins didn't come: any coin could lie there. */
+export const ANY_COINS = 'Some coins';
+/** Whether a piece that couldn't be read could hold this coin. Without a coin: whether it could hold anything. */
+export function mayHold(g: Pick<Gap, 'asset' | 'coins'>, asset?: string): boolean {
+  const named = g.coins ?? (g.asset === null ? [] : [g.asset]);
+  return asset === undefined || !named.length || named.includes(asset) || named.includes(ANY_COINS);
+}
+/**
+ * What of theirs nobody could read: a place, a network of the wallet, a coin on it, or what is on its way. While there is any, what was read is a part,
+ * and finding nothing in it is no zero. `asset`: only where that one could lie.
+ */
+export const unreadOf = (all: readonly Gap[], asset?: string): readonly Gap[] =>
+  all.filter(
+    (g) =>
+      (/^(trading|spending|between)$|^wallet-/.test(g.id) || (g.id === 'dex-equity' && (asset === undefined || asset === 'USDC'))) &&
+      mayHold(g, asset),
+  );
+
 /** Wallet, spending and trading share one denominator. Its unread or cached pieces cannot certify a percentage today. */
 export function placeShares(
   places: Known<readonly Place[]>,
