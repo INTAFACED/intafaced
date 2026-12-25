@@ -128,7 +128,8 @@ function useMoves(): { all: readonly Move[]; gone: Move | null; done(): void } {
     [gone, go] = useState<Move | null>(null),
     [, again] = useState(0);
   useEffect(() => {
-    if (!moves) return;
+    // One that landed long ago is told as open until its list is read: from there on it is watched, or it would land again at every visit.
+    if (!moves || moves.some((m) => m.unread)) return;
     const was = seen.current;
     seen.current = new Map(moves.map((m) => [m.id, m.state]));
     if (!was) return;
@@ -143,7 +144,11 @@ function useMoves(): { all: readonly Move[]; gone: Move | null; done(): void } {
       again((n) => n + 1);
     }, STAYS);
   }, [moves]);
-  return { all: (moves ?? []).filter((m) => !m.endedAt || landed.current.has(m.id)), gone, done: useCallback(() => go(null), []) };
+  return {
+    all: (moves ?? []).filter((m) => (!m.endedAt && !m.unread) || landed.current.has(m.id)),
+    gone,
+    done: useCallback(() => go(null), []),
+  };
 }
 
 interface Props {

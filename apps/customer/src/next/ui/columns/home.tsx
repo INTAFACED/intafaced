@@ -8,7 +8,7 @@ import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, apportion, cmp, isZero, mul, sub, toPixel } from '../../base/dec.ts';
-import { countedIn, placesRead, pricesRead } from '../../base/total.ts';
+import { countedIn, inCents, placesRead, pricesRead } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Owned, Plug, Position } from '../../plug.ts';
@@ -69,7 +69,7 @@ export interface Soon {
 
 /** An arrival can become known or late without the transfer changing state. */
 export const moveLines = (moves: readonly Move[]): string =>
-  JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected]));
+  JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected, m.unread]));
 const carried = (all: readonly Position[]): Dec | null =>
   all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
 /** What selling at the stop of a coin makes against its cost, without what it has made until now. */
@@ -137,7 +137,9 @@ export function waitingFor(plug: Plug, timed = false) {
       : unread
         ? 'Some stops and targets aren’t known right now.'
         : timed
-          ? 'Nothing waits for a time or a price.'
+          ? known(plug.money?.moves.read())?.some((m) => m.unread)
+            ? 'Reading what waits…'
+            : 'Nothing waits for a time or a price.'
           : 'No stop, target, order or alert waits for a price.';
   return { what: 'What waits', of, none };
 }
@@ -154,7 +156,7 @@ export function soon(plug: Plug): Soon[] {
   const face = (m: MarketId): JSX.Element => <Face of={baseOf(plug, m)} share={by.get(m)?.group === 'stock'} />;
   for (const m of known(plug.money?.moves.read()) ?? [])
     // Only an amount coming to this account belongs here. Money and Activity still show the transfer in full.
-    if (m.state === 'moving' && m.to.where !== 'somebody' && m.to.where !== 'outside' && m.arrives !== null)
+    if (m.state === 'moving' && !m.unread && m.to.where !== 'somebody' && m.to.where !== 'outside' && m.arrives !== null)
       out.push({
         id: `move:${m.id}`,
         near: -2e12 + (m.expected ?? 0) / 1e3,
@@ -277,13 +279,20 @@ const Money = ({ market, at }: { market: MarketId; at: Dec }): JSX.Element => {
 
 const NONE: Live<null> = still({ is: 'unknown', why: '' });
 
-type AssetShare = { id: string; name: string; value: Dec | null; tenths: bigint | null; /** Only for drawing. */ v: number };
+type AssetShare = {
+  id: string;
+  name: string;
+  value: Dec | null;
+  cents: Dec | null;
+  tenths: bigint | null;
+  /** Only for drawing. */ v: number;
+};
 const partsOf = new WeakMap<readonly Holding[], { gaps: readonly Gap[] | null; parts: readonly AssetShare[] }>();
 /** In transit still counts here. A missing price must not turn a known part into the whole coin. */
 function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly AssetShare[] {
   const saved = partsOf.get(all);
   if (saved && saved.gaps === gaps) return saved.parts;
-  const by = new Map<string, { id: string; name: string; value: Dec }>(),
+  const by = new Map<string, { id: string; name: string; value: Dec; cents: Dec }>(),
     missing = new Set<string>(),
     gapsById = new Set(gaps?.map((x) => x.id));
   for (const h of countedIn(all)) {
@@ -293,8 +302,10 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly A
       continue;
     }
     const row = by.get(h.asset);
-    if (row) row.value = add(row.value, h.value);
-    else by.set(h.asset, { id: h.asset, name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), value: h.value });
+    if (row) {
+      row.value = add(row.value, h.value);
+      row.cents = add(row.cents, inCents(h)!);
+    } else by.set(h.asset, { id: h.asset, name: h.asset === 'USDC' ? 'Dollars' : (h.name ?? h.asset), value: h.value, cents: inCents(h)! });
   }
   const rows = [...by.values()].sort((a, b) => cmp(b.value, a.value) || (a.id < b.id ? -1 : 1)),
     shares = missing.size
@@ -303,8 +314,19 @@ function split(all: readonly Holding[], gaps: readonly Gap[] | null): readonly A
           rows.map((x) => x.value),
           1000,
         ),
-    parts = rows.flatMap(({ id, name, value }, i) =>
-      cmp(value, '0') > 0 ? [{ id, name, value: missing.has(id) ? null : value, tenths: shares?.[i] ?? null, v: toPixel(value) }] : [],
+    parts = rows.flatMap(({ id, name, value, cents }, i) =>
+      cmp(value, '0') > 0
+        ? [
+            {
+              id,
+              name,
+              value: missing.has(id) ? null : value,
+              cents: missing.has(id) ? null : cents,
+              tenths: shares?.[i] ?? null,
+              v: toPixel(value),
+            },
+          ]
+        : [],
     );
   partsOf.set(all, { gaps, parts });
   return parts;

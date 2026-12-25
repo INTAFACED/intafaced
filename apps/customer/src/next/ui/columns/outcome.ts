@@ -122,6 +122,7 @@ export function dueWords(m: Move, now = Date.now()): string {
   if (m.late) return 'Takes longer than usual. Don’t send it again';
   if (m.state === 'asking') return 'No answer yet. Don’t send it again';
   if (!hasLeft(m)) return plain(m.now.words);
+  if (m.unread) return 'Reading whether it has arrived…';
   if (m.expected === null) return 'When it arrives isn’t known';
   const same = new Date(m.expected).toDateString() === new Date(now).toDateString();
   return m.expected <= now ? 'Should be there any moment' : `Should arrive ${same ? 'at' : `on ${day(m.expected)},`} ${hour(m.expected)}`;

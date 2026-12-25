@@ -478,8 +478,8 @@ test('the breakdown and the open form share exact cents and only count a complet
       partial<Holding>({ asset, amount: '1', where: 'wallet', value, ...more }),
     listed = (extra: string | null) => [
       coin('BTC', '1'),
-      coin('BTC', extra, { where: 'trading', onItsWay: true }),
-      coin('SOL', '1.005'),
+      coin('BTC', extra, { where: 'trading', onItsWay: true, ...(extra === '0.005' ? { cents: '0' } : {}) }),
+      coin('SOL', '1.005', { cents: '1.01' }),
       coin('ETH', '1.005'),
       coin('ETH', '500', { where: 'trading', aside: true }),
     ],

@@ -483,7 +483,19 @@ describe('one confirmation puts money in once', () => {
         late: false,
         now: { words: 'It is in trading.' },
       });
-    for (const nobody of [unread, LOADING]) expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null });
+    // Catches: "Money arrives +$50.00" for two seconds at every opening of Home, for a deposit that landed days ago (seen on the beta).
+    for (const nobody of [unread, LOADING])
+      expect(told(nobody, nobody)).toMatchObject({ state: 'moving', late: false, expected: null, unread: true });
+    const fresh = rowOf(
+      { ...entry, at: Date.now(), sentAt: Date.now(), takes: 60 },
+      depositIn(entry.tx, LOADING, LOADING),
+      Date.now(),
+    ).move;
+    expect(fresh).toMatchObject({ state: 'moving' });
+    expect(fresh.unread).toBeUndefined();
+    // One list alone can't say that it is missing: the other may have it.
+    for (const half of [told(list([]), LOADING), told(unread, list([arrival('0xother')]))])
+      expect(half).toMatchObject({ late: false, unread: true });
     // both lists were read, and neither has it: that is late
     expect(told(list([]), list([arrival('0xother')]))).toMatchObject({ state: 'moving', late: true });
   });

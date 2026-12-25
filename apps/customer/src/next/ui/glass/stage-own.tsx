@@ -10,6 +10,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
+import { inCents } from '../../base/total.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import {
   Away,
@@ -219,7 +220,7 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
       className="has"
     >
       <div className="g-lead">
-        <strong>{cash(worth)}</strong>
+        <strong>{cash(sum(inCents))}</strong>
         <span>
           {made ? <b className={tone(made)}>{cash(made, true)}</b> : null}
           {share ? <b className={tone(share, 4)}>{pct(share)}</b> : null}

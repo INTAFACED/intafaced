@@ -41,7 +41,7 @@ export function MoneyRoom(): JSX.Element {
     others = parts.slice(first.length);
   // What stands still until they do something is never told as if it were already travelling.
   const waits = moves.filter((m) => m.needs && !m.endedAt),
-    going = moves.filter((m) => !m.needs && !m.endedAt),
+    going = moves.filter((m) => !m.needs && !m.endedAt && !m.unread),
     done = moves.filter((m) => m.endedAt).slice(0, 6);
   // The same sum as on the Mac and in the search line, and under it the places it lies in.
   const left = useAllLeaves(),
