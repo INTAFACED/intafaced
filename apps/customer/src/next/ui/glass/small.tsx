@@ -5,6 +5,7 @@
  */
 import { memo, useLayoutEffect, useRef, type JSX } from 'react';
 import type { Market, MarketId } from '../../plug.ts';
+import { onBlank } from '../../base/blank.ts';
 import type { PathPoint } from '../../plug/markets.ts';
 import { hour, pct, priced, useMarket } from '../columns/kit.tsx';
 import { forget, ink, lay, under, type Kind, type Slot } from './small-ink.ts';
@@ -177,6 +178,10 @@ class Chart {
     by.set(el, this);
     all.add(this);
     watch(el);
+    onBlank(el, () => {
+      this.drawn = '';
+      book(this);
+    });
     el.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
       const r = el.getBoundingClientRect();

@@ -738,8 +738,22 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
 
     const triggers = await store.listSignedTriggerOrders(u, account, 2);
     expect(triggers.map((r) => r.businessKey)).toEqual([`protection:${OWNER}:stop_loss:2`, `protection:${OWNER}:stop_loss:3`]);
+    for (const row of triggers) {
+      expect(row.prepared.typedData).toBeUndefined();
+      expect(row.signature).not.toBeNull();
+      expect(row.prepared.intent.kind).toBe('place_order');
+      expect(row.prepared.account.owner).toBe(OWNER);
+      expect(row.prepared.signer.address).toBe(OWNER);
+    }
     const groups = await store.listSignedPlaceOrders(u, account, 2);
     expect(groups.map((r) => r.businessKey)).toEqual([`order:${OWNER}:group:2`, `order:${OWNER}:group:3`]);
+    for (const row of groups) {
+      expect(row.prepared.typedData).toBeUndefined();
+      expect(row.signature).not.toBeNull();
+      expect(row.prepared.intent.kind).toBe('place_orders');
+      expect(row.prepared.account.owner).toBe(OWNER);
+      expect(row.prepared.signer.address).toBe(OWNER);
+    }
   });
 
   it('recordOutcome clears sending_until in one UPDATE only for the matching owner, preserves market-claim release rules, and leaves claim intact on 0-row match', async () => {

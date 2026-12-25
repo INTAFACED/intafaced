@@ -1,33 +1,24 @@
 // World: book, restart
-import { randomBytes } from 'node:crypto';
-import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { signIn, signUp } from './desk.mjs';
-import { api, fromUnits, journeyState, restartService, signOutBrowser, toUnits } from './stack.mjs';
+import { signIn } from './desk.mjs';
+import { fromUnits, toUnits } from './stack.mjs';
 import { afterClosing } from './next-balances.mjs';
-import { testWalletKey } from './test-wallet.mjs';
-import { sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
-import { signedOnVenue, venueNow } from './venue-door.mjs';
+import { sameDecimal } from './venue.mjs';
+import { wallet, START } from './next-venue.mjs';
+import { frontVenue, record, stands, entries, honestAccount, reviewed } from './next-front-checks.mjs';
 import {
-  allowStops,
   accountShown,
-  anotherPrice,
   anotherStop,
   answer,
-  cancel,
   closeAll,
   closeHalf,
   expectFront,
   expectSignedIn,
   feeShown,
   fillTicket,
-  goToSignIn,
   moneyShown,
-  numbersIn,
   openToTrade,
-  ordersShown,
   positionsShown,
-  review,
   readyToTrade,
   secondDesk,
   send,
@@ -36,82 +27,9 @@ import {
   theTrade,
   windowsAway,
 } from './next-front.mjs';
-import { answersOf, asksOf, retryAlone } from './gathered.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 
-// The app (apps/customer/src/next) in a real browser: a person signs in, places an order with its stop, changes it and closes it,
-// and sees the amounts the exchange itself has on record.
-// The TEST exchange takes orders the way Hyperliquid does: a trading session's key signs them, an order and its stop leave in one
-// signed action, and a stop looks at the mark price. Every walk has a wallet of its own, so each stands alone and can be run
-// again. Every figure is TEST.
-const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
-const START = '1000';
-const run = journeyState(`next-front-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-
-test.describe.configure({ mode: 'default' });
-venueForThisFile(test);
-/** TEST setup: two people. */
-test.beforeAll(async ({ browser }) => {
-  test.setTimeout(300_000);
-  if (!(process.env.JOURNEY_RUN_ID && run.read().listed)) {
-    const page = await browser.newPage();
-    try {
-      const listed = await signUp(page, 'nextyes', { landing: '/verification' });
-      await signOutBrowser(page.context());
-      const other = await signUp(page, 'nextno', { landing: '/verification' });
-      run.reset({ listed: { ...listed, userId: (await api(listed)).userId }, other });
-    } finally {
-      await page.close();
-    }
-  }
-  expect((await testVenue('/test/switches', AS_HYPERLIQUID)).body).toMatchObject(AS_HYPERLIQUID);
-  for (const symbol of ['BTC-PERP', 'ETH-PERP'])
-    expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
-  await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
-});
-
-/** TEST setup: a new wallet with TEST money at the exchange, and the leverage that exchange wants set before an order. */
-async function wallet(market) {
-  const privateKey = testWalletKey();
-  const key = privateKeyToAccount(privateKey);
-  const owner = key.address.toLowerCase();
-  const venue = await venueNow();
-  expect(await testDeposit(owner, 'USDC', START, `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-  await signedOnVenue(venue, key, { kind: 'update_leverage', symbol: market, leverageBps: 50_000, marginMode: 'isolated' });
-  return { privateKey, owner };
-}
-
-// ── the exchange's own record, which every figure on the page is held against ──
-
-const record = async (owner, path, more) => (await venueRecord(owner, path, more)).value;
-const plain = (amount) => fromUnits(toUnits(amount));
-/** What the exchange holds for this wallet: its positions, the stops with what they would leave open, and the orders that wait. */
-async function atTheExchange(owner) {
-  const [positions, orders] = await Promise.all([record(owner, '/positions'), record(owner, '/open-orders')]);
-  const open = positions.reduce((sum, one) => sum + toUnits(one.size), 0n);
-  const falls = (one) => (one.waitsForEntry ? ' waits' : toUnits(one.remaining) < open ? ' covers a part' : '');
-  return {
-    positions: positions.map((one) => `${one.side} ${plain(one.size)} ${one.symbol}`),
-    stops: orders
-      .filter((one) => one.trigger)
-      .map((one) => `${one.trigger.role} ${plain(one.trigger.price)}${falls(one)}`)
-      .sort(),
-    orders: orders.filter((one) => !one.trigger).map((one) => `${one.side} ${plain(one.remaining)} at ${plain(one.price)}`),
-  };
-}
-const stands = (owner, what, message) => expect.poll(() => atTheExchange(owner), { timeout: 30_000, message }).toEqual(what);
-/** How many orders to open something this wallet ever sent. */
-const entries = async (owner) => (await record(owner, '/order-history')).filter(({ order }) => !order.trigger && !order.reduceOnly).length;
-
-/** Equity and what lies free, on the page, are what the exchange says: to the last digit. */
-async function honestAccount(page, owner) {
-  const off = async () => {
-    const [shown, summary] = await Promise.all([accountShown(page), record(owner, '/account-summary')]);
-    return ['equity', 'free'].flatMap((name) =>
-      shown[name] !== null && sameDecimal(shown[name], summary[name]) ? [] : [`${name} ${shown[name]}, on record ${summary[name]}`],
-    );
-  };
-  await expect.poll(off, { timeout: 30_000, message: 'the account on the page is the one on record' }).toEqual([]);
-}
+const run = frontVenue('front');
 
 /** The one open position on the page has the size, the entry and the stop of the exchange's record. */
 async function honestPosition(page, owner, { market, size, stop }) {
@@ -163,20 +81,6 @@ async function honestMoney(page, owner) {
   await expect.poll(off, { timeout: 45_000, message: 'what the page says about the money is on record' }).toEqual([]);
 }
 
-/** Its review names these figures, and nothing leaves the browser before Send. */
-async function reviewed(page, one, figures) {
-  await allowStops(one);
-  const sent = [];
-  const watch = (request) => request.url().endsWith('/api/v1/venue/submit') && sent.push(request.url());
-  page.on('request', watch);
-  const { sends, words } = await review(one);
-  page.off('request', watch);
-  expect(sends, `reviewed: ${words}`).toBe(true);
-  const named = numbersIn(words);
-  for (const figure of figures) expect(named, `the review names ${figure}: ${words}`).toContain(figure);
-  expect(sent, 'a review sends nothing').toEqual([]);
-}
-
 /** Opens a long at market with its stop, from the ticket to the exchange's yes. */
 async function open(page, owner, { market, size, stop }) {
   await fillTicket(page, { market, side: 'long', size, stop });
@@ -217,52 +121,6 @@ test('whoever signs in gets the app, stays signed in there, and signs out for go
   await signInThere(page, listed);
   await expectFront(page, 'next');
   await expectSignedIn(page, listed);
-});
-
-// Catches: a browser that was never here and finds no way in; and one that lost its sign-in finding no way back in: the desk drawn at the
-// sign-in page too, or a button that leads nowhere (#17252). The unit tests of the door press nothing and draw no page.
-test('a new browser gets in, and a browser whose sign-in is gone signs in again', async ({ page }) => {
-  test.setTimeout(180_000);
-  const { other } = run.read();
-  await page.goto('/');
-  await expectFront(page, 'next');
-  // An address of the app before this one says that its page isn't part of the app.
-  await page.goto('/status');
-  await expectFront(page, 'next');
-  await expect(page.getByText('The page behind this link isn’t part of the app.')).toBeVisible({ timeout: 30_000 });
-  // Help is the letter to Support: whoever isn't signed in stands at the door first, and it leads on to the letter.
-  await page.goto('/help');
-  await expectFront(page, 'next');
-  await expect(page).toHaveURL(/\/login\?redirect=%2Fhelp$/, { timeout: 30_000 });
-  await page.goto('/login?redirect=/home');
-  await expectFront(page, 'next');
-  await signInThere(page, other);
-  await expectFront(page, 'next');
-  await expectSignedIn(page, other);
-
-  // The cookies go, as when a sign-in has run out.
-  await signOutBrowser(page.context());
-  await page.goto('/trade/futures?symbol=ETH-PERP');
-  await expectFront(page, 'next');
-  await goToSignIn(page);
-  await signInThere(page, other);
-  await expect(page, 'back where the person was').toHaveURL(/\/trade\/futures\?.*ETH-PERP/);
-  await page.reload();
-  await expectFront(page, 'next');
-  await expectSignedIn(page, other);
-
-  // The same by the address of the sign-in page alone.
-  await signOutBrowser(page.context());
-  await page.goto('/login?redirect=/verification');
-  await expectFront(page, 'next');
-  await signInThere(page, other);
-  // A link from Support that is over says so, and leaves somebody who is signed in where they were.
-  await page.goto('/support/guest/verify');
-  await expectFront(page, 'next');
-  await expect(page.getByRole('heading', { name: 'This link doesn’t work any more' })).toBeVisible({ timeout: 30_000 });
-  await page.goto('/home');
-  await expectFront(page, 'next');
-  await expectSignedIn(page, other);
 });
 
 // Catches: an order that leaves without its stop, twice, or in another size than was reviewed; and an account, a position or a fee
@@ -321,74 +179,6 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   // Catches: a cent lost, or the fee counted twice, in the rooms people read. The exact breakdown below has its own rendering.
   await afterClosing(page, owner, START);
   await honestMoney(page, owner);
-});
-
-// Catches: a changed order that rests twice, at its old price or without its stop, and a cancel that leaves something resting.
-test('an order that waits gets another price and keeps its stop, and a cancel takes both away', async ({ page }) => {
-  test.setTimeout(240_000);
-  const trade = { market: 'BTC-PERP', side: 'long', size: '0.01', price: '58500', stop: '57000' };
-  const { privateKey, owner } = await wallet(trade.market);
-  await openToTrade(page, run.read().listed, privateKey);
-  const rests = (price) => ({ positions: [], stops: ['stop_loss 57000 waits'], orders: [`buy 0.01 at ${price}`] });
-
-  await fillTicket(page, trade);
-  await reviewed(page, theTrade(page), [trade.size, trade.price, trade.stop]);
-  await send(theTrade(page));
-  await stands(owner, rests(58500), 'the order and the stop that waits for it');
-
-  const change = await anotherPrice(page, trade.price, '58000');
-  await reviewed(page, change, ['58000']);
-  await send(change);
-  await stands(owner, rests(58000), 'one order, at its new price, with its stop');
-  const shown = async () => {
-    const all = await ordersShown(page);
-    return Array.isArray(all) ? all.map((one) => one.price).sort() : all;
-  };
-  await expect.poll(shown, { timeout: 30_000, message: 'the page shows the order at its new price' }).toEqual(['57000', '58000']);
-  await honestAccount(page, owner);
-
-  const off = cancel(page, '58000');
-  await reviewed(page, off, ['58000']);
-  await send(off);
-  await stands(owner, { positions: [], stops: [], orders: [] }, 'nothing rests');
-  await expect.poll(() => ordersShown(page), { timeout: 30_000 }).toBe('none');
-  await honestAccount(page, owner);
-  expect(sameDecimal((await accountShown(page)).free, START), 'all of it is free again').toBe(true);
-});
-
-// Catches: an account that can't be read shown as zero or as empty, and a new trade that goes out while nobody knows what is held.
-test('an account that can’t be read is never shown as zero or empty, and no new trade leaves', async ({ page }) => {
-  test.setTimeout(180_000);
-  const trade = { market: 'BTC-PERP', side: 'long', size: '0.01', stop: '58000' };
-  const { privateKey, owner } = await wallet(trade.market);
-  await openToTrade(page, run.read().listed, privateKey);
-  await honestAccount(page, owner);
-
-  // The person's connection loses these reads, and only these. The page starts again with nothing of them kept.
-  let lost = 0;
-  const lostPaths = ['/api/v1/venue/account-summary', '/api/v1/venue/positions', '/api/v1/venue/orders/open'];
-  await retryAlone(page, lostPaths);
-  await page.route(
-    (url) => lostPaths.includes(url.pathname),
-    (route) => {
-      lost += 1;
-      return route.abort('connectionreset');
-    },
-  );
-  await page.reload();
-  await expectFront(page, 'next');
-  await expect.poll(() => positionsShown(page), { timeout: 45_000, message: 'the page says that it can’t tell' }).toBe('unknown');
-  await expect.poll(() => ordersShown(page), { timeout: 45_000 }).toBe('unknown');
-  expect(await accountShown(page)).toEqual({ equity: null, free: null });
-  expect(
-    Object.keys(await moneyShown(page)).filter((name) => name.startsWith('trading-')),
-    'nobody knows what changed',
-  ).toEqual([]);
-  expect(lost, 'it asked, and got no answer').toBeGreaterThan(0);
-
-  await fillTicket(page, trade);
-  expect((await review(theTrade(page))).sends, 'a trade that can’t be checked isn’t reviewed').toBe(false);
-  expect(await entries(owner)).toBe(0);
 });
 
 // Catches: a lost acknowledgement leading to another short, or a changed exit protecting the wrong side. The happy path only buys.

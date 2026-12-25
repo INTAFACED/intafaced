@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { isSoftwareGpu, sleepFor, STEPS, Watch } from './liquid.ts';
+import { expect, it, vi } from 'vitest';
+import { isSoftwareGpu, sleepFor, startLiquid, STEPS, Watch } from './liquid.ts';
 
 const RENDERER = 0x1f01;
 const UNMASKED_RENDERER_WEBGL = 0x9246;
@@ -96,4 +96,39 @@ it('skips timer queries on a software renderer and steps a chronically slow GPU 
   }
   expect(step).toBe(STEPS.length - 1);
   expect(STEPS[step]!.every).toBe(Infinity);
+});
+
+// Catches: a Windows PC that woke up, or whose graphics started anew, showing no background and no glass until the page was loaded again.
+it('gives the liquid back after the graphics were taken away and came back', () => {
+  class Never {
+    observe(): void {}
+    disconnect(): void {}
+  }
+  vi.stubGlobal('ResizeObserver', Never);
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('addEventListener', () => {});
+  vi.stubGlobal('removeEventListener', () => {});
+  const gl = new Proxy(
+      {},
+      { get: (_, k) => (k === 'getExtension' ? () => null : typeof k === 'string' && /^[A-Z]/.test(k) ? 1 : () => 1) },
+    ),
+    canvas = Object.assign(new EventTarget(), { getContext: () => gl, clientWidth: 100, clientHeight: 100 }),
+    said: string[] = [],
+    stop = startLiquid(
+      canvas as never,
+      { begin: () => said.push('begin'), gone: () => said.push('gone'), fail: () => said.push('fail') },
+      true,
+    ),
+    lost = new Event('webglcontextlost', { cancelable: true });
+  canvas.dispatchEvent(lost);
+  // Without this word the browser never gives it back.
+  expect(lost.defaultPrevented).toBe(true);
+  canvas.dispatchEvent(new Event('webglcontextrestored'));
+  stop();
+  canvas.dispatchEvent(new Event('webglcontextrestored'));
+  vi.unstubAllGlobals();
+  expect(said).toEqual(['begin', 'gone', 'begin']);
 });

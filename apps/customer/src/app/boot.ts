@@ -86,16 +86,18 @@ interface Parts {
   readonly page: ReadonlySet<string>;
   readonly door: ReadonlySet<string>;
   readonly start: ReadonlySet<string>;
-  /** The pages of the app and whatever else it fetches only once it is needed, by name. */
-  readonly later: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The four top-level pages of the app, by name. */
+  readonly pages: ReadonlyMap<NextPage, ReadonlySet<string>>;
+  /** Whatever else the app fetches later, with the pages that can load it (`null` if reachable outside any single page). */
+  readonly more: readonly { readonly name: string; readonly owners: ReadonlySet<NextPage> | null; readonly modules: ReadonlySet<string> }[];
 }
 
 function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
-  const reach = (from: string, later = false) => {
+  const reach = (from: string, later = false, stop?: (at: string) => boolean) => {
     const seen = new Set<string>();
     const queue = [from];
     for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
-      if (seen.has(at)) continue;
+      if (seen.has(at) || stop?.(at)) continue;
       seen.add(at);
       const info = ctx.getModuleInfo(at);
       queue.push(...(info?.importedIds ?? []), ...((later && info?.dynamicallyImportedIds) || []));
@@ -116,14 +118,46 @@ function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
     queue.push(...(info?.importers ?? []), ...(info?.dynamicImporters ?? []), ...(info?.dynamicallyImportedIds ?? []));
   }
   if (!app || !page || !door) return null;
-  const later = new Map<string, Set<string>>();
+  const pageRoots = new Map<NextPage, string>();
+  const pages = new Map<NextPage, Set<string>>();
+  const otherRoots = new Set<string>();
   for (const from of reach(app, true)) {
     for (const root of ctx.getModuleInfo(from)?.dynamicallyImportedIds ?? []) {
-      const page = Object.entries(NEXT_PAGE).find(([, is]) => is.test(root))?.[0];
-      if (root !== app) later.set(page ?? root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_'), reach(root));
+      if (root === app) continue;
+      const found = Object.entries(NEXT_PAGE).find(([, is]) => is.test(root))?.[0] as NextPage | undefined;
+      if (found) {
+        pageRoots.set(found, root);
+        pages.set(found, reach(root));
+      } else {
+        otherRoots.add(root);
+      }
     }
   }
-  return { page: reach(page), door: reach(door), start: reach(app), later };
+  // A lazy chunk loaded only from inside one page (such as a room under Home or a sheet under Phone) never needs its imports split out
+  // of that page's own chunk, because that page is already loaded; it only needs splits against OTHER pages so it won't pull them in.
+  const isPageRoot = (at: string) => Object.values(NEXT_PAGE).some((is) => is.test(at));
+  const unowned = new Set<string>();
+  for (const from of reach(app, true, isPageRoot)) {
+    for (const root of ctx.getModuleInfo(from)?.dynamicallyImportedIds ?? []) if (otherRoots.has(root)) unowned.add(root);
+  }
+  const ownersByRoot = new Map<string, Set<NextPage>>();
+  for (const [pageName, pRoot] of pageRoots) {
+    for (const from of reach(pRoot, true)) {
+      for (const root of ctx.getModuleInfo(from)?.dynamicallyImportedIds ?? []) {
+        if (!otherRoots.has(root)) continue;
+        let owners = ownersByRoot.get(root);
+        if (!owners) ownersByRoot.set(root, (owners = new Set()));
+        owners.add(pageName);
+      }
+    }
+  }
+  const more = [...otherRoots].map((root) => {
+    const owners = unowned.has(root) ? null : (ownersByRoot.get(root) ?? null);
+    const rawName = root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_');
+    const name = owners && owners.size === 1 ? `${[...owners][0]}_later` : rawName;
+    return { name, owners, modules: reach(root) };
+  });
+  return { page: reach(page), door: reach(door), start: reach(app), pages, more };
 }
 
 /** More than the parts that the app fetches later. */
@@ -143,8 +177,16 @@ export function appChunks(): Rolldown.CodeSplittingGroup[] {
     if (parts.page.has(id)) return { name: 'first', rank: RANKS - 1 };
     if (parts.door.has(id)) return { name: 'door', rank: RANKS - 2 };
     if (parts.start.has(id)) return { name: 'start', rank: RANKS - 3 };
-    const by = [...parts.later].filter(([, all]) => all.has(id)).map(([name]) => name);
-    return by.some((name) => name in NEXT_PAGE) ? { name: `page-${by.sort().join('-')}`, rank: Math.min(by.length, RANKS - 4) } : null;
+    const eager = [...parts.pages].filter(([, all]) => all.has(id)).map(([name]) => name);
+    if (eager.length === 0) return null;
+    const eagerSet = new Set<NextPage>(eager);
+    const by = new Set<string>(eager);
+    for (const one of parts.more) {
+      if (!one.modules.has(id)) continue;
+      if (one.owners && [...one.owners].every((p) => eagerSet.has(p))) continue;
+      by.add(one.name);
+    }
+    return { name: `page-${[...by].sort().join('-')}`, rank: Math.min(by.size, RANKS - 4) };
   };
   // A group takes along what its modules import. Whatever more parts lean on is therefore taken first, into its own file.
   return Array.from({ length: RANKS }, (_, rank) => ({

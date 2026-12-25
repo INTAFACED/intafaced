@@ -53,6 +53,10 @@
     max-height: 172px;
     animation-delay: 0.12s;
   }
+  /* it stands where the names of the rows would */
+  & .y-acting .y-say {
+    padding: 8px 10px;
+  }
   & .y-log,
   & .y-acting {
     flex: 1 1 0;
@@ -824,6 +828,7 @@
     letter-spacing: -0.016em;
     color: var(--w1);
     text-wrap: balance;
+    overflow-wrap: anywhere;
   }
 }
 .you .y-back {
@@ -1083,6 +1088,7 @@
     font-size: 19px;
     line-height: 24px;
     display: block;
+    overflow-wrap: anywhere;
   }
   & .y-far {
     --name: 146px;

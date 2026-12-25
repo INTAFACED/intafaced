@@ -8,7 +8,7 @@ import { accountMoved, isAccountStreamLive, watchAccountMoves, watchAccountStrea
 import { READ_STALE, READS_HELD, VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { mayWait, untilBeat } from '../../../shared/together';
-import { isNotOffered } from '../venue-api';
+import { heldReadSeconds, isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
 export type SharedRead<T> = {
@@ -27,6 +27,8 @@ export interface LiveRead<T> {
   readonly skips?: (read: T, update: LiveUpdate) => boolean;
   /** Periodic full HTTP refresh while the live stream stays up, for fields the stream does not push. */
   readonly refreshMs?: number;
+  /** While the whole says that a part of it is away, it is read at its own pace: the stream alone never says that everything is back. */
+  readonly unsettled?: (read: T) => boolean;
 }
 
 export type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
@@ -458,9 +460,17 @@ function start(entry: Entry, firstInMs = 0) {
       scheduleNext(entry, RECONCILE_POLL_MS);
       return;
     }
-    if (entry.live?.up && entry.snapshot.data !== null && !behind(entry)) return park(entry, entry.live);
+    if (entry.live?.up && entry.snapshot.data !== null && !behind(entry) && !unsettled(entry)) return park(entry, entry.live);
     const { failure } = entry.snapshot;
     const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
+    // Five minutes between complete histories left Home waiting just as long for a price the venue
+    // was still fetching. Let the missing markets rejoin the next group after the hold. Leave a
+    // beat for rounding down, and space out retries even when the venue says just one second.
+    const held = failure && entry.key.startsWith('next-past:') ? heldReadSeconds(failure) : null;
+    if (held !== null && held * 1_000 < waitMs) {
+      scheduleNext(entry, Math.max(12_000, held * 1_000 + VENUE_POLL_MS));
+      return;
+    }
     scheduleNext(entry, isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
   };
   entry.again = () => {
@@ -479,6 +489,7 @@ const nextRefreshAt = (entry: Entry, refreshMs: number): number =>
   entry.readAt === null || Date.now() < entry.readAt ? 0 : entry.readAt + refreshMs;
 /** The stream brings only a part of this answer, and the last read of the whole failed. Until one succeeds, the stream doesn't make it young again. */
 const behind = (entry: Entry): boolean => entry.live?.read.refreshMs !== undefined && entry.lastReadFailedAt !== null;
+const unsettled = (entry: Entry): boolean => entry.live?.read.unsettled?.(newestOf(entry)) === true;
 /** How long a live answer still stands before it is read again: the stream went quiet, or what it doesn't bring is due. */
 function standsFor({ read, heardAt }: NonNullable<Entry['live']>, entry: Entry): number {
   const now = Date.now();
@@ -714,7 +725,7 @@ function takeLive(entry: Entry, live: NonNullable<Entry['live']>, update: LiveUp
   if (next === undefined) return;
   live.up = true;
   live.heardAt = Date.now();
-  if (entry.timer !== undefined && !entry.parked && !entry.startedFromKept) {
+  if (entry.timer !== undefined && !entry.parked && !entry.startedFromKept && !unsettled(entry)) {
     clearTimeout(entry.timer);
     park(entry, live);
   }

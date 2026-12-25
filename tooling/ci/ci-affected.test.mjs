@@ -260,6 +260,18 @@ test('shards: how many test jobs a run takes', () => {
   assert(same(evmShards(['changed'], undefined, narrow), []), 'one that tests no chain does not');
   const evmAll = evmShards(all);
   assert(evmAll.length > 0 && evmAll.length < all.length, 'only EVM shards pull Anvil');
+  assert(same(bareShards(['changed']), []), 'a changed shard with unknown packages is not bare (fail-closed)');
+  assert(same(bareShards(['changed'], undefined, []), []), 'an empty tested set is not bare (fail-closed)');
+  assert(
+    same(bareShards(['changed'], undefined, ['@intafaced/svc-edge', '@intafaced/ui', 'mobile']), ['changed']),
+    'a changed shard of only NO_SERVICES packages runs bare',
+  );
+  assert(
+    same(bareShards(['changed'], undefined, ['@intafaced/ui', '@intafaced/svc-pay']), []),
+    'a changed shard containing any service package boots services',
+  );
+  const bareAll = bareShards(all);
+  assert(bareAll.length > 5 && bareAll.length < all.length, 'full run marks both customer pieces and pure-unit whole shards bare');
 });
 
 test('shards: a wide affected run runs every test of what it tests, on any tested set', () => {

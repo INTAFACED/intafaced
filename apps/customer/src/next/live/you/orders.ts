@@ -415,6 +415,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
             again('totp', 'factors');
             return orAgain(told(answer, 'Your authenticator is gone from this account.', 'code'));
           },
+          { next: 'That was right. Now 6 new digits from your authenticator: a code works only once.' },
         ),
       )({ clientRequestId, stepUpApprovalId }),
     );

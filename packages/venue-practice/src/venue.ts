@@ -201,6 +201,8 @@ const ORDERS_KEPT_IN_HISTORY = 2_000;
 const MOST_CANDLES = 5_000;
 /** Twenty markets come in one answer. One whose candles are still on their way to us by then is left out, and is asked for alone. */
 const PAST_WAITS_MS = 300;
+/** Whoever looks at a chart waits this long for its newest minutes, and sees what is held of it until they are here. */
+const CHART_PATIENCE_MS = 700;
 const HISTORY_POINTS = 400;
 const FIGURES_OLD_AFTER_MS = 60_000;
 
@@ -914,10 +916,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
     if (startMs >= endMs) return { rows: [], wholeToMs: null };
-    const want = { coin, interval, startMs, endMs: endMs - 1, turn: turnNow() };
+    const turn = turnNow();
+    const want = { coin, interval, startMs, endMs: endMs - 1, turn };
     const { history } = this.options;
+    const patienceMs = turn === 'person' ? CHART_PATIENCE_MS : 0;
     const { rows, wholeToMs } = await this.history(async () =>
-      soFar ? history.candlesSoFar(want) : { rows: await history.candles(want), wholeToMs: null },
+      soFar ? history.candlesSoFar({ ...want, patienceMs }) : { rows: await history.candles(want), wholeToMs: null },
     );
     return { rows: rows.filter((c) => c.openMs < endMs).slice(-limit), wholeToMs };
   }

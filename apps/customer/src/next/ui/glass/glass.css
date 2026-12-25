@@ -275,7 +275,7 @@ body {
     inset 0 0 0 1px rgba(255, 255, 255, 0.12),
     0 18px 50px -6px rgba(0, 0, 0, 0.75);
   pointer-events: none;
-  animation: say 0.2s 0.12s var(--ease) backwards;
+  animation: say 0.2s var(--ease);
   & b {
     font-weight: 590;
     color: #fff;
@@ -287,7 +287,6 @@ body {
 }
 @keyframes say {
   from {
-    opacity: 0;
     translate: -6px 0;
   }
 }
@@ -340,7 +339,6 @@ body {
 @keyframes rise {
   from {
     --on: 0;
-    opacity: 0;
     translate: 0 14px;
   }
 }
@@ -475,6 +473,25 @@ body {
 }
 .glass button.beside:hover {
   color: var(--w1);
+}
+/* Under what they own it is one small line with a hairline over it. */
+.glass .coins .beside {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 14px;
+  color: var(--w4);
+  white-space: nowrap;
+  animation: here 0.4s;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 20px auto;
+    height: 1px;
+    background: var(--hair);
+  }
 }
 .glass .way {
   display: block;
@@ -666,7 +683,7 @@ body {
   display: flex;
   justify-content: flex-end;
 }
-.home .unread {
+:is(.home, .money) .unread {
   position: relative;
   & button {
     color: var(--w2);
@@ -674,7 +691,7 @@ body {
     text-underline-offset: 3px;
   }
 }
-.home .unread-list {
+:is(.home, .money) .unread-list {
   position: absolute;
   left: -12px;
   top: 22px;
@@ -1219,6 +1236,23 @@ body {
       & > :nth-child(n + 3) {
         display: none;
       }
+    }
+  }
+}
+/* A low window, such as a laptop's at 125 or 150 %: somebody's open trades stand there whole before any small chart does. */
+@container mid (max-height: 290px) {
+  .home .trades:has(.trade:nth-child(2)) {
+    flex: 1 1 auto;
+    & ~ .watch {
+      display: none;
+    }
+  }
+}
+@container mid (max-height: 240px) {
+  .home .trades:has(.trade) {
+    flex: 1 1 auto;
+    & ~ .watch {
+      display: none;
     }
   }
 }
