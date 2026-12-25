@@ -59,6 +59,10 @@ function observe() {
     previous.set(service, { id, image, hash, start, layers: layers.get(image) });
   }
   console.log('COMPOSE observation ' + JSON.stringify(summary));
+  const used = read(['inspect', '--format', '{{.Config.Image}}', ...ids]);
+  const built = read(['image', 'inspect', '--format', '{{.Id}}', ...used]);
+  expect(built).toEqual(rows.map((row) => row[2]));
+  expect(summary.replaced).toBe(0);
 }
 function compose(args, env, { timeout = 120_000 } = {}) {
   const begin = Date.now();
@@ -172,7 +176,7 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
     // The seed's own image build pulls its base too; a registry fault there has started nothing, so it runs again.
     const up = await untilRegistryAnswers(
       () =>
-        compose(['up', '--build', '--abort-on-container-exit', '--exit-code-from', 'seed', 'seed'], env, {
+        compose(['up', '--build', '--no-recreate', '--abort-on-container-exit', '--exit-code-from', 'seed', 'seed'], env, {
           timeout: 25 * 60_000,
         }),
       { wait: sleep },
