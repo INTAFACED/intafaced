@@ -4,6 +4,7 @@
  */
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
+import { ifClosed } from '../../base/at-price.ts';
 import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
@@ -473,7 +474,7 @@ function Told({
             at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price;
           return line(
             `${name(e.market)} ${e.ends === 'liquidation' ? 'closed by force' : e.ends} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
-            e.whole ?? e.profit,
+            ifClosed(e),
           );
         }),
         ...i.own.flatMap((c) => {

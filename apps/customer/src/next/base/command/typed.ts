@@ -5,6 +5,7 @@
  */
 import type { Dec, Known, Market, MarketId, Plug, Position, Quote } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
+import { atThat, ifClosed } from '../at-price.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy } from '../made.ts';
@@ -205,7 +206,7 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
     then = s.plug.whatIf({ [m.id]: to }).positions.find((x) => x.market === m.id);
   return {
     title: share(gap),
-    note: `${at(m, from)} to your ${what} at ${at(m, to)}, ${at(m, abs(sub(to, from)))} away${then && what !== 'entry' ? ` · ${usd(then.whole ?? then.profit, true)} there` : ''}${a[2] ? '' : since(s, m)}`,
+    note: `${at(m, from)} to your ${what} at ${at(m, to)}, ${at(m, abs(sub(to, from)))} away${then && what !== 'entry' ? ` · ${usd(ifClosed(then), true)} there` : ''}${a[2] ? '' : since(s, m)}`,
     of,
     copy: to,
     more: [wake(m, to), go(s, m)],
@@ -368,12 +369,13 @@ function atPrice(s: Seen, names: Shelf, t: string): Said | null {
       more,
     };
   const w = after(s, names, { [m.id]: to }, `${m.base} at ${at(m, to)}, ${share(gap)}`),
-    one = s.plug.whatIf({ [m.id]: to }).positions.find((x) => x.market === m.id);
+    one = s.plug.whatIf({ [m.id]: to }).positions.find((x) => x.market === m.id),
+    makes = one && atThat(one);
   return {
     ...w,
-    title: one ? `${usd(one.profit, true)} on your ${m.base} ${here.side}` : w.title,
-    tone: one ? tone(one.profit) : w.tone,
-    copy: one?.profit ?? w.copy,
+    title: makes ? `${usd(makes, true)} on your ${m.base} ${here.side}` : w.title,
+    tone: makes ? tone(makes) : w.tone,
+    copy: makes ?? w.copy,
     more,
   };
 }

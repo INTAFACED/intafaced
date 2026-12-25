@@ -1,5 +1,6 @@
 import { useId, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { Dec, Market } from '../../../plug';
+import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
 import { cash, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
 import { PriceStudy, usePricePoint } from './PriceStudy';
@@ -10,7 +11,7 @@ import { shifted, type Plan } from './plan';
 function atPrice(t: Plan, id: string, value: Dec) {
   if (t.pos?.guardsRead === 'unknown' || t.pos?.guardsRead === 'old') return undefined;
   const r = t.p.whatIf({ [id]: value }).positions.find((r) => r.market === id);
-  return r && { ...r, profit: r.whole ?? r.profit };
+  return r && { ...r, profit: ifClosed(r) };
 }
 export function AtLevels({ m, t }: { m: Market; t: Plan }) {
   const study = usePricePoint();

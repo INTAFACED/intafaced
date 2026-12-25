@@ -1,9 +1,10 @@
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
+import { atThat, moved } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { abs, cmp, div, mul, sub, toPixel } from '../../../base/dec';
+import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { veil } from '../../../base/veil';
 import type { Dec, Market, MarketId, Time, Trade } from '../../../plug';
 import {
@@ -1024,7 +1025,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
   const change = r && a && r.equity !== null ? sub(r.equity, a.equity) : null;
   const fills = now ? onTheWay(orders, m.id, now, card.price) : [];
   const fired = here?.ends ?? null,
-    ends = fired ? here!.whole : undefined;
+    makes = here && atThat(here);
   const room = mine?.liquidation && !fired ? div(abs(sub(card.price, mine.liquidation)), card.price, 'half-up') : null;
   const roomy = stage.wide >= 460;
   return (
@@ -1044,7 +1045,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
             <span>
               {m.base} {mine!.side}
             </span>
-            <span className={tone(ends ?? here?.profit)}>{here ? dollars(ends ?? here.profit) : 'Unknown'}</span>
+            <span className={tone(makes)}>{makes ? dollars(makes) : 'Unknown'}</span>
           </div>
           {room && (
             <div className="pair">
@@ -1097,12 +1098,12 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
     !plan || !size
       ? null
       : gone
-        ? mul(mul(sub(liquidation, from), size, 'half-up'), long ? '1' : '-1', 'half-up')
+        ? moved(plan.draft.side, size, from, liquidation)
         : end === 'stop'
           ? plan.preview.ifStop
           : end === 'target'
             ? plan.preview.ifTarget
-            : mul(mul(sub(at, from), size, 'half-up'), long ? '1' : '-1', 'half-up');
+            : moved(plan.draft.side, size, from, at);
   const far = Math.abs(Number(away)),
     way = cmp(at, now) < 0 ? ('down' as const) : ('up' as const),
     n = daily && far >= 0.002 ? reached(daily, within, way, far, Date.now()) : null;

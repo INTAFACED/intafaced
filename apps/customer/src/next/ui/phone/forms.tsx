@@ -6,6 +6,7 @@
 import { openPart } from '../../base/cover.ts';
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
+import { atItsEnd } from '../../base/at-price.ts';
 import { add, cmp, div, isDec, min, mul, neg, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS } from '../../base/exits.ts';
@@ -576,6 +577,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   );
   const s = atStop(v),
     t = atTarget(v),
+    /** Without a stop: the least it costs where the exchange closes it. Where no price does that, a long can still fall to nothing. */
+    end = stopAt === 'none' ? atItsEnd(v, side) : null,
+    all = stopAt === 'none' && up && v?.noLiquidationAfter ? v.value : null,
     often = useOften(a?.name ?? a?.symbol ?? id, market, side, from, stopAt === 'none' ? null : stopAt),
     turnTo = (to: 'worth' | 'risk'): void => {
       if (to === by) return;
@@ -753,12 +757,20 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ) : (
             <>
               <Fact
-                name={stopAt === 'none' ? 'Without a stop' : `If the stop fires, ${far(stopAt === 'none' ? null : stopAt, from)}`}
+                name={
+                  stopAt !== 'none'
+                    ? `If the stop fires, ${far(stopAt, from)}`
+                    : end
+                      ? 'Without a stop, at its liquidation'
+                      : 'Without a stop'
+                }
                 warn={stopAt === 'none'}
               >
                 {stopAt === 'none' ? (
-                  v?.margin ? (
-                    `all of ${cash(v.margin)} can go`
+                  end ? (
+                    `${makes(end)} or more`
+                  ) : all ? (
+                    `all of ${cash(all)} can go`
                   ) : (
                     'all of it can go'
                   )
@@ -799,8 +811,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ) : (
             <>
               {stopAt === 'none' ? (
-                v.margin ? (
-                  `Without a stop all of ${cash(v.margin)} can go`
+                end ? (
+                  `Without a stop ${makes(end)} or more at its liquidation`
+                ) : all ? (
+                  `Without a stop all of ${cash(all)} can go`
                 ) : null
               ) : s ? (
                 <>

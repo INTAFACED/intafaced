@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FocusEvent, type PointerEvent } from 'react';
 import type { Dec, Market, Side } from '../../../plug';
+import { ifClosed } from '../../../base/at-price';
 import { abs, cmp, div, sub } from '../../../base/dec';
 import { boxOf, roomOf } from '../../../base/size';
 import { useBars } from '../chart';
@@ -101,7 +102,7 @@ export function PriceStudy({ point, m }: { point: Point; m: Market }) {
       {result.unsure && <p className="warn">A liquidation can’t be ruled out</p>}
       {r && (
         <Pair name="Estimated P&L">
-          <span className={tone(r.whole ?? r.profit)}>{cash(r.whole ?? r.profit, true)}</span>
+          <span className={tone(ifClosed(r))}>{cash(ifClosed(r), true)}</span>
         </Pair>
       )}
       <Pair name="Equity">{cash(result.equity)}</Pair>

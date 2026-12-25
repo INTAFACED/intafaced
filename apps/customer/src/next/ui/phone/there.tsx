@@ -3,6 +3,7 @@
  * what they can do at it. Who has no trade there touched the place where they'd be wrong: that sizes one. Every sum is the engine's, asked the way the desk asks.
  */
 import { useEffect, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { atThat } from '../../base/at-price.ts';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
@@ -187,7 +188,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
     fired = mine?.ends ?? null,
     room = row?.liquidation && !fired ? div(abs(sub(at, row.liquidation)), at, 'half-up') : null,
     has = x.coins.reduce<Dec>((n, one) => add(n, one.amount ?? '0'), '0'),
-    own = mine ? (fired ? (mine.whole ?? mine.profit) : mine.profit) : null;
+    own = mine ? atThat(mine) : null;
   return (
     <section className="c-there" aria-live="polite">
       <header>
