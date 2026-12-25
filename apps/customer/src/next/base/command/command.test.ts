@@ -306,6 +306,22 @@ it('offers the yes to a reading only under the address it was sent for', async (
   expect(titles()).toContain('Copy it in place of your account');
 });
 
+function withWallet(wallet: string) {
+  const ways = [
+    { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
+    { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
+  ] as const;
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  return partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
+    security: live(
+      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
+    ),
+  });
+}
+
 // Catches: somebody who signs in with a wallet of their own having to paste its address, and a line that asks for a yes that it never takes.
 it('offers the trades of the wallet somebody signs in with', async () => {
   const wallet = `0x${'8'.repeat(40)}`;
@@ -315,19 +331,7 @@ it('offers the trades of the wallet somebody signs in with', async () => {
     async (): Promise<CopyNow> => (now = { at: 'read', found, asks: 'You have already traded here.', refused: null, made: null }),
   );
   const done = vi.fn(async (): Promise<CopyNow> => ({ at: 'none' }));
-  const ways = [
-    { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
-    { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
-  ] as const;
-  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
-  const person = partial<NonNullable<Plug['person']>>({
-    me: unread,
-    standing: unread,
-    devices: unread,
-    security: live(
-      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
-    ),
-  });
+  const person = withWallet(wallet);
   const copy = partial<NonNullable<Plug['copy']>>({
     now: { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
     read,
@@ -615,15 +619,7 @@ it.each(['typed', 'saved'])('a %s address needs a new press when another reading
       }),
     copy: take,
   });
-  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
-  const person = partial<NonNullable<Plug['person']>>({
-    me: unread,
-    standing: unread,
-    devices: unread,
-    security: live(
-      partial<Security>({ ways: [{ id: 'wallet:' + address, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] }] }),
-    ),
-  });
+  const person = withWallet(address);
   const read = async () => {
     const start = askTrades(copy);
     if (start.to !== 'ask') throw new Error('missing question');
