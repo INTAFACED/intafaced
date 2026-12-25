@@ -487,9 +487,7 @@ function main() {
       console.error(`      ${v.detail}\n`);
     }
     console.error('  A committed credential is invisible in review and permanent in history.');
-    console.error(
-      '  If a value here is genuinely not a secret, make it say so (see PLACEHOLDER_VALUES\n  in tooling/ci/secret-scan.mjs) rather than widening the rule.\n',
-    );
+    console.error('  For a false alarm, show why the field is public and test both the public case and a planted mistake.\n');
     console.error('  If it IS a secret and the fix is an owner rotation rather than an edit, it goes');
     console.error(`  in KNOWN_DISCLOSED with an action id from ${ROTATION_DOC} —\n  never in EXEMPT_PATHS.\n`);
     process.exit(1);

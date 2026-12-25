@@ -12,6 +12,7 @@ const V = 'MUTANT-not-a-real-credential-0000';
 const DIGIT_BEARING_UPPER_SNAKE = 'PROD_ADMIN_PW_2026_XK9Q';
 const TELEGRAM_BOT_SHAPED_PATH = `/bot123456789:AAH${V}/sendMessage`;
 const SLACK_WEBHOOK_SHAPED_PATH = `/services/T0AAAA/B0BBBB/${V}`;
+const HOOK_ROUTE = '/hooks/qwhzkxpmvbtnrlsd';
 const declaration = (left, value) => `${left} = ${JSON.stringify(value)};\n`;
 
 /**
@@ -465,7 +466,7 @@ const MUTANTS = [
     file: 'svc/application.properties',
     content: 'coin.node-identifier=a3f9c1e8b7d24f6a9e0c5b8d1f4a7c2e\n',
     catch: true,
-    why: 'the gate checks the value as well as the setting name',
+    why: 'this literal must be refused regardless of the setting name',
   },
   {
     id: 'config-literal',
@@ -547,7 +548,7 @@ const MUTANTS = [
   {
     id: 'ts-secret-webhook-url-lowercase-token',
     file: 'src/notify/hooks.ts',
-    content: declaration('export const SECRET_WEBHOOK_URL', '/hooks/qwhzkxpmvbtnrlsd'),
+    content: `export const SECRET_WEBHOOK_URL = '${HOOK_ROUTE}';\n`,
     catch: true,
     why: 'require a public resource reference',
   },
