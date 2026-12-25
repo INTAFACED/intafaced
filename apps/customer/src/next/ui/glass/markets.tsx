@@ -22,12 +22,14 @@ import {
   useSize,
 } from '../columns/kit.tsx';
 import { known, largest, type Page } from '../columns/trail.ts';
+import { Beside, LEAST } from './markets-beside.tsx';
 import { Field, type Dot } from './markets-field.tsx';
+import { follows } from './markets-together.ts';
 import { Lens } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Small } from './small.tsx';
 import { Dock, coinIn, brief, type RoomProps } from './stage.tsx';
-import { useKept } from '../columns/kept.ts';
+import { useKept, useOn } from '../columns/kept.ts';
 import './markets.css';
 
 type Group = Market['group'] | 'all' | 'mine';
@@ -237,6 +239,23 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   const walkable = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
     now = useRef({ walkable, on, pick });
   now.current = { walkable, on, pick };
+  // What is chosen here and what is traded at the right are always the same.
+  const chosen = useRef(false),
+    stood = useRef(on),
+    here = (all ?? []).find((a) => a.id === on),
+    held = !here || inside(here);
+  const choose = (g: Group): void => {
+    if (g !== group) chosen.current = true;
+    show(g);
+  };
+  useOn([on, group, walk, held, walkable[0]?.id], () => {
+    const next = follows({ due: chosen.current, free: walk, on, was: stood.current, inside: held, first: walkable[0]?.id ?? null });
+    stood.current = on;
+    if (next === 'wait') return;
+    chosen.current = false;
+    if (next === 'all') show('all');
+    else if (next) pick(next.open);
+  });
   // The arrows walk through the list from anywhere on the page, as long as nobody types and no form is open.
   useEffect(() => {
     if (!walk) return;
@@ -316,7 +335,7 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
       </Pane>
       <Pane className="every" label="Every market">
         <header className="e-head">
-          <Lens<Group> label="Which markets" of={groups} on={group} set={show} />
+          <Lens<Group> label="Which markets" of={groups} on={group} set={choose} />
           <span>
             {far && sort.k !== 'times' ? (
               <button type="button" onClick={() => by({ k: 'times', up: false })}>
@@ -351,6 +370,9 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   );
 }
 
+/** The names over the figures, and one line, in px as in `markets.css`. */
+const HEADS = 28,
+  ROW = 30;
 function List({
   lines,
   sort,
@@ -379,13 +401,17 @@ function List({
   empty: boolean;
 }): JSX.Element {
   const plug = usePlug(),
-    [box, { w }] = useSize<HTMLDivElement>(),
+    [box, { w, h }] = useSize<HTMLDivElement>(),
     cols = useMemo(() => fits(w), [w]),
     body = useRef<HTMLDivElement>(null),
     quotes = known(plug.quotes.read());
   useEffect(() => {
     body.current?.querySelector('.m-row.on')?.scrollIntoView({ block: 'nearest' });
   }, [on]);
+  const few = useMemo(() => [...lines.follow, ...lines.rest], [lines]),
+    /** What a short list leaves free. */
+    room = h - HEADS - few.length * ROW - (lines.follow.length && lines.rest.length ? 11 : 0) - 12,
+    beside = paths && room >= LEAST && few.some((a) => (paths[a.id]?.length ?? 0) > 1) ? paths : null;
   const row = (a: Asset, follows: boolean): JSX.Element => (
     <Row
       key={a.id}
@@ -405,7 +431,7 @@ function List({
   );
   return (
     <div
-      className="m-list"
+      className={`m-list${beside ? ' short' : ''}`}
       ref={box}
       style={
         {
@@ -447,6 +473,7 @@ function List({
         {empty ? <p className="words">Nothing here yet. Press the star beside a market to follow it.</p> : null}
         {lines.follow.length || lines.rest.length ? null : <Why what="The markets" of={[plug.daily?.assets]} />}
       </div>
+      {beside ? <Beside of={few} paths={beside} on={on} over={over} hover={hover} pick={pick} /> : null}
     </div>
   );
 }
