@@ -314,7 +314,13 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               id={`order:${o.id}`}
               to={{ k: 'order', id: o.id }}
               name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
-              more={typeof o.filled !== 'string' ? 'Fill unknown' : cmp(o.filled, '0') > 0 ? `${many(o.filled)} done` : ''}
+              more={
+                typeof o.filled !== 'string'
+                  ? `${many(o.filled.remaining)} left · Fill unknown`
+                  : cmp(o.filled, '0') > 0
+                    ? `${many(o.filled)} done`
+                    : ''
+              }
               a={priced(m, o.price ?? o.trigger)}
               b=""
               c={(o.price ?? o.trigger) ? <Away id={o.market} to={(o.price ?? o.trigger)!} /> : ''}

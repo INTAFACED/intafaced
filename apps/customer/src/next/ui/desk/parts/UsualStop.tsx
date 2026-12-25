@@ -47,7 +47,7 @@ export const onItsWay = (orders: readonly Order[] | null | undefined, market: st
       o.market === market &&
       o.role === 'stop' &&
       !!o.waitsFor &&
-      orders.every((x) => x.id !== o.waitsFor || (typeof x.filled === 'string' && cmp(x.filled, '0') > 0)),
+      orders.every((x) => x.id !== o.waitsFor || typeof x.filled !== 'string' || cmp(x.filled, '0') > 0),
   );
 /** An offer, in one grey line: nothing is filled in and nothing goes out until it is taken, and then the review comes first. */
 export function UsualLine({

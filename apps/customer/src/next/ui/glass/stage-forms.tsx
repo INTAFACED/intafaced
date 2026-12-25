@@ -1597,7 +1597,11 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
                 ' '
               )}
             </span>
-            <span>{typeof o.filled === 'string' ? `${many(o.filled)} of ${many(o.size)} filled` : 'Fill unknown'}</span>
+            <span>
+              {typeof o.filled === 'string'
+                ? `${many(o.filled)} of ${many(o.size)} filled`
+                : `${many(o.filled.remaining)} left · Fill unknown`}
+            </span>
           </>
         }
       />

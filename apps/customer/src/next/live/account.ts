@@ -25,7 +25,7 @@ import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
 import { HOLE, holed, isDollar } from './money/past';
-import { firedOf } from './orders/guards';
+import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
@@ -471,7 +471,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
     side: one.side,
     kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
     size: one.amount,
-    filled: one.fillUnverified ? { remaining: one.remaining } : one.filled,
+    filled: orderFill(one),
     price: market ? null : one.price,
     trigger: one.trigger?.price ?? null,
     closesOnly: one.reduceOnly,

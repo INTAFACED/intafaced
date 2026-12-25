@@ -221,7 +221,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
           {price(r.trigger ?? r.price, m)} {!watching && <Icon name="edit" size={11} />}
         </button>
       </td>
-      <td data-own>{units(r.size)}</td>
+      <td data-own>{typeof r.filled === 'string' ? units(r.size) : `${units(r.filled.remaining)} left`}</td>
       <td
         data-own
         className={partial ? 'partial' : ''}

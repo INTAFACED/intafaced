@@ -441,7 +441,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
             face={<i className={`side-dot ${o.side === 'buy' ? 'up' : 'down'}`} />}
             name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)}`}
             {...(typeof o.filled !== 'string'
-              ? { more: 'Fill unknown' }
+              ? { more: `${many(o.filled.remaining)} left · Fill unknown` }
               : cmp(o.filled, '0') > 0
                 ? { more: `${many(o.filled)} done` }
                 : {})}

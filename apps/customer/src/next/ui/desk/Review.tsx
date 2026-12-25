@@ -1,9 +1,9 @@
-import { waitingSize } from '../../base/distance.ts';
 import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';

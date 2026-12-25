@@ -107,7 +107,7 @@ export function OrderRows({
         <One name={`In ${r.fills.length} parts`}>{`${timeWords(r.from)} to ${timeWords(r.at)}`}</One>
       ) : null}
       {part && r?.state && r.state !== 'filled' ? (
-        <One name={`The other ${quantity(sub(all, size))} ${b}`}>{r.state === 'waits' ? 'still waits' : OVER[r.state]}</One>
+        <One name={`The other ${quantity(r.remaining ?? sub(all, size))} ${b}`}>{r.state === 'waits' ? 'still waits' : OVER[r.state]}</One>
       ) : null}
       {r?.why ? <One name="Why">{r.why}</One> : null}
       {worth && closes ? <One name="Worth">{cash(worth)}</One> : null}

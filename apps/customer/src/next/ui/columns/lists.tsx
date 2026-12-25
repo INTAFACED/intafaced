@@ -431,7 +431,9 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         />
         <Fact name="The price has to go">{at ? <Far id={o.market} to={at} /> : '–'}</Fact>
         <Fact name="Filled">
-          <span data-own>{typeof o.filled === 'string' ? `${many(o.filled)} of ${many(o.size)}` : 'Not known'}</span>
+          <span data-own>
+            {typeof o.filled === 'string' ? `${many(o.filled)} of ${many(o.size)}` : `Not known · ${many(o.filled.remaining)} left`}
+          </span>
         </Fact>
         <Fact name="Placed">{o.undated ? 'Not known' : `${day(o.at)}, ${hour(o.at)}`}</Fact>
         <Part name="Do" />
