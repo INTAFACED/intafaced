@@ -1,6 +1,6 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
-import { against, byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
+import { against, byLoss, DEFAULT_MOVE, joining } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { coinIn } from '../sheet/rows.ts';
@@ -742,6 +742,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const urgent = focus?.room != null && cmp(focus.room, '0.10') <= 0;
   const cover = focus ? coverOf(focus) : null;
   const amount = every ? answer?.change : end ? answer?.trades : null;
+  const joins = joining(end);
   const borrowed = state?.at === 'read' && !state.found.address;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
   const typed = useScenario();
@@ -845,6 +846,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <small>
             {asOf(late) ? `${asOf(late)} · before fees` : 'From now · before fees'}
             {!every && end?.ends && end.ends !== 'liquidation' ? ' · ' + end.ends + ' at ' + priced(m, end.price) : ''}
+            {!every && joins ? ` · ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
           </small>
           {held ? (
             <p>
