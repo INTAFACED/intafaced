@@ -217,7 +217,11 @@ export async function payPendingWithdrawals(
         paid.set(key, payment);
       }
       const ok = await payer.receipt(payment.hash);
-      if (ok === null) continue;
+      if (ok === null) {
+        // Until this one has left, what the exchange holds still counts its dollars: the next one paid from them would bounce.
+        if (now.getTime() - payment.sentAt.getTime() < LOST_PAYMENT_AFTER_MS) break;
+        continue;
+      }
       if (!sim.settleWithdrawal(pending.account, pending.nonce, { outcome: ok ? 'done' : 'failed', txHash: payment.hash })) continue;
       (ok ? done : failed).push(pending.nonce);
     } catch (err) {
