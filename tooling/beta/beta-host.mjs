@@ -449,6 +449,53 @@ export function viewerRows(rows, token) {
   });
 }
 
+// Notify writes JSON separately from identity mail. Only the generated actions belong here,
+// never a notice's body, an arbitrary destination, or anything the sign-in code reader can see.
+function letterLinks({ purpose, text }) {
+  if (purpose === 'guest-verify') {
+    const address = text.split('\n').find((line) => line.includes('/support/guest/verify#token='));
+    if (!address) return [];
+    const link = new URL(address);
+    if (
+      link.username ||
+      link.password ||
+      ![PUBLIC_ORIGIN, new URL(BETA_LINK).origin, new URL(BETA_LINK.replace('localhost', '127.0.0.1')).origin].includes(link.origin)
+    )
+      return [];
+    if (link.pathname !== '/support/guest/verify' || link.search || !/^#token=[\w-]{16,64}\.[\w-]{32,128}$/.test(link.hash)) return [];
+    return [['Confirm Support request', link.pathname + link.hash]];
+  }
+  if (purpose !== 'status') return [];
+  const footer =
+    /\nChoose what you get: (\/status\/manage\?token=[\w.-]+)\nStop these updates: (\/status\/unsubscribe\?token=[\w.-]+)$/.exec(text);
+  if (footer)
+    return [
+      ['Manage status updates', footer[1]],
+      ['Stop status updates', footer[2]],
+    ];
+  const confirm =
+    /^Open this link to start getting status updates: (\/status\/confirm\?token=[\w.-]+)\nNothing is sent to you until you do\./.exec(text);
+  return confirm ? [['Confirm status updates', confirm[1]]] : [];
+}
+
+function statusMailboxRows(text, viewer, now = Date.now()) {
+  const rows = [];
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('LOCAL-TEST ')) continue;
+    try {
+      const mail = JSON.parse(line.slice('LOCAL-TEST '.length));
+      if (typeof mail?.to !== 'string' || !/^[^@\s]+@local-test\.invalid$/i.test(mail.to) || typeof mail.text !== 'string') continue;
+      const at = typeof mail.at === 'string' ? Date.parse(mail.at) : NaN;
+      if (!Number.isFinite(at) || at > now || now - at > 86400_000) continue;
+      const links = letterLinks(mail);
+      if (links.length) rows.push({ email: mail.to, at: mail.at, links });
+    } catch {
+      // A partial line or a malformed link must not hide the rest of the mailbox.
+    }
+  }
+  return (viewer === undefined ? rows : viewerRows(rows, viewer)).reverse().slice(0, 60);
+}
+
 const TOUR_CODE_PURPOSES = Object.freeze(['signup-code', 'login-code', 'new-device-code']);
 
 function tourCode(text, viewer, purposes, now = Date.now()) {
@@ -490,7 +537,13 @@ function signUpLead(viewer, link) {
 <script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
 }
 
-export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null } = {}) {
+export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = null, letters = [] } = {}) {
+  const actions = letters
+    .map(({ email, at, links }) => {
+      const buttons = links.map(([name, path]) => `<a href="${esc(new URL(path, link))}">${esc(name)}</a>`).join('<br>');
+      return `<tr><td>${buttons}</td><td>${esc(email)}</td><td>${esc(at)}</td></tr>`;
+    })
+    .join('');
   const body = rows.length
     ? rows
         .map(
@@ -498,7 +551,9 @@ export function mailboxPage(rows, { link = BETA_LINK, status = null, viewer = nu
             `<tr><td>${esc(r.purpose)}</td><td>${esc(r.email)}</td><td class="code">${r.code ? esc(r.code) : r.link ? `<a href="${esc(new URL(r.link.replace(/^\//, ''), link))}">open the link</a>` : ''}</td><td>${esc(r.expires)}</td></tr>`,
         )
         .join('\n')
-    : '<tr><td colspan="4">No mail yet. Sign up in the app, then reload this page.</td></tr>';
+    : letters.length
+      ? ''
+      : '<tr><td colspan="4">No mail yet. Sign up in the app, then reload this page.</td></tr>';
   const state = status
     ? `<p>Beta: ${esc(status.state)}${status.sha ? ` on main ${esc(status.sha.slice(0, 9))}` : ''}${status.mainAt && status.sha && status.mainAt !== status.sha ? ` (main is at ${esc(status.mainAt.slice(0, 9))}${status.why ? '' : '; the beta moves to it in its next round'})` : ''}${status.why ? `: ${esc(status.why)}` : ''}${status.reason ? `: ${esc(status.reason)}` : ''}</p>`
     : '';
@@ -511,9 +566,8 @@ td,th{border-bottom:1px solid #333;padding:.4rem;text-align:start;word-break:bre
 ${viewer ? signUpLead(viewer, link) : ''}<h1>Codes and links the beta app sent</h1>${state}
 ${viewer ? `<p>You see only mail to TEST addresses that start with <b>${esc(viewer)}</b>: that one, or it, a dot and anything, at local-test.invalid. Mail to any other address, your own email included, never arrives here.</p>` : ''}
 <p><a href="${esc(link)}">Open the beta app</a>. This page reloads every 10 seconds.</p>
-<table><thead><tr><th>What</th><th>To</th><th>Code</th><th>Expires</th></tr></thead><tbody>
-${body}
-</tbody></table></body></html>`;
+${actions ? `<table><thead><tr><th>Support and status</th><th>To</th><th>Sent</th></tr></thead><tbody>${actions}</tbody></table>` : ''}
+${body ? `<table><thead><tr><th>What</th><th>To</th><th>Code</th><th>Expires</th></tr></thead><tbody>${body}</tbody></table>` : ''}</body></html>`;
 }
 
 export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA_WALLET_PROVIDER, onViewer = null } = {}) {
@@ -564,9 +618,14 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
       });
       return void res.end(body);
     }
+    let letters = [];
+    try {
+      letters = statusMailboxRows(fs.readFileSync(path.join(paths.state, 'status-mail-outbox.log'), 'utf8'), viewer);
+    } catch {}
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' });
     res.end(
       mailboxPage(mailboxRows(text, { viewer: viewer === undefined ? undefined : String(viewer) }), {
+        letters,
         status: readJson(paths.status),
         viewer: viewer ?? null,
       }),
