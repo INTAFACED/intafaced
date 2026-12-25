@@ -23,7 +23,8 @@ export function useAccountScopeFor(p: Plug, active = true, forReview = false): s
     return looking?.state === 'open' ? `watching:${looking.address.toLowerCase()}` : null;
   }
   if (!who || who.as === 'visitor') return null;
-  const wallet = (wallets?.used ?? wallets?.made?.address ?? '').toLowerCase();
+  // A disconnected wallet hasn't switched to a different one merely because that wallet also exists.
+  const wallet = (wallets?.used ?? (forReview ? null : wallets?.made?.address) ?? '').toLowerCase();
   // A review can only compare confirmed accounts. An address arriving late or a missed read is no switch.
   if (forReview && ((p.person?.wallets && (walletRead.is !== 'known' || !wallet)) || (p.copy && copy.is !== 'known'))) return null;
   let copyPart = 'own';
@@ -31,21 +32,22 @@ export function useAccountScopeFor(p: Plug, active = true, forReview = false): s
     if (copy.is !== 'known' && copy.is !== 'old') return null;
     const c = copy.value;
     const made = c && 'made' in c ? c.made : null;
-    copyPart = made ? `copied:${made.copied}:${(made.address ?? '').toLowerCase()}` : 'own';
+    // Forgetting the public address doesn't change the standing copy.
+    if (made) copyPart = forReview ? `copied:${made.copied}` : `copied:${made.copied}:${(made.address ?? '').toLowerCase()}`;
   }
   if (forReview) return `${p.mode}:${wallet}:${copyPart}`;
   return `${p.mode}:${who.name ?? ''}:${wallet}:${copyPart}`;
 }
 
 /** Once a different account has stood here, returning to the first one cannot revive the same confirmation. */
-export function useReviewChanged(p: Plug): boolean {
+export function useReviewChanged(p: Plug, submitted: boolean): boolean {
   const account = useAccountScopeFor(p, true, true);
   const [opened, remember] = useState(account);
   const [retired, retire] = useState(false);
   const changed = opened !== null && account !== null && opened !== account;
   useEffect(() => {
     if (opened === null && account !== null) remember(account);
-    if (changed) retire(true);
-  }, [account, opened, changed]);
-  return retired || changed;
+    if (changed && !submitted) retire(true);
+  }, [account, opened, changed, submitted]);
+  return changed || (!submitted && retired);
 }

@@ -1258,7 +1258,7 @@ export function Review({
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
-  const changed = useReviewChanged(p),
+  const changed = useReviewChanged(p, busy || !!out),
     dismiss = changed && !busy && !out;
   useEffect(() => {
     if (dismiss) close();
