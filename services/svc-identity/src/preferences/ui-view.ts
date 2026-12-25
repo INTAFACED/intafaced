@@ -1,5 +1,5 @@
 import { UI_VIEW_NAMESPACE, uiViewValueSchema, type UiViewValue } from '@intafaced/contracts/ui-view-preferences';
-import { PREFERENCES_VALUE_INVALID } from './trade-views.js';
+import { PREFERENCES_VALUE_INVALID } from './preference-codes.js';
 
 export { UI_VIEW_NAMESPACE };
 export type { UiViewValue };

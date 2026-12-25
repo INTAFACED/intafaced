@@ -71,7 +71,6 @@ import * as m_identity_rank_procedures from './identity-rank-procedures.js';
 import * as m_identity_receive_contacts_procedures from './identity-receive-contacts-procedures.js';
 import * as m_identity_recovery_procedures from './identity-recovery-procedures.js';
 import * as m_identity_rename_passkey_procedures from './identity-rename-passkey-procedures.js';
-import * as m_identity_request_signing_policy_procedures from './identity-request-signing-policy-procedures.js';
 import * as m_identity_revoke_all_api_keys_procedures from './identity-revoke-all-api-keys-procedures.js';
 import * as m_identity_revoke_other_sessions_procedures from './identity-revoke-other-sessions-procedures.js';
 import * as m_identity_revoke_session_family_procedures from './identity-revoke-session-family-procedures.js';
@@ -323,10 +322,7 @@ const part_bank_transfers_procedures: readonly ProcedureRecord[] = [
   m_bank_transfers_procedures.BANK_TRANSFERS_CANCEL,
 ];
 
-const part_home_work_items_procedures: readonly ProcedureRecord[] = [
-  m_home_work_items_procedures.IDENTITY_WORK_ITEMS,
-  m_home_work_items_procedures.TRADE_WORK_ITEMS,
-];
+const part_home_work_items_procedures: readonly ProcedureRecord[] = [m_home_work_items_procedures.TRADE_WORK_ITEMS];
 
 const part_identity_account_appeal_procedures: readonly ProcedureRecord[] = [
   m_identity_account_appeal_procedures.IDENTITY_ACCOUNT_APPEAL_MINE,
@@ -632,10 +628,6 @@ const part_identity_recovery_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_identity_rename_passkey_procedures: readonly ProcedureRecord[] = [m_identity_rename_passkey_procedures.IDENTITY_RENAME_PASSKEY];
-
-const part_identity_request_signing_policy_procedures: readonly ProcedureRecord[] = [
-  m_identity_request_signing_policy_procedures.IDENTITY_REQUEST_SIGNING_POLICY,
-];
 
 const part_identity_revoke_all_api_keys_procedures: readonly ProcedureRecord[] = [
   m_identity_revoke_all_api_keys_procedures.IDENTITY_REVOKE_ALL_API_KEYS,
@@ -1366,7 +1358,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_receive_contacts_procedures,
   ...part_identity_recovery_procedures,
   ...part_identity_rename_passkey_procedures,
-  ...part_identity_request_signing_policy_procedures,
   ...part_identity_revoke_all_api_keys_procedures,
   ...part_identity_revoke_other_sessions_procedures,
   ...part_identity_revoke_session_family_procedures,

@@ -3,16 +3,6 @@ import { assetIdSchema } from './asset-id.js';
 import { securityLockSchema } from './identity.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { SAME_PERSON_ACTION_TYPES } from './action-approval.js';
-import { uiViewPreferenceSchema } from './ui-view-preferences.js';
-import { homeTilesPreferenceSchema } from './home-tiles-preferences.js';
-import { perpOneClickPreferenceSchema, tradeInstantPreferenceSchema } from './trade-instant-preferences.js';
-import { watchlistsPreferenceSchema, savedScreensPreferenceSchema } from './watchlists-preferences.js';
-import { tokenWatchlistPreferenceSchema, addressWatchesPreferenceSchema } from './protocol-watch-preferences.js';
-import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
-import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
-import { deskSettingsPreferenceSchema, ticketDefaultsPreferenceSchema } from './desk-settings-preferences.js';
-import { favoritesPreferenceSchema } from './favorites-preferences.js';
-import { socialSettingsPreferenceSchema } from './social-settings-preferences.js';
 
 export const sessionOutput = z.object({
   accessToken: z.string(),
@@ -334,67 +324,3 @@ export const row = z.object({
 });
 
 export const orgRoleSchema = z.enum(['admin', 'trader', 'auditor', 'risk-manager']);
-
-export const TRADE_VIEWS_NAMESPACE = 'trade.views' as const;
-
-export const view = z
-  .object({
-    id: z.string(),
-    name: z.string(),
-    sort: z.string(),
-    filters: z.record(z.string(), z.string()),
-    columns: z.array(z.string()),
-  })
-  .strict();
-
-export const tradeViewsPreference = z
-  .object({ namespace: z.literal(TRADE_VIEWS_NAMESPACE), version: z.number().int(), value: z.array(view).nullable() })
-  .strict();
-
-export const ACCOUNT_DISPLAY_NAMESPACE = 'account.display' as const;
-
-export const accountDisplay = z.object({ locale: z.string().nullable(), displayCurrency: z.string().nullable() }).strict();
-
-export const accountDisplayPreference = z
-  .object({ namespace: z.literal(ACCOUNT_DISPLAY_NAMESPACE), version: z.number().int(), value: accountDisplay.nullable() })
-  .strict();
-
-export const preference = z.union([
-  tradeViewsPreference,
-  accountDisplayPreference,
-  uiViewPreferenceSchema,
-  homeTilesPreferenceSchema,
-  tradeInstantPreferenceSchema,
-  watchlistsPreferenceSchema,
-  savedScreensPreferenceSchema,
-  tokenWatchlistPreferenceSchema,
-  addressWatchesPreferenceSchema,
-  deskLayoutsPreferenceSchema,
-  chartTemplatesPreferenceSchema,
-  deskSettingsPreferenceSchema,
-  favoritesPreferenceSchema,
-  socialSettingsPreferenceSchema,
-  ticketDefaultsPreferenceSchema,
-  perpOneClickPreferenceSchema,
-]);
-
-export const stored = z.literal('stored');
-
-export const storedPreference = z.union([
-  tradeViewsPreference.extend({ outcome: stored }).strict(),
-  accountDisplayPreference.extend({ outcome: stored }).strict(),
-  uiViewPreferenceSchema.extend({ outcome: stored }).strict(),
-  homeTilesPreferenceSchema.extend({ outcome: stored }).strict(),
-  tradeInstantPreferenceSchema.extend({ outcome: stored }).strict(),
-  watchlistsPreferenceSchema.extend({ outcome: stored }).strict(),
-  savedScreensPreferenceSchema.extend({ outcome: stored }).strict(),
-  tokenWatchlistPreferenceSchema.extend({ outcome: stored }).strict(),
-  addressWatchesPreferenceSchema.extend({ outcome: stored }).strict(),
-  deskLayoutsPreferenceSchema.extend({ outcome: stored }).strict(),
-  chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
-  deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
-  favoritesPreferenceSchema.extend({ outcome: stored }).strict(),
-  socialSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
-  ticketDefaultsPreferenceSchema.extend({ outcome: stored }).strict(),
-  perpOneClickPreferenceSchema.extend({ outcome: stored }).strict(),
-]);
