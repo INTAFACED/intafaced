@@ -6,20 +6,18 @@
  * - Closing always works: never speaks against a closing, protective, or cancelling draft.
  * - Completely silent for calm accounts.
  */
-import { abs, add, cmp, isDec, mul, round, sign, sub, toStep } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, round, sign, sub, toStep } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import type { Dec, Draft, Known, Time } from '../../plug.ts';
 import type { Facts, Line } from '../../plug/lines.ts';
 
 const DAY_MS = 86_400_000;
-/** Offer a limit on a losing day once losses are meaningful, never on small normal fluctuations. */
-const OFFER_SHARE_STANDARD = '0.02'; // 2% of equity
-const OFFER_MIN_STANDARD = '25'; // and at least $25
-const OFFER_SHARE_SMALL = '0.05'; // or 5% of equity
-const OFFER_MIN_SMALL = '5'; // and at least $5
-/** Sensible pre-filled daily limit: 5% of trading equity (capped at 25% of risk capital above safe money). */
-const SUGGESTED_EQUITY_SHARE = '0.05';
-const SUGGESTED_RISKABLE_CAP = '0.25';
+/** Offer a limit on a losing day once losses are meaningful (1/50 of equity >= $25, or 1/20 >= $5). */
+const OFFER_MIN_STANDARD = '25';
+const OFFER_MIN_SMALL = '5';
+const FIFTIETH = '50';
+const TWENTIETH = '20';
+const QUARTER = '4';
 
 const val = <T>(k: Known<T> | undefined): T | null => (k && (k.is === 'known' || k.is === 'old') ? k.value : null);
 
@@ -73,9 +71,9 @@ function safeMoneyOf(facts: Facts): Dec {
 /** Sensible daily loss limit pre-filled from equity and safe money (exact `Dec`, never a float). */
 export function suggestDayLimit(equity: Dec, safeMoney: Dec = '0'): Dec | null {
   if (!isDec(equity) || sign(equity) <= 0) return null;
-  const base = mul(equity, SUGGESTED_EQUITY_SHARE, 'floor');
+  const base = div(equity, TWENTIETH, 'floor');
   const riskable = isDec(safeMoney) && sign(safeMoney) > 0 && cmp(equity, safeMoney) > 0 ? sub(equity, safeMoney) : equity;
-  const capped = mul(riskable, SUGGESTED_RISKABLE_CAP, 'floor');
+  const capped = div(riskable, QUARTER, 'floor');
   const raw = cmp(base, capped) <= 0 ? base : capped;
   return cleanStep(cmp(raw, '1') >= 0 ? raw : '1');
 }
@@ -95,9 +93,9 @@ function todayLossOf(facts: Facts, rulesLost: Dec | null): Dec | null {
 
 /** True when today's loss is a real losing day rather than small noise on a calm account. */
 function isBadDay(lost: Dec, equity: Dec): boolean {
-  const standardThreshold = mul(equity, OFFER_SHARE_STANDARD, 'ceil');
+  const standardThreshold = div(equity, FIFTIETH, 'ceil');
   if (cmp(lost, OFFER_MIN_STANDARD) >= 0 && cmp(lost, standardThreshold) >= 0) return true;
-  const smallThreshold = mul(equity, OFFER_SHARE_SMALL, 'ceil');
+  const smallThreshold = div(equity, TWENTIETH, 'ceil');
   return cmp(lost, OFFER_MIN_SMALL) >= 0 && cmp(lost, smallThreshold) >= 0;
 }
 
