@@ -1590,7 +1590,7 @@ test('ALREADY OPEN #18683 30-minute 10-roundtrip soak & minutes 28-31 responsive
 
     // 2. Click on Desk (Sell/Short toggle in Ticket + ETH-PERP then BTC-PERP in Watchlist)
     const deskClickT = performance.now();
-    const shortBtn = page.locator('.summit .ticket .side .short');
+    const shortBtn = page.locator('.summit .ticket .side button', { hasText: /Sell/i });
     await shortBtn.click({ timeout: 15_000 });
     await expect(shortBtn).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
     const ethRow = page.locator('.summit .watch button.watchrow', { hasText: /ETH/i }).first();
