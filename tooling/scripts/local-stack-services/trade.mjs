@@ -1,6 +1,5 @@
 import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
-import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
 import { dayLinesPace, venueListings } from '../local-test-listings.mjs';
 import { NOT_ASKED_AGAIN, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
 
@@ -29,12 +28,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     ...(shortWayIn(PUBLIC_ORIGIN) ? NOT_ASKED_AGAIN : {}),
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
-    TRADE_OPTIONS_TEST_QUOTES: testOptionQuotes(),
-    TRADE_PAPER_OPTIONS_START_BALANCE: testValue('TRADE_PAPER_OPTIONS_START_BALANCE'),
-    TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS: testUnderlyingMarks(),
     TRADE_COIN_FACTS_SOURCE: liveOutsideSource('coingecko'),
     TRADE_HEADLINES_SOURCE: liveOutsideSource('rss'),
-    TRADE_OPTIONS_QUOTE_SOURCE: liveOutsideSource('deribit'),
     IDENTITY_URL: urlOf('identity'),
     ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' ||
     ['hl-testnet', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
@@ -100,8 +95,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     TRADE_CHART_FEED_FALLBACK_SOURCES:
       process.env.LOCAL_STACK_TRADE_CHART_FALLBACK === 'blank' ? '' : testValue('TRADE_CHART_FEED_FALLBACK_SOURCES'),
     TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: testValue('TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT'),
-    TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS: testValue('TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS'),
-    TRADE_SIGNAL_WEBHOOK_DAYS: testValue('TRADE_SIGNAL_WEBHOOK_DAYS'),
     // LOCAL TEST, not an owner decision: the lowest tier that may create a bot. Blank refuses every bot
     // (trade.bots_verification_level_not_set, algo/bots-verification.ts), which a unit test keeps proving.
     // `LOCAL_STACK_TRADE_BOTS_LEVEL=blank` on a restart leaves it blank, so J-copy-bots-otc-14 #2 sees every bot refused.

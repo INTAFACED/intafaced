@@ -78,6 +78,17 @@ export interface OrderAmendment {
   readonly direction: 'replaced_by' | 'replaces' | null;
 }
 
+export interface PlaceOrderInput {
+  readonly marketId?: string;
+  readonly symbol?: string;
+  readonly side: OrderSide;
+  readonly type: string;
+  readonly qty: Amount;
+  readonly price?: Amount | null;
+  readonly tif?: TimeInForce;
+  readonly clientOrderId?: string;
+}
+
 export interface OrderRecord {
   readonly id: string;
   readonly userId: string;

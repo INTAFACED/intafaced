@@ -1534,26 +1534,6 @@ async function seedSpotTestListings(ctx) {
   }
 }
 
-async function seedOptionTestListings(ctx) {
-  const { createRequire } = await import('node:module');
-  const postgres = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'))('postgres');
-  const { TEST_OPTION_LISTINGS, localTestDatabaseUrl, insertOptionTestListing, insertLiveOptionTestListing } =
-    await import('./seed-options-test-listing.mjs');
-  const databaseUrl = localTestDatabaseUrl(localDbUrl(ctx));
-  assertActiveLocalStack({ stateDir: ctx.paths.stateDir });
-  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
-  try {
-    for (const listing of TEST_OPTION_LISTINGS) {
-      const row = await insertOptionTestListing(sql, listing);
-      ctx.log(`TEST paper option ${row.symbol} listed as ${row.id} (${MARKERS.label})`);
-    }
-    const live = await insertLiveOptionTestListing(sql);
-    ctx.log(`TEST live option ${live.symbol} listed as ${live.id}, its orders refused (${MARKERS.label})`);
-  } finally {
-    await sql.end();
-  }
-}
-
 async function publishFuturesTerms(ctx) {
   const pair = await approverSessions(ctx);
   const out = [];
@@ -1987,13 +1967,9 @@ async function main() {
     } else if (cmd === 'futures') {
       await seedFuturesListing(ctx);
       await publishFuturesTerms(ctx);
-    } else if (cmd === 'options') {
-      await seedOptionTestListings(ctx);
-      await publishLifecycles(ctx);
     } else if (cmd === 'apply') {
       await seedFuturesListing(ctx);
       await seedSpotTestListings(ctx);
-      await seedOptionTestListings(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);
       if (profileOff('bank')) say('  terms     skipped: svc-bank is off in this profile');

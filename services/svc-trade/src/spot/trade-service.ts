@@ -3,18 +3,6 @@ import { TradingControlError, type TradingAdmissionPort } from '../controls/trad
 import type { EventBus } from '@intafaced/events';
 import type { Timeframe } from '@intafaced/exchange-contract';
 import { requireScope, type Principal } from '@intafaced/auth';
-import type { Amount } from '@intafaced/ledger-client';
-import type { OptionQuoteSource } from './options-outside-quotes.js';
-import { listOptionsCatalogue, type OptionsCatalogueQuery } from './options-catalogue.js';
-import type { OptionTestQuotes } from './options-test-quotes.js';
-import {
-  NO_PAPER_OPTION_MARKS,
-  PaperOptionsBook,
-  type PaperOptionMarkSource,
-  type PaperOptionPosition,
-  type PaperOptionsAccount,
-} from './paper-options.js';
-import { PaperOptionOrders, type PlaceOrderInput } from './paper-option-orders.js';
 import { UNPUBLISHED_FEE_SCHEDULE, type OwnerFeeSchedule } from './fee-schedule.js';
 import { feeScheduleAt } from './fee-schedule-store.js';
 import { feeTierAt } from './fee-tier-store.js';
@@ -22,7 +10,15 @@ import { toMarket, toOrder, type OrderRow } from './rows.js';
 import { loadListedMarketRows, loadMarketBySymbol } from './market-reads.js';
 import type { RiskPass } from '../controls/risk-pass.js';
 import type { MarketLifecyclePort } from '../market-lifecycle.js';
-import type { FillRecord, Market, OrderAmendment, OrderRecord, PublicTapePrint } from './types.js';
+import {
+  TradeError,
+  type FillRecord,
+  type Market,
+  type OrderAmendment,
+  type OrderRecord,
+  type PlaceOrderInput,
+  type PublicTapePrint,
+} from './types.js';
 import * as reads from './trade-service/reads.js';
 
 export { OrderHistoryLimitUnsetError, OpenOrdersLimitUnsetError, FillsMineLimitUnsetError } from './trade-service/internal.js';
@@ -31,11 +27,6 @@ export interface TradeServiceOptions {
   accountAdmission?: TradingAdmissionPort;
   marketLifecycle?: MarketLifecyclePort;
   futuresTestSeed?: boolean;
-  optionsSettlementAssetLaw?: string;
-  optionsTestQuotes?: OptionTestQuotes;
-  optionsQuoteSource?: OptionQuoteSource | null;
-  paperOptionsStartBalance?: Amount | null;
-  paperOptionMarks?: PaperOptionMarkSource;
   futuresEnabled?: boolean;
   bus?: EventBus;
   feeSchedule?: OwnerFeeSchedule;
@@ -62,17 +53,12 @@ function publishedMarketsLimit(value: number | undefined | null): number {
   return value;
 }
 
-/** Reads of the markets and orders svc-trade holds, and the admission every venue order asks for. The only orders it places are paper options. */
+/** Reads of the markets and orders svc-trade holds, and the admission every venue order asks for. */
 export class TradeService {
   readonly now: () => Date;
   private readonly accountAdmission: TradingAdmissionPort | undefined;
   private readonly marketLifecycle: MarketLifecyclePort | undefined;
   private readonly futuresTestSeed: boolean;
-  private readonly optionsSettlementAssetLaw: string;
-  private readonly optionsTestQuotes: OptionTestQuotes | undefined;
-  private readonly optionsQuoteSource: OptionQuoteSource | null;
-  private readonly paperOptions: PaperOptionsBook;
-  readonly paperOrders: PaperOptionOrders;
   private readonly feeSchedule: OwnerFeeSchedule;
 
   constructor(
@@ -82,29 +68,8 @@ export class TradeService {
     this.accountAdmission = options.accountAdmission;
     this.marketLifecycle = options.marketLifecycle;
     this.futuresTestSeed = options.futuresTestSeed === true;
-    this.optionsSettlementAssetLaw = options.optionsSettlementAssetLaw ?? '';
-    this.optionsTestQuotes = options.optionsTestQuotes;
-    this.optionsQuoteSource = options.optionsQuoteSource ?? null;
-    this.paperOptions = new PaperOptionsBook(sql, {
-      startBalance: options.paperOptionsStartBalance ?? null,
-      quotes: options.optionsTestQuotes ?? new Map(),
-      outside: options.optionsQuoteSource ?? null,
-      marks: options.paperOptionMarks ?? NO_PAPER_OPTION_MARKS,
-    });
     this.feeSchedule = options.feeSchedule ?? UNPUBLISHED_FEE_SCHEDULE;
     this.now = options.now ?? (() => new Date());
-    this.paperOrders = new PaperOptionOrders({
-      sql,
-      book: this.paperOptions,
-      bus: options.bus,
-      marketLifecycle: options.marketLifecycle,
-      ordersEnabled: options.futuresEnabled === true,
-      now: this.now,
-      feeSchedule: () => feeScheduleAt(sql, this.feeSchedule, this.now()),
-      marketById: (id) => this.marketById(id),
-      marketBySymbol: (symbol) => this.marketBySymbol(symbol),
-      findOrder: (id) => this.findOrder(id),
-    });
   }
 
   async marketLifecycleSnapshot(market: Market) {
@@ -147,37 +112,18 @@ export class TradeService {
     return row ? toMarket(row) : null;
   }
 
-  optionsCatalogue(principal: Principal, query: OptionsCatalogueQuery) {
-    return listOptionsCatalogue(
-      this.sql,
-      principal,
-      query,
-      this.optionsSettlementAssetLaw,
-      this.optionsTestQuotes,
-      this.optionsQuoteSource,
-    );
+  async placeOrder(principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
+    requireScope(principal, 'trade:write');
+    const market = input.marketId ? await this.marketById(input.marketId) : input.symbol ? await this.marketBySymbol(input.symbol) : null;
+    if (!market) throw new TradeError(`market ${input.marketId ?? input.symbol ?? ''} not found`, 'trade.market_not_found');
+    throw new TradeError('we take no orders on a book of our own; place them on your own venue account', 'trade.spot_disabled');
   }
 
-  async paperOptionsAccount(principal: Principal): Promise<PaperOptionsAccount> {
-    requireScope(principal, 'trade:read');
-    return this.paperOptions.account(principal.userId);
-  }
-
-  async paperOptionsPositions(principal: Principal): Promise<PaperOptionPosition[]> {
-    requireScope(principal, 'trade:read');
-    return this.paperOptions.positions(principal.userId);
-  }
-
-  placeOrder(principal: Principal, input: PlaceOrderInput): Promise<OrderRecord> {
-    return this.paperOrders.place(principal, input);
-  }
-
-  cancelOrder(principal: Principal, orderId: string): Promise<OrderRecord> {
-    return this.paperOrders.cancel(principal, orderId);
-  }
-
-  settlePaperOptions(now: Date = this.now()) {
-    return this.paperOptions.settleExpired(now);
+  async cancelOrder(principal: Principal, orderId: string): Promise<OrderRecord> {
+    requireScope(principal, 'trade:write');
+    const order = await this.findOrder(orderId);
+    if (!order || order.userId !== principal.userId) throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
+    throw new TradeError(`order ${orderId} cannot be cancelled here; manage orders on your own venue account`, 'trade.spot_disabled');
   }
 
   async feeTierAt(userId: string, at: Date = this.now()): Promise<string> {

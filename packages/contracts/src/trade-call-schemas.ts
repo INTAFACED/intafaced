@@ -116,18 +116,6 @@ export const firmRfqFields = {
 
 export const firmRfqAnswer = z.object(firmRfqFields);
 
-export const signalWebhookFields = {
-  webhookId: z.string(),
-  symbol: z.string(),
-  venueOwner: z.string(),
-  path: z.string(),
-  tokenPrefix: z.string(),
-  state: z.enum(['active', 'paused', 'ended']),
-  createdAt: z.string(),
-};
-
-export const signalWebhookCreatedAnswer = z.object({ ...signalWebhookFields, token: z.string().nullable() });
-
 export const decimalOrBlank = z.string().max(64).optional().nullable();
 
 export const ALGO_API_STATES = ['live', 'effective', 'partially_effective', 'canceled', 'order_failed'] as const;
@@ -185,61 +173,4 @@ export const otcDeskStatusAnswer = z.object({
     makerRouting: z.string(),
     midFeed: z.string().nullable(),
   }),
-});
-
-export const signalWebhooksAnswer = z.array(z.object(signalWebhookFields));
-
-export const optionsCatalogueAnswer = z.object({
-  rows: z.array(
-    z.object({
-      marketId: z.string(),
-      symbol: z.string(),
-      underlying: z.string(),
-      expiry: z.string(),
-      strike: z.string(),
-      type: z.enum(['call', 'put']),
-      style: z.string(),
-      settlement: z.string(),
-      bid: z.string().nullable(),
-      ask: z.string().nullable(),
-      iv: z.string().nullable(),
-      openInterest: z.string().nullable(),
-      volume: z.string().nullable(),
-      chanceOfProfit: z.object({ buy: z.string(), sell: z.string() }).nullable(),
-      delta: z.string().nullable(),
-      test: z.boolean(),
-      quoteSource: z.object({ name: z.string(), instrument: z.string(), url: z.string(), at: z.string(), stale: z.boolean() }).nullable(),
-      quoteReason: z.enum(['no_quote_feed', 'no_outside_contract', 'quote_unread']).nullable(),
-    }),
-  ),
-  nextCursor: z.string().nullable(),
-  reason: z.literal('trade.options_settlement_law_unset').nullable(),
-  quoteReason: z.literal('no_quote_feed').nullable(),
-});
-
-export const optionsPolicyAnswer = z.object({
-  socket: z.literal('socket.options-settlement-asset-law'),
-  settlementLawUnsetCode: z.literal('trade.options_settlement_law_unset'),
-  fixingUnconfiguredCode: z.literal('trade.options_fixing_unconfigured'),
-  termsIncompleteCode: z.literal('trade.options_terms_incomplete'),
-  settlementAssetLawStamped: z.boolean(),
-  settlementFixingConfigured: z.boolean(),
-  statusLine: z.string(),
-  residual: z.string(),
-  blockers: z.tuple([z.literal('settlement_asset_law'), z.literal('settlement_fixing'), z.literal('european_terms')]).readonly(),
-  allowed: z.object({
-    nonOptionsListing: z.literal(true),
-    optionsListing: z.boolean(),
-    optionsOrders: z.boolean(),
-    paperOptionsOrders: z.literal(true),
-    liveOptionsOrders: z.literal(false),
-  }),
-  europeanOnly: z.literal(true),
-  fullCollateralV1: z.literal(true),
-  inventsLiveSet: z.literal(false),
-  inventsSettlementAsset: z.literal(false),
-  inventsIvSurface: z.literal(false),
-  ordersStillRefuseUntilEngine: z.literal(false),
-  liveOrdersStillRefuse: z.literal(true),
-  paperEngine: z.literal(true),
 });

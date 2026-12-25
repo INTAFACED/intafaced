@@ -520,33 +520,13 @@ services:
       TRADE_ALGO_JOBS_INTERVAL_MS: ${TRADE_ALGO_JOBS_INTERVAL_MS:-1000}
       # Convert's own switch (trade.convert).
       TRADE_CONVERT_ENABLED: ${TRADE_CONVERT_ENABLED:-true}
-      TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS: ${TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS:-}
-      TRADE_SIGNAL_WEBHOOK_DAYS: ${TRADE_SIGNAL_WEBHOOK_DAYS:-}
       # PTX-M21 fee/rebate schedule — pass-through, no compose default.
       # Blank host → order preview refuses (never invent bps).
       TRADE_FEE_SCHEDULE: ${TRADE_FEE_SCHEDULE:-}
-      # Options settlement-asset law (trade.options / D26-P0-05). Empty =
-      # unpublished refuse (`trade.options_settlement_law_unset`). Host `.env`
-      # can stamp; compose never invents live set / settlement asset / matrix.
-      # Fixing below is a second gate — it alone must not unlock listing.
-      TRADE_OPTIONS_SETTLEMENT_ASSET_LAW: ${TRADE_OPTIONS_SETTLEMENT_ASSET_LAW:-}
       # The asset panel's coin facts: blank refuses by name; `coingecko` reads its public API (no key).
       TRADE_COIN_FACTS_SOURCE: ${TRADE_COIN_FACTS_SOURCE:-}
       # The asset panel's Recent headlines: blank refuses by name; `rss` reads public news feeds (no key).
       TRADE_HEADLINES_SOURCE: ${TRADE_HEADLINES_SOURCE:-}
-      # The options chain's outside quotes: blank shows none; `deribit` reads its public market data (no key).
-      TRADE_OPTIONS_QUOTE_SOURCE: ${TRADE_OPTIONS_QUOTE_SOURCE:-}
-      # Options listing gate (trade.options / D7). Empty = refuse kind=options
-      # listing. Opaque stamp only — never invent fixing source/window/payor.
-      TRADE_OPTIONS_SETTLEMENT_FIXING: ${TRADE_OPTIONS_SETTLEMENT_FIXING:-}
-      # QuantLib C++ 1.43 native addon (H7 / greeks-adapter). Empty = unlink —
-      # what-if/greeks refuses numbers. Never invent a .node path.
-      INTAFACED_QUANTLIB_NATIVE: ${INTAFACED_QUANTLIB_NATIVE:-}
-      # Auto delta-hedge (R-E6 / PTX-M11-R09 / PX-S08-O11). Empty = named
-      # refuse. Compose never invents target/range/instrument or MMP sizes.
-      TRADE_DELTA_HEDGE_TARGET: ${TRADE_DELTA_HEDGE_TARGET:-}
-      TRADE_DELTA_HEDGE_RANGE: ${TRADE_DELTA_HEDGE_RANGE:-}
-      TRADE_DELTA_HEDGE_INSTRUMENT: ${TRADE_DELTA_HEDGE_INSTRUMENT:-}
       # Quant live deploy (R-quant / PX-S15). Empty = named refuse
       # (`trade.quant_live_deploy_unpinned`). Compose never invents a pin
       # or launches a live runtime. Paper still cannot ledger.

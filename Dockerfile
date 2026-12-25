@@ -73,7 +73,6 @@ COPY packages/contracts/package.json         packages/contracts/
 COPY packages/db/package.json                packages/db/
 COPY packages/events/package.json            packages/events/
 COPY packages/exchange-contract/package.json packages/exchange-contract/
-COPY packages/greeks-adapter/package.json    packages/greeks-adapter/
 COPY packages/i18n/package.json              packages/i18n/
 COPY packages/ledger-client/package.json     packages/ledger-client/
 COPY packages/market-data/package.json       packages/market-data/

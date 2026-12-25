@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount } from '@intafaced/ledger-client';
-import { DeskError } from '../desk/errors.js';
+import { DeskError } from './desk-error.js';
 import { TradeError } from '../spot/types.js';
 import { attachAlgoRestRoutes } from './algo-rest.js';
 import { partial } from '@intafaced/service-kit/testing';

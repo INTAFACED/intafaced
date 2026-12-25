@@ -148,8 +148,6 @@ import * as m_trade_journal_procedures from './trade-journal-procedures.js';
 import * as m_trade_kept_months_procedures from './trade-kept-months-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
 import * as m_trade_market_days_procedures from './trade-market-days-procedures.js';
-import * as m_trade_options_procedures from './trade-options-procedures.js';
-import * as m_trade_options_volume_procedures from './trade-options-volume-procedures.js';
 import * as m_trade_otc_procedures from './trade-otc-procedures.js';
 import * as m_trade_own_agents_procedures from './trade-own-agents-procedures.js';
 import * as m_trade_past_prices_procedures from './trade-past-prices-procedures.js';
@@ -159,7 +157,6 @@ import * as m_trade_replay_procedures from './trade-replay-procedures.js';
 import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
 import * as m_trade_shared_trades_procedures from './trade-shared-trades-procedures.js';
-import * as m_trade_signals_procedures from './trade-signals-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
 import * as m_trade_venue_action_procedures from './trade-venue-action-procedures.js';
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
@@ -1191,15 +1188,6 @@ const part_trade_limit_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_market_days_procedures: readonly ProcedureRecord[] = [m_trade_market_days_procedures.TRADE_MARKET_DAYS];
 
-const part_trade_options_procedures: readonly ProcedureRecord[] = [
-  m_trade_options_procedures.TRADE_OPTIONS_POLICY,
-  m_trade_options_procedures.TRADE_OPTIONS_CATALOGUE,
-  m_trade_options_procedures.TRADE_OPTIONS_PAPER_ACCOUNT,
-  m_trade_options_procedures.TRADE_OPTIONS_PAPER_POSITIONS,
-];
-
-const part_trade_options_volume_procedures: readonly ProcedureRecord[] = [m_trade_options_volume_procedures.TRADE_OPTIONS_DAY_VOLUME];
-
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   m_trade_otc_procedures.TRADE_OTC_SETTLE,
   m_trade_otc_procedures.TRADE_OTC_CONVERT_BOUNDS,
@@ -1255,11 +1243,6 @@ const part_trade_risk_alerts_procedures: readonly ProcedureRecord[] = [
 const part_trade_shared_trades_procedures: readonly ProcedureRecord[] = [
   m_trade_shared_trades_procedures.SHARED_TRADE_SHARE,
   m_trade_shared_trades_procedures.SHARED_TRADE_READ,
-];
-
-const part_trade_signals_procedures: readonly ProcedureRecord[] = [
-  m_trade_signals_procedures.TRADE_SIGNALS_WEBHOOKS_CREATE,
-  m_trade_signals_procedures.TRADE_SIGNALS_WEBHOOKS_LIST,
 ];
 
 const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [m_trade_staff_access_procedures.TRADE_STAFF_ACCESS_MINE];
@@ -1435,8 +1418,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_kept_months_procedures,
   ...part_trade_limit_procedures,
   ...part_trade_market_days_procedures,
-  ...part_trade_options_procedures,
-  ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
   ...part_trade_own_agents_procedures,
   ...part_trade_past_prices_procedures,
@@ -1446,7 +1427,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,
   ...part_trade_shared_trades_procedures,
-  ...part_trade_signals_procedures,
   ...part_trade_staff_access_procedures,
   ...part_trade_venue_action_procedures,
   ...part_trade_venue_convert_procedures,
