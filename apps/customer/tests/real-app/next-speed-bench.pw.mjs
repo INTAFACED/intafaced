@@ -103,7 +103,7 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
         amount: symbol === 'BTC-PERP' ? '0.02' : '0.2',
         timeInForce: 'IOC',
         reduceOnly: false,
-        clientOrderKey: `seed-open-${symbol}-${i}`,
+        clientOrderKey: `order:${owner}:bench-open-${symbol}-${i}`,
         builderFee: null,
       });
     }
@@ -116,7 +116,7 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
       amount: symbol === 'BTC-PERP' ? '0.05' : '0.5',
       timeInForce: 'GTC',
       reduceOnly: false,
-      clientOrderKey: `seed-limit-${symbol}`,
+      clientOrderKey: `order:${owner}:bench-limit-${symbol}`,
       builderFee: null,
     });
   }
