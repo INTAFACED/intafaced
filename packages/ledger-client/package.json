@@ -34,10 +34,6 @@
       "types": "./dist/testing/raw-posts.d.ts",
       "default": "./dist/testing/raw-posts.js"
     },
-    "./testing/saga": {
-      "types": "./dist/testing/saga.d.ts",
-      "default": "./dist/testing/saga.js"
-    },
     "./history-page": {
       "types": "./dist/history-page-record.d.ts",
       "default": "./dist/history-page-record.js"
