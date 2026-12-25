@@ -57,10 +57,13 @@ function useThere({ a, market }: Where, price: Dec) {
   const plug = usePlug(),
     id = market ?? a.main,
     m = useMarket(id),
-    mark = known(useLive(plug.quote(id)))?.mark ?? null,
+    quote = useLive(plug.quote(id)),
+    mark = known(quote)?.mark ?? null,
     account = useKnown(plug.account),
     part = usePartOnly(),
-    trades = useKnown(plug.positions),
+    positions = useLive(plug.positions),
+    trades = known(positions),
+    current = positions.is === 'known' && quote.is === 'known',
     held = (useKnown(plug.holdings) ?? []).filter((x) => x.asset === a.symbol && x.value !== null),
     guards = guarding(useKnown(plug.owned ?? NONE)),
     listed = useKnown(plug.markets),
@@ -93,7 +96,7 @@ function useThere({ a, market }: Where, price: Dec) {
     risk = riskOf(account, FIRST_RISK),
     stop = m ? toStep(price, m.priceStep(price), 'half-up') : price;
   const draft: Draft | null =
-    !row && trades && market && m && mark && risk && cmp(stop, mark) !== 0
+    current && !row && market && m && mark && risk && cmp(stop, mark) !== 0
       ? {
           do: 'open',
           market,
@@ -115,7 +118,8 @@ function useThere({ a, market }: Where, price: Dec) {
     mine,
     way,
     /** Everything they have there. Null: a part of it isn't known. */ worth: all && there?.change != null ? add(all, there.change) : null,
-    does: row && mark && mine?.ends !== 'liquidation' ? atPoint(plug, row, price, mark, growing(way, row)) : null,
+    current,
+    does: current && row && mark && mine?.ends !== 'liquidation' ? atPoint(plug, row, price, mark, growing(way, row)) : null,
     side,
     risk,
     stop,
@@ -306,7 +310,7 @@ function Acts({ a, market, at, price, or }: Where & { at: number; price: Dec; or
       says: <i className={tone(x.does.half.makes)}>{makes(x.does.half.makes)}</i>,
       page: { k: 'sure', draft: x.does.half.draft },
     });
-  if (!x.row && market && x.mark && cmp(x.stop, x.mark) !== 0)
+  if (x.current && !x.row && market && x.mark && cmp(x.stop, x.mark) !== 0)
     all.push({
       word: `${x.side === 'long' ? 'Long' : 'Short'}, wrong here`,
       ...(x.fresh?.size ? { says: `${many(x.fresh.size, 5)} ${a.symbol}, ${makes(x.risk && mul(x.risk, '-1', 'half-up'))}` } : {}),
