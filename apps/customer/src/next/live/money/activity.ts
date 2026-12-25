@@ -490,9 +490,12 @@ export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Tim
 // ---------------------------------------------------------------- on paper
 
 const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DAY = 86_400_000;
+const dayOn = (at: Time): string => `${new Date(at).getUTCDate()} ${NAMES[new Date(at).getUTCMonth()]}`;
 /**
  * A statement for each month. Its two ends are moments that are over: midnight itself where every price of it is known, else the last one the exchange
- * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them.
+ * recorded before it. `from` and `to` say which, so that the parts between them are exact and no day is in two of them. Of a time long ago the
+ * exchange keeps one record a week: a month that begins or ends days away from the first says so.
  */
 export function statementsOf({ moments, note }: Past): Statement[] {
   const [first, last] = [moments[0], moments.at(-1)];
@@ -510,6 +513,9 @@ export function statementsOf({ moments, note }: Past): Statement[] {
     // nothing was recorded in that month, so it stands in the next one. In the one that runs only this moment is known yet, and that is no beginning
     if (a.t === b.t) continue;
     const { from, to, deposits, withdrawals, apart, trading, coins, funding, fees } = changeOf(a, b);
+    const off = a.t < Date.UTC(year, month) - DAY || (!running && b.t < Date.UTC(year, month + 1) - DAY);
+    const dates = off ? `From ${dayOn(a.t)} to ${dayOn(b.t)}: the exchange recorded nothing nearer to the first of the month.` : null;
+    const words = [dates, note].filter((one) => one !== null).join(' ');
     out.unshift({
       id: `${year}-${String(month + 1).padStart(2, '0')}`,
       name: `${NAMES[month]} ${year}`,
@@ -525,7 +531,7 @@ export function statementsOf({ moments, note }: Past): Statement[] {
       funding,
       fees,
       end: to,
-      ...(note === null ? {} : { note }),
+      ...(words === '' ? {} : { note: words }),
     });
   }
   return out;
