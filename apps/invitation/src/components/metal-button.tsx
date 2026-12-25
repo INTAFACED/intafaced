@@ -3,7 +3,7 @@
 import type { ComponentProps, CSSProperties } from 'react';
 import { forwardRef } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { MetalFx, type MetalFxProps, type MetalFxVariant } from '../vendor/metal-fx';
+import { MetalFx, type MetalFxProps, type MetalFxVariant } from 'metal-fx';
 
 import { cn } from '../lib/utils';
 import { Button } from './button';

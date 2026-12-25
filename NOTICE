@@ -6,7 +6,7 @@ Code and fonts of others committed here carry their own licence file beside them
 
   apps/customer/src/next/                        the fonts Inter, Geist and Instrument Sans, each folder with its licence
   apps/customer/public/licenses/                 the drawn coins and logos the app serves (packages/ui/THIRD-PARTY.md)
-  apps/invitation/                               component-licenses.txt, font-OFL.txt, src/vendor/metal-fx/LICENSE
+  apps/invitation/public/                        component-licenses.txt, font-OFL.txt
   crates/vendor/tiny_http/                       tiny_http (Apache-2.0 or MIT)
 
 Packages resolved at build time are listed with their licences by `pnpm licenses list`; Rust crates are in Cargo.lock.
