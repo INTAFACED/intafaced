@@ -162,6 +162,95 @@ describe('an answer of our own that nobody could read (#16862)', () => {
     expect(answer).toEqual({ kind: 'refused', code: 'trade.venue.market_halted', message: 'TEST closed', beforeWallet: true });
   });
 
+  // Catches: edge.module_killed and edge.upstream_unwired collapsing into PREPARE_UNREAD, showing wrong catalog copy, or masking a prior lost attempt.
+  it.each([
+    [
+      'edge.module_killed',
+      json(503, { error: 'TEST module killed', message: 'Something went wrong. Try again.', code: 'edge.module_killed' }),
+    ],
+    [
+      'edge.upstream_unwired',
+      json(503, { error: 'TEST unwired', message: 'No connection. Check your network.', code: 'edge.upstream_unwired' }),
+    ],
+  ])(
+    'keeps %s as its real code with Prepare unread copy, and stays unknown after a lost send (project-state#5683)',
+    async (code, reply) => {
+      unreadPrepare(reply);
+      const answer = await actions.run(order(`order:${code}`));
+      expect(answer).toEqual({ kind: 'refused', code, message: 'Prepare unread', beforeWallet: true });
+
+      // Once a submission is unanswered, a subsequent 503 with the same gateway code must keep it unknown.
+      venue.prepare.mockClear();
+      replies.push(page(502));
+      const sent = await actions.run(order(`order:lost:${code}`));
+      expect(sent).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+      unreadPrepare(reply);
+      expect(await actions.run(order(`order:lost:${code}`))).toEqual(sent);
+    },
+  );
+
+  // Catches: concurrent resend() calls for the same key sending parallel prepare + submit requests without inFlight dedup.
+  it('deduplicates concurrent resend() calls for the same action key through inFlight (project-state#5683)', async () => {
+    replies.push(page(502));
+    const first = await actions.run(order('order:resend-dedup'));
+    expect(first).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+    venue.prepare.mockClear();
+    venue.submit.mockClear();
+
+    let releasePrepare!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releasePrepare = resolve;
+    });
+    venue.prepare.mockImplementationOnce((async (input: {
+      intent: { clientOrderKey: string };
+      signer: { role: string; address: string };
+    }) => {
+      await gate;
+      return {
+        ok: true,
+        data: {
+          actionKey: input.intent.clientOrderKey,
+          prepared: {
+            venueId: 'hl',
+            signer: input.signer,
+            nonce: '7',
+            venueClientOrderId: '0xcloid',
+            typedData,
+            digest: `0x${'cd'.repeat(32)}`,
+          },
+          reused: true,
+          signed: true,
+          lastOutcome: null,
+        },
+      };
+    }) as never);
+    replies.push(json(200, { actionKey: 'order:resend-dedup', outcome: accepted, readBack: null }));
+
+    const p1 = actions.resend(order('order:resend-dedup'));
+    const p2 = actions.resend(order('order:resend-dedup'));
+    releasePrepare();
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toMatchObject({ kind: 'outcome', outcome: { accepted: true } });
+    expect(r2).toEqual(r1);
+    expect(venue.prepare).toHaveBeenCalledTimes(1);
+    expect(venue.submit).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: onSigned firing after givenUp was aborted during wallet signing even though nothing is sent.
+  it('does not call onSigned when givenUp aborts while signing (project-state#5683)', async () => {
+    const controller = new AbortController();
+    const onSigned = vi.fn();
+    sign.mockImplementationOnce(async () => {
+      controller.abort();
+      return { status: 'signed' as const, signature: '0xownersig' };
+    });
+    const result = await actions.run(order('order:aborted-sign'), { givenUp: controller.signal, onSigned });
+    expect(result).toEqual({ kind: 'rejected' });
+    expect(onSigned).not.toHaveBeenCalled();
+    expect(venue.submit).not.toHaveBeenCalled();
+    expect(actions.keptSignature('order:aborted-sign')).toBeUndefined();
+  });
+
   // Catches: run() or sendPrepared() resending an order whose prior attempt returned indefinite { definite: false } (HTTP 200) and downgrading it to refused when the gateway returns edge.not_sent.
   it('after an indefinite HTTP 200 outcome, edge.not_sent on a retry through run() keeps the order unknown (project-state#5683)', async () => {
     replies.push(json(200, { actionKey: 'order:lost-then-not-sent', outcome: { definite: false, reason: 'timeout' }, readBack: null }));

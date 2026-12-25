@@ -268,6 +268,13 @@ export async function ordersShown(page) {
 }
 
 const field = (place, name) => place.locator(`.field[data-label="${name}"] input`);
+/** Chooses what the size of an order is counted in: `quote`, `base`, `percent` (of what is free) or `risk`. */
+export async function sizeIn(order, unit) {
+  const now = order.getByRole('combobox', { name: 'Size in', exact: true });
+  await now.click();
+  await order.getByRole('listbox', { name: 'Size in', exact: true }).locator(`[role=option][data-unit="${unit}"]`).click();
+  await expect(now).toHaveAttribute('aria-expanded', 'false');
+}
 /** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
 export async function fillTicket(page, { market, side, size, price = null, stop, target }) {
   await atTheDesk(page);
@@ -283,7 +290,7 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   const order = page.getByRole('form', { name: `Order for ${market}`, exact: true });
   await order.getByRole('button', { name: side === 'long' ? 'Buy / Long' : 'Sell / Short', exact: true }).click({ timeout: 30_000 });
   await order.getByRole('button', { name: price === null ? 'market' : 'limit', exact: true }).click();
-  await order.getByRole('combobox', { name: 'Size in' }).selectOption('base');
+  await sizeIn(order, 'base');
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
   await field(order, 'Stop price').fill(stop);

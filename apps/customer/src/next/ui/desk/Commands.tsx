@@ -26,6 +26,7 @@ import {
   val,
 } from './core';
 import { asMeant } from './parts/plan';
+import { Answer } from './Answer';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
 import { Window } from './look';
 import { parts, useBench, useDesk } from './boxes/Boxes';
@@ -250,9 +251,7 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
             ))}
           </div>
         ))}
-        {!s.rows.length && (
-          <div className="pending">{s.loading ? 'Searching…' : <button onClick={() => c.type('')}>No matches · Clear search</button>}</div>
-        )}
+        {!s.rows.length && (s.loading ? <div className="pending">Searching…</div> : <Answer text={s.text} clear={() => c.type('')} />)}
       </div>
       {line?.is === 'line' && line.said.draft && <Effect draft={line.said.draft} />}
       <div className="commandFoot">

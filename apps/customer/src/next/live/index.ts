@@ -5,7 +5,7 @@
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
-import { onLookAgain, reloadAccountReads, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
+import { onLookAgain, reloadAccountReads, reloadAfterOrder, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
@@ -90,7 +90,7 @@ const orders = createOrders({
   watchActing: walletNow.watch,
   moved(market) {
     account.orderSent(market);
-    reloadAllVenueReads();
+    reloadAfterOrder(market);
   },
   standing,
   whole: account.whole,

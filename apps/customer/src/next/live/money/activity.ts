@@ -3,6 +3,7 @@ import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, ty
 import { plainly } from '../../base/command/numbers';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
+import type { Paid } from '../../plug/rest';
 import { dayDate } from '../../../shared/time';
 import { soldOf } from './coins';
 import type { Moved } from './moved';
@@ -39,10 +40,15 @@ export interface Row extends Line {
   readonly blind: string | null;
   readonly paid: Scaled;
   readonly cost: Scaled;
+  /** What its cost was paid for. */
+  readonly paidFor: Paid['for'];
   /** Why nobody can say what it cost in dollars. No day and no year may be added up over it. */
   readonly uncounted: string | null;
 }
 
+/** What the network took is its own, whatever the transaction moved. */
+const paidFor = (one: Moved): Row['paidFor'] =>
+  one.kind === 'gas' || one.fee?.gas ? 'the network' : isTrade(one) ? 'trading' : 'withdrawals';
 const CANT = 'isn’t known, so the fees can’t be added up.';
 function uncountedOf(one: Moved, parts: unknown): string | null {
   if (one.unsaid === 'cost') return `What it cost to move ${one.asset} on ${dayDate(one.at)} ${CANT}`;
@@ -137,6 +143,7 @@ export function rowsOf(
       blind,
       paid,
       cost,
+      paidFor: paidFor(one),
       uncounted: aside ? null : uncountedOf(one, parts),
     };
   });
@@ -379,6 +386,7 @@ export function activityOf(
         blind: _b,
         paid: _f,
         cost: _k,
+        paidFor: _w,
         uncounted: _u,
         ...line
       }): Line => line,

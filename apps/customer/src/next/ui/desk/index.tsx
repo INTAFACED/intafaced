@@ -188,9 +188,21 @@ function AccountBox() {
       </Buffered>
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
       {p.mode !== 'watching' && connected && (
-        <button className="primary" onClick={() => go('money')}>
-          Money and activity
-        </button>
+        <>
+          <button className="primary" onClick={() => go('money')}>
+            Money and activity
+          </button>
+          <div className="moneyLines">
+            <button className="spread" onClick={() => go('money', undefined, 'withdraw')}>
+              Withdraw
+              <Icon name="arrow" size={13} />
+            </button>
+            <button className="spread" onClick={() => go('money', undefined, 'send')}>
+              Send
+              <Icon name="arrow" size={13} />
+            </button>
+          </div>
+        </>
       )}
       <button onClick={() => popup('risk')}>What can hurt me?</button>
       {p.look && (

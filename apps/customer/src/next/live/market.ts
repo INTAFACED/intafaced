@@ -247,10 +247,53 @@ export const asKnown = <T>(one: Known<T>): Answer<T> => {
 
 /** The market whose book or trades a screen shows. Only that one is asked every moment; the others move with the list. */
 const near = cell<MarketId | null>({ is: 'known', value: null, at: 0 });
-const look = (market: MarketId) => {
+const FRONT_CLEAR_MS = 400;
+const activeFronts: MarketId[] = [];
+let clearFrontTimer: ReturnType<typeof setTimeout> | undefined;
+const look = (market: MarketId | null, fromWatcher = false) => {
+  if (market !== null) {
+    if (fromWatcher && clearFrontTimer !== undefined) {
+      clearTimeout(clearFrontTimer);
+      clearFrontTimer = undefined;
+    } else if (!fromWatcher && clearFrontTimer !== undefined) {
+      // A cleanup timer is armed after the last watcher left; do not let a stale pre-watch microtask cancel cleanup.
+      return;
+    }
+  }
   const now = near.read();
   if (now.is === 'known' && now.value !== market) near.set({ is: 'known', value: market, at: Date.now() });
 };
+const watchFront = <T>(market: MarketId, source: Live<T>): Live<T> => ({
+  read: source.read,
+  watch(onChange) {
+    activeFronts.push(market);
+    if (clearFrontTimer !== undefined) {
+      clearTimeout(clearFrontTimer);
+      clearFrontTimer = undefined;
+    }
+    let gone = false;
+    queueMicrotask(() => {
+      if (!gone) look(market, true);
+    });
+    const stop = source.watch(onChange);
+    return () => {
+      if (gone) return;
+      gone = true;
+      stop();
+      const idx = activeFronts.lastIndexOf(market);
+      if (idx >= 0) activeFronts.splice(idx, 1);
+      if (activeFronts.length > 0) {
+        look(activeFronts.at(-1)!, true);
+      } else {
+        if (clearFrontTimer !== undefined) clearTimeout(clearFrontTimer);
+        clearFrontTimer = setTimeout(() => {
+          clearFrontTimer = undefined;
+          if (activeFronts.length === 0) look(null, true);
+        }, FRONT_CLEAR_MS);
+      }
+    };
+  },
+});
 
 export const inFront = (): MarketId | null => {
   const now = near.read();
@@ -335,9 +378,15 @@ const bookOf = perKey((key): Live<Book> => {
       }),
   );
 });
+const frontBookOf = perKey((key): Live<Book> => {
+  const [market = ''] = key.split(' ');
+  return watchFront(market, bookOf(key));
+});
 export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book> => {
-  if (!beside) queueMicrotask(() => look(market));
-  return bookOf(group ? `${market} ${group}` : market);
+  const key = group ? `${market} ${group}` : market;
+  if (beside) return bookOf(key);
+  queueMicrotask(() => look(market));
+  return frontBookOf(key);
 };
 
 const printsOf = perKey((market): Live<readonly Print[]> =>
@@ -356,10 +405,11 @@ const printsOf = perKey((market): Live<readonly Print[]> =>
       ),
   ),
 );
+const frontPrintsOf = perKey((market): Live<readonly Print[]> => watchFront(market, printsOf(market)));
 
 export const prints = (market: MarketId): Live<readonly Print[]> => {
   queueMicrotask(() => look(market));
-  return printsOf(market);
+  return frontPrintsOf(market);
 };
 
 /**
