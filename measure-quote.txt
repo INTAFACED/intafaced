@@ -1,0 +1,38 @@
+import { expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { bookedOf } from './index';
+function history(n,k,other=false) {
+ return Array.from({length:n},(_,i)=>({
+   at:i,group:other&&i%11===0?'money':'trades',
+   market:other&&i%13===0?null:other&&i%7===0?'AAA-USDC':'M'+(i%k)+'-PERP',
+   cost:-BigInt(i%173+1)*1000000000000000n,paid:BigInt(i%17-9)*500000000000000n,
+   closed:BigInt((i%3)-1)*1000000000000000000000000000n+BigInt(i%11),uncounted:null
+ }))
+}
+function digest() {
+ const h=createHash('sha256');
+ let count=0;
+ function check(rows) {
+  const b=bookedOf(rows);
+  h.update(JSON.stringify(b,(k,v)=>typeof v==='bigint'?v.toString():v instanceof Map?[...v]:v));count++;
+ }
+ for(const k of [1,4,79,300])for(const n of [0,1,2,7,51,301,2000])for(const mixed of [false,true]){
+  const rows=history(n,k,mixed);check(rows);check(rows.toReversed());
+  if(n)check([...rows,{...rows[0],group:'trades',market:'M0-PERP',uncounted:'unknown'}]);
+ }
+ console.log("ALL_MATCH",count,h.digest('hex'))
+}
+it('compares totals, missing values and market order',()=>{
+ digest()
+ for(let j=0;j<50;j++)bookedOf(history(50,4));
+ for(const [n,k,reps] of [[100,1,300],[2000,100,50],[2000,10,25],[2000,1,10],[10000,10,4],[10000,1,2]]){
+  const rows=history(n,k);
+  const cpu=process.cpuUsage(),start=performance.now();
+  let result;
+  for(let i=0;i<reps;i++) result=bookedOf(rows);
+  const ms=performance.now()-start,u=process.cpuUsage(cpu);
+  expect(result.by.size).toBe(k)
+  expect([...result.by.values()].reduce((a,b)=>a+b,0n)).toEqual(result.closed+result.funding-result.fees)
+  console.log('RESULT',n,k,reps,((u.user+u.system)/1000/reps).toFixed(4),(ms/reps).toFixed(4),Math.round(process.resourceUsage().maxRSS/1024))
+ }
+},90000);
