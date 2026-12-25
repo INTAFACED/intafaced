@@ -37,6 +37,7 @@ import {
 import { usePlan, valid, shifted, type Plan } from './plan';
 import { Field, Head, Leverage } from '../look';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
+import { ENTER } from '../../../base/keys.ts';
 export { Field };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const p = usePlug(),
@@ -702,7 +703,7 @@ function OrderTicket({ m }: { m: Market }) {
             >
               {m.open ? (
                 <>
-                  Review · {label} <kbd>↵</kbd>
+                  Review · {label} <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>

@@ -61,6 +61,7 @@ import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './su
 import { turn } from './tuner.tsx';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
+import { ENTER, keys } from '../../base/keys.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
@@ -867,7 +868,7 @@ export function Palette({
             ) : s.ghost ? (
               <kbd>Tab</kbd>
             ) : null}
-            <kbd>{s.open ? 'Esc' : '⌘K'}</kbd>
+            <kbd>{s.open ? 'Esc' : keys('mod+K')}</kbd>
           </label>
         </Pane>
         {s.open && (move === null || !home) ? (
@@ -888,7 +889,7 @@ export function Palette({
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
                       {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
-                      <kbd>↵</kbd>
+                      <kbd>{ENTER}</kbd>
                     </button>
                   )}
                 </div>
@@ -972,7 +973,7 @@ export function Palette({
                           onClick={() => take(on)}
                         >
                           {on.verb ?? verb(on, plug)}
-                          <kbd>↵</kbd>
+                          <kbd>{ENTER}</kbd>
                         </button>
                         {on.more.length ? (
                           <div>
@@ -985,7 +986,7 @@ export function Palette({
                                 onClick={() => to(p)}
                               >
                                 {w}
-                                {i || on.more.length > 2 ? null : <kbd>⌘↵</kbd>}
+                                {i || on.more.length > 2 ? null : <kbd>{keys('mod+enter')}</kbd>}
                               </button>
                             ))}
                           </div>
