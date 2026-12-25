@@ -88,10 +88,15 @@ test('Activity reads the headline, days and exceptions together, including when 
     ),
   );
   expect(total()).toBe('…');
-  expect(text('.a-from')).toContain('Reading your trades');
+  expect(text('.a-why')).toContain('Reading your days');
+  const noFalseEmpty = () => {
+    for (const panel of ['.a-from', '.a-best', '.a-worst']) expect(text(panel)).not.toMatch(/None yet|No trade ended|Reading your trades/);
+  };
+  noFalseEmpty();
   act(() => activity.set({ is: 'unknown', why: 'History is unavailable.' }));
   expect(total()).toBe('–');
   expect(text('.a-why')).toContain('History is unavailable.');
+  noFalseEmpty();
 
   const today = midnight(Date.now());
   const days = Array.from({ length: 36 }, (_, i): Day => {
