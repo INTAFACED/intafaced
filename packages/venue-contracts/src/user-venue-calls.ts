@@ -50,7 +50,7 @@ export const USER_VENUE_READS = {
   builderClaims: { path: '/builder-claims', args: ['builder'] },
   builderAccountMode: { path: '/builder-account-mode', args: ['builder'] },
   agents: { path: '/agents', args: ['account', 'now'] },
-  leverage: { path: '/leverage', args: ['account', 'symbol'] },
+  leverage: { path: '/leverage', args: ['account', 'symbol', 'options'] },
   leverageChange: { path: '/leverage-change', args: ['account', 'symbol', 'leverageBps', 'marginMode'] },
   isolatedMargin: { path: '/isolated-margin', args: ['account', 'symbol'] },
   marginChange: { path: '/margin-change', args: ['account', 'nonce'] },

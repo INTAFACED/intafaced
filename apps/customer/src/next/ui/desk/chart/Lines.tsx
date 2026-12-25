@@ -1,7 +1,7 @@
 // The small lines of watchlist and account, and what measures a box.
-import { memo, useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import { useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
-import { State, useFeed, usePlug, val } from '../core';
+import { useFeed, usePlug, val } from '../core';
 
 export function useBox<T extends Element>(ref: RefObject<T | null>) {
   const [box, set] = useState({ w: 0, h: 0 });
@@ -29,14 +29,12 @@ const NONE_KEPT = { is: 'known', value: {}, at: 0 } as const;
 /** Where nobody keeps the last day of every market. */
 export const NO_DAYS: Live<Readonly<Record<MarketId, readonly Candle[]>>> = { read: () => NONE_KEPT, watch: () => () => {} };
 /** One market's last day for a small line in a list: from the one read for every market. Only one that is missing there asks for its own. */
-export function useLastDay(id: MarketId): readonly Candle[] | undefined {
+export function useLastDay(id: MarketId, kept: readonly Candle[] | undefined, live: boolean): readonly Candle[] | undefined {
   const plug = usePlug(),
-    lately = useFeed(plug.lately ?? NO_DAYS),
-    kept = val(lately)?.[id];
-  const source = useMemo(() => plug.candles(id, '1h'), [plug, id]),
+    source = useMemo(() => plug.candles(id, '1h'), [plug, id]),
     quiet = useMemo(() => ({ read: source.read, watch: () => () => {} }), [source]);
-  const own = val(useFeed(kept || lately.is === 'loading' ? quiet : source));
-  return (kept ?? own)?.slice(-24);
+  const own = val(useFeed(live ? source : quiet));
+  return (kept?.length ? kept : own)?.slice(-24);
 }
 
 /** A small line beside a day's change wears that change's colour: green next to a red figure reads as a mistake. */
@@ -101,18 +99,3 @@ export function Spark({
     </svg>
   );
 }
-export const Trend = memo(function Trend({ id, step = '1h', count = 25 }: { id: MarketId; step?: Step; count?: number }) {
-  const [state] = useBars(id, step);
-  const bars = val(state);
-  return (
-    <span className={'trend' + (bars?.length ? '' : ' wait')} title={state.is === 'old' ? 'Recorded trend' : undefined}>
-      {bars?.length ? (
-        <Spark points={bars.slice(-count)} />
-      ) : (
-        <span className="screenOnly">
-          <State of={state} />
-        </span>
-      )}
-    </span>
-  );
-});

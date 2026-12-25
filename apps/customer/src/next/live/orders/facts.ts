@@ -110,6 +110,8 @@ type Read = Pick<
   | 'accountMode'
 >;
 interface Reading {
+  /** Before an opening order leaves, a setting from the ticket's earlier look is too old. */
+  readonly checkLeverage?: boolean;
   readonly venue: Read;
   readonly api: Pick<ApiClient, 'call'>;
   readonly status: VenueUp;
@@ -212,7 +214,7 @@ function withRates(market: VenueMarket, own: Awaited<Reading['rates']>): VenueMa
  * price and the account as soon as they are there, for the first figures on a screen.
  */
 export async function readFacts(
-  { venue, api, status, owner, rates }: Reading,
+  { venue, api, status, owner, rates, checkLeverage }: Reading,
   symbol: string,
   early?: (facts: Facts) => void,
   signal?: AbortSignal,
@@ -241,7 +243,7 @@ export async function readFacts(
     venue.openOrders(owner, signal),
     venue.accountSummary(owner, signal),
     // A coin has no leverage.
-    coin ? null : venue.leverage(owner, symbol, signal),
+    coin ? null : venue.leverage(owner, symbol, signal, undefined, checkLeverage),
     coin ? venue.balances(owner, signal) : null,
     coin ? venue.accountMode(owner, signal) : null,
   ]);

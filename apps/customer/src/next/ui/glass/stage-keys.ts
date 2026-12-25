@@ -1,5 +1,6 @@
 /** Small helpers shared by Home and the Stage sheet, kept separate so cold-open Home does not load Stage or its forms. */
 import { useEffect, useRef } from 'react';
+import { composing } from '../../base/keys.ts';
 import type { Dec } from '../../plug.ts';
 import type { Page } from '../columns/trail.ts';
 
@@ -27,18 +28,18 @@ export function useGoing(on: boolean): void {
   }, [on]);
 }
 
-export function useStageKeys(on: boolean, back: () => void): void {
+export function useStageKeys(on: boolean, back: () => void, capture = false): void {
   const b = useRef(back);
   b.current = back;
   useEffect(() => {
     if (!on) return;
     const f = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (e.key === 'Escape' && !composing(e) && !e.repeat && !e.defaultPrevented) {
         e.preventDefault();
         if (!onItsWay()) b.current();
       }
     };
-    addEventListener('keydown', f);
-    return () => removeEventListener('keydown', f);
-  }, [on]);
+    addEventListener('keydown', f, capture);
+    return () => removeEventListener('keydown', f, capture);
+  }, [on, capture]);
 }

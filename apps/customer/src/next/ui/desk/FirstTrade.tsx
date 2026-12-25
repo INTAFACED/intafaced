@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import type { Dec, Market, Side } from '../../plug';
+import type { Candle, Dec, Market, Side } from '../../plug';
 import { add, cmp, div, sub, mul, round, min, toPixel } from '../../base/dec';
 import { dollars } from '../../base/dollars';
 import { useProposal } from './Link';
@@ -21,7 +21,8 @@ import {
   val,
   State,
 } from './core';
-import { snapped, Spark, trendInk, useBars, useLastDay } from './chart';
+import { NO_DAYS, snapped, Spark, trendInk, useBars, useLastDay } from './chart';
+import { useChartPriority } from './parts/MarketPeek';
 import { shifted, stopPrice } from './parts/plan';
 import { keys } from '../../base/keys';
 
@@ -101,11 +102,11 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
     </div>
   );
 }
-function RangeRow({ id }: { id: string }) {
+function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | undefined; live: boolean }) {
   const { go } = useShell(),
     quote = useQuote(id),
     q = val(quote),
-    day = useLastDay(id);
+    day = useLastDay(id, kept, live);
   const bars = day?.length && q ? [...day, { t: day.at(-1)!.t, v: toPixel(q.mark) }] : day;
   return (
     <tr>
@@ -144,7 +145,12 @@ function MarketStudy({
   const p = usePlug(),
     watch = useFeed(p.watchlist),
     heading = useHeading(),
-    { popup, go } = useShell();
+    { popup, go, market } = useShell(),
+    rows = (ids ?? val(watch) ?? []).slice(0, 8),
+    days = val(useFeed(p.lately ?? NO_DAYS)),
+    // A failed batch isn't eight missing markets. A successful empty reply can mean the service keeps no lines.
+    missing = days ? rows.filter((id) => !days[id]?.length) : [],
+    ready = useChartPriority(market, missing, []);
   return (
     <div className="study">
       <div className="studyHead">
@@ -175,8 +181,8 @@ function MarketStudy({
             </tr>
           </thead>
           <tbody>
-            {(ids ?? val(watch))?.slice(0, 8).map((id) => (
-              <RangeRow key={id} id={id} />
+            {rows.map((id) => (
+              <RangeRow key={id} id={id} kept={days?.[id]} live={ready.has(id) && missing.includes(id)} />
             ))}
           </tbody>
         </table>

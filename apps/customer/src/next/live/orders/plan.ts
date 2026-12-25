@@ -175,6 +175,18 @@ const restingIds = (f: Facts, exitsOnly = false) =>
 export const unchanged = (then: Facts, now: Facts, exitsOnly = false) =>
   same(positionIn(then), positionIn(now)) && restingIds(then, exitsOnly) === restingIds(now, exitsOnly);
 
+// The market setting can be cached even after the open position has changed.
+export function sameLeverage(then: Facts, now: Facts): boolean {
+  const a = positionIn(then),
+    b = positionIn(now);
+  return (
+    then.leverage?.leverageBps === now.leverage?.leverageBps &&
+    then.leverage?.marginMode === now.leverage?.marginMode &&
+    a?.leverageBps === b?.leverageBps &&
+    a?.marginMode === b?.marginMode
+  );
+}
+
 export type Planned = { readonly ok: true; readonly plan: Plan } | { readonly ok: false; readonly refusal: Refusal };
 export const no = (refused: string, words: string): Planned => ({ ok: false, refusal: { refused, words } });
 
@@ -317,6 +329,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       closes: false,
       again: (now) => {
         if (!unchanged(f, now)) return CHANGED;
+        // The steps are fixed. A leverage change since review could require a step that was never planned.
+        if (!sameLeverage(f, now)) return CHANGED;
         if (order.type === 'market' && (!f.best || !now.best || pastHalf(order.side, order.price, f.best, now.best))) return MOVED;
         return first(judgeOpen(fixed, now).problems);
       },
