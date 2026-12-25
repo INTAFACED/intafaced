@@ -105,6 +105,9 @@ const PastReceiptModal = later<ComponentProps<typeof import('./Review').PastRece
   (p) => p.close,
 );
 const EditModal = modalLater<ComponentProps<typeof import('./Review').Edit>>(() => import('./Review').then((m) => m.Edit));
+const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').EditMargin>>(() =>
+  import('./Review').then((m) => m.EditMargin),
+);
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
@@ -773,6 +776,8 @@ function WorkspaceApp({
                 <SharedTradeModal shut={shutModal} props={{ raw: modal.trade }} />
               ) : 'edit' in modal ? (
                 <EditModal shut={shutModal} props={{ item: modal.edit }} />
+              ) : 'margin' in modal ? (
+                <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
               ) : 'receipt' in modal ? (
                 <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (

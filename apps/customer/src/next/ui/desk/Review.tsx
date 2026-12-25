@@ -22,6 +22,8 @@ import {
   Pair,
   pct,
   price,
+  State,
+  Tabs,
   time,
   tone,
   units,
@@ -39,8 +41,9 @@ import { recordOf } from './parts/shared-link';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
-import { add, cmp, mul, sub, toPixel } from '../../base/dec';
+import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
 import { dollars, noLess } from '../../base/dollars';
+import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { triesAgain } from '../columns/kept.ts';
@@ -1610,6 +1613,116 @@ export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) 
     </Window>
   );
 }
+export function EditMargin({ r }: { r: Position }) {
+  const p = usePlug(),
+    { review } = useShell(),
+    m = useMarket(r.market),
+    positions = useFeed(p.positions),
+    current = currentPosition(positions, r.market);
+  const [change, setChange] = useState<'add' | 'take'>('add'),
+    [amount, setAmount] = useState('');
+  useFeed(p.previewChanges ?? NOT_YET);
+  const title = base(r.market) + ' · Margin';
+  let unavailable: ReactNode;
+  if (p.mode === 'watching') unavailable = 'View only';
+  else if (positions.is !== 'known')
+    unavailable = (
+      <>
+        Position · <State of={positions} />
+      </>
+    );
+  else if (!current) unavailable = 'This position is closed.';
+  else if (current.marginMode !== 'isolated') unavailable = 'This position now uses cross margin.';
+  else if (current.side !== r.side || current.openedAt !== r.openedAt) unavailable = 'This position changed. Reopen it to edit margin.';
+  if (unavailable)
+    return (
+      <Card typed title={title}>
+        <p role="alert">{unavailable}</p>
+      </Card>
+    );
+
+  const draft: Draft = { do: 'margin', market: r.market, change, amount };
+  // Ask for the limits immediately. The sample dollar is never a projection or a draft to review.
+  const previewDraft = amount ? draft : { ...draft, amount: '1' },
+    v = p.preview(previewDraft),
+    own = v.ownMargin,
+    after = valid(amount) && !v.problems.some((problem) => problem.weight === 'stops') ? own?.after : null,
+    adding = change === 'add',
+    shares = adding ? ['0.25'] : ['0.25', '0.5'],
+    maxText = own && '$' + money(round(own.most, 2, 'floor'));
+  const chip = (label: string, pick: string, title = cash(pick)) => (
+    <button type="button" key={label} disabled={!valid(pick)} title={title} onClick={() => setAmount(pick)}>
+      {label}
+    </button>
+  );
+  const quick = (label: string, value: string) => own && chip(label, round(min(own.most, value), 2, 'floor'));
+  return (
+    <Card typed title={title}>
+      <form
+        className="marginEdit"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (after) review(draft);
+        }}
+      >
+        <Tabs
+          label="Margin change"
+          kind="segment"
+          items={['Add', 'Remove']}
+          value={adding ? 'Add' : 'Remove'}
+          onChange={(tab) => {
+            const next = tab === 'Add' ? 'add' : 'take';
+            if (next !== change) {
+              setChange(next);
+              setAmount('');
+            }
+          }}
+        />
+        <Field
+          startHere
+          label={adding ? 'Add margin' : 'Remove margin'}
+          value={amount}
+          change={setAmount}
+          unit={own?.asset ?? 'USDC'}
+          step="1"
+        />
+        {own && (
+          <>
+            <div className="chips">
+              {adding && ['2', '10', '50'].map((value) => quick('$' + value, value))}
+              {shares.map((share) => quick(pct(share, 0, false), mul(own.most, share, 'floor')))}
+              {chip('Max', own.most, maxText)}
+            </div>
+            <Pair name={adding ? 'Max to add' : 'Max to remove'}>{maxText}</Pair>
+          </>
+        )}
+        <div aria-live="polite">
+          <Pair name="Margin">
+            {cash(own?.before.margin)}
+            {after && ' → ' + cash(after.margin)}
+          </Pair>
+          <Pair name="Available">
+            {cash(own?.before.free)}
+            {after && ' → ' + cash(after.free)}
+          </Pair>
+          <Pair name="Liquidation">
+            {own?.safe ? 'None at size' : price(v.liquidation.before, m)}
+            {after && ' → ' + (v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after, m))}
+          </Pair>
+          {v.problems.map((problem, i) => (
+            <p key={i} role={problem.weight === 'stops' ? 'alert' : 'status'}>
+              {!amount && own && (problem.field === 'size' || problem.weight === 'warns') && `For ${cash(previewDraft.amount)} · `}
+              {problem.words}
+            </p>
+          ))}
+        </div>
+        <button type="submit" className="primary" disabled={!after}>
+          Review margin
+        </button>
+      </form>
+    </Card>
+  );
+}
 function EditPosition({ r }: { r: Position }) {
   const m = useMarket(r.market),
     { review, popup } = useShell(),
@@ -1697,6 +1810,11 @@ function EditPosition({ r }: { r: Position }) {
         <summary>
           Margin and leverage · {r.marginMode} {r.leverage}×
         </summary>
+        {r.marginMode === 'isolated' && p.mode !== 'watching' && (
+          <button className="minor" onClick={() => popup({ margin: current ?? r })}>
+            Edit margin
+          </button>
+        )}
         <div className="spread">
           <select aria-label="Margin mode" value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
             {!m?.isolatedOnly && <option value="cross">Cross</option>}

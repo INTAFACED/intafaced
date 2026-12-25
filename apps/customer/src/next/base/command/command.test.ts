@@ -596,6 +596,64 @@ it('describes every Size unit honestly, including free-margin orders', () => {
   expect(close(btcPerp.id, '0.5')).toBe('Close half of BTC');
 });
 
+// Catches: pressing Esc while an async command (`working: true`) is in flight fails to bump `turn` and clears `working`,
+// so reopening ⌘K before the first call settles lets the stale result hijack the reopened box or clear `working` for a new call.
+it('closing ⌘K while working invalidates the turn so reopening does not get hijacked or lose working state (project-state#5683)', async () => {
+  const addrA = `0x${'a'.repeat(40)}`;
+  const addrB = `0x${'b'.repeat(40)}`;
+  const resolvers: Array<(value: CopyNow) => void> = [];
+  const read = vi.fn(
+    () =>
+      new Promise<CopyNow>((resolve) => {
+        resolvers.push(resolve);
+      }),
+  );
+  const told = vi.fn();
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live<CopyNow>({ at: 'none' }), read });
+  const box = new Command(partial<Plug>({ ...plug, copy }), { here: () => null, open: () => undefined, told });
+
+  // 1) Start async work A, press Esc (back) while pending, then reopen ⌘K and type something else.
+  box.open();
+  box.type(addrA);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  box.back();
+  expect(box.read().open).toBe(false);
+
+  box.open();
+  box.type('ethereum');
+  expect(box.read().text).toBe('ethereum');
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'Stale A failed.', others: [], made: null });
+  // Stale result A must go to host.told instead of mutating the reopened box's hint/state.
+  await vi.waitFor(() => expect(told).toHaveBeenCalledWith('Stale A failed.', false));
+  expect(box.read().hint).toBeNull();
+  expect(box.read().text).toBe('ethereum');
+
+  // 2) Start work A, press Esc, reopen and start work B; when A resolves, B must still show working: true.
+  box.close();
+  box.open();
+  box.type(addrA);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  box.back();
+
+  box.open();
+  box.type(addrB);
+  box.run(box.read().rows.find((one) => one.title === 'Copy its trades into your account'));
+  expect(box.read().working).toBe(true);
+  expect(resolvers).toHaveLength(2);
+
+  // Resolve A while B is still pending: B's working flag must stay true!
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'Stale A2.', others: [], made: null });
+  await vi.waitFor(() => expect(told).toHaveBeenCalledWith('Stale A2.', false));
+  expect(box.read().working).toBe(true);
+
+  // Resolve B: now working clears and B's hint appears in the open box.
+  resolvers.shift()!({ at: 'failed', why: 'nothing there', words: 'B finished.', others: [], made: null });
+  await vi.waitFor(() => expect(box.read().hint).toBe('B finished.'));
+  expect(box.read().working).toBe(false);
+});
+
 // Catches: a week answered with the sum of a day or a month, fees told as funding, and a sum that isn't known yet shown as zero;
 // every one of them is a well-formed amount, so types let it through.
 it('answers what fees and funding cost in the last 7 and 30 days, and never a zero nobody knows', () => {

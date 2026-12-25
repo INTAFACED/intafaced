@@ -263,7 +263,7 @@ export class Command {
     this.kept = text ? { text, row: rows[at]?.id ?? null, here: this.seen.here, until: this.now() + (this.ran ? KEEP_AFTER : KEEP) } : null;
     // A review that was only being read or looked at is gone with the box. One that is on its way isn't.
     const alive = review?.state === 'sending' ? review : null;
-    if (!alive && !this.s.working) this.turn++;
+    if (!alive) this.turn++;
     this.put({ ...CLOSED, refused: this.s.refused, select: this.s.select, review: alive });
   }
   /** The key that opens the box: again, it opens the actions of the chosen row; once more, it closes them. */
@@ -581,6 +581,7 @@ export class Command {
     this.do(r.do);
   }
   private takeBack(): void {
+    if (this.s.working) return;
     const u = this.undo;
     if (!u || !(u.still?.() ?? true)) return this.no('There is nothing to undo.');
     if (u.do.to !== 'review') this.undo = null;
@@ -651,7 +652,7 @@ export class Command {
     this.put({ working: true, menu: null, hint: 'One moment.' });
     const end = (d: Do): void => {
       const here = turn === this.turn && this.s.open;
-      this.put({ working: false, ...(here ? { hint: null } : {}) });
+      if (here) this.put({ working: false, hint: null });
       if (here) return this.do(d);
       if (d.to === 'told') {
         if (d.undo) this.undo = d.undo;
