@@ -1,3 +1,4 @@
+import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
@@ -52,7 +53,9 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     row = useKnown(plug.daily?.board)?.rows[a?.id ?? id];
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
-      return x ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.marginMode}` : null;
+      return x
+        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.marginMode}|${x.size}`
+        : null;
     }),
     p = known(mine),
     blind = mine.is === 'unknown',
@@ -101,6 +104,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ] as [string, Page, string?][])
       : []),
   ];
+  const half = market && halfOf(plug, market, a.symbol);
   const acts: [string, Any, string?][] = market
     ? [
         [
@@ -109,7 +113,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           /* bright only when it is certain that there is none */ stop || guards === 'unknown' || guards === 'fired' ? '' : 'main',
         ],
         // how much is said already: straight to the review, as from a row on Home and from what is typed
-        ['Close half', sure({ do: 'close', market, share: '0.5', kind: 'market' })],
+        ...(half ? [['Close half', sure(half.draft), 'half-size'] as [string, Page, string]] : []),
         ['Close', sure({ do: 'close', market, share: '1', kind: 'market' })],
       ]
     : own.slice(0, 3);
@@ -178,7 +182,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             ) : null}
           </span>
         </div>
-        <Risk a={a} at={at} />
+        <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
           <Picture a={a} market={future} span={span} spot={spot} />
         </div>
@@ -237,8 +241,16 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
             at={at}
             spot={spot}
             or={acts.map(([w, page, k]) => (
-              <button key={w} type="button" className={k ?? ''} onClick={() => go(page)}>
+              <button
+                key={w}
+                type="button"
+                aria-label={w}
+                aria-description={k === 'half-size' && half ? half.amount : undefined}
+                className={k ?? ''}
+                onClick={() => go(page)}
+              >
                 {w}
+                {k === 'half-size' && half ? <small>{half.amount}</small> : null}
               </button>
             ))}
           />
@@ -272,7 +284,7 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
 const ELSEWHERE = new Set(['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away']);
-function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
+function Risk({ a, at, primary }: { a: Asset; at: number; primary: string | undefined }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
     open = useOpens(),
@@ -288,17 +300,23 @@ function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
   if (!all.length) return null;
   return (
     <>
-      {all.map((d) => {
-        const f = d.fix;
+      {groupReasons(all, primary).map(({ key, reasons, fix: f }) => {
+        const d = reasons[0]!;
+        const other = f?.do === 'close' && f.share === '0.5' ? halfOf(plug, f.market, a.symbol) : null;
+        const dismiss = reasons.filter(mayLeave);
         return (
-          <div key={d.kind} className="risk">
+          <div key={key} className="risk">
             <Sign of="warn" />
-            <p>{plain(d.words)}</p>
+            <p>
+              {reasons.map((reason) => (
+                <span key={reason.kind}>{plain(reason.words)}</span>
+              ))}
+            </p>
             {f ? (
               <button type="button" onClick={() => open(leadsTo(plug, d.market!, f).page, at)}>
                 {f.do === 'close'
-                  ? f.share === '0.5'
-                    ? 'Close half'
+                  ? other
+                    ? 'Close ' + other.amount
                     : 'Make it smaller'
                   : f.do === 'protect'
                     ? leadsTo(plug, d.market!, f).covers
@@ -307,9 +325,9 @@ function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
                     : 'Repair it'}
               </button>
             ) : null}
-            {mayLeave(d) ? (
-              <button type="button" className="quiet" onClick={() => leave(d)}>
-                Leave it
+            {dismiss.length ? (
+              <button type="button" className="quiet" onClick={() => dismiss.forEach((reason) => leave(reason))}>
+                {dismiss.length === 1 ? 'Leave it' : 'Leave these'}
               </button>
             ) : null}
           </div>
