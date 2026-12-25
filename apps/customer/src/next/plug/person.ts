@@ -56,6 +56,8 @@ export interface Ask {
   readonly also?: 'authenticator' | 'recovery code';
   /** Why it is asked once more: the code after it didn't fit, and that used the first proof up; or the new password wasn't good enough. Say it with the ask. */
   readonly because?: string;
+  /** The first proof was right and another is still missing. Say it with the ask: without a word, the same empty field looks like a code that failed. */
+  readonly next?: string;
   /** Practice only: what to type here. The live engine never fills it. */
   readonly tip?: string;
 }
