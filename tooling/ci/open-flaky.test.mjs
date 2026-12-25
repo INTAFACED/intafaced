@@ -36,17 +36,17 @@ test('nothing opens bare or mixed: no kind, both kinds, a bad step, no commit or
 test('a money step carries the money-flaky mark; a non-money step and a unit test do not (#8763)', () => {
   const guard = moneySteps(journeysAt('.'));
   assert.equal(guard['J-cex-spot-02#1'], true);
-  assert.equal(guard['J-agents-01#3'], false);
+  assert.equal(guard['J-home-ia-02#4'], false);
   const money = flakyIssue({ ...base, guard, steps: ['J-cex-spot-02 #1'] });
   assert.match(money.body, /^<!-- money-flaky: J-cex-spot-02#1 -->$/m);
   assert.match(money.body, /failure screenshot.*write the cause/i);
-  const plain = flakyIssue({ ...base, guard, steps: ['J-agents-01 #3'] });
+  const plain = flakyIssue({ ...base, guard, steps: ['J-home-ia-02 #4'] });
   assert.doesNotMatch(plain.body, /money-flaky/);
   assert.doesNotMatch(plain.body, /failure screenshot.*write the cause/i);
   const unit = flakyIssue({ ...base, guard, tests: ['services/svc-bank/src/a.test.ts'] });
   assert.doesNotMatch(unit.body, /money-flaky/);
   assert.doesNotMatch(unit.body, /failure screenshot.*write the cause/i);
-  const both = flakyIssue({ ...base, guard, steps: ['J-agents-01 #3', 'J-cex-spot-02 #1'] });
+  const both = flakyIssue({ ...base, guard, steps: ['J-home-ia-02 #4', 'J-cex-spot-02 #1'] });
   assert.deepEqual(both.body.match(/<!-- money-flaky: [^>]+ -->/g), ['<!-- money-flaky: J-cex-spot-02#1 -->']);
   assert.match(both.body, /failure screenshot.*write the cause/i);
   const unknown = flakyIssue({ ...base, guard: {}, steps: ['J-nowhere-01 #1'] });

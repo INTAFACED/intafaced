@@ -17,21 +17,16 @@ test('a misspelled profile starts nothing, and Edge is told which services the b
   assert.deepEqual(edgeUpstreamsOff({ BANK_URL: 'bank', CAMPAIGNS_URL: 'campaigns' }, desk), ['CAMPAIGNS_URL']);
 });
 
-test("the beta runs every service the launch desk's walks use (#13674)", async () => {
+test('the beta runs every service the walks use (#13674)', async () => {
   const { UPSTREAMS } = await tsImport('../../services/svc-edge/src/routes.ts', import.meta.url);
   const longestFirst = [...UPSTREAMS].sort((a, b) => b.prefix.length - a.prefix.length);
   const serviceOf = (api) => {
     const route = longestFirst.find((u) => api === u.prefix || api.startsWith(`${u.prefix}/`));
     return route?.envVar.replace(/_URL$/, '').toLowerCase().replaceAll('_', '-');
   };
-  // J-home-ia-11 checks the whole tester build.
-  const notOnBeta = ['J-home-ia-11'];
-  const journeys = JSON.parse(readFileSync(path.join(ROOT, 'docs/roadmap/journeys.json'), 'utf8'));
-  const launch = journeys.filter((j) => j.order === 1 && !notOnBeta.includes(j.id)).map((j) => j.id);
   const dir = path.join(ROOT, 'apps/customer/tests/real-app');
-  const walks = readdirSync(dir).filter(
-    (f) => f.endsWith('.pw.mjs') && launch.some((id) => f === `${id}.pw.mjs` || f.startsWith(`${id}-`)),
-  );
+  // J-home-ia-11 checks the whole tester build.
+  const walks = readdirSync(dir).filter((f) => f.endsWith('.pw.mjs') && !f.startsWith('J-home-ia-11'));
   const missing = (off) =>
     walks.flatMap((f) => {
       const text = readFileSync(path.join(dir, f), 'utf8');
@@ -41,8 +36,8 @@ test("the beta runs every service the launch desk's walks use (#13674)", async (
     });
   assert.deepEqual(missing(offOnBeta), []);
   assert.deepEqual(
-    missing((name) => name === 'quant').filter((m) => m.startsWith('J-wallet-13')),
-    ['J-wallet-13.pw.mjs: quant'],
+    missing((name) => name === 'bank').filter((m) => m.startsWith('next-frozen')),
+    ['next-frozen.pw.mjs: bank'],
   );
 });
 

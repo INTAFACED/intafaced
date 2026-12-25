@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { firstOfDay, forgiveLate, pickBase } from './main-base.mjs';
+import { firstOfDay, pickBase } from './main-base.mjs';
 import { baseRef, runsEverything } from './ci-affected.mjs';
 
 const run = (id, conclusion, { day = '2026-12-08', status = 'completed', sha = `a${id}` } = {}) => ({
@@ -22,22 +22,6 @@ test("a push to main tests what changed since main's newest green run", () => {
 test("a red run after the green one leaves the base at the green one, so the red change's tests run again", () => {
   const got = pick([run(1, 'success'), run(2, 'success'), run(3, 'failure'), run(4, 'failure')]);
   assert.equal(got.sha, 'a2', 'main stays red until the tests the red changes broke pass');
-});
-
-// Catches: a red desk frame on main, which runs after the merge until the launch, making every later run test everything again.
-test('a run red only in the checks that come after the merge is a base; one red anywhere else, or unread, is not', async () => {
-  const desk = [
-    { name: 'Tests (1/9)', conclusion: 'success' },
-    { name: 'Perp desk frame (3/14)', conclusion: 'failure' },
-  ];
-  const tests = [...desk, { name: 'Tests (2/9)', conclusion: 'failure' }];
-  const runs = [run(1, 'failure'), run(2, 'success'), run(3, 'failure'), run(4, 'failure'), run(5, 'failure')];
-  const asked = [];
-  const of = (jobs) => async (r) => (asked.push(r.id), jobs[r.id] ?? null);
-  assert.equal(pick(await forgiveLate(runs, of({ 3: desk, 4: desk, 5: tests }), true)).sha, 'a4');
-  assert.deepEqual(asked.sort(), [3, 4, 5], 'nothing older than the newest green run is asked');
-  assert.equal(pick(await forgiveLate(runs, of({ 5: desk }), false)).sha, 'a2', 'from the launch a red one is red');
-  assert.equal(pick(await forgiveLate(runs, of({}), true)).sha, 'a2');
 });
 
 test('a run still going, cancelled, or on a commit this one does not contain is never the base', () => {

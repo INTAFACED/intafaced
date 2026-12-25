@@ -220,7 +220,7 @@ test('the import check catches every way to take Playwright test directly', () =
 
 test('every journey module takes `test` from journey.mjs, so the guard wraps every step', () => {
   const files = journeyModules();
-  assert.ok(files.filter((f) => f.endsWith('.pw.mjs')).length > 100, 'the journeys folder holds the journeys');
+  assert.ok(files.filter((f) => f.endsWith('.pw.mjs')).length > 50, 'the journeys folder holds the journeys');
   const own = new Set([join(JOURNEYS, 'journey.mjs'), join(JOURNEYS, 'real-app.playwright.config.mjs')]);
   const direct = files.filter((f) => !own.has(f) && bringsPlaywrightTest(readFileSync(f, 'utf8'))).map((f) => f.slice(JOURNEYS.length + 1));
   assert.deepEqual(

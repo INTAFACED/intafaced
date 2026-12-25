@@ -12,7 +12,6 @@ import {
   repairOf,
   REPAIR,
   sort,
-  testOf,
   toJudge,
   walksFailed,
 } from './main-trust.mjs';
@@ -257,21 +256,17 @@ test('an alarm names every walk of an outage in a text GitHub takes, and the num
   assert.deepEqual(pullsOf(issue), [12, 15]);
 });
 
-test('a browser check of a screen is named by its test, not by the machine it ran on', () => {
-  const title = '  1) apps/customer/src/features/trade/screen/buy/buy.pw.mjs:105:1 › a double-click on Confirm sends one order ───';
-  assert.deepEqual(testOf({ title, message: '\n    Error: expected 1, got 2\n  at x' }), {
-    what: 'buy.pw.mjs › a double-click on Confirm sends one order',
-    why: 'Error: expected 1, got 2',
-  });
-  assert.equal(testOf({ title: null, message: 'Process completed with exit code 1.' }), null);
-});
-
-// Catches: a room that dies before its tests load going untold, because another room's failing test is named and was known.
-test('a red job that names no test is told by its own name, beside the tests the others name', async () => {
-  const job = (name, step) => ({ name, conclusion: 'failure', steps: [{ name: step, conclusion: 'failure' }] });
-  const desk = { what: 'desk.pw.mjs › X', why: 'late' };
-  const jobs = [job('Perp desk frame (3/14)', 'Run'), job('Money rooms (4/6)', 'Install'), job('Money browser checks', 'Every part')];
-  const reds = await redsOf(jobs, async (j) => (j.name.startsWith('Perp') ? [desk] : []));
-  assert.deepEqual(reds, [desk, { what: 'Money rooms', why: 'Install' }]);
-  assert.deepEqual(await redsOf([jobs[2]], async () => []), [{ what: 'Money browser checks', why: 'Every part' }]);
+// Catches: a job that dies early going untold, and the same failure told twice because it ran on two machines.
+test('a red job of CI is told once by its own name, with what failed in it', () => {
+  const job = (name, step, conclusion = 'failure') => ({ name, conclusion, steps: [{ name: step, conclusion }] });
+  const jobs = [
+    job('Tests (3/14)', 'Failing: svc-pay#test'),
+    job('Tests (4/14)', 'Failing: svc-pay#test'),
+    job('Typecheck & build', 'Install', 'timed_out'),
+    job('Gitleaks', 'Scan', 'success'),
+  ];
+  assert.deepEqual(redsOf(jobs), [
+    { what: 'Tests', why: 'svc-pay#test' },
+    { what: 'Typecheck & build', why: 'Install' },
+  ]);
 });

@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       journeys:
-        description: 'Journey files to run, separated by spaces or commas (e.g. J-wallet-01.pw.mjs). Ignored on main.'
+        description: 'Journey files to run, separated by spaces or commas (e.g. next-front-venue.pw.mjs). Ignored on main.'
         required: false
         default: ''
         type: string
@@ -296,7 +296,7 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
           key: ${{ steps.bins-key.outputs.release }}
 
-  # The short walks and the beta take these same pages. A missing artifact stops the walks.
+  # The short walk and the beta take these same pages. A missing artifact stops the walks.
   fronts:
     name: Build the beta's pages
     needs: [build]
@@ -335,7 +335,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # Sign in, buy and close, on the new front and on today's desk: until the launch this is what the beta waits for
+  # Sign in, buy and close on the new front: until the launch this is what the beta waits for
   # (tooling/beta/beta-host.mjs, project-state decision PR #5549). It runs on the very build the beta takes, before the beta
   # moves, and without a second try: a version whose walk failed once is left out.
   short:
@@ -352,7 +352,6 @@ jobs:
       matrix:
         walk:
           - { on: the new front, file: next-front-venue.pw.mjs }
-          - { on: the desk, file: J-derivatives-01-hl-orders-venue.pw.mjs }
     env: &short-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
@@ -400,7 +399,7 @@ jobs:
       - name: Sign in, buy, close
         env:
           JOURNEY_FILES: ${{ matrix.walk.file }}
-        # Without the new front's three tests that neither buy nor close. A shard runs them too, so a new name there only costs time.
+        # Without the three tests that neither buy nor close. A shard runs them too, so a new name there only costs time.
         run: bash tooling/ci/journey-shard.sh journeys --grep-invert "an order that waits gets another price|an account that can.t be read|a browser whose sign-in is gone signs in again"
       # The alarm names the test that failed from it, as a shard names the same one (tooling/ci/main-trust.mjs).
       - name: Keep the report
@@ -420,7 +419,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # A focused branch run proves both short walks against the same artifact before a change to them reaches main.
+  # A focused branch run proves the short walk against the same artifact before a change to it reaches main.
   try-short:
     name: Try short walk (${{ matrix.walk.on }})
     needs: [build, fronts]

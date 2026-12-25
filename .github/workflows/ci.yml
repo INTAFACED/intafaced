@@ -157,8 +157,6 @@ jobs:
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
       evm: ${{ steps.cls.outputs.evm }}
-      rooms: ${{ steps.cls.outputs.rooms }}
-      desk: ${{ steps.cls.outputs.desk }}
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -872,84 +870,3 @@ jobs:
           done < <(jq -r '.[] | [.name, .check] | @tsv' <<<"$MODELS")
           [ "$count" -ge 1 ] || { echo "::error::no model was checked"; exit 1; }
           exit "$bad"
-
-  money-rooms:
-    name: Money rooms (${{ matrix.part }}/6)
-    needs: [changes]
-    if: needs.changes.outputs.rooms != '[]'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(needs.changes.outputs.rooms) }} # until the launch one machine with two of the six on a pull request (tooling/ci/phase.mjs)
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Install
-        run: pnpm install --frozen-lockfile
-      - name: Build the packages the customer app imports
-        run: pnpm exec turbo run build --filter=@intafaced/customer^...
-      - name: Install the browser
-        timeout-minutes: 15
-        uses: ./.github/actions/browser
-      - name: One figure, one value across rooms
-        if: ${{ !cancelled() && contains(matrix.part, '1') }}
-        run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs --reporter=list,github
-      - name: Notifications room in the harness
-        if: ${{ !cancelled() && contains(matrix.part, '1') }}
-        run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs --reporter=list,github
-      - name: Money screen in the harness
-        if: ${{ !cancelled() && contains(matrix.part, '2') }}
-        run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs --reporter=list,github
-      - name: Buy and sell in the harness
-        if: ${{ !cancelled() && contains(matrix.part, '3') }}
-        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs --reporter=list,github
-      - name: Coin room in the harness
-        if: ${{ !cancelled() && contains(matrix.part, '4') }}
-        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs --reporter=list,github
-      - name: Beta rooms when every read fails
-        if: ${{ !cancelled() && contains(matrix.part, '5') }}
-        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs --reporter=list,github
-      - name: Way in at phone and desk size
-        if: ${{ !cancelled() && contains(matrix.part, '5') }}
-        run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs --reporter=list,github
-      - name: Account settings in the harness
-        if: ${{ !cancelled() && contains(matrix.part, '6') }}
-        run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs --reporter=list,github
-      - name: APP system screens, built
-        if: ${{ !cancelled() && contains(matrix.part, '6') }}
-        run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs --reporter=list,github
-
-  desk:
-    name: Perp desk frame (${{ matrix.shard }}/14)
-    needs: [changes]
-    if: needs.changes.outputs.desk == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - name: Install
-        run: pnpm install --frozen-lockfile
-      - name: Build the packages the customer app imports
-        run: pnpm exec turbo run build --filter=@intafaced/customer^...
-      - name: Install the browser
-        timeout-minutes: 15
-        uses: ./.github/actions/browser
-      - name: Perp desk frame on the demo world
-        env:
-          PERPS_FIT_SHARD: ${{ matrix.shard }}/14
-        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --reporter=list,github

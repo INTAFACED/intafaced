@@ -34,7 +34,6 @@ jobs:
     permissions:
       contents: read # the commits between two runs
       actions: read # main's runs, their jobs and reports
-      checks: read # the failing tests a job names in its annotations
       issues: write # the alarm
       pull-requests: write # the comment on the pull request
     steps:

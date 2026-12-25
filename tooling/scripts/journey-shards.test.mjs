@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
-  ALSO_RUN,
   FILE_ENTRY_MS,
   JOURNEY_DIR,
   MAX_SHARDS,
@@ -39,9 +38,9 @@ test('the plan main runs holds every launch walk exactly once', () => {
   const listed = readListedJourneyIds();
   const launch = launchFiles(journeyFiles(JOURNEY_DIR), listed);
   assert.deepEqual(
-    [...listed, ...ALSO_RUN].filter((id) => !launch.some((f) => journeyIdOf(f) === id)),
+    journeyFiles(JOURNEY_DIR).filter((f) => !launch.includes(f)),
     [],
-    'a journey main has to run, with no walk',
+    'a walk main would leave out',
   );
   const run = planner();
   assert.equal(run.status, 0, run.stderr);
