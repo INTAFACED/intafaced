@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
-import { signUpInBrowser, STACK_PORTS } from './stack.mjs';
+import { actedAs, DEVICE_KEY, EDGE, ORIGIN, STACK_PORTS } from './stack.mjs';
 
 // J-ops-console-02 step #1: a founder finds customers in the console by the start of a handle or a whole email (identity's
 // operator search). 26 fresh TEST customers share a handle start, one more than identity's page of 25: the first page shows
@@ -37,21 +37,30 @@ async function identityDb(read) {
 
 const searchHash = (kind, value) => createHash('sha256').update(`${kind}\0${value}`).digest('hex');
 
+/** Registers one fresh TEST customer through Edge's real identity registration door (no browser context needed for search fixtures). */
+async function registerCustomer(who) {
+  const res = await fetch(`${EDGE}/api/identity/trpc/auth.register`, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceKey: DEVICE_KEY, handle: who.handle, email: who.email, password: who.password, region: 'DE' }),
+  });
+  const body = await res.text();
+  if (res.status !== 200) throw new Error(`register ${who.email} refused: ${res.status} ${body.slice(0, 300)}`);
+  actedAs(who);
+}
+
 test('J-ops-console-02 #1 customer search by handle start and by email', async ({ browser }) => {
   test.setTimeout(600_000);
   const prefix = `q${Date.now().toString(36)}`;
   const people = [];
   for (let n = 1; n <= PEOPLE; n++) {
-    const context = await browser.newContext();
-    const page = await context.newPage();
     const who = {
       handle: `${prefix}n${n}`,
       email: `${prefix}n${n}@local-test.invalid`,
       password: `TEST-${randomBytes(9).toString('base64url')}-9a`,
     };
-    await signUpInBrowser(page, who);
+    await registerCustomer(who);
     people.push(who);
-    await context.close();
   }
 
   const context = await browser.newContext();
