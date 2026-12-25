@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { ensureHooksPath, parseRustToolchain, pinnedRustToolchainInstalled, pnpmInstallArgs } from './setup-worktree.mjs';
+
+test('pnpmInstallArgs passes --ignore-scripts and bounded concurrency', () => {
+  assert.deepEqual(pnpmInstallArgs({}), [
+    'install',
+    '--frozen-lockfile',
+    '--prefer-offline',
+    '--ignore-scripts',
+    '--child-concurrency=2',
+    '--network-concurrency=4',
+  ]);
+  assert.deepEqual(pnpmInstallArgs({ INTAFACED_LOCAL_JOBS: '4' }), [
+    'install',
+    '--frozen-lockfile',
+    '--prefer-offline',
+    '--ignore-scripts',
+    '--child-concurrency=4',
+    '--network-concurrency=4',
+  ]);
+});
+
+test('parseRustToolchain reads pinned channel and components while ignoring comments', () => {
+  const toml = `# channel = "0.0.0"\n[toolchain]\nchannel = "1.100.0"\ncomponents = ["rustfmt", "clippy"]\nprofile = "minimal"\n`;
+  assert.deepEqual(parseRustToolchain(toml), { channel: '1.100.0', components: ['rustfmt', 'clippy'] });
+  assert.equal(parseRustToolchain('[toolchain]\nprofile = "minimal"\n'), null);
+});
+
+test('pinnedRustToolchainInstalled matches exact pinned channel and required components', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'setup-worktree-rust-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const worktree = join(root, 'wt');
+  const rustupHome = join(root, 'rustup');
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  mkdirSync(worktree, { recursive: true });
+
+  assert.equal(pinnedRustToolchainInstalled(worktree, { RUSTUP_HOME: rustupHome }), false);
+
+  writeFileSync(join(worktree, 'rust-toolchain.toml'), '[toolchain]\nchannel = "1.100.0"\ncomponents = ["rustfmt", "clippy"]\n');
+  assert.equal(pinnedRustToolchainInstalled(worktree, { RUSTUP_HOME: rustupHome }), false);
+
+  const wrongBinDir = join(rustupHome, 'toolchains', '1.100.1-x86_64-unknown-linux-gnu', 'bin');
+  mkdirSync(wrongBinDir, { recursive: true });
+  for (const name of ['rustc', 'rustfmt', 'cargo-clippy']) writeFileSync(join(wrongBinDir, `${name}${ext}`), '');
+  assert.equal(pinnedRustToolchainInstalled(worktree, { RUSTUP_HOME: rustupHome }), false);
+
+  const binDir = join(rustupHome, 'toolchains', '1.100.0-x86_64-unknown-linux-gnu', 'bin');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, `rustc${ext}`), '');
+  writeFileSync(join(binDir, `rustfmt${ext}`), '');
+  assert.equal(pinnedRustToolchainInstalled(worktree, { RUSTUP_HOME: rustupHome }), false, 'missing clippy must still run rustup');
+
+  writeFileSync(join(binDir, `cargo-clippy${ext}`), '');
+  assert.equal(pinnedRustToolchainInstalled(worktree, { RUSTUP_HOME: rustupHome }), true);
+
+  writeFileSync(join(worktree, 'rust-toolchain.toml'), '[toolchain]\nchannel = "1.100.0"\ncomponents = ["llvm-tools-preview"]\n');
+  assert.equal(pinnedRustToolchainInstalled(worktree, { RUSTUP_HOME: rustupHome }), false, 'unknown component falls back to rustup');
+});
+
+test('ensureHooksPath skips writing git config when core.hooksPath is already .githooks', () => {
+  const calls = [];
+  const alreadySet = ensureHooksPath('/tmp/wt', (cmd, args) => {
+    calls.push([cmd, args]);
+    return { status: 0, stdout: '.githooks\n' };
+  });
+  assert.equal(alreadySet, false);
+  assert.deepEqual(calls, [['git', ['config', '--get', 'core.hooksPath']]]);
+
+  calls.length = 0;
+  const newlySet = ensureHooksPath('/tmp/wt', (cmd, args) => {
+    calls.push([cmd, args]);
+    return { status: 1, stdout: '' };
+  });
+  assert.equal(newlySet, true);
+  assert.deepEqual(calls, [
+    ['git', ['config', '--get', 'core.hooksPath']],
+    ['git', ['config', 'core.hooksPath', '.githooks']],
+  ]);
+});

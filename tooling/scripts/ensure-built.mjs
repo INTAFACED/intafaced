@@ -4,9 +4,36 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, wr
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { localJobs } from './local-jobs.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const LOCK = join(REPO, 'node_modules', '.cache', 'ensure-built');
+const DEFAULT_LOCAL_TURBO_CONCURRENCY = 2;
+
+const gitCommonDir = (cwd) => {
+  const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], {
+    cwd,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  return r.status === 0 ? r.stdout.trim() || null : null;
+};
+
+/** Local turbo flags and env: cap task concurrency and share one filesystem cache across every worktree of the clone. */
+export function localTurboOptions({ cwd = REPO, env = process.env } = {}) {
+  if (env.CI) return { args: [], env: {} };
+  const args = [];
+  if (!env.TURBO_CONCURRENCY) {
+    const concurrency = localJobs(env) ?? DEFAULT_LOCAL_TURBO_CONCURRENCY;
+    args.push(`--concurrency=${concurrency}`);
+  }
+  const extraEnv = {};
+  if (!env.TURBO_CACHE_DIR) {
+    const commonDir = gitCommonDir(cwd);
+    if (commonDir) extraEnv.TURBO_CACHE_DIR = join(commonDir, 'intafaced-turbo-cache');
+  }
+  return { args, env: extraEnv };
+}
 const manifest = (dir, file = 'package.json') => JSON.parse(readFileSync(join(dir, file), 'utf8'));
 const entryOf = (pkg) => {
   const main = pkg.exports?.['.'] ?? pkg.main;
@@ -88,10 +115,11 @@ export async function ensureBuilt(dir) {
     if (!missing.length) return;
     console.error(`building ${missing.length} workspace package(s) this checkout doesn't have yet`);
     const turbo = join(REPO, 'node_modules', '.bin', 'turbo');
+    const local = localTurboOptions({ cwd: REPO });
     const { status, stdout, stderr } = spawnSync(
       turbo,
-      ['run', 'build', '--output-logs=errors-only', ...missing.map((name) => `--filter=${name}`)],
-      { cwd: REPO, encoding: 'utf8' },
+      ['run', 'build', '--output-logs=errors-only', ...local.args, ...missing.map((name) => `--filter=${name}`)],
+      { cwd: REPO, encoding: 'utf8', env: { ...process.env, ...local.env } },
     );
     if (status !== 0) throw new Error(`the build of ${missing.join(', ')} failed\n${stdout}\n${stderr}`);
   });
