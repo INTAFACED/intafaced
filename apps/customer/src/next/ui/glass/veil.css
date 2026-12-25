@@ -22,6 +22,12 @@
     opacity: 0;
   }
 }
+/* For words that come without moving. They can be read from the first picture on: where the machine draws late, that one stands for seconds. */
+@keyframes here {
+  from {
+    opacity: 0.5;
+  }
+}
 .glass main {
   transition:
     transform 0.5s var(--ease),
@@ -84,4 +90,8 @@
   box-shadow: 0 26px 80px -8px rgba(0, 0, 0, 0.72);
   outline: 0;
   animation: fade 0.3s 0.3s backwards;
+  /* The box comes late enough already: its words come with it. */
+  & p[role='status'] {
+    animation: none;
+  }
 }

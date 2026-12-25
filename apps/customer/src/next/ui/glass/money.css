@@ -920,7 +920,7 @@
   background: rgba(var(--g0), 0.96);
   box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.2);
   border-radius: calc(5px * var(--k));
-  animation: unfold 0.16s var(--ease);
+  animation: here 0.16s;
   & b {
     font-weight: 560;
     color: var(--w1);
@@ -929,12 +929,6 @@
     padding: 0 5px;
     box-shadow: none;
     background: none;
-  }
-}
-@keyframes unfold {
-  from {
-    opacity: 0;
-    clip-path: inset(0 30% 0 0);
   }
 }
 .money .wallet [data-gives][data-gives][data-gives] {
