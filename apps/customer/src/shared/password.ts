@@ -2,7 +2,6 @@ import type { ApiResult } from './api';
 
 const MIN_PASSWORD_LENGTH = 12;
 const MAX_PASSWORD_BYTES = 72;
-export const MAX_INPUT_LENGTH = 200;
 
 export type PasswordIssue = 'tooShort' | 'tooLong' | 'repeated' | 'mismatch';
 

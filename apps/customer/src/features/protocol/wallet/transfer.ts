@@ -1,5 +1,4 @@
 import { ADDRESS, APP_CHAIN_ID } from './eip1193';
-import { PermitRefused, toBaseUnits as permitBaseUnits } from './permit';
 
 const NAME = /^(?!0x)[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)+$/i;
 
@@ -13,23 +12,9 @@ export function readDestination(input: string): Destination {
   return { kind: 'invalid' };
 }
 
-export const sameAddress = (a: string | null | undefined, b: string | null | undefined) =>
-  Boolean(a && b && a.toLowerCase() === b.toLowerCase());
-
 export const lastFour = (address: string) => address.slice(-4).toLowerCase();
 
-export function toBaseUnits(amount: string, decimals: number): bigint | null {
-  try {
-    return permitBaseUnits(amount, decimals);
-  } catch (error) {
-    if (error instanceof PermitRefused) return null;
-    throw error;
-  }
-}
-
 export const isContractCode = (code: string) => code !== '0x' && code !== '0x0' && code.length > 2;
-
-export const receivePayload = (address: string, chainId: number = APP_CHAIN_ID) => `ethereum:${address}@${chainId}`;
 
 const NATIVE: Readonly<Record<number, { symbol: string; decimals: number }>> = {
   84532: { symbol: 'ETH', decimals: 18 },
@@ -58,25 +43,7 @@ export function receiptFee(receipt: unknown): bigint | null {
   return l1 === null ? null : used * price + l1;
 }
 
-export const toHexValue = (units: bigint) => `0x${units.toString(16)}`;
-
 export function transferCalldata(to: string, units: bigint): string {
   const word = (hex: string) => hex.padStart(64, '0');
   return `0xa9059cbb${word(to.slice(2).toLowerCase())}${word(units.toString(16))}`;
 }
-
-export function tokenLabel(token: { address: string; name: string }, all: ReadonlyArray<{ address: string; name: string }>): string {
-  const shared = all.filter((other) => sameName(other, token)).length > 1;
-  return shared ? `${token.name} (${shortContract(token.address)})` : token.name;
-}
-
-export const sameName = (a: { name: string }, b: { name: string }) => nameKey(a.name) === nameKey(b.name);
-
-function nameKey(name: string): string {
-  return name
-    .normalize('NFKC')
-    .replace(/[\p{Cf}\p{Zs}\s]/gu, '')
-    .toLowerCase();
-}
-
-export const shortContract = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;

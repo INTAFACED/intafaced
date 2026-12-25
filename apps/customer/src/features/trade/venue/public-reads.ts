@@ -1,18 +1,6 @@
-import { createContext, useContext } from 'react';
-import {
-  venueBookReadSchema,
-  venueChartCandlesReadSchema,
-  type VenueMarket,
-  type VenueMarketStates,
-  type VenueTickersRead,
-} from '@intafaced/contracts/trade-venue-door';
+import { venueBookReadSchema, venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
 import { authoredRefusal, type ApiClient } from '../../../shared/api';
 import { venueApi, type VenueApi } from '../venue-api';
-
-export type PublicStep = 'verify' | 'sign-in';
-export const UnverifiedContext = createContext<PublicStep | null>(null);
-export const useUnverified = () => useContext(UnverifiedContext) !== null;
-export const usePublicStep = () => useContext(UnverifiedContext);
 
 export function publicVenueApi(api: ApiClient): VenueApi {
   const book: VenueApi['book'] = (symbol, depth, signal) =>
@@ -31,41 +19,4 @@ export function publicVenueApi(api: ApiClient): VenueApi {
     },
     trades: async () => authoredRefusal('forbidden', { key: 'verifyFirst' }),
   };
-}
-
-const UNKNOWN = { known: false } as const;
-const timesToBps = (times: string | null | undefined) => (times ? Math.round(Number(times) * 10_000) || null : null);
-
-export function publicMarkets(states: VenueMarketStates, tickers: VenueTickersRead | null): VenueMarket[] {
-  return states.value.markets.map((m) => {
-    const mark = tickers?.value[m.symbol]?.mark;
-    return {
-      symbol: m.symbol,
-      kind: m.kind,
-      baseAsset: m.baseAsset,
-      quoteAsset: m.quoteAsset,
-      tickSize: m.tickSize,
-      lotSize: m.lotSize,
-      status: m.status,
-      session: m.session,
-      listing: m.listing,
-      assetClass: m.assetClass,
-      upcomingMaintenance: m.upcomingMaintenance,
-      mark: mark ? { known: true, value: mark } : UNKNOWN,
-      maxLeverageBps: timesToBps(m.maxLeverage),
-      orderTypes: [],
-      timeInForce: [],
-      marginModes: [],
-      makerFeeBps: UNKNOWN,
-      takerFeeBps: UNKNOWN,
-      feeTerms: m.feeTerms,
-      listedBy: UNKNOWN,
-      oracleRule: UNKNOWN,
-      markRule: UNKNOWN,
-      tradingHours: UNKNOWN,
-      feed: UNKNOWN,
-      contractSize: UNKNOWN,
-      funding: { known: false, unread: true },
-    };
-  });
 }

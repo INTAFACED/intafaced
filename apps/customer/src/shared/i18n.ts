@@ -53,19 +53,6 @@ function formsOf(message: CopyMessage): Array<[form: string, text: unknown]> {
   return typeof message === 'string' ? [['', message]] : Object.entries(message);
 }
 
-export function renderAuthoredCopy<T>(render: () => T): { value: T; language: UiLocale | 'und' } {
-  const previous = renderingLanguages;
-  const languages = new Set<UiLocale>();
-  renderingLanguages = languages;
-  try {
-    const value = render();
-    return { value, language: languages.size === 1 ? ([...languages][0] ?? 'und') : 'und' };
-  } finally {
-    renderingLanguages = previous;
-    for (const language of languages) previous?.add(language);
-  }
-}
-
 export function defineCopy<const T extends Record<string, CopyMessage>>(
   namespace: string,
   en: T,
@@ -230,40 +217,4 @@ function useCopyLanguage(locale: UiLocale) {
     () => true,
   );
   if (!here) void loadCopyLanguage(locale);
-}
-
-export function customerCopyCoverage(locale: UiLocale) {
-  return [...registered].map(([namespace, catalogs]) => {
-    const keys = Object.keys(catalogs.en);
-    const missing = missingIn(namespace, catalogs, locale);
-    return { namespace, total: keys.length, translated: keys.length - missing.length, missing };
-  });
-}
-export function registeredCopy(): Array<{ namespace: string; messages: Record<string, Partial<Record<string, string>>> }> {
-  const flat = (values: Partial<Record<string, CopyMessage>>) => {
-    const entries: Array<[string, string]> = [];
-    for (const [key, value] of Object.entries(values)) {
-      if (value === undefined || !hasWrittenEntry(values, key)) continue;
-      for (const [form, text] of formsOf(value)) if (typeof text === 'string') entries.push([form ? `${key}#${form}` : key, text]);
-    }
-    return Object.fromEntries(entries);
-  };
-  return [...registered].map(([namespace, catalogs]) => ({
-    namespace,
-    messages: Object.fromEntries(Object.entries(catalogs).map(([locale, values]) => [locale, flat(values ?? {})])),
-  }));
-}
-export function renderedUiLanguage(locale: UiLocale): UiLocale {
-  return locale === 'en' || customerCopyCoverage(locale).some((row) => row.translated > 0) ? locale : 'en';
-}
-export function useCopyRevision() {
-  return useSyncExternalStore(
-    (notify) => {
-      listeners.add(notify);
-      return () => {
-        listeners.delete(notify);
-      };
-    },
-    () => revision,
-  );
 }

@@ -11,11 +11,6 @@ export type WalletConnected = { ok: true } | { ok: false; detail: string | null 
 
 let connects = 0;
 const listeners = new Set<() => void>();
-export const connectCount = () => connects;
-export const onConnect = (listener: () => void) => {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-};
 
 export async function connectWallet(
   venue: Pick<VenueWalletApi, 'challenge' | 'open'>,

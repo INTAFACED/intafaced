@@ -281,9 +281,6 @@ export function partOf(size: string, percent: number, lot: string): string {
   return formatAmount(l > 0n ? (raw / l) * l : raw);
 }
 
-export const leverageBpsOf = (times: number) => Math.round(times * 10_000);
-export const leverageTimes = (bps: number) => bps / 10_000;
-
 /** External: The venue's payload leaves `EIP712Domain` implicit; a wallet request declares it, field for field in EIP-712 hash order. */
 export function walletTypedData(typedData: PreparedAnswer['prepared']['typedData']): TypedDataDocument {
   const order = ['name', 'version', 'chainId', 'verifyingContract', 'salt'] as const;

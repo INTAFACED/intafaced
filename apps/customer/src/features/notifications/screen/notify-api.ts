@@ -1,39 +1,26 @@
-import { NOTIFY_INBOX_POLICY } from '@intafaced/contracts/notify-inbox-policy';
 import {
   NOTIFY_CHANNELS,
-  NOTIFY_DELIVERIES,
   NOTIFY_MARK_ALL_READ,
   NOTIFY_MARK_READ,
-  NOTIFY_PUSH_KEY,
-  NOTIFY_REGISTER_TARGET,
   NOTIFY_REMOVE_TARGET,
   NOTIFY_TARGETS,
   NOTIFY_UNREAD_COUNT,
-  NOTIFY_VERIFY_TARGET,
 } from '@intafaced/contracts/notify-procedures';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
   ALERT_CONDITIONS,
-  ALERT_KINDS,
   ALERT_SOURCES,
   CATEGORY_CHANNELS,
   CATEGORY_IDS,
-  WEBHOOK_CAUSES,
   alertEvaluationSchema,
   alertTriggerSchema,
-  cancelAlertReplySchema,
   categoryRowSchema,
   createAlertReplySchema,
-  createAlertsReplySchema,
-  createWatchRuleReplySchema,
   notificationSchema,
   notifyPrefsSchema,
   priceAlertSchema,
   setAlertActiveReplySchema,
-  stopWatchRuleReplySchema,
   updateAlertReplySchema,
-  watchRuleSchema,
-  webhookAttemptSchema,
 } from '@intafaced/contracts/notify-room';
 import { WAIT_ANSWERED, WAIT_MOVED } from '@intafaced/contracts/alert-wait';
 import { z } from 'zod';
@@ -43,7 +30,6 @@ import {
   NOTIFY_SET_MUTE,
   NOTIFY_ALERTS,
   NOTIFY_CREATE_ALERT,
-  NOTIFY_CANCEL_ALERT,
   NOTIFY_CATEGORY_PREFS,
   NOTIFY_SET_CATEGORY_PREF,
   NOTIFY_UPDATE_ALERT,
@@ -51,17 +37,10 @@ import {
   NOTIFY_ANSWER_WAIT,
   NOTIFY_CREATE_WAIT,
   NOTIFY_DELETE_ALERT,
-  NOTIFY_ALERT_WEBHOOK_POLICY,
   NOTIFY_ALERT_TRIGGERS,
   NOTIFY_ALERT_QUOTA,
-  NOTIFY_CREATE_ALERTS,
-  NOTIFY_WATCHLIST_ALERTS,
-  NOTIFY_CREATE_WATCHLIST_ALERT,
-  NOTIFY_STOP_WATCHLIST_ALERT,
   NOTIFY_LIST,
 } from '@intafaced/contracts/notify-notify-procedures';
-
-export { ALERT_CONDITIONS, ALERT_SOURCES, CATEGORY_CHANNELS, CATEGORY_IDS };
 
 export type Notification = z.infer<typeof notificationSchema>;
 
@@ -86,12 +65,6 @@ export async function unreadCount(api: ApiClient, signal?: AbortSignal): Promise
   return result.ok ? { ok: true, data: result.data.count } : result;
 }
 
-export type InboxPolicy = { pageSize: number | null; unreadCap: number | null };
-export async function inboxPolicy(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<InboxPolicy>> {
-  const result = await api.call(NOTIFY_INBOX_POLICY, undefined, { signal });
-  return result.ok ? { ok: true, data: { pageSize: result.data.pageSize, unreadCap: result.data.unreadCap } } : result;
-}
-
 export function markRead(api: ApiClient, ids: readonly string[]): Promise<ApiResult<{ marked: number }>> {
   return api.call(NOTIFY_MARK_READ, { ids: [...ids] });
 }
@@ -101,34 +74,13 @@ export function markAllRead(api: ApiClient): Promise<ApiResult<{ marked: number 
 }
 
 export type OutOfAppChannel = ProcedureInput<typeof NOTIFY_REMOVE_TARGET>['channel'];
-export type ChannelRow = ProcedureOutput<typeof NOTIFY_CHANNELS>[number];
+
 export type MutePref = ProcedureOutput<typeof NOTIFY_MUTE_PREFS>[number];
 export type TargetRow = ProcedureOutput<typeof NOTIFY_TARGETS>[number];
 
-export type RegisterResult = ProcedureOutput<typeof NOTIFY_REGISTER_TARGET>;
-export type VerifyResult = ProcedureOutput<typeof NOTIFY_VERIFY_TARGET>;
-
-export function registerTarget(
-  api: ApiClient,
-  channel: OutOfAppChannel,
-  address: string,
-  locale: string,
-): Promise<ApiResult<RegisterResult>> {
-  return api.call(NOTIFY_REGISTER_TARGET, { channel, address, locale }, { accept: (row) => row.channel === channel });
-}
-export const verifyTarget = (api: ApiClient, channel: OutOfAppChannel, code: string): Promise<ApiResult<VerifyResult>> =>
-  api.call(NOTIFY_VERIFY_TARGET, { channel, code });
-export const removeTarget = (api: ApiClient, channel: OutOfAppChannel): Promise<ApiResult<{ removed: boolean }>> =>
-  api.call(NOTIFY_REMOVE_TARGET, { channel });
-
-export type Delivery = ProcedureOutput<typeof NOTIFY_DELIVERIES>[number];
-export const deliveries = (api: ApiClient, notificationId: string, signal?: AbortSignal): Promise<ApiResult<Delivery[]>> =>
-  api.call(NOTIFY_DELIVERIES, { notificationId }, { signal });
-
 export const channelStatus = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_CHANNELS, undefined, { signal });
 export const mutePrefs = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_MUTE_PREFS, undefined, { signal });
-export type PushKey = ProcedureOutput<typeof NOTIFY_PUSH_KEY>;
-export const pushKey = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_PUSH_KEY, undefined, { signal });
+
 export const targets = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_TARGETS, undefined, { signal });
 export function setMute(api: ApiClient, channel: OutOfAppChannel, muted: boolean): Promise<ApiResult<MutePref[]>> {
   return api.call(
@@ -162,10 +114,6 @@ export function setCategoryPref(
   });
 }
 
-export const NOTIFICATIONS_CHANGED = 'intafaced:notifications-changed';
-export const announceChange = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
-
-export type AlertKind = (typeof ALERT_KINDS)[number];
 export type AlertDirection = 'above' | 'below';
 export type AlertCondition = (typeof ALERT_CONDITIONS)[number];
 
@@ -298,26 +246,6 @@ export function createPriceAlert(
   );
 }
 
-export function cancelPriceAlert(
-  api: ApiClient,
-  id: string,
-  userId: string,
-): Promise<ApiResult<{ cancelled: boolean; alert: PriceAlert | null }>> {
-  return api.call(
-    NOTIFY_CANCEL_ALERT,
-    { id },
-    {
-      accept: parsesAs(
-        cancelAlertReplySchema
-          .extend({
-            alert: priceAlertSchema.refine((row) => row.id === id && row.userId === userId, 'Returned alert does not match').nullable(),
-          })
-          .refine((data) => data.cancelled === (data.alert?.status === 'cancelled'), 'Inconsistent cancel answer'),
-      ),
-    },
-  );
-}
-
 export interface AlertEdit {
   targetPrice?: string;
   condition?: AlertCondition;
@@ -405,10 +333,6 @@ export async function tellNotSent(api: ApiClient, id: string, by: string): Promi
   const said = announced(await api.call(NOTIFY_ANSWER_WAIT, { id, answer: 'not_sent', by }));
   return !said.ok && `${said.code ?? ''} ${said.message}`.includes('alert.not_found') ? { ok: true, data: null } : said;
 }
-export const giveBackWait = async (api: ApiClient, id: string, by: string): Promise<boolean> => (await tellNotSent(api, id, by)).ok;
-
-/** Its review is open here, so its message stops asking. The order itself stays on the list until it is answered. */
-export const waitReviewOpens = (id: string): void => void window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: id }));
 
 export type NewWait = ProcedureInput<typeof NOTIFY_CREATE_WAIT>;
 const sortedPlan = (plan: NewWait['wait']['plan']) => JSON.stringify(Object.entries(plan).sort(([a], [b]) => a.localeCompare(b)));
@@ -455,14 +379,8 @@ export const answerWait = async (api: ApiClient, id: string, answer: 'opened' | 
 export const deletePriceAlert = (api: ApiClient, id: string): Promise<ApiResult<{ deleted: boolean }>> =>
   api.call(NOTIFY_DELETE_ALERT, { id });
 
-export type WebhookCause = (typeof WEBHOOK_CAUSES)[number];
-export type WebhookAttempt = z.infer<typeof webhookAttemptSchema>;
-
 export type AlertTrigger = z.infer<typeof alertTriggerSchema>;
 
-export type WebhookPolicy = ProcedureOutput<typeof NOTIFY_ALERT_WEBHOOK_POLICY>;
-export const readWebhookPolicy = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<WebhookPolicy>> =>
-  api.call(NOTIFY_ALERT_WEBHOOK_POLICY, undefined, { signal });
 export type AlertTriggerPage = ProcedureOutput<typeof NOTIFY_ALERT_TRIGGERS>;
 
 export const listAlertTriggers = (
@@ -482,112 +400,3 @@ export type AlertQuota = ProcedureOutput<typeof NOTIFY_ALERT_QUOTA>;
 
 export const readAlertQuota = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<AlertQuota>> =>
   api.call(NOTIFY_ALERT_QUOTA, undefined, { signal });
-
-export interface WatchlistIntent {
-  marketIds: string[];
-  direction: AlertDirection;
-  condition: AlertCondition;
-  targetPrice: string;
-}
-
-export function createPriceAlerts(
-  api: ApiClient,
-  intent: WatchlistIntent,
-  userId: string,
-): Promise<ApiResult<{ alerts: PriceAlert[]; evaluation: AlertEvaluation }>> {
-  const wanted = [...new Set(intent.marketIds)].sort();
-  return api.call(
-    NOTIFY_CREATE_ALERTS,
-    {
-      marketIds: intent.marketIds,
-      direction: intent.direction,
-      condition: intent.condition,
-      targetPrice: intent.targetPrice,
-    },
-    {
-      accept: parsesAs(
-        createAlertsReplySchema.extend({
-          alerts: createAlertsReplySchema.shape.alerts.refine(
-            (rows) =>
-              rows.every(
-                (row) =>
-                  row.userId === userId &&
-                  row.kind === 'price' &&
-                  row.status === 'active' &&
-                  row.firedAt === null &&
-                  canonicalPrice(row.targetPrice) === canonicalPrice(intent.targetPrice) &&
-                  (row.condition ?? levelOfDirection(row.direction)) === intent.condition,
-              ) && JSON.stringify(rows.map((row) => row.marketId).sort()) === JSON.stringify(wanted),
-            'Returned alerts do not match',
-          ),
-        }),
-      ),
-    },
-  );
-}
-
-const WATCH_RULE_SYNC_CODES = [
-  'identity.watchlists_unavailable',
-  'alert.watchlist_not_found',
-  'alert.markets_unavailable',
-  'alert.quota_reached',
-  'notify.alert_quota_unset',
-  'alert.watchlist_sync_failed',
-] as const;
-export type WatchRuleSyncCode = (typeof WATCH_RULE_SYNC_CODES)[number];
-
-export type WatchRule = z.infer<typeof watchRuleSchema>;
-
-export const listWatchRules = (api: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ items: WatchRule[] }>> =>
-  api.call(NOTIFY_WATCHLIST_ALERTS, undefined, { signal });
-
-export interface FollowIntent {
-  listId: string;
-  condition: AlertCondition;
-  targetPrice: string;
-}
-
-export function createWatchRule(
-  api: ApiClient,
-  intent: FollowIntent,
-  userId: string,
-): Promise<ApiResult<{ rule: WatchRule; alerts: PriceAlert[] }>> {
-  return api.call(
-    NOTIFY_CREATE_WATCHLIST_ALERT,
-    { listId: intent.listId, condition: intent.condition, targetPrice: intent.targetPrice },
-    {
-      accept: parsesAs(
-        createWatchRuleReplySchema.refine(
-          ({ rule, alerts }) =>
-            rule.listId === intent.listId &&
-            rule.condition === intent.condition &&
-            canonicalPrice(rule.targetPrice) === canonicalPrice(intent.targetPrice) &&
-            alerts.every(
-              (row) =>
-                row.userId === userId &&
-                row.kind === 'price' &&
-                row.status === 'active' &&
-                row.condition === intent.condition &&
-                canonicalPrice(row.targetPrice) === canonicalPrice(intent.targetPrice),
-            ) &&
-            JSON.stringify(alerts.map((row) => row.marketId).sort()) === JSON.stringify([...rule.markets].sort()),
-          'Returned alerts do not match',
-        ),
-      ),
-    },
-  );
-}
-
-export const stopWatchRule = (api: ApiClient, id: string): Promise<ApiResult<{ rule: WatchRule | null }>> =>
-  api.call(
-    NOTIFY_STOP_WATCHLIST_ALERT,
-    { id },
-    {
-      accept: parsesAs(
-        stopWatchRuleReplySchema.refine(
-          ({ rule }) => rule === null || (rule.id === id && rule.status === 'stopped'),
-          'Returned rule does not match',
-        ),
-      ),
-    },
-  );

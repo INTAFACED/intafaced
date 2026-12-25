@@ -1,7 +1,6 @@
 import { PROTOCOL_AMM_PAIRS } from '@intafaced/contracts/protocol-amm-procedures';
 import { PROTOCOL_ESCROW_BUILD, PROTOCOL_ESCROW_DEAL, PROTOCOL_PORTFOLIO_READ } from '@intafaced/contracts/protocol-chain-procedures';
-import { type IndexerStatus, type ProtocolChainStatus, type ProtocolServiceHealth } from '@intafaced/contracts/protocol-blockers';
-import type { ProtocolNetworksListOutput } from '@intafaced/contracts/protocol-networks';
+
 import type { ProtocolRepresentationStatus } from '@intafaced/contracts/protocol-representation';
 import {
   PROTOCOL_BUILD_SESSION_GRANT,
@@ -23,10 +22,7 @@ export type SessionGrantSpec = {
   targets: string[];
   selectors: string[];
 };
-export type ChainStatus = ProtocolChainStatus;
-export type ProtocolHealth = ProtocolServiceHealth;
-export type { IndexerStatus };
-export type NetworksList = ProtocolNetworksListOutput;
+
 export type RepresentationStatus = ProtocolRepresentationStatus;
 
 const isWalletCall = (call: { to: string; data: string }) => /^0x[0-9a-fA-F]{40}$/.test(call.to) && /^0x([0-9a-fA-F]{2})*$/.test(call.data);

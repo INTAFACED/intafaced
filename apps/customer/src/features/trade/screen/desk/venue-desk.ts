@@ -1,4 +1,3 @@
-import { VENUE_SPOT_OTHER_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import { priceStepOf } from '../perps/price-step';
@@ -13,17 +12,12 @@ import {
   type VenueBestPrices,
   type VenueMarket,
   type VenuePreview,
-  type VenueSelfTradeMode,
   type VenueTimeInForce,
 } from '../../venue-api';
 import { toTokenUnits, transferCalldata } from '../../../protocol/plain';
 
 export type VenueSide = 'buy' | 'sell';
 export type VenueOrderType = 'limit' | 'market';
-
-export function shortAddress(address: string): string {
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
-}
 
 export function slippageLimit(side: VenueSide, best: VenueBestPrices | null, bps: string, tick: string): string | null {
   const reference = side === 'buy' ? best?.ask : best?.bid;
@@ -48,36 +42,6 @@ export interface TicketFields {
   exits?: string;
 }
 
-export const TIME_IN_FORCE_NAMES = ['GTC', 'IOC', 'FOK', 'ALO', 'GTD'] as const;
-export type TimeInForceName = (typeof TIME_IN_FORCE_NAMES)[number];
-
-export function offeredTif(market: Pick<VenueMarket, 'timeInForce'>, name: TimeInForceName): VenueTimeInForce | null {
-  return (market.timeInForce as readonly string[]).includes(name) ? (name as VenueTimeInForce) : null;
-}
-
-export type DeskTif = VenueTimeInForce | 'GTD';
-
-export function deskTif(market: Pick<VenueMarket, 'timeInForce'>, name: TimeInForceName): DeskTif | null {
-  return offeredTif(market, name) ?? (name === 'GTD' ? 'GTD' : null);
-}
-
-export const venueTifOf = (tif: DeskTif): VenueTimeInForce => (tif === 'GTD' ? 'GTC' : tif);
-
-function engineClientId(kind: 'gtd' | 'exits', orderKey: string): string {
-  const tail = orderKey.replace(/[^A-Za-z0-9_-]+/g, '-').slice(-56);
-  return `${kind}-${tail}`.replace(/-+/g, '-');
-}
-export const gtdClientId = (orderKey: string): string => engineClientId('gtd', orderKey);
-export const exitsClientId = (orderKey: string): string => engineClientId('exits', orderKey);
-
-export const OTHER_ORDER_TYPES = VENUE_SPOT_OTHER_ORDER_TYPES;
-
-export const SELF_TRADE_MODES: readonly VenueSelfTradeMode[] = ['cancel_resting', 'cancel_new', 'cancel_both'];
-
-export function venueSelfTrade(market: Pick<VenueMarket, 'selfTrade'>): VenueSelfTradeMode | null {
-  return market.selfTrade?.known ? market.selfTrade.value : null;
-}
-
 export function amountForValue(value: string, price: string | null, lot: string): string | null {
   if (!price || !isDecimal(value) || !isDecimal(price) || !isDecimal(lot)) return null;
   const v = parseAmount(value.trim());
@@ -98,11 +62,6 @@ export function valueOf(amount: string, price: string | null): string | null {
   return formatAmount((a * p) / parseAmount('1'));
 }
 
-const TAG_PATTERN = /^[A-Za-z0-9 ._-]{1,32}$/;
-export function tagProblem(tag: string): boolean {
-  return tag.trim() !== '' && !TAG_PATTERN.test(tag.trim());
-}
-
 const OWN_CLIENT_ID_PATTERN = /^[A-Za-z0-9-]{1,32}$/;
 export function ownClientIdProblem(id: string): boolean {
   return id.trim() !== '' && !OWN_CLIENT_ID_PATTERN.test(id.trim());
@@ -119,20 +78,6 @@ export function newOrdersStopped(market: Pick<VenueMarket, 'status' | 'listing'>
 }
 
 export type TicketProblem = 'amount' | 'price' | 'amount_step' | 'price_step' | 'below_min' | 'no_book' | 'no_cap';
-
-export type VenueRule = 'min' | 'band' | 'cap';
-
-export function unpublishedRules(market: VenueMarket): VenueRule[] {
-  const out: VenueRule[] = [];
-  if (market.minOrderNotional == null) out.push('min');
-  if (market.priceBandBps == null) out.push('band');
-  if (market.maxOpenOrders == null) out.push('cap');
-  return out;
-}
-
-export function bpsAsPercent(bps: string): string {
-  return formatAmount(parseAmount(bps) / 100n);
-}
 
 export function ticketProblem(
   fields: TicketFields,
@@ -283,8 +228,6 @@ export function listedPlaces(
   return { ok: true, places: row.precision, from: 'list' };
 }
 
-export const WITHDRAW_UNLISTED_PLACES = 18;
-
 export const depositPlaces = (route: DepositRoute, places: number): number => Math.min(places, route.tokenDecimals);
 
 export function depositTransfer(route: DepositRoute, amount: string, places: number): { to: string; data: string; units: bigint } | null {
@@ -292,18 +235,6 @@ export function depositTransfer(route: DepositRoute, amount: string, places: num
   const units = toTokenUnits(amount, route.tokenDecimals);
   if (units === null) return null;
   return { to: route.token, data: transferCalldata(route.address, units), units };
-}
-
-export type WithdrawStep = { step: 'refuse'; why: 'amount' } | { step: 'step_up' } | { step: 'sign'; stepUpApprovalId: string };
-
-export function withdrawStep(amount: string, approval: { id: string } | null, places: number): WithdrawStep {
-  if (toTokenUnits(amount, places) === null) return { step: 'refuse', why: 'amount' };
-  if (approval === null) return { step: 'step_up' };
-  return { step: 'sign', stepUpApprovalId: approval.id };
-}
-
-export function previewMoved(reviewed: VenuePreview, now: VenuePreview): boolean {
-  return JSON.stringify(reviewed) !== JSON.stringify(now);
 }
 
 export function lockShortfall(

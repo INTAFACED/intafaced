@@ -10,13 +10,6 @@ import { HoldsUnread, holdBook, inMarket, natureOf, type Box, type Held, type Ho
 type Refusal = Extract<ActionResult, { kind: 'refused' }>;
 export type MemoryWords = 'Order unanswered' | 'Order arrived' | 'Order sent elsewhere' | 'Orders unreadable';
 
-export const ORDER_NOT_SENT: ReadonlySet<string> = new Set([
-  'trade.venue_order_unanswered',
-  'trade.venue_order_arrived',
-  'trade.venue_order_sent_elsewhere',
-  'trade.venue_orders_unreadable',
-]);
-
 export interface Leaving {
   /** Null: it is no order at all. It sets, moves or takes back a stop, which can never open anything twice. */
   readonly intent: VenueIntent | SentOrder | null;

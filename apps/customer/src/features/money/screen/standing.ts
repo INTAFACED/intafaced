@@ -31,13 +31,10 @@ export interface MoneyView {
   btc: { total: Decimal | null; priceUsd: Decimal | null; reason: string | null } | null;
 }
 
-export const STANDING_STALE_AFTER_MS = 30_000;
-
 export const PAR_ASSETS: ReadonlySet<string> = new Set(['USDT', 'USDC', 'USD']);
 
 export const collateralPar = (asset: string): string | null => (isFuturesBalance(asset) ? coinName(asset) : null);
 
-const DAY_MS = 86_400_000;
 const ONE: Amount = SCALE;
 
 export type PartId = 'wallet' | 'venue' | 'partner' | 'moving';
@@ -54,42 +51,6 @@ export interface VenueMarketQuotes {
   test: boolean;
   asOf: string;
   byAsset: ReadonlyMap<string, VenueQuote>;
-}
-
-function positiveDecimal(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  try {
-    const parsed = parseAmount(raw);
-    return parsed > 0n ? formatAmount(parsed) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function quoteFromCandles(
-  symbol: string,
-  candles: ReadonlyArray<{ openAt: string; openPrice: string; closePrice: string }>,
-  asOfIso: string,
-): VenueQuote {
-  if (candles.length === 0) return { symbol, last: null, open: null, windowStart: null };
-  const ordered = [...candles].sort((a, b) => Date.parse(a.openAt) - Date.parse(b.openAt));
-  const newest = ordered[ordered.length - 1]!;
-  const last = positiveDecimal(newest.closePrice);
-  if (last === null) return { symbol, last: null, open: null, windowStart: null };
-  const nowMs = Date.parse(asOfIso);
-  if (!Number.isFinite(nowMs)) return { symbol, last, open: null, windowStart: null };
-  const sinceMs = nowMs - DAY_MS;
-  const inWindow = ordered.filter((c) => Date.parse(c.openAt) >= sinceMs);
-  if (inWindow.length === 0) return { symbol, last, open: null, windowStart: null };
-  const prior = ordered.filter((c) => Date.parse(c.openAt) < sinceMs);
-  if (prior.length > 0) {
-    const open = positiveDecimal(prior[prior.length - 1]!.closePrice);
-    return { symbol, last, open, windowStart: null };
-  }
-  const first = inWindow[0]!;
-  const open = positiveDecimal(first.openPrice);
-  const openAtMs = Date.parse(first.openAt);
-  return { symbol, last, open, windowStart: Number.isFinite(openAtMs) ? openAtMs : null };
 }
 
 export interface SourceRow {
@@ -225,10 +186,6 @@ function byMoneyRowValue(a: MoneyRow, b: MoneyRow): number {
   if (x === null) return 1;
   if (y === null) return -1;
   return x === y ? a.asset.localeCompare(b.asset) : x > y ? -1 : 1;
-}
-
-export function wholeTotal(standing: Pick<Standing, 'parts' | 'reading' | 'totalUsd'>): string | null {
-  return standing.reading || standing.parts.some((part) => part.state !== 'read' || part.missing.length > 0) ? null : standing.totalUsd;
 }
 
 export function standing(

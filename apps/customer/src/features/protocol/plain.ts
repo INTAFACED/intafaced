@@ -14,14 +14,7 @@ export {
   type TradingSessionApi,
 } from './embedded-wallet/trading-session';
 export { answerSessionKeyAsks, heldKey, keepKey, type HeldKey } from './embedded-wallet/session-key-channel';
-export {
-  APP_CHAIN_ID,
-  runSignRequest,
-  type Eip1193Provider,
-  type SignRequest,
-  type SignResult,
-  type TypedDataDocument,
-} from './wallet/eip1193';
+export { APP_CHAIN_ID, runSignRequest, type SignRequest, type SignResult, type TypedDataDocument } from './wallet/eip1193';
 export { nativeCurrency, transferCalldata } from './wallet/transfer';
 export { connectWallet, type WalletConnected } from './venue-wallet/open-connection';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
@@ -29,11 +22,8 @@ export {
   canonicalAmount,
   createVenueAccountApi,
   depositCoin,
-  FAST_WITHDRAWAL_FOLLOW_EVERY_MS,
   toTokenUnits,
   venueWithdrawalKey,
-  WITHDRAWAL_FOLLOW_EVERY_MS,
-  WITHDRAWAL_FOLLOW_MS,
   withDomainTypes,
   withdrawalAfter,
   type VenueDepositRoute,

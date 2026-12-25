@@ -481,8 +481,3 @@ export function defaultPoller(): Poller {
   shared ??= createPoller({ link: watchLink });
   return shared;
 }
-
-export function setDefaultPoller(next: Poller | null): void {
-  shared?.dispose();
-  shared = next;
-}

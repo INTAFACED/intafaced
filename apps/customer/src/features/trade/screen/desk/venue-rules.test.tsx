@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
 import { venueMarketSchema } from '../../venue-api';
-import { intentOf, ticketProblem, unpublishedRules, type TicketFields } from './venue-desk';
+import { intentOf, ticketProblem, type TicketFields } from './venue-desk';
 
 const MARKET: VenueMarket = venueMarketSchema.parse({
   symbol: 'RUL-USDC',
@@ -36,7 +36,6 @@ const buy: TicketFields = { side: 'buy', type: 'limit', price: '20', amount: '1'
 
 describe('a spot ticket leaves unpublished venue rules to the venue (J-cex-spot-04 #6, project-state decision PR #4036)', () => {
   it('allows building a limit intent even when the venue publishes no smallest order value or price band, while a blank owner cap still blocks market orders', () => {
-    expect(unpublishedRules(BARE)).toEqual(['min', 'band']);
     expect(ticketProblem(buy, BARE, null)).toBeNull();
     expect(ticketProblem({ ...buy, amount: '' }, BARE, null)).toBe('amount');
     expect(intentOf(buy, BARE, null, 'order:0xowner:rul-usdc:a', true)).toMatchObject({ kind: 'place_order', price: '20', amount: '1' });

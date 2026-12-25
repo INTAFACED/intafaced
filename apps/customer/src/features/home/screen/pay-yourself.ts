@@ -1,10 +1,8 @@
-import { z } from 'zod';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 import type { WalletNetwork } from '../../money/plain';
 import { formatAmount, parseAmount } from '../../../shared/money';
 
 const SPENDABLE_ASSETS: readonly string[] = ['USDC', 'USDC-PERP', 'USDT', 'USD'];
-export const PAY_ASSET = 'USDC';
 
 export interface SourceFigure {
   readonly id: 'partner' | 'venue' | 'wallet';
@@ -142,81 +140,4 @@ export function payRefusal(
   if (asked <= 0n) return 'amount';
   const needed = asked + (fee && !feeTaken ? parseAmount(fee) : 0n);
   return needed > parseAmount(withdrawable) ? 'above_withdrawable' : null;
-}
-
-export function manualMoveKey(owner: string, askedAt: number): string {
-  return `pay-yourself:manual:${owner.toLowerCase()}:${askedAt}`;
-}
-
-const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
-const payYourselfSummarySchema = z.object({
-  payIn: z.union([
-    z.object({
-      label: z.literal('TEST'),
-      chainId: z.number().int(),
-      token: z.string(),
-      tokenDecimals: z.number().int(),
-      address: z.string(),
-      asset: z.string(),
-      confirmations: z.number().int(),
-    }),
-    z.object({ unset: z.string() }),
-  ]),
-  partnerFee: decimal.nullable(),
-  realised: z.union([
-    z.object({ since: z.string(), asOf: z.string(), amount: decimal, owner: z.string().nullable() }),
-    z.object({ unread: z.string() }),
-  ]),
-  moves: z.array(
-    z.object({
-      id: z.string(),
-      moveKey: z.string(),
-      source: z.enum(['manual', 'rule']),
-      assetId: z.string(),
-      amount: decimal,
-      status: z.enum(['prepared', 'sent']),
-      owner: z.string().nullable(),
-      venueNonce: z.string().nullable(),
-      windowFrom: z.string().nullable(),
-      windowTo: z.string().nullable(),
-      preparedAt: z.string(),
-      sentAt: z.string().nullable(),
-    }),
-  ),
-  credits: z.array(
-    z.object({
-      key: z.string(),
-      txHash: z.string(),
-      amount: decimal,
-      from: z.string(),
-      status: z.enum(['pending', 'available']),
-      held: z.boolean(),
-      confirmations: z.number().int(),
-      required: z.number().int(),
-      seenAt: z.string(),
-      availableAt: z.string().nullable(),
-    }),
-  ),
-  rule: z
-    .object({
-      id: z.string(),
-      weekday: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']),
-      assetId: z.string(),
-      cap: decimal,
-      lastRunAt: z.string().nullable(),
-      nextRunAt: z.string(),
-    })
-    .nullable(),
-});
-export type PayYourselfSummary = z.infer<typeof payYourselfSummarySchema>;
-export type PayInCredit = PayYourselfSummary['credits'][number];
-export type PayMove = PayYourselfSummary['moves'][number];
-
-export function onItsWay(credits: readonly PayInCredit[]): PayInCredit[] {
-  return credits.filter((c) => c.status === 'pending');
-}
-
-export function creditFor(credits: readonly PayInCredit[], txHash: string | undefined): PayInCredit | null {
-  if (!txHash) return null;
-  return credits.find((c) => c.txHash === txHash.toLowerCase()) ?? null;
 }

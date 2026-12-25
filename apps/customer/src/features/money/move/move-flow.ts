@@ -1,11 +1,7 @@
 import {
-  canonicalAmount,
-  FAST_WITHDRAWAL_FOLLOW_EVERY_MS,
   venueWithdrawalKey,
   withDomainTypes,
   withdrawalAfter,
-  WITHDRAWAL_FOLLOW_EVERY_MS,
-  WITHDRAWAL_FOLLOW_MS,
   type createVenueAccountApi,
   type TypedDataDocument,
   type VenueWithdrawalTerms,
@@ -17,58 +13,6 @@ import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door
 
 type VenueAccountApi = ReturnType<typeof createVenueAccountApi>;
 import type { VenueDeposit, VenueWithdrawal } from '@intafaced/contracts/protocol-venue-account';
-
-export type MoveTab = 'deposit' | 'withdraw' | 'send' | 'pay';
-
-export const MOVE_PLACES = 2;
-
-export function floorPlaces(amount: string, places: number = MOVE_PLACES): string {
-  const match = /^(\d+)(?:\.(\d*))?$/.exec(amount.trim());
-  if (!match) return '0';
-  const whole = BigInt(match[1]!).toString();
-  const frac = (match[2] ?? '').slice(0, places).replace(/0+$/, '');
-  return frac === '' ? whole : `${whole}.${frac}`;
-}
-
-function halfOf(amount: string): string {
-  const [whole = '0', frac = ''] = floorPlaces(amount).split('.');
-  const cents = BigInt(whole) * 100n + BigInt(frac.padEnd(2, '0') || '0');
-  const half = cents / 2n;
-  return floorPlaces(`${half / 100n}.${String(half % 100n).padStart(2, '0')}`);
-}
-
-export function quickTyped(chip: string, available: string | undefined): string {
-  if (chip === 'Max') return available === undefined ? '0' : floorPlaces(available);
-  if (chip === 'Half') return available === undefined ? '0' : halfOf(available);
-  return chip;
-}
-
-export function balanceAfter(held: string, moved: string, fee: string): string {
-  const arrives = parseAmount(moved) - parseAmount(fee);
-  return floorPlaces(formatAmount(parseAmount(held) + (arrives > 0n ? arrives : 0n)));
-}
-
-export function feeRow(read: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null): {
-  label: 'network' | 'both';
-  amount: string | null;
-} {
-  const fee = read?.fee.known ? read.fee.value : null;
-  const networkFee = read?.networkFee.known ? read.networkFee.value : null;
-  if (fee !== null && networkFee !== null && parseAmount(fee) > 0n)
-    return { label: 'both', amount: formatAmount(parseAmount(fee) + parseAmount(networkFee)) };
-  return { label: 'network', amount: networkFee ?? fee };
-}
-
-export function receiptFees(
-  record: (Pick<VenueWithdrawal, 'fee' | 'networkFee'> & { status?: VenueWithdrawal['status'] }) | null,
-  terms: Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null,
-): Pick<VenueWithdrawal, 'fee' | 'networkFee'> | null {
-  if (!record || !terms || record.status !== 'pending') return record ?? terms;
-  return {
-    fee: record.fee.known ? record.fee : terms.fee,
-    networkFee: record.networkFee.known ? record.networkFee : terms.networkFee,
-  };
-}
 
 type Fees = Pick<VenueWithdrawal, 'fee' | 'networkFee'>;
 
@@ -144,19 +88,6 @@ export const WAY_CHANGED: Readonly<Record<string, 'Way closed' | 'Way dearer'>> 
   'trade.venue_withdrawal_route_closed': 'Way closed',
   'trade.venue_withdrawal_route_dearer': 'Way dearer',
 };
-
-export function belowMinimum(amount: string, minimum: string | null | undefined): boolean {
-  if (!minimum) return false;
-  const a = canonicalAmount(amount);
-  const m = canonicalAmount(minimum);
-  if (a === null || m === null) return false;
-  const places = Math.max((a.split('.')[1] ?? '').length, (m.split('.')[1] ?? '').length);
-  const units = (v: string) => {
-    const [w = '0', f = ''] = v.split('.');
-    return BigInt(w) * 10n ** BigInt(places) + BigInt(f.padEnd(places, '0') || '0');
-  };
-  return units(a) < units(m);
-}
 
 function depositFor(deposits: readonly VenueDeposit[], hash: string): VenueDeposit | null {
   return deposits.find((d) => d.txHash.toLowerCase() === hash.toLowerCase()) ?? null;
@@ -239,15 +170,6 @@ export function retryAsk(sent: WithdrawSent, ask: WithdrawAsk): WithdrawAsk | nu
 }
 
 export type Pause = (ms: number) => Promise<void>;
-
-const FOLLOW_CLOSELY_MS = 60_000;
-const LONG_FOLLOW_EVERY_MS = 30_000;
-
-/** How long to wait before asking again: a fast one closely while it should be landing, then slower, and slower still once it is long. */
-export function followEvery(fast: boolean, waitedMs: number): number {
-  if (waitedMs >= WITHDRAWAL_FOLLOW_MS) return LONG_FOLLOW_EVERY_MS;
-  return fast && waitedMs < FOLLOW_CLOSELY_MS ? FAST_WITHDRAWAL_FOLLOW_EVERY_MS : WITHDRAWAL_FOLLOW_EVERY_MS;
-}
 
 export async function followWithdrawal(
   read: (nonce: string) => Promise<VenueWithdrawal | null>,
