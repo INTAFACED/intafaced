@@ -52,21 +52,24 @@ export function createMarkets(reads: MarketReads): MarketPart {
   };
 
   const grouped = paced<Asset[]>(MINUTE, reads.now);
-  let pending: MarketId[] = [];
-  const assets: Live<readonly Asset[]> = live(everywhere, (get) =>
-    all([asKnown(get(reads.markets)), quoted(get)], (markets, quotes) =>
+  let pending: MarketId[] = [],
+    fromOld = false;
+  const assets: Live<readonly Asset[]> = live(everywhere, (get) => {
+    const prices = get(reads.quotes);
+    return all([asKnown(get(reads.markets)), asKnown(prices)], (markets, quotes) =>
       grouped(
         markets,
         (before) => {
           const missing = new Set<MarketId>();
           const list = assetsOf(markets, quotes, new Map(before?.map((one) => [one.id, one.main])), missing);
           pending = [...missing];
+          fromOld = prices.is === 'old';
           return list;
         },
-        pending.some((id) => !!quotes[id]),
+        (fromOld && prices.is === 'known') || pending.some((id) => !!quotes[id]),
       ),
-    ),
-  );
+    );
+  });
   const everything = (get: Get) => asKnown(get(assets));
 
   const asset = perKey((id): Live<Asset> =>
