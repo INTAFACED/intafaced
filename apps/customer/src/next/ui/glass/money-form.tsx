@@ -290,10 +290,7 @@ function Amount({
             onChange={typed.onChange}
             onBlur={typed.left}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (!e.repeat) go();
-              }
+              if (pressedEnter(e)) go();
             }}
           />
           {money ? null : <em>{asset}</em>}
