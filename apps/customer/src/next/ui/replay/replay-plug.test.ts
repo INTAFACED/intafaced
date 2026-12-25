@@ -1,0 +1,356 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
+import { deskAt, metaOf, read as readDesks, type Kinds } from '../desk/boxes/desks';
+import { suggestedStop } from './prices';
+import { createReplayPlug } from './replay-plug';
+
+const START_MS = Date.parse('2026-12-24T18:15:00.000Z');
+
+const SAMPLE: ReplayScenarioPublic = {
+  id: 'btc-selloff-dec24',
+  title: 'BTC long · 10-minute selloff',
+  subtitle: '24 Dec 2026, 18:15 UTC',
+  source: 'recorded',
+  address: null,
+  startMs: START_MS,
+  endMs: START_MS + 600_000,
+  primaryMarket: 'BTC-PERP',
+  markets: [
+    {
+      symbol: 'BTC-PERP',
+      coin: 'BTC',
+      szDecimals: 5,
+      maxLeverage: 40,
+      onlyIsolated: false,
+      tickSize: '0.1',
+      lotSize: '0.00001',
+      markPrice: '49199',
+      bid: '49199',
+      ask: '49199.1',
+    },
+  ],
+  leadCandles: [
+    {
+      symbol: 'BTC-PERP',
+      candles: [
+        {
+          openMs: START_MS - 120_000,
+          openPrice: '49250',
+          highPrice: '49260',
+          lowPrice: '49200',
+          closePrice: '49210',
+          baseVolume: '12',
+        },
+        {
+          openMs: START_MS - 60_000,
+          openPrice: '49210',
+          highPrice: '49220',
+          lowPrice: '49190',
+          closePrice: '49199',
+          baseVolume: '15',
+        },
+        // Even if a future candle were accidentally present, the plug filters strictly < startMs.
+        {
+          openMs: START_MS,
+          openPrice: '49199',
+          highPrice: '49200',
+          lowPrice: '48700',
+          closePrice: '48711',
+          baseVolume: '90',
+        },
+      ],
+    },
+  ],
+  startEquity: '4297.5',
+  startCash: '1800',
+  free: '1800',
+  marginUsed: '2950',
+  openProfit: '-452.5',
+  makerFeeBps: '1.5',
+  takerFeeBps: '4.5',
+  positions: [
+    {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      size: '2.5',
+      entryPrice: '49380',
+      markPrice: '49199',
+      margin: '2950',
+      leverage: 40,
+      marginMode: 'isolated',
+      unrealisedPnl: '-452.5',
+      liquidationPrice: '48808.2',
+    },
+  ],
+  orders: [],
+  gaps: [],
+};
+
+describe('createReplayPlug', () => {
+  // A selected subset must never be confirmed as a close of the entire book.
+  it('refuses a filtered bulk close before it can become close_all', async () => {
+    const plug = createReplayPlug({ scenario: SAMPLE, onDecision: async () => ({ ok: true }) });
+    expect(await plug.review({ do: 'close all', except: ['BTC-PERP'] })).toMatchObject({ refused: 'replay.invalid' });
+    expect(await plug.review({ do: 'close all', only: ['ETH-PERP'] })).toMatchObject({ refused: 'replay.invalid' });
+  });
+
+  // Catches: using rounded entry in a what-if or the opening mark for a short's closing fee.
+  it('preserves open profit at the mark and quotes the ask for a short close', () => {
+    const position = SAMPLE.positions[0];
+    const market = SAMPLE.markets[0];
+    if (!position || !market) throw new Error('Missing BTC position');
+    const plug = createReplayPlug({
+      scenario: {
+        ...SAMPLE,
+        positions: [{ ...position, side: 'short', size: '10', entryPrice: '49000', unrealisedPnl: '-1989.962', liquidationPrice: null }],
+        markets: [{ ...market, ask: '49200' }],
+      },
+      onDecision: async () => ({ ok: true }),
+    });
+    expect(plug.whatIf({ 'BTC-PERP': '49199' }).positions[0]?.profit).toBe('-1989.962');
+    expect(plug.whatIf({ 'BTC-PERP': '49200' }).positions[0]?.profit).toBe('-1999.962');
+    expect(plug.preview({ do: 'close all' }).fee).toBe('221.4');
+  });
+
+  // Catches: future candles leaking onto the desk chart before the user runs, or send failing to isolate decisions.
+  it('hides candles at or after startMs and intercepts confirmed desk decisions cleanly', async () => {
+    const received: ReplayDecision[] = [];
+    const onDecision = vi.fn(async (d: ReplayDecision) => {
+      received.push(d);
+      return { ok: true as const };
+    });
+    const plug = createReplayPlug({ scenario: SAMPLE, onDecision });
+
+    const oneMin = plug.candles('BTC-PERP', '1m').read();
+    expect(oneMin.is).toBe('known');
+    if (oneMin.is === 'known') {
+      expect(oneMin.value.length).toBe(2);
+      for (const bar of oneMin.value) expect(bar.t).toBeLessThan(START_MS);
+    }
+
+    // Every Live snapshot must be referentially stable across back-to-back read() calls (prevents React #185)
+    for (const live of [
+      plug.who,
+      plug.markets,
+      plug.quotes,
+      plug.quote('BTC-PERP'),
+      plug.quote('UNKNOWN-PERP'),
+      plug.book('BTC-PERP'),
+      plug.prints('BTC-PERP'),
+      plug.candles('BTC-PERP', '1m'),
+      plug.account,
+      plug.worth('1D'),
+      plug.change('1D'),
+      plug.holdings,
+      plug.positions,
+      plug.orders,
+      plug.fills,
+      plug.events,
+      plug.dangers,
+      plug.holds,
+      plug.watchlist,
+    ]) {
+      expect(live.read()).toBe(live.read());
+    }
+
+    // Quotes carry fresh wall-clock read time so Desk Review never marks historical scenarios stale, and change24h stays honestly null
+    const q = plug.quote('BTC-PERP').read();
+    expect(q.is).toBe('known');
+    if (q.is === 'known') {
+      expect(Date.now() - q.at).toBeLessThan(5_000);
+      expect(q.value.change24h).toBeNull();
+    }
+
+    // Historical order book depth & tick prints are never invented
+    expect(plug.book('BTC-PERP').read().is).toBe('unknown');
+    expect(plug.prints('BTC-PERP').read().is).toBe('unknown');
+
+    // Charts default to 1-minute candles via isolated kept() storage
+    const chartChoice = plug.kept?.('desk:chart:main', { step: '1h', style: 'candles' })?.read();
+    expect(chartChoice?.is).toBe('known');
+    if (chartChoice?.is === 'known') expect(chartChoice.value.step).toBe('1m');
+
+    // whatIf caps isolated loss at margin, flags liquidation, and never deducts isolated losses from free cash
+    const liqCase = plug.whatIf({ 'BTC-PERP': '48500' });
+    expect(liqCase.positions[0]?.ends).toBe('liquidation');
+    expect(liqCase.unsure).toBe(true);
+    expect(liqCase.free).toBe('1800');
+    expect(Number(liqCase.equity)).toBeGreaterThanOrEqual(0);
+    const extremeCase = plug.whatIf({ 'BTC-PERP': '10000' });
+    expect(extremeCase.free).toBe('1800');
+    expect(extremeCase.equity).toBe('1800');
+
+    // Max size leaves room for fees and is never refused for its size
+    const maxPreview = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'free', amount: '1' },
+      kind: 'market',
+      leverage: '40',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(maxPreview.problems.filter((p) => p.weight === 'stops')).toEqual([]);
+
+    // Opposing order closing the full 2.5 BTC long needs no opening margin and reports effect 'closes'
+    const closeByOpen = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'short',
+      size: { in: 'base', amount: '2.5' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(closeByOpen.effect).toBe('closes');
+    expect(closeByOpen.margin).toBe('0');
+    expect(closeByOpen.problems.filter((p) => p.weight === 'stops')).toEqual([]);
+
+    // Opposing order larger than 2.5 BTC reports effect 'turns' and charges margin only for the excess
+    const turnByOpen = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'short',
+      size: { in: 'base', amount: '3' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(turnByOpen.effect).toBe('turns');
+    expect(turnByOpen.problems.filter((p) => p.weight === 'stops')).toEqual([]);
+
+    // Stop on the wrong side of mark is rejected at review
+    const bad = await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49500', target: 'keep' });
+    expect('refused' in bad).toBe(true);
+
+    expect(
+      suggestedStop({ ...SAMPLE.positions[0]!, side: 'short', markPrice: '49273', liquidationPrice: '90575.4' }, SAMPLE.markets[0]!),
+    ).toBe('49519');
+    expect('refused' in (await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49004.6', target: 'keep' }))).toBe(true);
+    expect('refused' in (await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '48215', target: 'keep' }))).toBe(true);
+    const addOrder = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.01' },
+      kind: 'market',
+      stop: '49050',
+      target: 'none',
+    });
+    expect(addOrder.ifStop).toBeNull();
+    expect(addOrder.ownIfStop).not.toBeNull();
+    expect(addOrder.stops).toEqual({ covers: '0.01', of: '2.51' });
+
+    // Valid stop passes review and calls onDecision on send
+    const good = await plug.review({ do: 'protect', market: 'BTC-PERP', stop: '49050', target: 'keep' });
+    expect('refused' in good).toBe(false);
+    if ('refused' in good) return;
+    const outcome = await plug.send(good);
+    expect(outcome.result).toBe('accepted');
+    expect((await plug.send(good)).result).toBe('refused');
+    expect(onDecision).toHaveBeenCalledTimes(1);
+    expect(received[0]).toEqual({
+      kind: 'protect',
+      symbol: 'BTC-PERP',
+      stopAction: 'set',
+      stopPrice: '49050',
+      targetAction: 'keep',
+      targetPrice: null,
+    });
+
+    // Open and flip review cleanly, while unsupported trigger/post-only entries are stopped
+    const flip = await plug.review({ do: 'flip', market: 'BTC-PERP' });
+    expect('refused' in flip).toBe(false);
+    const triggerOpen = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      when: '49300',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(triggerOpen.problems.some((p) => p.weight === 'stops')).toBe(true);
+    const postOnlyOpen = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'limit',
+      price: '49100',
+      lasts: 'maker only',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(postOnlyOpen.problems.some((p) => p.weight === 'stops')).toBe(true);
+
+    // A failed replay run surfaces as refused from send rather than a false accepted receipt
+    const failingPlug = createReplayPlug({
+      scenario: SAMPLE,
+      onDecision: async () => ({ ok: false, words: 'Replay expired.' }),
+    });
+    const revFail = await failingPlug.review({ do: 'close all' });
+    expect('refused' in revFail).toBe(false);
+    if (!('refused' in revFail)) {
+      const failOut = await failingPlug.send(revFail);
+      expect(failOut).toEqual({ result: 'refused', code: 'replay.failed', words: 'Replay expired.' });
+    }
+
+    // Removing margin above isolatedMarginLimits (10% notional floor + open P&L) is blocked in preview and review
+    const takeTooMuch = plug.preview({ do: 'margin', market: 'BTC-PERP', change: 'take', amount: '1000' });
+    expect(takeTooMuch.problems.some((p) => p.weight === 'stops')).toBe(true);
+    expect(takeTooMuch.ownMargin?.most).toBe('0');
+    expect(takeTooMuch.ownMargin?.after).toBeNull();
+    const revTakeTooMuch = await plug.review({ do: 'margin', market: 'BTC-PERP', change: 'take', amount: '1000' });
+    expect('refused' in revTakeTooMuch).toBe(true);
+
+    // Opening with a marginMode that differs from what the replay engine uses is refused cleanly
+    const wrongMode = plug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      marginMode: 'cross',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(wrongMode.problems.some((p) => p.weight === 'stops')).toBe(true);
+    const revWrongMode = await plug.review({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      marginMode: 'cross',
+      stop: 'none',
+      target: 'none',
+    });
+    expect('refused' in revWrongMode).toBe(true);
+
+    // Withdraw is refused cleanly
+    const wd = await plug.review({ do: 'withdraw', asset: 'USDC', amount: '100', to: '0x1111111111111111111111111111111111111111' });
+    expect('refused' in wd).toBe(true);
+
+    // 24h account change is honestly unknown (never fabricated $0.00)
+    expect(plug.change('1D').read().is).toBe('unknown');
+
+    // Replay desk layout parses cleanly with 1m candles active on chart1
+    const boxKinds: Kinds = new Map(
+      ['strip', 'chart', 'book', 'trades', 'ticket', 'watchlist', 'account', 'positions', 'orders', 'history', 'funding'].map((kind) => [
+        kind,
+        metaOf({ kind, least: { w: 180, h: 90 }, likes: { w: 400, h: 300 } }),
+      ]),
+    );
+    const rawBoxes = plug.kept?.<unknown>('desk:boxes', null).read();
+    expect(rawBoxes?.is).toBe('known');
+    const parsed = readDesks(rawBoxes && rawBoxes.is === 'known' ? rawBoxes.value : null, boxKinds);
+    expect(parsed.hurt).toBeNull();
+    expect(parsed.desks.on).toBe('trading');
+    const trading = parsed.desks.all.find((d) => d.id === 'trading')!;
+    const laptop = deskAt(trading, 1700, 880, boxKinds);
+    expect(laptop.boxes['chart1']?.chosen).toEqual({ step: '1m' });
+  });
+});

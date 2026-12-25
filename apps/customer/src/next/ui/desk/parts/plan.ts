@@ -239,7 +239,8 @@ export function usePlan(m: Market) {
   // A stop that comes after the liquidation is none to follow: the ticket starts with one that works.
   const theirStop = pos?.side === side ? coverage(pos) : null;
   // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
-  const protect = protected0 ?? (m.kind === 'perp' && !theirStop?.status.startsWith('Partial'));
+  const protect =
+    protected0 ?? (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
   const stopValue =
     stop ??

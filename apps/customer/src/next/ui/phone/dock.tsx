@@ -124,6 +124,18 @@ export function Dock({
       go: () => to(coinOf(plug, hereRef.current ?? 'BTC-PERP')),
     });
     places.push({
+      id: 'replay',
+      title: 'Your costliest ten minutes',
+      also: 'both futures replay ten minutes live twice hyperliquid worst decision',
+      kind: 'room',
+      go: () => {
+        if (looking) return;
+        field.current?.blur();
+        clear();
+        house.current.leave?.({ room: 'replay' });
+      },
+    });
+    places.push({
       id: 'colours',
       title: 'Colours',
       also: 'colors tones themes look dark light corners',
@@ -156,8 +168,11 @@ export function Dock({
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
         else if (v.room === 'desk')
           to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
-        else if (v.room === 'door') house.current.leave?.(v);
-        else if (v.room === 'home') {
+        else if (v.room === 'door' || v.room === 'replay') {
+          field.current?.blur();
+          clear();
+          house.current.leave?.(v);
+        } else if (v.room === 'home') {
           field.current?.blur();
           clear();
           walk.current('home');

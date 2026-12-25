@@ -665,12 +665,7 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
         const meets = meetsAt(side, now);
         if (meets === null) return first([noPrice(now)]);
         if (!rungs.every(({ price }) => limitRests(side, 'GTC', price, meets))) return MOVED;
-        return (
-          otherLeverage(fixed, f, now) ??
-          settingMoved(f, now, wanted.changes) ??
-          pastRisk(fixed, rungs, now, side) ??
-          first(found)
-        );
+        return otherLeverage(fixed, f, now) ?? settingMoved(f, now, wanted.changes) ?? pastRisk(fixed, rungs, now, side) ?? first(found);
       },
     },
   };

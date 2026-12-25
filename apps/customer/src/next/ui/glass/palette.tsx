@@ -68,7 +68,7 @@ import './palette.css';
 import { composing, ENTER, keys } from '../../base/keys.ts';
 import { inCents } from '../../base/total.ts';
 
-export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
+export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay';
 interface Props {
   plug: Plug;
   go(p: Page): void;
@@ -107,6 +107,16 @@ export function useCommand({ plug, go, room, here }: Props) {
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
     places.push({
+      id: 'replay',
+      title: 'Your costliest ten minutes',
+      also: 'both futures replay ten minutes live twice hyperliquid worst decision',
+      kind: 'room',
+      go: () => {
+        if (looking) return;
+        now.current.room('replay');
+      },
+    });
+    places.push({
       id: 'colours',
       title: 'Colours',
       also: 'colors tones themes look dark light corners',
@@ -132,7 +142,7 @@ export function useCommand({ plug, go, room, here }: Props) {
         if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
         else if (v.market) to(coinOf(plug, v.market));
         else if (looking) return;
-        else if (v.room === 'desk') now.current.room('desk');
+        else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room);
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
         else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'door') now.current.room('door');
