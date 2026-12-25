@@ -1,7 +1,7 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
 import type { Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
 import { coverOf, type Cover } from './cover.ts';
-import { cmp, mul, sub } from './dec.ts';
+import { add, cmp, mul, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
 
 /** A cached position keeps its last prices but cannot certify today's exits. */
@@ -70,6 +70,17 @@ export function currentStop(p: Position | Held): Cover {
   const read = 'read' in p ? p.read : p.guardsRead;
   if (p.stop && read !== 'known') return { is: 'unread' };
   return 'read' in p ? coverIn(p) : coverOf(p);
+}
+/** Selling at one stop, from now. Its result is measured from the purchase, so take out the gain already made. */
+export function coinAhead(x: Owned): Dec | null {
+  const s = x.stop;
+  if (x.stopsRead !== 'known' || !s || (s.covers !== undefined && cmp(s.covers, '1') < 0)) return null;
+  // The result at the nearest price cannot stand for several sales at different prices.
+  if (x.guards && (x.guards.some((g) => cmp(g.price, s.trigger) !== 0) || cmp(add(...x.guards.map((g) => g.size)), x.size) < 0))
+    return null;
+  return (
+    s.ahead ?? (s.result != null && x.value !== null && x.cost != null ? sub(s.result, sub(x.value, mul(x.cost, x.size, 'half-up'))) : null)
+  );
 }
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */
 export function endAt(h: Pick<Held, 'market' | 'coin' | 'target'>, what: 'stop' | 'target', price: Dec): Draft {

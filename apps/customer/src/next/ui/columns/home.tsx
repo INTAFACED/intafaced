@@ -4,7 +4,8 @@ import type { Move } from '../../plug/money.ts';
 import { listed } from './cents.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
+import { coinAhead } from '../../base/held.ts';
+import { add, cmp, mul, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -53,9 +54,6 @@ export const moveLines = (moves: readonly Move[]): string =>
   JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected]));
 const carried = (all: readonly Position[]): Dec | null =>
   all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
-/** What selling at the stop of a coin makes against its cost, without what it has made until now. */
-const coinAhead = (x: Owned): Dec | null =>
-  x.stop?.result && x.value && x.cost ? sub(x.stop.result, sub(x.value, mul(x.cost, x.size, 'half-up'))) : null;
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],

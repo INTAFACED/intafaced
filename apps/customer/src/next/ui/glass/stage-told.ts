@@ -3,17 +3,18 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { carried } from '../../base/carried.ts';
-import { coverAll, coverOf, openPart } from '../../base/cover.ts';
-import { isWithout, stillGoes } from '../../base/fired.ts';
+import { coinAhead, coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
+import { coverAll, openPart, several } from '../../base/cover.ts';
+import { stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
 import { accountAmount, countedIn } from '../../base/total.ts';
-import { forced, ifMoved } from '../../base/if-moved.ts';
+import { forced, guarding, ifMoved } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
-import type { Dec, Live, Plug, Trade } from '../../plug.ts';
+import type { Dec, Holding, Live, Owned, Plug, Position, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { booked, sumDigits } from '../columns/cents.ts';
@@ -832,6 +833,54 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
     MINE,
   );
 }
+/** Beyond the entry cost and the gain already made. The price alone is a useful estimate only if it says the fee is missing. */
+function tradeAtStops(p: Position, cost: Dec | undefined): { change: Dec; fees: boolean } | null {
+  const stop = p.stop!;
+  if (stop.ahead != null) return { change: stop.ahead, fees: true };
+  if (cost !== undefined) return { change: neg(cost), fees: true };
+  if (stop.open != null) return { change: sub(stop.open, p.profit), fees: false };
+  if (several(p)) return null;
+  return { change: mul(sub(stop.trigger, p.mark), p.side === 'long' ? p.size : neg(p.size), 'half-up'), fees: false };
+}
+
+/** The account's trading lot is the only one that can be sold by a stop. A wallet or a transfer of the same coin stays separate. */
+function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
+  const owned = coinsWithStops(plug.owned?.read()),
+    guarded: { asset: string; change: Dec; fees: boolean }[] = [],
+    loose: Line[] = [],
+    bare: Holding[] = [];
+  for (const h of lying) {
+    if (h.where !== 'trading' || h.onItsWay) {
+      bare.push(h);
+      continue;
+    }
+    const x = owned?.find((o) => o.asset === h.asset),
+      name = `${h.asset} in trading`;
+    if (!x || x.stopsRead !== 'known' || cmp(x.size, h.amount) !== 0) {
+      loose.push(says(name, 'its stop can’t be confirmed'));
+    } else if (!x.stop) {
+      if (x.failed) loose.push(says(name, 'its stop fired but didn’t sell'));
+      else bare.push(h);
+    } else if (x.stop.covers !== undefined && cmp(x.stop.covers, '1') < 0) {
+      loose.push(says(name, 'its stop doesn’t sell all of it'));
+    } else if (h.value === null || x.value === null || cmp(x.value, h.value) !== 0) {
+      loose.push(says(name, 'what its stop costs isn’t known'));
+    } else {
+      const change = coinAhead(x);
+      const estimate = change ?? saleAtStops(plug, x);
+      if (estimate === null || cmp(estimate, '0') > 0) loose.push(says(name, 'what its stops sell isn’t confirmed'));
+      else guarded.push({ asset: x.asset, change: estimate, fees: change !== null });
+    }
+  }
+  return { guarded, loose, bare };
+}
+
+/** Follow the same sales as the “what if” line, all the way down. Never price the entire lot at the first stop. */
+function saleAtStops(plug: Plug, x: Owned): Dec | null {
+  const waits = guarding([x]).map(({ price, size }) => ({ price, size, what: 'stop' as const }));
+  const sold = ifMoved(plug.whatIf, [], [{ asset: x.asset, amount: x.size, value: x.value, waits }], '-1').own[0];
+  return sold && cmp(sold.left, '0') === 0 ? sold.change : null;
+}
 /** "How much can I lose": from now on, to every stop. */
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (
@@ -840,68 +889,83 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     )
   )
     return null;
-  const no = noTrades(plug) ?? noCoins(plug);
+  const no = noTrades(plug);
   if (no) return no;
-  const all = (known(plug.positions.read()) ?? []).filter((p) => !a || a.markets.includes(p.market)),
-    /** The same figure as on Home: from the price of now, with the fee of leaving. */
-    atStops = new Map(
-      (known(plug.dangers?.read() ?? { is: 'loading' }) ?? []).flatMap((d) =>
-        d.kind === 'stop' && d.market && d.cost ? [[d.market, neg(d.cost)] as const] : [],
+  const positions = plug.positions.read(),
+    all = (positionsWithExits(positions) ?? []).filter((p) => !a || a.markets.includes(p.market)),
+    holdings = plug.holdings.read(),
+    dangers = plug.dangers?.read(),
+    costs = new Map(
+      (dangers?.is === 'known' ? dangers.value : []).flatMap((d) =>
+        d.kind === 'stop' && d.market && d.cost != null ? [[d.market, d.cost] as const] : [],
       ),
     ),
-    at = (p: (typeof all)[number]): Dec | null =>
-      p.stop && atStops.has(p.market)
-        ? atStops.get(p.market)!
-        : p.stop
-          ? mul(sub(p.stop.trigger, p.mark), p.side === 'long' ? p.size : neg(p.size), 'half-up')
-          : null,
-    /** Its stop closes all of it. `partly`: only a part, or nothing because it is closed by force before that, so no sum counts it as safe. */ held =
-      all.filter((p) => coverOf(p).is === 'whole'),
-    partly = all.filter((p) => /part|late/.test(coverOf(p).is)),
-    /** No stop, and that was read. `dark`: its stop couldn't be read, so nobody says it has none. */
-    bare = all.filter(isWithout),
-    dark = all.filter((p) => !p.stop && !p.fired && p.guardsRead !== 'known'),
-    /** Its stop fired and still has a part to go, at no sure price. */ firing = all.flatMap((p) =>
-      !p.stop && p.fired ? [{ p, goes: stillGoes({ side: p.side, fired: p.fired }, baseOf(plug, p.market), many) }] : [],
+    held: { p: Position; change: Dec; fees: boolean }[] = [],
+    unpricedStops: Position[] = [],
+    partly: Position[] = [],
+    bare: Position[] = [],
+    dark: Position[] = [],
+    firing: { p: Position; goes: string }[] = [];
+  for (const p of all) {
+    const c = currentStop(p);
+    if (c.is === 'whole') {
+      const result = tradeAtStops(p, costs.get(p.market));
+      if (result && cmp(result.change, '0') <= 0) held.push({ p, ...result });
+      else unpricedStops.push(p);
+    } else if (c.is === 'none') bare.push(p);
+    else if (c.is === 'unread') dark.push(p);
+    else if (c.is === 'fired') firing.push({ p, goes: stillGoes({ side: p.side, fired: p.fired! }, baseOf(plug, p.market), many) });
+    else partly.push(p);
+  }
+  const v = tot(held.map((x) => x.change)),
+    lying = countedIn(holdings.is === 'known' ? holdings.value : []).filter(
+      (h) => h.asset !== 'USDC' && cmp(h.amount, '0') > 0 && (!a || h.asset === a.symbol),
     ),
-    v = tot(held.map((p) => at(p)!)),
-    lying = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && (!a || h.asset === a.symbol)),
-    /** The coins in trading whose stop sells all of them. What lies elsewhere has none. */ guarded = (
-      known(plug.owned?.read()) ?? []
-    ).filter((x) => x.stop && x.stop.covers === undefined && x.value && (!a || x.asset === a.symbol)),
-    owned = lying.filter((h) => h.where !== 'trading' || !guarded.some((x) => x.asset === h.asset)),
-    coins = tot(owned.map((h) => h.value ?? '0')),
-    /** From now to the stop, as the line of each says it. */ toStop = (x: (typeof guarded)[number]): Dec =>
-      sub(mul(x.stop!.trigger, x.size, 'half-up'), x.value ?? '0'),
-    lost = guarded.reduce<Dec>((n, x) => add(n, toStop(x)), '0'),
+    { guarded, loose: unconfirmed, bare: owned } = riskOfCoins(plug, lying),
+    coins = owned.some((h) => h.value === null) ? null : tot(owned.map((h) => h.value!)),
+    lost = tot(guarded.map((x) => x.change)),
     theirs = guarded.length === 1 ? guarded[0]!.asset : 'coins';
-  const unsure = all.length ? null : notSure('trades', plug.positions);
-  if (unsure) return unsure;
+  if (!all.length) {
+    const unsure = notSure('trades', plug.positions) ?? noCoins(plug) ?? notSure('coins and dollars', plug.holdings);
+    if (unsure) return unsure;
+  }
+  if (holdings.is !== 'known') unconfirmed.push(says('Your coins', 'not counted, balance unconfirmed'));
   /** The first of which one press covers the rest. */
   const rest = partly.map((p) => ({ market: p.market, draft: coverAll(p) })).find((x) => x.draft);
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     title = !all.length
       ? guarded.length
         ? `From now, your ${theirs} can lose about ${usd(abs(lost), false)} at ${guarded.length === 1 ? 'its stop' : 'their stops'}`
-        : `You have no open trade${a ? ` in ${nameOf(a)}` : ''} that can lose`
+        : unconfirmed.length
+          ? `What your ${a?.symbol ?? 'coins'} could lose isn’t known right now`
+          : owned.length
+            ? a
+              ? `The ${a.symbol} you own has no stop`
+              : 'Your coins have no stop'
+            : `You have no open trade${a ? ` in ${nameOf(a)}` : ''} that can lose`
       : held.length
         ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(abs(v), false)} at ${held.length === 1 ? 'the stop' : 'their stops'}`
-        : dark.length
-          ? `${mine.replace(/ trades?$/, '')} stop${dark.length === 1 ? '' : 's'} can’t be read right now`
-          : all.length === 1 && firing[0]
-            ? `Your ${baseOf(plug, all[0]!.market)} stop fired, ${firing[0].goes}`
-            : all.length === 1
-              ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? 'a stop that doesn’t close all of it' : 'no stop'}`
-              : `None of your trades has a stop${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
-  const lose = [...held].sort((x, y) => cmp(at(x)!, at(y)!)),
+        : unpricedStops.length
+          ? 'What your stops cost isn’t known right now'
+          : dark.length
+            ? `${mine.replace(/ trades?$/, '')} stop${dark.length === 1 ? '' : 's'} can’t be read right now`
+            : all.length === 1 && firing[0]
+              ? `Your ${baseOf(plug, all[0]!.market)} stop fired, ${firing[0].goes}`
+              : all.length === 1 && partly[0] && currentStop(partly[0]).is === 'late'
+                ? `Your ${baseOf(plug, partly[0].market)} ${partly[0].side} closes by force before its stop`
+                : all.length === 1
+                  ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? 'a stop that doesn’t close all of it' : 'no stop'}`
+                  : `None of your trades has a stop${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
+  const lose = held.sort((x, y) => cmp(x.change, y.change)),
     /** What nobody can count on: each by itself, or, where there is no room, how many they are. */ loose: readonly Line[] = [
+      ...unpricedStops.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, 'what its stop costs isn’t known')),
       ...dark.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, 'its stop can’t be read')),
       ...firing.map(({ p, goes }): Line => ({ words: `${baseOf(plug, p.market)} ${p.side}, its stop fired`, text: goes, good: false })),
       ...partly.map((p): Line => ({
         words: `${baseOf(plug, p.market)} ${p.side}`,
         text: ((c) =>
           c.is === 'part' ? `${openPart(c, p.size, baseOf(plug, p.market), many)} has no stop` : 'closed by force before its stop')(
-          coverOf(p),
+          currentStop(p),
         ),
         good: false,
       })),
@@ -913,17 +977,19 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       })),
     ],
     last = [
-      ...(cmp(coins, '0') !== 0
+      ...(owned.length
         ? [
             says(
-              a ? `The ${a.symbol} you own has no stop` : `Your ${guarded.length ? 'other ' : ''}coins have no stop, worth`,
-              usd(coins, false),
+              a
+                ? `The ${a.symbol} ${guarded.length || unconfirmed.length ? 'outside trading' : 'you own'} has no stop`
+                : `Your ${guarded.length || unconfirmed.length ? 'other ' : ''}coins have no stop, worth`,
+              coins === null ? 'not known' : usd(coins, false),
             ),
           ]
         : []),
-      ...unpriced(owned.filter((h) => h.value === null && cmp(h.amount, '0') > 0).map((h) => h.asset)),
+      ...unpriced(lying.filter((h) => h.value === null).map((h) => h.asset)),
     ],
-    room = roomFor(MOST - last.length, [loose.length, lose.length, guarded.length]);
+    room = roomFor(MOST - last.length, [loose.length, lose.length, guarded.length, unconfirmed.length]);
   return say(
     title,
     [
@@ -931,26 +997,25 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[0]!,
         loose,
         (l) => l,
-        (more): Line => ({ words: `${more} trades`, text: 'no stop to count on', good: false }),
+        (more): Line => ({ words: `${more} trades`, text: 'loss not confirmed', good: false }),
       ),
       ...upTo(
         room[1]!,
         lose,
-        (p) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, at(p)!),
-        (more, rest) => gain(`${more} trades, to their stops`, tot(rest.map((p) => at(p)!))),
+        ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, change),
+        (more, rest) => gain(`${more} trades, to their stops`, tot(rest.map((x) => x.change))),
       ),
       ...upTo(
         room[2]!,
         guarded,
-        (x) => {
-          const name = `${x.asset} you own, to its stop`;
-          return x.value === null ? says(name, 'not known') : gain(name, toStop(x));
-        },
-        (more, rest) =>
-          gain(
-            `${more} coins, to their stops`,
-            rest.reduce<Dec>((n, x) => add(n, toStop(x)), '0'),
-          ),
+        (x) => gain(`${x.asset} you own, to its stop`, x.change),
+        (more, rest) => gain(`${more} coins, to their stops`, tot(rest.map((x) => x.change))),
+      ),
+      ...upTo(
+        room[3]!,
+        unconfirmed,
+        (l) => l,
+        (more) => says(`${more} coins`, 'loss not confirmed'),
       ),
       ...last,
     ],
@@ -967,7 +1032,17 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       : rest
         ? [`Cover all of ${baseOf(plug, rest.market)}`, { k: 'sure', draft: rest.draft! }]
         : ['What comes next', { k: 'next' }],
-    `Estimated from now${held.length && held.every((p) => atStops.has(p.market)) ? ', including the exit fee' : ''}. In a fast market a stop can fill worse.`,
+    [
+      positions.is === 'old' ? `${hadWords(positions.at, 'Trades last read')}.` : '',
+      held.some((x) => !x.fees) || guarded.some((x) => !x.fees)
+        ? 'Estimated from now, before fees where the exit fee isn’t known.'
+        : held.length || guarded.length
+          ? 'Estimated from now, including the exit fee.'
+          : '',
+      'In a fast market a stop can fill worse.',
+    ]
+      .filter(Boolean)
+      .join(' '),
   );
 }
 /** How far each trade is from being closed by force. When it happens nobody knows. */
