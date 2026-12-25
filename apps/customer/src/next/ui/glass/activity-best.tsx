@@ -7,7 +7,7 @@ import { useLive } from '../../base/use-live.ts';
 import { add, isZero } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
-import { madeIn, partsIn } from '../columns/cents.ts';
+import { madeIn, partsIn, withRest } from '../columns/cents.ts';
 import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
@@ -342,6 +342,13 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
     // the list goes on below the edge: what cost most stands as high as what brought most
     return largestFirst(all, (g) => g.sum);
   }, [trades, days, by, plug]);
+  // what is still open and some fees belong to no line, and the headline counts them. Coins that were sold have a line only by coin
+  const { lines, rest } = useMemo(() => {
+    const sums = groups.map((g) => g.sum),
+      exact = days.reduce<Dec>((n, d) => add(n, d.booked), '0');
+    return days.length ? withRest(sums, madeIn(days).made, exact) : { lines: sums, rest: null };
+  }, [groups, days]);
+  const sales = by !== 'coin' && days.some((d) => d.markets?.some((x) => x.sold));
   const vs = groups.map((g) => Number(g.sum)),
     lo = Math.min(0, ...vs),
     hi = Math.max(0, ...vs),
@@ -383,7 +390,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
         />
       </header>
       <div className="list" onPointerLeave={back}>
-        {groups.map((g) => {
+        {groups.map((g, i) => {
           const v = Number(g.sum),
             won = g.all.filter((t) => Number(t.result) > 0).length;
           return (
@@ -418,10 +425,19 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
                   </>
                 ) : null}
               </span>
-              <span className={`n fig ${tone(g.sum)}`}>{cash(g.sum, true)}</span>
+              <span className={`n fig ${tone(lines[i])}`}>{cash(lines[i]!, true)}</span>
             </button>
           );
         })}
+        {groups.length && rest !== null ? (
+          <div className="item a-src">
+            <Sign of="line" />
+            <span className="name" style={{ flex: 1 }}>
+              {sales ? 'The rest: coins, open trades, fees' : 'The rest: open trades, fees'}
+            </span>
+            <span className={`n fig ${tone(rest)}`}>{cash(rest, true)}</span>
+          </div>
+        ) : null}
         {left.length ? (
           <p className="words">
             {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
