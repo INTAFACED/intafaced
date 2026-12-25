@@ -5,9 +5,9 @@
 import { BACK, LOADS, measure, waiting, type Place, type Stage, type Take } from './enter/load';
 
 /** How much of its time the way in takes when it isn't the first of the visit, and how long it may take on a machine that is busy, in ms. */
-const AGAIN = 0.65,
-  MOST = { first: 280, again: 180, back: 140 },
-  /** However long the desk took to stand, its boxes open in no less than this. */ LEAST = 140;
+const AGAIN = 0.67,
+  MOST = { first: 180, again: 120, back: 90 },
+  /** Non-blocking hairline trace lasts at least this long once the desk stands. */ LEAST = 100;
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
 const PATIENCE = 600;
 
@@ -159,15 +159,15 @@ export function openWay(): Way {
         waits: 0,
       };
       over.hidden = false;
-      over.style.pointerEvents = 'auto';
+      over.style.pointerEvents = to === 'in' ? 'auto' : 'none';
       let paintedAt = now;
+      // Switch screens immediately at t=0 so data fetches and already-mounted <Activity> rooms appear on Frame 1.
+      run.change = null;
+      change();
+      fit();
+      paintedAt = performance.now();
+      run.last = paintedAt;
       if (to === 'in') {
-        // Mount the desk at t=0 so its data fetches start immediately and an early keypress lands on a mounted desk.
-        run.change = null;
-        change();
-        fit();
-        paintedAt = performance.now();
-        run.last = paintedAt;
         run.until = Math.max(run.until, paintedAt + LEAST);
         const k = devicePixelRatio;
         const stage = stands() ? measure(document, 1, k, canvas.width, canvas.height, atDoor) : null;
