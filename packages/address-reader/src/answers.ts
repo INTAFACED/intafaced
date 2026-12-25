@@ -308,8 +308,11 @@ export interface MoveRow {
   readonly atMs: number;
   readonly move: RealMove | 'nothing' | null;
 }
-/** Moves that change nothing here: between the two parts of one account, or told by the trades already. */
-const NO_MOVE: ReadonlySet<string> = new Set(['accountClassTransfer', 'liquidation', 'vaultLeaderCommission']);
+/**
+ * Moves that change nothing here: between the two parts of one account, or told by the trades already. What `reserveRequestWeight` costs is in
+ * the exchange's own `pnlHistory` already, of the whole account and of its `perp*` spans, like `vaultLeaderCommission`: no money left from outside it.
+ */
+const NO_MOVE: ReadonlySet<string> = new Set(['accountClassTransfer', 'liquidation', 'vaultLeaderCommission', 'reserveRequestWeight']);
 
 /**
  * What came and left without a trade, as the exchange lists it: `address` stands at one end of each. A kind that isn't known here is told as
