@@ -1,9 +1,13 @@
-import type { Dec, Plug, Position } from '../plug.ts';
+import type { Dec, Plug, Position, WhatIf } from '../plug.ts';
 import { cmp, mul, neg } from './dec.ts';
 import { ifMoved } from './if-moved.ts';
 
 export const DEFAULT_MOVE = 5;
 export const against = (p: Pick<Position, 'side'>, percent: number) => (p.side === 'long' ? -percent : percent);
+
+/** Orders of one's own that fill on the way there, so that a trade loses more than it holds now. Its stop and target aren't meant. */
+export const joining = (end: Pick<WhatIf['positions'][number], 'met'> | null | undefined): number =>
+  end?.met?.filter((one) => one.what === 'buy' || one.what === 'sell').length ?? 0;
 
 /** Move one market at a time. The exchange model sees the *whole* account, including
  * any other trades liquidated with this one and orders filled along the way.
@@ -18,10 +22,12 @@ export function byLoss<T extends Pick<Position, 'market' | 'mark' | 'side' | 'gu
     .map((trade) => {
       const { market, side, guardsRead } = trade;
       const result = whatIf && ifMoved(whatIf, [trade], [], side === 'long' ? neg(move) : move);
-      const change: Dec | null = result?.ends.some((p) => p.market === market) ? result.trades : null;
+      const end = result?.ends.find((p) => p.market === market);
+      const change: Dec | null = end ? result!.trades : null;
       return {
         trade,
         change,
+        joins: joining(end),
         unsure: !result || result.unsure || guardsRead === 'unknown' || guardsRead === 'old',
         liquidated: (result?.ends ?? []).filter((p) => p.ends === 'liquidation').map((p) => p.market),
       };
