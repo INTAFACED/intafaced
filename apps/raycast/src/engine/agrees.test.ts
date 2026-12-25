@@ -1,0 +1,176 @@
+/** The answers in Raycast against the app's own, for the same account. Two readings that never saw each other have to say the same. */
+import { describe, expect, it, vi } from 'vitest';
+import { HURT_ACCOUNTS } from '../../../customer/src/features/trade/risk/__fixtures__/hurt-accounts';
+import { hurtFixture } from '../../../customer/src/features/trade/risk/__fixtures__/hurt-fixture';
+import type { HurtAccount } from '../../../customer/src/features/trade/risk/hurt';
+import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
+import { ownOf } from '../../../customer/src/next/live/risk/own.testkit';
+import type { Reading } from '../../../customer/src/next/night';
+import { factsOf } from '../../../customer/src/next/night/facts';
+import { Exchange, KINDS, NOW, random } from '../../../customer/src/next/night/storm.testkit';
+import { DAY, maintenance, mul, parse, type Rules } from '../../../customer/src/next/night/sums';
+import { aroundOf } from './account';
+import { tell } from './tell';
+
+vi.stubGlobal('window', new EventTarget());
+const { walkOf } = await import('../../../customer/src/next/live/risk/walk');
+
+/** A recorded account the way anybody can read it. */
+function publicOf(name: keyof typeof HURT_ACCOUNTS): { reading: Reading; app: HurtAccount } {
+  const app = hurtFixture(name);
+  const coin = (symbol: string) => symbol.replace(/-PERP$/, '');
+  const list = (id: string) => (id.includes(':') ? id.split(':')[0]! : '');
+  const rules = new Map(
+    app.positions.map(({ symbol }): [string, Rules] => {
+      const market = app.markets!.find((one) => one.symbol === symbol)!;
+      const tiers = market.marginTiers!;
+      if (!tiers.known) throw new Error(`${symbol} has no tiers`);
+      return [
+        coin(symbol),
+        {
+          coin: coin(symbol),
+          sizeDecimals: 6 - (market.tickSize.split('.')[1]?.length ?? 0),
+          steps: tiers.value.map(({ fromNotional, maxLeverageBps }) => ({
+            from: parse(fromNotional),
+            maxLeverage: maxLeverageBps / 10_000,
+          })),
+          ownMarginOnly: false,
+          takerRate: parse('0.00045'),
+          kind: null,
+          money: 'USDC',
+        },
+      ];
+    }),
+  );
+  const held = app.positions.map((one) => {
+    const [size, mark, profit] = [parse(one.size), parse(one.markPrice), parse(one.unrealisedPnl)];
+    const own = one.marginMode === 'isolated';
+    return {
+      coin: coin(one.symbol),
+      side: one.side,
+      size,
+      value: mul(size, mark),
+      profit,
+      margin: own ? parse(one.margin) + profit : parse(one.margin),
+      marginOwn: own,
+      leverage: one.leverageBps / 10_000,
+      forcedClose: one.liquidationPrice.known ? parse(one.liquidationPrice.value) : null,
+    };
+  });
+  const unified = app.mode === 'unified';
+  const shared = held.filter((one) => !one.marginOwn && (unified || list(one.coin) === ''));
+  const needs = shared.reduce((all, one) => all + maintenance(rules.get(one.coin)!, one.value), 0n);
+  const apart = held.filter((one) => one.marginOwn).reduce((all, one) => all + one.margin, 0n);
+  const behind = parse(app.crossAvailable!) + needs;
+  const profit = held.reduce((all, one) => all + one.profit, 0n);
+  const mark = (id: string) => {
+    const one = app.positions.find(({ symbol }) => coin(symbol) === id);
+    return one ? parse(one.markPrice) : null;
+  };
+  return {
+    app,
+    reading: {
+      account: {
+        atMs: NOW,
+        places: [...new Set(['', ...held.map((one) => list(one.coin))])].map((name) => ({
+          list: name,
+          equity: name === '' && !unified ? behind : 0n,
+          positions: held.filter((one) => list(one.coin) === name),
+        })),
+        orders: [],
+        slicedOrders: [],
+        dollarsAtMs: NOW,
+        terms: {
+          role: 'person',
+          marginMode: unified ? 'one for all' : 'by list',
+          tradingKeys: [],
+          dollars: unified ? behind + apart - profit : 0n,
+          loans: 0n,
+          subAccountsInUse: 0,
+          fullMarkets: [],
+        },
+      },
+      look: {
+        now: NOW,
+        market: (id) => rules.get(id) ?? null,
+        live: (id) => ({ mark: mark(id)!, index: mark(id)!, funding: 0n, change: null }),
+        mark,
+      },
+      pricedAt: () => NOW,
+      book: (id) => ({
+        coin: id,
+        atMs: NOW,
+        bids: [{ price: mark(id)!, size: parse('1000000') }],
+        asks: [{ price: mark(id)!, size: parse('1000000') }],
+      }),
+    },
+  };
+}
+
+describe('what can hurt me', () => {
+  for (const name of Object.keys(HURT_ACCOUNTS) as (keyof typeof HURT_ACCOUNTS)[])
+    it(`says the same as the app: ${name}`, () => {
+      const { reading, app } = publicOf(name);
+      const facts = factsOf({ ...reading, until: NOW + DAY, known: new Set() });
+      const mine = aroundOf(reading, facts);
+      // What only the app knows is the same on both sides here: the account itself is what is compared.
+      expect(tell(reading).hurt.list).toEqual(dangersOf({ ...mine, account: { ...app, orders: [], protections: null } }));
+    });
+});
+
+/** The app leaves out an order book that doesn't hold the whole position, and then judges the rest without it. */
+const bookIsShort = (x: Exchange) => x.held.some(({ book, size }) => book.reduce((all, [, one]) => all + one, 0) < Math.abs(size));
+const OTHER_LIST = /^I couldn’t read the money behind your/;
+/** The same trades in another order are the same sentence. */
+const bare = (line: string) => line.replace(/ (?:One more thing is|\d+ more things are) missing\.$/, '').split(/[ ,]+/).sort().join(' '); // prettier-ignore
+
+describe('am I safe', () => {
+  for (const kind of KINDS)
+    it(`says the same as the app: ${kind}`, () => {
+      const seen = { yes: 0, no: 0, 'cant tell': 0 };
+      const wrong: unknown[] = [];
+      for (let i = 0; i < 200; i += 1) {
+        const x = random(kind);
+        const { safe, hurt } = tell(x.reading(), ['run by another account']);
+        const app = walkOf(ownOf(x));
+        // The app doesn't read the money of a list somebody else runs. Everybody can, so here such an account gets an answer.
+        if (OTHER_LIST.test(app.line) && x.held.some(({ id, shared }) => shared && id.includes(':'))) continue;
+        seen[safe.is] += 1;
+        const same = bare(app.line) === bare(safe.why);
+        // A trade without a whole stop is a no here, also where nobody can close it by force: ⌘K in the app puts it first in the same way.
+        const danger = safe.is === 'no' && hurt.list.some(({ words }) => words === safe.why);
+        const right =
+          app.is === 'go'
+            ? (safe.is === 'yes' && same) || danger
+            : app.is === 'not yet'
+              ? safe.is === 'no' && (same || bookIsShort(x))
+              : (safe.is === 'cant tell' && (same || bookIsShort(x))) || danger;
+        if (!right) wrong.push({ i, safe, app });
+      }
+      expect(wrong).toEqual([]);
+      expect(Math.min(seen.yes, seen.no)).toBeGreaterThan(0);
+    });
+
+  // Catches: a yes that stands on something nobody read.
+  it('is never a yes while a part of the account wasn’t read', () => {
+    const x = new Exchange('person');
+    x.cash[''] = 20;
+    x.held = [{ id: 'BTC', size: 1, mark: 100, entry: 100, leverage: 10, shared: true, own: 0, funding: 0, book: [[99.99, 20]] }];
+    x.stops = [{ id: 'BTC', at: 95, size: 0, whole: true, worst: 85.5, type: 'market', time: 1, target: null }];
+    const reading = x.reading();
+    expect(tell(reading).safe.is).toBe('yes');
+    const { account } = reading;
+    const unread: [string, Reading][] = [
+      ['kind of margin', { ...reading, account: { ...account, terms: { ...account.terms, marginMode: null } } }],
+      ['trading keys', { ...reading, account: { ...account, terms: { ...account.terms, tradingKeys: null } } }],
+      ['role', { ...reading, account: { ...account, terms: { ...account.terms, role: null } } }],
+      ['loans', { ...reading, account: { ...account, terms: { ...account.terms, loans: null } } }],
+      ['sub-accounts', { ...reading, account: { ...account, terms: { ...account.terms, subAccountsInUse: null } } }],
+      ['order book', { ...reading, book: () => null }],
+      ['price', { ...reading, pricedAt: () => null }],
+      ['rules', { ...reading, look: { ...reading.look, market: () => null } }],
+      ['old', { ...reading, account: { ...account, atMs: NOW - 10 * 60_000 } }],
+    ];
+    expect(unread.map(([what, one]) => [what, tell(one).safe.is])).toEqual(unread.map(([what]) => [what, 'cant tell']));
+  });
+});

@@ -1,122 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { str } from '../../../data/decimal';
-import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/storm.testkit';
 import type { Answer } from '../../night/answer';
 import type { Store } from '../store';
-import type { MarketRules, Own } from './walk';
+import { ownOf } from './own.testkit';
+import type { Own } from './walk';
 
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
 const { untold, walkOf } = await import('./walk');
 const { sharedDollars } = await import('./own');
 
-const symbolOf = (coin: string) => (/^[@#]|\//.test(coin) ? coin : `${coin}-PERP`);
-/** A made-up account of the night, as our own services would show it. */
-function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
-  const { account, look, book } = x.reading();
-  const { terms } = account;
-  const all = account.places.flatMap(({ positions }) => positions);
-  const profit = all.reduce((sum, one) => sum + one.profit, 0n);
-  return {
-    now: NOW,
-    at: account.atMs,
-    pricedAt: NOW,
-    positions: all.map((one) => ({
-      symbol: symbolOf(one.coin),
-      side: one.side,
-      size: str(one.size),
-      entryPrice: '1',
-      markPrice: str(look.mark(one.coin)!),
-      unrealisedPnl: str(one.profit),
-      marginMode: one.marginOwn ? 'isolated' : 'cross',
-      margin: str(one.marginOwn ? one.margin - one.profit : one.margin),
-      leverageBps: one.leverage * 10_000,
-      liquidationPrice: one.forcedClose === null ? { known: false, none: true } : { known: true, value: str(one.forcedClose) },
-    })) satisfies VenuePosition[],
-    orders: account.orders.map((one) => ({
-      venueOrderId: one.id,
-      venueClientOrderId: one.id,
-      symbol: symbolOf(one.coin),
-      side: one.side,
-      type: one.triggersLimit || one.trigger === null ? 'limit' : 'market',
-      timeInForce: 'GTC',
-      price: str(one.price),
-      amount: str(one.size),
-      filled: '0',
-      remaining: str(one.size),
-      averagePrice: null,
-      status: 'open',
-      locked: '0',
-      lockedAsset: 'USDC',
-      reduceOnly: one.closesOnly,
-      ...(one.trigger === null
-        ? {}
-        : {
-            trigger: {
-              price: str(one.trigger),
-              source: 'mark',
-              role: one.kind === 'stop' ? 'stop_loss' : one.kind === 'target' ? 'take_profit' : 'trailing',
-              state: 'waiting',
-              triggeredAt: null,
-              failure: null,
-            },
-          }),
-    })) satisfies VenueOrder[],
-    placedAt: new Map(account.orders.map((one) => [one.id, one.placedAtMs])),
-    markets: all.map(({ coin }) => {
-      const rules = look.market(coin)!;
-      return {
-        symbol: symbolOf(coin),
-        kind: 'perpetual',
-        baseAsset: coin,
-        quoteAsset: 'USD',
-        lotSize: '1',
-        marginModes: ['cross', 'isolated'],
-        marginTiers: {
-          known: true,
-          value: rules.steps.map((one) => ({
-            fromNotional: str(one.from),
-            maxLeverageBps: one.maxLeverage * 10_000,
-            maintenanceRate: '0',
-          })),
-        },
-        marginAccount: coin.includes(':')
-          ? { known: true, value: { name: 'TEST', collateralAsset: rules.money, marginMode: 'cross' } }
-          : { known: false },
-        takerFeeBps: { known: true, value: '4.5' },
-        mark: { known: true, value: str(look.mark(coin)!) },
-        funding: {
-          known: true,
-          value: { rate: str(look.live(coin)!.funding), intervalSeconds: 3_600, nextFundingAt: new Date(NOW).toISOString() },
-        },
-      } satisfies MarketRules;
-    }),
-    index: (market) => {
-      const at = look.live(market.replace(/-PERP$/, ''))?.index;
-      return at === undefined ? null : str(at);
-    },
-    book: (market) => {
-      const { bids, asks, atMs } = book(market.replace(/-PERP$/, ''))!;
-      const plain = (rows: typeof bids) => rows.map(({ price, size }) => ({ price: str(price), size: str(size) }));
-      return { bids: plain(bids), asks: plain(asks), at: atMs };
-    },
-    how: { mode: x.shares ? 'unified' : 'standard' },
-    crossEquity: x.shares ? null : str(account.places.find(({ list }) => list === '')!.equity),
-    dollars: terms.dollars === null ? null : { total: str(terms.dollars + profit), at: account.dollarsAtMs! },
-    programs: [],
-    ours: new Set(),
-    subAccountsInUse: 0,
-    loans: '0',
-    onePot: false,
-    full: x.full.map(symbolOf),
-    sliced: [],
-    silent: () => false,
-    closed: () => null,
-    ...more,
-  };
-}
 const asked = ({ is }: Answer) => (is === 'empty' ? 'go' : is);
 
 /** 1 BTC bought at 100, on 20 dollars it shares with nothing: the exchange steps in where 20 + p − 100 = p ÷ 80, at 81.01. */

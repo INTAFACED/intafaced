@@ -4,7 +4,7 @@ import type { Watch } from '../night/answer';
 import { NAME } from '../ui/night';
 import { Icon, Mark } from '../ui/night/art';
 import { Sheet } from '../ui/night/dialog';
-import { readPasted, type Pasted } from './address';
+import { readPasted, type Pasted } from '../night/address';
 
 /** Hears something wherever on the page it happens, as long as the part that asks is on the screen. */
 export function useAnywhere<Kind extends keyof WindowEventMap>(kind: Kind, hear: (event: WindowEventMap[Kind]) => void): void {
