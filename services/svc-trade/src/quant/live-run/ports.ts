@@ -1,8 +1,6 @@
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { selfFreezeStateSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
-import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
-import { QUANT_STUDIO_GET } from '@intafaced/contracts/quant-studio-procedures';
 
 export interface StrategyVersionRead {
   readonly name: string;
@@ -19,45 +17,6 @@ export interface StrategySource {
 export class StrategySourceUnavailable extends Error {}
 
 const FETCH_MS = 3_000;
-
-export function createQuantStrategySource(baseUrl: string, fetchFn: typeof globalThis.fetch = globalThis.fetch): StrategySource {
-  return {
-    async version(forwarded, strategyId, version) {
-      let target: string;
-      try {
-        target = trpcRecordRequest(QUANT_STUDIO_GET, baseUrl.replace(/\/+$/, ''), { id: strategyId }).url;
-      } catch {
-        throw new StrategySourceUnavailable('svc-quant cannot be asked for that strategy');
-      }
-      let response: Response;
-      try {
-        response = await fetchFn(target, { method: 'GET', headers: forwarded, redirect: 'error', signal: AbortSignal.timeout(FETCH_MS) });
-      } catch {
-        throw new StrategySourceUnavailable('svc-quant did not answer');
-      }
-      let body: unknown;
-      try {
-        body = await response.json();
-      } catch {
-        throw new StrategySourceUnavailable('svc-quant answered outside its contract');
-      }
-      if (response.status === 404) return null;
-      if (!response.ok) throw new StrategySourceUnavailable(`svc-quant refused the read (${response.status})`);
-      const head = trpcRecordReply(QUANT_STUDIO_GET, body);
-      if (!head) throw new StrategySourceUnavailable('svc-quant answered outside its contract');
-      const v = head.versions.find((x) => x.version === version);
-      if (!v) return null;
-      const approved = head.liveApproval.approvedVersions.includes(version);
-      return {
-        name: v.name,
-        version,
-        blocks: v.blocks,
-        signalRules: v.modules !== null,
-        approvalRequired: head.liveApproval.required && !approved,
-      };
-    },
-  };
-}
 
 export interface AccountFreezeRead {
   frozen(userId: string): Promise<boolean>;

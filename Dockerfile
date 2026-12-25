@@ -78,7 +78,6 @@ COPY packages/i18n/package.json              packages/i18n/
 COPY packages/ledger-client/package.json     packages/ledger-client/
 COPY packages/market-data/package.json       packages/market-data/
 COPY packages/money-math/package.json        packages/money-math/
-COPY packages/quant-honesty/package.json     packages/quant-honesty/
 COPY packages/safe-regex/package.json        packages/safe-regex/
 COPY packages/service-kit/package.json       packages/service-kit/
 COPY packages/telemetry/package.json         packages/telemetry/
@@ -96,7 +95,6 @@ COPY services/svc-support/package.json       services/svc-support/
 COPY services/svc-p2p/package.json           services/svc-p2p/
 COPY services/svc-pay/package.json           services/svc-pay/
 COPY services/svc-protocol/package.json      services/svc-protocol/
-COPY services/svc-quant/package.json         services/svc-quant/
 COPY services/svc-ops/package.json           services/svc-ops/
 COPY services/svc-trade/package.json         services/svc-trade/
 COPY services/svc-edge/package.json          services/svc-edge/
