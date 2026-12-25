@@ -2179,8 +2179,14 @@
 }
 /* Beside the coins a trade's name, long or short, is worth more than its sign. */
 @media (max-width: 1300px) {
-  .money .v-two:not(.one) .v-row > .face {
-    display: none;
+  .money .v-two:not(.one) .v-row {
+    & > .face {
+      display: none;
+    }
+    &::after {
+      left: 10px;
+      width: calc((100% - 20px) * var(--size));
+    }
   }
 }
 /* A low window, such as a laptop's at 125 or 150 %: the picture keeps the height its roads need, and the lower row takes what is left. */

@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -13,7 +14,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Ghost } from './ghost.ts';
-import { Liquid, type Pane as Drawn } from './liquid.ts';
+import { startLiquid, type Liquid, type Pane as Drawn } from './liquid.ts';
 import { look, useLook } from './tone.ts';
 
 interface Pool {
@@ -54,6 +55,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     until = useRef(0),
     stirred = useRef(true),
     looks = useRef(new Map<HTMLElement, Look & { since: number }>()),
+    calmNow = useRef(calm),
     [bare, setBare] = useState(false);
   const pool = useMemo<Pool>(() => {
     const stir = (ms = 700): void => {
@@ -79,15 +81,9 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       },
     };
   }, []);
-  useEffect(() => {
-    let l: Liquid;
-    try {
-      l = new Liquid(ink.current!);
-    } catch {
-      setBare(true);
-      return;
-    }
+  const flow = useEffectEvent((l: Liquid): (() => void) => {
     made.current = l;
+    l.calm = calmNow.current;
     stand(pool);
     l.tone(look.read());
     const seed = new URLSearchParams(location.search).get('t');
@@ -177,6 +173,18 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       made.current = null;
       if (stands === pool) stand(null);
     };
+  });
+  useEffect(() => {
+    let end: (() => void) | null = null;
+    const stop = startLiquid(
+      ink.current!,
+      (l) => (end = flow(l)),
+      () => setBare(true),
+    );
+    return () => {
+      stop();
+      end?.();
+    };
   }, [pool]);
   useEffect(
     () =>
@@ -187,6 +195,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
     [pool],
   );
   useEffect(() => {
+    calmNow.current = calm;
     if (made.current) {
       made.current.calm = calm;
       made.current.touch();
