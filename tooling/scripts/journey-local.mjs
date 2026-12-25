@@ -46,22 +46,33 @@ const CONSOLE_REACH = [
   /JOURNEY_ADMIN_URL/,
   /['"]scoped-session['"]/,
 ];
-const LOCAL_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\/[A-Za-z0-9_.-]+\.mjs)['"]/g;
+const LOCAL_IMPORT = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.\.?\/[A-Za-z0-9_./-]+\.mjs)['"]/g;
 
-function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null)) {
+export function consoleNeeded(files, dir = JOURNEY_DIR, read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null)) {
+  if (!Array.isArray(files) || files.length === 0) return true;
   const seen = new Set();
   const todo = [...files];
   while (todo.length) {
     const name = todo.pop();
-    if (seen.has(name)) continue;
-    seen.add(name);
-    if (name === 'admin.mjs') return true;
-    const text = read(path.join(dir, name));
-    if (text === null) continue;
-    if (name !== 'stack.mjs' && name !== 'journey.mjs' && CONSOLE_REACH.some((re) => re.test(text))) return true;
+    if (!name || typeof name !== 'string') return true;
+    const rel = path.posix.normalize(name);
+    if (rel === '..' || rel.startsWith('../') || path.posix.isAbsolute(rel)) return true;
+    if (seen.has(rel)) continue;
+    seen.add(rel);
+    const base = path.posix.basename(rel);
+    if (base === 'admin.mjs') return true;
+    let text;
+    try {
+      text = read(path.join(dir, rel));
+    } catch {
+      return true;
+    }
+    if (typeof text !== 'string') return true;
+    if (base !== 'stack.mjs' && base !== 'journey.mjs' && CONSOLE_REACH.some((re) => re.test(text))) return true;
     for (const m of text.matchAll(LOCAL_IMPORT)) {
-      const dep = m[1].slice(2);
-      if (!(name === 'journey.mjs' && dep === 'admin.mjs')) todo.push(dep);
+      const dep = path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1]));
+      if (dep === '..' || dep.startsWith('../')) continue;
+      if (!(base === 'journey.mjs' && path.posix.basename(dep) === 'admin.mjs')) todo.push(dep);
     }
   }
   return false;
