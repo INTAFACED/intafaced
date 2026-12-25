@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { Session } from '../../features/session/session-api';
+import type { Session } from '../../features/session/plain';
 import type { DiscoveredWallet } from '../../shared/eip1193';
 
 const ANN = '11111111-1111-4111-8111-111111111111';
