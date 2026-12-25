@@ -306,7 +306,7 @@ export class SessionKeys {
           const landed: VenueSubmitOutcome = { definite: true, accepted: true, venueRef: null, order: null, asOf: agents.asOf };
           p.row = {
             ...p.row,
-            lastOutcome: await this.deps.store.recordOutcome(principal.userId, p.row.businessKey, landed, this.deps.now()),
+            lastOutcome: (await this.deps.store.recordOutcome(principal.userId, p.row.businessKey, landed, this.deps.now())).outcome,
           };
         }),
       ),
