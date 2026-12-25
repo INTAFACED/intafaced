@@ -615,6 +615,30 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       slip?: Dec;
     }
   /**
+   * Several resting limit orders across a price band, reviewed once and sent one after another, the one the price meets first in front. Each is
+   * an order of its own with a key of its own. One that is turned down or has no answer ends the press: nothing after it leaves.
+   */
+  | {
+      do: 'ladder';
+      market: MarketId;
+      side: Side;
+      /** Of all its orders together. `risk`: what goes if every one of them fills and the stop fires. */
+      size: Size;
+      /** The two ends of the band, in either order. */
+      from: Dec;
+      to: Dec;
+      /** How many orders: 2 to 10. */
+      count: number;
+      leverage?: Dec;
+      /** `rests` when absent; `maker only` is post only, for every one of them. */
+      lasts?: 'rests' | 'maker only';
+      /** The same for every one of them, each signed together with its order. */
+      stop: Dec | 'none';
+      target: Dec | 'none';
+      /** As for one order (`open`). */
+      cover?: 'as meant' | 'yes' | 'no';
+    }
+  /**
    * `stopTo: 'entry'` is the price at which the whole trade loses nothing, its fees and funding included. `stopTo` and `targetTo` go
    * with a part that closes at the market: after a limit order nothing has closed yet.
    */
@@ -702,6 +726,13 @@ export interface Preview {
    */
   moves?: readonly { order: string; side: 'buy' | 'sell'; size: Dec; from: Dec; to: Dec }[];
   ifStopNow?: Dec | null;
+  /**
+   * For `ladder`: each order in the order in which they are sent, with its exact price, its size, what it is worth and the margin it keeps. Every
+   * other figure is of all of them together, as if all had filled.
+   */
+  rungs?: readonly { price: Dec; size: Dec; value: Dec; margin: Dec | null }[];
+  /** For `ladder`: the average entry once all of it has filled, weighted by size, its last digit rounded against the person. */
+  average?: Dec | null;
   size: Dec | null;
   value: Dec | null;
   margin: Dec | null;
@@ -958,6 +989,11 @@ export type Outcome =
         state: 'done' | 'refused' | 'unanswered';
         /** What filled before a partial refusal, in base. Present only when some size already went through. */ filled?: Dec;
         /** What the trade it closed earned: its `Trade.result`. */ result?: Dec;
+        /**
+         * Only of one order of a `ladder`: whether that order is there or has filled, whatever became of the stop and the target that came with it. Absent:
+         * this part is something else, such as the leverage that was set first.
+         */
+        placed?: boolean;
       }[];
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
       earned?: Dec;

@@ -62,6 +62,7 @@ export { Card, Window };
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
 const names: Record<Draft['do'], string> = {
   open: 'Open position',
+  ladder: 'Place several orders',
   close: 'Close position',
   flip: 'Reverse position',
   'close all': 'Close all positions',
@@ -91,6 +92,7 @@ function headline(d: Draft) {
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
   if (d.do === 'open') return (d.side === 'long' ? 'Buy ' : 'Sell ') + base(d.market);
   // The button never says "all" when some stay open.
+  if (d.do === 'ladder') return `${d.side === 'long' ? 'Buy' : 'Sell'} ${base(d.market)} with ${d.count} orders`;
   if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
   if (d.do === 'close all') {
     const part =
@@ -160,6 +162,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
         </>
       )}
       {(d.do === 'open' ||
+        d.do === 'ladder' ||
         d.do === 'flip' ||
         d.do === 'leverage' ||
         d.do === 'margin' ||
@@ -280,7 +283,8 @@ function Confirm({
       (last.guardsRead === 'old' && d.do === 'protect' && d.stop !== 'keep' && v.stood === undefined);
   const stale =
     (d.do === 'protect' && (!online || guardsMissing)) ||
-    ((d.do === 'open' || d.do === 'flip') && (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
+    ((d.do === 'open' || d.do === 'ladder' || d.do === 'flip') &&
+      (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
   const held = val(holds)?.find((h) => h.market === market);
   const [holding, arm] = useState(!!hold && !hold.signal.aborted);
   /** As wide as it was when it was pressed: "Sending…" is shorter, and what stands around it would move. */
