@@ -3,6 +3,7 @@ import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../fea
 import { dec, str } from './amounts';
 import { aheadAt, atExit, atStop, atTarget, sinceAt, wholeAhead } from '../../base/exits';
 import { exitTold } from '../figures';
+import { walked } from '../trades-of';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
 import { evenAt, nearStep, soFar, stillOf, wayOutBps } from './so-far';
@@ -62,6 +63,16 @@ describe('what a trade made so far', () => {
     // 3 sold with 1 held: a third closed the long, two thirds of the 0.30 opened the short
     const turned = [fill(0, 'buy', '1', '100', '0', '7'), fill(5, 'sell', '3', '100', '1', '0.3')];
     expect(soFar(held('short', '2'), turned, [])).toMatchObject({ net: '-0.2', parted: false });
+  });
+
+  // Catches a rounding remainder assigned to both the closed trade and the new position (project-state decision PR #5647).
+  it.each(['0.1', '-0.1', '0.000000000000000001'])('counts the reversal fee of %s exactly once', (fee) => {
+    const fills = [fill(0, 'buy', '1', '100', '0', '0'), fill(5, 'sell', '3', '100', '1', fee)];
+    const { ended, running } = walked(fills, []);
+    const open = soFar(held('short', '2'), fills, []);
+    expect(open?.fees).toBe(str(running[0]!.fees));
+    expect(open?.carried).toBe(open?.fees);
+    expect(ended[0]!.fees + dec(open!.fees)!).toBe(dec(fee));
   });
 
   it('is not known when its beginning, a fill in between or another size is all there is', () => {
