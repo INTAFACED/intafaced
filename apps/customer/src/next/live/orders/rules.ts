@@ -910,50 +910,54 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
 }
 
 /**
- * The account once an order for a future is in. Every figure uses the same conservative price (`price`, i.e., worst price for market
- * orders or limit price for limit orders) so `Available after = Now - Margin - Fee` and `Free + Set aside = Equity` hold across
- * Desk, Glass, and Phone. A resting order sets aside its margin and pays no fee until it fills.
+ * The account once an order for a future is in. One that waits keeps its margin and pays nothing until it fills. One that trades at once is
+ * counted as the exchange does it: its margin from the mark price, what it pays past that price is lost at once, and its fee comes off free
+ * cash on both cross and isolated so available cash is never overstated.
  */
 export function afterOpen(
   f: Facts,
   {
     side,
+    size,
+    price,
+    likely,
     rests,
     margin,
     fee,
+    leverage,
   }: {
     readonly side: 'buy' | 'sell';
-    readonly size?: string;
+    readonly size: string;
     /** The worst price it may reach, which its margin and its fee are reckoned at. */
-    readonly price?: string;
+    readonly price: string;
     /** The one it gets by the book of now. */
-    readonly likely?: string;
+    readonly likely: string;
     readonly rests: boolean;
     readonly margin: string | null;
     readonly fee: string | null;
-    readonly leverage?: Pick<VenuePosition, 'leverageBps' | 'marginMode'> | null;
+    readonly leverage: Pick<VenuePosition, 'leverageBps' | 'marginMode'> | null;
   },
 ): Short {
   const now = short(f);
+  if (rests) return { equity: now.equity, free: less(now.free, margin), marginUsed: more(now.marginUsed, margin) };
+  const [many, at, most] = [dec(size)!, dec(likely)!, dec(price)!];
+  const mark = f.market.mark.known ? dec(f.market.mark.value) : null;
+  const dearest = dec(fee);
+  const paid = dearest === null ? null : (dearest * at) / most;
+  const above = mark === null ? null : times(many, side === 'buy' ? sub(at, mark) : sub(mark, at));
+  const lost = paid === null || above === null ? null : add(paid, above);
+  const { leverageBps } = leverage ?? {};
+  const behind = mark === null || !leverageBps ? null : up(times(many, mark) * 10_000n, BigInt(leverageBps));
+  const equity = less(now.equity, lost === null ? null : str(lost));
   // Orders on the other side would now close a part of this trade and need less for themselves: only the exchange knows how much.
   const shifts = f.orders.some(
     (o) => o.symbol === f.market.symbol && opposes(o, side === 'buy' ? 'long' : 'short') && keptBy(o, f) !== ZERO,
   );
-  if (rests) {
-    return {
-      equity: now.equity,
-      free: shifts ? null : less(now.free, margin),
-      marginUsed: shifts ? null : more(now.marginUsed, margin),
-    };
-  }
-  const equity = less(now.equity, fee);
-  const m = dec(margin);
-  const paid = dec(fee);
-  if (shifts || m === null || paid === null) return { equity, free: null, marginUsed: null };
+  if (shifts || behind === null || above === null || paid === null || lost === null) return { equity, free: null, marginUsed: null };
   return {
     equity,
-    free: less(now.free, str(add(m, paid))),
-    marginUsed: more(now.marginUsed, margin),
+    free: less(now.free, str(add(behind, lost))),
+    marginUsed: more(now.marginUsed, str(behind)),
   };
 }
 

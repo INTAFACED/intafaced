@@ -505,26 +505,35 @@ test('pressing Cut to on an impact warning snaps Desk size to exact safe base wi
   expect(review).not.toHaveBeenCalled();
 });
 
-// Catches: Now $2,188.09 - Margin $1,499.96 - Fee $0.75 = $687.38 not matching Available after ($695.53) or bill shortfall ($1,117.02).
+// Catches: Now $2,188.09, Margin + fee, Available after, and bill shortfall not adding up to the cent at rest or while typing.
 test('Desk ticket lines add up to the exact cent at rest and while typing, including visible funding on a bill', async () => {
   const byQuote = (quoteAmt: number, funding4d: number): Partial<Preview> => {
     const worst = 1581.4;
+    const ask = 1573.6;
+    const mark = 1573.5;
     const size = Math.floor((quoteAmt / worst) * 10_000) / 10_000;
-    const margin = size * worst;
-    const fee = margin * 0.0005;
+    const marginWorst = size * worst;
+    const feeWorst = marginWorst * 0.0005;
+    const feeAtAsk = size * ask * 0.0005;
+    const markMargin = size * mark;
+    const spread = size * (ask - mark);
     const now = 2188.09;
-    const freeAfter = now - margin - fee;
+    const freeAfter = now - markMargin - spread - feeAtAsk;
     const availDay4 = Math.max(0, freeAfter - funding4d);
     const short = Math.max(0, 1800 - availDay4);
     return {
       size: size.toFixed(4),
-      value: (size * 1573.6).toFixed(4),
-      margin: margin.toFixed(8),
-      price: '1573.6',
-      worst: '1581.4',
-      fee: fee.toFixed(8),
+      value: (size * ask).toFixed(4),
+      margin: marginWorst.toFixed(8),
+      price: String(ask),
+      worst: String(worst),
+      fee: feeWorst.toFixed(8),
       before: { equity: '4146.18', free: now.toFixed(2), marginUsed: '1958.09' },
-      after: { equity: (4146.18 - fee).toFixed(8), free: freeAfter.toFixed(8), marginUsed: (1958.09 + margin).toFixed(8) },
+      after: {
+        equity: (4146.18 - spread - feeAtAsk).toFixed(8),
+        free: freeAfter.toFixed(8),
+        marginUsed: (1958.09 + markMargin).toFixed(8),
+      },
       impact: {
         status: short > 0 ? 'danger' : 'safe',
         unknownReasons: [],
@@ -553,7 +562,7 @@ test('Desk ticket lines add up to the exact cent at rest and while typing, inclu
     };
   };
 
-  // 1. At rest with exact screenshot figures (no funding): $2,188.09 - $1,499.96 - $0.75 = $687.38; $1,800 - $687.38 = $1,112.62
+  // 1. At rest with exact screenshot figures (no funding): $2,188.09 - $1,492.56 - $0.75 = $694.78; $1,800 - $694.78 = $1,105.22
   says = byQuote(1500, 0);
   await showTicket();
   const parseMoney = (s: string) => Math.round(Number(s.replace(/[^0-9.-]/g, '')) * 100);
@@ -573,8 +582,8 @@ test('Desk ticket lines add up to the exact cent at rest and while typing, inclu
   };
 
   const atRest = checkAddsUp(0);
-  expect([atRest.nowC, atRest.marginC, atRest.feeC, atRest.afterC]).toEqual([218_809, 149_996, 75, 68_738]);
-  expect(atRest.notice).toBe('Leaves $1,112.62 too little for Rent on the 1st. Cut to $375.59');
+  expect([atRest.nowC, atRest.marginC, atRest.feeC, atRest.afterC]).toEqual([218_809, 149_256, 75, 69_478]);
+  expect(atRest.notice).toBe('Leaves $1,105.22 too little for Rent on the 1st. Cut to $375.59');
 
   // 2. While typing different sizes (with $11.22 of 4d funding explicitly named so every penny adds up)
   for (const typed of [1500, 1200, 900]) {

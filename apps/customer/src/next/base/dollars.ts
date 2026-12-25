@@ -2,7 +2,7 @@
  * How dollars are written and rounded where something is only expected: on the desk, on the Mac and on the phone alike, so that a row under a sentence
  * says the same amount as the sentence. What has already happened is rounded the ordinary way.
  */
-import { abs, add, cmp, round, sub } from './dec.ts';
+import { abs, add, cmp, div, mul, round, sub } from './dec.ts';
 import type { Dec, Preview } from '../plug.ts';
 
 /** What a trade would make, in cents: never shown better than it is. */
@@ -26,19 +26,30 @@ export interface ShownOpenSums {
   readonly feeOnFill: boolean;
 }
 
+const EMPTY_SUMS: ShownOpenSums = {
+  margin: null,
+  fee: null,
+  freeAfter: null,
+  equityAfter: null,
+  marginUsedAfter: null,
+  feeOnFill: false,
+};
+
 /**
  * Whole-cent reconciled preview figures for an opening order so every line shown on Desk, Glass, and Phone
- * adds up to the exact cent (`Now - Margin - Fee = Available after`, `Free + Set aside = All of it`).
- * Costs (`margin`, `fee`) round up conservatively (`noLess`); non-opening or shifted previews pass through unchanged.
+ * adds up to the exact cent (`Now - Margin - Fee = Available after`, `Free + Set aside = All of it`),
+ * derived from `afterOpen`'s exchange-accurate sums (never overstating free money on shorts or high leverage).
  */
-export function shownOpenSums(v: Pick<Preview, 'before' | 'after' | 'margin' | 'fee'> | null | undefined): ShownOpenSums {
-  if (!v) return { margin: null, fee: null, freeAfter: null, equityAfter: null, marginUsedAfter: null, feeOnFill: false };
-  const margin = v.margin != null ? noLess(v.margin) : null;
-  const fee = v.fee != null ? noLess(v.fee) : null;
-  if (v.before.free == null || v.after.free == null || v.margin == null || margin == null) {
+export function shownOpenSums(
+  v: Partial<Pick<Preview, 'before' | 'after' | 'margin' | 'fee' | 'price' | 'worst'>> | null | undefined,
+): ShownOpenSums {
+  if (!v || !v.before || !v.after) return EMPTY_SUMS;
+  const rawMargin = v.margin != null ? noLess(v.margin) : null;
+  const rawFee = v.fee != null ? noLess(v.fee) : null;
+  if (v.before.free == null || v.after.free == null || v.margin == null || rawMargin == null) {
     return {
-      margin,
-      fee,
+      margin: rawMargin,
+      fee: rawFee,
       freeAfter: v.after.free,
       equityAfter: v.after.equity,
       marginUsedAfter: v.after.marginUsed,
@@ -48,31 +59,48 @@ export function shownOpenSums(v: Pick<Preview, 'before' | 'after' | 'margin' | '
   const nowFree = round(v.before.free, 2, 'half-up');
   const nowEquity = v.before.equity != null ? round(v.before.equity, 2, 'half-up') : null;
   const nowUsed = v.before.marginUsed != null ? round(v.before.marginUsed, 2, 'half-up') : null;
-  const filled = v.fee != null && fee != null && sameDec(v.after.free, sub(v.before.free, add(v.margin, v.fee)));
-  if (filled) {
-    const freeAfter = sub(sub(nowFree, margin), fee!);
-    const equityAfter =
-      nowEquity != null && v.after.equity != null && sameDec(v.after.equity, sub(v.before.equity!, v.fee!))
-        ? sub(nowEquity, fee!)
-        : v.after.equity;
+  const taken = sub(v.before.free, v.after.free);
+
+  // Resting limit / ladder order: only margin leaves free now; fee is paid once filled.
+  const rests = sameDec(taken, v.margin) && (v.fee == null || cmp(v.fee, '0') > 0);
+  if (rests && (v.after.equity == null || v.before.equity == null || sameDec(v.after.equity, v.before.equity))) {
+    const freeAfter = sub(nowFree, rawMargin);
     const marginUsedAfter =
       nowUsed != null && v.after.marginUsed != null && sameDec(v.after.marginUsed, add(v.before.marginUsed!, v.margin))
-        ? add(nowUsed, margin)
+        ? add(nowUsed, rawMargin)
         : v.after.marginUsed;
-    return { margin, fee, freeAfter, equityAfter, marginUsedAfter, feeOnFill: false };
+    return { margin: rawMargin, fee: rawFee, freeAfter, equityAfter: v.after.equity, marginUsedAfter, feeOnFill: v.fee != null };
   }
-  const rests = sameDec(v.after.free, sub(v.before.free, v.margin));
-  if (rests) {
-    const freeAfter = sub(nowFree, margin);
-    const marginUsedAfter =
-      nowUsed != null && v.after.marginUsed != null && sameDec(v.after.marginUsed, add(v.before.marginUsed!, v.margin))
-        ? add(nowUsed, margin)
-        : v.after.marginUsed;
-    return { margin, fee, freeAfter, equityAfter: v.after.equity, marginUsedAfter, feeOnFill: v.fee != null };
+
+  // Immediate open order: align Margin + fee with the exact cash taken by `afterOpen` (mark margin + fill cost + fee).
+  if (v.fee != null && rawFee != null && cmp(taken, '0') > 0) {
+    const hasWorstRatio =
+      v.worst != null && v.price != null && cmp(v.worst, '0') > 0 && cmp(v.price, '0') > 0 && !sameDec(taken, add(v.margin, v.fee));
+    const paidExact = hasWorstRatio ? div(mul(v.fee, v.price!, 'half-up'), v.worst!, 'ceil') : v.fee;
+    const feeShown = noLess(paidExact);
+    const marginRaw = sub(taken, paidExact);
+    if (cmp(marginRaw, '0') >= 0) {
+      const marginShown = noLess(marginRaw);
+      const freeAfter = sub(sub(nowFree, marginShown), feeShown);
+      const marginUsedAfter = v.after.marginUsed != null ? round(v.after.marginUsed, 2, 'half-up') : null;
+      const equityBalanced =
+        nowEquity != null &&
+        nowUsed != null &&
+        marginUsedAfter != null &&
+        v.after.equity != null &&
+        sameDec(add(nowFree, nowUsed), nowEquity);
+      const equityAfter = equityBalanced
+        ? add(freeAfter, marginUsedAfter!)
+        : v.after.equity != null
+          ? noBetter(v.after.equity)
+          : null;
+      return { margin: marginShown, fee: feeShown, freeAfter, equityAfter, marginUsedAfter, feeOnFill: false };
+    }
   }
+
   return {
-    margin,
-    fee,
+    margin: rawMargin,
+    fee: rawFee,
     freeAfter: v.after.free,
     equityAfter: v.after.equity,
     marginUsedAfter: v.after.marginUsed,

@@ -532,9 +532,13 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
           : Number.NaN;
   const leverage = isSpot ? 1 : rawLev;
 
-  // Use the ticket's worst fill price for live market orders so margin, fee, Available after, and bill impact all share one price.
+  // Market preview.fee is reckoned at preview.worst when valid on the order's side; divide by that notional to recover exact fee rate.
   const worstScaled = draft.kind === 'market' ? parseDec(preview.worst) : null;
-  const marketWorst = worstScaled !== null && worstScaled > 0n ? preview.worst! : null;
+  const priceScaled = parseDec(preview.price);
+  const validWorst =
+    worstScaled !== null &&
+    worstScaled > 0n &&
+    (priceScaled === null || (draft.side === 'long' ? worstScaled >= priceScaled : worstScaled <= priceScaled));
 
   let impactAccount = buildImpactAccount(inputs);
   const draftMktInAcc = impactAccount.markets.find((m) => m.symbol === draft.market);
@@ -546,7 +550,7 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
       impactAccount = withDraftFeeRates(impactAccount, draft.market, '0', '0');
     } else {
       const feeDec = dec(preview.fee);
-      const valDec = marketWorst !== null && worstScaled !== null ? (size * worstScaled + SCALE - 1n) / SCALE : dec(preview.value);
+      const valDec = validWorst && worstScaled !== null ? (size * worstScaled + SCALE - 1n) / SCALE : dec(preview.value);
       const previewRate = feeDec !== null && valDec !== null && valDec > ZERO ? str((feeDec * SCALE + valDec - 1n) / valDec) : null;
       if (previewRate !== null) {
         // Reconcile with Preview's total fee (includes platform/builder fee and taker/maker classification even without depth).
@@ -562,8 +566,8 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
     symbol: draft.market,
     side: draft.side,
     size: preview.size!,
-    kind: marketWorst !== null ? 'limit' : draft.kind,
-    limitPrice: marketWorst ?? (draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null),
+    kind: draft.kind,
+    limitPrice: draft.kind === 'limit' ? (draft.price ?? preview.price ?? null) : null,
     leverage,
     marginMode,
     stop: draft.stop === 'none' ? null : draft.stop,

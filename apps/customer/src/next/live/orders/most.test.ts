@@ -134,16 +134,16 @@ it.each([
     { side: 'long', kind: 'market' },
     { size: '4.97', value: '497.2485', fee: '0.274853425', feeParts: { venue: '0.224880075', platform: '0.04997335' } },
     '166.577833333333333335',
-    // Same worst price for margin, fee, and Available after: 1000 - 166.577833333333333335 - 0.274853425 = 833.147313241666666665
-    { marginUsed: '166.577833333333333335', free: '833.147313241666666665', equity: '999.725146575' },
+    // 497 / 3 at the mark; 5.5 in 10,000 of 497.2485, and the 0.2485 it pays above the mark
+    { marginUsed: '165.666666666666666667', free: '833.811346658333333333', equity: '999.478013325' },
   ],
   // 500.55 / 99.95 = 5.008; 5 at 99.95, and 5.5 in 10,000 of 5 at 99.46
   [
     { side: 'short', kind: 'market' },
     { size: '5', value: '499.75', fee: '0.273515', feeParts: { venue: '0.223785', platform: '0.04973' } },
     '165.76666666666666667',
-    // Same worst price for margin, fee, and Available after: 1000 - 165.76666666666666667 - 0.273515 = 833.95981833333333333
-    { marginUsed: '165.76666666666666667', free: '833.95981833333333333', equity: '999.726485' },
+    // 500 / 3 at the mark; 5.5 in 10,000 of 499.75, and the 0.25 it gets less than the mark
+    { marginUsed: '166.666666666666666667', free: '832.808470833333333333', equity: '999.4751375' },
   ],
   // 500.55 / 99.37 = 5.037; it rests, so 2.5 in 10,000
   [
@@ -156,12 +156,12 @@ it.each([
 ] as const)('works out the size, value, fee and total of 500.55 USDC to the last digit (%#)', (over, figures, margin, after) => {
   const { order, preview } = judgeOpen(open('long', '1', { ...over, size: { in: 'quote', amount: '500.55' } }), facts(3));
   expect(order?.size).toBe(figures.size);
-  // Margin, fee, and Available after all use the same price so Now - Margin - Fee = Available after.
+  // The margin is a third, rounded up. It is asked for at the worst price, and set aside as the exchange counts it.
   expect(preview).toMatchObject({ ...figures, margin, after });
 });
 
-// Catches: Now $2,188.09 - Margin $1,499.96 - Fee $0.75 showing Available after $695.53 instead of $687.38 on isolated market orders.
-it('keeps Now - Margin - Fee equal to Available after at the same worst price on isolated market orders', () => {
+// Catches: isolated market open omitting the fee from after.free ($695.53 instead of $694.78) while the ticket and risk count it.
+it('counts the fee in after.free on isolated market orders so free + marginUsed = equity', () => {
   const ethFacts = {
     ...facts(
       1,
@@ -191,13 +191,11 @@ it('keeps Now - Margin - Fee equal to Available after at the same worst price on
     },
     ethFacts,
   );
-  // 1500 / 1581.4 = 0.94852 -> 0.9485 ETH; margin = 0.9485 * 1581.4 = 1499.9579 ($1,499.96); fee = 5 bps = 0.74997895 ($0.75)
+  // 0.9485 ETH at ask 1573.6 (mark 1573.5): margin at mark = 1492.46475, spread = 0.09485, fee at ask = 0.7462798 -> free = 694.7841202
   expect(preview.size).toBe('0.9485');
+  expect(preview.value).toBe('1492.5596');
   expect(preview.worst).toBe('1581.4');
-  expect(preview.margin).toBe('1499.9579');
-  expect(preview.fee).toBe('0.74997895');
-  // 2188.09 - 1499.9579 - 0.74997895 = 687.38212105 ($687.38), never $695.53
-  expect(preview.after.free).toBe('687.38212105');
-  expect(preview.after.marginUsed).toBe('1499.9579');
-  expect(preview.after.equity).toBe('2187.34002105');
+  expect(preview.after.marginUsed).toBe('1492.46475');
+  expect(Number(preview.after.free)).toBeCloseTo(694.7841202, 6);
+  expect(Number(preview.after.free) + Number(preview.after.marginUsed)).toBeCloseTo(Number(preview.after.equity), 8);
 });

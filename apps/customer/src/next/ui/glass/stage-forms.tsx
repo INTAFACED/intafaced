@@ -283,7 +283,7 @@ export function TradeForm({
     brings = atStop(v),
     wins = targetAt ? atTarget(v) : null,
     spot = !asked,
-    aside = sums.margin ?? (v?.after.marginUsed && v.before.marginUsed ? sub(v.after.marginUsed, v.before.marginUsed) : null);
+    aside = v?.after.marginUsed && v.before.marginUsed ? sub(v.after.marginUsed, v.before.marginUsed) : null;
   // Added to a trade, its own stop and target are the ones that are set here: where they stood is said once, and only when they move.
   const stand = others(all).flatMap((l) =>
     !same || (l.kind !== 'stop' && l.kind !== 'target')
