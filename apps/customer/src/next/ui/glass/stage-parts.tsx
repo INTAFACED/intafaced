@@ -4,9 +4,9 @@ import { HouseIs, useCol, type Step } from '../columns/kit.tsx';
 import { grouped, useNumber } from '../columns/number.ts';
 import type { Page } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
-import { onItsWay, useGoing } from './stage-keys.ts';
+import { onItsWay, useGoing, useStageKeys } from './stage-keys.ts';
 import { useOn } from '../columns/kept.ts';
-import { useMeant } from '../columns/meant.ts';
+import { pressedEnter, useMeant } from '../columns/meant.ts';
 import { ENTER } from '../../base/keys.ts';
 export { onItsWay, useGoing };
 
@@ -155,10 +155,7 @@ export function Big({ label, value, set, go, wrong, dollars, unit, said, units, 
             placeholder="0"
             aria-invalid={wrong}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (!e.repeat) go();
-              }
+              if (pressedEnter(e)) go();
             }}
           />
           {unit ? <em>{unit}</em> : null}
@@ -199,10 +196,7 @@ export const Small = ({
         spellCheck={false}
         placeholder={placeholder}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            if (!e.repeat) go();
-          }
+          if (pressedEnter(e)) go();
         }}
       />
     </label>
@@ -331,17 +325,5 @@ export function useAfter(): (page: Page, coin: Page | null) => void {
 }
 /** Escape takes one step back inside a form before it leaves it. */
 export function useBack(on: boolean, back: () => void): void {
-  const b = useRef(back);
-  b.current = back;
-  useEffect(() => {
-    if (!on) return;
-    const f = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (!onItsWay()) b.current();
-      }
-    };
-    addEventListener('keydown', f, true);
-    return () => removeEventListener('keydown', f, true);
-  }, [on]);
+  useStageKeys(on, back, true);
 }
