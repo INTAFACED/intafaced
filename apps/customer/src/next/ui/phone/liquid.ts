@@ -1,4 +1,4 @@
-import { totals } from './measure.ts';
+import { totals, coast } from './measure.ts';
 /**
  * The phone's liquid. The same dark liquid and the same glass as on the desktop, drawn for a page that a thumb throws. The canvas lies in what
  * scrolls, two screens tall, and shows one place of an endless liquid: so letters and glass move as one, without a picture being drawn while
@@ -162,9 +162,11 @@ export class Liquid {
   ) {
     this.fixed = seed !== null;
     if (seed !== null) this.t = seed;
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
+    const gl = canvas.getContext('webgl2', { alpha: false, depth: false, antialias: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
+    if (!gl.getContextAttributes()?.depth) totals.depthOff++;
+    if (!gl.getExtension('WEBGL_debug_renderer_info')) totals.gpuMasked++;
     this.soft = isSoftwareGpu(gl);
     if (this.soft) totals.software++;
     if (this.calm || this.fixed || this.soft) this.speed = 0;
@@ -345,6 +347,7 @@ export class Liquid {
       this.since = 0;
       flow = true;
     }
+    coast(now, dt, this.held, this.speed > 0, flow);
     if (this.soft) this.is.set(this.to);
     const turns = blend(this.is, this.to, dt);
     if (turns) this.stale = true;

@@ -1,4 +1,4 @@
-import { totals } from './measure.ts';
+import { totals, covered } from './measure.ts';
 /** What scrolls, with the liquid inside it, and the panes of glass that lie in that liquid. Glass over letters (the dock, a sheet) is drawn by the page itself. */
 import {
   createContext,
@@ -182,6 +182,7 @@ export function Pool({
   );
   useEffect(() => {
     if (made.current) {
+      covered(held);
       made.current.held = held;
       made.current.wake();
     }

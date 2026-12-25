@@ -38,7 +38,13 @@ class Bench {
   private slots = new Map<string, { tex: WebGLTexture; into: WebGLFramebuffer }>();
   lost = false;
   constructor(readonly canvas = document.createElement('canvas')) {
-    const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
+    const gl = canvas.getContext('webgl2', {
+      alpha: true,
+      premultipliedAlpha: true,
+      depth: false,
+      antialias: false,
+      powerPreference: 'low-power',
+    });
     if (!gl) throw new Error('no webgl2');
     this.gl = gl;
     this.build();
@@ -123,6 +129,8 @@ class Bench {
       for (const [k, v] of [
         [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR],
         [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+        // The shader samples levels zero and four only.
+        [gl.TEXTURE_MAX_LEVEL, 4],
         [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
         [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
       ] as const)
@@ -195,6 +203,7 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
     const readRadius = (): void => {
       styleDirty = false;
       const s = getComputedStyle(box);
+      if (sheet && getComputedStyle(box, '::before').getPropertyValue('backdrop-filter').includes('blur')) totals.sheetBlur++;
       r = parseFloat(s.borderTopLeftRadius) || 0;
       low = parseFloat(s.borderBottomLeftRadius) ? 0 : LOW;
     };
