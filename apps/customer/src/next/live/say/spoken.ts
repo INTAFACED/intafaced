@@ -1861,6 +1861,7 @@ function rewriteNaturalClauses(
     .replace(/(?<![a-zäöüß])(?:aufträge|auftraege|auftrag)(?![a-zäöüß])/gi, 'orders')
     .replace(/(?<![a-zäöüß])(?:risikier\w*|riskier\w*|risiko)(?![a-zäöüß])/gi, 'risk')
     .replace(/(?<![a-zäöüß])(?:außer|ausser)(?![a-zäöüß])/gi, 'except')
+    .replace(/\b(?:apart\s+from|other\s+than|excluding|aside\s+from|save\s+for|abgesehen\s+von)\b/gi, 'except')
     .replace(/\b(?:einstand|einstieg|break\s*-?\s*even)\b/gi, 'entry')
     .replace(/(?<![a-zäöüß])(?:die\s+)?(?:hälfte|haelfte|halb)(?![a-zäöüß])/gi, 'half')
     .replace(/(?<![a-zäöüß])(?:ein\s+)?viertel(?![a-zäöüß])/gi, 'quarter')
