@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { Dec } from '../../../plug';
+import { plainly } from '../../../base/command/numbers';
 import { pointOf } from '../../../base/size';
 import { nudge } from './number';
 
@@ -14,6 +15,8 @@ type Props = {
   hint?: string;
   finish?: () => void;
 };
+/** "0,5" is a half here too, as in every other field. */
+const read = (typed: string): string => plainly(typed.trim());
 const stepCount = (count: number, shift: boolean) => count * (shift ? 10 : 1);
 
 export function Field({ label, value, change, unit, children, readOnly = false, step = '1', hint, finish }: Props) {
@@ -21,6 +24,8 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
     box = useRef<HTMLDivElement>(null),
     input = useRef<HTMLInputElement>(null);
   const start = useRef<{ value: string; x: number; y: number; label: boolean } | null>(null);
+  // The person's own signs stay until they leave the field: "1." is on its way to "1.5".
+  const [raw, hear] = useState<string | null>(null);
   const adjust = useRef<(n: number) => void>(() => {});
   adjust.current = (n) => {
     if (!readOnly) change?.(nudge(value, step, n));
@@ -88,7 +93,7 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
         autoComplete="off"
         spellCheck={false}
         readOnly={readOnly}
-        value={value}
+        value={raw !== null && read(raw) === value ? raw : value}
         onKeyDown={(e) => {
           if (readOnly || e.nativeEvent.isComposing || e.altKey || e.metaKey || e.ctrlKey || !['ArrowUp', 'ArrowDown'].includes(e.key))
             return;
@@ -99,8 +104,14 @@ export function Field({ label, value, change, unit, children, readOnly = false, 
         onFocus={() => {
           if (!readOnly) change?.(value);
         }}
-        onBlur={finish}
-        onChange={(e) => change?.(e.target.value.replaceAll(',', '').trim().replace(/^\./, '0.'))}
+        onBlur={() => {
+          hear(null);
+          finish?.();
+        }}
+        onChange={(e) => {
+          hear(e.target.value);
+          change?.(read(e.target.value));
+        }}
       />
       {unit && <small>{unit}</small>}
       {children}

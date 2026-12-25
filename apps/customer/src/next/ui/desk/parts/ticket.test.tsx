@@ -132,6 +132,25 @@ test('switching size units leaves the next edit in Limit price, even before the 
   }
 });
 
+// Catches: a comma that is taken for nothing, so that "0,5" goes out as 05, ten times the order that was typed.
+test('a comma is read as it was meant, and what can’t be read is no size', async () => {
+  const type = async (value: string) => {
+    await act(async () => box().focus());
+    await typeIntoFocus(value);
+    expect(box().value).toBe(value);
+    review.mockClear();
+    await send();
+    return review.mock.lastCall?.[0].size.amount as string | undefined;
+  };
+  expect(await type('500,5')).toBe('500.5');
+  expect(await type('0,5')).toBe('0.5');
+  expect(await type('1,000')).toBe('1000');
+  expect(await type('1,234.5')).toBe('1234.5');
+  expect(await type('=1,000/4')).toBe('250');
+  expect(await type('12.')).toBe('12');
+  expect(await type('1,5,5')).toBeUndefined();
+});
+
 // Catches: an amount of the ticket that is rounded the wrong way on its way to the screen or from it (#17294). To a type each figure is
 // only text, and the tests of the engine end before the ticket draws it.
 test('the ticket shows the size, value, fee and total of the order to the cent', async () => {
