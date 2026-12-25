@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { builtPackagesOf } from './scripts/ensure-built.mjs';
+import { builtPackagesOf, localTurboOptions } from './scripts/ensure-built.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MAX_TESTS = 8;
@@ -34,10 +34,10 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => (
 let over = false;
 setTimeout(() => ((over = true), stopAll()), LIMIT_MS).unref();
 
-function run(cmd, args, cwd = ROOT) {
+function run(cmd, args, cwd = ROOT, extraEnv = {}) {
   return new Promise((done, stop) => {
     if (over) return stop(new OutOfTime());
-    const env = { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' };
+    const env = { ...process.env, ...extraEnv, FORCE_COLOR: '0', NO_COLOR: '1' };
     const child = spawn(cmd, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     running.add(child);
@@ -217,7 +217,13 @@ await Promise.all([
     if (needs.length) {
       await step('build of what it depends on', async () => {
         const filters = [...new Set(needs)].map((n) => `--filter=${n}`);
-        const { code, out } = await run(bin('turbo'), ['run', 'build', '--output-logs=errors-only', ...filters]);
+        const local = localTurboOptions({ cwd: ROOT });
+        const { code, out } = await run(
+          bin('turbo'),
+          ['run', 'build', '--output-logs=errors-only', ...local.args, ...filters],
+          ROOT,
+          local.env,
+        );
         const errors = lines(out).filter((l) => /error TS\d+/.test(l));
         return code && (errors.slice(0, 25).join('\n') || tail(out, 25));
       });
