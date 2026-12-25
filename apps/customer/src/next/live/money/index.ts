@@ -303,7 +303,7 @@ function movingNow(get: Get): Account['moving'] | null {
 }
 
 /** What lies in the trading account, by the same count as its place in `have`, but without waiting for the wallet and Spending. */
-function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins'> {
+function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins' | 'separateDollars'> {
   const [own, rows, now] = [trading(get), account.balances(get), account.summary(get)];
   if (!has(own) || !has(rows) || !has(now)) return { inTrading: null };
   const prices = asAnswer(get(quotes));
@@ -313,7 +313,12 @@ function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins'> {
   const other = otherSide(now.value, rows.value);
   // while the prices are still on their way a coin would be missing from it
   const whole = has(prices) || !gaps.some((one) => one.id.startsWith('price-'));
-  return { inTrading: whole ? (value ?? null) : null, ...(other ? { forCoins: other } : {}) };
+  const separate = own.value.separate?.filter((one) => one.asset === 'USDC');
+  return {
+    inTrading: whole ? (value ?? null) : null,
+    ...(other ? { forCoins: other } : {}),
+    ...(separate?.length ? { separateDollars: str(sumOf(separate.map((one) => dec(one.amount)!))) } : {}),
+  };
 }
 
 /** The trading account with everything beside it. While the other places are still being read, `everything` isn't there. */

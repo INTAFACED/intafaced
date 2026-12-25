@@ -289,6 +289,7 @@ describe('whose money it is', () => {
         withdrawable: '6',
         marginUsed: '3',
         inTrading: total,
+        separateDollars: '-14.999999999999999999',
         everything: total,
         forCoins: { all: '5', free: '5' },
       },
