@@ -230,7 +230,7 @@ test('a press beside the window puts only a finished receipt away', async () => 
     await act(async () => button('Confirm').click());
     await pass(500);
   };
-  let answer = (_: Outcome): void => undefined;
+  let answer: (out: Outcome) => void = () => {};
   answers = () => new Promise((go) => (answer = go));
   await review();
   // How long it is good is one piece, so that it stays on one line.
