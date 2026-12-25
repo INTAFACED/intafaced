@@ -141,7 +141,8 @@ function Gain({ span }: { span: Span }): JSX.Element {
 const words = (all: readonly string[]): string => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : (all[0] ?? ''));
 
 function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
-  const scenario = useScenario();
+  const scenario = useScenario(),
+    only = scenario?.only;
   const plug = usePlug(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     ink = useRef<HTMLCanvasElement>(null),
@@ -233,28 +234,32 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     };
   // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
   const right = useKept(
-    [w > 0, plug, total === null, counted, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
+    [w > 0, plug, total === null, counted, only, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
     () => {
       if (!w || total === null || counted !== 'all') return null;
       const n = readNow(plug),
-        stops = [...n.positions.values()].flatMap((p) =>
-          (
-            [
-              [p.stop, false],
-              [p.target, true],
-            ] as const
-          ).flatMap(([e, good]) => {
-            const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
-            return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
-          }),
-        ),
+        stops = [...n.positions.values()]
+          .filter((p) => !only || only.markets.includes(p.market))
+          .flatMap((p) =>
+            (
+              [
+                [p.stop, false],
+                [p.target, true],
+              ] as const
+            ).flatMap(([e, good]) => {
+              const v = e ? toPixel(e.trigger) / toPixel(p.mark) - 1 : 9;
+              return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
+            }),
+          ),
         // A coin that is owned bends it where its stop or its order waits.
-        waits = n.lying.flatMap((c) => {
-          const now = c.price ? toPixel(c.price) : 0;
-          return now
-            ? (c.waits ?? []).map((x) => ({ move: toPixel(x.price) / now - 1, good: x.what === 'sell', buys: x.what === 'buy' }))
-            : [];
-        }),
+        waits = n.lying
+          .filter((c) => !only || c.asset === only.symbol)
+          .flatMap((c) => {
+            const now = c.price ? toPixel(c.price) : 0;
+            return now
+              ? (c.waits ?? []).map((x) => ({ move: toPixel(x.price) / now - 1, good: x.what === 'sell', buys: x.what === 'buy' }))
+              : [];
+          }),
         met = [...stops, ...waits.filter((x) => !x.buys && Math.abs(x.move) <= REACH)],
         at = [
           ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
@@ -262,7 +267,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
         ]
           .filter((v) => Math.abs(v) <= REACH + 1e-9)
           .sort((a, b) => a - b);
-      return { stops: met, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v).change })) };
+      return { stops: met, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v, only).change })) };
     },
   );
   const l = useLook(),
@@ -383,7 +388,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
             </span>
           ) : null}
           <span className="line-word line-if" style={{ left: x0 }}>
-            If every price moves
+            {only ? `If only ${only.symbol} moves` : 'If every price moves'}
           </span>
           <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
           <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />

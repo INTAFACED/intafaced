@@ -55,6 +55,7 @@ import {
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
+import { useAskedMove } from './if-asked.ts';
 import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
@@ -64,7 +65,7 @@ import { DraftSum, EndsFoot, Makes, MoneySum, Pair, WhatSum, whatIf } from './su
 import { turn } from './tuner-state.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
-import { ENTER, keys } from '../../base/keys.ts';
+import { composing, ENTER, keys } from '../../base/keys.ts';
 import { inCents } from '../../base/total.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
@@ -681,9 +682,12 @@ export function Palette({
     }
   };
   // A sentence that was understood needs no list: the panel becomes one strip, and the room under it shows what the sentence would do.
-  const answer = s.open && !blank && !!on?.sum && !on.off,
+  const asks = useAskedMove(times?.line.shows ?? plug, s.open ? s.text : ''),
+    // What one price does is shown on Home itself, however it was said. Away from Home it stays in words, in the card.
+    shows = home && !!asks?.only,
+    answer = s.open && !blank && (shows || (!!on?.sum && !on.off)),
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
-    move = answer ? whatIf(s.text) : null,
+    move = answer && (shows || !asks?.only) ? asks : null,
     lists = s.open && !answer && entries.length > 0;
   const stays = usePriceCommand(times?.line, move, home, () => shut());
   // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from
@@ -708,15 +712,15 @@ export function Palette({
     go(p);
   };
   const take = (e: Entry | undefined): void => {
+    if (move !== null) {
+      stays.current = home;
+      shut();
+      return;
+    }
     if (!e) return;
     if (e.say) {
       cmd.c.type(e.say);
       field.current?.focus();
-      return;
-    }
-    if (move !== null && answer) {
-      stays.current = home;
-      shut();
       return;
     }
     if (!steady(e)) return;
@@ -729,7 +733,7 @@ export function Palette({
   };
   const onPress = useEffectEvent((e: KeyboardEvent): void => {
     // The door lies over this page: what is typed there is no word for this line.
-    if (e.isComposing || field.current?.closest('[inert]')) return;
+    if (composing(e) || field.current?.closest('[inert]')) return;
     const el = document.activeElement,
       mine = el === field.current,
       inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;

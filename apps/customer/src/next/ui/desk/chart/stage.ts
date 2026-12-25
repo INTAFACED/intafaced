@@ -4,7 +4,7 @@
  */
 import type { Alert } from '../../../plug/markets.ts';
 import { onBlank } from '../../../base/blank.ts';
-import { cmp, fromPixel, toPixel } from '../../../base/dec.ts';
+import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
 import { sameKnown } from '../../../base/known.ts';
 import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
@@ -214,7 +214,8 @@ export class Stage implements Drawn {
   private hover: Shown | null = null;
   private touches = new Map<number, { x: number; y: number }>();
   private hold: Hold | null = null;
-  private drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean } | null = null;
+  /** `move`: how the ticket hears of it. It is the one from the start until the hand lets go, whatever becomes of the ticket's draft on the way. */
+  private drag: { mark: Mark; from: Dec; to: Dec; y: number; moved: boolean; move: Held['move'] | undefined } | null = null;
 
   drawings: readonly Drawing[] = [];
   private readonly steps = new Steps<readonly Drawing[]>();
@@ -325,11 +326,7 @@ export class Stage implements Drawn {
       this.mine = { ...this.mine, typed: typed?.market === market.id ? typed : null };
       this.remark();
     });
-    follow(ears.hands.held, () => {
-      const h = val(ears.hands.held.read()) ?? null;
-      this.mine = { ...this.mine, held: h?.draft.market === market.id ? h : null };
-      this.remark();
-    });
+    follow(ears.hands.held, () => this.takeHeld());
     this.ends.push(
       shared.watch(() => {
         if (!this.pointer) this.lay('over');
@@ -525,6 +522,18 @@ export class Stage implements Drawn {
     for (const id of this.setup.vs)
       if (!this.others.has(id)) this.others.set(id, new Feed(this.plug, id, this.setup.iv, () => this.lay('back')));
   }
+  /** What the ticket holds. It holds nothing at a price that can't stand: a line that is being pulled over one stays under the hand all the same. */
+  private takeHeld(): void {
+    const h = val(this.ears.hands.held.read()) ?? null,
+      held = h?.draft.market === this.market.id ? h : null;
+    if (!held && this.drag?.mark.kind.startsWith('draft')) return;
+    this.mine = { ...this.mine, held };
+    this.remark();
+  }
+  private letGo(): void {
+    this.drag = null;
+    this.takeHeld();
+  }
   private pickedStop: Dec | null = null;
   moveStop(value: Dec | null): void {
     this.pickedStop = value;
@@ -545,6 +554,7 @@ export class Stage implements Drawn {
             name(v)
               .replace(/(\.\d*?)0+$/, '$1')
               .replace(/\.$/, ''),
+          step: (v) => toStep(v, this.market.priceStep(v), 'half-up'),
         })
       : [];
     if (this.pickedStop) {
@@ -2238,7 +2248,7 @@ export class Stage implements Drawn {
         speed: 0,
         at: e.timeStamp,
       };
-      this.drag = null;
+      this.letGo();
       return;
     }
     const plain = { x: p.x, y: p.y, moved: false, free: false, apart: 0, bar: this.bar, place: 0, speed: 0, at: e.timeStamp };
@@ -2257,7 +2267,7 @@ export class Stage implements Drawn {
     }
     const mark = this.markAt(p.x, p.y);
     if (mark) {
-      this.drag = { mark, from: mark.value, to: mark.value, y: p.y, moved: false };
+      this.drag = { mark, from: mark.value, to: mark.value, y: p.y, moved: false, move: this.mine.held?.move };
       this.hold = { ...plain, what: 'mark' };
       this.lay('live');
       return;
@@ -2318,7 +2328,7 @@ export class Stage implements Drawn {
       h.moved = true;
       // On the line of a mark, away from its label: up and down moves the mark, sideways moves the chart as everywhere else.
       if (h.what === 'mark' && h.x < this.X && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        this.drag = null;
+        this.letGo();
         h.what = 'pan';
         h.free = this.manual !== null;
       }
@@ -2333,9 +2343,7 @@ export class Stage implements Drawn {
       const to = this.exact(this.ruler.value(this.yAt(Number(this.drag.from)) + p.y - this.drag.y));
       if (to !== this.drag.to) {
         this.drag.to = to;
-        const held = this.mine.held,
-          kind = this.drag.mark.kind;
-        if (held && kind.startsWith('draft')) held.move(kind === 'draft stop' ? 'stop' : kind === 'draft target' ? 'target' : 'price', to);
+        this.pull(this.drag.mark, to);
       }
       this.redraw();
       return;
@@ -2434,12 +2442,10 @@ export class Stage implements Drawn {
   }
   cancel = (): boolean => {
     const d = this.drag,
-      held = this.mine.held,
       busy = !!(d?.moved || this.pencil || this.making || this.tool);
-    if (d?.moved && held && d.mark.kind.startsWith('draft'))
-      held.move(d.mark.kind === 'draft stop' ? 'stop' : d.mark.kind === 'draft target' ? 'target' : 'price', d.from);
+    if (d?.moved) this.pull(d.mark, d.from);
     if (d?.moved) this.manual = null;
-    this.drag = null;
+    this.letGo();
     this.pencil = null;
     if (this.making || this.tool) this.ears.tool(null);
     this.making = null;
@@ -2452,7 +2458,7 @@ export class Stage implements Drawn {
   };
   private dropped(p: { x: number; y: number }): void {
     const d = this.drag;
-    this.drag = null;
+    this.letGo();
     this.card.set(null);
     this.lay('live');
     if (!d) return;
@@ -2537,14 +2543,19 @@ export class Stage implements Drawn {
   nudge(key: string, by: number): void {
     const m = this.marks.find((x) => x.key === key);
     if (!m?.drag) return;
-    const from = this.drag?.mark.key === key ? this.drag.to : m.value,
+    const was = this.drag?.mark.key === key ? this.drag : null,
+      from = was?.to ?? m.value,
       step = Number(this.market.priceStep(from));
     const to = this.exact(Number(from) + by * step);
-    this.drag = { mark: m, from: this.drag?.mark.key === key ? this.drag.from : m.value, to, y: 0, moved: true };
+    this.drag = { mark: m, from: was?.from ?? m.value, to, y: 0, moved: true, move: was ? was.move : this.mine.held?.move };
     this.pointer ??= { x: this.X - 1, y: this.yAt(Number(to)) };
-    if (this.mine.held && m.kind.startsWith('draft'))
-      this.mine.held.move(m.kind === 'draft stop' ? 'stop' : m.kind === 'draft target' ? 'target' : 'price', to);
+    this.pull(m, to);
     this.redraw();
+  }
+  /** What isn't placed yet stands in the ticket: that goes along with the hand. */
+  private pull(m: Mark, to: Dec): void {
+    if (m.kind.startsWith('draft'))
+      this.drag?.move?.(m.kind === 'draft stop' ? 'stop' : m.kind === 'draft target' ? 'target' : (m.end ?? 'price'), to);
   }
   /** The keyboard stands on this mark. */
   look(key: string | null): void {
@@ -2555,7 +2566,7 @@ export class Stage implements Drawn {
   enter(mark: Mark): void {
     const d = this.drag;
     if (!d?.moved || d.mark.key !== mark.key) return this.press(mark);
-    this.drag = null;
+    this.letGo();
     this.leave();
     if (d?.moved) this.settle(d.mark, d.to, this.mine.position);
   }

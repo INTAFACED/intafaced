@@ -8,7 +8,7 @@ import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { toldOf } from './told';
 import { Switch } from './look';
-import { TicketLink, useLink } from './Link';
+import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
 import {
@@ -25,7 +25,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import type { Draft, Known, Live, Looking, Plug } from '../../plug';
+import type { Draft, Live, Looking, Plug } from '../../plug';
 import {
   mostTraded,
   base,
@@ -81,7 +81,7 @@ import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
 import { pageSize, sharpOf } from '../../base/size';
 import { usePrices, useUnsure } from '../../base/prices';
-import { HandsContext, type Hands, type Held } from './parts';
+import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
@@ -412,8 +412,6 @@ function WithHands({ children }: { children: ReactNode }) {
     now = useRef(shell);
   now.current = shell;
   const hands = useMemo<Hands>(() => {
-    let last: ReturnType<typeof link.read> = null,
-      said: Known<Held | null> = { is: 'known', value: null, at: Date.now() };
     return {
       press: (market, price, side) => {
         const stop = !side && link.stops.get(market);
@@ -423,29 +421,7 @@ function WithHands({ children }: { children: ReactNode }) {
       review: (draft) => now.current.review(draft),
       open: (what) => now.current.popup({ edit: what }),
       find: (words) => now.current.popup('search', words),
-      held: {
-        watch: link.watch,
-        read: () => {
-          const plan = link.read();
-          if (plan !== last) {
-            last = plan;
-            said = {
-              is: 'known',
-              value: plan && {
-                draft: plan.draft,
-                preview: plan.preview,
-                move: (what, to) => {
-                  if (what === 'stop') plan.move(to);
-                  else if (what === 'price') plan.movePrice(to);
-                  else plan.moveTarget(to);
-                },
-              },
-              at: Date.now(),
-            };
-          }
-          return said;
-        },
-      },
+      held: heldOf(link),
     };
   }, [link]);
   useEffect(() => {

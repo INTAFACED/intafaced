@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../base/known.ts';
 import type { Answer, PersonHere, Security } from '../../plug/person.ts';
 import type { Plug } from '../../plug.ts';
+import { hrefOf } from '../../places.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { AccountForm } from './form.tsx';
 import { AccountRoom } from './room.tsx';
@@ -20,6 +21,51 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   vi.unstubAllGlobals();
+});
+
+// Catches: reopening a signed-out device's account action (#17798), or reloading Home with that same action still in history (#17655).
+it.each(['desktop', 'phone'])('a visitor can only sign in, and signing out clears the saved account page on %s', async (screen) => {
+  const exit = { do: 'sign out' } as const,
+    page = { k: 'account', act: exit } as const,
+    leave = vi.fn(),
+    send = vi.fn<PersonHere['do']>(async (): Promise<Answer> => ({ result: 'done', words: 'Signed out.' })),
+    person = partial<PersonHere>({ can: () => false, before: () => ({ refused: null, takes: [] }), do: send }),
+    show = async (as: 'visitor' | 'person') => {
+      const plug = partial<Plug>({ person, who: still({ is: 'known', value: { as, name: null, blocked: null }, at: 0 }) });
+      await act(async () =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug, leave, href: hrefOf })}>
+            {screen === 'desktop' ? <AccountRoom trail={[page]} back={vi.fn()} shut={vi.fn()} /> : <AccountSheet act={exit} at={0} />}
+          </HouseIs.Provider>,
+        ),
+      );
+    };
+  const previous = { state: history.state, url: location.href },
+    loaded = vi.fn(),
+    reload = vi.spyOn(location, 'reload').mockImplementation(() => loaded(location.pathname, history.state));
+  try {
+    const saved =
+      screen === 'phone' ? { phone: 1, first: 'home', room: 'home', over: page } : { glass: 1, s: { room: 'account', trail: [page] } };
+    history.replaceState(saved, '', '/uc/account');
+    await show('visitor');
+    expect(document.querySelector('form')).toBeNull();
+    const enter = document.querySelector('button')!;
+    expect(enter.textContent).toBe('Sign in');
+    await act(async () => enter.click());
+    expect(leave).toHaveBeenCalledWith({ room: 'door', part: 'account' });
+    await show('person');
+    expect(send).not.toHaveBeenCalled();
+    expect(loaded).not.toHaveBeenCalled();
+    expect(history.state).toEqual(saved);
+    const confirm = document.querySelector<HTMLButtonElement>('form button')!;
+    expect(confirm.textContent).toBe('Sign out');
+    await act(async () => confirm.click());
+    expect(send.mock.calls).toEqual([[exit]]);
+    expect(loaded.mock.calls).toEqual([['/home', null]]);
+  } finally {
+    reload.mockRestore();
+    history.replaceState(previous.state, '', previous.url);
+  }
 });
 
 // Catches: the removal heading lost the selected passkey (#18083). An order can target the right ID while the heading names nothing.

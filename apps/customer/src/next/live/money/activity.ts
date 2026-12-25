@@ -128,6 +128,7 @@ export function rowsOf(
       ...(coin === null || stayed ? {} : { coin }),
       effect: parts && blind === null ? str(sumOf([put, apart, closed, paid, cost])) : null,
       fee: aside ? own && str(-own.fees) : parts ? str(-cost) : null,
+      ...(one.arrives ? { arrives: { amount: str(one.arrives.amount), asset: one.arrives.asset } } : {}),
       where: one.where,
       ...(aside ? { aside } : {}),
       ...(GROUP[one.kind] === 'money' && one.kind !== 'swap' && one.kind !== 'apart' && one.kind !== 'gas' ? { move: one.id } : {}),
@@ -161,9 +162,12 @@ function whole(parts: readonly Row[]): Row {
   const deals = parts.map((one) => PART.exec(one.more ?? '')).map((one) => ({ size: dec(one?.[1]) ?? ZERO, price: dec(one?.[2]) ?? ZERO }));
   const size = sumOf(deals.map((one) => one.size));
   const price = ratio(sumOf(deals.map((one) => times(one.size, one.price))), size);
+  const { arrives: _first, ...same } = first;
+  const [into, came] = [first.arrives?.asset, total((one) => one.arrives?.amount ?? null)];
   return {
     // the first part keeps its name, so that the line stays the same one while more of the order fills
-    ...first,
+    ...same,
+    ...(into !== undefined && came !== null ? { arrives: { amount: came, asset: into } } : {}),
     at: last.at,
     parts: parts.map((one) => one.id),
     amount: total((one) => one.amount),

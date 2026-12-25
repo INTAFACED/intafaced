@@ -328,7 +328,7 @@ export class Times {
   /** How far its price has come since then, or would go. */
   went(asset: string): number | null {
     const m = this.at;
-    if (m.is === 'if') return m.move;
+    if (m.is === 'if') return !m.only || m.only.symbol === asset ? m.move : 0;
     const b = this.back(`coin:${asset}`);
     return b ? 1 / b - 1 : null;
   }
@@ -421,7 +421,7 @@ export class Times {
   /** Which moment it is, in words. */
   word(): string {
     const m = this.at;
-    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move) : '';
+    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move, m.only?.symbol) : '';
   }
 }
 

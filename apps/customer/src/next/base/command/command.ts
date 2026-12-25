@@ -387,7 +387,12 @@ export class Command {
         this.changed.set(r.id, this.now());
         return { ...r, gone: true };
       }
-      if (!now || now.means !== r.means || (now.title === r.title && now.note === r.note && now.off === r.off)) return r;
+      if (!now) return r;
+      if (now.means !== r.means) {
+        // A late quote can turn “open the book” into “copy the spread”. Show it now and guard a press already on its way.
+        if (r.id !== 'answer' || now.id !== r.id) return r;
+        this.changed.set(r.id, this.now());
+      } else if (now.title === r.title && now.note === r.note && now.off === r.off && sameCopy(now, r)) return r;
       same = false;
       return now;
     };

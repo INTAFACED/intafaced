@@ -206,6 +206,8 @@ const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string 
   switch (d.do) {
     case 'open':
       return `${d.side === 'long' ? 'Buy' : 'Short'} ${b}`;
+    case 'ladder':
+      return `${d.side === 'long' ? 'Buy' : 'Short'} ${b} with ${d.count} orders`;
     case 'close':
       return d.share === '1' ? `Close ${b}` : d.share === '0.5' ? `Close half of ${b}` : `Sell ${b}`;
     case 'protect':
@@ -528,12 +530,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
 function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Element | null {
   const plug = usePlug();
   return rest ? (
-    <Row
-      id="rest"
-      to={{ k: 'sure', draft: rest }}
-      face={<Sign of="check" />}
-      name={`Close ${rest.only!.map((x) => baseOf(plug, x)).join(', ')}`}
-    />
+    <Row id="rest" to={{ k: 'sure', draft: rest }} face={<Sign of="check" />} name={closesWhat(rest, (x) => baseOf(plug, x))} />
   ) : null;
 }
 export function Lost({

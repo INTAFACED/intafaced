@@ -144,7 +144,7 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
       preview,
       again: (then) => {
         if (!unchanged(f, then)) return CHANGED;
-        const set = settingMoved(f.leverage, then.leverage);
+        const set = settingMoved(f, then);
         if (set) return set;
         const bounds = [order.price, last.intent.price];
         if (!f.best || !then.best || bounds.some((worst) => pastHalf(order.side, worst, f.best!, then.best!))) return MOVED;

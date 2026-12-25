@@ -161,6 +161,8 @@ export function createRisk({ holds, preview, setting, bills, have, places, gaps,
      * through, so it counts from there; what a trade that is held already will have made by then nobody knows, and then the figure stays unsaid.
      */
     atMost(draft: Draft, then: Preview): Preview {
+      // What several orders that wait would have at risk by then isn't known: the figure stays unsaid.
+      if (draft.do === 'ladder') return then;
       const reach = then.stopReach;
       const own = reach?.forced && 'market' in draft ? risked.read() : null;
       if (!reach || !own || !has(own)) return then;

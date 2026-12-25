@@ -64,6 +64,15 @@ function byName(plug: Plug): ReadonlyMap<string, readonly Asset[]> {
   }
   return by;
 }
+/** The one thing these words name, when they are its name and nothing more: "shiba inu", never "eth funding" or "eth never". */
+export function nameAlone(plug: Plug, text: string): Asset | null {
+  const [one, second] = namedIn(plug, text),
+    said = bare(text).split(' ').filter(Boolean);
+  if (!one || second || said.length < 2) return second ? null : (one ?? null);
+  const shelf = marketsOf(plug),
+    w = said.join('');
+  return (thingOf(plug, shelf.calls.get(w) ?? shelf.said.get(w) ?? [], w) ?? byName(plug).get(w)?.[0])?.id === one.id ? one : null;
+}
 /** What the beginning of a name can mean, what trades most first: "pen" is Pudgy Penguins or Pendle. */
 function begins(plug: Plug, said: string): readonly Asset[] {
   const k = bare(said).replaceAll(' ', ''),
