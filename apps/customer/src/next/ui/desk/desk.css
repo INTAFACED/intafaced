@@ -1742,6 +1742,18 @@
   & .modify .spread {
     padding-top: 12px;
   }
+  & .marginEdit {
+    --corner: 0px;
+    --r: 0px;
+    display: grid;
+    gap: 10px;
+    font-size: var(--body);
+    overflow-wrap: anywhere;
+  }
+  & .marginEdit .pair > span + span {
+    white-space: normal;
+    text-align: end;
+  }
 }
 .summit {
   & .watch {
