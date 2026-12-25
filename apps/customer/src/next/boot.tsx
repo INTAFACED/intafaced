@@ -2,16 +2,13 @@ import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
-import { createApiClient } from '../shared/api';
-import { FromMail } from './enter/from-mail';
-import { LetterPage } from './enter/letter';
+import { stopped } from '../app/stopped';
 import { Waiting } from './enter/waiting';
 import { Whole } from './enter/whole';
 import { openVeil } from './base/veil';
 import { begin, comeAlong, Front } from './front';
 import { openPlug } from './live';
-import { takeGuestLetter } from './live/door/guest-letter';
-import { takeMailLink } from './live/door/mail-links';
+import { takeMailAddress } from './live/mail-address';
 import { attachRewindBelief } from './live/rewind-belief';
 
 /**
@@ -40,15 +37,20 @@ export function standBy(askNow: () => void): () => void {
 /** Draws the app in the page and starts its reads. */
 export function open(): void {
   const root = emptyPage();
+  // Strip the link before its page loads. These pages start neither the plug nor the recorder.
   const leave = (to: string): void => history.replaceState(null, '', to),
-    link = takeMailLink(location, leave, createApiClient),
-    letter = link ? null : takeGuestLetter(location, leave, createApiClient);
-  if (link || letter) {
-    root.render(link ? <FromMail link={link} /> : <LetterPage mine={letter!} />);
+    address = takeMailAddress(location, leave);
+  if (address) {
+    root.render(
+      <main className="waiting" role="status">
+        Opening…
+      </main>,
+    );
+    void import('./enter/mail-entry').then(({ mailPage }) => root.render(mailPage(address, leave))).catch(stopped);
     return;
   }
   begin();
-  const { plug, door } = openPlug();
+  const { plug } = openPlug();
   attachRewindBelief(plug);
   const wants = plug.person?.settings;
   openVeil({
@@ -65,7 +67,7 @@ export function open(): void {
       </Suspense>
     ) : (
       <Whole>
-        <Front plug={plug} door={door} />
+        <Front plug={plug} />
       </Whole>
     ),
   );

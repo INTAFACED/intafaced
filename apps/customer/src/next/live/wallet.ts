@@ -1,5 +1,6 @@
 import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wallet/embedded-provider';
 import { runSignRequest, type SignRequest, type SignResult } from '../../features/protocol/plain';
+import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { firstAddress, type DiscoveredWallet } from '../../shared/eip1193';
 import type { Refused } from '../plug';
@@ -16,6 +17,7 @@ let opened = false;
 let ours: DiscoveredWallet['provider'] | null = null;
 /** They have one of ours, and nothing in this app can open it. */
 let shut = false;
+export const madeOne = () => reloadVenueReads(`next-made-wallet:${userId.read()}`);
 /** The card where somebody says which wallet is theirs stands over the page. */
 export const picking = cell<boolean>({ is: 'known', value: false, at: 0 });
 export const pick = (on: boolean): void => picking.set({ is: 'known', value: on, at: Date.now() });

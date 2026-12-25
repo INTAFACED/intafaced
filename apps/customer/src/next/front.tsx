@@ -17,7 +17,7 @@ import { useLive, usePart } from './base/use-live';
 import { openWay, type Way } from './desk-way';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
-import type { AtDoor, DoorPart, In } from './ui/door';
+import type { DoorPart, In } from './ui/door';
 
 /** The products. The door is no product: it lies over one. */
 type Product = Exclude<NextPage, 'door'>;
@@ -122,7 +122,7 @@ const leaveAccount = (): void =>
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
-export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
+export function Front({ plug }: { plug: Plug }) {
   const [now, stand] = useState(() => next(visitAt(location), null)),
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
@@ -290,7 +290,6 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       <Leaves on={atDoor && !missing}>
         <Suspense fallback={null}>
           <AtTheDoor
-            door={door}
             part={now.at.part as DoorPart | undefined}
             turn={turn}
             back={backFrom(location)}

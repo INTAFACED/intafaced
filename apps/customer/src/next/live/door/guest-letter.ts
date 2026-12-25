@@ -6,13 +6,13 @@ import { SUPPORT_GUEST_REQUEST_PATH, SUPPORT_GUEST_LINK_EXPIRED, SUPPORT_GUEST_L
 import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
 import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-procedures';
 import type { ApiClient } from '../../../shared/api';
+import type { GuestAddress } from '../mail-address';
 import type { Letter, LetterLine } from '../../plug/letters';
 import type { Answer } from '../../plug/person';
 import { letterOf, linesOf, notSent, wrong } from '../you/letters';
 import { done, wordsOf, type Failed } from '../you/parts';
 import type { Says } from './mail-links';
 
-const KEPT = 'support-guest-access';
 const MOST = 200;
 export const WRITE_AGAIN: Says = {
   title: 'This link doesn’t work any more',
@@ -30,23 +30,10 @@ export interface GuestLetter {
   answer(words: string): Promise<Answer>;
 }
 
-export function takeGuestLetter(
-  from: Pick<Location, 'pathname' | 'hash' | 'origin'>,
-  leave: (to: string) => void,
-  api: () => Pick<ApiClient, 'call'>,
-): GuestLetter | null {
-  if (from.pathname.replace(/(.)\/+$/, '$1') !== SUPPORT_GUEST_REQUEST_PATH) return null;
-  let access = new URLSearchParams(from.hash.slice(1)).get('access')?.trim() ?? '';
-  leave(SUPPORT_GUEST_REQUEST_PATH);
-  try {
-    if (access) sessionStorage.setItem(KEPT, access);
-    else access = sessionStorage.getItem(KEPT) ?? '';
-  } catch {
-    // A browser that keeps nothing still shows the letter in this page.
-  }
+export function guestLetter({ origin, access }: GuestAddress, api: () => Pick<ApiClient, 'call'>): GuestLetter {
   let said: { body: string; name: string } | null = null;
   return {
-    link: `${from.origin}${SUPPORT_GUEST_REQUEST_PATH}#${new URLSearchParams({ access }).toString()}`,
+    link: `${origin}${SUPPORT_GUEST_REQUEST_PATH}#${new URLSearchParams({ access }).toString()}`,
     async read() {
       if (!access) return { gone: WRITE_AGAIN };
       const answer = await api().call(SUPPORT_GUEST_THREAD, { access, limit: MOST });

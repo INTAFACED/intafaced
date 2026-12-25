@@ -4,7 +4,6 @@
  */
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
-import { pageSession } from '../../features/session/page-session';
 import { onLookAgain, reloadAccountReads, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
@@ -32,9 +31,6 @@ import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
-import { createDoor, type AtDoor } from './door';
-import { takeFromMail } from './door/from-mail';
-import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
 import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
@@ -55,7 +51,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { connect, connected, pick, sign, startWallet, suggested } from './wallet';
+import { connect, connected, madeOne, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
@@ -473,7 +469,6 @@ const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as 
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
-const madeOne = () => reloadVenueReads(`next-made-wallet:${userId.read()}`);
 const person = createPerson({
   api: () => api.read(),
   userId,
@@ -485,7 +480,11 @@ const person = createPerson({
     return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
   }),
   readAgain: madeOne,
-  settle: () => ownWallet(api.read(), madeOne),
+  settle: async () => {
+    const user = userId.read();
+    const { ownWallet } = await import('./door/own-wallet');
+    if (user !== null && userId.read() === user) await ownWallet(api.read(), madeOne);
+  },
   trading: access,
 });
 
@@ -595,24 +594,13 @@ const plug: Plug = {
   },
 };
 
-const door = createDoor({
-  api: () => api.read(),
-  signedIn: () => userId.read() !== null,
-  watch: userId.watch,
-  arrive: pageSession.commit,
-  look: () => pageSession.retryRestore(),
-  wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),
-  fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
-});
-
-/** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
-export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
+/** Opens the contract for this page. `stop` ends everything it started. */
+export function openPlug(): { plug: Plug; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
   const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
   return {
     plug,
-    door,
     stop() {
       for (const stop of stops) stop();
     },

@@ -1,12 +1,14 @@
 import { expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
-import { takeMailLink } from './mail-links';
+import { takeMailAddress } from '../mail-address';
+import { mailLink } from './mail-links';
 
 const link = (href: string, answer?: unknown) => {
   const url = new URL(href, 'https://app.example'),
     leave = vi.fn(),
     call = vi.fn(async () => answer as ApiResult<unknown>);
-  return { it: takeMailLink(url, leave, () => ({ call }) as never), leave, call };
+  const address = takeMailAddress(url, leave);
+  return { it: address && 'token' in address ? mailLink(address, leave, () => ({ call }) as never) : null, leave, call };
 };
 const no = (code: string, reason = 'refused') => ({ ok: false, reason, code, message: code });
 

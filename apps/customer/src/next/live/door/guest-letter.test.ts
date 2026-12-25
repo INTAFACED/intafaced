@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
-import { takeGuestLetter } from './guest-letter';
+import { takeMailAddress } from '../mail-address';
+import { guestLetter } from './guest-letter';
 
 const ACCESS = 'TEST-guest-id.TEST-guest-key';
 const open = (hash: string, answer: (input: Record<string, unknown>) => ApiResult<unknown>) => {
   const leave = vi.fn(),
     call = vi.fn(async (_: unknown, input: Record<string, unknown>) => answer(input));
-  const at = { origin: 'https://app.example', pathname: '/support/guest/request', hash };
-  return { it: takeGuestLetter(at, leave, () => ({ call }) as never)!, leave, call };
+  const at = { origin: 'https://app.example', pathname: '/support/guest/request', search: '', hash };
+  const address = takeMailAddress(at, leave);
+  if (!address || !('access' in address)) throw new Error('Expected a guest letter');
+  return { it: guestLetter(address, () => ({ call }) as never), leave, call };
 };
 const gone = (): ApiResult<unknown> => ({
   ok: false,

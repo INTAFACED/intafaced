@@ -5,6 +5,7 @@
  */
 import { useEffect, useState, type JSX } from 'react';
 import { useLive } from '../../base/use-live.ts';
+import { door } from '../../enter/door';
 import type { Door, Person } from '../../plug/person.ts';
 import { Sign } from '../columns/kit.tsx';
 import { Mark } from '../columns/mark.tsx';
@@ -21,7 +22,6 @@ export type DoorPart = 'new' | 'help' | 'password' | 'handle' | 'second step' | 
 export type In = Extract<Door, { at: 'in' }>;
 
 export default function DoorSheet({
-  door,
   part,
   turn,
   back,
@@ -32,7 +32,6 @@ export default function DoorSheet({
   brings,
   asks,
 }: {
-  door: AtDoor;
   /** The page they came for. None: signing in. */ part?: DoorPart | undefined;
   /** To another page of the door. */ turn: Turn;
   /** Where they were: signed in, they land there again. */ back: string | null;
@@ -47,7 +46,7 @@ export default function DoorSheet({
     help = part !== undefined && part !== 'new';
   useEffect(
     () => void door.enter({ do: 'open', ...(back ? { back } : {}), ...(invite ? { invite } : {}), ...(help ? { help } : {}) }),
-    [door, back, invite, help],
+    [back, invite, help],
   );
   // What the door says to somebody stands beside signing in, so the page that helped them leads there.
   const told = help && at?.at === 'name' && at.said !== undefined;
@@ -55,13 +54,13 @@ export default function DoorSheet({
     // The order above has already taken away what was said before this page.
     const now = known(door.door.read());
     if (told && now?.at === 'name' && now.said !== undefined) turn();
-  }, [told, turn, door]);
+  }, [told, turn]);
   // Whoever has nothing to read is on their way at once.
   const through = at?.at === 'in' && at.codesLeft === undefined && !at.limits?.length ? at : null;
   useEffect(() => {
     // The order above has already taken away an "in" from before this page.
     if (through && known(door.door.read())?.at === 'in') goOn(through);
-  }, [through, goOn, door]);
+  }, [through, goOn]);
   // Who is in has nothing to close: the sheet goes by itself, or has something to say first.
   const shut = at?.at === 'in' ? null : leave;
   useEffect(() => {
