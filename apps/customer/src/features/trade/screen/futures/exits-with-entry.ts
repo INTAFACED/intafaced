@@ -2,7 +2,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import type { ApiResult } from '../../../../shared/api';
 import { formatAmount, parseAmount } from '../../../../shared/money';
-import type { ActionResult } from '../../venue/VenueKit';
+import type { ActionResult } from '../../venue/send-action';
 import type { OrderIntent, VenueIntent, VenueMarket, VenueOrder, VenueUp } from '../../venue-api';
 import { exitStands, readOrderBack } from './exit-read-back';
 import type { ExitKind } from './ticket-exits';

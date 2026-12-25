@@ -7,8 +7,8 @@ import {
 } from '@intafaced/contracts/trade-venue-door';
 import { setPractice } from '../shared/practice';
 import type { Fetcher } from './poll';
-import type { DataEnv } from './queries';
 import type { Source } from './source';
+import type { DataEnv } from './types';
 
 export type { VenueMarketState };
 

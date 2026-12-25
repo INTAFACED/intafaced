@@ -5,7 +5,7 @@ import { feeBasis } from '../screen/futures/exit-figures';
 import { withOwnRates } from '../screen/futures/own-rates';
 import { useCrossAvailable } from '../screen/futures/use-cross-available';
 import { evenPrice } from '../screen/futures/row-stop';
-import type { TradeFacts } from '../screen/futures/typed-trade';
+import type { EntryStopFacts, TradeFacts } from '../screen/futures/typed-trade';
 import { liveBest } from './live-updates';
 import { useListingRead } from './live-listing';
 import { VENUE_POLL_MS } from './poll';
@@ -95,12 +95,6 @@ export function useTradeFacts(
     };
   }, [mode.mode, status, listing, best, tier.failed, tier.reads, tier.own, market, inUse, held, cross.free]);
   return (asked) => (asked === symbol ? facts : null);
-}
-
-/** `even`: the price where a stop gives back what the trade cost. Null: its fees can't be told, and only the exchange's review can say. */
-export interface EntryStopFacts {
-  readonly market: VenueMarket;
-  readonly even: string | null;
 }
 
 /**

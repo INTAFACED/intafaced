@@ -1,11 +1,18 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
-import type { ExitEntry, ExitUnit } from './ticket-draft';
 
 const ONE = parseAmount('1');
 const BPS = parseAmount('10000');
 const HUNDRED = parseAmount('100');
 
 export type ExitKind = 'take_profit' | 'stop_loss';
+export const EXIT_UNITS = ['price', 'percent', 'money'] as const;
+export type ExitUnit = (typeof EXIT_UNITS)[number];
+
+export interface ExitEntry {
+  /** 'r' comes only from a typed line: a target as a multiple of what the stop loses, fees included. */
+  readonly unit: ExitUnit | 'r';
+  readonly text: string;
+}
 
 export interface ExitBasis {
   readonly side: 'buy' | 'sell';

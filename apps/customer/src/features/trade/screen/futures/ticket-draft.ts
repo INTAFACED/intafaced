@@ -5,18 +5,13 @@ import { useRunning } from '../../../../shared/running';
 import type { LadderDraft } from './ladder-plan';
 import type { LeverageDraft } from './MarginStep';
 import { isEntryKind, type EntryKind } from '../../venue/waiting-entry';
+import { EXIT_UNITS, type ExitEntry, type ExitUnit } from './ticket-exits';
 import type { StandingOrder } from '../perps/ticket-defaults';
+
+export { EXIT_UNITS, type ExitEntry, type ExitUnit };
 
 const SIZE_UNITS = ['base', 'quote', 'share'] as const;
 export type SizeUnit = (typeof SIZE_UNITS)[number];
-export const EXIT_UNITS = ['price', 'percent', 'money'] as const;
-export type ExitUnit = (typeof EXIT_UNITS)[number];
-
-export interface ExitEntry {
-  /** 'r' comes only from a typed line: a target as a multiple of what the stop loses, fees included. */
-  readonly unit: ExitUnit | 'r';
-  readonly text: string;
-}
 
 export interface TicketDraft {
   readonly type: 'limit' | 'market';

@@ -2,7 +2,15 @@ import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, SCALE, str, sub, times, ZERO, type Scaled } from '../../../../data/decimal';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { closableSize, guardsNow, stopWorth, type StopWorth } from './exit-figures';
-import type { Risked } from './risk-amount';
+
+/** What a typed risk comes to in money, or why it has no amount. */
+export type Risked =
+  /** `of`: what a percentage was counted from. */
+  | { readonly ok: true; readonly amount: string; readonly share: string | null; readonly of: string | null }
+  | {
+      readonly ok: false;
+      readonly reason: 'no_risk' | 'unreadable' | 'share_over' | 'share_unread' | 'share_unknown' | 'share_asset' | 'share_none';
+    };
 
 export interface Uncovered {
   readonly symbol: string;

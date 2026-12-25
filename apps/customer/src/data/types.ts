@@ -1,6 +1,16 @@
+import type { ApiClient } from '../shared/api';
 import type { VerificationGap } from '../shared/verification-gap';
+import type { Poller } from './poll';
 
 export type Decimal = string;
+
+/** What a reader needs: who asks, through what, and the one that reads for everybody. */
+export interface DataEnv {
+  poller: Poller;
+  api: ApiClient;
+  userId: string | null;
+  now?: () => number;
+}
 
 export interface Refused {
   code: string;

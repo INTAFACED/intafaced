@@ -12,34 +12,9 @@ import { constantSource, type Source } from '../../../data/source';
 import type { Fetcher, Outcome } from '../../../data/poll';
 import { BANK_PORTFOLIO_SUMMARY, BANK_PORTFOLIO_BALANCE_BREAKDOWN } from '@intafaced/contracts/bank-portfolio-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import type { MoneyRow, MoneyView } from './standing';
 
-export interface MoneyRow {
-  asset: string;
-  class: 'cash' | 'crypto';
-  amount: Decimal;
-  usdValue: Decimal | null;
-  usdChange24h: Decimal | null;
-  changeRatio: Decimal | null;
-  share: Decimal | null;
-  priceSymbol: string | null;
-  priceUsd: Decimal | null;
-}
-
-export interface MoneyView {
-  totalUsd: Decimal | null;
-  change24hUsd: Decimal | null;
-  change24hPct: Decimal | null;
-  cashUsd: Decimal | null;
-  cryptoUsd: Decimal | null;
-  rows: MoneyRow[];
-  unpriced: string[];
-  unpricedReasons: Record<string, 'no_market' | 'no_price_yet'>;
-  windowStart: number | null;
-  source: 'server' | 'derived';
-  asOf: number;
-  btc: { total: Decimal | null; priceUsd: Decimal | null; reason: string | null } | null;
-}
-
+export type { MoneyRow, MoneyView };
 export type MoneyScope = string;
 export type MoneyUnit = 'USD' | 'BTC';
 

@@ -11,7 +11,7 @@ import { keptHere } from '../../shared/kept-here';
 import { notePractice } from '../../shared/practice';
 import { ofStandingAccount } from '../../shared/account-stands';
 import { fundingSchema } from '@intafaced/contracts/customer-screens-charts-studies-data';
-import type { TypedDataDocument, WithdrawalRoute } from '../protocol';
+import type { TypedDataDocument, WithdrawalRoute } from '../protocol/plain';
 import {
   type MaybeKnown,
   asOf,
