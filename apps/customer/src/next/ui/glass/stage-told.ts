@@ -3,7 +3,6 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { alertStateLabel } from '../../base/alerts.ts';
-import { carried } from '../../base/carried.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
@@ -22,6 +21,7 @@ import { booked, sumDigits } from '../columns/cents.ts';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, waitingOrder, when } from '../columns/kit.tsx';
 import { hadWords } from '../columns/state.tsx';
 import { leavesOf } from '../columns/leaves.ts';
+import { outcomeOf } from '../columns/outcome.ts';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
@@ -1141,10 +1141,11 @@ function bought(plug: Plug, t: string, a: Asset | undefined): Asked | null {
 }
 /** Somebody he sent money to. */
 function person(plug: Plug, t: string): Asked | null {
+  const money = plug.money;
   if (/^who\b.*\b(send|sent|pay|paid)\b/.test(t)) {
-    const no = notRead('people', plug.money?.people);
+    const no = notRead('people', money?.people) ?? (money && notSure('people', money.people));
     if (no) return no;
-    const all = (known(plug.money?.people.read()) ?? []).filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
+    const all = (known(money?.people.read()) ?? []).filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
     return say(
       all.length ? `You sent money to ${all.length === 1 ? 'one person' : `${all.length} people`}` : 'You sent money to nobody yet',
       upTo(
@@ -1161,21 +1162,28 @@ function person(plug: Plug, t: string): Asked | null {
     );
   }
   if (!/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
-  const meant = whoIn(known(plug.money?.people.read()) ?? [], t),
+  const meant = whoIn(known(money?.people.read()) ?? [], t),
     p = meant.length === 1 ? meant[0] : undefined;
-  if (!p?.name) return null;
-  const sent = (known(plug.money?.moves.read()) ?? []).filter(
-    (m) => m.to.where === 'somebody' && m.to.address === p.address && m.state !== 'stopped' && m.state !== 'came back',
-  );
+  if (!money || !p?.name) return null;
+  const no = notSure('people', money.people) ?? notRead('payments', money.moves) ?? notSure('payments', money.moves);
+  if (no) return no;
+  // The list of people counts completed payments. The list of moves also holds requests that may never leave.
+  const all = (known(money.moves.read()) ?? []).filter((m) => m.to.where === 'somebody' && m.to.address === p.address),
+    sent = all.filter((m) => m.state === 'arrived'),
+    open = all.find((m) => m.state === 'asking') ?? all.find((m) => m.state === 'moving' || m.state === 'needs you'),
+    pending = open && outcomeOf(open);
+  if (sent.length > p.times) return say(`Payments to ${p.name} are being checked`, [], ACTIVITY);
   return say(
-    p.times ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}` : `You sent ${p.name} nothing yet`,
+    p.times ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}` : `No confirmed payments to ${p.name} yet`,
     [
-      ...sent
-        .slice(0, 4)
-        .map((m) => says(day(m.startedAt), m.asset === 'USDC' ? usd(carried(m), false) : `${many(carried(m))} ${m.asset}`)),
+      ...(pending ? [says(pending.lead, pending.figure)] : []),
+      ...sent.slice(0, 4).map((m) => {
+        const { lead, figure } = outcomeOf(m);
+        return says(m.arrives === null ? `${day(m.startedAt)}, ${lead}` : day(m.startedAt), figure);
+      }),
       ...(!sent.length && p.lastSent ? [says('Last on', day(p.lastSent))] : []),
     ],
-    [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }],
+    open ? ['Check the payment', { k: 'move', id: open.id }] : [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }],
   );
 }
 

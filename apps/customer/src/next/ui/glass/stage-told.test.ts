@@ -3,6 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { isDec, neg } from '../../base/dec.ts';
+import { month, none as emptyLists, NOW } from '../../live/money/month.testkit.ts';
+import { movedOf, type Left } from '../../live/money/moved.ts';
+import { movesOf, peopleOf } from '../../live/money/moves.ts';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money, Results } from '../../plug/money.ts';
 import type {
@@ -723,6 +726,31 @@ it('rounds half-cent amounts half-up and keeps carry negation exact without scie
   expect(carryHtml('0.00000024')).toContain('$0.00');
   expect(carryHtml('0.00000024')).not.toContain('e-');
   expect(carryHtml('-9007199254740993')).toContain('+$9,007,199,254,740,993.00');
+});
+
+// Catches: a payment without an answer listed as paid, above a shortcut to send the same money again.
+it('answers about a person from completed payments and opens an unanswered one to check it', () => {
+  const paid = { ...month.left[0]!, destination: '0xmara', amount: '100.005' };
+  const waiting: Left = { ...paid, nonce: '8', status: 'pending', unanswered: true, amount: '25' };
+  const history = (...left: Left[]) => {
+    const moved = movedOf({ ...emptyLists, left });
+    return {
+      people: live(peopleOf(moved, new Map([[paid.destination, 'Mara']]))),
+      moves: live(movesOf(moved, NOW)),
+    };
+  };
+  const plug = (money: Partial<Money>) => ({ ...plugWith('1', {}), money: partial<Money>(money) });
+  const ask = (money: Partial<Money>) => asked(plug(money), 'What did I send Mara?', false);
+  const both = history(paid, waiting, { ...paid, nonce: '9', status: 'failed' });
+  const answer = ask(both);
+  expect(answer?.title).toBe('You sent Mara money once');
+  expect(answer?.lines[0]).toMatchObject({ words: 'We are finding out', text: '$24.00' });
+  expect(answer?.lines.map((line) => line.text)).toEqual(['$24.00', '$99.005']);
+  expect(answer?.page?.[1]).toEqual({ k: 'move', id: 'withdrawal:8' });
+  expect(ask(history(waiting))?.title).toContain('No confirmed payments');
+  expect(ask({ ...both, moves: staleRows([]) })?.title).toContain('being checked');
+  expect(ask({ ...history(), moves: history(paid).moves })?.title).toContain('being checked');
+  expect(title(plug({ people: staleRows([]) }), 'who did i pay')).toContain('being checked');
 });
 
 // Catches: seven trades going into leverage, but only six appearing, with their values truncated to whole dollars.
