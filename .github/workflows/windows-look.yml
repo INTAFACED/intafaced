@@ -1,0 +1,48 @@
+# The app in the Google Chrome of a real Windows machine, with a test account's recorded answers. Not a check: nothing waits for it.
+name: Windows look
+on:
+  push:
+    branches: [windows-look]
+permissions:
+  contents: read
+  actions: read # to download a build of the app
+concurrency:
+  group: windows-look
+  cancel-in-progress: true
+jobs:
+  look:
+    name: Windows (${{ matrix.rooms }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        rooms: ['first,signin,signup,borrow', 'desk,replay', 'home,markets,coin', 'money,add,send', 'activity,account,safe,deal']
+    defaults:
+      run:
+        shell: bash
+        working-directory: windows-look
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: windows-look
+      - name: The app's build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./run.env
+          if [ -f dist.tgz ]; then mkdir -p fronts/customer && tar -xzf dist.tgz -C fronts/customer; else gh run download "$BUILD" --repo "$GITHUB_REPOSITORY" --name beta-fronts --dir fronts; fi
+          npm install --no-save --no-audit --no-fund playwright-core@1.66.1
+      - name: Look
+        run: |
+          . ./run.env
+          node look.mjs fronts/customer rooms.json.gz "out/$TAG" '${{ matrix.rooms }}'
+          mv "out/$TAG/said.json" "out/$TAG/said-${{ strategy.job-index }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-look-${{ strategy.job-index }}
+          path: windows-look/out
+          retention-days: 7
+          compression-level: 1
