@@ -107,12 +107,13 @@ const booksOf = ({ value }: AsOf<readonly BorrowedBook[]>) => ({
 });
 
 function viewOf({ value }: AsOf<UserVenueAccountCopy>): z.input<typeof accountCopyViewSchema> {
-  const { reading, copy, stands, traded, refused } = value;
+  const { reading, copy, stands, traded, refused, paidElsewhere } = value;
   return {
     stands,
     traded,
     refused,
     reading: reading && readingOf(reading),
+    ...(paidElsewhere ? { paidElsewhere: [...paidElsewhere] } : {}),
     ...(copy?.address === null && value.chart ? { chart: chartOf(value.chart) } : {}),
     copy: copy && {
       ...sourceOf(copy),

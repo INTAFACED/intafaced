@@ -27,6 +27,7 @@ export type Popup =
   | 'watch'
   | 'account'
   | { edit: Position | Order }
+  | { margin: Position }
   | { receipt: import('./after/receipt').Kept };
 export type Intent = {
   action: string;

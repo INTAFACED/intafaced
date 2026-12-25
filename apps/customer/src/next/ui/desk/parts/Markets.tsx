@@ -36,7 +36,7 @@ import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
 import type { MarketsPart } from '../../../plug/markets';
 import { useNearLiquidation } from '../protection';
-import { useLook } from '../Commands';
+import { useLook } from '../look-up';
 import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
 import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';

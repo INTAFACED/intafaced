@@ -35,14 +35,12 @@ const NONE_KEPT = { is: 'known', value: {}, at: 0 } as const;
 /** Where nobody keeps the last day of every market. */
 export const NO_DAYS: Live<Readonly<Record<MarketId, readonly Candle[]>>> = { read: () => NONE_KEPT, watch: () => () => {} };
 /** One market's last day for a small line in a list: from the one read for every market. Only one that is missing there asks for its own. */
-export function useLastDay(id: MarketId): readonly Candle[] | undefined {
+export function useLastDay(id: MarketId, kept: readonly Candle[] | undefined, live: boolean): readonly Candle[] | undefined {
   const plug = usePlug(),
-    lately = useFeed(plug.lately ?? NO_DAYS),
-    kept = val(lately)?.[id];
-  const source = useMemo(() => plug.candles(id, '1h'), [plug, id]),
+    source = useMemo(() => plug.candles(id, '1h'), [plug, id]),
     quiet = useMemo(() => ({ read: source.read, watch: () => () => {} }), [source]);
-  const own = val(useFeed(kept || lately.is === 'loading' ? quiet : source));
-  return (kept ?? own)?.slice(-24);
+  const own = val(useFeed(live ? source : quiet));
+  return (kept?.length ? kept : own)?.slice(-24);
 }
 
 /** A small line beside a day's change wears that change's colour: green next to a red figure reads as a mistake. */

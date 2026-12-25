@@ -4,6 +4,7 @@
  */
 import { abs, add, cmp, isDec, isZero, places, round, sign, sub } from '../../base/dec.ts';
 import { noBetter, noLess } from '../../base/dollars.ts';
+import { money } from '../../base/format.ts';
 import type { Dec } from '../../plug.ts';
 import { cash } from './kit.tsx';
 
@@ -11,6 +12,9 @@ type Of = Dec | null | undefined;
 export const makes = (of: Of): string => cash(of && noBetter(of), true);
 export const gets = (of: Of): string => cash(of && noBetter(of));
 export const costs = (of: Of): string => cash(of && noLess(of));
+/** What arrived for a coin, after the fee: the same figure on its line, on its page and on its receipt. A coin stands to its last digit. */
+export const arrived = ({ amount, asset }: { amount: Dec; asset: string }): string =>
+  asset === 'USDC' ? gets(amount) : `${money(amount, { places: places(amount) })} ${asset}`;
 /** Dollars to the last digit that was typed: "$0.125" never stands there as "$0.13". */
 export const exact = (x: Dec, plus = false): string => {
   const n = places(x);

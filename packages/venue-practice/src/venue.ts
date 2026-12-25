@@ -325,6 +325,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
           forget: (no) => this.store.forgetAddress(no),
+          paidElsewhere: (owner) => this.store.arrivedElsewhere(owner),
           chart: (no) => this.store.copyChart(no),
           keepChart: (no, points) => this.store.keepChart(no, points),
           bookOf: (id) => books?.addressOf(id) ?? null,

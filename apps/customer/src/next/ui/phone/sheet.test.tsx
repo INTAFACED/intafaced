@@ -1,18 +1,23 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi } from 'vitest';
+import { expect, it, vi, type Mock } from 'vitest';
 import { NOT_YET, still } from '../../base/known.ts';
-import type { Account, Live, Market, Plug, Position, Quote, WhatIf, Who } from '../../plug.ts';
-import type { Money } from '../../plug/money.ts';
+import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, WhatIf, Who } from '../../plug.ts';
+import type { Money, Sale, SaleOutcome } from '../../plug/money.ts';
+import type { Asset, MarketsPart, Swap } from '../../plug/markets.ts';
+import { formsOf } from '../glass/stage-ask.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import type { Times } from '../columns/times.tsx';
 import { Line } from '../sheet/moment.ts';
 import { Stop } from '../first/risk.tsx';
 import { Finger, type Seen } from './finger.tsx';
+import { Opens, applyOpen, type Any, type Open, type StackSheet } from './opens.ts';
 import { Scrub } from './scrub.tsx';
 import { SheetIs } from './sheet.tsx';
 
+// On an iPhone the browser owns Back. The app learns of it through history.
+vi.mock('./touch.ts', async (load) => ({ ...(await load<typeof import('./touch.ts')>()), SWIPES: true }));
 const lensProps: { covered?: boolean; sheet?: boolean }[] = [];
 vi.mock('./add.tsx', () => ({ AddMoney: () => null }));
 vi.mock('./lens.tsx', () => ({
@@ -21,6 +26,9 @@ vi.mock('./lens.tsx', () => ({
     return null;
   },
 }));
+
+const partial = <T,>(fields: Partial<T>) => fields as T;
+const live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 });
 
 const fingerOn =
   (el: Element) =>
@@ -40,14 +48,12 @@ const fingerOn =
     return event.defaultPrevented;
   };
 
-// Catches: the timeline takes a pinch away from the browser and leaves a queued drag behind (#17849).
-it('lets the page zoom until both fingers lift, then takes the next one-finger drag', () => {
+function timeline(check: (touch: ReturnType<typeof fingerOn>, put: Mock) => void): void {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
   const rootBox = document.createElement('div'),
     root = createRoot(rootBox),
     put = vi.fn(),
-    partial = <T,>(fields: Partial<T>) => fields as T,
     times = partial<Times>({ line: new Line(), put }),
     plug = partial<Plug>({ account: NOT_YET, holdings: NOT_YET, positions: NOT_YET, worth: () => NOT_YET, change: () => NOT_YET });
   try {
@@ -59,6 +65,17 @@ it('lets the page zoom until both fingers lift, then takes the next one-finger d
       ),
     );
     const touch = fingerOn(rootBox.querySelector('[role="slider"]')!);
+    check(touch, put);
+  } finally {
+    act(() => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+}
+
+// Catches: the timeline takes a pinch away from the browser and leaves a queued drag behind (#17849).
+it('lets the page zoom until both fingers lift, then takes the next one-finger drag', () => {
+  timeline((touch, put) => {
     touch('touchstart', 100, 0, 100);
     expect(touch('touchmove', 100, 5, 130)).toBe(true);
     touch('touchstart', 100, 8, 130, 210);
@@ -73,11 +90,39 @@ it('lets the page zoom until both fingers lift, then takes the next one-finger d
     expect(touch('touchmove', 100, 80, 150)).toBe(true);
     vi.advanceTimersByTime(32);
     expect(put).toHaveBeenCalledOnce();
-  } finally {
-    act(() => root.unmount());
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  }
+  });
+});
+
+// Catches: a resting thumb traps a vertical scroll or queues another selection on Home (#17373). A pinch never enters the rested state.
+it('lets a resting thumb read the timeline, then scroll away without another selection', () => {
+  timeline((touch, put) => {
+    touch('touchstart', 100, 0);
+    vi.advanceTimersByTime(280);
+    expect(put).toHaveBeenCalledOnce();
+    expect(touch('touchmove', 101, 280)).toBe(false);
+    expect(touch('touchmove', 162, 288, 103)).toBe(false);
+    touch('touchend', 162, 310, 103);
+    vi.advanceTimersByTime(32);
+    expect(put).toHaveBeenCalledOnce();
+  });
+});
+
+// Catches: Home moves to a past price on Back or after the browser cancels a drag (#17373). A normal lift commits the queued frame.
+it('reserves the left edge for Back and commits only the drag the browser lets finish', () => {
+  timeline((touch, put) => {
+    touch('touchstart', 100, 0, 4);
+    expect(touch('touchmove', 100, 20, 142)).toBe(false);
+    touch('touchend', 100, 30, 142);
+    vi.advanceTimersByTime(32);
+    expect(put).not.toHaveBeenCalled();
+    for (const end of ['touchcancel', 'touchend']) {
+      touch('touchstart', 100, 100);
+      expect(touch('touchmove', 100, 110, 142)).toBe(true);
+      touch(end, 100, 120, 142);
+      vi.advanceTimersByTime(32);
+      expect(put).toHaveBeenCalledTimes(end === 'touchcancel' ? 0 : 1);
+    }
+  });
 });
 
 // Catches: closing a phone sheet changes the market filter underneath it (#18390).
@@ -173,6 +218,106 @@ it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
   }
 });
 
+// Catches: a late sale erasing the review that took its place (#18360). Pure stack tests supply the opener id themselves.
+it.each(['open', 'dismissed'])('keeps the right pages under a sale receipt when the original review is %s', async (state) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
+  let answer!: (o: SaleOutcome) => void;
+  let id = 0;
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    close = vi.fn(),
+    partial = <T,>(fields: Partial<T>) => fields as T,
+    ask = { asset: 'BTC', amount: '1' },
+    sale: Sale = {
+      ...ask,
+      have: '2',
+      price: '100',
+      value: '100',
+      fee: '1',
+      gets: '99',
+      left: '1',
+      dollars: { before: '0', after: '99' },
+      problem: null,
+    },
+    send = vi.fn(
+      () =>
+        new Promise<SaleOutcome>((done) => {
+          answer = done;
+        }),
+    ),
+    money = partial<Money>({
+      sale: { look: () => sale, review: async () => ({ id: 'TEST', ask, sale, words: 'TEST', until: Date.now() + 60_000 }), send },
+    }),
+    plug = partial<Plug>({ markets: NOT_YET, money }),
+    make = (page: Any): StackSheet => ({ id: ++id, page, out: false, line: null }),
+    review = make({ k: 'suresell', ask });
+  let stack: readonly StackSheet[] = [review];
+  const open: Open = (page, at = -1, fromId) => {
+    if (page) stack = applyOpen(stack, page, at, fromId, make);
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Opens.Provider value={open}>
+            <SheetIs
+              sheet={review}
+              at={0}
+              z={0}
+              top
+              next={null}
+              from={null}
+              close={close}
+              stay={() => true}
+              gone={vi.fn()}
+              under={() => null}
+            />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(1500));
+    act(() => {
+      const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
+      Object.defineProperty(key, 'timeStamp', { value: performance.now() });
+      const hold = box.querySelector<HTMLButtonElement>('.hold-box button')!;
+      hold.focus();
+      hold.dispatchEvent(key);
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(850));
+    expect(send).toHaveBeenCalledOnce();
+
+    if (state === 'dismissed') {
+      // Catches: one iPhone Back dismisses two sheets (#17364). A downward gesture still belongs to the sheet.
+      const touch = fingerOn(box.querySelector('[role="dialog"]')!);
+      touch('touchstart', 100, 0, 4);
+      expect(touch('touchmove', 100, 30, 208)).toBe(false);
+      touch('touchend', 100, 40, 208);
+      expect(close).not.toHaveBeenCalled();
+      touch('touchstart', 80, 200);
+      expect(touch('touchmove', 260, 240)).toBe(true);
+      touch('touchend', 260, 250);
+      expect(close).toHaveBeenCalledOnce();
+      act(() => root.render(null));
+      stack = [make({ k: 'sell', id: 'SOL' }), make({ k: 'suresell', ask: { asset: 'SOL', amount: '2' } })];
+    }
+    await act(async () => {
+      answer({ result: 'accepted', sale, at: Date.now() });
+    });
+    const live = stack.filter((s) => !s.out).map((s) => s.page);
+    expect(live.map((p) => p.k)).toEqual(state === 'open' ? ['sold'] : ['sell', 'suresell', 'sold']);
+    expect(live.at(-1)).toMatchObject({ asset: 'BTC', amount: '1', gets: '99' });
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 // Catches: a sheet mounted behind the sign-in door staying unblurred, running its Lens WebGL reflection, and animating while covered.
 it('rests in place, blurs via .under, and pauses Lens when mounted behind the door (top=false)', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -227,6 +372,140 @@ const scale = (grip: boolean): Seen => ({
   grip: grip ? { left: 200, top: 5, bottom: 25 } : null,
   still: { current: null },
   again() {},
+});
+
+function orderSheet(
+  page: (plug: Plug) => Any,
+  check: (box: HTMLDivElement, opened: readonly (Any | null)[]) => void,
+  swap?: MarketsPart['swap'],
+): void {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    opened: (Any | null)[] = [],
+    name = { name: 'Solana', group: 'crypto' } as const,
+    market = partial<Market>({
+      ...name,
+      id: 'SOL-PERP',
+      base: 'SOL',
+      quote: 'USDC',
+      kind: 'perp',
+      open: true,
+      maxLeverage: 20,
+      priceStep: () => '1',
+    }),
+    spot = { ...market, id: 'SOL-USDC', kind: 'spot' as const },
+    sol = partial<Asset>({
+      ...name,
+      id: 'SOL',
+      symbol: 'SOL',
+      main: market.id,
+      future: market.id,
+      own: spot.id,
+      markets: [market.id, spot.id],
+    }),
+    quote = partial<Quote>({ mark: '60' }),
+    price = live(quote),
+    plug = partial<Plug>({
+      markets: live([market, spot]),
+      quotes: live({ [market.id]: quote, [spot.id]: quote }),
+      quote: () => price,
+      account: NOT_YET,
+      book: () => NOT_YET,
+      candles: () => ({ ...NOT_YET, older: async () => false }),
+      orders: live([]),
+      positions: live([]),
+      holdings: live([partial<Holding>({ asset: 'SOL', where: 'trading', amount: '3.5', value: '210' })]),
+      daily: partial<MarketsPart>({ assets: live([sol]), asset: () => live(sol), ...(swap && { swap }) }),
+      preview: () => partial<Preview>({ problems: [], liquidation: { before: null, after: null } }),
+    });
+  try {
+    const sheet = { id: 1, page: page(plug), line: null, out: false };
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Opens.Provider value={(next) => opened.push(next)}>
+            <SheetIs
+              sheet={sheet}
+              at={0}
+              z={0}
+              top
+              next={null}
+              from={null}
+              close={vi.fn()}
+              stay={() => true}
+              gone={vi.fn()}
+              under={() => null}
+            />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    check(box, opened);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+}
+
+// Catches: the words are read correctly, then the phone drops the amount or opens Now instead of a limit (#17898, #17540).
+it.each([
+  { line: 'sell half of my sol at 70', ask: { from: 'SOL', to: 'USDC', give: '1.75', at: '70' } },
+  { line: 'buy $500 sol @ 55', ask: { from: 'USDC', to: 'SOL', give: '500', at: '55' } },
+])('asks for the exact conversion behind “$line”', ({ line, ask }) => {
+  const swap = vi.fn<MarketsPart['swap']>(() => partial<Swap>({ problems: [], draft: null }));
+  orderSheet(
+    (plug) => formsOf(plug, line)[0]!.page,
+    (box, opened) => {
+      const field = (name: string) => box.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!.value;
+      const buys = ask.from === 'USDC';
+      expect(field(buys ? 'You pay' : 'You sell')).toBe(ask.give);
+      expect(field(buys ? 'At or below, a price' : 'At or above, a price')).toBe(ask.at);
+      expect(swap).toHaveBeenLastCalledWith(ask);
+      expect(opened).toEqual([]);
+    },
+    swap,
+  );
+});
+
+// Catches: after removing a stop, the reference limit still took a finger meant to scroll (#17672). Only the selected line may move.
+it('lets the limit take a drag only after selection, and reviews the edited price with the original terms', () => {
+  orderSheet(
+    () => ({ k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', amount: '1500', lever: 3, at: '55', stop: '50', target: '70' }),
+    (box, opened) => {
+      const touch = fingerOn(Object.assign(box.querySelector('canvas')!, { seen: scale(false) })),
+        press = (word: string) => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === word)!.click());
+      press('None');
+      // The test plot runs from 200 to zero, one dollar per pixel. The limit at 55 is 145 pixels down.
+      expect(touch('touchstart', 145)).toBe(false);
+      touch('touchcancel', 145);
+      act(() => box.querySelector<HTMLInputElement>('[aria-label="At or below, a price"]')!.focus());
+      expect(touch('touchstart', 145)).toBe(true);
+      touch('touchmove', 155);
+      touch('touchend', 155);
+      expect(opened).toEqual([]);
+      press('Review');
+      expect(opened).toEqual([
+        {
+          k: 'sure',
+          draft: {
+            do: 'open',
+            market: 'SOL-PERP',
+            side: 'long',
+            kind: 'limit',
+            price: '45',
+            size: { in: 'quote', amount: '1500' },
+            leverage: '3',
+            stop: 'none',
+            target: '70',
+          },
+        },
+      ]);
+    },
+  );
 });
 
 function chart(mode: 'point' | 'drag', check: (touch: ReturnType<typeof fingerOn>, prices: string[], seen: Seen) => void): void {
@@ -334,8 +613,6 @@ it('pins the price through a refresh and blocks a stale or crossed stop', () => 
     root = createRoot(box),
     seen = scale(false),
     open = vi.fn(),
-    partial = <T,>(some: Partial<T>) => some as T,
-    live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 }),
     market = partial<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', priceStep: () => '1' }),
     plug = partial<Plug>({
       markets: live([market]),

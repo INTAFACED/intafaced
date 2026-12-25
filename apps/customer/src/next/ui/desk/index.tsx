@@ -1,15 +1,16 @@
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
-import { recordOf, Share, SharedTrade, sharedAtStart, useCame } from './parts/Shared';
+import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { toldOf } from './told';
-import { Lists } from './parts/Lists';
 import { Switch } from './look';
-import { TicketLink, useLink } from './Link';
+import { heldOf, TicketLink, useLink } from './Link';
+import { useAcceptedMargins } from './margins';
+import { later } from '../columns/later.tsx';
 import {
   useCallback,
   useEffect,
@@ -19,10 +20,12 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
+  type ComponentType,
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import type { Draft, Known, Live, Looking, Plug } from '../../plug';
+import type { Draft, Live, Looking, Plug } from '../../plug';
 import {
   mostTraded,
   base,
@@ -60,8 +63,8 @@ import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { Flow } from './parts/Book';
 import { Watch } from './parts/Markets';
-import { Card, Edit, PastReceipt, Review, Risk } from './Review';
-import { AGAIN, Commands, useLook, useDeskReader } from './Commands';
+import { Card } from './card';
+import { AGAIN, useLook, useDeskReader } from './look-up';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
@@ -78,8 +81,40 @@ import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
 import { pageSize, sharpOf } from '../../base/size';
 import { usePrices, useUnsure } from '../../base/prices';
-import { HandsContext, type Hands, type Held } from './parts';
+import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
+
+function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
+  return later<{ shut: () => void; props: P }>(
+    () =>
+      load().then((Comp) => {
+        function ModalProxy({ props }: { shut: () => void; props: P }) {
+          return <Comp {...props} />;
+        }
+        return ModalProxy;
+      }),
+    (p) => p.shut,
+  );
+}
+const ReviewModal = later<ComponentProps<typeof import('./Review').Review>>(
+  () => import('./Review').then((m) => m.Review),
+  (p) => p.close,
+);
+const PastReceiptModal = later<ComponentProps<typeof import('./Review').PastReceipt>>(
+  () => import('./Review').then((m) => m.PastReceipt),
+  (p) => p.close,
+);
+const EditModal = modalLater<ComponentProps<typeof import('./Review').Edit>>(() => import('./Review').then((m) => m.Edit));
+const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').EditMargin>>(() =>
+  import('./Review').then((m) => m.EditMargin),
+);
+const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
+const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
+const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
+const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared').SharedTrade>>(() =>
+  import('./parts/Shared').then((m) => m.SharedTrade),
+);
+const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').Lists>>(() => import('./parts/Lists').then((m) => m.Lists));
 
 function Settings() {
   const { settings, setSettings, popup } = useShell();
@@ -156,9 +191,21 @@ function AccountBox() {
       </Buffered>
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
       {p.mode !== 'watching' && connected && (
-        <button className="primary" onClick={() => go('money')}>
-          Money and activity
-        </button>
+        <>
+          <button className="primary" onClick={() => go('money')}>
+            Money and activity
+          </button>
+          <div className="moneyLines">
+            <button className="spread" onClick={() => go('money', undefined, 'withdraw')}>
+              Withdraw
+              <Icon name="arrow" size={13} />
+            </button>
+            <button className="spread" onClick={() => go('money', undefined, 'send')}>
+              Send
+              <Icon name="arrow" size={13} />
+            </button>
+          </div>
+        </>
       )}
       <button onClick={() => popup('risk')}>What can hurt me?</button>
       {p.look && (
@@ -365,8 +412,6 @@ function WithHands({ children }: { children: ReactNode }) {
     now = useRef(shell);
   now.current = shell;
   const hands = useMemo<Hands>(() => {
-    let last: ReturnType<typeof link.read> = null,
-      said: Known<Held | null> = { is: 'known', value: null, at: Date.now() };
     return {
       press: (market, price, side) => {
         const stop = !side && link.stops.get(market);
@@ -376,29 +421,7 @@ function WithHands({ children }: { children: ReactNode }) {
       review: (draft) => now.current.review(draft),
       open: (what) => now.current.popup({ edit: what }),
       find: (words) => now.current.popup('search', words),
-      held: {
-        watch: link.watch,
-        read: () => {
-          const plan = link.read();
-          if (plan !== last) {
-            last = plan;
-            said = {
-              is: 'known',
-              value: plan && {
-                draft: plan.draft,
-                preview: plan.preview,
-                move: (what, to) => {
-                  if (what === 'stop') plan.move(to);
-                  else if (what === 'price') plan.movePrice(to);
-                  else plan.moveTarget(to);
-                },
-              },
-              at: Date.now(),
-            };
-          }
-          return said;
-        },
-      },
+      held: heldOf(link),
     };
   }, [link]);
   useEffect(() => {
@@ -520,6 +543,7 @@ function WorkspaceApp({
     instruct(intent);
   }, []);
   const [accepted, setAccepted] = useState<Draft | null>(null);
+  useAcceptedMargins(accepted);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
       show(null);
@@ -612,6 +636,11 @@ function WorkspaceApp({
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing || (e.repeat && !['ArrowUp', 'ArrowDown'].includes(e.key))) return;
+      if (e.key === 'Escape' && modal && document.querySelector('.summit .later.over')) {
+        e.preventDefault();
+        show(null);
+        return;
+      }
       if (
         e.key === '?' &&
         !e.metaKey &&
@@ -689,6 +718,15 @@ function WorkspaceApp({
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   }, [go, p, place, modal, popup]);
+  useEffect(() => {
+    // Once the desk is open and settled, warm Review and Search so Enter and ⌘K open with 0 ms wait (never fetched on Home).
+    const t = setTimeout(() => {
+      ReviewModal.near();
+      CommandsModal.near();
+    }, 400);
+    return () => clearTimeout(t);
+  }, []);
+  const shutModal = useCallback(() => show(null), []);
   return (
     <Shell.Provider value={shell}>
       <DeskEvents.Provider value={deskEvents}>
@@ -727,9 +765,9 @@ function WorkspaceApp({
                 </button>
               </Card>
             )}
-            {modal === 'search' && <Commands initial={command} {...reader} />}
+            {modal === 'search' && <CommandsModal shut={shutModal} props={{ initial: command, ...reader }} />}
             {modal === 'settings' && <Settings />}
-            {modal === 'lists' && p.daily && <Lists daily={p.daily} />}
+            {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {modal === 'keys' && <Keys />}
             {modal === 'keyGuide' && <KeyGuide />}
             {modal === 'account' && <AccountBox />}
@@ -740,22 +778,24 @@ function WorkspaceApp({
                 </div>
               </Card>
             )}
-            {modal === 'risk' && <Risk />}
+            {modal === 'risk' && <RiskModal shut={shutModal} props={{}} />}
             {modal === 'flow' && <FlowBox />}
             {modal &&
               typeof modal === 'object' &&
               (p.mode === 'watching' ? (
                 <AccountBox />
               ) : 'share' in modal ? (
-                <Share row={modal.share} />
+                <ShareModal shut={shutModal} props={{ row: modal.share }} />
               ) : 'trade' in modal ? (
-                <SharedTrade raw={modal.trade} />
+                <SharedTradeModal shut={shutModal} props={{ raw: modal.trade }} />
               ) : 'edit' in modal ? (
-                <Edit item={modal.edit} />
+                <EditModal shut={shutModal} props={{ item: modal.edit }} />
+              ) : 'margin' in modal ? (
+                <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
               ) : 'receipt' in modal ? (
-                <PastReceipt kept={modal.receipt} close={() => show(null)} />
+                <PastReceiptModal kept={modal.receipt} close={shutModal} />
               ) : (
-                <Review
+                <ReviewModal
                   key={modal.draft.do}
                   hold={modal.hold}
                   accepted={(draft) => {
@@ -764,7 +804,7 @@ function WorkspaceApp({
                     instruct(null);
                   }}
                   draft={modal.draft}
-                  close={() => show(null)}
+                  close={shutModal}
                 />
               ))}
           </div>
