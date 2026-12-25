@@ -972,29 +972,76 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return { spot, perps, perp: p, time: typeof p.time === 'number' ? p.time : undefined };
   }
 
+  /**
+   * Strict read of every configured USDC-collateralized HIP-3 DEX's clearinghouse state for unified margin summation.
+   * Identifies USDC DEXs from DEX collateral metadata (never `assetPositions[0]`) and refuses if any configured DEX's collateral is
+   * unknown or any USDC DEX state read fails, so margin is never silently under-reported.
+   */
+  private async usdcDexStatesStrict(user: string): Promise<{ [key: string]: Json }[]> {
+    if (this.perpDexs.length === 0) return [];
+    let { dexCollateral } = await this.loadMarkets();
+    if (this.perpDexs.some((dex) => !dexCollateral.get(dex))) {
+      ({ dexCollateral } = await this.loadMarkets(true));
+    }
+    const usdcDexs: string[] = [];
+    for (const dex of this.perpDexs) {
+      const asset = dexCollateral.get(dex);
+      if (asset === undefined || asset === null) {
+        throw refusal(
+          this.venue.id,
+          'venue_down',
+          `venue account: collateral asset of perp DEX ${dex} is not known, so unified margin cannot be summed`,
+        );
+      }
+      if (asset === PERP_QUOTE) usdcDexs.push(dex);
+    }
+    return Promise.all(
+      usdcDexs.map(async (dex) => obj(await this.info({ type: 'clearinghouseState', user, dex }), `clearinghouseState ${dex}`)),
+    );
+  }
+
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
     const user = this.user(account);
-    const [rawState, { mode, spot }] = await Promise.all([
+    const [rawState, { mode, spot, extraStates }] = await Promise.all([
       this.info({ type: 'clearinghouseState', user }),
-      this.reportedMode(account).then(async (reported) => ({
-        mode: reported,
-        spot: reported === 'unified' ? obj(await this.info({ type: 'spotClearinghouseState', user }), 'spotClearinghouseState') : null,
-      })),
+      this.reportedMode(account).then(
+        async (
+          reported,
+        ): Promise<{
+          readonly mode: VenueAccountMode | null;
+          readonly spot: { [key: string]: Json } | null;
+          readonly extraStates: readonly { [key: string]: Json }[];
+        }> => {
+          if (reported !== 'unified') return { mode: reported, spot: null, extraStates: [] };
+          const [rawSpot, states] = await Promise.all([
+            this.info({ type: 'spotClearinghouseState', user }),
+            this.usdcDexStatesStrict(user),
+          ]);
+          return { mode: reported, spot: obj(rawSpot, 'spotClearinghouseState'), extraStates: states };
+        },
+      ),
     ]);
     const p = obj(rawState, 'clearinghouseState');
     const summary = obj(p.marginSummary, 'marginSummary');
-    const maintenance = amt(p.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed');
     const one = spot ? oneBalanceOf(spot) : null;
     const equity = one ? one.total : amt(summary.accountValue, 'accountValue');
+    let usedMargin = amt(summary.totalMarginUsed, 'totalMarginUsed');
+    let maintenance = amt(p.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed');
+    for (const state of extraStates) {
+      usedMargin = add(usedMargin, amt(obj(state.marginSummary, 'marginSummary').totalMarginUsed, 'totalMarginUsed'));
+      maintenance = add(maintenance, amt(state.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed'));
+    }
+    const wholeUnknown = mode !== 'standard' && one === null;
     return this.asOf(
       {
         asset: mode === 'unified' || mode === 'portfolio_margin' ? PERP_QUOTE : PERP_COLLATERAL_ASSET,
         equity,
         free: freeToTrade(p, one),
         withdrawable: one ? one.leaves : amt(p.withdrawable, 'withdrawable'),
-        usedMargin: amt(summary.totalMarginUsed, 'totalMarginUsed'),
+        usedMargin,
         maintenanceMargin: maintenance,
-        marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
+        marginRatio:
+          !wholeUnknown && compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
         crossAvailable: this.crossAvailableOf(p, mode, spot),
         ...(mode === 'standard' ? {} : { whole: one ? { known: true, value: one.total } : { known: false } }),
       },
