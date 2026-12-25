@@ -1112,10 +1112,10 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
   page.on('request', (r) => {
     if (new URL(r.url()).pathname === '/api/v1/venue/submit') submits.push(r.postDataJSON());
   });
-  await signIn(page, who);
+  // Straight to Money: Home connects the person's own wallet by itself, and when it is quicker than the walk, Money has nothing left to connect.
+  await signIn(page, who, '/money');
 
-  // Money, through the menu: its wallet panel offers the person's own wallet by name, and connecting it asks no passkey.
-  await page.getByRole('link', { name: 'Money', exact: true }).first().click();
+  // Money's wallet panel offers the person's own wallet by name, and connecting it asks no passkey.
   const wallet = page.getByTestId('venue-wallet').first();
   const connect = wallet.getByRole('button', { name: `Connect ${ANNOUNCED}`, exact: true });
   await expect(connect).toBeVisible({ timeout: 30_000 });
