@@ -1,4 +1,4 @@
-import { formatAmount, parseAmount } from '../../../../shared/money';
+import { formatAmount, parseAmount } from '@intafaced/money-math';
 
 export function exitSource(triggerSources: readonly ('mark' | 'last')[] | undefined): 'mark' | 'last' | null {
   const sources = triggerSources ?? [];

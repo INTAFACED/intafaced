@@ -1,4 +1,4 @@
-import { formatAmount, parseAmount } from '../../../../shared/money';
+import { formatAmount, parseAmount } from '@intafaced/money-math';
 
 const ONE = parseAmount('1');
 const BPS = parseAmount('10000');

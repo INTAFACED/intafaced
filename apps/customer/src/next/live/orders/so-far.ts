@@ -1,10 +1,13 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
-import { breakevenAt, fillChainFrom, fundingMatchesTrade, netIfClosedAt } from '@intafaced/venue-contracts';
+import { breakevenAt, fillChainFrom, fundingMatchesTrade } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
 import { perObject } from '../store';
 import { dollarFee, feeForNext, groupRows } from '../trades-of';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import type { Facts } from './facts';
+import { leaves } from './leaves';
+
+export { leaves } from './leaves';
 
 type Amount = bigint;
 
@@ -272,18 +275,6 @@ export function wayOutBps({ market, status }: { market: Pick<Facts['market'], 't
   const taker = market.takerFeeBps.known ? dec(market.takerFeeBps.value) : null;
   const ours = dec(status.builder?.feeBps ?? '0');
   return taker === null || ours === null ? null : add(taker, ours);
-}
-
-/** What one part makes when it leaves at this price: from its entry, that fee paid. Without what it paid before. */
-export function leaves(position: Pick<VenuePosition, 'side' | 'entryPrice'>, size: string, price: string, bps: Amount): Amount {
-  return netIfClosedAt({
-    side: position.side,
-    size: dec(size)!,
-    entryPrice: dec(position.entryPrice)!,
-    openingFees: ZERO,
-    closeFeeBps: bps,
-    price: dec(price)!,
-  });
 }
 
 /** What that part of the position carries of its fees and funding so far. */

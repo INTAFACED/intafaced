@@ -17,16 +17,19 @@ import {
   type Cover,
   type HurtAccount,
 } from '../../../features/trade/risk/hurt';
-import { exitWrongSide, nearestStep, priceStepOf, stopPastLiquidation } from '../../../features/trade/plain';
+import { stopPastLiquidation } from '../../../features/trade/screen/futures/stop-past-liquidation';
+import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
+import { exitWrongSide } from '../../../features/trade/screen/futures/venue-protect-logic';
+import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
 import type { Danger, Draft, DraftImpact, Fired, MarketId, Quote, Time } from '../../plug';
 import type { Leaving } from '../../plug/waits';
-import { firedOf } from '../orders/guards';
-import { leaves } from '../orders/so-far';
-import { clock, coinOf } from '../orders/words';
+import { firedOf } from '../orders/fired-of';
+import { leaves } from '../orders/leaves';
+import { clock, coinOf } from '../orders/names';
 import { against, costsOnly, mostOf } from './most';
 import { bare, cash, num, pct, shareOf, some } from './words';
 
