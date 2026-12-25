@@ -1,16 +1,13 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { FRONT, wallet } from './next-venue.mjs';
+import { wallet } from './next-venue.mjs';
 import { signUp, verify } from './desk.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance } from './partner.mjs';
 import { venueForThisFile, venueRecord, testVenue } from './venue.mjs';
-import { api, restartService, restartWithSetting, toUnits, fromUnits } from './stack.mjs';
+import { api, restartService, toUnits, fromUnits } from './stack.mjs';
 import { openToTrade, expectFront, openWallet, walletPress, numbersIn } from './next-front.mjs';
 const wait = { timeout: 30000 };
 venueForThisFile(test);
-test.afterAll(() => {
-  restartWithSetting('identity', FRONT, null);
-});
 const cash = (n) => {
   const c = (n + toUnits('0.005')) / toUnits('0.01');
   return '$' + (c / 100n).toLocaleString('en-US') + '.' + String(c % 100n).padStart(2, '0');
@@ -33,7 +30,6 @@ test('J-derivatives-25 #4 buy 0.01 BTC in trading while Spending keeps every cen
   const tradingSetup = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
   expect((await testVenue('/test/switches', tradingSetup)).body).toMatchObject(tradingSetup);
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
-  restartWithSetting('identity', FRONT, user);
   expect((await testVenue('/test/market-triggers', { symbol: 'BTC-PERP', sources: ['mark'] })).status).toBe(200);
   const { owner, privateKey } = await wallet('BTC-PERP');
   const read = async (path, extra) => (await venueRecord(owner, path, extra)).value;

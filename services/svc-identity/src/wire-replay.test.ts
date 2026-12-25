@@ -750,8 +750,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '7ff105236168b59a1bad7a7b055231202d9c97627cd4095df3f86c9519a93196';
-const EXPECTED_INPUTS_SHA256 = '1d953a58142aded9d0e9b4e774a350277072a2a0dc56fa36b33513cad00e7674';
+const EXPECTED_CALLERS_SHA256 = '13bf95aea4aa47dee0dda1279641294e42bf57c973090cd6714c4d91d618fcda';
+const EXPECTED_INPUTS_SHA256 = '71961c0ed26fd2d4429d3b54e2a829eb61462d30ac0fdfbdf3df9463a9bc5cfc';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -894,7 +894,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'auth.stepUpOptions': '05baf61b7f01ff8a82eeece5c70f424ea6e193ad546f54909f71b2ae72c11281',
   'auth.stepUpPay': '9304058089f5d52b280f84cc90822e26caac0894dd09b08e901c27b21bb960b3',
   'auth.subAccountSession': '232c01e0f9ef1f7d19ec71c196a4ee37d538b7777948d62f5c997d392db82894',
-  'auth.visitorFront': 'a7c5785c7feda322a2065823a7e093782f1763333c47160eadcacbd9efa5e538',
   'auth.walletChallenge': 'facf17eca08c004e47962194d4ab634ca99f05a58c887b152ef4fd1d2a02dc16',
   'auth.walletSignIn': '0e783d7674e6e5db9e03e64b421ba8308717e5b465f504dfc43f22987e17f6cd',
   'authKeys.removeOld': 'd2a636efa829660acd6f4edd4d004fc88bd2c1965f9e9849d2c401399228d22d',

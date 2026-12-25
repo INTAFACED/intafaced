@@ -476,10 +476,6 @@
       "sample": "{\"subAccountId\":\"22222222-2222-4222-8222-222222222222\"}",
       "sample-nulls": "{\"subAccountId\":null}"
     },
-    "auth.visitorFront": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
     "auth.walletChallenge": {
       "sample": "{\"address\":\"placeholder\",\"chainId\":1}",
       "sample-nulls": "{\"address\":null,\"chainId\":null}"

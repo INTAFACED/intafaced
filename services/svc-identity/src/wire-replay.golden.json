@@ -536,11 +536,6 @@
       "type": "mutation"
     },
     {
-      "path": "auth.visitorFront",
-      "type": "query",
-      "caller": "public"
-    },
-    {
       "path": "auth.walletChallenge",
       "type": "mutation",
       "caller": "public"

@@ -129,7 +129,6 @@ import {
   IDENTITY_AUTH_REGISTER,
   IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
   IDENTITY_AUTH_OUTER_LOGIN,
-  IDENTITY_AUTH_VISITOR_FRONT,
   IDENTITY_AUTH_REFRESH,
   IDENTITY_AUTH_LOGOUT,
   IDENTITY_AUTH_WALLET_CHALLENGE,
@@ -850,8 +849,6 @@ export function createIdentityRouter(
     founderControls?: Pick<FounderControlsPort, 'change'>;
     registrationOpen?: boolean;
     registrationAllowlist?: ReadonlySet<string>;
-    nextFrontUserIds?: ReadonlySet<string>;
-    nextFrontForEveryone?: boolean;
     /** Only the beta's shortcut sets it: a ticket signed with this key is a sign-in. */
     outerLogin?: BetaShortcuts['outerLogin'];
     directRegister?: boolean;
@@ -902,7 +899,6 @@ export function createIdentityRouter(
       accessToken: session.accessToken,
       expiresAt: session.expiresAt.toISOString(),
       userId: session.userId,
-      ...(options.nextFrontForEveryone || options.nextFrontUserIds?.has(session.userId) ? { front: 'next' as const } : {}),
       ...(session.recoveryCodesLeft !== undefined ? { recoveryCodesLeft: session.recoveryCodesLeft } : {}),
     };
     if (bag?.browser) return wire;
@@ -1308,12 +1304,6 @@ export function createIdentityRouter(
             throw signUpTrpcError(err);
           }
         },
-        kycProfileRefusal,
-      ),
-
-      visitorFront: mountRecord(
-        IDENTITY_AUTH_VISITOR_FRONT,
-        async () => ({ front: options.nextFrontForEveryone ? ('next' as const) : null }),
         kycProfileRefusal,
       ),
 

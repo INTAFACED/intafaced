@@ -11,14 +11,10 @@ import { chainRpc, chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueForThisFile, venueRecord } from './venue.mjs';
 import { expectFront, openWallet, walletPress } from './next-front.mjs';
-import { FRONT } from './next-venue.mjs';
-import { toUnits, api, restartService, restartWithSetting } from './stack.mjs';
+import { toUnits, api, restartService } from './stack.mjs';
 
 venueForThisFile(test);
 const wait = { timeout: 30_000 };
-test.afterAll(() => {
-  restartWithSetting('identity', FRONT, null);
-});
 // Catches a transfer being credited twice on reload, skipping the second signature or losing the partner debit.
 test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to trading reconciles with all three sources', async ({
   page,
@@ -37,7 +33,6 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   const ledger = await session.balances();
   const moves = await partnerBookMoves(user);
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
-  restartWithSetting('identity', FRONT, user);
   const privateKey = testWalletKey();
   const owner = privateKeyToAccount(privateKey).address.toLowerCase();
   fundOnTestChain(owner, 'venue');

@@ -7,13 +7,12 @@ import { chainRpc, chainUsd } from './chain-node.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testVenue, venueForThisFile, venueRecord } from './venue.mjs';
 import { expectFront, openWallet, walletPress } from './next-front.mjs';
-import { FRONT, wallet } from './next-venue.mjs';
-import { fromUnits, toUnits, api, restartService, restartWithSetting } from './stack.mjs';
+import { wallet } from './next-venue.mjs';
+import { fromUnits, toUnits, api, restartService } from './stack.mjs';
 
 venueForThisFile(test);
 const wait = { timeout: 30_000 };
 test.afterAll(async () => {
-  restartWithSetting('identity', FRONT, null);
   expect((await testVenue('/test/switches', { fastWithdrawals: null })).status).toBe(200);
 });
 // Catches the spending limit being taken from combined wallet and trading funds, or a refused move leaving a debit on either leg.
@@ -31,7 +30,6 @@ test('J-derivatives-25 #3 a cent over Spending cannot reach either the wallet or
   expect(free).toBe(toUnits('431.27'));
   const moves = await partnerBookMoves(user);
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
-  restartWithSetting('identity', FRONT, user);
   const { owner, privateKey } = await wallet('BTC-PERP');
   fundOnTestChain(owner, 'venue');
   const walletInPage = await installTestWallet(page, { privateKey, chainId: CHAIN_ID, rpcUrl: testChain().gateUrl });

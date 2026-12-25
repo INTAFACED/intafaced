@@ -19,8 +19,6 @@ export const sessionOutput = z.object({
   refreshToken: z.string().optional(),
   expiresAt: z.string(),
   userId: z.string().guid(),
-  /** This account is on the server's list for the new front. Absent for everybody else. */
-  front: z.literal('next').optional(),
   deviceKey: z.string().optional(),
   recoveryCodesLeft: z.number().int().min(0).optional(),
 });

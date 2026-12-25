@@ -7,7 +7,7 @@ import { enrolOnAccount } from './next-authenticator.mjs';
 import { totp } from './person-door.mjs';
 
 const wait = { timeout: 30_000 };
-const setting = (changes = {}) => restartService('identity', { LOCAL_STACK_NEXT_FRONT: 'everyone', ...changes });
+const setting = (changes = {}) => restartService('identity', changes);
 test.describe.configure({ mode: 'default', timeout: 270_000 });
 test.beforeAll(async () => {
   await setting();

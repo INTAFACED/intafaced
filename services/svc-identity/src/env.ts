@@ -5,7 +5,6 @@ import { founderSessionScopesFromEnv } from '@intafaced/auth';
 import { assertWebauthnPosture } from './webauthn-posture.js';
 import { parseInviteExpiry, parseInviteHashes } from './auth/founder-enrolment.js';
 import { parseRefreshRecoverySeconds } from './auth/refresh-cookie.js';
-import { parseNextFrontUserIds } from './next-front.js';
 import { parseRegistrationAllowlist } from './registration-allowlist.js';
 import { parseDisplayCurrencyList } from './preferences/account-display.js';
 import { parseMembershipTiers } from './membership/membership-offer.js';
@@ -94,26 +93,6 @@ const schema = serviceEnvSchema
             return z.NEVER;
           }
         }),
-      /** Who gets the new front (src/next-front.ts). Blank is nobody. */
-      IDENTITY_NEXT_FRONT_USER_IDS: z
-        .string()
-        .optional()
-        .transform((raw, ctx) => {
-          try {
-            return parseNextFrontUserIds(raw ?? '');
-          } catch (err) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: err instanceof Error ? err.message : 'IDENTITY_NEXT_FRONT_USER_IDS is malformed',
-            });
-            return z.NEVER;
-          }
-        }),
-      /** Whether everybody gets the new front: whoever isn't signed in, and every account, on the list or not. Blank is no. */
-      IDENTITY_NEXT_FRONT_EVERYONE: z
-        .enum(['', 'yes'])
-        .default('')
-        .transform((said) => said === 'yes'),
       WEBAUTHN_RP_ID: z.string().min(1).default('localhost'),
       WEBAUTHN_RP_NAME: z.string().min(1).default('INTAFACED'),
       WEBAUTHN_ORIGIN: z.string().min(1).default('http://localhost:3000'),

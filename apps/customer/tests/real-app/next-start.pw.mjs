@@ -9,7 +9,7 @@ import { venueForThisFile, venueRecord } from './venue.mjs';
 import { expectFront } from './next-front.mjs';
 
 const wait = { timeout: 30_000 };
-const setting = (changes = {}) => restartService('identity', { LOCAL_STACK_NEXT_FRONT: 'everyone', ...changes });
+const setting = (changes = {}) => restartService('identity', changes);
 test.describe.configure({ mode: 'default', timeout: 300_000 });
 test.use({ baseURL: PASSKEY_ORIGIN });
 venueForThisFile(test);

@@ -1,20 +1,13 @@
 // World: restart
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, restartWithSetting, restartService, signOutBrowser, signUpInBrowser } from './stack.mjs';
+import { api, restartService, signOutBrowser, signUpInBrowser } from './stack.mjs';
 import { expectFront, expectSignedIn } from './next-front.mjs';
 import { device } from './embedded-wallet.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 
-const front = 'LOCAL_STACK_NEXT_FRONT';
 const wait = { timeout: 30_000 };
 test.use({ baseURL: PASSKEY_ORIGIN });
-test.beforeAll(() => {
-  restartWithSetting('identity', front, 'everyone');
-});
-test.afterAll(() => {
-  restartWithSetting('identity', front, null);
-});
 const person = () => {
   const handle = 'pk' + randomBytes(7).toString('hex');
   return { handle, email: handle + '@local-test.invalid', password: 'TEST-' + randomBytes(12).toString('hex') + '-9a' };
@@ -131,7 +124,6 @@ test('J-identity-02 #2 a locked password waits as long as the server says and th
   await page.goto('about:blank');
   await signOutBrowser(page.context());
   await restartService('identity', {
-    [front]: 'everyone',
     LOCAL_STACK_IDENTITY_SIGNIN_CHALLENGE_AFTER: '1',
     LOCAL_STACK_IDENTITY_SIGNIN_CHALLENGE_ROUND: randomUUID(),
   });
@@ -150,6 +142,6 @@ test('J-identity-02 #2 a locked password waits as long as the server says and th
     expect(used.status()).toBe(403);
     expect((await reason(used)).code).toBe('auth.challenge_used');
   } finally {
-    await restartService('identity', { [front]: 'everyone' });
+    await restartService('identity');
   }
 });

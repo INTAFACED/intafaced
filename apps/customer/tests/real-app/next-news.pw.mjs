@@ -1,18 +1,11 @@
 // World: restart
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { mailedLines, nextMailedCode, restartWithSetting, signUpInBrowser } from './stack.mjs';
+import { mailedLines, nextMailedCode, signUpInBrowser } from './stack.mjs';
 import { expectFront, expectSignedIn } from './next-front.mjs';
 
 const wait = { timeout: 30_000 };
 const value = () => 'TEST-' + randomBytes(12).toString('hex') + '-9a';
-const front = 'LOCAL_STACK_NEXT_FRONT';
-test.beforeAll(() => {
-  restartWithSetting('identity', front, 'everyone');
-});
-test.afterAll(() => {
-  restartWithSetting('identity', front, null);
-});
 // Catches either alert being lost when text messages are unavailable, sent twice, or missing from What happened.
 test('J-identity-06 #7 one notice in the account and one mail for each new device and password change', async ({ page, browser }) => {
   test.setTimeout(240_000);
