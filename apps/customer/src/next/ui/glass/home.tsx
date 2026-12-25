@@ -9,7 +9,7 @@ import { memo, useMemo, useState, useRef, type CSSProperties, type JSX, type Rea
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
-import { useLastTrades } from '../columns/last-trades.ts';
+import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
@@ -150,7 +150,7 @@ function GlassBody({
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     visits = useVisits(under) && !reading,
-    next = reading?.snapshot ? [] : soon(plug);
+    next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
     [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
@@ -250,7 +250,7 @@ function GlassBody({
                 <While />
               </>
             ) : null}
-            {!reading?.snapshot ? <Coming all={next} short={quiet} /> : null}
+            {!reading?.snapshot ? <Coming all={next} short={quiet} from={last?.from} /> : null}
           </>
         )}
         {quiet && !(vast && few && reading) ? <Movers busy={vast} /> : null}
@@ -521,7 +521,15 @@ const Cost = ({ need }: { need: Need }): JSX.Element => {
 };
 
 /** First what has a time, then what waits for a price, the nearest first. The dot stands the nearer the sooner. */
-function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.Element {
+function Coming({
+  all,
+  short,
+  from,
+}: {
+  all: readonly Soon[];
+  short: boolean;
+  /** From when they are, while the newest are read. */ from: string | undefined;
+}): JSX.Element {
   const plug = usePlug();
   const [box, { h }] = useSize<HTMLDivElement>(),
     open = useOpen(),
@@ -530,7 +538,7 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
     <Pane className={`coming${short ? ' short' : ''}`} label="Comes next">
       <Title
         press={() => open('', { k: 'next' })}
-        more={<span className="dim">{h && all.length > fit ? `the next ${fit} of ${all.length}` : 'by itself, from now'}</span>}
+        more={<span className="dim">{from ?? (h && all.length > fit ? `the next ${fit} of ${all.length}` : 'by itself, from now')}</span>}
       >
         Comes next
       </Title>
@@ -572,7 +580,7 @@ export const Level = ({ m, at }: { m: MarketId; at: Dec }): JSX.Element => {
 function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, why, of } = useSince(),
+    { from, away, came, is, last, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     big = innerHeight > 1300,
     t = is ? told(is, big ? 5 : 3) : null;
@@ -585,7 +593,14 @@ function While(): JSX.Element {
     <Pane className="while" label="Since you left">
       <Title
         press={() => open('', away ? { k: 'away' } : { k: 'activity' })}
-        more={is ? <span className={tone(is.made)}>{cash(is.made, true)}</span> : null}
+        more={
+          is ? (
+            <>
+              {last ? <span className="dim">{last} </span> : null}
+              <span className={tone(is.made)}>{cash(is.made, true)}</span>
+            </>
+          ) : null
+        }
       >
         {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
       </Title>
