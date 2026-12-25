@@ -44,7 +44,7 @@ import { Beside } from '../columns/beside.tsx';
 import { Brings, moveLines, sharesOf, soon, swapped } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
-import { Why, useWhy } from '../columns/state.tsx';
+import { WhatChanged, Why, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, needs, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { told, useSince } from '../glass/since.ts';
@@ -1074,7 +1074,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
         {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
       </Title>
       {!is || !t ? (
-        <Why what="What changed" of={[plug.account, of]} />
+        <WhatChanged of={[plug.account, of]} />
       ) : (
         <>
           {t.each.map((x) => (

@@ -40,7 +40,7 @@ import {
 import { AllEnds } from '../columns/all-ends.tsx';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
-import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
+import { WhatChanged, Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, largest, needs, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
@@ -553,7 +553,7 @@ function While(): JSX.Element {
           why ? (
             <p className="words">{notYet(why)}.</p>
           ) : (
-            <Why what="What changed" of={[plug.account, of]} />
+            <WhatChanged of={[plug.account, of]} />
           )
         ) : (
           <>
