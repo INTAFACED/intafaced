@@ -228,10 +228,17 @@ it('leaves every other question to its answer in words', () => {
     'What if my ETH falls by 5 percent?',
     'what happens if the price of ethereum goes down 5%',
     'what if eth -5%',
+    // Catches: a fall that is answered as a rise, because the word for it is taken for a part of the name.
+    'what if eth fell 5%',
+    'what if ethereum dropped 5%?',
+    'what if eth crashed 5%',
+    'what if eth falls -5%',
+    "what if eth's price is down 5%",
   ])
     expect([text, is(text)?.move, is(text)?.only?.id]).toEqual([text, -0.05, 'ETH']);
   expect(is('what if bitcoin rises 5%')?.only?.id).toBe('BTC');
-  expect(is('what if everything falls 10%?')).toEqual({ move: -0.1 });
+  for (const text of ['what if everything falls 10%?', 'what if everything fell 10%', 'what if everything falls -10%'])
+    expect([text, is(text)]).toEqual([text, { move: -0.1 }]);
   for (const text of [
     'what if xrp rises 5%',
     'what if eth goes to 1200',
@@ -241,6 +248,13 @@ it('leaves every other question to its answer in words', () => {
     'what if my eth long falls 5%',
     'buy eth if it falls 5%',
     'eth +5%',
+    'what if eth falls to 5%',
+    'what if eth goes to 5%',
+    'what if eth swings 5%',
+    'what if eth rises -5%',
+    'what if eth never falls 5%',
+    'what if eth funding rises 5%',
+    'what if everything rises -10%',
   ])
     expect([text, is(text)]).toEqual([text, null]);
 });

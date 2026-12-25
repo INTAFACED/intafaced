@@ -6,27 +6,24 @@ import { useRef } from 'react';
 import type { Plug } from '../../plug.ts';
 import { REACH, type Ask } from '../sheet/moment.ts';
 import { readNow, touches } from '../sheet/rows.ts';
-import { namedIn } from './stage-ask.ts';
-import { whatIf } from './sums.tsx';
+import { nameAlone } from './stage-ask.ts';
+import { FALLS, RISES, moveOf, whatIf } from './sums.tsx';
 
-const FALLS = 'falls?|drops?|sinks?|crash(?:es)?|dumps?|dips?|goes down|go down|down|loses?|lost',
-  RISES = 'rises?|climbs?|pumps?|jumps?|goes up|go up|up|gains?|moves?';
+/** One thing's name, then a way with a number or a signed number. Whatever else is said lands in the name, and then it is no name. */
 const ONE = new RegExp(
-  `^\\s*(?:what (?:happens )?if|if)\\s+(?:my\\s+|the\\s+)?(?:price\\s+of\\s+)?(\\S+(?:\\s\\S+){0,2}?)\\s+(?:(${FALLS})\\s+|(?:${RISES})\\s+)?(?:by\\s+)?([+-]?\\d+(?:\\.\\d+)?)\\s*(?:%|percent)\\s*\\??\\s*$`,
+  `^\\s*(?:what (?:happens )?if|if)\\s+(?:my\\s+|the\\s+)?(?:price\\s+of\\s+)?(.+?)(?:(?:['’]s)?\\s+price)?\\s+(?:(?:(${FALLS})|(${RISES}))\\s+(?:by\\s+)?([+-]?\\d+(?:\\.\\d+)?)|(?:(?:moves?|goes)\\s+(?:by\\s+)?)?([+-]\\d+(?:\\.\\d+)?))\\s*(?:%|percent)\\s*\\??\\s*$`,
   'i',
 );
-/** More is said about it than its name: a side, a deed, or a second thing. */
-const MORE = /\b(?:and|or|not|long|longs|short|shorts|trade|trades|stop|stops|target|buy|sell|close|open|everything|all|every)\b/i;
 
 export function askedMove(plug: Plug, text: string): Ask | null {
   const every = whatIf(text);
   if (every !== null) return { move: every };
   const m = ONE.exec(text.replace(/−/g, '-'));
-  if (!m || MORE.test(m[1]!)) return null;
-  const move = (Number(m[3]) / 100) * (m[2] ? -1 : 1);
-  if (!move || Math.abs(move) > REACH) return null;
-  const [only, second] = namedIn(plug, m[1]!);
-  return only && !second && touches(plug, readNow(plug), only, move) ? { move, only } : null;
+  if (!m) return null;
+  const move = moveOf(!!m[2], !!m[3], m[4] ?? m[5]!),
+    only = nameAlone(plug, m[1]!);
+  if (!move || Math.abs(move) > REACH || !only) return null;
+  return touches(plug, readNow(plug), only, move) ? { move, only } : null;
 }
 /** Once Home answers a sentence it goes on answering it, also while one of its figures is read again. */
 export function useAskedMove(plug: Plug, text: string): Ask | null {

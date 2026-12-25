@@ -246,13 +246,23 @@ export const onTheWay = (plug: Plug, ends: If['ends'], own: If['own']): string =
 };
 /** The coins that are all sold on the way there: at a stop, or by a sale that waited. */
 export const ownAt = (own: If['own'], e: 'stop' | 'target'): string[] => own.flatMap((c) => (c.ends === e ? [`${c.asset} you own`] : []));
+/** The words for a way down and a way up, as they are typed. */
+export const FALLS =
+    'falls?|fell|falling|drops?|dropped|dropping|sinks?|sank|crash(?:es|ed)?|dumps?|dumped|dips?|dipped|tanks?|tanked|plunges?|plunged|goes down|go down|went down|is down|down|loses?|lost',
+  RISES = 'rises?|rose|rising|climbs?|climbed|pumps?|pumped|jumps?|jumped|soars?|soared|goes up|go up|went up|is up|up|gains?|gained';
+/** The word and the sign together: "falls 5" and "falls -5" are one thing. Null where they say two. */
+export function moveOf(down: boolean, up: boolean, said: string): number | null {
+  const n = Number(said) / 100;
+  if ((down && said.startsWith('+')) || (up && n < 0)) return null;
+  return (down ? -Math.abs(n) : n) || null;
+}
+const EVERY = new RegExp(
+  `^\\s*(?:what if|if)\\s+(?:everything|all(?: prices)?|every price|the market|prices)\\s+(?:(?:(${FALLS})|(${RISES})|moves?)\\s+)?(?:by\\s+)?([+-]?\\d+(?:\\.\\d+)?)\\s*(?:%|percent)?\\s*\\??\\s*$`,
+  'i',
+);
 /** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
 export function whatIf(text: string): number | null {
-  const m =
-    /^\s*(?:what if|if)\s+(?:everything|all(?: prices)?|every price|the market|prices)\s+(?:(falls?|drops?|sinks?|crash(?:es)?|goes down|down|loses?)|(?:rises?|climbs?|goes up|up|gains?|moves?))?\s*(?:by\s+)?([+-]?\d+(?:\.\d+)?)\s*%?\s*\??\s*$/i.exec(
-      text,
-    );
-  if (!m) return null;
-  const n = (Number(m[2]) / 100) * (m[1] ? -1 : 1);
-  return Math.abs(n) <= 0.2 && n ? n : null;
+  const m = EVERY.exec(text.replace(/−/g, '-')),
+    n = m && moveOf(!!m[1], !!m[2], m[3]!);
+  return n && Math.abs(n) <= 0.2 ? n : null;
 }
