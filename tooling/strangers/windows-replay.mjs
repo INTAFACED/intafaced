@@ -294,7 +294,15 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
         if (step.doubleClick) await page.mouse.dblclick(step.x, step.y);
         else await page.mouse.click(step.x, step.y);
       } else if (step.action === 'click_text') {
-        const loc = await findVisibleByText(page, step.text, step.index ?? 0);
+        let loc = await findVisibleByText(page, step.text, step.index ?? 0);
+        // Live market prices differ between beta and local practice (e.g. "Long 20×, $187" vs "$200"):
+        // if a text target embeds a live dollar figure, match its static prefix before falling back to XY.
+        if (!loc && /,\s*\$[\d,.]+/.test(String(step.text))) {
+          const prefix = String(step.text)
+            .split(/,\s*\$/)[0]
+            .trim();
+          if (prefix.length >= 3) loc = await findVisibleByText(page, prefix, step.index ?? 0);
+        }
         if (loc) {
           if (step.doubleClick) await loc.dblclick({ timeout: 10_000 });
           else await loc.click({ timeout: 10_000 });
@@ -405,7 +413,7 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
     const eq = await page
       .evaluate(() => document.querySelector('section.wallet strong data')?.getAttribute('value') ?? null)
       .catch(() => null);
-    if (eq) lastEquity = eq;
+    lastEquity = eq;
 
     // Save milestone screenshots (first, last, every 4th step, or any step with layout/replay issues)
     if (
