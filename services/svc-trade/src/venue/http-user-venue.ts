@@ -361,6 +361,8 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     const etagKey = SINGLEFLIGHT_READS.has(path) ? `${path}\u0000${bodyJson}` : null;
     const startEpoch = accountKey === null ? 0 : (this.accountEpochs.get(accountKey) ?? 0);
     const cached = etagKey === null ? undefined : this.etagReads.get(etagKey);
+    const span = spans.getStore();
+    const start = Date.now();
     let res: Response;
     try {
       res = await f(new URL(path, this.opts.baseUrl), {
@@ -376,6 +378,19 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     } catch (err) {
       return { ok: false, failure: classifyFetchFailure(err) };
     }
+    const headers = Date.now();
+    let read = headers;
+    const record = () =>
+      span?.venue.push([
+        path,
+        start - span.start,
+        Number(res.headers.get('x-bench')),
+        headers - start,
+        read - headers,
+        Date.now() - read,
+        res.status,
+        text.length,
+      ]);
     let reused: object | null = null;
     if (res.status === 304) {
       if (res.body) await res.body.cancel().catch(() => {});
@@ -402,6 +417,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     if (reused === null) {
       try {
         text = await res.text();
+        read = Date.now();
         reused = res.ok ? this.sameList(path, text) : null;
         if (reused !== null) {
           if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: reused });
@@ -414,7 +430,10 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
         return { ok: false, failure: failure.kind === 'not_sent' ? { kind: 'connection_lost', detail: failure.detail } : failure };
       }
     }
-    if (reused !== null) return { ok: true, value: reused as T };
+    if (reused !== null) {
+      record();
+      return { ok: true, value: reused as T };
+    }
     if (res.status === 422) {
       const refusal = (parsed as { refusal?: VenueRefusal }).refusal;
       if (refusal && typeof refusal.code === 'string')
@@ -423,6 +442,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
     try {
       const value = readVenueAnswer<T>(text, parsed);
+      record();
       this.keepList(path, text, value);
       if (etagKey !== null) this.keepEtagRead({ key: etagKey, accountKey, startEpoch, etag: res.headers.get('etag'), decoded: value });
       return { ok: true, value };
@@ -678,3 +698,4 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     }
   }
 }
+import { spans } from '../bench-parts.js';

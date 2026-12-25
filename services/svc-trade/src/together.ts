@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { spans } from './bench-parts.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { badRequest, permissionDenied } from './ccxt-errors.js';
@@ -236,13 +237,22 @@ export function attachTogether(app: FastifyInstance, { requirePrincipal, lateMs 
     let timer: ReturnType<typeof setTimeout> | undefined;
     /** One slow part doesn't hold up the others. */
     const late = new Promise<string>((go) => (timer = setTimeout(go, lateMs, 'null')));
+    const start = Date.now();
+    const times = parts.map(() => ({ start, end: 0, venue: [] as (string | number)[][] }));
     const answers = await Promise.all(
-      parts.map((url, idx) => Promise.race([answer(req, url, inmByIndex.get(idx)).catch(() => 'null'), late])),
+      parts.map((url, idx) => {
+        const time = times[idx]!;
+        return spans.run(time, () =>
+          Promise.race([answer(req, url, inmByIndex.get(idx)).catch(() => 'null'), late]).finally(() => {
+            time.end = Date.now() - start;
+          }),
+        );
+      }),
     );
     clearTimeout(timer);
     return reply
       .code(200)
       .type('application/json; charset=utf-8')
-      .send(`{"answers":[${answers.join(',')}]}`);
+      .send(`{"answers":[${answers.join(',')}],"times":${JSON.stringify(times)}}`);
   });
 }

@@ -415,6 +415,7 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
       const path = url.pathname;
       if (!UNDROPPABLE_PATHS.has(path) && (left.signal.aborted || res.destroyed)) return;
       const isEtagRead = method === 'POST' && READ_BY_PATH.has(path) && !ETAG_EXCLUDED_PATHS.has(path);
+      const started = Date.now();
       const answer = () => answerUserVenue(venue, info, { method, path, rawBody: Buffer.concat(chunks).toString('utf8') });
       // An order on its way is never dropped: whoever sent it asks later what became of it.
       const forCaller = path === '/submit' ? answer : () => callers.run(left.signal, answer);
@@ -423,6 +424,7 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
           .then(([status, payload]) => {
             if (res.writableEnded || res.destroyed) return;
             const meta = status === 200 && isEtagRead ? etagMetaOf(payload) : null;
+            res.setHeader('x-bench', String(Date.now() - started));
             if (meta && matchesIfNoneMatch(req.headers['if-none-match'], meta.etag)) {
               res.writeHead(304, {
                 etag: meta.etag,

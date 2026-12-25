@@ -2177,6 +2177,41 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
 
     // 5C. ROAD 3 — 10 post-trade account refresh cycles on the BIG ACCOUNT under load
     road3 = await measureRoad3({ primary, since7d, buyPrice, sellPrice });
+    for (let i = 0; i < 24; i++) {
+      const full = i % 4 === 1 || i % 4 === 2;
+      const origins = i % 8 < 4 === (i % 2 === 0);
+      const side = i % 2 === 0 ? 'buy' : 'sell';
+      const placed = await placeSessionOrder({
+        trader: primary,
+        symbol: 'BTC-PERP',
+        side,
+        price: side === 'buy' ? buyPrice : sellPrice,
+        amount: '0.001',
+        clientOrderKey: 'bench:part:' + primary.owner + ':' + i,
+      });
+      expect(placed.ok).toBe(true);
+      const rel =
+        '/api/v1/venue/fills?owner=' +
+        primary.owner +
+        '&since=' +
+        encodeURIComponent(full ? new Date(0).toISOString() : since7d) +
+        (origins ? '&origins=true' : '');
+      const take = await timedFetch(buildTogetherUrl([rel]), { token: primary.token, timeoutMs: 20000 });
+      expect(take.body?.answers?.[0]?.status).toBe(200);
+      const rows = take.body.answers[0].body.value;
+      expect(rows.length).toBeGreaterThan(full ? 10000 : 700);
+      console.log(
+        'FILL_PATH',
+        JSON.stringify({
+          full,
+          origins,
+          total: Math.round(take.ms),
+          n: rows.length,
+          label: rows.filter((x) => x.origin).length,
+          ...take.body.times[0],
+        }),
+      );
+    }
   } finally {
     backgroundLoad = await bgLoad.stop();
   }
@@ -2216,6 +2251,17 @@ test('10x wins services benchmark — all three hot roads on big 90-day account 
 
   // Additional browser phase on the same synthetic account. Keep it out of the API timing window.
   console.log('DESK_STAGE opening');
+  page.on('response', async (res) => {
+    if (!res.url().includes('/api/v1/together?')) return;
+    const paths = new URL(res.url()).searchParams
+      .getAll('ask')
+      .map((x) => new URL(x, 'http://localhost').pathname.split('/').at(-1))
+      .map((x) => (/^[a-zA-Z.-]+$/.test(x) ? x : 'other'));
+    const row = await res.json().catch(() => null);
+    if (row?.times?.length && (paths.includes('positions') || paths.includes('fills'))) {
+      console.log('BATCH_PATH', JSON.stringify([row.times[0].start, paths.map((x, i) => [x, row.times[i].end, row.times[i].venue])]));
+    }
+  });
   let wantedQuote = null;
   let bookWireAt = null;
   page.on('websocket', (ws) =>
