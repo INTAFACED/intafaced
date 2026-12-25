@@ -577,13 +577,15 @@ export class Stage implements Drawn {
     this.last = now;
     const dpr = sharpOf(this.host.ownerDocument.defaultView ?? window);
     if (this.needMeasure || dpr !== this.dpr) {
-      this.needMeasure = false;
-      this.measure();
+      // Measured until its box stands: a glide ends without a word from the ResizeObserver.
+      const glides = !!this.host.closest('.box')?.getAnimations?.().length;
+      this.needMeasure = glides;
+      this.measure(glides);
     } else {
       this.updateGutter();
     }
-    if (!this.w || !this.h) return false;
-    let more = false;
+    let more = this.needMeasure;
+    if (!this.w || !this.h) return more;
     if (this.throwing) {
       this.right -= (this.throwing * passed) / this.bar;
       this.throwing *= Math.exp(-passed / 260);
@@ -697,17 +699,18 @@ export class Stage implements Drawn {
       this.w >= 560 ? Math.max(131, Math.min(172, this.w * 0.2), figures + 78) : this.w >= 300 ? figures + 66 : figures + 26,
     );
   }
-  private measure(): void {
+  /** `glides`: its box is on the way to its place (`glide`), and the browser shows it moved and stretched. Only its own pixels say its size. */
+  private measure(glides: boolean): void {
     const w = this.host.clientWidth,
       h = this.host.clientHeight,
       d = sharpOf(this.host.ownerDocument.defaultView ?? window);
     // Every pixel of the sheet is one of the screen: the sheet is a whole number of them and lies on them, whatever size the page has.
     const box = boxOf(this.host),
-      wide = Math.round(box.width * d),
-      tall = Math.round(box.height * d);
+      wide = Math.round((glides ? w : box.width) * d),
+      tall = Math.round((glides ? h : box.height) * d);
     const dx = Math.round(box.left * d) / d - box.left,
       dy = Math.round(box.top * d) / d - box.top;
-    if (Math.abs(dx - this.dx) > 0.01 || Math.abs(dy - this.dy) > 0.01) {
+    if (!glides && (Math.abs(dx - this.dx) > 0.01 || Math.abs(dy - this.dy) > 0.01)) {
       this.dx = dx;
       this.dy = dy;
       for (const s of this.sheets) s.style.translate = `${dx}px ${dy}px`;
