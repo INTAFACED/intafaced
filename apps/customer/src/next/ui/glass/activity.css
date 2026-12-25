@@ -521,6 +521,15 @@
       border-radius: 2.5px;
       border: 1px solid;
     }
+    & em {
+      position: absolute;
+      inset: auto 0 calc(100% - var(--zero) + 5px);
+      text-align: center;
+      font:
+        440 11px/1 Glass,
+        sans-serif;
+      color: var(--w3);
+    }
     &.up b {
       bottom: calc(100% - var(--zero));
       border-color: rgba(var(--u), 0.72);
@@ -571,6 +580,13 @@
     justify-content: center;
     font-size: 11.5px;
     color: var(--w3);
+    & > span {
+      height: auto;
+      flex-direction: column;
+    }
+    & b {
+      font-weight: 540;
+    }
   }
   & .words {
     margin: auto 0;

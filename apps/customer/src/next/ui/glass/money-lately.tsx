@@ -2,7 +2,7 @@
 import { add, isZero, mul, sub } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
-import type { Line, Statement, Year } from '../../plug/money.ts';
+import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { Why } from '../columns/state.tsx';
@@ -37,6 +37,22 @@ export const coinIn = (l: Line): { asset: string; size: string; way: string; at:
       }
     : null;
 };
+const inOut = (s: Sums): string =>
+  [Number(s.in) ? `${cash(s.in)} came in` : '', Number(s.out) ? `${cash(s.out.replace('-', ''))} went out` : ''].filter(Boolean).join(', ');
+/** What came before the lines that have room, with its own sums. */
+function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
+  const open = useOpen(),
+    a = useKnown(usePlug().money?.activity({ what: 'money', to }));
+  return (
+    <button type="button" className="item" onClick={() => open('', { k: 'activity' })}>
+      <Sign of="line" />
+      <span className="name">
+        {n} earlier
+        <small>{a ? inOut(a.sums) : ''}</small>
+      </span>
+    </button>
+  );
+}
 export function Lately(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
@@ -45,25 +61,15 @@ export function Lately(): JSX.Element {
     fit = Math.max(3, Math.floor(h / 32)),
     all = a?.lines ?? [],
     cols = Math.min(w > 1500 ? 3 : w > 660 ? 2 : 1, Math.max(1, Math.ceil(all.length / fit))),
-    lines = all.slice(0, cols * fit),
-    rows = Math.max(3, h > 340 ? Math.ceil(lines.length / cols) : Math.min(fit, Math.max(5, Math.ceil(lines.length / cols))));
+    // the newest, and one line for what came before them: the sums above are of all of it
+    ever = a?.sums.lines ?? 0,
+    lines = all.slice(0, ever > cols * fit ? cols * fit - 1 : cols * fit),
+    before = ever - lines.length,
+    places = lines.length + (before > 0 ? 1 : 0),
+    rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
     <Pane className="lately" label="What moved lately">
-      <Title
-        press={() => open('', { k: 'activity' })}
-        more={
-          a ? (
-            <span className="dim">
-              {[
-                Number(a.sums.in) ? `${cash(a.sums.in)} came in` : '',
-                Number(a.sums.out) ? `${cash(a.sums.out.replace('-', ''))} went out` : '',
-              ]
-                .filter(Boolean)
-                .join(', ')}
-            </span>
-          ) : null
-        }
-      >
+      <Title press={() => open('', { k: 'activity' })} more={a ? <span className="dim">{inOut(a.sums)}</span> : null}>
         What moved lately
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>
@@ -98,6 +104,7 @@ export function Lately(): JSX.Element {
             </button>
           );
         })}
+        {lines.length && before > 0 ? <Before to={lines.at(-1)!.at} many={before} /> : null}
         {lines.length ? null : (
           <Why
             what="What moved"

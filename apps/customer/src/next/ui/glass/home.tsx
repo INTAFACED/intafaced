@@ -439,7 +439,10 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
     fit = Math.max(3, Math.floor(h / 30));
   return (
     <Pane className={`coming${short ? ' short' : ''}`} label="Comes next">
-      <Title press={() => open('', { k: 'next' })} more={<span className="dim">by itself, from now</span>}>
+      <Title
+        press={() => open('', { k: 'next' })}
+        more={<span className="dim">{h && all.length > fit ? `the next ${fit} of ${all.length}` : 'by itself, from now'}</span>}
+      >
         Comes next
       </Title>
       <div className="list" ref={box}>
