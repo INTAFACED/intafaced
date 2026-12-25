@@ -353,12 +353,20 @@ export class Liquid {
     // Input can arrive after the browser timestamps the frame which is about to run.
     const dt = Math.max(0, Math.min(80, gap));
     this.last = now;
+    // Leave the last picture behind the sheet. A resize or a new price can
+    // dirty it, but only lifting the sheet needs a fresh picture.
+    if (this.held) {
+      this.speed = 0;
+      this.finger.on = 0;
+      this.stale = true;
+      return;
+    }
     const moving = this.measure(),
       f = this.finger,
       lit = Math.abs(f.want - f.on) > 0.01;
     if (lit) f.on += (f.want - f.on) * (1 - Math.exp(-dt / (f.want ? 70 : 210)));
     else f.on = f.want;
-    const want = now < this.awake && !this.held && !this.calm && !this.fixed && !this.soft ? 1 : 0;
+    const want = now < this.awake && !this.calm && !this.fixed && !this.soft ? 1 : 0;
     this.speed += (want - this.speed) * (1 - Math.exp(-dt / 700));
     if (!want && this.speed < 0.02) this.speed = 0;
     // It is slow: from one picture to the next a fold moves less than half a px, so fifteen a second are enough. Only a pane or a light that moves needs every one.

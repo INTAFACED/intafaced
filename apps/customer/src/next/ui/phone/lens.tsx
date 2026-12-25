@@ -194,6 +194,7 @@ export function Lens({ edge = 13, sheet = false }: { edge?: number; sheet?: bool
     };
     const draw = (now: number): void => {
       raf = 0;
+      if (box.closest('.scene[inert], .sh.under')) return;
       const gap = now - last;
       last = now;
       // The page being thrown doesn't move the box: it is measured only when something may have moved it.
