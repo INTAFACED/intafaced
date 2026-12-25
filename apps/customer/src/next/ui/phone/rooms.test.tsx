@@ -116,6 +116,16 @@ test('the phone checks the whole history before saying no trade has ended yet', 
   expect(lead()).toContain('No trade ended in 30 days');
   act(() => drawn.set({ ...empty, untold: [{ market: 'ETH-PERP', at: noon(0) }] }));
   expect(lead()).toContain('no longer lists every trade');
+  act(() =>
+    drawn.set({
+      ...empty,
+      days: [{ ...zero, won: 1 }],
+      trades: [partial<Trade>({ id: 'win', closedAt: noon(0), result: '1' })],
+      untold: [{ market: 'ETH-PERP', at: noon(0) }],
+    }),
+  );
+  expect(lead()).toContain('1 won');
+  expect(lead()).toContain('some trades missing');
   read([zero], [partial<Trade>({ id: 'flat', closedAt: noon(0), result: '0' })]);
   expect(lead()).toContain('Closed trades broke even');
   read([zero]);

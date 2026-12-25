@@ -99,7 +99,7 @@ export function ActivityRoom(): JSX.Element {
     missing = !!untold?.some((x) => inView(x.at)),
     flat = !won && !lost && trades?.some((t) => inView(t.closedAt) && isZero(t.result)),
     none =
-      !missing && (won || lost)
+      won || lost
         ? null
         : !missing && flat
           ? 'Closed trades broke even'
@@ -131,7 +131,7 @@ export function ActivityRoom(): JSX.Element {
           <>
             <span>{won} won</span>
             <span>{lost} lost</span>
-            <span>all fees inside</span>
+            <span>{missing ? 'some trades missing' : 'all fees inside'}</span>
           </>
         ) : (
           ' '
