@@ -6,7 +6,7 @@ const [dist, file, out, only = ''] = process.argv.slice(2), PORT = 8123, AT = `h
 mkdirSync(out, { recursive: true });
 const app = await open(dist, file, PORT);
 // What Chrome leaves a page in a full window: the taskbar, the tabs and the address line are gone.
-const SCREENS = { '100': [1920, 953, 1, 1080], '125': [1536, 730, 1.25, 864], '150': [1280, 593, 1.5, 720], small: [1366, 641, 1, 768] };
+const SCREENS = { '100': [1920, 953, 1, 1080], '125': [1536, 730, 1.25, 864], '150': [1280, 593, 1.5, 720], small: [1366, 641, 1, 768], '80': [2400, 1191, 0.8, 1350] };
 const browser = await chromium.launch({ channel: process.env.CHANNEL ?? 'chrome', headless: process.env.HEADED !== '1', ignoreDefaultArgs: ['--hide-scrollbars'] });
 const said = { chrome: browser.version(), rooms: {} };
 const faults = () => {
@@ -42,6 +42,10 @@ const smooth = (page) => page.evaluate(async () => { const at = []; let long = 0
 const only_ = only.split(',').filter(Boolean);
 // What somebody does in a room, for the windows and menus that open there.
 const ACTS = {
+  'home+tab': async (p) => { for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); await p.waitForTimeout(60); } },
+  'money+tab': async (p) => { for (let i = 0; i < 9; i++) { await p.keyboard.press('Tab'); await p.waitForTimeout(60); } },
+  'desk+alt': async (p) => { await p.keyboard.press('Alt'); await p.waitForTimeout(200); await p.keyboard.press('Alt+d'); },
+  'desk+review': async (p) => { await p.keyboard.press('b'); await p.waitForTimeout(300); await p.keyboard.press('Enter'); },
   'desk+keys': (p) => p.keyboard.press('?'),
   'desk+search': async (p) => { await p.keyboard.press('Control+k'); await p.waitForTimeout(500); await p.keyboard.type('long btc $500'); },
   'desk+desks': (p) => p.locator('[data-desks]').first().click(),
@@ -57,6 +61,8 @@ for (const [name, from] of all) {
   if (only_.length && !only_.includes(name)) continue;
   const mine = (said.rooms[name] = {});
   for (const [size, [width, height, deviceScaleFactor, high]] of Object.entries(SCREENS)) {
+    // 80 % is Chrome's own zoom, tried in the rooms that somebody opens first.
+    if (size === '80' && !['first', 'desk', 'home', 'money', 'markets'].includes(name)) continue;
     const ctx = await browser.newContext({ viewport: { width, height }, screen: { width, height: high }, deviceScaleFactor, locale: 'en-US' });
     const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
     try {
