@@ -112,7 +112,7 @@ COPY services/svc-ws/package.json            services/svc-ws/
 # place the platform binary, and `tsx` — which every `db:migrate` script runs
 # under — is esbuild. Without this the migrations fail at container start with
 # a missing-binary error that reads like a bug in the migration.
-RUN pnpm install --frozen-lockfile --config.dangerouslyAllowAllBuilds=true
+RUN pnpm --filter='!mobile' --filter='!@intafaced/customer' --filter='!@intafaced/invitation' install --frozen-lockfile --config.dangerouslyAllowAllBuilds=true
 
 # ── build ───────────────────────────────────────────────────────────────────
 FROM deps AS build
@@ -127,7 +127,7 @@ COPY . .
 # Package builds call tooling/scripts/tsc.mjs, which runs tsc only when CI is set (tsrs otherwise): the image is
 # built by the same compiler that judged it in CI.
 ENV CI=true
-RUN pnpm exec turbo run build --filter='!mobile' --filter='!@intafaced/customer' --filter='!@intafaced/invitation'
+RUN pnpm exec turbo run build --cache=local:r --filter='!mobile' --filter='!@intafaced/customer' --filter='!@intafaced/invitation'
 
 # ── runtime ─────────────────────────────────────────────────────────────────
 # Deliberately keeps devDependencies. `tsx` is a devDependency and every
