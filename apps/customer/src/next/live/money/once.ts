@@ -26,13 +26,19 @@ export interface Lying {
   /** Null: it didn't answer, and what it said before proves nothing now. */
   readonly coins: readonly { readonly asset: string; readonly amount: Dec }[] | null;
   readonly unread?: readonly string[];
+  /** Trading: what the account is worth, which the total counts. It is another read than its cash, up to two seconds apart. */
+  readonly worth?: Dec | null;
 }
+/** `apart`: only one of trading's two reads knows of a move, so the sum of now would have it twice or not at all. */
+export type Moving = Answer<readonly Between[]> & { readonly apart?: true };
 
 /** After this long a place was surely read again. */
 const AGAIN_MS: Readonly<Record<Where, number>> = { trading: 5_000, wallet: 13_000, spending: 13_000 };
 /** The lists are read at least this often, so money can have moved this long before its list was seen to say so. */
 const LIST_MS = 20_000;
 const KEEP_MS = 60 * 60_000;
+/** After this long both of trading's reads came again. What only one of them says then, the other won't. */
+const APART_MS = 4_000;
 
 interface Step {
   readonly where: Where;
@@ -50,6 +56,11 @@ interface Known {
   left: boolean;
   landed: boolean;
   thereAt: number | null;
+  /** What trading was worth before it moved there. Null: not looked at yet. */
+  worth: Scaled | null;
+  apartAt: number | null;
+  /** Both of trading's reads have it, or nobody can tell any more. */
+  whole: boolean;
 }
 
 const FIFTY = dec('50')!;
@@ -60,8 +71,27 @@ const isBy = (where: Where, step: Scaled, amount: Scaled): boolean => {
   return compare(times(off, FIFTY), amount) <= 0;
 };
 
+/** Whether only one of trading's two reads has this move. */
+function isApart(one: Known, worth: Scaled | null, now: number): boolean {
+  const { from, to, takes, amount } = one.way;
+  const into = to === 'trading';
+  if (one.whole || worth === null || (!into && from !== 'trading')) return false;
+  one.worth ??= worth;
+  const by = into ? sub(worth, one.worth) : sub(one.worth, worth);
+  const [cash, all] = [into ? one.landed : one.left, compare(add(by, by), dec(into ? amount : takes) ?? ZERO) >= 0];
+  if (!cash && !all) one.worth = worth;
+  if (cash === all) {
+    one.whole = cash;
+    one.apartAt = null;
+    return false;
+  }
+  one.apartAt ??= now;
+  one.whole = now - one.apartAt >= APART_MS;
+  return !one.whole;
+}
+
 /** Remembers for one person at a time, and only while the page is open. */
-export function createOnce(): (whose: string, places: readonly Lying[], ways: Answer<readonly Way[]>) => Answer<readonly Between[]> {
+export function createOnce(): (whose: string, places: readonly Lying[], ways: Answer<readonly Way[]>) => Moving {
   let person: string | null = null;
   let lay = new Map<string, Map<string, Scaled>>();
   let steps: Step[] = [];
@@ -110,23 +140,43 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       const had = before.get(way.id);
       // what had arrived before anybody looked lies in its place
       if (!had && way.there && opened) continue;
-      const one = had ?? { way, first: now, toldAt: null, left: opened && !way.unsaid, landed: false, thereAt: null };
+      const one = had ?? {
+        way,
+        first: now,
+        toldAt: null,
+        left: opened && !way.unsaid,
+        landed: false,
+        thereAt: null,
+        worth: null,
+        apartAt: null,
+        whole: false,
+      };
       known.set(way.id, one);
       one.way = way;
       if (!way.there && !way.unsaid) one.toldAt ??= now;
       one.thereAt = way.there ? (one.thereAt ?? now) : null;
     }
+    const worth = dec(places.find((one) => one.where === 'trading')?.worth ?? null);
+    let apart = false;
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
       const answers = places.some((place) => place.where === from && place.coins !== null);
       const over = one.thereAt !== null && now - one.thereAt >= AGAIN_MS[to];
       one.left ||= !over && moved(one, from, false, dec(takes) ?? ZERO);
-      one.left ||= answers && one.toldAt !== null && now - one.toldAt >= AGAIN_MS[from];
+      const late = !one.left && answers && one.toldAt !== null && now - one.toldAt >= AGAIN_MS[from];
+      one.left ||= late;
       // the exchange can also put it back, before its list says that it didn't go
       const back = () => from === 'trading' && moved(one, from, true, dec(takes) ?? ZERO);
       one.landed ||= one.left && (moved(one, to, true, dec(amount) ?? ZERO) || back());
+      // it had moved before anybody could compare the two
+      if (from === 'trading' && one.left && (late || one.worth === null)) one.whole = true;
+      if (isApart(one, worth, now)) apart = true;
       return one.left && !one.landed && !over;
     });
-    return { ...ways, value: counted.map(({ way: { id, to, asset, amount } }) => ({ id, to, asset, amount })) };
+    return {
+      ...ways,
+      value: counted.map(({ way: { id, to, asset, amount } }) => ({ id, to, asset, amount })),
+      ...(apart ? { apart } : {}),
+    };
   };
 }

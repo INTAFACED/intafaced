@@ -33,7 +33,11 @@ const QUICK: Truth = { ...OUT, wallet: (t) => at(t, [-99, 0], [4, 99]), list: (t
 const QUICK_IN: Truth = { ...IN, trading: (t) => at(t, [-99, 9_900], [4, 10_000]), list: (t) => (t < 5 ? null : true) };
 
 /** The page reads each of them in its own time. Every sum it shows, with the second. */
-function shown({ trading, wallet, list, sent }: Truth, way: Omit<Way, 'there'>, phase: { trading: number; wallet: number; list: number }) {
+function shown(
+  { trading, wallet, list, sent }: Truth,
+  way: Omit<Way, 'there'>,
+  phase: { trading: number; wallet: number; list: number; worth?: number },
+) {
   const once = createOnce();
   const read = <T>(of: (t: number) => T, every: number, from: number, t: number): T => of(from + Math.floor((t - from) / every) * every);
   const sums: { t: number; sum: number }[] = [];
@@ -44,12 +48,19 @@ function shown({ trading, wallet, list, sent }: Truth, way: Omit<Way, 'there'>, 
       t >= 1 && from + Math.floor((t - from) / every) * every < 1 ? of(1) : read(of, every, from, t);
     const [inTrading, inWallet] = [now(trading, 2, phase.trading), now(wallet, 10, phase.wallet)];
     const said = now(list, 15, phase.list);
-    const lies = (id: 'trading' | 'wallet', n: number): Lying => ({ id, where: id, coins: [{ asset: 'USDC', amount: String(n) }] });
+    const makes = (at: number) => trading(at) + (Math.round(Math.abs(at) * 7) % 19) - 9;
+    const worth = phase.worth === undefined ? inTrading : now(makes, 2, phase.worth);
+    const lies = (id: 'trading' | 'wallet', n: number): Lying => ({
+      id,
+      where: id,
+      coins: [{ asset: 'USDC', amount: String(n) }],
+      ...(id === 'trading' ? { worth: String(worth) } : {}),
+    });
     const unsaid: Way[] = sent && t >= -1 ? [{ ...way, unsaid: true }] : [];
     const ways = said === null ? unsaid : [{ ...way, ...(said === true ? { there: true as const } : {}) }];
     const between = once('ann', [lies('trading', inTrading), lies('wallet', inWallet)], { value: ways, at: Date.now() });
     const flies = 'value' in between ? between.value.reduce((sum, one) => sum + Number(one.amount), 0) : 0;
-    sums.push({ t, sum: inTrading + inWallet + flies });
+    sums.push({ t, sum: between.apart ? sums.at(-1)!.sum : worth + inWallet + flies });
   }
   return sums;
 }
@@ -93,6 +104,23 @@ describe('money on its way is counted once', () => {
           const phase = JSON.stringify({ trading, wallet, list });
           expect(Math.max(...sums), phase).toBeLessThanOrEqual(10_000);
           expect(Math.min(...sums), phase).toBeGreaterThanOrEqual(least);
+        }
+  });
+
+  // Catches: the total $260 lower for half a second, between the read of trading's worth and the read of its cash.
+  it.each([
+    ['out of trading', QUICK, out, 9_999],
+    ['into trading', IN, into, 10_000],
+  ] as const)('%s, while trading’s two reads come one after the other and trades go on', (_, truth, way, least) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (let trading = -20; trading > -22; trading -= 0.5)
+      for (let worth = -20; worth > -22; worth -= 0.5)
+        for (let wallet = -20; wallet > -30; wallet -= 3) {
+          const sums = shown({ ...truth, sent: true }, way, { trading, wallet, list: -20, worth });
+          const phase = JSON.stringify({ trading, worth, wallet });
+          // its open trades make and lose up to 9 dollars
+          expect(Math.max(...sums.map((one) => one.sum)), phase).toBeLessThanOrEqual(10_009);
+          expect(Math.min(...sums.map((one) => one.sum)), phase).toBeGreaterThanOrEqual(least - 9);
         }
   });
 
