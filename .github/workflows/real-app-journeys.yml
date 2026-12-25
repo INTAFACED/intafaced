@@ -283,7 +283,7 @@ jobs:
           path: ${{ runner.temp }}/stack-console
           key: ${{ steps.bins-key.outputs.console }}
       - name: Save Rust release deps cache
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.release.outputs.cache-hit != 'true' # one copy for each state of the Rust code
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && github.event_name != 'pull_request' && steps.release.outputs.cache-hit != 'true' # one copy for each state of the Rust code
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -561,7 +561,7 @@ jobs:
 
       - name: Journeys in the running app (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.event_name != 'pull_request' && '1' || '0' }}
+          JOURNEY_RETRIES: '0'
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
@@ -644,7 +644,7 @@ jobs:
         run: pnpm --filter '@intafaced/contracts...' build
       - name: Journeys on their own stack (this shard)
         env:
-          JOURNEY_RETRIES: ${{ github.event_name != 'pull_request' && '1' || '0' }}
+          JOURNEY_RETRIES: '0'
           LOCAL_STACK_TEST_MARKETS: 'off'
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
