@@ -212,6 +212,7 @@ function OrderTicket({ m }: { m: Market }) {
     { preview: v, quote: q, side, pos, selected } = t;
   const link = useLink();
   const marketEstimate = m.kind === 'perp' && t.draft?.do === 'open' && t.draft.kind === 'market' && !t.draft.when;
+  const withStop = t.protect && !pos && !t.next;
   const cost = m.kind === 'perp' ? inAndOut(t.p, t.draft, v) : null;
   const [editing, edit] = useState(false);
   const urgent = useNearLiquidation(pos);
@@ -441,7 +442,7 @@ function OrderTicket({ m }: { m: Market }) {
         }}
         onChange={() => edit(true)}
         className="scroll orderForm"
-        data-market-estimate={marketEstimate || undefined}
+        data-market-estimate={marketEstimate ? (withStop ? 'stop' : 'quote') : undefined}
         data-open={t.typed || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {

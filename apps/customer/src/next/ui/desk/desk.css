@@ -1952,7 +1952,17 @@
      Four quote rows, Available after, its divider (13px), bar (17px) and note.
      This is a floor only. Longer risk and protection details can still grow. */
   & .orderForm[data-market-estimate] > .sizing {
-    min-height: calc(5 * var(--row) + 13px + 17px + 1lh);
+    min-height: calc(5 * var(--row) + 13px + 17px + 1lh + var(--stop-room, 0px));
+  }
+  /* A new position with a stop adds a heading and up to four lines,
+     with a divider, two margins and three gaps between the lines. */
+  & .orderForm[data-market-estimate='stop'] {
+    --stop-room: calc(var(--row) + 4lh + 13px + 6px + 12px);
+  }
+  & .orderForm[data-market-estimate='stop'] .orderAction > small:not(:empty) {
+    /* The fee check can take a second line. */
+    min-height: calc(2lh + 5px);
+    align-content: end;
   }
   & .orderForm .power,
   & .orderForm .wholeRisk {
