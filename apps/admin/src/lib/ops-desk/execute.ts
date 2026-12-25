@@ -2,7 +2,6 @@ import 'server-only';
 import {
   explainRefusal,
   failureRefusal,
-  founderRecordCall,
   type DeskRequest,
   type ExecuteFn,
   type ExecuteReply,
@@ -10,7 +9,6 @@ import {
   founderRecordRead,
 } from '@/lib/desk';
 import { isRecord } from '@intafaced/contracts/guards';
-import { P2P_DISPUTES_RESOLVE } from '@intafaced/contracts/p2p-disputes-procedures';
 import { BANK_OPS_SET_CARD_STATUS } from '@intafaced/contracts/bank-ops-procedures';
 
 interface CardStatusAnswer {
@@ -45,21 +43,6 @@ export function opsExecute(ctx: FounderCallContext): ExecuteFn {
       return {
         ok: true,
         detail: `svc-bank answered and its returned card is ${a.status}${a.frozenBy === 'operator' ? ', frozen by an operator' : ''}.`,
-      };
-    }
-    if (request.kind === 'p2p.dispute.resolve') {
-      const result = await founderRecordCall(ctx, P2P_DISPUTES_RESOLVE, {
-        tradeId: request.tradeId,
-        resolution: request.resolution,
-        notes: request.reason,
-        ...ids,
-      });
-      if (result.kind !== 'ok') return failureRefusal('svc-p2p', 'p2p', result);
-      const a = result.data;
-      if (a.id !== request.tradeId || a.escrowKind !== 'contract' || a.status !== 'disputed') return WRONG_STATE;
-      return {
-        ok: true,
-        detail: `svc-p2p recorded the ruling: the coins go ${request.resolution === 'release' ? 'to the buyer' : 'back to the seller'}. They have not moved yet: two support judges now sign it, each with their own wallet.`,
       };
     }
     return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };

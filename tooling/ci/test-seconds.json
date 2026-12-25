@@ -24,7 +24,6 @@
     "@intafaced/svc-indexer": 3,
     "@intafaced/svc-notify": 30,
     "@intafaced/svc-ops": 9,
-    "@intafaced/svc-p2p": 56,
     "@intafaced/svc-pay": 40,
     "@intafaced/svc-protocol": 110,
     "@intafaced/svc-support": 9,

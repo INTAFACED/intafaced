@@ -16,6 +16,7 @@ const offOnBeta = (name) => profileOff(name, desk);
 
 test('a misspelled profile starts nothing, and Edge is told which services the beta leaves off', () => {
   assert.throws(() => stackProfile({ LOCAL_STACK_PROFILE: 'launchdesk' }), /all or one of launch-desk/);
+  assert.deepEqual(edgeUpstreamsOff({ TRADE_URL: 'trade', P2P_URL: 'p2p' }, desk), ['P2P_URL']);
   assert.deepEqual(edgeUpstreamsOff({ TRADE_URL: 'trade', BANK_URL: 'bank' }, { LOCAL_STACK_PROFILE: 'phone-desk' }), ['BANK_URL']);
 });
 
@@ -130,6 +131,7 @@ test('beta sets 30s ws heartbeat and quiet edge request logging while local stac
   assert.equal(wsEnv('https://beta.intafaced.com').WS_HEARTBEAT_MS, '30000');
   assert.equal(edgeEnv(null).EDGE_REQUEST_LOGGING, undefined);
   assert.equal(edgeEnv('https://beta.intafaced.com').EDGE_REQUEST_LOGGING, 'false');
+  assert.equal(edgeEnv(null).EDGE_UPSTREAMS_OFF, 'P2P_URL');
 });
 
 test('fast reconciliation settle/poll overrides activate only when LOCAL_STACK_FAST_RECON=1 and LOCAL_STACK_PG_DURABLE!=1 (never on beta)', async () => {

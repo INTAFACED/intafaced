@@ -11,7 +11,7 @@
  * What it starts, all bound to 127.0.0.1, state in ~/.intafaced/local-test-stack/:
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-trade · svc-pay · svc-bank · the services behind the Customer's
- *   More door, Notifications and P2P (svc-p2p, -support,
+ *   More door and Notifications (svc-support,
  *   -notify, -agents, -tax) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
@@ -146,7 +146,6 @@ import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
 import notify from './local-stack-services/notify.mjs';
 import ops from './local-stack-services/ops.mjs';
-import p2p from './local-stack-services/p2p.mjs';
 import pay from './local-stack-services/pay.mjs';
 import protocol from './local-stack-services/protocol.mjs';
 import support from './local-stack-services/support.mjs';
@@ -238,7 +237,7 @@ const INVITATION_ORIGIN = `http://${HOST}:${PORTS.invitation}`;
 const APEX_ORIGIN = `http://${HOST}:${PORTS.apex}`;
 const DB_NAME = 'intafaced_local_test';
 const DB_ADMIN = 'local_test_admin';
-const SCHEMAS = ['identity', 'ledger', 'trade', 'pay', 'bank', 'agents', 'p2p', 'notify', 'support', 'tax', 'ops', 'protocol', 'indexer'];
+const SCHEMAS = ['identity', 'ledger', 'trade', 'pay', 'bank', 'agents', 'notify', 'support', 'tax', 'ops', 'protocol', 'indexer'];
 const STREAM_PREFIX = 'LOCAL_TEST';
 const MIN_FREE_GB = 14;
 
@@ -407,7 +406,6 @@ export const S2S_SERVICES = [
   'svc-ledger',
   'svc-notify',
   'svc-ops',
-  'svc-p2p',
   'svc-pay',
   'svc-protocol',
   'svc-support',
@@ -1096,7 +1094,6 @@ const BACKEND_PKGS = [
   'svc-identity',
   'svc-trade',
   'svc-pay',
-  'svc-p2p',
   'svc-notify',
   'svc-support',
   'svc-ops',
@@ -1953,7 +1950,6 @@ const EDGE_UPSTREAMS = {
   PAY_URL: 'pay',
   LEDGER_URL: 'ledger',
   AGENTS_URL: 'agents',
-  P2P_URL: 'p2p',
   NOTIFY_URL: 'notify',
   SUPPORT_URL: 'support',
   TAX_URL: 'tax',
@@ -1962,7 +1958,7 @@ const EDGE_UPSTREAMS = {
   INDEXER_URL: 'indexer',
 };
 
-const SERVICES = [ledger, identity, trade, pay, bank, p2p, support, ops, notify, agents, tax, protocol, indexer, ws, edge];
+const SERVICES = [ledger, identity, trade, pay, bank, support, ops, notify, agents, tax, protocol, indexer, ws, edge];
 
 function startDependencies(defs, def) {
   return def.name === 'edge' ? defs.filter((d) => d.name !== 'edge') : [];

@@ -141,7 +141,6 @@ const BASE_PORTS = {
   pay: 14506,
   bank: 14509,
   agents: 14507,
-  p2p: 14508,
   notify: 14510,
   support: 14512,
   tax: 14517,

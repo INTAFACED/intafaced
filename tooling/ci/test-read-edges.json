@@ -11,12 +11,10 @@
       "services/svc-identity",
       "services/svc-indexer",
       "services/svc-notify",
-      "services/svc-p2p",
       "services/svc-support",
       "services/svc-ws"
     ],
     "services/svc-identity": ["services/svc-edge", "services/svc-trade"],
-    "services/svc-p2p": ["services/svc-identity"],
     "services/svc-support": ["services/svc-edge"]
   }
 }
