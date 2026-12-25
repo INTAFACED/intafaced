@@ -242,7 +242,10 @@ function world() {
     orderByClientId: vi.fn(async (_owner: string, id: string) => {
       if (!state.settle) return lost;
       const row = [...held.values()].find((one) => idOf(one.intent.clientOrderKey) === id);
-      return as(row ? orderOf(row.intent) : null);
+      // It knows the stop and the target it took along with an order by their own names too.
+      const along = [...prepared.values()].flatMap((one) => (one.accepted && !state.stopRefused ? legsOf(one.intent).slice(1) : []));
+      const one = row?.intent ?? along.find((leg) => idOf(leg.clientOrderKey) === id);
+      return as(one ? orderOf(one) : null);
     }),
     prepare: vi.fn(async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) => {
       const key = intent.actionKey ?? intent.clientOrderKey ?? actionKey;
@@ -754,6 +757,51 @@ describe('what isn’t known', () => {
       before: { equity: null, free: null, marginUsed: null },
       after: { equity: null, free: null },
     });
+  });
+
+  // The planned setting change itself must not invalidate a deliberate order.
+  it('accepts the reviewed leverage step once when the account stayed at its original setting', async () => {
+    const w = world();
+    const tab = w.tab();
+    const made = await reviewed(tab, buy({ leverage: '10' }));
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(w.state.submits).toBe(2);
+    expect(w.state.position).toEqual({ side: 'long', size: '0.5' });
+  });
+
+  // Catches: a new order going out at another leverage or in a different margin mode since review.
+  it.each([
+    ['5', 100_000, 'cross'],
+    [undefined, 100_000, 'cross'],
+    ['5', 50_000, 'isolated'],
+    ['10', 50_000, 'isolated'],
+  ] as const)(
+    'checks the reviewed leverage (%s) against %s bps and %s margin before signing',
+    async (leverage, leverageBps, marginMode) => {
+      const w = world();
+      const tab = w.tab();
+      const made = await reviewed(tab, buy(leverage ? { leverage } : {}));
+      w.state.set = { leverageBps, marginMode };
+      expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+      expect(w.venue.prepare).not.toHaveBeenCalled();
+      expect(w.state.submits).toBe(0);
+    },
+  );
+
+  // Catches: a reversal would close and reopen on changed margin even while the market setting still has its old value.
+  it('checks the position itself before closing it for a reversal', async () => {
+    const w = world();
+    w.state.position = { side: 'long', size: '1' };
+    const tab = w.tab();
+    const made = await reviewed(tab, { do: 'flip', market: 'ETH-PERP' });
+    w.state.apart = true;
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect(w.venue.prepare).not.toHaveBeenCalled();
+    expect(w.state.position).toEqual({ side: 'long', size: '1' });
+    const close = await reviewed(tab, { do: 'close', market: 'ETH-PERP', kind: 'market', share: '1' });
+    w.state.apart = false;
+    expect(await tab.send(close)).toMatchObject({ result: 'accepted' });
+    expect(w.state.position).toBeNull();
   });
 
   // Catches: the summary still answers but leverage goes unread after review. A full outage stops before the plan is checked.
