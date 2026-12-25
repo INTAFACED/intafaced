@@ -756,7 +756,7 @@ function Legends({ stage, chosen, set, m }: { stage: Stage; chosen: ChartChoice;
           say={s.name + ' settings'}
           face={
             <span className={u.hidden ? 'off' : ''}>
-              {nameOf(u)}　
+              {nameOf(u) + '　'}
               {values
                 .filter((v) => v.value === v.value)
                 .map((v) => (
