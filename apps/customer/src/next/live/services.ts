@@ -173,7 +173,9 @@ export function polled<T>(make: (env: DataEnv) => Source<T>, why: string): Store
 
 const MARKETS_MS = 5_000;
 /** Every market with its rules and figures, as the desk reads it. Only a confirmed person gets it. */
-export const listing = read('venue-markets', (signal) => venueApi(api.read()).markets(signal), MARKETS_MS);
+const privateListing = read('venue-markets', (signal) => venueApi(api.read()).markets(signal), MARKETS_MS);
+// Account views can stay mounted through sign-out. Drop their shared subscription, leaving public quotes alone.
+export const listing = derive((get) => (get(userId) === null ? { data: null, failure: null, at: 0 } : get(privateListing)));
 
 /** What this person must do first before the services show them more than the public market: nothing when null. */
 export const firstStep = derive((get): 'sign-in' | 'verify' | null => {
