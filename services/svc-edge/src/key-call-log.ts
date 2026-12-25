@@ -178,7 +178,7 @@ export function registerKeyCallLog(app: FastifyInstance, options: KeyCallLogOpti
 
   app.addHook('onClose', async () => {
     while (inFlight.size > 0) {
-      await Promise.allSettled([...inFlight]);
+      await Promise.allSettled(inFlight);
     }
   });
 }
