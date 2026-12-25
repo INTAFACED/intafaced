@@ -6,7 +6,7 @@ import {
   type SavedScreensValue,
   type WatchlistsValue,
 } from '@intafaced/contracts/watchlists-preferences';
-import { PREFERENCES_VALUE_INVALID } from './trade-views.js';
+import { PREFERENCES_VALUE_INVALID } from './preference-codes.js';
 
 export { SAVED_SCREENS_NAMESPACE, WATCHLISTS_NAMESPACE };
 

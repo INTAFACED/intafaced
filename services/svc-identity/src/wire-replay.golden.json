@@ -25,18 +25,6 @@
       "type": "mutation"
     },
     {
-      "path": "account.phone.begin",
-      "type": "mutation"
-    },
-    {
-      "path": "account.phone.confirm",
-      "type": "mutation"
-    },
-    {
-      "path": "account.phone.remove",
-      "type": "mutation"
-    },
-    {
       "path": "account.safety.clearExtraControls",
       "type": "mutation"
     },
@@ -1084,11 +1072,6 @@
       "caller": "scope"
     },
     {
-      "path": "requestSigningPolicy",
-      "type": "query",
-      "caller": "public"
-    },
-    {
       "path": "revokeAllApiKeys",
       "type": "mutation",
       "caller": "scope"
@@ -1411,10 +1394,6 @@
     {
       "path": "webauthn.remove",
       "type": "mutation"
-    },
-    {
-      "path": "workItems.list",
-      "type": "query"
     }
   ],
   "shards": ["inputs.json"]

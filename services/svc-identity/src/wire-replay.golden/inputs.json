@@ -24,18 +24,6 @@
       "sample": "{\"code\":\"placeholder\"}",
       "sample-nulls": "{\"code\":null}"
     },
-    "account.phone.begin": {
-      "sample": "{\"newPhone\":\"placeholder\",\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"newPhone\":null,\"stepUpApprovalId\":null}"
-    },
-    "account.phone.confirm": {
-      "sample": "{\"code\":\"placeholder\"}",
-      "sample-nulls": "{\"code\":null}"
-    },
-    "account.phone.remove": {
-      "sample": "{\"stepUpApprovalId\":\"22222222-2222-4222-8222-222222222222\"}",
-      "sample-nulls": "{\"stepUpApprovalId\":null}"
-    },
     "account.safety.clearExtraControls": {
       "sample": "{\"password\":\"placeholder\"}",
       "sample-nulls": "{\"password\":null}"
@@ -928,10 +916,6 @@
       "sample": "{\"credentialId\":\"placeholder\",\"label\":\"placeholder\",\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"credentialId\":null,\"label\":null,\"clientRequestId\":null}"
     },
-    "requestSigningPolicy": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
     "POST /internal/affiliates/accrue": {
       "sample": "{}",
       "sample-nulls": "{}"
@@ -1275,10 +1259,6 @@
     "webauthn.remove": {
       "sample": "{\"credentialId\":\"placeholder\"}",
       "sample-nulls": "{\"credentialId\":null}"
-    },
-    "workItems.list": {
-      "sample": "null",
-      "sample-nulls": "null"
     }
   }
 }
