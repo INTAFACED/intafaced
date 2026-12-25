@@ -1534,11 +1534,11 @@ describe('a placed order is read back until the venue record shows what its answ
     return () => reads;
   };
 
-  it('answered filled: read again while the record lists nothing or the order open, then the filled order', async () => {
+  it('answered filled on a reduce-only close: read again while the record lists nothing or the order open, then the filled order', async () => {
     const fake = fakeVenue();
     const reads = lagged(fake, ['unknown', 'open', 'filled']);
     const venue = venueWith(fake);
-    const prepared = await venue.prepare(account, ownerSigner, order());
+    const prepared = await venue.prepare(account, ownerSigner, order({ reduceOnly: true }));
     fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
     const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
     if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
@@ -1547,16 +1547,148 @@ describe('a placed order is read back until the venue record shows what its answ
     expect(reads(), 'read until the record caught up, no further').toBe(3);
   });
 
-  it('answered filled, the record still open after every read-back: no order is handed back, never "Open" after a fill', async () => {
+  it('answered filled on a reduce-only close, the record still open after every read-back: no order is handed back, never "Open" after a fill', async () => {
     const fake = fakeVenue();
     const reads = lagged(fake, ['open']);
     const venue = venueWith(fake);
-    const prepared = await venue.prepare(account, ownerSigner, order());
+    const prepared = await venue.prepare(account, ownerSigner, order({ reduceOnly: true }));
     fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
     const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
     if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
     expect(outcome.order).toBeNull();
     expect(reads()).toBe(7);
+  });
+
+  it('a full-size non-reduce-only non-trigger single fill skips orderStatus and returns the filled order directly', async () => {
+    for (const [intent, reply, expected] of [
+      [
+        order({ symbol: 'ETH-PERP', side: 'buy', type: 'limit', timeInForce: 'GTC', amount: a('0.5'), price: a('2000') }),
+        { filled: { totalSz: '0.5', avgPx: '1999.5', oid: 77 } },
+        {
+          venueOrderId: '77',
+          symbol: 'ETH-PERP',
+          side: 'buy',
+          type: 'limit',
+          timeInForce: 'GTC',
+          price: a('2000'),
+          amount: a('0.5'),
+          filled: a('0.5'),
+          remaining: ZERO,
+          averagePrice: a('1999.5'),
+          status: 'filled',
+          locked: ZERO,
+          lockedAsset: 'USDC',
+          reduceOnly: false,
+          origin: 'user',
+          originRef: null,
+        },
+      ],
+      [
+        order({ symbol: 'ETH-PERP', side: 'sell', type: 'market', timeInForce: 'IOC', amount: a('0.25'), price: a('1900') }),
+        { filled: { totalSz: '0.25', avgPx: '1950', oid: 78 } },
+        {
+          venueOrderId: '78',
+          symbol: 'ETH-PERP',
+          side: 'sell',
+          type: 'market',
+          timeInForce: 'IOC',
+          price: a('1900'),
+          amount: a('0.25'),
+          filled: a('0.25'),
+          remaining: ZERO,
+          averagePrice: a('1950'),
+          status: 'filled',
+          locked: ZERO,
+          lockedAsset: 'USDC',
+          reduceOnly: false,
+          origin: 'user',
+          originRef: null,
+        },
+      ],
+      [
+        order({ symbol: 'PURR-USDC', side: 'buy', type: 'limit', timeInForce: 'IOC', amount: a('10'), price: a('0.2') }),
+        { filled: { totalSz: '10', avgPx: '0.19', oid: 79 } },
+        {
+          venueOrderId: '79',
+          symbol: 'PURR-USDC',
+          side: 'buy',
+          type: 'limit',
+          timeInForce: 'IOC',
+          price: a('0.2'),
+          amount: a('10'),
+          filled: a('10'),
+          remaining: ZERO,
+          averagePrice: a('0.19'),
+          status: 'filled',
+          locked: ZERO,
+          lockedAsset: 'USDC',
+          reduceOnly: false,
+          origin: 'user',
+          originRef: null,
+        },
+      ],
+    ] as const) {
+      const fake = fakeVenue();
+      const reads = lagged(fake, ['filled']);
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, intent);
+      fake.exchange.push(orderStatus(reply));
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+      expect(reads(), intent.symbol).toBe(0);
+      expect(outcome.venueRef).toBe(expected.venueOrderId);
+      expect(outcome.order).toEqual({ ...expected, venueClientOrderId: prepared.venueClientOrderId });
+    }
+  });
+
+  it('resting, partial fill, missing or non-positive avgPx, reduce-only, trigger, and multi-leg orders still read back via orderStatus', async () => {
+    const cases: [string, VenueIntent, Answer][] = [
+      ['resting', order(), orderStatus({ resting: { oid: 77 } })],
+      ['partial fill', order({ amount: a('0.5') }), orderStatus({ filled: { totalSz: '0.3', avgPx: '2000', oid: 77 } })],
+      ['missing avgPx', order(), orderStatus({ filled: { oid: 77 } })],
+      ['zero avgPx', order(), orderStatus({ filled: { totalSz: '0.5', avgPx: '0', oid: 77 } })],
+      ['reduce-only fill', order({ reduceOnly: true }), orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77 } })],
+      [
+        'trigger entry',
+        order({
+          symbol: 'BTC-PERP',
+          side: 'buy',
+          type: 'market',
+          timeInForce: 'IOC',
+          amount: a('0.02'),
+          price: a('67980'),
+          trigger: { role: 'stop_loss', source: 'mark', price: a('66000') },
+        }),
+        orderStatus({ filled: { totalSz: '0.02', avgPx: '66010', oid: 77 } }),
+      ],
+      [
+        'multi-leg batch',
+        {
+          kind: 'place_orders',
+          actionKey: 'split:test-user:ETH-PERP:fast-check',
+          orders: [
+            order({ clientOrderKey: 'split:test-user:ETH-PERP:fast-check:1' }),
+            order({ clientOrderKey: 'split:test-user:ETH-PERP:fast-check:2' }),
+          ],
+        },
+        ok({
+          type: 'order',
+          data: {
+            statuses: [{ filled: { totalSz: '0.5', avgPx: '2000', oid: 77 } }, { filled: { totalSz: '0.5', avgPx: '2000', oid: 78 } }],
+          },
+        }),
+      ],
+    ];
+    for (const [label, intent, answer] of cases) {
+      const fake = fakeVenue();
+      const reads = lagged(fake, ['filled']);
+      const venue = venueWith(fake);
+      const prepared = await venue.prepare(account, ownerSigner, intent);
+      fake.exchange.push(answer);
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      expect(outcome.definite && outcome.accepted, label).toBe(true);
+      expect(reads(), label).toBeGreaterThanOrEqual(intent.kind === 'place_orders' ? 2 : 1);
+    }
   });
 });
 
@@ -1759,6 +1891,56 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venueWith(fake).accountSummary(account)).value.marginRatio).toEqual({ known: false });
   });
 
+  it('accountSummary runs clearinghouseState and userAbstraction in parallel and reads userAbstraction and spotClearinghouseState once', async () => {
+    for (const mode of ['default', 'unifiedAccount'] as const) {
+      const gates = new Map<string, () => void>();
+      const inFlight: string[] = [];
+      const counts = new Map<string, number>();
+      let bothStarted = () => {};
+      const ready = new Promise<void>((resolve) => {
+        bothStarted = resolve;
+      });
+      const answers: Record<string, unknown> = {
+        clearinghouseState: {
+          marginSummary: { accountValue: '100', totalMarginUsed: '20' },
+          crossMarginSummary: { accountValue: '100', totalMarginUsed: '20', totalNtlPos: '50' },
+          crossMaintenanceMarginUsed: '5',
+          withdrawable: '80',
+          assetPositions: [],
+          time: NOW,
+        },
+        userAbstraction: mode,
+        spotClearinghouseState: {
+          balances: [{ coin: 'USDC', token: 0, total: '500', hold: '20', entryNtl: '0' }],
+          tokenToAvailableAfterMaintenance: [[0, '495']],
+        },
+      };
+      const fetch: FetchLike = async (_url, init) => {
+        const type = String((JSON.parse(init.body) as { type: string }).type);
+        counts.set(type, (counts.get(type) ?? 0) + 1);
+        inFlight.push(type);
+        if (type === 'clearinghouseState' || type === 'userAbstraction') {
+          await new Promise<void>((resolve) => {
+            gates.set(type, resolve);
+            if (gates.size === 2) bothStarted();
+          });
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify(answers[type]) };
+      };
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch, clock: () => new Date(NOW) });
+      const pending = venue.accountSummary(account);
+      await ready;
+      expect(inFlight.slice().sort(), mode).toEqual(['clearinghouseState', 'userAbstraction']);
+      gates.get('clearinghouseState')?.();
+      gates.get('userAbstraction')?.();
+      const summary = (await pending).value;
+      expect(counts.get('clearinghouseState'), mode).toBe(1);
+      expect(counts.get('userAbstraction'), mode).toBe(1);
+      expect(counts.get('spotClearinghouseState') ?? 0, mode).toBe(mode === 'unifiedAccount' ? 1 : 0);
+      expect(summary.crossAvailable, mode).toEqual({ known: true, value: a(mode === 'unifiedAccount' ? '495' : '95') });
+    }
+  });
+
   it("accountHistory (#11991): a recorded testnet portfolio answer reads as the perp account's value and P&L, oldest first", async () => {
     const recorded = JSON.parse(readFileSync(new URL('./fixtures/portfolio-account.json', import.meta.url), 'utf8')) as {
       calls: {
@@ -1918,6 +2100,110 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ]);
     expect(history[1]!.order.locked).toBe(ZERO);
     expect(history.every((r) => r.order.origin === 'user')).toBe(true);
+    expect(Object.isFrozen(history)).toBe(true);
+  });
+
+  it('orderHistory parallelizes activeAssetData across coins and reuses the frozen array when unchanged', async () => {
+    let now = NOW;
+    const activeInFlight: string[] = [];
+    const activeGates = new Map<string, () => void>();
+    let bothStarted = () => {};
+    const ready = new Promise<void>((resolve) => {
+      bothStarted = resolve;
+    });
+    let btcLev = 10;
+    const rawOrder = (coin: string, oid: number, ts: number) => ({
+      order: {
+        coin,
+        side: 'B',
+        limitPx: '2000',
+        sz: '0.5',
+        origSz: '0.5',
+        oid,
+        cloid: `0x${String(oid).padStart(32, '0')}`,
+        tif: 'Gtc',
+        orderType: 'Limit',
+        reduceOnly: false,
+        timestamp: ts,
+      },
+      status: 'open',
+      statusTimestamp: ts,
+    });
+    const fetch: FetchLike = async (_url, init) => {
+      const body = JSON.parse(init.body) as { type: string; coin?: string };
+      if (body.type === 'meta') return { ok: true, status: 200, text: async () => JSON.stringify(META) };
+      if (body.type === 'spotMeta') return { ok: true, status: 200, text: async () => JSON.stringify(SPOT_META) };
+      if (body.type === 'metaAndAssetCtxs') return { ok: true, status: 200, text: async () => JSON.stringify([META, []]) };
+      if (body.type === 'predictedFundings') return { ok: true, status: 200, text: async () => JSON.stringify([]) };
+      if (body.type === 'historicalOrders') {
+        return { ok: true, status: 200, text: async () => JSON.stringify([rawOrder('BTC', 1, NOW - 1000), rawOrder('ETH', 2, NOW)]) };
+      }
+      if (body.type === 'activeAssetData') {
+        const coin = String(body.coin);
+        if (activeInFlight.length < 2) {
+          activeInFlight.push(coin);
+          await new Promise<void>((resolve) => {
+            activeGates.set(coin, resolve);
+            if (activeGates.size === 2) bothStarted();
+          });
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ leverage: { type: 'cross', value: coin === 'BTC' ? btcLev : 20 } }),
+        };
+      }
+      return { ok: false, status: 400, text: async () => 'unexpected' };
+    };
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch,
+      clock: () => new Date(now),
+      shareReads: true,
+    });
+    await venue.markets(null);
+    const pending = venue.orderHistory(account);
+    await ready;
+    expect(activeInFlight.slice().sort()).toEqual(['BTC', 'ETH']);
+    activeGates.get('BTC')?.();
+    activeGates.get('ETH')?.();
+    const first = await pending;
+    expect(Object.isFrozen(first.value)).toBe(true);
+    expect(first.value.find((r) => r.order.symbol === 'BTC-PERP')?.order.locked).toBe(a('100'));
+    now += 1_000;
+    const second = await venue.orderHistory(account);
+    expect(second.value).toBe(first.value);
+    expect(second.asOf).toEqual(new Date(now));
+    btcLev = 25;
+    now += 300_000;
+    const third = await venue.orderHistory(account);
+    expect(Object.isFrozen(third.value)).toBe(true);
+    expect(third.value).not.toBe(first.value);
+    expect(third.value.find((r) => r.order.symbol === 'BTC-PERP')?.order.locked).toBe(a('40'));
+  });
+
+  it('closedSizes evicts only the oldest 4,000 entries at the 20,000 cap instead of clearing the cache', () => {
+    class ClosedSizesProbe extends HyperliquidTestnetUserVenue {
+      record(id: string) {
+        this.noteTraded(id, { size: a('1'), price: a('100') });
+      }
+      size() {
+        return this.closedSizes.size;
+      }
+      has(id: string) {
+        return this.closedSizes.has(`${id}:${ZERO}`);
+      }
+    }
+    const probe = new ClosedSizesProbe({ appEnv: 'test', fetch: fakeVenue().fetch, clock: () => new Date(NOW) });
+    for (let i = 1; i <= 20_000; i += 1) probe.record(String(i));
+    expect(probe.size()).toBe(20_000);
+    probe.record('20001');
+    expect(probe.size()).toBe(16_001);
+    expect(probe.has('1')).toBe(false);
+    expect(probe.has('4000')).toBe(false);
+    expect(probe.has('4001')).toBe(true);
+    expect(probe.has('20000')).toBe(true);
+    expect(probe.has('20001')).toBe(true);
   });
 
   it('order history maps trigger and liquidation orders to their origin (J-derivatives-04 #2)', async () => {
