@@ -20,7 +20,7 @@ for root in roots:
     binary.write_text('#!/bin/bash\nset -o pipefail\n"$(dirname "$0")/turbo-real" "$@" | tee "$PWD/cost.txt"\n')
     binary.chmod(0o755)
 import json
-previous=P(os.environ['RUNNER_TEMP'])/'previous-tools'
+oldTools=P(os.environ['RUNNER_TEMP'])/'previous-tools'
 tools=['apps/customer/vite.config.ts','tooling/scripts/ensure-built.mjs','tooling/scripts/tsc.mjs','tooling/scripts/local-jobs.mjs','tooling/vitest/budget.mjs']
 cases=['alerts','all-of-it','card/facts','command/buy','command/command','command/rows','cover','desk-entry','distance','ended']
 tests={r:'src/next/base/'+s+'.test.ts' for r,s in zip(roots,cases)}
@@ -46,11 +46,11 @@ def memory(pids):
         except (OSError,ValueError): pass
     return rss,pss,nc
 def build(root,case):
-    source=previous if case.startswith('before') else P.cwd()
+    source=oldTools if case.startswith('before') else P.cwd()
     for item in tools:shutil.copyfile(source/item,root/item)
-    config='vite.config.ts' if source==previous else 'vitest.config.ts'
+    config='vite.config.ts' if source==oldTools else 'vitest.config.ts'
     extra={'TURBO_CONCURRENCY':'2','VITEST_MAX_WORKERS':'1'}
-    if source!=previous:extra['TURBO_CACHE_DIR']=str(out/'shared')
+    if source!=oldTools:extra['TURBO_CACHE_DIR']=str(out/'shared')
     if 'compile-cache' in case:extra['NODE_COMPILE_CACHE']=str(out/'node-cache')
     flags=['--configLoader=native'] if 'native' in case else []
     output=out/(root.name+'.json')
@@ -65,6 +65,7 @@ def signature(root):
 reference={}
 # "cold" starts before dependencies exist, "warm" reruns in the same checkout.
 for case in ('before-cold','before-warm','after-cold','after-warm','native','native-compile-cache','native-compile-cache-repeat','after-warm-repeat'):
+    print('START',case,time.strftime('%T'),flush=True)
     for root in roots:
         if 'cold' in case:
             for d in root.glob('packages/*/dist'):
