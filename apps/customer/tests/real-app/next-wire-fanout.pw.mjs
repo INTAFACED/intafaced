@@ -1294,6 +1294,8 @@ test('see which watched data a buy and close restart on a large account', async 
     await macPage.goto('/home');
     await waitMacHomeLive(macPage);
     await checkHomeEquity(macPage, recordVenue, 'mac', 'cold open');
+    await dwell(105000);
+    await checkHomeEquity(macPage, recordVenue, "mac", "before opening desk");
     scoreboard.mac_cold_open_home = report(proxy.cut('mac_home_to_ready'));
     expect(scoreboard.mac_cold_open_home.httpRequests.static, 'Cold open passed through the wire counter').toBeGreaterThan(0);
 
