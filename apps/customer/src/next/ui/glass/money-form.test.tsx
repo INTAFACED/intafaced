@@ -172,10 +172,13 @@ test('only a wallet that was read and holds nothing begins with adding money, an
   expect(show(wallet('known', '12'))).toBe('Move');
   const share = (): string | null | undefined => box.querySelector('.m-keys small')?.textContent;
   expect(share()).toContain('100.0%, can leave');
+  const over = (): string | null | undefined => box.querySelector('.m-all h2')?.textContent;
+  expect(over()).toBe('All your money');
   // Catches: "100.0%, can leave" beside the wallet while another place can't be read (seen on the Mac, 25 Dec 2026)
   show(wallet('known', '12'), unread);
   expect(box.querySelector('.m-keys b')?.textContent).toBe('$12.00');
   expect(share()).not.toContain('%');
+  expect(over()).toBe('What could be read');
   expect(show(wallet('known'))).toBe('Move');
   act(() => root.unmount());
 });
