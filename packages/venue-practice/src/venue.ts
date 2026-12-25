@@ -670,9 +670,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const marks: { symbol: string; mark: Amount }[] = [];
     for (const m of this.traded.values()) {
       const prices = m.prices;
-      if (m.fresh.prices && prices !== null && prices.mark > ZERO) marks.push({ symbol: m.symbol, mark: prices.mark });
+      if (m.fresh.prices && prices !== null && prices.mark > ZERO) this.pushMark(marks, m, prices.mark);
     }
     return marks;
+  }
+
+  /** A coin's mark is its future's (`coinMarket`), so the two always move in the same update. */
+  private pushMark(marks: { symbol: string; mark: Amount }[], m: Market, mark: Amount): void {
+    marks.push({ symbol: m.symbol, mark });
+    if (isOwnable(m.coin)) marks.push({ symbol: coinSymbol(m.coin), mark });
   }
 
   private countLiveMarks(): number {
@@ -712,7 +718,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
     if (this.pendingMarks.size === 0) return;
     const marks: { symbol: string; mark: Amount }[] = [];
-    for (const [symbol, mark] of this.pendingMarks) marks.push({ symbol, mark });
+    for (const [symbol, mark] of this.pendingMarks) {
+      const m = this.traded.get(symbol);
+      if (m) this.pushMark(marks, m, mark);
+    }
     this.pendingMarks.clear();
     this.emitMarks({ whole: false, marks });
   }
