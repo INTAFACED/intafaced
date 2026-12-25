@@ -280,6 +280,7 @@ export async function buildScenarioFromAddress(args: {
     return unavailable('No complete ten minutes with a prior public equity snapshot. Historical equity is unknown.');
   // Fetch a day first. Only reach back through older trades if the day has no eligible loss.
   let since = Math.max(from, dayStartMs);
+  let pricedUntil = maxEndMs;
   let selection: ReturnType<typeof worstWindow>;
   for (;;) {
     const coins = new Set(currentPositions.keys());
@@ -305,11 +306,15 @@ export async function buildScenarioFromAddress(args: {
             endMs: maxEndMs - 1,
             turn: 'person',
           } as const;
-          // The reader keeps an in-flight chart alive beyond its four-second wait.
-          // Join it once more without restarting the whole portfolio or changing priority.
-          const rows = await history.candles(want).catch((err: unknown) => {
-            if (err instanceof MarketReaderError && err.code === 'busy') return history.candles(want);
-            throw err;
+          // A chart being refreshed can already have an entire day of closed candles.
+          // Keep the same cutoff across markets and never include the unfinished minute.
+          const rows = await history.candles(want).catch(async (err: unknown) => {
+            if (!(err instanceof MarketReaderError) || err.code !== 'busy') throw err;
+            const held = await history.candlesSoFar({ ...want, patienceMs: 1000 });
+            const whole = floorMinute(held.wholeToMs + 1);
+            if (whole < maxEndMs - 3 * MINUTE_MS) throw err;
+            pricedUntil = Math.min(pricedUntil, whole);
+            return held.rows;
           });
           for (const b of rows) {
             const candle = {
@@ -341,7 +346,7 @@ export async function buildScenarioFromAddress(args: {
         tapes.push(item.value);
       }
     }
-    selection = worstWindow(tapes, since, maxEndMs);
+    selection = worstWindow(tapes, since, pricedUntil);
     if (selection.best || since === from) break;
     since = from;
   }
@@ -399,10 +404,12 @@ export async function buildScenarioFromAddress(args: {
     'Unfilled stops and limit orders that stood at that minute aren’t in Hyperliquid’s public history.',
   ];
   gaps.push(
-    `Compared ${selection.compared} complete ten-minute windows with an open position from ${formatUtcMoment(since)} to ${formatUtcMoment(maxEndMs)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`,
+    `Compared ${selection.compared} complete ten-minute windows with an open position from ${formatUtcMoment(since)} to ${formatUtcMoment(pricedUntil)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`,
     `Starting equity uses the preceding portfolio point at ${formatUtcMoment(snapshot.atMs)}. Free cash, leverage, liquidation and margin are modeled. The replay uses current settings where available.`,
     'Unfilled orders, other collateral and transfers are excluded. Simulated fills assume unlimited depth at the bid or ask. Candle extremes are ordered low then high for up minutes and high then low for down minutes.',
   );
+  if (pricedUntil < maxEndMs)
+    gaps.push(`New prices are still arriving. All markets use complete minutes through ${formatUtcMoment(pricedUntil)}.`);
   let anyEntryEstimated = false;
   let anyLeverageEstimated = false;
   const initialPositions: ReplayInitialPosition[] = [];

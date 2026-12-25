@@ -446,9 +446,7 @@ describe('ten-minute twin-future replay', () => {
       },
       history: {
         candles,
-        candlesSoFar: async () => {
-          throw new Error('no partial chart');
-        },
+        candlesSoFar: async () => ({ rows: await candles(), wholeToMs: nowMs - 45_000 }),
         wideBook: async () => {
           throw new Error('no book');
         },
@@ -456,6 +454,7 @@ describe('ten-minute twin-future replay', () => {
       },
     });
     expect(recent.ok).toBe(true);
+    if (recent.ok) expect(recent.scenario.gaps.join(' ')).toContain('complete minutes through 24 Dec 2026, 19:59 UTC');
     expect(candles).toHaveBeenCalledTimes(2);
     expect(candles).toHaveBeenCalledWith(expect.objectContaining({ startMs: nowMs - 25 * 3600000, endMs: nowMs - 1, turn: 'person' }));
     const w = world({ now: new Date(nowMs).toISOString(), addresses });
