@@ -17,8 +17,9 @@ const live = <T>(value: T): Live<T> => ({ read: () => known(value), watch: () =>
 
 // Catches: "You paid $7.25 in fees this week" among the findings, and −$107.25 for the very question it asks, because the last 7 days have the
 // Thursday before in them (#18697).
-it('answers "this week" from Monday, as the findings do, and leaves the last 7 days to the line that says so', () => {
-  const [thursday, monday] = [NOW - 5 * DAY, NOW - DAY],
+it('gives a question about the last days one answer, the same as the findings, and leaves the row to what is no question', () => {
+  // `before`: within 168 hours, and on the day before the seven that the account counts
+  const [thursday, monday, before] = [NOW - 5 * DAY, NOW - DAY, NOW - 7 * DAY + 3_600_000],
     who = cell<Who>(known({ as: 'person', name: null, blocked: null })),
     paid = (at: number, amount: string) => partial<Event>({ what: 'funding', at, amount }),
     rest = answersFrom(
@@ -29,9 +30,10 @@ it('answers "this week" from Monday, as the findings do, and leaves the last 7 d
           known([
             { at: monday, fee: '7.25' },
             { at: thursday, fee: '100' },
+            { at: before, fee: '9' },
           ]),
         ),
-        events: cell(known([paid(monday, '-1.5'), paid(thursday, '-20')])),
+        events: cell(known([paid(monday, '-1.5'), paid(thursday, '-20'), paid(before, '-3')])),
         reach: NOW - 7 * DAY,
         now: () => NOW,
       }),
@@ -52,9 +54,9 @@ it('answers "this week" from Monday, as the findings do, and leaves the last 7 d
       account: live(partial<Account>({})),
       quote: () => live(partial<Quote>({})),
       book: () => live({ bids: [], asks: [] }),
-      change: () => live(partial<Change>({ fees: '-107.25' })),
+      change: () => live(partial<Change>({ fees: '-116.25' })),
       money: partial<Money>({
-        results: () => live(partial<Results>({ fees: '-107.25', funding: '-21.5' })),
+        results: () => live(partial<Results>({ fees: '-116.25', funding: '-24.5' })),
         moves: live([]),
         mayLeave: live('0'),
         ways: live([]),
@@ -72,5 +74,11 @@ it('answers "this week" from Monday, as the findings do, and leaves the last 7 d
   box.open();
   expect(both('what did i pay in fees this week')).toEqual([false, '−$7.25 in fees this week', undefined]);
   expect(both('what did i pay in funding this week')).toEqual([false, '−$1.50 in funding this week', undefined]);
-  expect(both('fees 7d')).toEqual([true, undefined, '−107.25 USDC']);
+  // Catches: two sums for one question, −$107.25 on a card and −116.25 in the row under it, for a fee paid in the part of a day in which they differ.
+  for (const text of ['what did I pay in fees in the last 7 days?', 'how much did I pay in fees over the past 7 days'])
+    expect(both(text), text).toEqual([false, '−$107.25 in fees in the last 7 days', undefined]);
+  expect(both('what did I pay in funding in the last 7 days?')).toEqual([false, '−$21.50 in funding in the last 7 days', undefined]);
+  // no question, or one further back than the account's own answer reaches: the row alone answers
+  for (const text of ['fees 7d', 'fees last 7 days', 'fees last 7 days?', 'what did I pay in fees this month?'])
+    expect(both(text), text).toEqual([true, undefined, '−116.25 USDC']);
 });

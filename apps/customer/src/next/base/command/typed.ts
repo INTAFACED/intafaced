@@ -584,10 +584,10 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
       .trim()
       .toLowerCase()
       .replace(/\s*\?+$/, ''),
-    // "What did I pay in fees in the last 7 days". Without a time, or with a day or a week of the calendar, it is a question for `rest.told`: a row
-    // here would hide that answer and say another sum.
+    // "What did I pay in fees this month". A question about a time within the last 7 days, or about none, is for `rest.told`, which counts whole
+    // days and reads no further back: a row here would stand beside that answer with another sum. "Fees 7d" is no question, and nobody else answers it.
     paid =
-      /^(?:what|how much) did i pay(?: in)? (fees|funding)(?: (?:in|over|for))?(?: the)? (24h|last 24 hours|7d|(?:last|past) 7 days|30d|(?:last|past) 30 days|(?:this )?month)$/.exec(
+      /^(?:what|how much) did i pay(?: in)? (fees|funding)(?: (?:in|over|for))?(?: the)? (30d|(?:last|past) 30 days|(?:this )?month)$/.exec(
         asked,
       );
   const t = (paid ? `${paid[1]} ${paid[2]}` : asked)

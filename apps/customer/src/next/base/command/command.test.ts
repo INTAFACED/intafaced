@@ -620,17 +620,11 @@ it('answers what fees and funding cost in the last 7 and 30 days, and never a ze
     known = boxOf((range) => live(partial<Results>(sums[range]!))),
     copy = (text: string) => ({ to: 'copy', text });
 
-  for (const text of [
-    'what did I pay in fees in the last 7 days?',
-    'how much did I pay in fees over the past 7 days',
-    'what did I pay in fees 7d ?',
-    'fees 7d',
-    'fees last 7 days',
-    'fees past 7 days',
-  ])
+  for (const text of ['fees 7d', 'fees 7d ?', 'fees last 7 days', 'fees past 7 days'])
     expect(said(known, text), text).toEqual(['−1,234.56 USDC', 'Fees in the last 7 days', copy('-1234.56')]);
   for (const text of [
     'how much did I pay in fees this month?',
+    'what did I pay in fees over the last 30 days?',
     'fees this month',
     'fees month',
     'fees 30d',
@@ -638,11 +632,11 @@ it('answers what fees and funding cost in the last 7 and 30 days, and never a ze
     'monthly fees',
   ])
     expect(said(known, text), text).toEqual(['−4,321.09 USDC', 'Fees in the last 30 days', copy('-4321.09')]);
-  for (const text of ['what did I pay in funding in the last 7 days', 'funding 7d', 'funding last 7 days', 'funding past 7 days'])
+  for (const text of ['funding 7d', 'funding last 7 days', 'funding past 7 days'])
     expect(said(known, text), text).toEqual(['+78.90 USDC', 'Funding in the last 7 days', copy('78.9')]);
   for (const text of ['how much did I pay in funding this month?', 'funding this month', 'funding month', 'funding 30d', 'monthly funding'])
     expect(said(known, text), text).toEqual(['−65.43 USDC', 'Funding in the last 30 days', copy('-65.43')]);
-  for (const text of ['how much did I pay in fees in the last 24 hours', 'fees 24h', 'fees today', 'fees'])
+  for (const text of ['fees 24h', 'fees last 24 hours', 'fees today', 'fees'])
     expect(said(known, text), text).toEqual(['−1.11 USDC', 'Fees in the last 24 hours', copy('-1.11')]);
   for (const text of ['funding 24h', 'funding today', 'funding paid'])
     expect(said(known, text), text).toEqual(['−2.22 USDC', 'Funding in the last 24 hours', copy('-2.22')]);
@@ -655,6 +649,11 @@ it('answers what fees and funding cost in the last 7 and 30 days, and never a ze
     'what did I pay in fees today?',
     'what did I pay in fees this week?',
     'what did I pay in funding this week',
+    'what did I pay in fees in the last 7 days?',
+    'how much did I pay in fees over the past 7 days',
+    'what did I pay in funding in the last 7 days',
+    'what did I pay in fees 7d',
+    'what did I pay in fees 24h',
     'what did I pay in fees last month?',
     'what did I pay in fees yesterday',
     'what did I pay in funding on eth',
@@ -677,7 +676,8 @@ it('answers what fees and funding cost in the last 7 and 30 days, and never a ze
   const loading = boxOf(() => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined })),
     unknown = boxOf(() => ({ read: () => ({ is: 'unknown', why: 'no answer' }), watch: () => () => undefined }));
   for (const [text, note] of [
-    ['what did I pay in fees in the last 7 days?', 'Fees in the last 7 days'],
+    ['what did I pay in fees this month?', 'Fees in the last 30 days'],
+    ['fees 7d', 'Fees in the last 7 days'],
     ['funding 7d', 'Funding in the last 7 days'],
     ['funding this month', 'Funding in the last 30 days'],
   ] as const) {
@@ -727,7 +727,7 @@ it('watches the week an answer is read from while it stands there, and says it w
     };
   box.open();
   expect(watched()).toEqual([]);
-  box.type('what did I pay in fees in the last 7 days?');
+  box.type('fees 7d');
   expect([said(), watched()]).toEqual([['Loading', undefined], ['1W']]);
   come('1W', { fees: '-4.25', funding: '1.5' });
   expect(said()).toEqual(['−4.25 USDC', { to: 'copy', text: '-4.25' }]);
