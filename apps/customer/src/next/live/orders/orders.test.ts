@@ -764,6 +764,22 @@ describe('what isn’t known', () => {
     },
   );
 
+  // Catches: a reversal would close and reopen on changed margin even while the market setting still has its old value.
+  it('checks the position itself before closing it for a reversal', async () => {
+    const w = world();
+    w.state.position = { side: 'long', size: '1' };
+    const tab = w.tab();
+    const made = await reviewed(tab, { do: 'flip', market: 'ETH-PERP' });
+    w.state.apart = true;
+    expect(await tab.send(made)).toMatchObject({ result: 'refused', code: 'next.account_changed' });
+    expect(w.venue.prepare).not.toHaveBeenCalled();
+    expect(w.state.position).toEqual({ side: 'long', size: '1' });
+    const close = await reviewed(tab, { do: 'close', market: 'ETH-PERP', kind: 'market', share: '1' });
+    w.state.apart = false;
+    expect(await tab.send(close)).toMatchObject({ result: 'accepted' });
+    expect(w.state.position).toBeNull();
+  });
+
   // Catches: the summary still answers but leverage goes unread after review. A full outage stops before the plan is checked.
   it('never opens on a margin it can no longer check', async () => {
     const w = world();
