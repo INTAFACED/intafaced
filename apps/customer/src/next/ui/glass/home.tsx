@@ -168,6 +168,8 @@ function GlassBody({
     ),
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
+    /** What stands there is from the last visit, and the newest is on its way. */
+    again = !!holdings?.length && [plug.holdings, plug.account].some((one) => one.read().is === 'loading'),
     trades = [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value));
   // Somebody who has just signed in stands in this same Home: what a visitor saw stays where it is until their own is read.
   const comesIn = useRef(false);
@@ -290,7 +292,14 @@ function GlassBody({
             <Title
               more={
                 <span className="dim">
-                  {coins.length === 1 ? 'one coin and dollars' : coins.length ? `${coins.length} coins and dollars` : ''}
+                  {/* in the title and not as a line of its own: what stands under this card would move when it goes */}
+                  {again
+                    ? 'Reading what you own now…'
+                    : coins.length === 1
+                      ? 'one coin and dollars'
+                      : coins.length
+                        ? `${coins.length} coins and dollars`
+                        : ''}
                 </span>
               }
               press={() => open('', { k: 'worth' })}
@@ -307,7 +316,7 @@ function GlassBody({
               {coins.length || dollars.length ? null : (
                 <Why what="What you own" of={[plug.holdings]} none={out ?? 'Nothing yet. What you add or buy stands here.'} />
               )}
-              {coins.length || dollars.length ? (
+              {(coins.length || dollars.length) && !again ? (
                 known(plug.holdings.read()) ? (
                   <Why what="Your trading account" of={[plug.account]} />
                 ) : (
