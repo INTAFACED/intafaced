@@ -1,0 +1,45 @@
+name: Compare trading days
+on:
+  push:
+    branches: [measure/by-day-overnight-5643]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Use the same patch and build its test dependencies
+        run: |
+          cp measure-quote.txt "$RUNNER_TEMP/measure.ts"
+          git checkout -q --detach HEAD~1
+          cd apps/customer
+          node --input-type=module -e "import {ensureBuilt} from '../../tooling/scripts/ensure-built.mjs';await ensureBuilt(process.cwd(), ['test'])"
+      - name: Replay matching histories against both versions
+        working-directory: apps/customer
+        run: |
+          set -eo pipefail
+          cp "$RUNNER_TEMP/measure.ts" src/next/live/reading/measure.test.ts
+          export FORCE_COLOR=0
+          for mode in before after after2 before2; do
+            echo "CASE $mode"
+            version=HEAD
+            if [[ $mode == before* ]]; then version=HEAD~1; fi
+            git show "$version:apps/customer/src/next/live/reading/habits.ts" >src/next/live/reading/habits.ts
+            node_modules/.bin/vitest run src/next/live/reading/measure.test.ts | tee "$RUNNER_TEMP/$mode"
+            grep 'ALL_MATCH' "$RUNNER_TEMP/$mode" > "$RUNNER_TEMP/$mode.hash"
+            diff "$RUNNER_TEMP/before.hash" "$RUNNER_TEMP/$mode.hash"
+          done
+
+
