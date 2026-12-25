@@ -324,7 +324,7 @@ export function Dock({
           } as CSSProperties
         }
       >
-        <Lens />
+        <Lens covered={covered} />
         {up ? (
           <div className="found nodrag">
             <div className="found-in" ref={list} {...(lists ? { id: LIST, role: 'listbox', 'aria-label': 'What this can mean' } : {})}>

@@ -13,8 +13,14 @@ import { Finger, type Seen } from './finger.tsx';
 import { Scrub } from './scrub.tsx';
 import { SheetIs } from './sheet.tsx';
 
+const lensProps: { covered?: boolean; sheet?: boolean }[] = [];
 vi.mock('./add.tsx', () => ({ AddMoney: () => null }));
-vi.mock('./lens.tsx', () => ({ Lens: () => null }));
+vi.mock('./lens.tsx', () => ({
+  Lens: (props: { covered?: boolean; sheet?: boolean }) => {
+    lensProps.push(props);
+    return null;
+  },
+}));
 
 const fingerOn =
   (el: Element) =>
@@ -162,6 +168,48 @@ it('absorbs a tap on the leaving panel but lets a drag catch it', () => {
     act(() => root.unmount());
     box.remove();
     filter.remove();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+// Catches: a sheet mounted behind the sign-in door staying unblurred, running its Lens WebGL reflection, and animating while covered.
+it('rests in place, blurs via .under, and pauses Lens when mounted behind the door (top=false)', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  lensProps.length = 0;
+  const animate = vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
+  const behindEl = document.createElement('div');
+  const box = document.createElement('div');
+  document.body.append(behindEl, box);
+  const root = createRoot(box);
+  try {
+    act(() =>
+      root.render(
+        <SheetIs
+          sheet={{ id: 2, page: { k: 'add' }, line: null, out: false }}
+          at={0}
+          z={0}
+          top={false}
+          next={null}
+          from={null}
+          close={vi.fn()}
+          stay={vi.fn(() => true)}
+          gone={vi.fn()}
+          under={() => behindEl}
+        />,
+      ),
+    );
+    const sheet = box.querySelector<HTMLElement>('.sh')!;
+    expect(sheet.classList.contains('under')).toBe(true);
+    expect(sheet.hasAttribute('data-still')).toBe(true);
+    expect(document.activeElement).not.toBe(sheet);
+    expect(animate).not.toHaveBeenCalled();
+    expect(lensProps.at(-1)).toMatchObject({ sheet: true, covered: true });
+    expect(behindEl.style.scale).toBe('0.955');
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    behindEl.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
