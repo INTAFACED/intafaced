@@ -3607,7 +3607,6 @@ body {
     font-size: 20px;
     letter-spacing: 0.2em;
   }
-  /* a review longer than the screen goes away under it: no figure is ever read through the button */
   /* As high as a thumb needs, over the button that is off until there is an answer. */
   & .s-again {
     display: block;
@@ -3617,6 +3616,7 @@ body {
     font-size: 14px;
     color: var(--w1);
   }
+  /* a review longer than the screen goes away under it: no figure is ever read through the button */
   & .s-waits {
     margin: 0 4px 8px;
     font-size: 13px;
