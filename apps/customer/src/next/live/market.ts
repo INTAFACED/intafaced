@@ -436,6 +436,7 @@ function candlesIn(one: Reading<{ value: VenueCandle[] }>): Answer<VenueCandle[]
 const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boolean> } => {
   const [symbol = '', step = ''] = key.split(' ');
   let before: readonly Candle[] = [];
+  let source: readonly VenueCandle[] = [];
   let shown: readonly Candle[] = [];
   let reading: Promise<boolean> | null = null;
   const listeners = new Set<() => void>();
@@ -458,7 +459,9 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
       return map(answer, (rows) => {
         const front = SLOW_MS[step] ? get(near) : null;
         const price = front?.is === 'known' && front.value === symbol ? asKnown(get(quote(symbol))) : null;
-        const now = upToNow(rows.map(drawn), price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
+        // A live tick keeps earlier rows. Redraw the last one even when unchanged to remove any previous price overlay.
+        const bars = rows.map((row, i) => (i < shown.length - 1 && row === source[i] ? shown[i]! : drawn(row)));
+        const now = upToNow(bars, price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
         const first = now[0]?.t ?? Infinity;
         get(older);
         // older pages stay joined to the newest one while it moves on; after a longer sleep they no longer meet it
@@ -467,6 +470,7 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
           const between = shown.filter((one) => one.t > last && one.t < first);
           before = (shown[shown.length - 1]?.t ?? last) < first ? [] : [...before, ...between].filter((one) => one.t < first);
         }
+        source = rows;
         shown = now;
         keepCandles(key, answer.at, now);
         return [...before, ...now];
