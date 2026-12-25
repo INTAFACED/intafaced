@@ -10,12 +10,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  apiSecurityHeaders,
-  lookSecurityHeaders,
-  securityHeaders,
-  signingSecurityHeaders,
-} from '../../apps/customer/deployment/render-security-headers.mjs';
+import { apiSecurityHeaders, lookSecurityHeaders, securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
 import { localStackState, STACK_PORTS } from './local-test-facts.mjs';
 import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
@@ -152,19 +147,6 @@ function indexWithBanner(dist, site) {
   return site === SITES.customer ? pageForEverybody(html) : withTestBanner(html, {});
 }
 
-function serveSigningPage(site, req, res) {
-  const { pathname } = new URL(req.url, 'http://sign.localhost');
-  const name = pathname === '/' ? 'sign.html' : /^\/assets\/[\w.-]+$/.test(pathname) ? pathname.slice(1) : null;
-  const { dir, error } = site.dist();
-  const file = name && !error ? path.join(dir, name) : null;
-  if (!['GET', 'HEAD'].includes(req.method) || !file || !fs.existsSync(file)) {
-    res.writeHead(404, signingSecurityHeaders());
-    return void res.end();
-  }
-  res.writeHead(200, { ...signingSecurityHeaders(), 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream' });
-  res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(file));
-}
-
 /** /walk-away as nginx.conf serves it: the page by its one name, a 404 for any other, and never the app. */
 function serveWalkAwayPage(dist, rel, req, res) {
   const file = path.join(dist, 'walk-away.html');
@@ -271,7 +253,6 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   };
   const server = http.createServer((req, res) => {
     const host = req.headers.host ?? '';
-    if (site === SITES.customer && host === `sign.localhost:${port}`) return serveSigningPage(site, req, res);
     if (host !== `${HOST}:${port}` && host !== `localhost:${port}`) {
       res.writeHead(403);
       return void res.end();
@@ -382,7 +363,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     if (rel.split(path.sep).some((seg) => seg.startsWith('.'))) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     if (site === SITES.customer && /^walk-away(?:\.html)?(?:\/|$)/.test(rel)) return serveWalkAwayPage(dist, rel, req, res);
     let target = null;
-    if (insideDir(dist, file) && rel !== '' && rel !== 'index.html' && rel !== 'sign.html') {
+    if (insideDir(dist, file) && rel !== '' && rel !== 'index.html') {
       try {
         const real = fs.realpathSync(file);
         if (!insideDir(dist, real)) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
