@@ -218,9 +218,9 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
     const s = this.settings.get(id);
     if (s) this.settings.set(id, { ...s, enabled: false, updatedAt: at });
   }
-  async setArmed(id: string, armed: boolean, at: Date) {
+  async setArmed(id: string, armed: boolean, _at: Date) {
     const s = this.settings.get(id);
-    if (s && s.enabled) this.settings.set(id, { ...s, armed, updatedAt: at });
+    if (s && s.enabled) this.settings.set(id, { ...s, armed });
   }
   async claim(input: AutoTopUpClaim): Promise<AutoTopUpClaimed> {
     const s = this.settings.get(input.settingId);
@@ -233,7 +233,7 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
     const d = decide(s, permission, { run: runAdded, used });
     if (d.kind === 'none' || !permission) return { kind: 'none' };
     if (d.kind === 'stopped') {
-      this.settings.set(s.id, { ...s, armed: false, stopped: d.reason, updatedAt: input.at });
+      this.settings.set(s.id, { ...s, armed: false, stopped: d.reason });
       return d;
     }
     const row: AutoTopUpAdd = {
@@ -254,7 +254,7 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
       updatedAt: input.at,
     };
     this.rows.push(row);
-    this.settings.set(s.id, { ...s, armed: false, stopped: null, nextSequence: s.nextSequence + 1, updatedAt: input.at });
+    this.settings.set(s.id, { ...s, armed: false, stopped: null, nextSequence: s.nextSequence + 1 });
     return { kind: 'claimed', add: row };
   }
   async adds(settingId: string) {
@@ -480,8 +480,8 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
     await this.sql`UPDATE trade.user_venue_auto_top_ups SET enabled = false, updated_at = ${at} WHERE id = ${id}`;
   }
 
-  async setArmed(id: string, armed: boolean, at: Date) {
-    await this.sql`UPDATE trade.user_venue_auto_top_ups SET armed = ${armed}, updated_at = ${at} WHERE id = ${id} AND enabled`;
+  async setArmed(id: string, armed: boolean, _at: Date) {
+    await this.sql`UPDATE trade.user_venue_auto_top_ups SET armed = ${armed} WHERE id = ${id} AND enabled`;
   }
 
   async claim(input: AutoTopUpClaim): Promise<AutoTopUpClaimed> {
@@ -514,7 +514,7 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
       const d = decide(s, permission, { run: parseAmount(run?.total ?? '0'), used: parseAmount(perm?.total ?? '0') });
       if (d.kind === 'none' || !permission) return { kind: 'none' };
       if (d.kind === 'stopped') {
-        await tx`UPDATE trade.user_venue_auto_top_ups SET armed = false, stopped = ${d.reason}, updated_at = ${input.at} WHERE id = ${s.id}`;
+        await tx`UPDATE trade.user_venue_auto_top_ups SET armed = false, stopped = ${d.reason} WHERE id = ${s.id}`;
         return d;
       }
       const inserted = AddRow.array().parse(
@@ -529,7 +529,7 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
       );
       await tx`
         UPDATE trade.user_venue_auto_top_ups
-        SET armed = false, stopped = NULL, next_sequence = ${s.nextSequence + 1}, updated_at = ${input.at}
+        SET armed = false, stopped = NULL, next_sequence = ${s.nextSequence + 1}
         WHERE id = ${s.id}`;
       return { kind: 'claimed', add: addOf(one(inserted, 'the top-up insert')) };
     });
