@@ -54,6 +54,7 @@ import {
   selfRestart,
   stackEnv,
   waitForRound,
+  watchBeside,
 } from './beta-host.mjs';
 import { installIfChanged } from './beta-try.mjs';
 
@@ -964,72 +965,136 @@ test('polling intervals and concurrency stay throttled while move/back asks stil
   }
 });
 
-test('a service that dies is started again within seconds, on a held beta too', async () => {
+/** Processes of a stack that end when a test says so, and what was started again. */
+const dying = (paths) => {
+  fs.mkdirSync(path.join(paths.state, 'logs'), { recursive: true });
+  const it = {
+    records: { trade: { pid: 11 }, notify: { pid: 12, hosted: true }, old: { pid: 13 } },
+    alive: new Set([11, 12]),
+    revived: [],
+    answers: 0,
+  };
+  let next = 21;
+  it.back = bringBack(paths, {
+    records: () => it.records,
+    runs: (rec) => it.alive.has(rec.pid),
+    revive: async (names) => {
+      it.revived.push(names);
+      if (it.answers === 0) for (const name of names) it.alive.add((it.records[name] = { pid: next++ }).pid);
+      return it.answers;
+    },
+  });
+  return it;
+};
+
+test('a service that dies is started again alone, and only one that was seen running', async () => {
   const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-died-')));
   try {
-    fs.mkdirSync(paths.root, { recursive: true });
-    const records = { trade: { pid: 11 }, notify: { pid: 12, hosted: true }, old: { pid: 13 } };
-    const alive = new Set([11, 12]);
-    const revived = [];
-    let answers = 0;
-    let now = 0;
-    const died = bringBack(paths, {
-      records: () => records,
-      runs: (rec) => alive.has(rec.pid),
-      revive: async (names) => {
-        revived.push(names);
-        if (answers === 0) {
-          records.trade = { pid: 21 };
-          alive.add(21);
-        }
-        return answers;
+    const it = dying(paths);
+    const tradeLog = path.join(paths.state, 'logs', 'trade.log');
+    const FULL = 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory';
+    fs.writeFileSync(tradeLog, 'started\n');
+    assert.equal(await it.back.look(), false);
+    assert.deepEqual(it.revived, []);
+
+    fs.appendFileSync(tradeLog, `an order of a person\n${FULL}\n----- frames\n`);
+    it.alive.delete(11);
+    assert.equal(await it.back.look(), false);
+    assert.equal(await it.back.look(), false);
+    assert.deepEqual(it.revived.splice(0), [['trade']], 'once, and not the one that was gone before anybody looked');
+    assert.match(fs.readFileSync(paths.log, 'utf8'), new RegExp(`died: trade, ${FULL}\n`));
+
+    fs.writeFileSync(paths.log, '');
+    it.alive.delete(21);
+    await it.back.look();
+    assert.deepEqual(it.revived.splice(0), [['trade']]);
+    assert.match(fs.readFileSync(paths.log, 'utf8'), /died: trade\n/, 'how the one before it ended is not its reason');
+
+    it.answers = 2;
+    it.alive.delete(22);
+    assert.equal(await it.back.look(), true, 'what could not be started alone wants a whole round');
+    assert.equal(await it.back.look(), false, 'and says so once');
+    it.revived.length = 0;
+    it.alive.delete(12);
+    assert.equal(await it.back.look(), true, 'the units of a host end together, and a whole round starts them');
+    assert.deepEqual(it.revived, []);
+  } finally {
+    fs.rmSync(paths.root, { recursive: true, force: true });
+  }
+});
+
+test('the watch goes on during a round, and keeps its hands off what the round starts and stops', async () => {
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-beside-')));
+  try {
+    const it = dying(paths);
+    let during = async () => {};
+    const watch = watchBeside(paths, {
+      back: it.back,
+      runWith: async () => {
+        await during();
+        return 0;
       },
-      why: () => 'FATAL ERROR: full',
-      clock: () => now,
     });
-    const watchWhile = (at, stop) =>
-      waitForRound(paths, {
-        ms: 60_000,
-        died,
-        clock: () => now,
-        sleep: async (t) => {
-          now += t;
-          if (now >= at) stop();
-        },
-      });
+    const stack = (cmd) => watch.run(paths, 'node', ['local-test-stack.mjs', cmd], {});
+    await watch.look();
 
-    await watchWhile(10_000, () => alive.delete(11));
-    assert.deepEqual(
-      revived.splice(0),
-      [['trade']],
-      'only the one that died starts again, once; one that never ran here is not its business',
-    );
-    assert.equal(now, 60_000, 'and the beta waits on for its next round');
-    assert.match(fs.readFileSync(paths.log, 'utf8'), /died: trade, FATAL ERROR: full/);
+    during = async () => {
+      it.alive.delete(it.records.trade.pid);
+      await watch.look();
+    };
+    await stack('build');
+    assert.deepEqual(it.revived.splice(0), [['trade']], 'one that dies while the next version is built comes back at once');
 
-    answers = 2;
-    now = 0;
-    await watchWhile(10_000, () => alive.delete(21));
-    assert.deepEqual(revived.splice(0), [['trade']]);
-    assert.ok(now <= 10_000 + 2 * DIED_POLL_MS, 'what could not be started alone gets a whole round at once');
+    await stack('switch');
+    assert.deepEqual(it.revived, [], 'one the round itself is switching is left to it');
+    await watch.look();
+    assert.deepEqual(it.revived.splice(0), [['trade']], 'and looked after again once the round is through with it');
 
-    now = 0;
-    await watchWhile(10_000, () => alive.delete(12));
-    assert.deepEqual(revived, [], 'the units of a host end together, and a whole round starts them');
-    assert.ok(now <= 10_000 + 2 * DIED_POLL_MS);
+    await stack('stop');
+    await watch.look();
+    assert.deepEqual(it.revived, [], 'what a round stopped on purpose stays stopped');
+    assert.equal(watch.wantsRound(), false);
+  } finally {
+    fs.rmSync(paths.root, { recursive: true, force: true });
+  }
+});
+
+test('a beta that misses more than one service alone gets its whole round within seconds', async () => {
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-whole-')));
+  try {
+    let now = 0;
+    await waitForRound(paths, {
+      ms: 60_000,
+      died: () => now >= 10_000,
+      clock: () => now,
+      sleep: async (t) => {
+        now += t;
+      },
+    });
+    assert.ok(now <= 10_000 + DIED_POLL_MS);
   } finally {
     fs.rmSync(paths.root, { recursive: true, force: true });
   }
 });
 
 test('why a service died is told in its own last sentence, and nothing else of its log', () => {
-  const log = 'an order of a person\nFATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n----- frames\n';
+  const own = 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory';
+  const log = `an order of a person\n${own}\n----- frames\n`;
   assert.equal(
-    lastWords('x', () => log),
-    'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory',
+    lastWords('x', 0, () => log),
+    own,
   );
   assert.equal(
-    lastWords('x', () => 'an order of a person\n'),
+    lastWords('x', log.length, () => log),
+    null,
+  );
+  assert.equal(
+    lastWords('x', 9_999, () => log),
+    own,
+    'a log begun again is read from its start',
+  );
+  assert.equal(
+    lastWords('x', 0, () => 'an order of a person\n'),
     null,
   );
   assert.equal(lastWords('/nowhere'), null);
