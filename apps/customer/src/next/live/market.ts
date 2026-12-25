@@ -30,7 +30,7 @@ import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
 import { readNoAnswer } from './orders/words';
-import { derive, has, live, map, perKey, toldOnce, type Answer, type Get } from './store';
+import { derive, has, live, map, perKey, perObject, toldOnce, type Answer, type Get } from './store';
 import { together } from './together';
 
 /** As many rows as the desk has room for on a large screen. */
@@ -426,6 +426,8 @@ const drawn = (one: VenueCandle): Candle => ({
   c: chartValue(one.closePrice),
   v: chartValue(one.baseVolume),
 });
+// A live update replaces the last candle or adds one. The unchanged rows keep their objects.
+const drawLive = perObject(drawn);
 
 /** Every read of candles comes back by itself after a few seconds. So while nobody answers, a chart says what is late and sends nobody to try again. */
 export const CANDLES_LATE = 'The candles are late. We keep asking.';
@@ -458,7 +460,7 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
       return map(answer, (rows) => {
         const front = SLOW_MS[step] ? get(near) : null;
         const price = front?.is === 'known' && front.value === symbol ? asKnown(get(quote(symbol))) : null;
-        const now = upToNow(rows.map(drawn), price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
+        const now = upToNow(rows.map(drawLive), price && has(price) && !price.late ? (price.value.last ?? price.value.mark) : null);
         const first = now[0]?.t ?? Infinity;
         get(older);
         // older pages stay joined to the newest one while it moves on; after a longer sleep they no longer meet it
