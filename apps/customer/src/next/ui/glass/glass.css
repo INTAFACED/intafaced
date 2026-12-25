@@ -606,6 +606,10 @@ body {
   & small:last-child {
     right: 0;
   }
+  & small.both {
+    left: 0;
+    text-align: center;
+  }
   & small.warn {
     color: var(--warn);
   }

@@ -112,6 +112,25 @@ const UNREAD = ' couldn’t be read';
 export function useUnread(): readonly { id: string; words: string }[] {
   return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && /^(trading|spending|between)$|^wallet-/.test(g.id)) ?? [];
 }
+/** Several places at once are counted, and a press names them: a sentence with all of them in it runs out of its line. The engine goes on asking by itself. */
+export function Unread({ all }: { all: readonly { id: string; words: string }[] }): JSX.Element {
+  const [on, set] = useState(false);
+  return (
+    <span className="unread">
+      <button type="button" aria-expanded={on} onClick={() => set(!on)} onKeyDown={(e) => (e.key === 'Escape' && on ? set(false) : null)}>
+        {all.length} places couldn’t be read
+      </button>
+      {on ? (
+        <span className="unread-list" role="status">
+          {all.map((g) => (
+            <span key={g.id}>{g.words}</span>
+          ))}
+          <span className="dim">We keep asking. Nothing you have to do.</span>
+        </span>
+      ) : null}
+    </span>
+  );
+}
 /** What the total leaves out because nobody could read it, or null when all of it is in there. */
 export function useLeftOut(): string | null {
   const out = useUnread();

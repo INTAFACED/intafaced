@@ -356,8 +356,11 @@
   & .watchAddress input::placeholder{color:var(--soft)}
   & .watchAddress small{display:block;padding:3px}
   & .worthline{position:relative}
-  & .worthline>.warn{position:absolute;right:10px;top:5px}
-  & .worthline .pair{padding:3px 12px;font-size:var(--sm)}
+  /* rows never lie over the rows below them: only the line of the day gives way */
+  & .worthline:has(>.pair){flex:none;padding:0}
+  & .worthline .pair{padding:0 12px}
+  & .wallet>small{display:flex;gap:.4em;white-space:nowrap}
+  & .wallet>small>.warn{margin-left:auto}
   & .stairs{flex:none}
   & .stairs .mid{height:32px}
   & .bookRest{min-height:0;flex:1;display:flex;flex-direction:column}
