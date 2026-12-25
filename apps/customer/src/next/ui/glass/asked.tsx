@@ -102,9 +102,11 @@ export function useAskedTime(plug: Plug, text: string): Known<unknown> {
         ? (plug.walkAway ?? plug.leaving)
         : /\bif\b/i.test(t)
           ? plug.money?.gaps
-          : /\borders?\b/i.test(t)
-            ? plug.orders
-            : undefined;
+          : /\balerts?\b/i.test(t)
+            ? plug.daily?.alerts
+            : /\borders?\b/i.test(t)
+              ? plug.orders
+              : undefined;
   return useLive<unknown>(source ?? NEVER);
 }
 /** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */

@@ -9,7 +9,7 @@ import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
-import { Brings, Made, sharesOf, soon, swapOf, type Soon } from '../columns/home.tsx';
+import { Brings, Made, sharesOf, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -394,21 +394,12 @@ function Then({ x }: { x: Soon }): JSX.Element {
     </button>
   );
 }
-const useSoon = (): Soon[] => {
-  const plug = usePlug();
-  useLive(plug.orders);
-  useLive(plug.positions);
-  useLive(plug.quotes);
-  useKnown(plug.daily?.alerts);
-  useKnown(plug.money?.moves);
-  return soon(plug);
-};
 export function NextIs(): JSX.Element {
   const plug = usePlug(),
     all = useSoon(),
     leaving = useKnown(plug.leaving),
-    timed = all.filter((x) => x.until),
-    near = all.filter((x) => !x.until),
+    timed = all.filter(byTime),
+    near = all.filter((x) => !byTime(x)),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
@@ -430,7 +421,7 @@ export function NextIs(): JSX.Element {
           ))}
         </Group>
       ) : (
-        <Said what="Your trades and orders" of={[plug.positions, plug.orders]} none="No stop, target, order or alert waits for a price." />
+        <Said {...waitingFor(plug)} />
       )}
       {funded.length ? (
         <Group name="What holding brings" more="a day">

@@ -4,7 +4,7 @@ import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import type { Dec, MarketId } from '../../plug.ts';
 import { listed } from './cents.ts';
-import { SoonRow, soon } from './home.tsx';
+import { SoonRow, useSoon } from './home.tsx';
 import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, when, Left } from './kit.tsx';
 import { outcomeOf } from './outcome.ts';
 import { useNoMoves } from './state.tsx';
@@ -112,11 +112,7 @@ export function Others({ but }: { but: MarketId | null }): JSX.Element | null {
 }
 /** The nearest things that will happen by themselves. */
 export function Soonest({ most }: { most: number }): JSX.Element | null {
-  const plug = usePlug();
-  useKnown(plug.orders);
-  useKnown(plug.positions);
-  useKnown(plug.quotes);
-  const all = soon(plug).slice(0, Math.max(4, most));
+  const all = useSoon().slice(0, Math.max(4, most));
   return all.length ? (
     <>
       <Part name="Comes next" a="at" b="from now" c="away" />
