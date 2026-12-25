@@ -4,9 +4,11 @@ import type { KeptMonths } from '@intafaced/contracts/trade-kept-months-procedur
 import { dec, str, times, ZERO } from '../../../data/decimal';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { Dec, Live, Range, Refused, Time, Trade } from '../../plug';
+import type { Paid } from '../../plug/rest';
 import type { Activity, ActivityAsk, Drawn, Fees, Money, MoneyPreview, Move, Rate, Somebody, Statement, Way, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
+import { feesIn } from '../rest/fees';
 import { soonOf } from '../moves/sending/pace';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
@@ -143,8 +145,23 @@ export const everyUntold = everyOne((now) => now.untold);
 const sold = kept(({ rows }: Pick<Told, 'rows'>) => coinsSold(rows));
 /** What came of the coins they sold, by market. */
 export const everySold = everyOne(({ rows }) => sold({ rows }));
-/** What the reading of somebody's trades is made from: the same lines and the same trades that Activity shows. `cut`: there were older ones. */
-export const everyEnded = everyOne(({ ended, untold, rows, fills }) => ({ ended, untold, rows, cut: fills >= MOST_FILLS }));
+/**
+ * What the reading of somebody's trades is made from: the same lines and the same trades that Activity shows. `cut`: there were older ones. `silent`: a
+ * list didn't answer that isn't about trades, and a fee can stand in it.
+ */
+export const everyEnded = everyOne((now) => {
+  const { ended, untold, rows, fills } = now;
+  return { ended, untold, rows, cut: fills >= MOST_FILLS, silent: unbooked(now) !== null };
+});
+
+const [WEEK_AGO, feesSince] = [Date.parse(account.since), kept(feesIn)];
+/** Every fee of the last days, of the same lines that Activity and `results` add up. While a list is missing that can hold one, nobody knows them. */
+export const weekFees = part((get): Answer<readonly Paid[]> => {
+  if (!isHere(get, WEEK_AGO)) return LOADING;
+  const now = get(told);
+  const out = has(now) ? unbooked(now.value) : null;
+  return out === null ? map(now, ({ rows }) => feesSince({ rows, since: WEEK_AGO })) : unread(out);
+});
 
 const PAGE = 100;
 type Shown = { count: number; whole: boolean; today: Time };

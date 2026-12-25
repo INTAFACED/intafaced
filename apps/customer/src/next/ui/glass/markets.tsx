@@ -2,6 +2,7 @@
 import { neg, toPixel } from '../../base/dec.ts';
 import {
   memo,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -165,12 +166,20 @@ export function MarketsRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const shown: readonly Page[] = trail.length ? trail : [{ k: 'coin', id: on ?? largest(plug) }];
   const pick = useCallback((id: string) => house.open('home', 0, '', { k: 'coin', id }), [house]),
     still = trail.length < 2 && (!first || first.k === 'coin');
+  // Mount the right-hand coin chart/stats dock one frame after the market list so Frame 1 paints immediately with identical pane geometry.
+  const [dockReady, setDockReady] = useState(() => trail.length > 0);
+  useEffect(() => {
+    if (dockReady) return;
+    const raf = requestAnimationFrame(() => startTransition(() => setDockReady(true)));
+    return () => cancelAnimationFrame(raf);
+  }, [dockReady]);
+  const showDock = dockReady || trail.length > 0;
   return (
     <div className="split markets">
       <Guard>
         <Overview on={on} pick={pick} walk={still} />
       </Guard>
-      <Dock trail={shown} back={back} shut={shut} />
+      <Dock trail={shown} back={back} shut={shut} wait={!showDock} />
     </div>
   );
 }
@@ -389,7 +398,11 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
                 (why ??
                 (counted.length
                   ? `${counted.length} of ${many} can be compared with a usual day so far.`
-                  : 'No day here can be compared with a usual one yet.'))
+                  : board?.without === 'reading'
+                    ? 'Reading what a usual day is…'
+                    : board?.without === 'unread'
+                      ? 'What a usual day is can’t be read right now.'
+                      : 'No day here can be compared with a usual one yet.'))
               )}
             </p>
           </div>

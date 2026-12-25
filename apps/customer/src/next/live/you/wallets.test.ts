@@ -11,7 +11,7 @@ const at = vi.hoisted(() => ({
   exports: 0,
   noted: 0,
   opened: 0,
-  wallets: [] as { info: { uuid: string; name: string; icon: string }; provider: object }[],
+  wallets: [] as { info: { uuid: string; name: string; icon: string; rdns?: string }; provider: object }[],
   used: 'used',
   second: { ok: true, data: {} } as object,
   seconds: 0,
@@ -154,6 +154,16 @@ it('doesn’t claim that nothing happened when no answer came after the passkey'
   at.exported = { ok: false, failure: 'down' };
   expect(await open({}).order({ do: 'back up the wallet', with: 'key' })).toMatchObject({ result: 'unanswered' });
   expect(at.noted).toBe(0);
+});
+
+// Catches: a black square beside the wallet somebody comes back with.
+it('shows the picture of a wallet from their browser, and none for the first one we made', () => {
+  const icon = 'data:image/svg+xml,TEST';
+  at.wallets = [
+    { info: { uuid: 'TEST-1', name: 'MetaMask', icon, rdns: 'io.metamask' }, provider: {} },
+    { info: { uuid: 'TEST-2', name: 'INTAFACED wallet with a passkey', icon, rdns: 'com.intafaced.wallet.first' }, provider: {} },
+  ];
+  expect(open({}).facts.here.map((one) => one.picture)).toEqual([icon, null]);
 });
 
 it('says which wallet they said no in', async () => {

@@ -87,6 +87,7 @@ const SECRET_IDENTIFIER =
   /(?:^|[._$-])(?:pass(?:word|wd|phrase)|secret|secretkey|privatekey|apikey|api_key|accesskey|access_key|credential|authtoken|auth_token|apitoken|api_token)s?$|^(?:secret|password|passphrase|privatekey|private_key|apikey|api_key|accesskey|access_key|apitoken|api_token|authtoken|auth_token)[a-z0-9_$]*$/i;
 
 const MIN_SOURCE_LITERAL_LENGTH = 8;
+const OPAQUE_CONFIG_LITERAL = /^(?:[a-f0-9]{32}|["'][a-f0-9]{32}["']),?$/i;
 
 const WALLET_SIGNING_TREE = /(^|[\\/])01_wallet_rpc[\\/]/;
 const WALLET_SIGNING_LITERAL = /\b(?:sendFrom|sendTo|sendRaw|sendTransaction|transfer|withdraw)[A-Za-z]*\s*\(\s*(["'])([^"'\n]{8,})\1/g;
@@ -229,35 +230,13 @@ const isFilePathList = (key, rawValue) => /^tokens$/i.test(key) && FILE_PATH_LIS
  */
 const isTokenIndexPair = (key, rawValue) => /^tokens$/i.test(key) && /^\[\s*\d{1,5}\s*,\s*\d{1,5}\s*\]\s*,?$/.test(rawValue.trim());
 
-/**
- * A source constant that holds the NAME of an environment variable, or a URL
- * route, not a credential.
- *
- *   public static final String SECRET_ENV = "INTERNAL_SERVICE_SECRET";   // the env var's name
- *   export const API_KEY_OWNERSHIP_PATH = '/internal/api-keys';           // an HTTP route
- *
- * Both identifiers START with a credential word, so the identifier rule fires.
- * Both are told apart by BOTH halves matching, never by the value alone:
- *   · the identifier ENDS in `_ENV`/`_ENV_NAME`/`_ENV_VAR` and the value is an
- *     UPPER_SNAKE_CASE name made of LETTERS ONLY with at least one underscore
- *     (no digits: `PROD_ADMIN_PW_2026_XK9Q` is a password, not a name); or
- *   · the identifier ENDS in `_PATH`/`_ROUTE`/`_ENDPOINT`/`_URL`/`_URI` and the
- *     value is a route: `/`-rooted segments that are lowercase words (hyphens
- *     allowed), `v1`-style versions, `{param}` or `:param`. Upper-case letters,
- *     digits inside a word, `_`, `.` and `~` are not route segments, so
- *     `/MUTANT-...`, `/services/T0AAAA/B0BBBB/<token>` and `/v1/sk_live_...`
- *     are still findings.
- * `SECRET_ENV = "hunter2xyz"` and `API_KEY_PATH = "Zm9vYmFy"` are still findings.
- * @param {string} normalisedName identifier after camelCase to snake_case
- * @param {string} value
- */
+// A pointer must name a credential setting or describe the API key resource the constant refers to.
 const ENV_NAME_VALUE = /^[A-Z]+(?:_[A-Z]+)+$/;
-const ROUTE_VALUE = /^(?:\/(?:[a-z]+(?:-[a-z]+)*|v\d+|\{[A-Za-z]+\}|:[A-Za-z]+))+\/?$/;
+const API_KEY_ROUTE = /^\/(?:internal|v\d+)\/api-keys(?:\/(?:\{[A-Za-z]+\}|:[A-Za-z]+)(?:\/[a-z]+(?:-[a-z]+)*)?)?\/?$/;
 const isPointerNotSecret = (normalisedName, value) => {
   const v = value.trim();
-  if (/(?:^|_)ENV(?:_NAME|_VAR)?$/i.test(normalisedName) && ENV_NAME_VALUE.test(v)) return true;
-  if (/_(?:PATH|ROUTE|ENDPOINT|URL|URI)$/i.test(normalisedName) && ROUTE_VALUE.test(v)) return true;
-  return false;
+  if (/(?:^|_)ENV(?:_NAME|_VAR)?$/i.test(normalisedName)) return ENV_NAME_VALUE.test(v) && SECRET_KEY.test(v);
+  return /^API_KEY(?:_\w+)?_(?:PATH|ROUTE|ENDPOINT|URL|URI)$/i.test(normalisedName) && API_KEY_ROUTE.test(v);
 };
 
 export function scanFiles({ files, filesToScan, trackedFiles, readContent, noRegister = false, scoped = false }) {
@@ -310,7 +289,8 @@ export function scanFiles({ files, filesToScan, trackedFiles, readContent, noReg
       const assignment = declLine === null ? null : /^[-\s]*["']?([A-Za-z0-9_.\-[\]]+)["']?\s*[:=]\s*(.*)$/.exec(declLine);
       if (assignment) {
         const [, key, rawValue] = assignment;
-        const value = rawValue.replace(/\s+#.*$/, '').replace(/^['"]|['"]$/g, '');
+        const literal = rawValue.replace(/\s+#.*$/, '').trim();
+        const value = literal.replace(/^['"]|['"]$/g, '');
 
         for (const conv of SECRET_BY_CONVENTION) {
           if (!conv.key.test(key)) continue;
@@ -327,20 +307,23 @@ export function scanFiles({ files, filesToScan, trackedFiles, readContent, noReg
           });
         }
 
+        const opaque = OPAQUE_CONFIG_LITERAL.test(literal);
         if (
-          SECRET_KEY.test(key) &&
-          !NOT_ACTUALLY_SECRET.some((p) => p.test(key)) &&
-          !isAttributeNameField(key, value) &&
-          !isCacheKeyField(rel, key, value, getTrackedFiles)
+          opaque ||
+          (SECRET_KEY.test(key) &&
+            !NOT_ACTUALLY_SECRET.some((p) => p.test(key)) &&
+            !isAttributeNameField(key, value) &&
+            !isCacheKeyField(rel, key, value, getTrackedFiles))
         ) {
           assignmentsChecked++;
-          if (declaredUsernames.has(value.toLowerCase()) && value.trim() !== '') {
-          } else if (
-            !isPlaceholder(value) &&
-            !isRecordSchemaPublic(rel, key, value) &&
-            !isFilePathList(key, rawValue) &&
-            !isTokenIndexPair(key, rawValue)
-          ) {
+          const publicValue =
+            !opaque &&
+            ((declaredUsernames.has(value.toLowerCase()) && value.trim() !== '') ||
+              isPlaceholder(value) ||
+              isRecordSchemaPublic(rel, key, value) ||
+              isFilePathList(key, rawValue) ||
+              isTokenIndexPair(key, rawValue));
+          if (!publicValue) {
             violations.push({
               check: 'committed-credential',
               file: rel,
@@ -504,9 +487,7 @@ function main() {
       console.error(`      ${v.detail}\n`);
     }
     console.error('  A committed credential is invisible in review and permanent in history.');
-    console.error(
-      '  If a value here is genuinely not a secret, make it say so (see PLACEHOLDER_VALUES\n  in tooling/ci/secret-scan.mjs) rather than widening the rule.\n',
-    );
+    console.error('  For a false alarm, show why the field is public and test both the public case and a planted mistake.\n');
     console.error('  If it IS a secret and the fix is an owner rotation rather than an edit, it goes');
     console.error(`  in KNOWN_DISCLOSED with an action id from ${ROTATION_DOC} —\n  never in EXEMPT_PATHS.\n`);
     process.exit(1);

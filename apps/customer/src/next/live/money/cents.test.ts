@@ -1,0 +1,253 @@
+import { describe, expect, it } from 'vitest';
+import { add, dec, roundScaled, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import type { Account, Dec } from '../../plug';
+import type { Place, Way, Where } from '../../plug/money';
+import { inTrading } from '../../ui/desk/core';
+import { previewOf } from '../moves/sending/ways';
+import { behindOf, shared, written } from './cents';
+import { haveOf, type Coin, type Have, type Kept, type Seen } from './have';
+
+const PRICES: Record<string, string> = { USDC: '1', ETH: '1703.77', BTC: '90123.45', HYPE: '27.183', SOL: '131.0049', PURR: '0.0731' };
+const COINS = Object.keys(PRICES).filter((one) => one !== 'USDC');
+
+/** The same made-up numbers each time, so that an account that fails is found again by its number. */
+function dice(seed: number) {
+  let state = seed + 1;
+  const next = (): number => {
+    state = (Math.imul(state ^ (state >>> 15), 2246822507) + 0x9e3779b9) | 0;
+    return ((state ^ (state >>> 13)) >>> 0) / 2 ** 32;
+  };
+  const whole = (below: number) => Math.floor(next() * below);
+  /** Mostly crumbs, where a cent shows, and now and then a fortune. Six decimals, as a dollar here has them. */
+  const amount = (): Dec => str(BigInt(whole([900, 90_000, 9_000_000, 2_000_000_000][whole(4)]!)) * 10n ** 12n);
+  return { whole, amount, maybe: (part: number) => next() < part };
+}
+const coin = (asset: string, amount: Dec): Coin => ({ asset, amount, sure: true });
+function seenOf(seed: number): Seen & { readonly equity: Dec; readonly other: Dec; readonly apart: Dec } {
+  const { whole, amount, maybe } = dice(seed);
+  const now = 1_000;
+  const some = (most: number): Coin[] =>
+    COINS.filter(() => maybe(most / COINS.length)).map((asset) => {
+      const worth = dec(amount())!;
+      return coin(asset, str((worth * 10n ** 18n) / dec(PRICES[asset]!)!));
+    });
+  const [equity, other, apart] = [amount(), maybe(0.3) ? amount() : '0', maybe(0.2) ? amount() : '0'];
+  const kept = (n: number): Kept[] =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `${i}`,
+      words: `${i}`,
+      market: `M${i}`,
+      amount: amount(),
+      free: { words: '', draft: {} as never },
+    }));
+  const dollars = add(dec(equity)!, dec(other)!);
+  return {
+    equity,
+    other,
+    apart,
+    address: '0x',
+    exchange: '',
+    copied: maybe(0.1),
+    trading: {
+      value: {
+        coins: [coin('USDC', str(dollars)), ...some(3)],
+        ...(apart === '0' ? {} : { separate: [coin('USDC', apart)] }),
+        leaves: maybe(0.1) ? null : str((dollars * BigInt(whole(101))) / 100n),
+        ...(other === '0' ? {} : { forCoins: other }),
+        stays: maybe(0.1),
+        apart: [],
+        positions: kept(whole(6)),
+        orders: kept(whole(4)),
+      },
+      at: now,
+    },
+    wallet: [
+      { chainId: 1, name: 'One', coins: { value: [coin('USDC', amount()), ...some(3)], at: now }, unread: [], gas: 'ETH' },
+      { chainId: 2, name: 'Two', coins: { value: some(2), at: now }, unread: [], gas: maybe(0.5) ? 'BTC' : null },
+    ],
+    spending: maybe(0.4)
+      ? { value: { label: 'Card', coins: [coin('USDC', amount())], leaves: maybe(0.5) ? [coin('USDC', amount())] : null }, at: now }
+      : null,
+    between: {
+      value: Array.from({ length: whole(3) }, (_, i) => ({
+        id: `${i}`,
+        to: (['trading', 'wallet', 'spending'] as const)[whole(3)]!,
+        asset: maybe(0.7) ? 'USDC' : 'ETH',
+        amount: amount(),
+      })),
+      at: now,
+    },
+    price: (asset) => PRICES[asset] ?? null,
+    change: () => null,
+    name: () => null,
+  };
+}
+const partial = <T>(some: Partial<T>): T => some as T;
+const cents = (of: Scaled) => roundScaled(of, 2);
+const sum = (all: readonly (Dec | null | undefined)[]) => sumOf(all.map((one) => dec(one) ?? ZERO));
+const lies = (all: Pick<Have, 'holdings'>, where: Where) => all.holdings.filter((one) => one.where === where && !one.onItsWay);
+const apartBy = (a: Dec | null | undefined, b: Dec | null | undefined) => {
+  const off = sub(dec(a)!, dec(b)!);
+  return off < ZERO ? -off : off;
+};
+
+describe('what a person has, as it is written', () => {
+  const accounts = Array.from({ length: 4_000 }, (_, seed) => {
+    const seen = seenOf(seed);
+    const have = haveOf(seen, 1_000);
+    return { seed, seen, have, says: written(have) };
+  });
+
+  it('comes to its sum to the cent, from the total down to the last line', () => {
+    let missed = 0;
+    for (const { seed, have, says } of accounts) {
+      const all = `account ${seed}`;
+      const places = says.places.filter((one) => !one.aside);
+      const ways = says.holdings.filter((one) => one.onItsWay && !one.aside);
+      const total = cents(dec(have.everything) ?? sum(have.holdings.filter((one) => !one.aside).map((one) => one.value)));
+      expect(add(sum(places.map((one) => one.value)), sum(ways.map((one) => one.cents))), all).toBe(total);
+      expect(sum(says.holdings.filter((one) => !one.aside).map((one) => one.cents)), all).toBe(total);
+      if (cents(sum(have.places.map((one) => str(cents(dec(one.value)!))))) !== cents(sum(have.places.map((one) => one.value)))) missed++;
+      for (const place of says.places) {
+        const at = `${all}, ${place.where}`;
+        const held = sum(place.stuck.map((one) => one.amount));
+        expect(add(dec(place.mayLeave)!, held), at).toBe(dec(place.value));
+        expect(sum(lies(says, place.where).map((one) => one.cents)), at).toBe(dec(place.value));
+        for (const { parts, amount, words } of place.stuck)
+          if (parts) expect(sum(parts.map((one) => one.amount)), `${at}: ${words}`).toBe(dec(amount));
+      }
+    }
+    // rounded each for itself, many of these accounts would miss their sum
+    expect(missed).toBeGreaterThan(400);
+  });
+
+  it('gives a coin in trading one amount, in the list of coins and among what can’t leave', () => {
+    for (const { seed, says } of accounts)
+      for (const part of says.places[0]!.stuck.find((one) => one.why === 'coins')?.parts ?? [])
+        expect(part.amount, `account ${seed}: ${part.id}`).toBe(lies(says, 'trading').find((one) => one.asset === part.id)!.cents);
+  });
+
+  it('says of trading what the desk says of it, which knows no other place', () => {
+    let split = 0;
+    for (const { seed, seen, have, says } of accounts) {
+      const { equity, other, apart } = seen;
+      const account = partial<Account>({
+        equity,
+        inTrading: have.places[0]!.value,
+        ...(other === '0' ? {} : { forCoins: { all: other, free: other } }),
+        ...(apart === '0' ? {} : { separateDollars: apart }),
+      });
+      const desk = inTrading(account);
+      const place = says.places[0]!;
+      expect(apartBy(place.value, str(cents(dec(desk.all)!))) <= dec('0.01')!, `account ${seed}`).toBe(true);
+      if (dec(place.value) !== cents(dec(desk.all)!)) continue;
+      const alone = haveOf({ ...seen, wallet: [], spending: null, between: { value: [], at: 1_000 }, copied: false }, 1_000);
+      const behind = (all: readonly Place[]) => all[0]!.stuck.find((one) => one.why === 'positions')?.parts;
+      expect(behind(written(alone).places), `account ${seed}`).toEqual(behind(says.places));
+      const coins = desk.parts.find((one) => one.name === 'Coins');
+      if (coins) split++;
+      expect(dec(place.stuck.find((one) => one.why === 'coins')?.amount) ?? ZERO, `account ${seed}`).toBe(dec(coins?.cents) ?? ZERO);
+    }
+    expect(split).toBeGreaterThan(400);
+  });
+
+  it('stays beside what it exactly is, below zero never, and keeps the exact worth of a coin', () => {
+    const near = dec('0.03')!;
+    for (const { seed, have, says } of accounts) {
+      const all = `account ${seed}`;
+      const odd = says.holdings.filter(
+        (one, i) => one.value !== have.holdings[i]!.value || apartBy(one.cents, one.value) > near || dec(one.cents)! < ZERO,
+      );
+      expect(odd, all).toEqual([]);
+      says.places.forEach((place, i) => {
+        const was: Place = have.places[i]!;
+        expect(apartBy(place.value, was.value) <= near, `${all}: ${place.where} ${was.value} as ${place.value}`).toBe(true);
+        expect(apartBy(place.mayLeave, was.mayLeave) <= near, `${all}: ${place.where} may leave ${was.mayLeave} as ${place.mayLeave}`).toBe(
+          true,
+        );
+        expect(dec(place.mayLeave)! >= ZERO, all).toBe(true);
+      });
+    }
+  });
+
+  it('writes the dollars that can leave trading as the form does, wherever something else can take the cent', () => {
+    let kept = 0;
+    let all = 0;
+    for (const { have, says } of accounts) {
+      const [was, now] = [have.places[0]!, says.places[0]!];
+      if (!was.stuck.some((one) => one.why !== 'coins' && dec(one.amount)! >= dec('0.05')!)) continue;
+      all++;
+      if (dec(now.mayLeave) === cents(dec(was.mayLeave)!)) kept++;
+    }
+    expect(all).toBeGreaterThan(400);
+    expect(kept).toBe(all);
+  });
+});
+
+describe('the margin of a trade on the desk', () => {
+  const trade = (id: string, amount: Dec): Kept => ({
+    id,
+    words: id,
+    market: `${id}-PERP`,
+    amount,
+    free: { words: '', draft: {} as never },
+  });
+  const account = (dollars: Dec, leaves: Dec, positions: readonly Kept[]) =>
+    haveOf(
+      {
+        ...seenOf(1),
+        trading: { value: { coins: [coin('USDC', dollars)], leaves, stays: false, apart: [], positions, orders: [] }, at: 1_000 },
+      },
+      1_000,
+    );
+  it('stands there in the cents of Money, and they come to what is held', () => {
+    const positions = [trade('BTC', '1493.8751'), trade('ETH', '1201.5649')];
+    const have = account('10039.0179', '7343.5779', positions);
+    expect(behindOf(have, positions)).toEqual({ 'BTC-PERP': '1493.88', 'ETH-PERP': '1201.56' });
+    expect(written(have).places[0]).toMatchObject({ value: '10039.02', mayLeave: '7343.58' });
+  });
+  // Catches: what is left behind a trade told as its margin, once a loss has eaten into it ($20 for a margin of $50)
+  it('isn’t told by what is left for it, where the account no longer covers every margin', () => {
+    const positions = [trade('BTC', '100'), trade('ETH', '50')];
+    expect(behindOf(account('120', '0', positions), positions)).toEqual({ 'BTC-PERP': '100' });
+    expect(behindOf(account('10', '0', [trade('SOL', '40')]), [trade('SOL', '40')])).toEqual({});
+  });
+});
+
+describe('sending all of a place that stands in whole cents', () => {
+  const way = partial<Way>({
+    id: 'w',
+    from: 'wallet',
+    to: 'trading',
+    asset: 'USDC',
+    least: '1',
+    fee: '0',
+    legs: 1,
+    off: null,
+    dangers: [],
+    takes: 60,
+  });
+  const from = (most: Dec, amount: Dec, value: Dec) =>
+    previewOf(
+      { do: 'move', from: 'wallet', to: 'trading', asset: 'USDC', amount },
+      { ...way, most },
+      {
+        places: [partial<Place>({ where: 'wallet', value, read: 'known' })],
+      },
+    );
+  it('takes the last digit along and leaves nothing, never less than nothing', () => {
+    expect(from('40.004', 'all', '40')).toMatchObject({ amount: '40.004', from: { before: '40', after: '0' }, problems: [] });
+    expect(from('40.004', '50', '40')).toMatchObject({ from: { after: '-10' }, problems: [{ weight: 'stops' }] });
+  });
+});
+
+describe('a sum that is shared out', () => {
+  const of = (...all: readonly string[]) => all.map((one) => ({ of: dec(one)!, last: 0 }));
+  it('gives the cent to whoever was closest to it', () => {
+    expect(shared(of('7343.5779', '0.6651', '2695.4392'), dec('10039.68')!).map(str)).toEqual(['7343.58', '0.66', '2695.44']);
+  });
+  it('gives nothing to a part that is nothing, and leaves a debt a debt', () => {
+    expect(shared(of('0', '0.004', '0.004'), dec('0.01')!).map(str)).toEqual(['0', '0.01', '0']);
+    expect(shared(of('-5.004', '9.008'), dec('4')!).map(str)).toEqual(['-5.01', '9.01']);
+  });
+});

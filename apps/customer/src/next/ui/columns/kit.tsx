@@ -2,13 +2,13 @@
 import { dateWords } from './locale.ts';
 import { createContext, memo, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
-import { farTold } from '../../base/distance.ts';
+import { farTold, waitingSize } from '../../base/distance.ts';
 import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import type { Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Order, Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
@@ -155,6 +155,8 @@ export function many(of: Dec, most = 6): string {
   const cut = round(a, Math.min(18, keep), 'floor').split('.');
   return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
 }
+/** A waiting order on a chart, in a list or in the answer to a question. */
+export const waitingOrder = (o: Order): string => `${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(waitingSize(o))}`;
 /** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
 export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
   coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;
@@ -605,15 +607,7 @@ export function Go({
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
   return (
     <div className="gobox">
-      <button
-        type="button"
-        className={`go ${kind}`}
-        data-go=""
-        {...go}
-        onKeyDown={(e) => {
-          if (e.repeat && e.key === 'Enter') e.preventDefault();
-        }}
-      >
+      <button key={step?.words} type="button" className={`go ${kind}`} data-go="" {...go}>
         {step ? step.words : children}
         <kbd>{hint}</kbd>
       </button>

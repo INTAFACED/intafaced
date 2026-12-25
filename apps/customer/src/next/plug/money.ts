@@ -49,7 +49,10 @@ export interface StuckPart {
   /** What would free it, one step before its own review: "Close it", "Cancel it". */
   free: { words: string; draft: Draft } | null;
 }
-/** One place, in dollars. `value` = `mayLeave` + the sum of `stuck`, always. */
+/**
+ * One place, in dollars and whole cents as they are written. `value` = `mayLeave` + the sum of `stuck`, always, and the places come to
+ * `account.everything` to the cent, together with what is on its way.
+ */
 export interface Place {
   where: Where;
   name: string; // "Your wallet"
@@ -57,7 +60,7 @@ export interface Place {
   keptBy: string;
   /** The person's own address there, when there is one. */
   address: string | null;
-  /** The sum of the `holdings` that lie here and have arrived. */
+  /** The sum of the `holdings` that lie here and have arrived, as they are written (`Holding.cents`). */
   value: Dec;
   mayLeave: Dec;
   stuck: readonly Stuck[];
@@ -122,6 +125,8 @@ export interface Way {
   takes: number | null;
   /** What the person has to do on the way. */
   needs: readonly ('code' | 'signature')[];
+  /** Out of trading into the wallet: the coin it lacks to go on from there, because that network takes its fee in it. Null: it lacks none. Missing: nobody knows. */
+  dry?: string | null;
   /** Two when the money rests in the person's own wallet halfway. */
   legs: 1 | 2;
   /** Why it doesn't work now, until when, and the step that opens it. Null: it works. */
@@ -259,6 +264,10 @@ export interface Move {
    */
   state: 'needs you' | 'moving' | 'asking' | 'arrived' | 'came back' | 'stopped' | 'not credited';
   late: boolean;
+  /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
+  unread?: true;
+  /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
+  elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
   now: { where: Where | 'on its way' | 'somebody' | 'outside' | 'not known'; words: string };
   steps: readonly MoveStep[];

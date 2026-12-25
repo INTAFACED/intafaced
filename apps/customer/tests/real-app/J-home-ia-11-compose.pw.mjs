@@ -49,7 +49,43 @@ function compose(args, env, { timeout = 120_000 } = {}) {
     { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout },
   );
   const out = `${res.stdout ?? ''}${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
-  return { status: res.status ?? 1, out };
+  return { status: res.status ?? 1, out, stdout: res.stdout };
+}
+
+// Prove the second build uses exactly the stack that passed --wait. Inspect only identities and health, never the environment.
+function stack(env, seeded) {
+  const lines = ({ status, stdout }, step) => {
+    expect(status, step).toBe(0);
+    expect(stdout.trim()).not.toBe('');
+    return stdout.trim().split('\n');
+  };
+  const inspect = (...args) => lines(spawnSync('docker', args, { encoding: 'utf8', timeout: 15_000 }), args[0]);
+  const ids = lines(compose(['ps', '-aq'], env), 'Compose container IDs');
+  const format = [
+    '{{index .Config.Labels "com.docker.compose.service"}}',
+    '{{.Id}}',
+    '{{.Config.Image}}',
+    '{{.Image}}',
+    '{{index .Config.Labels "com.docker.compose.config-hash"}}',
+    '{{.RestartCount}}',
+    '{{.State.Status}}',
+    '{{with index .State "Health"}}{{.Status}}{{else}}none{{end}}',
+    '{{.State.ExitCode}}',
+    '{{.State.StartedAt}}',
+  ].join(' ');
+  const rows = inspect('inspect', '--format', format, ...ids).map((line) => line.split(' '));
+  const built = inspect('image', 'inspect', '--format', '{{.Id}}', ...rows.map((row) => row[2]));
+  expect(built).toEqual(rows.map((row) => row[3]));
+  expect(rows.filter(([name]) => name === 'seed')).toHaveLength(seeded ? 1 : 0);
+  const services = rows
+    .filter(([name]) => name !== 'seed')
+    .map(([name, id, , image, hash, restarts, state, health, code, start]) => {
+      if (state === 'running') expect(['healthy', 'none'], name).toContain(health);
+      else expect([state, code], name).toEqual(['exited', '0']);
+      // Compose may run a successful one-shot migration again. No running service may restart.
+      return [name, id, image, hash, restarts, state, health, state === 'running' ? start : code];
+    });
+  return { services: services.sort(), config: lines(compose(['config', '--hash', '*'], env), 'Compose hashes').sort() };
 }
 
 /**
@@ -124,10 +160,11 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
       expect(fine, `${svc}: ${state}${health ? `, ${health}` : ''}, exit ${code}`).toBe(true);
     }
     for (const svc of needs) expect(services.find(([name]) => name === svc)?.[2], `${svc} health`).toBe('healthy');
+    const healthy = stack(env, false);
     // The seed's own image build pulls its base too; a registry fault there has started nothing, so it runs again.
     const up = await untilRegistryAnswers(
       () =>
-        compose(['up', '--build', '--abort-on-container-exit', '--exit-code-from', 'seed', 'seed'], env, {
+        compose(['up', '--build', '--no-recreate', '--abort-on-container-exit', '--exit-code-from', 'seed', 'seed'], env, {
           timeout: 25 * 60_000,
         }),
       { wait: sleep },
@@ -151,6 +188,7 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
     // Once: the seed service has exactly one container, exited 0.
     const runs = compose(['ps', '-a', '--format', '{{.Service}} {{.State}} {{.ExitCode}}', 'seed'], env);
     expect(runs.out.trim().split('\n')).toEqual(['seed exited 0']);
+    expect(stack(env, true)).toEqual(healthy);
     // Healthy services as the compose edge reports them in a browser: the step's picture, while the seeded stack is up.
     const marker = JSON.parse(readFileSync(path.join(state, 'LOCAL-TEST-STACK.json'), 'utf8'));
     const readyRes = await page.goto(`http://127.0.0.1:${marker.ports.edge}/ready`);
@@ -160,9 +198,10 @@ test(`${J} #1 a fresh compose up with the tester profile seeds`, async ({ page, 
     await stepPicture();
     // The same image, started as staging or production, exits 2 with the typed refusal and seeds nothing.
     for (const appEnv of ['staging', 'production']) {
-      const refused = compose(['run', '--rm', '-e', `APP_ENV=${appEnv}`, 'seed'], env);
+      const refused = compose(['run', '--rm', '--no-deps', '-e', `APP_ENV=${appEnv}`, 'seed'], env);
       expect(refused.status, refused.out).toBe(2);
       expect(refused.out).toContain(`refusing [seed.app_env_not_local]: APP_ENV is "${appEnv}"`);
+      expect(stack(env, true)).toEqual(healthy);
     }
   } finally {
     compose(['down', '--volumes', '--remove-orphans'], env);

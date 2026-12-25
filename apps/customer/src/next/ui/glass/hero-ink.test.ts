@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { drawRight, pen, scaleOf } from './hero-ink.ts';
+import { drawRight, gainsIn, pen, scaleOf } from './hero-ink.ts';
 
 // Catches: Home clips the first sentence or draws the second over the ticks (#18094). DOM visibility misses text inside a canvas.
 test.each([
@@ -36,4 +36,27 @@ test.each([
     expect(y + 3).toBeLessThan(ticks);
     previous = y + 3;
   }
+});
+
+// Catches: with a short open, +$208 at −20 % stood at the end of a red line (Windows pictures, 25 Dec 2026).
+test('a gain is green and a loss red on every side of now', () => {
+  const bends = [
+    { move: -0.2, change: 208 },
+    { move: -0.02, change: -10 },
+    { move: 0, change: 0 },
+    { move: 0.2, change: 276 },
+  ];
+  const parts = gainsIn(bends);
+  expect(parts.map(({ up }) => up)).toEqual([true, false, true]);
+  expect(parts[0]!.part.at(-1)).toMatchObject({ change: 0 });
+  // each piece begins where the one before it ends, and none of them changes its side
+  parts.slice(1).forEach(({ part }, i) => expect(part[0]).toEqual(parts[i]!.part.at(-1)));
+  for (const { up, part } of parts) expect(part.every(({ change }) => (up ? change >= 0 : change <= 0))).toBe(true);
+  // nothing moves: neither a gain nor a loss
+  expect(
+    gainsIn([
+      { move: -0.2, change: 0 },
+      { move: 0.2, change: 0 },
+    ]).map(({ up }) => up),
+  ).toEqual([null]);
 });

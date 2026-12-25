@@ -118,27 +118,21 @@ export function lay(flow: HTMLElement): Lines | null {
       ...more,
     });
   };
-  // Across the gap: in above, out below.
-  const y1 = sy(W.t + 29),
-    y2 = sy(Math.min(W.t + 75, W.b - 34));
-  put(
-    'wallet',
-    'trading',
-    [
-      [wl, y1],
-      [tl, y1],
-    ],
-    { ...base, over: { ...side, y: y1 }, under: { ...side, y: y1 }, tight: true, says: says(first) },
-  );
-  put(
-    'trading',
-    'wallet',
-    [
-      [tl, y2],
-      [wl, y2],
-    ],
-    { ...base, over: { ...side, y: y2 }, under: { ...side, y: y2 }, says: says(first) },
-  );
+  // Trading can end above the other cards. Turn down the gap in separate lanes instead of starting at the coins below it.
+  const across = (from: End, to: End, y: number, bottom: number, offset: number): void => {
+    const bend = y > T.b - bottom,
+      start = bend ? sy(Math.min(T.b - bottom, y - 2 * ROUND)) : y,
+      lane = sx(T.r + offset),
+      slot = bend ? { x: lane + 4, w: wl - lane - 9, y } : { ...(to === 'somebody' ? lanes : side), y },
+      way: Pt[] = [[tl, start]];
+    if (bend) way.push([lane, start], [lane, y]);
+    way.push([wl, y]);
+    const back = to === 'trading';
+    put(from, to, back ? way.reverse() : way, { ...base, over: slot, under: slot, tight: back, says: says(first) });
+  };
+  across('wallet', 'trading', sy(W.t + 29), 50, 30);
+  across('trading', 'wallet', sy(Math.min(W.t + 75, W.b - 34)), 24, 20);
+  across('trading', 'somebody', sy(Math.min((P.t + P.b) / 2, P.t + 58)), 10, 10);
   // Down the column, from card to card.
   const x = sx(W.l + 34),
     drop = (from: End, to: End, a: number, b: number): void => {
@@ -156,20 +150,6 @@ export function lay(flow: HTMLElement): Lines | null {
   drop('outside', 'wallet', O.b, W.t);
   drop('wallet', 'somebody', W.b, P.t);
   drop('spending', 'somebody', S.t, P.b);
-  {
-    // Trading sends to somebody across the gap too. The two lanes down to spending cross it, so its words stand beside them.
-    const y = sy(Math.min((P.t + P.b) / 2, P.t + 58)),
-      s = { ...lanes, y };
-    put(
-      'trading',
-      'somebody',
-      [
-        [tl, y],
-        [sx(P.l), y],
-      ],
-      { ...base, over: s, under: s, says: says(first) },
-    );
-  }
   // Beside the column, down to spending: the inner lane goes there, the outer one comes back, and trading has its two lines below them.
   const a = sx(W.l - LANE),
     b = sx(W.l - 2 * LANE),

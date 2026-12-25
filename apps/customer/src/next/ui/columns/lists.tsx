@@ -3,8 +3,6 @@ import { Rest } from './rest.tsx';
 import { isZero, mul, toStep } from '../../base/dec.ts';
 import { Why, Did } from './state.tsx';
 import { useState, type JSX } from 'react';
-import { isOld } from '../../base/old.ts';
-import { useLive } from '../../base/use-live.ts';
 import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { booked, listed } from './cents.ts';
@@ -42,7 +40,7 @@ import {
 } from './kit.tsx';
 import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
-import { Made, SinceMoved, SoonRow, soon, swapOf, swapped } from './home.tsx';
+import { Made, SinceMoved, SoonRow, swapOf, swapped, byTime, useSoon, waitingFor } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
 import { brought, onlyPaid } from './trade-line.ts';
 import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
@@ -265,13 +263,9 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 
 export function Next(): JSX.Element {
   const plug = usePlug();
-  useLive(plug.orders);
-  useLive(plug.positions);
-  useLive(plug.quotes);
-  useKnown(plug.daily?.alerts);
-  const all = soon(plug),
-    timed = all.filter((x) => x.until),
-    near = all.filter((x) => !x.until),
+  const all = useSoon(),
+    timed = all.filter(byTime),
+    near = all.filter((x) => !byTime(x)),
     leaving = useKnown(plug.leaving),
     funded = [...(known(plug.positions.read()) ?? [])]
       .filter((p) => p.carry)
@@ -313,11 +307,7 @@ export function Next(): JSX.Element {
             ))}
           </>
         ) : (
-          <p className="empty">
-            {isOld(plug.positions) || isOld(plug.orders)
-              ? 'Your trades and orders are being checked.'
-              : 'No stop, target, order or alert waits for a price.'}
-          </p>
+          <Why {...waitingFor(plug)} className="empty" />
         )}
       </div>
     </>

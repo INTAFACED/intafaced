@@ -1255,7 +1255,12 @@ export function say(
     return aim(found ?? unknown);
   };
   const nothing = (): Said =>
-    no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
+    no(
+      'market',
+      m!.kind === 'spot' && s.coinsUnread && !s.old
+        ? `How much ${m!.base} you have in trading can’t be read right now. Try again in a moment.`
+        : lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`),
+    );
   if (verb === 'flip') {
     if (!p) return nothing();
     if (stopAim !== undefined || targetAim !== undefined || size || risk || share !== null || limit !== null || lev !== null || mode)

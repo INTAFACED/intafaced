@@ -3,6 +3,7 @@ import { add, dec, ratio, str, sub, times, ZERO } from '../../../data/decimal';
 import type { HurtAccount } from '../../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import type { Draft, Preview } from '../../plug';
+import { projectCrossAfter } from './impact-adapter';
 
 type Open = Extract<Draft, { do: 'open' }>;
 type Setting = Pick<VenuePosition, 'leverageBps' | 'marginMode'>;
@@ -69,15 +70,16 @@ export function supposed(account: HurtAccount, draft: Open, then: Preview, setti
     reduceOnly: true,
     trigger: { price, source: 'mark', role, state: 'waiting', triggeredAt: null, failure: null },
   });
+  const projected = projectCrossAfter(account, draft, then, mine);
   return {
     ...account,
     positions: [
       position,
-      // Where a position with the same margin ends has moved too, and nobody has said to where.
+      // Recompute exact post-draft liquidation prices for other shared-margin trades (both cross and isolated drafts draw from shared USDC).
       ...account.positions
         .filter((one) => one !== held)
         .map((one): VenuePosition =>
-          one.marginMode === 'cross' && position.marginMode === 'cross' ? { ...one, liquidationPrice: { known: false } } : one,
+          one.marginMode === 'cross' ? { ...one, liquidationPrice: projected.liqsBySymbol.get(one.symbol) ?? { known: false } } : one,
         ),
     ],
     orders: [
@@ -85,6 +87,6 @@ export function supposed(account: HurtAccount, draft: Open, then: Preview, setti
       ...(stop === null ? [] : [exit(stop, 'stop_loss')]),
       ...(draft.target === 'none' ? [] : [exit(draft.target, 'take_profit')]),
     ],
-    crossAvailable: null,
+    crossAvailable: projected.crossAvailable,
   };
 }

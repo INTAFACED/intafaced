@@ -10,6 +10,7 @@ import {
   type ClientFailure,
   type WalletMade,
 } from '../../../features/protocol/plain';
+import { FIRST_WALLET_RDNS } from '../../../features/protocol/embedded-wallet/embedded-provider';
 import type { ApiClient } from '../../../shared/api';
 import type { Live } from '../../plug';
 import type { Answer as Said, Person, PersonOrder, Wallets } from '../../plug/person';
@@ -105,7 +106,8 @@ export function createWallets({ api, said, readAgain, settle, mine }: WalletsDep
         here: found.map((one) => ({
           id: one.info.uuid,
           name: one.info.name,
-          picture: isOurs(one) ? null : one.info.icon || null,
+          // Neither of the two we made has a picture of its own: what they announce is an empty black square.
+          picture: isOurs(one) || one.info.rdns === FIRST_WALLET_RDNS ? null : one.info.icon || null,
           ours: isOurs(one),
           used: one.provider === held,
         })),

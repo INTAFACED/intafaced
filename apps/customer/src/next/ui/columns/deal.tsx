@@ -1,5 +1,6 @@
 /** What the pages of one trade read, on the Mac and on the phone alike. */
-import { coverOf } from '../../base/cover.ts';
+import { currentStop, positionsWithExits } from '../../base/held.ts';
+import { useLive } from '../../base/use-live.ts';
 import { useContext, useEffect, useMemo } from 'react';
 import type { Dec, Live, Market, MarketId, Position } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
@@ -28,7 +29,7 @@ export function useDeal(market: MarketId, id: string | null): Told {
     d = useKnown(live),
     m = useMarket(market),
     b = baseOf(plug, market),
-    held = (useKnown(plug.positions) ?? []).find((x) => x.market === market) ?? null,
+    held = positionsWithExits(useLive(plug.positions))?.find((x) => x.market === market) ?? null,
     p = d?.is === 'open' ? held : null,
     own = d?.side ? d.id : null;
   // Whatever led here, the address becomes the trade's own, so that a link to it and a reload mean this trade and never the next one in that market.
@@ -43,7 +44,7 @@ export function useDeal(market: MarketId, id: string | null): Told {
     })),
     sum = d ? sumOf(d, p?.profit ?? null) : [],
     a = d?.asked;
-  const cover = p ? coverOf(p) : null,
+  const cover = p ? currentStop(p) : null,
     bare = !p || !cover ? null : cover.is === 'part' ? cover.bare : /late|none|fired/.test(cover.is) ? p.size : null;
   return {
     live,

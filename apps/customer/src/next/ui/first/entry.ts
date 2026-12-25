@@ -1,5 +1,6 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { veil } from '../../base/veil.ts';
 import { still } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
 import { onFirstLook } from '../../base/first-look.ts';
@@ -13,18 +14,23 @@ export function riskDollars(total?: string | null) {
   const proposed = mul(total, '0.01', 'floor');
   return cmp(proposed, '1') < 0 ? round(proposed, 2, 'floor') : round(proposed, 0, 'half-up');
 }
+const example = (amount: string) => `long ETH risk $${amount} stop 2%`;
 export function idea(plug: Plug) {
   const account = plug.account.read();
   const amount = account.is === 'known' ? riskDollars(account.value.everything) : null;
-  return amount && !isZero(amount) ? 'long ETH risk $' + amount + ' stop 2%' : null;
+  return amount && !isZero(amount) ? example(amount) : null;
 }
 export function useExample(plug: Plug) {
   usePart(plug.positions, (p) => p.map((x) => x.market).join());
   usePart(plug.account, (a) => riskDollars(a.everything));
-  const live = plug.positions.read();
-  const copy = useKnown(plug.copy?.now);
-  if (copy?.at === 'read' || copy?.at === 'reading') return 'Find a market';
-  return live.is !== 'known' ? 'Find a market' : live.value.length ? 'what if everything falls 10%' : (idea(plug) ?? 'Find a market');
+  const live = plug.positions.read(),
+    copy = useKnown(plug.copy?.now),
+    hidden = useSyncExternalStore(veil.watch, veil.on),
+    find = copy?.at === 'read' || copy?.at === 'reading' || live.is !== 'known',
+    trade = !find && !live.value.length ? idea(plug) : null,
+    suggestion = find ? 'Find a market' : live.value.length ? 'what if everything falls 10%' : (trade ?? 'Find a market');
+  // The ordinary example reveals 1% of the balance. Only the placeholder gets a fixed amount, never a selectable command.
+  return { suggestion, placeholder: `Search, or say it: “${hidden && trade ? example('100') : suggestion}”` };
 }
 
 const NOT_YET: Live<boolean> = still({ is: 'loading' });

@@ -11,7 +11,7 @@ import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
 import { topUpRows } from '../columns/top-up.ts';
 import { isOut } from '../columns/can.ts';
-import { amountIs, useAsked, waitsFor } from '../columns/money-asked.ts';
+import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
 import {
   GOING,
@@ -75,7 +75,8 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       no,
       waits,
       awake,
-      step = first,
+      retired,
+      step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined);
   useWatchBook(market);
   const go = (): void => {
@@ -257,7 +258,8 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
   const v = r?.preview,
     { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
-    ready = awake && must.all;
+    ready = awake && must.all,
+    first = useFirst(draft, !!no && !step && state === 'read');
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'
@@ -318,6 +320,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
       ) : (
         <p className="lead">{waits ?? named(plain(r!.words), draft.do === 'send' ? draft.to : '')}</p>
       )}
+      {first && !first.move ? <p className="note warn">{first.words}</p> : null}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}
@@ -385,7 +388,12 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
             {retry.words}
           </button>
         ) : null}
-        {step && !r ? (
+        {first?.move ? (
+          <button type="button" className="press s-again" onClick={() => open(first.move, at)}>
+            Move {exact(first.amount)} from trading first
+          </button>
+        ) : null}
+        {step && !r && !look.retired ? (
           <StepBar step={step} />
         ) : (
           <Hold thumb off={!r || !ready || state !== 'read'} red={draft.do === 'send'} go={go}>

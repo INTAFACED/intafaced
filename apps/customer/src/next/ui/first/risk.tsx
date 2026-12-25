@@ -11,6 +11,7 @@ import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
 import { Face, cash, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { costs, makes } from '../columns/cents.ts';
+import { useLong } from '../columns/fresh.tsx';
 import { idOf } from '../columns/trail.ts';
 import { reached } from '../desk/chart/noise.ts';
 import { amount, showLine, riskDollars } from './entry.ts';
@@ -211,20 +212,6 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
       </div>
     </div>
   );
-}
-
-/** So long a button waits for a price without a word about it. */
-const LONG_MS = 10_000;
-/** `on` for longer than that. */
-function useLong(on: boolean): boolean {
-  const [long, set] = useState(false);
-  useEffect(() => {
-    set(false);
-    if (!on) return;
-    const t = setTimeout(() => set(true), LONG_MS);
-    return () => clearTimeout(t);
-  }, [on]);
-  return long;
 }
 
 /** The trade is already open. Changing its hypothetical exit must never resize it or open a fresh one. */

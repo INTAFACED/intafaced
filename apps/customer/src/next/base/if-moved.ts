@@ -137,6 +137,23 @@ function coinThere(one: Coin, move: Dec, to: Dec | null): CoinThere {
     ends: last && cmp(mul(left, '100', 'floor'), amount) < 0 ? (last.what === 'stop' ? 'stop' : 'target') : null,
   };
 }
+/** What the trading lot loses from now if all its stops fill, in the same order as a price move. */
+export function coinAtStops(x: Owned): { change: Dec; fees: boolean } | null {
+  const s = x.stop;
+  if (x.stopsRead !== 'known' || !s || x.value === null || (s.covers !== undefined && cmp(s.covers, '1') < 0)) return null;
+  if (s.ahead != null) return { change: s.ahead, fees: true };
+  const waits = guarding([x]).map(({ price, size }) => ({ price, size, what: 'stop' as const }));
+  const sold = coinThere({ asset: x.asset, amount: x.size, value: x.value, waits }, '-1', null);
+  const last = sold.met.at(-1);
+  if (!last) return null;
+  // covers is authoritative: the exchange can sell every whole lot and still leave dust. Mark it at the last stop.
+  const left = mul(sold.left, last.price, 'half-up');
+  if (s.result != null && x.cost != null && sold.met.every((g) => cmp(g.price, s.trigger) === 0)) {
+    const paid = mul(x.cost, sub(x.size, sold.left), 'half-up');
+    return { change: sub(add(paid, s.result, left), x.value), fees: true };
+  }
+  return { change: add(sold.change, left), fees: false };
+}
 /**
  * `move`: "-0.1" is 10 % down. `trades` and `coins` are those that move with it, and `opening` the markets where an order waits that would open
  * a trade: that one needs margin too. `to`: the price that was named for one coin, so that an order at exactly that price is met.

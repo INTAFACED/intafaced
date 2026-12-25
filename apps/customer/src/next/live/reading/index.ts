@@ -2,8 +2,9 @@
  * `plug.reading`: what somebody's own account says, from the same lists and the same sums as every other screen. What stands open is looked at again
  * at every price and waits for nothing else. The past is worked out once for each new list, in small pieces so that the page never waits for it.
  */
-import { dec, sumOf, type Scaled } from '../../../data/decimal';
+import { dec, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
+import { aged } from '../../base/held';
 import { resting, withWaits, type Coin } from '../../base/if-moved';
 import type { Holding, Known, Live, MarketId, Plug, Position, Time, Trade } from '../../plug';
 import type { CopiedPast, CopyNow } from '../../plug/copy';
@@ -39,14 +40,14 @@ export function bookedOf(rows: readonly Row[]): Booked | null {
   const isCoin = (one: Row) => one.group !== 'money' && one.market !== null && tradesCoins(one.market);
   const own = rows.filter((one) => one.group !== 'money' && !isCoin(one));
   if (!own.length || own.some((one) => one.uncounted !== null)) return null;
-  const by = new Map<MarketId, Scaled[]>();
-  for (const one of own) if (one.market !== null) by.set(one.market, [...(by.get(one.market) ?? []), one.closed, one.paid, one.cost]);
+  const by = new Map<MarketId, Scaled>();
+  for (const one of own) if (one.market !== null) by.set(one.market, sumOf([by.get(one.market) ?? ZERO, one.closed, one.paid, one.cost]));
   return {
     closed: sumOf(own.map((one) => one.closed)),
     funding: sumOf(own.map((one) => one.paid)),
     fees: -sumOf(own.map((one) => one.cost)),
     moving: -sumOf(rows.filter((one) => one.group === 'money').map((one) => one.cost)),
-    by: new Map([...by].map(([market, sums]) => [market, sumOf(sums)])),
+    by,
     coins: rows.some(isCoin),
   };
 }
@@ -58,6 +59,8 @@ interface From {
   readonly ended: readonly Ended[];
   readonly untold: readonly Untold[];
   readonly rows: readonly Row[];
+  /** A list didn't answer that isn't about trades, and a fee can stand in it. */
+  readonly silent: boolean;
   /** From here on nothing is missing: no fill and no funding. Null: it holds from the first trade on. */
   readonly start: Time | null;
   /** Trades that aren't among these, so none of these is "the best one" and none "the most". */
@@ -94,7 +97,13 @@ export async function workedOut(from: From, stop: () => boolean): Promise<Made |
       const one = kind(past);
       if (one) found.push(one);
     }
-  const weeks: Weeks = { facts: past.facts, untold: from.untold, rows: from.rows, from: from.left ? Infinity : (start ?? 0) };
+  const weeks: Weeks = {
+    facts: past.facts,
+    untold: from.untold,
+    rows: from.rows,
+    silent: from.silent,
+    from: from.left ? Infinity : (start ?? 0),
+  };
   return { from, weeks, habits: ordered(found, past) };
 }
 /** Beside everything else. What was made last stays until the new one is there, and only for the same person. */
@@ -137,7 +146,7 @@ export function beforeOf(now: Known<CopyNow> | null): Before {
 }
 const here = (before: Before): CopiedPast | null => (before !== null && before !== 'loading' && before.state === 'here' ? before : null);
 
-interface Listed extends Pick<From, 'whose' | 'ended' | 'untold' | 'rows'> {
+interface Listed extends Pick<From, 'whose' | 'ended' | 'untold' | 'rows' | 'silent'> {
   /** The exchange lists no older fill than those that were read, though there were some. */
   readonly cut: boolean;
   readonly came: CopiedPast | null;
@@ -194,8 +203,9 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   const [risk, sums] = [get(account.risked), get(account.soFars)];
   const [coins, days] = [answer(get(holdings)), get(everyDay)];
   const fills = account.orNull(account.readFills(get));
-  return map(answer(get(account.positions)), (trades) => ({
-    trades,
+  const positions = get(account.positions);
+  return map(answer(positions), (trades) => ({
+    trades: positions.is === 'old' ? trades.map(aged) : trades,
     coins: has(coins) ? coins.value : null,
     ...(has(coins) ? { lying: lyingIn(get, coins.value) } : {}),
     opening: has(risk) ? openingIn(risk.value) : [],

@@ -8,15 +8,16 @@ import { ROOT } from './stack.mjs';
 
 export const COMPOSE = ['docker-compose.yml', 'docker-compose.apps.yml', 'docker-compose.tester.yml'];
 
-/** The `seed` service's block in the compose files, as text (no YAML parser in the tree), or null when there is none. */
+/** The tester overlay extends the seed's dependencies. Read every seed block in compose order. */
 export function seedService() {
+  const blocks = [];
   for (const name of COMPOSE) {
     const file = path.join(ROOT, name);
     if (!existsSync(file)) continue;
     const match = /^ {2}seed:\n((?: {4}.*\n|\s*\n)+)/m.exec(readFileSync(file, 'utf8'));
-    if (match) return { file: name, block: match[1] };
+    if (match) blocks.push(match[1]);
   }
-  return null;
+  return blocks.length ? { block: blocks.join('\n') } : null;
 }
 
 function seedEnv(env) {

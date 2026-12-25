@@ -3,7 +3,7 @@
  * and nothing of the past, so it is there at once. What a price does is `base/if-moved.ts`, the same sum that answers in the search line.
  */
 import { add, dec, ratio, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
-import { coverOf } from '../../base/cover';
+import { currentStop } from '../../base/held';
 import { isWithout } from '../../base/fired';
 import { ifMoved, type Coin } from '../../base/if-moved';
 import type { Dec, Holding, MarketId, Plug, Position } from '../../plug';
@@ -175,7 +175,7 @@ function noStop({ trades, coins, whatIf, borrowed }: Open, said: Said | null): F
 function partStop({ trades, borrowed }: Open, said: Said | null): Finding | null {
   const all = trades
     .flatMap((one) => {
-      const cover = coverOf(one);
+      const cover = currentStop(one);
       return cover.is === 'part' ? [{ one, cover, open: times(dec(cover.bare) ?? ZERO, dec(one.mark) ?? ZERO) }] : [];
     })
     .sort((a, b) => (a.open > b.open ? -1 : 1));

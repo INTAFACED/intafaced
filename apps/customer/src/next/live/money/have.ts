@@ -94,6 +94,19 @@ export interface Have {
   readonly stands?: { readonly since: Time; readonly everything: Dec | null; readonly without: readonly string[] };
 }
 
+/**
+ * Trading has answered nobody since the page began, so its rows aren't in the list. The sum of everything is the last whole one then, and a list or
+ * a share that is drawn beside it has to be the last whole one too.
+ */
+export const lacksTrading = ({ gaps, stands }: Pick<Have, 'gaps' | 'stands'>): boolean =>
+  gaps.some((one) => one.id === 'trading') && !stands?.without.includes('trading');
+/**
+ * A place that counts couldn't be read, so `everything` is less than they have. The screen names the gap beside it. Kept for the next visit it would
+ * stand there without the gap, as all they have.
+ */
+export const lacksPlace = ({ gaps }: Pick<Have, 'gaps'>): boolean =>
+  gaps.some((one) => !one.aside && /^(trading|spending|between)$|^wallet-/.test(one.id));
+
 const positive = (value: Dec): boolean => (dec(value) ?? ZERO) !== ZERO;
 const least = (a: Scaled, b: Scaled): Scaled => (compare(a, b) < 0 ? a : b);
 const NAMES: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };

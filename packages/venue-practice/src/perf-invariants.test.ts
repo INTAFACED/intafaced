@@ -474,6 +474,8 @@ describe('incremental KeptLists append on commit', () => {
       const exactBoundarySlice = store.fills(no, t0 + 2_000);
       expect(countReads('fills')).toBe(1);
       expect(Object.isFrozen(afterAppend)).toBe(true);
+      expect(afterAppend.every(Object.isFrozen)).toBe(true);
+      expect(afterAppend[0]).toBe(primed[0]);
       expect(afterAppend).not.toBe(primed);
       expect(afterAppend.map((x) => x.fillId)).toEqual(['fill:1', 'fill:2', 'fill:3']);
       expect(Object.isFrozen(sliceAfterAppend)).toBe(true);

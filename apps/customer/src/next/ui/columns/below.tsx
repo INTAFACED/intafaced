@@ -4,9 +4,10 @@ import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import type { Dec, MarketId } from '../../plug.ts';
 import { listed } from './cents.ts';
-import { SoonRow, soon } from './home.tsx';
+import { SoonRow, useSoon } from './home.tsx';
 import { Away, Fact, Face, Part, Row, Sign, cash, day, marketsBy, priced, tone, useKnown, usePlug, when, Left } from './kit.tsx';
 import { outcomeOf } from './outcome.ts';
+import { useNoMoves } from './state.tsx';
 import { baseOf, idOf, needs } from './trail.ts';
 import { useKept } from './kept.ts';
 
@@ -109,13 +110,14 @@ export function Others({ but }: { but: MarketId | null }): JSX.Element | null {
     </>
   ) : null;
 }
-/** The nearest things that will happen by themselves. */
-export function Soonest({ most }: { most: number }): JSX.Element | null {
-  const plug = usePlug();
-  useKnown(plug.orders);
-  useKnown(plug.positions);
-  useKnown(plug.quotes);
-  const all = soon(plug).slice(0, Math.max(4, most));
+/**
+ * The nearest things that will happen by themselves. `ended`: the market of a trade that a receipt says is closed. The list may still have that trade from
+ * before the press, and its stop and target went with it.
+ */
+export function Soonest({ most, ended = null }: { most: number; ended?: MarketId | null }): JSX.Element | null {
+  const all = useSoon()
+    .filter((x) => ended === null || x.market !== ended || x.page.k !== 'exit')
+    .slice(0, Math.max(4, most));
   return all.length ? (
     <>
       <Part name="Comes next" a="at" b="from now" c="away" />
@@ -126,7 +128,8 @@ export function Soonest({ most }: { most: number }): JSX.Element | null {
   ) : null;
 }
 export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Element {
-  const all = useKnown(usePlug().money?.moves) ?? [];
+  const all = useKnown(usePlug().money?.moves) ?? [],
+    none = useNoMoves();
   return (
     <>
       <Part name={name} />
@@ -141,7 +144,7 @@ export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Elem
           c={m.endedAt ? when(m.endedAt) : m.expected ? <Left to={m.expected} /> : ''}
         />
       ))}
-      {!all.length ? <p className="empty">No money has moved yet.</p> : null}
+      {!all.length ? <p className="empty">{none}</p> : null}
     </>
   );
 }

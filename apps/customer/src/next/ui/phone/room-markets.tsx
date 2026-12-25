@@ -1,7 +1,8 @@
 /** Phone Markets room and reusable market picker list. */
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
+import { usePart } from '../../base/use-live.ts';
 import type { Dec, Market } from '../../plug.ts';
 import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
 import { Face, Moved, Price, biggest, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
@@ -145,6 +146,9 @@ export function MarketsRoom(): JSX.Element {
     </div>
   );
 }
+const marketOf = (a: Asset, buy = false): string => (buy ? (a.own ?? a.main) : a.main);
+const direction = (x: Dec | null | undefined): string => (x == null ? '?' : !/[1-9]/.test(x) ? '0' : x.startsWith('-') ? '-' : '+');
+
 /** `buy`: the coins people know, the largest first, never a dollar coin or a wrapped one; a touch leads to how much. */
 export function MarketsList({
   buy,
@@ -160,40 +164,63 @@ export function MarketsList({
     [group, show] = useState<Market['group'] | 'all'>('all'),
     all = useKnown(plug.daily?.assets) ?? [],
     board = useKnown(plug.daily?.board),
-    quotesReady = useQuotesReady(),
     paths = useKnown(plug.daily?.paths?.(back)),
-    list = useKnown(plug.watchlist) ?? [];
-  const shown = useKept([all, sort, group, back, quotesReady, board ? Math.floor(Date.now() / 15_000) : 0, list, buy], () => {
-    const quotes = known(plug.quotes.read());
-    let x: readonly Asset[] = buy
-      ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0'))
-      : all.filter((a) => group === 'all' || a.group === group);
-    if (sort === 'yours') x = list.flatMap((id) => all.find((a) => a.markets.includes(id)) ?? []);
-    // Up and Down follow the figure that stands in the line: the change of the price shown.
-    else if (sort === 'far')
-      x = x
-        .filter((a) => board?.rows[a.id]?.counts && Number(board.rows[a.id]!.times ?? 0) > 0)
-        .slice()
-        .sort((a, b) => Number(board!.rows[b.id]!.times) - Number(board!.rows[a.id]!.times));
-    else if (sort !== 'busy') {
-      const k = sort === 'up' ? -1 : 1,
-        ch = (a: Asset): number => Number((back === '1D' ? quotes?.[a.main]?.change24h : board?.rows[a.id]?.[OF[back]]) ?? NaN);
-      x = x
-        .filter((a) => Number.isFinite(ch(a)) && (sort === 'up' ? ch(a) > 0 : ch(a) < 0))
-        .slice()
-        .sort((a, b) => k * (ch(a) - ch(b)));
-    }
-    return x;
+    list = useKnown(plug.watchlist) ?? [],
+    beat = board ? Math.floor(Date.now() / 15_000) : 0,
+    choices = useKept([all, buy, group, beat], () =>
+      buy ? biggest(all, (a) => toPixel(board?.rows[a.id]?.volume ?? '0')) : all.filter((a) => group === 'all' || a.group === group),
+    ),
+    moving = sort === 'up' || sort === 'down';
+  // Keep the order between scheduled sorts, even if a third coin changes sides under a finger.
+  const ready = useQuotesReady();
+  const ranked = useKept([choices, sort, back, ready], () => {
+    if (!moving) return choices;
+    const quotes = known(plug.quotes.read()),
+      change = (a: Asset) => (back === '1D' ? quotes?.[marketOf(a, buy)]?.change24h : board?.rows[a.id]?.[OF[back]]);
+    return [...choices].sort((a, b) => {
+      const x = change(a),
+        y = change(b);
+      return x == null ? (y == null ? 0 : 1) : y == null ? -1 : sort === 'up' ? cmp(y, x) : cmp(x, y);
+    });
   });
-  // Every market can be reached: the list goes on as the thumb nears its end.
-  const [n, longer] = useState(40),
-    end = useRef<HTMLElement>(null);
+  // A price tick only changes membership when a change arrives, goes away or crosses zero.
+  const today = known(
+    usePart(plug.quotes, (quotes) =>
+      moving && back === '1D' ? ranked.map((a) => direction(quotes[marketOf(a, buy)]?.change24h)).join('') : null,
+    ),
+  );
+  const sides = moving && back !== '1D' ? ranked.map((a) => direction(board?.rows[a.id]?.[OF[back]])).join('') : today;
+  const shown = useKept([ranked, sort, sides, list, buy], () => {
+    if (sort === 'yours') {
+      const eligible = buy ? choices : all;
+      return [...new Set(list.flatMap((id) => eligible.find((a) => a.markets.includes(id)) ?? []))];
+    }
+    if (sort === 'far')
+      return choices
+        .filter((a) => board?.rows[a.id]?.counts && Number(board.rows[a.id]!.times ?? 0) > 0)
+        .sort((a, b) => Number(board!.rows[b.id]!.times) - Number(board!.rows[a.id]!.times));
+    if (!moving) return choices;
+    const sign = sort === 'up' ? '+' : '-';
+    return ranked.filter((_, i) => sides?.[i] === sign);
+  });
+  // Every market can be reached: render the visible above-the-fold slice on Frame 1, expand to 40 on Frame 2, and continue on scroll.
+  const [n, longer] = useState(14),
+    end = useRef<HTMLElement>(null),
+    lastQuery = useRef({ sort, group, back });
   useEffect(() => {
+    if (n >= 40) return;
+    const raf = requestAnimationFrame(() => startTransition(() => longer((k) => (k < 40 ? 40 : k))));
+    return () => cancelAnimationFrame(raf);
+  }, [n]);
+  useEffect(() => {
+    const prev = lastQuery.current;
+    if (prev.sort === sort && prev.group === group && prev.back === back) return;
+    lastQuery.current = { sort, group, back };
     longer(40);
   }, [sort, group, back]);
   useEffect(() => {
     const el = end.current;
-    if (!el || shown.length <= n) return;
+    if (!el || n < 40 || shown.length <= n) return;
     const o = new IntersectionObserver(
       (e) => {
         if (e.some((x) => x.isIntersecting)) longer((k) => k + 40);
@@ -217,22 +244,29 @@ export function MarketsList({
           far={back === '1D' ? null : (board?.rows[a.id]?.[OF[back]] ?? '')}
         />
       ))}
-      {all.length && !shown.length ? (
-        <p className="words">
-          {sort === 'down'
-            ? `None of these fell ${WHEN[back]}.`
-            : sort === 'up'
-              ? `None of these rose ${WHEN[back]}.`
-              : sort === 'far'
-                ? 'What is usual here isn’t known yet.'
-                : sort === 'yours'
-                  ? 'Your list is empty.'
-                  : buy
-                    ? 'No coin can be bought here right now. You can still trade its price: open it in Markets.'
-                    : 'Nothing of this kind is traded here right now.'}
-        </p>
-      ) : !all.length ? (
-        <Why what="The markets" of={[plug.daily?.assets]} />
+      {!shown.length ? (
+        <Why
+          what={sort === 'yours' ? 'Your list' : moving ? 'Market changes' : 'The markets'}
+          of={[
+            plug.daily?.assets,
+            ...(sort === 'yours' ? [plug.watchlist] : moving ? [back === '1D' ? plug.quotes : plug.daily?.board] : []),
+          ]}
+          none={
+            sort === 'yours'
+              ? list.length
+                ? 'None of your markets are available here.'
+                : 'Your list is empty.'
+              : moving && sides?.includes('?')
+                ? 'Some changes aren’t available yet.'
+                : moving && choices.length
+                  ? `None of these ${sort === 'up' ? 'rose' : 'fell'} ${WHEN[back]}.`
+                  : sort === 'far'
+                    ? 'What is usual here isn’t known yet.'
+                    : buy
+                      ? 'No coin can be bought here right now. You can still trade its price: open it in Markets.'
+                      : 'Nothing of this kind is traded here right now.'
+          }
+        />
       ) : null}
       {shown.length > n ? <i ref={end} className="list-end" aria-hidden /> : null}
     </>
@@ -330,14 +364,8 @@ const MarketRow = memo(function MarketRow({
       name={a.name ?? a.symbol}
       sub={<span data-open>{`${a.symbol}${place ? ` ${place}` : ''}${says ? `, ${says}` : ''}`}</span>}
       mid={<Small path={path} hand={still} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
-      b={<Price id={buy ? (a.own ?? a.main) : a.main} />}
-      d={
-        far === null ? (
-          <Moved id={buy ? (a.own ?? a.main) : a.main} />
-        ) : (
-          <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>
-        )
-      }
+      b={<Price id={marketOf(a, buy)} />}
+      d={far === null ? <Moved id={marketOf(a, buy)} /> : <span className={tone(far || null, 4)}>{far ? pct(far) : '–'}</span>}
     />
   );
 });
