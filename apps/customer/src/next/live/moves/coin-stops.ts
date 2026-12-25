@@ -4,24 +4,15 @@
  * so an answer that was lost never makes a second one. A target needs nothing of this: it is an order to sell that waits at the exchange.
  */
 import { div, mul } from '@intafaced/money-math';
-import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
-import {
-  canonical,
-  inMarket,
-  onStep,
-  protectionClientId,
-  type Acting,
-  type SpotConditionalView,
-  type VenueApi,
-} from '../../../features/trade/plain';
+import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { canonical, onStep, protectionClientId, type Acting, type SpotConditionalView, type VenueApi } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
-import type { Dec, Draft, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
-import { noAnswer, refusedAs, shown, staleReview, type Refusal } from '../orders/words';
+import type { Dec, Draft, Outcome, Preview, Problem, Short } from '../../plug';
+import { refusedAs, shown, type Refusal } from '../orders/words';
 import { downTo, getsCents, paysCents, refusal, upTo } from './coin-figures';
+import { createRuleEngine, NOTHING, refused, sameAmount } from './rule-engine';
 
 type Protect = Extract<Draft, { do: 'protect' }>;
-const REVIEW_MS = 30_000;
-const TRIES = 4;
 const BPS = dec('10000')!;
 
 /** One that will still sell when its price comes, or is selling now. */
@@ -103,24 +94,19 @@ interface Judged {
   readonly preview: Preview;
   readonly words: string;
 }
-interface Made {
-  readonly owner: string;
-  readonly judged: Judged;
-  sending?: Promise<Outcome>;
-}
+type No = Extract<ApiResult<StopRow>, { ok: false }>;
+type HeardFn = (
+  ask: () => Promise<ApiResult<StopRow>>,
+  shows: (rows: readonly StopRow[]) => StopRow | undefined,
+) => Promise<{ readonly row: StopRow } | { readonly no: No } | 'nothing'>;
 
-const isRefusal = (one: object): one is Refusal => 'refused' in one;
-const WALLET_FIRST = refusal('next.no_wallet', 'Connect the wallet you trade with first.');
-const FAILED = refusal('next.failed', 'That went wrong before anything was sent.');
+const coinOf = (market: string): string => market.split('-')[0]!;
 
 export function createCoinStops(deps: CoinStopsDeps) {
-  const { venue, acting, moved } = deps;
-  const locks = deps.locks ?? navigator.locks;
-  const pause = deps.pause ?? (() => new Promise<void>((go) => setTimeout(go, 900)));
-  const made = new WeakMap<Reviewed, Made>();
+  const { venue } = deps;
   /** The name of a stop that was asked for and never answered: asking for the same one again is the same stop. */
   const open = new Map<string, string>();
-  let names = 0;
+  let clientSeq = 0;
 
   const isMine = (draft: Draft): draft is Protect => draft.do === 'protect' && deps.isCoin(draft.market);
 
@@ -196,18 +182,13 @@ export function createCoinStops(deps: CoinStopsDeps) {
       size: str(size),
       words,
       preview: {
+        ...NOTHING,
         problems,
         size: at === null ? null : str(size),
         value: sold ? str(sold.gross) : null,
-        margin: null,
-        price: null,
-        slippage: null,
-        worst: null,
         fee: sold?.fee ? str(sold.fee) : null,
         ...(sold?.brings ? { arrives: { asset: quote, amount: str(sold.brings) } } : {}),
-        liquidation: { before: null, after: null },
         ifStop: sold?.made != null ? str(sold.made) : null,
-        ifTarget: null,
         exits: { stop: at ?? (draft.stop === 'none' ? null : (was[0] ?? null)), target: now.target },
         before: standing,
         after: standing,
@@ -222,155 +203,21 @@ export function createCoinStops(deps: CoinStopsDeps) {
     return str(upTo(exact, step(str(exact))));
   }
 
-  const NOTHING: Preview = {
-    problems: [],
-    size: null,
-    value: null,
-    margin: null,
-    price: null,
-    slippage: null,
-    worst: null,
-    fee: null,
-    liquidation: { before: null, after: null },
-    ifStop: null,
-    ifTarget: null,
-    before: { equity: null, free: null, marginUsed: null },
-    after: { equity: null, free: null, marginUsed: null },
-  };
-  function preview(draft: Draft): Preview {
-    if (!isMine(draft)) return NOTHING;
-    const now = deps.glance(draft.market);
-    if ('why' in now) return { ...NOTHING, problems: [{ field: 'account', words: now.why, weight: 'stops' }] };
-    return judge(draft, now).preview;
-  }
-
-  async function reviewNow(asked: Draft): Promise<Reviewed | Refused> {
-    const draft = structuredClone(asked);
-    if (!isMine(draft)) return refusal('next.not_for_coins', 'That can’t be done with a coin.');
-    const { owner } = acting();
-    if (!owner) return WALLET_FIRST;
-    const now = await deps.fresh(owner, draft.market);
-    if (isRefusal(now)) return now;
-    const judged = judge(draft, now);
-    const [first] = judged.problems;
-    if (first) return { ...refusal('next.no_coin_stop', first.words), ...(first.next ? { next: first.next } : {}) };
-    if (acting().owner !== owner) return refusal('next.other_wallet', 'Another wallet is connected now. Review it again.');
-    const reviewed = Object.freeze({
-      id: `${draft.market}-stop-${Date.now().toString(36)}-${(names += 1)}`,
-      draft: Object.freeze(draft),
-      preview: judged.preview,
-      words: judged.words,
-      until: Date.now() + REVIEW_MS,
-    }) as Reviewed;
-    made.set(reviewed, { owner, judged });
-    return reviewed;
-  }
-
   // ---------------------------------------------------------------- sending it
-
-  const refused = (why: Refusal): Outcome => ({ result: 'refused', code: why.refused, words: why.words });
-  /** Asked again until it is answered. Each of these questions means the same however often it arrives. */
-  async function answered<T>(ask: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
-    let last = await ask();
-    for (let tries = 1; tries < TRIES && noAnswer(last); tries += 1) {
-      await pause();
-      last = await ask();
-    }
-    return last;
-  }
-
-  type No = Extract<ApiResult<StopRow>, { ok: false }>;
-  /**
-   * What became of one question. Once an answer was lost, a refusal of the next try proves nothing about the first one: then the list of
-   * the service decides, and what it doesn't show either stays open.
-   */
-  async function heard(
-    owner: string,
-    ask: () => Promise<ApiResult<StopRow>>,
-    shows: (rows: readonly StopRow[]) => StopRow | undefined,
-  ): Promise<{ readonly row: StopRow } | { readonly no: No } | 'nothing'> {
-    let doubt = false;
-    const last = await answered(async () => {
-      const now = await ask();
-      doubt ||= !now.ok && now.reason === 'uncertain';
-      return now;
-    });
-    if (last.ok) return { row: last.data };
-    if (!doubt) return { no: last };
-    const now = await answered(() => venue().spotOrders(owner));
-    const row = now.ok ? shows(now.data.orders) : undefined;
-    return row ? { row } : 'nothing';
-  }
-
-  function send(reviewed: Reviewed, underway?: Underway): Promise<Outcome> {
-    const mine = made.get(reviewed);
-    if (!mine) return Promise.resolve(refused(refusal('next.not_reviewed', 'Review this first. Nothing was sent.')));
-    if (!mine.sending) {
-      let left = false;
-      const leaves = () => {
-        left = true;
-        underway?.left();
-      };
-      mine.sending = sendOnce(reviewed, mine, leaves, underway?.stop)
-        .catch((): Outcome =>
-          left
-            ? {
-                result: 'unanswered',
-                words: `No answer yet about the stop on your ${reviewedCoin(reviewed)}. Look at it before you set it again.`,
-              }
-            : refused(FAILED),
-        )
-        .finally(() => moved?.());
-    }
-    return mine.sending;
-  }
-  const marketOf = ({ draft }: Reviewed): string => (draft as Protect).market;
-  const reviewedCoin = (one: Reviewed): string => marketOf(one).split('-')[0]!;
-
-  async function sendOnce(reviewed: Reviewed, { owner, judged }: Made, leaves: () => void, stop?: AbortSignal): Promise<Outcome> {
-    const market = marketOf(reviewed);
-    const coin = reviewedCoin(reviewed);
-    return inMarket({ locks, owner, market, alone: true }, async (free): Promise<Outcome> => {
-      if (!free) return refused(refusal('next.busy', `Something else is being sent in ${coin} right now. Nothing was sent from here.`));
-      const before = staleReview(reviewed.until, owner, acting().owner, stop);
-      if (before) return refused(before);
-      const read = await answered(() => venue().spotOrders(owner));
-      const after = staleReview(reviewed.until, owner, acting().owner, stop);
-      if (after) return refused(after);
-      if (!read.ok) return refused(refusedAs(read));
-      const old = read.data.orders.filter((one) => one.symbol === market && stands(one));
-      if (old.some(tied))
-        return refused(
-          refusal('next.tied_stop', `A pair of a stop and a target was set in ${coin} meanwhile. Nothing was sent. Review it again.`),
-        );
-      const firing = old.find((one) => one.status === 'firing');
-      if (firing)
-        return refused(
-          refusal(
-            'next.stop_over',
-            `The stop in ${coin} at ${shown(canonical(firing.triggerPrice!))} is over already: its price was reached. Look at your ${coin}.`,
-          ),
-        );
-      if (!sameStops(judged.seen, old))
-        return refused(refusal('next.stop_changed', 'Your stops changed since this review. Nothing was sent. Review them again.'));
-      leaves();
-      return judged.at === null ? takeAway({ owner, old, coin }) : set({ owner, market, coin, old, at: judged.at, size: judged.size });
-    });
-  }
 
   interface Old {
     readonly owner: string;
     readonly coin: string;
     readonly old: readonly StopRow[];
+    readonly heard: HeardFn;
   }
   /** Each of these is taken off. The ones that wouldn't go, in words. `sells`: one whose price was reached counts as well, because it sells. */
-  async function drop({ owner, coin, old }: Old, sells: boolean): Promise<{ words: string; lost: boolean }[]> {
+  async function drop({ coin, old, heard }: Old, sells: boolean): Promise<{ words: string; lost: boolean }[]> {
     const all = await Promise.all(
       old.map(async (one) => {
         const name = `The stop in ${coin} at ${shown(canonical(one.triggerPrice ?? '0'))}`;
         const over = sells ? { words: `${name} was over before that: its price was reached. Look at your ${coin}.`, lost: false } : null;
         const gone = await heard(
-          owner,
           () => venue().cancelSpotOrder(one.id),
           (rows) => {
             const there = rows.find((row) => row.id === one.id);
@@ -395,20 +242,19 @@ export function createCoinStops(deps: CoinStopsDeps) {
   }
 
   async function set(want: Old & { readonly market: string; readonly at: string; readonly size: string }): Promise<Outcome> {
-    const { owner, market, coin, at, size, old } = want;
+    const { owner, market, coin, at, size, old, heard } = want;
     const stood = (id: string): Outcome => ({ result: 'accepted', filled: '0', price: null, orders: [id], protected: true });
     const unheard: Outcome = {
       result: 'unanswered',
       words: `No answer yet about the stop in ${coin} at ${shown(at)}. It may stand already: look at your ${coin} before you count on it.`,
     };
     const asWanted = (one: StopRow): boolean =>
-      one.symbol === market && stands(one) && !tied(one) && same(one.triggerPrice, at) && same(one.quantity, size);
+      one.symbol === market && stands(one) && !tied(one) && sameAmount(one.triggerPrice, at) && sameAmount(one.quantity, size);
     const [only] = old;
     // The one that is there is moved: there is no moment without a stop, and none at which there are two.
-    if (only && old.length === 1 && only.kind === 'stop_market' && only.status === 'armed' && same(only.quantity, size)) {
+    if (only && old.length === 1 && only.kind === 'stop_market' && only.status === 'armed' && sameAmount(only.quantity, size)) {
       if (asWanted(only)) return stood(only.id);
       const answer = await heard(
-        owner,
         () => venue().modifySpotOrder(only.id, { triggerPrice: at }),
         (rows) => rows.find((one) => one.id === only.id && asWanted(one)),
       );
@@ -419,10 +265,9 @@ export function createCoinStops(deps: CoinStopsDeps) {
     }
     // The new one first, then the old ones go. Two together sell no more than there is.
     const terms = [owner.toLowerCase(), market, at, size].join(' ');
-    const name = open.get(terms) ?? protectionClientId(Date.now(), (names += 1));
+    const name = open.get(terms) ?? protectionClientId(Date.now(), (clientSeq += 1));
     open.set(terms, name);
     const answer = await heard(
-      owner,
       async () => {
         const made = await venue().createSpotOrder({
           owner,
@@ -445,7 +290,7 @@ export function createCoinStops(deps: CoinStopsDeps) {
     const { id, status } = answer.row;
     if (!WATCHES.has(status))
       return refused(refusal('next.stop_over', `The stop in ${coin} at ${shown(at)} is over already. Look at your ${coin}.`));
-    const stays = await drop({ owner, coin, old: old.filter((one) => one.id !== id) }, false);
+    const stays = await drop({ owner, coin, old: old.filter((one) => one.id !== id), heard }, false);
     const outcome = stood(id);
     if (stays.length === 0 || outcome.result !== 'accepted') return outcome;
     return {
@@ -457,16 +302,56 @@ export function createCoinStops(deps: CoinStopsDeps) {
     };
   }
 
-  return {
+  return createRuleEngine<Protect, CoinNow, Judged>({
+    deps,
     isMine,
-    preview,
-    made: (reviewed: Reviewed): boolean => made.has(reviewed),
-    review: (draft: Draft): Promise<Reviewed | Refused> =>
-      reviewNow(draft).catch(() => refusal('next.failed', 'That went wrong. Nothing was sent.')),
-    send,
-  };
+    judge,
+    glanceField: 'account',
+    notMine: refusal('next.not_for_coins', 'That can’t be done with a coin.'),
+    rejectCode: 'next.no_coin_stop',
+    idTag: 'stop',
+    busyWords: (draft) => `Something else is being sent in ${coinOf(draft.market)} right now. Nothing was sent from here.`,
+    unheard: (draft) => ({
+      result: 'unanswered',
+      words: `No answer yet about the stop on your ${coinOf(draft.market)}. Look at it before you set it again.`,
+    }),
+    async sendOnce({ draft, owner, judged, write, answered, askUncertain }) {
+      const { market } = draft;
+      const coin = coinOf(market);
+      const read = await answered(() => venue().spotOrders(owner));
+      if (!read.ok) return refused(refusedAs(read));
+      const old = read.data.orders.filter((one) => one.symbol === market && stands(one));
+      if (old.some(tied))
+        return refused(
+          refusal('next.tied_stop', `A pair of a stop and a target was set in ${coin} meanwhile. Nothing was sent. Review it again.`),
+        );
+      const firing = old.find((one) => one.status === 'firing');
+      if (firing)
+        return refused(
+          refusal(
+            'next.stop_over',
+            `The stop in ${coin} at ${shown(canonical(firing.triggerPrice!))} is over already: its price was reached. Look at your ${coin}.`,
+          ),
+        );
+      if (!sameStops(judged.seen, old))
+        return refused(refusal('next.stop_changed', 'Your stops changed since this review. Nothing was sent. Review them again.'));
+      return write(async () => {
+        /** Once an answer was lost, a refusal of the next try proves nothing about the first one: the service's list decides. */
+        const heard: HeardFn = async (ask, shows) => {
+          const { last, doubt } = await askUncertain(ask);
+          if (last.ok) return { row: last.data };
+          if (!doubt) return { no: last };
+          const now = await answered(() => venue().spotOrders(owner));
+          const row = now.ok ? shows(now.data.orders) : undefined;
+          return row ? { row } : 'nothing';
+        };
+        return judged.at === null
+          ? takeAway({ owner, old, coin, heard })
+          : set({ owner, market, coin, old, at: judged.at, size: judged.size, heard });
+      });
+    },
+  });
 }
-const same = (a: string | null, b: string): boolean => compare(dec(a) ?? ZERO, dec(b) ?? ZERO) === 0;
 export type CoinStops = ReturnType<typeof createCoinStops>;
 /** For what a list shows: the sum of what these sell, never more than there is. */
 export const sells = (rows: readonly StopRow[], has: Scaled): Scaled => {
