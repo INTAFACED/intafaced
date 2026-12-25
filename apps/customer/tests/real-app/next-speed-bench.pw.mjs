@@ -156,25 +156,81 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   };
 
   const failures = [];
-  const listen = () =>
-    page.evaluate(() => {
+  const listen = (label) =>
+    page.evaluate((name) => {
+      const room = name.split(' ').at(-1);
+      const inRoom = ['Home', 'Activity', 'Markets', 'Money'].includes(room);
+      const ready = () => {
+        if (inRoom) {
+          const panel = [...document.querySelectorAll('.ph .' + room.toLowerCase() + ',.glass .' + room.toLowerCase())].find(
+            (p) => p.getClientRects().length,
+          );
+          if (!panel) return false;
+          const words = panel.innerText;
+          if (room === 'Home')
+            return /BTC|Bitcoin/.test(words) && /\$[\d,]+\.\d{2}/.test(words) && !/Checking your account|Loading…/.test(words);
+          if (room === 'Activity') return /BTC|Bitcoin|ETH|Ethereum|trade|order/i.test(words);
+          if (room === 'Money') return /\$[\d,]+/.test(words);
+          return /BTC|Bitcoin/.test(words);
+        }
+        if (name === 'desk')
+          return (
+            !!document.querySelector('.summit .ticket .side .short[aria-pressed="true"]') &&
+            !!document.querySelector('.summit .level') &&
+            /Live prices/.test(document.querySelector('.summit .foot')?.textContent || '') &&
+            [...document.querySelectorAll('body > div')].every((d) => d.style.zIndex !== '100' || d.hidden)
+          );
+        if (name === 'Reopen wallet after reload')
+          return !!document.querySelector('.ticket form .orderAction button[type="submit"]:enabled');
+        if (name === 'Review to Confirm enabled')
+          return [...document.querySelectorAll('dialog.review .confirmFoot button')].some((b) =>
+            b.textContent.trim().startsWith('Confirm '),
+          );
+        return false;
+      };
       const measure = (window.pressedNow = { started: 0 });
+      const watch = () => {
+        if (window.pressedNow !== measure || performance.now() - measure.started > 10000) return;
+        if (!ready()) return requestAnimationFrame(watch);
+        measure.seen = Math.round(performance.now() - measure.started);
+        requestAnimationFrame(() => {
+          if (ready()) measure.nextFrame = Math.round(performance.now() - measure.started);
+        });
+      };
       const start = (e) => {
         if (window.pressedNow !== measure || measure.started) return;
         measure.started = e.timeStamp;
         measure.type = e.type;
+        if (inRoom || ['desk', 'Reopen wallet after reload', 'Review to Confirm enabled'].includes(name)) requestAnimationFrame(watch);
       };
       for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, start, { capture: true, once: true, passive: true });
-    });
+    }, label);
   const readPress = async (name) => {
     const event = await page.evaluate(() => {
       const e = window.pressedNow;
-      return e?.started ? [e.type, Math.round(performance.now() - e.started)] : null;
+      if (!e?.started) return null;
+      const long = performance
+        .getEntriesByType('long-animation-frame')
+        .filter((f) => f.startTime + f.duration > e.started)
+        .sort((a, b) => b.duration - a.duration)[0];
+      return [
+        e.type,
+        Math.round(performance.now() - e.started),
+        e.seen,
+        e.nextFrame,
+        long
+          ? [
+              long.duration,
+              long.scripts.reduce((n, s) => n + s.duration, 0),
+              long.styleAndLayoutStart ? long.startTime + long.duration - long.styleAndLayoutStart : 0,
+            ].map(Math.round)
+          : null,
+      ];
     });
     if (event) console.log('BROWSER_PRESS', JSON.stringify([name, ...event]));
   };
   const time = async (name, action) => {
-    await listen();
+    await listen(name);
     const start = performance.now();
     try {
       await action();
@@ -362,7 +418,7 @@ test('speed benchmark: Desktop & Phone, cold, warm, desk, review, switch, cmd+k,
   record('Desktop Warm Home (live + tiles)', warmHomeLive, stop());
 
   // 3. Home -> Desk + early key 's' (flip to Short) immediately
-  await listen();
+  await listen('desk');
   stop = watchNet(page);
   t0 = performance.now();
   await page.getByRole('button', { name: 'Open the desk' }).click();
