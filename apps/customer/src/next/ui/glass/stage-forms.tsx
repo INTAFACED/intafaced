@@ -127,10 +127,7 @@ function End({
           spellCheck={false}
           aria-label={`${what} price`}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (!e.repeat) go();
-            }
+            if (pressedEnter(e)) go();
           }}
         />
       </label>

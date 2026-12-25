@@ -155,10 +155,7 @@ export function Big({ label, value, set, go, wrong, dollars, unit, said, units, 
             placeholder="0"
             aria-invalid={wrong}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                if (!e.repeat) go();
-              }
+              if (pressedEnter(e)) go();
             }}
           />
           {unit ? <em>{unit}</em> : null}
@@ -199,10 +196,7 @@ export const Small = ({
         spellCheck={false}
         placeholder={placeholder}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            if (!e.repeat) go();
-          }
+          if (pressedEnter(e)) go();
         }}
       />
     </label>

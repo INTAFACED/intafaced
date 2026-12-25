@@ -527,10 +527,7 @@ export function Field({
         onChange={(e) => (wide ? set(e.target.value) : n.onChange(e))}
         onBlur={n.left}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && go) {
-            e.preventDefault();
-            if (!e.repeat) go();
-          }
+          if (go && pressedEnter(e)) go();
         }}
       />
       {onUnit ? (
