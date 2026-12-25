@@ -630,6 +630,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       /** How many orders: 2 to 10. */
       count: number;
       leverage?: Dec;
+      /** As for one order, set once before the first order leaves. */
+      marginMode?: Setting['marginMode'];
       /** `rests` when absent; `maker only` is post only, for every one of them. */
       lasts?: 'rests' | 'maker only';
       /** The same for every one of them, each signed together with its order. */
