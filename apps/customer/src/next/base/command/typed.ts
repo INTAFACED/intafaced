@@ -320,8 +320,10 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
         const p = markOf(s, m),
           asset = all ? null : val(s.plug.daily?.asset(m.id).read());
         if (!p) return none(m);
-        const by = rel ? div(step, '100', 'half-up') : sub(div(v, p, 'half-up'), '1');
-        prices[m.id] = rel ? mul(p, add('1', by), 'half-up') : v;
+        // From the price their trade is counted at, or what passed between two answers would be in the sum.
+        const from = held.find((x) => x.market === m.id)?.mark ?? p,
+          by = rel ? div(step, '100', 'half-up') : sub(div(v, p, 'half-up'), '1');
+        prices[m.id] = rel ? mul(from, add('1', by), 'half-up') : v;
         if (all) continue;
         // Its other markets go with it, and so does what is owned of it.
         if (rel)

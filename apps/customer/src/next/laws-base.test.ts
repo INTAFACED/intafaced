@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import type { Account, Change, Draft, Known, Live, Market, Plug, Position, Quote, WhatIf } from './plug.ts';
+import type { Account, Change, Dec, Draft, Holding, Known, Live, Market, Plug, Position, Quote, WhatIf } from './plug.ts';
+import { add, sub } from './base/dec.ts';
 import { shelf } from './base/command/markets.ts';
 import { Mine, shelfOf } from './base/command/mine.ts';
 import { find, type Seen } from './base/command/rows.ts';
@@ -90,6 +91,7 @@ function seenFor(
     quotes?: Readonly<Record<string, Quote>>;
     account?: Account;
     whatIf?: Plug['whatIf'];
+    holdings?: Live<readonly Holding[]>;
     owns?: true;
     here?: string | null;
   } = {},
@@ -99,6 +101,7 @@ function seenFor(
     mode: 'test',
     markets: fixed(markets),
     positions: fixed(over.positions ?? []),
+    holdings: over.holdings ?? fixed([]),
     orders: fixed([]),
     trades: fixed([]),
     dangers: fixed([]),
@@ -322,6 +325,38 @@ describe('base/command/typed and rows invariants (#17581, #18105, #18227, #18247
     expect(change?.note).toContain('a part of BTC ends at its stop');
     expect(change?.note).not.toContain('account');
     expect(change?.acts?.some((act) => act.id === 'copy')).toBe(false);
+  });
+
+  // Catches: the desk answering "what if btc rises 5%" from the trades alone, so that it says another sum than Home, or "nothing" to who only owns it.
+  it('what-if counts what is owned beside the trades, and says when that isn’t read', () => {
+    const pos = partial<Position>({ market: 'BTC-PERP', side: 'long', size: '1', mark: '50000', profit: '0', value: '50000' }),
+      coin = (asset: string, value: Dec): Holding => partial<Holding>({ asset, amount: '1', value, price: null, where: 'wallet' }),
+      ask = (text: string, positions: Position[], holdings?: Live<readonly Holding[]>) => {
+        const s = seenFor([BTC_PERP], {
+          positions,
+          // Newer than the price the trade is counted at: what passed in between isn't part of the answer.
+          quotes: { 'BTC-PERP': partial<Quote>({ mark: '50010' }) },
+          account: partial<Account>({ equity: '10000', everything: '11600.10' }),
+          holdings: holdings ?? fixed([coin('BTC', '1000.10'), coin('ETH', '600')]),
+          whatIf: (prices) => {
+            const change = positions.length ? sub(prices['BTC-PERP'] ?? '50000', '50000') : '0';
+            return { equity: add('10000', change), openProfit: change, free: null, change, positions: [] };
+          },
+        });
+        const row = answer(s, shelf([BTC_PERP]), text);
+        return [row?.title, row?.note];
+      };
+    expect(ask('what if btc rises 5%', [pos])).toEqual([
+      '+2,550.01 USDC',
+      'BTC +5% · trades +2,500.00, coins +50.01 · everything you have 11,600.10 → 14,150.11',
+    ]);
+    expect(ask('what if everything falls 10%', [])).toEqual([
+      '−160.01 USDC',
+      'Everything −10% · trades 0.00, coins −160.01 · everything you have 11,600.10 → 11,440.09',
+    ]);
+    const unread = ask('what if btc rises 5%', [pos], NOT_YET);
+    expect(unread[0]).toBe('+2,500.00 USDC');
+    expect(unread[1]).toContain('what you own can’t be read now, so it isn’t in this');
   });
 
   // Catches: a known account's placeholder shown or copied as a real balance, or silently substituted for an unread total across places.
