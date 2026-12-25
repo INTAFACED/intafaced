@@ -158,4 +158,44 @@ describe('an answer of our own that nobody could read (#16862)', () => {
     const answer = await actions.run(order('order:refused'));
     expect(answer).toEqual({ kind: 'refused', code: 'trade.venue.market_halted', message: 'TEST closed', beforeWallet: true });
   });
+
+  // Catches: run() or sendPrepared() resending an order whose prior attempt returned indefinite { definite: false } (HTTP 200) and downgrading it to refused when the gateway returns edge.not_sent.
+  it('after an indefinite HTTP 200 outcome, edge.not_sent on a retry through run() keeps the order unknown (project-state#5683)', async () => {
+    replies.push(json(200, { actionKey: 'order:lost-then-not-sent', outcome: { definite: false, reason: 'timeout' }, readBack: null }));
+    const first = await actions.run(order('order:lost-then-not-sent'));
+    expect(first).toEqual({ kind: 'unknown', clientOrderId: '0xcloid', nonce: '7' });
+
+    // Second run() resends the same signed bytes (e.g. prepare shows signed: true + resendLostWithSameSignature: true); gateway returns edge.not_sent.
+    // Because the first attempt already reached the venue and timed out, submitSigned must keep it unknown and not mark refusedBeforeSend.
+    venue.prepare.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        actionKey: 'order:lost-then-not-sent',
+        prepared: {
+          venueId: 'hl',
+          signer: { role: 'owner', address: OWNER },
+          nonce: '7',
+          venueClientOrderId: '0xcloid',
+          typedData,
+          digest: `0x${'cd'.repeat(32)}`,
+        },
+        reused: true,
+        signed: true,
+        lastOutcome: null,
+      },
+    });
+    replies.push(json(503, { code: 'edge.not_sent', message: 'TEST not sent', sent: false }));
+    const second = await actions.run(order('order:lost-then-not-sent'), { resendLostWithSameSignature: true });
+    expect(second).toEqual(first);
+
+    // A later unreadable prepare must still return unknown as well.
+    unreadPrepare(page(502));
+    expect(await actions.run(order('order:lost-then-not-sent'))).toEqual(first);
+
+    // Control: when the very first submit gets edge.not_sent, nothing ever left, so it stays refused (PREPARE_UNREAD).
+    venue.prepare.mockClear();
+    replies.push(json(503, { code: 'edge.not_sent', message: 'TEST first not sent', sent: false }));
+    const fresh = await actions.run(order('order:fresh-not-sent'));
+    expect(fresh).toMatchObject({ kind: 'refused', code: 'trade.venue_prepare_unread', beforeWallet: false });
+  });
 });

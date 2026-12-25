@@ -290,7 +290,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
   ): Promise<ActionResult> => {
     const sent = await whenConnected({ connect, owner: owner ?? '' }, () => venue.submit(key, signature));
     if ('kind' in sent) {
-      refusedBeforeSend.add(key);
+      if (!lost.has(key)) refusedBeforeSend.add(key);
       return { kind: 'wallet_failed', message: sent.detail ?? say('Connect declined') };
     }
     if (!sent.ok) {
@@ -298,8 +298,21 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         refusedBeforeSend.delete(key);
         return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
       }
+      if (wentNowhere(sent)) {
+        const before = lost.get(key);
+        if (before) {
+          refusedBeforeSend.delete(key);
+          return {
+            kind: 'unknown',
+            clientOrderId: before.clientOrderId ?? prepared.venueClientOrderId,
+            nonce: before.nonce ?? prepared.nonce,
+            ...(cancel ? { cancel } : {}),
+          };
+        }
+        refusedBeforeSend.add(key);
+        return { kind: 'refused', code: PREPARE_UNREAD, message: sent.message, beforeWallet: false };
+      }
       refusedBeforeSend.add(key);
-      if (wentNowhere(sent)) return { kind: 'refused', code: PREPARE_UNREAD, message: sent.message, beforeWallet: false };
       return { kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false };
     }
     refusedBeforeSend.delete(key);
