@@ -437,9 +437,11 @@ export function Dock({
               aria-controls={lists ? LIST : undefined}
               aria-activedescendant={lists && !one && on ? `${LIST}-${rows.indexOf(on)}` : undefined}
               onKeyDown={(e) => {
+                // The keyboard uses arrows and Enter to choose characters while composing.
+                if (e.nativeEvent.isComposing) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  take(on);
+                  if (!e.repeat) take(on);
                 } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lists && !one && on) {
                   e.preventDefault();
                   // The list grows upwards from the field: the best line stands lowest, the next one above it.

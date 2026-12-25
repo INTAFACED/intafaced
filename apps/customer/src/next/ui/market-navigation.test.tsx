@@ -171,6 +171,29 @@ test('a tap outside search keeps its target until release and opens nothing', ()
   expect(open).not.toHaveBeenCalled();
 });
 
+// Catches: choosing a character with the keyboard changes markets or closes search on the phone.
+test('composing and repeated Enter leave the phone search in place until a distinct press', () => {
+  const { field, open, key } = search(),
+    first = field.getAttribute('aria-activedescendant');
+  expect(first).toBeTruthy();
+  for (const k of ['ArrowUp', 'Enter']) {
+    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, isComposing: true });
+    act(() => {
+      field.dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(false);
+    expect(field.getAttribute('aria-activedescendant')).toBe(first);
+  }
+  key('ArrowUp');
+  key('Enter', { repeat: true });
+  expect(open).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('bt');
+  key('Enter');
+  expect(open).toHaveBeenCalledOnce();
+  expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: 'BTCX' });
+});
+
 // Catches: account search going to the balance instead (#17731). Only the mounted search picks between an answer and a page.
 test('clearing a coin keeps the keyboard and the next exact account search goes to the account', () => {
   const { field, open, key, type } = search();
