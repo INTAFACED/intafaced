@@ -44,9 +44,6 @@ export function brief(n: number): string {
     places = a >= 100 * by || !u ? 0 : a >= 10 * by ? 1 : 2;
   return `$${fixed(a, places, (x) => div(x, String(by), 'floor'))}${u}`;
 }
-/** As many places as a price of this height needs. */
-export const placesOf = (p: number): number =>
-  p >= 10_000 ? 0 : p >= 1000 ? 1 : p >= 100 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : p >= 0.1 ? 5 : p >= 0.01 ? 6 : 7;
 export const tone = (n: number | Dec | null): '' | 'up' | 'dn' =>
   typeof n === 'string'
     ? cmp(abs(n), '0.000000001') < 0
