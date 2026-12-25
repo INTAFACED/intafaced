@@ -3,6 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { still } from '../base/known.ts';
 import type { Draft, Live, Market, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
 import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
@@ -406,9 +407,10 @@ test.each(screens)('%s keeps a late read but never renews an unsent review for a
     await pass(700);
   };
   const one = live({ at: 'copied', made: { copied: 1, address: 'TEST' } });
-  await draw({ read: () => ({ is: 'loading' }), watch: () => () => {} });
+  await draw(still({ is: 'loading' }));
   await draw(one);
-  await draw({ read: () => ({ is: 'unknown', why: 'Offline' }), watch: () => () => {} });
+  await draw(still({ is: 'unknown', why: 'Offline' }));
+  await draw(live({ at: 'copied', made: { copied: 1, address: null } }));
   await draw(one);
   expect(reviews).toBe(1);
   expect(box.textContent).not.toContain('account changed');
