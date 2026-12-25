@@ -249,13 +249,13 @@ export function Press({
 }: {
   children: ReactNode;
   press(): void;
-  autoFocus?: boolean;
+  /** It takes the place of the hold: the keyboard comes to it, and it waits until its words were seen. */ autoFocus?: boolean;
   off?: boolean;
   quiet?: boolean;
   hint?: string;
   step?: Step | undefined;
 }): JSX.Element {
-  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()), autoFocus);
   return (
     <button key={step?.words} type="button" autoFocus={autoFocus} className={`press${quiet ? ' quiet' : ''}`} {...go}>
       {step ? step.words : children}

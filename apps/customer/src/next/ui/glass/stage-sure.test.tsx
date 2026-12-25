@@ -2,7 +2,7 @@
 /** The Mac's receipt after an answer that was lost, and what the engine finds out about it later. TEST figures. */
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type {
   Account,
   Change,
@@ -36,6 +36,7 @@ import { isHeard } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
 import { useLines as phoneLines } from '../phone/home.tsx';
 import { useKept } from '../columns/kept.ts';
+import { SEEN } from '../columns/meant.ts';
 import { asked, useAskedTime } from './asked.tsx';
 import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
@@ -104,6 +105,7 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
     },
   };
   document.body.append(box);
+  vi.useFakeTimers();
   try {
     draw(<Review draft={{ do: 'cancel', orders: 'all' }} />, {
       who: cell({ as: 'person', name: null, blocked: null }),
@@ -121,10 +123,15 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
       });
     await enter(true);
     expect(started).toBe(0);
+    // Catches: a second Enter on its way to the review, which agreed to the permission nobody had read yet.
+    await enter(false);
+    expect(started).toBe(0);
+    await act(async () => void vi.advanceTimersByTime(SEEN));
     await enter(false);
     await enter(true);
     expect(started).toBe(1);
   } finally {
+    vi.useRealTimers();
     box.remove();
   }
 });
