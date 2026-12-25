@@ -1997,7 +1997,7 @@ const CAPTURE_TRANSITIONS = [
 const CAPTURE_OFFSETS = Array.from({ length: 21 }, (_, i) => i * 50); // 0..1000 ms every 50 ms
 
 async function captureFilledArm(browser, { arm, stateDir, distDir, primary, chainId, outRoot }) {
-  applyDistOverride(stateDir, distDir);
+  selectDist(stateDir, distDir);
   const { context, page, cdp } = await createArmContext(browser, {
     primary,
     chainId,
