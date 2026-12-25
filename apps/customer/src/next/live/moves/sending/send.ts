@@ -398,7 +398,20 @@ export function createSending(deps: SendingDeps) {
     return 'why' in into! ? stopped('account', into.why) : previewOf(draft, wayIn(into!), { places: glance.places() });
   }
 
+  /** Without the list of what may already be on its way, nobody knows how much can leave. */
+  function walletRows(owner: string | null | undefined): readonly Entry[] | Refusal {
+    if (!owner) return NO_WALLET;
+    try {
+      return book(owner).read() ?? NO_MEMORY;
+    } catch (error) {
+      if (memoryFails(error)) return NO_MEMORY;
+      throw error;
+    }
+  }
+
   function previewSpending(draft: Move): MoneyPreview {
+    const rows = draft.from === 'wallet' ? walletRows(acting().owner) : [];
+    if (isRefusal(rows)) return stopped('account', rows.words);
     const till = glance.till();
     if ('why' in till) return stopped('account', till.why);
     if (draft.from === 'trading') {
@@ -410,8 +423,7 @@ export function createSending(deps: SendingDeps) {
     if (draft.from === 'wallet') {
       const purses = glance.purses();
       if ('why' in purses) return stopped('account', purses.why);
-      const { owner } = acting();
-      const facts = fillFacts(purses, till, (owner && book(owner).read()) || []);
+      const facts = fillFacts(purses, till, rows);
       return facts ? previewOf(draft, toSpending(facts, till), { places: glance.places() }) : stopped('account', WALLET_UNREAD.words);
     }
     const onward = draft.to === 'trading' ? glance.in() : null;
@@ -441,9 +453,10 @@ export function createSending(deps: SendingDeps) {
     if ('why' in purses) return stopped('account', purses.why);
     const purse = purseFor(purses, draft.asset, draft.amount);
     if (!purse) return stopped('asset', noPurse(purses, draft.asset));
-    const { owner } = acting();
+    const rows = walletRows(acting().owner);
+    if (isRefusal(rows)) return stopped('account', rows.words);
     // what the network keeps is asked at the review, for this very payment
-    const facts = payFacts(purses, purse, (owner && book(owner).read()) || [], ZERO, now());
+    const facts = payFacts(purses, purse, rows, ZERO, now());
     return facts
       ? previewOf(draft, wayTo(facts), { places: glance.places(), decimals: facts.decimals })
       : stopped('account', WALLET_UNREAD.words);
@@ -529,8 +542,8 @@ export function createSending(deps: SendingDeps) {
     if (stays(up) && (draft.from === 'trading' || (draft.do === 'move' && draft.to === 'trading'))) return PLAY;
     const { owner } = acting();
     if (!owner) return NO_WALLET;
-    const rows = book(owner).read();
-    if (rows === null) return NO_MEMORY;
+    const rows = walletRows(owner);
+    if (isRefusal(rows)) return rows;
     const to = draft.do === 'send' ? readTo(draft.to, owner) : null;
     if (to && 'words' in to) return no('next.stopped', to.words);
     const till = draft.from === 'spending' || draft.to === 'spending' ? await deps.till(rows) : null;
