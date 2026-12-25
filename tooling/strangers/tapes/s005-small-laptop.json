@@ -4,7 +4,7 @@
   "slug": "small-laptop",
   "wave": 1,
   "difficulty": "core",
-  "buildSha": "2d4e77b6a5798755c20d299edd221d24d9cbe9e0",
+  "buildSha": "0251f2305019d1bb64e53b7204cf4d1dfcac0a5e",
   "entryMode": "signin",
   "profile": {
     "name": "win-1366-100",
@@ -103,10 +103,8 @@
     {
       "step": 8,
       "stage": "signIn",
-      "action": "type",
-      "intoText": null,
-      "clear": true,
-      "text": "long SOL risk $10 stop 2%",
+      "action": "press",
+      "keyName": "Enter",
       "screenChanged": true,
       "alertsAfter": []
     },
@@ -114,34 +112,12 @@
       "step": 9,
       "stage": "signIn",
       "action": "press",
-      "screenChanged": true,
-      "alertsAfter": [],
-      "keyName": "Enter"
-    },
-    {
-      "step": 10,
-      "stage": "signIn",
-      "action": "press",
-      "screenChanged": true,
-      "alertsAfter": [],
-      "keyName": "Enter"
-    },
-    {
-      "step": 12,
-      "stage": "signIn",
-      "action": "click_text",
-      "text": "Allow trading, agree to the fee of 0.005%",
-      "index": 0,
-      "doubleClick": false,
-      "fallbackXY": {
-        "x": 1082,
-        "y": 280
-      },
+      "keyName": "Enter",
       "screenChanged": true,
       "alertsAfter": []
     },
     {
-      "step": 13,
+      "step": 10,
       "stage": "signIn",
       "action": "wait",
       "seconds": 3,
@@ -149,7 +125,7 @@
       "alertsAfter": []
     },
     {
-      "step": 14,
+      "step": 11,
       "stage": "signIn",
       "action": "hold_text",
       "text": "Hold to long SOL",
@@ -162,7 +138,15 @@
       "alertsAfter": []
     },
     {
-      "step": 15,
+      "step": 12,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 13,
       "stage": "signIn",
       "action": "click_text",
       "text": "Look at Solana",
@@ -176,17 +160,61 @@
       "alertsAfter": []
     },
     {
+      "step": 14,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Close",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1256,
+        "y": 100
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 15,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 150,
+      "y": 505,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
       "step": 16,
       "stage": "signIn",
       "action": "click_xy",
-      "x": 1174,
-      "y": 214,
+      "x": 120,
+      "y": 475,
       "doubleClick": false,
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 17,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 120,
+      "y": 450,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 18,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 1178,
+      "y": 175,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 19,
       "stage": "signIn",
       "action": "hold_text",
       "text": "Hold to close SOL",
@@ -199,90 +227,116 @@
       "alertsAfter": []
     },
     {
-      "step": 18,
+      "step": 20,
       "stage": "signIn",
-      "action": "wait",
-      "seconds": 3,
+      "action": "press",
+      "keyName": "Escape",
       "screenChanged": true,
       "alertsAfter": []
     },
     {
-      "step": 19,
+      "step": 21,
       "stage": "signIn",
       "action": "press",
-      "screenChanged": true,
-      "alertsAfter": [],
-      "keyName": "Escape"
-    },
-    {
-      "step": 20,
-      "stage": "withdraw",
-      "action": "click_text",
-      "text": "Money",
-      "index": 0,
-      "doubleClick": false,
-      "fallbackXY": {
-        "x": 43,
-        "y": 193
-      },
+      "keyName": "Escape",
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 22,
-      "stage": "withdraw",
+      "stage": "signIn",
       "action": "click_text",
-      "text": "Move it to your wallet",
+      "text": "Withdraw",
       "index": 0,
       "doubleClick": false,
       "fallbackXY": {
-        "x": 297,
-        "y": 323
+        "x": 819,
+        "y": 91
       },
       "screenChanged": true,
       "alertsAfter": []
     },
     {
       "step": 23,
-      "stage": "withdraw",
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 380,
+      "y": 308,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 24,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Withdraw",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 819,
+        "y": 91
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 25,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 520,
+      "y": 308,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 26,
+      "stage": "signIn",
       "action": "type",
-      "intoText": "Amount",
+      "intoText": null,
       "clear": true,
       "text": "20",
       "screenChanged": true,
       "alertsAfter": []
     },
     {
-      "step": 25,
-      "stage": "withdraw",
+      "step": 27,
+      "stage": "signIn",
       "action": "press",
+      "keyName": "Enter",
       "screenChanged": true,
-      "alertsAfter": [],
-      "keyName": "Enter"
+      "alertsAfter": []
     },
     {
-      "step": 26,
-      "stage": "withdraw",
+      "step": 28,
+      "stage": "signIn",
       "action": "hold_text",
       "text": "Hold to withdraw $20.00",
       "durationMs": 1800,
       "fallbackXY": {
-        "x": 1166,
-        "y": 430
+        "x": 683,
+        "y": 437
       },
       "screenChanged": true,
       "alertsAfter": []
     },
     {
-      "step": 27,
-      "stage": "withdraw",
-      "action": "click_xy",
-      "x": 1248,
-      "y": 31,
-      "doubleClick": false,
+      "step": 29,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 5,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 30,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Escape",
       "screenChanged": true,
       "alertsAfter": []
     }
   ],
-  "recordedAt": "2026-12-25T11:32:43.944Z"
+  "recordedAt": "2026-12-25T14:09:03.467Z"
 }

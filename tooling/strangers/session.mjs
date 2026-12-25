@@ -34,14 +34,13 @@ const WINDOWS_CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function loadPlaywright() {
-  for (const base of [process.cwd(), path.join(BETA_DIR, 'checkout')]) {
-    const pkg = path.join(base, 'package.json');
-    if (!fs.existsSync(pkg)) continue;
+  const pkg = path.join(process.cwd(), 'package.json');
+  if (fs.existsSync(pkg)) {
     try {
       return createRequire(pkg)('@playwright/test');
     } catch {}
   }
-  throw new Error('Could not resolve @playwright/test');
+  throw new Error('Could not resolve @playwright/test in current worktree');
 }
 
 function readJson(file, fallback = null) {
