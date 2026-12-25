@@ -18,7 +18,7 @@ export function StopHistory({ m, anchor, stop, side }: { m: Market; anchor: Dec;
         .slice(-90),
     [daily],
   );
-  if (!distance || !days?.length) return <>Draft stop</>;
+  if (!distance || !days?.length) return <>With a stop</>;
   const down = side === 'long';
   const hits = days.filter((c) => (down ? 1 - c.l / c.o : c.h / c.o - 1) >= +distance).length;
   const detail =

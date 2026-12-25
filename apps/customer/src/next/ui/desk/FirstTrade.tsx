@@ -81,7 +81,7 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
                 <button onClick={() => move(r.stop)} aria-label={'Use stop ' + r.stop}>
                   {r.chosen ? (
                     <>
-                      <Icon name="check" size={12} /> In draft
+                      <Icon name="check" size={12} /> Chosen
                     </>
                   ) : (
                     <>

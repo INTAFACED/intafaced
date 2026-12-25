@@ -668,10 +668,10 @@ function OrderTicket({ m }: { m: Market }) {
                   ) : v?.price && valid(t.stopValue) ? (
                     <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
                   ) : (
-                    'Stop in draft'
+                    'With a stop'
                   )
                 ) : !selected && m.kind === 'perp' ? (
-                  'No stop in draft'
+                  'No stop'
                 ) : (
                   ''
                 )))}

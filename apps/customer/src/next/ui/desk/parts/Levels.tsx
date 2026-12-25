@@ -47,10 +47,10 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     point('24h low', t.quote?.low24h);
     point('Liquidation', pos.liquidation);
   } else if (t.draft?.do === 'open') {
-    if (t.draft.stop !== 'none') point('Draft stop', t.draft.stop, t.preview?.ifStop);
-    if (t.draft.target !== 'none') point('Draft target', t.draft.target, t.preview?.ifTarget);
+    if (t.draft.stop !== 'none') point('Stop', t.draft.stop, t.preview?.ifStop);
+    if (t.draft.target !== 'none') point('Target', t.draft.target, t.preview?.ifTarget);
   }
-  if (t.kind === 'limit' && t.draft) point('Draft', t.ref);
+  if (t.kind === 'limit' && t.draft) point('Limit', t.ref);
   point('Mark', t.quote?.mark);
   for (const o of val(orders) ?? [])
     if (o.market === m.id && o.kind === 'limit' && !o.waitsFor) point(o.side === 'buy' ? 'Buy limit' : 'Sell limit', o.price);

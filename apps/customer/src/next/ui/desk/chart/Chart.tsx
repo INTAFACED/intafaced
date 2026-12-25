@@ -901,7 +901,13 @@ function Keys({ stage, plug }: { stage: Stage; plug: ReturnType<typeof usePlug> 
             type="button"
             key={k.key}
             className="screenOnly"
-            aria-label={k.name + ' ' + price(k.value) + (k.drag ? '. Arrows move it, Enter reviews.' : '')}
+            aria-label={
+              k.name +
+              ' ' +
+              price(k.value) +
+              (k.kind.startsWith('draft') ? ', not placed yet' : '') +
+              (k.drag ? '. Arrows move it, Enter reviews.' : '')
+            }
             onFocus={() => stage.look(k.key)}
             onBlur={() => {
               stage.cancel();
@@ -1274,7 +1280,9 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
           {card.still
             ? card.as === 'stop' && parts
               ? 'Drag to move it: it takes the place of the others'
-              : 'Drag to move it'
+              : drafted
+                ? 'Not placed yet. Drag to move it'
+                : 'Drag to move it'
             : (card.mark.kind === 'alert' || card.mark.kind === 'wait'
                 ? 'Let go to set it here'
                 : refused && !drafted
