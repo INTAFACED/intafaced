@@ -122,17 +122,23 @@ export async function startPracticeServer(
     () => log({ msg: 'practice.minute', ...reader.status(), away: reader.status().away.length, line: reader.line() }),
     REPORT_EVERY_MS,
   );
+  let closed = false;
+  let copying: Promise<void> | null = null;
   const keepCopy = () => {
-    if (!options.copy) return;
-    try {
-      store.copyTo(options.copy);
-    } catch (error) {
-      warn(`the accounts were not copied for the backup: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    if (closed || !options.copy || copying) return;
+    const target = options.copy;
+    const run = store
+      .copyTo(target)
+      .catch((error) => {
+        warn(`the accounts were not copied for the backup: ${error instanceof Error ? error.message : String(error)}`);
+      })
+      .finally(() => {
+        if (copying === run) copying = null;
+      });
+    copying = run;
   };
   keepCopy();
   const copier = setInterval(keepCopy, COPY_EVERY_MS);
-  let closed = false;
   const close = async (): Promise<void> => {
     if (closed) return;
     closed = true;
@@ -147,6 +153,7 @@ export async function startPracticeServer(
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await venue.settleFunding();
+    await copying;
     store.close();
   };
   await new Promise<void>((resolve, reject) => {

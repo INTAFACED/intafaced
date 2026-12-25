@@ -6,14 +6,21 @@ import { boxOf, roomOf } from '../../../base/size';
 import { Spark, useBars } from '../chart';
 import { called, compact, Pair, pct, price, State, tone, useMarket, usePlug, useQuote, val } from '../core';
 
+const EMPTY_READY: ReadonlySet<string> = new Set();
+
 /** Prime the active chart before filling the visible watchlist. A saved
  * series can already be drawn without asking the exchange for it again. */
 export function useChartPriority(market: MarketId, own: readonly MarketId[], extra: readonly MarketId[]) {
   const p = usePlug(),
     primary = own.join('|'),
     secondary = extra.join('|');
-  const [ready, show] = useState<ReadonlySet<string>>(new Set());
+  const [ready, show] = useState<ReadonlySet<string>>(EMPTY_READY);
   useEffect(() => {
+    // Nothing in the watchlist needs individual candles: don't subscribe to active 1h/1d candles or extra quotes.
+    if (!primary && !secondary) {
+      show((prev) => (prev.size ? EMPTY_READY : prev));
+      return;
+    }
     const active = p.candles(market, '1h'),
       day = p.candles(market, '1d'),
       quote = p.quote(market);

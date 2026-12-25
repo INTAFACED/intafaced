@@ -89,10 +89,18 @@ function forecast(plug: Plug, move: number) {
     coinRows.map((c) => c.change),
     parts.coins,
   );
+  // Apply the same rule to what remains in the account. A sale moves value from a coin to trading dollars.
+  const proceeds = add(answer.trades, ...answer.own.map((c) => c.cash));
+  const places = n.each.filter((h) => h.asset === 'USDC' && !h.onItsWay && h.value !== null);
+  const values = centsOf([
+    ...coinRows.map((c) => c.value),
+    ...places.map((h) => (h.where === 'trading' ? add(h.value!, proceeds) : h.value!)),
+  ]);
   coinRows.forEach((coin, i) => {
     coin.change = roundedCoins[i]!;
+    coin.value = values[i]!;
   });
-  const dollars = add(answer.trades, ...answer.own.map((c) => c.cash));
+  const dollars = new Map<string, Dec>(places.map((h, i) => [h.where, values[coinRows.length + i]!]));
   return { parts, answer, total, ends, profit: add(...profits), coins, dollars };
 }
 type View = { move: number; back(): void; result: ReturnType<typeof forecast> };
@@ -158,7 +166,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
 
 export function cashThere(s: View, where: string, has: Dec | null | undefined) {
   if (!s.result || !has) return '–';
-  return cash(where === 'trading' ? add(has, s.result.dollars) : has);
+  return cash(s.result.dollars.get(where));
 }
 export const exitWord = (end: string | null | undefined) =>
   end === 'liquidation' ? 'Liquidated' : end === 'stop' ? 'Stop hit' : end === 'target' ? 'Target hit' : 'Open';

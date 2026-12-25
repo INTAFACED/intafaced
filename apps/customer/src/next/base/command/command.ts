@@ -328,7 +328,15 @@ export class Command {
     const rows = groups.flatMap((g) => g.rows);
     const at = choose ? rows.findIndex((r) => r.id === choose) : -1;
     this.changed.clear();
-    this.show({ text, groups, rows, at: at >= 0 ? at : rows.length ? 0 : -1, menu: null, hint });
+    this.show({
+      ...(this.s.review?.state === 'sending' ? {} : { step: 'list' as const, ask: null }),
+      text,
+      groups,
+      rows,
+      at: at >= 0 ? at : rows.length ? 0 : -1,
+      menu: null,
+      hint,
+    });
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
@@ -356,7 +364,16 @@ export class Command {
     let same = true;
     const fresh = (r: Row): Row => {
       if (!r.of) return r;
-      const now = again(this.seen, r, this.s.text);
+      let now: Row | null;
+      try {
+        now = again(this.seen, r, this.s.text);
+      } catch (e) {
+        reportError(e);
+        if (r.gone) return r;
+        same = false;
+        this.changed.set(r.id, this.now());
+        return { ...r, gone: true };
+      }
       if (!now || now.means !== r.means || (now.title === r.title && now.note === r.note && now.off === r.off)) return r;
       same = false;
       return now;
@@ -394,12 +411,29 @@ export class Command {
       return;
     }
     // Run `find` once and reuse its rows by id so live ticks avoid O(rows * deeds) rebuilds via `again`.
-    const foundGroups = find(this.seen, text);
+    let foundGroups: readonly Group[];
+    try {
+      foundGroups = find(this.seen, text);
+    } catch (e) {
+      // Never leave stale rows standing under a line that can no longer be read.
+      reportError(e);
+      this.changed.clear();
+      this.show({ groups: [], rows: [], at: -1, menu: null, hint: 'This line can’t be read here.' });
+      return;
+    }
     const byId = new Map<string, Row>();
     for (const g of foundGroups) for (const r of g.rows) byId.set(r.id, r);
     let same = true;
     const turned = (was: Row): Row => {
-      const r = byId.get(was.id) ?? again(this.seen, was, text);
+      let r = byId.get(was.id) ?? null;
+      if (!r) {
+        try {
+          r = again(this.seen, was, text);
+        } catch (e) {
+          reportError(e);
+          r = null;
+        }
+      }
       if (!r) {
         if (was.gone) return was;
         same = false;
@@ -516,7 +550,12 @@ export class Command {
   /** ⌘. does the last thing again. Money goes to its review, like always. */
   repeat(): void {
     if (!this.s.open || this.s.step !== 'list' || this.s.working) return;
-    const r = lastRow(this.seen);
+    let r: Row | null = null;
+    try {
+      r = lastRow(this.seen);
+    } catch (e) {
+      reportError(e);
+    }
     if (!r?.do) return this.no(this.mine.kept.last ? 'The last thing can’t be done again now.' : 'There is nothing to do again yet.');
     this.do(r.do);
   }

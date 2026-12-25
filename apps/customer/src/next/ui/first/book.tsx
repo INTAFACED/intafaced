@@ -745,14 +745,28 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     const row = focus ? typed.result?.ends.get(focus.market) : null;
     return (
       <div className="ft-first ft-finding">
-        {row ? (
+        {row && focus ? (
           <>
+            <div className="ft-row ft-instrument">
+              <Face of={symbol!} share={m?.group === 'stock'} />
+              <b>{symbol}</b>
+              <span>
+                {focus.leverage}× {focus.side}
+              </span>
+              <span>{priced(m, row.price)}</span>
+            </div>
             <h2>
-              {symbol} {focus?.side} · {exitWord(row.ends)} at {priced(m, row.price)}
+              {row.ends ? exitWord(row.ends) : 'Still open'}.{' '}
+              {cmp(row.change, '0') < 0 ? 'Loss' : cmp(row.change, '0') > 0 ? 'Gain' : 'Change'} from now{' '}
+              <b className={tone(row.change)}>{cash(abs(row.change))}</b>.
             </h2>
-            <p>
-              Change from now <b className={tone(row.change)}>{cash(row.change, true)}</b> · before fees
-            </p>
+            <small>Before fees</small>
+            {!snapshot ? (
+              <div className="price-profit">
+                <span>P&amp;L at that price</span>
+                <b className={tone(row.profit)}>{cash(row.profit, true)}</b>
+              </div>
+            ) : null}
           </>
         ) : (
           <p>{typed.result ? 'No open trades at those prices.' : 'Waiting for current prices and trades'}</p>

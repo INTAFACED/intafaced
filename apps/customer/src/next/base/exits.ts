@@ -42,7 +42,7 @@ export function stopOf(v: Preview | null | undefined): {
   at: Dec | null;
   makes: Dec | null;
   near: Dec | null;
-  reach: { price: Dec; makes: Dec } | null;
+  reach: Preview['stopReach'] | null;
   whole: Dec | null;
 } {
   const own = v?.effect === 'adds' ? (v.ownIfStop ?? null) : null,
@@ -74,8 +74,22 @@ export const STOP_SAYS = {
   ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, from now about`,
   since: 'The same, counted from where you got in',
   opened: (price: string): string => `The same, opened at ${price}`,
-  reach: (price: string): string => `If the stop only fills at ${price}`,
+  reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string): string =>
+    forced ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}` : `If the stop only fills at ${price}`,
+  /** The same in one small line under the stop's own figure. `makes` null: nobody can count it, so only what happens is said. */
+  beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string): string => {
+    if (makes === null) return STOP_SAYS.reach(reach, price);
+    if (!reach.forced) return `${makes} if it only fills at ${price}`;
+    return `${makes} at worst, ${reach.whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`;
+  },
 } as const;
+type End = 'stop' | 'target';
+const NAME = { stop: 'Stop', target: 'Target' } as const;
+/** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
+export const notSet = (what: End, moves = false): string => `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+/** The words on its line in the chart. `makes`: what it makes there, as that screen writes it. */
+export const onLine = (what: End, yet: { moves: boolean } | null, makes: string | null, now: boolean): string =>
+  `${yet ? notSet(what, yet.moves) : NAME[what]}${makes ? `${yet ? ':' : ''} ${makes}${now ? ' from now' : ''}` : ''}`;
 /** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
   if (!v) return null;

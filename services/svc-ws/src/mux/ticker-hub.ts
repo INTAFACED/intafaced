@@ -63,6 +63,10 @@ export class TickerHub {
   readonly #subscriptions = new Set<Subscription>();
   readonly #connectionListeners = new Set<(count: number) => void>();
   readonly #cache = new Map<string, TickerRow>();
+  #allTickersJson: string | null = null;
+  #allSnapshotFrame: { readonly ts: number; readonly frame: string } | null = null;
+  readonly #marketTickersJson = new Map<string, string>();
+  readonly #marketSnapshotFrame = new Map<string, { readonly ts: number; readonly frame: string }>();
   readonly #sent = new Map<string, { row: TickerRow; at: number }>();
   readonly #dirty = new Set<string>();
   #unavailable = false;
@@ -142,7 +146,7 @@ export class TickerHub {
     this.#subscriptions.add(sub);
     this.#notifyConnections();
 
-    if (this.#unavailable) this.#write(sub, statusFrame());
+    if (this.#unavailable) this.#write(sub, TICKER_STATUS_FRAME);
     else if (this.#cache.size > 0) this.#sendSnapshot(sub, now);
     else this.#options.onDemand?.();
 
@@ -155,10 +159,16 @@ export class TickerHub {
   }
 
   resync(sink: DepthSink, now: number = Date.now()): 'sent' | 'deferred' | 'absent' | 'not_subscribed' {
-    const sub = [...this.#subscriptions].find((s) => s.sink === sink && !s.closed);
+    let sub: Subscription | undefined;
+    for (const s of this.#subscriptions) {
+      if (s.sink === sink && !s.closed) {
+        sub = s;
+        break;
+      }
+    }
     if (!sub) return 'not_subscribed';
     if (this.#unavailable) {
-      this.#write(sub, statusFrame());
+      this.#write(sub, TICKER_STATUS_FRAME);
       return 'sent';
     }
     if (this.#overHighWater(sub)) {
@@ -176,17 +186,31 @@ export class TickerHub {
     this.#unavailable = false;
 
     const present = new Set<string>();
+    let cacheChanged = false;
     for (const row of rows) {
       present.add(row.market);
+      const prev = this.#cache.get(row.market);
+      if (!sameRow(prev, row)) {
+        cacheChanged = true;
+        this.#marketTickersJson.delete(row.market);
+        this.#marketSnapshotFrame.delete(row.market);
+      }
       this.#cache.set(row.market, row);
       if (sameRow(this.#sent.get(row.market)?.row, row)) this.#dirty.delete(row.market);
       else this.#dirty.add(row.market);
     }
     for (const market of [...this.#cache.keys()]) {
       if (present.has(market)) continue;
+      cacheChanged = true;
       this.#cache.delete(market);
+      this.#marketTickersJson.delete(market);
+      this.#marketSnapshotFrame.delete(market);
       this.#sent.delete(market);
       this.#dirty.delete(market);
+    }
+    if (cacheChanged) {
+      this.#allTickersJson = null;
+      this.#allSnapshotFrame = null;
     }
 
     const primedNow = new Set<Subscription>();
@@ -278,13 +302,20 @@ export class TickerHub {
     this.#dirty.clear();
     this.#sent.clear();
     this.#cache.clear();
-    const frame = statusFrame();
-    for (const sub of [...this.#subscriptions]) if (!sub.closed) this.#write(sub, frame);
+    this.#clearSnapshotCache();
+    for (const sub of [...this.#subscriptions]) if (!sub.closed) this.#write(sub, TICKER_STATUS_FRAME);
   }
 
   closeAll(code: number, reason: string): void {
     for (const sub of [...this.#subscriptions]) this.#evict(sub, code, reason);
     this.#forgetAll();
+  }
+
+  #clearSnapshotCache(): void {
+    this.#allTickersJson = null;
+    this.#allSnapshotFrame = null;
+    this.#marketTickersJson.clear();
+    this.#marketSnapshotFrame.clear();
   }
 
   #markSent(market: string, now: number): void {
@@ -297,10 +328,35 @@ export class TickerHub {
     return isPublishedHighWaterBytes(limit) && sub.sink.bufferedBytes > limit;
   }
 
+  #snapshotFrame(market: string | null, now: number): string | null {
+    if (market === null) {
+      if (this.#cache.size === 0) return null;
+      if (this.#allSnapshotFrame !== null && this.#allSnapshotFrame.ts === now) {
+        return this.#allSnapshotFrame.frame;
+      }
+      const tickersJson = (this.#allTickersJson ??= JSON.stringify([...this.#cache.values()]));
+      const frame = `{"type":"snapshot","ts":${JSON.stringify(now)},"tickers":${tickersJson}}`;
+      this.#allSnapshotFrame = { ts: now, frame };
+      return frame;
+    }
+    const row = this.#cache.get(market);
+    if (!row) return null;
+    const cached = this.#marketSnapshotFrame.get(market);
+    if (cached !== undefined && cached.ts === now) return cached.frame;
+    let tickersJson = this.#marketTickersJson.get(market);
+    if (tickersJson === undefined) {
+      tickersJson = JSON.stringify([row]);
+      this.#marketTickersJson.set(market, tickersJson);
+    }
+    const frame = `{"type":"snapshot","ts":${JSON.stringify(now)},"tickers":${tickersJson}}`;
+    this.#marketSnapshotFrame.set(market, { ts: now, frame });
+    return frame;
+  }
+
   #sendSnapshot(sub: Subscription, now: number): boolean {
-    const rows = [...this.#cache.values()].filter((row) => sub.market === null || row.market === sub.market);
-    if (rows.length === 0) return false;
-    this.#write(sub, rowsFrame('snapshot', now, rows));
+    const frame = this.#snapshotFrame(sub.market, now);
+    if (frame === null) return false;
+    this.#write(sub, frame);
     sub.primed = true;
     return true;
   }
@@ -327,6 +383,7 @@ export class TickerHub {
 
   #forgetAll(): void {
     this.#cache.clear();
+    this.#clearSnapshotCache();
     this.#sent.clear();
     this.#dirty.clear();
     this.#unavailable = false;
@@ -338,6 +395,4 @@ function rowsFrame(type: 'snapshot' | 'update', now: number, rows: readonly Tick
   return JSON.stringify({ type, ts: now, tickers: rows });
 }
 
-function statusFrame(): string {
-  return JSON.stringify({ type: 'status', code: TICKER_UNAVAILABLE });
-}
+const TICKER_STATUS_FRAME = JSON.stringify({ type: 'status', code: TICKER_UNAVAILABLE });

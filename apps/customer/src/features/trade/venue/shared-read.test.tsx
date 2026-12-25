@@ -4,7 +4,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
+import type { AsOf, VenueMarket } from '../venue-api';
 import { setAccountStreamLive } from './account-moves';
+import { liveMarks } from './live-updates';
 import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { venueRead } from './venue-reads';
 import {
@@ -556,6 +558,299 @@ describe('useVenueRead with a live channel', () => {
     act(() => watchers[0]!.watcher.update(candle(10)));
     await flush();
     expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  // Catches: live marks parking `/venue/markets` forever so funding/OI/status go stale, or failing a 60 s refresh into a 1 ms retry loop, or dropping in-flight mark deltas.
+  it('refreshes metadata every refreshMs while marks stay live, merges in-flight deltas, backs off on failure, and falls back when down', async () => {
+    type MarketRow = { symbol: string; mark: string; funding: string };
+    type MarketsAnswer = { asOf: string; value: MarketRow[] };
+    const FALLBACK_MS = 5_000;
+    const REFRESH_MS = 60_000;
+
+    let funding = '0.0001';
+    let failHttp = false;
+    let pendingResolve: ((value: ApiResult<MarketsAnswer>) => void) | null = null;
+    let holdNext = false;
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<MarketsAnswer>> => {
+      if (holdNext) {
+        holdNext = false;
+        return new Promise<ApiResult<MarketsAnswer>>((resolve) => {
+          pendingResolve = resolve;
+        });
+      }
+      if (failHttp) return { ok: false, reason: 'unreachable', message: 'temporary 503' };
+      return {
+        ok: true,
+        data: {
+          asOf: new Date(Date.now()).toISOString(),
+          value: [
+            { symbol: 'BTC-PERP', mark: '95000', funding },
+            { symbol: 'ETH-PERP', mark: '3200', funding },
+          ],
+        },
+      };
+    });
+
+    const marksLive: LiveRead<MarketsAnswer> = {
+      channel: { ch: 'marks' },
+      refreshMs: REFRESH_MS,
+      apply: (read, update) => {
+        if (update.ch !== 'marks') return undefined;
+        let next: MarketRow[] | null = null;
+        for (let i = 0; i < read.value.length; i += 1) {
+          const row = read.value[i]!;
+          const mark = update.marks.get(row.symbol);
+          if (typeof mark !== 'string' || row.mark === mark) continue;
+          next ??= read.value.slice();
+          next[i] = { ...row, mark };
+        }
+        return next === null
+          ? { ...read, asOf: new Date(update.at).toISOString() }
+          : { ...read, asOf: new Date(update.at).toISOString(), value: next };
+      },
+    };
+
+    const box: { latest: SharedRead<MarketsAnswer> | null } = { latest: null };
+    function Markets() {
+      box.latest = useVenueRead(load, 'live:markets-refresh', FALLBACK_MS, marksLive);
+      return null;
+    }
+
+    await act(async () => root.render(<Markets />));
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    // Marks snapshot arrives -> live becomes true, HTTP polling slows to 60 s instead of 5 s.
+    act(() =>
+      watchers[0]!.watcher.update({
+        ch: 'marks',
+        whole: true,
+        marks: new Map([
+          ['BTC-PERP', '95001.5'],
+          ['ETH-PERP', '3201.25'],
+        ]),
+        at: Date.now(),
+      }),
+    );
+    expect(box.latest?.live).toBe(true);
+    expect(box.latest?.data?.value[0]?.mark).toBe('95001.5');
+
+    // Keep ticking marks every 5 s for 55 s: zero extra HTTP calls!
+    for (let s = 5; s <= 55; s += 5) {
+      await quietly(5_000);
+      act(() =>
+        watchers[0]!.watcher.update({
+          ch: 'marks',
+          whole: false,
+          marks: new Map([['BTC-PERP', String(95001 + s)]]),
+          at: Date.now(),
+        }),
+      );
+    }
+    expect(load).toHaveBeenCalledTimes(1);
+
+    // At 60 s: metadata refresh fires once; two deltas arrive while it is in flight and both survive!
+    funding = '0.0002';
+    holdNext = true;
+    await quietly(5_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    act(() =>
+      watchers[0]!.watcher.update({ ch: 'marks', whole: false, marks: new Map([['BTC-PERP', '95999.123456789']]), at: Date.now() }),
+    );
+    act(() => watchers[0]!.watcher.update({ ch: 'marks', whole: false, marks: new Map([['ETH-PERP', '3299.5']]), at: Date.now() }));
+    await act(async () =>
+      pendingResolve?.({
+        ok: true,
+        data: {
+          asOf: new Date(Date.now()).toISOString(),
+          value: [
+            { symbol: 'BTC-PERP', mark: '95000', funding },
+            { symbol: 'ETH-PERP', mark: '3200', funding },
+          ],
+        },
+      }),
+    );
+    await flush();
+    expect(box.latest?.data?.value).toEqual([
+      { symbol: 'BTC-PERP', mark: '95999.123456789', funding: '0.0002' },
+      { symbol: 'ETH-PERP', mark: '3299.5', funding: '0.0002' },
+    ]);
+
+    // If the next 60 s refresh fails while marks keep ticking, it retries after retryMs (5 s), NOT in a tight 1 ms loop.
+    failHttp = true;
+    for (let s = 5; s <= 55; s += 5) {
+      await quietly(5_000);
+      act(() => watchers[0]!.watcher.update({ ch: 'marks', whole: false, marks: new Map([['BTC-PERP', `960${s}`]]), at: Date.now() }));
+    }
+    expect(load).toHaveBeenCalledTimes(2);
+    await quietly(5_000);
+    expect(load).toHaveBeenCalledTimes(3);
+    // Mark arrives 1 s later while retry timer is pending: should NOT loop immediately!
+    await quietly(1_000);
+    act(() => watchers[0]!.watcher.update({ ch: 'marks', whole: false, marks: new Map([['BTC-PERP', '96100']]), at: Date.now() }));
+    await quietly(2_000);
+    expect(load).toHaveBeenCalledTimes(3);
+    failHttp = false;
+    await quietly(1_500);
+    expect(load).toHaveBeenCalledTimes(4);
+
+    // When the marks stream drops, HTTP immediately resumes 5 s polling.
+    await act(async () => watchers[0]!.watcher.down());
+    await flush();
+    expect(load).toHaveBeenCalledTimes(5);
+    expect(box.latest?.live).toBe(false);
+    await quietly(FALLBACK_MS);
+    expect(load).toHaveBeenCalledTimes(6);
+  });
+
+  describe('with a listing that live marks only partly renew', () => {
+    type Listing = AsOf<VenueMarket[]>;
+    const LISTING_MS = 5_000;
+    const T0 = Date.parse('2026-12-25T00:00:00.000Z');
+    const iso = (second: number) => new Date(T0 + second * 1_000).toISOString();
+    const row = (symbol: string, mark: string, lot: string) =>
+      ({ symbol, lotSize: lot, mark: { known: true, value: mark }, feed: { known: false } }) as VenueMarket;
+    const listed = (second: number, btc: string, eth: string, lot = '1'): ApiResult<Listing> => ({
+      ok: true,
+      data: { venueId: 'practice', asOf: iso(second), value: [row('BTC-PERP', btc, lot), row('ETH-PERP', eth, lot)] },
+    });
+    const marks = (second: number, said: Record<string, string>, whole = false) =>
+      act(() => watchers[0]!.watcher.update({ ch: 'marks', whole, marks: new Map(Object.entries(said)), at: T0 + second * 1_000 }));
+    let read: SharedRead<Listing>;
+    let answer: ApiResult<Listing>;
+    const load = vi.fn(async (_signal: AbortSignal) => answer);
+    const listingLive = liveMarks();
+    function Listed() {
+      read = useVenueRead(load, 'live:listing', LISTING_MS, listingLive);
+      return null;
+    }
+    const shown = () => read.data?.value.map((one) => (one.mark.known ? one.mark.value : null));
+    /** The stream goes on for this many seconds, with a new price for BTC in each fifth one. */
+    const streaming = async (from: number, seconds: number) => {
+      for (let s = from + 5; s <= from + seconds; s += 5) {
+        await quietly(5_000);
+        marks(s, { 'BTC-PERP': String(100_000 + s) });
+      }
+      await quietly(200);
+    };
+    const open = async () => {
+      vi.setSystemTime(T0);
+      load.mockClear();
+      answer = listed(0, '95000', '3200');
+      await act(async () => root.render(<Listed />));
+      await flush();
+      marks(0, { 'BTC-PERP': '95000', 'ETH-PERP': '3200' }, true);
+      expect(read.live).toBe(true);
+    };
+
+    // Catches: somebody who may no longer have the listing keeps it for as long as the public marks run, and is never told to verify.
+    it('a refusal takes the listing away at once, and no mark brings it back or hides the refusal', async () => {
+      await open();
+      answer = { ok: false, reason: 'forbidden', code: 'denied.kyc_required', message: 'Verify first', status: 403 };
+      await streaming(0, 65);
+      expect(load.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(read).toMatchObject({ data: null, failure: { code: 'denied.kyc_required' } });
+      expect(read.lastSaid ?? null).toBeNull();
+      await streaming(65, 30);
+      expect(read).toMatchObject({ data: null, failure: { code: 'denied.kyc_required' } });
+      answer = listed(95, '100095', '3200', '2');
+      await quietly(LISTING_MS);
+      expect(read).toMatchObject({ failure: null, live: true });
+      expect(shown()).toEqual(['100095', '3200']);
+    });
+
+    // Catches: rules and funding from before an outage read as current, because the marks go on renewing the whole answer.
+    it('a listing that can’t be read grows old while the marks run, and says so', async () => {
+      await open();
+      await streaming(0, 55);
+      answer = { ok: false, reason: 'unreachable', message: 'no answer' };
+      await streaming(55, 10);
+      expect(read.data).not.toBeNull();
+      expect(read.failure).toMatchObject({ message: 'no answer' });
+      const asked = load.mock.calls.length;
+      await streaming(65, 30);
+      expect(read).toMatchObject({ data: null, failure: { message: 'no answer' } });
+      expect(load.mock.calls.length - asked, 'asked again every few seconds, not in a loop').toBeLessThanOrEqual(8);
+    });
+
+    // Catches: the price jumps back once a minute, when the listing comes out of a cache; or an older set of marks overtakes the first listing.
+    it('an older listing never moves a live mark back, and older marks never overtake a newer listing', async () => {
+      vi.setSystemTime(T0);
+      load.mockClear();
+      let first: (value: ApiResult<Listing>) => void = () => undefined;
+      load.mockImplementationOnce(() => new Promise((resolve) => (first = resolve)));
+      await act(async () => root.render(<Listed />));
+      marks(-5, { 'BTC-PERP': '90000', 'ETH-PERP': '3000' }, true);
+      await act(async () => first(listed(0, '95000', '3200')));
+      expect(shown()).toEqual(['95000', '3200']);
+
+      await streaming(0, 55);
+      const asked = load.mock.calls.length;
+      answer = listed(40, '100040', '3240', '2');
+      await streaming(55, 10);
+      expect(load).toHaveBeenCalledTimes(asked + 1);
+      expect(read.data?.value[0]?.lotSize).toBe('2');
+      expect(shown(), 'the newer live price, and the newer listed one').toEqual(['100065', '3240']);
+      marks(50, { 'BTC-PERP': '100050' });
+      await quietly(200);
+      expect(shown()).toEqual(['100065', '3240']);
+      expect(read.data?.asOf).toBe(iso(65));
+    });
+
+    // Catches: a market whose feed is gone keeps its last price, under a time that the other markets renew.
+    it('a market the stream drops has no mark, also after the next listing, until the stream has it again', async () => {
+      await open();
+      marks(1, { 'ETH-PERP': '3201' }, true);
+      await quietly(200);
+      expect(shown()).toEqual([null, '3201']);
+      answer = listed(0, '95000', '3200');
+      for (let s = 5; s <= 65; s += 5) {
+        await quietly(5_000);
+        marks(s, { 'ETH-PERP': String(3_200 + s) });
+      }
+      await quietly(200);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(shown()).toEqual([null, '3265']);
+      marks(66, { 'BTC-PERP': '95066', 'ETH-PERP': '3266' }, true);
+      await quietly(200);
+      expect(shown()).toEqual(['95066', '3266']);
+      // A list without a single mark is no stream: the listing is asked for as if there were none.
+      marks(67, {}, true);
+      await flush();
+      expect(load).toHaveBeenCalledTimes(3);
+      expect(read.live).toBe(false);
+    });
+
+    // Catches: funding and rules that stand still for an hour after the computer's clock was put back.
+    it('a clock that was put back an hour doesn’t hold up the next listing', async () => {
+      await open();
+      await quietly(5_000);
+      vi.setSystemTime(Date.now() - 3_600_000);
+      marks(5, { 'BTC-PERP': '95005' });
+      await quietly(16_000);
+      expect(load).toHaveBeenCalledTimes(2);
+      marks(21, { 'BTC-PERP': '95021' });
+      await quietly(14_000);
+      expect(load, 'once, not in a loop').toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // Catches: a book, tape or chart that asks every two seconds, or stops showing its stream, after one failed read, because a listing needs that.
+  it('a stream that brings the whole answer is not held back by a read that failed', async () => {
+    let result: ApiResult<number> = { ok: true, data: 1 };
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => result);
+    await act(async () => root.render(<LivePanel name="book" load={load} />));
+    await flush();
+    act(() => watchers[0]!.watcher.update(book('7')));
+    result = { ok: false, reason: 'forbidden', message: 'not now' };
+    await quietly(15_100);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(seen.get('book')).toMatchObject({ data: 7, failure: { message: 'not now' }, live: true });
+    await quietly(10_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    act(() => watchers[0]!.watcher.update(book('8')));
+    await quietly(200);
+    expect(seen.get('book')).toMatchObject({ data: 8, failure: null, live: true });
   });
 });
 

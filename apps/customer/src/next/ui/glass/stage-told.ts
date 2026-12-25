@@ -6,7 +6,7 @@ import { carried } from '../../base/carried.ts';
 import { coverAll, coverOf, openPart } from '../../base/cover.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
-import { abs, add, cmp, div, fromPixel, mul, neg, sub, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, mul, neg, round, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
@@ -573,12 +573,12 @@ function lists(plug: Plug, t: string): Asked | null {
   if (/\bleverage\b/.test(t) && !/\b(change|set|can|max\w*|most)\b/.test(t)) {
     const no = noTrades(plug) ?? (open.length ? null : notSure('trades', plug.positions));
     if (no) return no;
-    const held = toPixel(known(plug.account.read())?.equity ?? '0'),
-      v = sum(open.map((p) => p.value));
+    const held = known(plug.account.read())?.equity ?? null,
+      v = tot(open.map((p) => p.value));
     return say(
       open.length
-        ? held
-          ? `Your trades are worth ${(v / held).toFixed(1)} times what lies in trading`
+        ? held && isDec(held) && cmp(held, '0') > 0
+          ? `Your trades are worth ${round(div(v, held, 'half-up'), 1, 'half-up').replace(/^(-?\d+)$/, '$1.0')} times what lies in trading`
           : 'What lies in trading isn’t known now'
         : 'You have no open trade',
       [...open]
@@ -762,16 +762,16 @@ function funding(plug: Plug, t: string): Asked | null {
   );
 }
 /** "Can I walk away?": the same answer as on the desk, with the one page that helps most. */
+export const asksToWalk = (t: string): boolean =>
+  /\b(can|could|may|should|safe|ok|okay)\b/i.test(t) &&
+  /\b(walk away|(leave|let) (it|them|this|that|everything|my \w+)\b.*\b(alone|open|be|run)|go to (sleep|bed)|log off|close (my|the) (laptop|computer|page|tab|app|browser))\b/i.test(
+    t,
+  );
 function walkAway(plug: Plug, t: string): Asked | null {
-  if (
-    !/\b(can|could|may|should|safe|ok|okay)\b/.test(t) ||
-    !/\b(walk away|(leave|let) (it|them|this|that|everything|my \w+)\b.*\b(alone|open|be|run)|go to (sleep|bed)|log off|close (my|the) (laptop|computer|page|tab|app|browser))\b/.test(
-      t,
-    )
-  )
-    return null;
-  const no = notRead('trades', plug.leaving),
-    l = known(plug.leaving?.read()),
+  if (!asksToWalk(t)) return null;
+  const source = plug.walkAway ?? plug.leaving,
+    no = notRead('trades', source),
+    l = known(source?.read()),
     first = needs(plug)[0],
     next: readonly [string, Page] = first ? [first.act, first.page] : ['What comes next', { k: 'next' }];
   if (!l) return no;
@@ -1115,28 +1115,32 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (!m) return null;
   const pc = /(\d+(?:\.\d+)?)\s*(?:%|percent)/.exec(t),
     to = a && !pc ? /(?:\bto|\bhits|\breaches|\bat)\s+\$?(\d+(?:\.\d+)?)(k)?\b/.exec(t) : null,
-    mark = a ? toPixel(known(plug.quote(a.main).read())?.mark ?? '0') : 0;
+    rawMark = a ? (known(plug.quote(a.main).read())?.mark ?? null) : null,
+    mark: Dec | null = rawMark && isDec(rawMark) && cmp(rawMark, '0') > 0 ? rawMark : null,
+    target: Dec | null = to && isDec(to[1]!) ? (to[2] ? mul(to[1]!, '1000', 'half-up') : to[1]!) : null;
   // The word and the digit mean the same: nothing is left of it.
   const zero =
       /\b(?:to|at|is|worth|goes|hits?|reach(?:es)?)\s+\$?(?:zero|nothing|0+(?:\.0+)?)(?![\d.]|\s*(?:%|percent))/.test(t) ||
-      (!!m[1] && !!pc && Number(pc[1]) === 100),
-    move = zero
-      ? -1
-      : to && mark
-        ? (Number(to[1]) * (to[2] ? 1000 : 1)) / mark - 1
+      (!!m[1] && !!pc && isDec(pc[1]!) && cmp(pc[1]!, '100') === 0),
+    move: Dec | null = zero
+      ? '-1'
+      : target && mark
+        ? sub(div(target, mark, 'half-up'), '1')
         : m[3]
-          ? 1
+          ? '1'
           : m[4]
-            ? -0.5
-            : pc
-              ? (Number(pc[1]) / 100) * (m[1] ? -1 : 1)
+            ? '-0.5'
+            : pc && isDec(pc[1]!)
+              ? mul(div(pc[1]!, '100', 'half-up'), m[1] ? '-1' : '1', 'half-up')
               : m[1]
-                ? -0.2
+                ? '-0.2'
                 : m[2]
-                  ? 0.2
+                  ? '0.2'
                   : null;
-  if (move === null || !Number.isFinite(move) || move < -1 || !move) return null;
-  const way = zero ? 'goes to zero' : `${move < 0 ? 'falls' : 'rises'} ${pct(String(Math.abs(move)), Math.abs(move) < 0.1 ? 1 : 0, false)}`,
+  if (move === null || cmp(move, '-1') < 0 || cmp(move, '0') === 0) return null;
+  const way = zero
+      ? 'goes to zero'
+      : `${cmp(move, '0') < 0 ? 'falls' : 'rises'} ${pct(abs(move), cmp(abs(move), '0.1') < 0 ? 1 : 0, false)}`,
     LOOK = 'Nothing happens to your money. This is only a look, before fees.';
   const ends = (e: string | null): string =>
     e === 'stop' ? ', ends at its stop' : e === 'target' ? ', ends at its target' : e === 'liquidation' ? ', closed by force' : '';
@@ -1157,7 +1161,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ['Open everything', { k: 'worth' }],
         CANT,
       );
-    const x = ifAll(plug, readNow(plug), move),
+    const x = ifAll(plug, readNow(plug), toPixel(move)),
       of = (e: string): string =>
         x.ends
           .filter((q) => q.ends === e)
@@ -1183,12 +1187,12 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   }
   const x = mineOf(plug, a!),
     owned = known(plug.owned?.read())?.find((c) => c.asset === a!.symbol),
-    at = mark * (1 + move),
+    at: Dec | null = zero ? '0' : mark ? (target ?? mul(mark, add('1', move), 'half-up')) : null,
     traded = x.ps.length > 0,
     /** With what waits on it: a stop, a sale, or a buy of a coin that isn't theirs yet. */ lying = readNow(plug).lying.filter(
       (c) => c.asset === a!.symbol,
     ),
-    w = ifMoved(plug.whatIf, x.ps, lying, move.toFixed(12), [], zero ? '0' : to ? fromPixel(at, '0.000000000001') : null),
+    w = ifMoved(plug.whatIf, x.ps, lying, round(move, 12, 'half-up'), [], zero ? '0' : mark ? target : null),
     met = w.own.flatMap((c) => c.met.map((o) => ({ ...o, market: c.market, ends: c.ends }))),
     said = (o: { market: string | null; price: Dec }): string => priced(o.market ? (marketsBy(plug).get(o.market) ?? null) : null, o.price),
     /** The buys that wait, apart: they cost nothing unless they fill. */ buys = met.filter((o) => o.what === 'buy'),
@@ -1216,7 +1220,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     own = sub(w.coins, bought),
     all = w.change ?? add(trade, w.coins),
     k = marketsBy(plug).get(a!.main) ?? null,
-    p = zero ? 'at 0' : mark ? `at ${priced(k, String(at))}` : 'not known now';
+    p = zero ? 'at 0' : at ? `at ${priced(k, at)}` : 'not known now';
   if ((x.own && x.value === null) || w.trades === null)
     return say(`What that does to your ${a!.symbol} can’t be counted right now`, [says('Its price would stand', p)], coin(a!), CANT);
   if (!x.own && !traded && !buys.length)
@@ -1236,7 +1240,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       says('Its price would stand', p),
       ...(x.own ? [gain(`Your ${many(x.amount, 5)} ${a!.symbol}${ownEnds}`, own)] : []),
       ...buys.map((o) => gain(`If your buy of ${many(o.size, 5)} ${a!.symbol} at ${said(o)} fills`, o.makes ?? '0')),
-      ...(x.own && move < 0 && owned?.stopsRead === 'unknown'
+      ...(x.own && cmp(move, '0') < 0 && owned?.stopsRead === 'unknown'
         ? [says('The stop of your coins', 'can’t be read, so it isn’t counted')]
         : []),
       ...(x.ps.length === 1 ? [gain(`Your ${x.ps[0]!.side} ${x.ps[0]!.leverage}×${end(x.ps[0]!.market)}`, trade)] : []),

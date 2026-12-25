@@ -5,7 +5,7 @@ import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { listed } from '../columns/cents.ts';
-import { numberWords } from '../columns/locale.ts';
+import { everywhere, numberWords } from '../columns/locale.ts';
 import { paysNetwork } from '../columns/outcome.ts';
 import { Why } from '../columns/state.tsx';
 import { secs } from './money-form.tsx';
@@ -190,6 +190,8 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
     ['Your coins', s.coins],
     ['Funding', s.funding],
     ['Fees', s.fees],
+    ...(s.apart ? [['Not counted here', s.apart] as const] : []),
+    ...(s.corrected ? [['Correction', s.corrected] as const] : []),
   ];
   // Only for drawing: where each step begins and ends.
   let at = Number(s.start);
@@ -208,7 +210,7 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
     <>
       <div className="mo-line last">
         <span className="name">It began with</span>
-        <i />
+        <i>{everywhere(s.from)}</i>
         <span className="n">{cash(s.start)}</span>
       </div>
       {steps.map((x) => (
@@ -224,7 +226,7 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
       ))}
       <div className="mo-line last">
         <span className="name">{s.running ? 'You have now' : 'It ended with'}</span>
-        <i />
+        <i>{s.running ? null : everywhere(s.to)}</i>
         <span className="n">{cash(s.end)}</span>
       </div>
       <div className="mo-foot">

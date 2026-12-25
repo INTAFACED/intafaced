@@ -179,6 +179,51 @@ describe('the beta leaves the passkey out', () => {
     expect(sent).toEqual([]);
   });
 
+  // Catches: somebody whose passkey is on another device who can never trade again, and a second wallet that takes the place of the first.
+  it('makes a second wallet beside one that needs its passkey, only when they ask, and leaves the first as it was', async () => {
+    const { sent, noPasskey } = provider();
+    const d = { ...real(), noPasskey, seconds: new MemoryEmbeddedWalletStore() };
+    const FIRST = '0x2222222222222222222222222222222222222222' as Address;
+    const first = {
+      userId: ALICE,
+      idempotencyKey: embeddedWalletKey(ALICE),
+      provider: 'turnkey' as const,
+      providerWalletId: 'sub-org/wallet',
+      address: FIRST,
+      test: false,
+      createdAt: T0,
+    };
+    d.store.rows.set(first.idempotencyKey, first);
+    const before = await caller(d).embeddedWallet.status();
+    expect(before).toMatchObject({ provider: { id: 'turnkey' }, wallet: { address: FIRST }, second: 'offered' });
+    expect(before.wallet).not.toHaveProperty('signerTicket');
+    // nobody asked for one: the answer is the wallet they have, and nothing is made
+    expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: false, wallet: { address: FIRST } });
+    expect(sent).toEqual([]);
+
+    const made = await caller(d).embeddedWallet.create({ second: true });
+    expect(made).toMatchObject({ created: true, wallet: { address: ADDRESS, provider: 'test', test: true, signerTicket: TICKET } });
+    expect(await caller(d).embeddedWallet.create({ second: true })).toMatchObject({ created: false, wallet: { address: ADDRESS } });
+    const after = await caller(d).embeddedWallet.status();
+    expect(after).toMatchObject({
+      provider: { id: 'test', noPasskey: true },
+      wallet: { address: ADDRESS, signerTicket: TICKET },
+      first: { provider: { id: 'turnkey', test: false }, wallet: { address: FIRST, provider: 'turnkey' } },
+    });
+    expect(after).not.toHaveProperty('second');
+    // the first can never be signed for without its passkey
+    expect(after.first!.wallet).not.toHaveProperty('signerTicket');
+    expect(after.first!.provider).not.toHaveProperty('noPasskey');
+    expect(d.store.rows.get(first.idempotencyKey)).toEqual(first);
+    // somebody else sees neither, and where the beta's shortcut is off there is only the first
+    expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
+    const { noPasskey: _off, ...launch } = d;
+    const plain = await caller(launch).embeddedWallet.status();
+    expect(plain).toMatchObject({ provider: { id: 'turnkey' }, wallet: { address: FIRST } });
+    expect([plain.second, plain.first]).toEqual([undefined, undefined]);
+    expect(await caller(launch).embeddedWallet.create({ second: true })).toMatchObject({ created: false, wallet: { address: FIRST } });
+  });
+
   it('everywhere else a wallet without a passkey is refused before a provider is asked, and no ticket is given', async () => {
     const { adapter, calls } = fakeProvider();
     const d = deps({ kind: 'ready', adapter });

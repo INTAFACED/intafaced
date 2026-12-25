@@ -40,9 +40,18 @@ const entryOf = (pkg) => {
   return typeof main === 'string' ? main : (main?.types ?? main?.default);
 };
 
+export const ENSURE_BUILT_DONE_ENV = 'INTAFACED_ENSURE_BUILT_DONE';
+
+/** True when `dir` declares a `dist/` entrypoint that has not been built yet. */
+export function isBuildMissing(dir) {
+  const entry = existsSync(join(dir, 'package.json')) && entryOf(manifest(dir));
+  return Boolean(entry && entry.includes('dist/') && !existsSync(join(dir, entry)));
+}
+
 /** Every workspace package that `tasksFor` of `dir` need, directly or through another one, with its folder: from its dependencies and turbo.json. */
-export function builtPackagesOf(dir, tasksFor = ['test', 'typecheck']) {
+export function builtPackagesOf(dir, tasksFor = ['test', 'typecheck'], repo = REPO) {
   const found = new Map();
+  const canonical = (p) => (existsSync(p) ? realpathSync(p) : p);
   const visit = (from, own) => {
     const pkg = manifest(from);
     for (const name of Object.keys({ ...pkg.dependencies, ...(own ? pkg.devDependencies : {}) })) {
@@ -54,22 +63,24 @@ export function builtPackagesOf(dir, tasksFor = ['test', 'typecheck']) {
   };
   visit(dir, true);
   const { name: own } = manifest(dir);
-  const { tasks } = manifest(REPO, 'turbo.json');
+  const turboPath = join(repo, 'turbo.json');
+  const { tasks = {} } = existsSync(turboPath) ? manifest(repo, 'turbo.json') : {};
   for (const need of tasksFor.flatMap((task) => tasks[`${own}#${task}`]?.dependsOn ?? [])) {
-    if (need === 'build') found.set(own, dir);
+    if (need === 'build') found.set(own, canonical(dir));
     const other = /^@intafaced\/(.+)#build$/.exec(need)?.[1];
-    if (other) found.set(`@intafaced/${other}`, join(REPO, 'packages', other));
+    if (other) {
+      const otherDir = canonical(join(repo, 'packages', other));
+      if (!found.has(`@intafaced/${other}`)) {
+        found.set(`@intafaced/${other}`, otherDir);
+        if (existsSync(join(otherDir, 'package.json'))) visit(otherDir, false);
+      }
+    }
   }
   return found;
 }
 
-const missingBuilds = (dir, tasksFor) =>
-  [...builtPackagesOf(dir, tasksFor)]
-    .filter(([, at]) => {
-      const entry = existsSync(join(at, 'package.json')) && entryOf(manifest(at));
-      return entry && entry.includes('dist/') && !existsSync(join(at, entry));
-    })
-    .map(([name]) => name);
+const missingBuilds = (dir, tasksFor, repo = REPO) =>
+  [...builtPackagesOf(dir, tasksFor, repo)].filter(([, at]) => isBuildMissing(at)).map(([name]) => name);
 
 const alive = (pid) => {
   try {
@@ -81,48 +92,50 @@ const alive = (pid) => {
 };
 
 /** One build at a time in a checkout: a test and a typecheck often start together, and neither may read half a build. */
-async function locked(work) {
-  mkdirSync(dirname(LOCK), { recursive: true });
+async function locked(work, lockPath = LOCK) {
+  mkdirSync(dirname(lockPath), { recursive: true });
   for (;;) {
     try {
-      mkdirSync(LOCK);
+      mkdirSync(lockPath);
       break;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
     }
     let holder = NaN;
     try {
-      holder = Number(readFileSync(join(LOCK, 'pid'), 'utf8'));
+      holder = Number(readFileSync(join(lockPath, 'pid'), 'utf8'));
     } catch {}
-    const age = Date.now() - (statSync(LOCK, { throwIfNoEntry: false })?.mtimeMs ?? 0);
-    if (holder ? !alive(holder) : age > 10_000) rmSync(LOCK, { recursive: true, force: true });
+    const age = Date.now() - (statSync(lockPath, { throwIfNoEntry: false })?.mtimeMs ?? 0);
+    if (holder ? !alive(holder) : age > 10_000) rmSync(lockPath, { recursive: true, force: true });
     else await sleep(100);
   }
   try {
-    writeFileSync(join(LOCK, 'pid'), String(process.pid));
+    writeFileSync(join(lockPath, 'pid'), String(process.pid));
     return await work();
   } finally {
-    rmSync(LOCK, { recursive: true, force: true });
+    rmSync(lockPath, { recursive: true, force: true });
   }
 }
 
-export async function ensureBuilt(dir, tasksFor = ['test', 'typecheck']) {
+export async function ensureBuilt(dir, tasksFor = ['test', 'typecheck'], { env = process.env, repo = REPO } = {}) {
+  if (env[ENSURE_BUILT_DONE_ENV] === '1') return;
   // An image holds only a part of the repository, without turbo.json, and builds it in its own order.
-  if (![join(dir, 'package.json'), join(REPO, 'turbo.json')].every((file) => existsSync(file))) return;
-  if (!missingBuilds(dir, tasksFor).length && !existsSync(LOCK)) return;
+  if (![join(dir, 'package.json'), join(repo, 'turbo.json')].every((file) => existsSync(file))) return;
+  const lockPath = repo === REPO ? LOCK : join(repo, 'node_modules', '.cache', 'ensure-built');
+  if (!missingBuilds(dir, tasksFor, repo).length && !existsSync(lockPath)) return;
   await locked(() => {
-    const missing = missingBuilds(dir, tasksFor);
+    const missing = missingBuilds(dir, tasksFor, repo);
     if (!missing.length) return;
     console.error(`building ${missing.length} workspace package(s) this checkout doesn't have yet`);
-    const turbo = join(REPO, 'node_modules', '.bin', 'turbo');
-    const local = localTurboOptions({ cwd: REPO });
+    const turbo = join(repo, 'node_modules', '.bin', 'turbo');
+    const local = localTurboOptions({ cwd: repo, env });
     const { status, stdout, stderr } = spawnSync(
       turbo,
       ['run', 'build', '--output-logs=errors-only', ...local.args, ...missing.map((name) => `--filter=${name}`)],
-      { cwd: REPO, encoding: 'utf8', env: { ...process.env, ...local.env } },
+      { cwd: repo, encoding: 'utf8', env: { ...env, ...local.env } },
     );
     if (status !== 0) throw new Error(`the build of ${missing.join(', ')} failed\n${stdout}\n${stderr}`);
-  });
+  }, lockPath);
 }
 
 /** Vitest calls this once before the first test (`globalSetup` in tooling/vitest/budget.mjs). */

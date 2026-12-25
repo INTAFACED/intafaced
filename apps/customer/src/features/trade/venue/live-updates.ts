@@ -1,7 +1,9 @@
 import type { z } from 'zod';
 import type {
+  AsOf,
   VenueBookRead,
   VenueCandle,
+  VenueMarket,
   VenuePrint,
   venueBestPricesReadSchema,
   venueCandlesReadSchema,
@@ -98,5 +100,41 @@ export function liveTape(symbol: string, limit: number): LiveRead<TradesRead> {
             value: mergePrints(read.value, update.prints, read.value[0]?.symbol ?? symbol, limit),
           }
         : undefined,
+  };
+}
+
+export const LIVE_MARKS_REFRESH_MS = 60_000;
+
+const feedIsStale = ({ feed }: VenueMarket): boolean => feed.known && feed.value.state === 'stale';
+
+/**
+ * Puts the live marks into the listing, digit for digit. A row whose mark stays is the same object as before. A mark only ever moves forward: one from
+ * before the listing, or before the last update in it, is left out. A market the stream has dropped has no mark until the stream or a newer listing with a
+ * live feed gives it one, so a price that nobody renews never stands under a fresh time.
+ */
+export function liveMarks(refreshMs = LIVE_MARKS_REFRESH_MS): LiveRead<AsOf<VenueMarket[]>> {
+  return {
+    channel: { ch: 'marks' },
+    refreshMs,
+    apply: (read, update) => {
+      if (update.ch !== 'marks') return undefined;
+      const readAt = Date.parse(read.asOf);
+      const older = update.at < readAt;
+      let matched = !update.whole && update.marks.size === 0;
+      let next: VenueMarket[] | null = null;
+      for (const [i, row] of read.value.entries()) {
+        const mark = update.marks.get(row.symbol);
+        if (mark === undefined && !update.whole) continue;
+        if (typeof mark === 'string') matched = true;
+        const overtaken = mark === undefined || (update.times?.get(row.symbol) ?? update.at) < readAt;
+        const dropped = typeof mark !== 'string';
+        if (overtaken && !(dropped && feedIsStale(row))) continue;
+        if (dropped ? !row.mark.known : row.mark.known && row.mark.value === mark) continue;
+        next ??= read.value.slice();
+        next[i] = { ...row, mark: dropped ? { known: false } : { known: true, value: mark } };
+      }
+      if (older || !matched) return next === null ? undefined : { ...read, value: next };
+      return { ...read, asOf: new Date(update.at).toISOString(), ...(next === null ? {} : { value: next }) };
+    },
   };
 }
