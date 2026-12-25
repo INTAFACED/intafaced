@@ -7,8 +7,9 @@ import { marketFeeRate } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { ConvertPair, ConvertQuote } from '../../../features/trade/venue-convert-api';
 import type { VenueApi, VenueFeeRates, VenueMarket } from '../../../features/trade/plain';
-import type { Draft, Problem } from '../../plug';
+import type { Draft } from '../../plug';
 import { taken, type Depth } from '../orders/cost';
+import type { Found } from '../orders/rules';
 import { shown, type Refusal } from '../orders/words';
 
 export type CoinSide = 'buy' | 'sell';
@@ -67,7 +68,7 @@ export const sellsAll = ({ coin, kept = ZERO }: Pick<Have, 'coin' | 'kept'>, siz
   size > ZERO && size >= downTo(add(coin, kept), lot);
 
 /** Only the free balance can be sold. A whole step left over is a choice, not a rounding remainder. */
-export function unsoldStep(free: Scaled, size: Scaled, base: string, lot: string): Problem[] {
+export function unsoldStep(free: Scaled, size: Scaled, base: string, lot: string): Found[] {
   const left = sub(free, size);
   if (size <= ZERO || left <= ZERO || left >= (dec(lot) ?? ZERO)) return [];
   return [
