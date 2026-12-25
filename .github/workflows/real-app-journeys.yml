@@ -58,6 +58,7 @@ env:
   JOURNEYS_TARGET: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys || '' }}
   JOURNEY_GLOBAL_TIMEOUT_MS: 2400000
   FIRST_JOURNEY: J-home-ia-11-compose.pw.mjs
+  LP_NUM_THREADS: '1'
 
 jobs:
   touch:
