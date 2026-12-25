@@ -1,12 +1,12 @@
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import type { JSX } from 'react';
 import { cmp } from '../../base/dec.ts';
-import { countedIn, placeShares } from '../../base/total.ts';
+import { countedIn } from '../../base/total.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import { sharesOf } from '../columns/home.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
-import { NOT_SAID, leavesOf, useAllLeaves } from '../columns/leaves.ts';
+import { NOT_SAID, usePlaces, leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf } from '../columns/outcome.ts';
 import { known } from '../columns/trail.ts';
@@ -49,8 +49,7 @@ export function MoneyRoom(): JSX.Element {
     const shareKey = sum > 0 ? [...by.entries()].map(([a, v]) => `${a}:${Math.round((v / sum) * 1000)}`).join() : '';
     return `${shareKey}|${blankSet.size}`;
   });
-  const places = useKnown(plug.money?.places) ?? [],
-    gaps = useKnown(plug.money?.gaps) ?? [],
+  const { places, gaps, byPlace } = usePlaces(),
     people = useKnown(plug.money?.people) ?? [],
     moves = useKnown(plug.money?.moves) ?? [],
     parts = sharesOf(plug),
@@ -60,8 +59,7 @@ export function MoneyRoom(): JSX.Element {
   // What stands still until they do something is never told as if it were already travelling.
   const waits = moves.filter((m) => m.needs && !m.endedAt),
     going = moves.filter((m) => !m.needs && !m.endedAt),
-    done = moves.filter((m) => m.endedAt).slice(0, 6),
-    byPlace = placeShares(places);
+    done = moves.filter((m) => m.endedAt).slice(0, 6);
   // The same sum as on the Mac and in the search line, and under it the places it lies in.
   const left = useAllLeaves(),
     says = places.map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount })),

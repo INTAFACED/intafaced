@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { Place } from '../plug/money.ts';
+import type { Gap, Place } from '../plug/money.ts';
 import { placeShares } from './total.ts';
 
 const at = (where: Place['where'], value: string, more: Partial<Place> = {}): Place => ({ where, value, read: 'known', ...more }) as Place;
@@ -9,7 +9,13 @@ it('allocates the last percentage point once and only when every counted place i
   const a = at('trading', '1'),
     b = at('wallet', '1'),
     c = at('spending', '1');
-  const shares = (...p: Place[]) => Array.from(placeShares(p).values());
+  const fresh = <T>(value: T) => ({ is: 'known' as const, value, at: 1 });
+  const shares = (...p: Place[]) => Array.from(placeShares(fresh(p), fresh([])).values());
+  const all = fresh([a, b, c]);
+  expect(placeShares({ ...all, is: 'old' }, fresh([])).size).toBe(0);
+  expect(placeShares(all, { is: 'loading' }).size).toBe(0);
+  expect(placeShares(all, fresh([{ id: 'wallet-A' } as Gap])).size).toBe(0);
+  expect(placeShares(all, fresh([{ id: 'leaves-trading' } as Gap])).size).toBe(3);
   expect(shares(a, b, c)).toEqual(['34%', '33%', '33%']);
   expect(shares(a, b, { ...c, value: '1.000000000000000001' })).toEqual(['33%', '33%', '34%']);
   for (const read of ['old', 'unknown'] as const) {

@@ -1,5 +1,4 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
-import { placeShares } from '../../base/total.ts';
 import { madeBy, madeUntil } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
@@ -8,7 +7,7 @@ import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
-import { NOT_SAID, useLeaves } from '../columns/leaves.ts';
+import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, soon, swapOf, type Soon } from '../columns/home.tsx';
 import {
@@ -188,13 +187,11 @@ export function Everything(): JSX.Element {
     had = useHad(),
     c = madeUntil(useLive(plug.change(range, 'everything')), a?.everything),
     points = useKnown(plug.worth(range, 'everything')),
-    places = useKnown(plug.money?.places) ?? [],
-    gaps = useKnown(plug.money?.gaps) ?? [];
+    { places, gaps, byPlace } = usePlaces();
   useLive(plug.holdings);
   useLook();
   const parts = sharesOf(plug),
     sum = parts.reduce((n, x) => n + x.v, 0) || 1,
-    byPlace = placeShares(places),
     why = !c
       ? []
       : (
