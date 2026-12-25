@@ -143,6 +143,7 @@ import {
   isolatedMarginLimits,
   MAX_OPEN_ORDERS,
   MIN_ORDER_NOTIONAL,
+  DuplicateClientOrderIdError,
   PracticeEngine,
   toMoney,
   type Market,
@@ -1165,6 +1166,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         if (order.symbol !== intent.symbol) this.refuse('venue_rejected', 'a replacement is on the market of the order it replaces');
         if (order.type !== 'limit' || order.trigger || order.parentClientOrderKey)
           this.refuse('not_offered', 'a replacement is a limit order that rests on the book');
+        if (venueClientOrderId(this.venue.id, order.clientOrderKey) === intent.venueClientOrderId.toLowerCase())
+          this.refuse('venue_rejected', 'a replacement order must carry a new client order key');
         this.checkOne(state, order);
         return;
       }
@@ -1277,8 +1280,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           return this.act(tx, prepared.intent, prepared.nonce);
         });
       } catch (error) {
-        if (!(error instanceof VenueRefusalError)) throw error;
-        outcome = this.refused(error.refusal);
+        if (error instanceof DuplicateClientOrderIdError) {
+          outcome = { definite: false, reason: 'already_submitted' };
+        } else if (error instanceof VenueRefusalError) {
+          outcome = this.refused(error.refusal);
+        } else {
+          throw error;
+        }
       }
       tx.action = { nonce: prepared.nonce, digest, outcome };
       return outcome;
