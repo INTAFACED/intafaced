@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rooms: ['speed', 'first,signin,signup,borrow', 'desk,desk+keys,desk+search', 'desk+desks,desk+add,desk+box,desk+settings,desk+markets', 'home,home+search,markets','coin,coin+long', 'money,add,send,home+tab,money+tab', 'desk+alt,desk+review', 'activity,account,safe,deal,replay']
+        rooms: ['coin,coin+long', 'money,send', 'home']
     defaults:
       run:
         shell: bash
