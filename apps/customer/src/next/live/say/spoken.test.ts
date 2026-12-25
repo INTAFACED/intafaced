@@ -517,6 +517,31 @@ describe('spoken trades', () => {
         amount: '87.5',
       });
     });
+
+    it('never drops compound coin-name qualifiers or scheduled/event timing clauses in spoken prose', () => {
+      for (const line of [
+        'long 500 dollars of bitcoin cash stop 3%',
+        'long 500 bucks of ethereum classic stop 3%',
+        'close my ethereum classic right now',
+        'buy 500 dollars of wrapped bitcoin',
+        'long 500 dollars of bitcoin sv stop 3%',
+        'long 500 dollars of bitcoin on friday stop 3%',
+        'long 500 dollars of bitcoin after the cpi print stop 3%',
+        'long 500 dollars of bitcoin before the fomc decision stop 3%',
+        'long 500 dollars of bitcoin at the open stop 3%',
+        'close my eth at the close',
+        'buy 500 dollars of bitcoin on january 15',
+        'kauf bitcoin für 500 dollar am freitag',
+        'long 500 dollars of bitcoin nach den zahlen stop 3%',
+      ]) {
+        const r = run(line, { profile: 'empty' });
+        expect(r.draft, `must refuse "${line}"`).toBeNull();
+        expect(r.problems.length, `must explain refusal for "${line}"`).toBeGreaterThan(0);
+      }
+      // Closing an unlisted compound coin while holding ETH must also refuse.
+      const closeClassic = run('close my ethereum classic right now');
+      expect(closeClassic.draft).toBeNull();
+    });
   });
 
   describe('natural spoken trade journeys', () => {

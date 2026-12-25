@@ -325,6 +325,42 @@ const PROTECTED_DANGER_WORDS = new Set([
   'whenever',
   'unless',
   'until',
+  'till',
+  'during',
+  'following',
+  'upon',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+  'montag',
+  'dienstag',
+  'mittwoch',
+  'donnerstag',
+  'freitag',
+  'samstag',
+  'sonntag',
+  'weekend',
+  'wochenende',
+  'cpi',
+  'fomc',
+  'nfp',
+  'ppi',
+  'pce',
+  'gdp',
+  'earnings',
+  'bell',
+  'settlement',
+  'expiry',
+  'expiration',
+  'eod',
+  'moc',
+  'moo',
+  'midnight',
+  'noon',
   'wenn',
   'falls',
   'sobald',
@@ -977,7 +1013,7 @@ function stripSafeIdiomsAndPreamble(text: string, marketNames: ReadonlySet<strin
       ' ',
     )
     .replace(
-      /\b(?:all\s+morning|all\s+day|all\s+night|after\s+lunch|while\s+i'?m\s+driving|before\s+i\s+lose\s+you|for\s+the\s+day|across\s+the\s+board|right\s+here|right\s+now|by\s+notional)\b/gi,
+      /\b(?:all\s+morning|all\s+day|all\s+night|while\s+i'?m\s+driving|before\s+i\s+lose\s+you|for\s+the\s+day|across\s+the\s+board|right\s+here|right\s+now|by\s+notional)\b/gi,
       ' ',
     )
     .replace(/\byeah\s+i\s+know\s*,?\s*i\s+know\b/gi, ' ')
@@ -2117,6 +2153,59 @@ function scanSafetyVetoes(postCorrectionText: string, rawBeforeRewrite: string, 
     };
   }
 
+  // 5a. Scheduled weekdays, calendar dates, session open/close, and event-timed after/before/during clauses
+  const weekdayScan = low.replace(
+    /\b(?:since|last|from|seit|letzten)\s+(?:like\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|weekend|wochenende)\b/gi,
+    ' ',
+  );
+  const dateScan = low.replace(
+    /\b(?:copy\s+)?my\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?\s+trade\b/gi,
+    ' ',
+  );
+  const timingClauseScan = low
+    .replace(
+      /\b(?:after\s+(?:the\s+)?(?:point|decimal)|after\s+this(?:\s+bit)?|after\s+that\s+(?:pop|wick|move|drop|bounce|rally|dip|flush|spike|crash|selloff|fed\s+speech))\b/gi,
+      ' ',
+    )
+    .replace(
+      /\b(?:before\s+(?:you\s+send(?:\s+(?:that|it))?|it\s+gets\s+any\s+\w+|i\s+(?:head|go|pass\s+out|put\s+my\s+phone)|the\s+elevator|the\s+news\s+hits))\b/gi,
+      ' ',
+    )
+    .replace(/\bauf\s+(?:einstand|einstieg|breakeven|break\s*-?\s*even|be|entry)\s+nach\b/gi, 'stop entry');
+  if (
+    /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|weekend|wochenende)\b/i.test(
+      weekdayScan,
+    ) ||
+    /\b(?:on|by|before|after|until|till|next|this|am|bis|ab|vor|nach)\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|januar|februar|märz|maerz|mai|juni|juli|oktober|dezember)\s+\d{1,2}\b/i.test(
+      dateScan,
+    ) ||
+    /\b(?:on|by|before|after|until|till|am|bis|ab)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\b/i.test(dateScan) ||
+    /\b(?:20\d{2}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/.test(dateScan) ||
+    /\b(?:at|on|by|near|into|around|before|after|zum|beim|bei)\s+(?:the\s+|today(?:'?s)?\s+|tomorrow(?:'?s)?\s+|ny\s+|us\s+|new\s+york\s+|london\s+|asia\s+|tokyo\s+|eu\s+|europe\s+|market\s+|cash\s+|equity\s+|stock\s+|daily\s+|weekly\s+|monthly\s+|4h\s+|1h\s+|candle\s+|session\s+|closing\s+|opening\s+)*(?:(?:open(?:s|ing)?|close(?:s|ing)?)(?!\s+(?:position|positions|positionen|trade|trades|order|orders|long|short|btc|eth|sol|link|avax|hype|sui|xrp|doge|ada|aave|uni|dot|nvda|gold|silver))|bell|settlement|funding|expiry|expiration|auction|rebalance|fixing|eod|moc|moo)\b/i.test(
+      low,
+    ) ||
+    /\b(?:at\s+the\s+open|at\s+the\s+close|on\s+the\s+open|on\s+the\s+close|market\s+open|market\s+close|daily\s+close|weekly\s+close|candle\s+close|end\s+of\s+(?:the\s+)?(?:day|week|month|session)|eod|moc|moo)\b/i.test(
+      low,
+    ) ||
+    /\b(?:after|following|upon)\s+(?:the\s+|this\s+|that\s+|today(?:'?s)?\s+|tomorrow(?:'?s)?\s+|next\s+|ny\s+|us\s+|market\s+|daily\s+|weekly\s+|candle\s+)?[a-z0-9]/i.test(
+      timingClauseScan,
+    ) ||
+    /\bnach\s+(?:dem\s+|der\s+|den\s+|des\s+)?(?!bitte\b|und\b|,|\.|$)[a-zäöüß0-9]{2,}/i.test(timingClauseScan) ||
+    /\b(?:before|ahead\s+of|prior\s+to|vor)\s+(?:the\s+|today(?:'?s)?\s+|tomorrow(?:'?s)?\s+|ny\s+|us\s+|market\s+|daily\s+|weekly\s+|candle\s+|dem\s+|der\s+|den\s+|des\s+)?(?:cpi|fomc|fed|nfp|ppi|pce|gdp|jobs|earnings|print|release|report|announcement|speech|decision|open(?:s|ing)?|close(?:s|ing)?|bell|settlement|funding|expiry|expiration|auction|rebalance|lunch|dinner|breakfast|weekend|midnight|noon|eod|zahlen|eröffnung|eroeffnung|schluss|börsenöffnung|boersenoeffnung|börsenschluss|boersenschluss|move|breakout|rally|pump|dump|event|data|numbers|meeting|call|news)\b/i.test(
+      timingClauseScan,
+    ) ||
+    /\b(?:during|während|waehrend)\s+(?:the\s+|dem\s+|der\s+|den\s+)?(?:cpi|fomc|fed|nfp|ppi|pce|gdp|earnings|open|close|session|auction|ny\s+session|london\s+session|asia\s+session|us\s+session|speech|press\s+conference|release|print|announcement|market\s+hours|trading\s+hours|zahlen)\b/i.test(
+      timingClauseScan,
+    )
+  ) {
+    return {
+      kind: 'veto',
+      field: 'account',
+      words: 'Orders here go in at once. Scheduled, recurring, or event-timed orders can’t be prepared here.',
+      next: [],
+    };
+  }
+
   // 5b. Uncompiled spoken fractions ("two thirds", "two sevenths", "three fifths") — NEVER drop the denominator and turn "2 sevenths" into "2 BTC"!
   if (
     /\b\d+(?:\.\d+)?\s+(?:thirds?|fourths?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|elevenths?|twelfths?|drittel|fünftel|fuenftel|sechstel|siebtel|achtel|neuntel|zehntel)\b/i.test(
@@ -2221,12 +2310,189 @@ function compileCanonical(
     .replace(/\bquarter\b([^0-9]{0,20}?)\b25%/gi, '25%')
     .replace(/\bhalf\b([^0-9]{0,20}?)\b50%/gi, '50%');
 
+  // Preserve punctuation breaks as '|' sentinels so compound-coin adjacency ("bitcoin cash", "ethereum classic", "wrapped bitcoin")
+  // only flags unpunctuated neighbors and never trips on a comma-separated clause ("bitcoin, looking good").
   const rawTokens = s
-    .replace(/(?<=[a-zäöüß%])\.(?=\s|$)|[,;!?]+(?!\d)/gi, ' ')
+    .replace(/(?<=[a-zäöüß%])\.(?=\s|$)|[,;!?]+(?!\d)/gi, ' | ')
     .replace(/\s+/g, ' ')
     .trim()
     .split(' ')
     .filter(Boolean);
+
+  const SAFE_MARKET_ADJACENT = new Set([
+    'looks',
+    'looking',
+    'feels',
+    'feeling',
+    'seems',
+    'keeps',
+    'kept',
+    'sit',
+    'sits',
+    'sitting',
+    'watching',
+    'shilling',
+    'lags',
+    'lagging',
+    'leading',
+    'contract',
+    'contracts',
+    'futures',
+    'chart',
+    'book',
+    'thing',
+    'one',
+    'ones',
+    'only',
+    'straight',
+    'directly',
+    'quickly',
+    'quick',
+    'fast',
+    'back',
+    'again',
+    'really',
+    'actually',
+    'basically',
+    'honestly',
+    'literally',
+    'totally',
+    'already',
+    'still',
+    'also',
+    'too',
+    'even',
+    'moving',
+    'running',
+    'holding',
+    'bleeding',
+    'pumping',
+    'dumping',
+    'ripping',
+    'bouncing',
+    'breaking',
+    'dropping',
+    'rising',
+    'falling',
+    'crashing',
+    'grinding',
+    'hovering',
+    'trading',
+    'acting',
+    'showing',
+    'doing',
+    'making',
+    'bringing',
+    'switching',
+    'flipping',
+    'closing',
+    'opening',
+    'buying',
+    'selling',
+    'longing',
+    'shorting',
+    'adding',
+    'removing',
+    'canceling',
+    'cancelling',
+    'pulling',
+    'cutting',
+    'trimming',
+    'covering',
+    'halving',
+    'flattening',
+    'unwinding',
+    'liquidating',
+    'grabbing',
+    'scooping',
+    'picking',
+    'entering',
+    'exiting',
+    'geh',
+    'gehe',
+    'geht',
+    'gehen',
+    'mach',
+    'mache',
+    'macht',
+    'machen',
+    'stell',
+    'stelle',
+    'stellt',
+    'zieh',
+    'ziehe',
+    'zieht',
+    'nimm',
+    'nehmen',
+    'nehm',
+    'kauf',
+    'kaufe',
+    'kauft',
+    'kaufen',
+    'verkauf',
+    'verkaufe',
+    'verkauft',
+    'verkaufen',
+    'schließ',
+    'schliess',
+    'schließe',
+    'schliesse',
+    'bleibt',
+    'steht',
+    'läuft',
+    'laeuft',
+    'sieht',
+    'fällt',
+    'faellt',
+    'steigt',
+    'dreht',
+    'direkt',
+    'kurz',
+    'schnell',
+    'eben',
+    'halt',
+    'gerade',
+    'dazu',
+    'raus',
+    'rausnehmen',
+    'rein',
+    'zu',
+    'yeah',
+    'yep',
+    'ok',
+    'okay',
+    'alright',
+    'man',
+    'bro',
+    'dude',
+    'hey',
+    'yo',
+    'look',
+    'listen',
+    'instead',
+    'always',
+    'while',
+    'has',
+    'had',
+    'have',
+    'did',
+    'does',
+    'do',
+    'doesnt',
+    'dont',
+    'cant',
+    'wont',
+    'should',
+    'might',
+    'must',
+    'been',
+    'being',
+    'protocol',
+  ]);
+  const isResolvedMarketTok = (tok: string): boolean => {
+    const tl = tok.toLowerCase();
+    return !!tl && tl !== '|' && lookup.exact.has(tl) && !/^(?:me|not|move|s)$/.test(tl);
+  };
 
   const wholeUpper = originalRaw === originalRaw.toUpperCase() && /[A-Z]/.test(originalRaw);
 
@@ -2248,6 +2514,7 @@ function compileCanonical(
   const out: string[] = [];
   for (let i = 0; i < rawTokens.length; i++) {
     const raw = rawTokens[i]!;
+    if (raw === '|') continue;
     const low = raw.toLowerCase().replace(/^['’]+|['’]+$/g, '');
     if (!low) continue;
     const noApos = low.replace(/['’]/g, '');
@@ -2361,6 +2628,12 @@ function compileCanonical(
       !wholeUpper && /^[A-Z]{2,6}$/.test(raw) && !/^(?:US|UK|EU|OK|TV|AI|PC|PM|AM|HR|PNL|USD|USDC|USDT|SL|TP|BE|RR)$/.test(raw);
     const isTickerShape = /[:/]/.test(raw) || /-(?:perp|usdc|usdt)$/i.test(raw);
     const isUnresolvedAssetSlot = !hasResolvedMarketOrAll && /^(?:long|short|buy|sell|close|flip|reverse|cancel|add)$/.test(prevOut);
+    // NEVER drop an unknown word sitting unpunctuated immediately beside a resolved market name ("bitcoin cash", "ethereum classic", "wrapped bitcoin", "staked eth")!
+    const isMarketAdjacent =
+      (isResolvedMarketTok(prevRaw) || isResolvedMarketTok(rawTokens[i + 1] ?? '')) &&
+      !SAFE_MARKET_ADJACENT.has(low) &&
+      !SAFE_MARKET_ADJACENT.has(noApos) &&
+      !SAFE_MARKET_ADJACENT.has(folded);
 
     if (
       isAfterExcept ||
@@ -2369,7 +2642,8 @@ function compileCanonical(
       isSingleLetter ||
       isAllCapsTicker ||
       isTickerShape ||
-      isUnresolvedAssetSlot
+      isUnresolvedAssetSlot ||
+      isMarketAdjacent
     ) {
       out.push(raw);
       continue;
