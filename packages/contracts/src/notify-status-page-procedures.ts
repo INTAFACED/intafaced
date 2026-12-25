@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
-import { noticeCategorySchema, statusPageSchema, statusReadingInputSchema, statusPageConfigureInputSchema } from './status-page.js';
+import { noticeCategorySchema, statusReadingInputSchema, statusPageConfigureInputSchema } from './status-page.js';
 import {
   statusSubscriptionPolicySchema,
   statusChallengeSchema,
@@ -12,30 +12,6 @@ import {
 } from './status-subscriptions.js';
 
 const base = { service: 'svc-notify', module: 'notify', transport: 'trpc' } as const;
-
-export const POSTMORTEMS_LIST_MAX = 200;
-
-export const postmortemOutput = z.object({
-  incidentId: z.string(),
-  body: z.string(),
-  version: z.number().int(),
-  status: z.enum(['draft', 'published']),
-  writtenBy: z.string(),
-  writtenAt: z.string(),
-  publishedAt: z.string().nullable(),
-});
-
-export const templateOutput = z.object({
-  id: z.string(),
-  name: z.string(),
-  group: z.string().nullable(),
-  title: z.string(),
-  body: z.string(),
-  impact: z.enum(['none', 'minor', 'major', 'critical']).nullable(),
-  components: z.array(z.string()),
-  definedBy: z.string(),
-  definedAt: z.string(),
-});
 
 export const definitionOutput = z.object({
   components: z.array(z.object({ id: z.string(), name: z.string(), group: z.string().nullable(), source: z.string().nullable() })),
@@ -49,36 +25,6 @@ export const definitionOutput = z.object({
   updatedAt: z.string().nullable(),
   publicOrigin: z.string().nullable(),
 });
-
-export const incidentIdInput = z.object({ incidentId: z.string().guid() }).strict();
-
-export const postmortemProposalOutput = z.object({
-  actionType: z.string(),
-  targetService: z.literal('svc-notify'),
-  targetId: z.string(),
-  expectedVersion: z.string(),
-  payloadHash: z.string(),
-});
-
-export const POSTMORTEM_BODY_MAX = 20_000;
-
-export const TEMPLATE_ID_PATTERN = /^[a-z][a-z0-9-]{1,39}$/;
-
-export const templateInput = z
-  .object({
-    id: z.string().regex(TEMPLATE_ID_PATTERN),
-    name: z.string().min(1).max(80),
-    group: z.string().max(80).nullable().optional(),
-    title: z.string().min(1).max(200),
-    body: z.string().min(1).max(8000),
-    impact: z.enum(['none', 'minor', 'major', 'critical']).nullable().optional(),
-    components: z
-      .array(z.string().regex(/^[a-z][a-z0-9-]{1,39}$/))
-      .max(100)
-      .nullable()
-      .optional(),
-  })
-  .strict();
 
 export const maintenanceWindowOutput = z.object({
   notice: z.object({
@@ -116,33 +62,6 @@ export const eventRows = z.object({ rows: z.array(delivery.extend({ email: z.str
 
 export const STATUS_IMPORT_MAX = 500;
 
-export const NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.postmortems.forIncidents',
-  kind: 'query',
-  path: 'statusPage.postmortems.forIncidents',
-  access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
-  input: z.object({ incidentIds: z.array(z.string().guid()).max(POSTMORTEMS_LIST_MAX) }).strict(),
-  output: z.array(postmortemOutput),
-  samples: [
-    { verdict: 'accept', input: { incidentIds: [] } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const NOTIFY_STATUS_PAGE_TEMPLATES_LIST = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.templates.list',
-  kind: 'query',
-  path: 'statusPage.templates.list',
-  access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
-  input: NO_INPUT,
-  output: z.array(templateOutput),
-  samples: [{ verdict: 'accept' }],
-});
-
 export const NOTIFY_STATUS_PAGE_DEFINITION = defineProcedure({
   ...base,
   name: 'notify.statusPage.definition',
@@ -153,93 +72,6 @@ export const NOTIFY_STATUS_PAGE_DEFINITION = defineProcedure({
   input: NO_INPUT,
   output: definitionOutput,
   samples: [{ verdict: 'accept' }],
-});
-
-export const NOTIFY_STATUS_PAGE_POSTMORTEMS_PROPOSAL = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.postmortems.proposal',
-  kind: 'query',
-  path: 'statusPage.postmortems.proposal',
-  access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
-  input: incidentIdInput,
-  output: postmortemProposalOutput,
-  samples: [
-    { verdict: 'accept', input: { incidentId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const NOTIFY_STATUS_PAGE_POSTMORTEMS_WRITE = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.postmortems.write',
-  kind: 'mutation',
-  path: 'statusPage.postmortems.write',
-  access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
-  input: z
-    .object({
-      incidentId: z.string().guid(),
-      body: z.string().min(1).max(POSTMORTEM_BODY_MAX),
-      expectedVersion: z.number().int().min(0),
-    })
-    .strict(),
-  output: postmortemOutput,
-  samples: [
-    { verdict: 'accept', input: { incidentId: '11111111-1111-4111-8111-111111111111', body: 'USDC', expectedVersion: 0 } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISH = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.postmortems.publish',
-  kind: 'mutation',
-  path: 'statusPage.postmortems.publish',
-  access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
-  input: z
-    .object({
-      incidentId: z.string().guid(),
-      approvalId: z.string().min(1).max(128),
-      operationId: z.string().min(1).max(128),
-    })
-    .strict(),
-  output: postmortemOutput,
-  samples: [
-    { verdict: 'accept', input: { incidentId: '11111111-1111-4111-8111-111111111111', approvalId: 'USDC', operationId: 'USDC' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const NOTIFY_STATUS_PAGE_TEMPLATES_DEFINE = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.templates.define',
-  kind: 'mutation',
-  path: 'statusPage.templates.define',
-  access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
-  input: templateInput,
-  output: templateOutput,
-  samples: [
-    { verdict: 'accept', input: { id: 'abc', name: 'USDC', title: 'USDC', body: 'USDC' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const NOTIFY_STATUS_PAGE_TEMPLATES_RETIRE = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.templates.retire',
-  kind: 'mutation',
-  path: 'statusPage.templates.retire',
-  access: { caller: 'scope', scope: 'admin:write', module: 'notify' },
-  refusals: {},
-  input: z.object({ id: z.string().regex(TEMPLATE_ID_PATTERN) }).strict(),
-  output: z.object({ id: z.string(), retired: z.literal(true) }),
-  samples: [
-    { verdict: 'accept', input: { id: 'abc' } },
-    { verdict: 'refuse', input: 42 },
-  ],
 });
 
 export const NOTIFY_STATUS_PAGE_MAINTENANCE_WINDOWS = defineProcedure({
@@ -279,18 +111,6 @@ export const NOTIFY_STATUS_PAGE_MAINTENANCE_MOVE = defineProcedure({
     { verdict: 'accept', input: { id: '11111111-1111-4111-8111-111111111111', to: 'verifying', reason: 'USDC' } },
     { verdict: 'refuse', input: 42 },
   ],
-});
-
-export const NOTIFY_STATUS_PAGE_READ = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.read',
-  kind: 'query',
-  path: 'statusPage.read',
-  access: { caller: 'public' },
-  refusals: {},
-  input: NO_INPUT,
-  output: statusPageSchema,
-  samples: [{ verdict: 'accept' }],
 });
 
 export const NOTIFY_STATUS_PAGE_RECORD = defineProcedure({
@@ -454,32 +274,7 @@ export const NOTIFY_STATUS_PAGE_CONFIGURE = defineProcedure({
   ],
 });
 
-export const publishedPostmortemOutput = z.object({
-  incidentId: z.string(),
-  body: z.string(),
-  version: z.number().int(),
-  publishedAt: z.string(),
-});
-
 export const linked = statusSubscriptionSchema.extend({ manageToken: z.string() });
-
-export const NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED = defineProcedure({
-  ...base,
-  name: 'notify.statusPage.postmortems.published',
-  kind: 'query',
-  path: 'statusPage.postmortems.published',
-  access: { caller: 'public' },
-  refusals: {},
-  input: z
-    .object({ limit: z.number().int().min(1).max(POSTMORTEMS_LIST_MAX).default(50) })
-    .strict()
-    .optional(),
-  output: z.array(publishedPostmortemOutput),
-  samples: [
-    { verdict: 'accept', input: {} },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
 
 export const NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY = defineProcedure({
   ...base,
