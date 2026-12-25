@@ -416,7 +416,17 @@ test.each([
     checked: Draft[] = [],
     source: Plug = {
       ...plug,
-      markets: live([partial<Market>({ id: market, base: 'ETH', quote: 'USDC', kind: 'perp', priceStep: () => '0.01', maxLeverage: 10 })]),
+      markets: live([
+        partial<Market>({
+          id: market,
+          base: 'ETH',
+          quote: 'USDC',
+          kind: 'perp',
+          priceStep: () => '0.01',
+          sizeStep: '0.01',
+          maxLeverage: 10,
+        }),
+      ]),
       positions: live([position]),
       account: live({ ...free, openProfit: '0', withdrawable: '1000' }),
       quote: () => quote,
