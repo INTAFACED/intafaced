@@ -247,13 +247,16 @@ export function gatherer(
         parts.shift();
         some.push({ part: next, route, validator });
       }
-      void ask(some, group.token);
+      void ask(some, group.token, group.leavesAt !== 0);
     }
   }
 
-  async function ask(parts: BatchedPart[], token: string) {
+  async function ask(parts: BatchedPart[], token: string, scheduled: boolean) {
     const alone = () => parts.forEach(({ part }) => settlePart(part, null));
-    const only = parts.length === 1 ? parts[0]?.part : undefined;
+    const listing = parts.length === 1 && parts[0]?.part.url === '/api/v1/venue/markets';
+    const verify = listing && scheduled && parts[0]?.validator !== undefined;
+    if (listing) console.log('SINGLE_LISTING ' + JSON.stringify([scheduled, verify]));
+    const only = parts.length === 1 && !verify ? parts[0]?.part : undefined;
     if (only?.waiters.size === 1) return alone();
     const batchController = new AbortController();
     const inFlightCleanups: Array<() => void> = [];
@@ -291,6 +294,7 @@ export function gatherer(
       const payload: unknown = await response.json();
       if (!isRecord(payload) || !Array.isArray(payload.answers)) return alone();
       const { answers } = payload;
+      if (verify) console.log('SINGLE_STATUS ' + String(answers[0]?.status ?? 'late'));
       const id = response.headers.get('x-request-id');
       parts.forEach(({ part }, i) => {
         const { url } = part;

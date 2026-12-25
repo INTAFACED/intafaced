@@ -1287,6 +1287,9 @@ test('see which watched data a buy and close restart on a large account', async 
     chainId,
   });
   const macPage = mac.page;
+  macPage.on('console', msg => {
+    if (/^SINGLE_(?:LISTING \[(?:false|true),(?:false|true)\]|STATUS (?:\d+|late))$/.test(msg.text())) console.log(msg.text());
+  });
 
   try {
     // Start before the first navigation in the fresh signed-in context. No warm-up, tour or reload.
