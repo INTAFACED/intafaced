@@ -3704,3 +3704,13 @@ body {
 .ph .sh.typing:is([data-page='trade'], [data-page='alert']) :is(.f-chart, .f-tabs > span) {
   display: none;
 }
+
+/* Scratch: let the compositor reuse the glass face, rim and lens separately from the controls.
+   All three already have their own stacking context. Keep the same effects, clipping and motion. */
+.ph .sh::before,
+.ph .sh::after,
+.ph .float::before,
+.ph .float::after,
+.ph .lensed {
+  will-change: transform;
+}
