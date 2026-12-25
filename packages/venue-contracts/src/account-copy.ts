@@ -189,6 +189,11 @@ export interface UserVenueAccountCopy {
   readonly traded: boolean;
   /** What the account that stands here now is a copy of. */
   readonly copy: AccountCopyMade | null;
+  /**
+   * The deposits that another account of this person here received, by the names `arrivals` gives them: one that a copy took the place of, or a copy
+   * that is gone. The account that stands here lists none of them, and they arrived all the same.
+   */
+  readonly paidElsewhere?: readonly string[];
   /** Public time and worth only, for the active borrowed copy after its reading expires. */
   readonly chart?: readonly AccountWorthThen[];
   /** Why the reading isn't copied, or the copy that was asked for not made or not taken back. */

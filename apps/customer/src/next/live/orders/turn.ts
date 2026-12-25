@@ -7,7 +7,7 @@ import type { Preview } from '../../plug';
 import { add, dec, str, sub, times, ZERO } from './amounts';
 import type { Depth } from './cost';
 import { positionIn, type Facts } from './facts';
-import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, sameLeverage, unchanged, type Planned } from './plan';
+import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
 import { blank, judgeClose, standing, type CloseOrder } from './rules';
 import { toStep } from './so-far';
 import { coinOf, shown } from './words';
@@ -143,7 +143,9 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
       closes: false,
       preview,
       again: (then) => {
-        if (!unchanged(f, then) || !sameLeverage(f, then)) return CHANGED;
+        if (!unchanged(f, then)) return CHANGED;
+        const set = settingMoved(f, then);
+        if (set) return set;
         const bounds = [order.price, last.intent.price];
         if (!f.best || !then.best || bounds.some((worst) => pastHalf(order.side, worst, f.best!, then.best!))) return MOVED;
         const later = planFlip(then);

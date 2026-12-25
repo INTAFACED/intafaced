@@ -48,7 +48,7 @@ import { baseOf, known } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
-import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, onItsWay, useBack, useTyped } from './stage-parts.tsx';
+import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, entered, onItsWay, useBack, useTyped } from './stage-parts.tsx';
 import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
 import { useRecord } from '../columns/made.ts';
 import { Fresh, Now } from '../columns/fresh.tsx';
@@ -125,12 +125,7 @@ function End({
           autoComplete="off"
           spellCheck={false}
           aria-label={`${what} price`}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (!e.repeat) go();
-            }
-          }}
+          onKeyDown={(e) => entered(e, go)}
         />
       </label>
       <Picks label={`${what}, how far away`} near of={picks} on={none ? 'none' : price} set={set} />

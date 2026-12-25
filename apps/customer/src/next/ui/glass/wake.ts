@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 
 /** Matches primary.css so hovering ordinary buttons never forces a getComputedStyle flush. */
 const LEAD =
-  ':is(.glass, .ph) :is(button, em):where(.press:not(.quiet, em), .main-do, .m-go, .go:not(.quiet), .ans-go, .m-act, .bright, .risk button:not(.quiet), .item.need:first-child > em, .ttl + .need > em, .c-bar .main, .top > *, .hold, .hold-it), .summit button.primary:not(.long, .short), .summit .orderAction button.cta[type="button"]';
+  ':is(.glass, .ph) :is(button, em):where(.press:not(.quiet, em), .main-do, .m-go, .go:not(.quiet), .ans-go, .m-act, .bright, .risk button:not(.quiet), .item.need:first-child > em, .ttl + .need > em, .c-bar .main, .top > *, .hold, .hold-it), .summit button.primary:not(.long, .short), .summit .orderAction button.cta';
 
 const side = (e: PointerEvent): void => {
   if (e.pointerType === 'touch' || !(e.target instanceof Element)) return;

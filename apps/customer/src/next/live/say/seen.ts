@@ -25,6 +25,8 @@ export interface Mine {
   readonly old?: boolean;
   /** The positions or the coins weren't read. Then what is missing here says nothing. */
   readonly unread?: boolean;
+  /** Trading itself wasn't read, so a coin that is missing below may well lie there. */
+  readonly coinsUnread?: boolean;
   readonly coins: readonly { readonly where: 'trading'; readonly market: MarketId; readonly amount: Amount }[];
   readonly orders: readonly { readonly market: MarketId }[];
   readonly watch: readonly MarketId[];

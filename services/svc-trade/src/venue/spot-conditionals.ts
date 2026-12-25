@@ -558,7 +558,11 @@ export class VenueSpotConditionals implements AgentUse {
   }
 
   private async cancelFiredOrder(row: SpotConditional): Promise<boolean | null> {
-    if (row.status !== 'fired' || (row.kind !== 'stop_limit' && row.kind !== 'oto')) return null;
+    if (
+      row.status !== 'fired' ||
+      (row.kind !== 'stop_limit' && row.kind !== 'oto' && !((row.kind === 'oco' || row.kind === 'bracket') && row.limitPrice !== null))
+    )
+      return null;
     const key = row.kind === 'oto' ? this.exitKey(row) : spotKeys.fire(row);
     const sent = await this.orderOf(row, key);
     if (sent?.state !== 'accepted' || !sent.order || VENUE_ORDER_FINAL[sent.order.status]) return null;
@@ -826,7 +830,10 @@ export class VenueSpotConditionals implements AgentUse {
       await this.finishCancel({ ...row, status: 'cancelling', cancelReason: 'cancelled' });
       return 'done';
     }
-    if (row.status === 'fired' && (row.kind === 'stop_limit' || row.kind === 'oto')) {
+    if (
+      row.status === 'fired' &&
+      (row.kind === 'stop_limit' || row.kind === 'oto' || ((row.kind === 'oco' || row.kind === 'bracket') && row.limitPrice !== null))
+    ) {
       await this.cancelFiredOrder(row);
       return 'done';
     }
@@ -1050,7 +1057,7 @@ export class VenueSpotConditionals implements AgentUse {
   }
 
   private async finishCancel(row: SpotConditional): Promise<void> {
-    const keys = [this.exitKey(row), spotKeys.leg(row, 'entry')];
+    const keys = [this.exitKey(row), spotKeys.leg(row, 'entry'), spotKeys.fire(row)];
     for (const key of keys) {
       const read = await this.orderOf(row, key);
       if (read?.state === 'not_sent') {
@@ -1074,7 +1081,14 @@ export class VenueSpotConditionals implements AgentUse {
 
   private async cancelOnVenue(row: SpotConditional, key: string): Promise<boolean> {
     const result = await this.sendAsAgent(row, { kind: 'cancel_order', symbol: row.symbol, clientOrderKey: key });
-    return result.kind !== 'pending' && result.kind !== 'not_sent';
+    if (result.kind === 'pending' || result.kind === 'not_sent') return false;
+    if (result.kind === 'refused') {
+      const again = await this.orderOf(row, key);
+      return Boolean(
+        !again || again.state === 'refused' || (again.state === 'accepted' && again.order && VENUE_ORDER_FINAL[again.order.status]),
+      );
+    }
+    return true;
   }
 
   private async fire(row: SpotConditional): Promise<void> {
@@ -1087,13 +1101,28 @@ export class VenueSpotConditionals implements AgentUse {
     if (row.kind === 'oco' || row.kind === 'bracket') {
       const tpKey = this.exitKey(row);
       const tp = await this.orderOf(row, tpKey);
-      if (tp?.state === 'accepted' && tp.order && !VENUE_ORDER_FINAL[tp.order.status]) {
+      if (tp?.state === 'not_sent') {
+        const withdrawn = await this.deps.door.withdrawUnsent(engineActor(row.userId, 'none'), tpKey);
+        if (withdrawn === 'busy' || withdrawn === 'signed') return;
+      } else if (tp?.state === 'unknown' || (tp?.state === 'accepted' && !tp.order)) {
+        return;
+      } else if (tp?.state === 'accepted' && tp.order && !VENUE_ORDER_FINAL[tp.order.status]) {
         const refusal = await this.ownFinalRefusal(row, exitSide, row.exitQuantity ?? row.quantity);
         if (refusal !== null) return this.settle(row, null, `${refusal}; the take profit was left resting`);
+        this.requireSeed();
+        const venue = await this.deps.door.venue();
+        const { kind } = await this.agentOf(row.userId, row.owner);
+        const canCancel = await this.keys.signingKeyFor(
+          { userId: row.userId, venueId: venue.venue.id, owner: row.owner, kind },
+          { venue, allowStoppedForCancel: true },
+        );
+        if (!canCancel)
+          return this.settle(row, null, 'your spot-order agent permission has expired or was removed; the take profit was left resting');
         if (!(await this.cancelOnVenue(row, tpKey))) return;
       }
       const after = await this.orderOf(row, tpKey);
-      if (after?.state === 'unknown') return;
+      if (after?.state === 'unknown' || after?.state === 'not_sent') return;
+      if (after?.state === 'accepted' && (!after.order || !VENUE_ORDER_FINAL[after.order.status])) return;
       const tpFilled = after?.state === 'accepted' && after.order ? after.order.filled : ZERO;
       size = sub(row.exitQuantity ?? row.quantity, tpFilled);
       if (compare(size, ZERO) <= 0) {
@@ -1127,7 +1156,9 @@ export class VenueSpotConditionals implements AgentUse {
       clientOrderKey: key,
       builderFee: null,
     };
-    const result = await this.sendAsAgent(row, intent);
+    const result = await this.sendAsAgent(row, intent, {
+      beforeSign: async () => (await this.deps.store.get(row.userId, row.id))?.status === 'firing',
+    });
     if (result.kind === 'pending' || result.kind === 'not_sent') return;
     if (result.kind === 'refused') return this.settle(row, null, result.detail);
     return this.settle(row, result.order, null);
@@ -1305,11 +1336,32 @@ export class VenueSpotConditionals implements AgentUse {
         : intent.kind === 'cancel_order'
           ? `cancel:${intent.clientOrderKey}`
           : intent.clientOrderKey;
-    const stored = await this.deps.door.stored(actor, key);
+    let stored = await this.deps.door.stored(actor, key);
+    if (stored && (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders')) {
+      const prefix = `${key}:retry:`;
+      let latestN = 1;
+      for (const retry of await this.deps.door.storedByPrefix(actor, prefix)) {
+        const n = Number(retry.businessKey.slice(prefix.length));
+        if (Number.isInteger(n) && n > latestN) {
+          stored = retry;
+          latestN = n;
+        }
+      }
+    }
+    const reusable =
+      stored !== null &&
+      !((intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && stored.lastOutcome?.definite && !stored.lastOutcome.accepted)
+        ? stored
+        : null;
     let answer: Pick<PreparedAnswer, 'actionKey' | 'prepared' | 'signed' | 'lastOutcome'>;
     try {
-      answer = stored
-        ? { actionKey: stored.businessKey, prepared: stored.prepared, signed: stored.signature !== null, lastOutcome: stored.lastOutcome }
+      answer = reusable
+        ? {
+            actionKey: reusable.businessKey,
+            prepared: reusable.prepared,
+            signed: reusable.signature !== null,
+            lastOutcome: reusable.lastOutcome,
+          }
         : await this.deps.door.prepare(actor, {
             owner: row.owner,
             signer: { role: 'agent', address: activeKey.agentAddress },

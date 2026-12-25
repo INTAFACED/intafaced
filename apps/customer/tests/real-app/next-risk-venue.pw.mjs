@@ -5,7 +5,19 @@ import { fromUnits, toUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
 import { venueStatus } from './venue-reads.mjs';
 import { doorCalls } from './venue-door.mjs';
-import { answer, fillTicket, numbersIn, openToTrade, positionsShown, review, send, theTrade, windowsAway } from './next-front.mjs';
+import {
+  answer,
+  fillTicket,
+  numbersIn,
+  openToTrade,
+  positionsShown,
+  review,
+  send,
+  theTrade,
+  windowsAway,
+  ticketLeverage,
+  sizeIn,
+} from './next-front.mjs';
 
 const run = nextVenue('risk');
 const wait = { timeout: 30_000 };
@@ -45,9 +57,9 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   const { size, loss } = affordable(listing, builder.feeBps);
   await openToTrade(page, who, privateKey);
   await fillTicket(page, { market, side: 'long', size: '0.1', price: entry, stop: '3100' });
-  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await ticketLeverage(page, '5');
   const form = page.getByRole('form', { name: 'Order for ' + market });
-  await form.getByRole('combobox', { name: 'Size in' }).selectOption('risk');
+  await sizeIn(form, 'risk');
   await form.getByLabel('Risk $', { exact: true }).fill(risk);
   const calls = doorCalls(page);
   await expect(form).toContainText(/the stop has to be below 3,000/, wait);

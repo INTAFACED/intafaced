@@ -42,7 +42,7 @@ import {
 } from './kit.tsx';
 import { known } from './trail.ts';
 import { useKept } from './kept.ts';
-import { Why } from './state.tsx';
+import { SOME, Why, notKnownOf, useCoinUnread } from './state.tsx';
 
 const SPANS = [
   ['1D', 'Day'],
@@ -137,6 +137,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     cover = p && currentStop(p),
     stop = cover?.is === 'unread' ? null : p?.stop,
     end = p ? atLiquidation(plug.whatIf, p) : null;
+  const unread = useCoinUnread(a.symbol);
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
   const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
@@ -154,7 +155,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     <>
       {mine.length ? (
         <>
-          <Part name="You own" a="amount" b="worth" c="24h" />
+          <Part name={unread ? SOME : 'You own'} a="amount" b="worth" c="24h" />
           {mine.map((h) => (
             <Row
               key={h.where}
@@ -399,7 +400,11 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Why
             what="What you have of it"
             of={[plug.holdings, plug.positions, plug.orders]}
-            none={`You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`}
+            none={
+              unread
+                ? notKnownOf(unread)
+                : `You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`
+            }
           />
         </>
       ) : null}

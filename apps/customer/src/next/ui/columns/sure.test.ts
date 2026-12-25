@@ -19,15 +19,17 @@ it('never says of a stop or a target that was taken away that it stands', () => 
   expect(says('50', 'none')).toEqual(['Change the stop and the target', 'Your stop and the target are changed']);
 });
 
-// Catches: "Hold to close everything" on a review that leaves one trade open.
+// Catches: "Hold to close everything" on a review that leaves one trade open or closes only a share.
 it('never says that everything closes while a trade stays', () => {
-  const says = (which: { only?: string[]; except?: string[] }) =>
+  const says = (which: { only?: string[]; except?: string[]; share?: string }) =>
     closesWhat({ do: 'close all', ...which }, (one) => one.replace('-PERP', ''));
   expect(says({})).toBe('Close everything');
   expect(says({ except: ['GOLD-PERP'] })).toBe('Close everything except GOLD');
   expect(says({ except: ['GOLD-PERP', 'SOL-PERP', 'ETH-PERP'] })).toBe('Close everything except GOLD, SOL and ETH');
   expect(says({ only: ['SOL-PERP', 'ETH-PERP'] })).toBe('Close SOL and ETH');
   expect(says({ only: ['A', 'B', 'C', 'D'] })).toBe('Close 4 trades');
+  expect(says({ only: ['SOL-PERP', 'ETH-PERP'], share: '0.5' })).toBe('Close half of SOL and ETH');
+  expect(says({ share: '0.25' })).toBe('Close 25% of everything');
 });
 
 // Catches: a close that never left, or whose answer was lost, and a Home that says nothing needs you.

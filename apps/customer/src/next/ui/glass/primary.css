@@ -13,7 +13,7 @@
   inherits: false;
   initial-value: 0;
 }
-/* A desk prerequisite occupies the same space as Review. Only the submit and the directional confirmations have a side. */
+/* The desk ticket stays neutral until the final, directional confirmation in the review window. */
 :is(.glass, .ph)
   :is(button, em):is(
     .press:not(.quiet, em),
@@ -32,7 +32,7 @@
     .hold-it
   ),
 .summit button.primary:not(.long, .short),
-.summit .orderAction button.cta[type='button'] {
+.summit .orderAction button.cta {
   --light: 240, 247, 247;
   --main-rim: linear-gradient(100deg, rgba(var(--light), 0.95), rgba(var(--light), 0.4) 26%, rgba(var(--light), 0.3) 62%, rgba(var(--light), 0.78));
   --main-full: rgba(var(--light), 0.2);
