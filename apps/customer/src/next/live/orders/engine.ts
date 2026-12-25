@@ -506,7 +506,7 @@ export function createOrders(deps: OrdersDeps) {
    * `glance`: for a figure on a screen. A review and a send never share an answer; the markets of one press do. `again`: its time came and
    * nobody waits for it, so it goes out with the page's other reads.
    */
-  const read = async (market: string, glance: boolean | 'again' | Reads = false, hears?: (facts: Facts) => void) => {
+  const read = async (market: string, glance: boolean | 'again' | Reads = false, hears?: (facts: Facts) => void, checkLeverage = false) => {
     const up = status();
     const { owner } = acting();
     if (!owner || !up) return { ok: false as const, refusal: nobody()! };
@@ -559,6 +559,7 @@ export function createOrders(deps: OrdersDeps) {
             : { venue: soonFrom(venue()), api: soonFrom(api()) }),
         status: up,
         owner,
+        checkLeverage,
         rates: ratesOf(owner, glance !== true && glance !== 'again'),
       },
       market,
@@ -1130,13 +1131,18 @@ export function createOrders(deps: OrdersDeps) {
    * last look before it leaves, which is about nothing else. It says whether what was read last lets it go. An older look never turns a close away, say
    * because the prices were gone then: that is for this look alone, and is waited for.
    */
-  async function readFor(closes: boolean, market: string, reads?: Reads, lets?: (last: Facts) => boolean) {
+  async function readFor(closes: boolean, market: string, reads?: Reads, lets?: (last: Facts) => boolean, checkLeverage = false) {
     const heard: { facts: Facts | null; first?: () => void } = { facts: null };
     const first = new Promise<null>((resolve) => (heard.first = () => resolve(null)));
-    const asked = read(market, reads, (facts) => {
-      heard.facts = facts;
-      heard.first?.();
-    });
+    const asked = read(
+      market,
+      reads,
+      (facts) => {
+        heard.facts = facts;
+        heard.first?.();
+      },
+      checkLeverage,
+    );
     const rests = closes && !tradesCoins(market);
     const now = (facts: Facts) => ({ ok: true as const, facts, from: null });
     const then = (last: Facts) => ({ ok: true as const, facts: last, from: last.at });
@@ -1323,7 +1329,13 @@ export function createOrders(deps: OrdersDeps) {
     // What was read before its review says nothing new about it.
     const turnedAway = (facts: Facts, from: number | null): Outcome | null =>
       from !== null && from <= mine.readAt ? null : turnsAway(mine, facts);
-    const now = await readFor(mine.plan.closes, market, reads, (last) => turnedAway(last, last.at) === null);
+    const now = await readFor(
+      mine.plan.closes,
+      market,
+      reads,
+      (last) => turnedAway(last, last.at) === null,
+      mine.draft.do === 'open' || mine.draft.do === 'flip',
+    );
     if (!now.ok) return nothingSent(now.refusal);
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
     const away = turnedAway(seen, now.from);

@@ -831,6 +831,25 @@ describe('what isn’t known', () => {
 
   // The mark changes a cross trade's required margin while a person reads. A different position or an isolated transfer needs a new review.
   // Catches: "ETH isolated" that says "still being read" for good, because nobody asked for a market that no page looks at.
+  // Catches: a long-lived setting read twice from the same browser cache, even after another device changed it.
+  it.each(['open', 'flip', 'close'] as const)('asks for a new leverage read only when needed at confirm: %s', async (way) => {
+    const w = world();
+    if (way !== 'open') w.state.position = { side: 'long', size: '1' };
+    const tab = w.tab();
+    const made = await reviewed(
+      tab,
+      way === 'open'
+        ? buy()
+        : way === 'flip'
+          ? { do: 'flip', market: 'ETH-PERP' }
+          : { do: 'close', market: 'ETH-PERP', kind: 'market', share: '1' },
+    );
+    const checks = () => w.venue.leverage.mock.calls.filter((args: unknown[]) => args[4] === true);
+    expect(checks()).toHaveLength(0);
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+    expect(checks()).toHaveLength(way === 'close' ? 0 : 1);
+  });
+
   it('reads how a market stands when somebody only names it', async () => {
     const tab = world().tab();
     expect(tab.seen('ETH-PERP')).toBeNull();
