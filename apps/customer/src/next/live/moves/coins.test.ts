@@ -64,6 +64,8 @@ describe('what was reviewed is what is sent', () => {
   it('buys the amount, at the worst price and for the fee that the review named', async () => {
     const tab = w.tab();
     const review = await reviewed(tab, buying('0.002'));
+    expect(review.preview.arrives).toEqual({ asset: 'BTC', amount: '0.0019986' });
+    expect(tab.coins.preview(buying('0.002')).arrives).toEqual(review.preview.arrives);
     // 0.002 at 50,000 is 100 dollars. The price may run 1.5 percent, and the exchange keeps 0.07 percent of the coin.
     expect(review.words).toBe(
       'Buy 0.002 BTC at the price of now, for about 100.00 USDC and never more than 101.50 USDC. 0.0019986 BTC reaches you, after a fee of about 0.07 USDC. What can’t be had for 50,750 USDC or less isn’t bought.',
@@ -86,6 +88,8 @@ describe('what was reviewed is what is sent', () => {
   it('sells the share of what is there, and names the least that arrives with both fees taken off', async () => {
     const tab = w.tab();
     const review = await reviewed(tab, selling('0.5'));
+    expect(review.preview.arrives).toEqual({ asset: 'USDC', amount: '12476.25425' });
+    expect(tab.coins.preview(selling('0.5')).arrives).toEqual(review.preview.arrives);
     // 0.25 at 49,990 is 12,497.50. The exchange takes 8.74825 and we take 12.4975. At 49,241 the least is 12,310.25 less both.
     expect(review.words).toBe(
       'Sell 0.25 BTC at the price of now, for about 12,476.25 USDC after fees of about 21.25 USDC, and at least 12,289.00 USDC. What can’t be sold for 49,241 USDC or more stays yours.',
@@ -611,6 +615,7 @@ describe('what a person types', () => {
     const tab = w.tab();
     const review = await reviewed(tab, draft!);
     expect(review.preview.size).toBe('0.00015');
+    expect(review.preview.problems).toEqual(problems);
     expect(await tab.coins.send(review)).toMatchObject({ result: 'accepted' });
     expect(w.went).toEqual([expect.objectContaining({ size: '0.00015' })]);
     // What another order keeps is still there, so this is a part, and the exchange takes no small one.
@@ -618,6 +623,20 @@ describe('what a person types', () => {
     w.state.coin = dec('0.0001567')!;
     w.state.kept = dec('0.5')!;
     expect(swap(all).problems.map((one) => one.words)).toEqual([expect.stringMatching(small)]);
+  });
+
+  it('shows the exact unsellable remainder from the balance at review, only when a sale leaves less than one step', async () => {
+    const tab = w.tab();
+    const all = selling('1');
+    expect(tab.coins.preview(all).problems).toEqual([]);
+    w.state.coin = dec('0.500000000000000001')!;
+    const warning = { weight: 'warns', words: '0.000000000000000001 BTC stays: BTC goes in steps of 0.00001.' };
+    expect((await reviewed(tab, all)).preview).toMatchObject({ size: '0.5', problems: [warning] });
+    expect(tab.coins.preview(all).problems).toMatchObject([warning]);
+    expect((await reviewed(tab, selling('0.5'))).preview.problems).toEqual([]);
+    w.state.coin = dec('0.5')!;
+    expect((await reviewed(tab, all)).preview.problems).toEqual([]);
+    expect(w.went).toEqual([]);
   });
 
   it('leaves one that waits for a price of its own to the orders, and shows the size they will review', () => {

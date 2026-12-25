@@ -56,6 +56,11 @@ case "${1:-}" in
   # there, and the walk still fails when an image does not build. One not named here is only built later.
   images)
     nohup docker buildx build --output type=cacheonly --file Dockerfile . > "${RUNNER_TEMP:?}/image-Dockerfile.log" 2>&1 &
+    # Pre-pull the third-party images the tester compose stack starts (project-state#5649) while setup runs.
+    for img in $(sed -nE 's/^[[:space:]]+image:[[:space:]]*([^[:space:]#]+).*/\1/p' docker-compose.yml | grep -E '^(postgres|nats):' | sort -u) \
+      $(sed -nE 's/^[[:space:]]+foundry:[[:space:]]*docker-image:\/\/([^[:space:]#]+).*/\1/p' docker-compose.tester.yml | sort -u); do
+      nohup docker pull "$img" > "${RUNNER_TEMP:?}/image-pull-$(tr '/:@' '---' <<<"$img").log" 2>&1 &
+    done
     # Both Dockerfiles live under crates. Include names, modes and blob ids for everything they copy.
     id=$(git ls-files -s -z -- .dockerignore 'Cargo.*' rust-toolchain.toml crates | sha256sum | cut -d' ' -f1)
     echo "key=compose-rust-v1-$RUNNER_OS-$RUNNER_ARCH-$id" >> "$GITHUB_OUTPUT"
@@ -64,25 +69,29 @@ case "${1:-}" in
   rust-images)
     # The loopback tags are local BuildKit inputs only. Compose still builds and names its own images.
     dir=${RUNNER_TEMP:?}/compose-rust
-    warm=false
-    if [ "${CACHE_HIT:-}" = true ]; then
-      if (cd "$dir" && sha256sum images.tar | cmp - digest && docker load -i images.tar) &&
-        docker image inspect localhost:1/compose-bank localhost:1/compose-ledger >/dev/null; then
-        warm=true
-      else
-        echo "::warning::Unreadable Rust image cache, building cold"
+    nohup bash -euo pipefail -c '
+      dir=$1 cache_hit=$2 save_images=$3 temp=$4
+      warm=false
+      if [ "$cache_hit" = true ]; then
+        if (cd "$dir" && sha256sum images.tar | cmp - digest && docker load -i images.tar) &&
+          docker image inspect localhost:1/compose-bank localhost:1/compose-ledger >/dev/null; then
+          warm=true
+        else
+          echo "::warning::Unreadable Rust image cache, building cold"
+        fi
       fi
-    fi
-    for service in bank ledger; do
-      tag=localhost:1/compose-$service
-      args=(--output type=cacheonly)
-      if [ "$warm" = true ]; then
-        args+=(--cache-from "$tag")
-      elif [ "${SAVE_IMAGES:-}" = true ]; then
-        args=(--cache-to type=inline --load --tag "$tag")
-      fi
-      nohup docker buildx build "${args[@]}" --file "crates/svc-$service/Dockerfile" . > "$RUNNER_TEMP/image-$service.log" 2>&1 &
-    done
+      for service in bank ledger; do
+        tag=localhost:1/compose-$service
+        args=(--output type=cacheonly)
+        if [ "$warm" = true ]; then
+          args+=(--cache-from "$tag")
+        elif [ "$save_images" = true ]; then
+          args=(--cache-to type=inline --load --tag "$tag")
+        fi
+        docker buildx build "${args[@]}" --file "crates/svc-$service/Dockerfile" . > "$temp/image-$service.log" 2>&1 &
+      done
+      wait
+    ' _ "$dir" "${CACHE_HIT:-}" "${SAVE_IMAGES:-}" "${RUNNER_TEMP:?}" > "${RUNNER_TEMP:?}/image-rust-load.log" 2>&1 &
     ;;
 
   save-images)

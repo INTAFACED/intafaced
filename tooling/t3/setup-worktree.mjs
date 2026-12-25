@@ -88,6 +88,8 @@ export function ensureHooksPath(cwd, runSync = spawnSync) {
 const GIT_WORKTREE_PERF_SETTINGS = [
   ['core.untrackedCache', 'true'],
   ['feature.manyFiles', 'true'],
+  // Concurrent searches already run in parallel across worktrees.
+  ['grep.threads', '1'],
 ];
 
 /** Enables Git worktree performance settings once when unset, preserving explicit values and avoiding `.git/config.lock` contention. */

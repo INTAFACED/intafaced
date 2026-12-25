@@ -4,6 +4,7 @@
  * counterfactual bridge CLI, and regression test emitter (project-state#5648).
  *
  * Usage:
+ *   node tooling/beta/beta-rewind.mjs --at 10m                 # stop at the moment ten minutes ago
  *   node tooling/beta/beta-rewind.mjs                           # replays owner's latest session
  *   node tooling/beta/beta-rewind.mjs --list                    # lists recent recorded sessions
  *   node tooling/beta/beta-rewind.mjs --session <id> --compare  # recorded vs today side-by-side
@@ -474,7 +475,7 @@ export function resolveSession({
     if (pool.length === 0) {
       throw new Error(`no recorded rewind sessions matched --who in ${rewindDir}`);
     }
-  } else if (!latest) {
+  } else if (!latest && !at) {
     const distinctActors = new Set(allSessions.map((s) => s.actor));
     if (distinctActors.size > 1) {
       const salt = loadOrCreateSalt(rewindDir);
@@ -487,16 +488,27 @@ export function resolveSession({
   let chosen;
   if (at) {
     const targetMs = parseRelativeTime(at, nowMs);
-    const activeAt = pool.filter((s) => s.startMs <= targetMs && targetMs <= s.endMs);
-    if (activeAt.length > 0) {
-      chosen = activeAt[0];
-    } else {
-      chosen = [...pool].sort((a, b) => {
-        const distA = Math.min(Math.abs(a.startMs - targetMs), Math.abs(a.endMs - targetMs));
-        const distB = Math.min(Math.abs(b.startMs - targetMs), Math.abs(b.endMs - targetMs));
-        return distA - distB;
-      })[0];
-    }
+    // A report can arrive just after the tab closed. Never reach back to a
+    // previous day, or select the tab that happened to stay open longest.
+    const nearby = pool.filter((s) => s.startMs <= targetMs && s.endMs >= targetMs - 60_000);
+    if (!nearby.length) throw new Error('no recording at the requested time or in the preceding minute');
+    if (nearby.length > 1) {
+      const ranked = nearby.map((session) => {
+        let fault = -1;
+        let action = -1;
+        for (const ev of store.loadSessionTape(session.sessionId)?.events ?? []) {
+          if (!Number.isFinite(ev.ts) || ev.ts > targetMs || ev.ts < targetMs - 60_000) continue;
+          if (ev.kind === 'fault') fault = Math.max(fault, ev.ts);
+          if (['ui.press', 'ui.hold', 'ui.key', 'ui.input', 'ui.nav'].includes(ev.kind)) action = Math.max(action, ev.ts);
+        }
+        return { session, fault, action };
+      });
+      ranked.sort((a, b) => b.fault - a.fault || b.action - a.action);
+      if (ranked[0].fault === ranked[1].fault && ranked[0].action === ranked[1].action) {
+        throw new Error('multiple recordings match this time equally well. Use --list and --session to choose one');
+      }
+      chosen = ranked[0].session;
+    } else chosen = nearby[0];
   } else {
     chosen = pool[0]; // listSessions() is already sorted newest endMs first
   }
@@ -508,6 +520,19 @@ export function resolveSession({
     tape: sessionRecordToFlightTape(loaded),
     sessionMeta: chosen,
   };
+}
+
+// Keep the complete session available to callers of resolveSession. Every CLI
+// mode, including comparisons and emitted tests, uses the same bounded prefix.
+export function resolveReplay(options) {
+  const nowMs = options.nowMs ?? Date.now();
+  const resolved = resolveSession({ ...options, nowMs });
+  if (!options.at) return resolved;
+  const { tape } = resolved;
+  const cutoff = parseRelativeTime(options.at, nowMs) - tape.startedAtMs;
+  const events = tape.events.filter((ev) => (ev.kind === 'ui.hold' ? ev.upMs : ev.tMs) <= cutoff);
+  if (!events.length) throw new Error('recording has no events at or before the requested time');
+  return { ...resolved, tape: { ...tape, events } };
 }
 
 export function resolveDistDir({
@@ -775,9 +800,35 @@ async function resolvePlaywrightTarget(page, target) {
   return null;
 }
 
-async function drivePlaywrightUiEvent(page, ev, uiDivergences) {
-  const ACTION_TIMEOUT_MS = 2000;
+// Holds arrive at pointer-up, so prices and even requests triggered by a hold may
+// precede its marker. Keep other events in their recorded order (project-state decision PR #5648).
+function replaySteps(events) {
+  const pointers = [];
+  for (const ev of events) {
+    if (ev.kind !== 'ui.hold') continue;
+    const down = ev.downMs ?? ev.tMs;
+    const up = ev.upMs ?? down + (ev.durationMs ?? 0);
+    pointers.push({ ...ev, phase: 'down', tMs: down });
+    if (ev.peakDx || ev.peakDy) {
+      const peak = Number.isFinite(ev.peakAtMs) ? ev.peakAtMs : down + (up - down) / 2;
+      pointers.push({ ...ev, phase: 'peak', tMs: Math.max(down, Math.min(peak, up)) });
+    }
+    pointers.push({ ...ev, phase: 'up', tMs: up });
+  }
+  if (!pointers.length) return events;
+  const compare = (a, b) => a.tMs - b.tMs || a.seq - b.seq;
+  pointers.sort(compare);
+  const steps = [];
+  let i = 0;
+  for (const ev of events) {
+    if (ev.kind === 'ui.hold') continue;
+    while (i < pointers.length && compare(pointers[i], ev) < 0) steps.push(pointers[i++]);
+    steps.push(ev);
+  }
+  return steps.concat(pointers.slice(i));
+}
 
+async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
   if (ev.kind === 'ui.resize') {
     await page.setViewportSize({ width: ev.width, height: ev.height });
     return;
@@ -791,7 +842,7 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences) {
     }
     const button = ev.button === 2 ? 'right' : ev.button === 1 ? 'middle' : 'left';
     if (resolved.locator) {
-      await resolved.locator.click({ button, timeout: ACTION_TIMEOUT_MS });
+      await resolved.locator.click({ button, timeout });
     } else {
       await page.mouse.click(resolved.point.x, resolved.point.y, { button });
     }
@@ -799,6 +850,22 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences) {
   }
 
   if (ev.kind === 'ui.hold') {
+    if (ev.phase !== 'down') {
+      const start = held.get(ev.seq);
+      if (!start) return;
+      if (ev.phase === 'peak') {
+        await page.mouse.move(start.x + (ev.peakDx ?? 0), start.y + (ev.peakDy ?? 0));
+        return;
+      }
+      if (ev.peakDx || ev.peakDy || ev.endDx || ev.endDy) {
+        await page.mouse.move(start.x + (ev.endDx ?? 0), start.y + (ev.endDy ?? 0));
+      } else if (ev.cancelled) {
+        await page.mouse.move(start.x + (ev.movedPx > 0 ? ev.movedPx : 80), start.y);
+      }
+      await page.mouse.up();
+      held.delete(ev.seq);
+      return;
+    }
     const resolved = await resolvePlaywrightTarget(page, ev.target);
     if (!resolved) {
       uiDivergences.push({ kind: 'ui_target_missing', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
@@ -807,10 +874,14 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences) {
     let x;
     let y;
     if (resolved.locator) {
-      const box = await resolved.locator.boundingBox({ timeout: ACTION_TIMEOUT_MS });
+      const box = await resolved.locator.boundingBox({ timeout });
       if (box) {
-        x = box.x + box.width / 2;
-        y = box.y + box.height / 2;
+        // A small movement from the edge can leave the button even when it would not from the center.
+        const { x: px, y: py } = ev.target;
+        const inside =
+          Number.isFinite(px) && Number.isFinite(py) && px >= box.x && px < box.x + box.width && py >= box.y && py < box.y + box.height;
+        x = inside ? px : box.x + box.width / 2;
+        y = inside ? py : box.y + box.height / 2;
       }
     }
     if ((x === undefined || y === undefined) && resolved.point) {
@@ -824,14 +895,7 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences) {
 
     await page.mouse.move(x, y);
     await page.mouse.down();
-    // Advance virtual clock smoothly across hold duration so RAF / setTimeout / setInterval hold meters fire cleanly.
-    const upMs = typeof ev.upMs === 'number' && Number.isFinite(ev.upMs) ? ev.upMs : ev.tMs + (ev.durationMs ?? 0);
-    await page.evaluate((targetMs) => globalThis.__rewindDriver.advanceTo(targetMs), upMs);
-    if (ev.cancelled) {
-      const shift = typeof ev.movedPx === 'number' && Number.isFinite(ev.movedPx) && ev.movedPx > 0 ? ev.movedPx : 80;
-      await page.mouse.move(x + shift, y);
-    }
-    await page.mouse.up();
+    held.set(ev.seq, { x, y });
     return;
   }
 
@@ -841,7 +905,7 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences) {
       const resolved = await resolvePlaywrightTarget(page, ev.target);
       if (resolved?.locator) {
         try {
-          await resolved.locator.focus({ timeout: ACTION_TIMEOUT_MS });
+          await resolved.locator.focus({ timeout });
         } catch {}
       }
     }
@@ -862,7 +926,7 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences) {
       uiDivergences.push({ kind: 'ui_target_missing', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
       return;
     }
-    await resolved.locator.fill(ev.value, { timeout: ACTION_TIMEOUT_MS });
+    await resolved.locator.fill(ev.value, { timeout });
   }
 }
 
@@ -1020,9 +1084,11 @@ export async function replayTape({
       kind === 'ui.press' || kind === 'ui.hold' || kind === 'ui.key' || kind === 'ui.input' || kind === 'ui.resize';
     const isPaced = speed !== 'max' && typeof speed === 'number' && speed > 0;
 
+    const steps = replaySteps(prepared.events);
+    const held = new Map();
     let idx = 0;
-    while (idx < prepared.events.length) {
-      const ev = prepared.events[idx];
+    while (idx < steps.length) {
+      const ev = steps[idx];
       if (isPaced && ev.tMs > prevTMs) {
         const delayReal = Math.min((ev.tMs - prevTMs) / speed, 2000);
         if (delayReal >= 4) await paceWait(delayReal);
@@ -1030,24 +1096,29 @@ export async function replayTape({
 
       if (isPlaywrightUi(ev.kind)) {
         prevTMs = ev.tMs;
-        const targetTime = ev.kind === 'ui.hold' ? ev.downMs : ev.tMs;
         await page.evaluate(
           ({ seq, tMs }) => {
             globalThis.__rewindDriver.setCurrentSeq(seq);
             return globalThis.__rewindDriver.advanceTo(tMs);
           },
-          { seq: ev.seq, tMs: targetTime },
+          { seq: ev.seq, tMs: ev.tMs },
         );
-        await drivePlaywrightUiEvent(page, ev, uiDivergences);
-        await page.evaluate(() => globalThis.__rewindDriver.flushMicrotasks(10));
-        timeline.push({ seq: ev.seq, tMs: ev.tMs, kind: ev.kind, driver: 'playwright' });
+        // Give slow controls time to settle, reserving the last few seconds for artifacts.
+        const timeout = isPaced ? 5000 : Math.max(1, Math.min(5000, 55_000 - (Date.now() - startedWall)));
+        await drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout);
+        const faultCheck = await page.evaluate(
+          async (check) => {
+            await globalThis.__rewindDriver.flushMicrotasks(10);
+            if (!check) return false;
+            const s = globalThis.__rewindDriver.snapshot();
+            return s.faults.length > 0 || s.divergences.length > 0;
+          },
+          Boolean(wantShots && !screenshots.fault),
+        );
+        timeline.push({ seq: ev.seq, tMs: ev.tMs, kind: ev.kind, driver: 'playwright', ...(ev.phase ? { phase: ev.phase } : {}) });
         idx += 1;
 
         if (wantShots && !screenshots.fault) {
-          const faultCheck = await page.evaluate(() => {
-            const s = globalThis.__rewindDriver.snapshot();
-            return s.faults.length > 0 || s.divergences.length > 0;
-          });
           if (faultCheck || uiDivergences.length > 0 || pageErrors.length > 0) {
             const faultPath = path.join(artifactsDir, 'fault.png');
             await page.screenshot({ path: faultPath });
@@ -1073,8 +1144,8 @@ export async function replayTape({
       } else {
         // Batch consecutive non-Playwright events into a single V8 evaluate call for minimal CDP overhead.
         const batch = [];
-        while (idx + batch.length < prepared.events.length && !isPlaywrightUi(prepared.events[idx + batch.length].kind)) {
-          batch.push(prepared.events[idx + batch.length]);
+        while (idx + batch.length < steps.length && !isPlaywrightUi(steps[idx + batch.length].kind)) {
+          batch.push(steps[idx + batch.length]);
         }
         const stopOnFault = Boolean(wantShots && !screenshots.fault);
         const batchRes = await page.evaluate(({ eventsBatch, stop }) => globalThis.__rewindDriver.stepBatch(eventsBatch, stop), {
@@ -1099,6 +1170,10 @@ export async function replayTape({
     const snap = await page.evaluate(() => globalThis.__rewindDriver.snapshot());
 
     if (wantShots) {
+      if (!screenshots.fault && (snap.faults.length || snap.divergences.length || uiDivergences.length || pageErrors.length)) {
+        screenshots.fault = path.join(artifactsDir, 'fault.png');
+        await page.screenshot({ path: screenshots.fault });
+      }
       const endPath = path.join(artifactsDir, 'end.png');
       await page.screenshot({ path: endPath });
       screenshots.end = endPath;
@@ -1242,21 +1317,28 @@ export async function runCompare({
       browser,
     });
 
-    const recordedHadFault = recorded.verdict.recordedFaultCount > 0 || recorded.faults.length > 0;
-    const fixed = recordedHadFault
-      ? recorded.verdict.reproduced && !today.verdict.reproduced && today.faults.length === 0
-      : recorded.verdict.reproduced && !today.verdict.reproduced && today.faults.length === 0;
+    // A missed click or reply can make the exception disappear without repairing anything.
+    const incomplete = [recorded, today].some((r) => r.divergences.length || r.blockedExternalRequests.length);
+    const fixed =
+      !incomplete &&
+      recorded.verdict.recordedFaultCount > 0 &&
+      recorded.verdict.reproduced &&
+      recorded.faults.length === recorded.verdict.recordedFaultCount &&
+      !today.verdict.reproduced &&
+      today.faults.length === 0;
 
     return {
       sessionId: recorded.sessionId,
       recorded,
       today,
       fixed,
-      summary: fixed
-        ? `Today's build fixed the fault (reproduced on recorded build, gone on today's build).`
-        : recorded.verdict.reproduced && today.verdict.reproduced
-          ? `Fault still reproduces on today's build.`
-          : `Recorded build: ${recorded.verdict.summary}; Today's build: ${today.verdict.summary}`,
+      summary: incomplete
+        ? 'Replay incomplete. Check divergences and blocked requests before judging the repair.'
+        : fixed
+          ? `Today's build fixed the fault (reproduced on recorded build, gone on today's build).`
+          : recorded.verdict.reproduced && today.verdict.reproduced
+            ? `Fault still reproduces on today's build.`
+            : `Recorded build: ${recorded.verdict.summary}; Today's build: ${today.verdict.summary}`,
     };
   } finally {
     if (ownedBrowser) {
@@ -1325,7 +1407,7 @@ Options:
   --tape <file>                Replay a standalone .json/.ndjson/.ndjson.gz tape
   --who <email|actor>          Filter sessions by viewer email or hashed actor id
   --latest                     Pick the latest session across all actors
-  --at <ISO|10m>               Pick the session active around a timestamp or relative time
+  --at <ISO|10m>               Stop at this time across all viewers, or limit with --who or --session
   --against <recorded|today|dir> Target build directory (default: recorded, falling back to today)
   --compare                    Replay against both recorded and today's build side-by-side
   --speed <number|max>         Virtual clock speed multiplier or "max" (default: max)
@@ -1361,7 +1443,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
     return 0;
   }
 
-  const resolved = resolveSession({
+  const resolved = resolveReplay({
     rewindDir,
     env,
     sessionId: args.session,
@@ -1398,6 +1480,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
 
   if (args.compare) {
     const recDist = resolveDistDir({ against: 'recorded', servedCommit: resolved.tape.servedCommit, rewindDir, repoRoot });
+    if (recDist.fallbackFromRecorded) throw new Error('Cannot compare builds without the archived recording build.');
     const todayDist = resolveDistDir({ against: 'today', servedCommit: resolved.tape.servedCommit, rewindDir, repoRoot });
     const cmp = await runCompare({
       tape: resolved.tape,
@@ -1415,7 +1498,6 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
       emitted = emitRegressionTest({
         tape: cmp.recorded.tape,
         verdict: cmp.recorded.verdict,
-        perturbations: args.perturbations,
         outPath: typeof args.emitTest === 'string' ? args.emitTest : null,
         rewindDir,
         recordedBuild: recDist.distDir,
@@ -1451,19 +1533,19 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
 
   let emitted = null;
   if (args.emitTest) {
+    // replayTape returns the prepared slice. Applying the CLI changes again undoes a swap.
     emitted = emitRegressionTest({
       tape: result.tape,
       verdict: result.verdict,
-      perturbations: args.perturbations,
       outPath: typeof args.emitTest === 'string' ? args.emitTest : null,
       rewindDir,
-      recordedBuild: args.against === 'recorded' ? targetDist.distDir : null,
-      targetBuild: args.against !== 'recorded' ? targetDist.distDir : null,
+      recordedBuild: args.against === 'recorded' && !targetDist.fallbackFromRecorded ? targetDist.distDir : null,
+      targetBuild: args.against !== 'recorded' || targetDist.fallbackFromRecorded ? targetDist.distDir : null,
     });
   }
 
   if (args.json) {
-    const printable = { ...result, emitted };
+    const printable = { ...result, emitted, fallbackFromRecorded: targetDist.fallbackFromRecorded };
     delete printable.tape;
     process.stdout.write(`${JSON.stringify(printable, null, 2)}\n`);
   } else {

@@ -10,7 +10,7 @@ import { owner, userId } from '../services';
 import { derive, type Store } from '../store';
 import { createAway } from './away';
 import { createMarkets, type MarketPart } from './index';
-import { everyDay, everySlice } from './pasts';
+import { everySlice, usualDays } from './pasts';
 import { createTodo, type TodoReads } from './todo';
 import { lastVisit } from './visit';
 
@@ -38,7 +38,7 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
   const { positions, fills, past } = account;
   const { markets, quotes, prices } = market;
   const candles = (id: string) => market.candles(id, '1d');
-  const pasts = { days: everyDay, slices: everySlice, candles };
+  const pasts = { days: usualDays, slices: everySlice, candles };
   const part = createMarkets({ markets, quotes, prices, ...pasts, positions, trades, untold, sold, now: Date.now });
   const { away, start } = createAway({
     userId,

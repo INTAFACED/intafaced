@@ -6,12 +6,15 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import type { Row } from '../../live/moves/sending/rows.ts';
+import { Moves } from '../columns/below.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { LineIs as LineOnPhone } from '../columns/lists.tsx';
 import { MoveIs } from '../columns/money.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Story } from './activity-story.tsx';
 import { MoveCard } from './money-form.tsx';
 import { Lately } from './money-lately.tsx';
+import { LineIs as LineOnMac } from './stage-lists.tsx';
 import { MoneyIn } from './stage-money.tsx';
 
 // The two lists are joined by the app's own code. Only who is signed in and how an answer is read stand in for the services.
@@ -73,7 +76,13 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 /** What the exchange and the networks list, and what this browser wrote down about the same money. */
-function plugOf(listed: Known<readonly Move[]>, own: readonly Row[], lines: readonly Line[] = [], reply?: Money['reply']): Plug {
+function plugOf(
+  listed: Known<readonly Move[]>,
+  own: readonly Row[],
+  lines: readonly Line[] = [],
+  reply?: Money['reply'],
+  coming?: readonly string[],
+): Plug {
   const always = { read: () => ({ value: true, at: 1 }), watch: () => () => undefined },
     base = partial<Money>({
       moves: now(listed),
@@ -82,9 +91,18 @@ function plugOf(listed: Known<readonly Move[]>, own: readonly Row[], lines: read
       people: live([]),
       places: live([]),
       activity: () =>
-        Object.assign(live(partial<Activity>({ lines, sums: partial<Activity['sums']>({ in: '0', out: '0', lines: lines.length }) })), {
-          older: async () => false,
-        }),
+        Object.assign(
+          live(
+            partial<Activity>({
+              lines,
+              sums: partial<Activity['sums']>({ in: '0', out: '0', fees: '0', lines: lines.length }),
+              ...(coming ? { coming } : {}),
+            }),
+          ),
+          {
+            older: async () => false,
+          },
+        ),
       ...(reply ? { reply } : {}),
     });
   return partial<Plug>({
@@ -132,6 +150,22 @@ test.each<[string, string, Row | null]>([
   }
 });
 
+// Catches: a line of −$145.00 under "$144.00 went out", with nothing that says where the dollar is.
+test('the sum over what moved names the fees that its lines hold', () => {
+  const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [{ ...line('withdrawal:9'), what: 'withdrawal', amount: '-145', fee: '-1' }]),
+    sums = (out: string, fees: string) => ({
+      activity: () =>
+        Object.assign(live(partial<Activity>({ lines: [], sums: partial<Activity['sums']>({ in: '0', out, fees, lines: 0 }) })), {
+          older: async () => false,
+        }),
+    });
+  const over = (out: string, fees: string) => draw({ ...plug, money: { ...plug.money!, ...sums(out, fees) } }, <Lately />);
+  expect(draw(plug, <Lately />)).toContain('−$145.00');
+  expect(over('-144', '-1')).toContain('$144.00 went out, $1.00 in fees');
+  expect(over('0', '-0.0042')).toContain('$0.0042 in fees');
+  expect(over('-144', '0')).not.toContain('fees');
+});
+
 // Catches: "Call it back" refused as "This move isn’t waiting for anything", because the answer went out under the exchange's name for it.
 test.each([
   ['the Mac', (id: string) => <MoveCard id={id} />],
@@ -158,4 +192,55 @@ test('a move that isn’t there says why, and "Reading" is said only while it is
   expect(said({ is: 'loading' })).toContain('Reading this move…');
   expect(said({ is: 'unknown', why: 'The exchange didn’t answer.' })).toContain('The exchange didn’t answer.');
   expect(said({ is: 'known', value: [], at: 1 })).toContain('This move isn’t on your lists.');
+});
+
+// Catches: "+$179.01" on the page of a line that is $179.005 in the list and on its receipt.
+test('the page of a line says to the last digit what moved, as the list does', () => {
+  const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [{ ...line('withdrawal:9'), amount: '179.005', effect: '-1.125' }]);
+  for (const page of [<LineOnPhone key="phone" id="withdrawal:9" />, <LineOnMac key="mac" id="withdrawal:9" />]) {
+    const words = draw(plug, page);
+    expect(words).toContain('$179.005');
+    expect(words).toContain('−$1.125');
+  }
+});
+
+// Catches: a failed withdrawal still saying “Leaves”, “Fee $1” and “Arrives $99” underneath “Nothing arrived”.
+test('both receipts drop an unspent quote and keep a network fee that was paid', async () => {
+  const { month, none, passed, cost, hash, NOW } = await import('../../live/money/month.testkit.ts');
+  const { movedOf } = await import('../../live/money/moved.ts');
+  const { moveOf } = await import('../../live/money/moves.ts');
+  const check = (lists: typeof none, fee: string, arrived?: string) => {
+    const m = moveOf(movedOf(lists)[0]!, NOW);
+    const plug = plugOf({ is: 'known', value: [m], at: NOW }, []);
+    for (const page of [<MoveCard key="mac" id={m.id} />, <MoveIs key="phone" id={m.id} />]) {
+      const words = draw(plug, page);
+      const facts = new Map(
+        Array.from(
+          box.querySelectorAll('.m-fact, .fact'),
+          (row) => [row.firstElementChild!.textContent, row.lastElementChild!.textContent] as const,
+        ),
+      );
+      expect(facts.has('Leaves')).toBe(false);
+      expect(facts.has('Arrives')).toBe(false);
+      expect(facts.get('Fee')).toBe(fee);
+      expect(facts.get('Arrived')).toBe(arrived);
+      if (m.also) expect(words).not.toContain('nothing was taken');
+    }
+  };
+  check({ ...none, left: month.left }, '$1.00', '$99.00');
+  check({ ...none, left: [{ ...month.left[0]!, status: 'failed' }] }, 'None');
+  const sent = passed('out', 'USDC', '25', 1, hash('d'), { failed: true });
+  const gas = cost(sent.hash, '0.00005183', 1, { failed: true });
+  check({ ...none, passed: [sent] }, 'The network’s own');
+  check({ ...none, passed: [sent], costs: [gas] }, '0.00005183 ETH');
+});
+
+// Catches: "No money has moved yet" on a page that couldn't read what moved, or hasn't read all of it yet (the beta with slowed reads, 25 Dec 2026).
+test.each<[readonly string[] | undefined, string]>([
+  [undefined, 'No money has moved yet.'],
+  [['Your deposits at the exchange couldn’t be read'], 'What moved can’t be read right now.'],
+  [['Older trades are still being read'], 'Still reading what moved…'],
+])('says that nothing moved only once every list was read (%s)', (coming, words) => {
+  const plug = plugOf({ is: 'known', value: [], at: 1 }, [], [], undefined, coming);
+  for (const page of [<Lately key="mac" />, <Moves key="below" />]) expect(draw(plug, page)).toContain(words);
 });

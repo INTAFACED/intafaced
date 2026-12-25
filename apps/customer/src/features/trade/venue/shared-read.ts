@@ -6,7 +6,7 @@ import { accountMoved, watchAccountMoves, type AccountPart } from './account-mov
 import { READ_STALE, READS_HELD, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
 import { mayWait, untilBeat } from '../../../shared/together';
-import { isNotOffered } from '../venue-api';
+import { heldReadSeconds, isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
 export type SharedRead<T> = {
@@ -374,6 +374,14 @@ function start(entry: Entry, firstInMs = 0) {
     if (entry.live?.up && entry.snapshot.data !== null && !behind(entry) && !unsettled(entry)) return park(entry, entry.live);
     const { failure } = entry.snapshot;
     const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
+    // Five minutes between complete histories left Home waiting just as long for a price the venue
+    // was still fetching. Let the missing markets rejoin the next group after the hold. Leave a
+    // beat for rounding down, and space out retries even when the venue says just one second.
+    const held = failure && entry.key.startsWith('next-past:') ? heldReadSeconds(failure) : null;
+    if (held !== null && held * 1_000 < waitMs) {
+      scheduleNext(entry, Math.max(12_000, held * 1_000 + VENUE_POLL_MS));
+      return;
+    }
     scheduleNext(entry, isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
   };
   entry.again = () => {

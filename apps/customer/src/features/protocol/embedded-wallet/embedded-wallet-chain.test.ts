@@ -50,3 +50,14 @@ describe('the INTAFACED wallet keeps its network in the tab (#12614)', () => {
     expect(await reloaded.request({ method: 'eth_accounts' })).toEqual([ADDRESS.toLowerCase()]);
   });
 });
+
+// Catches: somebody back with their passkey wallet is told that it couldn't be read, while its money is there.
+it('asks our service what lies on the chain for a wallet that opens with a passkey', async () => {
+  vi.resetModules();
+  const { announcedWallet } = await import('./announced-wallet');
+  const read = vi.fn(async (method: string) => (method === 'eth_chainId' ? '0x14a34' : '0x2710'));
+  const owner: ProtocolEmbeddedWalletProvider = { ...PROVIDER, id: 'turnkey', test: false };
+  const one = announcedWallet(owner, { ...WALLET, provider: 'turnkey', test: false }, 'With a passkey', undefined, undefined, read)!;
+  expect(await one.provider.request({ method: 'eth_getBalance', params: [ADDRESS, 'latest'] })).toBe('0x2710');
+  expect(read).toHaveBeenLastCalledWith('eth_getBalance', [ADDRESS, 'latest'], 84532);
+});

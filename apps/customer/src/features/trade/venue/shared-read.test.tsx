@@ -166,6 +166,48 @@ it('a refused read is tried again after its own shorter wait, then keeps its int
   expect(load).toHaveBeenCalledTimes(2);
 });
 
+it('a held Home history rejoins the group after the venue delay, then keeps its five-minute interval', async () => {
+  const held = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'busy', retryAfterSeconds: 17 } as const;
+  const load = vi.fn(async (): Promise<ApiResult<string>> => ({ ok: true, data: '0.000000012345' }));
+  load.mockResolvedValueOnce(held);
+  const history = venueRead('next-past:AAA-PERP 30m', load, 300_000);
+  const stop = history.subscribe(() => undefined);
+  try {
+    await vi.advanceTimersByTimeAsync(16_999);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(history.getSnapshot().failure).toEqual(held);
+    await vi.advanceTimersByTimeAsync(2_002);
+    expect(history.getSnapshot()).toMatchObject({ data: '0.000000012345', failure: null });
+    await vi.advanceTimersByTimeAsync(280_000);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+  }
+});
+
+it('only a held history retries early and the last reader leaving ends the wait', async () => {
+  const held = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'busy', retryAfterSeconds: 1 } as const;
+  const load = vi.fn(async (): Promise<ApiResult<number>> => held);
+  const down = vi.fn(async (): Promise<ApiResult<number>> => ({ ...held, code: 'edge.authority_unavailable' }));
+  const other = vi.fn(async (): Promise<ApiResult<number>> => held);
+  const stop = venueRead('next-past:BBB-PERP 30m', load, 300_000).subscribe(() => undefined);
+  const endDown = venueRead('next-past:CCC-PERP 30m', down, 300_000).subscribe(() => undefined);
+  const endOther = venueRead('other:BBB-PERP', other, 300_000).subscribe(() => undefined);
+  try {
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_002);
+    expect(load).toHaveBeenCalledTimes(2);
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    for (const one of [down, other]) expect(one).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    endDown();
+    endOther();
+  }
+});
+
 describe('an answer too old to show', () => {
   const down = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'down' } as ApiResult<number>;
   const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));

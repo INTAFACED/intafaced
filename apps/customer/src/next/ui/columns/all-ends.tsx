@@ -4,6 +4,7 @@
  */
 import type { JSX } from 'react';
 import { add } from '../../base/dec.ts';
+import { filteredAnswers } from '../../base/known.ts';
 import type { Dec, Draft, MarketId, Outcome, Position, Told } from '../../plug.ts';
 import { usePart } from '../../base/use-live.ts';
 import { cash, tone, useKnown, usePlug } from './kit.tsx';
@@ -79,6 +80,7 @@ export function leftOpen(
   if (out.result === 'unanswered' && waits) return null;
   const parts = out.result === 'accepted' ? (out.parts ?? []) : [],
     stayed = (id: MarketId): boolean => {
+      if (parts.some((x) => x.market === id && x.state === 'done')) return false;
       const later = told.filter((x) => x.market === id);
       return later.length ? later.every((x) => !x.reached) : parts.filter((x) => x.market === id).every((x) => x.state === 'refused');
     },
@@ -92,6 +94,6 @@ export function useLeftOpen(draft: Draft, out: Outcome, since: number | undefine
   const plug = usePlug(),
     from = since ?? Infinity,
     holds = useKnown(plug.holds),
-    told = (useKnown(plug.told) ?? []).filter((x) => x.at >= from);
+    told = (useKnown(draft.do === 'close all' ? filteredAnswers(plug) : undefined) ?? []).filter((x) => x.at >= from);
   return leftOpen(draft, out, useKnown(plug.positions), told, !holds || holds.some((x) => x.since >= from));
 }

@@ -9,6 +9,11 @@ export interface Store<T> {
 
 export type Get = <U>(one: Store<U>) => U;
 
+function unchanged(from: ReadonlyMap<Store<unknown>, unknown>): boolean {
+  for (const [one, seen] of from) if (one.read() !== seen) return false;
+  return true;
+}
+
 /**
  * A value worked out from other stores. It watches what `work` asked for the last time, so what it reads may depend on
  * what it read: first who is signed in, then that person's wallet, then the wallet's positions.
@@ -21,7 +26,7 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
   const links = new Map<Store<unknown>, () => void>();
 
   const read = (): T => {
-    if (made && [...made.from].every(([one, seen]) => one.read() === seen)) return made.value;
+    if (made && unchanged(made.from)) return made.value;
     const from = new Map<Store<unknown>, unknown>();
     const value = work((one) => {
       if (!from.has(one)) from.set(one, one.read());
@@ -169,6 +174,48 @@ export function perObject<K extends object, R>(work: (of: K) => R): (of: K) => R
     const one = { is: work(of) };
     made.set(of, one);
     return one.is;
+  };
+}
+
+const COMING = { is: 'loading' } as const;
+const NOT_HERE = { is: 'unknown', why: 'This didn’t load. Reload the page to try again.' } as const;
+/**
+ * An answer whose code comes only once somebody watches it, so that no page starts with it. Looking alone fetches nothing. Until the
+ * code is here it is loading. When it doesn't come the answer says so, and the next one who watches asks for it again.
+ */
+export function lazyLive<T>(load: () => Promise<Live<T>>): Live<T> {
+  let real: Live<T> | null = null;
+  let coming = false;
+  let missed = false;
+  /** Who watches, and what ends it once the real answer is there. */
+  const watchers = new Map<() => void, (() => void) | null>();
+  async function fetchIt() {
+    coming = true;
+    try {
+      real = await load();
+    } catch (error) {
+      missed = true;
+      reportError(error);
+    }
+    coming = false;
+    const now = real;
+    // as they are now: one that watches anew when it is told isn't told again
+    const all = [...watchers.keys()];
+    if (now) for (const tell of all) watchers.set(tell, now.watch(tell));
+    for (const tell of all) if (watchers.has(tell)) tell();
+  }
+  return {
+    read: () => real?.read() ?? (missed ? NOT_HERE : COMING),
+    watch(onChange) {
+      // one of its own for each: the same one may watch twice
+      const tell = () => onChange();
+      watchers.set(tell, real?.watch(tell) ?? null);
+      if (!real && !coming) void fetchIt();
+      return () => {
+        watchers.get(tell)?.();
+        watchers.delete(tell);
+      };
+    },
   };
 }
 
