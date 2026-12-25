@@ -2205,7 +2205,8 @@ body {
 /* WebKit can accept backdrop-filter without painting the blur behind a sheet.
    Blur the covered page and older sheets themselves so their words cannot show through. */
 .ph .scene[inert],
-.ph .sh.under {
+.ph .sh.under,
+[data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
   filter: blur(10px);
 }
 .ph .sh.typing {
@@ -3755,7 +3756,11 @@ body {
   }
 }
 /* Fall back to solid glass when the phone stalls during interaction. */
-.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.under) {
+[data-phone]:has(.page[data-stalled]) :is(.ph, .glass.over) {
+  --main-blur: none;
+}
+.ph:has(.page[data-stalled]) :is(.scene[inert], .sh.under),
+[data-phone]:has(.page[data-stalled]):has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
   filter: none;
 }
 .ph:has(.page[data-stalled]) :is(.float, .sh)::before {
@@ -3768,7 +3773,8 @@ body {
 }
 @media (prefers-reduced-transparency: reduce) {
   .ph .scene[inert],
-  .ph .sh.under {
+  .ph .sh.under,
+  [data-phone]:has(dialog.glass.over[open]) .ph :is(.scene, .sh) {
     filter: none;
   }
   .ph .float::before,
