@@ -84,7 +84,7 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   const venue = await venueNow();
   expect(await testDeposit(owner, 'USDC', '50000', `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
   for (const symbol of ['BTC-PERP', 'ETH-PERP']) {
-    await signedOnVenue(venue, key, { kind: 'update_leverage', symbol, leverageBps: 50_000, marginMode: 'cross' });
+    await signedOnVenue(venue, key, { kind: 'update_leverage', symbol, leverageBps: 50_000, marginMode: 'isolated' });
   }
   // Open positions + resting limit orders + a few fills to simulate an active account
   for (let i = 0; i < 4; i++) {
@@ -169,12 +169,12 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
   await page.waitForTimeout(1500);
   record('Mac Warm Home (live + tiles)', warmHomeLive, stop());
 
-  // 3. Home -> Desk + early key '1' at 50ms
+  // 3. Home -> Desk + early key 's' (flip to Short) at 50ms
   stop = watchNet(page);
   t0 = performance.now();
   await page.getByRole('button', { name: 'Open the desk' }).click();
   await page.waitForTimeout(50);
-  await page.keyboard.press('1');
+  await page.keyboard.press('s');
   await page.waitForSelector('.summit', { timeout: 20_000 });
   const deskMountMs = performance.now() - t0;
   await page.waitForFunction(
@@ -193,13 +193,16 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
     { timeout: 20_000 },
   );
   const deskLiveMs = performance.now() - t0;
-  const earlySizeVal = await page.locator('form[aria-label^="Order for "] input').first().inputValue().catch(() => '');
+  const shortSelected = await page
+    .locator('form[aria-label^="Order for "] button[aria-pressed="true"]')
+    .allInnerTexts()
+    .then((xs) => xs.some((x) => /Sell|Short/i.test(x)))
+    .catch(() => false);
   const deskNet = stop();
   record('Mac Home -> Desk (live + overlay gone)', deskLiveMs, {
     mountMs: Math.round(deskMountMs),
     overlayGoneMs: Math.round(deskOverlayGoneMs),
-    earlyKeySurvived: earlySizeVal !== '',
-    earlySizeVal,
+    earlyKeySurvived: shortSelected,
     ...deskNet,
   });
 
@@ -296,6 +299,9 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
 
   // 9. After 1 Hour Asleep (Mac Desk)
   stop = watchNet(page);
+  const wakeRes = page.waitForResponse((r) => /\/api\/v1\/(together|venue\/positions|venue\/account)/.test(r.url()) && r.status() === 200, {
+    timeout: 20_000,
+  });
   await page.evaluate(async () => {
     const origNow = Date.now;
     let shift = 0;
@@ -311,11 +317,12 @@ test('speed benchmark: Mac & Phone, cold, warm, desk, review, switch, cmd+k, 1h 
     document.dispatchEvent(new Event('visibilitychange'));
   });
   t0 = performance.now();
+  await wakeRes.catch(() => null);
   await page.waitForFunction(() => /Live prices/i.test(document.querySelector('.summit .foot, .summit footer')?.innerText || ''), null, {
     timeout: 20_000,
   });
   const wakeMs = performance.now() - t0;
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1200);
   record('Mac Desk Wake (after 1h asleep)', wakeMs, stop());
 
   // 10. Phone (393x852, mobile, touch, DPR 3)
