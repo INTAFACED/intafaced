@@ -38,7 +38,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await button(page, 'Short').tap({ timeout: 30_000 });
   const field = (name) => page.getByRole('textbox', { name });
   await field(/^Worth/).fill('600');
-  await field('Stop, a price').fill('62000');
+  await field('Stop, a price').fill('62010');
   await field('Target, a price').fill('57000');
   await field('Target, a price').blur();
   const asked = new Set();
@@ -120,7 +120,7 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
       await button(page.getByRole('dialog', { name: 'Bitcoin', exact: true }), side).tap();
       const form = page.getByRole('dialog', { name: side + ' Bitcoin', exact: true });
       const amount = form.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ });
-      await amount.fill(typed);
+      await amount.fill(buy ? typed : '0.002');
       await amount.blur();
       const asked = new Set();
       const review = button(form, 'Review');
@@ -166,7 +166,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
     await button(page, inbound ? 'Add' : 'Withdraw').tap();
     if (inbound) await button(page, /^From your wallet to trading/).tap();
     const amount = page.getByRole('textbox', { name: /^Amount/ });
-    await amount.fill(inbound ? '25' : '11');
+    await amount.fill(inbound ? '25.01' : '11');
     await amount.blur();
     const review = button(page, 'Review');
     await openReview(page, review, new Set());

@@ -45,7 +45,7 @@ test('on the phone send dollars to the checked address once and reconcile both w
   await to.fill(friend);
   await to.press('Enter');
   const amount = page.getByRole('textbox', { name: /^Amount/ });
-  await amount.fill('4.27');
+  await amount.fill('4.28');
   await amount.blur();
   await expect(page.getByText(/^\$100\.00 USDC available in your wallet/)).toBeVisible(wait);
   await button(page, 'Review').tap(wait);

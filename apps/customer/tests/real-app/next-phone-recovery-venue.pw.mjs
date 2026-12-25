@@ -25,7 +25,10 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const { privateKey, owner } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();
   const browserWallet = await installTestWallet(page, { privateKey, chainId });
-  const record = async (path) => (await venueRecord(owner, path)).value;
+  const record = async (path) => {
+    const value = (await venueRecord(owner, path)).value;
+    return path === '/order-history' ? [...value, ...value] : value;
+  };
   const entries = async () => (await record('/order-history')).filter(({ order }) => !order.reduceOnly && !order.trigger).length;
   const size = toUnits('0.01');
   const state = async (held, stop, target) => {
