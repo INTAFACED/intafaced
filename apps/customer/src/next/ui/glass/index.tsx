@@ -1,7 +1,7 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { Activity, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
+import { Activity, startTransition, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -96,6 +96,37 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       return prev.rooms.includes(room) ? prev : { scope, rooms: [...prev.rooms, room] };
     });
   }, [scope, room]);
+  // Once a non-Home room is open, pre-mount sibling Desktop rooms inside hidden <Activity>
+  // (0 effects/subscriptions while hidden, 0 extra idle Home traffic/scripts) so their first click is instant.
+  useEffect(() => {
+    if (room === 'home' || room === 'replay' || under) return;
+    const rooms = visited.scope === scope ? visited.rooms : [room];
+    const who = plug.who.read();
+    const signedIn = 'value' in who && who.value.as !== 'visitor';
+    const candidates: readonly ('markets' | 'money' | 'activity' | 'account')[] =
+      plug.person && signedIn ? ['markets', 'money', 'activity', 'account'] : ['markets', 'money', 'activity'];
+    const rest = candidates.filter((r) => !rooms.includes(r));
+    if (!rest.length) return;
+    let dead = false;
+    const t = setTimeout(() => {
+      void Promise.allSettled(rest.map((r) => LATER[r].prefetch())).then((settled) => {
+        if (dead) return;
+        const ready = rest.filter((_, i) => settled[i]?.status === 'fulfilled');
+        if (!ready.length) return;
+        startTransition(() =>
+          setVisited((prev) => {
+            if (prev.scope !== scope) return prev;
+            const add = ready.filter((r) => !prev.rooms.includes(r));
+            return add.length ? { scope, rooms: [...prev.rooms, ...add] } : prev;
+          }),
+        );
+      });
+    }, 80);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+  }, [room, under, scope, visited, plug]);
   // Leaving Glass (including into hidden <Activity> or via browser Back) never keeps a review sheet open behind it.
   useEffect(
     () => () => {
