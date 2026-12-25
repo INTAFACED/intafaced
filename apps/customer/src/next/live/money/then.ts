@@ -8,6 +8,7 @@ import { everyDay, everySlice } from '../markets/pasts';
 import { lastVisit, type Seen } from '../markets/visit';
 import { answered, userId } from '../services';
 import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type Get } from '../store';
+import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
 import { have, holdings as own } from './index';
@@ -302,7 +303,22 @@ interface Records {
   readonly moved: readonly Moved[];
   readonly one: boolean;
 }
-const ground = perKey((key) => {
+const inWallet = perObject((moved: readonly Moved[]) => moved.flatMap((one) => one.legs.filter((leg) => leg.where === 'wallet')));
+const isBehind = createBehind(ONE);
+/** The wallet has changed, and its list doesn't say yet by what. */
+const behind = derive((get): boolean => {
+  const [lists, seen] = [get(listed), answer(get(have))];
+  if (!has(lists) || !has(seen) || seen.value.copied) return false;
+  // a wallet that doesn't answer hasn't changed
+  if (seen.value.gaps.some((one) => one.where === 'wallet' && one.amount === null && !one.id.startsWith('leaves-'))) return false;
+  const lies = seen.value.holdings.flatMap(({ where, asset, amount, value }) => {
+    const [much, worth] = [dec(amount) ?? ZERO, dec(value)];
+    if (where !== 'wallet' || worth === null) return [];
+    return [{ asset, amount: much, each: isDollar(asset) ? ONE : much > ZERO ? ratio(worth, much) : null }];
+  });
+  return isBehind(whichOne(get), lies, inWallet(lists.value.moved));
+});
+const groundNow = perKey((key) => {
   const [range, asked] = key.split(' ') as [Range, Of];
   /** `one`: the account's own worth counts all its dollars. */
   const recorded = kept(({ whole, moved, one, ...rest }: Records & { [of: number]: VenueAccountHistory }) => {
@@ -409,6 +425,18 @@ const ground = perKey((key) => {
       at: Math.min(lists.at, seen.at, now.at, all.at),
       ...(late ? { late } : {}),
     };
+  });
+});
+const ground = perKey((key) => {
+  const now = groundNow(key);
+  if (atExchange(key.split(' ')[1] as Of)) return now;
+  let last: { readonly whose: string; readonly is: Answer<Ground> } | null = null;
+  return derive((get): Answer<Ground> => {
+    const [is, whose] = [get(now), whichOne(get)];
+    // what was known before the wallet changed is still true of every moment before it
+    if (has(is) && get(behind)) return last?.whose === whose ? last.is : LOADING;
+    last = has(is) ? { whose, is } : null;
+    return is;
   });
 });
 type Visit = ReturnType<typeof seenBy>;
