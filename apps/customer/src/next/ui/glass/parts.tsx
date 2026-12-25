@@ -1,5 +1,6 @@
 /** The small pieces of the glass: a switch whose lens flows to what is chosen, a drawn line, a trade on its way from stop to target. */
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { shareCovered } from '../../base/cover.ts';
+import { currentStop } from '../../base/held.ts';
 import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { usePart } from '../../base/use-live.ts';
@@ -156,7 +157,8 @@ function alike(a: string, b: string): boolean {
 }
 /** What the left end says of it: how its stops were read, and "part 6%" where they close only that much. */
 function saidOf(p: Position): string {
-  const c = coverOf(p);
+  const c = currentStop(p);
+  if (c.is === 'unread') return 'unknown';
   return c.is === 'part'
     ? `part ${shareCovered(c, p.size)}`
     : c.is === 'late'
@@ -240,7 +242,15 @@ export const Track = memo(function Track({
         <>
           {/* A dash, not "not known": both ends have to fit into the narrow line of a phone. */}
           <small className={S && !part ? '' : 'warn'}>
-            {S ? `${part ? `${part} at ` : ''}${priced(m, stop)}` : unsure ? 'Stop –' : read === 'fired' ? 'Stop fired' : 'No stop'}
+            {unsure && !would
+              ? 'Stop –'
+              : S
+                ? `${part ? `${part} at ` : ''}${priced(m, stop)}`
+                : unsure
+                  ? 'Stop –'
+                  : read === 'fired'
+                    ? 'Stop fired'
+                    : 'No stop'}
           </small>
           <small>{T ? priced(m, target) : unsure ? 'Target –' : 'No target'}</small>
         </>

@@ -8,7 +8,8 @@ import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/ma
 import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
-import { heldIn, type Held } from '../../base/held.ts';
+import { currentStop, heldIn, type Held } from '../../base/held.ts';
+import { shareCovered } from '../../base/cover.ts';
 import { isOld } from '../../base/old.ts';
 import type { Dec, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -375,6 +376,16 @@ function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; s
     sum: n && !/\d\s*(%|percent)/.test(said) ? amountIn(n[2]!, n[3]) : null,
     coins: !!n && !n[1] && !!n[4] && callsIt(a, n[4]),
   };
+}
+function standing(p: Held, what: 'stop' | 'target'): string {
+  const c = what === 'stop' ? currentStop(p) : null;
+  if (c?.is === 'fired') return 'Its stop fired and is still filling.';
+  if (p.read !== 'known' && (what === 'stop' || !p.target)) return `Its ${what} can’t be read right now, so it may have one.`;
+  if (c?.is === 'late') return 'It closes by force before its stop.';
+  const exit = p[what];
+  if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
+  const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : '';
+  return `It stands at ${exactWords(exit.trigger)}${part}.`;
 }
 /** `lost`: what was asked for by a name nobody here has. */
 function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null, lost: string): readonly Opens[] {
@@ -748,13 +759,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
             ? why
             : aim.part && a
               ? `It covers all of your ${p.coin ? x.symbol : `${baseOf(plug, p.market)} ${p.side}`}, not a part of it.`
-              : now
-                ? `It stands at ${exactWords(now.trigger)}.`
-                : p.read !== 'known'
-                  ? `Its ${deed} can’t be read right now, so it may have one.`
-                  : deed === 'stop'
-                    ? 'It has none: all of it can go.'
-                    : 'It has none yet.',
+              : standing(p, deed),
           { k: 'exit', id: x.id, market: p.market, what: deed, ...(aim.at && a ? { at: aim.at } : {}) },
           'Say where',
         );
