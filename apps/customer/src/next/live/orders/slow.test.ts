@@ -122,6 +122,22 @@ it('offers no trade beside what it would leave free, unread, and has it at the n
   expect(await soon(tab.review({ ...buy, size: { in: 'base', amount: '0' } } as Draft))).not.toHaveProperty('again');
 });
 
+// Catches: "A new version is just starting. Try again in a moment." with nothing to press, for as long as the beta changes its version (seen there).
+it('asks again by itself when the order was judged by nobody, because a new version was starting', async () => {
+  const { x } = slow();
+  let starts = true;
+  const venue = new Proxy(x.asked.venue as Record<string, (...asked: unknown[]) => Promise<unknown>>, {
+    get: (from, name: string) =>
+      name === 'preview' && starts
+        ? async () => ({ ok: false, reason: 'error', code: 'edge.not_sent', message: 'TEST a new version is starting' })
+        : from[name],
+  });
+  const tab = x.tab({ venue: () => venue } as never);
+  expect(await soon(tab.review(buy))).toMatchObject({ refused: 'edge.not_sent', again: true });
+  starts = false;
+  expect(await soon(tab.review(buy))).toMatchObject({ draft: buy });
+});
+
 it.each(['positions', 'prepare'] as const)('is stopped at once before it left, and the next one goes out once (%s)', async (step) => {
   const { x, tab, quiet, speaks } = slow();
   const made = await reviewed(tab, buy);

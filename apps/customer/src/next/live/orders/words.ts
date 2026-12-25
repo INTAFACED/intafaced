@@ -1,7 +1,7 @@
 import { dec, roundScaled, str, times } from '../../../data/decimal';
 import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult, VenueUp } from '../../../features/trade/plain';
-import type { ApiResult } from '../../../shared/api';
+import { wentNowhere, type ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
 import { moment } from '../../base/reviews';
 import type { Offered } from '../access';
@@ -18,9 +18,9 @@ export interface Refusal {
 /** What the rules say of a figure they couldn't get. A market that the exchange doesn't list isn't one of them. */
 const UNREAD = /(?:_unread|(?<!market)_unknown|\.exchange_away|\.venue_down|\.no_reference_price|\.fee_unpublished)$/;
 export const passes = ({ refused, passes: said, allow }: Refusal): boolean => !allow && (said === true || UNREAD.test(refused));
-/** No answer at all, or one that nobody could read. */
+/** No answer at all, one that nobody could read, or the door's own while a new version starts: the question went nowhere. */
 export const unheard = (answer: Extract<ApiResult<unknown>, { ok: false }>): Pick<Refusal, 'passes'> =>
-  answer.reason === 'unreachable' || answer.reason === 'invalid_response' || answer.reason === 'uncertain' ? { passes: true } : {};
+  wentNowhere(answer) || ['unreachable', 'invalid_response', 'uncertain'].includes(answer.reason) ? { passes: true } : {};
 
 /** An exact number as a person reads it: every digit it has, with thousands apart. */
 export function shown(value: string): string {
