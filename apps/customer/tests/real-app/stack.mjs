@@ -326,10 +326,12 @@ async function withSettings(settings, fn) {
  * health (local-test-stack.mjs `waitHealthy`); it runs awaited, so this worker's event loop sees Edge close an idle
  * kept-alive socket while it runs, and then every closed socket is dropped (`dropClosedSockets`). A blocking `tool(…)`
  * restart froze the worker past Edge's 72 s keep-alive, and the next call through Edge failed with "other side closed"
- * (#7449, #8395). `settings` are `LOCAL_STACK_*` values for this call only (`undefined` or `null` unsets one).
+ * (#7449, #8395). `service` may be one service name or an array of names restarted together in one stack call.
+ * `settings` are `LOCAL_STACK_*` values for this call only (`undefined` or `null` unsets one).
  */
 export async function restartService(service, settings = {}) {
-  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'restart', service));
+  const services = Array.isArray(service) ? service : [service];
+  await withSettings(settings, () => toolAwaited('local-test-stack.mjs', 'restart', ...services));
   await dropClosedSockets();
 }
 
