@@ -54,13 +54,13 @@ function compose(args, env, { timeout = 120_000 } = {}) {
 
 // Prove the second build uses exactly the stack that passed --wait. Inspect only identities and health, never the environment.
 function stack(env, seeded) {
-  const lines = ({ status, stdout }) => {
-    expect(status).toBe(0);
+  const lines = ({ status, stdout }, step) => {
+    expect(status, step).toBe(0);
     expect(stdout.trim()).not.toBe('');
     return stdout.trim().split('\n');
   };
-  const inspect = (...args) => lines(spawnSync('docker', args, { encoding: 'utf8', timeout: 15_000 }));
-  const ids = lines(compose(['ps', '-aq'], env));
+  const inspect = (...args) => lines(spawnSync('docker', args, { encoding: 'utf8', timeout: 15_000 }), args[0]);
+  const ids = lines(compose(['ps', '-aq'], env), 'Compose container IDs');
   const format = [
     '{{index .Config.Labels "com.docker.compose.service"}}',
     '{{.Id}}',
@@ -69,7 +69,7 @@ function stack(env, seeded) {
     '{{index .Config.Labels "com.docker.compose.config-hash"}}',
     '{{.RestartCount}}',
     '{{.State.Status}}',
-    '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}',
+    '{{with index .State "Health"}}{{.Status}}{{else}}none{{end}}',
     '{{.State.ExitCode}}',
     '{{.State.StartedAt}}',
   ].join(' ');
@@ -85,7 +85,7 @@ function stack(env, seeded) {
       // Compose may run a successful one-shot migration again. No running service may restart.
       return [name, id, image, hash, restarts, state, health, state === 'running' ? start : code];
     });
-  return { services: services.sort(), config: lines(compose(['config', '--hash', '*'], env)).sort() };
+  return { services: services.sort(), config: lines(compose(['config', '--hash', '*'], env), 'Compose hashes').sort() };
 }
 
 /**
