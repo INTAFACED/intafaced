@@ -3,7 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Draft, Live, Market, Plug, Quote, Who } from '../plug.ts';
+import type { Draft, Live, Market, Plug, Position, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
 import type { Money, MoneyDraft, SaleAsk } from '../plug/money.ts';
 import type { SharedTrade } from '../plug/shared.ts';
@@ -15,6 +15,7 @@ import { useTaken } from './columns/taken.ts';
 import { Review as MacMoney } from './glass/money-form.tsx';
 import { Review as MacOrder, ReviewSale as MacSale } from './glass/stage-sure.tsx';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './phone/sure.tsx';
+import { TradeForm } from './glass/stage-forms.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -387,4 +388,57 @@ test('a real no takes the review away at once, also while its time isn’t over'
   expect(box.textContent).toContain('This market is closed.');
   await hold();
   expect(sent).toHaveLength(0);
+});
+
+// A reduction must reach the order engine as a close. It refuses an open in the other direction, even with closesOnly.
+test.each([
+  ['short', 'Half', '', '', '0.5'],
+  ['long', 'Quarter', '', '70.01', '0.25'],
+  ['short', '', '55', '55', '0.5'],
+  ['long', '', '126', '70', '0.9'],
+  ['short', '', '120', '', '1'],
+] as const)('reduce a %s by %s%s at %s from the Mac', async (held, choice, amount, price, share) => {
+  const market = 'ETH-PERP',
+    position = partial<Position>({
+      market,
+      side: held,
+      size: '2',
+      entry: '59',
+      mark: '60',
+      value: '120',
+      leverage: '5',
+      guardsRead: 'known',
+      guards: [],
+      stop: null,
+      target: null,
+    }),
+    quote = live(partial<Quote>({ mark: '60', bid: '60', ask: '60' })),
+    checked: Draft[] = [],
+    source: Plug = {
+      ...plug,
+      markets: live([partial<Market>({ id: market, base: 'ETH', quote: 'USDC', kind: 'perp', priceStep: () => '0.01', maxLeverage: 10 })]),
+      positions: live([position]),
+      account: live({ ...free, openProfit: '0', withdrawable: '1000' }),
+      quote: () => quote,
+      preview: () => ({ ...order, price: price || '60' }) as never,
+      review: async (draft) => {
+        checked.push(draft);
+        return review({ draft, preview: order }) as never;
+      },
+    };
+  await act(async () =>
+    root.render(
+      inHouse(
+        <TradeForm id="ETH" market={market} side={held === 'long' ? 'short' : 'long'} amount={amount} {...(price ? { at: price } : {})} />,
+        source,
+      ),
+    ),
+  );
+  const click = (label: string) =>
+    act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label))!.click());
+  if (choice) await click(choice);
+  await click('Review');
+  await pass(200);
+  expect(checked).toEqual([{ do: 'close', market, share, ...(price ? { kind: 'limit', price } : { kind: 'market' }) }]);
+  expect(sent).toEqual([]);
 });
