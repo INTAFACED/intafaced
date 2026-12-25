@@ -2722,6 +2722,10 @@ body {
   background: rgba(var(--g2), 0.96);
   outline: 0;
   animation: later 0.2s 0.2s backwards;
+  /* The box comes late enough already: its words come with it. */
+  & p[role='status'] {
+    animation: none;
+  }
 }
 @keyframes later {
   from {

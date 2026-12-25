@@ -168,6 +168,13 @@ export function countedOf(plug: Plug): Counted {
   if (is.some((state) => state !== 'known') || (gaps && gaps.is !== 'known')) return 'unread';
   return gaps?.value.some((one) => one.id === 'trading') ? 'unread' : 'all';
 }
+/** What stands where a move of everything can't be counted. Trades of a moment ago stand beside it, so "can't be read" would be wrong then. */
+export const uncountedWords = (plug: Plug): string =>
+  countedOf(plug) === 'reading'
+    ? 'Reading your trades…'
+    : 'value' in plug.positions.read()
+      ? 'Waiting for the newest figures. It comes back by itself.'
+      : 'Your trades can’t be read right now, so this isn’t known.';
 /** Use the exchange's exact figures for the account, before converting to pixels for the line. */
 export function projectAll(plug: Plug, n: Now, move: Dec | number) {
   const opening = n.orders.flatMap(({ market }) => {

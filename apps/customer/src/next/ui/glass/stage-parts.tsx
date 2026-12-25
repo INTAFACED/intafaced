@@ -229,6 +229,16 @@ export const Picks = ({
         type="button"
         aria-disabled={!v || undefined}
         aria-pressed={!!v && (v === on || (!!near && Math.abs(Number(v) / Number(on) - 1) < 0.004))}
+        onMouseDown={(e) => {
+          // Leave Enter with the field. Tab still puts it on the choice itself.
+          if (e.button !== 0) return;
+          const form = e.currentTarget.closest('.form');
+          const field = form?.querySelector<HTMLInputElement>('input:focus') ?? form?.querySelector<HTMLInputElement>('input[data-main]');
+          if (field) {
+            e.preventDefault();
+            field.focus({ preventScroll: true });
+          }
+        }}
         onClick={() => {
           if (v) set(v);
         }}
@@ -241,6 +251,7 @@ export const Picks = ({
 export function Press({
   children,
   press,
+  autoFocus,
   off,
   quiet,
   hint = ENTER,
@@ -248,14 +259,15 @@ export function Press({
 }: {
   children: ReactNode;
   press(): void;
+  /** It takes the place of the hold: the keyboard comes to it, and it waits until its words were seen. */ autoFocus?: boolean;
   off?: boolean;
   quiet?: boolean;
   hint?: string;
   step?: Step | undefined;
 }): JSX.Element {
-  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()));
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()), autoFocus);
   return (
-    <button key={step?.words} type="button" className={`press${quiet ? ' quiet' : ''}`} {...go}>
+    <button key={step?.words} type="button" autoFocus={autoFocus} className={`press${quiet ? ' quiet' : ''}`} {...go}>
       {step ? step.words : children}
       {quiet ? null : <kbd>{hint}</kbd>}
     </button>

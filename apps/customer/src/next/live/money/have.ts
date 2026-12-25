@@ -100,6 +100,12 @@ export interface Have {
  */
 export const lacksTrading = ({ gaps, stands }: Pick<Have, 'gaps' | 'stands'>): boolean =>
   gaps.some((one) => one.id === 'trading') && !stands?.without.includes('trading');
+/**
+ * A place that counts couldn't be read, so `everything` is less than they have. The screen names the gap beside it. Kept for the next visit it would
+ * stand there without the gap, as all they have.
+ */
+export const lacksPlace = ({ gaps }: Pick<Have, 'gaps'>): boolean =>
+  gaps.some((one) => !one.aside && /^(trading|spending|between)$|^wallet-/.test(one.id));
 
 const positive = (value: Dec): boolean => (dec(value) ?? ZERO) !== ZERO;
 const least = (a: Scaled, b: Scaled): Scaled => (compare(a, b) < 0 ? a : b);

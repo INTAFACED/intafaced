@@ -137,6 +137,12 @@ function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
   return <PublicPosition m={m} t={{ ...t, draft: null }} />;
 }
+function focusSize() {
+  const input = document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input');
+  if (!input) return;
+  input.focus();
+  input.select();
+}
 function OrderTicket({ m }: { m: Market }) {
   const t = usePlan(m),
     { preview: v, quote: q, side, pos, selected } = t;
@@ -271,7 +277,16 @@ function OrderTicket({ m }: { m: Market }) {
   }, [link, m.id, byRisk, picking, stopTo]);
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
   const label =
-    t.when != null && !selected ? 'trigger order' : selected ? 'close ' + t.sizeValue + '%' : (pos?.side === side ? 'add to ' : '') + side;
+    t.when != null && !selected ? (
+      'trigger order'
+    ) : selected ? (
+      'close ' + t.sizeValue + '%'
+    ) : (
+      <>
+        {pos?.side === side ? 'add to ' : ''}
+        <span className="direction">{side}</span>
+      </>
+    );
   const { popup, review } = useShell();
   const carryOut = useEffectEvent(() => {
     if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
@@ -291,14 +306,13 @@ function OrderTicket({ m }: { m: Market }) {
       return;
     }
     if (action.startsWith('Size ')) t.setPct(div(action.slice(5, -1), '100', 'half-up'));
-    else if (action !== 'Focus size') {
+    else if (action === 'Focus size') focusSize();
+    else {
       if (t.selected) t.sizeTo(null);
       t.reduceTo(false);
       t.sideChange(action.startsWith('Buy') ? 'long' : 'short');
       t.kindTo(action.endsWith('limit') ? 'limit' : 'market');
     }
-    if (action === 'Focus size')
-      document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input')?.select();
   });
   // An instruction is carried out once, on the ticket as it stands then.
   useEffect(() => carryOut(), [instruction, m.id]);
@@ -307,7 +321,7 @@ function OrderTicket({ m }: { m: Market }) {
     if (limit && limit !== booked.current && limit.market === m.id && t.kind === 'limit' && t.ref === limit.price) {
       // The price stands; what is missing is how much. Enter reviews.
       booked.current = limit;
-      document.querySelector<HTMLInputElement>('.ticket [data-label="Size"] input,.ticket [data-label="Risk $"] input')?.select();
+      focusSize();
     }
   }, [limit, m.id, t]);
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
@@ -717,7 +731,7 @@ function OrderTicket({ m }: { m: Market }) {
             >
               {m.open ? (
                 <>
-                  Review · {label} <kbd>{ENTER}</kbd>
+                  <span>Review · {label}</span> <kbd>{ENTER}</kbd>
                 </>
               ) : (
                 <>Market closed</>

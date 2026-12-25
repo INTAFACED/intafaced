@@ -341,8 +341,10 @@ async function main(argv = process.argv.slice(2)) {
   const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))].flatMap((c) => ['-p', c]);
   if (pretty.length || crates.length)
     await step('format', async () => {
+      // A second check revisits every file since main. The commit hook has its own cache.
+      const cache = '--cache-location=node_modules/.cache/prettier-write';
       const all = await Promise.all([
-        pretty.length ? run(bin('prettier'), ['--write', '--log-level', 'warn', ...pretty]) : { out: '' },
+        pretty.length ? run(bin('prettier'), ['--write', '--cache', cache, '--log-level', 'warn', ...pretty]) : { out: '' },
         crates.length ? run('cargo', ['fmt', ...crates]) : { out: '' },
       ]);
       return all

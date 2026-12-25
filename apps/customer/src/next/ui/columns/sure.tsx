@@ -45,7 +45,7 @@ import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
 import { useHeard } from './left.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
-import { GuardedNow, OrderRows, figureOf, idleTitle } from './record.tsx';
+import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent } from './record.tsx';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -704,7 +704,11 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Fact>
           ),
         )}
-        {p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
+        {p && trade && !now.reads && became !== 'closed' && (filled || !buys) ? (
+          <GuardedNow market={p.market} as={Fact} />
+        ) : trade && filled && became === 'open' && stopSent(draft) ? (
+          <GuardSoon as={Fact} />
+        ) : null}
         <CloseRest rest={rest} />
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />

@@ -157,13 +157,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          mkdir -p "$RUNNER_TEMP/last"
+          mapfile -t ids < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 30 --json databaseId,conclusion --jq '.[] | select(.conclusion != "cancelled") | .databaseId')
           got=0
-          while read -r id; do
-            gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null || continue
-            echo "timings from run $id"
-            got=$((got + 1))
-            [ "$got" -ge 3 ] && break
-          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-app-journeys.yml --branch main --status completed --limit 30 --json databaseId,conclusion --jq '.[] | select(.conclusion != "cancelled") | .databaseId')
+          for ((i = 0; i < ${#ids[@]} && got < 3; i += need)); do
+            need=$((3 - got))
+            pids=()
+            for id in "${ids[@]:i:need}"; do
+              (gh run download "$id" --repo "$GITHUB_REPOSITORY" --name real-app-journeys --dir "$RUNNER_TEMP/last/$id" 2>/dev/null && echo "timings from run $id" || rm -rf "$RUNNER_TEMP/last/$id") &
+              pids+=($!)
+            done
+            for pid in "${pids[@]}"; do wait "$pid" || true; done
+            got=$(find "$RUNNER_TEMP/last" -maxdepth 2 -name report.json | wc -l | tr -d ' ')
+          done
       # Only overlap setup when the same Rust binaries can also be restored by an early runner.
       # A cold Rust build belongs on one machine (project-state decision PR #5649).
       - name: The Rust builds' key
@@ -510,16 +516,26 @@ jobs:
           stack=$(bash tooling/ci/journey-shard.sh stack "$files")
           admin=$(node tooling/scripts/journey-shards.mjs --admin "$files" || echo true)
           [ "$admin" = false ] || admin=true
-          echo "stack $stack, admin $admin"
-          if [[ " $files " == *" next-phone-"*"venue.pw.mjs "* ]]; then echo "phone=true" >> "$GITHUB_OUTPUT"; fi
-          { echo "stack=$stack"; echo "admin=$admin"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
+          chromium=false
+          phone=false
+          for f in $files; do
+            if [[ "$f" == next-phone-*venue.pw.mjs ]] && grep -Eq "^test\.use\(.*browserName:[[:space:]]*['\"]webkit['\"]" "apps/customer/tests/real-app/$f"; then
+              phone=true
+            else
+              chromium=true
+            fi
+          done
+          [ "$chromium" = true ] || [ "$phone" = true ] || chromium=true
+          echo "stack $stack, admin $admin, chromium $chromium, webkit $phone"
+          { echo "stack=$stack"; echo "admin=$admin"; echo "chromium=$chromium"; echo "phone=$phone"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_TEST_MARKETS=off" >> "$GITHUB_ENV"
 
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
         with:
-          webkit: ${{ steps.shard.outputs.phone || 'false' }}
+          chromium: ${{ steps.shard.outputs.chromium }}
+          webkit: ${{ steps.shard.outputs.phone }}
 
       - name: Download the run's build
         id: build-download
@@ -705,6 +721,8 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - uses: ./.github/actions/journey-runner
+        with:
+          binaries: 'false'
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Install the browser

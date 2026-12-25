@@ -25,10 +25,12 @@ import {
 import type { Draft, Known, Live, Looking, Plug } from '../../plug';
 import {
   mostTraded,
+  base,
   Buffered,
   called,
   cash,
   Cash,
+  clock,
   DeskEvents,
   Engine,
   Icon,
@@ -338,8 +340,8 @@ function Footer() {
           <span className="warn">Finding out what happened to {waits.length} orders.</span>
         ) : (
           waits.map((h) => (
-            <span className="warn" key={h.market}>
-              {dollars(h.words)}
+            <span className="warn" key={h.market} title={dollars(h.words)}>
+              {base(h.market)} · sent at {clock(h.since)}, waiting for the exchange. Don't send it again.
             </span>
           ))
         ))}
