@@ -102,7 +102,9 @@ console.log('local-test-stack: 6 refusal checks passed');
   assert.ok(LOCAL_TEST_SECRET_SLOTS.includes('tradeAgentKeySeed'), 'tradeAgentKeySeed is a minted per-host secret slot');
   assert.match(mintLocalTestSecret('tradeAgentKeySeed'), /^[0-9a-f]{64}$/, 'minted agent key seed is 32 random bytes as hex');
   const priorVenue = process.env.LOCAL_STACK_USER_VENUE;
+  const priorHistoryBook = process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
   try {
+    delete process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
     for (const venue of [undefined, 'on', 'hl-testnet', 'practice']) {
       if (venue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
       else process.env.LOCAL_STACK_USER_VENUE = venue;
@@ -112,10 +114,32 @@ console.log('local-test-stack: 6 refusal checks passed');
       assert.notEqual(trade.TRADE_AGENT_KEY_SEED, publicSeed, `trade never gets the public TEST seed (venue=${venue ?? 'off'})`);
       if (venue)
         assert.equal(trade.TRADE_BUILDER_FEE_POSTER, venue === 'practice' ? 'off' : 'on', `no practice fee is posted as ours: ${venue}`);
+      if (venue === 'hl-testnet' || venue === 'practice') {
+        assert.equal(trade.TRADE_PROTECTION_ENGINE_INTERVAL_MS, '1000', `protections stay fast on ${venue}`);
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, '15000', venue);
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, '8', venue);
+        assert.equal(trade.TRADE_PROFIT_LOCK_READ_EVERY_MS, '300000', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_POSTER_INTERVAL_MS, '30000', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE, '3', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE, '2', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_RECON_INTERVAL_MS, '3600000', venue);
+        assert.equal(trade.TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS, '60000', venue);
+        assert.equal(trade.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '60000', venue);
+        assert.equal(trade.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '60000', venue);
+        assert.equal(trade.TRADE_HISTORY_JOBS_INTERVAL_MS, '60000', venue);
+        assert.equal(trade.TRADE_HISTORY_BOOK_INTERVAL_MS, '60000', venue);
+      }
+      if (venue === 'practice') assert.equal(trade.TRADE_VENUE_DAY_LINES_PACE_MS, '5000', 'practice paces day lines');
+      if (venue === 'on') {
+        assert.equal(trade.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, undefined, 'simulator keeps fast balance watch');
+        assert.equal(trade.TRADE_HISTORY_JOBS_INTERVAL_MS, '2000', 'simulator keeps fast history jobs');
+      }
     }
   } finally {
     if (priorVenue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
     else process.env.LOCAL_STACK_USER_VENUE = priorVenue;
+    if (priorHistoryBook === undefined) delete process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL;
+    else process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL = priorHistoryBook;
   }
   console.log('local-test-stack: trade gets a minted per-host TRADE_AGENT_KEY_SEED, never the public TEST phrase');
 }

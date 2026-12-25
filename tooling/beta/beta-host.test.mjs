@@ -590,17 +590,23 @@ test("the stack's logs are cut before they fill the disk, and the last copy is k
 test("the beta's balance watch stays inside the test network's 1200 weight a minute for its one address", () => {
   const prev = process.env.LOCAL_STACK_USER_VENUE;
   try {
-    process.env.LOCAL_STACK_USER_VENUE = stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE;
-    const env = tradeService({
-      c: () => ({}),
-      secrets: {},
-      dbUrl: () => 'postgres://127.0.0.1/db',
-      urlOf: (n) => `http://127.0.0.1/${n}`,
-      PORTS: { trade: 1 },
-      P: { data: '/tmp/beta-data', root: '/tmp/beta', state: '/tmp/beta-state' },
-      TEST_FUTURES_LADDER_POLICY: '',
-    }).env();
-    assert.deepEqual([env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE], ['15000', '8']);
+    for (const venue of [stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_USER_VENUE, 'practice']) {
+      process.env.LOCAL_STACK_USER_VENUE = venue;
+      const env = tradeService({
+        c: () => ({}),
+        secrets: {},
+        dbUrl: () => 'postgres://127.0.0.1/db',
+        urlOf: (n) => `http://127.0.0.1/${n}`,
+        PORTS: { trade: 1 },
+        P: { data: '/tmp/beta-data', root: '/tmp/beta', state: '/tmp/beta-state' },
+        TEST_FUTURES_LADDER_POLICY: '',
+      }).env();
+      assert.deepEqual(
+        [env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE],
+        ['15000', '8'],
+        venue,
+      );
+    }
   } finally {
     if (prev === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
     else process.env.LOCAL_STACK_USER_VENUE = prev;
