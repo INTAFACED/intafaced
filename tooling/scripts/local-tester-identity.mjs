@@ -40,7 +40,7 @@ async function healthy(port, until) {
       .then((res) => res.status)
       .catch(() => 0);
     if (status === 200) return true;
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 200));
   }
   return false;
 }
@@ -84,7 +84,7 @@ async function main(argv, env = process.env) {
     pinned = next;
     restarting = true;
     child.kill('SIGTERM');
-  }, 1_000);
+  }, 200);
   for (;;) {
     const code = await start();
     if (restarting && !stopping) {
