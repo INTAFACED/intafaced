@@ -382,8 +382,9 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await show(page, '58000', null, size / 2n);
   const old = (await record('/positions'))[0].markPrice;
   const change = async (price) => {
-    for (const path of ['/test/ladder-mid', '/test/set-mark'])
-      expect((await testVenue(path, { symbol: 'BTC-PERP', price })).status).toBe(200);
+    for (const symbol of ['BTC-USDC', 'BTC-PERP']) {
+      for (const path of ['/test/ladder-mid', '/test/set-mark']) expect((await testVenue(path, { symbol, price })).status).toBe(200);
+    }
   };
   await button(bitcoin(page), 'Move stop').tap();
   const current = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell if the mark price falls to/ }) });
