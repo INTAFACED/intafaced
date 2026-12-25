@@ -478,27 +478,6 @@ pub fn readiness(b: &Book<'_>, user_id: &str, destination_id: &str) -> Result<Re
     })
 }
 
-pub fn sendable(
-    b: &Book<'_>,
-    user_id: &str,
-    asset_id: &str,
-    network: &str,
-    r: &str,
-) -> Result<Json, Refusal> {
-    let s = sendable_state(b, user_id, asset_id, network, r)?;
-    Ok(Json::obj([
-        ("state", Json::str(s.state)),
-        (
-            "destinationId",
-            s.destination_id.map_or(Json::Null, Json::str),
-        ),
-        (
-            "coolingOffEndsAt",
-            s.cooling_off_ends_at.map_or(Json::Null, Json::str),
-        ),
-    ]))
-}
-
 pub struct Sendable {
     pub state: &'static str,
     pub destination_id: Option<String>,

@@ -53,7 +53,7 @@ test('launch-desk leaves tax and rail sources off while all and unprofiled walks
               LEDGER_RECONCILE_REPORT_PARTNER_URL: `${base}/report`,
             },
       );
-      assert.equal(ledger.LEDGER_RECONCILE_OPEN_ITEMS_CRYPTO_NATIVE_URL, 'http://127.0.0.1/pay/internal/custody/open-items');
+      assert.equal(ledger.LEDGER_RECONCILE_OPEN_ITEMS_CRYPTO_NATIVE_URL, undefined);
     }
   } finally {
     if (saved === undefined) delete process.env.LOCAL_STACK_PROFILE;
@@ -131,7 +131,7 @@ test('beta sets 30s ws heartbeat and quiet edge request logging while local stac
   assert.equal(wsEnv('https://beta.intafaced.com').WS_HEARTBEAT_MS, '30000');
   assert.equal(edgeEnv(null).EDGE_REQUEST_LOGGING, undefined);
   assert.equal(edgeEnv('https://beta.intafaced.com').EDGE_REQUEST_LOGGING, 'false');
-  assert.equal(edgeEnv(null).EDGE_UPSTREAMS_OFF, 'P2P_URL');
+  assert.deepEqual((edgeEnv(null).EDGE_UPSTREAMS_OFF ?? '').split(',').sort(), ['P2P_URL', 'PAY_URL']);
 });
 
 test('fast reconciliation settle/poll overrides activate only when LOCAL_STACK_FAST_RECON=1 and LOCAL_STACK_PG_DURABLE!=1 (never on beta)', async () => {

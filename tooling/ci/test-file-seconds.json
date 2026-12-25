@@ -147,19 +147,6 @@
       "src/wire-replay.test.ts": 11124,
       "src/work-items.pg.test.ts": 2904
     },
-    "services/svc-pay": {
-      "src/action-approval-consume.test.ts": 3838,
-      "src/dual-control.test.ts": 1821,
-      "src/founder-authority.test.ts": 1748,
-      "src/limits/identity-override.test.ts": 1466,
-      "src/limits/withdrawal-limits-router.test.ts": 1681,
-      "src/limits/withdrawal-limits.db.test.ts": 5206,
-      "src/local-test-fixture-boot.test.ts": 10453,
-      "src/merchant-account-controls.test.ts": 12556,
-      "src/payment-link-amount.db.test.ts": 5650,
-      "src/payments-amount-frozen.db.test.ts": 4996,
-      "src/withdrawal-addresses.db.test.ts": 3015
-    },
     "services/svc-protocol": {
       "src/accounts/create2-onchain.test.ts": 638,
       "src/chain/artifacts.test.ts": 550,

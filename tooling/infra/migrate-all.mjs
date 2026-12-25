@@ -6,7 +6,6 @@ import { createRequire } from 'node:module';
 const SERVICES = [
   ['svc-identity', 'identity'],
   ['svc-trade', 'trade'],
-  ['svc-pay', 'pay'],
   ['svc-protocol', 'protocol'],
   ['svc-indexer', 'indexer'],
   ['svc-notify', 'notify'],

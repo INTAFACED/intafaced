@@ -43,7 +43,6 @@ export const opsEnvSchema = baseEnvSchema
       /** Owner storage target for restored data. Blank → restore.start and restore.finalize refuse ops.restore_target_unset. Never invented. */
       OPS_RESTORE_TARGET: blankAsAbsent(z.string().min(1).max(256).optional()),
       BANK_URL: blankAsAbsent(z.string().url().optional()),
-      PAY_URL: blankAsAbsent(z.string().url().optional()),
       /** How often a still-failing reconciliation alert may notify again, in seconds (OPS-reconciliation-03).
        * NO DEFAULT ops.alert_repeat_unset */
       OPS_RECON_ALERT_REPEAT_SECONDS: blankAsAbsent(z.coerce.number().int().positive().optional()),

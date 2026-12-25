@@ -620,11 +620,6 @@ const schema = serviceEnvSchema
         if (typeof v === 'string' && v.trim() === '') return undefined;
         return typeof v === 'string' ? v.trim() : v;
       }, z.string().optional()),
-      IDENTITY_CLOSURE_PAY_URL: z.preprocess((v) => {
-        if (v === undefined || v === null) return undefined;
-        if (typeof v === 'string' && v.trim() === '') return undefined;
-        return typeof v === 'string' ? v.trim() : v;
-      }, z.string().optional()),
       IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;
         if (typeof v !== 'string') return v;
