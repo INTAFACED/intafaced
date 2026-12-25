@@ -63,16 +63,37 @@ fn seed(k: &Kit) -> String {
     k.tx(SEED_KEY).unwrap().0
 }
 
-fn sweep(key: &str) -> Json {
+fn builder_fee_earn(fill_id: &str) -> Json {
     Json::obj([
-        ("idempotencyKey", Json::str(key)),
-        ("module", Json::str("token")),
-        ("reason", Json::str("token.fee.swept")),
+        (
+            "idempotencyKey",
+            Json::str(format!(
+                "builder-fee:test-venue:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:{fill_id}"
+            )),
+        ),
+        ("module", Json::str("trade")),
+        ("reason", Json::str("trade.builder_fee.earned")),
+        (
+            "meta",
+            Json::obj([
+                ("venueId", Json::str("test-venue")),
+                (
+                    "venueAccount",
+                    Json::str("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+                ),
+                ("fillId", Json::str(fill_id)),
+                ("userId", Json::str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")),
+            ]),
+        ),
         (
             "entries",
             Json::Array(vec![
-                leg(account("house", "fees:trade", "USDT"), "credit", "1"),
-                leg(account("house", "rewards-engine", "USDT"), "debit", "1"),
+                leg(account("house", "fees:builder", "USDT"), "debit", "1"),
+                leg(
+                    account("treasury", "venue-builder-fee:test-venue", "USDT"),
+                    "credit",
+                    "1",
+                ),
             ]),
         ),
     ])
@@ -102,31 +123,29 @@ fn code(j: &Json) -> String {
 fn a_shared_secret_caller_posting_a_recipe_it_holds_no_grant_for_is_refused() {
     let Some((_db, k)) = production() else { return };
     seed(&k);
+    let key = "builder-fee:test-venue:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:claimed-1";
+    let (status, body) = k.shared("svc-agents", "/trpc/post", &builder_fee_earn("claimed-1"));
+    assert_eq!(status, 403, "{}", body.compact());
+    assert_eq!(code(&body), CALLER_FORBIDDEN);
+    assert!(k.tx(key).is_none(), "nothing booked");
+    assert_eq!(k.bal(&account("house", "fees:builder", "USDT")), "0");
     let (status, body) = k.shared(
-        "svc-agents",
+        "svc-campaigns",
         "/trpc/post",
-        &sweep("test:claimed-names:sweep-1"),
+        &builder_fee_earn("claimed-1"),
     );
     assert_eq!(status, 403, "{}", body.compact());
     assert_eq!(code(&body), CALLER_FORBIDDEN);
-    assert!(
-        k.tx("test:claimed-names:sweep-1").is_none(),
-        "nothing booked"
-    );
-    assert_eq!(k.bal(&account("house", "fees:trade", "USDT")), "5");
+    assert!(k.tx(key).is_none(), "nothing booked");
 }
 
 #[test]
 fn the_service_that_holds_the_grant_still_posts_it_under_the_shared_secret() {
     let Some((_db, k)) = production() else { return };
-    seed(&k);
-    let (status, body) = k.shared(
-        "svc-campaigns",
-        "/trpc/post",
-        &sweep("test:claimed-names:sweep-2"),
-    );
+    let key = "builder-fee:test-venue:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:claimed-2";
+    let (status, body) = k.shared("svc-trade", "/trpc/post", &builder_fee_earn("claimed-2"));
     assert_eq!(status, 200, "{}", body.compact());
-    assert!(k.tx("test:claimed-names:sweep-2").is_some());
+    assert!(k.tx(key).is_some());
 }
 
 #[test]

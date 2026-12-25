@@ -1,6 +1,6 @@
 import { coinFactsReader } from './market-facts/coin-facts.js';
 import { headlinesReader } from './market-facts/headlines.js';
-import Fastify from 'fastify';
+import Fastify, { LogController } from 'fastify';
 import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -52,7 +52,6 @@ import {
 import { sqlStopTrigger } from './spot/stop-trigger-door.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
-import { registerTierPassGrant } from './spot/tier-pass-internal.js';
 import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
@@ -191,7 +190,11 @@ const bus = await JetStreamEventBus.connect({
 });
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
-const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+const app = Fastify({
+  logger: { level: env.LOG_LEVEL },
+  logController: new LogController({ disableRequestLogging: true }),
+  maxParamLength: 5_000,
+});
 installRequestLane(app);
 installTradeErrorHandler(app);
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
@@ -824,12 +827,6 @@ registerFeeTierRest(app, {
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
   bootSchedule: feeSchedule,
   snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
-});
-registerTierPassGrant(app, {
-  sql,
-  secret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
 });
 setInterval(() => {
   endExpiredPasses(sql, new Date()).catch((err: unknown) =>

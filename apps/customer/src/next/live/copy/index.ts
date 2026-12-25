@@ -13,6 +13,7 @@ import type { Known, Live, Time } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
 import type { Which } from '../money/copied';
+import { noAnswer } from '../orders/words';
 import type { Store } from '../store';
 import { readBook } from './read-book';
 import {
@@ -71,6 +72,20 @@ const INSIST_MS = 45_000;
 const INSIST_EVERY_MS = 1_000;
 /** The total waits until somebody says whether this is a copy, so after that it is still asked for, at this pace. */
 const AGAIN_MS = 5_000;
+
+/** Sleeps `ms`, pausing while the tab is hidden and waking immediately once visible again. */
+async function waitVisible(ms: number): Promise<void> {
+  await new Promise((go) => setTimeout(go, ms));
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden' || typeof document.addEventListener !== 'function') return;
+  await new Promise<void>((go) => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') return;
+      document.removeEventListener('visibilitychange', onVis);
+      go();
+    };
+    document.addEventListener('visibilitychange', onVis);
+  });
+}
 
 type Source = Pick<
   NonNullable<View['copy']>,
@@ -131,8 +146,7 @@ type Press = 'read' | 'copy' | 'clear' | 'forget';
 
 /** Nobody knows whether it arrived, or it never reached our service. A refusal is an answer. */
 const lost = (answer: ApiResult<View>): boolean =>
-  !answer.ok &&
-  (answer.reason === 'unreachable' || answer.reason === 'uncertain' || (answer.reason === 'error' && (answer.status ?? 0) >= 500));
+  noAnswer(answer) || (!answer.ok && answer.reason === 'error' && (answer.status ?? 0) >= 500);
 
 function madeOf({ reading, copy, chart }: View): Copied | null {
   if (!copy) return null;
@@ -227,7 +241,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
       comes(view) || (asked < LINE_ASKED_MOST && (last.at === 'read' || last.at === 'copied') && lacksLine(view));
     for (let asked = 0; looked(asked) || older(view); asked++) {
       const everyMs = asked < SOON_ASKED && looked(asked) ? EVERY_MS : asked < PAST_ASKED ? PAST_EVERY_MS : PAST_LATE_MS;
-      await new Promise((go) => setTimeout(go, everyMs));
+      await waitVisible(everyMs);
       if (mine !== turn) return;
       const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
       if (mine !== turn) return;
@@ -261,7 +275,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
 
   async function later(mine: number, of: string): Promise<void> {
     if (which.read().is === 'loading') which.set({ is: 'unknown', why: NOT_SENT });
-    await new Promise((go) => setTimeout(go, AGAIN_MS));
+    await waitVisible(AGAIN_MS);
     if (mine !== turn) return;
     await follow(mine, of);
     if (mine === turn) void awaitPast(mine, of);
@@ -375,7 +389,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
       const answer = await api().call(ACCOUNT_LOOK_BOOKS, {});
       if (answer.ok) books.set({ is: 'known', value: answer.data.books.map(bookOf), at: Date.now() });
       else if (books.read().is !== 'known') books.set({ is: 'unknown', why: NOT_SENT });
-      await new Promise((go) => setTimeout(go, answer.ok && answer.data.books.length === 0 ? BOOKS_MS : BOOKS_LATER_MS));
+      await waitVisible(answer.ok && answer.data.books.length === 0 ? BOOKS_MS : BOOKS_LATER_MS);
     }
     asking = false;
   }

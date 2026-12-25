@@ -42,6 +42,7 @@ import {
   usePlug,
   useStep,
   when,
+  plain,
 } from './kit.tsx';
 import { dueWords, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
 import { baseOf, coinOf, known, type Page } from './trail.ts';
@@ -537,7 +538,7 @@ export function Send({
         />
         <Field label="For" wide value={note} set={write} placeholder="Dinner on Friday" go={go} />
         <div style={{ height: 7 }} />
-        {bad ? <Words warn>{bad.words}</Words> : null}
+        {bad ? <Words warn>{plain(bad.words)}</Words> : null}
         <Dollars form draft={draft ?? { do: 'send', asset, amount: '0', from: at, to }} v={v?.way ? v : null} />
         {way?.dangers.map((d) => (
           <Words key={d}>{d}</Words>
@@ -604,7 +605,7 @@ export function Shift({ from: a, to: z }: { from: Where; to: Where }): JSX.Eleme
           ]}
           set={set}
         />
-        {bad ? <Words warn>{bad.words}</Words> : null}
+        {bad ? <Words warn>{plain(bad.words)}</Words> : null}
         {way?.off ? <Words warn>{way.off.words}</Words> : null}
         <Dollars form draft={draft ?? { do: 'move', asset: 'USDC', amount: '0', from, to }} v={v?.way ? v : null} />
         <ToReview go={go} off={!ready} step={step} page={draft ? { k: 'suremoney', draft } : null} say={n ? `${text}|${from}` : ''} />

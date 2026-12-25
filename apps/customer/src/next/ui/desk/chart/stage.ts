@@ -5,8 +5,9 @@
 import type { Alert } from '../../../plug/markets.ts';
 import { cmp, fromPixel, toPixel } from '../../../base/dec.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
+import { sameKnown } from '../../../base/known.ts';
 import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
-import type { Candle, Dec, Draft, Fill, Level, Market, MarketId, Order, Plug, Position, Quote, Time } from '../../../plug.ts';
+import type { Candle, Dec, Draft, Fill, Known, Level, Market, MarketId, Order, Plug, Position, Quote, Time } from '../../../plug.ts';
 import type { Hands, Held } from '../parts.ts';
 import { corner, face, plotInk as ink, thin } from '../look/chart.ts';
 import { type Drawing, type Grip, type Shape, type Spot, Steps, grips, moved, planned, spotsOf } from './drawings.ts';
@@ -85,6 +86,8 @@ const PAD = 12,
 const LANDS = 950;
 const wordWidth = new Map<string, number>();
 const val = <T>(k: { is: string; value?: T }): T | undefined => (k.is === 'known' || k.is === 'old' ? k.value : undefined);
+const feedState = (is: Feed['state'], at: Time, why: string): Known<null> =>
+  is === 'known' || is === 'old' ? { is, value: null, at } : is === 'unknown' ? { is, why } : { is: 'loading' };
 interface Shown extends Mark {
   y: number;
   at: number;
@@ -385,9 +388,9 @@ export class Stage implements Drawn {
       now = this.stands?.at;
     if (this.fresh && now) f.ahead(Number(now), Date.now());
     const list = f.list,
-      was = this.state.read();
-    if (was.is !== f.state || was.why !== f.why || (f.state === 'old' && was.at !== f.at))
-      this.state.set({ is: f.state, at: f.state === 'old' ? f.at : 0, why: f.why });
+      was = this.state.read(),
+      at = f.state === 'known' || f.state === 'old' ? f.at : 0;
+    if (!sameKnown(feedState(was.is, was.at, was.why), feedState(f.state, at, f.why))) this.state.set({ is: f.state, at, why: f.why });
     const first = list[0]?.t ?? 0;
     // Older candles came in on the left: what is on the screen stays where it is.
     if (this.lengthBefore && first < this.firstBefore) {

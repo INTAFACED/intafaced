@@ -51,7 +51,7 @@ export function Lists({ daily }: { daily: MarketsPart }) {
       const ids = [...new Set((await file.text()).trim().split(/[\s,]+/))];
       const wrong = ids.filter((id) => !val(mkts)?.some((m) => m.id === id));
       if (wrong.length) {
-        say('Use full market names, like BTC-PERP. Check ' + wrong.slice(0, 3).join(', '));
+        say('Some markets weren’t found: ' + wrong.slice(0, 3).join(', ') + '. Use market names from an exported list.');
         return;
       }
       await update('change', { add: ids });

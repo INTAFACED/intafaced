@@ -20,8 +20,17 @@ it('says when trading opens again after the own limit for a day, and never shows
   expect(said('Wait until 2026-12-24T14:00:00Z')).toMatch(/^Wait until \d\d:\d\d( on .+)?\.$/);
 });
 
-// Catches: "Practice could not be read just now", our own exchange's name in the middle of a refusal.
+// Catches: "Practice could not be read just now", our own exchange's name in the middle of a refusal, or lowercase "practice money"/"practice account".
 it('calls our own exchange the exchange in what a service says', () => {
   expect(said('Practice could not be read just now')).toBe('The exchange could not be read just now.');
   expect(said('SOL is not listed on Practice')).toBe('SOL is not listed on the exchange.');
+  expect(said('SOL is not listed on practice')).toBe('SOL is not listed on the exchange.');
+  expect(said('you have 500 USDC of practice money free')).toBe('You have 500 USDC free.');
+  expect(said('only USDC leaves the practice account')).toBe('Only USDC leaves the trading account.');
+  expect(said('not enough practice money')).toBe('Not enough money.');
+  // Real words containing "practice" as a substring stay untouched.
+  expect(said('best practices apply')).toBe('Best practices apply.');
+  expect(said('malpractice check failed')).toBe('Malpractice check failed.');
+  // Raw dotted service codes are turned into plain copy.
+  expect(said('trade.unknown_service_code')).not.toContain('trade.unknown_service_code');
 });

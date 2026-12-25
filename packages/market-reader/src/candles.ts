@@ -30,7 +30,9 @@ const KEPT_BARS = 500;
 const PAGED_BACK_MS = 600_000;
 /** About 120 MB. */
 const MOST_ROWS = 600_000;
-const SAVE_EVERY_MS = 60_000;
+const SAVE_EVERY_MS = 5_000;
+const SAVE_CHARTS_PER_TICK = 12;
+const SAVE_BARS_PER_TICK = 2_000;
 
 /** What is read before anybody asks: a year of days of every market, and every timeframe the app draws of those most traded. */
 const AHEAD_DAYS = 402;
@@ -56,6 +58,25 @@ interface Chart {
   usedMs: number;
   pagedMs: number;
   savedMs: number;
+  /** Upper bound (exclusive) of backfilled older bars not yet saved, or -Infinity when clean. */
+  dirtyOlderToMs: number;
+}
+
+interface SaveBudget {
+  readonly charts: number;
+  readonly bars: number;
+}
+
+interface MarketChart {
+  readonly coin: string;
+  readonly chart: Chart;
+}
+
+interface PendingSave {
+  readonly chart: Chart;
+  readonly kept: KeptChart;
+  readonly nextSavedMs: number;
+  readonly dirtyOlderToMs: number;
 }
 
 interface Market {
@@ -107,6 +128,12 @@ const minuteOf = (timeMs: number): number => Math.floor(timeMs / MINUTE_MS) * MI
 const before = (rows: readonly RealCandle[], openMs: number): RealCandle[] => rows.filter((row) => row.openMs < openMs);
 const isBusy = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'busy';
 const openOf = (chart: Chart) => openOfBars(chart.barMs, chart.rows[0]?.openMs);
+const saveRank = (chart: Chart): number => (chart.dirtyOlderToMs > Number.NEGATIVE_INFINITY ? Number.NEGATIVE_INFINITY : chart.savedMs);
+const compareSaveRank = (a: MarketChart, b: MarketChart): number => {
+  const ra = saveRank(a.chart);
+  const rb = saveRank(b.chart);
+  return ra < rb ? -1 : ra > rb ? 1 : 0;
+};
 
 /**
  * The candles of every market. Each is read from the exchange once: closed bars never change, and live trades keep the newest
@@ -174,7 +201,9 @@ export class Candles {
 
   /** Once a second. `coins` are the markets the reader follows, the most traded first. */
   tick(coins: readonly string[]): void {
-    if (this.clock() - this.savedAtMs >= SAVE_EVERY_MS) this.save();
+    if (this.clock() - this.savedAtMs >= SAVE_EVERY_MS) {
+      this.flush({ charts: SAVE_CHARTS_PER_TICK, bars: SAVE_BARS_PER_TICK });
+    }
     if (this.readingAhead) return;
     this.readingAhead = true;
     void this.readAhead(coins).finally(() => {
@@ -182,36 +211,100 @@ export class Candles {
     });
   }
 
-  /** Keeps what is new, and forgets what is too much to hold. */
+  /** Keeps all unsaved bars synchronously, and forgets what is too much to hold. */
   save(): void {
+    this.flush(null);
+  }
+
+  /** Flushes every remaining dirty chart synchronously before shutdown. */
+  close(): void {
+    this.save();
+  }
+
+  private flush(budget: SaveBudget | null): void {
     const now = this.clock();
     this.savedAtMs = now;
-    const all = [...this.markets.values()].flatMap(({ coin, charts }) => [...charts.values()].map((chart) => ({ coin, chart })));
-    for (const { chart } of all) {
-      if (chart.live) chart.wholeToMs = Math.max(chart.wholeToMs, now - HEARD_LATE_MS);
-      if (chart.rows.length <= MOST_BARS || now - chart.pagedMs < PAGED_BACK_MS) continue;
-      chart.rows = chart.rows.slice(-KEPT_BARS);
-      chart.fromMs = chart.rows[0]?.openMs ?? chart.fromMs;
+    const all = this.maintain(now);
+    if (this.kept) this.persist(all, budget);
+    this.evict(all);
+  }
+
+  private maintain(now: number): MarketChart[] {
+    const all: MarketChart[] = [];
+    for (const { coin, charts } of this.markets.values()) {
+      for (const chart of charts.values()) {
+        if (chart.live) chart.wholeToMs = Math.max(chart.wholeToMs, now - HEARD_LATE_MS);
+        if (chart.rows.length > MOST_BARS && now - chart.pagedMs >= PAGED_BACK_MS) {
+          chart.rows = chart.rows.slice(-KEPT_BARS);
+          chart.fromMs = chart.rows[0]?.openMs ?? chart.fromMs;
+        }
+        all.push({ coin, chart });
+      }
     }
-    if (this.kept) this.kept.save(all.flatMap(({ coin, chart }) => this.news(coin, chart)));
+    return all;
+  }
+
+  private isDirty(chart: Chart): boolean {
+    if (chart.dirtyOlderToMs > Number.NEGATIVE_INFINITY) return true;
+    const wholeToMs = chart.unsure ? Math.min(chart.wholeToMs, chart.readAtMs) : chart.wholeToMs;
+    return wholeToMs > chart.savedMs;
+  }
+
+  private persist(all: readonly MarketChart[], budget: SaveBudget | null): void {
+    if (!this.kept) return;
+    const dirty = all.filter(({ chart }) => this.isDirty(chart));
+    if (dirty.length === 0) return;
+    if (budget !== null) dirty.sort(compareSaveRank);
+    const batch: PendingSave[] = [];
+    let batchBars = 0;
+    for (const { coin, chart } of dirty) {
+      if (budget !== null && batch.length >= budget.charts) break;
+      const item = this.pending(coin, chart);
+      if (item === null) continue;
+      if (budget !== null && batch.length > 0 && batchBars + item.kept.rows.length > budget.bars) break;
+      batch.push(item);
+      batchBars += item.kept.rows.length;
+    }
+    if (batch.length === 0) return;
+    this.kept.save(batch.map((item) => item.kept));
+    for (const item of batch) {
+      item.chart.savedMs = item.nextSavedMs;
+      if (item.chart.dirtyOlderToMs === item.dirtyOlderToMs) item.chart.dirtyOlderToMs = Number.NEGATIVE_INFINITY;
+    }
+  }
+
+  private evict(all: readonly MarketChart[]): void {
     let rows = all.reduce((sum, { chart }) => sum + chart.rows.length, 0);
+    if (rows <= MOST_ROWS) return;
     const usedMs = ({ charts }: Market) => Math.max(...[...charts.values()].map((chart) => chart.usedMs));
     for (const market of [...this.markets.values()].sort((a, b) => usedMs(a) - usedMs(b))) {
       if (rows <= MOST_ROWS) return;
+      if (this.kept && [...market.charts.values()].some((chart) => this.isDirty(chart))) continue;
       for (const chart of market.charts.values()) rows -= chart.rows.length;
       market.charts.clear();
       market.loaded = false;
     }
   }
 
-  /** The bars that closed since this chart was last kept, and the one still open. One whose volume is unsure is kept up to before its newest read. */
-  private news(coin: string, chart: Chart): KeptChart[] {
-    const { interval, barMs, fromMs, savedMs } = chart;
+  /** The bars that closed since this chart was last kept, the one still open, and any newly backfilled older bars. */
+  private pending(coin: string, chart: Chart): PendingSave | null {
+    const { interval, barMs, fromMs, savedMs, dirtyOlderToMs } = chart;
     const wholeToMs = chart.unsure ? Math.min(chart.wholeToMs, chart.readAtMs) : chart.wholeToMs;
-    if (wholeToMs <= savedMs) return [];
-    chart.savedMs = wholeToMs;
-    const rows = chart.rows.filter((row) => row.openMs + barMs > savedMs && (chart.unsure ? row.openMs + barMs : row.openMs) <= wholeToMs);
-    return [{ coin, interval, fromMs, wholeToMs, rows }];
+    const hasForward = wholeToMs > savedMs;
+    const hasOlder = dirtyOlderToMs > Number.NEGATIVE_INFINITY;
+    if (!hasForward && !hasOlder) return null;
+    const nextSavedMs = Math.max(savedMs, wholeToMs);
+    const rows = chart.rows.filter((row) => {
+      const within = (chart.unsure ? row.openMs + barMs : row.openMs) <= (chart.unsure ? wholeToMs : nextSavedMs);
+      if (!within) return false;
+      return (hasOlder && row.openMs < dirtyOlderToMs) || (hasForward && row.openMs + barMs > savedMs);
+    });
+    return {
+      chart,
+      kept: { coin, interval, fromMs, wholeToMs: nextSavedMs, rows },
+      nextSavedMs,
+      dirtyOlderToMs,
+    };
   }
 
   private market(coin: string): Market {
@@ -256,6 +349,7 @@ export class Candles {
       fromMs: from.fromMs,
       wholeToMs: from.wholeToMs,
       savedMs: from.savedMs,
+      dirtyOlderToMs: never,
       live: false,
       unsure: false,
       readAtMs: never,
@@ -307,9 +401,11 @@ export class Candles {
       return this.job(`${key} back`, async (read) => {
         const older =
           chart.fromMs <= oldestMs ? [] : await read({ coin, interval, startMs: Math.max(startMs, oldestMs), endMs: chart.fromMs - 1 });
-        chart.rows = [...before(older, chart.rows[0]?.openMs ?? chart.fromMs), ...chart.rows];
+        const prevFromMs = chart.fromMs;
+        const firstOpenMs = chart.rows[0]?.openMs ?? prevFromMs;
+        chart.rows = [...before(older, firstOpenMs), ...chart.rows];
         chart.fromMs = Math.min(chart.fromMs, startMs);
-        chart.savedMs = Number.NEGATIVE_INFINITY;
+        chart.dirtyOlderToMs = Math.max(chart.dirtyOlderToMs, prevFromMs, firstOpenMs);
       });
     if (endMs <= chart.wholeToMs) return null;
     if (market.heardSinceMs === null || chart.barMs > LONGEST_LIVE_MS) {

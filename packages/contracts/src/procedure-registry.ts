@@ -45,17 +45,6 @@ import * as m_bank_spaces_list from './bank-spaces-list.js';
 import * as m_bank_spaces_procedures from './bank-spaces-procedures.js';
 import * as m_bank_transfers_2_procedures from './bank-transfers-2-procedures.js';
 import * as m_bank_transfers_procedures from './bank-transfers-procedures.js';
-import * as m_campaigns_catalogue_procedures from './campaigns-catalogue-procedures.js';
-import * as m_campaigns_ops_procedures from './campaigns-ops-procedures.js';
-import * as m_campaigns_participation_procedures from './campaigns-participation-procedures.js';
-import * as m_campaigns_points_procedures from './campaigns-points-procedures.js';
-import * as m_campaigns_pot_procedures from './campaigns-pot-procedures.js';
-import * as m_campaigns_procedures from './campaigns-procedures.js';
-import * as m_campaigns_referral_earnings_procedures from './campaigns-referral-earnings-procedures.js';
-import * as m_campaigns_referral_procedures from './campaigns-referral-procedures.js';
-import * as m_campaigns_rewards_procedures from './campaigns-rewards-procedures.js';
-import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
-import * as m_campaigns_tasks_procedures from './campaigns-tasks-procedures.js';
 import * as m_home_work_items_procedures from './home-work-items-procedures.js';
 import * as m_identity_account_appeal_procedures from './identity-account-appeal-procedures.js';
 import * as m_identity_account_closure_procedures from './identity-account-closure-procedures.js';
@@ -137,11 +126,9 @@ import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconci
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
-import * as m_ops_compliance_procedures from './ops-compliance-procedures.js';
 import * as m_ops_console_mode_procedures from './ops-console-mode-procedures.js';
 import * as m_ops_ledger_reversals_procedures from './ops-ledger-reversals-procedures.js';
 import * as m_ops_outreach_procedures from './ops-outreach-procedures.js';
-import * as m_ops_public_procedures from './ops-public-procedures.js';
 import * as m_ops_restore_procedures from './ops-restore-procedures.js';
 import * as m_p2p_disputes_procedures from './p2p-disputes-procedures.js';
 import * as m_p2p_ops_procedures from './p2p-ops-procedures.js';
@@ -567,76 +554,6 @@ const part_bank_transfers_procedures: readonly ProcedureRecord[] = [
   m_bank_transfers_procedures.BANK_TRANSFERS_SENT,
   m_bank_transfers_procedures.BANK_TRANSFERS_TO_USER,
   m_bank_transfers_procedures.BANK_TRANSFERS_CANCEL,
-];
-
-const part_campaigns_catalogue_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_catalogue_procedures.CAMPAIGNS_CATALOGUE_LIST,
-  m_campaigns_catalogue_procedures.CAMPAIGNS_CATALOGUE_GET,
-];
-
-const part_campaigns_ops_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_LIST,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_GET,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_CREATE,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_UPDATE,
-  m_campaigns_ops_procedures.CAMPAIGNS_OPS_CAMPAIGNS_TRANSITION,
-];
-
-const part_campaigns_participation_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_participation_procedures.CAMPAIGNS_PARTICIPATION_MINE,
-];
-
-const part_campaigns_points_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_points_procedures.CAMPAIGNS_POINTS_PROGRAMME,
-  m_campaigns_points_procedures.CAMPAIGNS_POINTS_CONVERT,
-  m_campaigns_points_procedures.CAMPAIGNS_POINTS_REDEEM,
-];
-
-const part_campaigns_pot_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_LIST,
-  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_REQUEST,
-  m_campaigns_pot_procedures.CAMPAIGNS_OPS_POT_APPROVE,
-  m_campaigns_pot_procedures.CAMPAIGNS_OPS_PAYOUTS_LIST,
-];
-
-const part_campaigns_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_JOIN,
-  m_campaigns_procedures.CAMPAIGNS_PARTICIPATION_REQUEST_REVIEW,
-  m_campaigns_procedures.CAMPAIGNS_TASKS_PROGRESS,
-  m_campaigns_procedures.CAMPAIGNS_TASKS_CLAIM,
-  m_campaigns_procedures.CAMPAIGNS_VOUCHERS_MINE,
-  m_campaigns_procedures.CAMPAIGNS_VOUCHERS_VALIDATE,
-  m_campaigns_procedures.CAMPAIGNS_VOUCHERS_CLAIM,
-  m_campaigns_procedures.CAMPAIGNS_VOUCHERS_REDEEM,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VALIDATE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_LIST,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_ISSUE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_CAMPAIGNS_VOUCHERS_DEACTIVATE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_PAYOUTS_BOARD,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_QUEUE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_CASE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_WITHHOLD,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_REVOKE,
-  m_campaigns_procedures.CAMPAIGNS_OPS_RISK_DECIDE_APPEAL,
-];
-
-const part_campaigns_referral_earnings_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_referral_earnings_procedures.CAMPAIGNS_REFERRAL_EARNINGS,
-];
-
-const part_campaigns_referral_procedures: readonly ProcedureRecord[] = [m_campaigns_referral_procedures.CAMPAIGNS_REFERRAL_INVITEES];
-
-const part_campaigns_rewards_procedures: readonly ProcedureRecord[] = [m_campaigns_rewards_procedures.CAMPAIGNS_REWARDS_MINE];
-
-const part_campaigns_risk_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_risk_procedures.CAMPAIGNS_OPS_RISK_SIGNAL,
-  m_campaigns_risk_procedures.CAMPAIGNS_RISK_MINE,
-  m_campaigns_risk_procedures.CAMPAIGNS_RISK_APPEAL,
-];
-
-const part_campaigns_tasks_procedures: readonly ProcedureRecord[] = [
-  m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_LIST,
-  m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_CLAIM,
 ];
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
@@ -1081,23 +998,8 @@ const part_identity_webauthn_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_indexer_procedures: readonly ProcedureRecord[] = [
-  m_indexer_procedures.INDEXER_EXPLORER_BLOCKS_LIST,
-  m_indexer_procedures.INDEXER_EXPLORER_BLOCKS_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_TXS_LIST,
   m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_TXS,
   m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_SUMMARY,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_HOLDINGS,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_INTERNAL,
-  m_indexer_procedures.INDEXER_EXPLORER_ADDRESS_BALANCE_AT,
-  m_indexer_procedures.INDEXER_EXPLORER_TOKENS_BY_SYMBOL,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_LIST,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_POOLS_SWAPS,
-  m_indexer_procedures.INDEXER_EXPLORER_TX_GET,
-  m_indexer_procedures.INDEXER_EXPLORER_TX_NETWORKS,
-  m_indexer_procedures.INDEXER_STATUS,
-  m_indexer_procedures.INDEXER_BOOK,
-  m_indexer_procedures.INDEXER_POSITIONS,
 ];
 
 const part_notify_health_procedures: readonly ProcedureRecord[] = [m_notify_health_procedures.NOTIFY_HEALTH];
@@ -1211,16 +1113,6 @@ const part_ops_alerts_procedures: readonly ProcedureRecord[] = [
   m_ops_alerts_procedures.OPS_ALERTS_UNSNOOZE,
 ];
 
-const part_ops_compliance_procedures: readonly ProcedureRecord[] = [
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_SET_FAVOURITE,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_DEFINE,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_LIST,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_LIST,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_INBOXES_ACCESS,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_GET_BY_ID,
-  m_ops_compliance_procedures.OPS_COMPLIANCE_CASES_NEXT,
-];
-
 const part_ops_console_mode_procedures: readonly ProcedureRecord[] = [
   m_ops_console_mode_procedures.OPS_CONSOLE_MODE_GET,
   m_ops_console_mode_procedures.OPS_CONSOLE_MODE_SET,
@@ -1235,8 +1127,6 @@ const part_ops_ledger_reversals_procedures: readonly ProcedureRecord[] = [
 const part_ops_outreach_procedures: readonly ProcedureRecord[] = [
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_OWNERS,
-  m_ops_outreach_procedures.OPS_OUTREACH_UPSERT_CAMPAIGN,
-  m_ops_outreach_procedures.OPS_OUTREACH_UPSERT_SOURCE_MAPPING,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_RETENTION_REVIEW_STATUS,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_PREVIEW,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_STATUS,
@@ -1244,13 +1134,6 @@ const part_ops_outreach_procedures: readonly ProcedureRecord[] = [
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_BEGIN,
   m_ops_outreach_procedures.OPS_OUTREACH_PRIVACY_ADVANCE,
   m_ops_outreach_procedures.OPS_OUTREACH_LIST_OPPORTUNITIES,
-  m_ops_outreach_procedures.OPS_OUTREACH_METRICS,
-];
-
-const part_ops_public_procedures: readonly ProcedureRecord[] = [
-  m_ops_public_procedures.OPS_HOME_CONFIG,
-  m_ops_public_procedures.OPS_VALUATION_PRICES,
-  m_ops_public_procedures.OPS_OUTREACH_PUBLIC_SETTINGS,
 ];
 
 const part_ops_restore_procedures: readonly ProcedureRecord[] = [
@@ -1946,17 +1829,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_spaces_procedures,
   ...part_bank_transfers_2_procedures,
   ...part_bank_transfers_procedures,
-  ...part_campaigns_catalogue_procedures,
-  ...part_campaigns_ops_procedures,
-  ...part_campaigns_participation_procedures,
-  ...part_campaigns_points_procedures,
-  ...part_campaigns_pot_procedures,
-  ...part_campaigns_procedures,
-  ...part_campaigns_referral_earnings_procedures,
-  ...part_campaigns_referral_procedures,
-  ...part_campaigns_rewards_procedures,
-  ...part_campaigns_risk_procedures,
-  ...part_campaigns_tasks_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,
@@ -2038,11 +1910,9 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alerts_procedures,
-  ...part_ops_compliance_procedures,
   ...part_ops_console_mode_procedures,
   ...part_ops_ledger_reversals_procedures,
   ...part_ops_outreach_procedures,
-  ...part_ops_public_procedures,
   ...part_ops_restore_procedures,
   ...part_p2p_disputes_procedures,
   ...part_p2p_ops_procedures,

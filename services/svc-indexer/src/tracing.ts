@@ -16,10 +16,3 @@ export function withSpan<T>(name: string, fn: () => Promise<T>): Promise<T> {
     return result;
   });
 }
-
-export function withReadSpan<T>(name: string, market: string | null, fn: () => Promise<T>): Promise<T> {
-  return runActiveSpan(
-    { tracer, name, attributes: { ...BASE, ...(market ? { 'intafaced.market': market } : {}) }, recordErrorCode: false },
-    fn,
-  );
-}

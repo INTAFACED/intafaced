@@ -60,6 +60,7 @@ import { isCoin, judgeCoin, ofCoin, sameCoinTerms } from './coin';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { judgeMargin, marginTo } from './margin';
 import { asTheyStand, wordsNow, type Lists } from './as-it-stands';
+import { isVenueOrderFinal, isVenueOrderWorking } from './order-status';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
 import { soonFrom } from './soon';
@@ -222,8 +223,6 @@ const ENGINE_LOOK_MS = 1_500;
 const least = (a: Scaled, b: Scaled): Scaled => (compare(a, b) < 0 ? a : b);
 /** The exchange doesn't know that order any more, or it was over already. */
 const GONE = new Set(['unknown_order', 'order_final']);
-/** Nothing more of such an order can fill. */
-const FINAL = new Set(['canceled', 'filled', 'rejected', 'expired']);
 /** What a step that never went out leaves undone. An order is what was asked for, so its absence is always said. */
 const undone = (steps: readonly Step[]): string[] => steps.flatMap((step) => step.without ?? (step.do === 'order' ? UNSENT : []));
 
@@ -1368,15 +1367,24 @@ export function createOrders(deps: OrdersDeps) {
     const back = await venue().orderByClientId(owner, id);
     const order = back.ok ? back.data.value : null;
     const more = (dec(order?.filled) ?? ZERO) > (dec(filled) ?? ZERO);
+    const working = order !== null && isVenueOrderWorking(order.status);
     return refusal(
       'next.no_such_order',
       order?.status === 'filled'
         ? 'it filled before it moved'
         : more
-          ? 'part of it filled before it moved, and the rest is gone'
+          ? working
+            ? 'part of it filled before it moved, so the rest stays'
+            : 'part of it filled before it moved, and the rest is gone'
           : order?.status === 'canceled'
             ? 'it was cancelled before it moved'
-            : 'it is no longer open, so nothing was placed for it',
+            : order?.status === 'expired'
+              ? 'it expired before it moved'
+              : order?.status === 'rejected'
+                ? 'it was turned down before it moved'
+                : working
+                  ? 'it still waits at the exchange, so nothing new was placed for it'
+                  : 'it is no longer open, so nothing was placed for it',
     );
   }
 
@@ -1426,7 +1434,7 @@ export function createOrders(deps: OrdersDeps) {
       if (filled === null) {
         const back = await venue().orderByClientId(owner, step.entry);
         const order = back.ok ? back.data.value : null;
-        if (order && FINAL.has(order.status)) filled = order.filled;
+        if (order && isVenueOrderFinal(order.status)) filled = order.filled;
         else if (looks < 4) continue;
         else return say('refused', keepLine(step, { is: 'resting' }));
       }
@@ -1514,7 +1522,7 @@ export function createOrders(deps: OrdersDeps) {
         if (!order) continue;
         const more = sub(dec(order.filled) ?? ZERO, dec(replaces.filled) ?? ZERO);
         if (more > ZERO) return refusal('next.filled_meanwhile', `${shown(str(more))} ${coin} of the old order filled before it was gone.`);
-        if (order.status === 'canceled') return null;
+        if (isVenueOrderFinal(order.status) && order.status !== 'filled') return null;
       }
       return refusal('next.old_order_unsure', "We can't see yet that the old order is gone, and two could trade twice.");
     }
@@ -1842,25 +1850,46 @@ export function createOrders(deps: OrdersDeps) {
 
   /** Keeps asking about whatever has no answer, and keeps the figures of the markets somebody is looking at fresh. */
   function start(): () => void {
+    const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
     let asking = false;
-    const again = setInterval(() => {
-      if (asking) return;
+    const pollUnsent = () => {
+      if (asking || hidden()) return;
       asking = true;
       // What can't be read is shown as that, and asked again.
       void Promise.all([tellUnsent(), askAll()])
         .catch(tellHolds)
         .finally(() => (asking = false));
-    }, ASK_AGAIN_MS);
-    let look: ReturnType<typeof setTimeout>;
+    };
+    const again = setInterval(pollUnsent, ASK_AGAIN_MS);
+    let look: ReturnType<typeof setTimeout> | undefined;
+    const scheduleLook = () => {
+      clearTimeout(look);
+      look = hidden() ? undefined : setTimeout(lookAround, untilBeat(LOOK_MS));
+    };
     const lookAround = () => {
-      look = setTimeout(lookAround, untilBeat(LOOK_MS));
+      if (hidden()) {
+        look = undefined;
+        return;
+      }
+      scheduleLook();
       // the one in front of the person every time, two others of a list in their turn
       const seen = [...looked].filter(([, at]) => Date.now() - at < LOOKED_AT_MS).map(([market]) => market);
       const front = seen.includes(fronts) ? fronts : seen[0];
       const rest = seen.filter((one) => one !== front).sort((a, b) => (known.get(a)?.at ?? 0) - (known.get(b)?.at ?? 0));
       for (const market of [...(front ? [front] : []), ...rest.slice(0, 2)]) void read(market, 'again');
     };
-    look = setTimeout(lookAround, untilBeat(LOOK_MS));
+    const onVis = () => {
+      if (hidden()) {
+        clearTimeout(look);
+        look = undefined;
+        return;
+      }
+      pollUnsent();
+      lookAround();
+    };
+    const doc = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+    doc?.addEventListener('visibilitychange', onVis);
+    scheduleLook();
     const other = (event: StorageEvent) => (book()?.keeps(event.key) ? tellHolds() : undefined);
     window.addEventListener('storage', other);
     // What can't be read now is looked at again in a moment.
@@ -1880,6 +1909,7 @@ export function createOrders(deps: OrdersDeps) {
       for (const stop of stops) stop?.();
       clearInterval(again);
       clearTimeout(look);
+      doc?.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('storage', other);
     };
   }

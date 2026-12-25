@@ -8,16 +8,15 @@ import {
   type ChainBlock,
   type TakerSide,
 } from '../chain/source.js';
-import {
-  finalizedHeightOf,
-  type ApplyOutcome,
-  type BookLevel,
-  type BookView,
-  type FillRecord,
-  type PositionRecord,
-  type ProjectionStore,
-  type StoredBlock,
-  type UnwindOutcome,
+import type {
+  ApplyOutcome,
+  BookLevel,
+  BookView,
+  FillRecord,
+  PositionRecord,
+  ProjectionStore,
+  StoredBlock,
+  UnwindOutcome,
 } from './store.js';
 
 interface LevelRow {
@@ -263,13 +262,6 @@ export class MemoryProjectionStore implements ProjectionStore {
     return this.#bookAt(market, depth, asOf);
   }
 
-  async bookFinalized(market: string, depth: number, finalityDepth: number): Promise<BookView> {
-    const canonical = this.#canonical();
-    const height = finalizedHeightOf(canonical.at(-1) ?? null, finalityDepth);
-    const asOf = height === null ? null : (canonical.find((b) => b.height === height) ?? null);
-    return this.#bookAt(market, depth, asOf);
-  }
-
   #bookAt(market: string, depth: number, asOf: StoredBlock | null): BookView {
     const ceiling = asOf?.height ?? -1;
 
@@ -323,21 +315,5 @@ export class MemoryProjectionStore implements ProjectionStore {
   async position(market: string, account: string): Promise<PositionRecord | null> {
     const lower = account.toLowerCase();
     return this.#currentPositions().find((p) => p.market === market && p.account.toLowerCase() === lower) ?? null;
-  }
-
-  async positionsOf(account: string, limit: number): Promise<readonly PositionRecord[]> {
-    const lower = account.toLowerCase();
-    return this.#currentPositions()
-      .filter((p) => p.account.toLowerCase() === lower)
-      .sort((a, b) => a.market.localeCompare(b.market))
-      .slice(0, limit);
-  }
-
-  async markets(limit: number): Promise<readonly string[]> {
-    const seen = new Set<string>();
-    for (const row of this.#levels) seen.add(row.market);
-    for (const row of this.#fills) seen.add(row.market);
-    for (const row of this.#positions) seen.add(row.market);
-    return [...seen].sort().slice(0, limit);
   }
 }

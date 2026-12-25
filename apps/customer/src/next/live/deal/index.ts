@@ -1,11 +1,11 @@
 /** `plug.deal`: one trade of the person who is signed in, by its address. It reads the lists that are there and keeps none of its own. */
 import { VENUE_OWN_ACTIONS_LIST, type VenueOwnActions } from '@intafaced/contracts/trade-venue-own-actions-procedures';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
-import type { Hold, Known as KnownNow, Live, Told } from '../../plug';
+import type { Hold, Known as KnownNow, Live, Time, Told } from '../../plug';
 import type { Deal } from '../../plug/deal';
 import * as account from '../account';
 import { listed as everything } from '../money/lists';
-import { isHere } from '../money/settled';
+import { isHere, settled } from '../money/settled';
 import { endOf, openOf, type Listed } from '../orders/record';
 import { api } from '../services';
 import { all, has, kept, live, LOADING, perKey, type Answer, type Get } from '../store';
@@ -41,13 +41,14 @@ const runsIn = perKey((market) =>
   }),
 );
 
-function lists(get: Get): { rows: Listed[]; gaps: string[] } | null {
+function lists(get: Get): { rows: Listed[]; gaps: string[]; at: Time } | null {
   const [open, over] = [get(account.orders), get(account.past)];
   if (open.is === 'loading' || over.is === 'loading') return null;
   return {
     // One that is on both lists has just ended.
     rows: [...('value' in open ? open.value.map(openOf) : []), ...('value' in over ? over.value.map(endOf) : [])],
     gaps: 'value' in open && 'value' in over ? [] : ['The list of your orders can’t be read right now.'],
+    at: Math.max('at' in open ? open.at : 0, 'at' in over ? over.at : 0),
   };
 }
 
@@ -63,6 +64,9 @@ const opened = (get: Get, market: string): boolean => {
   const held = get(account.positions);
   return 'value' in held && held.value.some(same(market));
 };
+
+/** Whether all history needed for a trade opened at `openedAt` has settled. Without `openedAt`, wait for the full history. */
+export const historyReady = (get: Get, openedAt: Time | null): boolean => (openedAt === null ? get(settled) : isHere(get, openedAt));
 
 export function createDeal({ holds, became }: Lately): (market: string, id: string | null) => Live<Deal> {
   /** What was signed in the time this trade needs. The week's list is one read for every trade in it. */
@@ -89,6 +93,7 @@ export function createDeal({ holds, became }: Lately): (market: string, id: stri
     id: string | null,
     fills: readonly VenueFill[],
     funding: readonly VenueFundingPayment[],
+    at: Time,
   ): Deal | typeof LOADING | undefined => {
     const listed = lists(get);
     const held = get(account.positions);
@@ -98,20 +103,25 @@ export function createDeal({ holds, became }: Lately): (market: string, id: stri
     const open = runs.at(-1)?.end === null;
     // What is open and has no beginning here is told by the longer list.
     if (id === null && position && !open) return undefined;
+    const heldHolds = get(holds);
+    const heldTold = get(became);
     const base: Known = {
       market,
       runs,
       signed: [],
       listed: listed.rows.filter((one) => one.order.market === market),
-      holds: valueOf(get(holds)).filter(same(market)),
-      told: valueOf(get(became)).filter(same(market)),
+      holds: valueOf(heldHolds).filter(same(market)),
+      told: valueOf(heldTold).filter(same(market)),
       position: open ? position : null,
-      now: Date.now(),
+      now: Math.max(at, listed.at, 'at' in held ? held.at : 0, 'at' in heldHolds ? heldHolds.at : 0, 'at' in heldTold ? heldTold.at : 0),
     };
     const run = id === null ? (runs.at(-1) ?? null) : runAt(base, id);
     const signed = signedFor(get, market, run, base.listed);
     if (!has(signed) && signed.missing === 'loading') return LOADING;
-    const deal = dealOf({ ...base, signed: has(signed) ? signed.value.actions : [] }, id);
+    const deal = dealOf(
+      { ...base, signed: has(signed) ? signed.value.actions : [], now: has(signed) ? Math.max(base.now, signed.at) : base.now },
+      id,
+    );
     if (!deal) return undefined;
     const gaps = [
       ...listed.gaps,
@@ -127,22 +137,27 @@ export function createDeal({ holds, became }: Lately): (market: string, id: stri
   const deals = perKey((key) => {
     const at = key.indexOf(' ');
     const [market, id] = [key.slice(0, at), key.slice(at + 1) || null];
-    // An answer about this trade stays while the lists are read again. "The trade here now" may be another one by then, so none of that is kept.
-    let read = 0;
-    const whose = (get: Get): string => (id === null ? `${account.whose(get)} ${++read}` : account.whose(get));
+    // An answer about this trade stays while the lists are read again. "The trade here now" resets when the open position changes.
+    const whose = (get: Get): string => {
+      const base = account.whose(get);
+      if (id !== null) return base;
+      const held = get(account.positions);
+      const pos = 'value' in held ? (held.value.find(same(market)) ?? null) : undefined;
+      return `${base} ${pos ? `${pos.side}:${pos.openedAt ?? ''}` : pos === null ? 'flat' : held.is}`;
+    };
     return live<Deal>(whose, (get): Answer<Deal> => {
       const week = all([account.readFills(get), account.funding(get)], (fills, funding) => ({ fills, funding }));
       if (!has(week)) return week;
-      const now = look(get, market, id, week.value.fills, week.value.funding);
+      const now = look(get, market, id, week.value.fills, week.value.funding, week.at);
       if (now) return 'missing' in now ? now : { ...week, value: now };
       // It began before those seven days, so the list from the first day on is asked, and only then.
       const every = get(everything);
       if (!has(every)) return every;
       const silent = every.value.gaps.find((one) => one.of === 'trading' && !one.came);
       if (silent) return { missing: 'unread', why: `${silent.words}.` };
-      const long = look(get, market, id, every.value.fills, every.value.funding);
-      // what it paid before then isn't here yet, so nobody knows what it came to
-      if (long && !('missing' in long) && !isHere(get, long.openedAt ?? Date.now())) return LOADING;
+      const long = look(get, market, id, every.value.fills, every.value.funding, every.at);
+      // What it paid before then isn't here yet, so nobody knows what it came to. Without an openedAt, wait until all history is settled.
+      if (long && !('missing' in long) && !historyReady(get, long.openedAt)) return LOADING;
       if (long) return 'missing' in long ? long : { ...every, value: long };
       return {
         missing: 'unread',

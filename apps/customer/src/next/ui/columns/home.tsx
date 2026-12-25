@@ -7,6 +7,7 @@ import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
+import { still } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Order, Owned, Plug, Position } from '../../plug.ts';
 import {
@@ -217,7 +218,7 @@ const Money = ({ market, at }: { market: MarketId; at: Dec }): JSX.Element => {
   return <>{m ? numberWords(Number(at), { minimumFractionDigits: 0, maximumFractionDigits: 6 }) : at}</>;
 };
 
-const NONE: Live<null> = { read: () => ({ is: 'unknown', why: '' }), watch: () => () => {} };
+const NONE: Live<null> = still({ is: 'unknown', why: '' });
 /** What this list draws again for: another line, never another price. */
 const useLines = (plug: Plug): void => {
   usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());

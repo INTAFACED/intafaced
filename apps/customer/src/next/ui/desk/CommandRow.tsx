@@ -4,6 +4,7 @@ import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import type { Row, Thing } from '../../base/command/index.ts';
 import { Age } from './core';
 import { cmp, sign, round } from '../../base/dec.ts';
+import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Known, Market, MarketId, Plug } from '../../plug.ts';
@@ -29,7 +30,7 @@ export const Sign = ({ of }: { of: Thing['is'] | 'search' }) => (
 );
 
 /** "about −$27": two signs in a row before a figure can't be read. */
-const said = <T,>(words: T): T | string => (typeof words === 'string' ? words.replace(/≈ ?(?=[−$\d])/g, 'about ') : words);
+const said = <T,>(words: T): T | string => (typeof words === 'string' ? dollars(words).replace(/≈ ?(?=[−$\d])/g, 'about ') : words);
 const KINDS = { room: 'Room', setting: 'Setting', help: 'Help' } as const;
 export function RowView({
   row,
@@ -51,7 +52,7 @@ export function RowView({
         {t.is === 'line' ? (
           <LineNote row={row} />
         ) : row.off ? (
-          `${row.off}${row.note ? ` · ${row.note}` : ''}`
+          said(`${row.off}${row.note ? ` · ${row.note}` : ''}`)
         ) : row.wait?.when ? null : (
           said(row.note)
         )}
@@ -75,7 +76,7 @@ function LineNote({ row }: { row: Row }) {
           : null;
   return (
     <>
-      {row.off ?? row.note}
+      {said(row.off ?? row.note)}
       {from && <b> · {from}</b>}
     </>
   );

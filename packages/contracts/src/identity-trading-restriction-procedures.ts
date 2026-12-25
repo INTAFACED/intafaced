@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { kycCapabilityStateSchema } from './identity-kyc-capabilities.js';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 
 export const IDENTITY_TRADING_RESTRICTION = defineProcedure({
@@ -22,6 +23,7 @@ export const IDENTITY_TRADING_RESTRICTION = defineProcedure({
     selfFrozen: z.boolean(),
     emailProof: z.enum(['accepted', 'missing']),
     rankFeeDiscountBps: z.number().int().min(0).optional(),
+    tradeCrypto: kycCapabilityStateSchema.optional(),
   }),
   samples: [{ verdict: 'accept' }],
 });

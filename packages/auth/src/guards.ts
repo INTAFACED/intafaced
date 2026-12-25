@@ -1,10 +1,8 @@
 import { AuthError, type Principal } from './tokens.js';
-import { PERSON_ONLY_SCOPES, SESSION_MFA_SCOPES, expandScopes, isKeyForbiddenScope, type Scope } from './scopes.js';
+import { PERSON_ONLY_SCOPES, SESSION_MFA_SCOPES, hasScope, isKeyForbiddenScope, type Scope } from './scopes.js';
 
 export function requireScope(principal: Principal, scope: Scope): void {
-  const granted = expandScopes(principal.scopes);
-
-  if (!granted.has(scope)) {
+  if (!hasScope(principal.scopes, scope)) {
     throw new AuthError(`Scope "${scope}" is required`, 'scope.denied');
   }
 

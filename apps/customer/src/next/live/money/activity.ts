@@ -1,5 +1,6 @@
 /** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
 import { add, compare, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { plainly } from '../../base/command/numbers';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
@@ -256,7 +257,9 @@ export function understood(typed: string, now: Time): Asked {
   for (let k = 0; k < list.length; k++) {
     const [word, next] = [list[k]!, list[k + 1] ?? ''];
     const iso = /^(\d{4})-(\d\d)-(\d\d)$/.exec(word);
-    const amount = /^([<>])?\$?(\d[\d,]*(?:\.\d+)?)$/.exec(word);
+    const amount = /^([<>])?\$?(\d[\d.,]*|[.,]\d+)$/.exec(word);
+    const plain = amount ? plainly(amount[2]!) : null;
+    const than = plain !== null ? dec(plain) : null;
     if (word === 'today') span(today.getFullYear(), today.getMonth(), today.getDate());
     else if (word === 'yesterday') span(today.getFullYear(), today.getMonth(), today.getDate() - 1);
     else if (iso) span(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
@@ -267,9 +270,8 @@ export function understood(typed: string, now: Time): Asked {
       const day = /^\d{1,2}$/.test(next) ? Number(next) : null;
       span(yearOf(monthOf(word)), monthOf(word), day);
       if (day !== null) k++;
-    } else if (amount) {
-      const plain = amount[2]!.replaceAll(',', '');
-      amounts.push({ way: (amount[1] as '<' | '>' | undefined) ?? '=', than: dec(plain) ?? ZERO, cents: plain.includes('.') });
+    } else if (amount && plain !== null && than !== null) {
+      amounts.push({ way: (amount[1] as '<' | '>' | undefined) ?? '=', than, cents: plain.includes('.') });
     } else words.push(word);
   }
   return { from, to, amounts, words };

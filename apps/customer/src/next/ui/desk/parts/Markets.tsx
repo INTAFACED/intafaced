@@ -1,7 +1,7 @@
 import { useChange } from '../change';
 import { newYork, usListed } from '../sessions';
 import { EquityCurve } from './Equity';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import { madeBy, madeUntil } from '../../../base/made';
@@ -264,7 +264,7 @@ const WatchRow = memo(function WatchRow({
   trend: boolean;
   live: boolean;
   day?: readonly Candle[];
-  select: () => void;
+  select: (id: MarketId) => void;
   reveal: ReturnType<typeof useMarketPeek>['reveal'];
   hide: () => void;
 }) {
@@ -285,7 +285,7 @@ const WatchRow = memo(function WatchRow({
       className={'watchrow ' + (active ? 'selected' : '')}
       onClick={() => {
         hide();
-        select();
+        select(id);
       }}
       title={called(id) + ' · ' + change.label + (change.stock ? ' NY' : '')}
       onPointerEnter={(e) => {
@@ -321,12 +321,17 @@ function CustomWatch({ daily }: { daily: MarketsPart }) {
   const state = useFeed(daily.lists);
   return <WatchPanel lists={val(state)} />;
 }
+const NO_POSITIONS: import('../../../plug').Live<readonly import('../../../plug').Position[]> = {
+  read: () => ({ is: 'loading' }),
+  watch: () => () => {},
+};
 function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets').List[] }) {
   const p = usePlug(),
     { go, market, popup } = useShell(),
     [mode, setMode] = useState('Watchlist');
+  const selectMarket = useCallback((id: MarketId) => go('desk', id), [go]);
   const watch = useFeed(p.watchlist),
-    positions = useFeed(p.positions),
+    positions = useFeed(mode === 'Held markets' ? p.positions : NO_POSITIONS),
     markets = useFeed(p.markets);
   const popular = useMemo(() => {
     const quotes = val(p.quotes.read());
@@ -444,7 +449,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
             day={days?.[id]}
             id={id}
             active={id === market}
-            select={() => go('desk', id)}
+            select={selectMarket}
           />
         ))}
         {ids && ids.length > visible && (
@@ -465,7 +470,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
                 day={days?.[id]}
                 id={id}
                 active={id === market}
-                select={() => go('desk', id)}
+                select={selectMarket}
               />
             ))}
           </>

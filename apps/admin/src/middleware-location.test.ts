@@ -14,7 +14,7 @@ afterEach(() => {
   }
 });
 
-const paths = ['/', '/tools', '/ledger', '/support', '/jurisdiction', '/%74ools', '/%2574ools', '/accounts/%2e%2e/tools'];
+const paths = ['/', '/tools', '/ledger', '/support', '/%74ools', '/%2574ools', '/accounts/%2e%2e/tools'];
 
 describe('gate redirect survives Next adapter Location parsing', () => {
   for (const origin of [undefined, 'https://console.example']) {

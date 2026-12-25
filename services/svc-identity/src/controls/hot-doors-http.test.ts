@@ -4,6 +4,7 @@ import Fastify from 'fastify';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { z } from 'zod';
 import { createServiceSigner, createServiceVerifier } from '@intafaced/contracts/service-keys';
+import { KYC_CAPABILITIES, type KycCapabilityState } from '@intafaced/contracts/identity-kyc-capabilities';
 import { currentAuthorityResultSchema } from '@intafaced/contracts/account-controls';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import type { CurrentAuthorityInput, CurrentAuthorityResult, Keyring, ServiceName } from '@intafaced/contracts';
@@ -148,6 +149,76 @@ describe('createHotDoorsHttpInterceptor', () => {
       expect(await health.json()).toEqual({ ok: true });
 
       expect(logged.length).toBeGreaterThanOrEqual(7);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('folds tradeCrypto from listKycCapabilities on the raw HTTP trading-restriction door and handles not_found and errors cleanly', async () => {
+    let mode: 'active' | 'inactive' | 'not_found' | 'error' = 'active';
+    const fakeSql = (async () => [
+      { id: USER, restricted: false, self_frozen: false, email_verified_at: new Date(TEST_NOW_MS), rank_xp: '1500' },
+    ]) as never;
+    const capsWith = (state: KycCapabilityState) => ({
+      mapped: true,
+      capabilities: KYC_CAPABILITIES.map((capability) => ({
+        capability,
+        state: capability === 'trade_crypto' ? state : 'active',
+        grantedAt: 'basic' as const,
+        reasonCode: null,
+        reasonText: null,
+        changedAt: null,
+      })),
+    });
+    const intercept = createHotDoorsHttpInterceptor({
+      sql: fakeSql,
+      rank: { feeDiscountBpsForXp: () => 50 },
+      listKycCapabilities: async () => {
+        if (mode === 'not_found') throw Object.assign(new Error('User not found'), { code: 'auth.not_found' });
+        if (mode === 'error') throw new Error('TEST: db timeout');
+        return capsWith(mode);
+      },
+      readCurrentAuthority: async (input) => eligibleReply(input),
+      internalSecret: INTERNAL,
+      bodyBind: 'require',
+    });
+    const app = Fastify({
+      serverFactory: (handler) =>
+        http.createServer((req, res) => {
+          if (intercept(req, res)) return;
+          handler(req, res);
+        }),
+    });
+    const address = await app.listen({ host: '127.0.0.1', port: 0 });
+    try {
+      const trUrl = `${address}/internal/trading-restriction/${USER}`;
+      const authHeaders = () => serviceAuthHeadersForBody('svc-trade', INTERNAL, '');
+
+      const active = await fetch(trUrl, { headers: authHeaders() });
+      expect(active.status).toBe(200);
+      expect(await active.json()).toEqual({
+        userId: USER,
+        restricted: false,
+        selfFrozen: false,
+        emailProof: 'accepted',
+        rankFeeDiscountBps: 50,
+        tradeCrypto: 'active',
+      });
+
+      mode = 'inactive';
+      const inactive = await fetch(trUrl, { headers: authHeaders() });
+      expect(inactive.status).toBe(200);
+      expect(await inactive.json()).toMatchObject({ tradeCrypto: 'inactive' });
+
+      mode = 'not_found';
+      const notFound = await fetch(trUrl, { headers: authHeaders() });
+      expect(notFound.status).toBe(404);
+      expect(await notFound.json()).toMatchObject({ code: 'identity.account_not_found' });
+
+      mode = 'error';
+      const failed = await fetch(trUrl, { headers: authHeaders() });
+      expect(failed.status).toBe(503);
+      expect(await failed.json()).toMatchObject({ code: 'identity.trading_restriction_unavailable' });
     } finally {
       await app.close();
     }

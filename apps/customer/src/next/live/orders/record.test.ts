@@ -222,3 +222,81 @@ it('says what was asked for, how much of it filled, and what became of the rest'
   // The exchange calls it filled and its fills aren't in the list yet: nothing is said, and never that nothing filled.
   expect(recordsOf([], [endOf({ ...over, ended: 'filled' })], wholeOf)).toEqual([]);
 });
+
+// Catches: closing perp orders subtracting a non-dollar fee (such as HYPE) directly from USD realised PnL into OrderRecord.brings.
+it('sets brings to null on closing perp orders with a non-zero non-dollar fee, while allowing dollar and zero fees', () => {
+  const hypeClose = fill('0xhype', 1, 14, {
+    price: '61',
+    amount: '1',
+    positionBefore: '1',
+    venueFee: '0.05',
+    builderFee: '0',
+    feeAsset: 'HYPE',
+    realisedPnl: '1',
+  });
+  const hypeRebate = fill('0xrebate', 1, 15, {
+    price: '61',
+    amount: '1',
+    positionBefore: '1',
+    venueFee: '-0.02',
+    builderFee: '0',
+    feeAsset: 'HYPE',
+    realisedPnl: '1',
+  });
+  const hypeTurn = fill('0xhypeturn', 1, 16, {
+    price: '61',
+    amount: '3',
+    positionBefore: '2',
+    venueFee: '0.09',
+    builderFee: '0',
+    feeAsset: 'HYPE',
+    realisedPnl: '2',
+  });
+  const hypeCancel = [
+    fill('0xhypecancel', 1, 17, {
+      price: '61',
+      amount: '0.5',
+      positionBefore: '1',
+      venueFee: '0.05',
+      builderFee: '0',
+      feeAsset: 'HYPE',
+      realisedPnl: '0.5',
+    }),
+    fill('0xhypecancel', 2, 18, {
+      price: '61',
+      amount: '0.5',
+      positionBefore: '0.5',
+      venueFee: '-0.05',
+      builderFee: '0',
+      feeAsset: 'HYPE',
+      realisedPnl: '0.5',
+    }),
+  ];
+  const hypeZero = fill('0xhypezero', 1, 19, {
+    price: '61',
+    amount: '1',
+    positionBefore: '1',
+    venueFee: '0',
+    builderFee: '0',
+    feeAsset: 'HYPE',
+    realisedPnl: '1',
+  });
+  const usdcPerp = fill('0xusdcperp', 1, 20, {
+    price: '61',
+    amount: '1',
+    positionBefore: '1',
+    venueFee: '0.05',
+    builderFee: '0.01',
+    feeAsset: 'USDC-PERP',
+    realisedPnl: '1',
+  });
+  const byId = new Map(
+    recordsOf([hypeClose, hypeRebate, hypeTurn, ...hypeCancel, hypeZero, usdcPerp], [], () => null).map((one) => [one.id, one]),
+  );
+  expect(byId.get('0xhype')).toMatchObject({ did: 'closed', brings: null, fee: { amount: '0.05', asset: 'HYPE' } });
+  expect(byId.get('0xrebate')).toMatchObject({ did: 'closed', brings: null, fee: { amount: '-0.02', asset: 'HYPE' } });
+  expect(byId.get('0xhypeturn')).toMatchObject({ did: 'turned', brings: null, fee: { amount: '0.09', asset: 'HYPE' } });
+  expect(byId.get('0xhypecancel')).toMatchObject({ did: 'closed', brings: null, fee: { amount: '0', asset: 'HYPE' } });
+  expect(byId.get('0xhypezero')).toMatchObject({ did: 'closed', brings: '1', fee: { amount: '0', asset: 'HYPE' } });
+  expect(byId.get('0xusdcperp')).toMatchObject({ did: 'closed', brings: '0.94', fee: { amount: '0.06', asset: 'USDC' } });
+});

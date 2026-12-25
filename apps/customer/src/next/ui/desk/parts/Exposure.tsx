@@ -1,7 +1,7 @@
 import type { Draft, Preview } from '../../../plug';
 import { add, cmp, sub } from '../../../base/dec';
 import { waitingAtStop } from '../protection';
-import { base, cash, Pair, units, useFeed, useMarket, useNow, usePlug, useShell } from '../core';
+import { base, makes, Pair, units, useFeed, useMarket, useNow, usePlug, useShell } from '../core';
 import { newYork, nyTime, usListed } from '../sessions';
 
 /** Orders at the exchange only. Exit guards and unfilled reduce-only
@@ -57,7 +57,7 @@ export function Exposure({ draft: d, preview: v, id, busy }: { draft: Draft | nu
           </Pair>
           {more && (
             <Pair name="If those fill, at your stop">
-              <span className="neg">{cash(more, true)} more</span>
+              <span className="neg">{makes(more)} more</span>
             </Pair>
           )}
           <button

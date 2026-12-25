@@ -220,7 +220,7 @@ async function streamPublicBook(
   let stop: () => void;
   try {
     stop = await watch({
-      onBook: (book) => send(serverEventText(JSON.stringify(encodeVenueWire(book)))),
+      onBook: (book) => send(serverEventText(venueWireText(book))),
       onRefusal: (refusal) => send(serverEventText(JSON.stringify(refusal), 'refusal')),
     });
   } catch (error) {

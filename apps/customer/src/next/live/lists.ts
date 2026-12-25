@@ -20,6 +20,7 @@ import { joinSharedRecord } from '../../features/watchlists/shared-record';
 import { callAs, type ApiClient, type ApiResult } from '../../shared/api';
 import type { Live, MarketId, Refused } from '../plug';
 import type { Done, List, ListChange, MarketsPart } from '../plug/markets';
+import { noAnswer } from './orders/words';
 import { has, live, map, type Answer, type Get, type Store } from './store';
 
 export interface ListsRecord {
@@ -157,7 +158,7 @@ export function createLists({ api, userId, here, read, again }: ListsDeps) {
         );
         if (answer.ok) return { ok: true, version: answer.data.version, value: answer.data.value };
         if (answer.message.includes(CONFLICT)) return { ok: false, code: CONFLICT };
-        return { ok: false, code: answer.reason === 'uncertain' || answer.reason === 'unreachable' ? NO_ANSWER : 'refused' };
+        return { ok: false, code: noAnswer(answer) ? NO_ANSWER : 'refused' };
       },
     };
     const { outcome, record: now } = await rebaseAndWrite(start.value, io, update, []);

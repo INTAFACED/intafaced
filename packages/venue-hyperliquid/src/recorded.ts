@@ -580,7 +580,7 @@ export function traderRecording(calls: readonly HlRecordedCall[], trader: string
 
 const LISTINGS = new Set(['meta', 'metaAndAssetCtxs', 'spotMeta', 'spotMetaAndAssetCtxs', 'perpDexs', 'predictedFundings']);
 
-const HISTORIES = new Set(['historicalOrders', 'userFillsByTime']);
+const HISTORIES = new Set(['historicalOrders', 'userFillsByTime', 'userTwapSliceFillsByTime']);
 
 const HISTORY_KEPT_MS = 12 * 3_600_000;
 const CANDLES_KEPT = 120;
@@ -616,7 +616,7 @@ export function onlyWhatTheRunReads(calls: readonly HlRecordedCall[], alsoRead: 
     else if (!LISTINGS.has(String(type))) addTo(coins, valuesUnder(['coin'], answer));
   }
   const at = (row: unknown): number => {
-    const time = isRecord(row) ? (row.statusTimestamp ?? row.time) : null;
+    const time = isRecord(row) ? (row.statusTimestamp ?? row.time ?? (isRecord(row.fill) ? row.fill.time : null)) : null;
     return typeof time === 'number' ? time : 0;
   };
   const histories = calls.filter((c) => HISTORIES.has(String(typeOf(c.request)))).flatMap((c) => rowsOf(c.answer));
@@ -657,6 +657,7 @@ export function onlyWhatTheRunReads(calls: readonly HlRecordedCall[], alsoRead: 
       }
       case 'historicalOrders':
       case 'userFillsByTime':
+      case 'userTwapSliceFillsByTime':
         return Array.isArray(answer) ? answer.filter((row) => at(row) >= historyFrom) : answer;
       case 'candleSnapshot':
         return Array.isArray(answer) ? answer.slice(-CANDLES_KEPT) : answer;

@@ -96,6 +96,26 @@ it('warns against real money only where an address takes none', () => {
   expect(dangers('Arbitrum', 42_161)).toEqual([0, 0]);
 });
 
+// Catches: raw API network slugs (or an absent network string) leaking onto the outside deposit route instead of the chain's name.
+it('names the outside trading deposit network through nameOf', () => {
+  const wayFor = (network: string | undefined, chainId: number) =>
+    waysOf({
+      address: '0xme',
+      exchange: 'INTAFACED',
+      route: { value: { ...route, tokenDecimals: 6, chainId, ...(network ? { network } : {}), credits: 'account' }, at: 0 },
+      networks: [{ chainId, name: 'Base Sepolia', coins: { value: [], at: 0 }, unread: [], gas: 'ETH' }],
+      leaves: '0',
+      stays: false,
+      dollar: 'USDC',
+      terms: { missing: 'loading' },
+      spending: null,
+      into: null,
+    }).find((one) => one.id === 'in-trading');
+  expect(wayFor('base_sepolia_raw', 84_532)?.network).toBe('Base Sepolia');
+  expect(wayFor(undefined, 84_532)?.network).toBe('Base Sepolia');
+  expect(wayFor('arb_sepolia_raw', 421_614)?.network).toBe('Arbitrum Sepolia');
+});
+
 // Catches: "Add", "Send" and "Withdraw" in front of a new person with play money, where none of them can do anything.
 it('offers with play money only what leads somewhere', () => {
   const terms = { fees: { networkFee: { known: true, value: '1' }, fee: { known: false } }, arrivalSeconds: 60 };

@@ -13,10 +13,11 @@ import { IDENTITY_SESSION_SETTINGS } from '@intafaced/contracts/identity-session
 import { IDENTITY_SIGNIN_METHODS } from '@intafaced/contracts/identity-signin-methods-procedures';
 import { IDENTITY_TOTP_MANAGE_STATUS } from '@intafaced/contracts/identity-totp-manage-procedures';
 import { IDENTITY_TRUSTED_DEVICES_LIST } from '@intafaced/contracts/identity-trusted-devices-procedures';
+import { NOTIFY_TELEGRAM_STATUS } from '@intafaced/contracts/notify-telegram-procedures';
 import { readDeveloperKeys } from '../../../features/account/developer-keys-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { Answer, Store } from '../store';
-import { readTold } from './telling';
+import { all, derive, type Answer, type Store } from '../store';
+import { readNotifyChannels, type Told } from './telling';
 
 /** One read of the person's own: what it says now, and "look again". */
 export interface Own<T> {
@@ -32,6 +33,15 @@ const LOG = 40;
 
 export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => string | null) {
   const why = (what: string) => `${what} can’t be read right now.`;
+  const channels = own('alert-ways', (signal) => readNotifyChannels(api(), signal), SLOW_MS, why('What we tell you'));
+  const telegram = own('telegram', (signal) => api().call(NOTIFY_TELEGRAM_STATUS, undefined, { signal }), SLOW_MS, why('What we tell you'));
+  const told: Own<Told> = {
+    now: derive((get) => all([get(channels.now), get(telegram.now)] as const, (c, tg): Told => ({ ...c, telegram: tg }))),
+    again() {
+      channels.again();
+      telegram.again();
+    },
+  };
   return {
     factors: own('factors', (signal) => api().call(IDENTITY_FACTOR_STATUS, undefined, { signal }), SLOW_MS, why('How you get in')),
     methods: own('methods', (signal) => api().call(IDENTITY_SIGNIN_METHODS, {}, { signal }), SLOW_MS, why('How you get in')),
@@ -67,7 +77,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
       why('Whether it closes'),
     ),
     handle: own('handle', (signal) => api().call(IDENTITY_HANDLE_GET, undefined, { signal }), SLOW_MS, why('Your name')),
-    told: own('told', (signal) => readTold(api(), signal), SLOW_MS, why('What we tell you')),
+    told,
     keys: own('dev-keys', (signal) => readDeveloperKeys(api(), signal), SLOW_MS, why('Your keys')),
   };
 }

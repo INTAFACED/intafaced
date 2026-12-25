@@ -41,10 +41,10 @@ import {
 } from '../../../../features/trade/plain';
 import { PREPARE_UNREAD } from '../../../../features/trade/venue/send-action';
 import { accountStanding } from '../../../../shared/account-stands';
-import type { ApiClient, ApiResult } from '../../../../shared/api';
+import { wentNowhere, type ApiClient, type ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
-import { refusedAs, shown, type Refusal } from '../../orders/words';
+import { noAnswer, refusedAs, said as cleanWords, shown, type Refusal } from '../../orders/words';
 import { begun, BookUnread, ofAccount, open, type Book, type Entry } from './book';
 import {
   AGAIN,
@@ -216,16 +216,9 @@ const said = (answer: Parameters<typeof refusedAs>[0]): Refusal =>
 const isRefusal = (one: object): one is Refusal => 'refused' in one;
 const same = (a: Dec, b: Dec): boolean => compare(dec(a) ?? ZERO, dec(b) ?? ZERO) === 0;
 const low = (one: string) => one.toLowerCase();
-/** After these nobody knows whether the service did what it was asked. */
-const UNSURE: ReadonlySet<string> = new Set(['uncertain', 'unreachable', 'invalid_response', 'aborted']);
 /** Whether a move still waits for the person, went out (also when it came back since), or never left. */
 const stage = (one: Entry) => (one.is === 'confirm' || one.is === 'sign' ? 'waits' : one.is === 'over' && !one.back ? 'nothing' : 'out');
-const sentence = (words: string): string => {
-  const text = words.trim();
-  if (!text) return 'The exchange didn’t take it.';
-  const first = text[0]!.toUpperCase() + text.slice(1);
-  return /[.!?]$/.test(first) ? first : `${first}.`;
-};
+const sentence = (words: string): string => cleanWords(words, 'The exchange didn’t take it.');
 const ago = (ms: number): string => (ms < 90_000 ? 'a minute ago' : `${Math.round(ms / 60_000)} minutes ago`);
 const later = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /** Three digits that count, rounded up. */
@@ -1263,7 +1256,10 @@ export function createSending(deps: SendingDeps) {
       kept.change(one.id, { is: 'left', tx: answer.data.deliveryTx && low(answer.data.deliveryTx), why: null }, one.is);
       return null;
     }
-    const unsure = answer.ok || UNSURE.has(answer.reason) || code === 'bank.partner_reply_lost';
+    const unsure =
+      answer.ok ||
+      (!wentNowhere(answer) && (noAnswer(answer) || answer.reason === 'invalid_response' || answer.reason === 'aborted')) ||
+      code === 'bank.partner_reply_lost';
     if (unsure) {
       kept.change(one.id, { is: 'asking' }, one.is);
       return null;

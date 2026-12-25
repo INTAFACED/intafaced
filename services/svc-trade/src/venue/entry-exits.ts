@@ -82,7 +82,7 @@ type Protected = 'done' | 'closed' | 'unapproved';
 
 /** The engine's cover of the parts an entry fills in, kept before the entry leaves so that a fill always finds it. */
 export interface PartsCover {
-  readonly save: (prepared: PreparedVenueAction) => Promise<void>;
+  readonly save: (prepared: PreparedVenueAction, actionKey?: string) => Promise<void>;
   readonly settle: (sent: { readonly actionKey: string; readonly outcome: VenueSubmitOutcome }) => Promise<void>;
 }
 
@@ -118,16 +118,31 @@ export class VenueEntryExits {
    */
   coverParts(principal: Principal, region: string): PartsCover {
     const rows = (prepared: PreparedVenueAction) => waitingExitsOf(prepared).map((exit) => ({ userId: principal.userId, region, ...exit }));
+    const savedByKey = new Map<string, PreparedVenueAction>();
+    const keyOf = (prepared: PreparedVenueAction, actionKey?: string): string | null =>
+      actionKey ??
+      (prepared.intent.kind === 'place_orders'
+        ? prepared.intent.actionKey
+        : prepared.intent.kind === 'place_order'
+          ? prepared.intent.clientOrderKey
+          : null);
     return {
-      save: async (prepared) => {
+      save: async (prepared, actionKey) => {
+        const key = keyOf(prepared, actionKey);
+        if (key !== null) savedByKey.set(key, prepared);
         for (const row of rows(prepared)) await this.save(row);
       },
       settle: async ({ actionKey, outcome }) => {
+        const cached = savedByKey.get(actionKey);
+        savedByKey.delete(actionKey);
         if (!outcome.definite) return;
-        const prepared = (await this.deps.door.stored(principal, actionKey))?.prepared;
+        if (outcome.accepted && (!outcome.legs || outcome.legs.length === 0)) return;
+        const prepared = cached ?? (await this.deps.door.stored(principal, actionKey))?.prepared;
         if (!prepared) return;
+        const planned = rows(prepared);
+        if (planned.length === 0) return;
         const [entry, ...exits] = outcome.accepted ? (outcome.legs ?? []) : [];
-        for (const [i, row] of rows(prepared).entries()) {
+        for (const [i, row] of planned.entries()) {
           const refused = !outcome.accepted || entry?.accepted === false || exits[i]?.accepted === false;
           const stands = entry?.accepted === true && entry.order !== null && !restsStill(entry.order);
           if (!refused && !stands) continue;

@@ -604,7 +604,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
     ifTarget: held ? decOrNull(targets?.whole ?? null) : own(atTarget),
     ...(unpaid && (unpaid.stop ?? unpaid.target) !== null ? { bare: unpaid } : {}),
-    ...(held ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
+    ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(reach && atReach ? { stopReach: { price: reach, makes: atReach } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),

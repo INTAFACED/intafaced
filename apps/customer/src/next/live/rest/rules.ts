@@ -26,6 +26,7 @@ import type { Draft, Live, Order, Outcome, Plug, Position, Reviewed, Time } from
 import type { Answer, Before } from '../../plug/person';
 import type { Rest, RestOrder, Rules } from '../../plug/rest';
 import { compare, dec, ZERO } from '../orders/amounts';
+import { isVenueOrderFinal } from '../orders/order-status';
 import { refusedAs } from '../orders/words';
 import { all, live, type Answer as Reading, type Get, type Store } from '../store';
 import { rulesOf, type Count, type DayLoss, type Pause } from './met';
@@ -63,7 +64,6 @@ const UNREAD = 'Your limits can’t be read right now, so nothing is changed. Tr
 const SILENT = 'No answer came, so it may count already. Look at your limits before you try again.';
 const LOOKS = 5;
 const LOOK_MS = 500;
-const ENDED = new Set(['canceled', 'rejected', 'expired']);
 
 const valueOf = <T>(one: Live<T>): T | null => {
   const now = one.read();
@@ -123,11 +123,11 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
     for (let look = 0; look < LOOKS; look += 1) {
       if (look > 0) await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
       last = (await deps.became(order.id).catch(() => null)) ?? last;
-      if (last && (last.status === 'filled' || ENDED.has(last.status))) break;
+      if (last && isVenueOrderFinal(last.status)) break;
     }
     if (!last) return { went: false, words: `Nobody can say yet what became of ${words}. Look at your orders.` };
     if (last.status === 'filled') return { went: false, words: `${capital(words)} filled before it could be cancelled.` };
-    if (!ENDED.has(last.status)) return { went: false, words: `Still waits: ${words}.${why ? ` ${why}` : ''}` };
+    if (!isVenueOrderFinal(last.status)) return { went: false, words: `Still waits: ${words}.${why ? ` ${why}` : ''}` };
     const more = compare(dec(last.filled) ?? ZERO, dec(order.filled) ?? ZERO) > 0;
     return { went: true, words: more ? `Part of ${words} filled before it was cancelled.` : null };
   }

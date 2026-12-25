@@ -201,24 +201,30 @@ const capText = (n: number, per: 'hour' | 'day') =>
 export class TradeLimitGuard {
   constructor(private readonly deps: { readonly store: TradeLimitStore; readonly now: () => Date }) {}
 
+  read(key: TradeLimitKey): Promise<TradeLimitRecord | null> {
+    return this.deps.store.get(key);
+  }
+
   async admit({
     principal,
     venue,
     account,
     intent,
     kindOf,
+    prefetched,
   }: {
     readonly principal: Principal;
     readonly venue: UserVenue;
     readonly account: UserVenueAccount;
     readonly intent: VenueIntent;
     readonly kindOf: Kind;
+    readonly prefetched?: TradeLimitRecord | null;
   }): Promise<readonly TradeLimitWarning[]> {
     let adding = 0;
     for (const o of placed(intent)) if (await opening(o, kindOf)) adding += 1;
     if (adding === 0) return [];
     const key: TradeLimitKey = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
-    const rec = await this.deps.store.get(key);
+    const rec = prefetched !== undefined ? prefetched : await this.deps.store.get(key);
     const now = this.deps.now();
     const held = rec ? inForce(rec, now) : null;
     const active = held?.active ?? null;

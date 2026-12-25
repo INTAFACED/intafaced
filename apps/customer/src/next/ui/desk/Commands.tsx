@@ -1,4 +1,5 @@
 import { useChange } from './change';
+import { dollars } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft, Plug } from '../../plug';
@@ -9,6 +10,8 @@ import {
   base,
   mostTraded,
   cash,
+  costs,
+  makes,
   Icon,
   Pair,
   State,
@@ -134,32 +137,32 @@ function Effect({ draft }: { draft: Draft }) {
               : `At the stop, ${ahead ? 'from now ' : ''}about`
           }
         >
-          <span className={tone(stop.makes)}>{cash(stop.makes, true)}</span>
+          <span className={tone(stop.makes)}>{makes(stop.makes)}</span>
         </Pair>
       )}
       {since && (
         <Pair name={STOP_SAYS.since}>
-          <span className={tone(since)}>{cash(since, true)}</span>
+          <span className={tone(since)}>{makes(since)}</span>
         </Pair>
       )}
       {stop.near && (
         <Pair name={STOP_SAYS.opened(price(v.price))}>
-          <span className={tone(stop.near)}>{cash(stop.near, true)}</span>
+          <span className={tone(stop.near)}>{makes(stop.near)}</span>
         </Pair>
       )}
       {stop.reach && (
         <Pair name={STOP_SAYS.reach(price(stop.reach.price))}>
-          <span className={tone(stop.reach.makes)}>{cash(stop.reach.makes, true)}</span>
+          <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
         </Pair>
       )}
       {stop.whole && (
         <Pair name="Whole position">
-          <span className={tone(stop.whole)}>{cash(stop.whole, true)}</span>
+          <span className={tone(stop.whole)}>{makes(stop.whole)}</span>
         </Pair>
       )}
-      {v.fee != null && <Pair name="Fee">{cash(v.fee)}</Pair>}
+      {v.fee != null && <Pair name="Fee">{costs(v.fee)}</Pair>}
       <Pair name="Available after">{cash(v.after.free)}</Pair>
-      {problem && <span className="warn">{problem.words}</span>}
+      {problem && <span className="warn">{dollars(problem.words)}</span>}
     </div>
   );
 }
@@ -170,15 +173,15 @@ function Ask({ box }: { box: Box }) {
   const Lines = a.ask.grave ? 'ol' : 'ul';
   return (
     <div className="commandAsk">
-      <b>{a.ask.title}</b>
-      {a.ask.note && <p className={a.ask.grave ? 'grave' : ''}>{a.ask.note.split('\n')[0]}</p>}
+      <b>{dollars(a.ask.title)}</b>
+      {a.ask.note && <p className={a.ask.grave ? 'grave' : ''}>{dollars(a.ask.note.split('\n')[0]!)}</p>}
       {a.ask.note?.includes('\n') && (
         <Lines>
           {a.ask.note
             .split('\n')
             .slice(1)
             .map((x) => (
-              <li key={x}>{x}</li>
+              <li key={x}>{dollars(x)}</li>
             ))}
         </Lines>
       )}
@@ -190,7 +193,7 @@ function Ask({ box }: { box: Box }) {
           </label>
           {a.wrong?.field === f.id && (
             <p className="warn" role="alert">
-              {a.wrong.words}
+              {dollars(a.wrong.words)}
             </p>
           )}
         </div>
@@ -281,7 +284,7 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
       <div className="commandFoot">
         <img src={mark} alt="" width={16} />
         <span key={s.refused} role="status">
-          {s.hint ?? s.missing[0] ?? (p.mode === 'watching' ? 'View only' : '')}
+          {dollars(s.hint ?? s.missing[0] ?? (p.mode === 'watching' ? 'View only' : ''))}
         </span>
         {[...s.acts.slice(0, 2), ...s.acts.slice(2).filter((a) => a.id === 'save' && !!s.text)].map((a) => (
           <button

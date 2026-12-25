@@ -12,6 +12,8 @@ import {
   base,
   Buffered,
   cash,
+  costs,
+  makes,
   clock,
   day,
   Icon,
@@ -128,7 +130,7 @@ function Does({ does, market }: { does: Preview; market: string }) {
       )}
       {does.earns ? (
         <Pair name="Result">
-          <b className={tone(does.earns.amount)}>{cash(does.earns.amount, true)}</b>
+          <b className={tone(does.earns.amount)}>{makes(does.earns.amount)}</b>
         </Pair>
       ) : null}
       {!out && does.value && <Pair name="Value">{cash(does.value)}</Pair>}
@@ -140,7 +142,7 @@ function Does({ does, market }: { does: Preview; market: string }) {
               : 'At stop'
           }
         >
-          <b className={tone(atStop(does))}>{cash(atStop(does), true)}</b>
+          <b className={tone(atStop(does))}>{makes(atStop(does))}</b>
         </Pair>
       )}
       {!out && atTarget(does) != null && (
@@ -151,10 +153,10 @@ function Does({ does, market }: { does: Preview; market: string }) {
               : 'At target'
           }
         >
-          <b className={tone(atTarget(does))}>{cash(atTarget(does), true)}</b>
+          <b className={tone(atTarget(does))}>{makes(atTarget(does))}</b>
         </Pair>
       )}
-      {does.fee != null && <Pair name="Fee">{cash(does.fee)}</Pair>}
+      {does.fee != null && <Pair name="Fee">{costs(does.fee)}</Pair>}
     </>
   );
 }
@@ -208,7 +210,7 @@ export function WaitRow({ wait: w }: { wait: Wait }) {
       </td>
       <td className="waitAct">
         {w.draft ? big(w.act) : 'Tell me'}
-        {w.does?.earns && <span className={tone(w.does.earns.amount)}> {cash(w.does.earns.amount, true)}</span>}
+        {w.does?.earns && <span className={tone(w.does.earns.amount)}> {makes(w.does.earns.amount)}</span>}
       </td>
       <td>
         {ready ? <b className="warn">Ready</b> : waitsOn(w.when)}
@@ -302,7 +304,7 @@ export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
         {w.why && <span>{w.why}</span>}
         {w.does?.earns && (
           <span>
-            Now it brings <b className={tone(w.does.earns.amount)}>{cash(w.does.earns.amount, true)}</b>
+            Now it brings <b className={tone(w.does.earns.amount)}>{makes(w.does.earns.amount)}</b>
           </span>
         )}
         {more > 0 && <span className="muted">{more} more</span>}

@@ -13,6 +13,7 @@ import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
+import { costs, makes } from '../columns/cents.ts';
 import {
   costOf,
   Face,
@@ -1097,7 +1098,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         {market ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <h4>{title}</h4>
       </header>
-      {trouble ? <p className="warn">{trouble.words}</p> : null}
+      {trouble ? <p className="warn">{plain(trouble.words)}</p> : null}
       <dl className="rows">
         {v.size ? (
           <Pair name="Size">
@@ -1108,7 +1109,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         {v.price ? <Pair name="Price now">{priced(m, v.price)}</Pair> : null}
         {v.earns ? (
           <Pair name="It brings" t={tone(v.earns.amount)}>
-            {cash(v.earns.amount, true)}
+            {makes(v.earns.amount)}
           </Pair>
         ) : null}
         {stop.at ? (
@@ -1121,17 +1122,17 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         ) : null}
         {stop.near ? (
           <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
-            {cash(stop.near, true)}
+            {makes(stop.near)}
           </Pair>
         ) : null}
         {stop.reach ? (
           <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
-            {cash(stop.reach.makes, true)}
+            {makes(stop.reach.makes)}
           </Pair>
         ) : null}
         {stop.whole ? (
           <Pair name="The whole trade at its stops" t={tone(stop.whole)}>
-            {cash(stop.whole, true)}
+            {makes(stop.whole)}
           </Pair>
         ) : null}
         {target.at ? (
@@ -1142,7 +1143,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
-        {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
+        {v.fee ? <Pair name="Fee">{costs(v.fee)}</Pair> : null}
       </dl>
       <p className="quiet">Nothing is sent yet. You see the review first.</p>
     </div>
