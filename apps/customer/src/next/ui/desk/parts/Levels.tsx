@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent
 import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
-import { makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
+import { cash, makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
@@ -26,10 +26,11 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
     [allOrders, m.id],
   );
   const marketOrdersKey = marketOrders.map((o) => `${o.id}:${o.side}:${o.price}:${o.size}:${o.filled}`).join('|');
-  const draftKey =
-    t.draft?.do === 'open'
-      ? `${JSON.stringify(t.draft)}|${t.kind}|${t.ref ?? ''}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
-      : `${t.kind}|${t.ref ?? ''}`;
+  // One order or several: both have a stop, a target and an entry of their own.
+  const opens = t.draft?.do === 'open' || t.draft?.do === 'ladder' ? t.draft : null;
+  const draftKey = opens
+    ? `${JSON.stringify(opens)}|${t.kind}|${t.ref ?? ''}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
+    : `${t.kind}|${t.ref ?? ''}`;
   const quoteKey = `${t.quote?.mark ?? ''}|${t.quote?.last ?? ''}|${t.quote?.index ?? ''}|${t.quote?.high24h ?? ''}|${t.quote?.low24h ?? ''}|${t.quote?.ask ?? ''}|${t.quote?.bid ?? ''}`;
   const rowsKey = `${marketOrdersKey}#${draftKey}#${quoteKey}`;
   type LevelRow = { key: string; name: string; value: Dec; profit?: Dec | null; result?: string; scenario?: boolean };
@@ -81,11 +82,12 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
       point('24h high', t.quote?.high24h);
       point('24h low', t.quote?.low24h);
       point('Liquidation', pos.liquidation);
-    } else if (t.draft?.do === 'open') {
-      if (t.draft.stop !== 'none') point('Stop', t.draft.stop, t.preview?.ifStop);
-      if (t.draft.target !== 'none') point('Target', t.draft.target, t.preview?.ifTarget);
+    } else if (opens) {
+      if (opens.stop !== 'none') point('Stop', opens.stop, t.preview?.ifStop);
+      if (opens.target !== 'none') point('Target', opens.target, t.preview?.ifTarget);
     }
-    if (t.kind === 'limit' && t.draft) point('Limit', t.ref);
+    if (opens?.do === 'ladder') point('Average', t.preview?.average);
+    else if (t.kind === 'limit' && t.draft) point('Limit', t.ref);
     point('Mark', t.quote?.mark);
     for (const o of marketOrders) point(o.side === 'buy' ? 'Buy limit' : 'Sell limit', o.price);
     if (!pos) {
@@ -157,7 +159,9 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
         >
           <span>{r.name === 'Break-even' ? 'Costs covered' : r.name}</span>
           <span>{price(r.value, m)}</span>
-          <span className={tone(r.profit)}>{r.profit != null ? makes(r.profit) : pos ? 'Unknown' : ''}</span>
+          <span className={tone(r.profit)}>
+            {r.profit != null ? (t.p.replayAt !== undefined ? cash(r.profit, true) : makes(r.profit)) : pos ? 'Unknown' : ''}
+          </span>
         </button>
       ))}
       {pos ? (

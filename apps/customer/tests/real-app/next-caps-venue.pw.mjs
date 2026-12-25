@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
-import { fillTicket, openToTrade, windowsAway } from './next-front.mjs';
+import { fillTicket, marginPanel, openToTrade, windowsAway } from './next-front.mjs';
 const run = nextVenue('caps');
 const wait = { timeout: 30_000 };
 // Catches a typed order taking the leverage of the previous market or silently cutting the requested leverage to fit.
@@ -24,8 +24,10 @@ test('J-derivatives-21 #3 and J-derivatives-27 #3 refuse an opening order one st
     const cap = listings.find((m) => m.symbol === market).maxLeverageBps / 10_000;
     expect(Number.isInteger(cap) && cap > 0).toBe(true);
     await fillTicket(page, { market, side: 'long', size, stop });
-    const leverage = page.getByRole('combobox', { name: 'Leverage', exact: true });
-    await expect(leverage.getByRole('option').last()).toHaveText(cap + '×', wait);
+    const leverage = await marginPanel(page);
+    await expect(leverage.getByText('max ' + cap + '×', { exact: true })).toBeVisible(wait);
+    await page.keyboard.press('Escape');
+    await expect(leverage).toBeHidden();
     await page.keyboard.press('Control+k');
     const box = page.getByRole('dialog', { name: 'Search and do anything' });
     await box.getByRole('combobox').fill('long ' + base.toLowerCase() + ' ' + (cap + 1) + 'x 500 stop ' + stop);

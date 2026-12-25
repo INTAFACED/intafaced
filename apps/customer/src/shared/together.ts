@@ -82,9 +82,10 @@ interface Group {
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
-// Slashes in each route and the colon and slash in each validator are literal query characters.
-// Keep escaping nested query delimiters, plus signs and existing percent escapes.
-const parameter = (value: string): string => encodeURIComponent(value).replaceAll('%2F', '/').replaceAll('%3A', ':');
+// Inside an ask value, ? and = belong to the inner URL. Only & starts the next parameter.
+// Keep escaping ampersands, plus signs, fragments and existing percent escapes.
+const parameter = (value: string): string =>
+  encodeURIComponent(value).replaceAll('%2F', '/').replaceAll('%3A', ':').replaceAll('%3F', '?').replaceAll('%3D', '=');
 type BatchedPart = { readonly part: QueuedPart; readonly route: string; readonly validator: string | undefined };
 
 interface TogetherAnswer {

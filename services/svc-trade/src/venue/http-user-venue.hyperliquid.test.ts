@@ -385,6 +385,30 @@ describe('concurrent read singleflight', () => {
     return { pending, calls, fetchImpl };
   }
 
+  // Catches: a second confirmation inheriting a leverage read begun before another device changed the setting.
+  it('each confirmation reads for itself, even with another confirmation pending', async () => {
+    const { pending, fetchImpl } = deferredFetch();
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 2000, fetch: fetchImpl });
+    const read = (fresh = false) => venue.leverage(acct('0x01'), 'BTC-PERP', fresh ? { fresh } : undefined);
+    const results = [read(), read(), read(true), read(true)];
+    expect(pending).toHaveLength(3);
+    for (const [index, leverageBps] of [
+      [2, 100_000],
+      [1, 50_000],
+      [0, 20_000],
+    ] as const) {
+      pending[index]!.release(
+        Response.json({
+          venueId: 'practice',
+          value: { symbol: 'BTC-PERP', leverageBps, marginMode: 'cross' },
+          asOf: '2026-12-24T10:00:00.000Z',
+          reportedAt: null,
+        }),
+      );
+    }
+    expect((await Promise.all(results)).map((r) => r.value?.leverageBps)).toEqual([20_000, 20_000, 50_000, 100_000]);
+  });
+
   // Catches: duplicate concurrent reads storming the venue, different accounts sharing a response, or /prepare and /submit ever coalescing.
   it('coalesces identical concurrent pure reads within the same lane, isolates accounts and lanes, and never deduplicates /prepare or /submit', async () => {
     const { pending, calls, fetchImpl } = deferredFetch();

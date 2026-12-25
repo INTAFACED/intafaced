@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import {
   USER_VENUE_READS,
@@ -99,7 +100,8 @@ const wireOf = (value: unknown): unknown => madeOnce(wires, value, () => Object.
 
 const AS_OF_KEYS: ReadonlySet<string> = new Set(['venueId', 'account', 'value', 'asOf', 'reportedAt']);
 const MAX_ETAG_SCOPES = 4_096;
-let nextEtag = 0;
+// Readers may outlive this process. Start each instance in a fresh range, then just increment.
+let nextEtag = BigInt(`0x${randomBytes(16).toString('hex')}`);
 const etags = new WeakMap<object, { scope: string; tag: string; more?: Map<string, string> }>();
 
 function etagOf(of: object, scope: string): string {

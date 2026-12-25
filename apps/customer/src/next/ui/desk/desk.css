@@ -927,6 +927,93 @@
   & .toggles button {
     color: var(--accent);
   }
+  /* The distances of a stop or a target, only while somebody is in its field. They lie over what stands under it, so nothing moves. */
+  & .exitFields {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+  }
+  & .orderForm .exitFields > .exitChips {
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    z-index: 9;
+    gap: 0;
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  & .exitChips > small {
+    padding-inline: 8px;
+  }
+  & .orderForm .exitFields > .exitChips > button {
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--soft);
+  }
+  & .orderForm .exitFields > .exitChips > button {
+    border-inline-start: 1px solid var(--edge);
+  }
+  & .orderForm .exitFields > .exitChips > button:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  /* What the size is counted in: it looks and stands as a list of the browser does, and opens under itself. */
+  & .unitPick {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+  }
+  & .field .unitNow {
+    display: inline-block;
+    text-align: start;
+    color: var(--soft);
+    font-size: var(--sm);
+    padding-right: 13px;
+    background: var(--chevron) right 1px center/9px 9px no-repeat;
+    touch-action: none;
+    user-select: none;
+  }
+  & .field .unitNow::after {
+    content: attr(data-widest);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    white-space: pre;
+    visibility: hidden;
+  }
+  & .unitMenu {
+    position: absolute;
+    inset-inline-end: 0;
+    top: 100%;
+    z-index: 9;
+    min-width: 100%;
+    width: max-content;
+    display: grid;
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    border-radius: 0;
+    user-select: none;
+  }
+  & .field .unitMenu > button {
+    height: 24px;
+    padding: 0 12px;
+    justify-content: flex-start;
+    border-radius: 0;
+    background: none;
+    color: var(--soft);
+  }
+  & .field .unitMenu > button.active {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  & .field .unitMenu > [aria-selected='true']::after {
+    content: '✓' / '';
+    margin-inline-start: auto;
+  }
   & .orderForm > div.estimate ~ div.estimate,
   & .profile,
   & .levels {
@@ -1655,6 +1742,18 @@
   & .modify .spread {
     padding-top: 12px;
   }
+  & .marginEdit {
+    --corner: 0px;
+    --r: 0px;
+    display: grid;
+    gap: 10px;
+    font-size: var(--body);
+    overflow-wrap: anywhere;
+  }
+  & .marginEdit .pair > span + span {
+    white-space: normal;
+    text-align: end;
+  }
 }
 .summit {
   & .watch {
@@ -1861,6 +1960,33 @@
     gap: 7px;
     --row: round(19px, var(--px, 1px));
   }
+  /* Market adds the round trip and worst price to the limit quote.
+     Its stop can also show one more line about the fill. */
+  & .orderForm[data-market-estimate] {
+    --estimate-rows: 5;
+    --stop-lines: calc(4lh + 12px);
+  }
+  & .orderForm:is([data-limit-estimate], [data-ladder-estimate]) {
+    --estimate-rows: 3;
+    --stop-lines: calc(3lh + 8px);
+  }
+  /* A ladder adds its average and one row per order or pair of orders. */
+  & .orderForm[data-ladder-estimate] {
+    --estimate-rows: calc(4 + var(--rung-rows));
+  }
+  /* Reserve the quote, Available after with its divider, bar and note.
+     Longer warnings and risk details can still grow. */
+  & .orderForm:is([data-market-estimate], [data-limit-estimate], [data-ladder-estimate]) > .sizing {
+    min-height: calc(var(--estimate-rows) * var(--row) + 13px + 17px + 1lh + var(--stop-room, 0px));
+  }
+  & .orderForm:is([data-market-estimate='stop'], [data-limit-estimate='stop'], [data-ladder-estimate='stop']) {
+    --stop-room: calc(var(--row) + var(--stop-lines) + 13px + 6px);
+    & .orderAction > small:not(:empty) {
+      /* The fee check can take a second line. */
+      min-height: calc(2lh + 5px);
+      align-content: end;
+    }
+  }
   & .orderForm .power,
   & .orderForm .wholeRisk {
     margin-top: 6px;
@@ -1994,6 +2120,7 @@
       height: round(23px, var(--px, 1px));
     }
     & .orderForm {
+      --row: round(23px, var(--px, 1px));
       gap: 8px;
     }
     & .orderForm:has(> .ladderStudy) > .profile {
@@ -2151,7 +2278,8 @@
     font-weight: 470;
   }
   & .ticket .orderForm .toggles {
-    gap: 9px;
+    gap: 2px 9px;
+    flex-wrap: wrap;
     white-space: nowrap;
   }
   & .ledger .head button small {
@@ -2368,6 +2496,7 @@
   & .publicAccounts .field input {
     text-align: left;
   }
+  & .moneyLines .spread,
   & .publicAccounts .spread {
     width: 100%;
     padding: 8px 0;
@@ -2631,5 +2760,42 @@
   }
   & .stopResult b:first-child {
     margin-right: 6px;
+  }
+  & .broken {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    padding: 18px 16px;
+    text-align: center;
+    color: var(--dim);
+  }
+  & .broken .press {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--r);
+    border: 1px solid var(--edge);
+    color: var(--fg);
+  }
+  & .later-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  & .later.over {
+    position: fixed;
+    z-index: 21;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: min(340px, 100% - 28px);
+    padding: 20px;
+    border: 1px solid var(--edge);
+    border-radius: var(--corner);
+    background: var(--glass);
+    backdrop-filter: var(--blur);
+    box-shadow: var(--shadow);
+    outline: 0;
   }
 }

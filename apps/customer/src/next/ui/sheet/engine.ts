@@ -90,6 +90,8 @@ export class Engine {
   thenSays = 'Each line shows what you have today, at the price of then.';
   private frame = 0;
   private slow = 0;
+  private laterTimer = 0;
+  private closed = false;
   private readonly offs: (() => void)[] = [];
   private readonly headOffs: (() => void)[] = [];
   private headDirty = true;
@@ -98,11 +100,12 @@ export class Engine {
   private readonly eye: IntersectionObserver;
 
   readonly room: Room;
-  constructor(plug: Plug, line: Line, room: Room = 'home', letters = 'Inter') {
+  constructor(plug: Plug, line: Line, room: Room = 'home', letters = 'Inter', startOpen = true) {
     this.plug = plug;
     this.line = line;
     this.room = room;
     this.letters = letters;
+    this.closed = !startOpen;
     this.now = readNow(plug);
     this.past = new Histories(plug, (market) => {
       for (const d of this.rows.values()) if (d.row.market === market) d.dirty = true;
@@ -123,22 +126,35 @@ export class Engine {
       },
       { rootMargin: '200px 0px' },
     );
+    if (startOpen) this.open();
+    // A picture drawn before its letters are there would keep the wrong ones.
+    void Promise.all([`500 11px ${lang}`, `460 12px ${lang}`].map((f) => document.fonts.load(f))).then(() => {
+      if (this.closed) return;
+      this.all();
+      this.go();
+    });
+  }
+  /** Attaches (or re-attaches after close() on <Activity mode="hidden">) all feed watchers, observers, and periodic redraws. */
+  open(): void {
+    if (!this.closed && this.offs.length > 0) return;
+    this.closed = false;
+    const { plug, line } = this;
     this.offs.push(
       onAway(() => {
         if (!away()) this.go(true);
       }),
     );
     const idle = (): boolean => !this.parts && !this.rows.size && !this.also.length && !this.drawn.size;
-    let due = false;
     const later = (): void => {
+      if (this.closed) return;
       if (away() || idle()) {
         this.stale = true;
         return;
       }
-      if (due) return;
-      due = true;
-      setTimeout(() => {
-        due = false;
+      if (this.laterTimer) return;
+      this.laterTimer = window.setTimeout(() => {
+        this.laterTimer = 0;
+        if (this.closed) return;
         if (away() || idle()) {
           this.stale = true;
           return;
@@ -166,11 +182,8 @@ export class Engine {
         this.go();
       }),
     );
-    // A picture drawn before its letters are there would keep the wrong ones.
-    void Promise.all([`500 11px ${lang}`, `460 12px ${lang}`].map((f) => document.fonts.load(f))).then(() => {
-      this.all();
-      this.go();
-    });
+    for (const d of this.rows.values()) this.eye.observe(d.el);
+    if (this.parts && this.headOffs.length === 0) this.attachHead();
     this.slow = window.setInterval(() => {
       if (away() || idle()) {
         this.stale = true;
@@ -179,11 +192,20 @@ export class Engine {
       this.all();
       this.go(true);
     }, 15_000);
+    this.all();
+    this.want();
+    this.go(true);
   }
   close(): void {
+    if (this.closed) return;
+    this.closed = true;
     cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    clearTimeout(this.laterTimer);
+    this.laterTimer = 0;
     clearInterval(this.slow);
-    for (const f of this.offs) f();
+    this.slow = 0;
+    for (const f of this.offs.splice(0)) f();
     this.detachHead();
     this.eye.disconnect();
     this.past.close();
@@ -233,18 +255,19 @@ export class Engine {
     this.want();
     this.go(true);
   }
+  private attachHead(): void {
+    const redraw = () => {
+      this.headDirty = true;
+      this.go();
+    };
+    for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
+  }
   private detachHead(): void {
     for (const off of this.headOffs.splice(0)) off();
   }
   head(parts: HeadParts | null): void {
     if (!parts) this.detachHead();
-    else if (!this.parts) {
-      const redraw = () => {
-        this.headDirty = true;
-        this.go();
-      };
-      for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
-    }
+    else if (!this.parts || this.headOffs.length === 0) this.attachHead();
     this.parts = parts;
     this.headDirty = true;
     this.go();
@@ -572,7 +595,7 @@ export class Engine {
       }
     }
     const m = this.line.moment,
-      i = m.is === 'if' && countedOf(this.plug) === 'all' ? ifAll(this.plug, this.now, m.move) : null,
+      i = m.is === 'if' && countedOf(this.plug) === 'all' ? ifAll(this.plug, this.now, m.move, m.only) : null,
       then = this.time();
     this.fit(then.from);
     for (const d of this.rows.values()) {
@@ -797,7 +820,7 @@ export class Engine {
       if (at < from || over.includes(m.state)) continue;
       // What is still on its way hasn't come yet, so it can't be taken back either.
       if ('where' in m.to && m.to.where === where) {
-        if (m.state === 'arrived') out.push({ t: at, v: toPixel(m.arrives ?? m.amount) });
+        if (m.state === 'arrived' && !m.elsewhere) out.push({ t: at, v: toPixel(m.arrives ?? m.amount) });
       } else if ('where' in m.from && m.from.where === where && m.startedAt >= from) out.push({ t: m.startedAt, v: -toPixel(m.amount) });
     }
     return out.sort((a, b) => a.t - b.t);

@@ -209,6 +209,9 @@ describe('a change to the account', () => {
     const first = asked(await run({ do: 'remove way in', id: 'authenticator' })),
       code = asked(await prove(first, { with: 'authenticator', code: '111111' })),
       again = asked(await prove(code, { with: 'authenticator', code: '222222' }));
+    expect(first.next).toBeUndefined();
+    // Catches: the same empty field after a right code, without a word, as if that code had failed (25 Dec 2026).
+    expect(code.next).toContain('That was right');
     expect(again.because).toBeTruthy();
     const second = asked(await prove(again, { with: 'authenticator', code: '333333' }));
     expect(await prove(second, { with: 'authenticator', code: '444444' })).toMatchObject({ result: 'done' });

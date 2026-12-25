@@ -12,6 +12,15 @@ const LONGEST_MS = 60_000;
 type How = 'read' | 'copy' | 'clear';
 /** Where a question stands: in a window of the box, or, on a page without one, on the line itself, whose next press is the yes. */
 type Asks = 'window' | 'line';
+type Question = Extract<CopyNow, { at: 'read' | 'copied' }>;
+
+/** A command can stay open across a new read. Its yes belongs to the question that was shown. */
+function current(copy: CopyPart, shown: Question): boolean {
+  const read = copy.now.read();
+  if (read.is !== 'known' || read.value.at !== shown.at) return false;
+  const now = read.value;
+  return now === shown || (shown.revision !== undefined && shown.revision === now.revision && shown.asks === now.asks && !now.refused);
+}
 
 const told = (words: string, good = true): Do => ({ to: 'told', words, good });
 const yes = (title: string, note: string, go: string, done: () => Do): Do => ({
@@ -28,8 +37,8 @@ function after(copy: CopyPart, how: How, now: CopyNow | null | 'late', asks: Ask
     return how === 'clear' ? told('The copy is gone, and your account from before is back.') : told('Nothing was copied.', false);
   if (now.refused) return told(now.refused, false);
   if (now.asks && asks === 'line') return told(now.asks, false);
-  if (now.at === 'read') return yes('Put this copy in place of your account?', now.asks ?? '', 'Copy it', () => copyIt(copy, asks));
-  if (now.asks) return yes('Clear the copy, and what you did on it?', now.asks, 'Clear it', () => takeBack(copy, asks, true));
+  if (now.at === 'read') return yes('Put this copy in place of your account?', now.asks ?? '', 'Copy it', () => copyIt(copy, asks, now));
+  if (now.asks) return yes('Clear the copy, and what you did on it?', now.asks, 'Clear it', () => takeBack(copy, asks, now));
   const { at, here, trades, orders, coins, line } = now.made;
   const what = [many(trades, 'trade'), many(orders, 'order'), many(coins, 'coin')].join(', ');
   const back = how === 'clear' ? 'Your account from before is back. ' : '';
@@ -50,7 +59,10 @@ const press = (copy: CopyPart, how: How, asks: Asks, send: () => Promise<CopyNow
 });
 
 /** What was typed for the last reading that a line sent: a key that only trades is read as the account it trades for, which has another address. */
-const sent = new WeakMap<CopyPart, { readonly typed: string; readonly found: string | null; readonly at: number }>();
+const sent = new WeakMap<
+  CopyPart,
+  { readonly typed: string; readonly found: string | null; readonly at: number; readonly revision?: number }
+>();
 
 /** Somebody without an account: what was read stands on Home, with the way to an account that keeps it. */
 export const readFor = (copy: CopyPart, address: string, home: Do): Do => press(copy, 'read', 'window', () => copy.read({ address }), home);
@@ -58,19 +70,20 @@ export const readFor = (copy: CopyPart, address: string, home: Do): Do => press(
 const useTrades = (copy: CopyPart, address: string, asks: Asks): Do =>
   press(copy, 'read', asks, async () => {
     const now = await copy.read({ address });
-    if (now?.at === 'read') sent.set(copy, { typed: address, found: now.found.address, at: now.found.at });
+    if (now?.at === 'read') sent.set(copy, { typed: address, found: now.found.address, at: now.found.at, revision: now.revision });
     return now;
   });
 
 /** The question that stands about exactly what was typed here. Null: none, or the reading is another one's. */
 function askedOf(copy: CopyPart, now: CopyNow | null, address: string): string | null {
   const last = sent.get(copy);
-  if (now?.at !== 'read' || last?.typed !== address) return null;
+  if (now?.at !== 'read' || last?.typed !== address || last.revision !== now.revision || now.refused) return null;
   return last.found === now.found.address && last.at === now.found.at ? now.asks : null;
 }
 
 /** Their yes to a copy that takes the place of an account they have traded on. */
-const copyIt = (copy: CopyPart, asks: Asks): Do => press(copy, 'copy', asks, () => copy.copy());
+const copyIt = (copy: CopyPart, asks: Asks, shown: Extract<Question, { at: 'read' }>): Do =>
+  press(copy, 'copy', asks, async () => (current(copy, shown) ? copy.copy() : null));
 
 /** The line of one address. Where the box has no window for a question, the line becomes the yes to it once it was asked: `asks` is that question. */
 export function lineOf(
@@ -78,9 +91,11 @@ export function lineOf(
   now: CopyNow | null,
   address: string,
   owns = false,
-): { readonly asks: string | null; readonly go: Do } {
+): { readonly asks: string | null; readonly go: Do; readonly means: string } {
   const asks = owns ? askedOf(copy, now, address) : null;
-  return { asks, go: asks ? copyIt(copy, 'line') : useTrades(copy, address, owns ? 'line' : 'window') };
+  return asks && now?.at === 'read'
+    ? { asks, go: copyIt(copy, 'line', now), means: `copy|${now.revision ?? now.found.at}|${asks}` }
+    : { asks: null, go: useTrades(copy, address, owns ? 'line' : 'window'), means: 'read' };
 }
 
 export const askTrades = (copy: CopyPart): Do => ({
@@ -105,4 +120,5 @@ export const forgetIt = (copy: CopyPart): Do => ({
 });
 
 /** At once while the copy is as it came: the same address brings it again. Once they have traded on it, the service refuses, and this asks. */
-export const takeBack = (copy: CopyPart, asks: Asks, sure = false): Do => press(copy, 'clear', asks, () => copy.clear(sure));
+export const takeBack = (copy: CopyPart, asks: Asks, shown?: Extract<Question, { at: 'copied' }>): Do =>
+  press(copy, 'clear', asks, async () => (shown && !current(copy, shown) ? null : copy.clear(!!shown)));

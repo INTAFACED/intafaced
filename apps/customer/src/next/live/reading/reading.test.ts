@@ -23,7 +23,16 @@ const ended = (id: string, at: number, result: string): Ended => {
   return { trade, closed: add(dec(result)!, dec('1.5')!), fees: dec('1.5')!, funding: ZERO, steps: [] };
 };
 const fill = (at: number, cost: string) =>
-  partial<Row>({ group: 'trades', at, cost: dec(cost)!, closed: ZERO, paid: ZERO, market: 'XRP-PERP', uncounted: null });
+  partial<Row>({
+    group: 'trades',
+    at,
+    cost: dec(cost)!,
+    closed: ZERO,
+    paid: ZERO,
+    market: 'XRP-PERP',
+    paidFor: 'trading',
+    uncounted: null,
+  });
 
 // Catches: losing an earlier fill or its fee when the same market is traded again.
 it('adds closed amounts, funding and fees exactly in each market and stops at an unknown fee', () => {
@@ -247,12 +256,29 @@ describe('what stands open', () => {
 describe('the last weeks', () => {
   const facts = factsOf([ended('a', on(3), '20'), ended('b', on(9), '1576.19'), ended('c', on(15), '-40'), ended('d', on(22), '12')]);
   const rows = [fill(on(20), '-100'), fill(on(21, 0), '-4.501'), fill(on(23), '-3'), fill(on(24), '0.25')];
-  const weeks = { facts, untold: [], rows, from: 0 };
+  const weeks = { facts, untold: [], rows, silent: false, from: 0 };
   it('tells the best trade of the month with its costs, and what the days since Monday cost', () => {
     const [best, fees] = foundLately(weeks, NOW);
     expect([best?.words, best?.at, best?.trades]).toEqual(['Your best trade this month: XRP long, +$1,576.19.', on(9), ['b']]);
     expect(best?.figures.map((one) => one.amount)).toEqual(['1576.19', '1577.69', '-1.5', '0']);
     expect(fees?.words).toBe('You paid $7.25 in fees this week.');
+  });
+  // Catches: "You paid $7.25 in fees this week" over an Activity that says $10.50, because only the trades were counted; and a sum of the rest while
+  // nobody knows what one of them cost.
+  it('counts every fee of the week, and says nothing while one of them isn’t known', () => {
+    const left = { ...fill(on(22), '-3'), group: 'money' as const, market: null, paidFor: 'withdrawals' as const };
+    const gas = { ...left, cost: dec('-0.25')!, paidFor: 'the network' as const };
+    const of = (more: readonly Row[], silent = false) =>
+      foundLately({ ...weeks, rows: [...rows, ...more], silent }, NOW).find((one) => one.id === 'fees this week');
+    expect(of([left, gas])?.words).toBe('You paid $10.50 in fees this week.');
+    expect(of([left, gas])?.figures.map((one) => [one.name, one.amount])).toEqual([
+      ['Fees', '-10.5'],
+      ['Trading', '-7.25'],
+      ['Withdrawals', '-3'],
+      ['Network', '-0.25'],
+    ]);
+    expect(of([{ ...gas, cost: ZERO, uncounted: 'What ETH was worth isn’t known.' }])).toBeUndefined();
+    expect(of([left, gas], true)).toBeUndefined();
   });
   // Catches: "your best trade" while the best one may be among those that nobody can tell or that the exchange no longer lists.
   it('names no best trade of a month that wasn’t read whole', () => {
@@ -299,7 +325,7 @@ it('never shows one person what another one’s trades say', async () => {
   type From = Parameters<typeof inPieces>[0] extends { read(): Answer<infer F> } ? F : never;
   const of = (whose: string): Answer<From> => ({
     at: NOW,
-    value: { whose, ended: [ended(whose, on(3), '20')], untold: [], rows: [fill(on(3), '-1')], start: null, left: false },
+    value: { whose, ended: [ended(whose, on(3), '20')], untold: [], rows: [fill(on(3), '-1')], silent: false, start: null, left: false },
   });
   let now = of('one');
   const watchers = new Set<() => void>();
@@ -371,7 +397,7 @@ it('names the start and no ranking where older trades are missing', async () => 
   });
   const rows = trades.map((one) => partial<Row>({ ...fill(one.trade.closedAt, '-1.5'), closed: one.closed, market: one.trade.market }));
   const read = async (cut: boolean) =>
-    (await workedOut(fromOf({ whose: 'me', ended: trades, untold: [], rows, cut, came: null }), () => false))?.habits ?? [];
+    (await workedOut(fromOf({ whose: 'me', ended: trades, untold: [], rows, silent: false, cut, came: null }), () => false))?.habits ?? [];
   const [all, later] = [await read(false), await read(true)];
   const ids = (found: readonly Found[]) => found.map((one) => one.id);
   const ranked = ['coin that carries', 'coin that costs', 'few losses', 'few wins', 'given back'];
@@ -394,6 +420,7 @@ it('counts only what was opened once the funding is known, and says from when th
       ended: trades,
       untold: [],
       rows,
+      silent: false,
       cut: false,
       came: { state: 'here', trades: 30, from: null, funding: on(1), older: false, left: 0, words: '', ...came },
     });

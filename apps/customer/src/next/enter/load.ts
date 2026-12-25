@@ -30,6 +30,7 @@ export interface Part {
   } | null;
   /** Its place in the order, 0 first. */ turn: number;
   /** How far it stands from the button, 0 to 1. */ far: number;
+  /** Radial distance from the main chart's center outward, 0 to 1 (0 for the main chart itself). */ fromChart: number;
   /** The one chart that is clearly larger than all others: it takes a little longer. */ main: boolean;
 }
 export interface Place {
@@ -57,9 +58,7 @@ export interface Take {
 const cut = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v),
   part = (v: number, from: number, to: number): number => cut((v - from) / (to - from));
 const out = (v: number): number => 1 - (1 - v) ** 3,
-  out5 = (v: number): number => 1 - (1 - v) ** 5,
-  both = (v: number): number => (v < 0.5 ? 4 * v ** 3 : 1 - (-2 * v + 2) ** 3 / 2),
-  mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+  both = (v: number): number => (v < 0.5 ? 4 * v ** 3 : 1 - (-2 * v + 2) ** 3 / 2);
 
 // ---------------------------------------------------------------- where the desk stands
 
@@ -79,9 +78,7 @@ const TURNS: Readonly<Record<string, number>> = {
   funding: 5,
   foot: 5,
 };
-/** What makes a row in any box. */
-const ROWS = '.head,.tools,.labels,.level,.mid,.watchrow,tr,.subhead,.orderForm>*,.bookRest>*,.wallet>*';
-/** The boxes and the rows as the page has them now; null while there is no desk yet. `z`: how large the frame stands in the window, `dpr`: the dots of a point, `W` and `H`: the window in dots. */
+/** The boxes as the page has them now; null while there is no desk yet. `z`: how large the frame stands in the window, `dpr`: the dots of a point, `W` and `H`: the window in dots. */
 export function measure(doc: Document | null | undefined, z: number, dpr: number, W: number, H: number, at: Place): Stage | null {
   const boxes = [...(doc?.querySelectorAll<HTMLElement>('.summit :is(.topbar,.foot,.box:not([hidden]))') ?? [])];
   if (!doc || boxes.length < 3) return null;
@@ -89,7 +86,6 @@ export function measure(doc: Document | null | undefined, z: number, dpr: number
   const k = z * dpr,
     dot = (v: number): number => Math.round(v * k),
     door: Place = { x: Math.round(at.x * dpr), y: Math.round(at.y * dpr), w: Math.round(at.w * dpr), h: Math.round(at.h * dpr) },
-    least = Math.max(4, Math.round(9 * k)),
     away = Math.hypot(W, H),
     parts: Part[] = [];
   for (const e of boxes) {
@@ -101,65 +97,21 @@ export function measure(doc: Document | null | undefined, z: number, dpr: number
       y = Math.max(0, dot(r.top)),
       right = Math.min(W, dot(r.right)),
       low = Math.min(H, dot(r.bottom)),
-      swept = kind === 'chart',
-      cuts = new Set<number>(),
-      spans: [number, number][] = [],
-      drawn: [number, number][] = [];
-    let mid = NaN;
-    if (!swept)
-      for (const q of panel.querySelectorAll(ROWS)) {
-        const a = q.getBoundingClientRect();
-        if (a.height < 4 || !a.width) continue;
-        spans.push([dot(a.top), dot(a.bottom)]);
-        for (const v of [dot(a.top), dot(a.bottom)]) if (v > y && v < low) cuts.add(v);
-        if (kind === 'book' && q.matches('.mid')) mid = (a.top + a.height / 2) * k;
-      }
-    // A small chart in a list stays in one piece, unless rows lie over it.
-    if (!swept)
-      for (const q of panel.querySelectorAll('svg,canvas')) {
-        const a = q.getBoundingClientRect(),
-          up = Math.max(y, dot(a.top)),
-          end = Math.min(low, dot(a.bottom));
-        if (a.height < 30 || !a.width || end - up < least || [...cuts].some((v) => v > up + 3 && v < end - 3)) continue;
-        drawn.push([up, end]);
-        for (const v of [up, end]) if (v > y && v < low) cuts.add(v);
-      }
-    // Every dot of the box belongs to one row, and none is so thin that it would flicker.
-    const edges = [y];
-    for (const v of [...cuts].sort((a, b) => a - b)) if (v - edges.at(-1)! >= least) edges.push(v);
-    if (edges.length > 1 && low - edges.at(-1)! < least) edges.pop();
-    edges.push(low);
-    const rows = edges.slice(1).flatMap((v, i): Row[] => {
-      const from = edges[i]!,
-        at = (from + v) / 2,
-        over = ([a, b]: [number, number]): boolean => a <= at && b >= at;
-      if (drawn.some(over)) return [{ y: from, h: v - from, drawn: true }];
-      if (!spans.some(over)) return [{ y: from, h: v - from, still: true }];
-      const n = v - from > 3.2 * dot(20) ? Math.round((v - from) / dot(20)) : 1;
-      return Array.from({ length: n }, (_, j) => {
-        const a = Math.round(mix(from, v, j / n));
-        return { y: a, h: Math.round(mix(from, v, (j + 1) / n)) - a };
-      });
-    });
+      swept = kind === 'chart';
     const one: Part = {
       x,
       y,
       w: right - x,
       h: low - y,
       bare: !e.matches('.box'),
-      round: e.matches('.box') ? (parseFloat(doc.defaultView!.getComputedStyle(panel).borderTopLeftRadius) || 0) * k : 0,
-      rows,
-      mid:
-        mid === mid
-          ? Math.max(
-              0,
-              rows.findIndex((q) => mid < q.y + q.h),
-            )
-          : 0,
+      round: e.matches('.box') ? 8 * k : 0,
+      rows: [],
+      mid: 0,
       swept,
       candles: swept ? candlesOf(panel, k, x) : null,
       turn: TURNS[kind] ?? 4,
       far: Math.hypot(Math.max(0, x - door.x), Math.max(0, door.y - low)) / away,
+      fromChart: 0,
       main: false,
     };
     parts.push(one);
@@ -175,6 +127,14 @@ export function measure(doc: Document | null | undefined, z: number, dpr: number
     p.turn = 1.6 + (i * 2.4) / Math.max(3, others.length);
   });
   if (first) first.main = others.every((p) => size(p) * 1.5 < size(first));
+  // Distance outward from the main chart's center so first-visit hairlines radiate from the chart across the desk once.
+  const cx = first ? first.x + first.w / 2 : W * 0.35,
+    cy = first ? first.y + first.h / 2 : H * 0.35,
+    dists = parts.map((p) => (p === first ? 0 : Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy))),
+    maxDist = Math.max(1, ...dists);
+  parts.forEach((p, i) => {
+    p.fromChart = p === first ? 0 : dists[i]! / maxDist;
+  });
   return { w: W, h: H, k: dpr, door, parts };
 }
 /** Where a chart has drawn its candles: it says so on its canvas (ui/desk/chart/stage.ts). */
@@ -207,62 +167,24 @@ const cover = (c: Pen, s: Stage, a: number): void => {
   c.fillStyle = `rgba(${GROUND},${a})`;
   c.fillRect(0, 0, s.w, s.h);
 };
-/** Black over the boxes; between them the desk's own ground comes up as `gaps` goes to nothing. */
-function shut(c: Pen, s: Stage, gaps: number): void {
-  if (gaps >= 1) {
-    cover(c, s, 1);
-    return;
-  }
-  if (gaps > 0) {
-    const p = new Path2D();
-    p.rect(0, 0, s.w, s.h);
-    for (const b of s.parts) p.rect(b.x, b.y, b.w, b.h);
-    c.fillStyle = `rgba(${GROUND},${gaps})`;
-    c.fill(p, 'evenodd');
-  }
-  c.fillStyle = `rgb(${GROUND})`;
-  for (const b of s.parts) c.fillRect(b.x, b.y, b.w, b.h);
-}
-/** A row opens from a hairline to its full height, and for a moment it is a little brighter than it will be. */
-function open(c: Pen, s: Stage, b: Part, r: Row, q: number): void {
-  if (q <= 0) return;
-  if (q >= 1) {
-    c.clearRect(b.x, r.y, b.w, r.h);
-    return;
-  }
-  if (r.drawn) {
-    const to = Math.round(b.w * both(q));
-    c.clearRect(b.x, r.y, to, r.h);
-    if (to < b.w) bar(c, b.x + to, r.y, hair(s), r.h, 0.5 * (1 - q ** 4));
-    return;
-  }
-  const e = out5(q),
-    h = Math.max(1, Math.round(r.h * e)),
-    y = r.y + ((r.h - h) >> 1);
-  c.clearRect(b.x, y, b.w, h);
-  if (r.still) return;
-  bar(c, b.x, y, b.w, h, (b.bare ? 0.05 : 0.14) * (1 - q));
-  if (e < 0.6) bar(c, b.x, r.y + (r.h >> 1), Math.round(b.w * out(cut(q * 5))), hair(s), 0.5 * (1 - e / 0.6));
-}
 /** A chart loads as time runs: whole candles, never half of one, and on from the newest with the same step to where its prices are written. */
 function reach(b: Part, q: number): number {
   let to = b.w * q;
   if (b.candles && q < 1) to = b.candles.end + Math.floor((to - b.candles.end) / b.candles.step) * b.candles.step;
   return Math.min(b.w, Math.round(to));
 }
-function sweep(c: Pen, s: Stage, b: Part, q: number): void {
+/** A luminous hairline glides over the already-live chart without hiding a single candle. */
+function sweepLive(c: Pen, s: Stage, b: Part, q: number): void {
   const to = reach(b, q);
-  if (to <= 0) return;
-  c.clearRect(b.x, b.y, to, b.h);
-  if (q >= 1) return;
+  if (to <= 0 || q >= 1) return;
   const x = b.x + to,
-    tail = Math.min(to, Math.round((b.main ? 0.17 : 0.24) * b.w));
+    tail = Math.min(to, Math.round((b.main ? 0.16 : 0.22) * b.w));
   const g = c.createLinearGradient(x - tail, 0, x, 0);
   g.addColorStop(0, ink(0));
-  g.addColorStop(1, ink(0.075));
+  g.addColorStop(1, ink(0.065 * (1 - q ** 4)));
   c.fillStyle = g;
   c.fillRect(x - tail, b.y, tail, b.h);
-  if (to < b.w) bar(c, x, b.y, hair(s), b.h, 0.9 * (1 - q ** 8));
+  if (to < b.w) bar(c, x, b.y, hair(s), b.h, 0.85 * (1 - q ** 6));
 }
 /** The edges of a box, from the corner nearest to the button both ways round, with a brighter tip. Round where the box is round. */
 function trace(c: Pen, s: Stage, b: Part, q: number, a: number): void {
@@ -327,68 +249,62 @@ function edge(c: Pen, s: Stage): void {
 
 // ---------------------------------------------------------------- in, back, and while it waits
 
-/** When its edges set out: near the button first. */
-const sets = (b: Part): number => b.far * 40;
-/** How far a chart is, and how far a row is, at this millisecond. */
-const begins = (b: Part): number => 20 + b.turn * 16,
-  swept = (b: Part, ms: number): number => both(part(ms, begins(b), begins(b) + (b.main ? 160 : 120)));
-const opened = (b: Part, i: number, ms: number): number => {
-  const n = b.rows.length,
-    t = begins(b) + (Math.abs(i - b.mid) / Math.max(1, b.mid, n - 1 - b.mid)) * Math.min(95, n * 4);
-  return part(ms, t, t + (b.rows[i]!.drawn ? 75 : 50));
-};
-/** Lines trace every part where it belongs, then all parts load at the same time. */
-export const LOADS: Take = {
-  ms: 280,
+/** First visit of a session: hairlines radiate outward from the main chart once over the living desk (~760 ms), with zero dim over numbers. */
+export const LOADS_FIRST: Take = {
+  ms: 760,
   front: 0,
   paint(c, ms, s) {
     c.clearRect(0, 0, s.w, s.h);
     if (ms >= this.ms) return;
-    shut(c, s, 1 - both(part(ms, 40, 220)));
-    // The ground of every box comes up with its edges, so there is a desk before anything is written on it.
-    for (const b of s.parts)
-      if (!b.bare) {
-        c.fillStyle = ink(0.034 * both(part(ms, sets(b) + 10, sets(b) + 65)));
-        c.beginPath();
-        c.roundRect(b.x, b.y, b.w, b.h, b.round);
-        c.fill();
-      }
-    for (const b of s.parts)
-      if (b.swept) sweep(c, s, b, swept(b, ms));
-      else b.rows.forEach((r, i) => open(c, s, b, r, opened(b, i, ms)));
+    const alpha = 0.58 * (1 - part(ms, 520, this.ms));
     for (const b of s.parts) {
-      trace(c, s, b, out(part(ms, sets(b), sets(b) + 70)), 0.4 * (1 - part(ms, 200, this.ms)));
+      const start = b.main ? 0 : 95 + b.fromChart * 265;
+      if (b.swept) {
+        const q = both(part(ms, b.main ? 25 : start + 25, b.main ? 470 : start + 265));
+        sweepLive(c, s, b, q);
+      }
+      trace(c, s, b, out(part(ms, start, start + 250)), alpha);
     }
-    leaves(c, s, 0.7 * (1 - part(ms, 15, 75)));
+    leaves(c, s, 0.55 * (1 - part(ms, 0, 110)));
   },
-  shows(ms, s, x, y) {
-    if (ms >= this.ms) return true;
-    const X = x * s.k,
-      Y = y * s.k;
-    const b = s.parts.find((p) => X >= p.x && X <= p.x + p.w && Y >= p.y && Y <= p.y + p.h);
-    if (!b) return false;
-    if (b.swept) return X - b.x < reach(b, swept(b, ms));
-    const i = b.rows.findIndex((r) => Y >= r.y && Y <= r.y + r.h);
-    return i >= 0 && opened(b, i, ms) > 0.35;
+  shows() {
+    return true;
   },
 };
-/** The way back: calm, a short dark between the two. */
-export const BACK: Take = {
-  ms: 140,
-  front: 50,
+/** Repeated visits: quick ~85 ms hairline radiating from the main chart over the already-live desk, zero dim and zero block. */
+export const LOADS: Take = {
+  ms: 85,
+  front: 0,
   paint(c, ms, s) {
     c.clearRect(0, 0, s.w, s.h);
-    if (ms < this.ms) cover(c, s, ms < this.front ? both(part(ms, -4, this.front)) : 1 - both(part(ms, this.front, this.ms)));
+    if (ms >= this.ms) return;
+    const alpha = 0.5 * (1 - part(ms, 45, this.ms));
+    for (const b of s.parts) {
+      const start = b.main ? 0 : b.fromChart * 18;
+      if (b.swept) sweepLive(c, s, b, both(part(ms, start, start + (b.main ? 72 : 60))));
+      trace(c, s, b, out(part(ms, start, start + 52)), alpha);
+    }
+    leaves(c, s, 0.55 * (1 - part(ms, 0, 45)));
   },
-  shows(ms) {
-    return ms >= this.front + 45;
+  shows() {
+    return true;
   },
 };
-/** Nothing stands there to trace yet: Home stays in sight, darker, and one short light goes round the button until the desk is there. */
-const DIM = 0.62;
+/** The way back: Home appears at once under a brief, calm veil that lets presses pass straight through. */
+export const BACK: Take = {
+  ms: 85,
+  front: 0,
+  paint(c, ms, s) {
+    c.clearRect(0, 0, s.w, s.h);
+    if (ms < this.ms) cover(c, s, 0.22 * (1 - out(part(ms, 0, this.ms))));
+  },
+  shows() {
+    return true;
+  },
+};
+/** Nothing stands there to trace yet: never black out the screen — keep only a calm light moving round the Door edge. */
 export function waiting(c: Pen, ms: number, s: Stage): void {
   c.clearRect(0, 0, s.w, s.h);
-  cover(c, s, DIM * out(part(ms, -14, 160)));
   const all = 2 * (s.door.w + s.door.h) - 8 * s.k * (8 - 2 * Math.PI);
   leaves(c, s, 0.3);
   edge(c, s);
