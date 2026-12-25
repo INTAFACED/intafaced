@@ -47,6 +47,8 @@ export type RequestOptions = {
   bearer?: string;
   keepSessionFor?: readonly string[];
   keepalive?: boolean;
+  /** How long this one is waited for, in ms. Without it, as long as every other. */
+  timeoutMs?: number;
 };
 export type RestOptions = RequestOptions & {
   method?: 'GET' | 'POST' | 'DELETE' | 'PUT' | 'PATCH';
@@ -167,7 +169,10 @@ export function createApiClient(
     const cancel = () => controller.abort(requestOptions.signal?.reason);
     if (requestOptions.signal?.aborted) cancel();
     else requestOptions.signal?.addEventListener('abort', cancel, { once: true });
-    const timeout = setTimeout(() => controller.abort(new Error('Request timed out')), options.timeoutMs ?? 15_000);
+    const timeout = setTimeout(
+      () => controller.abort(new Error('Request timed out')),
+      requestOptions.timeoutMs ?? options.timeoutMs ?? 15_000,
+    );
     try {
       const kept =
         method === 'GET'
