@@ -15,6 +15,8 @@ vi.mock('./parts/ActivityNotice', () => ({ ActivityNotice: () => null }));
 vi.mock('./after', async (all) => ({ ...(await all<object>()), Pulse: () => null }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+/** The part of it that the desk reads here, each field checked. */
+const partial = <T,>(some: Partial<T>): T => some as T;
 const live = <T,>(value: T): Live<T> => {
   const known: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => known, watch: () => () => {} };
@@ -29,7 +31,7 @@ beforeEach(() => {
 });
 afterEach(() => act(async () => root.unmount()));
 async function openMenu(mode: Plug['mode'], away?: typeof leave) {
-  const plug = {
+  const plug = partial<Plug>({
     mode,
     who: live({ as: 'person', name: 'TEST', blocked: null }),
     account: NOT_YET,
@@ -37,13 +39,13 @@ async function openMenu(mode: Plug['mode'], away?: typeof leave) {
     orders: live([]),
     markets: live([]),
     holds: live([]),
-    watchlist: live([]),
+    watchlist: { ...live<readonly string[]>([]), set: () => {} },
     fills: live([]),
     events: live([]),
     quote: () => NOT_YET,
     quotes: NOT_YET,
-  } as unknown as Plug;
-  await act(async () => root.render(<Desktop plug={plug} version="1" {...(away ? { leave: away } : {})} />));
+  });
+  await act(async () => root.render(<Desktop plug={plug} version={1} {...(away ? { leave: away } : {})} />));
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Trading account"]')!.click());
 }
 const line = (words: string) => [...document.querySelectorAll<HTMLButtonElement>('dialog button')].find((one) => one.textContent === words);
