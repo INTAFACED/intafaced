@@ -354,7 +354,7 @@ export class Liquid {
     // go() resets the clock after an idle spell. Count only consecutive late frames during motion.
     const gap = now - this.last;
     this.lateFrames = this.active && gap > 200 ? this.lateFrames + 1 : 0;
-    if (this.lateFrames === 3) return this.onStall();
+    if (this.lateFrames === 3 || (this.active && this.held && gap >= 1000)) return this.onStall();
     // Input can arrive after the browser timestamps the frame which is about to run.
     const dt = Math.max(0, Math.min(80, gap));
     this.last = now;
