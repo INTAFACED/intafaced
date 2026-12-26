@@ -127,7 +127,14 @@ function forecast(plug: Plug, { move, only }: Ask) {
     coinRows.map((c) => c.change),
     cents.coins,
   );
-  const profit = only ? add(shown(account.value.openProfit), cents.trades) : add(...profits);
+  // What stands above the open trades is theirs alone: what a waiting order opens has its own line and its own row.
+  const opened = answer.opened.flatMap((o) => (o.profit === null ? [] : [o.market]));
+  const ofOrders = add('0', ...opened.map((id) => ends.get(id)!.change));
+  const profit = only
+    ? sub(add(shown(account.value.openProfit), cents.trades), ofOrders)
+    : opened.length
+      ? sub(add('0', ...rounded), ofOrders)
+      : add(...profits);
   const places = n.each.filter((h) => h.asset === 'USDC' && !h.onItsWay && h.value !== null);
   const dollars = new Map<string, Dec>();
   if (only) {
