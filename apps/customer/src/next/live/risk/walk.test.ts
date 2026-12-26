@@ -92,7 +92,7 @@ describe('can I walk away', () => {
     const wide = worstDayStopPrice(bare)!;
     expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: wide, target: 'keep' })))).toMatchObject({
       is: 'not yet',
-      line: expect.stringMatching(/^The BTC auto-sell holds until/),
+      line: expect.stringMatching(/^In a crash the exchange can close the BTC trade before its auto-sell does\. The auto-sell holds until/),
     });
     const stopOffered = offeredStop({ ...bare, alone: true, tested: fix?.do === 'protect' ? fix.stop : null })!;
     expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: stopOffered, target: 'keep' }))).is).toBe('go');
@@ -337,6 +337,32 @@ describe('can I walk away', () => {
     // The exchange closes this one at about 1,520: a stop below that really is too late.
     x.stops = [stop(1510, { id: 'ETH' })];
     expect(walkOf(ownOf(x)).line).toContain('The ETH auto-sell comes too late. The exchange closes you first.');
+  });
+
+  // Catches: "The ETH auto-sell holds until 0.1% past its price." as all somebody hears after they set the stop we offered.
+  it('says of a stop that may fill too late in a crash what happens then, and what it costs at worst', () => {
+    const x = new Exchange('person');
+    x.hours = 24;
+    x.cash[''] = 9200;
+    x.held = [
+      held({
+        id: 'ETH',
+        size: 0.1264,
+        mark: 1572.1,
+        entry: 1573.7,
+        leverage: 20,
+        shared: false,
+        own: 9.86,
+        book: Array.from({ length: 20 }, (_, i) => [1572 - i * 0.1, 50] as const),
+      }),
+    ];
+    x.stops = [stop(1541.6, { id: 'ETH' })];
+    expect(walkOf(ownOf(x))).toMatchObject({
+      is: 'not yet',
+      line: expect.stringMatching(
+        /^In a crash the exchange can close the ETH trade before its auto-sell does\. The auto-sell holds until \d\.\d% past its price\. At worst you lose the \$\d+\.\d\d set aside for it\.$/,
+      ),
+    });
   });
 
   // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.
