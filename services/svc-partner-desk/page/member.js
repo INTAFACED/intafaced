@@ -420,8 +420,12 @@ export function makeMember() {
           },
         }),
         sides = h('div');
+      /** The order as it stands on the screen: the press sends this one and no other. */
+      let shown = null,
+        isSending = false;
       const show = () => {
-        const o = orderOf();
+        if (isSending) return;
+        const o = (shown = orderOf());
         if (!o) {
           put(out, h('p.small', null, 'Reading the price from Hyperliquid…'));
           put(send, ordered.side === 'buy' ? 'Buy' : 'Sell');
@@ -455,22 +459,18 @@ export function makeMember() {
       lens.dataset.sides = '1';
       lens.choose(ordered.side);
       sides.append(lens);
-      let sending = null;
       const send = Act(
         'Buy',
         async () => {
-          // The very same order until its answer is known: asking again can never make a second one.
-          sending ??= orderOf();
-          if (!sending) throw new Error('The price isn’t here yet. Try again in a moment.');
-          if (D.of(sending.size) === 0n) {
-            sending = null;
-            throw new Error('Say first for how many dollars.');
-          }
+          if (!shown) throw new Error('The price isn’t here yet. Try again in a moment.');
+          if (D.of(shown.size) === 0n) throw new Error('Say first for how many dollars.');
+          isSending = true;
           put(send, 'Sent, waiting for Hyperliquid');
           try {
-            order = await last.place(sending);
+            // One that may have left is in `last`, and then it is asked about, whatever stands here: see last-order.js.
+            order = await last.place(shown);
           } catch (e) {
-            if (e.code) sending = null;
+            isSending = false;
             show();
             if (/does not exist/i.test(e.message)) forgetTradingKey();
             if (last.unclear()) {
@@ -781,15 +781,12 @@ export function makeMember() {
         );
       }),
       prices = reach_.map((x) => x.lastChild);
-    let priced = priceOf(coin) !== null;
     const every = () => {
       put(price, priceOf(coin) === null ? '–' : many(priceOf(coin)));
       drawIt();
       for (const b of prices) put(b, priceOf(b.of) === null ? '–' : many(priceOf(b.of)));
-      if (!priced && priceOf(coin) !== null) {
-        priced = true;
-        box.show?.();
-      }
+      // The size and the limit follow the price, so what is pressed is what is read.
+      box.show?.();
     };
     const market = h(
       'section.pane.market',

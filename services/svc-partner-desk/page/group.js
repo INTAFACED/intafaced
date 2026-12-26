@@ -158,14 +158,24 @@ export function makeGroup() {
       t = d.earned.today,
       part = d.leaderPart,
       unread = days.filter((x) => x.result === 'not_checkable').length,
-      off = days.filter((x) => x.result !== 'matched').length - unread;
+      off = days.filter((x) => x.result !== 'matched').length - unread,
+      // Only the last 31 days are read here, so nothing is said about the ones before.
+      them = n > days.length ? `the last ${days.length}` : 'them',
+      how =
+        off || unread
+          ? [off && `${off} of ${them} ${off > 1 ? 'don’t' : 'doesn’t'} add up`, unread && `Hyperliquid couldn’t be read for ${unread}`]
+              .filter(Boolean)
+              .join(', ')
+          : n > days.length
+            ? `${them} match${days.length > 1 ? '' : 'es'} Hyperliquid`
+            : n > 1
+              ? 'every one matches Hyperliquid'
+              : 'and it matches Hyperliquid';
     put(r.label, h('b', null, d.name), n ? ` earned since ${day(d.openedAt)}` : ', since today');
     put(r.fig, figure(d.earned.total));
     put(
       r.sub,
-      !n
-        ? `Counted when the day closes, about ${closes()}`
-        : `${n} day${n > 1 ? 's' : ''} closed, ${off || unread ? [off && `${off} of them ${off > 1 ? 'don’t' : 'doesn’t'} add up`, unread && `Hyperliquid couldn’t be read for ${unread}`].filter(Boolean).join(', ') : n > 1 ? 'every one matches Hyperliquid' : 'and it matches Hyperliquid'}`,
+      !n ? `Counted when the day closes, about ${closes()}` : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}`,
     );
     r.monthBox.hidden = d.earned.month === d.earned.total;
     put(r.month, cash(d.earned.month));
