@@ -160,7 +160,11 @@ export class BorrowedBooks {
       const candidates = best(WEIGHED);
       const tells = (one: (typeof found)[number]): number => {
         const it = saves.get(one);
-        return it === undefined ? 1 : !it || it.saves <= 0n ? 0 : !it.heldOn ? 2 : one.good ? 4 : 3;
+        if (it === undefined) return 1;
+        if (!it || it.saves <= 0n) return 0;
+        // Less than a hundredth of what it is worth is nothing to look back for, however clean it is.
+        if (it.saves * 100n < one.book.worth) return 2;
+        return !it.heldOn ? 3 : one.good ? 5 : 4;
       };
       const much = (one: (typeof found)[number]): bigint => saves.get(one)?.saves ?? 0n;
       for (const one of candidates) {
