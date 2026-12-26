@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import type { Account, Live, Plug, Position } from '../plug.ts';
 import type { CopyNow, CopyPart } from '../plug/copy.ts';
+import type { ReplayPart } from '../plug/replay.ts';
 import { createRoomCommand } from './room-command.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -25,6 +26,7 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean) => {
       quote: () => live({}) as never,
       book: () => live({ bids: [], asks: [] }),
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+      replay: partial<ReplayPart>({}),
       ...(as === 'person' ? { copy: partial<CopyPart>({ now: live<CopyNow>(copied) }) } : {}),
     }),
     { c } = createRoomCommand({ plug, here: () => null, go, visit, onColours: () => undefined, phone });
@@ -81,4 +83,29 @@ it('Enter on "desk" goes there, and somebody signed out reaches Support', () => 
   }
   c.run(c.read().rows[0]!);
   expect(visit.mock.calls.at(-1)?.[0]).toMatchObject({ room: 'door', part: 'write' });
+});
+
+// Catches: somebody who saw the first minute once, or has an account, and never finds it again (nobody found it on the beta, 26 Dec 2026).
+it.each([
+  ['person', false],
+  ['visitor', false],
+  ['person', true],
+] as const)('the recorded minute is found in the words people have for it (%s, phone: %s)', (as, phone) => {
+  const { c, visit } = boxOf(as, phone);
+  for (const words of [
+    'show me the first minute',
+    'first minute',
+    'the first minute',
+    'onboarding',
+    'intro',
+    'tutorial',
+    'how does this work',
+    'show me around',
+  ]) {
+    c.open();
+    c.type(words);
+    expect([words, c.read().rows[0]?.id]).toEqual([words, 'place:first-minute']);
+  }
+  c.run(c.read().rows[0]!);
+  expect(visit.mock.calls.at(-1)?.[0]).toEqual({ room: 'desk', part: 'btc-dec24-1815' });
 });
