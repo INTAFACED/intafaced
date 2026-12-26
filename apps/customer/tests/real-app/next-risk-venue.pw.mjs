@@ -65,7 +65,11 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   await expect(form).toContainText(/the stop has to be below 3,000/, wait);
   await expect(theTrade(page).button).toBeDisabled();
   expect(calls.of('submit')).toHaveLength(0);
-  await form.getByRole('button', { name: 'Details', exact: true }).click();
+  // The disclosure arrow is CSS content and can be part of the accessible name.
+  const detailsButton = form.getByRole('button').filter({ hasText: /^Details$/ });
+  await expect(detailsButton).toHaveAttribute('aria-expanded', 'false');
+  await detailsButton.click();
+  await expect(detailsButton).toHaveAttribute('aria-expanded', 'true');
   await expect(form.getByLabel('Stop price', { exact: true })).toHaveValue('3100');
   await form.getByLabel('Stop price', { exact: true }).fill(stop);
   await expect(form.getByText(size + ' ETH', { exact: true })).toBeVisible(wait);
