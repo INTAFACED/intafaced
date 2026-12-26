@@ -6,6 +6,7 @@ import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
+import { takeReview } from '../../base/warm-review.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -264,7 +265,7 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect',
     danger = useDanger(plug, draft, m, state !== 'read');
