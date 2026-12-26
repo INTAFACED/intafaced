@@ -22,7 +22,7 @@ import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
 import { T0CandleChart } from './charts';
-import { coinOf, deltaTone, px, quantity, signedUsd, utcClock, utcDateTime, utcDateWindow } from './format';
+import { coinOf, deltaTone, px, quantity, signedUsd, clock, dateTime, dateWindow, inOwnTime } from './format';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
 import { rememberReplay } from './recent';
@@ -603,7 +603,7 @@ export function ReplayRoom({
         : ownAccount
           ? 'Your costliest ten minutes'
           : 'Costliest ten minutes';
-  const windowLabel = scenario ? (result ? utcDateWindow(result.startMs, result.endMs) : utcDateTime(scenario.startMs)) : '';
+  const windowLabel = scenario ? (result ? dateWindow(result.startMs, result.endMs) : dateTime(scenario.startMs)) : '';
   const addrSuffix = showingTrade ? '' : scenario?.address ? ` · ${shortAddr(scenario.address)}` : '';
 
   const allGaps = result ? result.gaps : (scenario?.gaps ?? []);
@@ -743,7 +743,7 @@ export function ReplayRoom({
 
         {error ? (
           <div className="rp-desk-err" role="alert">
-            <span>{error}</span>
+            <span>{inOwnTime(error)}</span>
             <button type="button" className="rp-link-quiet" onClick={() => setError('')}>
               Dismiss
             </button>
@@ -800,10 +800,10 @@ export function ReplayRoom({
             <span className="rp-quiet-crumb">
               {showingTrade || scenario.partialSearch ? (
                 <>
-                  <b>{titleLead}</b> · {windowLabel.replace(' UTC', '')}
+                  <b>{titleLead}</b> · {windowLabel}
                 </>
               ) : (
-                windowLabel.replace(' UTC', '')
+                windowLabel
               )}
             </span>
           ) : null}
@@ -845,7 +845,7 @@ export function ReplayRoom({
         <WrapPane className="rp-state-pane" r={wrapRadius}>
           <div className="rp-state-inner">
             <p className="rp-state-sentence" role="alert">
-              {error}
+              {inOwnTime(error)}
             </p>
             <div className="rp-state-actions">
               {showingTrade ? (
@@ -978,7 +978,7 @@ export function ReplayRoom({
                     </b>
                   </span>
                   <span className="dim rp-sm">
-                    {activePosition.leverage}× {activePosition.marginMode} · {utcClock(scenario.startMs)} UTC
+                    {activePosition.leverage}× {activePosition.marginMode} · {clock(scenario.startMs)}
                   </span>
                 </div>
                 <div className="rp-ph-pair" style={{ paddingTop: 8 }}>

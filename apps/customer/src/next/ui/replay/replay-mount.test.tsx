@@ -26,6 +26,8 @@ import { OutcomeView } from './outcome';
 import { createReplayPlug } from './replay-plug';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// Somebody eight hours ahead of UTC: every time in the room is theirs.
+process.env.TZ = 'Asia/Makassar';
 
 const SCENARIO: ReplayScenarioPublic = {
   id: 'btc-dec24-1815',
@@ -490,7 +492,7 @@ test('signed-in play account uses ownAccount, shows one-sentence guidance when t
 
   expect(ownAccount).toHaveBeenCalledTimes(1);
   expect(fromAddress).not.toHaveBeenCalled();
-  expect(document.body.textContent ?? '').toContain('will work from 08:13 UTC.');
+  expect(document.body.textContent ?? '').toContain('will work from 16:13.');
 
   const recordedBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Try a recorded session'));
   expect(recordedBtn).toBeDefined();
@@ -527,7 +529,7 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
     primaryMarket: 'BTC-PERP',
   };
 
-  // 1. Success path: names the trade ("Your ETH trade · 26 Dec, 08:51 UTC") instead of "Your costliest ten minutes"
+  // 1. Success path: names the trade ("Your ETH trade · 26 Dec, 16:51") instead of "Your costliest ten minutes"
   const callsOk: (ReplayOwnLookupOptions | undefined)[] = [];
   const toTrades = vi.fn();
   const replayOk: ReplayPart = {
@@ -556,7 +558,7 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
   expect(callsOk[0]?.trade).toEqual(ethTrade);
   const headText = document.body.textContent ?? '';
   expect(headText).toContain('Your ETH trade');
-  expect(headText).toContain('26 Dec, 08:51 UTC');
+  expect(headText).toContain('26 Dec, 16:51');
   // Catches: a desk that looks like the real one with nothing that says what to do there or that it isn't (seen on the beta on 26 Dec 2026).
   expect(headText).toContain('Change one decision. The next ten minutes are hidden.');
   expect(headText).toContain('Simulation · Account untouched');

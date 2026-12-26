@@ -8,7 +8,7 @@ import { cmp, toPixel } from '../../base/dec';
 import { cover, veil } from '../../base/veil';
 import type { Dec } from '../../plug';
 import type { ReplayCandle, ReplayEvent, ReplayFrame, ReplayPosition } from '../../plug/replay';
-import { coinOf, fixedDec, px, signedUsd, usd, utcClock } from './format';
+import { coinOf, fixedDec, px, signedUsd, usd, clock } from './format';
 import { displayedChange } from './receipt';
 
 const DOTS = '••••';
@@ -248,7 +248,7 @@ export function DualRaceChart({
                 fontSize={compact ? 10 : 11}
                 fontFamily="Glass, system-ui, sans-serif"
               >
-                {utcClock(t)}
+                {clock(t)}
               </text>
             </g>
           );
@@ -609,7 +609,7 @@ export function MiniCandleChart({
 
         {lead[0] ? (
           <text x={padL + 2} y={h - 5} fill="rgba(var(--t3), 0.34)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-            {utcClock(lead[0].openMs)}
+            {clock(lead[0].openMs)}
           </text>
         ) : null}
         <text
@@ -620,7 +620,7 @@ export function MiniCandleChart({
           fontSize="9.5"
           fontFamily="Glass, system-ui, sans-serif"
         >
-          {utcClock(startMs)}
+          {clock(startMs)}
         </text>
         {xNow - xStart > 28 && w - padR - xNow > 28 ? (
           <text
@@ -631,11 +631,11 @@ export function MiniCandleChart({
             fontSize="9.5"
             fontFamily="Glass, system-ui, sans-serif"
           >
-            {utcClock(currentMs)}
+            {clock(currentMs)}
           </text>
         ) : null}
         <text x={w - padR} y={h - 5} textAnchor="end" fill="rgba(var(--t3), 0.34)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-          {utcClock(endMs)}
+          {clock(endMs)}
         </text>
       </svg>
     </div>
@@ -689,7 +689,7 @@ export function T0CandleChart({
         <strong>{coinOf(symbol)} · 1m</strong>
         <span className="dim">
           {position?.liquidationPrice ? `Est. liq ${px(position.liquidationPrice)} · ` : ''}
-          {utcClock(startMs)} UTC
+          {clock(startMs)}
         </span>
       </div>
       <div ref={boxRef} className="rp-chart-box" style={{ height: 176 }}>
@@ -752,7 +752,7 @@ export function T0CandleChart({
 
           {candles[0] ? (
             <text x={padL + 2} y={h - 5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-              {utcClock(candles[0].openMs)}
+              {clock(candles[0].openMs)}
             </text>
           ) : null}
           <text
@@ -763,7 +763,7 @@ export function T0CandleChart({
             fontSize="9.5"
             fontFamily="Glass, system-ui, sans-serif"
           >
-            {utcClock(startMs)}
+            {clock(startMs)}
           </text>
         </svg>
       </div>

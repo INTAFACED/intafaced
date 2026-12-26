@@ -29,7 +29,7 @@ import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
-import { signedUsd, utcDateTime } from '../replay/format.ts';
+import { signedUsd, dateTime } from '../replay/format.ts';
 import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 
 const ANY = () => true;
@@ -929,7 +929,7 @@ export function CostliestTenMinutes() {
   if (!replay) return null;
   // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
   const line = seen
-    ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
+    ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${dateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
     : borrowed
       ? 'This account had ten costly minutes. What would you have done?'
       : 'You had ten costly minutes. What would you do differently?';
