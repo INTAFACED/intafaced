@@ -133,6 +133,7 @@ test('partner desks get the one word they share with the desk, and no other room
   fs.writeFileSync(paths.stackSecrets, JSON.stringify({ internalService: 'TEST-the-whole-beta', tradePartnerDesk: 'TEST-these-two' }));
   for (const [name, own] of all()) {
     assert.equal(own.INTERNAL_SERVICE_SECRET, name === 'desks' ? 'TEST-these-two' : undefined);
+    assert.equal(own.INTERNAL_SERVICE_BODY_BIND, name === 'desks' ? 'require' : undefined, 'without it the service refuses to start');
     assert.ok(!Object.values(own).includes('TEST-the-whole-beta'));
   }
 });
