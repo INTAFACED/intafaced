@@ -293,7 +293,10 @@
     flex-wrap: wrap-reverse;
     justify-content: flex-end;
     align-self: start;
-    column-gap: 3px;
+    column-gap: 7px;
+    & small {
+      margin: 0;
+    }
   }
   .ap[data-of='move'] .ap-scale [data-far='mid'] {
     display: none;
