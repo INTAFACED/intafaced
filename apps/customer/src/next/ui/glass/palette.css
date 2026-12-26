@@ -41,9 +41,12 @@
     font-weight: 480;
     white-space: pre;
   }
+  /* What it would add ends before the key that takes it. */
   & .ghost {
     color: var(--w4);
     pointer-events: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   & .ghost i {
     font-style: normal;
@@ -915,9 +918,6 @@
   .glass .palette.open {
     & label > kbd {
       display: none;
-    }
-    & .ghost {
-      overflow: hidden;
     }
   }
 }
