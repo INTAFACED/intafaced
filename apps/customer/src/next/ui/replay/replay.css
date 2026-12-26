@@ -498,15 +498,8 @@
 }
 
 .rp-mini-pane {
-  height: 300px;
-  flex: none;
+  flex: 1 1 0;
   padding-bottom: 10px;
-}
-
-@media (max-height: 800px) {
-  .rp-mini-pane {
-    height: 230px;
-  }
 }
 
 .rp-mini-body {
@@ -515,13 +508,15 @@
   padding: 0 12px;
 }
 
+/* Keep the fees beside the last visible market. The charts share everything left. */
 .rp-movers-pane {
-  flex: 1;
+  flex: 0 1 auto;
+  max-height: 40%;
   min-height: 0;
 }
 
 .rp-movers-list {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
@@ -532,6 +527,7 @@
 }
 
 .rp-m-row {
+  flex: none;
   width: 100%;
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto auto;

@@ -49,7 +49,6 @@ import {
 import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
-import { topUpWords, useTopUpForm } from '../columns/top-up.ts';
 import { baseOf, known } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
@@ -1198,149 +1197,16 @@ function One({
 
 // ---------------------------------------------------------------- the money behind a trade
 const farOf = (e: Ending | null): string => (e?.safe ? 'no price reaches it' : e?.far ? `${pct(e.far, 1, false)} away` : 'not known');
-/** By hand, or by itself each time too little is left in it. */
 const WAYS = [
   ['add', 'Add margin'],
   ['take', 'Take out'],
-  ['self', 'By itself'],
 ] as const;
-export function MarginForm({
-  id,
-  market,
-  way,
-  amount,
-  top,
-}: {
-  id: string;
-  market: MarketId;
-  way?: Way | 'self';
-  amount?: Dec;
-  top?: { at?: Dec; each?: Dec; most?: Dec };
-}): JSX.Element {
-  const [asked, ask, back] = useAsk<Draft>(),
-    [on, turn] = useState<Way | 'self'>(way ?? 'add'),
-    plug = usePlug(),
-    own = useKnown(plug.positions)?.find((x) => x.market === market)?.marginMode === 'isolated';
+export function MarginForm({ id, market, way, amount }: { id: string; market: MarketId; way?: Way; amount?: Dec }): JSX.Element {
+  const [asked, ask, back] = useAsk<Draft>();
   return (
     <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
-      {on === 'self' && own ? (
-        <ByItself id={id} market={market} said={top} ask={ask} turn={turn} />
-      ) : (
-        <Behind
-          id={id}
-          market={market}
-          way={on === 'self' ? 'add' : on}
-          amount={amount}
-          still={!!asked}
-          ask={ask}
-          self={() => turn('self')}
-        />
-      )}
+      <Behind id={id} market={market} way={way} amount={amount} still={!!asked} ask={ask} />
     </Form>
-  );
-}
-/** Our service adds the same amount each time no more than this is left in the trade. */
-function ByItself({
-  id,
-  market,
-  said,
-  ask,
-  turn,
-}: {
-  id: string;
-  market: MarketId;
-  said: { at?: Dec; each?: Dec; most?: Dec } | undefined;
-  ask(d: Draft): void;
-  turn(w: Way | 'self'): void;
-}): JSX.Element {
-  const plug = usePlug(),
-    a = useAsset(id),
-    all = useMarks(a),
-    f = useTopUpForm(market, said),
-    { m, v, set, trouble } = f,
-    p = useKnown(plug.positions)?.find((x) => x.market === market) ?? null,
-    t = v.topUp,
-    price = (x: Dec | 'none' | null | undefined): Dec | null => (x && x !== 'none' ? x : null),
-    now = price(t?.ends.now),
-    last = price(t?.ends.all),
-    go = (): void => {
-      if (f.draft && f.ready) ask(f.draft);
-    };
-  useShown({
-    lines: [
-      ...others(all),
-      ...(now
-        ? [
-            {
-              id: 'was',
-              price: now,
-              word: last ? 'Liquidation until now' : 'Liquidation',
-              kind: last ? ('was' as const) : ('end' as const),
-            },
-          ]
-        : []),
-      ...(last ? [{ id: 'new:end', price: last, word: 'Liquidation then', kind: 'end' as const, bright: true }] : []),
-      ...(t?.starts ? [{ id: 'new:at', price: t.starts, word: 'Tops up here', kind: 'new' as const, bright: true }] : []),
-    ],
-  });
-  return (
-    <>
-      <Head
-        more={
-          p ? (
-            <small>
-              {a?.name ?? id} <span className={p.side}>{p.side}</span> {p.leverage}×
-            </small>
-          ) : null
-        }
-      >
-        <Lens<Way | 'self'> label="Which way" of={WAYS} on="self" set={turn} />
-      </Head>
-      <Big
-        label="Starts when no more than this is left in it"
-        dollars
-        value={f.at}
-        set={f.put.at}
-        go={go}
-        wrong={trouble?.field === 'price' && trouble.weight === 'stops'}
-        under={
-          <>
-            <span>{t ? `${cash(t.left)} left now` : ' '}</span>
-            <span>{t?.starts ? `at about ${priced(m, t.starts)}` : ''}</span>
-          </>
-        }
-      />
-      {f.picks.length ? (
-        <>
-          <Picks label="How much of the way to its liquidation the price has gone then" near on={f.at} of={f.picks} set={f.put.at} />
-          <p className="big-under">
-            <span>of the way to its liquidation</span>
-          </p>
-        </>
-      ) : null}
-      <Small label="Add each time" dollars value={f.each} set={f.put.each} go={go} />
-      <Small label="At most in all" dollars value={f.most} set={f.put.most} go={go} />
-      {f.rows.length ? (
-        <div className="tells">
-          {f.rows.map(([name, value]) => (
-            <Tell key={name} name={name}>
-              {value}
-            </Tell>
-          ))}
-        </div>
-      ) : null}
-      {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
-      {set ? <Say>{`${topUpWords(set)}.`}</Say> : null}
-      <Press press={go} off={!f.ready} step={stepOf(trouble)}>
-        {f.stands ? 'This is switched on' : 'Review'}
-      </Press>
-      {set ? (
-        <Press quiet press={() => ask({ do: 'top up', market, set: 'off' })}>
-          Switch it off
-        </Press>
-      ) : null}
-      <TradeCard market={market} a={a} quiet />
-    </>
   );
 }
 function Behind({
@@ -1350,7 +1216,6 @@ function Behind({
   amount,
   still,
   ask,
-  self,
 }: {
   id: string;
   market: MarketId;
@@ -1358,7 +1223,6 @@ function Behind({
   amount: Dec | undefined;
   still: boolean;
   ask(d: Draft): void;
-  self(): void;
 }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
@@ -1419,7 +1283,7 @@ function Behind({
   return (
     <>
       <Head more={head}>
-        <Lens<Way | 'self'> label="Which way" of={WAYS} on={f.way} set={(w) => (w === 'self' ? self() : f.turn(w))} />
+        <Lens<Way> label="Which way" of={WAYS} on={f.way} set={f.turn} />
       </Head>
       <Big
         label={adds ? 'Put into this trade' : 'Take out of this trade'}

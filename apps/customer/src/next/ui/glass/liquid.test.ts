@@ -113,9 +113,18 @@ it('gives the liquid back after the graphics were taken away and came back', () 
   vi.stubGlobal('removeEventListener', () => {});
   const gl = new Proxy(
       {},
-      { get: (_, k) => (k === 'getExtension' ? () => null : typeof k === 'string' && /^[A-Z]/.test(k) ? 1 : () => 1) },
+      {
+        get: (_, k) =>
+          k === 'getExtension'
+            ? () => null
+            : k === 'getParameter'
+              ? () => 'SwiftShader'
+              : typeof k === 'string' && /^[A-Z]/.test(k)
+                ? 1
+                : () => 1,
+      },
     ),
-    canvas = Object.assign(new EventTarget(), { getContext: () => gl, clientWidth: 100, clientHeight: 100 }),
+    canvas = Object.assign(new EventTarget(), { getContext: () => gl, toggleAttribute: vi.fn(), clientWidth: 100, clientHeight: 100 }),
     said: string[] = [],
     stop = startLiquid(
       canvas as never,
@@ -130,6 +139,7 @@ it('gives the liquid back after the graphics were taken away and came back', () 
   stop();
   canvas.dispatchEvent(new Event('webglcontextrestored'));
   vi.unstubAllGlobals();
+  expect(canvas.toggleAttribute).toHaveBeenLastCalledWith('data-css-rim', true);
   expect(said).toEqual(['begin', 'gone', 'begin']);
 });
 
@@ -155,6 +165,7 @@ it('pauses and reuses the same Liquid instance across hidden/visible Activity cy
     },
   );
   const canvas = Object.assign(new EventTarget(), {
+    toggleAttribute: vi.fn(),
     getContext: () => {
       contextCalls += 1;
       return gl;
@@ -171,6 +182,7 @@ it('pauses and reuses the same Liquid instance across hidden/visible Activity cy
   stop1();
 
   // Re-attaching on the same connected canvas reuses the paused instance with 0 new WebGL contexts.
+  expect(canvas.toggleAttribute).toHaveBeenCalledWith('data-css-rim', false);
   const stop2 = startLiquid(canvas as never, { begin: (l) => got.push(l), gone: () => {}, fail: () => {} }, true);
   expect(got).toHaveLength(2);
   expect(got[1]).toBe(got[0]);

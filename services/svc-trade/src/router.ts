@@ -5,9 +5,7 @@ import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.
 import { asFactsTrpc } from './market-facts/outside-json.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { recurringRouter } from './recurring/router.js';
-import type { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { NO_DAY_LINES, type DayLinesReader } from './venue/venue-day-lines.js';
-import { autoTopUpRouter } from './venue/auto-top-up-router.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
 import type { MarginUseWatch } from './venue/margin-use-watch.js';
@@ -218,7 +216,6 @@ export function createTradeRouter(
   agentDesk?: AgentDesk | null,
   quantHalts?: StrategyHaltDesk | null,
   recurring?: RecurringBuys | null,
-  autoTopUp?: VenueAutoTopUp | null,
   venueAccounts?: VenueAccountReadDeps | null,
   riskAlerts?: VenueRiskAlerts | null,
   journal?: TradeJournalDeps | null,
@@ -283,7 +280,6 @@ export function createTradeRouter(
     }),
     venue: ownVenueActivityRouter(venueActivity),
     bots: router({ recurring: recurringRouter(recurring) }),
-    autoTopUp: autoTopUpRouter(autoTopUp),
     riskAlerts: riskAlertsRouter(riskAlerts),
     profitLock: profitLockRouter(profitLocks),
     ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),

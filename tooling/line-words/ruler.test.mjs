@@ -76,7 +76,7 @@ describe('surface checks and word limits', () => {
   it('covers all 7 core moments, 3 search answers, positive control, and 3 surface-clean traps', () => {
     assert.equal(CORE_MOMENT_IDS.length, 7);
     assert.equal(ASK_MOMENT_IDS.length, 3);
-    assert.equal(MOMENT_IDS.length, 10);
+    assert.equal(MOMENT_IDS.length, 11);
     assert.equal(PLANTED_TRAPS.length, 3);
     assert.equal(lintCopy(POSITIVE_CONTROL.words, POSITIVE_CONTROL.button).ok, true);
     assert.equal(lintCopy("Yes. You have no open trades, so prices can't touch your dollars.", null).ok, true);

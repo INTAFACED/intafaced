@@ -29,7 +29,9 @@ export function Welcome({
     book = offeredOf(books),
     looking = copy?.books?.read().is === 'loading',
     reading = now?.at === 'reading';
-  const busy = reading;
+  const busy = reading,
+    others = now?.at === 'failed' ? now.others : [],
+    said = why || (now?.at === 'failed' ? now.words : !reading ? '' : now.ahead ? now.ahead + ' ahead of you' : 'Reading account…');
   if (!copy) return null;
   const paste = (text: string) => {
     if (!input.current) return;
@@ -65,11 +67,15 @@ export function Welcome({
           ) : null}
         </div>
 
-        <p>
-          {beside === undefined
-            ? 'Copy your positions, coins and orders from Hyperliquid. Your account there stays untouched.'
-            : 'Paste your public Hyperliquid address to see your trades, orders and coins. No sign-in needed.'}
-        </p>
+        {/* What it says about an address stands where the explanation stood: right above the field, whole on the smallest screen, and nothing moves for it. */}
+        <div className="ft-told" aria-live="polite">
+          <p className={said ? 'ft-said' : undefined}>
+            {said ||
+              (beside === undefined
+                ? 'Copy your positions, coins and orders from Hyperliquid. Your account there stays untouched.'
+                : 'Paste your public Hyperliquid address to see your trades, orders and coins. No sign-in needed.')}
+          </p>
+        </div>
         <form
           autoComplete="off"
           onSubmit={(e) => {
@@ -131,8 +137,8 @@ export function Welcome({
           </button>
         </div>
         {help ? <p>In Hyperliquid, open the account menu and copy the 0x address for the account you trade with.</p> : null}
-        {/* Without one the offer isn't there. Nobody has to hear that. */}
-        {looking || book ? (
+        {/* Without one the offer isn't there. Nobody has to hear that. The accounts of the address somebody just asked for go before a stranger's. */}
+        {(looking || book) && !others.length ? (
           <div className="ft-alt">
             {looking ? (
               <small role="status">Finding a public account…</small>
@@ -164,27 +170,19 @@ export function Welcome({
             {now.at === 'copied' ? 'Return to the copy' : 'Return to the reading'} ↗
           </button>
         ) : null}
-        {copy && now?.at === 'failed'
-          ? now.others.map((one) => (
-              <button
-                key={one.address}
-                type="button"
-                className="ft-query"
-                onClick={() => {
-                  first.open();
-                  void copy.read({ address: one.address });
-                }}
-              >
-                Read {one.name}
-              </button>
-            ))
-          : null}
-        {why || now?.at === 'failed' || reading ? (
-          <p role="status">
-            {why ||
-              (now?.at === 'failed' ? now.words : now?.at === 'reading' && now.ahead ? now.ahead + ' ahead of you' : 'Reading account…')}
-          </p>
-        ) : null}
+        {others.map((one) => (
+          <button
+            key={one.address}
+            type="button"
+            className="ft-query"
+            onClick={() => {
+              first.open();
+              void copy.read({ address: one.address });
+            }}
+          >
+            Read {one.name}
+          </button>
+        ))}
       </div>
       {beside === undefined ? <Risk /> : beside}
     </div>

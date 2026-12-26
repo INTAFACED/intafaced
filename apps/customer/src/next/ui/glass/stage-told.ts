@@ -156,10 +156,7 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
     'How you set a stop',
     'Choose the price at which your trade ends by itself. It stands at the exchange, also when this page is closed.',
   ],
-  margin: [
-    'How a trade gets more margin',
-    'Open the margin of the trade and say how much goes in, read the review, then hold the button. It can also top itself up each time too little is left.',
-  ],
+  margin: ['How a trade gets more margin', 'Open the margin of the trade and say how much goes in, read the review, then hold the button.'],
   target: [
     'How you set a target',
     'Choose the price at which your trade ends by itself with what it made. It stands at the exchange, also when this page is closed.',

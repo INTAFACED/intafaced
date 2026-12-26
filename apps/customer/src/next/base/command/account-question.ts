@@ -112,7 +112,8 @@ function stopOf(
   const pos = positions?.find((p) => p.market === market);
   const listed = markets?.find((m) => m.id === market);
   const bareOpen = Boolean(pos && coverOf(pos).is === 'none' && (!listed || listed.open));
-  const jointStop = danger?.kind !== 'late stop' && bareOpen ? (walk?.stops?.[market] ?? sharedStops?.[market] ?? null) : null;
+  const jointStop =
+    danger?.kind !== 'late stop' && bareOpen ? (walk?.stops?.[market] ?? sharedStops?.[market] ?? walk?.named?.[market] ?? null) : null;
   const baseFix =
     jointStop !== null
       ? ({ do: 'protect', market, stop: jointStop, target: 'keep' } as const)

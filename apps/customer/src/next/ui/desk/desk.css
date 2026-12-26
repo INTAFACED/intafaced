@@ -595,9 +595,28 @@
     font-size: var(--last);
     letter-spacing: -0.015em;
   }
+  & .strip > * {
+    flex: none;
+  }
+  /* A figure that has no room is left out whole: it wraps under the edge, and nothing under the edge is seen. */
+  & .strip > .stats {
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 36px;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    gap: 24px clamp(14px, calc(1.25 * var(--vw, 1vw)), 36px);
+    margin-inline: -6px;
+    padding-inline: 6px;
+    overflow: clip;
+  }
   & .stat {
     display: grid;
     gap: 2px;
+    min-height: 34px;
+    align-content: center;
   }
   & .stat3 {
     min-width: 98px;
@@ -2687,6 +2706,7 @@
     scroll-padding-top: 23px;
   }
   & .ledger > .scroll.remainder {
+    container: study-space / size;
     scrollbar-gutter: auto;
     flex: 1;
     min-height: 0;
@@ -2700,10 +2720,35 @@
     overflow-anchor: none;
   }
   & .ledger > .scroll.remainder > .study {
+    --study-head: 32px;
+    --headings: calc(var(--study-head) + 23px);
     min-height: 0;
     overflow: auto;
+    scroll-padding-top: var(--headings);
     scrollbar-gutter: var(--bar-gutter, auto);
-    height: calc(55px + round(down, 100% - 55px, var(--tr)));
+    height: calc(var(--headings) + round(down, 100% - var(--headings), var(--tr)));
+  }
+  /* Two positions and their stop suggestions can leave less than one row below the headings. */
+  @container study-space (height < 80px) {
+    & .ledger > .scroll.remainder > .study {
+      --study-head: 22px;
+    }
+    & .ledger > .scroll.remainder > .study .studyHead {
+      height: var(--study-head);
+    }
+    & .ledger > .scroll.remainder > .study th {
+      top: var(--study-head);
+    }
+  }
+  /* In a smaller custom panel, let both headings scroll away so every row is reachable. */
+  @container study-space (height < 70px) {
+    & .ledger > .scroll.remainder > .study {
+      height: 100%;
+      scroll-padding-top: 0;
+    }
+    & .ledger > .scroll.remainder > .study :is(.studyHead, th) {
+      position: static;
+    }
   }
 }
 
@@ -2884,6 +2929,10 @@
     align-content: end;
     color: var(--fg);
     font-size: 12px;
+  }
+  & .orderAction .does {
+    display: block;
+    padding-block-end: 8px;
   }
   & .lossPrice {
     display: inline;

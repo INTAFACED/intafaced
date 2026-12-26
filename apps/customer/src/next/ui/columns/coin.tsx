@@ -1,7 +1,7 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
 import { makes } from './cents.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
-import { inCents } from '../../base/total.ts';
+import { inCents, madeInCents } from '../../base/total.ts';
 import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
@@ -236,7 +236,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Fact
             name="So far"
             c={<span className={tone(p.share, 3)}>{pct(p.share, 1)}</span>}
-            b={<span className={tone(p.profit)}>{cash(p.profit, true)}</span>}
+            b={<span className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</span>}
           >
             {undefined}
           </Fact>

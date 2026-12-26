@@ -2,7 +2,6 @@ import { MemorySeenStore, idempotent, type EventBus, type SeenStore, type Subscr
 import type { LiveRuns } from './quant/live-run/live-runs.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import type { AgentOrders } from './venue/agent-orders.js';
-import type { VenueAutoTopUp } from './venue/auto-top-up.js';
 import type { OwnAgentTrading } from './venue/own-agent-trading.js';
 import type { VenueProtections } from './venue/protections.js';
 import type { VenueSpotConditionals } from './venue/spot-conditionals.js';
@@ -13,7 +12,6 @@ export interface SelfFreezeConsumers {
   readonly agentOrders: Pick<AgentOrders, 'applySelfFreeze'> | null;
   readonly ownAgentTrading: Pick<OwnAgentTrading, 'applySelfFreeze'> | null;
   readonly recurringBuys?: Pick<RecurringBuys, 'applySelfFreeze'> | null;
-  readonly venueAutoTopUp?: Pick<VenueAutoTopUp, 'applySelfFreeze'> | null;
   readonly venueProtections?: Pick<VenueProtections, 'applySelfFreeze'> | null;
   readonly venueSpotConditionals?: Pick<VenueSpotConditionals, 'applySelfFreeze'> | null;
   readonly venueAlgo?: Pick<VenueAlgoOrders, 'applySelfFreeze'> | null;
@@ -25,7 +23,6 @@ async function applySelfFreeze(consumers: SelfFreezeConsumers, userId: string): 
     consumers.agentOrders?.applySelfFreeze(userId),
     consumers.ownAgentTrading?.applySelfFreeze(userId),
     consumers.recurringBuys?.applySelfFreeze(userId),
-    consumers.venueAutoTopUp?.applySelfFreeze(userId),
     consumers.venueProtections?.applySelfFreeze(userId),
     consumers.venueSpotConditionals?.applySelfFreeze(userId),
     consumers.venueAlgo?.applySelfFreeze(userId),

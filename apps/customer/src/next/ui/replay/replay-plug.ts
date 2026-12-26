@@ -274,8 +274,6 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
       return { error: 'Ladder orders are not supported in a ten-minute replay. Choose a single order, stop, or close.' };
     case 'withdraw':
       return { error: 'Withdrawals are not part of a ten-minute trade replay.' };
-    case 'top up':
-      return { error: 'Automatic top-up is not part of a single ten-minute replay decision. Use Add margin directly.' };
     case 'change order':
     case 'move orders': {
       const hasOrders = scenario.orders.length > 0;
@@ -564,7 +562,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       after: beforeShort,
     };
 
-    if (draft.do === 'withdraw' || draft.do === 'top up' || draft.do === 'change order' || draft.do === 'move orders') {
+    if (draft.do === 'withdraw' || draft.do === 'change order' || draft.do === 'move orders') {
       const msg = draftToDecision(draft, baseEmpty, scenario);
       problems.push({ field: 'account', words: msg && 'error' in msg ? msg.error : 'Not supported in replay.', weight: 'stops' });
       return baseEmpty;

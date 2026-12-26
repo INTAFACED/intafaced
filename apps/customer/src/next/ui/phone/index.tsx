@@ -50,6 +50,8 @@ const ReplayRoom = later<{ plug: Plug; back: () => void; toTrades?: () => void; 
   import('../replay/asked.tsx').then((m) => m.AskedReplayRoom),
 );
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
+/** For whoever arrives on a sheet: it is drawn together with the page. */
+export const sheetsHere = Sheets.prefetch;
 const Tuner = later<{ shut(): void }>(
   () => import('../glass/tuner.tsx').then((m) => m.Tuner),
   (p) => p.shut,

@@ -8,6 +8,9 @@ type PageFiles = Readonly<Record<NextPage, readonly string[]>>;
 /** Which page each address opens in a wide window, where that isn't Home. */
 const PAGES = Object.fromEntries(NEXT_PATHS.map((path) => [path, pageAt(path)]).filter(([, page]) => page !== 'home'));
 
+/** Whoever comes from the film sees its last picture until ours stands (`next/base/first-picture.ts`), and never longer than this. */
+const HELD_MS = 3_000;
+
 /**
  * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
  * Each file names the next one only once it runs, a step to the server every time, so all of them are asked for here, in one.
@@ -17,7 +20,15 @@ export const bootScript = (files: PageFiles) => `(function () {
   } catch (e) {}
   var files = ${JSON.stringify(files)};
   var narrow = Math.min(screen.width, screen.height) < ${NARROW} || innerWidth < ${NARROW};
-  var page = ${JSON.stringify(PAGES)}[location.pathname.replace(/(.)\\/+$/, '$1')] || 'home';
+  var path = location.pathname.replace(/(.)\\/+$/, '$1');
+  var page = ${JSON.stringify(PAGES)}[path] || 'home';
+  if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
+    var root = document.documentElement.style;
+    root.display = 'none';
+    setTimeout(function () {
+      root.display = '';
+    }, ${HELD_MS});
+  }
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
     var hint = document.createElement('link');
     hint.rel = /[.]js$/.test(href) ? 'modulepreload' : 'preload';

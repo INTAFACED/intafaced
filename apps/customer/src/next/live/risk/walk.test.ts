@@ -155,7 +155,12 @@ describe('can I walk away', () => {
     expect(btc2).toBeDefined();
     expect(Number(btc2)).toBeGreaterThanOrEqual(Number(wideBtc));
     expect(Number(btc2)).toBeLessThan(95);
-    expect(walkOf(ownOf(pressed(afterEth, { do: 'protect', market: 'BTC-PERP', stop: btc2!, target: 'keep' })), worstDay).is).toBe('go');
+    const both = pressed(afterEth, { do: 'protect', market: 'BTC-PERP', stop: btc2!, target: 'keep' });
+    expect(walkOf(ownOf(both), worstDay).is).toBe('go');
+
+    // Catches: stops that take all of the money, so that the next small trade, with a stop of its own, makes a "no" of it with nothing to press.
+    both.held = [...both.held, held({ id: 'DOGE', size: 0.1, mark: 100, entry: 100 })];
+    expect(walkOf(ownOf(pressed(both, { do: 'protect', market: 'DOGE-PERP', stop: '98', target: 'keep' })), worstDay).is).toBe('go');
 
     // 2. Plenty of shared cash ($60 on $200): both get their full unshrunk wide stops and the judge says 'go'.
     const roomy = pair(60);

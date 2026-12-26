@@ -78,7 +78,6 @@ const names: Record<Draft['do'], string> = {
   cancel: 'Cancel order',
   leverage: 'Change leverage',
   margin: 'Change margin',
-  'top up': 'Automatic top-up',
   withdraw: 'Withdraw',
 };
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
@@ -1011,6 +1010,16 @@ function Receipt({
             </p>
           ))}
         </div>
+      ) : d.do === 'open' && filled && !failed && out.parts ? (
+        // All of it went, and what it came to stands above. Said once more it would only read like a second question.
+        <details>
+          <summary>What was sent</summary>
+          <div className="facts">
+            {out.parts.map((r, i) => (
+              <p key={i}>{dollars(r.words)}</p>
+            ))}
+          </div>
+        </details>
       ) : (
         (d.do !== 'flip' || failed) &&
         out.parts?.map((r, i) => (
@@ -1321,7 +1330,7 @@ function NotYet({ draft, why, close, again }: { draft: Draft; why: Refused; clos
             void next.start().finally(again);
           }}
         >
-          {asking ? 'Waiting for your wallet' : next.words}
+          {asking ? (next.waits ?? 'Waiting for your wallet') : next.words}
         </button>
       ) : (
         <button className="primary" onClick={close}>

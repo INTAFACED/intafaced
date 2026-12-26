@@ -67,7 +67,6 @@ import {
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
-import { topUpWords, useTopUpForm } from '../columns/top-up.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
 import { PhoneCandles } from './candles.tsx';
@@ -1451,152 +1450,22 @@ export function ExitForm({
 
 // ---------------------------------------------------------------- the money behind a trade
 const farOf = (e: Ending | null): string => (e?.safe ? 'no price reaches it' : e?.far ? `${pct(e.far, 1, false)} away` : 'not known');
-/** By hand, or by itself each time too little is left in it. */
 const WAYS = [
   ['Add margin', 'add'],
   ['Take out', 'take'],
-  ['By itself', 'self'],
 ] as const;
-type Said = { at?: Dec; each?: Dec; most?: Dec };
 export function MarginForm({
-  way,
-  top,
-  ...of
-}: {
-  id: string;
-  market: MarketId;
-  way?: Way | 'self';
-  amount?: Dec;
-  top?: Said;
-  at: number;
-}): JSX.Element {
-  const [on, turn] = useState<Way | 'self'>(way ?? 'add'),
-    plug = usePlug(),
-    own = useKnown(plug.positions)?.find((x) => x.market === of.market)?.marginMode === 'isolated';
-  return on === 'self' && own ? (
-    <ByItself {...of} said={top} turn={turn} />
-  ) : (
-    <Behind {...of} way={on === 'self' ? 'add' : on} self={() => turn('self')} />
-  );
-}
-/** Our service adds the same amount each time no more than this is left in the trade. */
-function ByItself({
-  id,
-  market,
-  said,
-  at,
-  turn,
-}: {
-  id: string;
-  market: MarketId;
-  said: Said | undefined;
-  at: number;
-  turn(w: Way | 'self'): void;
-}): JSX.Element {
-  const plug = usePlug(),
-    a = useAsset(id),
-    open = useOpens(),
-    all = useMarks(a),
-    f = useTopUpForm(market, said),
-    { m, v, set, trouble } = f,
-    p = useKnown(plug.positions)?.find((x) => x.market === market) ?? null,
-    t = v.topUp,
-    starts = t?.starts ?? null,
-    then = t?.ends.all ?? t?.ends.now ?? null,
-    [on, edit] = useState<'each' | 'most'>('each');
-  const lines = useMemo<readonly Mark[]>(
-    () => [
-      ...all,
-      ...(starts ? [{ price: starts, word: 'Tops up here', kind: 'new' as const }] : []),
-      ...(then && then !== 'none' ? [{ price: then, word: 'Liquidation then', kind: 'end' as const }] : []),
-    ],
-    [all, starts, then],
-  );
-  return (
-    <>
-      <div className="sh-body">
-        <Top
-          face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />}
-          name="Top itself up"
-          sub={p ? `${a?.name ?? id} ${p.side} ${p.leverage}×` : ''}
-          market={market}
-        />
-        <Chips of={WAYS} on="self" set={(w) => turn(w as Way | 'self')} />
-        <Amount
-          label="When this is left"
-          unit="$"
-          text={f.at}
-          set={f.put.at}
-          share={null}
-          pick={(x) => x && f.put.at(x)}
-          shares={f.picks}
-          wrong={trouble?.field === 'price' && trouble.weight === 'stops' ? plain(trouble.words) : null}
-        />
-        {f.picks.length ? <p className="f-say">of the way to its liquidation</p> : null}
-        <div className="f-ends">
-          {(['each', 'most'] as const).map((x) => (
-            <End
-              key={x}
-              name={x === 'each' ? 'Add' : 'At most'}
-              what={x === 'each' ? 'Add each time, in dollars' : 'At most in all, in dollars'}
-              on={on === x}
-              pick={() => edit(x)}
-              text={f[x]}
-              value={f[x]}
-              far={x === 'each' ? 'each time, $' : 'in all, $'}
-              set={(y) => f.put[x](y ?? '')}
-              mark={null}
-            />
-          ))}
-        </div>
-        <div className="f-chart">
-          <PhoneCandles market={market} m={m} span="1D" marks={lines} height={190} />
-        </div>
-        <div className="facts">
-          {starts ? <Fact name="Starts at about">{priced(m, starts)}</Fact> : null}
-          {f.rows.map(([name, value]) => (
-            <Fact key={name} name={name}>
-              {value}
-            </Fact>
-          ))}
-        </div>
-        {set ? (
-          <>
-            <p className="f-say">{`${topUpWords(set)}.`}</p>
-            <button type="button" className="f-link" onClick={() => open({ k: 'sure', draft: { do: 'top up', market, set: 'off' } }, at)}>
-              Switch it off
-            </button>
-          </>
-        ) : null}
-        <Say of={trouble} />
-        <div className="sh-end" />
-      </div>
-      <GoBar
-        off={!f.ready}
-        step={stepOf(trouble)}
-        press={() => f.draft && f.ready && open({ k: 'sure', draft: f.draft }, at)}
-        note={t ? <>{cash(t.left)} left now</> : undefined}
-        answer={trouble?.weight === 'stops' ? plain(trouble.words) : null}
-      >
-        {f.stands ? 'This is switched on' : 'Review'}
-      </GoBar>
-    </>
-  );
-}
-function Behind({
   id,
   market,
   way,
   amount,
   at,
-  self,
 }: {
   id: string;
   market: MarketId;
   way?: Way;
   amount?: Dec;
   at: number;
-  self(): void;
 }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
@@ -1643,7 +1512,7 @@ function Behind({
     <>
       <div className="sh-body">
         {top(adds ? 'Add margin' : 'Take margin out', sub)}
-        <Chips of={WAYS} on={f.way} set={(w) => (w === 'self' ? self() : f.turn(w as Way))} />
+        <Chips of={WAYS} on={f.way} set={(w) => f.turn(w as Way)} />
         <Amount
           label={adds ? 'Put into this trade' : 'Take out of this trade'}
           unit="$"

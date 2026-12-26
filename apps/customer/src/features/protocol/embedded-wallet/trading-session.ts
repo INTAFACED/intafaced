@@ -17,7 +17,7 @@ import {
 import type { PrivateKeyAccount } from 'viem/accounts';
 import type { ApiClient } from '../../../shared/api';
 import { onForgetDeviceSessionKeys } from '../../../shared/device-session-key';
-import { keyGiveSchema, keyGivenSchema, uncertainOrderSchema } from './held-key';
+import { keyGiveSchema, keyGivenSchema } from './held-key';
 import {
   browserChannel,
   derived,
@@ -244,47 +244,4 @@ export function joinLiveSession(
 ): Promise<HeldKey | null> {
   if (current?.state !== 'live' || keyFor(current, held) === 'use') return Promise.resolve(null);
   return join(current.agentAddress, current.actionKey);
-}
-
-export interface UncertainOrder {
-  readonly key: string;
-  readonly owner: string;
-}
-
-const UNCERTAIN_ORDER_PREFIX = 'intafaced.venue-pending-order:';
-const uncertainOrderKey = (userId: string) => `${UNCERTAIN_ORDER_PREFIX}${userId}`;
-function tabSessionStorage(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
-export function readUncertainOrder(userId: string, store: Storage | null = tabSessionStorage()): UncertainOrder | null {
-  try {
-    const raw = store?.getItem(uncertainOrderKey(userId));
-    const parsed = raw ? uncertainOrderSchema.safeParse(JSON.parse(raw)) : null;
-    return parsed?.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-export function keepUncertainOrder(userId: string, order: UncertainOrder, store: Storage | null = tabSessionStorage()): UncertainOrder {
-  const clean: UncertainOrder = { key: order.key, owner: order.owner.toLowerCase() };
-  try {
-    store?.setItem(uncertainOrderKey(userId), JSON.stringify(clean));
-  } catch {
-    return clean;
-  }
-  return clean;
-}
-
-export function dropUncertainOrder(userId: string, store: Storage | null = tabSessionStorage()): void {
-  try {
-    store?.removeItem(uncertainOrderKey(userId));
-  } catch {
-    return;
-  }
 }

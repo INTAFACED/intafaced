@@ -33,11 +33,11 @@ export function normal(list: readonly Candle[], within: Within, now: Time): { up
   };
   return { up: middle(all.map((c) => c.h / c.o - 1)), down: middle(all.map((c) => 1 - c.l / c.o)) };
 }
-/** "BTC fell this far within a day on 41 of the last 90 days". */
-export function noiseWords(name: string, within: Within, way: 'down' | 'up', n: { hits: number; of: number }): string {
+/** "BTC fell this far within a day on 41 of the last 90 days". `far`: how far that is, where nothing beside these words shows it. */
+export function noiseWords(name: string, within: Within, way: 'down' | 'up', n: { hits: number; of: number }, far = 'this far'): string {
   const w = WITHIN[within],
     moved = way === 'down' ? 'fell' : 'rose';
   return within === '4h'
-    ? `${name} ${moved} this far within 4 hours in ${n.hits || 'none'} of the last ${n.of} stretches`
-    : `${name} ${moved} this far ${w.words} ${within === '1d' ? 'on' : 'in'} ${n.hits || 'none'} of the last ${n.of} ${w.of}`;
+    ? `${name} ${moved} ${far} within 4 hours in ${n.hits || 'none'} of the last ${n.of} stretches`
+    : `${name} ${moved} ${far} ${w.words} ${within === '1d' ? 'on' : 'in'} ${n.hits || 'none'} of the last ${n.of} ${w.of}`;
 }

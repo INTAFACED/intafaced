@@ -2,6 +2,7 @@
  * What was open and what rested at the last visit, while the newest can't be told. Its time stands in the head of the list. One of them may be gone by
  * now, so no row here closes, halves, protects, changes or cancels anything.
  */
+import { madeInCents } from '../../../base/total.ts';
 import type { ReactNode } from 'react';
 import type { Known, Order, Position } from '../../../plug';
 import { base, calmly, cash, doneAt, pct, price, tone, units, useMarket, useShell } from '../core';
@@ -40,8 +41,8 @@ function Row({ row: r }: { row: Position }) {
       <td className="extra">{cash(r.value)}</td>
       <td className="entryPrice">{price(r.entry, m)}</td>
       <td>{price(r.mark, m)}</td>
-      <td className={tone(r.profit)}>
-        {cash(r.profit, true)} <span>{pct(r.share, 1)}</span>
+      <td className={tone(madeInCents(r))}>
+        {cash(madeInCents(r), true)} <span>{pct(r.share, 1)}</span>
       </td>
     </tr>
   );

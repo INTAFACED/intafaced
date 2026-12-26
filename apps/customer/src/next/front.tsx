@@ -10,6 +10,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useInsertionEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,7 @@ import { changedHands, pageSession, signOut } from '../features/session/page-ses
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
 import { DeskEntry, DeskSeat, listenForSearch, listenForSide, searchLine, type Entry } from './base/desk-entry';
+import { letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { outcomeWaits } from './base/recorded';
@@ -43,7 +45,12 @@ type Product = Exclude<NextPage, 'door'>;
 const LOADS = {
   desk: () => import('./ui/desk'),
   home: () => import('./ui/glass'),
-  phone: () => import('./ui/phone'),
+  // Whoever comes from the film arrives on a sheet of the phone, so its files come along.
+  phone: async () => {
+    const phone = await import('./ui/phone');
+    if (film) await phone.sheetsHere().catch(() => undefined);
+    return phone;
+  },
   door: () => import('./ui/door'),
 };
 type Pages = { [K in NextPage]: Awaited<ReturnType<(typeof LOADS)[K]>>['default'] };
@@ -299,7 +306,11 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   // The door comes first and never waits for the room behind it. That one comes as soon as its files are here, and gives way to the hand that types.
   const [roomsIn, draw] = useState(atDoor ? 0 : 1),
     product = now.is,
-    stands = (roomsIn > 0 || !atDoor) && !!here[product];
+    stands = (roomsIn > 0 || !atDoor) && !!here[product],
+    drawn = !missing && stands;
+  useInsertionEffect(() => {
+    if (drawn) letSee();
+  }, [drawn]);
   useEffect(() => {
     if (!atDoor) draw((n) => n || 1);
     if (stands || !atDoor) return;

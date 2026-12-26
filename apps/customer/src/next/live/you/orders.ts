@@ -123,7 +123,7 @@ const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'tell me about',
 ]);
 const PASSWORD = {
-  tooShort: 'Take 12 letters or more.',
+  tooShort: 'Take 12 characters or more.',
   tooLong: 'That is too long. 72 letters are the most.',
   repeated: 'That is one letter again and again. Take something harder.',
   mismatch: 'The two are not the same.',

@@ -14,7 +14,7 @@ import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
-import { createAccess, partsOf, type Allow, type Offered } from './access';
+import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
 import * as account from './account';
@@ -182,6 +182,14 @@ const allowing = (what: Offered): string => {
       return 'Use one balance for coins and futures';
   }
 };
+const ASKS_WALLET = 'Waiting for your wallet';
+/** While it is under way. The wallet made with their account signs by itself, so nobody is told to wait for a wallet that asks them nothing. */
+const signing = (what: Offered): string =>
+  what === 'fee'
+    ? 'Agreeing to the fee…'
+    : what === 'balance'
+      ? 'Changing…'
+      : `Allowing ${what.startsWith('stops') ? 'stops' : 'trading'}…`;
 /** When the exchange showed what a wallet allowed here: a form knows it at once, and not only after its next look. */
 const shown = new Map<string, number>();
 async function allow(what: Offered): Promise<Refused | null> {
@@ -200,12 +208,12 @@ async function allow(what: Offered): Promise<Refused | null> {
 const offer = (what: Offered) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
-  return { words: waiting ? 'Waiting for your wallet' : allowing(what), start: () => take(() => allow(what), what) };
+  const waits = asksThem() ? ASKS_WALLET : signing(what);
+  return { words: waiting ? waits : allowing(what), waits, start: () => take(() => allow(what), what) };
 };
 const {
   coins,
   stops: coinStops,
-  topUps,
   owned,
   sending,
 } = createMoves({
@@ -251,17 +259,13 @@ const who: Live<Who> = derive((get): Known<Who> => {
   const checking = { ...now, value: { ...now.value, blocked: 'Still checking that you can trade.' } };
   // what is known about another wallet, or about none, says nothing about this one
   if (!('value' in allowed) || allowed.value.wallet !== address?.toLowerCase()) return checking;
-  // The permission for stops isn't asked for here: only what needs it asks, and says why.
-  const [first, second] = allowed.value.missing.filter((one) => one.what !== 'stops');
-  if (!first) return allowed.value.unsure ? checking : now;
-  const what = second ? 'trading and fee' : first.what;
+  const { missing, unsure } = allowed.value;
+  const what = askedNext(missing, 'value' in asked && asked.value.waiting ? (asked.value.what ?? null) : null);
+  if (!what) return unsure ? checking : now;
+  const words = what === 'trading and fee' ? bothFirst(access.status(), asksThem()).words : missing.find((one) => one.what === what)!.words;
   return {
     ...now,
-    value: {
-      ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? (second ? bothFirst(access.status(), asksThem()).words : first.words),
-      next: offer(what),
-    },
+    value: { ...now.value, blocked: ('value' in asked ? turnedDown(what) : null) ?? words, next: offer(what) },
   };
 });
 
@@ -557,7 +561,6 @@ const safeMoney = createSafeMoneyPart({
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   trades,
-  topUp: topUps.of,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
   saveError: safeMoneyRemote.saveError,
@@ -748,13 +751,11 @@ const plug: Plug = {
   previewChanges,
   setting,
   preview(draft) {
-    if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
     if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
     return risk.withImpact(draft, opensFirst(orders.preview(draft)));
   },
   marginFor: orders.marginFor,
-  topUp: topUps.of,
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
@@ -781,13 +782,11 @@ const plug: Plug = {
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   ...whileLooking(withVisitors.now, {
     review(draft, along) {
-      if (topUps.isMine(draft)) return topUps.review(draft);
       if (coinStops.isMine(draft)) return coinStops.review(draft);
       if (coins.isMine(draft)) return coins.review(draft);
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (topUps.made(reviewed)) return topUps.send(reviewed, underway);
       if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
       const coin = coins.made(reviewed);
       // A coin's own way out can't be stopped from here.

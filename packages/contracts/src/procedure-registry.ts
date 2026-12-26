@@ -135,7 +135,6 @@ import * as m_tax_procedures from './tax-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_account_copy_procedures from './trade-account-copy-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
-import * as m_trade_auto_top_up_procedures from './trade-auto-top-up-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
 import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
@@ -1133,13 +1132,6 @@ const part_trade_admin_procedures: readonly ProcedureRecord[] = [
   m_trade_admin_procedures.TRADE_ADMIN_CUSTOMER_ORDERS,
 ];
 
-const part_trade_auto_top_up_procedures: readonly ProcedureRecord[] = [
-  m_trade_auto_top_up_procedures.AUTO_TOP_UP_GET,
-  m_trade_auto_top_up_procedures.AUTO_TOP_UP_SET,
-  m_trade_auto_top_up_procedures.AUTO_TOP_UP_SUBMIT_PERMISSION,
-  m_trade_auto_top_up_procedures.AUTO_TOP_UP_OFF,
-];
-
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
   m_trade_builder_mode_procedures.TRADE_BUILDER_ACCOUNT_MODE,
   m_trade_builder_mode_procedures.TRADE_BUILDER_RECOVERY,
@@ -1401,7 +1393,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_account_controls_procedures,
   ...part_trade_account_copy_procedures,
   ...part_trade_admin_procedures,
-  ...part_trade_auto_top_up_procedures,
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_cool_down_procedures,

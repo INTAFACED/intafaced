@@ -19,6 +19,7 @@ import {
   takesNow,
   total,
   type Pot,
+  type Repair,
   type Row,
   type WorstDay,
 } from './rows';
@@ -102,6 +103,8 @@ export interface Judged {
   all: readonly Reason[];
   /** Orders that can open or grow something. */
   opens: readonly PublicOrder[];
+  /** The stop it names for each trade that needs one. */
+  repairs: ReadonlyMap<MarketId, Repair>;
 }
 
 /** A ring is never further away than this. */
@@ -229,7 +232,7 @@ function weighAlone(pots: Pot[]): void {
 export function judge(
   f: Facts,
   calls: Calls,
-  how: { ears: boolean; rings?: false; worstDay?: Readonly<Record<MarketId, WorstDay>> | null } & Partial<Past>,
+  how: { ears: boolean; rings?: false; worstDay?: Readonly<Record<MarketId, WorstDay>> | null; first?: Judged['repairs'] } & Partial<Past>,
 ): Judged {
   const { look } = f;
   const sureOf = (pos: Pos): readonly Sure[] => {
@@ -273,6 +276,7 @@ export function judge(
   const dear = new Set<MarketId>();
   /** Rings that wait for past prices. */
   let waits = false;
+  const stops = new Map<MarketId, Repair>();
   /** Something agreed that hasn't been tried on all of them. */
   let untried = false;
   const quick = ({ open }: Row): number => how.late?.by[open.market] ?? 0;
@@ -341,7 +345,8 @@ export function judge(
       dear.add(r.open.market);
     }
     const block = blockOf(f, pile);
-    const repairs = pot === undefined || missing.length === 0 || block !== null ? null : repairsOf(pot, f.fits, how.worstDay);
+    const repairs = pot === undefined || missing.length === 0 || block !== null ? null : repairsOf(pot, f.fits, how.worstDay, how.first);
+    for (const [id, one] of repairs?.by ?? []) stops.set(id, one);
     for (const r of missing) {
       const fix = repairs?.by.get(r.open.market) ?? null;
       const fit = f.fits.get(r.open.market) ?? null;
@@ -445,6 +450,7 @@ export function judge(
   return {
     all,
     opens,
+    repairs: stops,
     offer,
     keep,
     would,

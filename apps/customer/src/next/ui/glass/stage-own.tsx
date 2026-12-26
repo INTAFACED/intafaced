@@ -10,7 +10,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
-import { inCents } from '../../base/total.ts';
+import { inCents, madeInCents } from '../../base/total.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import {
   Away,
@@ -36,7 +36,6 @@ import {
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
-import { topUpWords, useTopUp } from '../columns/top-up.ts';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
@@ -359,7 +358,7 @@ export function TradeCard({
       className="t-card"
     >
       <div className="g-lead">
-        <strong className={tone(p.profit)}>{cash(p.profit, true)}</strong>
+        <strong className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</strong>
         <span>
           <b className={tone(p.share, 3)}>{pct(p.share, 1)}</b>
         </span>
@@ -419,17 +418,9 @@ export function TradeCard({
   );
 }
 
-/** The money behind a trade that has its own, and whether more goes in by itself. */
+/** The money behind a trade that has its own. */
 function OwnMargin({ id, market, margin }: { id: string; market: MarketId; margin: Dec }): JSX.Element {
-  const top = useTopUp(market);
-  return (
-    <Line
-      to={{ k: 'margin', id, market, ...(top ? { way: 'self' as const } : {}) }}
-      name="Its own margin"
-      more={top ? topUpWords(top) : 'put more in, take some out, or let it top itself up'}
-      a={cash(margin)}
-    />
-  );
+  return <Line to={{ k: 'margin', id, market }} name="Its own margin" more="put more in, or take some out" a={cash(margin)} />;
 }
 /** Orders and alerts, from the highest price to the lowest, with the price of now between them: the same ladder as on the chart. */
 function Waits({ a }: { a: Asset }): JSX.Element | null {

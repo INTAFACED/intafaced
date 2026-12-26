@@ -41,7 +41,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.signup_expired': 'That took too long, so nothing was made. Start again with your address.',
   'identity.signup_code_used': 'That code was used already, so your account may be open. Sign in.',
   'auth.email_taken': 'This address has an account already. Sign in.',
-  'auth.password_policy': 'Take 12 letters or more, at most 72, not one letter repeated, and not your address.',
+  'auth.password_policy': 'Take 12 characters or more, at most 72, not one letter repeated, and not your address.',
   'auth.password_breached': 'That password is in a list of stolen ones. Take another.',
   'auth.reset_unwired': 'New passwords by mail are switched off here. Nothing was sent.',
   'auth.reset_proof_invalid': 'That code doesn’t count any more, or it isn’t whole. Take the one from the newest mail.',
@@ -70,7 +70,7 @@ export const TOOK_TOO_LONG = 'That took too long, so nobody was signed in. Start
 export const FROZEN = 'This account is frozen by us. Support can say why, and only they can open it.';
 export const CLOSED = 'This account is closed, and a closed account can’t be opened again.';
 
-export const RULE = 'Take 12 letters or more.';
+export const RULE = 'Take 12 characters or more.';
 /** "3 days", "an hour", "90 minutes". */
 export function long(seconds: number): string {
   for (const [size, one, many] of [

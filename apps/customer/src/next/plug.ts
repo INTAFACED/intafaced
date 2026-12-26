@@ -124,7 +124,7 @@ export interface Who {
   /** Why this person can't trade right now, in plain words; null when they can. */
   blocked: string | null;
   /** The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be read or sent. */
-  next?: { words: string; wallet?: true; start(): Promise<void> };
+  next?: { words: string; wallet?: true; waits?: string; start(): Promise<void> };
 }
 
 export interface Account {
@@ -214,6 +214,8 @@ export interface Position {
   value: Dec;
   /** Open profit, and as a share of the margin. */
   profit: Dec;
+  /** `profit` as it is written: in the cents that come to `account.openProfit` over all trades. What is worked out from it takes `profit`. */
+  cents?: Dec;
   share: Dec | null;
   margin: Dec;
   leverage: Dec;
@@ -686,25 +688,9 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
   /** Money put into an open trade that has its own margin, or taken out of it. The trade itself keeps its size and its price. */
   | { do: 'margin'; market: MarketId; change: 'add' | 'take'; amount: Dec }
-  /**
-   * Margin that goes into such a trade by itself: `each` time no more than `at` is left in it, its result counted, and never more than `most`
-   * in all. Our service watches it, also when no page is open. `off` ends that; what it added stays in the trade.
-   */
-  | { do: 'top up'; market: MarketId; set: { at: Dec; each: Dec; most: Dec } | 'off' }
   | { do: 'withdraw'; asset: string; amount: Dec; to: string }
 );
 
-/** A top-up that is switched on for a trade. `added`: what it put in so far. */
-export interface TopUp {
-  at: Dec;
-  each: Dec;
-  most: Dec;
-  added: Dec;
-  /** `watches`: it adds the next time. `waits`: it just did, or couldn't, and starts again once more than the level is left. `spent`: no more goes in. `asks`: one has no answer from the exchange yet. */
-  is: 'watches' | 'waits' | 'spent' | 'asks';
-  /** What became of each, the newest first. */
-  adds: readonly { amount: Dec; time: Time; state: 'sending' | 'added' | 'refused'; why?: string }[];
-}
 /** How a market is set for the next trade in it. */
 export interface Setting {
   leverage: Dec;
@@ -720,8 +706,11 @@ export interface Problem {
   reading?: true;
   /** The size is too big: this much, in the quote currency, fits now. One press may take it. */
   fits?: Dec;
-  /** What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. */
-  next?: { words: string; start(): Promise<void> };
+  /**
+   * What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. `waits`: what the button
+   * says while it is under way, where that isn't their own wallet asking them.
+   */
+  next?: { words: string; waits?: string; start(): Promise<void> };
 }
 /** Each is null while the account couldn't be read: a screen then says so, and never shows zero. */
 export interface Short {
@@ -783,18 +772,6 @@ export interface Preview {
     safe?: true;
     before: { margin: Dec; free: Dec };
     after: { margin: Dec; free: Dec } | null;
-  };
-  /**
-   * Only for `top up`: what is `left` in the trade now, its result counted, and what is `free`. `starts` is the price at which no more than the
-   * level is left. `times`: how often it can still add. `ends`: where the exchange closes the trade by force now, after one of them and after all
-   * of them; 'none' is no price, null can't be told.
-   */
-  topUp?: {
-    left: Dec;
-    free: Dec | null;
-    starts: Dec | null;
-    times: number;
-    ends: { now: Dec | 'none' | null; once: Dec | 'none' | null; all: Dec | 'none' | null };
   };
   /** The whole position, also what was there before this order. Where its stops close only a part of it (`stops`), only that part. */
   ifStop: Dec | null;
@@ -1218,8 +1195,6 @@ export interface Plug {
    * less than it takes. Null: that price is where it is now, or it can't be told yet. A `preview` of a `margin` draft reads what it needs.
    */
   marginFor?(market: MarketId, price: Dec): { change: 'add' | 'take'; amount: Dec } | null;
-  /** Whether margin goes into this trade by itself. Null: it doesn't. */
-  topUp?(market: MarketId): Live<TopUp | null>;
   /** With `after`, as if that draft had gone through: while an order is being looked at, it is exactly what can hurt. */
   whatIf(prices: Readonly<Record<MarketId, Dec>>, after?: Draft | null): WhatIf;
   /** What is there already, never a wait. Null: too little of the past is known. */

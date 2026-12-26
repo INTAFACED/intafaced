@@ -65,26 +65,6 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
         }
       : null;
   }
-  if (d.do === 'top up') {
-    const now = () => {
-        const k = plug.topUp?.(d.market).read();
-        return k && 'value' in k ? k.value : undefined;
-      },
-      was = now();
-    // Undefined: it couldn't be read, so what it was before isn't known.
-    if (was === undefined || (d.set === 'off' && !was)) return null;
-    return {
-      words: `the top-up of your ${base}`,
-      do: {
-        to: 'review',
-        draft: { do: 'top up', market: d.market, set: was ? { at: was.at, each: was.each, most: was.most } : 'off' },
-      },
-      still: () => {
-        const n = now();
-        return n !== undefined && !!at(d.market) && (n?.at !== was?.at || n?.each !== was?.each || n?.most !== was?.most);
-      },
-    };
-  }
   if (d.do === 'cancel' && d.orders !== 'all' && d.orders.length === 1) {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);
     if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || !unfilled(o.filled)) return null;

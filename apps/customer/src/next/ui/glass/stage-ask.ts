@@ -275,15 +275,9 @@ const EXIT_IN = /\b(?:stop|stop-?loss|sl|target|tp|take ?profit)\b/;
 const TOPS = /\btop(?:s|ping)?[- ]?(?:\S+ )??(?:itself )?ups?\b|\btop-?ups?\b/;
 const ITSELF = /\bauto(?:matic(?:ally)?)?\b|\b(?:by|on) (?:itself|its own)\b|\bitself\b/;
 const ENDED = /^(?:stop|end|cancel|disable|remove|no(?: more)?(?! than\b)|(?:switch|turn) off)\b|\b(?:switch|turn)\b.*\boff\b|\boff$/;
-const MUCH = String.raw`\$?\s*(\d+(?:\.\d+)?)(k)?(?![\d.%x])`;
 /** Every form uses the command reader’s decimal grammar, including a trailing “k”. */
 const amountIn = (digits: string, k: string | undefined): Dec | null => amountOf(digits + (k ?? ''));
-/** The same number, said before or after the word that names it. */
-const numberBy = (t: string, before: string, after: string): Dec | null => {
-  const hit = new RegExp(String.raw`\b(?:${before})\s*${MUCH}`).exec(t) ?? new RegExp(String.raw`${MUCH}\s*(?:${after})\b`).exec(t);
-  return hit ? amountIn(hit[1]!, hit[2]) : null;
-};
-/** "Auto top up eth", "eth margin": the money behind a trade that is open. Null: the sentence is about something else. */
+/** "Eth margin", "auto top up eth": the money behind a trade that is open. It goes in by hand only. Null: the sentence is about something else. */
 function marginOf(plug: Plug, t: string): Opens | null {
   const self = TOPS.test(t) && (ITSELF.test(t) || ENDED.test(t)),
     auto = /\bmargin\b/.test(t) && ITSELF.test(t);
@@ -293,50 +287,14 @@ function marginOf(plug: Plug, t: string): Opens | null {
     a = namedIn(plug, said, true)[0] ?? null,
     p = a ? (known(plug.positions.read()) ?? []).find((x) => a.markets.includes(x.market)) : undefined;
   if (!a || !p) return null;
-  const name = a.name ?? a.symbol,
-    now = plug.topUp?.(p.market).read(),
-    one = { deed: 'margin' as const, asset: a, sign: 'go' };
-  if (!self && !auto)
-    return {
-      ...one,
-      title: `The margin of your ${name} ${p.side}`,
-      note: 'put more in, or take some out',
-      page: { k: 'margin', id: a.id, market: p.market },
-      verb: 'Change it',
-    };
-  if (ENDED.test(t)) {
-    if (now && 'value' in now && now.value)
-      return {
-        ...one,
-        title: `Stop topping ${name} up`,
-        note: 'what was added stays in the trade',
-        page: { k: 'sure', draft: { do: 'top up', market: p.market, set: 'off' } },
-        verb: 'Review',
-      };
-    const off = !!now && 'value' in now && !now.value;
-    return {
-      ...one,
-      title: off ? `${name} isn’t topping itself up` : `Check auto top-up on ${name}`,
-      note: off ? 'There is nothing to switch off.' : 'See whether it is switched on before changing it.',
-      page: { k: 'margin', id: a.id, market: p.market, way: 'self' },
-      verb: 'Open margin',
-    };
-  }
-  const at = numberBy(t, 'at|below|under|to|reaches', '(?:is |are )?left'),
-    each = numberBy(t, 'adds?|adding|puts?|with|by', 'each|every time|a time|per time'),
-    most = numberBy(t, 'max(?:imum)?|at most|up to|no more than|limit', 'max|in all|in total|total');
   return {
-    ...one,
-    title: `Let ${name} top itself up`,
-    note: 'each time too little is left in the trade',
-    page: {
-      k: 'margin',
-      id: a.id,
-      market: p.market,
-      way: 'self',
-      ...(at || each || most ? { top: { ...(at ? { at } : {}), ...(each ? { each } : {}), ...(most ? { most } : {}) } } : {}),
-    },
-    verb: 'Set it',
+    deed: 'margin',
+    asset: a,
+    sign: 'go',
+    title: `The margin of your ${a.name ?? a.symbol} ${p.side}`,
+    note: 'put more in, or take some out',
+    page: { k: 'margin', id: a.id, market: p.market },
+    verb: 'Change it',
   };
 }
 /** Before a number they say what it is: a price, a multiple, a loss. Then it isn't what the trade is worth. */

@@ -3,14 +3,12 @@
 import { Activity, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Dec, Draft, Known, Live, Market, Outcome, Plug, Position, Preview, Quote, Trade } from '../../plug.ts';
+import type { Account, Dec, Known, Live, Market, Plug, Position, Quote, Trade } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
 import type { Asset, Board } from '../../plug/markets.ts';
 import type { Activity as ActivityData, ActivityAsk, Day, Drawn, Line, Money, MoneyPreview, Way, Where } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LineIs } from '../columns/lists.tsx';
-import { Done } from '../columns/sure.tsx';
-import { topUpRows } from '../columns/top-up.ts';
 import { ShiftForm } from './forms.tsx';
 import { Opens } from './opens.ts';
 import { ActivityRoom } from './rooms.tsx';
@@ -295,27 +293,4 @@ test('the two Move groups agree with the reviewed direction and changing source 
   press('Wallet', side('To', 'Trading'));
   side('To', 'Wallet');
   review('spending', 'wallet', '10');
-});
-
-// Catches: the receipt must identify the chosen limit (#17892). Whole additions can cost less than that limit.
-test('a top-up keeps the requested limit distinct from the cost of all complete additions', () => {
-  const market = 'ETH-PERP',
-    draft: Draft = { do: 'top up', market, set: { at: '14.35', each: '8.20', most: '25.50' } },
-    preview = partial<Preview>({
-      topUp: { left: '50', free: '100', starts: null, times: 3, ends: { now: null, once: null, all: null } },
-    }),
-    out: Outcome = { result: 'accepted', filled: '0', price: null, orders: [], protected: false },
-    empty = cell([]);
-  const review = topUpRows(draft, null, preview)?.map(([, value]) => value.split(', ')[0]);
-  expect(review?.slice(0, 3)).toEqual(['$14.35', '$8.20', '$24.60']);
-  show(<Done draft={draft} out={out} words="TEST" />, {
-    holds: empty,
-    orders: empty,
-    dangers: empty,
-    quotes: cell({}),
-    positions: cell([partial<Position>({ market, size: '1', side: 'long' })]),
-  });
-  const receipt = box.querySelector('[role="status"]')!.textContent!;
-  expect(receipt.match(/\$\d+\.\d{2}/g)).toEqual(['$14.35', '$8.20', '$25.50']);
-  expect(receipt).toMatch(/\blimit\b[^$]*\$25\.50\b/i);
 });

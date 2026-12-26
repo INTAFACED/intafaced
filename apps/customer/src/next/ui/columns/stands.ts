@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { heldIn, type Held } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Draft, Known, Live, MarketId, Outcome, Side, TopUp } from '../../plug.ts';
+import type { Draft, Known, Live, MarketId, Outcome, Side } from '../../plug.ts';
 import { useKnown, usePlug } from './kit.tsx';
 import { useOn } from './kept.ts';
 import { trades } from './landed.ts';
@@ -42,7 +42,6 @@ export interface Seen {
   filled: boolean;
   /** An order of the press waits. Null: not known. */ rests: boolean | null;
   /** The exchange's record says itself what became of it. */ told: boolean;
-  /** The trade puts money in by itself. Null: not known. */ topped: boolean | null;
 }
 const HOLDS: Now = { title: null, words: null, warn: false, stands: true, reads: false },
   /** Nothing false in what the press said, and nothing that can be promised. */ OPEN: Now = { ...HOLDS, stands: false };
@@ -80,17 +79,11 @@ function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, 
     : HOLDS;
 }
 export function standsNow(draft: Draft, now: Seen): Now {
-  const { b, read, settled, held, ended, became, side, filled, rests, told, topped } = now,
+  const { b, read, settled, held, ended, became, side, filled, rests, told } = now,
     over: Now = { ...OPEN, title: `${b} is closed`, words: 'The trade has ended since.' };
   switch (draft.do) {
     case 'protect':
       return guards(draft, now);
-    case 'top up':
-      if (draft.set === 'off') return read ? HOLDS : OPEN;
-      if (read && !held) return { ...over, words: 'The trade has ended, so nothing goes in any more.' };
-      return topped === false && settled
-        ? { ...OPEN, title: 'Top-ups are off', words: 'Nothing goes in by itself any more.' }
-        : { ...OPEN, stands: read && topped === true };
     case 'margin':
     case 'leverage':
       return { ...OPEN, stands: read && !!held };
@@ -139,7 +132,6 @@ export function useStands(draft: Draft, out: Outcome, since: number, made: Made)
     orders = useKnown(plug.orders),
     ordersRead = useReadSince(plug.orders, since),
     over = useKnown(isTrade && market ? plug.trades : undefined)?.filter((x) => x.market === market && x.closedAt >= since) ?? [],
-    topUp = useLive<TopUp | null>((draft.do === 'top up' ? plug.topUp?.(draft.market) : undefined) ?? NEVER),
     [settled, settle] = useState(() => Date.now() - since > SETTLES_MS),
     /** The side that was there after the press. */ had = useRef<Side | null>(null);
   useOn([since], () => {
@@ -197,7 +189,6 @@ export function useStands(draft: Draft, out: Outcome, since: number, made: Made)
         ? true
         : null,
     told: !!r?.state && r.state !== 'waits',
-    topped: 'value' in topUp ? topUp.value !== null : null,
   });
   return judged ? now : { ...now, stands: false };
 }
