@@ -47,3 +47,54 @@ export function inAndOut(book: Depth | null, size: string, takerBps: string | nu
   const fees = times(add(buy.paid, sell.paid), bps) / 10_000n;
   return { total: str(add(add(spread, slippage), fees)), spread: str(spread), slippage: str(slippage), fees: str(fees) };
 }
+
+/**
+ * More lots can only worsen the average entry, so the lots affordable at that
+ * average can only fall. Find the last whole lot that fits both constraints.
+ * Never extrapolate past visible depth or the price we can actually sign.
+ */
+export function lossSize(
+  book: Depth,
+  side: 'buy' | 'sell',
+  limit: string,
+  step: string,
+  atBest: string,
+  affordable: (entry: string) => string | null,
+): string | null {
+  const levels = side === 'buy' ? book.asks : book.bids;
+  const lot = dec(step),
+    cap = dec(limit),
+    upper = dec(atBest);
+  if (!lot || lot < ZERO || !cap || !upper || upper < ZERO) return null;
+  let visible = ZERO;
+  let previous: Scaled | null = null;
+  for (const level of levels) {
+    const price = dec(level.price),
+      size = dec(level.size);
+    if (!price || price < ZERO || !size || size < ZERO) return null;
+    if (previous !== null && (side === 'buy' ? previous > price : previous < price)) return null;
+    if (side === 'buy' ? price > cap : price < cap) break;
+    visible = add(visible, size);
+    if (previous === null && visible >= upper) return str(upper);
+    if (visible >= upper) break;
+    previous = price;
+  }
+  const fits = (lots: bigint) => {
+    const fill = taken(book, side, str(lots * lot));
+    return fill ? dec(affordable(fill.average)) : null;
+  };
+  let lo = ZERO,
+    hi = (visible < upper ? visible : upper) / lot;
+  if (!hi) return null;
+  const allowed = fits(hi);
+  if (allowed === null || allowed > hi * lot) return null;
+  if (allowed === hi * lot) return str(allowed);
+  while (lo + 1n < hi) {
+    const mid = (lo + hi) / 2n;
+    const max = fits(mid);
+    if (max === null) return null;
+    if (mid * lot <= max) lo = mid;
+    else hi = mid;
+  }
+  return lo > ZERO ? str(lo * lot) : null;
+}

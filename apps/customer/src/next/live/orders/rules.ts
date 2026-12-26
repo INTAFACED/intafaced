@@ -37,7 +37,7 @@ import type { Draft, Preview, Problem, Short } from '../../plug';
 import type { Offered } from '../access';
 import { bareMargin, freed, kept, keptBy, once, opposes, setAside } from './aside';
 import { endAfterPart } from './end';
-import { inAndOut, taken, type Depth } from './cost';
+import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
@@ -79,6 +79,8 @@ export interface OpenOrder {
   readonly size: string;
   /** A limit's price, or the worst price a market order may reach. */
   readonly price: string;
+  /** Average entry used for Loss. The signed limit still governs margin, exits and the worst case. */
+  readonly lossEntry?: string;
   readonly exits: readonly ExitLeg[];
   /** It waits in the book, so it can fill in parts. */
   readonly rests: boolean;
@@ -369,7 +371,7 @@ function judgeAmount(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrd
   return { problems, order: null, preview: { ...judged.preview, problems } };
 }
 
-/** Also used just before sending, with the signed entry price and latest fees. */
+/** Also used just before sending, with the reviewed entry estimate and latest fees. */
 export function riskAt({ market, status }: Facts, side: 'buy' | 'sell', entry: string, stop: string | null, risk: string) {
   const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
@@ -468,6 +470,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     );
 
   let size: string | null = null;
+  let lossEntry: string | undefined;
   if (!above(draft.size.amount)) stops('size', 'next.size_missing', 'Set a size above zero.');
   else if (draft.size.in === 'base') {
     if (!onStep(draft.size.amount, lot)) stops('size', 'next.size_step', `Sizes in ${coin} move in steps of ${shown(lot)}.`);
@@ -481,12 +484,26 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     if (bought.ok) size = bought.size;
     else if (bought.reason === 'below_minimum') tooSmall(bought);
   } else if (price !== null && draft.size.in === 'risk') {
-    const { sized, higher } = riskAt(f, side, price, buffered ? reach : stop, draft.size.amount);
+    const forBook = buffered === false && draft.kind === 'market' && draft.when === undefined ? depth : null;
+    const top = side === 'buy' ? forBook?.asks[0] : forBook?.bids[0];
+    const at = (entry: string) => riskAt(f, side, entry, buffered ? reach : stop, draft.size.amount);
+    const { sized, higher } = at(top?.price ?? price);
     if (lossUnit && stop && !reach) stops('stop', 'next.stop_range_unread', 'We can’t check how far past your stop the order could fill.');
     else if (sized === null) stops('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');
     else if (sized.ok) {
       size = sized.size;
-      if (lossUnit) {
+      if (forBook) {
+        const lots = lossSize(forBook, side, price, lot, sized.size, (entry) => {
+          const result = at(entry).sized;
+          return result?.ok || result?.reason === 'below_minimum' ? result.size : null;
+        });
+        lossEntry = lots ? taken(forBook, side, lots)?.average : undefined;
+        size = lots;
+        if (!top) stops('market', 'next.loss_book_unread', 'Waiting for a fresh order book.');
+        else if (!lossEntry)
+          stops('size', 'next.loss_book_short', 'There aren’t enough orders in range for this size. Try a smaller loss or a limit order.');
+      }
+      if (lossUnit && size) {
         const small = sizeBelowMinimum({ size, price: sizedAt, lot, minNotional, worthAt });
         if (small) tooSmall(small);
       }
@@ -659,7 +676,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     if (liquidation === null && !never) stops('stop', 'next.loss_end_unread', 'We can’t check whether the stop comes before liquidation.');
     // The more distant sizing price must never make an invalid trigger or incomplete fee estimate look safe.
     const limit = dec(draft.size.amount)!;
-    const triggerResult = dec(own(atStop)),
+    const triggerResult = dec(own(lossEntry && stop ? exitResultAt(stop, { ...basis, entry: lossEntry }) : atStop)),
       fillResult = dec(atReach);
     if (
       !stop ||
@@ -736,7 +753,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   };
   const known = missing ? withEnd(null, false) : withEnd(liquidation, never);
   const ending = (end: string | null) => withEnd(end, end === null);
-  const order: OpenOrder = { side, type: draft.kind, size, price, exits, rests, atStop, ending };
+  const order: OpenOrder = { side, type: draft.kind, size, price, exits, rests, atStop, ending, ...(lossEntry ? { lossEntry } : {}) };
   const found = known.problems as readonly Found[];
   return { problems: found, order: found.some((one) => one.weight === 'stops') ? null : order, preview: known };
 }
