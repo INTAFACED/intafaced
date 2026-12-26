@@ -72,9 +72,9 @@ function mortal(chance: () => 'before' | 'after' | null): Sql {
     get: (target, name) =>
       name !== 'begin'
         ? Reflect.get(target, name)
-        : async (work: (tx: unknown) => Promise<unknown>) => {
+        : async (options: string, work: (tx: unknown) => Promise<unknown>) => {
             const when = chance();
-            const result = await target.begin(async (tx) => {
+            const result = await target.begin(options, async (tx) => {
               const done = await work(tx);
               if (when === 'before') throw new Died('before it was stored');
               return done;

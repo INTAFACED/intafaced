@@ -5,6 +5,9 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
  * The short run: the rules alone, random sequences against a chain in memory, and the real server with a real Postgres on a pretend network.
  * Needs no Foundry and no browser. What only a real chain can show is said in README.md.
  */
+// The set-up of the whole run has to know it too, and `env` below reaches only the tests.
+process.env.PAYOUT_DESK_TEST_CHAIN ??= 'pretend';
+
 export default defineConfig({
   test: {
     ...TEST_BUDGET,
@@ -17,6 +20,6 @@ export default defineConfig({
     hookTimeout: 600_000,
     // Stopping Postgres can take a while on a busy machine.
     teardownTimeout: 60_000,
-    env: { APP_ENV: 'test', PAYOUT_DESK_TEST_CHAIN: 'pretend', SEQUENCES: process.env.SEQUENCES ?? '60' },
+    env: { APP_ENV: 'test', PAYOUT_DESK_TEST_CHAIN: process.env.PAYOUT_DESK_TEST_CHAIN, SEQUENCES: process.env.SEQUENCES ?? '60' },
   },
 });
