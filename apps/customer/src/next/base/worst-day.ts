@@ -10,7 +10,7 @@
 import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
-import { add, cmp, div, isDec, min, mul, round, sign, sub } from './dec.ts';
+import { add, cmp, div, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
 
 export { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose };
@@ -25,6 +25,10 @@ const MIN_DAYS = 7;
 const TEN = '10';
 const TEN_SHARE = '0.1';
 const HUNDRED = '100';
+const HALF = '0.5';
+const ROOM_SAFETY_CAP = '0.85';
+const MIN_STOP_AWAY = '0.0015';
+const MAX_LONG_STOP_AWAY = '0.95';
 
 /** One daily OHLC price bar in exact decimals. */
 export interface DailyPriceBar {
@@ -288,4 +292,62 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
     move,
     source,
   };
+}
+
+export interface WorstDayStopInput {
+  readonly side: 'long' | 'short';
+  readonly mark: Dec;
+  readonly liquidation: Dec | null;
+  readonly room?: Dec | null;
+  readonly worstDay?: WorstDayMove | null;
+  readonly tick: Dec;
+}
+
+/**
+ * Proposed protective stop price for an unprotected bare trade:
+ *   `min(0.5 × coin's worst day this year, 0.85 × room to forced close)`
+ * snapped conservatively toward `mark` on `tick` so ordinary moves don't trigger it
+ * while it still sits safely on the losing side of `mark` and strictly before liquidation.
+ *
+ * Returns `null` when the coin's past-year worst day cannot be read (callers keep today's
+ * fallback proposal rather than inventing a worst day) or when no safe tick exists before liquidation.
+ */
+export function worstDayStopPrice(input: WorstDayStopInput): Dec | null {
+  const historyMove = input.side === 'long' ? input.worstDay?.down : input.worstDay?.up;
+  if (!posDec(historyMove) || !posDec(input.mark) || !posDec(input.tick)) return null;
+
+  let desired = mul(historyMove, HALF, 'half-up');
+  if (input.side === 'long' && cmp(desired, MAX_LONG_STOP_AWAY) > 0) desired = MAX_LONG_STOP_AWAY;
+  if (cmp(desired, MIN_STOP_AWAY) < 0) desired = MIN_STOP_AWAY;
+
+  let offset = mul(input.mark, desired, 'floor');
+
+  if (posDec(input.liquidation)) {
+    const diff = input.side === 'long' ? sub(input.mark, input.liquidation) : sub(input.liquidation, input.mark);
+    if (sign(diff) <= 0) return null;
+    const roomOffset = mul(diff, ROOM_SAFETY_CAP, 'floor');
+    if (cmp(offset, roomOffset) > 0) offset = roomOffset;
+  } else if (input.room !== undefined && input.room !== null && isDec(input.room)) {
+    if (sign(input.room) <= 0) return null;
+    const roomOffset = mul(input.mark, mul(input.room, ROOM_SAFETY_CAP, 'floor'), 'floor');
+    if (cmp(offset, roomOffset) > 0) offset = roomOffset;
+  }
+
+  if (sign(offset) <= 0) return null;
+
+  let stop: Dec;
+  if (input.side === 'long') {
+    const raw = sub(input.mark, offset);
+    if (sign(raw) <= 0) return null;
+    stop = toStep(raw, input.tick, 'ceil');
+    if (!posDec(stop) || cmp(stop, input.mark) >= 0) return null;
+    if (posDec(input.liquidation) && cmp(stop, input.liquidation) <= 0) return null;
+  } else {
+    const raw = add(input.mark, offset);
+    stop = toStep(raw, input.tick, 'floor');
+    if (!posDec(stop) || cmp(stop, input.mark) <= 0) return null;
+    if (posDec(input.liquidation) && cmp(stop, input.liquidation) >= 0) return null;
+  }
+
+  return stop;
 }

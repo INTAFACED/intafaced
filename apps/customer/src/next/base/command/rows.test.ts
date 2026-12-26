@@ -903,3 +903,58 @@ it('runs Allow alerts on this device directly from command line and handles 6-di
   ]);
   box.close();
 });
+
+// Catches: "Am I safe?" proposing the old tight shield stop instead of min(0.5 × worst day, 0.85 × room) when worst day is readable.
+it('prefills min(0.5 × worst day, 0.85 × room) on "Am I safe?" for long and short, and keeps fallback when worst day is unread', () => {
+  const prepareStop = vi.fn();
+  const tightLong = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;
+  const longPos: Position = {
+    ...ethPos,
+    side: 'long',
+    mark: '1500',
+    entry: '1500',
+    liquidation: '1000',
+    room: '0.3333',
+    stop: null,
+    guardsRead: 'known',
+  };
+  const plugLong = basePlug({
+    positions: live([longPos]),
+    dangers: live([{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: tightLong }]),
+    lines: partial<NonNullable<Plug['lines']>>({
+      on: true,
+      now: live(null),
+      worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' } }),
+    }),
+  });
+  const boxLong = new Command(plugLong, { here: () => ETH.id, open: () => undefined, prepareStop });
+  boxLong.open('Am I safe?');
+  boxLong.run(boxLong.read().rows[0]!);
+  // 0.5 × 20% = 10% below 1500 = 1350 (well above liquidation 1000, not tight 1480).
+  expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({
+    market: ETH.id,
+    press: { do: 'protect', market: ETH.id, stop: '1350', target: 'keep' },
+  });
+  boxLong.close();
+
+  // Short capped at 0.85 × room: mark 1500, liq 1650 (10% room), up 30% -> 1500 + 0.85 * 150 = 1627.5.
+  const tightShort = { do: 'protect', market: ETH.id, stop: '1515', target: 'keep' } as const;
+  const shortPos: Position = { ...longPos, side: 'short', liquidation: '1650', room: '0.1' };
+  const plugShort = basePlug({
+    positions: live([shortPos]),
+    dangers: live([{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: tightShort }]),
+    lines: partial<NonNullable<Plug['lines']>>({
+      on: true,
+      now: live(null),
+      worstDay: live({ [ETH.id]: { down: '0.20', up: '0.30' } }),
+    }),
+  });
+  const boxShort = new Command(plugShort, { here: () => ETH.id, open: () => undefined, prepareStop });
+  boxShort.open('Am I safe?');
+  boxShort.run(boxShort.read().rows[0]!);
+  expect(prepareStop.mock.calls[1]?.[0]).toMatchObject({
+    market: ETH.id,
+    press: { do: 'protect', market: ETH.id, stop: '1627.5', target: 'keep' },
+  });
+  boxShort.close();
+});

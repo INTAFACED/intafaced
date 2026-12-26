@@ -11,7 +11,7 @@ import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused } from '../../plug';
+import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused } from '../../plug';
 import {
   base,
   called,
@@ -1783,7 +1783,7 @@ export function EditMargin({ r }: { r: Position }) {
     </Card>
   );
 }
-function EditPosition({ r }: { r: Position }) {
+function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   const m = useMarket(r.market),
     { review, popup } = useShell(),
     p = usePlug();
@@ -1799,7 +1799,7 @@ function EditPosition({ r }: { r: Position }) {
   const active = coverage(r),
     rest = coverAll(r),
     goal = coverage(r, 'target');
-  const [stop, setStop] = useState(active.trigger ?? (active.status === 'No stop' && m ? stopPrice(m, r.mark, r.side) : '')),
+  const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.status === 'No stop' && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
   const changed = stop !== (active.trigger ?? '') || target !== (goal.trigger ?? '');
   const exits: Draft = {
@@ -1951,8 +1951,8 @@ function EditOrder({ r }: { r: Order }) {
     </Card>
   );
 }
-export function Edit({ item }: { item: Position | Order }) {
-  return 'entry' in item ? <EditPosition r={item} /> : <EditOrder r={item} />;
+export function Edit({ item, stop }: { item: Position | Order; stop?: Dec }) {
+  return 'entry' in item ? <EditPosition r={item} {...(stop ? { initialStop: stop } : {})} /> : <EditOrder r={item} />;
 }
 export function Risk() {
   return (

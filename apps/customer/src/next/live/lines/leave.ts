@@ -11,7 +11,7 @@ import { waitingSize } from '../../base/distance.ts';
 import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
 import { usualStop } from '../../base/usual-stop.ts';
-import { maxRealLossForPosition, unprotectedLine, wouldWorstDayForceClose } from '../../base/worst-day.ts';
+import { maxRealLossForPosition, unprotectedLine, worstDayStopPrice, wouldWorstDayForceClose } from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
 import type { Facts, Line, LineFigure, LinePress } from '../../plug/lines.ts';
 
@@ -74,13 +74,29 @@ function findMatchingDanger(dangers: readonly Danger[] | null, market: MarketId)
 function fixForPosition(
   pos: Position,
   cover: Cover,
+  kindTag: 'no-stop' | 'late-stop' | 'part-stop',
   danger: Danger | null,
   facts: Facts,
   market: Market | undefined,
   equity: Dec | null,
   usual: Dec | null,
+  worstDay: import('../../plug/lines.ts').WorstDayMove | null,
 ): LinePress {
   if (cover.is === 'fired') return { open: 'desk', market: pos.market };
+  // For bare trades under the forced-close sentence, prefill min(0.5 × worst day, 0.85 × room)
+  // whenever the coin's worst day is readable; keep today's proposal when history cannot be read.
+  if (kindTag === 'no-stop' && (!market || market.open)) {
+    const tick = market ? market.priceStep(pos.mark) : '0.01';
+    const wide = worstDayStopPrice({
+      side: pos.side,
+      mark: pos.mark,
+      liquidation: pos.liquidation,
+      room: pos.room,
+      worstDay,
+      tick,
+    });
+    if (wide !== null) return { do: 'protect', market: pos.market, stop: wide, target: 'keep' };
+  }
   if (danger?.fix) return danger.fix;
   const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
   if (walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market) return walk.fix;
@@ -180,7 +196,6 @@ function positionCandidate(
     };
   }
 
-  const press = fixForPosition(pos, cover, danger, facts, market, equity, usual);
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
   const kindTag = cover.is === 'late' || danger?.kind === 'late stop' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   const button = kindTag === 'late-stop' ? 'Move stop' : kindTag === 'part-stop' ? 'Cover it' : 'Add a stop';
@@ -204,6 +219,8 @@ function positionCandidate(
       return null;
     }
   }
+
+  const press = fixForPosition(pos, cover, kindTag, danger, facts, market, equity, usual, worstDay);
 
   // Cap at the true liquidation ceiling when `dangers` computed one, and at account equity / isolated margin.
   const liqCap =

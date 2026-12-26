@@ -9,6 +9,7 @@ import {
   worstDayFromBars,
   worstDayFromPastPrices,
   worstDayFromVenueCandles,
+  worstDayStopPrice,
   type DailyPriceBar,
 } from './worst-day.ts';
 import { leave } from '../live/lines/leave.ts';
@@ -280,5 +281,82 @@ describe('worst-day unprotected risk math', () => {
     );
     expect(askQuietBare.is).toBe('no');
     expect(askQuietBare.why).toBe('BTC has no stop. Its worst day this year would cost you $2,520');
+  });
+
+  it('proposes min(0.5 × worst day, 0.85 × room) for long and short, and returns null when worst day cannot be read', () => {
+    // Long where 0.5 × worstDay (10.535%) < 0.85 × room (15.61%): 49000 - floor(49000 * 0.10535) = 43837.85 -> ceil step 43838.
+    expect(
+      worstDayStopPrice({
+        side: 'long',
+        mark: '49000',
+        liquidation: '40000',
+        worstDay: { down: '0.2107', up: '0.18' },
+        tick: '1',
+      }),
+    ).toBe('43838');
+
+    // Long capped at 0.85 × room: 90000 - 0.85 * (90000 - 84300) = 90000 - 4845 = 85155.
+    expect(
+      worstDayStopPrice({
+        side: 'long',
+        mark: '90000',
+        liquidation: '84300',
+        worstDay: { down: '0.14', up: '0.12' },
+        tick: '1',
+      }),
+    ).toBe('85155');
+
+    // Short where 0.5 × worstDay (20%) < 0.85 × room (25.5%): 800 + 160 = 960.
+    expect(
+      worstDayStopPrice({
+        side: 'short',
+        mark: '800',
+        liquidation: '1040',
+        worstDay: { down: '0.25', up: '0.40' },
+        tick: '0.1',
+      }),
+    ).toBe('960');
+
+    // Short capped at 0.85 × room: 50000 + 0.85 * (54000 - 50000) = 53400.
+    expect(
+      worstDayStopPrice({
+        side: 'short',
+        mark: '50000',
+        liquidation: '54000',
+        worstDay: { down: '0.21', up: '0.18' },
+        tick: '1',
+      }),
+    ).toBe('53400');
+
+    // Unreadable worst day -> null (callers keep existing proposal rather than inventing one).
+    expect(
+      worstDayStopPrice({
+        side: 'long',
+        mark: '90000',
+        liquidation: '84300',
+        worstDay: null,
+        tick: '1',
+      }),
+    ).toBeNull();
+    expect(
+      worstDayStopPrice({
+        side: 'short',
+        mark: '50000',
+        liquidation: '54000',
+        worstDay: { down: '0.21', up: null },
+        tick: '1',
+      }),
+    ).toBeNull();
+
+    // Already at or past liquidation -> null.
+    expect(
+      worstDayStopPrice({
+        side: 'long',
+        mark: '84000',
+        liquidation: '84300',
+        worstDay: { down: '0.14', up: '0.12' },
+        tick: '1',
+      }),
+    ).toBeNull();
   });
 });
