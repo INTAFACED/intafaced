@@ -227,6 +227,32 @@ describe('whose money it is', () => {
     expect(wallets()).toHaveLength(2);
   });
 
+  // Catches: $11,235.72 for $10,002.16: a page opened just after a withdrawal had arrived counted it in the wallet and once more "on its way",
+  // for as long as the exchange hadn't said that it was paid.
+  it.each([
+    ['its fee is known', { known: true, value: '1' }],
+    ['the exchange hasn’t told its fee yet', { known: false }],
+  ])('counts a withdrawal that lies in the wallet already once, also when %s', async (_what, networkFee) => {
+    account('0xann', 'ann', '900');
+    const ago = (seconds: number) => Date.now() - seconds * 1000;
+    const asked = { nonce: '7', asset: 'USDC', amount: '100', destination: '0xann', askedAt: new Date(ago(40)).toISOString() };
+    w.answers.set('next-withdrawals:0xann', ok([{ ...asked, status: 'pending', fee: { known: false }, networkFee }]));
+    w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '99' }], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+    const money = await import('./index');
+    // the wallet's list is still being read: nobody says a sum that may have it twice
+    expect(money.have.read().is).toBe('loading');
+    const row = { hash: '0xa', id: 'wallet:0xa:0', network: 'Test', failed: false, link: null, way: 'in', with: '0xbridge', sure: true };
+    const passage = [...w.readings].find(([key]) => key.startsWith('next-passage:'))![1];
+    const list = (at: number) =>
+      ok({ network: 'Test', chainId: 84532, from: 0, coins: null, rows: [{ ...row, asset: 'USDC', amount: '99', at }], costs: [] });
+    passage.set(list(ago(20)));
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '999' } });
+    expect(money.holdings.read()).toMatchObject({ value: [{ where: 'trading' }, { where: 'wallet', amount: '99' }] });
+  });
+
   // Catches: "You can use $0.00" and "Withdrawable $5.62" for somebody whose coins stand behind their futures too, taken from the futures alone,
   // and what lies free as dollars there told as what may leave.
   it('says that it isn’t known what may be used and what may leave where the exchange doesn’t name it', async () => {
