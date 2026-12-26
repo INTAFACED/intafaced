@@ -202,8 +202,11 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return d.change === 'add' ? 'The margin is in.' : 'The margin is out.';
     case 'withdraw':
       return 'Accepted. It is on its way out.';
-    case 'protect all':
-      return 'Every one of them has its stop.';
+    case 'protect all': {
+      // Only those that were sent: one that the review left as it was may have no stop.
+      const set = new Set(o.parts?.map((p) => p.market)).size;
+      return set ? `${set} ${set === 1 ? 'stop' : 'stops'} set.` : 'Changed.';
+    }
     case 'protect':
     case 'change order':
     case 'leverage':

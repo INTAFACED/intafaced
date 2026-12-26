@@ -6,6 +6,7 @@ import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, who
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { cmp } from '../../base/dec.ts';
+import { whatGoes } from '../../base/reviews.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import type { Dec, Draft, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { SaleOutcome } from '../../plug/money.ts';
@@ -397,7 +398,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     ends = endsAt(v, (x) => priced(m, x)),
-    title = TITLE(draft, b, (one) => baseOf(plug, one)),
+    title = TITLE(whatGoes(draft, v), b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <>

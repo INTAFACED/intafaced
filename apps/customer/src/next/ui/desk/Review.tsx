@@ -46,6 +46,7 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
+import { whatGoes } from '../../base/reviews';
 import { dollars, noLess, shownOpenSums } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
@@ -719,7 +720,8 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' || d.do === 'protect all' ? pressed(d) : <Confirms what={pressed(d)} side={!!opens} />} <kbd>{ENTER}</kbd>
+              {d.do === 'protect' || d.do === 'protect all' ? pressed(whatGoes(d, v)) : <Confirms what={pressed(d)} side={!!opens} />}{' '}
+              <kbd>{ENTER}</kbd>
             </>
           )}
         </button>
@@ -1661,7 +1663,7 @@ export function Review({
             ? 'Not sent'
             : 'Declined'
           : 'Unconfirmed'
-      : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
+      : 'Review · ' + headline(sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
   const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');
