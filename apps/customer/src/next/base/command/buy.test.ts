@@ -1,6 +1,7 @@
 /** "Buy", and "close" without an account, with the engine's own reader behind the line, as the Mac's Home and the phone show it. TEST figures. */
 import { describe, expect, it, vi } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { AlertLook } from '../../plug/markets.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import { Command } from './command.ts';
 
@@ -103,6 +104,9 @@ it('offers signing in to a visitor who types what only an account can do, and ne
     orders: unread,
     account: unread,
     rest: partial<NonNullable<Plug['rest']>>({ find: () => [], rules: unread }),
+    daily: partial<NonNullable<Plug['daily']>>({
+      alerts: partial<NonNullable<Plug['daily']>['alerts']>({ ...unread, look: () => partial<AlertLook>({}) }),
+    }),
     say: createSay({
       markets,
       quotes,
