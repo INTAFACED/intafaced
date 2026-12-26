@@ -73,6 +73,10 @@ import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
+import { RecordedBar } from './recorded/Bar';
+import { useRecorded } from './recorded/now';
+import { Times } from './recorded/Times';
+import { recordedOn } from '../../base/recorded';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { useWake } from '../glass/wake.ts';
@@ -366,7 +370,8 @@ function Top() {
     who = val(useFeed(p.who)),
     own = p.person ? 'Account' : 'Home',
     asked = useSuggestion(p),
-    /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null;
+    /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null,
+    recorded = useRecorded();
   return (
     <header className="topbar">
       <button className="brand tip" aria-label="Home" onClick={() => go('home')}>
@@ -374,11 +379,17 @@ function Top() {
         <span role="tooltip">Home</span>
       </button>
       <nav>
-        <DeskBar />
-        <button onClick={() => go('markets')}>
-          <Icon name="markets" size={13} />
-          Markets
-        </button>
+        {recorded ? (
+          <RecordedBar now={recorded} />
+        ) : (
+          <>
+            <DeskBar />
+            <button onClick={() => go('markets')}>
+              <Icon name="markets" size={13} />
+              Markets
+            </button>
+          </>
+        )}
       </nav>
       <button className="search" aria-label="Search" onClick={() => popup('search')}>
         <Icon name="search" size={13} />
@@ -430,18 +441,23 @@ function Footer() {
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
     told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders })),
     live = useFeed(p.markets).is === 'known',
-    foot = useRef<HTMLElement>(null);
+    foot = useRef<HTMLElement>(null),
+    recorded = useRecorded();
   useLayoutEffect(() => {
     foot.current?.closest('.summit')?.toggleAttribute('data-asleep', !live);
   }, [live]);
   return (
-    <footer ref={foot} className={'foot ' + (told.live ? '' : told.quiet ? 'waking' : 'old')}>
+    <footer ref={foot} className={'foot ' + (recorded ? 'waking' : told.live ? '' : told.quiet ? 'waking' : 'old')}>
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
-          {p.replayAt === undefined ? told.say : `Replay · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
+          {p.replayAt === undefined
+            ? told.say
+            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
         </span>
-        <span className="sayShort">{p.replayAt !== undefined ? 'Replay' : online ? 'Reconnecting…' : 'Offline'}</span>
+        <span className="sayShort">
+          {p.replayAt !== undefined ? (recorded ? 'Recorded prices' : 'Replay') : online ? 'Reconnecting…' : 'Offline'}
+        </span>
       </span>
       {p.mode === 'watching' && !p.borrowed && <span>View only</span>}
       <LeftToday />
@@ -906,9 +922,32 @@ export default function Desktop({ plug, version, ...rest }: ProductProps & { ver
   useLayoutEffect(() => {
     finish.set(version);
   }, [version]);
-  return (
+  const now = (
     <Engine.Provider value={plug}>
       <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
+  return plug.replay && plug.replayAt === undefined && recordedOn() ? (
+    <Times
+      plug={plug}
+      leave={rest.leave}
+      ahead={rest.ahead}
+      recorded={(then, market) => (
+        <Engine.Provider value={then}>
+          <DeskEntrance>
+            <RecordedWorkspace market={market} leave={rest.leave} bolder={rest.bolder} />
+          </DeskEntrance>
+        </Engine.Provider>
+      )}
+    >
+      {now}
+    </Times>
+  ) : (
+    now
+  );
+}
+/** Its market stays its own: the address goes on saying which one the desk of now shows. */
+function RecordedWorkspace({ market, leave, bolder }: { market: string; leave: ProductProps['leave']; bolder?: boolean | undefined }) {
+  const at = useMemo(() => ({ room: 'desk' as const, market }), [market]);
+  return <WorkspaceApp at={at} leave={leave} bolder={bolder} />;
 }

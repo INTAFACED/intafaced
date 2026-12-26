@@ -28,6 +28,8 @@ import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
 import { Spark, useBox, useBars } from '../chart';
+import { Rungs } from '../recorded/Rungs';
+import { useRecorded } from '../recorded/now';
 
 /** Every size of a market with the same number of decimals: the points stand under each other. */
 const places = (step: string) => step.split('.')[1]?.length ?? 0;
@@ -426,6 +428,8 @@ export function Trades({ m }: { m: Market }) {
   );
 }
 export function BookBox({ m }: { m: Market }) {
+  // Nobody recorded a book: in the recorded hour its place says what the position is worth at each price.
+  if (useRecorded()) return <Rungs m={m} />;
   return (
     <section className="panel book">
       <Head name="Order book" />

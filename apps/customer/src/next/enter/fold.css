@@ -1,0 +1,26 @@
+/* The desk that goes lies over the Home that comes, and neither of them fades by itself. */
+.folds::view-transition-old(root) {
+  display: none;
+}
+.folds::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+.folds::view-transition-group(desk-goes) {
+  animation: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  overflow: clip;
+  outline: 1px solid rgb(178 186 189 / 0.55);
+}
+.folds::view-transition-image-pair(desk-goes) {
+  isolation: auto;
+}
+.folds::view-transition-old(desk-goes) {
+  animation: none;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: normal;
+}
