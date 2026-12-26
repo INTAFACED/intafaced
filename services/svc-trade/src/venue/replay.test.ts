@@ -189,7 +189,7 @@ describe('svc-trade replayRouter', () => {
     }
   });
 
-  // Catches: trade accepted without start:true, invalid openedAt/closedAt accepted, or an older venue ignoring `trade` and returning another window (project-state#5704).
+  // Catches: trade accepted without start:true, invalid openedAt/closedAt accepted, or an older venue ignoring `trade` and returning another window.
   it('validates trade on replay.own and refuses an older venue that answers without tradeScoped', async () => {
     const { venue, close } = makePracticeVenue();
     try {

@@ -7,7 +7,7 @@ import { still } from '../../base/known';
 import { openVeil } from '../../base/veil';
 import { createReplay } from '../../live/replay';
 import type { Store } from '../../live/store';
-import type { ApiClient } from '../../../shared/api';
+import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Plug } from '../../plug';
 import type {
   ReplayDecision,
@@ -501,7 +501,7 @@ test('signed-in play account uses ownAccount, shows one-sentence guidance when t
   expect(document.body.textContent ?? '').toContain(SCENARIO.title);
 });
 
-// Catches: ReplayRoom with `trade` prop failing to name that trade, silently falling back to another trade on failure, or omitting the button to costliest ten minutes (project-state#5704).
+// Catches: ReplayRoom with `trade` prop failing to name that trade, silently falling back to another trade on failure, or omitting the button to costliest ten minutes.
 test('ReplayRoom with trade prop names that trade, refuses silent fallback on error, and offers costliest ten minutes on press', async () => {
   const ethOpenedAt = Date.parse('2026-12-26T08:50:15Z');
   const ethClosedAt = Date.parse('2026-12-26T08:55:40Z');
@@ -614,7 +614,7 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
   expect(document.body.textContent ?? '').toContain('Your costliest ten minutes');
 });
 
-// Catches: older svc-trade or older test-venue ignoring `trade` and returning another window instead of refusing (project-state#5704).
+// Catches: older svc-trade or older test-venue ignoring `trade` and returning another window instead of refusing.
 test('createReplay refuses older services that reject or silently ignore `trade` on ownAccount', async () => {
   const ownerStore: Store<ReplayOwnOwner> = {
     read: () => ({ address: '0x1111111111111111111111111111111111111111', unknown: false }),
@@ -636,19 +636,18 @@ test('createReplay refuses older services that reject or silently ignore `trade`
     primaryMarket: 'ETH-PERP',
   };
 
-  let ownHandler: (input: unknown) => Promise<unknown> = async () => ({
+  let ownHandler: (input: unknown) => Promise<ApiResult<unknown>> = async () => ({
     ok: false,
     reason: 'error',
     status: 400,
     message: 'Unrecognized key: "trade"',
   });
-  const fakeApi = {
-    call: async (proc: { readonly path: string }, input: unknown) => {
-      if (proc.path === 'replay.scenarios') return { ok: true, data: { scenarios: [] } };
-      if (proc.path === 'replay.own') return ownHandler(input);
-      return { ok: false, reason: 'error', message: 'unexpected' };
-    },
-  } as unknown as ApiClient;
+  const call = async (proc: { readonly path: string }, input: unknown): Promise<ApiResult<unknown>> => {
+    if (proc.path === 'replay.scenarios') return { ok: true, data: { scenarios: [] } };
+    if (proc.path === 'replay.own') return ownHandler(input);
+    return { ok: false, reason: 'error', message: 'unexpected' };
+  };
+  const fakeApi: Pick<ApiClient, 'call'> = { call: call as ApiClient['call'] };
 
   const client = createReplay(() => fakeApi, ownerStore);
   expect((await client.scenarios()).ok).toBe(true);

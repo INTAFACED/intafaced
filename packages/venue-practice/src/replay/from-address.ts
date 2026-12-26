@@ -113,7 +113,7 @@ export function formatReadyUtc(readyAtMs: number, nowMs: number): string {
   return `${hh}:${mm} UTC`;
 }
 
-/** Validates and clamps a caller-supplied single-trade scope to available 1-minute candle reach (project-state#5704). */
+/** Validates and clamps a caller-supplied single-trade scope to available 1-minute candle reach. */
 export function resolveTradeScope(args: {
   readonly trade: ReplayTradeScope;
   readonly nowMs: number;
@@ -257,38 +257,44 @@ export async function buildTradeCandidates(args: {
   if (candidates.length < MAX_CANDIDATES) {
     if (signal?.aborted) return { ok: false, cancelled: true };
     onProgress?.(`Scanning ${tradeCoin} prices during your trade…`);
-    const rows = await history
-      .candles({
+    let rows: readonly { openMs: number; open: string; high: string; low: string; close: string; volume: string }[] | null = null;
+    try {
+      rows = await history.candles({
         coin: tradeCoin,
         interval: '15m',
         startMs: effectiveStartFrom,
         endMs: windowEndLimit - 1,
         turn: 'replay',
         ...(signal ? { signal } : {}),
-      })
-      .catch(() => []);
-    if (signal?.aborted) return { ok: false, cancelled: true };
-    const bars = new Map<number, ReplayCandle>();
-    parseValidCandles(rows, bars);
-    const scored: { fromMs: number; untilMs: number; estDrop: Amount }[] = [];
-    for (const bar of bars.values()) {
-      if (bar.openMs < effectiveStartFrom || bar.openMs > searchStartUntil) continue;
-      const firstAfter = tradeFills.find((f) => f.atMs >= bar.openMs);
-      const sz = firstAfter ? firstAfter.before : currentSize;
-      if (sz === ZERO) continue;
-      const worstPx = sz > ZERO ? bar.lowPrice : bar.highPrice;
-      const net = mul(sz, sub(worstPx, bar.openPrice), 'half-up');
-      const wFrom = Math.max(effectiveStartFrom, bar.openMs - 30 * MINUTE_MS);
-      const wTo = Math.min(windowEndLimit, bar.openMs + 45 * MINUTE_MS);
-      if (wTo - wFrom >= TEN_MINUTES_MS) scored.push({ fromMs: wFrom, untilMs: wTo, estDrop: net });
+      });
+    } catch (err) {
+      if (isCancelledError(err, signal)) return { ok: false, cancelled: true };
+      rows = null;
     }
-    scored.sort((a, b) => (a.estDrop < b.estDrop ? -1 : a.estDrop > b.estDrop ? 1 : b.untilMs - a.untilMs));
-    let addedCoarse = 0;
-    for (const s of scored) {
-      if (addedCoarse >= 2 || candidates.length >= MAX_CANDIDATES) break;
-      if (candidates.some((p) => s.fromMs < p.untilMs && s.untilMs > p.fromMs)) continue;
-      addInterval({ ...s, reason: `${tradeCoin} dip near ${formatUtcMoment(s.fromMs)}` });
-      addedCoarse += 1;
+    if (signal?.aborted) return { ok: false, cancelled: true };
+    if (rows !== null) {
+      const bars = new Map<number, ReplayCandle>();
+      parseValidCandles(rows, bars);
+      const scored: { fromMs: number; untilMs: number; estDrop: Amount }[] = [];
+      for (const bar of bars.values()) {
+        if (bar.openMs < effectiveStartFrom || bar.openMs > searchStartUntil) continue;
+        const firstAfter = tradeFills.find((f) => f.atMs >= bar.openMs);
+        const sz = firstAfter ? firstAfter.before : currentSize;
+        if (sz === ZERO) continue;
+        const worstPx = sz > ZERO ? bar.lowPrice : bar.highPrice;
+        const net = mul(sz, sub(worstPx, bar.openPrice), 'half-up');
+        const wFrom = Math.max(effectiveStartFrom, bar.openMs - 30 * MINUTE_MS);
+        const wTo = Math.min(windowEndLimit, bar.openMs + 45 * MINUTE_MS);
+        if (wTo - wFrom >= TEN_MINUTES_MS) scored.push({ fromMs: wFrom, untilMs: wTo, estDrop: net });
+      }
+      scored.sort((a, b) => (a.estDrop < b.estDrop ? -1 : a.estDrop > b.estDrop ? 1 : b.untilMs - a.untilMs));
+      let addedCoarse = 0;
+      for (const s of scored) {
+        if (addedCoarse >= 2 || candidates.length >= MAX_CANDIDATES) break;
+        if (candidates.some((p) => s.fromMs < p.untilMs && s.untilMs > p.fromMs)) continue;
+        addInterval({ ...s, reason: `${tradeCoin} dip near ${formatUtcMoment(s.fromMs)}` });
+        addedCoarse += 1;
+      }
     }
   }
 
@@ -473,9 +479,10 @@ export function worstWindowWithMin(
       primaryCoin = requiredCoin;
     }
     compared++;
-    const rankLoss = requiredCoin !== undefined ? requiredNet : loss;
-    const bestRank = best ? (best.rankLoss ?? best.loss) : null;
-    const better = best === null || rankLoss < (bestRank ?? ZERO) || (rankLoss === (bestRank ?? ZERO) && loss < best.loss);
+    const rankLoss: Amount = requiredCoin !== undefined ? requiredNet : loss;
+    const prevBest: CandidateWindow | null = best;
+    const bestRank: Amount | null = prevBest ? (prevBest.rankLoss ?? prevBest.loss) : null;
+    const better = prevBest === null || rankLoss < (bestRank ?? ZERO) || (rankLoss === (bestRank ?? ZERO) && loss < prevBest.loss);
     if ((allowAnyChange || loss <= -minLoss) && better) {
       best = { startMs, endMs, primaryCoin, held, loss, ...(requiredCoin !== undefined ? { rankLoss } : {}) };
     }

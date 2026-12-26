@@ -104,7 +104,7 @@ async function pollLookup(
   return { ok: false, words: 'The lookup ended without a result. Try again.' };
 }
 
-export function createReplay(api: () => ApiClient, owner?: Store<ReplayOwnOwner>): ReplayPart {
+export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<ReplayOwnOwner>): ReplayPart {
   // A new client gets a new scope. Duplicating a tab must not copy a previous scenario's visitor.
   let visitor: string | undefined;
   // An older service silently drops some positions. Never pair its receipts with the new desk.

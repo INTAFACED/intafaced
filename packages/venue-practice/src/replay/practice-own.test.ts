@@ -267,7 +267,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     expect(settled.outcome.scenario.startEquity > ZERO).toBe(true);
   });
 
-  // Catches: single-trade replay returning a costlier other trade, rejecting a <10m trade, or searching the 4h before now on a long trade (project-state#5704).
+  // Catches: single-trade replay returning a costlier other trade, rejecting a <10m trade, or searching the 4h before now on a long trade.
   it('scopes own replay strictly to one closed trade: short <10m trade runs past close, long trade searches inside trade, and invalid trades refuse without fallback', async () => {
     const t0 = Date.parse('2026-12-26T08:00:00Z');
     const w = world({ now: '2026-12-26T08:00:10Z', start: '20000' });
@@ -371,7 +371,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     }
   });
 
-  // Catches: long trade (>4h) closed many hours ago searching only the last 4 hours before now instead of inside the trade (project-state#5704).
+  // Catches: long trade (>4h) closed many hours ago searching only the last 4 hours before now instead of inside the trade.
   it('searches strictly inside a long closed trade (>4h) even when now is many hours after its close', async () => {
     const openBase = Date.parse('2026-12-26T00:00:00Z');
     const w = world({ now: '2026-12-26T00:00:15Z', start: '20000' });
