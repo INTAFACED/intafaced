@@ -2254,9 +2254,6 @@
     display: block;
     padding: 8px 12px;
   }
-  & .historyEmpty .studyHead {
-    display: none;
-  }
   & .rowActions {
     display: flex;
     align-items: center;
