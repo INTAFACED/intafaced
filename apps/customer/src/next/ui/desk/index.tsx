@@ -62,6 +62,7 @@ import {
 } from './core';
 import { KeyGuide, Keys, DeskKeys } from './Workspace';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
+import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { Flow } from './parts/Book';
@@ -169,6 +170,8 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
           </div>
         </div>
       </div>
+      {/* It stands beside the chart from its first frame, where the search will stand. */}
+      <ChartPreview />
     </Window>
   );
 }

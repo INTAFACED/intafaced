@@ -28,9 +28,12 @@ import { letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { outcomeWaits } from './base/recorded';
-import { openSize, pageSize } from './base/size';
+import { openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
+import { Settled } from './base/way';
+import { BoxesAhead } from './base/boxes-ahead';
+import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
 import { takeFromFilm, type FromFilm } from './enter/from-film';
@@ -86,6 +89,8 @@ const bring = <K extends NextPage>(is: K): Promise<void> => {
 };
 /** The desk's own first reads and drawing go before it. */
 const REST_AFTER_MS = 1_500;
+/** Home waits no longer than this for its figures before it is built behind the desk. */
+const FIGURES_MS = 2_000;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -280,16 +285,33 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       gone = true;
     };
   }, [first, missing]);
-  // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it.
+  // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it. Then Home is
+  // built, hidden and at rest, in the moments the desk leaves free: the first way there doesn't stand still to build it.
   const visits = usePart(plug.who, (who) => who.as === 'visitor'),
     readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known',
     visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
-    const home = (): Promise<void> => bring('home').catch(() => undefined),
-      soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()), REST_AFTER_MS);
-    return () => clearTimeout(soon);
-  }, [readies, visitor]);
+    const over = new AbortController(),
+      home = async (): Promise<void> => {
+        await bring('home');
+        // An empty one would fill in the middle of the way there.
+        await publicRead(plug, FIGURES_MS, over.signal);
+        if (!over.signal.aborted) startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
+      },
+      soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()).catch(() => undefined), REST_AFTER_MS);
+    return () => {
+      over.abort();
+      clearTimeout(soon);
+    };
+  }, [readies, visitor, plug]);
+  const waitsBelow = readies && nextHome;
+  useEffect(() => {
+    if (!waitsBelow) return;
+    const gone = new AbortController();
+    void import('./ui/glass/ahead').then(({ getReady }) => getReady(sizeThen('home', FIRST.home), gone.signal)).catch(() => undefined);
+    return () => gone.abort();
+  }, [waitsBelow]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay(),
@@ -326,14 +348,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [stands, atDoor, product]);
   // What anybody may read is asked for while that room's files are still on their way: its prices then stand there as soon as it does.
   useEffect(() => {
-    if (!atDoor) return;
-    const { quotes, daily } = plug,
-      stops = [quotes, daily?.moved(), daily?.board, daily?.assets, daily?.paths?.('1D')].flatMap(
-        (read) => read?.watch(() => undefined) ?? [],
-      );
-    return () => {
-      for (const stop of stops) stop();
-    };
+    return atDoor ? askPublic(plug) : undefined;
   }, [atDoor, plug]);
   const opening = useRef<Entry | null>(early);
   const nav = useRef(0);
@@ -494,6 +509,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           <Phone key={`${person}:${now.n}`} {...house} scope={scope} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
         ) : (
           <>
+            <Settled is={now.is} />
             {keptNow.desk && Desk ? (
               <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
@@ -514,17 +530,19 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
               </Activity>
             ) : null}
             {keptNow.home && Home ? (
-              <Activity key={`home:${person}`} mode={now.is === 'home' ? 'visible' : 'hidden'}>
-                <Home
-                  {...house}
-                  scope={scope}
-                  at={now.is === 'home' ? now.room : lastHomeRoom.current}
-                  href={hrefOf}
-                  elsewhere={closed}
-                  ahead={ahead}
-                  under={now.is === 'home' ? atDoor : false}
-                />
-              </Activity>
+              <BoxesAhead key={`home:${person}`}>
+                <Activity mode={now.is === 'home' ? 'visible' : 'hidden'}>
+                  <Home
+                    {...house}
+                    scope={scope}
+                    at={now.is === 'home' ? now.room : lastHomeRoom.current}
+                    href={hrefOf}
+                    elsewhere={closed}
+                    ahead={ahead}
+                    under={now.is === 'home' ? atDoor : false}
+                  />
+                </Activity>
+              </BoxesAhead>
             ) : null}
           </>
         )}

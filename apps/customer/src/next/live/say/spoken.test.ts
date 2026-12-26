@@ -32,6 +32,8 @@ const P: Record<MarketId, [price: string, places: number, size: number, lev: num
   'NOT-PERP': ['0.000257', 6, 0, 3, 'NOT', null],
   'MOVE-PERP': ['0.003466', 6, 0, 3, 'MOVE', null],
   'S-PERP': ['0.023755', 6, 0, 5, 'S', 'Sonic'],
+  'SEI-PERP': ['0.0306', 6, 0, 10, 'SEI', 'Sei'],
+  'NEAR-PERP': ['2.2555', 5, 1, 10, 'NEAR', 'NEAR Protocol'],
   'xyz:NVDA-PERP': ['137', 2, 3, 10, 'NVDA', 'NVIDIA'],
   'io:NVDA-PERP': ['137', 2, 3, 25, 'NVDA', 'NVIDIA'],
   'xyz:CL-PERP': ['84.175', 3, 3, 20, 'CL', 'US Oil'],
@@ -1296,4 +1298,138 @@ describe('spoken trades', () => {
       }
     });
   });
+});
+
+/** "buy ETH-USDC 300 quote" of a sentence, with its stop and its leverage when they were said; or what is asked. */
+const offered = (line: string): string => {
+  const { draft, problems, next } = run(line, { profile: 'empty', owns: true });
+  if (draft?.do !== 'open') return `asks: ${problems.map((p) => p.words).join(' ')} [${next.join(' | ')}]`;
+  const { side, market, size, stop, leverage } = draft;
+  return [side, market, size.amount, size.in, ...(stop === 'none' ? [] : [`stop ${stop}`]), ...(leverage ? [`${leverage}x`] : [])].join(
+    ' ',
+  );
+};
+const ETH_300 = 'long ETH-USDC 300 quote',
+  BTC_500 = 'long BTC-USDC 500 quote';
+
+// Catches: "Buy 500, no wait, 300 of eth" offered as $500 (seen on the beta, 26 Dec 2026), and the same in every other place of a sentence.
+describe('the last correction counts', () => {
+  it.each([
+    ['Buy 500, no wait, 300 of eth', ETH_300],
+    ['buy 500 of eth actually make that 300', ETH_300],
+    ['buy 500 of eth, sorry, 300', ETH_300],
+    ['buy 500 of eth I mean 300', ETH_300],
+    ['buy 500 of eth, scratch that, 300', ETH_300],
+    ["buy 500 of eth, let's say 300", ETH_300],
+    ['buy not 500 but 300 of eth', ETH_300],
+    ['buy 300 not 500 of eth', ETH_300],
+    ['buy, uh, 500, no, 300 bucks of, um, ethereum', ETH_300],
+    ['buy five hundred no wait three hundred of eth', ETH_300],
+    ['kaufe 500 Dollar Ethereum, ich meine 300', ETH_300],
+    ['kauf eth für 500, doch lieber 300', ETH_300],
+    ['kauf mir 500 dollar ethereum, nee, 300', ETH_300],
+    ['put 500 in eth, no wait, 300', ETH_300],
+    ['buy 500 of eth, make that btc', BTC_500],
+    ['buy ethereum, no wait, bitcoin for 500', BTC_500],
+    ['buy bitcoin not ethereum for 500', BTC_500],
+    ['kauf 500 dollar eth, nein btc', BTC_500],
+    ['buy 500 of eth, no wait, 300 of btc', 'long BTC-USDC 300 quote'],
+    ['sell, no, buy 500 of btc', BTC_500],
+    ['long eth 500 no wait 300 stop 1400', 'long ETH-PERP 300 quote stop 1400'],
+    ['long eth 500 stop 2%, no wait, 300', 'long ETH-PERP 300 quote stop 1440.7'],
+    ['long eth 500 stop 2%, make that 3%', 'long ETH-PERP 500 quote stop 1426'],
+    ['long eth 500 5x, make that 3x, stop 1400', 'long ETH-PERP 500 quote stop 1400 3x'],
+    // Without an amount the number is the one it corrects, never how much.
+    ['buy 500 of btc at 44000, no wait, at 43000', 'long BTC-USDC 500 quote'],
+    ['short, no, long eth 500 stop 1400', 'long ETH-PERP 500 quote stop 1400'],
+    ['long eth 500 stop 2%, no wait, short', 'short ETH-PERP 500 quote stop 1499.5'],
+  ])('%s', (line, want) => expect(offered(line)).toBe(want));
+
+  it.each([
+    ['long eth 500 stop 1400 no wait 1450', /Which number .*1450.*\[long eth 1450 stop 1400 \| long eth 500 stop 1450\]/],
+    ['long eth 500 leverage 5, no wait 3, stop 2%', /Which number .*3.*\[long eth 3 5x stop 2% \| long eth 500 3x stop 2%\]/],
+    ['buy 500 or 300 of eth', /500 or 300\? Keep one\. \[buy 500 of eth \| buy 300 of eth\]/],
+    ['long eth 500 stop 1400 no wait $1450', /Which number .*1450/],
+    ['long eth stop 1400 no wait 1450', /^asks: How much\?/],
+    ['buy eth at 1400, no wait, 1300', /^asks: How much\?/],
+    ['long eth 5x, no wait, 3', /^asks: How much\?/],
+    ['long eth 5x, no wait, 50', /Which number .*50\? \[long eth 50 5x \| long eth 50x\]/],
+    ['long eth stop 1400 target 1600 no wait 1650', /Which number .*\[long eth stop 1650 target 1600 \| long eth stop 1400 target 1650\]/],
+    ['long eth 500 stop 1400, I mean btc', /Stop 1400 was for ETH\. Say the stop for BTC\./],
+    ['buy 500 of eth, actually no', /Cancelled/],
+    ['buy 500 eth no wait forget it', /Cancelled/],
+    ['kauf nicht eth', /negated/],
+  ])('asks, or does nothing: %s', (line, want) => expect(offered(line)).toMatch(want));
+
+  it('tells whoever reads the words again what was meant, and nothing of what was taken back', () => {
+    const meant = (line: string) => run(line, { profile: 'empty', owns: true }).meant;
+    expect(meant('Buy 500, no wait, 300 of eth stop 2%')).toBe('buy 300 of eth stop 2%');
+    // Catches: the price that corrects a stop or a limit taken for how much, beside the one that was taken back.
+    expect(meant('long eth stop 1400 no wait 1450')).toBe('long eth stop 1450');
+    expect(meant('buy eth at 1400, no wait, 1300')).toBe('buy eth at 1300');
+    expect(meant('long eth 5x, no wait, 3')).toBe('long eth 3x');
+    expect(meant('long eth stop 2%, no wait, 3')).toBe('long eth stop 3%');
+    expect(meant('long eth stop 2%, no wait, 300')).toBe('long eth 300 stop 2%');
+    for (const line of ['buy 500 or 300 of eth', 'buy 500 of eth, never mind', 'long eth 500 stop 1400 no wait 1450', 'kauf nicht eth'])
+      expect([line, meant(line)]).toEqual([line, null]);
+  });
+});
+
+// Catches: "buy me five hundred dollars of bitcoin…" offered as a coin called ME (seen on the beta, 26 Dec 2026).
+describe('an everyday word is a coin only where a coin stands', () => {
+  it.each([
+    ['buy me five hundred dollars of bitcoin…', BTC_500],
+    ['BUY ME FIVE HUNDRED DOLLARS OF BITCOIN', BTC_500],
+    ['can you buy me 500 dollars worth of bitcoin', BTC_500],
+    ['put me 500 into bitcoin', BTC_500],
+    ['kauf mir fünfhundert Dollar Bitcoin', BTC_500],
+    ['buy me 2 eth', 'long ETH-USDC 2 base'],
+    ['buy half an eth', 'long ETH-USDC 0.5 base'],
+    ['buy half bitcoin', 'long BTC-USDC 0.5 base'],
+    ['buy a grand of bitcoin no wait two grand', 'long BTC-USDC 2000 quote'],
+    ['buy 2k of eth', 'long ETH-USDC 2000 quote'],
+    ['long ME $50 no stop', 'long ME-PERP 50 quote'],
+    ['buy $50 of ME no stop', 'long ME-PERP 50 quote'],
+    ['buy $50 of near no stop', 'long NEAR-PERP 50 quote'],
+  ])('%s', (line, want) => expect(offered(line)).toBe(want));
+
+  it.each([
+    ['buy ME', /How much\?.*ME-PERP/],
+    ['buy 50 of ME', /Dollars or coins\? \$50, or 50 ME/],
+    ['buy me 50', /Which market\?/],
+    ['buy me', /Which market\?/],
+    ['buy it now', /Which market\?/],
+    ['buy near 500', /Dollars or coins\? \$500, or 500 NEAR/],
+    ['buy eth near 1400', /I don’t know “near”/],
+  ])('asks: %s', (line, want) => expect(offered(line)).toMatch(want));
+});
+
+// Catches: "close move" with ETH on screen offered as closing ETH, and "cancel move" as cancelling every order, once MOVE is taken for a word.
+it('never puts the coin on the screen, or all of them, in the place of the one that was named', () => {
+  for (const line of [
+    'close move',
+    'close my move position',
+    'flip move',
+    'cancel move',
+    'cancel my move orders',
+    'stop near 1',
+    'long sei $500 stop 5%',
+    'close not',
+  ]) {
+    const { draft, problems } = run(line, { here: 'ETH-PERP', owns: true });
+    expect([line, draft && 'market' in draft ? draft.market : draft]).not.toEqual([line, 'ETH-PERP']);
+    expect([line, draft && draft.do === 'cancel' && !('market' in draft)]).not.toEqual([line, true]);
+    expect([line, draft !== null || problems.length > 0]).toEqual([line, true]);
+  }
+  expect(run('buy move $500 no stop', { here: 'ETH-PERP', owns: true }).draft).toMatchObject({ market: 'MOVE-PERP' });
+  // Said of the screen, these stay words.
+  expect(run('buy me $500 no stop', { here: 'ETH-PERP' }).draft).toMatchObject({ market: 'ETH-PERP' });
+  expect(run('close half now', { here: 'ETH-PERP' }).draft).toMatchObject({ do: 'close', market: 'ETH-PERP' });
+});
+
+// Catches: "buy eth 500 stop 2%" answered with a purchase of $500 without a word about the stop.
+it('never drops a stop that was said for a coin', () => {
+  expect(offered('buy ETH-USDC $500 no wait $300 stop 2%')).toMatch(
+    /A coin gets its stop once it is yours\. Buy it without, or go long with it\? \[buy ETH-USDC \$300 \| long ETH-PERP \$300 stop 2%\]/,
+  );
 });

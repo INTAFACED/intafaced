@@ -112,6 +112,8 @@ export const pageSize = {
     draw();
   },
 };
+/** The size a product opens at that doesn't stand now. */
+export const sizeThen = (name: string, first: First): number => own(name) ?? first[monitor()];
 const KEYS: Readonly<Record<string, 1 | -1 | 0>> = { '-': -1, _: -1, '=': 1, '+': 1, '0': 0 };
 /** Opens the page at the person's own size, or else at `first`. While `busy` says so, the keys belong to something else. Returns what puts it back. */
 export function openSize(name: string, first: First, busy?: () => boolean): () => void {

@@ -15,6 +15,7 @@ import { sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { lookedAtAnswer } from './looked-at.ts';
+import { stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 
 const current = <T>(source?: Live<T>): T | null => {
@@ -280,8 +281,28 @@ function read(s: Seen, q: Question): Row {
   const offer = offers ? { ...press, stop: null } : press;
   // The same stop on the same market is one offer, whichever reader it came from: the walk is often there a moment before the line Home shows.
   const means = `question|${q.intent}` + (offered && acts.length ? '|' + (stop ? todo : offered.id) + '|' + JSON.stringify(offer) : '');
-  return { id: 'question', title, note: '', means, ...(offers && { offers }), word: null, thing: { is: 'step' }, off: null, acts, from };
+  // The amount the sentence brought along, where Home's own line speaks for that trade. Else both take it from the same place.
+  const spoke = line && !line.unread && line.moment === 'leave' && line.market === answer.market ? line.stake : null;
+  const picture = PICTURED.has(q.intent)
+    ? stopsPicture(facts, { market: answer.market, stake: spoke, leads: stop !== null }, reads && answer.is === 'cant tell')
+    : null;
+  return {
+    id: 'question',
+    title,
+    note: '',
+    means,
+    ...(offers && { offers }),
+    ...(picture && { picture }),
+    word: null,
+    thing: { is: 'step' },
+    off: null,
+    acts,
+    from,
+  };
 }
+
+/** Questions about what stands open: the answer is drawn trade by trade. */
+export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sleep', 'trouble', 'stops', 'liquidation']);
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {

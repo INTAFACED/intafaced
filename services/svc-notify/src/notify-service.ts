@@ -3,7 +3,7 @@ import type { GoneAccount, InsertNotificationInput, ListQuery, ListResult, Notif
 import { type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import type { DispatchReport, NotificationDispatcher } from './dispatch.js';
 import type { ChannelRegistry, ChannelStatus } from './channels/registry.js';
-import { ChannelRefusal, type OutOfAppChannel, type RefusalCode } from './channels/channel.js';
+import { ChannelDeliveryError, ChannelRefusal, type OutOfAppChannel, type RefusalCode } from './channels/channel.js';
 import { normaliseLocale, renderVerification } from './channels/render.js';
 import { withNotifySpan } from './tracing.js';
 import type { ChannelMutePrefs, MuteStore, MuteableChannel } from './preferences/mute.js';
@@ -323,6 +323,9 @@ export class NotifyService {
       } catch (err) {
         span.setAttribute('intafaced.notify.verify_sent', false);
         if (err instanceof ChannelRefusal) return { status: 'refused', channel: input.channel, code: err.code, expiresAt };
+        if (input.channel === 'push' && err instanceof ChannelDeliveryError && (err.status === 404 || err.status === 410)) {
+          await this.deps.targets.removeIfAddress(input.userId, 'push', input.address).catch(() => undefined);
+        }
         return { status: 'failed', channel: input.channel, detail: err instanceof Error ? err.message : String(err), expiresAt };
       }
     });

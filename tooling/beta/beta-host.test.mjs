@@ -31,6 +31,7 @@ import {
   PROVEN_POLL_MS,
   STALE_ASSET_MAX_AGE_MS,
   depsHash,
+  ensurePushGateway,
   installDeps,
   invitesRefused,
   ownerWalkEmail,
@@ -53,6 +54,7 @@ import {
   rotateLogs,
   selfRestart,
   stackEnv,
+  stopPushGateway,
   waitForRound,
   watchBeside,
 } from './beta-host.mjs';
@@ -1098,4 +1100,135 @@ test('why a service died is told in its own last sentence, and nothing else of i
     null,
   );
   assert.equal(lastWords('/nowhere'), null);
+});
+
+test('beta push gateway injects loopback URL, token, and public key into stackEnv without putting secrets in stackSettings', async () => {
+  const { ensurePushSecrets, DEFAULT_PUSH_GATEWAY_PORT } = await import('./beta-push-gateway.mjs');
+  const { PLAN_SECRETS, localTestServiceEnvs, mintLocalTestSecret } = await import('../scripts/local-test-stack.mjs');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-push-env-'));
+  const priorEnv = {
+    NOTIFY_PUSH_GATEWAY_URL: process.env.NOTIFY_PUSH_GATEWAY_URL,
+    NOTIFY_PUSH_GATEWAY_TOKEN: process.env.NOTIFY_PUSH_GATEWAY_TOKEN,
+    NOTIFY_PUSH_PUBLIC_KEY: process.env.NOTIFY_PUSH_PUBLIC_KEY,
+  };
+  try {
+    const paths = betaPaths(home);
+    const created = await ensurePushSecrets(paths.pushSecrets);
+    const env = stackEnv(paths, {});
+    assert.equal(env.NOTIFY_PUSH_GATEWAY_URL, `http://127.0.0.1:${DEFAULT_PUSH_GATEWAY_PORT}/push`);
+    assert.equal(env.NOTIFY_PUSH_GATEWAY_TOKEN, created.token);
+    assert.equal(env.NOTIFY_PUSH_PUBLIC_KEY, created.publicKey);
+    assert.equal(env.BETA_PUSH_GATEWAY, 'on');
+
+    // Verify the exact svc-notify service env built by local-test-stack when launched with beta-host's stackEnv.
+    process.env.NOTIFY_PUSH_GATEWAY_URL = env.NOTIFY_PUSH_GATEWAY_URL;
+    process.env.NOTIFY_PUSH_GATEWAY_TOKEN = env.NOTIFY_PUSH_GATEWAY_TOKEN;
+    process.env.NOTIFY_PUSH_PUBLIC_KEY = env.NOTIFY_PUSH_PUBLIC_KEY;
+    const minted = { ...PLAN_SECRETS, notifyVerifyCodePepper: mintLocalTestSecret('notifyVerifyCodePepper') };
+    const notifyEnv = localTestServiceEnvs(minted).find((d) => d.name === 'notify').env;
+    assert.equal(notifyEnv.NOTIFY_PUSH_GATEWAY_URL, env.NOTIFY_PUSH_GATEWAY_URL);
+    assert.equal(notifyEnv.NOTIFY_PUSH_GATEWAY_TOKEN, created.token);
+    assert.equal(notifyEnv.NOTIFY_PUSH_PUBLIC_KEY, created.publicKey);
+    assert.equal(notifyEnv.NOTIFY_VERIFY_CODE_PEPPER, minted.notifyVerifyCodePepper);
+    assert.equal(notifyEnv.NOTIFY_VERIFY_TTL_MINUTES, '15');
+
+    const settings = stackSettings(paths);
+    assert.equal(settings.BETA_PUSH_GATEWAY, 'on');
+    assert.equal('NOTIFY_PUSH_GATEWAY_TOKEN' in settings, false);
+    assert.equal('NOTIFY_PUSH_PUBLIC_KEY' in settings, false);
+    assert.equal('NOTIFY_VERIFY_CODE_PEPPER' in settings, false);
+
+    // Must pass fundsCheck: push gateway URL is strictly loopback (127.0.0.1).
+    const check = fundsCheck({
+      records: { notify: { pid: 101 } },
+      readEnviron: () =>
+        Object.entries({
+          NOTIFY_PUSH_GATEWAY_URL: notifyEnv.NOTIFY_PUSH_GATEWAY_URL,
+          NOTIFY_PUSH_GATEWAY_TOKEN: notifyEnv.NOTIFY_PUSH_GATEWAY_TOKEN,
+          NOTIFY_PUSH_PUBLIC_KEY: notifyEnv.NOTIFY_PUSH_PUBLIC_KEY,
+          NOTIFY_VERIFY_CODE_PEPPER: notifyEnv.NOTIFY_VERIFY_CODE_PEPPER,
+        })
+          .map(([k, v]) => `${k}=${v}`)
+          .join('\0') + '\0',
+      page: PAGE,
+    });
+    assert.equal(check.ok, true, check.lines.join('\n'));
+  } finally {
+    for (const [k, v] of Object.entries(priorEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('ensurePushGateway and stopPushGateway store argv so real processRecordMatches recognizes, replaces on hash change, and stops the gateway', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-push-supervise-'));
+  try {
+    const paths = betaPaths(home);
+    const script = path.join(paths.checkout, 'tooling', 'beta', 'beta-push-gateway.mjs');
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    fs.writeFileSync(script, '// gateway v1\n');
+
+    const running = new Map();
+    const spawned = [];
+    const killed = [];
+    let nextPid = 41000;
+    const now = Date.now();
+
+    const readIdentity = (pid) => running.get(pid) ?? null;
+    const spawnGateway = (s, args) => {
+      const pid = nextPid++;
+      const command = [process.execPath, s, ...args].join(' ');
+      running.set(pid, { startedAt: now, command, kernelStart: `k-${pid}` });
+      spawned.push({ pid, args });
+      return { pid, exitCode: null };
+    };
+    const kill = (pid, sig) => {
+      killed.push({ pid, sig });
+      running.delete(pid);
+    };
+    const opts = {
+      port: 6295,
+      healthy: async () => running.size > 0,
+      readIdentity,
+      spawnGateway,
+      kill,
+      sleep: async () => {},
+    };
+
+    // 1. First start spawns pid 41000 and persists argv for processRecordMatches.
+    const first = await ensurePushGateway(paths, opts);
+    assert.equal(first.ok, true, first.line);
+    assert.equal(spawned.length, 1);
+    const written = JSON.parse(fs.readFileSync(paths.pushPid, 'utf8'));
+    assert.equal(written.pid, 41000);
+    assert.ok(Array.isArray(written.argv) && written.argv[0] === process.execPath && written.argv[1] === script);
+
+    // 2. Second call with unchanged script recognizes pid 41000 via real processRecordMatches and spawns nothing.
+    const second = await ensurePushGateway(paths, opts);
+    assert.equal(second.ok, true, second.line);
+    assert.match(second.line, /healthy.*41000/);
+    assert.equal(spawned.length, 1);
+    assert.equal(killed.length, 0);
+
+    // 3. Changing script content (new hash) stops pid 41000 and spawns pid 41001.
+    fs.writeFileSync(script, '// gateway v2\n');
+    const replaced = await ensurePushGateway(paths, opts);
+    assert.equal(replaced.ok, true, replaced.line);
+    assert.deepEqual(killed, [{ pid: 41000, sig: 'SIGTERM' }]);
+    assert.equal(spawned.length, 2);
+    assert.equal(JSON.parse(fs.readFileSync(paths.pushPid, 'utf8')).pid, 41001);
+
+    // 4. stopPushGateway kills pid 41001 and removes the pid file.
+    const stopped = await stopPushGateway(paths, { readIdentity, kill, sleep: async () => {} });
+    assert.equal(stopped.stopped, true);
+    assert.deepEqual(killed, [
+      { pid: 41000, sig: 'SIGTERM' },
+      { pid: 41001, sig: 'SIGTERM' },
+    ]);
+    assert.equal(fs.existsSync(paths.pushPid), false);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

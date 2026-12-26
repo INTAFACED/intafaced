@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Refused } from '../../plug.ts';
-import { askReview } from './kept.ts';
+import { askReview, triesAgain } from './kept.ts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -136,4 +136,12 @@ it('lets the news of an earlier order stand until the person asks for another re
   await vi.advanceTimersByTimeAsync(100);
   expect([asked, shown]).toEqual([2, 'review']);
   stop();
+});
+
+// Catches: "This only checked the order, so Nothing is sent yet.", and an order said to be unsent twice in one line.
+it('says once that nothing went out, in a sentence of its own', async () => {
+  expect(triesAgain('No answer came back. This only checked the order, so nothing was sent. Try again in a moment.')).toBe(
+    'No answer came back. This only checked the order. Nothing is sent yet. Trying again…',
+  );
+  expect(triesAgain('No answer. Nothing was sent. Try again.')).toBe('No answer. Nothing is sent yet. Trying again…');
 });

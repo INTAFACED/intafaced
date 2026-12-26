@@ -51,17 +51,47 @@ describe('the form of an order that was typed', () => {
 });
 
 describe('what we tell somebody', () => {
-  // Catches: somebody with Telegram counting on it for a price alert or a sign-in, which it never sends (the review of #17654).
+  // Catches: somebody with Telegram or device push counting on it for a price alert, fill or sign-in, which it never sends.
   it('says of each way only what it sends', () => {
-    const way = (w: Way, state: Telling['ways'][number]['state']) => ({ way: w, state, to: null, words: '' });
+    const way = (w: Way, state: Telling['ways'][number]['state'], here?: boolean) => ({
+      way: w,
+      state,
+      to: null,
+      words: '',
+      ...(here !== undefined ? { here } : {}),
+    });
     const none = [way('app', 'on'), way('email', 'off'), way('push', 'off'), way('sms', 'off')];
-    expect(reachOf([...none, way('telegram', 'off')])).toContain('nothing reaches you: we can’t send mail');
+    expect(reachOf([...none, way('telegram', 'off')])).toContain(
+      'nothing reaches you: we can’t send mail, text messages or anything to your phone',
+    );
+    const pushReady = reachOf([
+      way('app', 'on'),
+      way('email', 'off'),
+      way('push', 'not set up'),
+      way('sms', 'off'),
+      way('telegram', 'off'),
+    ]);
+    expect(pushReady).toContain('nothing reaches you: we can’t send mail or text messages.');
+    expect(pushReady).not.toContain('anything to your phone');
+    const deviceOnly = reachOf([way('app', 'on'), way('email', 'off'), way('push', 'on', true), way('sms', 'off'), way('telegram', 'off')]);
+    expect(deviceOnly).toContain('On this device you hear only of a bare trade or a near forced close, and of nothing else.');
+    expect(deviceOnly).not.toMatch(/reaches you|nothing reaches/);
     const chat = reachOf([...none, way('telegram', 'on')]);
     expect(chat).toContain(
       'On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.',
     );
     expect(chat).not.toMatch(/reaches you|nothing reaches/);
-    const mail = reachOf([way('app', 'on'), way('email', 'on'), way('push', 'off'), way('telegram', 'on')]);
-    expect(mail).toMatch(/reaches you by mail too\. Nothing comes on this device\. On Telegram you hear of/);
+    const mail = reachOf([way('app', 'on'), way('email', 'on'), way('sms', 'off'), way('push', 'off'), way('telegram', 'on')]);
+    expect(mail).toMatch(/reaches you by mail too\. Nothing comes by text message\. On Telegram you hear of/);
+    const mailAndDevice = reachOf([
+      way('app', 'on'),
+      way('email', 'on'),
+      way('sms', 'off'),
+      way('push', 'on', true),
+      way('telegram', 'on'),
+    ]);
+    expect(mailAndDevice).toMatch(
+      /reaches you by mail too\. Nothing comes by text message\. On this device you hear only of a bare trade or a near forced close, and of nothing else\. On Telegram you hear of/,
+    );
   });
 });

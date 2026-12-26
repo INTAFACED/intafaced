@@ -2,6 +2,7 @@
 import type { Known, Live, MarketId } from '../../../plug.ts';
 import {
   around,
+  asItCame,
   asKept,
   type Box,
   bringBack,
@@ -17,6 +18,7 @@ import {
   knows,
   type Link,
   read,
+  ready,
   remember,
   save,
   type SetUp,
@@ -426,7 +428,12 @@ export class Store {
   count(n: number, fresh: (i: number) => Box): void {
     const { desk: d, desks, width, setUp } = this.now,
       { w, h } = this.rect,
-      kept = setUp.before?.[width],
+      // A ready desk nobody touched at this width can stand here with the number of charts from another one (`deskAt`).
+      kept = setUp.at[width]
+        ? setUp.before?.[width]
+        : setUp.made
+          ? { desk: ready(setUp.made, w, h, this.kinds), around: around(d), came: true as const }
+          : undefined,
       from = kept?.around === around(setUp.at[width] ?? d) ? kept.desk : d,
       have = charts(d).map((id) => d.boxes[id]!),
       why = n === 1 ? '1 chart' : `${n} charts`;
@@ -434,11 +441,33 @@ export class Store {
     if (this.now.full) this.set({ full: null });
     // Back at the number it began with, it is that desk itself.
     if (from !== d && charts(from).length === n) {
-      this.commit(remember(save(desks, width, { tree: from.tree, boxes }), width, null), why);
+      if (have.length === n) return;
+      this.commit(
+        (kept?.came && this.untouched(n, { tree: from.tree, boxes })) ||
+          remember(save(desks, width, { tree: from.tree, boxes }), width, null),
+        why,
+      );
       return;
     }
     const out = withCharts({ tree: from.tree, boxes }, n, w, h, this.kinds, (i) => have[i] ?? fresh(i - have.length));
-    this.commit(remember(save(desks, width, out), width, { desk: from, around: around(out) }), why);
+    this.commit(
+      remember(save(desks, width, out), width, { desk: from, around: around(out), ...(from !== d && kept?.came ? { came: true } : {}) }),
+      why,
+    );
+  }
+  /** Whoever only tried a number on a desk that stood as it came changed nothing: if it is `now` again, it goes on standing as it comes. */
+  private untouched(n: number, now: Desk): Desks | null {
+    const { desks, width, setUp } = this.now,
+      { w, h } = this.rect,
+      back = asItCame(desks, setUp.id, width),
+      as = setUp.made && deskAt(desksOn(back), w, h, this.kinds),
+      boxes = (d: Desk): string =>
+        JSON.stringify(
+          Object.entries(asKept(d).boxes)
+            .map(([id, b]) => [id, itsOwn(b)])
+            .sort(),
+        );
+    return as && charts(as).length === n && around(as) === around(now) && boxes(as) === boxes(now) ? back : null;
   }
   become(id: Id, kind: string): void {
     this.edit('Changed', (d, r) => {

@@ -26,7 +26,7 @@ import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { NOTHING } from '../../base/nowhere.ts';
 import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
+import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
 import { createRoomCommand } from '../room-command.ts';
 import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -155,7 +155,7 @@ export function Dock({
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
     typed.open && !told && move === null && !page && !understood(typed.rows)
-      ? (formsOf(plug, typed.text).find((f) => f.deed === 'margin' || fills(f.page)) ?? null)
+      ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page))) ?? null)
       : null,
   );
   const stays = usePriceCommand(times.line, move, home, () => leave());
@@ -274,7 +274,7 @@ export function Dock({
                   press={() => take(on)}
                   foot="Nothing happens to your money. This is only a look."
                 >
-                  {home || under || covered ? null : <WhatSum move={move.move} />}
+                  {home || under || covered ? null : on?.picture ? <Drawn of={on.picture} /> : <WhatSum move={move.move} />}
                 </Answer>
               ) : page && on ? (
                 <Answer
