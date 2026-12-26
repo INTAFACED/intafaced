@@ -284,5 +284,66 @@ if (does('phone'))
     console.log('WAY phone asked', page.url());
     await it.ctx.close();
   });
+if (does('narrow'))
+  await step('narrow', async () => {
+    for (const [w, h, s] of [
+      [1280, 640, 1.5],
+      [1100, 700, 1],
+      [1024, 700, 1],
+      [800, 700, 1],
+      [640, 800, 1],
+    ]) {
+      const { ctx, page } = await open(w, h, s);
+      await page.goto(front + DESK + '?recorded=btc-dec24-1815');
+      await asks(page)
+        .waitFor({ timeout: 40_000 })
+        .catch(() => {});
+      await wait(2000);
+      await shot(page, `narrow-${w}-asks`);
+      await facts(page, `narrow ${w}`);
+      await page.keyboard.press('4');
+      await page
+        .locator('.curtain[data-at=runs]')
+        .waitFor({ timeout: 20_000 })
+        .catch(() => {});
+      await wait(2500);
+      await shot(page, `narrow-${w}-runs`);
+      await page.keyboard.press(' ');
+      await wait(900);
+      await shot(page, `narrow-${w}-over`);
+      await facts(page, `narrow ${w} over`);
+      await ctx.close();
+    }
+  });
+if (does('fromfilm'))
+  await step('from the film', async () => {
+    for (const [tag, ...size] of [
+      ['phone', 390, 844, 3, true],
+      ['desk', 1536, 730, 1.25, false],
+    ]) {
+      const { ctx, page } = await open(...size);
+      await page.goto(front + '/trade/futures?from=film&place=order&exit=target&layout=2');
+      await wait(4000);
+      await shot(page, `film-${tag}-1`);
+      if (tag === 'phone') {
+        await page.mouse.wheel(0, 700);
+        await wait(800);
+        await shot(page, 'film-phone-2');
+        await page.goBack().catch(() => {});
+        await wait(2500);
+        await shot(page, 'film-phone-back');
+        console.log('WAY film phone back', page.url());
+      } else {
+        await asks(page).waitFor({ timeout: 20_000 });
+        await wait(1500);
+        await shot(page, 'film-desk-asks');
+        await page.keyboard.press('Escape');
+        await wait(1800);
+        await shot(page, 'film-desk-back');
+        console.log('WAY film desk back', page.url());
+      }
+      await ctx.close();
+    }
+  });
 console.log('WAY done', shots);
 process.exit(0);
