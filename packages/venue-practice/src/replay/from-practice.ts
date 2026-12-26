@@ -400,6 +400,9 @@ export async function buildScenarioFromPractice(args: {
     if (fullSpan) {
       candidates.push(fullSpan);
       scannedFullReach = true;
+    } else if (maxEndMs - baseFrom <= MAX_CANDIDATE_SPAN_MS && maxEndMs - baseFrom >= TEN_MINUTES_MS) {
+      candidates.push({ fromMs: baseFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'full play account history' });
+      scannedFullReach = true;
     } else {
       const addCandidate = (cand: SearchInterval) => {
         if (cand.untilMs - cand.fromMs < TEN_MINUTES_MS || candidates.length >= MAX_CANDIDATES) return;
@@ -417,7 +420,6 @@ export async function buildScenarioFromPractice(args: {
       const recentFrom = Math.max(baseFrom, maxEndMs - MAX_CANDIDATE_SPAN_MS);
       if (maxEndMs - recentFrom >= TEN_MINUTES_MS) {
         addCandidate({ fromMs: recentFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'recent play trading' });
-        if (recentFrom <= baseFrom) scannedFullReach = true;
       }
       // Also cover any older active fill cluster inside [baseFrom, recentFrom) not yet searched.
       for (let i = realFills.length - 1; i >= 0 && candidates.length < MAX_CANDIDATES; i -= 1) {
@@ -498,9 +500,11 @@ export async function buildScenarioFromPractice(args: {
     readonly best: CandidateWindow;
   }
   const scoredCandidates: ScoredCandidate[] = [];
+  const scoredStarts = new Set<number>();
   const searchedRanges: { readonly fromMs: number; readonly untilMs: number }[] = [];
   const skippedNotes: string[] = [];
   let totalCompared = 0;
+  let totalSkippedWindows = 0;
 
   for (const cand of candidates) {
     if (signal?.aborted) return CANCELLED;
@@ -559,9 +563,13 @@ export async function buildScenarioFromPractice(args: {
         })
       : worstWindowWithMin(tapes, { from: effectiveFrom, until: candleRes.pricedUntil, minLoss: MIN_PLAY_LOSS_USDC });
     totalCompared += selection.compared;
+    totalSkippedWindows += selection.skipped;
     searchedRanges.push({ fromMs: effectiveFrom, untilMs: candleRes.pricedUntil });
-    if (!selection.best) continue;
-    scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best: selection.best });
+    for (const rankedWin of selection.ranked) {
+      if (scoredStarts.has(rankedWin.startMs)) continue;
+      scoredStarts.add(rankedWin.startMs);
+      scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best: rankedWin });
+    }
   }
 
   scoredCandidates.sort((a, b) => {
@@ -694,7 +702,8 @@ export async function buildScenarioFromPractice(args: {
       continue;
     }
 
-    const partialSearch = !tradeBounds && (!scannedFullReach || skippedNotes.length > 0 || pricedUntil < cand.untilMs);
+    const partialSearch =
+      !tradeBounds && (!scannedFullReach || skippedNotes.length > 0 || totalSkippedWindows > 0 || pricedUntil < cand.untilMs);
     const searchedFrom = searchedRanges.reduce((m, r) => Math.min(m, r.fromMs), effectiveFrom);
     const searchedUntil = searchedRanges.reduce((m, r) => Math.max(m, r.untilMs), pricedUntil);
     const gaps: string[] = [
@@ -704,6 +713,11 @@ export async function buildScenarioFromPractice(args: {
     if (skippedNotes.length > 0) {
       gaps.push(
         `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing a verified ten minutes with complete, verified prices and positions.`,
+      );
+    }
+    if (totalSkippedWindows > 0) {
+      gaps.push(
+        `${totalSkippedWindows} ten-minute ${totalSkippedWindows === 1 ? 'window was' : 'windows were'} skipped because of missing minute bars or fill-sequence mismatches.`,
       );
     }
     gaps.push(

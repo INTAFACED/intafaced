@@ -44,6 +44,8 @@ const MAX_MARKETS = 24;
 const MAX_CANDIDATE_SPAN_MS = 4 * HOUR_MS;
 const PAD_MS = 10 * MINUTE_MS;
 const MAX_CANDIDATES = 6;
+/** Keep up to 12 non-overlapping ranked runner-up windows per scan so verification failures fall back cleanly at zero extra cost. */
+const MAX_RANKED_WINDOWS = 12;
 /** Bound total uncached 1-minute candle slices fetched once a verified drop is found, so 10-position whales finish in one burst. */
 const MAX_REPLAY_CANDLE_CALLS = 14;
 /** Small retail accounts keep follow-up slices tight so cold lookups stay under ~180 weight and finish well under 10 seconds. */
@@ -435,7 +437,9 @@ export function worstWindowWithMin(
   const { from, until, maxStartMs, requiredCoin, allowAnyChange = false, minLoss = MIN_LOSS_USDC } = range;
   const lastStart = maxStartMs !== undefined ? Math.min(maxStartMs, until - TEN_MINUTES_MS) : until - TEN_MINUTES_MS;
   let best: CandidateWindow | null = null;
+  const qualifying: CandidateWindow[] = [];
   let compared = 0;
+  let skipped = 0;
   const states = tapes.map((tape) => ({ tape, index: 0 }));
   windowLoop: for (let startMs = from; startMs <= lastStart; startMs += MINUTE_MS) {
     const endMs = startMs + TEN_MINUTES_MS;
@@ -454,14 +458,25 @@ export function worstWindowWithMin(
       if (size === ZERO && (!first || first.atMs >= endMs)) continue;
       const start = bars.get(startMs),
         end = bars.get(endMs - MINUTE_MS);
-      if (!start || !end) continue windowLoop;
-      for (let t = startMs + MINUTE_MS; t < endMs - MINUTE_MS; t += MINUTE_MS) if (!bars.has(t)) continue windowLoop;
+      if (!start || !end) {
+        skipped++;
+        continue windowLoop;
+      }
+      for (let t = startMs + MINUTE_MS; t < endMs - MINUTE_MS; t += MINUTE_MS) {
+        if (!bars.has(t)) {
+          skipped++;
+          continue windowLoop;
+        }
+      }
       const open = size !== ZERO;
       let net = mul(size, sub(end.closePrice, start.openPrice), 'half-up');
       for (let j = state.index; j < fills.length; j++) {
         const f = fills[j];
         if (!f || f.atMs >= endMs) break;
-        if (size !== f.before || f.feeCoin !== 'USDC') continue windowLoop;
+        if (size !== f.before || f.feeCoin !== 'USDC') {
+          skipped++;
+          continue windowLoop;
+        }
         const delta = signed(f);
         net = add(net, sub(mul(delta, sub(end.closePrice, f.price), 'half-up'), f.fee));
         size = add(size, delta);
@@ -495,6 +510,7 @@ export function worstWindowWithMin(
         loss,
         ...(requiredCoin !== undefined ? { rankLoss } : {}),
       };
+      qualifying.push(candidate);
       if (best === null) {
         best = candidate;
       } else {
@@ -505,7 +521,25 @@ export function worstWindowWithMin(
       }
     }
   }
-  return { best, compared };
+  const compareRanked = (a: CandidateWindow, b: CandidateWindow): number => {
+    const ra: Amount = a.rankLoss ?? a.loss;
+    const rb: Amount = b.rankLoss ?? b.loss;
+    if (ra !== rb) return ra < rb ? -1 : 1;
+    if (a.loss !== b.loss) return a.loss < b.loss ? -1 : 1;
+    return b.startMs - a.startMs;
+  };
+  qualifying.sort(compareRanked);
+  const ranked: CandidateWindow[] = [];
+  for (const c of qualifying) {
+    if (ranked.length >= MAX_RANKED_WINDOWS) break;
+    if (ranked.every((picked) => Math.abs(picked.startMs - c.startMs) >= HOUR_MS)) ranked.push(c);
+  }
+  for (const c of qualifying) {
+    if (ranked.length >= MAX_RANKED_WINDOWS) break;
+    if (ranked.every((picked) => Math.abs(picked.startMs - c.startMs) >= TEN_MINUTES_MS)) ranked.push(c);
+  }
+  ranked.sort(compareRanked);
+  return { best, ranked, compared, skipped };
 }
 
 export function worstWindow(tapes: Tape[], from: number, until: number) {
@@ -1244,8 +1278,10 @@ export async function buildScenarioFromAddress(args: {
     readonly best: CandidateWindow;
   }
   const scoredCandidates: ScoredCandidate[] = [];
+  const scoredStarts = new Set<number>();
   const searchedRanges: { readonly fromMs: number; readonly untilMs: number }[] = [];
   let totalCompared = 0;
+  let totalSkippedWindows = 0;
   let candleFetchesUsed = 0;
   let skippedForBudget = false;
   let hasVerifiedWinner = false;
@@ -1348,10 +1384,15 @@ export async function buildScenarioFromAddress(args: {
         })
       : worstWindow(tapes, effectiveFrom, candleRes.pricedUntil);
     totalCompared += selection.compared;
+    totalSkippedWindows += selection.skipped;
     searchedRanges.push({ fromMs: effectiveFrom, untilMs: candleRes.pricedUntil });
+    for (const rankedWin of selection.ranked) {
+      if (scoredStarts.has(rankedWin.startMs)) continue;
+      scoredStarts.add(rankedWin.startMs);
+      scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best: rankedWin });
+    }
     const best = selection.best;
     if (!best) continue;
-    scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best });
     if (record.points.some((pt) => pt.atMs <= best.startMs && pt.worth > ZERO)) {
       hasVerifiedWinner = true;
       const lossScore = best.rankLoss ?? best.loss;
@@ -1508,6 +1549,7 @@ export async function buildScenarioFromAddress(args: {
         skippedForBudget ||
         unsearchedMiddles.length > 0 ||
         skippedNotes.length > 0 ||
+        totalSkippedWindows > 0 ||
         pricedUntil < cand.untilMs);
 
     const gaps: string[] = [
@@ -1517,6 +1559,11 @@ export async function buildScenarioFromAddress(args: {
     if (skippedNotes.length > 0) {
       gaps.push(
         `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing a verified ten minutes with complete, verified prices and positions.`,
+      );
+    }
+    if (totalSkippedWindows > 0) {
+      gaps.push(
+        `${totalSkippedWindows} ten-minute ${totalSkippedWindows === 1 ? 'window was' : 'windows were'} skipped because of missing minute bars, non-USDC fees, or fill-sequence mismatches.`,
       );
     }
     if (skippedForBudget) {
