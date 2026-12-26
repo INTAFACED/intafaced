@@ -515,6 +515,16 @@ export async function play(
     }
     // What this one opens, or the refusal it gives, stands there already.
     if (led.get(says) === before) return;
+    if (new URL(page.url()).pathname === `/coin/${h.name.split(' ')[0]}`) return;
+    const refused = await ask(
+      ([x, y]) => {
+        const near = document.elementFromPoint(x, y)?.closest('form, [role="dialog"]')?.parentElement;
+        const no = near?.querySelector('[role="alert"], .ft-said, [aria-invalid="true"]');
+        return Boolean(no?.getClientRects().length);
+      },
+      [h.x, h.y],
+    );
+    if (refused) return;
     // Plus and minus change only a figure, and figures don't count above, because a price changes by itself.
     if (/^(raise|lower|more|less|up|down|\+|−)/i.test(h.name)) return;
     const still = (await ask(handles))?.list.find(
@@ -641,7 +651,8 @@ export async function play(
         if (seen.at(-1)?.now === now) seen.at(-1).to = Date.now();
         else seen.push({ now, from: Date.now(), to: Date.now() });
       }
-      const wrong = seen.filter((x) => Math.abs(cents(x.now - had)) > 2 && x.to - x.from > 900);
+      // The first withdrawal brings a little of the network's coin along, about three dollars.
+      const wrong = seen.filter((x) => (cents(x.now - had) < -2 || cents(x.now - had) > 3.4) && x.to - x.from > 900);
       if (wrong.length)
         await fault('the sum of everything jumps while money moves', {
           where: room,
@@ -701,7 +712,7 @@ export async function play(
       step('withdraws', { amount });
       return allThere(async () => {
         await goTo('/money/move?do=withdraw');
-        const field = await find(/amount|how much/i);
+        const field = await find(/^(amount|how much)/i);
         if (field) await type(field, amount, false);
         await see();
         return finish(/arrive|on its way|left trading/i);
@@ -736,6 +747,7 @@ export async function play(
       ['an order that waits', 2],
     ]),
   ) {
+    which = arg('deed') ?? which;
     const done = await deeds[which]();
     rec.notes.deeds = [...(rec.notes.deeds ?? []), `${which}${done ? '' : ' (not finished)'}`];
   }
