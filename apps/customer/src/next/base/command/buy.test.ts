@@ -115,7 +115,7 @@ it('offers signing in to a visitor who types what only an account can do, and ne
       lastRisk: () => null,
     } as SayDeps),
   });
-  for (const line of ['close half of btc', 'close btc', 'daily limit $500', 'day limit']) {
+  for (const line of ['close half of btc', 'close btc', 'daily limit $500', 'day limit', 'alert btc 60000']) {
     const box = new Command(out, { here: () => null, open: () => undefined, owns: true });
     box.open();
     box.type(line);
