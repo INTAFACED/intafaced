@@ -264,7 +264,9 @@ const PEOPLE = /\busers?\b|\bvault/i;
  * without an account of ours may load it: the app that can sign never holds a line to the real exchange (project-state#5318). So nobody
  * else loads a file of that page either, or the reader would come along behind it: `named` finds a path into its folder, and `entry` is the
  * one file that opens it. The third reads the public account that somebody wants to have as play money, and only the play-money exchange
- * may load it (project-state decision PR #5606).
+ * may load it (project-state decision PR #5606). `also` is the one file outside that page that may open the second one: the look of the
+ * Raycast extension at the address its person pasted, which the owner allowed (project-state decision PR #5709). It may load the
+ * two files named there and no other, and `checkAsker` holds what the extension around it may do.
  */
 const READERS = [
   {
@@ -280,6 +282,10 @@ const READERS = [
     lines: [HOST_LINE, '`wss://${HOST}/ws`'],
     never: null,
     only: { folder: 'apps/customer/src/next/public/', named: /\bnext\/public\//, entry: 'apps/customer/walk-away.html' },
+    also: {
+      file: 'apps/raycast/src/look.ts',
+      paths: ['apps/customer/src/next/public/exchange/', 'apps/customer/src/next/public/live/'],
+    },
   },
   {
     root: 'packages/address-reader/',
@@ -372,16 +378,47 @@ export function checkReaderUse(text, rel) {
   const code = withoutComments(text.replace(ONLY_TYPES, ''));
   // A test that Node runs may read a reader's file as text. It ships nowhere.
   const loaded = SOURCE.test(rel) && !rel.endsWith('.node-test.mjs') ? pathsIn(code, rel) : [];
-  return READERS.flatMap(({ name, only }) => {
+  return READERS.flatMap(({ name, only, also }) => {
     if (loaded.some((path) => path.includes(`/${name}/`) && path !== `@intafaced/${name}/`))
       return [`loads a file from inside ${name}; use its one entry`];
     if (only === null || rel.startsWith(only.folder) || rel === only.entry) return [];
     const { folder, named, entry } = only;
     const out = [];
     if (loaded.includes(`@intafaced/${name}/`)) out.push(`loads ${name}, and only ${folder} may`);
-    if (named && paths.some((path) => named.test(path))) out.push(`leads into ${folder}, and only ${entry} may`);
+    const allowed = also?.file === rel ? also.paths : [];
+    if (named && paths.some((path) => named.test(path) && !allowed.includes(path))) out.push(`leads into ${folder}, and only ${entry} may`);
     return out;
   });
+}
+
+const ASKER = 'apps/raycast/';
+const ASKER_LOADS = /^(?:\.{1,2}\/[\w./-]+|@raycast\/api|react)$/;
+/** The one address outside the exchange: the page that a person opens themselves. It is no connection. */
+const ASKER_PAGE = "const APP = 'https://beta.intafaced.com/walk-away';";
+/** Raycast's own words for a button, and the name of the sign in the menu bar. They sign and order nothing. */
+const ASKER_WORDS = /\bpriceSignificantFigures\b|\bAction(?:Panel)?\b|\bactions=\{|\bSafetySign\b/g;
+/**
+ * The Raycast extension reads one public account and does nothing else. Its own code never opens a connection, signs, orders or names an
+ * account; the reader is opened in one file, for the one address it is given. What comes along from the app is held by its `bundle.test.ts`.
+ */
+export function checkAsker(text, rel) {
+  const code = withoutComments(rel === `${ASKER}src/words.ts` ? text.replace(ASKER_PAGE, '') : text);
+  // The one file of the app that is called like the way orders go.
+  const plain = joined(code.replace("'../../customer/src/next/public/exchange'", "''")).replace(ASKER_WORDS, '');
+  const out = [];
+  for (const [, , spec] of withoutComments(text.replace(ONLY_TYPES, '')).matchAll(SPECIFIERS))
+    if (!ASKER_LOADS.test(spec)) out.push(`loads ${spec}, which is not on its list`);
+  if (HIDDEN_LOAD.test(code)) out.push('loads a module by a name the scan cannot read');
+  const word = plain.match(SIGNS) ?? plain.match(ORDERS);
+  if (word) out.push(`names ${word[0]}, and the extension can only read`);
+  if (NETWORK.test(plain) || /\bconnect\b/.test(plain)) out.push('opens a connection of its own');
+  if (/0x[0-9a-f]{40}/i.test(plain)) out.push('names an account; only the address somebody pasted may be read');
+  const follows = [...code.matchAll(/\bfollow\s*\([^)]*\)?/g)].map(([call]) => call);
+  if (follows.some((call) => rel !== `${ASKER}src/look.ts` || call !== 'follow(exchange, address)') || follows.length > 1)
+    out.push('follows another account than the one it is given');
+  if (rel !== `${ASKER}src/answer.ts` && pathsIn(withoutComments(text), rel).includes(`${ASKER}src/look/`))
+    out.push('looks at an account; only src/answer.ts may');
+  return out;
 }
 
 export function checkReaderPackage(json) {
@@ -418,6 +455,8 @@ function realExchange(root) {
     const reader = readerOf(rel);
     if (reader && rel === `${reader.root}package.json`)
       out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));
+    if (rel.startsWith(`${ASKER}src/`) && SOURCE.test(rel) && !TEST.test(rel))
+      out.push(...checkAsker(text, rel).map((detail) => ({ rule: 'R-asker', file: rel, detail })));
     // Not only code: a page and a settings file can lead to a file too.
     if (!reader) out.push(...checkReaderUse(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
     else if (SOURCE.test(rel) && !TEST.test(rel) && rel !== `${reader.root}vitest.config.ts`)

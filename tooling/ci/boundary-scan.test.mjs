@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -9,6 +9,7 @@ import {
   checkMigration,
   checkReader,
   checkReaderPackage,
+  checkAsker,
   checkReaderUse,
   checkSchemaTs,
   checkSource,
@@ -426,6 +427,54 @@ test('nobody else loads a file of the page without an account, or the reader com
     eq(checkReaderUse(code, rel), [], `${rel}: ${code}`);
 });
 
+const LOOK = 'apps/raycast/src/look.ts';
+test('the Raycast extension: one file opens the reader of public accounts, and only to read the pasted address', () => {
+  const look = readFileSync(join(process.cwd(), LOOK), 'utf8');
+  const both = (text, rel) => [...checkReaderUse(text, rel), ...checkAsker(text, rel)];
+  eq(both(look, LOOK), [], 'the look as it is');
+  // Each of these is planted into the real file.
+  for (const [what, from, to] of [
+    ['an order', 'const exchange = ', "const order = { type: 'action', orders: [] };\n  const exchange = "],
+    ['another write', 'const exchange = ', "const path = '/exchange';\n  const exchange = "],
+    ['a private key', 'const exchange = ', "const privateKey = 'TEST';\n  const exchange = "],
+    ['a signature', 'const exchange = ', 'const signature = sign(address);\n  const exchange = '],
+    ['another host', 'const exchange = ', "const other = new WebSocket('wss://example.com/ws');\n  const exchange = "],
+    ['a request of its own', 'const exchange = ', "await fetch('/info');\n  const exchange = "],
+    ['a connection of its own', '{ thrift: notes }', '{ thrift: notes, connect: open }'],
+    ['an address nobody entered', 'follow(exchange, address)', `follow(exchange, '0x${'1'.repeat(40)}')`],
+    ['somebody else', 'follow(exchange, address)', 'follow(exchange, other)'],
+    ['a second account', 'const source = ', 'follow(exchange, notes.other);\n  const source = '],
+    ['the reader itself', 'import { cmp }', "import { AccountReader } from '@intafaced/account-reader';\nimport { cmp }"],
+    ['another file of that page', 'import { cmp }', "import { Page } from '../../customer/src/next/public/page';\nimport { cmp }"],
+    ['a package', 'import { cmp }', "import { privateKeyToAccount } from 'viem/accounts';\nimport { cmp }"],
+    ['a file by a hidden name', 'const exchange = ', 'const more = await import(name);\n  const exchange = '],
+  ]) {
+    eq(look.includes(from), true, `there is a place for ${what}`);
+    eq(
+      both(
+        look.replace(from, () => to),
+        LOOK,
+      ).length > 0,
+      true,
+      what,
+    );
+  }
+  // No other file of the extension may do the same.
+  for (const rel of [
+    'apps/raycast/src/answer.ts',
+    'apps/raycast/src/look2.ts',
+    'apps/raycast/src/ui/look.ts',
+    'apps/raycast/src/look.test.ts',
+  ])
+    eq(checkReaderUse("import { Exchange } from '../../customer/src/next/public/exchange';", rel).length, 1, rel);
+  eq(checkAsker("import { look } from './look';", 'apps/raycast/src/answer.ts'), [], 'the answers look');
+  eq(checkAsker("import { look } from '../look';", 'apps/raycast/src/ui/use-answer.ts').length, 1, 'a screen that looks by itself');
+  const page = "const APP = 'https://beta.intafaced.com/walk-away';";
+  eq(checkAsker(page, 'apps/raycast/src/words.ts'), [], 'the page a person opens');
+  eq(checkAsker(page.replace('beta.intafaced', 'example'), 'apps/raycast/src/words.ts').length, 1, 'another page');
+  eq(checkAsker(page, LOOK).length, 1, 'that page in the look');
+});
+
 test('the real exchange: the scan finds a planted address wherever it stands', () => {
   const root = mkdtempSync(join(tmpdir(), 'boundary-'));
   const plant = {
@@ -440,6 +489,7 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
     'apps/customer/index.html': '<script type="module" src="/src/next/public/main.tsx"></script>',
     'apps/customer/walk-away.html': '<script type="module" src="/src/next/public/main.tsx"></script>',
     'tooling/scripts/a.mjs': "const url = 'https://api.hyperliquid.xyz';",
+    'apps/raycast/src/ui/a.ts': "await fetch('/info');",
     'crates/a/src/lib.rs': 'const URL: &str = concat!("hyperliquid", ".xyz");',
     '.github/workflows/a.yml': 'env:\n  URL: https://api.hyperliquid.xyz',
     'docker-compose.yml': 'URL: https://api.hyperliquid.xyz',
@@ -454,6 +504,7 @@ test('the real exchange: the scan finds a planted address wherever it stands', (
         .findings.map(({ rule, file }) => `${rule} ${file}`)
         .sort(),
       [
+        'R-asker apps/raycast/src/ui/a.ts',
         'R-host .github/workflows/a.yml',
         'R-host apps/customer/tests/a.pw.mjs',
         'R-host crates/a/src/lib.rs',

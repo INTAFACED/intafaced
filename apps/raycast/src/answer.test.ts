@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Reading } from '../../customer/src/next/night';
+import type { Look } from './look';
 import { Exchange } from '../../customer/src/next/night/storm.testkit';
 
 const disk = new Map<string, string>();
@@ -11,6 +12,9 @@ vi.mock('@raycast/api', () => ({
   },
 }));
 const { ask } = await import('./answer');
+const seen =
+  (reading: () => Reading): Look =>
+  async () => ({ reading: reading(), worstDay: null });
 const { keepAddress, keepKnown } = await import('./keep');
 const { failedText, haveText, hurtText, plain, safeText } = await import('./words');
 
@@ -40,14 +44,18 @@ it('never writes down a private key or secret words, and says why', async () => 
 });
 
 // Catches: a "Yes" where nothing was read.
-it('has no answer without an address, without a reader, after a failure and after a long silence', async () => {
-  expect(await ask(async () => safe())).toEqual({ is: 'no address' });
+it('has no answer without an address, after a failure and after a long silence', async () => {
+  expect(
+    await ask(
+      true,
+      seen(() => safe()),
+    ),
+  ).toEqual({ is: 'no address' });
   await keepAddress(ME);
-  expect(await ask(null)).toMatchObject({ is: 'no answer' });
-  expect(await ask(() => Promise.reject(new Error('TEST')))).toMatchObject({ is: 'no answer' });
+  expect(await ask(true, () => Promise.reject(new Error('TEST')))).toMatchObject({ is: 'no answer' });
   vi.useFakeTimers();
   try {
-    const silent = ask(() => new Promise(() => {}));
+    const silent = ask(true, () => new Promise(() => {}));
     await vi.advanceTimersByTimeAsync(26_000);
     expect(await silent).toMatchObject({ is: 'no answer' });
   } finally {
@@ -60,7 +68,10 @@ it('asks about a program that may trade, and again about each new one', async ()
   await keepAddress(ME);
   const key = (id: string) => ({ id, name: 'bot', untilMs: null });
   const one = async (...ids: string[]) => {
-    const shown = await ask(async () => safe({ tradingKeys: ids.map(key) }));
+    const shown = await ask(
+      true,
+      seen(() => safe({ tradingKeys: ids.map(key) })),
+    );
     return shown.is === 'told' ? [shown.told.safe.is, shown.told.asks] : shown;
   };
   expect(await one('0x1')).toEqual(['cant tell', ['0x1']]);
@@ -74,7 +85,10 @@ it('asks about a program that may trade, and again about each new one', async ()
 // Catches: money rounded up, and an answer that hides what it can't see.
 it('says the money to the cent and rounded down, the time, and what it can’t see', async () => {
   await keepAddress(ME);
-  const shown = await ask(async () => safe());
+  const shown = await ask(
+    true,
+    seen(() => safe()),
+  );
   if (shown.is !== 'told') throw new Error('no answer');
   expect(haveText(shown.told)).toContain('# $20.01\n');
   expect(safeText(shown.told)).toMatch(
@@ -95,11 +109,12 @@ it('says each danger in one plain sentence, in dollars alone', async () => {
     { id: 'ETH', size: 1.5, mark: 3000, entry: 3040, leverage: 10, shared: true, own: 0, funding: 0, book: [[2999, 200]] },
   ];
   x.stops = [{ id: 'BTC', at: 85000, size: 0, whole: true, worst: 76500, type: 'market', time: 1, target: null }];
-  const shown = await ask(async () => {
+  const look = seen(() => {
     const reading = x.reading();
     // What the reader says: the dollars beside the lists, less the open profit of −20.
     return { ...reading, account: { ...reading.account, terms: { ...reading.account.terms, dollars: 20n * 10n ** 18n } } };
   });
+  const shown = await ask(true, look);
   if (shown.is !== 'told') throw new Error('no answer');
   expect(shown.told.hurt.lines).toEqual([
     'If ETH halves, you can lose about $2,250 of your $2,380, because it has no stop.',

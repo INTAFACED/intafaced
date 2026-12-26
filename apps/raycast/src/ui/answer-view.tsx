@@ -1,19 +1,21 @@
 import { Action, ActionPanel, Detail, Icon, Keyboard } from '@raycast/api';
 import type { Told } from '../engine/tell';
 import { forget, keepKnown, kept } from '../keep';
-import { failedText, pageOf } from '../words';
+import { failedText, pageOf, waitText } from '../words';
 import { AddressForm } from './address-form';
 import { useAnswer } from './use-answer';
 
 /** One question, one answer. Everything around it is the same for all three. */
 export function AnswerView({ text }: { text(told: Told): string }) {
-  const { shown, loading, again } = useAnswer();
+  const { shown, loading, again } = useAnswer(true);
   if (shown?.is === 'no address') return <AddressForm onKept={() => void again()} />;
   const told = shown?.is === 'told' ? shown.told : null;
   return (
     <Detail
       isLoading={loading}
-      markdown={shown === null ? '' : shown.is === 'told' ? text(shown.told) : failedText(shown.words)}
+      markdown={
+        shown === null ? '' : shown.is === 'told' ? text(shown.told) : shown.is === 'wait' ? waitText(shown.words) : failedText(shown.words)
+      }
       actions={
         <ActionPanel>
           {shown?.is === 'told' && <Action.OpenInBrowser title="Open in INTAFACED" url={pageOf(shown.address)} />}
