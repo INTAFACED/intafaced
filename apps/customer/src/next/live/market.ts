@@ -133,7 +133,25 @@ function awaySince(get: Get, state: VenueMarketState | undefined, own: VenueMark
   return last && get(prices) === 'real' ? Date.parse(last) : null;
 }
 
+type Listed = Pick<VenueMarket, 'maxLeverageBps' | 'minOrderNotional' | 'priceSignificantFigures' | 'marginModes'>;
+const madeOnce = new WeakMap<VenueMarketState, { readonly own: Listed | undefined; readonly away: boolean; readonly is: Market }>();
+const sameListed = (a: Listed | undefined, b: Listed | undefined): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.maxLeverageBps === b.maxLeverageBps &&
+    a.minOrderNotional === b.minOrderNotional &&
+    a.priceSignificantFigures === b.priceSignificantFigures &&
+    a.marginModes === b.marginModes);
+/** Its own listing is another object at every new price, and nothing here is about the price: what it was made from is looked at, and then it stays what it is. */
 function marketOf(state: VenueMarketState, own: VenueMarket | undefined, away: boolean): Market {
+  const known = madeOnce.get(state);
+  if (known && known.away === away && sameListed(known.own, own)) return known.is;
+  const is = makeMarket(state, own, away);
+  madeOnce.set(state, { own, away, is });
+  return is;
+}
+function makeMarket(state: VenueMarketState, own: Listed | undefined, away: boolean): Market {
   const mode = venueModeOf(away && state.status === 'cancel_only' ? { ...state, status: 'trading' } : state);
   // a market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold
   const base = state.baseAsset.replace(/^[a-z0-9]+:/, '');

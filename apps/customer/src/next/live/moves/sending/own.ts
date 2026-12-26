@@ -2,7 +2,7 @@
 import * as account from '../../account';
 import { paidElsewhere } from '../../money/copied';
 import { owner } from '../../services';
-import { derive, perKey } from '../../store';
+import { derive, perKey, type Store } from '../../store';
 import { bookOf, ofAccount, type Book, type Entry } from './book';
 
 export const books = perKey((address): Book => bookOf(address));
@@ -14,10 +14,40 @@ const kept = (address: string): Book | null => {
     return null;
   }
 };
-const written = perKey((address) => ({
-  read: () => kept(address)?.read() ?? null,
-  watch: (onChange: () => void) => kept(address)?.watch(onChange) ?? (() => undefined),
-}));
+/** A page that comes back from the browser's memory wasn't told what another tab wrote meanwhile, so nothing is held longer than this. */
+const HELD_MS = 2_000;
+/**
+ * What a page shows of the book. Every figure of the money rests on it and asks for it at each new price, and each time the browser's whole store was gone
+ * through. While somebody watches, the book itself says when it changes, also when another tab wrote in it. Whoever sends something reads the store itself.
+ */
+const written = perKey((address): Store<readonly Entry[] | null> => {
+  let watching = 0;
+  let seen: { readonly is: readonly Entry[] | null; readonly at: number } | null = null;
+  const now = () => kept(address)?.read() ?? null;
+  return {
+    read() {
+      if (watching === 0) return now();
+      const at = performance.now();
+      if (!seen || Math.abs(at - seen.at) > HELD_MS) seen = { is: now(), at };
+      return seen.is;
+    },
+    watch(onChange) {
+      seen = null;
+      const off = kept(address)?.watch(() => {
+        seen = null;
+        onChange();
+      });
+      if (!off) return () => undefined;
+      watching += 1;
+      let gone = false;
+      return () => {
+        if (!gone) watching -= 1;
+        gone = true;
+        off();
+      };
+    },
+  };
+});
 /** All that this browser sent for the wallet, which is the same one whatever account stands behind it. */
 export const mine = derive((get): readonly Entry[] | null => {
   const { address } = get(owner);

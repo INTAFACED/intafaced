@@ -281,6 +281,11 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** Nobody keeps what lay in it before, so on paper it is a place outside, and the sums have to say so. */
 const WITHOUT_SPENDING = 'Spending isn’t in here: what you move there counts as gone out.';
+const PASSES: ReadonlySet<Moved['kind']> = new Set(['in', 'out', 'own', 'swap']);
+/** When money last went from one place to another. Null: it never did. */
+const lastPassed = perObject((moved: readonly Moved[]): Time | null =>
+  moved.reduce<Time | null>((last, one) => (PASSES.has(one.kind) && (last === null || one.at > last) ? one.at : last), null),
+);
 /** Where the wallet can't be followed back, and what to say about it. */
 function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
   const seen = answer(get(have));
@@ -299,8 +304,8 @@ function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
   }
   // The last time money went between the wallet and any other place, the silent network may have been the one: a deposit out of it would
   // read as money from outside. Since then nothing did, so since then the rest is known.
-  const passed = lists.moved.filter((one) => /^(in|out|own|swap)$/.test(one.kind)).map((one) => one.at);
-  if (passed.length > 0) for (const one of emptyOf(get, lists)) known.push({ from: Math.max(...passed), words: `${one.words}.` });
+  const passed = lastPassed(lists.moved);
+  if (passed !== null) for (const one of emptyOf(get, lists)) known.push({ from: passed, words: `${one.words}.` });
   return known;
 }
 /** The partner says what lies in Spending now and not what lay there before. */

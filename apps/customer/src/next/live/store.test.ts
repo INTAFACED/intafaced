@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Known } from '../plug';
 import { derive, lazyLive, lingering, live, perKeyLately, toldOnce, type Store } from './store';
 
@@ -62,6 +62,77 @@ describe('a figure that something else reads first', () => {
     expect(page.shows).toBe(102);
   });
 
+  // Catches: a figure that stays old because the short way to "nothing changed" missed a source. Any graph, any order, some read in between.
+  it('is always what its sources make of it, and is told once for each change', () => {
+    let seed = 7;
+    const roll = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+    for (let round = 0; round < 40; round += 1) {
+      const sources = Array.from({ length: 4 }, () => source(roll(6)));
+      const all: Store<number>[] = [...sources];
+      const truth: (() => number)[] = sources.map((one) => () => one.read());
+      for (let i = 0; i < 12; i += 1) {
+        const [a, b, c, by] = [roll(all.length), roll(all.length), roll(all.length), 1 + roll(3)];
+        // what it reads depends on what it read, and often it comes out the same
+        const work = (get: (at: number) => number): number => Math.floor((get(a) % 2 === 0 ? get(b) : get(c)) / by) + (get(a) % by);
+        const own = derive((get) => work((at) => get(all[at]!)));
+        // some stand in a wrapping of their own, as every answer that lingers does
+        all.push(roll(3) === 0 ? lingering(own, 0) : own);
+        truth.push(() => work((at) => truth[at]!()));
+      }
+      const pages = all.map((one, at) => (roll(3) === 0 ? null : { at, page: screen(one), was: truth[at]!(), changes: 0 }));
+      for (let step = 0; step < 25; step += 1) {
+        const moved = sources[roll(sources.length)]!;
+        moved.set((moved.read() + 1 + roll(5)) % 6);
+        if (roll(2) === 0) for (const one of all) if (roll(4) === 0) one.read();
+        for (const one of pages) {
+          if (!one) continue;
+          const now = truth[one.at]!();
+          if (now !== one.was) one.changes += 1;
+          one.was = now;
+          expect(one.page).toEqual({ shows: now, told: one.changes });
+        }
+        for (const [at, one] of all.entries()) expect(one.read()).toBe(truth[at]!());
+      }
+    }
+  });
+
+  // Catches: a figure that rests on what a source said a moment too late: it would never be worked out again.
+  it('is worked out again when a source changed while it was being made', () => {
+    const price = source(1);
+    const shown = derive((get) => get(price));
+    let comes = true;
+    const sum = derive((get) => {
+      const seen = get(shown);
+      if (comes) price.set(2);
+      comes = false;
+      shown.read();
+      return seen * 10;
+    });
+    expect(sum.read()).toBe(10);
+    expect(sum.read()).toBe(20);
+  });
+
+  // Catches: an open desk that works a quarter of the time only to see that nothing changed, because each price was asked for along every way to it.
+  it('asks each source a few times, however many ways lead to it', () => {
+    const [price, quiet] = [source(0), source(0)];
+    let asked = 0;
+    const counted: Store<number> = { ...price, read: () => ((asked += 1), price.read()) };
+    let below: Store<number>[] = [derive((get) => get(counted) + get(quiet)), derive((get) => get(quiet) - get(counted))];
+    for (let i = 0; i < 12; i += 1) {
+      const [a, b] = below as [Store<number>, Store<number>];
+      below = [derive((get) => get(a) + get(b)), derive((get) => get(a) - get(b))];
+    }
+    const page = screen(below[0]!);
+    asked = 0;
+    price.set(1);
+    expect(page.told).toBe(1);
+    // 25 figures stand on it, along 8,192 ways
+    expect(asked).toBeLessThan(200);
+    asked = 0;
+    below[0]!.read();
+    expect(asked).toBe(1);
+  });
+
   it('says nothing when what it says is the same', () => {
     const price = source('100.04');
     const whole = derive((get) => ({ shown: get(price).split('.')[0] }));
@@ -93,6 +164,45 @@ it('keeps a read going from one screen to the next, and ends it once nobody came
 });
 
 // Catches: every search somebody ever typed into Activity kept for as long as the page is open, each with its hundred lines.
+// Catches: a check over the whole account that runs at every new price, and one that then hears of a closed trade or of the last price too late.
+describe('a judgement with a pace of its own', () => {
+  afterEach(() => vi.useRealTimers());
+  it('is judged again seldom for a price, at once for a trade, and as of now for who only asks', () => {
+    vi.useFakeTimers();
+    const [price, trades] = [source(100), source('long 1')];
+    let worked = 0;
+    const judged = derive(
+      (get) => {
+        worked += 1;
+        return `${get(trades)} at ${get(price)}`;
+      },
+      { everyMs: 1_000, but: trades },
+    );
+    // nobody watches yet
+    price.set(101);
+    expect(judged.read()).toBe('long 1 at 101');
+    const said = derive((get) => `${get(judged)}, seen at ${get(price)}`);
+    const [page, whole] = [screen(judged), screen(said)];
+    vi.advanceTimersByTime(5_000);
+
+    worked = 0;
+    for (let i = 1; i <= 40; i += 1) {
+      price.set(200 + i);
+      vi.advanceTimersByTime(50);
+    }
+    expect(worked).toBeLessThanOrEqual(3);
+    trades.set('long 2');
+    expect(page.shows).toBe('long 2 at 240');
+    price.set(300);
+    expect(page.shows).toBe('long 2 at 240');
+    expect(whole.shows).toBe('long 2 at 240, seen at 300');
+    // the last price is never left out
+    vi.advanceTimersByTime(1_000);
+    expect(page.shows).toBe('long 2 at 300');
+    expect(whole.shows).toBe('long 2 at 300, seen at 300');
+  });
+});
+
 describe('questions somebody types', () => {
   const asks = (most: number) => {
     const made: string[] = [];
