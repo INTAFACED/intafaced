@@ -7,7 +7,7 @@ import type { Draft, Known, Preview } from '../../plug';
 import type { Gap, Place } from '../../plug/money';
 import type { Have } from '../money/have';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
-import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
+import { assessLiveDraft, buildImpactAccount, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { supposed } from './suppose';
 
 const position = (more: Partial<VenuePosition> = {}): VenuePosition => ({
@@ -389,6 +389,53 @@ describe('with the trade that is being drafted', () => {
     const dangers = dangersAfter(around(now), after, 'BTC-PERP', impact);
     expect(dangers.some((d) => d.market === 'ETH-PERP' && d.kind === 'late stop' && d.draft === true)).toBe(true);
     expect(dangers.some((d) => d.kind === 'bill' && d.draft === true && d.words.includes('Rent on the 1st'))).toBe(true);
+  });
+
+  it('works out a market from what is known now: a new fee, a new price and the book of this trial are never answered from an earlier one', () => {
+    const market = (symbol: string, mark: string) => ({
+      symbol,
+      kind: 'perpetual' as const,
+      quoteAsset: 'USDC',
+      mark: { known: true as const, value: mark },
+      funding: { known: true as const, value: { rate: '0.0000125', intervalSeconds: 3600, nextFundingAt: '2026-12-25T13:00:00Z' } },
+      tickSize: '0.1',
+      lotSize: '0.001',
+      minOrderNotional: '10',
+      maxLeverageBps: 200_000,
+      takerFeeBps: { known: true as const, value: '4.5' },
+      makerFeeBps: { known: true as const, value: '1.5' },
+      listedBy: { known: true as const, value: { kind: 'venue' as const, name: 'Hyperliquid' } },
+      marginAccount: { known: true as const, value: { name: 'main', collateralAsset: 'USDC', marginMode: 'cross' as const } },
+      marginTiers: {
+        known: true as const,
+        value: [{ fromNotional: '0', maxLeverageBps: 200_000, maintenanceRate: '0.025', maintenanceDeduction: '0' }],
+      },
+    });
+    const [btc, eth, dearer] = [market('BTC-PERP', '90000'), market('ETH-PERP', '3000'), market('BTC-PERP', '91000')];
+    const book = { bids: [{ price: '89999', size: '2' }], asks: [{ price: '90001', size: '3' }] };
+    const account = own([]);
+    const built = (more: Partial<Parameters<typeof buildImpactAccount>[0]>) =>
+      buildImpactAccount({
+        account,
+        venueMarkets: [btc, eth],
+        tradingWithdrawable: '2500',
+        safeOutsideCash: '0',
+        bills: [],
+        draftBook: null,
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+        ...more,
+      }).markets;
+    const of = (all: ReturnType<typeof built>, symbol: string) => all.find((one) => one.symbol === symbol)!;
+
+    expect(of(built({}), 'BTC-PERP')).toMatchObject({ mark: '90000', takerFeeRate: '0.00045', book: null });
+    const tried = built({ draftBook: book });
+    expect(of(tried, 'BTC-PERP').book).toEqual(book);
+    expect(of(tried, 'ETH-PERP').book).toBeNull();
+    expect(of(built({ draftMarketId: 'ETH-PERP' }), 'BTC-PERP').book).toBeNull();
+    expect(of(built({ platformFeeBps: '2.5' }), 'BTC-PERP')).toMatchObject({ takerFeeRate: '0.0007', makerFeeRate: '0.0004' });
+    expect(of(built({}), 'BTC-PERP').takerFeeRate).toBe('0.00045');
+    expect(of(built({ venueMarkets: [dearer, eth] }), 'BTC-PERP').mark).toBe('91000');
   });
 
   it('keeps outside cash and order holds honest when places are unread, stale, volatile, or have gaps', () => {

@@ -121,7 +121,7 @@ function collateralOf(market: Pick<HurtMarket, 'marginAccount'>): string {
   return market.marginAccount?.known ? market.marginAccount.value.collateralAsset : 'USDC';
 }
 
-function mapVenueMarket(m: ImpactVenueMarket, book: Depth | null, platformFeeBps: string | null): ImpactMarket {
+function mapVenueMarket(m: ImpactVenueMarket, platformFeeBps: string | null): ImpactMarket {
   const dex = dexOf(m);
   const isSpot = m.kind === 'spot';
   return {
@@ -139,8 +139,19 @@ function mapVenueMarket(m: ImpactVenueMarket, book: Depth | null, platformFeeBps
     makerFeeRate: m.makerFeeBps.known ? bpsToRateUp(m.makerFeeBps.value, platformFeeBps) : null,
     hourlyFundingRate: hourlyFundingOf(m),
     crossWithdrawalFloorRate: !isSpot && dex === '' ? '0.1' : '0',
-    book: book ? { bids: book.bids, asks: book.asks } : null,
+    book: null,
   };
+}
+
+const mapped = new WeakMap<ImpactVenueMarket, { readonly fee: string | null; readonly market: ImpactMarket }>();
+/**
+ * A market as it came is worked out once for as long as it stays the same and our fee does. Five rows that each try a trade in a market of their own
+ * would otherwise work out every market there is five times at every price. Its book belongs to one trial and is never kept here.
+ */
+function impactMarketOf(m: ImpactVenueMarket, book: Depth | null, platformFeeBps: string | null): ImpactMarket {
+  let had = mapped.get(m);
+  if (!had || had.fee !== platformFeeBps) mapped.set(m, (had = { fee: platformFeeBps, market: mapVenueMarket(m, platformFeeBps) }));
+  return book ? { ...had.market, book: { bids: book.bids, asks: book.asks } } : had.market;
 }
 
 function mapHurtMarket(m: HurtMarket, fallbackSymbol?: string): ImpactMarket {
@@ -408,7 +419,7 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
   if (inputs.venueMarkets) {
     for (const vm of inputs.venueMarkets) {
       const book = vm.symbol === inputs.draftMarketId ? inputs.draftBook : null;
-      marketsBySymbol.set(vm.symbol, mapVenueMarket(vm, book, platBps));
+      marketsBySymbol.set(vm.symbol, impactMarketOf(vm, book, platBps));
     }
   }
   for (const hm of inputs.account.markets ?? []) {
