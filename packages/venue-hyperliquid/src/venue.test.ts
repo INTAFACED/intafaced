@@ -1971,11 +1971,11 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     });
 
     // Catches: the futures state's own `withdrawable` added to what may leave the one balance, which counts the same 500 twice:
-    // that balance's `hold` is the state's value less its `withdrawable`, here 8500 - 500.
+    // that balance's `hold` is what the positions keep, here 7000, and 101% of the 1000 that resting orders hold.
     it('one balance: what may leave it is its total less the hold, and the futures withdrawable is not added', async () => {
       const state = stateOf({ ...mixed, accountValue: '8500' }, '500', alt, btc);
-      const spot = { balances: [{ coin: 'USDC', token: 0, total: '20000', hold: '8000', entryNtl: '0' }] };
-      expect(await read(state, 'unifiedAccount', spot)).toEqual({ free: a('15000'), withdrawable: a('12000') });
+      const spot = { balances: [{ coin: 'USDC', token: 0, total: '20000', hold: '8010', entryNtl: '0' }] };
+      expect(await read(state, 'unifiedAccount', spot)).toEqual({ free: a('15000'), withdrawable: a('11990') });
     });
   });
 
@@ -3987,18 +3987,18 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     fake.info.spotMeta = () => ({ ...SPOT_META, tokens });
     fake.info.perpDexs = () => [null, { name: 'one' }, { name: 'two' }];
     fake.info.metaAndAssetCtxs = ({ dex }) => [{ universe: [], collateralToken: dex === 'one' ? 0 : 1 }, []];
-    const state = (accountValue: string) => ({
+    const state = (accountValue: string, withdrawable: string) => ({
       marginSummary: { accountValue, totalMarginUsed: '2' },
       crossMaintenanceMarginUsed: '1',
       crossMarginSummary: { accountValue },
-      withdrawable: '8',
+      withdrawable,
       assetPositions: [],
       time: NOW,
     });
     let down = false;
     fake.info.clearinghouseState = ({ dex }) => {
       if (down && dex === 'two') throw new Error('unavailable');
-      return state(dex === 'one' ? '3.1' : dex === 'two' ? '-0.000000000000000001' : '10');
+      return dex === 'one' ? state('3.1', '3') : dex === 'two' ? state('-0.000000000000000001', '0') : state('10', '8');
     };
     const read = async (perpDexs: string[]) => {
       const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, perpDexs, warn: () => undefined });
@@ -4015,12 +4015,16 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
           { dex: 'two', asset: 'PURR', equity: '-0.000000000000000001' },
         ],
       },
+      freeOn: [
+        { dex: 'one', free: '3' },
+        { dex: 'two', free: '0' },
+      ],
     });
     down = true;
-    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false } });
+    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false }, freeOn: [] });
     down = false;
     fake.info.spotMeta = () => SPOT_META;
-    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false } });
+    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false }, freeOn: [] });
     fake.info.userAbstraction = () => 'portfolioMargin';
     expect((await read(dexs)).dexEquity).toBeUndefined();
   });

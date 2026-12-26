@@ -704,7 +704,7 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
     ok: true,
     plan: {
       market: market.symbol,
-      preview: leveragePreview(f),
+      preview: leveragePreview(f, draft.marginMode),
       words: step.words,
       steps: [step],
       spends: true,

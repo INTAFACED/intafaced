@@ -39,6 +39,20 @@ describe('user-venue wire', () => {
   });
 
   // Catches: a glance whose settled figure stays text, so every look for a fill or a deposit throws (#17287). `decodeVenueWire<T>` is a cast.
+  // Catches: an account whose free money isn't known read as no account at all, and a figure of another list left as text.
+  it('carries what a new order may use, one figure for each list, and null where the venue does not say', () => {
+    const summary = {
+      free: null,
+      freeIsolated: parseAmount('190805.36'),
+      freeOn: [
+        { dex: 'xyz', free: parseAmount('12') },
+        { dex: 'io', free: null },
+      ],
+    };
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(summary))))).toEqual(summary);
+    expect(() => decodeVenueWire({ freeIsolated: 0.05 })).toThrow(/decimal string/);
+  });
+
   it('carries the settled figure of a balance glance as an amount, and as null where the venue does not say', () => {
     for (const settled of [parseAmount('-900.5'), null]) {
       const glance: UserVenueBalanceGlance = {
