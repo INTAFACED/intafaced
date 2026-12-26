@@ -152,7 +152,11 @@ export function hrefOf(to: Visit): string {
           .map(encodeURIComponent)
           .join('/')}`
       : PATHS.home;
-  if (to.room === 'desk') return to.market ? `${DESK}?${new URLSearchParams({ symbol: to.market }).toString()}` : DESK;
+  if (to.room === 'desk') {
+    // `part`: the recorded trade the desk stands on (base/recorded.ts).
+    const said = new URLSearchParams({ ...(to.market ? { symbol: to.market } : {}), ...(to.part ? { recorded: to.part } : {}) });
+    return said.size > 0 ? `${DESK}?${said.toString()}` : DESK;
+  }
   if (to.room === 'door')
     return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];

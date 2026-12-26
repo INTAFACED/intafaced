@@ -24,10 +24,12 @@ import type { Visit } from './base/house';
 import { DeskEntry, listenForSearch, listenForSide, searchLine, type Entry } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
+import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { openWay, type Way } from './desk-way';
+import { fold } from './enter/fold';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -336,6 +338,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
       // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
+      if (way === 'out' && outcomeWaits() && fold(change)) return;
       if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.

@@ -1,0 +1,25 @@
+/* The page that goes lies over the one that comes, and neither fades by itself. */
+.folds::view-transition-group(root),
+.folds::view-transition-old(root),
+.folds::view-transition-new(root) {
+  animation-duration: 420ms;
+}
+.folds::view-transition-old(root),
+.folds::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+.folds::view-transition-old(root) {
+  animation-name: none;
+  z-index: 2;
+}
+.folds::view-transition-new(root) {
+  animation: none;
+  z-index: 1;
+}
+.foldEdge {
+  position: fixed;
+  z-index: 100;
+  box-sizing: border-box;
+  border: 1px solid rgb(178 186 189 / 0.5);
+  pointer-events: none;
+}

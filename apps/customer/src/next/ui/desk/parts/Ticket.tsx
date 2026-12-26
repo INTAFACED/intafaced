@@ -1068,7 +1068,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           )}
         </div>
         {q && t.account.is === 'known' && t.q.is === 'known' && !selected && <Profile m={m} t={t} />}
-        {t.online && m.open ? <DepthCost m={m} /> : <Snapshot m={m} />}
+        {t.p.replayUntil !== undefined ? null : t.online && m.open ? <DepthCost m={m} /> : <Snapshot m={m} />}
         {q && t.account.is === 'known' && t.q.is === 'known' && <AtLevels m={m} t={t} />}
         {pos && t.p.mode !== 'watching' && (
           <div className="chips">

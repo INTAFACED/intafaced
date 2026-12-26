@@ -134,7 +134,6 @@ function useOwnTrades(): () => void {
 /** Stands in the empty Positions box of a desk nobody is signed in to. */
 export function TakeOver() {
   const p = usePlug(),
-    { go } = useShell(),
     own = useOwnTrades(),
     session = useFeed(p.replay ? recordedSession(p.replay) : NONE),
     s = val(session),
@@ -149,7 +148,6 @@ export function TakeOver() {
   const open = (): void => {
     if (!s) return;
     takeOver(s.id);
-    go('replay');
   };
   if (!s || !first || done)
     return session.is === 'loading' && !late ? null : (

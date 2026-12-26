@@ -4,6 +4,8 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { abs, add, cmp, round, sub } from '../../base/dec';
+import { against } from '../../base/recorded';
+import { way } from '../../base/way';
 import type { ReplayDecision, ReplayEvent, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
 import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
@@ -24,6 +26,7 @@ import {
   utcClock,
   utcDateWindow,
 } from './format';
+import { Happened } from './happened';
 import { fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
 
 const DURATION_MS = 10_000;
@@ -141,13 +144,17 @@ function VerdictSentence({
   difference,
   identical,
   ownAccount,
+  decided,
 }: {
   readonly gerund: string;
   readonly changedName: string;
   readonly difference: string;
   readonly identical: boolean;
   readonly ownAccount: boolean;
+  /** What they decided on the desk themselves. It speaks to them, and to what they did. */
+  readonly decided?: ReplayDecision | undefined;
 }) {
+  if (decided !== undefined && !identical) return <Decided decision={decided} difference={difference} gerund={gerund} />;
   if (identical) {
     return <>Running {changedName.toLowerCase()} twice gave the exact same result.</>;
   }
@@ -177,6 +184,40 @@ function VerdictSentence({
   );
 }
 
+/** Doing nothing is compared with closing, so its sentence is that one turned round. */
+function Decided({
+  decision,
+  difference,
+  gerund,
+}: {
+  readonly decision: ReplayDecision;
+  readonly difference: string;
+  readonly gerund: string;
+}) {
+  const made = decision ? difference : sub('0', difference),
+    c = cmp(round(made, 2, 'half-up'), '0'),
+    who = !decision
+      ? 'Doing nothing'
+      : decision.kind === 'close'
+        ? 'Closing'
+        : decision.kind === 'flip'
+          ? 'Reversing'
+          : decision.kind === 'protect' && decision.stopAction === 'set' && decision.stopPrice
+            ? `Your stop at ${px(decision.stopPrice)}`
+            : gerund;
+  if (c === 0) return <>{who} made no difference</>;
+  const sum = splitUsd(usd(abs(made)));
+  return (
+    <>
+      {who} {c > 0 ? 'saved you' : 'cost you'}{' '}
+      <span className={c > 0 ? 'up' : 'down'}>
+        {sum.head}
+        <span className="rp-cents">{sum.cents}</span>
+      </span>
+    </>
+  );
+}
+
 function Surface({ phone, className, children }: { readonly phone: boolean; readonly className: string; readonly children: ReactNode }) {
   return phone ? (
     <PhonePane className={className} r={14}>
@@ -194,10 +235,19 @@ export function OutcomeView({
   ownAccount,
   scenario,
   result,
-  lastDecision,
+  lastDecision: decided,
   running,
+  recorded = false,
+  settled = false,
+  onOwn,
   onTryAgain,
 }: {
+  /** Somebody decided this on the desk, in the recorded hour. */
+  readonly recorded?: boolean;
+  /** It has run before their eyes already: it stands finished at once. */
+  readonly settled?: boolean;
+  /** Leads to their own trades. Not there when these are theirs. */
+  readonly onOwn?: (() => void) | undefined;
   readonly phone: boolean;
   readonly ownAccount: boolean;
   readonly scenario: ReplayScenarioPublic;
@@ -206,9 +256,12 @@ export function OutcomeView({
   readonly running: boolean;
   readonly onTryAgain: () => void;
 }) {
+  // Whoever did nothing sees what closing would have been beside it.
+  const lastDecision = recorded ? against(decided, scenario.primaryMarket) : decided,
+    instant = (): boolean => settled || prefersReducedMotion();
   const totalSteps = Math.max(1, Math.min(result.baseline.frames.length, result.changed.frames.length));
-  const [elapsedMs, setElapsedMs] = useState<number>(() => (prefersReducedMotion() ? DURATION_MS : 0));
-  const [playing, setPlaying] = useState<boolean>(() => !prefersReducedMotion());
+  const [elapsedMs, setElapsedMs] = useState<number>(() => (instant() ? DURATION_MS : 0));
+  const [playing, setPlaying] = useState<boolean>(() => !instant());
   const [speed, setSpeed] = useState<1 | 2>(1);
   const [chartSymbol, setChartSymbol] = useState<string>(scenario.primaryMarket);
   const [selectedReceiptMarket, setSelectedReceiptMarket] = useState<string>(scenario.primaryMarket);
@@ -216,26 +269,27 @@ export function OutcomeView({
   const [replayNonce, setReplayNonce] = useState(0);
   const rafRef = useRef<number | null>(null);
   const lastWallRef = useRef<number>(0);
-  const offsetRef = useRef<number>(prefersReducedMotion() ? DURATION_MS : 0);
+  const offsetRef = useRef<number>(instant() ? DURATION_MS : 0);
   const speedRef = useRef<1 | 2>(1);
   speedRef.current = speed;
 
   useEffect(() => {
-    const instant = prefersReducedMotion();
-    offsetRef.current = instant ? DURATION_MS : 0;
-    setElapsedMs(instant ? DURATION_MS : 0);
-    setPlaying(!instant);
+    const atOnce = settled || prefersReducedMotion();
+    offsetRef.current = atOnce ? DURATION_MS : 0;
+    setElapsedMs(atOnce ? DURATION_MS : 0);
+    setPlaying(!atOnce);
     setSpeed(1);
     setChartSymbol(scenario.primaryMarket);
     setSelectedReceiptMarket(scenario.primaryMarket);
     setShowAllActual(false);
-  }, [result, scenario.primaryMarket]);
+  }, [result, scenario.primaryMarket, settled]);
 
   useEffect(() => {
     if (!playing) return;
     lastWallRef.current = performance.now();
     const tick = (now: number) => {
-      const dt = Math.max(0, now - lastWallRef.current);
+      // The two outcomes start once the desk has left the screen.
+      const dt = way.runs ? 0 : Math.max(0, now - lastWallRef.current);
       lastWallRef.current = now;
       const next = Math.min(DURATION_MS, offsetRef.current + dt * speedRef.current);
       offsetRef.current = next;
@@ -333,6 +387,10 @@ export function OutcomeView({
   const miss = finished ? missedStop(result, lastDecision, scenario) : null;
   const topMarket = namedMarkets[0];
   const topFill = topMarket ? fillsFor(result, topMarket.symbol) : '';
+  /** With one market a list by market has one line, and that line leaves out what a liquidation took. So the minutes themselves stand there. */
+  const single = scenario.positions.length < 2 && namedMarkets.length < 2;
+  const ends = single && posForSymbol?.liquidationPrice ? posForSymbol.liquidationPrice : null;
+  const nothing = recorded && !decided;
   const priceDetail =
     topMarket && namedMarkets.length > 1
       ? cmp(topMarket.diff, '0') === 0
@@ -680,14 +738,42 @@ export function OutcomeView({
   // =========================================================================
   // DESKTOP LAYOUT (inside Home's Night liquid glass `main`)
   // =========================================================================
+  // One market: its minutes and what the two outcomes did stand beside the two lines, during the ten seconds and after them.
+  const minutes = single ? (
+    <Surface phone={false} className="rp-minutes">
+      <div className="title">
+        <h2>{coinOf(activeRaceSymbol)} · 1m</h2>
+        <span className="dim">
+          {activeRaceMarket?.markPrice ? <b className="rp-w1">{px(activeRaceMarket.markPrice)}</b> : null} ·{' '}
+          {utcClock(finished ? result.endMs : step.atMs)} UTC
+        </span>
+      </div>
+      <div className="rp-mini-body">
+        <MiniCandleChart
+          leadCandles={leadForSymbol}
+          revealedCandles={revealedForSymbol}
+          currentMs={step.atMs}
+          startMs={result.startMs}
+          endMs={result.endMs}
+          liveMark={activeRaceMarket?.markPrice ?? null}
+          referencePrice={referenceLine?.price ?? null}
+          referenceLabel={referenceLine?.label ?? null}
+          endsPrice={ends}
+          endsLabel={ends ? `Liquidation ${px(ends)}` : null}
+        />
+      </div>
+      <Happened result={result} names={[changedName, baselineName]} step={stepIndex} atMs={finished ? result.endMs : step.atMs} />
+    </Surface>
+  ) : null;
   if (!finished) {
     return (
-      <div className="rp-race-grid">
+      <div className={single ? 'rp-done-grid is-single' : 'rp-race-grid'}>
         <Surface phone={false} className="rp-race-hero">
           <div className="rp-race-head">
             <div className="rp-race-lead">
               <div className="rp-eyebrow">
-                {changedName} vs {baselineName.toLowerCase()} · {utcClock(step.atMs)} UTC · {minuteNum} of 10 min
+                {nothing ? 'You did nothing. Closing would have changed' : `${changedName} vs ${baselineName.toLowerCase()}`} ·{' '}
+                {utcClock(step.atMs)} UTC · {minuteNum} of 10 min
               </div>
               <div className={`rp-race-figure ${heroTone}`}>
                 {heroSplit.head}
@@ -749,82 +835,84 @@ export function OutcomeView({
           </div>
         </Surface>
 
-        <aside className="rp-race-side">
-          <Surface phone={false} className="rp-mini-pane">
-            <div className="title">
-              <h2>{coinOf(activeRaceSymbol)} · 1m</h2>
-              <span className="dim">
-                {activeRaceMarket?.markPrice ? <b className="rp-w1">{px(activeRaceMarket.markPrice)}</b> : null}
-                {posForSymbol ? ` · ${posForSymbol.side === 'long' ? 'Long' : 'Short'} ${quantity(posForSymbol.size)}` : ''}
-              </span>
-            </div>
-            <div className="rp-mini-body">
-              <MiniCandleChart
-                leadCandles={leadForSymbol}
-                revealedCandles={revealedForSymbol}
-                currentMs={step.atMs}
-                startMs={result.startMs}
-                endMs={result.endMs}
-                liveMark={activeRaceMarket?.markPrice ?? null}
-                referencePrice={referenceLine?.price ?? null}
-                referenceLabel={referenceLine?.label ?? null}
-              />
-            </div>
-          </Surface>
+        {minutes ?? (
+          <aside className="rp-race-side">
+            <Surface phone={false} className="rp-mini-pane">
+              <div className="title">
+                <h2>{coinOf(activeRaceSymbol)} · 1m</h2>
+                <span className="dim">
+                  {activeRaceMarket?.markPrice ? <b className="rp-w1">{px(activeRaceMarket.markPrice)}</b> : null}
+                  {posForSymbol ? ` · ${posForSymbol.side === 'long' ? 'Long' : 'Short'} ${quantity(posForSymbol.size)}` : ''}
+                </span>
+              </div>
+              <div className="rp-mini-body">
+                <MiniCandleChart
+                  leadCandles={leadForSymbol}
+                  revealedCandles={revealedForSymbol}
+                  currentMs={step.atMs}
+                  startMs={result.startMs}
+                  endMs={result.endMs}
+                  liveMark={activeRaceMarket?.markPrice ?? null}
+                  referencePrice={referenceLine?.price ?? null}
+                  referenceLabel={referenceLine?.label ?? null}
+                />
+              </div>
+            </Surface>
 
-          <Surface phone={false} className="rp-movers-pane">
-            <div className="title">
-              <h2>Markets moving</h2>
-              <span className="dim">By impact so far</span>
-            </div>
-            <div className="rp-movers-list">
-              {visibleMarkets.shown.map((m) => {
-                const pos = scenario.positions.find((p) => p.symbol === m.symbol);
-                return (
-                  <button
-                    key={m.symbol}
-                    type="button"
-                    className={`rp-m-row ${activeRaceSymbol === m.symbol ? 'is-on' : ''}`}
-                    onClick={() => setChartSymbol(m.symbol)}
-                  >
-                    <Face of={coinOf(m.symbol)} />
+            <Surface phone={false} className="rp-movers-pane">
+              <div className="title">
+                <h2>Markets moving</h2>
+                <span className="dim">By impact so far</span>
+              </div>
+              <div className="rp-movers-list">
+                {visibleMarkets.shown.map((m) => {
+                  const pos = scenario.positions.find((p) => p.symbol === m.symbol);
+                  return (
+                    <button
+                      key={m.symbol}
+                      type="button"
+                      className={`rp-m-row ${activeRaceSymbol === m.symbol ? 'is-on' : ''}`}
+                      onClick={() => setChartSymbol(m.symbol)}
+                    >
+                      <Face of={coinOf(m.symbol)} />
+                      <div className="rp-m-info">
+                        <span className="rp-m-sym">{coinOf(m.symbol)}</span>
+                        {pos ? (
+                          <span className="rp-m-meta">
+                            {pos.side === 'long' ? 'Long' : 'Short'} {pos.leverage}×
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className="rp-m-mark n">{m.markPrice ? px(m.markPrice) : ''}</span>
+                      <span className={`rp-m-delta n ${deltaTone(m.diff)}`}>{signedUsd(m.diff)}</span>
+                    </button>
+                  );
+                })}
+                {visibleMarkets.hiddenCount > 0 ? (
+                  <div className="rp-m-row rp-m-more">
+                    <span />
                     <div className="rp-m-info">
-                      <span className="rp-m-sym">{coinOf(m.symbol)}</span>
-                      {pos ? (
-                        <span className="rp-m-meta">
-                          {pos.side === 'long' ? 'Long' : 'Short'} {pos.leverage}×
-                        </span>
-                      ) : null}
+                      <span className="dim">
+                        {visibleMarkets.hiddenCount} more {visibleMarkets.hiddenCount === 1 ? 'market' : 'markets'}
+                      </span>
                     </div>
-                    <span className="rp-m-mark n">{m.markPrice ? px(m.markPrice) : ''}</span>
-                    <span className={`rp-m-delta n ${deltaTone(m.diff)}`}>{signedUsd(m.diff)}</span>
-                  </button>
-                );
-              })}
-              {visibleMarkets.hiddenCount > 0 ? (
-                <div className="rp-m-row rp-m-more">
-                  <span />
-                  <div className="rp-m-info">
-                    <span className="dim">
-                      {visibleMarkets.hiddenCount} more {visibleMarkets.hiddenCount === 1 ? 'market' : 'markets'}
-                    </span>
+                    <span />
+                    <span className={`rp-m-delta n ${deltaTone(visibleMarkets.hiddenDiff)}`}>{signedUsd(visibleMarkets.hiddenDiff)}</span>
                   </div>
-                  <span />
-                  <span className={`rp-m-delta n ${deltaTone(visibleMarkets.hiddenDiff)}`}>{signedUsd(visibleMarkets.hiddenDiff)}</span>
+                ) : null}
+              </div>
+              {stepAdjustments.length > 0 ? (
+                <div className="rp-step-adj rp-step-adj-desk">
+                  {stepAdjustments.map((adj) => (
+                    <span key={adj.label}>
+                      {adj.label} <b className={deltaTone(adj.value)}>{signedUsd(adj.value)}</b>
+                    </span>
+                  ))}
                 </div>
               ) : null}
-            </div>
-            {stepAdjustments.length > 0 ? (
-              <div className="rp-step-adj rp-step-adj-desk">
-                {stepAdjustments.map((adj) => (
-                  <span key={adj.label}>
-                    {adj.label} <b className={deltaTone(adj.value)}>{signedUsd(adj.value)}</b>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </Surface>
-        </aside>
+            </Surface>
+          </aside>
+        )}
       </div>
     );
   }
@@ -832,7 +920,7 @@ export function OutcomeView({
   // Desktop Receipt (finished)
   const defaultActualCount = 7;
   return (
-    <div className="rp-done-grid">
+    <div className={single ? 'rp-done-grid is-single' : 'rp-done-grid'}>
       <div className="rp-done-left">
         <Surface phone={false} className="rp-done-hero">
           <div className="rp-done-hero-top">
@@ -843,19 +931,33 @@ export function OutcomeView({
                 difference={receipt.difference}
                 identical={result.identical}
                 ownAccount={ownAccount}
+                decided={recorded ? decided : undefined}
               />
             </h1>
             <div className="rp-done-actions">
               <button type="button" className="press quiet" onClick={handleRestart}>
                 Replay race
               </button>
-              <button type="button" className="press" disabled={running} onClick={onTryAgain}>
+              <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
                 Try another decision
               </button>
+              {onOwn ? (
+                <button type="button" className="press" onClick={onOwn}>
+                  Now with my own trades
+                </button>
+              ) : null}
             </div>
           </div>
 
           <div className="rp-done-sub">
+            {scenario.source === 'recorded' ? (
+              <>
+                <span>
+                  Recorded prices, {utcDateWindow(result.startMs, result.endMs).split(',')[0]}. <b>Not your money.</b>
+                </span>
+                <span>·</span>
+              </>
+            ) : null}
             <span>
               Started at <b>{usd(result.startEquity)}</b>
             </span>
@@ -915,7 +1017,7 @@ export function OutcomeView({
           </div>
 
           {receipt.rows.map((line) => {
-            const detail = line.key === 'price' && priceDetail ? priceDetail : line.detail;
+            const detail = (line.key === 'price' && priceDetail ? priceDetail : line.detail).replace(/(^| · )[AB] · /g, '$1');
             return (
               <div key={line.key} className="rp-tbl-row">
                 <div>
@@ -986,52 +1088,54 @@ export function OutcomeView({
         </Surface>
       </div>
 
-      <Surface phone={false} className="rp-done-right">
-        <div className="title">
-          <h2>By market</h2>
-          <span className="dim">
-            Price movement · {namedMarkets.length} {namedMarkets.length === 1 ? 'market' : 'markets'}
-          </span>
-        </div>
-        <div className="rp-mkt-head">
-          <span>Market</span>
-          <span className="n">{baselineName}</span>
-          <span className="n">{shortChangedCol}</span>
-          <span className="n">Difference</span>
-        </div>
-        <div className="rp-mkt-list">
-          {namedMarkets.map((m) => {
-            const note = fillsFor(result, m.symbol);
-            return (
-              <div key={m.symbol} className="rp-mkt-row">
-                <div className="rp-mkt-name">
-                  <Face of={coinOf(m.symbol)} />
+      {minutes ?? (
+        <Surface phone={false} className="rp-done-right">
+          <div className="title">
+            <h2>By market</h2>
+            <span className="dim">
+              Price movement · {namedMarkets.length} {namedMarkets.length === 1 ? 'market' : 'markets'}
+            </span>
+          </div>
+          <div className="rp-mkt-head">
+            <span>Market</span>
+            <span className="n">{baselineName}</span>
+            <span className="n">{shortChangedCol}</span>
+            <span className="n">Difference</span>
+          </div>
+          <div className="rp-mkt-list">
+            {namedMarkets.map((m) => {
+              const note = fillsFor(result, m.symbol);
+              return (
+                <div key={m.symbol} className="rp-mkt-row">
+                  <div className="rp-mkt-name">
+                    <Face of={coinOf(m.symbol)} />
+                    <div className="rp-mkt-text">
+                      <div className="rp-mkt-sym">{coinOf(m.symbol)}</div>
+                      {note ? <div className="rp-mkt-note">{note}</div> : null}
+                    </div>
+                  </div>
+                  <span className="rp-mkt-val n">{signedUsd(m.a)}</span>
+                  <span className="rp-mkt-val n">{signedUsd(m.b)}</span>
+                  <span className={`rp-mkt-diff n ${deltaTone(m.diff)}`}>{signedUsd(m.diff)}</span>
+                </div>
+              );
+            })}
+            {roundingMarketRow ? (
+              <div className="rp-mkt-row is-round">
+                <div className="rp-mkt-name" style={{ paddingLeft: 27 }}>
                   <div className="rp-mkt-text">
-                    <div className="rp-mkt-sym">{coinOf(m.symbol)}</div>
-                    {note ? <div className="rp-mkt-note">{note}</div> : null}
+                    <div className="rp-mkt-sym dim">Rounding</div>
+                    <div className="rp-mkt-note">Each market rounds to the cent</div>
                   </div>
                 </div>
-                <span className="rp-mkt-val n">{signedUsd(m.a)}</span>
-                <span className="rp-mkt-val n">{signedUsd(m.b)}</span>
-                <span className={`rp-mkt-diff n ${deltaTone(m.diff)}`}>{signedUsd(m.diff)}</span>
+                <span className="rp-mkt-val n dim">{signedUsd(roundingMarketRow.a)}</span>
+                <span className="rp-mkt-val n dim">{signedUsd(roundingMarketRow.b)}</span>
+                <span className={`rp-mkt-diff n ${deltaTone(roundingMarketRow.diff)}`}>{signedUsd(roundingMarketRow.diff)}</span>
               </div>
-            );
-          })}
-          {roundingMarketRow ? (
-            <div className="rp-mkt-row is-round">
-              <div className="rp-mkt-name" style={{ paddingLeft: 27 }}>
-                <div className="rp-mkt-text">
-                  <div className="rp-mkt-sym dim">Rounding</div>
-                  <div className="rp-mkt-note">Each market rounds to the cent</div>
-                </div>
-              </div>
-              <span className="rp-mkt-val n dim">{signedUsd(roundingMarketRow.a)}</span>
-              <span className="rp-mkt-val n dim">{signedUsd(roundingMarketRow.b)}</span>
-              <span className={`rp-mkt-diff n ${deltaTone(roundingMarketRow.diff)}`}>{signedUsd(roundingMarketRow.diff)}</span>
-            </div>
-          ) : null}
-        </div>
-      </Surface>
+            ) : null}
+          </div>
+        </Surface>
+      )}
     </div>
   );
 }
