@@ -895,13 +895,56 @@ test.each(screens)('%s keeps a late read but never renews an unsent review for a
   expect(box.textContent).not.toContain('account changed');
   await draw(live({ at: 'copied', made: { copied: 2, address: 'TEST' } }));
   await pass(35_000);
-  await hold();
   expect(reviews).toBe(1);
-  expect(sent).toEqual([]);
   expect(box.textContent).toContain('account changed');
   await draw(one);
-  await hold();
+  await pass(35_000);
+  expect(box.textContent).toContain('account changed');
+  // The one button left opens a new review for the account that stands now. Pressed twice it sends nothing, and only that new review can be sent, once.
+  expect(box.querySelector('button.hold')).toBeNull();
+  const anew = [...box.querySelectorAll('button')].filter((b) => b.textContent.startsWith('Open a new review'));
+  expect(anew).toHaveLength(1);
+  await act(async () => (anew[0]!.click(), anew[0]!.click()));
+  await pass(700);
+  expect(reviews).toBe(2);
   expect(sent).toEqual([]);
+  expect(box.textContent).not.toContain('account changed');
+  await hold();
+  await hold();
+  expect(sent).toEqual(['r2']);
+});
+
+// Catches: the review of "close everything" on a borrowed account, dead over the new account that was made from it ("The account changed").
+test.each(screens)('%s goes on by itself for whoever signed in from it, and sends nothing before it is confirmed', async (_, page) => {
+  const none = async () => ({ refused: 'next.nothing', words: 'Nothing here yet.' }) as never,
+    money = plug.money!,
+    empty: Partial<Plug> = { review: none, money: { ...money, review: none, sale: { ...money.sale!, review: none } } };
+  const draw = async (some: Partial<Plug>) => {
+    const source = { ...plug, ...some };
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: source, open: () => undefined, leave: () => undefined })}>{page}</HouseIs.Provider>,
+      ),
+    );
+    await pass(700);
+  };
+  await draw({
+    ...empty,
+    mode: 'watching',
+    who: live<Who>({ as: 'visitor' } as Who),
+    borrowed: partial<NonNullable<Plug['borrowed']>>({}),
+  });
+  expect(box.textContent).toContain('This needs your account. A new account starts with a copy of this one.');
+  const copy = (now: unknown) => partial<NonNullable<Plug['copy']>>({ now: live(now) as never });
+  // The account is there a few seconds before its copy.
+  await draw({ ...empty, copy: copy({ at: 'none' }) });
+  expect(box.textContent).not.toContain('account changed');
+  await draw({ copy: copy({ at: 'copied', made: { copied: 1, address: null } }) });
+  expect(box.textContent).not.toContain('account changed');
+  expect([reviews, sent]).toEqual([1, []]);
+  await hold();
+  await hold();
+  expect(sent).toEqual(['r1']);
 });
 
 // Catches: an unconfirmed copy hiding a confirmed wallet switch at renewal.

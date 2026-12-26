@@ -325,7 +325,7 @@ const wordRow = (s: Seen, w: Word): Row => ({
 });
 
 /** Whoever makes an account beside one that they only look at has a copy of it by itself (`live/copy/visitor.ts`). */
-const COMES_ALONG = 'A new account starts with a copy of this one.';
+export const COMES_ALONG = 'A new account starts with a copy of this one.';
 const ORDERS =
   /\b(?:buy|sell|long|short|close|flatten|exit|flip|reverse|cancel|stops?|auto-?(?:sell|close)|targets?|limit|alert|withdraw|send|move|leverage)\b/;
 const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what' } as const;
