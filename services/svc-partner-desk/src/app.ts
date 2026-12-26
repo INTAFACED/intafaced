@@ -1,5 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { dirname, join as joinPath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -49,7 +48,8 @@ import { Refusal } from './errors.js';
 import { builderHasEnough, builderModeIsStandard, onBehalfOf } from './venue/client.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const PUBLIC_DIR = joinPath(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+/** Made by `page/make.mjs`, beside the built service. */
+const PAGE_DIR = joinPath(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'page');
 
 function parsed<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
   const { success, data, error } = schema.safeParse(value ?? {});
@@ -132,21 +132,11 @@ export async function readiness(ctx: Context): Promise<ReadyView> {
 const networkOf = (ctx: Context): string =>
   ctx.env.HL_API_URL === HL_TESTNET_API_URL ? 'Hyperliquid testnet' : 'FAKE venue on this machine';
 
-/** The page signs in the browser with the two small libraries viem itself uses. They are served from here, never from a CDN. */
-const viemRequire = createRequire(createRequire(import.meta.url).resolve('viem'));
-const LIBRARIES = {
-  curves: joinPath(dirname(realpathSync(viemRequire.resolve('@noble/curves/secp256k1'))), 'esm'),
-  hashes: joinPath(dirname(realpathSync(viemRequire.resolve('@noble/hashes/sha3'))), 'esm'),
-} as const;
-const libraryFile = (name: keyof typeof LIBRARIES, file: string): string =>
-  readFileSync(joinPath(LIBRARIES[name], file), 'utf8').replace(/from '@noble\/hashes\/(\w+)'/g, "from '/lib/hashes/$1.js'");
-
 const PAGE_FILES: Readonly<Record<string, readonly [string, string]>> = {
   '/': ['index.html', 'text/html; charset=utf-8'],
-  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
-  '/last-order.js': ['last-order.js', 'text/javascript; charset=utf-8'],
-  '/signing.js': ['signing.js', 'text/javascript; charset=utf-8'],
-  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/page.js': ['page.js', 'text/javascript; charset=utf-8'],
+  '/page.css': ['page.css', 'text/css; charset=utf-8'],
+  '/glass.woff2': ['glass.woff2', 'font/woff2'],
 };
 
 export async function buildApp(ctx: Context): Promise<FastifyInstance> {
@@ -334,18 +324,9 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
         .header('content-type', type)
         .header(
           'content-security-policy',
-          `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' ${ctx.env.HL_API_URL}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+          `default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'self'; connect-src 'self' ${ctx.env.HL_API_URL}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
         )
-        .send(readFileSync(joinPath(PUBLIC_DIR, file))),
+        .send(readFileSync(joinPath(PAGE_DIR, file))),
     );
-  app.get<{ Params: { name: string; '*': string } }>('/lib/:name/*', async (req, reply) => {
-    const { name, '*': file } = req.params;
-    if ((name !== 'curves' && name !== 'hashes') || !/^(abstract\/)?[A-Za-z0-9_-]+\.js$/.test(file)) return reply.callNotFound();
-    try {
-      return reply.header('content-type', 'text/javascript; charset=utf-8').send(libraryFile(name, file));
-    } catch {
-      return reply.callNotFound();
-    }
-  });
   return app;
 }

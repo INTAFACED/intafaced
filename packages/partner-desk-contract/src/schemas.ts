@@ -71,6 +71,9 @@ export const leaderPartSchema = z.object({
  */
 const memberNumber = z.number().int().min(1);
 
+/** Tells one post of a leader from another. The leader's own page makes it, and it says nothing about anybody. */
+export const postMark = z.string().regex(/^[A-Za-z0-9]{4}$/, 'a mark of four letters or numbers');
+
 /** Two digits that count, cut and never rounded up: 119.7 is "about 110". An exact sum, or one that moves with every trade, would lead back to a single trade. */
 const aboutString = decimalString;
 
@@ -84,6 +87,7 @@ export const deskSchema = z.strictObject({
   leader: addressString,
   status: z.string(),
   inviteCode: z.string(),
+  openedAt: instantString,
   split: splitSchema,
   terms: termsSchema,
   /** As they stood at the last full hour. Whoever joined since then is not among them yet. */
@@ -102,6 +106,8 @@ export const deskSchema = z.strictObject({
   ),
   /** Of the members who are here. */
   group: z.strictObject({ members: z.number().int(), feeSigned: z.number().int(), trading: z.number().int() }),
+  /** How many people came by which post of the leader, as it stood at the last full hour. `trade` is the mark in that post's link, null the link without one. */
+  joinedFrom: z.array(z.strictObject({ trade: postMark.nullable(), joined: z.number().int().positive() })),
   /** The leader's part of the app fee in USDC. */
   earned: z.strictObject({
     /** Rounded, renewed each full hour, and only once five members have traded today. Otherwise null, and `words` says when it is counted. */

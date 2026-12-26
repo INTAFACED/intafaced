@@ -130,7 +130,7 @@ describe('orders that must not go out', () => {
     const old = await trader.prepare('old');
     const signature = await trader.sign(old);
     const before = await messages();
-    const { approval } = await trader.leave(desk.id);
+    const approval = (await trader.leave(desk.id)).approval!;
     expect((await trader.approve(desk.id, approval)).state).toBe('confirmed');
     await expect(trader.submit(old.order.id, signature)).rejects.toEqual(refused('member.not_in_a_desk'));
     const again = await trader.join(desk.id, desk.inviteCode);
@@ -246,7 +246,9 @@ describe('what the owner decides', () => {
     expect((await trader.trade('old-fee')).appFee).toBe('0.5');
     await leader.newSplit(desk.id, [{ address: leader.address, share: 50_000 }]);
     await expect(trader.prepare('new-fee')).rejects.toEqual(refused('split.not_accepted'));
-    await expect(trader.join(desk.id, desk.inviteCode, desk.split.version)).rejects.toEqual(refused('invite.terms_changed'));
+    await expect(trader.join(desk.id, desk.inviteCode, { splitVersion: desk.split.version })).rejects.toEqual(
+      refused('invite.terms_changed'),
+    );
     await trader.joinAndApprove(desk);
     expect((await trader.trade('new-fee')).appFee).toBe('0.6');
   });

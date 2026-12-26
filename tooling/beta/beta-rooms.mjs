@@ -9,7 +9,7 @@
  *   beta-rooms.mjs            runs them until it is stopped
  *   beta-rooms.mjs status     what each one says about itself
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -214,11 +214,31 @@ export function toBuild(service, { repo = REPO, rooms = ROOMS } = {}) {
   return parts.filter((dir) => !theirs.includes(dir) && (dir.startsWith('services/') || built(dir) < newest(path.join(repo, dir, 'src'))));
 }
 
+/** How a service with a page of its own makes it, after its own code: the second half of its package's `build`, without `node`. Null: it has none. */
+export function pageOf(service, repo = REPO) {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(repo, 'services', service, 'package.json'), 'utf8'));
+  const [, page = null] = scripts.build.split(' && node ');
+  return page === null ? null : page.split(' ');
+}
+const PAGE_WITHIN_MS = 60_000;
+/** In a program of its own, so that nothing it does or loads touches the rooms that run. */
+function makePage(words, cwd) {
+  return new Promise((resolve, reject) => {
+    execFile(process.execPath, words, { cwd, timeout: PAGE_WITHIN_MS }, (error, _, stderr) =>
+      error
+        ? reject(new Error(`its page can't be made: ${stderr.split('\n').find((line) => line.includes('Error')) ?? error.message}`))
+        : resolve(),
+    );
+  });
+}
+
 let lastBuild = Promise.resolve();
 /** One after the other: two rooms share a package, and nobody may read it while it is written. */
 function build(room, repo) {
   const mine = lastBuild.then(async () => {
     if (!(await fastEmitProjects(repo, toBuild(room.service, { repo })))) throw new Error('nothing here can build it');
+    const page = pageOf(room.service, repo);
+    if (page !== null) await makePage(page, path.join(repo, 'services', room.service));
   });
   lastBuild = mine.catch(() => undefined);
   return mine;

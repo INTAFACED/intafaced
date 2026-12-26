@@ -19,6 +19,7 @@ if (!TESTNET) {
   venueUrl = fake.url;
   builder = addressOf(newWallet());
   await call(venueUrl, 'POST', '/_fake/user', { address: builder, value: '1000' });
+  await call(venueUrl, 'POST', '/_fake/set', { everybodyHas: '5000' });
 }
 if (!builder) throw new Error('PARTNER_DESK_BUILDER_ADDRESS is not set');
 
@@ -69,7 +70,9 @@ for (;;) {
   }
   await new Promise((r) => setTimeout(r, 100));
 }
-process.stdout.write(`Open ${origin}   (${TESTNET ? 'Hyperliquid testnet' : 'FAKE venue, practice money'}). Ctrl+C stops everything.\n`);
+process.stdout.write(
+  `Open ${origin}   (${TESTNET ? 'Hyperliquid testnet' : 'FAKE venue: everybody has 5,000 of practice money'}). Ctrl+C stops everything.\n`,
+);
 service.child.once('exit', () => {
   process.stdout.write(service.output);
   void stop(1);
