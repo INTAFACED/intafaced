@@ -359,6 +359,24 @@ export class PracticeEngine {
     return this.riskPaid(this.counted(state));
   }
 
+  /**
+   * What may leave the account. An hour that costs something counts from the hour on, and one that brings something only once it is paid: what
+   * the exchange expects isn't money yet.
+   */
+  protected leavesOf(state: AccountState, { leaves }: Pick<Risk, 'leaves'>): Amount {
+    return state.owed.length === 0 ? leaves : min(leaves, this.riskSure(state)?.leaves ?? leaves);
+  }
+
+  /** The figures without anything that an owed hour may still bring. */
+  protected riskSure(state: AccountState): Risk | null {
+    return this.riskPaid(
+      withOwed(state, (owed) => {
+        const terms = this.expected(owed);
+        return terms && owed.size > ZERO === terms.rate < ZERO ? { ...terms, rate: ZERO } : terms;
+      }),
+    );
+  }
+
   /** Without the hours it still owes. The points of an account are kept from this: each owed hour is added to them once it is paid. */
   protected riskPaid(state: AccountState): Risk | null {
     return riskOf(state, this.markOf, this.marketOf);
@@ -802,7 +820,7 @@ export class PracticeEngine {
       if (intent.timeInForce === 'IOC') this.cancel(tx, o, null);
       else tx.joined.set(cloid, this.shownAt(m, side, price));
     }
-    const free = side === 'buy' ? this.riskNow(s).leaves : ZERO;
+    const free = side === 'buy' ? this.leavesOf(s, this.riskNow(s)) : ZERO;
     if (free >= ZERO) return { order: o.order, short: null };
     return { order: o.order, short: this.shortOf(`this needs ${this.missing(free)} ${ASSET} more than the money you have free`) };
   }
@@ -1560,7 +1578,6 @@ export class PracticeEngine {
       if (p.fundedThrough >= hour) continue;
       const m = this.traded.get(symbol);
       const alone = tx.state.settings.get(symbol)?.mode === 'isolated';
-      const own = alone ? { margin: p.margin, cost: p.cost, mark: this.markOf(symbol) } : null;
       for (let h = p.fundedThrough + HOUR_MS; h <= hour; h += HOUR_MS) {
         const seen = h === hour && now - h < ORACLE_AT_HOUR_MS && m && !m.away ? m.prices : null;
         tx.state.owed.push({
@@ -1569,7 +1586,7 @@ export class PracticeEngine {
           size: p.size,
           price: seen?.oracle ?? null,
           expected: seen?.funding ?? null,
-          own,
+          own: alone ? { size: p.size, margin: p.margin, cost: p.cost, mark: seen?.mark ?? null } : null,
           after: tx.state.sinceOwed.length,
         });
       }
@@ -1688,19 +1705,31 @@ export class PracticeEngine {
       return rate === undefined || price === null ? null : { rate, price };
     };
     const owing = [...this.accounts.values()].filter((s) => s.owed.some((owed) => terms(owed) !== null)).map((s) => s.no);
+    // A market read by itself has every hour the exchange ever published since. In the one read of many an earlier hour can still be missing.
+    const how = { terms, inOrder: symbol === undefined };
     for (let at = 0; at < owing.length; at += PAID_AT_ONCE) {
       if (at > 0) await new Promise((next) => setImmediate(next));
-      this.changeEach(owing.slice(at, at + PAID_AT_ONCE), (tx) => this.payFunding(tx, terms));
+      this.changeEach(owing.slice(at, at + PAID_AT_ONCE), (tx) => this.payFunding(tx, how));
     }
   }
 
-  private payFunding(tx: AccountChange, termsOf: (owed: OwedFunding) => HourTerms | null): void {
+  /** `inOrder`: an hour waits for the one before it of the same isolated position, which decides what is left for it. */
+  private payFunding(
+    tx: AccountChange,
+    { terms: termsOf, inOrder }: { readonly terms: (owed: OwedFunding) => HourTerms | null; readonly inOrder: boolean },
+  ): void {
     const s = tx.state;
+    const before = this.counted(s).cash;
+    const waits = new Set<string>();
     let last = '';
     for (const { symbol, hour } of s.owed) {
       const owed = s.owed.find((one) => one.symbol === symbol && one.hour === hour);
-      const terms = owed && termsOf(owed);
-      if (!owed || !terms) continue;
+      if (!owed || waits.has(symbol)) continue;
+      const terms = termsOf(owed);
+      if (!terms) {
+        if (inOrder && owed.own) waits.add(symbol);
+        continue;
+      }
       const { amount, rest } = settleOwed(s, owed, terms);
       const ref = `funding:${symbol}:${hour}`;
       last = ref;
@@ -1722,8 +1751,10 @@ export class PracticeEngine {
       tx.dirty = true;
     }
     // A person never owes practice money. Somebody who closed and took out everything meanwhile left with what the published rate is beyond the
-    // expected one.
-    if (last !== '' && s.owed.length === 0 && s.positions.size === 0 && s.cash < ZERO) this.forfeit(tx, `after:${last}`, s.cash);
+    // expected one. Nothing else may be written off here: what they owed before stays as it is.
+    const after = this.counted(s).cash;
+    const isCross = (symbol: string): boolean => settingOf(s, this.market(symbol)).mode === 'cross';
+    if (last !== '' && before >= ZERO && after < ZERO && ![...s.positions.keys()].some(isCross)) this.forfeit(tx, `after:${last}`, after);
   }
 
   // The clock

@@ -127,7 +127,7 @@ function stateOf(body: string): Omit<AccountState, 'orders'> {
   // An hour that was written down before its terms were kept with it gets those of now, which is what it was paid by then.
   const own = (symbol: string): OwedFunding['own'] => {
     const p = kept.settings.get(symbol)?.mode === 'isolated' ? kept.positions.get(symbol) : undefined;
-    return p ? { margin: p.margin, cost: p.cost, mark: null } : null;
+    return p ? { size: p.size, margin: p.margin, cost: p.cost, mark: null } : null;
   };
   const owed = kept.owed.map((o): OwedFunding => ({ expected: null, own: own(o.symbol), after: 0, ...o }));
   return { ...kept, owed };

@@ -26,7 +26,7 @@ export interface SettledHour {
 function comesTo({ size, own }: OwedFunding, { rate, price }: HourTerms): Amount {
   const due = toMoney(-mul(mul(size, price), rate));
   // External: funding on isolated margin takes no more than the position has (`margin + unrealised`).
-  return own ? max(due, -toMoney(atLeastZero(add(own.margin, sub(mul(size, own.mark ?? price), own.cost))))) : due;
+  return own ? max(due, -toMoney(atLeastZero(add(own.margin, sub(mul(own.size, own.mark ?? price), own.cost))))) : due;
 }
 
 /**
@@ -81,15 +81,18 @@ export function settleOwed(s: Owing, owed: OwedFunding, terms: HourTerms): Settl
 
 /**
  * The account with its owed hours counted in, so that nobody trades with or takes out what they owe. Nothing is written: it is for deciding and
- * showing until the published rate is there. An hour of which nothing is known yet isn't counted.
+ * showing until the published rate is there. An hour of which nothing is known yet isn't counted, and neither is a later one of that market:
+ * what an isolated position has left for it isn't known then.
  */
 export function withOwed(s: AccountState, termsOf: (owed: OwedFunding) => HourTerms | null): AccountState {
   if (s.owed.length === 0) return s;
   const byMarket = new Map<string, { readonly owed: OwedFunding[]; readonly terms: HourTerms[] }>();
   const left: OwedFunding[] = [];
+  const unknown = new Set<string>();
   for (const owed of s.owed) {
-    const terms = termsOf(owed);
+    const terms = unknown.has(owed.symbol) ? null : termsOf(owed);
     if (terms === null) {
+      unknown.add(owed.symbol);
       left.push(owed);
       continue;
     }

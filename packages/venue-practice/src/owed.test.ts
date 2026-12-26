@@ -65,6 +65,17 @@ const entriesOf = async (w: World, like: string): Promise<string[]> => {
   }
 };
 
+/** The account as the version before wrote it down: an owed hour without its terms. */
+function forgetsTerms(w: World): void {
+  const db = new DatabaseSync(w.path);
+  const { state } = db.prepare('SELECT state FROM accounts').get() as { state: string };
+  const kept = JSON.parse(state);
+  delete kept.sinceOwed;
+  kept.owed = kept.owed.map(({ symbol, hour, size, price }: Record<string, unknown>) => ({ symbol, hour, size, price }));
+  db.prepare('UPDATE accounts SET state = ?').run(JSON.stringify(kept));
+  db.close();
+}
+
 describe('an owed hour counts as owed from the hour on', () => {
   // Catches: somebody who trades with, or takes out, what they already owe, because its published rate isn't read yet.
   it('is in what the account is worth and in what may leave it, before it is paid and by the same amount after', async () => {
@@ -96,6 +107,79 @@ describe('an owed hour counts as owed from the hour on', () => {
     expect(await hoursOf(w)).toEqual([[BTC, HOUR, '-1.003']]);
     expect(await money(w, ann)).toBe('0');
     expect(await entriesOf(w, '%funding:%')).toEqual([`funding:${BTC}:${HOUR} -1.003`, `covered:after:funding:${BTC}:${HOUR} 0.003`]);
+  });
+
+  // Catches: money taken out that the exchange only expected to pay, and that nobody ever paid when the published rate came to less.
+  it('brings nothing that can leave before it is paid', async () => {
+    const w = world();
+    open.push(w);
+    live(w, '100000', '0.0001');
+    expect(await send(w, ann, market('sell', { amount: '0.1', price: '99000' }))).toMatchObject({ accepted: true });
+    w.now = HOUR - 60;
+    live(w, '100000', '0.0001');
+    w.now = HOUR;
+    w.venue.tick();
+    expect(await send(w, ann, market('buy', { amount: '0.1', price: '101000', reduceOnly: true }))).toMatchObject({ accepted: true });
+    const cash = a(await money(w, ann));
+    const now = await summary(w);
+    expect([now.equity, now.withdrawable], 'the dollar it expects is worth something, and can’t leave').toEqual([cash + a('1'), cash]);
+    expect(await send(w, ann, takesOut(f(cash + a('0.000001'))))).toMatchObject({ accepted: false });
+    expect(await send(w, ann, takesOut(f(cash)))).toMatchObject({ accepted: true });
+    await publish(w, '0.00008');
+    expect(await money(w, ann)).toBe('0.8');
+    expect(await entriesOf(w, '%:funding:%')).toEqual([]);
+  });
+
+  it('brings an isolated position no margin that can be taken out before it is paid', async () => {
+    const w = await owing('isolated', 10);
+    const removable = async () => (await w.venue.isolatedMargin(ann.account, BTC)).value.removable;
+    const takes = async (amount: string) =>
+      send(w, ann, {
+        kind: 'update_isolated_margin',
+        symbol: BTC,
+        direction: 'remove',
+        amount: a(amount),
+        changeKey: `owed:margin:${amount}`,
+      });
+    live(w, '101000', '0.0001');
+    const costs = await removable();
+    await publish(w, '-0.0001');
+    // It was to cost a dollar and brought one.
+    expect(await removable()).toBe(costs + a('2'));
+    w.now = HOUR + 3_600_000 - 60;
+    live(w, '101000', '-0.0001');
+    const before = await removable();
+    w.now = HOUR + 3_600_000;
+    w.venue.tick();
+    expect(await removable(), 'what the next hour may bring').toBe(before);
+    expect(await takes(f(before + a('0.5')))).toMatchObject({ accepted: false });
+  });
+
+  // Catches: dollars below zero that nobody covers as long as an isolated position is open elsewhere, and that a later deposit then pays.
+  it('leaves nobody a debt either who still has an isolated position in another market', async () => {
+    const w = world();
+    open.push(w);
+    const both = () => {
+      live(w, '100000', '0.0001');
+      live(w, '60', '0.0001', 'HYPE');
+    };
+    both();
+    expect(await send(w, ann, isolated('HYPE-PERP', 5))).toMatchObject({ accepted: true });
+    expect(await send(w, ann, market('buy', { amount: '20', price: '61', symbol: 'HYPE-PERP' }))).toMatchObject({ accepted: true });
+    expect(await send(w, ann, market('buy', { amount: '0.1', price: '101000' }))).toMatchObject({ accepted: true });
+    w.now = HOUR - 60;
+    both();
+    w.now = HOUR;
+    w.venue.tick();
+    expect(await send(w, ann, closes('0.1', '99000'))).toMatchObject({ accepted: true });
+    expect(await send(w, ann, takesOut(f((await summary(w)).withdrawable!)))).toMatchObject({ accepted: true });
+    await publish(w, '0.0001003');
+    expect(await hoursOf(w)).toEqual([
+      [BTC, HOUR, '-1.003'],
+      ['HYPE-PERP', HOUR, '-0.12036'],
+    ]);
+    expect(await entriesOf(w, 'covered:after:%')).toEqual([`covered:after:funding:${BTC}:${HOUR} 0.003`]);
+    expect(await money(w, ann), 'the margin of the open position is all there is').toBe(f((await positionOf(w, ann, 'HYPE-PERP'))!.margin));
   });
 
   // Catches: a part of an isolated position that is closed meanwhile, and an hour that then empties what is left of its margin.
@@ -146,20 +230,25 @@ describe('an owed hour counts as owed from the hour on', () => {
     for (const mode of ['cross', 'isolated'] as const) {
       const w = await owing(mode);
       const cash = a(await money(w, ann));
-      w.restart(() => {
-        const db = new DatabaseSync(w.path);
-        const { state } = db.prepare('SELECT state FROM accounts').get() as { state: string };
-        const kept = JSON.parse(state);
-        delete kept.sinceOwed;
-        kept.owed = kept.owed.map(({ symbol, hour, size, price }: Record<string, unknown>) => ({ symbol, hour, size, price }));
-        db.prepare('UPDATE accounts SET state = ?').run(JSON.stringify(kept));
-        db.close();
-      });
+      w.restart(() => forgetsTerms(w));
       live(w, '100000');
       await publish(w, '0.0001');
       expect(await hoursOf(w), mode).toEqual([[BTC, HOUR, '-1']]);
       expect(await money(w, ann), mode).toBe(f(cash - a('1')));
     }
+  });
+
+  // Catches: the worth of the whole position of that hour set against the cost of the part that is still open.
+  it('takes no more than a part has that was closed before the version changed', async () => {
+    const w = await owing('isolated', 40);
+    expect(await send(w, ann, closes('0.09', '99000'))).toMatchObject({ accepted: true });
+    w.restart(() => forgetsTerms(w));
+    live(w, '100000');
+    const { margin } = (await positionOf(w, ann))!;
+    const cash = a(await money(w, ann)) - margin;
+    await publish(w, '0.0125');
+    expect(await hoursOf(w)).toEqual([[BTC, HOUR, f(-margin)]]);
+    expect(await money(w, ann)).toBe(f(cash));
   });
 });
 
@@ -220,6 +309,56 @@ describe('nearly all rates come in one read', () => {
     await w.venue.settleFunding();
     expect(alone.mock.calls.map(([{ coin }]) => coin).sort()).toEqual(['BTC', 'HYPE', 'xyz:TSLA']);
     expect((await hoursOf(w)).map(([, , amount]) => amount)).toEqual(['-0.2', '-0.24', '-0.24']);
+  });
+
+  // Catches: an hour nobody saw strike, counted at the price of when we were back; and a later hour of the same position that is paid before it
+  // from the one read and takes the margin that was the earlier one's.
+  it('pays the hours of one isolated position in their order, each at its own price', async () => {
+    const next = HOUR + 3_600_000;
+    const history = {
+      fundingHistory: vi.fn(async ({ startMs }: { startMs: number }) =>
+        [HOUR, next].filter((at) => at >= startMs && at <= w.now).map((at) => ({ timeMs: at + 36, rate: '0.02', premium: null })),
+      ),
+      // Only the later hour is ever in it.
+      ratesOfMany: vi.fn(async () => (w.now < next ? new Map() : new Map([['BTC', new Map([[next, a('0.02')]])]]))),
+    };
+    let away = true;
+    const w: World = world({
+      history: {
+        fundingHistory: async (want) => {
+          if (away) throw new Error('TEST the exchange said no');
+          return history.fundingHistory(want);
+        },
+        ratesOfMany: history.ratesOfMany,
+      },
+    });
+    open.push(w);
+    live(w, '100000', '0.0001');
+    await send(w, ann, isolated(BTC, 40));
+    expect(await send(w, ann, market('buy', { amount: '0.1', price: '101000' }))).toMatchObject({ accepted: true });
+    const { margin } = (await positionOf(w, ann))!;
+    const cash = a(await money(w, ann)) - margin;
+    // We are away as the first hour strikes, and back at a lower price.
+    w.now = HOUR + 1_800_000;
+    w.restart();
+    live(w, '99000', '0.0001');
+    w.venue.tick();
+    await w.venue.settleFunding();
+    expect(await hoursOf(w)).toEqual([]);
+    w.now = next - 60;
+    live(w, '100000', '0.0001');
+    w.now = next;
+    w.venue.tick();
+    await w.venue.settleFunding();
+    expect(await hoursOf(w), 'the second waits for the first').toEqual([]);
+    away = false;
+    for (const openMs of [HOUR, next]) w.opens.push({ openMs, open: '100000', high: '100000', low: '99000', close: '100000', volume: '1' });
+    await w.venue.settleFunding();
+    expect(await hoursOf(w)).toEqual([
+      [BTC, HOUR, '-200'],
+      [BTC, next, f(a('200') - margin)],
+    ]);
+    expect(await money(w, ann)).toBe(f(cash));
   });
 
   it('one market that cannot be read holds no other back', async () => {

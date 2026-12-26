@@ -68,8 +68,11 @@ export interface OwedFunding {
   readonly price: Amount | null;
   /** The rate the exchange itself expected as the hour struck. It only counts until the published one is read. Null: not known. */
   readonly expected: Amount | null;
-  /** What an isolated position had behind it as it was counted. Null: it was on cross margin, so the account's dollars pay. */
-  readonly own: { readonly margin: Amount; readonly cost: Amount; readonly mark: Amount | null } | null;
+  /**
+   * What an isolated position had behind it as the hour struck. Its mark is null when nobody was reading it then: the hour's price stands for it.
+   * All of it null: the position was on cross margin, so the account's dollars pay.
+   */
+  readonly own: { readonly size: Amount; readonly margin: Amount; readonly cost: Amount; readonly mark: Amount | null } | null;
   /** How much of `sinceOwed` had happened before it. */
   readonly after: number;
 }
