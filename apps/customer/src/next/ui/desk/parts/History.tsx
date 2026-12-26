@@ -329,7 +329,10 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
     before = val(known),
     // Of one answer always the same list, or the page would begin at its top with every price.
     closed = useMemo(() => still<Before['closed']>('value' in known ? { ...known, value: known.value.closed } : known), [known]);
-  const since = before?.from == null ? '' : ` since ${lent ? utcDay(before.from) : day(before.from)}`;
+  // Of a busy account only the newest are told, and its list is whole from the next full day on: a day after the ones that stand here.
+  const cut = before?.closed.some((one) => one.at < (before.from ?? 0)),
+    since =
+      before?.from == null ? '' : cut ? ` the latest ${before.closed.length}` : ` since ${lent ? utcDay(before.from) : day(before.from)}`;
   return (
     <>
       <div className="historyNav">
@@ -337,7 +340,7 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
         {before && tab === 'Closed trades' ? (
           <small className="muted">
             After fees, before funding{since ? ` ·${since}` : null}
-            {lent && before.closed.length ? '. Entry and exit would tell whose account this is, so they are left out.' : null}
+            {lent && before.closed.length ? ' · no entry or exit, they would tell whose account this is' : null}
           </small>
         ) : null}
       </div>

@@ -395,8 +395,8 @@ test('History of a lent account has closed trades with their day, and of a paste
     { id: '1', market: 'ETH-PERP', side: 'short', result: '-0.004', at: at - 86_400_000 },
   ];
   const fill = partial<Fill>({ id: 'f', market: 'HYPE-USDC', side: 'sell', size: '2', price: '60', fee: '0.05', profit: null, at });
-  const shown = async (address: string | null) => {
-    const before: Before = { from: Date.parse('2026-12-03T00:00:00.000Z'), closed, fills: address ? [fill] : null };
+  const shown = async (address: string | null, from = '2026-12-03') => {
+    const before: Before = { from: Date.parse(`${from}T00:00:00.000Z`), closed, fills: address ? [fill] : null };
     const plug = partial<Plug>({
       mode: 'watching',
       who: IN,
@@ -422,8 +422,11 @@ test('History of a lent account has closed trades with their day, and of a paste
   ]);
   expect(tabs()).toEqual(['Closed trades']);
   expect(document.querySelector('.historyNav small')?.textContent).toBe(
-    'After fees, before funding · since 3 Dec. Entry and exit would tell whose account this is, so they are left out.',
+    'After fees, before funding · since 3 Dec · no entry or exit, they would tell whose account this is',
   );
+  // Catches: "since 21 Dec" over trades of 20 Dec, where the account trades so much that the list begins today.
+  await shown(null, '2026-12-21');
+  expect(document.querySelector('.historyNav small')?.textContent).toContain('After fees, before funding · the latest 2 · no entry');
   // Catches: such a row pressed for the trade that was, and the market of today opened as if it were that trade.
   expect(document.querySelectorAll('tbody button')).toHaveLength(0);
 
