@@ -1,5 +1,5 @@
 /** Prices and candles, straight from Hyperliquid. What isn't known yet is null, and the page says so instead of drawing something. */
-import { venue } from './service.js';
+import { D, venue } from './service.js';
 
 export const MARKETS = { BTC: 'Bitcoin', ETH: 'Ethereum', SOL: 'Solana', HYPE: 'Hyperliquid', LINK: 'Chainlink', DOGE: 'Dogecoin' };
 const STEP = 900_000;
@@ -13,6 +13,20 @@ const moved = new Set();
 export const priceOf = (coin) => mids[coin] ?? null;
 /** How many decimals a size in this market has, or null. */
 export const placesOf = (coin) => places?.[coin] ?? null;
+/** What this many dollars buy or sell now, at most one hundredth away from the price. Null while the price isn't known. */
+export function orderFor({ coin, side, usd }) {
+  const price = priceOf(coin),
+    step = placesOf(coin);
+  if (price === null || step === null) return null;
+  return {
+    coin,
+    side,
+    size: D.say(D.trim(D.per(D.of(usd || '0'), D.of(price)), step)),
+    limitPrice: String(Number((Number(price) * (side === 'buy' ? 1.01 : 0.99)).toPrecision(4))),
+    tif: 'Ioc',
+    reduceOnly: false,
+  };
+}
 export const candlesOf = (coin) => drawn.get(coin)?.list ?? null;
 /** Calls `f` whenever something new is here. Gives back how to stop it. While nobody listens, nobody asks. */
 export const onPrice = (f) => {
