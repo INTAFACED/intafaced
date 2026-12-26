@@ -13,16 +13,16 @@ const STUCK_MS = 20_000;
 export function whenStuck(step?: () => void): () => void {
   let wanted = true,
     timer: ReturnType<typeof setTimeout>;
-  const wait = (): void => {
+  const anew = (): void => {
     clearTimeout(timer);
     timer = setTimeout(() => void startAgain(() => wanted, step), STUCK_MS);
   };
   // Every file that comes begins the wait anew. The page's own list of them is full after 250 and takes no more, so this listens.
   const files = new PerformanceObserver((list) => {
-    if (list.getEntries().some(({ name }) => name.includes('/assets/'))) wait();
+    if (list.getEntries().some(({ name }) => name.includes('/assets/'))) anew();
   });
   files.observe({ type: 'resource' });
-  wait();
+  anew();
   return () => {
     wanted = false;
     clearTimeout(timer);
