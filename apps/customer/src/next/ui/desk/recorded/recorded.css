@@ -878,6 +878,12 @@
       margin-top: 9px;
     }
   }
+  /* The words and the ways on go before a line that says the same. */
+  @container curtain (max-height: 380px) {
+    & .race.fall {
+      display: none;
+    }
+  }
   @container curtain (max-height: 360px) {
     & .choice > button > span > span:first-child {
       display: none;

@@ -27,7 +27,15 @@ import { Worth } from './Worth';
 export const NOTHING_TRIED: Live<Tried | null> = still<Tried | null>({ is: 'known', value: null, at: 0 });
 
 /** The ten minutes of this account, once they were found. Where it has none, what comes after them. Nobody stands before a wall here. */
-function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step, and not only the one after. */ first: boolean }) {
+function Costliest({
+  theirs,
+  first,
+  drawn,
+}: {
+  theirs: Theirs;
+  /** It is the next step, and not only the one after. */ first: boolean;
+  /** There is room for its line. */ drawn: boolean;
+}) {
   const { began, held, phase, again, why, turn, turns, fault } = theirs,
     lost = lostInThem(held),
     look = first ? 'primary' : 'minor';
@@ -57,6 +65,7 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
                 ? why || 'Hyperliquid didn’t answer in time.'
                 : phase || 'This can take a minute. The desk is yours meanwhile.')}
       </p>
+      {drawn && lost && held && <Fall of={held} />}
       {began ? (
         <button type="button" className={look} disabled={turns} onClick={turn}>
           {turns ? 'Opening…' : 'Replay these ten minutes'}
@@ -313,7 +322,7 @@ function Bare({
           />
         </Choice>
       </div>
-      {theirs.lived ? <Then /> : !under && <Costliest theirs={theirs} first={here !== null && !theirs.been} />}
+      {theirs.lived ? <Then /> : !under && <Costliest theirs={theirs} first={here !== null && !theirs.been} drawn={here === null} />}
       <Worth
         r={r}
         m={m}
@@ -399,7 +408,7 @@ export function Safe({ m }: { m: Market }) {
                     : 'Every trade here has a stop.'}
             </Today>
             {bare.length > 0 && <NextBare r={bare[0]!} />}
-            {theirs.lived ? <Then /> : !leads && <Costliest theirs={theirs} first={!bare.length} />}
+            {theirs.lived ? <Then /> : !leads && <Costliest theirs={theirs} first={!bare.length} drawn />}
           </>
         )}
         <div className="curtainFoot">
