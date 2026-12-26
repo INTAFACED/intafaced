@@ -389,7 +389,8 @@ function GlassBody({
                       (coins.length === 1 ? 'one coin and dollars' : coins.length ? `${coins.length} coins and dollars` : ''))}
                 </span>
               }
-              press={() => open('', { k: 'worth' })}
+              // Of an account that is only read there is no page with more than what stands here.
+              {...(reading?.borrowed ? {} : { press: () => open('', { k: 'worth' }) })}
             >
               {holdingsTitle}
             </Title>
