@@ -337,7 +337,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     stranger = useVisits(under),
     visits = stranger && !reading,
     rawOneLine = useHomeOneLine(plug),
-    oneLineMode = Boolean(plug.lines?.on) && !visits && !reading?.snapshot && !first.previewing && !scenario,
+    // Until the wallet opens, Needs carries its button even when there is no warning.
+    oneLineMode = Boolean(plug.lines?.on) && !who?.next?.wallet && !visits && !reading?.snapshot && !first.previewing && !scenario,
     oneLine = oneLineMode ? rawOneLine : null,
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && !holdings?.length && plug.holdings.read().is === 'unknown',
