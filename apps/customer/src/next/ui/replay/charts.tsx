@@ -69,6 +69,9 @@ function compactPrice(v: number): string {
   return v.toFixed(5);
 }
 
+/** Words that stand on the two lines keep a dark edge around their letters, so that a line never runs through them. */
+const OVER_LINES = { paintOrder: 'stroke', stroke: 'rgba(var(--g1), 0.92)', strokeWidth: 4, strokeLinejoin: 'round' } as const;
+
 /**
  * Hero two-line equity chart on one shared 10-minute axis with translucent filled separation.
  * Respects `veil` on every dollar figure and Y-axis label.
@@ -326,12 +329,7 @@ export function DualRaceChart({
         {/* Desktop inline labels beside the leading beads */}
         {!compact && lastA && lastB ? (
           <>
-            <g
-              transform={`translate(${inlineX.toFixed(1)}, ${labelYB.toFixed(1)})`}
-              style={
-                flippedLeft ? { paintOrder: 'stroke', stroke: 'rgba(var(--g1), 0.92)', strokeWidth: 4, strokeLinejoin: 'round' } : undefined
-              }
-            >
+            <g transform={`translate(${inlineX.toFixed(1)}, ${labelYB.toFixed(1)})`} style={flippedLeft ? OVER_LINES : undefined}>
               <text
                 x="0"
                 y="-4"
@@ -356,14 +354,7 @@ export function DualRaceChart({
               </text>
             </g>
             {!identical ? (
-              <g
-                transform={`translate(${inlineX.toFixed(1)}, ${labelYA.toFixed(1)})`}
-                style={
-                  flippedLeft
-                    ? { paintOrder: 'stroke', stroke: 'rgba(var(--g1), 0.92)', strokeWidth: 4, strokeLinejoin: 'round' }
-                    : undefined
-                }
-              >
+              <g transform={`translate(${inlineX.toFixed(1)}, ${labelYA.toFixed(1)})`} style={flippedLeft ? OVER_LINES : undefined}>
                 <text
                   x="0"
                   y="-4"
@@ -397,6 +388,7 @@ export function DualRaceChart({
                 fontSize="12"
                 fontWeight="600"
                 fontFamily="Glass, system-ui, sans-serif"
+                style={flippedLeft ? OVER_LINES : undefined}
               >
                 {diffWord}
               </text>
@@ -406,7 +398,7 @@ export function DualRaceChart({
 
         {/* Compact phone labels tucked cleanly inside plot, never overlapping X-axis */}
         {compact && lastA && lastB ? (
-          <>
+          <g style={OVER_LINES}>
             <text
               x={phoneLabelX}
               y={bAbove ? Math.max(padT + 10, labelYB - 8) : Math.min(h - padB - 6, labelYB + 14)}
@@ -431,7 +423,7 @@ export function DualRaceChart({
                 {baselineLabel}
               </text>
             ) : null}
-          </>
+          </g>
         ) : null}
       </svg>
     </div>
