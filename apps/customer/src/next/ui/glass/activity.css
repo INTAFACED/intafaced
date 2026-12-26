@@ -1184,6 +1184,31 @@
     padding: 0 8px;
   }
 }
+/* Below that a day is too narrow for its date and a sum in whole dollars side by side: both move to the edges, then get a little smaller. */
+@media (max-width: 1340px) {
+  .activity .a-top {
+    inset-inline: 6px;
+    gap: 3px;
+  }
+  .activity .a-well {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 1240px) {
+  .activity {
+    grid-template-columns: minmax(0, 1fr) 410px;
+  }
+  .activity .a-top {
+    inset-inline: 5px;
+    & .a-date {
+      font-size: 11px;
+    }
+    & .a-fig {
+      font-size: 11.5px;
+      letter-spacing: -0.03em;
+    }
+  }
+}
 @media (max-height: 860px) {
   .activity {
     grid-template-rows: 92px minmax(0, 1fr) 190px;
