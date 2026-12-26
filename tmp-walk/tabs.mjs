@@ -9,8 +9,9 @@ const main = () => (phone ? q.locator('.dock .main-do') : q.locator('.steps .mai
 const there = async (what, f, s = 30) => until(what, f, s);
 try {
   await w.lead('Two Tabs');
-  await until('the link', async () => /#invite=/.test(await text('.bar')));
-  const hash = /#invite=[\w-]+/.exec(await p.locator('.bar .addr').innerText())[0];
+  const link = () => p.locator('.addr').filter({ visible: true }).first().innerText({ timeout: 2000 });
+  await until('the link', async () => /#invite=/.test(await link()));
+  const hash = /#invite=[\w-]+/.exec(await link())[0];
   q = await w.ctx.newPage();
   q.setDefaultTimeout(12_000);
   await q.goto(`${BASE}/${hash}`);
