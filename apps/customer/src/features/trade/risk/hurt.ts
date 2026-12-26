@@ -279,35 +279,6 @@ export function ownLiquidation(member: Member, equity: Scaled | null): Scaled | 
 const isPast = (member: Member, liquidation: Scaled): boolean =>
   member.size > ZERO ? member.mark <= liquidation : member.mark >= liquidation;
 
-export interface FirstOut {
-  readonly position: VenuePosition;
-  readonly at: string;
-  /** How far the price is from it now, as a share of the price. Zero or below when the price is already there. */
-  readonly away: string;
-  /** Every position that goes with it because they share one margin. Null for a position with a margin of its own. */
-  readonly together: readonly VenuePosition[] | null;
-}
-
-/** Which position the exchange liquidates first when each price moves alone, by the exchange's own liquidation prices. */
-export function firstOut(account: HurtAccount): { first: FirstOut | null; unknown: readonly VenuePosition[] } {
-  let first: (FirstOut & { by: Scaled }) | null = null;
-  const { byPosition } = poolsIndexOf(account);
-  for (const position of account.positions) {
-    const away = liquidationDistance(position);
-    const by = dec(away);
-    if (!position.liquidationPrice.known || away === null || by === null || (first && by >= first.by)) continue;
-    const pool = byPosition.get(position)?.pool;
-    first = {
-      position,
-      at: position.liquidationPrice.value,
-      away,
-      by,
-      together: pool?.shared ? pool.members.map((member) => member.position) : null,
-    };
-  }
-  return { first, unknown: account.positions.filter(({ liquidationPrice }) => !liquidationPrice.known && !liquidationPrice.none) };
-}
-
 // What closes a position before the exchange does, and what only looks like it.
 
 export interface Exit {
@@ -472,22 +443,6 @@ export function adds(order: VenueOrder, positions: readonly VenuePosition[]): bo
   const held = positionBySymbol(positions, order.symbol);
   if (!held || (held.side === 'long') === (order.side === 'buy')) return true;
   return (dec(order.remaining) ?? ZERO) > (dec(held.size) ?? ZERO);
-}
-
-export interface Adding {
-  readonly orders: readonly VenueOrder[];
-  /** What they are worth at their own prices, together. Null when one of them can't be read. */
-  readonly worth: string | null;
-}
-
-export function addingOrders({ orders, positions }: Pick<HurtAccount, 'orders' | 'positions'>): Adding {
-  const adding = (orders ?? []).filter((order) => adds(order, positions));
-  let sum: Scaled | null = ZERO;
-  for (const order of adding) {
-    const [price, size] = [dec(order.trigger?.price ?? order.price), dec(order.remaining)];
-    sum = sum === null || price === null || size === null || price <= ZERO || size <= ZERO ? null : add(sum, times(price, size));
-  }
-  return { orders: adding, worth: sum === null ? null : str(sum) };
 }
 
 // A move of the price: what it costs, and what it closes on the way.
@@ -770,15 +725,6 @@ const closeOf = (market: HurtMarket | null): LongClose | null => {
 /** Whether a market may follow an outside price: it has published hours, an operator runs it, or it isn't in the list of markets. */
 const mayFollowOutside = (market: HurtMarket | null): boolean =>
   market === null || (market.session.known && Boolean(market.session.value.schedule)) || byOperator(market);
-
-/** What a market is about, from its listing. Null when it isn't in the list of markets, or its operator doesn't say. */
-export function kindOf(account: Pick<HurtAccount, 'markets'>, symbol: string): 'stocks' | 'crypto' | 'other' | null {
-  const market = marketOf(account, symbol);
-  if (market === null) return null;
-  const covers = market.session.known ? market.session.value.schedule?.covers : undefined;
-  if (covers) return covers === 'stocks' || covers === 'indices' ? 'stocks' : 'other';
-  return byOperator(market) ? null : 'crypto';
-}
 
 export interface Weekend {
   readonly positions: readonly {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { testProviderClient } from './provider-client';
-import { depositTransaction, readNonce, type ChainRead } from './venue-deposit';
+import { readNonce, type ChainRead } from './venue-deposit';
+import { transferCalldata } from '../wallet/transfer';
 import type { VenueDepositRoute } from '../venue-wallet/venue-account-api';
 
 const route: VenueDepositRoute = {
@@ -48,7 +49,13 @@ describe('#13163 a send whose answer was lost', () => {
     });
     const read: ChainRead = (method, params) => client.read(method, params, route.chainId);
     const press = async (nonce?: number) =>
-      client.sendTransaction('w1', depositTransaction(route, owner, 25_000_000n, nonce ?? (await readNonce(read, owner))!));
+      client.sendTransaction('w1', {
+        chainId: route.chainId,
+        to: route.token,
+        data: transferCalldata(route.address, 25_000_000n),
+        value: '0x0',
+        nonce: nonce ?? (await readNonce(read, owner))!,
+      });
     return { client, broadcast, state, press };
   }
 

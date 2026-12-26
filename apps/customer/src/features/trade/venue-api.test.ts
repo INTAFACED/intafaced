@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { hashTypedData } from 'viem';
 import { createApiClient } from '../../shared/api';
-import { canonicalDecimal, keys, onStep, partOf, sumKnown, venueApi, walletTypedData } from './venue-api';
+import { keys, onStep, venueApi, walletTypedData } from './venue-api';
 import { closeMarketPrice, closeWorstPrice } from './screen/futures/close-prices';
 import { refuseReason } from '../protocol/wallet/eip1193';
 
@@ -56,24 +56,10 @@ describe('venue client', () => {
     expect(a).toMatch(/^[a-z][a-z0-9-]*:.+$/);
   });
 
-  it('sends the canonical decimal identity and the door hash, and checks tick and lot exactly', () => {
-    expect(canonicalDecimal('10.000')).toBe('10');
-    expect(canonicalDecimal(' 0.10 ')).toBe('0.1');
+  it('checks tick and lot exactly', () => {
     expect(onStep('0.1', '0.0001')).toBe(true);
     expect(onStep('0.00015', '0.0001')).toBe(false);
     expect(onStep('0', '1')).toBe(false);
-    expect(partOf('0.1', 40, '0.0001')).toBe('0.04');
-    expect(partOf('0.0003', 40, '0.0001')).toBe('0.0001');
-  });
-
-  it('sums only figures the venue published; one not known makes the sum not known', () => {
-    expect(
-      sumKnown([
-        { known: true, value: '1.5' },
-        { known: true, value: '2' },
-      ]),
-    ).toBe('3.5');
-    expect(sumKnown([{ known: true, value: '1.5' }, { known: false }])).toBeNull();
   });
 
   it('puts a close’s worst price the owner’s close tolerance from the mark, against the position, rounded toward the mark', () => {

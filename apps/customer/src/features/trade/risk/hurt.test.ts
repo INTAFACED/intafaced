@@ -3,20 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { SCALE, dec } from '../../../data/decimal';
 import type { VenuePosition } from '../venue-api';
 import { followedStop, hurtFixture as account, stopOrder, waitingOrder } from './__fixtures__/hurt-fixture';
-import {
-  addingOrders,
-  coverOf,
-  exitsOf,
-  firstOut,
-  kindOf,
-  moveBy,
-  moveOnly,
-  percentMove,
-  poolsOf,
-  stopToOffer,
-  weekendOf,
-  type HurtAccount,
-} from './hurt';
+import { liquidationDistance } from '../screen/futures/position-urgency';
+import { adds, coverOf, exitsOf, moveBy, moveOnly, percentMove, poolsOf, stopToOffer, weekendOf, type HurtAccount } from './hurt';
 
 /** The one market moves this share of the way to the liquidation price the exchange reports; 1004 is just past it. */
 const toward = (position: VenuePosition, permille: bigint) => (symbol: string) => {
@@ -70,12 +58,14 @@ describe('a liquidation comes where the exchange says it does', () => {
   it('a shared margin goes as a whole, and a position with a margin of its own goes alone', () => {
     const held = account('ownBesideShared');
     const own = held.positions.find((p) => p.marginMode === 'isolated')!;
-    const { first } = firstOut(held);
-    expect(first).toMatchObject({ position: own, together: null });
-    const shared = firstOut({ ...held, positions: held.positions.filter((p) => p !== own) }).first!;
-    expect(shared.together).toHaveLength(5);
-    const { closes } = moveBy(held, toward(shared.position, 1004n));
-    expect(closes.map((c) => c.position)).toEqual(shared.together);
+    expect(moveBy(held, toward(own, 1004n)).closes.map((c) => c.position)).toEqual([own]);
+    const together = poolsOf(held)
+      .find((pool) => pool.shared)!
+      .members.map((member) => member.position);
+    expect(together).toHaveLength(5);
+    const away = (p: VenuePosition) => dec(liquidationDistance(p))!;
+    const nearest = together.filter((p) => p.liquidationPrice.known).reduce((a, b) => (away(b) < away(a) ? b : a));
+    expect(moveBy(held, toward(nearest, 1004n)).closes.map((c) => c.position)).toEqual(together);
   });
 
   it('stocks and coins with separate accounts at the exchange don’t pay for each other', () => {
@@ -93,7 +83,7 @@ describe('a liquidation comes where the exchange says it does', () => {
 
   it('already past its liquidation price: it is out at once', () => {
     const held = account('past');
-    expect(firstOut(held).first!.away.startsWith('-')).toBe(true);
+    expect(held.positions.some((p) => liquidationDistance(p)?.startsWith('-'))).toBe(true);
     expect(moveBy(held, falls('1')).closes).toMatchObject([{ by: 'liquidation' }]);
   });
 });
@@ -219,8 +209,7 @@ it('a waiting order adds when it opens, grows or turns a position; one that clos
     order({ side: 'sell', price: '105', remaining: '3' }),
   ];
   const not = [order({ side: 'sell', price: '105' }), stopAt('95'), order({ symbol: 'BTC/USDC' }), order({ status: 'cancelled' })];
-  const { orders, worth } = addingOrders(one(btc(), { orders: [...adding, ...not] }));
-  expect([orders, worth]).toEqual([adding, '433']);
+  expect([...adding, ...not].filter((one) => adds(one, [btc()]))).toEqual(adding);
 });
 
 it('a missing stop is offered 3% away, or half way to the liquidation when that is nearer', () => {
@@ -251,18 +240,12 @@ it('without the account’s mode, stocks and coins that may share a margin are n
   expect(moveBy(own, falls('10')).unknown).toEqual(moveBy({ ...own, mode: 'unified' }, falls('10')).unknown);
 });
 
-it('a list of markets that didn’t load leaves the hours and the kind of every position unknown', () => {
+it('a list of markets that didn’t load leaves the hours of every position unknown', () => {
   const held = account('mixed', { markets: null });
   const symbols = held.positions.map(({ symbol }) => symbol);
   expect(weekendOf(held)).toMatchObject({ positions: [], orders: [], unknown: symbols });
-  expect(symbols.map((symbol) => kindOf(held, symbol))).toEqual(symbols.map(() => null));
   // With the list, only gold is left: nobody publishes its hours.
   expect(weekendOf(account('mixed')).unknown).toEqual(['xyz:GOLD-PERP']);
-  expect(['DOGE-PERP', 'xyz:NVDA-PERP', 'xyz:GOLD-PERP'].map((symbol) => kindOf(account('mixed'), symbol))).toEqual([
-    'crypto',
-    'stocks',
-    'other',
-  ]);
 });
 
 describe('cached pools, exits and single-symbol moves stay exact on changes', () => {
