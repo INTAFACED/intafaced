@@ -158,6 +158,33 @@ it('keeps replay lookups on their own small budget behind live traffic and drops
   line.close();
 });
 
+// Catches: background read-ahead starving a single large replay lookup behind a 500 cap, or replay weight tripping live person pacing at 600.
+it('lets replay use its full 480 budget beside background read-ahead without tripping live person pacing', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  // Background read-ahead spends 200 weight first.
+  const laterDone = vi.fn();
+  for (let i = 0; i < 10; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.then(laterDone);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(laterDone).toHaveBeenCalledTimes(10);
+
+  // A 480-weight replay lookup runs right beside it with zero wait (200 + 480 = 680 <= 780).
+  const replayDone = vi.fn();
+  for (let i = 0; i < 24; i += 1) void line.room(20, 'replay').then(replayDone);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(replayDone).toHaveBeenCalledTimes(24);
+
+  // Meanwhile five weight-20 live person charts (680 -> 780 total) still get zero pacing wait despite total weight exceeding 600.
+  const personDone = vi.fn();
+  for (let i = 0; i < 5; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(personDone);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(personDone).toHaveBeenCalledTimes(5);
+
+  const report = line.report();
+  expect(report.replay).toMatchObject({ asked: 24, weight: 480, waitedMs: 0 });
+  expect(report.person).toMatchObject({ asked: 5, weight: 100, waitedMs: 0 });
+  line.close();
+});
+
 it('bypasses the per-minute weight throttle only when unpaced is enabled for offline test markets', async () => {
   const unpaced = new InfoLine(fetchImpl, Date.now, true);
   const done: Promise<unknown>[] = [];

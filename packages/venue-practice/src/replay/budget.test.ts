@@ -501,5 +501,49 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       expect(internalAbort.cancelled).toBeUndefined();
       expect(internalAbort.words).not.toContain('cancelled');
     }
+
+    // When an earlier drop is truncated AND recent verified windows exceed 24 open markets, report both reasons plainly.
+    const twentyFiveCoins: ListedCoin[] = Array.from({ length: 25 }, (_, i) => ({
+      coin: `C${i}`,
+      dex: null,
+      szDecimals: 2,
+      maxLeverage: 10,
+      onlyIsolated: false,
+      marginTiers: [{ from: '0', maxLeverage: 10 }],
+    }));
+    const manyOpen = twentyFiveCoins.map((c) => ({
+      coin: c.coin,
+      size: a('1'),
+      value: a('100'),
+      profit: ZERO,
+      margin: ZERO,
+      isolated: false,
+      leverage: 10,
+    }));
+    const manyRes = await buildScenarioFromAddress({
+      rawAddress: addressOf(44),
+      shown: true,
+      id: 'too-many-markets',
+      nowMs,
+      listedCoins: twentyFiveCoins,
+      reads: {
+        ...reads,
+        positions: vi.fn(async () => [{ list: '', token: 0, worth: a('200000'), positions: manyOpen }]),
+        fills: vi.fn(async () => ({ fromMs: drop2Start - 60_000, lines: [] })),
+      },
+      history: {
+        candles: vi.fn(async () => []),
+        candlesSoFar: vi.fn(async () => ({ rows: [], wholeToMs: nowMs })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+    expect(manyRes.ok).toBe(false);
+    if (!manyRes.ok) {
+      expect(manyRes.words).toContain('more than 2,000 trades');
+      expect(manyRes.words).toContain('25 open markets together (limit 24)');
+    }
   });
 });
