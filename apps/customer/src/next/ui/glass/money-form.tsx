@@ -105,7 +105,7 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
     if (empty) set({ mode: 'add', from: 'trading', to: 'wallet' });
   });
   // Nobody chose anything yet, so which form comes first is still open until the wallet is read.
-  return [t, set, !page && t === START];
+  return [t, set, !page && t === START && !begun.current];
 }
 /** What the form says, as the engine takes it. */
 export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
@@ -393,7 +393,7 @@ export function Form({ t, set, unsure }: { t: Till; set: Set; unsure?: boolean }
   const [holds, letGo] = useState(true);
   useEffect(() => {
     if (!unsure) return;
-    const late = setTimeout(() => letGo(false), 1200);
+    const late = setTimeout(() => letGo(false), 2500);
     return () => clearTimeout(late);
   }, [unsure]);
   if (unsure && holds)
