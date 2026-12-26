@@ -4,20 +4,11 @@
  * and nothing more of it has filled: no exchange we use can do both in one step with our fee, and the rule against sending the same
  * order twice from two devices only knows new orders.
  */
-import {
-  canonical,
-  entryKeyOf,
-  keys,
-  sentTogether,
-  type ExitLeg,
-  type OrderIntent,
-  type VenueAccountSummary,
-  type VenueOrder,
-} from '../../../features/trade/plain';
+import { canonical, entryKeyOf, keys, sentTogether, type ExitLeg, type OrderIntent, type VenueOrder } from '../../../features/trade/plain';
 import type { Draft, Preview } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
-import { positionIn, type Facts } from './facts';
+import { positionIn, withMoreFree, type Facts } from './facts';
 import { exitsOf, isExit, kindOf, orderFill } from './guards';
 import { owes } from './keep';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
@@ -33,17 +24,16 @@ export const orderIn = (f: Pick<Facts, 'orders'>, id: string): VenueOrder | null
 /** The account as if this order had never been placed: the margin the exchange keeps for it is free. */
 export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const goes = [order, ...exitsOf(f, order.venueClientOrderId ?? '')];
-  const free = dec(f.summary?.free);
   const locked = dec(order.locked) ?? ZERO;
   // A sale of a coin keeps the coin aside, and no dollars.
   const inCoin = isCoin(f) && order.side === 'sell';
-  const summary = f.summary && free !== null && !inCoin ? { ...f.summary, free: str(add(free, locked)) } : f.summary;
+  const summary = f.summary && !inCoin ? withMoreFree(f.summary, locked) : f.summary;
   const { coins } = f;
   const back = coins && (inCoin ? { ...coins, coin: add(coins.coin, locked) } : { ...coins, dollars: add(coins.dollars, locked) });
   return {
     ...f,
     orders: f.orders.filter((o) => !goes.includes(o)),
-    summary: summary as VenueAccountSummary | null,
+    summary,
     ...(back ? { coins: back } : {}),
   };
 }

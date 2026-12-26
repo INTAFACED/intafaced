@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Account } from '../../plug.ts';
-import { buysWith, youCanUse } from './can.ts';
+import { buysWith } from '../../base/free-in.ts';
+import { youCanUse } from './can.ts';
 
 const account = (free: string | null) => ({ equity: '100', free }) as Account;
 

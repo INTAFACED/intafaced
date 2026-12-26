@@ -36,7 +36,7 @@ import { useKeys } from './keys';
 import { useWaits } from '../waits';
 import './boxes.css';
 import './narrow.css';
-import { DeskSeat } from '../../../base/desk-entry';
+import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
 
@@ -86,8 +86,10 @@ function useSome<T>(pick: (n: Now) => T): T {
 export function Bench({ children, bolder }: { children: ReactNode; bolder?: boolean }) {
   const p = usePlug(),
     came = useContext(DeskSeat),
+    size = useContext(DeskSize),
     seat = p.borrowed ? null : came;
-  const initialOn = useRef(bolder ? 'open' : undefined);
+  const initialOn = useRef(bolder ? 'open' : undefined),
+    opens = useRef(size);
   const bench = useMemo<Bench>(() => {
     const top = () => {
       const all = val(p.markets.read()),
@@ -117,7 +119,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       room: () => {},
       second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
     });
-    const room = typeof window !== 'undefined' ? roomOf(window) : null;
+    const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
     const initialArea =
       room && room.w > 8 && room.h > 62
         ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - 62)) }

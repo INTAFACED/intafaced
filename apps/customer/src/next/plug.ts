@@ -131,8 +131,12 @@ export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
   equity: Dec;
-  /** What a new trade may use. Null: the exchange says too little to know it. */
+  /** What a new trade may use. Null: the exchange says too little to know it. For one market, ask `freeIn` (`base/free-in.ts`). */
   free: Dec | null;
+  /** The same for a trade with margin of its own, where the exchange lets it use less. */
+  freeIsolated?: Dec | null;
+  /** The same in a list of markets beside the exchange's own. A list that is missing isn't known. Not there: `free` holds in all of them. */
+  freeOn?: readonly { dex: string; free: Dec | null }[];
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;

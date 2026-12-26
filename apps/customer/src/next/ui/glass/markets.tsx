@@ -155,7 +155,7 @@ const fits = (w: number): readonly Column[] => {
   return COLUMNS.filter((c) => take.has(c.k));
 };
 
-export function MarketsRoom({ trail, back, shut }: RoomProps): JSX.Element {
+export function MarketsRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element {
   const plug = usePlug(),
     house = useContext(HouseIs),
     was = useRef<string | null>(null),
@@ -168,7 +168,7 @@ export function MarketsRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const pick = useCallback((id: string) => house.open('home', 0, '', { k: 'coin', id }), [house]),
     still = trail.length < 2 && (!first || first.k === 'coin');
   // Mount the right-hand coin chart/stats dock one frame after the market list so Frame 1 paints immediately with identical pane geometry.
-  const [dockReady, setDockReady] = useState(() => trail.length > 0);
+  const [dockReady, setDockReady] = useState(() => trail.length > 0 || !!ahead);
   useEffect(() => {
     if (dockReady) return;
     const raf = requestAnimationFrame(() => startTransition(() => setDockReady(true)));

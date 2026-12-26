@@ -1,6 +1,7 @@
 import { useStopMove } from '../parts/StopKeys';
 import { farOff, Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
+import { useAskAhead } from '../../../base/ask-ahead';
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -39,7 +40,7 @@ import { several } from '../protection';
 import { noiseWords, normal, reached, WITHIN, type Within } from './noise';
 import { short } from '../../../base/format';
 import { Stage, type Card, type Setup, type Style } from './stage';
-import { FAVOURITES, INTERVALS, lasts, readInterval, type Interval } from './steps';
+import { FAVOURITES, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import type { Kind } from './scale';
 import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
 import { useBox } from './Lines';
@@ -241,6 +242,7 @@ function View({
     }),
     [iv, chosen.style, chosen.scale, chosen.studies, chosen.vs, settings.volume, settings.levels],
   );
+  useAskAhead(plug.candles(m.id, madeOf(iv)));
   const now = useRef({ hands, shell, keep });
   now.current = { hands, shell, keep };
   // Keep the Stage instance alive across `<Activity mode="hidden">` -> `visible` flips (pausing all feeds/listeners/RAF while hidden)

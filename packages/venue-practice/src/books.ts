@@ -150,14 +150,20 @@ export class BorrowedBooks {
       };
       await Promise.all(Array.from({ length: AT_ONCE }, lookOn));
       // What it did in its costliest ten minutes is what a visitor is asked about next, and one that has none leads nowhere.
-      const weighed: { readonly one: (typeof found)[number]; readonly saves: bigint }[] = [];
-      for (const one of best(WEIGHED)) weighed.push({ one, saves: (await this.deps.saves(one.address).catch(() => null)) ?? 0n });
-      const tells = ({ one, saves }: (typeof weighed)[number]): number => (saves > 0n ? (one.good ? 2 : 1) : 0);
-      if (found.length > 0)
-        this.books = weighed
-          .sort((a, b) => tells(b) - tells(a) || larger(a.saves, b.saves))
-          .slice(0, BOOKS)
-          .map(({ one }) => one);
+      const saves = new Map<(typeof found)[number], bigint>();
+      const candidates = best(WEIGHED);
+      const tells = (one: (typeof found)[number]): number => {
+        const much = saves.get(one);
+        return much === undefined ? 1 : much > 0n ? (one.good ? 3 : 2) : 0;
+      };
+      for (const one of candidates) {
+        saves.set(one, (await this.deps.saves(one.address).catch(() => null)) ?? 0n);
+        // Until the last one is weighed those of before stand there. Where none did, what is known already counts at once.
+        if (none || saves.size === candidates.length)
+          this.books = [...candidates]
+            .sort((a, b) => tells(b) - tells(a) || larger(saves.get(a) ?? 0n, saves.get(b) ?? 0n))
+            .slice(0, BOOKS);
+      }
     } catch (error) {
       this.deps.warn(`no borrowed book was picked: ${error instanceof Error ? error.message : String(error)}`);
     }

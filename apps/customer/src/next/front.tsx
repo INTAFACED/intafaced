@@ -23,7 +23,7 @@ import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
-import { DeskEntry, DeskSeat, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
+import { DeskEntry, DeskSeat, DeskSize, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
 import { letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
@@ -34,6 +34,7 @@ import { useLive, usePart } from './base/use-live';
 import { onceSeen } from './base/windows';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
+import { freeMoments, thinLine } from './base/free';
 import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
@@ -313,6 +314,29 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       clearTimeout(soon);
     };
   }, [readies, visitor, plug]);
+  // And the desk behind Home, for the same reason: its first opening waited for its files and then for all of it to be built, one to four seconds.
+  const buildsDesk = now.is === 'home' && !missing && !atDoor && !nextDesk && visits.is === 'known';
+  useEffect(() => {
+    if (!buildsDesk || thinLine()) return;
+    const over = new AbortController(),
+      free = freeMoments(over.signal);
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const desk = async (): Promise<void> => {
+        await free();
+        if (over.signal.aborted) return;
+        await bring('desk');
+        await free();
+        if (!over.signal.aborted) startTransition(() => setKept((was) => (was.home && !was.desk ? { ...was, desk: true } : was)));
+      },
+      seen = onceSeen(() => {
+        soon = setTimeout(() => void desk().catch(() => undefined), REST_AFTER_MS);
+      });
+    return () => {
+      over.abort();
+      seen();
+      clearTimeout(soon);
+    };
+  }, [buildsDesk]);
   const waitsBelow = readies && nextHome;
   useEffect(() => {
     if (!waitsBelow) return;
@@ -522,18 +546,20 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
               <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
                   <DeskSeat.Provider value={seat}>
-                    <Desk
-                      {...house}
-                      plug={borrowed ?? plug}
-                      recorded={plug.replay && recordedOnly(plug.replay)}
-                      scope={scope}
-                      version={1}
-                      bolder
-                      at={lastDeskAt.current}
-                      here={moved}
-                      ahead={ahead}
-                      under={now.is === 'desk' && atDoor}
-                    />
+                    <DeskSize.Provider value={now.is === 'desk' ? null : sizeThen('desk', FIRST.desk)}>
+                      <Desk
+                        {...house}
+                        plug={borrowed ?? plug}
+                        recorded={plug.replay && recordedOnly(plug.replay)}
+                        scope={scope}
+                        version={1}
+                        bolder
+                        at={lastDeskAt.current}
+                        here={moved}
+                        ahead={ahead}
+                        under={now.is === 'desk' && atDoor}
+                      />
+                    </DeskSize.Provider>
                   </DeskSeat.Provider>
                 </DeskEntry.Provider>
               </Activity>

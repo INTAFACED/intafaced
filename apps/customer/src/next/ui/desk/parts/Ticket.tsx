@@ -961,7 +961,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         )}
         {(!v || v.value == null) && t.a && (
           <div className="estimate sizing">
-            <Pair name="Available">{cash(t.a.free)}</Pair>
+            <Pair name="Available">{cash(t.free)}</Pair>
             {pos && (
               <Pair name="Open P&L">
                 <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>

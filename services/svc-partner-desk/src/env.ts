@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { baseEnvSchema, httpEnvSchema, loadEnv, postgresEnvSchema } from '@intafaced/config';
+import { baseEnvSchema, httpEnvSchema, loadEnv, postgresEnvSchema, s2sEnvSchema } from '@intafaced/config';
 import { frontDoor } from '@intafaced/feature-kit';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from '@intafaced/venue-hyperliquid';
 
@@ -20,6 +20,7 @@ export type StopPoint = (typeof STOP_POINTS)[number];
 const schema = baseEnvSchema
   .merge(httpEnvSchema)
   .merge(postgresEnvSchema)
+  .merge(s2sEnvSchema)
   .merge(
     z.object({
       SERVICE_NAME: z.string().default('svc-partner-desk'),
@@ -27,6 +28,9 @@ const schema = baseEnvSchema
       /** Where people open the page. It is written into the sign-in message. */
       PUBLIC_ORIGIN: z.string().url().default('http://localhost:4030'),
       HL_API_URL: z.string().default(HL_TESTNET_API_URL),
+
+      /** With this, or a keyring in `S2S_KEYRING`, svc-trade can ask for an account's terms and tell of its orders. Blank: nobody can. */
+      INTERNAL_SERVICE_SECRET: blankable(z.string().min(32)),
 
       /** INTAFACED's builder address. NO DEFAULT: blank refuses `owner.builder_unset`. */
       PARTNER_DESK_BUILDER_ADDRESS: blankable(z.string().regex(/^0x[0-9a-fA-F]{40}$/)),

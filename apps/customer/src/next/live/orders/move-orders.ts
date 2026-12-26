@@ -10,7 +10,7 @@ import { moveSays } from '../../base/reviews';
 import type { Draft, Problem } from '../../plug';
 import { add, compare, dec, str, sub, times, ZERO } from './amounts';
 import { judge, orderIn, planChange, withoutIt } from './change';
-import { positionIn, type Facts } from './facts';
+import { freeFor, positionIn, type Facts } from './facts';
 import { exitsOf, kindOf, orderFill } from './guards';
 import { no, type Moving, type Planned, type Step } from './plan';
 import { blank, standing, wholeAtStops, WRONG_SIDE } from './rules';
@@ -165,7 +165,7 @@ export function planMoves(draft: Move, f: Facts, turned: ReadonlyMap<string, str
         ifStop,
         ifStopNow,
         liquidation: { before: now.liquidation.before, after: now.liquidation.before },
-        after: { ...now.after, free: then.summary?.free ?? null, marginUsed: blank(then).before.marginUsed },
+        after: { ...now.after, free: freeFor(then), marginUsed: blank(then).before.marginUsed },
       },
       words: moveSays({
         moves,
