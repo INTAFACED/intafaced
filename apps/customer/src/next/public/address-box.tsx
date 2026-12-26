@@ -74,7 +74,7 @@ function AddressForm({ field, about, wrong: message = null, focus, filled = '', 
             ref={field}
             type="text"
             inputMode="text"
-            placeholder="Public address   0x…"
+            placeholder="Public address"
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
