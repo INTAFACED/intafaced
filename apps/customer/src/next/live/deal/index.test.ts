@@ -187,6 +187,28 @@ describe('createDeal', () => {
     expect(deal.read()).toEqual({ is: 'loading' });
   });
 
+  // Catches: "There is no trade of yours at this address" about a trade that is over, once the exchange lists its funding only together with another's.
+  it('keeps the page of a trade whose funding nobody can share out, and gives it no result', () => {
+    const [day, hour] = ['2026-12-02', (h: string) => `2026-12-02T${h}:30:00.000Z`];
+    const fills = [
+      makeFill('a1', '0xa', 'BTC-PERP', hour('01'), 'buy', '1', '0', '100'),
+      makeFill('a2', '0xb', 'BTC-PERP', hour('05'), 'sell', '1', '1', '110', '10'),
+      makeFill('b1', '0xc', 'BTC-PERP', hour('07'), 'buy', '1', '0', '100'),
+      makeFill('b2', '0xd', 'BTC-PERP', hour('09'), 'sell', '1', '1', '105', '5'),
+    ];
+    const row = partial<VenueFundingPayment>({
+      symbol: 'BTC-PERP',
+      side: 'long',
+      amount: '-0.6',
+      periodAt: `${day}T00:00:00.000Z`,
+      samples: 6,
+    });
+    mocks.everything.set({ value: { fills, funding: [row], gaps: [] }, at: T0 });
+    const seen = createDeal({ holds: emptyHolds, became: emptyTold })('BTC-PERP', '0xa').read();
+    expect(seen).toMatchObject({ is: 'known', value: { id: '0xa', is: 'closed', made: '10', fees: '0.12', funding: null, net: null } });
+    expect('value' in seen && seen.value.gaps[0]).toContain('lists older funding by the day');
+  });
+
   // Catches: long.openedAt ?? Date.now() skipping historical fills verification while older history is still backfilling.
   it('waits for settled history when openedAt is null and holds older deals in loading until covered', () => {
     mocks.settledFrom.set(T0);

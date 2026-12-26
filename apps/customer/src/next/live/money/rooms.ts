@@ -14,7 +14,7 @@ import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, type Answer, type Get } from '../store';
-import { walked, type Ended, type Untold } from '../trades-of';
+import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
   activityFile,
   activityOf,
@@ -56,6 +56,8 @@ interface Told {
   /** The same trades, each with what its result is made of. */
   readonly ended: readonly Ended[];
   readonly untold: readonly Untold[];
+  /** Those of `untold` of which only the funding isn't known. */
+  readonly unshared: readonly Unshared[];
   /** What no list here will ever tell. */
   readonly gaps: readonly string[];
   /** What is still being asked for: the lists that didn't answer and have said nothing before, by name. A sum without them would be one of halves. */
@@ -81,8 +83,8 @@ const unbooked = ({ silent }: Pick<Told, 'silent'>, trades = false): string | nu
 const unread = (words: string) => ({ missing: 'unread', why: `${words}.` }) as const;
 // months of trades and funding: each list is made again only when something in it is new, and not at every new price
 const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => {
-  const { ended, untold } = walked(fills, funding);
-  return { ended, trades: ended.map((one) => one.trade), untold };
+  const { ended, untold, unshared } = walked(fills, funding);
+  return { ended, trades: ended.map((one) => one.trade), untold, unshared };
 });
 /** What their picture of now still counts as on its way. */
 const flies = (get: Get): readonly string[] => {
@@ -106,7 +108,7 @@ const told = derive((get): Answer<Told> => {
   const price = paidAt(get, lists.value.moved);
   if (price === 'loading') return LOADING;
   const { fills, funding, moved } = lists.value;
-  const { ended, trades, untold } = counted({ fills, funding });
+  const { ended, trades, untold, unshared } = counted({ fills, funding });
   const late = !get(settled);
   // while nothing is there yet, "nothing has happened" would be wrong
   if (late && moved.length === 0) return LOADING;
@@ -119,6 +121,7 @@ const told = derive((get): Answer<Told> => {
       trades,
       ended,
       untold,
+      unshared,
       gaps: missing(get, lists.value),
       coming: [
         ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
@@ -484,7 +487,7 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
   }
   if ('year' in of) {
     const one = ready(years)?.find((row) => row.id === of.year);
-    return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades)) : NOT_YET);
+    return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
   }
   if (!has(now)) return Promise.resolve(NOT_YET);
   const { rows, gaps: left, coming } = now.value;

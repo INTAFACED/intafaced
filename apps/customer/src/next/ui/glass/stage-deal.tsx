@@ -40,7 +40,7 @@ export function DealMain({ market, id }: DealPage): JSX.Element {
         [d.side === 'short' ? 'Sold for it' : 'Bought for it', `${many(d.size, 8)} ${b}`],
         d.closedAt !== null && d.openedAt !== null ? ['Held', long(d.closedAt - d.openedAt)] : ['Open now', `${many(d.open, 8)} ${b}`],
         ['Fees', line('Fees') ?? booked(neg(d.fees), true)],
-        ['Funding', line('Funding') ?? booked(d.funding, true), tone(d.funding, 6)],
+        ['Funding', line('Funding') ?? (d.funding === null ? 'not known' : booked(d.funding, true)), tone(d.funding, 6)],
       ]
     : [];
   return (
