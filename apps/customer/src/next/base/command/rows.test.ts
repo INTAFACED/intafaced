@@ -622,3 +622,50 @@ it('sets the day’s own limit from the answer that misses it, by the review of 
   expect(box.read().acts.filter(({ id }) => id === 'limit')).toHaveLength(0);
   box.close();
 });
+
+// Catches: command-line "Allow alerts on this device" opening a non-existent person form ("This can’t be done here.") instead of running tell-me-by directly and prompting on push_needs_code.
+it('runs Allow alerts on this device directly from command line and handles 6-digit code confirmation', async () => {
+  const calls: unknown[] = [];
+  const hostPerson = vi.fn();
+  const plug = basePlug({
+    person: partial<NonNullable<Plug['person']>>({
+      can: (what) => what === 'tell me by',
+      before: () => ({ takes: [], refused: null }),
+      do: async (order) => {
+        calls.push(order);
+        if (order.do === 'tell me by' && order.to === 'this-device') {
+          return { result: 'refused', code: 'push_needs_code', words: 'Type the 6-digit code from the notification.' };
+        }
+        return { result: 'done', words: 'Alerts are on for this device.' };
+      },
+      telling: live({
+        ways: [{ way: 'push', state: 'not set up', to: null, here: false, words: 'Not set up yet.' }],
+        about: [],
+      }),
+    }),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, person: hostPerson });
+  box.open('Allow alerts on this device');
+  const row = box.read().rows.find((r) => r.title === 'Allow alerts on this device');
+  expect(row).toBeDefined();
+  box.run(row!);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(hostPerson).not.toHaveBeenCalled();
+  expect(calls).toEqual([{ do: 'tell me by', way: 'push', to: 'this-device' }]);
+  const ask = box.read().ask?.ask;
+  expect(ask?.title).toBe('Confirm alerts on this device');
+  const bad = ask?.done({ code: '12' });
+  expect(bad).toEqual({ field: 'code', words: 'Type the 6-digit code.' });
+  const next = ask?.done({ code: '482913' });
+  expect(next && 'to' in next && next.to).toBe('work');
+  if (next && 'to' in next && next.to === 'work') {
+    const done = await next.run();
+    expect(done).toEqual({ to: 'told', words: 'Alerts are on for this device.', good: true });
+  }
+  expect(calls).toEqual([
+    { do: 'tell me by', way: 'push', to: 'this-device' },
+    { do: 'tell me by', way: 'push', to: '482913' },
+  ]);
+  box.close();
+});

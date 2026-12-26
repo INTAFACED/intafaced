@@ -40,9 +40,11 @@ self.addEventListener('push', (event) => {
   }
   const title = typeof notice.title === 'string' && notice.title ? notice.title : 'Notification';
   const body = typeof notice.body === 'string' ? notice.body : '';
+  const rawHref =
+    typeof notice.href === 'string' ? notice.href : notice.data && typeof notice.data.href === 'string' ? notice.data.href : undefined;
   const brand = { icon: '/brand/icon-192.png', badge: '/brand/badge-96.png' };
-  const tasks = [self.registration.showNotification(title, { body, ...brand, data: { href: sameSite(notice.href) } })];
-  if (!notice.href && /\b\d{6}\b/.test(body) && typeof self.clients?.matchAll === 'function') {
+  const tasks = [self.registration.showNotification(title, { body, ...brand, data: { href: sameSite(rawHref) } })];
+  if (!rawHref && /\b\d{6}\b/.test(body) && typeof self.clients?.matchAll === 'function') {
     tasks.push(
       self.clients
         .matchAll({ type: 'window', includeUncontrolled: true })

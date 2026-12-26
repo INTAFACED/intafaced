@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const source = readFileSync(new URL('../../../../public/push-sw.js', import.meta.url), 'utf8');
 const ORIGIN = 'https://app.test';
 
-function press(href: unknown): string {
+function press(href: unknown, nested = false): string {
   const handlers: Record<string, (event: unknown) => void> = {};
   const shown: { data: unknown }[] = [];
   const opened: string[] = [];
@@ -17,7 +17,8 @@ function press(href: unknown): string {
   };
   runInNewContext(source, { self, URL });
   const waitUntil = () => {};
-  handlers.push!({ data: { json: () => ({ title: 'TEST notice', href }) }, waitUntil });
+  const payload = nested ? { title: 'TEST notice', data: { href } } : { title: 'TEST notice', href };
+  handlers.push!({ data: { json: () => payload }, waitUntil });
   handlers.notificationclick!({ notification: { close: () => {}, data: shown[0]!.data }, waitUntil });
   return opened[0]!;
 }
@@ -26,6 +27,7 @@ describe('the push worker opens only this site', () => {
   it('opens the notice room and stop deep-link on this site', () => {
     expect(press('/notice/n-1?x=1#top')).toBe(`${ORIGIN}/notice/n-1?x=1#top`);
     expect(press('/trade/futures?symbol=BTC-PERP&stop=1')).toBe(`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`);
+    expect(press('/trade/futures?symbol=BTC-PERP&stop=1', true)).toBe(`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`);
   });
 
   it('opens the inbox for a link that would leave the site, however it is spelled', () => {
@@ -77,10 +79,20 @@ describe('the push worker opens only this site', () => {
     await Promise.all(pending.splice(0));
     expect(posted).toEqual([{ type: 'intafaced:push-verify', body: 'Your code is 482913.' }]);
 
-    // Trade warning with an href never triggers verification postMessage.
+    // Trade warning with an href (either top-level or nested under data.href) never triggers verification postMessage.
     handlers.push!({
       data: {
         json: () => ({ title: 'BTC has no stop', body: 'Worst day could cost $123456.', href: '/trade/futures?symbol=BTC-PERP&stop=1' }),
+      },
+      waitUntil,
+    });
+    handlers.push!({
+      data: {
+        json: () => ({
+          title: 'BTC has no stop',
+          body: 'Worst day could cost $123456.',
+          data: { href: '/trade/futures?symbol=BTC-PERP&stop=1' },
+        }),
       },
       waitUntil,
     });

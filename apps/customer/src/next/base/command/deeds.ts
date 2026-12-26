@@ -130,6 +130,24 @@ function after(s: Seen, a: Answer, at?: string): Do {
     case 'asks':
       return prove(s, a.ask);
     case 'refused':
+      if (a.code === 'push_needs_code' && s.plug.person) {
+        const p = s.plug.person;
+        return {
+          to: 'ask',
+          ask: {
+            title: 'Confirm alerts on this device',
+            note: a.words,
+            go: 'Confirm',
+            fields: [field('code', '6-digit code', '')],
+            done: (v) => {
+              const code = v['code']?.trim() ?? '';
+              return !/^\d{6}$/.test(code)
+                ? { field: 'code', words: 'Type the 6-digit code.' }
+                : work(async () => after(s, await p.do({ do: 'tell me by', way: 'push', to: code }), 'code'));
+            },
+          },
+        };
+      }
       return { ...told(a.words, false), ...(at ? { field: at } : a.field ? { field: a.field } : {}) };
     case 'unanswered':
       return told(a.words, false);
@@ -142,7 +160,7 @@ function formOf({ host }: Seen, what: PersonOrder['do'], id?: string): Do | null
 }
 /** An order as its form is asked for: what it is about goes along, so that the form sends this very order. A switch has no form: null. */
 export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } | null {
-  if (o.do === 'be findable' || o.do === 'tell me about') return null;
+  if (o.do === 'be findable' || o.do === 'tell me about' || o.do === 'tell me by') return null;
   const id = 'id' in o ? o.id : o.do === 'looked over' ? o.what : o.do === 'freeze' ? o.why : undefined;
   return { do: o.do, ...(id ? { id } : {}) };
 }
