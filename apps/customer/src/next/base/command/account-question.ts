@@ -183,8 +183,10 @@ function read(s: Seen, q: Question): Row {
   ) {
     acts.push({ id: 'review', title: answer.todo, do: sendMoney(s, press) });
   }
-  const means = `question|${q.intent}` + (line && acts.length ? '|' + line.id + '|' + JSON.stringify(press) : '');
-  return { id: 'question', title, note: '', means, word: null, thing: { is: 'step' }, off: null, acts, from };
+  const offers = stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined;
+  const offer = offers ? { ...press, stop: null } : press;
+  const means = `question|${q.intent}` + (line && acts.length ? '|' + line.id + '|' + JSON.stringify(offer) : '');
+  return { id: 'question', title, note: '', means, ...(offers && { offers }), word: null, thing: { is: 'step' }, off: null, acts, from };
 }
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
