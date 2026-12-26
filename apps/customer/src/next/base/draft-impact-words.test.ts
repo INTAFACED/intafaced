@@ -329,6 +329,26 @@ describe('draft-impact-words', () => {
       }),
     ).toMatchObject({ margin: '166.92', fee: '0.28', waits: '-50', freeAfter: '882.8', feeOnFill: false });
 
+    // A sale beside a larger purchase: 4,400 of its margin is held already, so 500.005 less 100.005 leaves the account. Never more left than there is.
+    expect(
+      shownOpenSums({
+        margin: '4500.005',
+        shares: '4400.009',
+        fee: '1',
+        price: '110',
+        before: { equity: '100000', free: '91000', marginUsed: '9000' },
+        after: { equity: '100000', free: '90900.004', marginUsed: '9099.996' },
+      }),
+    ).toEqual({
+      margin: '4500.01',
+      shares: '4400',
+      fee: '1',
+      freeAfter: '90899.99',
+      equityAfter: '100000',
+      marginUsedAfter: '9100.01',
+      feeOnFill: true,
+    });
+
     // Partial mock preview without before/after must not throw
     expect(shownOpenSums({ margin: '10', fee: '0.1' })).toEqual({
       margin: null,

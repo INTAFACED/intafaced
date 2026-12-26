@@ -1947,7 +1947,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   let how: Size | null = null;
   if (!free && (risk ?? size)?.unit === '%')
     return no('size', 'Your account can’t be read right now, so a part of it can’t be worked out.');
-  const may = size?.unit === '%' && !risk ? (free?.free(m, lev) ?? null) : null;
+  const may = size?.unit === '%' && !risk ? (free?.free(m, lev, side === 'long' ? 'long' : 'short') ?? null) : null;
   if (size?.unit === '%' && !risk && may === null)
     return no('size', 'What you can use isn’t known right now, so a part of it can’t be worked out.');
   if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? round(mul(free!.equity, risk.n / 100n), 2) : risk.n) };

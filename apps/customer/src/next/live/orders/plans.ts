@@ -2,7 +2,7 @@
  * Every draft as one plan, or as one for each market it touches. "Close everything" and "cancel all" are one review and one press, and
  * each market in it is judged, sent, held and answered on its own: one that refuses keeps its position and its stop, and is named.
  */
-import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
+import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { roundScaled } from '../../../data/decimal';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
@@ -117,12 +117,8 @@ function afterAll(plans: readonly Plan[], rest: Scaled | null = null): Preview['
 }
 
 /** What the orders in every other market keep. */
-const restOf = (orders: Whole['orders'], going: readonly string[]): Scaled | null =>
-  orders &&
-  kept(
-    orders.filter((o) => !going.includes(o.symbol)),
-    { summary: null, orders, positions: [] },
-  );
+const restOf = (orders: Whole['orders'], going: readonly string[], status: VenueUp | undefined): Scaled | null =>
+  orders && status ? kept({ summary: null, orders: orders.filter((o) => !going.includes(o.symbol)), positions: [], status }) : null;
 
 /** An order for a coin opens no position. */
 const opensOne = (o: VenueOrder): boolean => !o.reduceOnly && !tradesCoins(o.symbol);
@@ -145,6 +141,8 @@ export function together(
   plans: readonly Plan[],
   turned: readonly Turned[],
   quote: string,
+  /** Of the exchange all of them are at. */
+  status: VenueUp | undefined,
 ): { readonly preview: Preview; readonly words: string } | Refusal {
   const closing = draft.do === 'close all';
   const guarding = draft.do === 'protect all';
@@ -254,7 +252,7 @@ export function together(
       ifTarget: null,
       earns: earned === null || !closing ? undefined : { amount: earned, whole },
       fromEntry: undefined,
-      after: afterAll(plans, closing && !partial && stays.length === 0 && turned.length === 0 ? restOf(orders, going) : null),
+      after: afterAll(plans, closing && !partial && stays.length === 0 && turned.length === 0 ? restOf(orders, going, status) : null),
     },
   };
 }

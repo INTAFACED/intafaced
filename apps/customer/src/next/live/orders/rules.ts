@@ -35,7 +35,7 @@ import {
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
 import type { Offered } from '../access';
-import { bareMargin, freed, kept, keptBy, once, opposes, setAside } from './aside';
+import { bareMargin, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeFor, keepMore, positionIn, type Facts } from './facts';
@@ -255,6 +255,11 @@ function waitsAt(f: Facts, to: NonNullable<Facts['leverage']>): Pick<Preview, 'w
   const { more } = keepMore(f, to);
   return more === null || more === ZERO ? {} : { waits: str(more) };
 }
+/** `shares` of a preview: what of this margin the exchange already keeps for own orders that wait on the other side. */
+export function sharesOf(f: Facts, side: 'buy' | 'sell', margin: string | null): Pick<Preview, 'shares'> {
+  const shared = margin === null ? null : sharedBy(dec(margin)!, spareFor(side, f.market.symbol, f));
+  return shared === null || shared === ZERO ? {} : { shares: str(shared) };
+}
 /** The same for the leverage that an order brings. */
 export function waitsOnce(draft: Parameters<typeof leverageFor>[0], f: Facts): Pick<Preview, 'waits'> {
   const { leverage, changes } = leverageFor(draft, f);
@@ -297,7 +302,10 @@ function mostThatFits(draft: Open, f: Facts): { steps: bigint; step: Scaled; non
   const side = draft.side === 'long' ? 'buy' : 'sell';
   const tried = (steps: bigint) => judgeSized({ ...draft, size: { in: 'base', amount: str(steps * step) } }, f, null);
   const { leverageBps: leverage, marginMode } = leverageFor(draft, f).leverage ?? {};
-  const [free, step] = [dec(freeFor(onceItsLeverage(draft, f), positionIn(f)?.marginMode ?? marginMode)), dec(market.lotSize) ?? ZERO];
+  const [free, step] = [
+    dec(freeFor(onceItsLeverage(draft, f), positionIn(f)?.marginMode ?? marginMode, side)),
+    dec(market.lotSize) ?? ZERO,
+  ];
   if (free === null || step <= ZERO || !leverage) return null;
   const worst = draft.kind === 'market' ? tried(1n).preview.worst : draft.price;
   const at = dec(worst) ?? ZERO;
@@ -692,7 +700,14 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const { at: liquidation, never } = forcedAt(figures);
   const fee = figures?.fee ?? null;
   const cost = figures?.margin ? sumDecimals([figures.margin, fee ?? '0']) : null;
-  const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: freeFor(set, marginMode) });
+  const missing = marginShortfall({
+    reduceOnly: false,
+    side,
+    size,
+    position: held ?? undefined,
+    cost,
+    free: freeFor(set, marginMode, side),
+  });
   // With too little money for it there is no trade, so no place where the exchange would close it either: that sum isn't said then.
   if (missing && !waitsMore)
     stops('size', 'next.margin_short', `You need ${shown(centsUp(missing))} ${quote} more in your trading account for this size.`);
@@ -754,6 +769,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     value: valueOf(size, fillAt ?? price),
     margin: figures?.margin ?? null,
     ...waitsOnce(draft, f),
+    ...(rests ? sharesOf(set, side, figures?.margin ?? null) : {}),
     price: likely,
     ...(draft.kind === 'market' ? { filled: { ifStop: ifThere('stop_loss'), ifTarget: ifThere('take_profit') } } : {}),
     slippage: filled?.slippage ?? null,
@@ -1049,7 +1065,11 @@ export function afterOpen(
   },
 ): Short {
   const now = short(f, leverage?.marginMode);
-  if (rests) return { equity: now.equity, free: less(now.free, margin), marginUsed: more(now.marginUsed, margin) };
+  if (rests) {
+    const shared = margin === null ? null : sharedBy(dec(margin)!, spareFor(side, f.market.symbol, f));
+    const takes = shared === null ? null : less(margin, str(shared));
+    return { equity: now.equity, free: less(now.free, takes), marginUsed: more(now.marginUsed, takes) };
+  }
   const [many, at, most] = [dec(size)!, dec(likely)!, dec(price)!];
   const mark = f.market.mark.known ? dec(f.market.mark.value) : null;
   const dearest = dec(fee);
@@ -1126,7 +1146,7 @@ function afterClose(
   // An order that went against this trade needs margin for what it no longer closes: only the exchange knows how much.
   const shifts = !sweeps && waits.some((o) => opposes(o, position.side));
   const last = whole && f.positions.every((one) => one === position || (dec(one.size) ?? ZERO) === ZERO);
-  const [used, waiting] = [dec(now.marginUsed), kept(f.orders, f)];
+  const [used, waiting] = [dec(now.marginUsed), kept(f)];
   const left = used === null || gone === null || waiting === null ? null : once(used, gone, waiting, last);
   return {
     equity: change === null ? null : more(now.equity, str(change)),

@@ -866,6 +866,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             ) : (
               sums.margin != null && <Pair name="Margin">{cash(sums.margin)}</Pair>
             )}
+            {sums.shares != null && (
+              <Pair name={'Kept for waiting ' + (opens?.side === 'long' ? 'sales' : 'purchases') + ' already'}>
+                {cash('-' + sums.shares)}
+              </Pair>
+            )}
             {sums.waits != null && <Pair name={'Waiting orders at ' + opens?.leverage + '×'}>{cash(sums.waits, true)}</Pair>}
             {cost != null && (
               <Pair

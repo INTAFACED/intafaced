@@ -286,6 +286,25 @@ describe('whose money it is', () => {
     expect(money.mayLeave.read()).toEqual({ is: 'unknown', why: 'What may leave can’t be read right now.' });
   });
 
+  // Catches: 268 told as behind open orders where the exchange holds 180, the larger side, for both of them.
+  it('tells the orders that money is really held for: only the larger side of a market where both wait', async () => {
+    account('0xann', 'ann', '1000');
+    w.answers.set('perps-account-summary:0xann', ok({ asset: 'USDC', equity: '1000', free: '700', usedMargin: '0', withdrawable: '700' }));
+    const order = (venueOrderId: string, side: string, remaining: string, price: string, locked: string) => ({
+      ...{ venueOrderId, venueClientOrderId: null, symbol: 'SOL-PERP', side, type: 'limit', status: 'open', amount: remaining, remaining },
+      ...{ price, locked, lockedAsset: 'USDC', reduceOnly: false, trigger: null },
+    });
+    w.answers.set('o:0xann', ok([order('1', 'buy', '10', '90', '180'), order('2', 'sell', '4', '110', '88')]));
+    const money = await import('./index');
+    const places = money.places.read();
+    const trading = 'value' in places ? places.value.find((one) => one.where === 'trading') : null;
+    expect(trading!.stuck.map(({ words, amount }) => [words, amount])).toEqual([
+      ['Behind your open orders', '180'],
+      ['The exchange keeps it back', '120'],
+    ]);
+    expect(trading!.stuck[0]!.parts).toMatchObject([{ words: 'Buy 10 SOL at 90', amount: '180' }]);
+  });
+
   // Catches: one screen that counts only the side for futures beside another that counts both, under one word; and money that lies on the side for
   // coins told as something the exchange keeps back.
   it('counts both sides of a standard account as one sum, and says which part buys coins', async () => {

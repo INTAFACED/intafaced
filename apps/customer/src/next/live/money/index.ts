@@ -8,6 +8,7 @@ import type { Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
 import { its } from '../moves/sending/own';
+import { keepers } from '../orders/aside';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
@@ -60,7 +61,15 @@ function trading(get: Get): Answer<Trading> {
     const main = (symbol: string) => !separate || !symbol.includes(':');
     const [behind, waiting] = [
       held.filter((one) => main(one.symbol) && positive(one.margin)),
-      has(open) ? open.value.filter((one) => main(one.symbol) && positive(one.locked) && PAR_ASSETS.has(coinName(one.lockedAsset))) : [],
+      has(open)
+        ? keepers({
+            summary: now,
+            orders: open.value.filter((one) => main(one.symbol) && PAR_ASSETS.has(coinName(one.lockedAsset))),
+            positions: held,
+            // Until it is known which exchange it is, each order is told with what the exchange lists for it.
+            status: up ?? { venue: { practice: true } },
+          })
+        : [],
     ];
     return {
       coins,
@@ -84,13 +93,13 @@ function trading(get: Get): Answer<Trading> {
         amount: one.margin,
         free: { words: 'Close it', draft: { do: 'close', market: one.symbol, share: '1', kind: 'market' } },
       })),
-      orders: waiting.map((one): Kept => {
+      orders: waiting.map(({ order: one, keeps }): Kept => {
         const id = account.orderId(one);
         return {
           id,
           words: `${one.side === 'buy' ? 'Buy' : 'Sell'} ${one.remaining} ${short(one.symbol)}${one.type === 'market' ? '' : ` at ${one.price}`}`,
           market: one.symbol,
-          amount: one.locked,
+          amount: str(keeps),
           free: { words: 'Cancel it', draft: { do: 'cancel', orders: [id] } },
         };
       }),

@@ -203,7 +203,7 @@ export function usePlan(m: Market) {
     free =
       !anyFree || pos || m.kind !== 'perp'
         ? anyFree
-        : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, adds: p.mode === 'practice' });
+        : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, side, adds: p.mode === 'practice' });
   // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
   const proposed = free ?? anyFree,
     sizeText = size ?? (proposed && unit === 'quote' ? suggested(proposed, m) : '');

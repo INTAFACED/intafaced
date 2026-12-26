@@ -37,6 +37,7 @@ import {
   sameBehind,
   settingMoved,
   unchanged,
+  sharesSaid,
   type Planned,
   type RungOf,
 } from './plan';
@@ -55,6 +56,7 @@ import {
   pastEnd,
   reaches,
   reachOf,
+  sharesOf,
   standsOn,
   tooLate,
   waitsOnce,
@@ -248,7 +250,7 @@ function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
   if (share > SCALE) return stopping('size', 'next.size_share', 'Say how much of what fits you want to use, up to all of it.');
   const [lot, side, least] = [lotOf(f), sideOf(draft), leastOf(prices, f)];
   const { leverageBps: leverage, marginMode } = leverageOf(draft, f) ?? {};
-  const [free, fee] = [dec(freeFor(onceItsLeverage(draft, f), marginMode)), dec(ratesOf(f, side, prices[0]!).in)];
+  const [free, fee] = [dec(freeFor(onceItsLeverage(draft, f), marginMode, side)), dec(ratesOf(f, side, prices[0]!).in)];
   if (free === null || fee === null || !leverage)
     return stopping('size', 'next.most_unread', "How much fits can't be worked out right now. Set the size in coins or by its value.");
   // value × (1 ÷ leverage + fee) = free, both of them out of ten thousand. A little stays back for the last digits, which are rounded up.
@@ -464,7 +466,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     size: str(size),
     position: held ?? undefined,
     cost,
-    free: freeFor(set, leverage?.marginMode),
+    free: freeFor(set, leverage?.marginMode, side),
   });
 
   const stop = draft.stop === 'none' || cantStand(problems, 'stop') ? null : canonical(draft.stop);
@@ -518,6 +520,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     value,
     margin,
     ...waitsOnce(draft, f),
+    ...sharesOf(set, side, margin),
     price: str(average),
     fee,
     ...(venue !== null && platform !== null ? { feeParts: { venue, platform } } : {}),
@@ -660,7 +663,7 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
     plan: {
       market: market.symbol,
       preview,
-      words: [...before, ...keeps, wordsOf(draft, order, preview, coin)].join(' '),
+      words: [...before, ...keeps, wordsOf(draft, order, preview, coin), ...sharesSaid(preview, side, market.quoteAsset)].join(' '),
       steps,
       spends: true,
       closes: false,

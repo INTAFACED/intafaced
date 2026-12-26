@@ -530,6 +530,24 @@ test('what waiting orders keep more is a line of its own, and all of it adds up'
   expect(shown).toContain('Available after$1.67');
 });
 
+// Catches: margin and what is left that don't add up, because the larger side that waits already holds a part of it.
+test('what waiting orders on the other side keep already is a line of its own', async () => {
+  says = {
+    margin: '4838.16',
+    shares: '4000',
+    fee: '0.967632',
+    before: { equity: '10539.83', free: '6539.83', marginUsed: '4000' },
+    after: { equity: '10539.83', free: '5701.67', marginUsed: '4838.16' },
+  };
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('4838');
+  const shown = document.querySelector('.estimate')!.textContent;
+  expect(shown).toContain('Margin · fee on fill$4,838.16 · $0.97');
+  expect(shown).toMatch(/Kept for waiting (sales|purchases) already−\$4,000\.00/);
+  expect(shown).toContain('Available after$5,701.67');
+});
+
 // Catches: "−$2,597 if it only fills at 52,326" where the exchange closes the trade by force: the stop never fills there.
 test.each([
   [{ price: '90', makes: '-55.471' }, '−$55.48 if it only fills at 90.00'],
