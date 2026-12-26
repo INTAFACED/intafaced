@@ -1846,6 +1846,25 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(await wholeOf(recorded.accounts[3]!)).toEqual({ equity: a('6187.520981'), whole: undefined });
   });
 
+  // Catches: an account whose coins stand behind its futures told that it can use and take out what its futures state alone says: mostly
+  // $0, where the exchange itself offered hundreds of thousands.
+  it('accountSummary: portfolio_margin says neither what a trade may use nor what may leave', async () => {
+    const fake = fakeVenue();
+    const cross = { accountValue: '44260.33', totalMarginUsed: '20000', totalNtlPos: '100000' };
+    fake.info.clearinghouseState = () => ({
+      marginSummary: cross,
+      crossMarginSummary: cross,
+      crossMaintenanceMarginUsed: '5000',
+      withdrawable: '5.62',
+      assetPositions: [],
+      time: NOW,
+    });
+    fake.info.userAbstraction = () => 'portfolioMargin';
+    const summary = (await venueWith(fake).accountSummary(account)).value;
+    expect(summary.free).toBeNull();
+    expect('withdrawable' in summary).toBe(false);
+  });
+
   // Catches: portfolio-margin accounts dividing main-DEX maintenance margin by the main-DEX accountValue slice (producing bogus 100%+ marginRatio false alarms) instead of reporting marginRatio as unknown while whole account equity is unknown.
   it('accountSummary: portfolio_margin leaves marginRatio unknown alongside whole: { known: false }', async () => {
     const fake = fakeVenue();
@@ -3964,6 +3983,35 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect((await read(dexs)).dexEquity).toBeUndefined();
   });
 
+  // Catches: the margin in use on another list left inside what a trade may use: $167,596 where the exchange said $92,043.
+  it('accountSummary: one balance, all of it held back: what is free is the balance less the margin in use on every list', async () => {
+    const fake = fakeVenue();
+    const state = (margin: string, notional: string) => {
+      const cross = { accountValue: margin, totalMarginUsed: margin, totalNtlPos: notional };
+      return {
+        marginSummary: cross,
+        crossMarginSummary: cross,
+        crossMaintenanceMarginUsed: '0',
+        withdrawable: '0',
+        assetPositions: [],
+        time: NOW,
+      };
+    };
+    fake.info.perpDexs = () => PERP_DEXS;
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz' ? [XYZ_META, XYZ_CTXS] : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    fake.info.clearinghouseState = (b) => (b.dex === 'xyz' ? state('75.5', '755') : state('575.5', '7565'));
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '743', hold: '743', entryNtl: '0' }] });
+    fake.info.userAbstraction = () => 'unifiedAccount';
+    const venue = () =>
+      new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs: 50, perpDexs: ['xyz'] });
+    const free = async () => (await venue().accountSummary(account)).value.free;
+    expect(await free()).toBe(a('92'));
+    // An order that rests on the other list holds margin of the same balance.
+    fake.info.frontendOpenOrders = (b) => (b.dex === 'xyz' ? [{ coin: 'xyz:TSLA', reduceOnly: false }] : []);
+    expect(await free()).toBeNull();
+  });
+
   // Catches: unified accountSummary ignoring USDC HIP-3 DEX margin (under-reporting usedMargin, maintenanceMargin, and marginRatio), summing non-USDC DEX margin into USDC, or silently swallowing a failed USDC HIP-3 DEX read and returning main-only margin.
   it('accountSummary: unified mode sums main + USDC HIP-3 DEX margin, excludes non-USDC DEXs, and throws if a USDC DEX read or metadata fails', async () => {
     const FLX_META = {
@@ -4044,6 +4092,10 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     });
     expect(clearinghouseDexs).not.toContain('flx');
     expect(unified.dexEquity).toBeUndefined();
+
+    // One pool of margin behind both lists, whose size nobody names: what is in use in either counts there too.
+    fake.info.userAbstraction = () => 'portfolioMargin';
+    expect((await venue.accountSummary(account)).value).toMatchObject({ usedMargin: a('200'), maintenanceMargin: a('100') });
 
     // Standard margin stays on the main DEX.
     fake.info.userAbstraction = () => 'default';

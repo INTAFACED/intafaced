@@ -20,7 +20,7 @@ import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
 import { mostLost, withoutStop } from '../columns/no-stop.ts';
-import { buysWith, sells } from '../columns/can.ts';
+import { buysWith, sells, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -410,7 +410,7 @@ export function TradeForm({
         under={
           <>
             <span>{v?.size ? `${many(v.size)} ${a?.symbol ?? ''}` : ' '}</span>
-            <span>You can use {cash(account?.free)}</span>
+            <span>{youCanUse(account, account?.free)}</span>
           </>
         }
       />
@@ -782,7 +782,7 @@ function Exchange({
                 ' '
               )}
             </span>
-            <span>{buys ? `You can use ${cash(buysWith(account))}` : balance}</span>
+            <span>{buys ? youCanUse(account, buysWith(account)) : balance}</span>
           </>
         }
       />

@@ -227,6 +227,19 @@ describe('whose money it is', () => {
     expect(wallets()).toHaveLength(2);
   });
 
+  // Catches: "You can use $0.00" and "Withdrawable $5.62" for somebody whose coins stand behind their futures too, taken from the futures alone,
+  // and what lies free as dollars there told as what may leave.
+  it('says that it isn’t known what may be used and what may leave where the exchange doesn’t name it', async () => {
+    account('0xann', 'ann', '100');
+    w.answers.set(
+      'perps-account-summary:0xann',
+      ok({ asset: 'USDC', equity: '100', free: null, usedMargin: '20', whole: { known: false } }),
+    );
+    const money = await import('./index');
+    expect(money.ownAccount.read()).toMatchObject({ value: { free: null, marginUsed: '20', unread: ['equity', 'withdrawable'] } });
+    expect(money.mayLeave.read()).toEqual({ is: 'unknown', why: 'What may leave can’t be read right now.' });
+  });
+
   // Catches: one screen that counts only the side for futures beside another that counts both, under one word; and money that lies on the side for
   // coins told as something the exchange keeps back.
   it('counts both sides of a standard account as one sum, and says which part buys coins', async () => {

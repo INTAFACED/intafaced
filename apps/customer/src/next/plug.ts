@@ -131,8 +131,8 @@ export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
   equity: Dec;
-  /** What a new trade may use. */
-  free: Dec;
+  /** What a new trade may use. Null: the exchange says too little to know it. */
+  free: Dec | null;
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;
