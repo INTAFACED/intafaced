@@ -775,6 +775,15 @@ export class PracticeStore {
     return this.fillLists.since(no, since, { at: (f) => f.filledAt, all });
   }
 
+  /** Exact sum of every dollar entry booked on `no` strictly before `beforeMs`. */
+  bookedBefore(no: number, beforeMs: number): Amount {
+    let total = ZERO;
+    for (const r of this.rows('SELECT amount FROM entries WHERE account = ? AND at < ?', no, beforeMs)) {
+      total = add(total, BigInt(text(r, 'amount')));
+    }
+    return total;
+  }
+
   fundings(no: number, since: number): readonly UserVenueFundingPayment[] {
     const sql = 'SELECT body FROM fundings WHERE account = ? ORDER BY at, ref';
     const all = () => this.rows(sql, no).map((r) => thaw<UserVenueFundingPayment>(text(r, 'body')));

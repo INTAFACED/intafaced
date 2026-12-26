@@ -12,6 +12,14 @@ import type { Reading } from './reading.ts';
 import type { Rules } from './rest.ts';
 import type { Leaving, Walk } from './waits.ts';
 
+/** One coin's worst adverse 24-hour move over the past year, as positive decimal shares (e.g. "0.14" = 14%). */
+export interface WorstDayMove {
+  /** Largest 24-hour fall (adverse for longs). Null when daily history could not be read. */
+  readonly down: Dec | null;
+  /** Largest 24-hour rise (adverse for shorts). Null when daily history could not be read. */
+  readonly up: Dec | null;
+}
+
 /** The seven moments at which the app may speak one short sentence. */
 export type Moment = 'start' | 'before' | 'open' | 'day' | 'loss' | 'win' | 'leave';
 
@@ -120,6 +128,11 @@ export interface Facts {
   readonly leaving?: Known<Leaving>;
   readonly walk?: Known<Walk>;
   readonly reading?: Known<Reading>;
+  /**
+   * Each open market's worst adverse 24-hour move over the past year (from daily prices the app already reads).
+   * Absent or missing a market -> unprotected trade sentences fall back explicitly to a 10% move.
+   */
+  readonly worstDay?: Readonly<Record<MarketId, WorstDayMove>>;
   /** In-progress order draft and its preview (for `before`). */
   readonly draft?: Draft | null;
   readonly preview?: Preview | null;
@@ -157,6 +170,8 @@ export interface Lines {
   readonly on: boolean;
   /** Single winning line for the current account state, or `null` when calm or when `on` is false. */
   readonly now: Live<Line | null>;
+  /** Each open market's worst 24-hour adverse move over the past year from daily prices, shared with search answers. */
+  readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
   /** Single winning line with an in-progress order or money draft included, or `null` when calm or off. */
   withDraft?(draft: Draft | MoneyMove | null, preview?: Preview | null): Line | null;
   /** Record that the person ignored or closed this line without acting (3 ignores silence non-forced lines). */

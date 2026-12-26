@@ -536,3 +536,47 @@ it('rejects a changed stop and never repeats a question as a trade', () => {
   expect(box.read().review).toBeNull();
   box.close();
 });
+
+// Catches: an expired, unread or changed safe-money offer opening a different move under an old button.
+it('only offers the current safe-money move, and never an external send or an unbounded amount', () => {
+  const draft = { do: 'move', asset: 'USDC', amount: '8000', from: 'trading', to: 'wallet' } as const;
+  const offer: import('../../plug/lines.ts').Line = {
+    id: 'safe-shortfall',
+    moment: 'start',
+    urgency: 'safe-money',
+    words: 'Your $8,000 safe money is still in trading.',
+    button: 'Move $8,000',
+    press: draft,
+    until: null,
+    stake: '8000',
+  };
+  let shown = offer;
+  const money = vi.fn();
+  const plug = basePlug({
+    money: partial<NonNullable<Plug['money']>>({ moves: live([]) }),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: { ...live(shown), read: () => live(shown).read() } }),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, money });
+  box.open('Am I safe?');
+  const before = box.read().rows[0]!;
+  expect(before.acts?.[0]?.title).toBe('Move $8,000');
+  shown = { ...offer, press: { ...draft, amount: '400' }, button: 'Move $400' };
+  box.run(before);
+  expect(money).not.toHaveBeenCalled();
+  for (const change of [
+    { unread: true },
+    { until: 1 },
+    { press: null, button: null },
+    { press: { ...draft, amount: 'all' } },
+    { press: { ...draft, amount: '0' } },
+    { press: { ...draft, do: 'send', to: 'elsewhere' } },
+  ] as const) {
+    shown = { ...offer, ...change };
+    box.type('Can I sleep?');
+    expect(box.read().acts).toHaveLength(0);
+    if ('unread' in change || 'until' in change) expect(box.read().rows[0]?.title).toContain('can’t tell');
+    else expect(box.read().rows[0]?.title).toBe('No. Your $8,000 safe money is still in trading.');
+    box.type('Am I safe?');
+  }
+  box.close();
+});

@@ -319,7 +319,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
   // Counted with the worst price it may get in at. At the price that is shown it is less, and with a stop close by far less.
   const near = preview.filled?.ifStop && preview.price ? cents(preview.filled.ifStop) : null;
-  const both = near !== null && near.startsWith('-') && near.replace('-', '') !== lost;
+  const different = near !== null && near.startsWith('-') && near.replace('-', '') !== lost;
   // A stop is no limit: where the price leaps over it, it fills at what is there.
   const leaps = ({ stopReach: reach }: Preview): string =>
     reach?.forced
@@ -329,7 +329,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
         : '';
   const costs = (made: Preview): string =>
     lost
-      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${both ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
+      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${different ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
       : '';
   steps.push({ do: 'order', words: entry, intent, together, ...(wanted.changes && wanted.leverage ? { onceSet: wanted.leverage } : {}) });
   const brings = (made: Preview): string => {
@@ -340,6 +340,8 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
         jump?.makes?.startsWith('-') && !jump.whole && !jump.forced
           ? `If the price jumps past ${shown(stop!)}, you could lose more, about ${cents(jump.makes).replace('-', '')} ${market.quoteAsset} at ${shown(jump.price)}.`
           : `If the price jumps past ${shown(stop!)}, you could lose more.`;
+      if (order.lossEntry && different)
+        return `Stop at ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${market.quoteAsset} including fees, or ${lost} ${market.quoteAsset} if you enter at ${shown(order.price)}. ${more}`;
       return `Stop at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. ${more}`;
     }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
@@ -372,11 +374,11 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       closes: false,
       again: (now) => {
         if (!unchanged(f, now) || !sameBehind(positionIn(f), positionIn(now))) return CHANGED;
-        // The fixed order keeps the reviewed size. Its allowance must still cover that many lots at the signed price.
+        // The fixed order keeps the reviewed size. Its allowance must still cover that many lots at the reviewed entry.
         if (draft.size.in === 'risk' && draft.size.atReach !== undefined) {
           const reach = stop ? reachOf(order.side === 'buy' ? 'sell' : 'buy', stop, now) : null;
           if (!reach) return CHANGED;
-          const { sized } = riskAt(now, order.side, order.price, draft.size.atReach ? reach : stop!, draft.size.amount);
+          const { sized } = riskAt(now, order.side, order.lossEntry ?? order.price, draft.size.atReach ? reach : stop!, draft.size.amount);
           if (!sized?.ok || dec(sized.size)! < dec(order.size)!) return CHANGED;
         }
         const set = settingMoved(f, now, wanted.changes);

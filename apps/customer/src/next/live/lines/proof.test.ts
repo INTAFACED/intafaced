@@ -250,6 +250,15 @@ function makeConflictSituation(
     met: reached ? { rule: 'dayLoss', holds: true, words: 'Limit reached.', until: tomorrow } : null,
   };
 
+  const worstDay =
+    rng() < 0.55
+      ? {
+          'BTC-PERP': { down: `0.${String(8 + Math.floor(rng() * 16)).padStart(2, '0')}`, up: '0.16' },
+          'ETH-PERP': { down: `0.${String(10 + Math.floor(rng() * 20)).padStart(2, '0')}`, up: '0.22' },
+          'SOL-PERP': { down: `0.${String(12 + Math.floor(rng() * 25)).padStart(2, '0')}`, up: '0.30' },
+        }
+      : undefined;
+
   const facts: Facts = {
     now,
     mode: 'test',
@@ -264,6 +273,7 @@ function makeConflictSituation(
     quotes: { is: 'known', at: now, value: {} },
     dangers: { is: 'known', at: now, value: dangers },
     rules: { is: 'known', at: now, value: rules },
+    ...(worstDay ? { worstDay } : {}),
     dayLimitOffered: rng() < 0.2,
   };
 
@@ -443,6 +453,7 @@ describe('THE NUMBER: 10,000 made-up situations proof', () => {
     let priorityInversions = 0;
     let figurelessLines = 0;
     let unauthorizedPushes = 0;
+    let unprovableWording = 0;
     const tierCounts: Record<Urgency, number> = { forced: 0, unprotected: 0, 'day-limit': 0, 'safe-money': 0, win: 0 };
 
     // 1. 2,000 calm (and watched) accounts -> COMPLETE SILENCE.
@@ -485,6 +496,17 @@ describe('THE NUMBER: 10,000 made-up situations proof', () => {
       // Never a sentence without a true positive exact decimal figure behind it (unless honestly `unread`).
       if (!isDec(winner.stake) || (winner.unread ? sign(winner.stake) < 0 : sign(winner.stake) <= 0)) figurelessLines += 1;
       if (winner.figures?.some((f) => !isDec(f.amount))) figurelessLines += 1;
+      // Never an unprovable "bad night" phrase or an unprotected cost above cross account equity.
+      if (/bad night/i.test(winner.words)) unprovableWording += 1;
+      if (
+        winner.moment === 'leave' &&
+        /:(?:no-stop|late-stop|part-stop)$/.test(winner.id) &&
+        !winner.unread &&
+        facts.account.is === 'known' &&
+        cmp(winner.stake, facts.account.value.equity) > 0
+      ) {
+        unprovableWording += 1;
+      }
 
       // Never the less urgent one: winner must beat or tie every eligible candidate across urgency, moment, and exact Dec stake.
       const winnerTier = urgencyOf(winner);
@@ -521,6 +543,7 @@ describe('THE NUMBER: 10,000 made-up situations proof', () => {
     expect(priorityInversions).toBe(0);
     expect(figurelessLines).toBe(0);
     expect(unauthorizedPushes).toBe(0);
+    expect(unprovableWording).toBe(0);
     // All five urgency tiers exercised in the 10,000-situation proof.
     for (const tier of URGENCY_ORDER) expect(tierCounts[tier]).toBeGreaterThan(0);
   }, 30_000);

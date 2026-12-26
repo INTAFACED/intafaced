@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'vitest';
+import type { Market, Position } from '../plug.ts';
+import type { Facts } from '../plug/lines.ts';
+import { answerQuestion } from './command/questions.ts';
+import { cmp } from './dec.ts';
+import {
+  maxRealLossForPosition,
+  unprotectedLine,
+  worstDayFromBars,
+  worstDayFromPastPrices,
+  worstDayFromVenueCandles,
+  type DailyPriceBar,
+} from './worst-day.ts';
+import { leave } from '../live/lines/leave.ts';
+
+const DAY_MS = 86_400_000;
+const NOW = Date.UTC(2026, 11, 26, 12, 0, 0);
+
+const makeBars = (count: number, worstDropIdx: number, worstRiseIdx: number): DailyPriceBar[] =>
+  Array.from({ length: count }, (_, i) => {
+    const t = NOW - (count - i) * DAY_MS;
+    if (i === worstDropIdx) {
+      // Exact 14.02% intraday drop from 100000 to 85980, recovering to close at 100000
+      return { t, open: '100000', high: '100500', low: '85980', close: '100000' };
+    }
+    if (i === worstRiseIdx) {
+      // Exact 18.5% intraday rise from 100000 to 118500, settling back to close at 100000
+      return { t, open: '100000', high: '118500', low: '99500', close: '100000' };
+    }
+    return { t, open: '100000', high: '102000', low: '98000', close: '100000' };
+  });
+
+describe('worst-day unprotected risk math', () => {
+  it('computes the exact worst 24-hour drop and rise over the past year from daily bars, PastPrices, and VenueCandles', () => {
+    const bars = makeBars(30, 10, 20);
+    const fromBars = worstDayFromBars(bars, NOW);
+    expect(fromBars.down).toBe('0.1402');
+    expect(fromBars.up).toBe('0.185');
+
+    // Compact PastPrices produces the exact same answer.
+    const from = new Date(bars[0]!.t).toISOString();
+    const fromPast = worstDayFromPastPrices(
+      {
+        from,
+        at: bars.map((_, i) => String(i)).join(' '),
+        open: bars.map((b) => b.open).join(' '),
+        high: bars.map((b) => b.high).join(' '),
+        low: bars.map((b) => b.low).join(' '),
+        close: bars.map((b) => b.close).join(' '),
+      },
+      NOW,
+    );
+    expect(fromPast).toEqual(fromBars);
+
+    // Raw VenueCandle[] produces the exact same answer.
+    const fromCandles = worstDayFromVenueCandles(
+      bars.map((b) => ({
+        openAt: new Date(b.t).toISOString(),
+        openPrice: b.open,
+        highPrice: b.high,
+        lowPrice: b.low,
+        closePrice: b.close,
+      })),
+      NOW,
+    );
+    expect(fromCandles).toEqual(fromBars);
+  });
+
+  it('ignores bars older than 365 days and refuses to guess with fewer than 7 days of history', () => {
+    const oldCrash: DailyPriceBar = { t: NOW - 400 * DAY_MS, open: '100000', high: '100000', low: '40000', close: '50000' };
+    const recent = makeBars(10, 3, 6);
+    const res = worstDayFromBars([oldCrash, ...recent], NOW);
+    expect(res.down).toBe('0.1402');
+
+    // Too few days -> unknown -> explicit 10% fallback instead of understating risk.
+    const shortHistory = worstDayFromBars(recent.slice(0, 6), NOW);
+    expect(shortHistory).toEqual({ down: null, up: null });
+  });
+
+  it('produces the exact verifiable worst-day sentence for a 10x BTC trade and falls back explicitly to 10% when history is unread', () => {
+    // 10x BTC long worth $14,619, $4,190 cross equity, liquidation cap $4,189.41.
+    const pos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
+      market: 'BTC-PERP',
+      side: 'long',
+      mark: '90000',
+      marginMode: 'cross',
+      margin: '1461.90',
+      profit: '0',
+    };
+    const bareSize = '0.162433333333333333'; // ~ $14,619
+    const maxLoss = maxRealLossForPosition(pos, bareSize, '4190', '4189.41');
+    expect(maxLoss).toBe('4189.41');
+
+    const withHistory = unprotectedLine({
+      coin: 'BTC',
+      side: 'long',
+      bareSize,
+      mark: '90000',
+      kind: 'no-stop',
+      maxLoss,
+      worstDay: { down: '0.1402', up: '0.185' },
+    });
+    expect(withHistory.source).toBe('worst-day');
+    expect(withHistory.words).toBe('BTC has no stop. Its worst day this year would cost you $2,050.');
+    expect(withHistory.words).not.toContain('bad night');
+
+    const withoutHistory = unprotectedLine({
+      coin: 'BTC',
+      side: 'long',
+      bareSize,
+      mark: '90000',
+      kind: 'no-stop',
+      maxLoss,
+      worstDay: null,
+    });
+    expect(withoutHistory.source).toBe('fallback-10pct');
+    expect(withoutHistory.words).toBe('BTC has no stop. A 10% fall would cost you $1,462.');
+    expect(withoutHistory.words).not.toContain('bad night');
+  });
+
+  it('never reports a dollar figure above what the person can really lose (isolated, cross, and non-whole caps)', () => {
+    // 25x isolated long ($14,619 notional, $600 isolated margin) with 14% worst day -> capped strictly at $600.
+    const isoPos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
+      market: 'BTC-PERP',
+      side: 'long',
+      mark: '90000',
+      marginMode: 'isolated',
+      margin: '1000',
+      profit: '-400',
+    };
+    const isoCap = maxRealLossForPosition(isoPos, '0.162433', '50000');
+    expect(isoCap).toBe('600');
+    const isoRes = unprotectedLine({
+      coin: 'BTC',
+      side: 'long',
+      bareSize: '0.162433',
+      mark: '90000',
+      kind: 'no-stop',
+      maxLoss: isoCap,
+      worstDay: { down: '0.1402', up: '0.185' },
+    });
+    expect(isoRes.words).toBe('BTC has no stop. Its worst day this year would cost you $600.');
+    expect(cmp(isoRes.cost!, isoCap!)).toBeLessThanOrEqual(0);
+
+    // Cross short with non-whole equity $1,200.50 and huge 45% worst up-day -> NEVER rounds up to $1,201!
+    const shortRes = unprotectedLine({
+      coin: 'SOL',
+      side: 'short',
+      bareSize: '50',
+      mark: '200',
+      kind: 'no-stop',
+      maxLoss: '1200.50',
+      worstDay: { down: '0.20', up: '0.45' },
+    });
+    expect(shortRes.words).toBe('SOL has no stop. Its worst day this year would cost you $1,200.50.');
+    expect(cmp(shortRes.cost!, '1200.50')).toBeLessThanOrEqual(0);
+
+    // Short without history explicitly says "A 10% rise".
+    const shortFallback = unprotectedLine({
+      coin: 'SOL',
+      side: 'short',
+      bareSize: '50',
+      mark: '200',
+      kind: 'no-stop',
+      maxLoss: '5000',
+      worstDay: null,
+    });
+    expect(shortFallback.words).toBe('SOL has no stop. A 10% rise would cost you $1,000.');
+  });
+
+  it('never caps a second-list (HIP-3) cross position with main-list equity', () => {
+    const secondListPos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
+      market: 'xyz:NVDA-PERP',
+      side: 'long',
+      mark: '180',
+      marginMode: 'cross',
+      margin: '1800',
+      profit: '0',
+    };
+    // Main list only has $100 equity, while this xyz: position is backed by xyz's own margin account ($5,000).
+    // Default equityCoversMarket is false for colon-prefixed markets, so main-list $100 never understates the $1,800 10% fall.
+    const withoutListEquity = maxRealLossForPosition(secondListPos, '100', '100');
+    expect(withoutListEquity).toBe('18000');
+    const result = unprotectedLine({
+      coin: 'NVDA',
+      side: 'long',
+      bareSize: '100',
+      mark: '180',
+      kind: 'no-stop',
+      maxLoss: withoutListEquity,
+      worstDay: null,
+    });
+    expect(result.words).toBe('NVDA has no stop. A 10% fall would cost you $1,800.');
+
+    // When the caller explicitly provides xyz's own backing equity ($1,200), it caps honestly at $1,200.
+    const withOwnListEquity = maxRealLossForPosition(secondListPos, '100', '1200', null, true);
+    expect(withOwnListEquity).toBe('1200');
+  });
+
+  it('produces the exact same sentence across Home/Desk (leave) and Search line (answerQuestion)', () => {
+    const market: Market = {
+      id: 'BTC-PERP',
+      base: 'BTC',
+      quote: 'USDC',
+      name: 'Bitcoin',
+      kind: 'perp',
+      group: 'crypto',
+      open: true,
+      closed: null,
+      maxLeverage: 40,
+      sizeStep: '0.001',
+      priceStep: () => '1',
+      minValue: '10',
+    };
+    const pos: Position = {
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '0.2',
+      entry: '90000',
+      mark: '90000',
+      value: '18000',
+      profit: '0',
+      share: '0',
+      margin: '1800',
+      leverage: '10',
+      marginMode: 'cross',
+      liquidation: '84300',
+      room: '0.0633',
+      stop: null,
+      target: null,
+      guardsRead: 'known',
+      paid: null,
+      openedAt: NOW - 3_600_000,
+    };
+    const worstDay = { 'BTC-PERP': { down: '0.14', up: '0.12' } };
+    const facts: Facts = {
+      now: NOW,
+      mode: 'test',
+      account: {
+        is: 'known',
+        at: NOW,
+        value: { equity: '10000', free: '8200', withdrawable: '8200', marginUsed: '1800', openProfit: '0' },
+      },
+      positions: { is: 'known', at: NOW, value: [pos] },
+      orders: { is: 'known', at: NOW, value: [] },
+      markets: { is: 'known', at: NOW, value: [market] },
+      quotes: { is: 'known', at: NOW, value: {} },
+      dangers: { is: 'known', at: NOW, value: [] },
+      worstDay,
+    };
+
+    const homeDesk = leave(facts);
+    expect(homeDesk?.words).toBe('BTC has no stop. Its worst day this year would cost you $2,520.');
+
+    // Search line with shared `line` keeps the full sentence verbatim.
+    const askWithLine = answerQuestion({ intent: 'safety', de: false, when: 'week', direct: true }, { now: NOW, line: homeDesk });
+    expect(`${askWithLine.why}.`).toBe(homeDesk!.words);
+
+    // Standalone search line without `line` uses the exact same function.
+    const askStandalone = answerQuestion(
+      { intent: 'safety', de: false, when: 'week', direct: true },
+      {
+        now: NOW,
+        positions: [pos],
+        equity: '10000',
+        dangers: [
+          { kind: 'no stop', market: 'BTC-PERP', words: 'old danger words', cost: '4189.41', when: 'at worst, if it falls 26%', fix: null },
+        ],
+        worstDay,
+      },
+    );
+    expect(`${askStandalone.why}.`).toBe(homeDesk!.words);
+  });
+});

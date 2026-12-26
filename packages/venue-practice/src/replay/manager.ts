@@ -12,6 +12,7 @@ import type {
 import type { RealHistory } from '../engine.js';
 import type { ListedCoin } from '../market.js';
 import { buildScenarioFromAddress, shortAddress, type BuiltAddressScenario, type ReplayAddressReads } from './from-address.js';
+import { buildScenarioFromPractice, checkPracticeEligibility, type PracticeReplaySnapshot } from './from-practice.js';
 import { buildPublicScenario, runTwinFutures } from './run.js';
 import { buildRecordedScenarios } from './scenarios.js';
 import type { ReplayScenarioInternal } from './types.js';
@@ -42,7 +43,7 @@ interface CachedTemplate {
 interface ScopeWaiter {
   readonly id: string;
   readonly scope: string;
-  readonly targetAddress: string;
+  readonly jobKey: string;
   readonly shown: boolean;
   settled: boolean;
   readonly finish: (result: ReplayAddressResult, state?: 'done' | 'failed' | 'cancelled') => void;
@@ -50,7 +51,7 @@ interface ScopeWaiter {
 
 interface ScopeLookup {
   readonly id: string;
-  readonly targetAddress: string;
+  readonly jobKey: string;
   readonly shown: boolean;
   readonly createdAt: number;
   state: ReplayLookupState['state'];
@@ -60,7 +61,10 @@ interface ScopeLookup {
 }
 
 interface SharedLookup {
-  readonly targetAddress: string;
+  readonly key: string;
+  readonly kind: 'address' | 'practice';
+  readonly targetAddress: string | null;
+  readonly practiceSnapshot: PracticeReplaySnapshot | null;
   state: 'waiting' | 'running' | 'done';
   phase: string;
   readonly abort: AbortController;
@@ -170,7 +174,7 @@ export class ReplayManager {
       this.cancel(scope);
       const record: ScopeLookup = {
         id,
-        targetAddress: '',
+        jobKey: '',
         shown: true,
         createdAt: this.deps.now(),
         state: 'failed',
@@ -210,7 +214,7 @@ export class ReplayManager {
       const scenario = this.keepForScope(scope, cached, shown);
       const record: ScopeLookup = {
         id,
-        targetAddress,
+        jobKey: targetAddress,
         shown,
         createdAt: this.deps.now(),
         state: 'done',
@@ -227,7 +231,7 @@ export class ReplayManager {
     if (
       existingLookup &&
       (existingLookup.state === 'waiting' || existingLookup.state === 'reading') &&
-      existingLookup.targetAddress === targetAddress &&
+      existingLookup.jobKey === targetAddress &&
       existingLookup.shown === shown &&
       existingLookup.waiter &&
       !existingLookup.waiter.settled
@@ -236,7 +240,7 @@ export class ReplayManager {
     }
 
     const existing = this.activeByScope.get(scope);
-    if (existing && existing.targetAddress !== targetAddress) {
+    if (existing && existing.jobKey !== targetAddress) {
       this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
     }
 
@@ -245,14 +249,23 @@ export class ReplayManager {
       if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
         return failNow(QUEUE_FULL_REPLY);
       }
-      job = { targetAddress, state: 'waiting', phase: 'Waiting in line…', abort: new AbortController(), waiters: new Set() };
+      job = {
+        key: targetAddress,
+        kind: 'address',
+        targetAddress,
+        practiceSnapshot: null,
+        state: 'waiting',
+        phase: 'Waiting in line…',
+        abort: new AbortController(),
+        waiters: new Set(),
+      };
       this.inFlight.set(targetAddress, job);
       this.queue.push(job);
     }
 
     const record: ScopeLookup = {
       id,
-      targetAddress,
+      jobKey: targetAddress,
       shown,
       createdAt: this.deps.now(),
       state: job.state === 'running' ? 'reading' : 'waiting',
@@ -264,7 +277,7 @@ export class ReplayManager {
     const waiter: ScopeWaiter = {
       id,
       scope,
-      targetAddress,
+      jobKey: targetAddress,
       shown,
       settled: false,
       finish: (outcome, forcedState) => {
@@ -279,9 +292,90 @@ export class ReplayManager {
     };
     record.waiter = waiter;
     job.waiters.add(waiter);
-    if (existing && existing.targetAddress === targetAddress) {
+    if (existing && existing.jobKey === targetAddress) {
       this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
     }
+    this.activeByScope.set(scope, waiter);
+    this.keepLookup(scope, record);
+    this.drain();
+    return this.viewOfLookup(record);
+  }
+
+  /**
+   * Non-blocking start for a caller's own play-money practice account.
+   * Never shares results in the public address cache; scenarios remain strictly isolated to `scope`.
+   */
+  lookupPractice(scope: string, snapshot: PracticeReplaySnapshot): ReplayLookupState {
+    this.pruneLookups();
+    const id = `own-${this.deps.now()}-${++this.seq}`;
+    const failNow = (outcome: ReplayAddressResult): ReplayLookupState => {
+      this.cancel(scope);
+      const record: ScopeLookup = {
+        id,
+        jobKey: '',
+        shown: false,
+        createdAt: this.deps.now(),
+        state: 'failed',
+        phase: '',
+        outcome,
+        waiter: null,
+      };
+      this.keepLookup(scope, record);
+      return this.viewOfLookup(record);
+    };
+
+    const eligible = checkPracticeEligibility(snapshot, this.deps.now());
+    if (!eligible.ok) {
+      return failNow({ ok: false, failure: eligible.outcome.failure, words: eligible.outcome.words });
+    }
+
+    this.cancel(scope);
+    if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
+      return failNow(QUEUE_FULL_REPLY);
+    }
+
+    const jobKey = `practice:${id}`;
+    const job: SharedLookup = {
+      key: jobKey,
+      kind: 'practice',
+      targetAddress: null,
+      practiceSnapshot: snapshot,
+      state: 'waiting',
+      phase: 'Waiting in line…',
+      abort: new AbortController(),
+      waiters: new Set(),
+    };
+    this.inFlight.set(jobKey, job);
+    this.queue.push(job);
+
+    const record: ScopeLookup = {
+      id,
+      jobKey,
+      shown: false,
+      createdAt: this.deps.now(),
+      state: 'waiting',
+      phase: job.phase,
+      outcome: null,
+      waiter: null,
+    };
+    const waiter: ScopeWaiter = {
+      id,
+      scope,
+      jobKey,
+      shown: false,
+      settled: false,
+      finish: (outcome, forcedState) => {
+        if (waiter.settled) return;
+        waiter.settled = true;
+        if (this.activeByScope.get(scope) === waiter) this.activeByScope.delete(scope);
+        record.outcome = outcome;
+        record.waiter = null;
+        record.state = forcedState ?? (outcome.ok ? 'done' : 'failed');
+        record.phase = outcome.ok ? 'Ready' : record.state === 'cancelled' ? 'Cancelled' : '';
+      },
+    };
+    record.waiter = waiter;
+    job.waiters.add(waiter);
     this.activeByScope.set(scope, waiter);
     this.keepLookup(scope, record);
     this.drain();
@@ -320,7 +414,7 @@ export class ReplayManager {
     }
 
     const existing = this.activeByScope.get(scope);
-    if (existing && existing.targetAddress !== targetAddress) {
+    if (existing && existing.jobKey !== targetAddress) {
       this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
     }
 
@@ -329,7 +423,16 @@ export class ReplayManager {
       if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
         return QUEUE_FULL_REPLY;
       }
-      job = { targetAddress, state: 'waiting', phase: 'Waiting in line…', abort: new AbortController(), waiters: new Set() };
+      job = {
+        key: targetAddress,
+        kind: 'address',
+        targetAddress,
+        practiceSnapshot: null,
+        state: 'waiting',
+        phase: 'Waiting in line…',
+        abort: new AbortController(),
+        waiters: new Set(),
+      };
       this.inFlight.set(targetAddress, job);
       this.queue.push(job);
     }
@@ -339,7 +442,7 @@ export class ReplayManager {
       const waiter: ScopeWaiter = {
         id: `sync-${this.deps.now()}-${++this.seq}`,
         scope,
-        targetAddress,
+        jobKey: targetAddress,
         shown,
         settled: false,
         finish: (result) => {
@@ -356,7 +459,7 @@ export class ReplayManager {
         detachSignal = () => signal.removeEventListener('abort', onAbort);
       }
       job.waiters.add(waiter);
-      if (existing && existing.targetAddress === targetAddress) {
+      if (existing && existing.jobKey === targetAddress) {
         this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
       }
       this.activeByScope.set(scope, waiter);
@@ -376,7 +479,7 @@ export class ReplayManager {
 
   private viewOfLookup(record: ScopeLookup): ReplayLookupState {
     if (record.state === 'waiting' || record.state === 'reading') {
-      const job = this.inFlight.get(record.targetAddress);
+      const job = this.inFlight.get(record.jobKey);
       if (job) {
         const ahead = job.state === 'waiting' ? Math.max(0, this.queue.indexOf(job)) : 0;
         const state = job.state === 'running' ? 'reading' : 'waiting';
@@ -419,7 +522,7 @@ export class ReplayManager {
   }
 
   private dropWaiter(waiter: ScopeWaiter, reply: ReplayAddressResult, state: 'failed' | 'cancelled' = 'cancelled'): void {
-    const job = this.inFlight.get(waiter.targetAddress);
+    const job = this.inFlight.get(waiter.jobKey);
     waiter.finish(reply, state);
     if (!job) return;
     job.waiters.delete(waiter);
@@ -428,7 +531,7 @@ export class ReplayManager {
     if (idx !== -1) this.queue.splice(idx, 1);
     if (job.state === 'waiting') {
       job.state = 'done';
-      this.inFlight.delete(job.targetAddress);
+      this.inFlight.delete(job.key);
     } else if (job.state === 'running') {
       job.abort.abort();
     }
@@ -441,11 +544,11 @@ export class ReplayManager {
       if (!job || job.state !== 'waiting') continue;
       if (job.waiters.size === 0) {
         job.state = 'done';
-        this.inFlight.delete(job.targetAddress);
+        this.inFlight.delete(job.key);
         continue;
       }
       job.state = 'running';
-      job.phase = 'Checking account and recent results…';
+      job.phase = job.kind === 'practice' ? 'Checking your play account history…' : 'Checking account and recent results…';
       this.runningCount += 1;
       void this.execute(job);
     }
@@ -455,7 +558,19 @@ export class ReplayManager {
     const reads = this.deps.reads;
     let built: BuiltAddressScenario;
     try {
-      if (!reads) {
+      if (job.kind === 'practice' && job.practiceSnapshot) {
+        built = await buildScenarioFromPractice({
+          id: `own-${this.deps.now()}-${++this.seq}`,
+          nowMs: this.deps.now(),
+          snapshot: job.practiceSnapshot,
+          listedCoins: this.deps.listedCoins(),
+          history: this.deps.history,
+          signal: job.abort.signal,
+          onProgress: (phase) => {
+            job.phase = phase;
+          },
+        });
+      } else if (!reads || job.targetAddress === null) {
         built = { ok: false, failure: 'no_answer', words: 'Reading public Hyperliquid addresses is not available on this exchange.' };
       } else {
         built = await buildScenarioFromAddress({
@@ -479,14 +594,22 @@ export class ReplayManager {
     } finally {
       job.state = 'done';
       this.runningCount = Math.max(0, this.runningCount - 1);
-      if (this.inFlight.get(job.targetAddress) === job) this.inFlight.delete(job.targetAddress);
+      if (this.inFlight.get(job.key) === job) this.inFlight.delete(job.key);
     }
 
     const waiters = [...job.waiters];
     job.waiters.clear();
 
     if (built.ok) {
-      const resolvedAddress = (built.scenario.address ?? job.targetAddress).toLowerCase();
+      if (job.kind === 'practice') {
+        this.drain();
+        for (const waiter of waiters) {
+          if (waiter.settled) continue;
+          waiter.finish({ ok: true, scenario: this.keepPracticeForScope(waiter.scope, built.scenario) }, 'done');
+        }
+        return;
+      }
+      const resolvedAddress = (built.scenario.address ?? job.targetAddress ?? '').toLowerCase();
       const primaryCoin = built.scenario.primaryMarket.replace(/-PERP$/i, '');
       const template: CachedTemplate = {
         cachedAt: this.deps.now(),
@@ -494,8 +617,8 @@ export class ReplayManager {
         primaryCoin,
         scenario: built.scenario,
       };
-      this.storeCache(job.targetAddress, template);
-      if (resolvedAddress !== job.targetAddress) this.storeCache(resolvedAddress, template);
+      if (job.targetAddress) this.storeCache(job.targetAddress, template);
+      if (resolvedAddress && resolvedAddress !== job.targetAddress) this.storeCache(resolvedAddress, template);
       this.drain();
       for (const waiter of waiters) {
         if (waiter.settled) continue;
@@ -510,6 +633,16 @@ export class ReplayManager {
     for (const waiter of waiters) {
       if (!waiter.settled) waiter.finish(failureReply, endState);
     }
+  }
+
+  private keepPracticeForScope(scope: string, raw: ReplayScenarioInternal): ReplayScenarioPublic {
+    this.prune();
+    const id = `own-${this.deps.now()}-${++this.seq}`;
+    const scenario: ReplayScenarioInternal = { ...raw, id };
+    const publicView = buildPublicScenario(scenario);
+    this.scoped.set(this.keyOf(scope, id), { scope, createdAt: this.deps.now(), scenario, publicView });
+    this.trim();
+    return publicView;
   }
 
   private keepForScope(scope: string, template: CachedTemplate, shown: boolean): ReplayScenarioPublic {

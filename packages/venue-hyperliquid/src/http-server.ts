@@ -285,6 +285,7 @@ const ETAG_EXCLUDED_PATHS: ReadonlySet<string> = new Set([
   '/visitor-reading',
   '/replay-from-address',
   '/replay-lookup',
+  '/replay-own-account',
   '/replay-run',
 ]);
 

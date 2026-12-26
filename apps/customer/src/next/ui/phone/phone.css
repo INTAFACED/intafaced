@@ -1149,6 +1149,31 @@ body {
   & .face:not(:has(.coin)) {
     color: rgb(var(--s));
   }
+  & .one-line-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 4px 16px 14px;
+  }
+  & .one-line-copy {
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    color: var(--w1);
+    font-size: 14px;
+    font-weight: 540;
+    line-height: 20px;
+    white-space: normal;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  & .one-line-cta {
+    width: 100%;
+    --bh: 40px;
+    --bp: 16px;
+    --bf: 13px;
+  }
 }
 .ph .calm .words {
   color: var(--w3);

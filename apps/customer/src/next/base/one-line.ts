@@ -72,7 +72,7 @@ export function oneLineOn(
   if (!storage) return false;
   try {
     const stored = storage.getItem(ONE_LINE_STORAGE_KEY)?.trim().toLowerCase();
-    return stored !== '0' && stored !== 'false' && stored !== 'off'; // preview branch only, never merged
+    return stored !== '0' && stored !== 'false' && stored !== 'off'; // preview only
   } catch {
     return false;
   }

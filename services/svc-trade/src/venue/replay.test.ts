@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Principal } from '@intafaced/auth';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { Context } from '@intafaced/contracts/trpc';
 import { add, parseAmount, ZERO } from '@intafaced/ledger-client/money';
@@ -9,9 +10,18 @@ import { replayRouter, type ReplayDoor } from './replay.js';
 
 const VISITOR_A = '11111111-1111-4111-8111-1111111111a1';
 const VISITOR_B = '22222222-2222-4222-8222-2222222222b2';
+const OWNER_A = '0x1111111111111111111111111111111111111111';
 
-function makeCaller(door: ReplayDoor | null, lookers = new Lookers(), callerIp = '203.0.113.10') {
-  const ctx: Context = partial<Context>({ principal: null, service: null, region: 'XX', requestId: 'r', callerIp });
+function makePrincipal(userId: string): Principal {
+  return partial<Principal>({ userId, scopes: ['trade:read', 'trade:write'], tier: 'basic' });
+}
+
+function makeCaller(
+  door: ReplayDoor | null,
+  opts: { readonly lookers?: Lookers; readonly callerIp?: string; readonly principal?: Principal | null } = {},
+) {
+  const { lookers = new Lookers(), callerIp = '203.0.113.10', principal = null } = opts;
+  const ctx: Context = partial<Context>({ principal, service: null, region: 'XX', requestId: 'r', callerIp });
   return replayRouter(door, lookers).createCaller(ctx);
 }
 
@@ -24,9 +34,13 @@ function makeDoor(venue: PracticeVenue): ReplayDoor {
     replayScenario: (scope, id) => venue.replayScenario(scope, id),
     replayFromAddress: (scope, from) => venue.replayFromAddress(scope, from),
     replayLookup: (scope, req) => venue.replayLookup(scope, req),
+    replayOwnAccount: (scope, account, req) => venue.replayOwnAccount(scope, account, req),
     replayRun: (scope, req) => venue.replayRun(scope, req),
   });
-  return partial<ReplayDoor>({ venue: async () => connected });
+  return partial<ReplayDoor>({
+    venue: async () => connected,
+    account: async (owner) => ({ venueId: venue.venue.id, owner: owner.toLowerCase(), subAccount: null }),
+  });
 }
 
 function makePracticeVenue(): { readonly venue: PracticeVenue; readonly close: () => void } {
@@ -103,7 +117,7 @@ describe('svc-trade replayRouter', () => {
     const { venue, close } = makePracticeVenue();
     try {
       const lookers = new Lookers(() => 1_700_000_000_000);
-      const caller = makeCaller(makeDoor(venue), lookers, '198.51.100.7');
+      const caller = makeCaller(makeDoor(venue), { lookers, callerIp: '198.51.100.7' });
 
       await expect(caller.scenario({ visitor: VISITOR_B, scenarioId: 'addr-does-not-exist' })).rejects.toMatchObject({
         code: 'NOT_FOUND',
@@ -136,6 +150,40 @@ describe('svc-trade replayRouter', () => {
 
       const offline = makeCaller(null);
       await expect(offline.scenarios({})).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' } satisfies Partial<TRPCError>);
+    } finally {
+      close();
+    }
+  });
+
+  // Catches: unauthenticated access to replay.own, or cross-user scenario leakage even if a visitor UUID matches.
+  it('requires sign-in for replay.own and isolates own-account scenarios strictly by userId', async () => {
+    const { venue, close } = makePracticeVenue();
+    try {
+      const door = makeDoor(venue);
+      const anon = makeCaller(door);
+      const userA = makeCaller(door, { callerIp: '203.0.113.11', principal: makePrincipal('user-a') });
+      const userB = makeCaller(door, { callerIp: '203.0.113.12', principal: makePrincipal('user-b') });
+
+      await expect(anon.own({ visitor: VISITOR_A, owner: OWNER_A, start: true })).rejects.toMatchObject({
+        code: 'UNAUTHORIZED',
+      } satisfies Partial<TRPCError>);
+
+      await expect(userA.own({ visitor: VISITOR_A, owner: OWNER_A, start: true, cancel: true })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      } satisfies Partial<TRPCError>);
+
+      // Fresh play account returns honest one-sentence guidance rather than querying public Hyperliquid
+      const res = await userA.own({ visitor: VISITOR_A, owner: OWNER_A, start: true });
+      expect(res.lookup?.state).toBe('failed');
+      expect(res.lookup?.outcome?.ok).toBe(false);
+      if (res.lookup?.outcome && !res.lookup.outcome.ok) {
+        expect(res.lookup.outcome.failure).toBe('nothing_there');
+        expect(res.lookup.outcome.words).toContain('ten complete minutes');
+      }
+
+      // User B polling with User A's exact visitor UUID never sees User A's lookup
+      const pollB = await userB.own({ visitor: VISITOR_A, owner: OWNER_A });
+      expect(pollB.lookup).toBeNull();
     } finally {
       close();
     }

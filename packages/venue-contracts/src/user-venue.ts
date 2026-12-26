@@ -16,6 +16,7 @@ import type {
   ReplayFrom,
   ReplayLookupRequest,
   ReplayLookupState,
+  ReplayOwnLookupRequest,
   ReplayRunRequest,
   ReplayRunResult,
   ReplayScenarioPublic,
@@ -1875,6 +1876,8 @@ export interface UserVenue {
   replayFromAddress?(scope: string, from: ReplayFrom): Promise<AsOf<ReplayAddressResult>>;
   /** Non-blocking start, poll, or cancel for a caller-scoped public replay lookup with live progress words. */
   replayLookup?(scope: string, req: ReplayLookupRequest): Promise<AsOf<ReplayLookupState | null>>;
+  /** Non-blocking start, poll, or cancel for the signed-in person's own play account (or the public address a copy came from). */
+  replayOwnAccount?(scope: string, account: UserVenueAccount, req: ReplayOwnLookupRequest): Promise<AsOf<ReplayLookupState | null>>;
   /** Runs two isolated in-memory practice engines over the exact same ten-minute market tape. */
   replayRun?(scope: string, request: ReplayRunRequest): Promise<AsOf<ReplayRunResult | null>>;
 }

@@ -58,7 +58,7 @@ export interface ReplayOrder {
   readonly reduceOnly: boolean;
 }
 
-export type ReplaySourceKind = 'recorded' | 'address' | 'borrowed';
+export type ReplaySourceKind = 'recorded' | 'address' | 'borrowed' | 'practice';
 
 /** Short listing entry for a built-in recorded replay scenario. */
 export interface ReplayScenarioSummary {
@@ -250,6 +250,8 @@ export type ReplayLookupRequest =
   | { readonly kind: 'start'; readonly from: ReplayFrom }
   | { readonly kind: 'poll' }
   | { readonly kind: 'cancel' };
+
+export type ReplayOwnLookupRequest = { readonly kind: 'start' } | { readonly kind: 'poll' } | { readonly kind: 'cancel' };
 
 export interface ReplayRunRequest {
   readonly scenarioId: string;
