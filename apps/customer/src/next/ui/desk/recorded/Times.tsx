@@ -53,6 +53,8 @@ const JUST_CAME = 250;
 /** So long the desk of now is theirs before it turns by itself, and so long the hand has to rest before anything changes under it. */
 const STANDS_MS = 2_400,
   RESTS_MS = 700;
+/** Their own trade is the first thing they see of their desk, so its chart gets this long to come. */
+const THEIRS_MS = 2_800;
 /** A minute of the market in a second. */
 const RUN_MS = 10_000,
   FROM_NOW = { at: 0, over: false } as const;
@@ -120,6 +122,7 @@ function Hour({
   make,
   leave,
   settled,
+  opens,
   children,
 }: {
   plug: Plug;
@@ -129,6 +132,7 @@ function Hour({
   leave: Leave;
   /** It stands alone: no line runs over it. */
   settled: boolean;
+  opens: boolean;
   children: (plug: Plug, market: string) => ReactNode;
 }) {
   const [running, works] = useState(false),
@@ -233,6 +237,7 @@ function Hour({
       run,
       skip,
       again,
+      opens,
       dollars,
       stop,
       askStop,
@@ -241,7 +246,7 @@ function Hour({
       back: backToNow,
       live: plug,
     }),
-    [scenario, decide, running, run, last, skip, again, dollars, stop, weighs, plug],
+    [scenario, decide, running, run, last, skip, again, opens, dollars, stop, weighs, plug],
   );
   return (
     <RecordedContext.Provider value={now}>
@@ -306,14 +311,23 @@ export function Times({
   }, [open]);
   // They read an account from here. Its desk stands behind this one, and the line runs back over it.
   const looks = plug.mode === 'watching',
-    looked = useRef(looks);
+    looked = useRef(looks),
+    // From then until it is drawn. The result stays as it stands, and says what it waits for.
+    [opens, waitFor] = useState(false),
+    comes = useRef(opens);
+  comes.current = opens;
   useEffect(() => {
-    if (looks && !looked.current && recordedAt() !== null) backToNow();
+    if (looks && !looked.current && recordedAt() !== null) {
+      waitFor(true);
+      backToNow();
+    }
     looked.current = looks;
   }, [looks]);
   // A hidden desk is built after the effects of its own commit. So the wish holds until their desk stands, and never for a later account.
   useEffect(() => {
-    if (stands === 'now') bringAccount(false);
+    if (stands !== 'now') return;
+    bringAccount(false);
+    waitFor(false);
   }, [stands, looks]);
   const outer = useRef<HTMLDivElement>(null),
     inner = useRef<HTMLDivElement>(null),
@@ -344,13 +358,15 @@ export function Times({
     const from = wanted.current,
       over = outer.current,
       still = inner.current,
-      comes = from ? over : live.current;
-    if (!over || !still || !comes) return settle(from);
+      next = from ? over : live.current,
+      theirs = !from && comes.current;
+    if (!over || !still || !next) return settle(from);
     if (from) over.style.transform = 'translateX(100%)';
     let gone = false,
       runs: Sweep | null = null;
-    void drawn(comes).then(() => {
+    void (theirs ? drawn(next, THEIRS_MS, true) : drawn(next)).then(() => {
       if (gone) return;
+      waitFor(false);
       way.current = runs = sweep(over, still, from, settle);
       over.style.transform = '';
       runs.to(wanted.current);
@@ -416,7 +432,15 @@ export function Times({
         <Activity key={`then:${visit}`} mode={stands === 'now' ? 'hidden' : 'visible'}>
           <div className="otherTime" ref={outer} inert={stands === 'both'}>
             <div className="otherTimeIn" ref={inner}>
-              <Hour plug={plug} hours={hours} scenario={scenario} make={make} leave={leave} settled={stands === 'then'}>
+              <Hour
+                plug={plug}
+                hours={hours}
+                scenario={scenario}
+                make={make}
+                leave={leave}
+                settled={stands === 'then' || opens}
+                opens={opens}
+              >
                 {recorded}
               </Hour>
             </div>

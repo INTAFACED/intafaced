@@ -48,7 +48,7 @@ function Two({ run, time }: { run: Run; /** What the desk's own clock says. */ t
         <dd>Since {clockTime(run.mine.frames[0]!.atMs, 'device', { bare: true })}</dd>
       </div>
       {row(run.mine, nameOf(run.decision), 'mine')}
-      {row(run.other, run.decision ? 'Had you done nothing' : 'Had you closed', 'other')}
+      {row(run.other, run.decision ? 'Doing nothing' : 'Closing', 'other')}
     </dl>
   );
 }
@@ -123,7 +123,7 @@ function Next({ now }: { now: RecordedDesk }) {
   return (
     <>
       {visits && copy ? (
-        <Own copy={copy} />
+        <Own copy={copy} opens={now.opens} />
       ) : (
         <div className="ownTrades">
           <button type="button" className="primary" onClick={now.back}>

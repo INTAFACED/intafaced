@@ -28,6 +28,8 @@ export interface RecordedDesk {
   skip(): void;
   /** The same minute once more, with everything open again. */
   again(): void;
+  /** Their account is read, and its desk is being drawn behind this one. */
+  readonly opens: boolean;
   /** The page that says where every dollar went. */
   dollars(): void;
   /** The stop that stands in the choice, once somebody named one: by hand, or by pressing a price. */

@@ -20,13 +20,13 @@ const said = (now: CopyNow | undefined): string =>
           ? 'Hyperliquid is slow to answer. Still reading…'
           : 'Reading the account…';
 
-export function Own({ copy }: { copy: CopyPart }) {
+export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its desk is being drawn. */ opens: boolean }) {
   const now = val(useFeed(copy.now)),
     book = offeredOf(val(useFeed(copy.books ?? NONE))),
     field = useRef<HTMLInputElement>(null),
     [why, warn] = useState(''),
-    busy = now?.at === 'reading',
-    words = why || said(now);
+    busy = opens || now?.at === 'reading',
+    words = opens ? 'Opening the desk…' : why || said(now);
   const take = (text: string): void => {
     if (!field.current) return;
     const v = text.trim(),
@@ -76,7 +76,7 @@ export function Own({ copy }: { copy: CopyPart }) {
           }}
         />
         <button type="submit" className="primary" disabled={busy}>
-          {busy ? 'Reading…' : 'Show my trades'}
+          {opens ? 'Opening…' : busy ? 'Reading…' : 'Show my trades'}
         </button>
       </div>
       <p role="status" className={why || now?.at === 'failed' ? 'warn' : undefined}>

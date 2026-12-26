@@ -51,15 +51,18 @@ export function sweep(outer: HTMLElement, inner: HTMLElement, open: boolean, don
   };
 }
 
-/** Until its charts are drawn, or as long as anybody would wait. */
-export function drawn(at: HTMLElement, most = 700): Promise<void> {
+const areaOf = (c: HTMLCanvasElement): number => c.clientWidth * c.clientHeight;
+/** Until its charts are drawn, or as long as anybody would wait. `main`: the largest of them has to be there, and not just any. */
+export function drawn(at: HTMLElement, wait = 700, main = false): Promise<void> {
   const from = performance.now();
   return new Promise((ready) => {
     let frames = 0;
     const look = (): void => {
       const sheets = [...at.querySelectorAll<HTMLCanvasElement & { candles?: unknown }>('.box:not([hidden]) canvas')],
-        stands = sheets.some((c) => c.candles && c.width > 0);
-      if ((++frames > 2 && stands) || performance.now() - from > most) return ready();
+        here = sheets.filter((c) => c.candles && c.width > 0),
+        most = Math.max(0, ...sheets.map(areaOf)),
+        stands = main ? here.some((c) => areaOf(c) === most) : here.length > 0;
+      if ((++frames > 2 && stands) || performance.now() - from > wait) return ready();
       requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
