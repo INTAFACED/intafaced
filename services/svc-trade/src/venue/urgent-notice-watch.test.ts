@@ -75,7 +75,7 @@ function makeHarness(state: {
   const store = new InMemoryUrgentNoticeStore();
 
   const venue = partial<UserVenue>({
-    venue: { id: VENUE_ID, displayName: 'Test Venue', kind: 'external-dex', environment: 'testnet' },
+    venue: partial<UserVenue['venue']>({ id: VENUE_ID, proofLevel: 'partner-sandbox' }),
     positions: vi.fn(async (a: UserVenueAccount) => {
       calls.positions++;
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
@@ -97,6 +97,7 @@ function makeHarness(state: {
           withdrawable: parseAmount(eq),
           usedMargin: parseAmount('326'),
           maintenanceMargin: parseAmount('100'),
+          marginRatio: { known: false as const },
           whole: { known: true as const, value: parseAmount(eq) },
         },
       };
