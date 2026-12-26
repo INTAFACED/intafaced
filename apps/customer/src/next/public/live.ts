@@ -22,8 +22,8 @@ const priceFrom = ({ mark, oracle, funding, dayBefore }: PublicPrice): Price => 
 });
 const openIn = ({ places }: PublicAccount): MarketId[] => places.flatMap(({ positions }) => positions.map(({ coin }) => coin));
 
-/** `days: false`: whoever reads the worst days by themselves isn't kept waiting for them here, and nothing is asked twice. */
-export function follow(exchange: Exchange, address: string, { days = true } = {}): Source & { close(): void } {
+/** `days: true` also reads each coin's worst day this year. Whoever reads those by themselves leaves it out, so nothing is asked twice. */
+export function follow(exchange: Exchange, address: string, { days = false } = {}): Source & { close(): void } {
   const { reader, clock } = exchange;
   const began = clock();
   const ears = new Set<(came?: Came) => void>();

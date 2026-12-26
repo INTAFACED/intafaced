@@ -27,7 +27,7 @@ const HISTORIES = 4;
 
 export const look: Look = async (address, notes, coinsOf) => {
   const exchange = new Exchange({ thrift: notes });
-  const source = follow(exchange, address, { days: false });
+  const source = follow(exchange, address);
   let done = () => {};
   try {
     const reading = await new Promise<Reading>((take, no) => {
