@@ -550,6 +550,19 @@ describe('a waiting order goes out at most once', () => {
     expect(world.submit).toHaveBeenCalledTimes(1);
   });
 
+  // Catches: "Nothing was sent. Type it again" about an order that was signed for an exchange that is gone: it may have filled there.
+  it('one at an exchange that is gone is never called unsent, and is asked about once', async () => {
+    const [world, service] = [exchange(), waitService()];
+    world.at.road = 'never arrives';
+    expect(await page(world, service, 'one').yes()).toMatchObject({ kind: 'unknown' });
+    world.at.settles = 'elsewhere';
+    expect(await findsOut(world, service)).toEqual([true]);
+    expect(await findsOut(world, service)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([service.kept.answer, ours(service)]).toEqual(['opened', null]);
+    expect(world.submit).toHaveBeenCalledTimes(1);
+  });
+
   // Catches: asking about an order that is still on its way, which would take it back from under the page that sends it.
   it('leaves one that is on its way in any tab to that tab', async () => {
     const [world, service] = [exchange(), waitService()];
