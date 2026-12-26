@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import type { Account, Known, Live, Plug } from '../../plug.ts';
 import type { Copied, CopyPart, Found } from '../../plug/copy.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { FirstHome, ReadLine } from './book.tsx';
+import { CostliestTenMinutes, FirstHome, ReadLine } from './book.tsx';
 import type { First } from './entry.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -131,5 +131,61 @@ it('stands on their own last figure, says from when it is, and never goes back t
   act(() => root.render(null));
   draw();
   expect(head()).toContain('$5,300.00');
+  act(() => root.unmount());
+});
+
+// Catches: the way to the costliest ten minutes gone from Home while an account is only read, as for somebody signed out who borrows one. The house
+// around such an account has no rooms, so the line has to ask the house outside it.
+it('an account that is only read still leads to its costliest ten minutes', () => {
+  const went: string[] = [],
+    plug = partial<Plug>({
+      replay: partial<NonNullable<Plug['replay']>>({}),
+      quotes: cell(known({})),
+      markets: cell(known([])),
+      who: cell(known(partial<Extract<ReturnType<Plug['who']['read']>, { is: 'known' }>['value']>({ as: 'visitor' }))),
+      positions: cell(known([])),
+      holdings: cell(known([])),
+      orders: cell(known([])),
+      account: cell(known(worth('0'))),
+    }),
+    found = partial<Found>({
+      address: null,
+      at: READ,
+      others: [],
+      there: '5100',
+      here: '5100',
+      elsewhere: null,
+      history: null,
+      dollars: '5100',
+      trades: [],
+      orders: [],
+      coins: [],
+      left: [],
+      leftInAll: 0,
+      turned: [],
+    }),
+    first = partial<First>({
+      active: true,
+      visitor: true,
+      copied: false,
+      waits: false,
+      now: { at: 'read', found, asks: null, refused: null, made: null, visiting: true },
+      copy: partial<CopyPart>({ view: () => partial<Plug>({ ...plug, replay: undefined }) }),
+    }),
+    box = document.createElement('div'),
+    root = createRoot(box);
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, leave: (to) => void went.push(to.room) })}>
+        <FirstHome first={first}>
+          <CostliestTenMinutes />
+        </FirstHome>
+      </HouseIs.Provider>,
+    ),
+  );
+  const line = box.querySelector('button');
+  expect(line?.textContent).toContain('ten minutes that cost');
+  act(() => line!.click());
+  expect(went).toEqual(['replay']);
   act(() => root.unmount());
 });
