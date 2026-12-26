@@ -121,6 +121,17 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     await draw('kept', live([{ ended: 'filled' } as Past]));
     expect(unit()).toBe('Loss');
     saved.clear();
+    // The first estimate on the desk uses the same entry as the loss field and Review.
+    const preview = plug.preview;
+    plug.preview = (draft) => ({
+      ...preview(draft),
+      effect: 'opens',
+      price: '100',
+      size: '16',
+      ifStop: '-61.24',
+      ifTarget: '23.76',
+      filled: { ifStop: '-50', ifTarget: '35' },
+    });
     await draw('new', live([]), 'Daily limit reached');
     expect(unit()).toBe('Loss');
     expect(box.querySelector('.orderAction small')?.textContent).toBe('Daily limit reached');
@@ -128,6 +139,8 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     expect(box.querySelector('[data-label="How much can you lose?"]')).toBeTruthy();
     expect(box.querySelector('.orderAction small')?.textContent).toBe('');
     await type('50');
+    expect(box.querySelector('.profile')?.textContent).toContain('−$50.00');
+    expect(box.querySelector('.levels [data-price="97"]')?.textContent).toContain('−$50.00');
     await press('.orderAction .cta');
     expect(review).toHaveBeenCalledWith(expect.objectContaining({ size: { in: 'risk', amount: '50', atReach: false }, stop: '97' }));
     expect(send).not.toHaveBeenCalled();
@@ -135,6 +148,8 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     await press('[data-unit="base"]');
     await draw('back', live([]));
     expect(unit()).toBe('SOL');
+    await type('16');
+    expect(box.querySelector('.profile')?.textContent).toContain('−$61.24');
   } finally {
     await act(async () => root.unmount());
     box.remove();

@@ -8,6 +8,12 @@ import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
 
+// Loss sizes a new trade at the book price. Review also shows the entry limit.
+// On an addition, filled covers only the new order and cannot stand for the whole trade.
+function studyExits(t: Plan, v = t.preview) {
+  return t.unit === 'loss' && v?.effect === 'opens' && v.filled ? v.filled : v;
+}
+
 /** Ask the account at each price. It can hit a stop or liquidation on the way there. The whole trade counts, as in the review and beside the size. */
 function atPrice(t: Plan, id: string, value: Dec) {
   if (t.pos?.guardsRead === 'unknown' || t.pos?.guardsRead === 'old') return undefined;
@@ -29,8 +35,9 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
   const marketOrdersKey = marketOrders.map((o) => `${o.id}:${o.side}:${o.price}:${o.size}:${waitingSize(o)}`).join('|');
   // One order or several: both have a stop, a target and an entry of their own.
   const opens = t.draft?.do === 'open' || t.draft?.do === 'ladder' ? t.draft : null;
+  const exits = studyExits(t);
   const draftKey = opens
-    ? `${JSON.stringify(opens)}|${t.kind}|${t.ref ?? ''}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
+    ? `${JSON.stringify(opens)}|${t.kind}|${t.ref ?? ''}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${exits?.ifStop ?? ''}|${exits?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
     : `${t.kind}|${t.ref ?? ''}`;
   const quoteKey = `${t.quote?.mark ?? ''}|${t.quote?.last ?? ''}|${t.quote?.index ?? ''}|${t.quote?.high24h ?? ''}|${t.quote?.low24h ?? ''}|${t.quote?.ask ?? ''}|${t.quote?.bid ?? ''}`;
   const rowsKey = `${marketOrdersKey}#${draftKey}#${quoteKey}`;
@@ -84,8 +91,8 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
       point('24h low', t.quote?.low24h);
       point('Liquidation', pos.liquidation);
     } else if (opens) {
-      if (opens.stop !== 'none') point('Stop', opens.stop, t.preview?.ifStop);
-      if (opens.target !== 'none') point('Target', opens.target, t.preview?.ifTarget);
+      if (opens.stop !== 'none') point('Stop', opens.stop, exits?.ifStop);
+      if (opens.target !== 'none') point('Target', opens.target, exits?.ifTarget);
     }
     if (opens?.do === 'ladder') point('Average', t.preview?.average);
     else if (t.kind === 'limit' && t.draft) point('Limit', t.ref);
@@ -189,7 +196,8 @@ function returnsAt(m: Market, t: Plan, price: Dec) {
   const loss = cmp(price, t.preview.price) < 0 === (t.side === 'long');
   // Past its own stop or target the trade is over: from there on it makes what it made there.
   const exit = loss ? t.draft.stop : t.draft.target;
-  if (past(t, price, exit)) return [was, loss ? t.preview.ifStop : t.preview.ifTarget] as const;
+  const field = loss ? 'ifStop' : 'ifTarget';
+  if (past(t, price, exit)) return [was, studyExits(t)?.[field]] as const;
   const trial = t.p.preview({
     ...t.draft,
     size: { in: 'base', amount: t.preview.size },
@@ -198,7 +206,7 @@ function returnsAt(m: Market, t: Plan, price: Dec) {
   });
   // Too little money for the order is said once, over the button; what it would make at each price stays true.
   const poor = t.preview.problems.some((x) => x.weight === 'stops');
-  return [was, !poor && trial.problems.some((x) => x.weight === 'stops') ? null : loss ? trial.ifStop : trial.ifTarget] as const;
+  return [was, !poor && trial.problems.some((x) => x.weight === 'stops') ? null : studyExits(t, trial)?.[field]] as const;
 }
 /** The desk can draw straight lines between exits. At the cursor it always
  * asks the engine again, including any stop or target on the way. */
@@ -213,9 +221,10 @@ export function Profile({ m, t }: { m: Market; t: Plan }) {
     select(Math.round(((e.clientX - rect.left) * 100) / rect.width) - 50);
   };
   const mark = t.quote?.mark;
+  const exits = studyExits(t);
   const draftKey =
     t.draft?.do === 'open'
-      ? `${JSON.stringify(t.draft)}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${t.preview?.ifStop ?? ''}|${t.preview?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
+      ? `${JSON.stringify(t.draft)}|${t.preview?.price ?? ''}|${t.preview?.size ?? ''}|${t.preview?.effect ?? ''}|${exits?.ifStop ?? ''}|${exits?.ifTarget ?? ''}|${t.preview?.problems.some((x) => x.weight === 'stops') ? 1 : 0}`
       : '';
   type CurveData = {
     left: ReturnType<typeof returnsAt>;
