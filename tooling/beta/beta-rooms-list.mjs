@@ -20,7 +20,8 @@ export const ROOMS = Object.freeze([
     connections: 4,
     heapMb: 512,
     door: 'TRADER_RECORD_FRONT_DOOR',
-    // The real exchange, whose public lists it reads. It has no key, no order and no money.
+    // It reads the real exchange's public lists for whoever pastes an address (project-state decision PR #5741). It has no key, no order and
+    // no money, and `checkRecorder` in tooling/ci/boundary-scan.mjs holds it to that.
     reaches: ['record.intafaced.com'],
     settings: {
       // Of the exchange's 1,200 points a minute for one internet address. The beta's own reader may ask 1,100 in a full one: 1,000 and

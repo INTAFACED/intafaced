@@ -4,7 +4,7 @@
       "rule": "R-host",
       "file": "services/svc-trader-record/src/exchange.ts",
       "detail": "names the real exchange",
-      "reason": "reads public accounts for a signed record, on the owner's decision of 24 December 2026 (project-state#5608): no orders, no keys, no money, and nothing leaves until TRADER_RECORD_WEIGHT_PER_MINUTE is set"
+      "reason": "reads public accounts for a signed record, for whoever pastes an address (project-state decision PR #5741). `checkRecorder` in boundary-scan.mjs holds the service to reading: one file connects, and nothing can sign or send an order"
     },
     {
       "rule": "B-deps",
