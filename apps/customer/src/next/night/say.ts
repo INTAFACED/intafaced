@@ -2,7 +2,7 @@
 import type { PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Reason } from './answer';
 import type { Repair, Row, ShrinkOffer, TightenedStop } from './rows';
-import { ONE, mul, shortName, type Amount, type MarketId, min, sum } from './sums';
+import { ONE, shortName, type Amount, type MarketId, min, sum } from './sums';
 import { names, num, pct, some } from './words';
 
 export const WORDS = {
