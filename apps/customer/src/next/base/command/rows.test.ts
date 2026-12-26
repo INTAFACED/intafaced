@@ -539,6 +539,42 @@ it('rejects a changed stop and never repeats a question as a trade', () => {
   box.close();
 });
 
+// Catches: every tick of the market making Enter deaf for 0.6 s beside "No. BTC has no stop" (met on the beta, real Brave).
+it('lets Enter through when only the offered stop went along with the market', () => {
+  let shown = '47493';
+  const prepareStop = vi.fn();
+  const lines = {
+    ...live(null),
+    read: () =>
+      live({
+        id: 'eth-stop',
+        moment: 'leave' as const,
+        words: 'ETH has no stop.',
+        market: ETH.id,
+        stake: '15',
+        until: null,
+        button: 'Add a stop',
+        press: { do: 'protect' as const, market: ETH.id, stop: shown, target: 'keep' as const },
+      }).read(),
+  };
+  const plug = basePlug({
+    positions: live([{ ...ethPos, stop: null }]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: lines }),
+  });
+  let at = 0;
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop }, { now: () => at });
+  box.open('Am I safe?');
+  at = 5000;
+  shown = '47494';
+  box.refresh();
+  at = 5100;
+  box.run(box.read().rows[0]);
+  expect(box.read().hint).toBeNull();
+  expect(prepareStop).toHaveBeenCalledTimes(1);
+  expect(prepareStop.mock.calls[0]![0]).toMatchObject({ press: { stop: '47494' } });
+  box.close();
+});
+
 // Catches: an expired, unread or changed safe-money offer opening a different move under an old button.
 it('only offers the current safe-money move, and never an external send or an unbounded amount', () => {
   const draft = { do: 'move', asset: 'USDC', amount: '8000', from: 'trading', to: 'wallet' } as const;
