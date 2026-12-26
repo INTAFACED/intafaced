@@ -16,7 +16,7 @@ import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plu
 import type { Have } from '../../money/have.ts';
 import { isVenueOrderWorking } from '../../orders/order-status.ts';
 import { mmOf } from '../../risk/draft-impact.ts';
-import { derive, type Get } from '../../store.ts';
+import { derive, type Get, type Pace } from '../../store.ts';
 import { assessSafeStatus, checkSafeMove, safeLine } from './engine.ts';
 import { divCeil, formatDec, parseExactDec, SCALE } from './math.ts';
 import { spareOffer } from './spare.ts';
@@ -25,6 +25,7 @@ import type { SafeAccountFacts, SafeMarketFact, SafeOrderFact, SafePositionFact,
 
 const BPS_DIV = 10_000n;
 const HOUR_SECONDS = 3_600n;
+const PRICES_COUNT_EVERY_MS = 2_000;
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
@@ -261,6 +262,23 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
 /** Create the live `SafeMoneyPart` attached to `Plug.safeMoney`. */
 export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
   const reading: Get = (store) => store.read();
+  /**
+   * What somebody has is worth something else at each new price, and safe money then nearly always says the same. What they set, sent or traded, and
+   * what was read for the first time, counts at once.
+   */
+  const pace: Pace = {
+    everyMs: PRICES_COUNT_EVERY_MS,
+    but: derive((get): readonly unknown[] => {
+      const haveNow = get(deps.have);
+      const value = valueOf(haveNow);
+      const settled = get(deps.trades);
+      return [
+        ...[deps.who, deps.bills, deps.store, deps.store.silence, deps.ways, deps.moves].map((one) => get<unknown>(one)),
+        ...[haveNow.is, value?.stands, value?.copied, settled.is, valueOf(settled)?.length, deps.risked(get)?.orders],
+        ...[deps.tradingStays(get), deps.tradingComing?.(get)],
+      ];
+    }),
+  };
 
   const status: Live<SafeMoneyStatus> = derive((get): Known<SafeMoneyStatus> => {
     const whoNow = get(deps.who);
@@ -289,7 +307,7 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
         haveNow.is === 'old' ||
         (value.moveOffer === null && (get(deps.ways).is === 'loading' || deps.tradingComing?.(get) === true)));
     return { is: 'known', value: coming ? { ...value, coming } : value, at };
-  });
+  }, pace);
 
   const line: Live<Line | null> = derive((get): Known<Line | null> => {
     const whoNow = get(deps.who);
@@ -311,7 +329,7 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
     const silKnown = get(deps.store.silence);
     const silence = silKnown.is === 'known' || silKnown.is === 'old' ? silKnown.value : { ignored: {} };
     return { is: 'known', value: safeLine(facts, silence), at };
-  });
+  }, pace);
 
   return {
     setting: deps.store,

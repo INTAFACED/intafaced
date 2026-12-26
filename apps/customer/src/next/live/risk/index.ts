@@ -10,7 +10,7 @@ import type { After } from '../act';
 import type { Have } from '../money/have';
 import { depth, markets, quote } from '../market';
 import { cell } from '../cell';
-import { derive, has, live, map, type Get } from '../store';
+import { derive, has, live, map, type Get, type Pace } from '../store';
 import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { assessLiveDraft, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { mostOf } from './most';
@@ -83,6 +83,21 @@ function walkCheck(
   };
 }
 
+/** Who it is, what they have without what a price moves (their trades, stops and orders), and whether that is of now. */
+const heldNow = derive((get): readonly unknown[] => {
+  const own = get(risked);
+  if (!has(own)) return [whose(get), own.missing];
+  const { mode, positions: trades, orders, protections } = own.value;
+  return [
+    whose(get),
+    own.late,
+    mode,
+    orders,
+    protections,
+    trades.map((one) => [one.symbol, one.side, one.size, one.marginMode, one.leverageBps].join(' ')).join(),
+  ];
+});
+
 const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<MarketId, Dec>>): boolean => {
   const keysA = Object.keys(a);
   if (keysA.length !== Object.keys(b).length) return false;
@@ -91,6 +106,8 @@ const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<Marke
 
 /** A price moves a stop that holds on the worst day by little, and to judge it takes longer than to count the whole account. */
 const STOPS_EVERY_MS = 3_000;
+/** At the next price both nearly always say the same. */
+const DANGERS_EVERY_MS = 2_000;
 /**
  * Judge-verified wide stop prices for Home, desk, and phone using only light already-subscribed feeds.
  * Lazy-loads `./walk-away` only when at least one bare position and readable worst-day history exist.
@@ -109,12 +126,7 @@ function stopsCheck(
     return last;
   };
   // a trade, a stop or an order counts at once, and so does what this waits for
-  const but = derive((get): readonly unknown[] => {
-    const own = get(risked);
-    const held = has(own) ? own.value : null;
-    const trades = held?.positions.map((one) => [one.symbol, one.side, one.size, one.marginMode, one.leverageBps].join(' ')).join();
-    return [get(loader.loaded), worstDay && get(worstDay), get(holds), held?.mode, held?.orders, held?.protections, trades];
-  });
+  const but = derive((get): readonly unknown[] => [get(loader.loaded), worstDay && get(worstDay), get(holds), get(heldNow)]);
   const check = (get: Get): Known<Readonly<Record<MarketId, Dec>>> => {
     if (!worstDay) return empty();
     const summary = get(leaving);
@@ -199,9 +211,10 @@ export function createRisk({
     };
   };
   const reading: Get = (one) => one.read();
-  const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))));
+  const pace: Pace = { everyMs: DANGERS_EVERY_MS, but: derive((get): readonly unknown[] => [get(holds), get(heldNow)]) };
+  const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))), pace);
   // Home needs only what stays at the exchange.
-  const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))));
+  const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))), pace);
   const loader = createWalkLoader();
   const walkAway = walkCheck(leaving, around, loader, worstDay);
   const sharedStops = stopsCheck(leaving, around, loader, holds, worstDay);
