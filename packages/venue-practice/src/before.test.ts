@@ -32,7 +32,7 @@ describe('what a closed trade made', () => {
       fill('sell', '0.5', '2', { made: a('-3.000004'), fee: a('0.000001') }),
       fill('sell', '1.5', '1.5', { made: a('10'), fee: a('-0.05') }),
     ];
-    expect(closedOf(trade)).toEqual([{ symbol: 'BTC-PERP', side: 'long', result: a('6.749992'), closedAt: new Date(trade[3]!.atMs) }]);
+    expect(closedOf(trade)).toEqual([{ symbol: 'BTC-PERP', side: 'long', result: a('6.749992'), filledAt: new Date(trade[3]!.atMs) }]);
   });
 
   // Catches: a long that turned into a short in one fill told as one trade, or its fee counted twice or lost.
@@ -69,11 +69,11 @@ describe('what leaves about an account', () => {
   // Catches: one exact fill, or the second of it, of the account that we lend. The public list of trades names both sides of each.
   it('is of a lent one no fill, no size, no price and no time of day', () => {
     const one = told(true);
-    expect(one.closed).toEqual([{ symbol: 'BTC-PERP', side: 'long', result: a('17.3'), closedAt: expect.any(Date) }]);
+    expect(one.closed).toEqual([{ symbol: 'BTC-PERP', side: 'long', result: a('17.3'), filledAt: expect.any(Date) }]);
     expect(one.fills).toEqual([]);
-    for (const at of [one.from!, one.closed[0]!.closedAt]) expect(at.toISOString()).toMatch(/T00:00:00\.000Z$/);
+    for (const at of [one.tradesFrom!, one.closed[0]!.filledAt]) expect(at.toISOString()).toMatch(/T00:00:00\.000Z$/);
     // the day behind the first one, so that nothing of a half day is called whole
-    expect(one.from!.getTime()).toBeGreaterThanOrEqual(AT);
+    expect(one.tradesFrom!.getTime()).toBeGreaterThanOrEqual(AT);
     const wire = JSON.stringify(one, (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value));
     for (const { size, price, id, atMs } of fills)
       for (const secret of [String(size), String(price), `"${id}`, new Date(atMs).toISOString()]) expect(wire).not.toContain(secret);
@@ -81,13 +81,13 @@ describe('what leaves about an account', () => {
 
   it('is of a pasted one everything, the newest first, up to the moment it was read', () => {
     const one = told(false);
-    expect(one).toMatchObject({ lent: false, from: new Date(AT), closed: [{ closedAt: new Date(fills[1]!.atMs) }] });
-    expect(one.fills.map(({ side, size, price, fee, made }) => [side, size, price, fee, made])).toEqual([
+    expect(one).toMatchObject({ lent: false, tradesFrom: new Date(AT), closed: [{ filledAt: new Date(fills[1]!.atMs) }] });
+    expect(one.fills.map(({ side, size, price, fee, realisedPnl }) => [side, size, price, fee, realisedPnl])).toEqual([
       ['sell', a('1.2345'), a('48140.1'), a('0.1'), a('17.5')],
       ['buy', a('1.2345'), a('48123.5'), a('0.1'), null],
     ]);
     const early = beforeOf({ lines: fills, fromMs: null }, { coins: NO_COINS, lent: false, untilMs: fills[0]!.atMs });
-    expect([early.fills.length, early.closed.length, early.from]).toEqual([1, 0, null]);
+    expect([early.fills.length, early.closed.length, early.tradesFrom]).toEqual([1, 0, null]);
   });
 
   // Catches: "nothing is missing since" a day whose trades were cut off the end of a long list.
@@ -98,8 +98,8 @@ describe('what leaves about an account', () => {
     ]).flat();
     const of = (lent: boolean) => beforeOf({ lines: many, fromMs: AT }, { coins: NO_COINS, lent, untilMs: AT + 1_000 * 24 * HOUR });
     const last = AT + 2 * 24 * HOUR + HOUR;
-    expect([of(false).closed.length, of(false).from]).toEqual([100, new Date(last + 1)]);
-    expect(of(true).from!.getTime()).toBeGreaterThan(last);
-    expect(of(true).from!.toISOString()).toMatch(/T00:00:00\.000Z$/);
+    expect([of(false).closed.length, of(false).tradesFrom]).toEqual([100, new Date(last + 1)]);
+    expect(of(true).tradesFrom!.getTime()).toBeGreaterThan(last);
+    expect(of(true).tradesFrom!.toISOString()).toMatch(/T00:00:00\.000Z$/);
   });
 });

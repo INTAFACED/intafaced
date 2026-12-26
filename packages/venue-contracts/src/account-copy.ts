@@ -188,8 +188,8 @@ export interface AccountClosedTrade {
   readonly side: 'long' | 'short';
   /** What it made after its fees, in dollars. What holding it cost or brought is not in it. */
   readonly result: Amount;
-  /** Of an account that is lent only the day, at 00:00 UTC. */
-  readonly closedAt: Date;
+  /** When its last fill was. Of an account that is lent only the day, at 00:00 UTC. */
+  readonly filledAt: Date;
 }
 
 /**
@@ -201,7 +201,7 @@ export interface AccountBefore {
   readonly state: 'coming' | 'here' | 'missing' | 'too_often';
   readonly lent: boolean;
   /** From here on no trade is missing. Null: there never was an older one, or `state` isn't `here`. Of a lent account a day begins there. */
-  readonly from: Date | null;
+  readonly tradesFrom: Date | null;
   readonly closed: readonly AccountClosedTrade[];
   /** Empty for a lent account. */
   readonly fills: readonly AccountFillBefore[];
@@ -216,8 +216,8 @@ export interface AccountFillBefore {
   /** In dollars. Null: it was paid in something else. */
   readonly fee: Amount | null;
   /** What it made without fees. Null: it closed nothing. */
-  readonly made: Amount | null;
-  readonly at: Date;
+  readonly realisedPnl: Amount | null;
+  readonly filledAt: Date;
 }
 
 export interface UserVenueAccountCopy {

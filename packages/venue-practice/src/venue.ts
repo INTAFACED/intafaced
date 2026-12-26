@@ -315,6 +315,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const nobody = (): AccountChange => new AccountChange(newAccount(0, '', this.clock()), this.clock());
     const books = options.addresses
       ? new BorrowedBooks(options.addresses, {
+          lent: this.store.lent(),
+          keepLent: (all) => this.store.keepLent(all),
           now: () => this.clock().getTime(),
           ours: (address) => this.store.knows(address) || (this.copies?.pasted(address) ?? false),
           look: (source) => this.writeCopy(nobody(), source),

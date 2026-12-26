@@ -5,7 +5,17 @@ import type { CopySource } from './copy.js';
 
 export type BookReads = Pick<AddressReader, 'account' | 'coins' | 'traders'>;
 
+/** One that was offered, and until when it can still be asked about. */
+export interface LentBook {
+  readonly id: string;
+  readonly address: string;
+  readonly untilMs: number;
+}
+
 export interface BooksDeps {
+  /** Those of before a restart: our service began anew, and somebody is still looking at one of them. */
+  readonly lent: readonly LentBook[];
+  readonly keepLent: (all: readonly LentBook[]) => void;
   readonly now: () => number;
   /** Somebody of ours: they have an account here, or it is an address that one of them pasted. */
   readonly ours: (address: string) => boolean;
@@ -62,12 +72,11 @@ const withoutStop = ({ positions, orders }: AccountFound): number =>
 
 /**
  * Two or three real books from the public chain, for whoever has no address of their own. They are picked among those who trade right now,
- * only while somebody asks for them. Whose they are is known here and told to nobody, and none is ever one of our own people.
+ * only while somebody asks for them. Whose they are is known here and in our file for some hours, told to nobody, and none is ever one of our own people.
  */
 export class BorrowedBooks {
   private books: { readonly book: BorrowedBook; readonly address: string }[] = [];
-  /** Each one that was offered, until when it can still be asked about. */
-  private readonly given = new Map<string, { readonly address: string; readonly untilMs: number }>();
+  private readonly given: Map<string, LentBook>;
   private pickedAt = Number.NEGATIVE_INFINITY;
   private picking = false;
   private named = 0;
@@ -78,6 +87,7 @@ export class BorrowedBooks {
     private readonly deps: BooksDeps,
   ) {
     this.since = deps.now();
+    this.given = new Map(deps.lent.map((one) => [one.id, one]));
   }
 
   /** What there is now. The first who asks waits for them a little, and asks again. */
@@ -85,11 +95,12 @@ export class BorrowedBooks {
     const now = this.deps.now();
     const age = now - this.pickedAt;
     if (!this.picking && age > (this.books.length < BOOKS ? AGAIN_MS : KEPT_MS)) void this.pick();
-    for (const [id, { untilMs }] of this.given) if (untilMs < now) this.given.delete(id);
-    return this.books.map(({ book, address }) => {
-      this.given.set(book.id, { address, untilMs: now + GIVEN_MS });
-      return book;
-    });
+    const over = [...this.given.values()].filter(({ untilMs }) => untilMs < now);
+    for (const { id } of over) this.given.delete(id);
+    const fresh = this.books.filter(({ book }) => !this.given.has(book.id));
+    for (const { book, address } of fresh) this.given.set(book.id, { id: book.id, address, untilMs: now + KEPT_MS + GIVEN_MS });
+    if (over.length > 0 || fresh.length > 0) this.deps.keepLent([...this.given.values()]);
+    return this.books.map(({ book }) => book);
   }
 
   addressOf(id: string): string | null {
@@ -100,7 +111,7 @@ export class BorrowedBooks {
   /** It can't be copied any more: its owner closed everything, or it is one of ours by now. */
   drop(id: string): void {
     this.books = this.books.filter(({ book }) => book.id !== id);
-    this.given.delete(id);
+    if (this.given.delete(id)) this.deps.keepLent([...this.given.values()]);
   }
 
   private async pick(): Promise<void> {

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts/trpc';
 import { partial } from '@intafaced/service-kit/testing';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
-import type { AccountBefore, AccountReading } from '@intafaced/venue-contracts';
+import { decodeVenueWire, encodeVenueWire, type AccountBefore, type AccountReading, type AsOf } from '@intafaced/venue-contracts';
 import { accountLookRouter, Lookers, type AccountCopyDoor } from './account-copy.js';
 
 type Venue = Awaited<ReturnType<AccountCopyDoor['venue']>>;
@@ -23,19 +23,23 @@ const reading: AccountReading = {
 const BEFORE: AccountBefore = {
   state: 'here',
   lent: true,
-  from: new Date('2026-12-01T00:00:00Z'),
-  closed: [{ symbol: 'BTC-PERP', side: 'long', result: a('11.75'), closedAt: new Date('2026-12-20T00:00:00Z') }],
+  tradesFrom: new Date('2026-12-01T00:00:00Z'),
+  closed: [{ symbol: 'BTC-PERP', side: 'long', result: a('11.75'), filledAt: new Date('2026-12-20T00:00:00Z') }],
   fills: [],
 };
 
 function look(lookers = new Lookers()) {
   const visitorReading = vi.fn(async () => ({ venueId: 'practice', value: reading, asOf: new Date(), reportedAt: new Date() }));
-  const visitorBefore = vi.fn(async (_visitor: string, id: string) => ({
-    venueId: 'practice',
-    value: id === reading.id ? BEFORE : null,
-    asOf: new Date(),
-    reportedAt: new Date(),
-  }));
+  // The exchange is another service, so its answer comes over the wire between them.
+  const visitorBefore = vi.fn(async (_visitor: string, id: string) =>
+    decodeVenueWire<AsOf<AccountBefore | null>>(
+      JSON.parse(
+        JSON.stringify(
+          encodeVenueWire({ venueId: 'practice', value: id === reading.id ? BEFORE : null, asOf: new Date(), reportedAt: new Date() }),
+        ),
+      ),
+    ),
+  );
   const venue = partial<Venue>({ venue: partial<Venue['venue']>({ displayName: 'Practice' }), visitorReading, visitorBefore });
   const door = partial<AccountCopyDoor>({ venue: async () => venue });
   const from = (callerIp?: string) =>

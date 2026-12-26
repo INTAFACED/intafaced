@@ -37,12 +37,13 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   - The address lies only in this file, and no log line holds it. It goes on one press (`forgetCopied`), out of every copy of theirs, and with a copy that is taken back:
     a copy that can't come back any more keeps neither the address nor what happened there (project-state decision PR #5606).
   - **Borrowed books** (`src/books.ts`) are for whoever has no address: two or three real ones, picked among those who trade at that moment.
-    Whose they are is told to nobody and kept nowhere, and none belongs to somebody who trades here or whose address was pasted here.
+    Whose they are is told to nobody. It lies only in this file and for some hours, so that a new version of our service doesn't end what somebody
+    looks at. None belongs to somebody who trades here or whose address was pasted here.
+    A signed-in copy keeps the public chart separately until the copy is forgotten or discarded. Each point has only a time and a worth.
+    Those points never enter the account's own balances, returns or trading history.
   - **What a looked-at account did before** (`src/before.ts`) is read once, and only when somebody asks for it. A pasted account shows its fills
     and its closed trades. A borrowed one shows only closed trades, each with market, side, result and day: the public list of trades names both
     sides, so one exact fill would tell whose account it is. For the same reason its orders carry only the day they were placed.
-    A signed-in copy keeps the public chart separately until the copy is forgotten or discarded. Each point has only a time and a worth.
-    Those points never enter the account's own balances, returns or trading history.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.
   They never meet another person, and nothing they do shows in the prices anybody sees.
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and
