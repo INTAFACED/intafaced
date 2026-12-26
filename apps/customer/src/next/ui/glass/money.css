@@ -2392,15 +2392,19 @@
 @media (max-height: 710px) {
   /* Every line of the month at once, in two columns, where one below the other would leave the last ones out of sight. */
   .money .months .mo-lines {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: space-evenly;
+    display: block;
+    columns: 2;
     column-gap: 26px;
   }
   .money .months .mo-line {
     gap: 8px;
+    height: 18px;
+    break-inside: avoid;
     & > i {
       display: none;
+    }
+    & .n {
+      width: auto;
     }
     & .name {
       flex: 1 1 0;

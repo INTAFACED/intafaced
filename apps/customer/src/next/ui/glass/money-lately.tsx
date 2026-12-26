@@ -83,8 +83,8 @@ export function Lately(): JSX.Element {
         more={
           a?.sums ? (
             <span className="dim l-sums">
-              {sumsOf(a.sums).map((x, i, all) => (
-                <i key={x}>{i < all.length - 1 ? `${x}, ` : x}</i>
+              {sumsOf(a.sums).map((x, i) => (
+                <i key={x}>{i ? `, ${x}` : x}</i>
               ))}
             </span>
           ) : null
