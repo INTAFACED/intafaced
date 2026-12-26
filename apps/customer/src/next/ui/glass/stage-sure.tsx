@@ -14,6 +14,7 @@ import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../col
 import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { useStands } from '../columns/stands.ts';
+import { takesAway, useWaiting } from '../columns/waiting.ts';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
@@ -321,7 +322,7 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
         words={r && !old ? plain(r.words) : waits}
         changed={r?.changed}
       >
-        {v?.removes?.length ? <Say warn>{`This takes your ${v.removes.join(' and your ')} away.`}</Say> : null}
+        {takesAway(v) ? <Say warn>{takesAway(v)}</Say> : null}
         {r?.preview.problems.map((p) => (
           <Say key={p.words} warn>
             {plain(p.words)}
@@ -652,6 +653,8 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     turned = useTurned(draft, since),
     [sent] = useState(() => since ?? Date.now()),
     now = useStands(draft, out, sent, made),
+    after = useAfter(),
+    waiting = useWaiting(draft, out).left,
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result !== 'accepted')
     return (
@@ -768,6 +771,12 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
         )}
       </Slip>
       <CloseRest rest={rest} />
+      {waiting ? (
+        <>
+          <Say warn>{waiting.words}</Say>
+          <Press press={() => after({ k: 'sure', draft: waiting.cancel }, null)}>{waiting.name}</Press>
+        </>
+      ) : null}
       <div className="from-here">
         {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}

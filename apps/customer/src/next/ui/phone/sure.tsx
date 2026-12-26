@@ -29,6 +29,7 @@ import { marginRows } from '../columns/margin.ts';
 import { isOut } from '../columns/can.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
+import { takesAway } from '../columns/waiting.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
@@ -145,7 +146,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
           {x}
         </p>
       ))}
-      {v?.removes?.length ? <p className="note warn">{`This takes your ${v.removes.join(' and your ')} away.`}</p> : null}
+      {takesAway(v) ? <p className="note warn">{takesAway(v)}</p> : null}
       {v?.problems.map((p) => (
         <p key={p.words} className="note warn">
           {plain(p.words)}
