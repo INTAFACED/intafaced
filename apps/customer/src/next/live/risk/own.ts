@@ -20,7 +20,21 @@ const programs = own(
   (from, one, signal) => from.agents(one, signal),
   MINUTE,
 );
-/** The programs INTAFACED holds for this person. One that can't be read is left out, and then it counts as somebody else's. */
+type Read<T> = { readonly ok: true; readonly data: T } | { readonly ok: false };
+interface Keyed {
+  readonly agentAddress: string;
+}
+/** The keys INTAFACED holds for this person, and those of their own browsers. One that can't be read counts as somebody else's. */
+export const ownKeys = (
+  stops: Read<Keyed>,
+  coins: Read<Keyed>,
+  session: Read<{ readonly current: Keyed | null; readonly elsewhere?: readonly Partial<Keyed>[] }>,
+): readonly string[] =>
+  [
+    stops.ok && stops.data,
+    coins.ok && coins.data,
+    ...(session.ok ? [session.data.current, ...(session.data.elsewhere ?? [])] : []),
+  ].flatMap((one) => (one && one.agentAddress ? one.agentAddress.toLowerCase() : []));
 const ourPrograms = own<readonly string[]>(
   (one) => `next-our-programs:${one}`,
   async (from, one, signal) => {
@@ -29,12 +43,7 @@ const ourPrograms = own<readonly string[]>(
       from.spotAgent(one, signal),
       createTradingSessionApi(api.read()).session(one),
     ]);
-    const held = [
-      ...(stops.ok ? [stops.data.agentAddress] : []),
-      ...(coins.ok ? [coins.data.agentAddress] : []),
-      ...(session.ok && session.data.current ? [session.data.current.agentAddress] : []),
-    ];
-    return { ok: true, data: { value: held.map((address) => address.toLowerCase()), asOf: new Date().toISOString() } };
+    return { ok: true, data: { value: ownKeys(stops, coins, session), asOf: new Date().toISOString() } };
   },
   MINUTE,
 );
