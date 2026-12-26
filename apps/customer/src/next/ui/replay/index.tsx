@@ -44,6 +44,7 @@ function shortAddr(addr: string): string {
 export function ReplayRoom({
   plug,
   back,
+  toTrades,
   phone,
   leave,
   onDeskOpen,
@@ -51,6 +52,8 @@ export function ReplayRoom({
 }: {
   readonly plug: Plug;
   readonly back: () => void;
+  /** The way back for somebody who came from one of their trades. */
+  readonly toTrades?: () => void;
   readonly phone: boolean;
   readonly leave?: ProductProps['leave'];
   readonly onDeskOpen?: (open: boolean) => void;
@@ -570,6 +573,8 @@ export function ReplayRoom({
   };
 
   const showingTrade = activeTrade && !customLoaded ? activeTrade : null;
+  const goBack = showingTrade && toTrades ? toTrades : back;
+  const backName = goBack === back ? '← Home' : '← Activity';
   const titleLead = showingTrade
     ? `Your ${coinOf(showingTrade.market)} trade`
     : scenario?.source === 'recorded'
@@ -702,15 +707,17 @@ export function ReplayRoom({
       <div className="rp-desk-screen">
         <header className="rp-desk-quiet">
           <div className="rp-quiet-left">
-            <button type="button" className="back-to" onClick={back}>
-              ← Home
+            <button type="button" className="back-to" onClick={goBack}>
+              {backName}
             </button>
             <span className="rp-quiet-crumb">
               <b>{titleLead}</b> · {windowLabel}
               {addrSuffix}
             </span>
-            <span className="rp-quiet-sep">·</span>
-            <span className="dim">The next ten minutes are hidden</span>
+          </div>
+          <div className="rp-desk-ask">
+            <b>Change one decision. The next ten minutes are hidden.</b>
+            <span className="dim">Simulation · Account untouched</span>
           </div>
           <button type="button" className="rp-link-quiet" onClick={() => setInfoOpen(true)}>
             What is estimated
@@ -761,10 +768,10 @@ export function ReplayRoom({
             className="back-to"
             onClick={() => {
               lookupAbortRef.current?.abort();
-              back();
+              goBack();
             }}
           >
-            ← Home
+            {backName}
           </button>
           {!phone && scenario ? (
             <span className="rp-quiet-crumb">

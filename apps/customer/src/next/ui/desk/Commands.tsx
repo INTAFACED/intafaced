@@ -192,7 +192,8 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
   const p = usePlug(),
     s = box.state,
     c = box.command,
-    preview = usePreviewMarket();
+    preview = usePreviewMarket(),
+    /** The question in the empty line: it can be asked as it stands there. */ asks = s.text ? null : suggestionFor(p);
   const voiceStatus =
     voice.state.status === 'listening' ? 'Your voice stays on this computer. Nothing is sent by speaking.' : voice.state.notice;
   const line = s.rows.find((r) => r.thing.is === 'line')?.thing;
@@ -236,7 +237,13 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             if (!e.target.value) pasted.current = false;
             box.field.onChange(e);
           }}
-          placeholder={suggestionFor(p) ?? 'Search, trade or say what to do'}
+          placeholder={asks ?? 'Search, trade or say what to do'}
+          onKeyDown={(e) => {
+            if (!asks || e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            c.type(asks);
+          }}
         />
         {s.ghost && (
           <button
@@ -248,6 +255,20 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             }}
           >
             {s.ghost}
+            <kbd>Tab</kbd>
+          </button>
+        )}
+        {asks && (
+          <button
+            tabIndex={-1}
+            aria-label={`Ask: ${asks}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              voice.abort();
+              c.type(asks);
+            }}
+          >
+            Ask
             <kbd>Tab</kbd>
           </button>
         )}

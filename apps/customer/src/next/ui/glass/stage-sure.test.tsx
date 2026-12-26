@@ -48,6 +48,10 @@ import { Big, Press } from './stage-parts.tsx';
 import { LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
+import { AGAIN } from '../../base/again.ts';
+import { askedReplay, endReplay } from '../../base/replay-of.ts';
+import { Done } from '../columns/sure.tsx';
+import type { ReplayPart } from '../../plug/replay.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -401,6 +405,62 @@ test('a close shows what the trade made after fees, and never its size in that p
   expect(figure()).toBe('−$0.15');
   for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.0598', 'This close alone−$0.02'])
     expect(box.textContent).toContain(says);
+});
+
+// Catches: the receipt of a trade that lost saying nothing about living it again, on the laptop and on the phone, while Activity offers it (seen on the
+// beta on 26 Dec 2026), and offering another trade of that coin.
+test.each([
+  ['laptop', Receipt],
+  ['phone', Done],
+] as const)('the %s’s receipt leads from the trade that just lost to living that one again', (_, Page) => {
+  const now = Date.now(),
+    lost = (id: string, closedAt: number) =>
+      partial<Trade>({ id, market: 'ETH-PERP', side: 'long', openedAt: closedAt - 15 * 60_000, closedAt, result: '-0.82' }),
+    trades = cell<readonly Trade[]>([lost('older', now - 3_600_000)]),
+    left: string[] = [],
+    plug = partial<Plug>({
+      told,
+      holds,
+      trades,
+      positions: cell([]),
+      markets: cell([partial<Market>({ id: 'ETH-PERP', base: 'ETH', kind: 'perp', priceStep: () => '0.1' })]),
+      dangers: cell([]),
+      watchlist: cell([]),
+      orders: cell([]),
+      quotes: cell({}),
+      records: cell([
+        partial<OrderRecord>({
+          id: '0x1',
+          did: 'closed',
+          size: '0.3799',
+          price: '1570.9',
+          at: now,
+          fills: ['a'],
+          fee: { amount: '0.3', asset: 'USDC' },
+          brings: '-0.53',
+          whole: '-0.82',
+        }),
+      ]),
+      replay: partial<ReplayPart>({
+        ownOwner: cell({ address: '0x' + '1'.repeat(40), unknown: false }),
+        ownAccount: async () => ({ ok: false, words: 'unused' }),
+      }),
+    }),
+    out = { result: 'accepted', filled: '0.3799', price: '1570.9', orders: ['0x1'], left: null, protected: false } as unknown as Outcome;
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug, leave: (to) => void left.push(to.room) })}>
+        <Page draft={{ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' }} out={out} words="TEST" since={now} />
+      </HouseIs.Provider>,
+    ),
+  );
+  const line = () => [...box.querySelectorAll('button')].find((x) => x.textContent?.includes(AGAIN));
+  expect(line()).toBeUndefined();
+  act(() => trades.set([lost('this', now), lost('older', now - 3_600_000)]));
+  act(() => line()!.click());
+  expect(left).toEqual(['replay']);
+  expect(askedReplay()).toEqual({ market: 'ETH-PERP', openedAt: now - 15 * 60_000, closedAt: now });
+  endReplay();
 });
 
 // Catches: "SOL is yours" over "$99.87": what was paid, where the coin that arrived belongs.

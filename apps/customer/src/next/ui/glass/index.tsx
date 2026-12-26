@@ -35,6 +35,7 @@ const MoneyRoom = later<RoomProps>(() => import('./money.tsx').then((m) => m.Mon
 const ActivityRoom = later<RoomProps>(() => import('./activity.tsx').then((m) => m.ActivityRoom));
 const AccountRoom = later<RoomProps>(() => import('../you/room.tsx').then((m) => m.AccountRoom));
 const ReplayRoom = later<{
+  toTrades?: () => void;
   plug: Plug;
   back: () => void;
   phone: boolean;
@@ -315,6 +316,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                           <ReplayRoom
                             plug={plug}
                             back={() => visit('home')}
+                            toTrades={() => visit('activity')}
                             phone={false}
                             onDeskOpen={setReplayDeskOpen}
                             leave={(to) => {

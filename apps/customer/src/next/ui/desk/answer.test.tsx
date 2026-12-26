@@ -36,6 +36,8 @@ const asset = partial<Asset>({
 });
 let paid: Known<readonly Paid[]>;
 let dangers: Known<readonly Danger[]>;
+/** Whether the empty line offers a question. */
+let asksItself = false;
 const watching = new Set<() => void>();
 const told = vi.fn((words: string): Told | null =>
   paid.is === 'known' && /pay in (fees|funding)/.test(words)
@@ -53,7 +55,12 @@ const told = vi.fn((words: string): Told | null =>
 );
 const plug = partial<Plug>({
   mode: 'test',
-  lines: { on: false } as never,
+  lines: {
+    get on() {
+      return asksItself;
+    },
+    now: live(null),
+  } as never,
   who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
   rest: partial<Rest>({
     told,
@@ -72,7 +79,7 @@ const plug = partial<Plug>({
   watchlist: { ...live([]), set: () => undefined },
   quotes: live({}),
   account: live(partial<Account>({})),
-  quote: () => live(partial<Quote>({})),
+  quote: () => live(partial<Quote>({ mark: '1570.9', change24h: '0.63' })),
   book: () => live({ bids: [], asks: [] }),
   daily: partial<MarketsPart>({
     assets: live([asset]),
@@ -110,7 +117,10 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
-afterEach(() => act(async () => root.unmount()));
+afterEach(() => {
+  asksItself = false;
+  return act(async () => root.unmount());
+});
 
 // Catches: "No matches" on the desk for what every other room answers, or the sum of all fees told to somebody who asked about one coin (#18697).
 test('a question about the own account is answered where no row fits it', async () => {
@@ -152,4 +162,21 @@ test('"Am I safe?" gets the same answer as on Home', async () => {
   await vi.waitFor(() => expect(says()).toContain('One thing to know'));
   expect(says()).toContain('Apple is closed until Monday');
   expect(says()).not.toContain('No matches');
+});
+
+// Catches: the empty line showing a question that no key and no press asks, so that Enter opens a chart instead (seen on the beta on 26 Dec 2026).
+test('the question in the empty line is asked with Tab, and with a press', async () => {
+  asksItself = true;
+  await import('../glass/stage-told');
+  const field = () => document.querySelector<HTMLInputElement>('input[role=combobox]')!;
+  await type('');
+  expect(field().placeholder).toBe('Am I safe?');
+  await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })));
+  expect(field().value).toBe('Am I safe?');
+  await vi.waitFor(() => expect(says()).toContain('Nothing of yours needs you now'));
+  await act(async () => root.unmount());
+  root = createRoot(document.getElementById('root')!);
+  await type('');
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Ask: Am I safe?"]')!.click());
+  expect(field().value).toBe('Am I safe?');
 });

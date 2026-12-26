@@ -529,6 +529,7 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
 
   // 1. Success path: names the trade ("Your ETH trade · 26 Dec, 08:51 UTC") instead of "Your costliest ten minutes"
   const callsOk: (ReplayOwnLookupOptions | undefined)[] = [];
+  const toTrades = vi.fn();
   const replayOk: ReplayPart = {
     ownOwner: still({ is: 'known', value: { address: '0x1111111111111111111111111111111111111111', unknown: false }, at: 0 }),
     scenarios: async () => ({ ok: true, value: [] }),
@@ -543,7 +544,7 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
   const plugOk: Plug = { ...createReplayPlug({ scenario: SCENARIO, onDecision: async () => ({ ok: true }) }), replay: replayOk };
 
   await act(async () => {
-    root.render(<ReplayRoom key="trade-ok" plug={plugOk} back={() => {}} phone={false} trade={ethTrade} />);
+    root.render(<ReplayRoom key="trade-ok" plug={plugOk} back={() => {}} toTrades={toTrades} phone={false} trade={ethTrade} />);
   });
   await act(async () => {
     await Promise.resolve();
@@ -556,6 +557,11 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
   const headText = document.body.textContent ?? '';
   expect(headText).toContain('Your ETH trade');
   expect(headText).toContain('26 Dec, 08:51 UTC');
+  // Catches: a desk that looks like the real one with nothing that says what to do there or that it isn't (seen on the beta on 26 Dec 2026).
+  expect(headText).toContain('Change one decision. The next ten minutes are hidden.');
+  expect(headText).toContain('Simulation · Account untouched');
+  await act(async () => document.querySelector<HTMLButtonElement>('.back-to')!.click());
+  expect(toTrades).toHaveBeenCalledOnce();
   expect(headText).not.toContain('Your costliest ten minutes');
 
   // 2. Failure path: shows one plain sentence why (zero silent fallback) + button to open costliest ten minutes
@@ -595,9 +601,7 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
   expect(callsFail).toHaveLength(1);
   expect(callsFail[0]?.trade).toEqual(ethTrade);
   expect(document.body.textContent ?? '').toContain('within the same minute');
-  const openCostliestBtn = [...document.querySelectorAll('button')].find((b) =>
-    b.textContent?.includes('Open your costliest ten minutes'),
-  );
+  const openCostliestBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Open your costliest ten minutes'));
   expect(openCostliestBtn).toBeDefined();
 
   // Pressing the button explicitly opens the whole account's costliest ten minutes (no `trade`)
