@@ -964,6 +964,7 @@ export async function subscribeNotificationEvents(
           severity: 'action',
           sourceSubject: venueAutoTopUpEnded.subject,
           sourceIdempotencyKey: payload.endKey,
+          outOfApp: false,
         }),
       );
     }),
