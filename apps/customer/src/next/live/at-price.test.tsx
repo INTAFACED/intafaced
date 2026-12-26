@@ -174,7 +174,7 @@ it('counts the whole trade once a part of it closed, and says so', () => {
 
 it('names no loss at a price its stop never lets it reach, or while its stop isn’t read', () => {
   const { plug, trade } = there(SEEN, [stopOrder(BTC, 'sell', '48372', '0.84')]);
-  expect(row(plug)).toMatch(/after its auto-sell/);
+  expect(row(plug)).toMatch(/after its stop/);
   expect(row(plug)).not.toMatch(/\$/);
   expect(row({ ...plug, positions: live([{ ...trade, guardsRead: 'unknown' as const }]) })).not.toMatch(/\$/);
 });

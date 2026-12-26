@@ -6,7 +6,7 @@ import { alertStateLabel } from '../../base/alerts.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
-import { ANY_STOP, aStop, MIXED_STOP, startA, stopCap, stopFor, stopNoun, withA } from '../../base/stop-words.ts';
+import { ANY_STOP, aStop, MIXED_STOP, startA, stopFor, stopNoun, withA } from '../../base/stop-words.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold } from '../../base/total.ts';
@@ -165,7 +165,7 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
   close: ['How you close a trade', 'Open it, press Close or Close half, read the review, then hold the button.'],
   stop: [
     `How you set ${withA(ANY_STOP)}`,
-    `Choose the price at which your trade ends by itself (${stopNoun('long')} for a long or coin, ${stopNoun('short')} for a short — stop loss). It stands at the exchange, also when this page is closed.`,
+    `Choose the price at which your trade ends by itself. It stands at the exchange, also when this page is closed.`,
   ],
   margin: ['How a trade gets more margin', 'Open the margin of the trade and say how much goes in, read the review, then hold the button.'],
   target: [
@@ -220,8 +220,8 @@ const WORDS: readonly (readonly [RegExp, string, string])[] = [
   ],
   [
     /\b(stop(s|[- ]?loss)?|auto[- ]?(?:sell|close)s?)\b/,
-    `${stopCap('long')} / ${stopNoun('short')} (stop loss)`,
-    `It ends your trade by itself when the price gets there, so that a loss stays small (${stopNoun('long')} on a long or coin, ${stopNoun('short')} on a short). In a fast market the price you get can be a little worse.`,
+    'A stop loss',
+    `It ends your trade by itself when the price gets there, so that a loss stays small. In a fast market the price you get can be a little worse.`,
   ],
   [/\b(target|take ?profit)s?\b/, 'A target', 'It ends your trade by itself when the price gets there, and you keep what it made.'],
   [/\blimit( order)?s?\b/, 'A limit order', 'It waits until the price is as good as you said, or better. It may never be filled.'],
