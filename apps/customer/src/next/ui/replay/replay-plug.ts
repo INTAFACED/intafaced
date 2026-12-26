@@ -445,6 +445,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         leverage: String(p.leverage),
         marginMode: p.marginMode,
         liquidation: p.liquidationPrice,
+        ...(p.noLiquidation ? { noLiquidation: true } : {}),
         share: cmp(p.margin, '0') > 0 ? div(p.unrealisedPnl, p.margin, 'half-up') : null,
         room,
         stop: positionExit(p, 'stop'),
@@ -614,6 +615,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         value: mul(pos.size, m.markPrice, 'half-up'),
         fee: '0',
         liquidation: { before: pos.liquidationPrice, after: pos.liquidationPrice },
+        ...(pos.noLiquidation ? { noLiquidationAfter: true } : {}),
         ifStop: stopInfo?.result ?? null,
         ifTarget: targetInfo?.result ?? null,
         aheadIfStop: stopInfo?.ahead ?? null,
@@ -654,6 +656,8 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
         fee,
         earns: { amount: net, whole: cmp(draft.share, '1') >= 0 },
         liquidation: { before: pos.liquidationPrice, after: cmp(draft.share, '1') >= 0 ? null : pos.liquidationPrice },
+        // What stays is smaller than what the engine ruled it out for.
+        ...(pos.noLiquidation && cmp(draft.share, '1') < 0 ? { noLiquidationAfter: true } : {}),
       };
     }
 

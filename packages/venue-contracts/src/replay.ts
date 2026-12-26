@@ -43,7 +43,10 @@ export interface ReplayPosition {
   readonly leverage: number;
   readonly marginMode: VenueMarginMode;
   readonly unrealisedPnl: Amount;
+  /** Null alone means unknown. */
   readonly liquidationPrice: Amount | null;
+  /** The engine ruled it out: no price takes this position, all else staying as it is. */
+  readonly noLiquidation?: true;
 }
 
 /** A resting limit, stop, or target order inside an isolated replay. */
