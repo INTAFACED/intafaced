@@ -24,6 +24,8 @@ const current = <T>(source?: Live<T>): T | null => {
 };
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
 const coming = (source?: Live<unknown>): boolean => ['loading', 'old'].includes(source?.read().is ?? '');
+/** It has never answered. Where the last answer is good enough, only this is worth waiting for. */
+const first = (source?: Live<unknown>): boolean => source?.read().is === 'loading';
 export function questionsOn(p: Plug): boolean {
   try {
     return p.lines?.on ?? oneLineOn();
@@ -150,7 +152,6 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
     case 'stops': // a trade can be there before the orders that protect it
       return [p.positions, p.orders];
     case 'liquidation':
-    case 'result':
       return [p.positions];
     case 'orders':
       return [p.orders];
@@ -218,7 +219,7 @@ function read(s: Seen, q: Question): Row {
       }
       // The line is silent as long as what it would speak from isn't there: the safe money, the trades, or the person's own limits.
       const safe = p.safeMoney?.status;
-      reads ||= [p.dangers, p.lines?.now, p.holds, p.rest?.rules, safe].some(coming) || current(safe)?.coming === true;
+      reads ||= [p.dangers, p.lines?.now, safe].some(coming) || [p.holds, p.rest?.rules].some(first) || current(safe)?.coming === true;
       const { target = null, outsideSafe = null } = current(safe) ?? {};
       unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
     }
@@ -228,6 +229,12 @@ function read(s: Seen, q: Question): Row {
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
       reads ||= !!value?.coming?.length;
+      // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
+      if (q.intent === 'result') {
+        const open = p.positions.read();
+        if ('value' in open) facts.positions = open.value;
+        reads ||= first(p.positions);
+      }
     }
     reads ||= coming(from) || ownReads(p, q).some(coming);
   }
