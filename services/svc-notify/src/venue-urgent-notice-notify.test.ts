@@ -8,6 +8,7 @@ import { NotificationDispatcher } from './dispatch.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
 import { EMPTY_MUTE_PREFS, type ChannelMutePrefs } from './preferences/mute.js';
+import { pushKeyPolicy } from './push-key.js';
 import { MemoryNotifyStore } from './store.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
@@ -418,5 +419,99 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       available: false,
       reason: 'channel.disabled',
     });
+  });
+
+  it('walks the whole closed-app push lifecycle on beta-shaped env: probe, key, register, verify code, urgent push, fill blocked, sign-out ends it', async () => {
+    const token = 'beta-push-token-0123456789abcdef';
+    const publicKey = 'B'.repeat(87);
+    const pepper = 'a'.repeat(64);
+    const betaRawEnv: Record<string, string> = {
+      APP_ENV: 'dev',
+      NOTIFY_PUSH_GATEWAY_URL: 'http://127.0.0.1:6295/push',
+      NOTIFY_PUSH_GATEWAY_TOKEN: token,
+      NOTIFY_PUSH_PUBLIC_KEY: publicKey,
+      NOTIFY_VERIFY_TTL_MINUTES: '15',
+      NOTIFY_VERIFY_CODE_PEPPER: pepper,
+      NOTIFY_GATEWAY_TIMEOUT_MS: '2000',
+    };
+
+    const delivered: Array<{ idempotencyKey: string | null; body: Record<string, unknown> }> = [];
+    const gatewayFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === 'http://127.0.0.1:6295/health') return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      const headers = new Headers(init?.headers);
+      if (headers.get('authorization') !== `Bearer ${token}`)
+        return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      delivered.push({ idempotencyKey: headers.get('idempotency-key'), body });
+      return new Response(JSON.stringify({ id: `gw-${delivered.length}` }), { status: 201 });
+    };
+
+    // 1. Key policy + /health probe unlock the device push switch.
+    expect(pushKeyPolicy(betaRawEnv)).toEqual({ publicKey, unsetCode: null });
+    const channels = channelsFromEnv(
+      {
+        ...betaRawEnv,
+        NOTIFY_GATEWAY_TIMEOUT_MS: Number(betaRawEnv['NOTIFY_GATEWAY_TIMEOUT_MS']),
+      },
+      gatewayFetch,
+    );
+    await channels.probeAll();
+    expect(channels.status().find((s) => s.channel === 'push')).toMatchObject({ configured: true, available: true, reason: null });
+
+    const store = new MemoryNotifyStore();
+    const targets = new MemoryTargetStore();
+    const deliveries = new MemoryDeliveryStore();
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
+    const notify = new NotifyService(
+      store,
+      {
+        fanoutEnabled: true,
+        verifyTtlMinutes: Number(betaRawEnv['NOTIFY_VERIFY_TTL_MINUTES']),
+        verifyCodePepper: betaRawEnv['NOTIFY_VERIFY_CODE_PEPPER'],
+      },
+      { targets, deliveries, channels, dispatcher },
+    );
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+
+    // 2. Register device -> gateway receives verification push containing a 6-digit code.
+    const sub = JSON.stringify({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/beta-walk-device-1',
+      keys: { p256dh: 'P'.repeat(40), auth: 'A'.repeat(22) },
+    });
+    const reg = await notify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en' });
+    expect(reg.status).toBe('sent');
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]?.body['kind']).toBe('notify.channel.verify');
+    const codeMatch = String(delivered[0]?.body['body'] ?? '').match(/\b(\d{6})\b/);
+    expect(codeMatch?.[1]).toBeTruthy();
+
+    // 3. Confirm device with the exact 6-digit code from the push payload.
+    const ver = await notify.verifyTarget(ALICE, 'push', codeMatch![1]!);
+    expect(ver).toEqual({ status: 'verified' });
+
+    // 4. Urgent bare-trade warning reaches the gateway with the screen sentence and stop link.
+    await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:beta-walk:1' }));
+    expect(delivered).toHaveLength(2);
+    expect(delivered[1]?.body['kind']).toBe('trade.urgent.no_stop');
+    expect(String(delivered[1]?.body['body'] ?? '')).toContain('BTC’s worst day this year would close your trade, costing $687.');
+
+    // 5. Non-urgent fill never reaches the gateway.
+    await notify.create({
+      userId: ALICE,
+      kind: 'trade.fill',
+      titleKey: 'notify.trade.fill.title',
+      bodyKey: 'notify.trade.fill.body',
+      severity: 'info',
+      sourceSubject: 'intafaced.trade.fill.settled',
+      sourceIdempotencyKey: 'beta-walk-fill',
+    });
+    expect(delivered).toHaveLength(2);
+
+    // 6. Sign-out removes the push target so subsequent urgent warnings send nothing.
+    expect(await notify.removeTarget(ALICE, 'push')).toBe(true);
+    await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:beta-walk:2' }));
+    expect(delivered).toHaveLength(2);
   });
 });

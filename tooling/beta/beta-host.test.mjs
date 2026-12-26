@@ -1104,7 +1104,13 @@ test('why a service died is told in its own last sentence, and nothing else of i
 
 test('beta push gateway injects loopback URL, token, and public key into stackEnv without putting secrets in stackSettings', async () => {
   const { ensurePushSecrets, DEFAULT_PUSH_GATEWAY_PORT } = await import('./beta-push-gateway.mjs');
+  const { PLAN_SECRETS, localTestServiceEnvs, mintLocalTestSecret } = await import('../scripts/local-test-stack.mjs');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-push-env-'));
+  const priorEnv = {
+    NOTIFY_PUSH_GATEWAY_URL: process.env.NOTIFY_PUSH_GATEWAY_URL,
+    NOTIFY_PUSH_GATEWAY_TOKEN: process.env.NOTIFY_PUSH_GATEWAY_TOKEN,
+    NOTIFY_PUSH_PUBLIC_KEY: process.env.NOTIFY_PUSH_PUBLIC_KEY,
+  };
   try {
     const paths = betaPaths(home);
     const created = await ensurePushSecrets(paths.pushSecrets);
@@ -1114,19 +1120,33 @@ test('beta push gateway injects loopback URL, token, and public key into stackEn
     assert.equal(env.NOTIFY_PUSH_PUBLIC_KEY, created.publicKey);
     assert.equal(env.BETA_PUSH_GATEWAY, 'on');
 
+    // Verify the exact svc-notify service env built by local-test-stack when launched with beta-host's stackEnv.
+    process.env.NOTIFY_PUSH_GATEWAY_URL = env.NOTIFY_PUSH_GATEWAY_URL;
+    process.env.NOTIFY_PUSH_GATEWAY_TOKEN = env.NOTIFY_PUSH_GATEWAY_TOKEN;
+    process.env.NOTIFY_PUSH_PUBLIC_KEY = env.NOTIFY_PUSH_PUBLIC_KEY;
+    const minted = { ...PLAN_SECRETS, notifyVerifyCodePepper: mintLocalTestSecret('notifyVerifyCodePepper') };
+    const notifyEnv = localTestServiceEnvs(minted).find((d) => d.name === 'notify').env;
+    assert.equal(notifyEnv.NOTIFY_PUSH_GATEWAY_URL, env.NOTIFY_PUSH_GATEWAY_URL);
+    assert.equal(notifyEnv.NOTIFY_PUSH_GATEWAY_TOKEN, created.token);
+    assert.equal(notifyEnv.NOTIFY_PUSH_PUBLIC_KEY, created.publicKey);
+    assert.equal(notifyEnv.NOTIFY_VERIFY_CODE_PEPPER, minted.notifyVerifyCodePepper);
+    assert.equal(notifyEnv.NOTIFY_VERIFY_TTL_MINUTES, '15');
+
     const settings = stackSettings(paths);
     assert.equal(settings.BETA_PUSH_GATEWAY, 'on');
     assert.equal('NOTIFY_PUSH_GATEWAY_TOKEN' in settings, false);
     assert.equal('NOTIFY_PUSH_PUBLIC_KEY' in settings, false);
+    assert.equal('NOTIFY_VERIFY_CODE_PEPPER' in settings, false);
 
     // Must pass fundsCheck: push gateway URL is strictly loopback (127.0.0.1).
     const check = fundsCheck({
       records: { notify: { pid: 101 } },
       readEnviron: () =>
         Object.entries({
-          NOTIFY_PUSH_GATEWAY_URL: env.NOTIFY_PUSH_GATEWAY_URL,
-          NOTIFY_PUSH_GATEWAY_TOKEN: env.NOTIFY_PUSH_GATEWAY_TOKEN,
-          NOTIFY_PUSH_PUBLIC_KEY: env.NOTIFY_PUSH_PUBLIC_KEY,
+          NOTIFY_PUSH_GATEWAY_URL: notifyEnv.NOTIFY_PUSH_GATEWAY_URL,
+          NOTIFY_PUSH_GATEWAY_TOKEN: notifyEnv.NOTIFY_PUSH_GATEWAY_TOKEN,
+          NOTIFY_PUSH_PUBLIC_KEY: notifyEnv.NOTIFY_PUSH_PUBLIC_KEY,
+          NOTIFY_VERIFY_CODE_PEPPER: notifyEnv.NOTIFY_VERIFY_CODE_PEPPER,
         })
           .map(([k, v]) => `${k}=${v}`)
           .join('\0') + '\0',
@@ -1134,6 +1154,10 @@ test('beta push gateway injects loopback URL, token, and public key into stackEn
     });
     assert.equal(check.ok, true, check.lines.join('\n'));
   } finally {
+    for (const [k, v] of Object.entries(priorEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
     fs.rmSync(home, { recursive: true, force: true });
   }
 });

@@ -991,6 +991,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           here ? 'Turn off alerts on this device' : 'Allow alerts on this device',
           'notifications push alerts tell me device warnings',
           person(s, { do: 'tell me by', way: 'push', to: here ? null : 'this-device' }, 'Alerts on this device'),
+          'Urgent trade warnings only',
         );
       }
     for (const a of tell?.about ?? [])
