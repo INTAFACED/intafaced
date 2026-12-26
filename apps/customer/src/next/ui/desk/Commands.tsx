@@ -530,7 +530,7 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
       list.push({ id: 'replay', title: REPLAY_TITLE, also: REPLAY_ALSO, kind: 'room', go: () => go('replay') });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
+  }, [shell, popup, go, out, p.person, p.replay, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
   const box = useCommand(reader, {
     here: () => market,
     open: (id) => go('desk', id),

@@ -8,7 +8,8 @@ import { known } from './trail.ts';
 export const TRADING_ASK = 'What do my trades say about me?';
 /** With fewer closed trades the answer is hardly more than a list of them. From twenty on it also says how they trade, and it says so itself. */
 const ENOUGH = 5;
-export const tellsTrading = (plug: Plug): boolean => !!plug.reading && (known(everyTrade(plug)?.read() ?? { is: 'loading' })?.length ?? 0) >= ENOUGH;
+export const tellsTrading = (plug: Plug): boolean =>
+  !!plug.reading && (known(everyTrade(plug)?.read() ?? { is: 'loading' })?.length ?? 0) >= ENOUGH;
 export function useAsksTrading(): boolean {
   const plug = usePlug();
   return (useKnown(everyTrade(plug))?.length ?? 0) >= ENOUGH && !!plug.reading;

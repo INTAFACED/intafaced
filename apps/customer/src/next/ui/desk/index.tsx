@@ -310,7 +310,8 @@ function Top() {
   const p = usePlug(),
     who = val(useFeed(p.who)),
     own = p.person ? 'Account' : 'Home',
-    asks = useSuggestion(p);
+    asked = useSuggestion(p),
+    /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null;
   return (
     <header className="topbar">
       <button className="brand tip" aria-label="Home" onClick={() => go('home')}>
