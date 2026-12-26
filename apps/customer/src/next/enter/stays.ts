@@ -19,7 +19,7 @@ export interface Stays {
 const DRAWN = ['--px', '--one'] as const;
 const putBack = (all: readonly MutationRecord[]): void => {
   for (const { target, removedNodes, nextSibling } of [...all].reverse())
-    for (const node of [...removedNodes]) target.insertBefore(node, nextSibling?.parentNode === target ? nextSibling : null);
+    for (const node of removedNodes) target.insertBefore(node, nextSibling?.parentNode === target ? nextSibling : null);
 };
 /** Call it while the desk still stands, and what it gives back right after Home took its place: null when the desk isn't in the page any more. */
 export function willStay(): () => Stays | null {
