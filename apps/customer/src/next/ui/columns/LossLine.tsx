@@ -20,10 +20,14 @@ export function LossLine({
   return (
     <>
       {buy ? 'Buys' : 'Sells'} {size} {coin}. If {coin} {buy ? 'falls' : 'rises'} to{' '}
-      <button type="button" className="lossPrice" aria-label={'Change stop at ' + at} onClick={edit}>
-        {at}
-      </button>
-      , {buy ? 'it sells' : 'it buys back'} for a loss of about {cost.replace(/\.00$/, '')}, fees included.
+      {/* the comma stays with its price at the end of a line */}
+      <span style={{ whiteSpace: 'nowrap' }}>
+        <button type="button" className="lossPrice" aria-label={'Change stop at ' + at} onClick={edit}>
+          {at}
+        </button>
+        ,
+      </span>{' '}
+      {buy ? 'it sells' : 'it buys back'} for a loss of about {cost.replace(/\.00$/, '')}, fees included.
     </>
   );
 }

@@ -10,6 +10,7 @@ import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
 import { sendMoney } from './deeds.ts';
+import { limitLine } from './limits.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import type { Act, Row, Seen } from './rows.ts';
@@ -182,6 +183,11 @@ function read(s: Seen, q: Question): Row {
     p.money
   ) {
     acts.push({ id: 'review', title: answer.todo, do: sendMoney(s, press) });
+  }
+  // The day's own limit, as the order box offers it: the same review as "day limit 500", with the amount already in it.
+  if (line?.moment === 'day' && answer.is === 'no' && answer.todo && press && 'open' in press && press.open === 'day-limit' && press.most) {
+    const review = limitLine(s, `day limit ${press.most}`)?.acts?.[0];
+    if (review) acts.push({ id: 'limit', title: answer.todo, do: review.do });
   }
   const means = `question|${q.intent}` + (line && acts.length ? '|' + line.id + '|' + JSON.stringify(press) : '');
   return { id: 'question', title, note: '', means, word: null, thing: { is: 'step' }, off: null, acts, from };
