@@ -3,7 +3,7 @@ import { toPixel } from '../../../base/dec.ts';
 import { shrinkButton, tightenButton } from '../../../base/command/questions.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
-import { stopAction, stopNoun } from '../../../base/stop-words.ts';
+import { MIXED_STOP, stopAction, stopNoun } from '../../../base/stop-words.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -142,8 +142,8 @@ function Does({ does, market }: { does: Preview; market: string }) {
         <Pair
           name={
             does.exits?.stop
-              ? 'At auto-exit ' + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
-              : 'At auto-exit'
+              ? `At ${MIXED_STOP} ` + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
+              : `At ${MIXED_STOP}`
           }
         >
           <b className={tone(atStop(does))}>{makes(atStop(does))}</b>

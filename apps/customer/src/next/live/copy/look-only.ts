@@ -6,7 +6,7 @@
  */
 import { abs, cmp } from '../../base/dec.ts';
 import { leaveReading, lookedAt, lookOnlyWords } from '../../base/borrowed.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { startA, stopNoun, withA } from '../../base/stop-words.ts';
 import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
 import type { Before, Found } from '../../plug/copy.ts';
 import { cell, type Cell } from '../cell.ts';
@@ -60,7 +60,11 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
       if (!p.stop) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no ${guard}.` } };
       return {
         rank: 3,
-        one: { ...about, kind: 'stop', words: p.stop.covers ? `An ${guard} covers a part of ${coin}.` : `${coin} has an ${guard}.` },
+        one: {
+          ...about,
+          kind: 'stop',
+          words: p.stop.covers ? `${startA(guard)} covers a part of ${coin}.` : `${coin} has ${withA(guard)}.`,
+        },
       };
     });
     return { ...now, value: all.sort((a, b) => a.rank - b.rank).map(({ one }) => one) };

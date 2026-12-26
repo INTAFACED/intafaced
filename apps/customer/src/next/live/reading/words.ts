@@ -6,7 +6,7 @@
 import { roundScaled, SCALE, str, ZERO, type Scaled } from '../../../data/decimal';
 import { dayDate } from '../../../shared/time';
 import * as format from '../../base/format';
-import { stopNoun } from '../../base/stop-words';
+import { ANY_STOP, aStop, MIXED_STOP, stopNoun, withA } from '../../base/stop-words';
 import type { Dec, Side, WhatIf } from '../../plug';
 import { shown } from '../orders/words';
 import { some } from '../risk/words';
@@ -68,21 +68,19 @@ export const noStopWords = (one: Against, borrowed = false) =>
   `${borrowed ? 'The' : 'Your'} ${one.coin} ${one.side} has no ${stopNoun(one.side)}.${one.cost === null ? '' : ` A 5% ${MOVES[one.way]} costs ${about(one.cost)}.`}`;
 /** "Only 7.95 of your 130.34 ANT short have an auto-close, at 158.80." The rest is said with it, because that is what can go. */
 export const partStopWords = (one: { coin: string; side: Side; covered: Dec; size: Dec; at: Dec }, borrowed = false) =>
-  `Only ${shown(one.covered)} of ${borrowed ? 'the' : 'your'} ${shown(one.size)} ${one.coin} ${one.side} have an ${stopNoun(one.side)}, at ${shown(one.at)}.`;
+  `Only ${shown(one.covered)} of ${borrowed ? 'the' : 'your'} ${shown(one.size)} ${one.coin} ${one.side} have ${aStop(one.side)}, at ${shown(one.at)}.`;
 export const countHow = (one: { none: number; of: number; side?: Side | 'mixed' }) => {
-  const w = one.side === 'short' ? 'auto-close' : one.side === 'mixed' ? 'auto-sell or auto-close' : 'auto-sell';
+  const w = one.side === 'short' ? stopNoun('short') : one.side === 'mixed' ? ANY_STOP : stopNoun('long');
   return one.none === one.of
-    ? `None of your ${count(one.of)} open trades has an ${w}.`
+    ? `None of your ${count(one.of)} open trades has ${withA(w)}.`
     : `${Count(one.none)} of your ${count(one.of)} open trades ${one.none === 1 ? 'has' : 'have'} no ${w}.`;
 };
 export const manyWords = (one: { trades: number; none: number; largest: string; side?: Side | 'mixed' }) => {
-  const w = one.side === 'short' ? 'auto-close' : one.side === 'mixed' ? 'auto-sell or auto-close' : 'auto-sell';
-  return `${one.trades} trades, ${one.none === one.trades ? 'all' : one.none} without an ${w}. The largest is ${one.largest}.`;
+  const w = one.side === 'short' ? stopNoun('short') : one.side === 'mixed' ? ANY_STOP : stopNoun('long');
+  return `${one.trades} trades, ${one.none === one.trades ? 'all' : one.none} without ${withA(w)}. The largest is ${one.largest}.`;
 };
 export const manyHow = (one: Against) =>
-  one.cost === null
-    ? HOW.stops
-    : `If ${one.coin} ${one.way} 5%, your ${one.side} without an ${stopNoun(one.side)} costs ${about(one.cost)}.`;
+  one.cost === null ? HOW.stops : `If ${one.coin} ${one.way} 5%, your ${one.side} without ${aStop(one.side)} costs ${about(one.cost)}.`;
 
 type Ends = WhatIf['positions'][number]['ends'];
 /** "3.8557 BTC held" */
@@ -139,7 +137,7 @@ export function everythingWords(one: {
   const targets = would(one.targets, 'end', 'target');
   const ends = [
     ...would(one.gone, 'be liquidated', ''),
-    ...would(one.stops, 'end', 'auto-exit'),
+    ...would(one.stops, 'end', MIXED_STOP),
     // "two would end at their stop and one at its target": said once for both
     ...(one.stops ? targets.map((words) => words.replace(' would end', '')) : targets),
   ];
@@ -274,7 +272,7 @@ export const bookedHow = (one: { moving: Scaled; coins: boolean }) =>
   }`;
 /** How it was counted. */
 export const HOW = {
-  late: 'The exchange would close the trade by force before the price gets to the auto-exit.',
+  late: `The exchange would close the trade by force before the price gets to the ${MIXED_STOP}.`,
   limit: 'It is a limit order, so a fast move can jump over it.',
   now: 'As it is now.',
   stops: 'Read from the orders that wait at the exchange now.',

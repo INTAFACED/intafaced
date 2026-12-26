@@ -1,7 +1,7 @@
 import { add, cmp, mul, sub } from '../../base/dec';
 import { dollars } from '../../base/dollars';
 import { ENTER } from '../../base/keys';
-import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words';
+import { noStopStatus, startA, stopCap, stopNoun } from '../../base/stop-words';
 import type { Dec, Draft, Outcome, Preview, Reviewed, Size } from '../../plug';
 import { base, Icon, Pair, price } from './core';
 import { Rungs } from './parts/Ladder';
@@ -93,7 +93,7 @@ export function Laddered({ out, sealed, close }: { out: Accepted; sealed: Review
                 ? noStopStatus(d.side)
                 : bare
                   ? 'Not with every order · Check open orders'
-                  : `An ${stopNoun(d.side)} or a target is missing · Check open orders`}
+                  : `${startA(stopNoun(d.side))} or a target is missing · Check open orders`}
             </span>
           )}
         </Pair>

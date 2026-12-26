@@ -4,7 +4,17 @@ import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
-import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import {
+  draftExitSide,
+  MIXED_STOP,
+  MIXED_STOP_CAP,
+  noStopStatus,
+  stopAction,
+  stopCap,
+  stopFormLabel,
+  stopNoun,
+  withA,
+} from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
@@ -472,9 +482,9 @@ function Confirm({
     );
   };
   const reviewSide = draftExitSide(d, current?.side, m?.kind === 'spot');
-  const reviewGuard = reviewSide ? stopNoun(reviewSide) : 'auto-exit';
-  const reviewGuardCap = reviewSide ? stopCap(reviewSide) : 'Auto-exit';
-  const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : 'No auto-exit';
+  const reviewGuard = reviewSide ? stopNoun(reviewSide) : MIXED_STOP;
+  const reviewGuardCap = reviewSide ? stopCap(reviewSide) : MIXED_STOP_CAP;
+  const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : `No ${MIXED_STOP}`;
   return (
     <>
       {sealed.changed?.map((change, i) => (
@@ -489,7 +499,7 @@ function Confirm({
         <button type="button" className="offer" disabled={turning} onClick={swap}>
           <span>
             {cover!.taken
-              ? `Leave the added ${units(cover!.adds)} without an ${reviewGuard}`
+              ? `Leave the added ${units(cover!.adds)} without ${withA(reviewGuard)}`
               : 'Cover the added ' + units(cover!.adds) + ' too'}
           </span>
           {letters && (

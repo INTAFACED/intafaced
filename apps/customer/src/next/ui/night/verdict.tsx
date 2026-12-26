@@ -1,4 +1,5 @@
 /** The answer in one line, how old it is, and what stands behind it in three figures. */
+import { stopCap, stopNoun, STOPS } from '../../base/stop-words';
 import type { ReactNode } from 'react';
 import { Icon } from './art';
 import type { Answer } from '../../night/answer';
@@ -40,7 +41,7 @@ export function Verdict({ night, answer: a, children, example, complete, old = f
           <Icon of={!a ? 'clock' : a.is === 'go' || a.is === 'empty' ? 'check' : 'info'} size={18} />
           {a?.words ?? (example ? 'Reading a public fund…' : 'Reading your positions…')}
         </h2>
-        <p>{a?.line ?? 'I’ll check auto-sell / auto-close first, then replay the last 30 nights.'}</p>
+        <p>{a?.line ?? `I’ll check ${STOPS} first, then replay the last 30 nights.`}</p>
         {!example && a?.is === 'not yet' && a.why[0]?.todo && <b className="next-step">{a.why[0].todo}</b>}
       </div>
       <div className="identity">
@@ -63,7 +64,7 @@ function Worth({ answer: { worth, covered, rows } }: { answer: Answer }) {
         Open value <b>{cash(worth.all)}</b>
       </span>
       <span>
-        {hasShort ? 'Auto-closes in time' : 'Auto-sells in time'}{' '}
+        {hasShort ? `${stopCap('short')}s in time` : `${stopCap('long')}s in time`}{' '}
         <b>
           {covered} of {rows.length}
         </b>
@@ -74,7 +75,7 @@ function Worth({ answer: { worth, covered, rows } }: { answer: Answer }) {
         </span>
       ) : (
         <span>
-          If every {hasShort ? 'auto-close' : 'auto-sell'} hits <b>{cash(worth.hit, true)}</b>
+          If every {hasShort ? stopNoun('short') : stopNoun('long')} hits <b>{cash(worth.hit, true)}</b>
         </span>
       )}
     </div>

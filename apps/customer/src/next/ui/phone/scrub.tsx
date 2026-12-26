@@ -4,6 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
+import { stopNoun, withA } from '../../base/stop-words.ts';
 import { useCopiedAt } from '../first/book.tsx';
 import { isWithout } from '../../base/fired.ts';
 import { useBlank } from '../../base/blank.ts';
@@ -668,7 +669,7 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
   const hasShort = [...n.positions.values()].some((q) => q.side === 'short');
-  const guard = hasShort ? 'auto-close' : 'auto-sell';
+  const guard = hasShort ? stopNoun('short') : stopNoun('long');
   if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
     return `No ${guard} and no target is reached`;
   return [
@@ -679,7 +680,7 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
     opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
     unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',
-    bare.length ? `${list(bare)} without an ${guard}` : '',
+    bare.length ? `${list(bare)} without ${withA(guard)}` : '',
   ]
     .filter(Boolean)
     .join(', ');

@@ -3,7 +3,7 @@ import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
-import { draftExitSide } from '../../base/stop-words.ts';
+import { draftExitSide, MIXED_STOP } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -225,7 +225,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
-      {stops ? <Pair name="End at their auto-exit">{stops}</Pair> : null}
+      {stops ? <Pair name={`End at their ${MIXED_STOP}`}>{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}

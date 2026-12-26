@@ -3,6 +3,7 @@
  * another device may have closed the trade meanwhile, and its stop went with it. So a receipt that says "stands", "is open" or "waits" asks here first, and
  * says something else as soon as the list does. The same on the Mac and the phone.
  */
+import { stopNoun } from '../../base/stop-words.ts';
 import { useRef, useState } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { heldIn, type Held } from '../../base/held.ts';
@@ -57,7 +58,7 @@ function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, 
   if (!read) return accepted;
   if (!held)
     return coin
-      ? { ...OPEN, title: `No ${b} is left here`, words: 'It was sold or moved, so its auto-sell has nothing left to sell.' }
+      ? { ...OPEN, title: `No ${b} is left here`, words: `It was sold or moved, so its ${stopNoun('long')} has nothing left to sell.` }
       : { ...OPEN, title: `${b} is closed`, words: 'The trade has ended, and its protection with it.' };
   if (held.read !== 'known') return accepted;
   const { gone, left } = otherwise({ stop, target }, held);

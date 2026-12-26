@@ -1,7 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
-import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, MIXED_STOP, MIXED_STOP_CAP, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
@@ -180,7 +180,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
                 <span className={tone(stop.makes)}>{makes(stop.makes)}</span>,
               )
             : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot'
-              ? fact(stopSide ? stopCap(stopSide) : 'Auto-exit', <span className="warn">none, all of it can go</span>)
+              ? fact(stopSide ? stopCap(stopSide) : MIXED_STOP_CAP, <span className="warn">none, all of it can go</span>)
               : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
           {stop.other
@@ -194,7 +194,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
             : null}
           {stop.whole
             ? fact(
-                `The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`,
+                `The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : `${MIXED_STOP}s`}`,
                 <span className={tone(stop.whole)}>{makes(stop.whole)}</span>,
               )
             : null}

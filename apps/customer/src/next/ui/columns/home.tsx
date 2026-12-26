@@ -143,7 +143,7 @@ export function waitingFor(plug: Plug, timed = false) {
       positions?.some((p) => p.guardsRead !== 'known') ||
       known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known');
   const hasShort = Boolean(positions?.some((p) => p.side === 'short'));
-  const guard = hasShort ? 'auto-close' : 'auto-sell';
+  const guard = hasShort ? stopNoun('short') : stopNoun('long');
   const none = fired?.fired
     ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
     : blind
@@ -227,7 +227,7 @@ export function soon(plug: Plug): Soon[] {
         near: far(x.market, x.stop.trigger),
         market: x.market,
         face: face(x.market),
-        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial auto-sell' : 'auto-sell'}`,
+        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? `partial ${stopNoun('long')}` : stopNoun('long')}`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
         brings: coins?.is === 'known' ? coinAhead(x) : null,

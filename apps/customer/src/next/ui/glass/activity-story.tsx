@@ -1,6 +1,6 @@
 /** What led to a line. For a trade: the way of the price while it was open, every step with its cost, and what its stop had said. */
 import { coverOf } from '../../base/cover.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { stopNoun, withA } from '../../base/stop-words.ts';
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
@@ -371,13 +371,13 @@ const andStop = (state: ReturnType<typeof coverOf>['is'], side: Side): string =>
   const guard = stopNoun(side);
   switch (state) {
     case 'part':
-      return `, with an ${guard} for only a part of it`;
+      return `, with ${withA(guard)} for only a part of it`;
     case 'late':
-      return `, with an ${guard} that comes after its liquidation`;
+      return `, with ${withA(guard)} that comes after its liquidation`;
     case 'fired':
       return `, its ${guard} fired`;
     case 'none':
-      return `, without an ${guard}`;
+      return `, without ${withA(guard)}`;
     default:
       return '';
   }

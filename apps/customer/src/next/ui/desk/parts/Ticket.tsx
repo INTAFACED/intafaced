@@ -3,7 +3,7 @@ import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
-import { noStopStatus, stopCap, stopNoun } from '../../../base/stop-words.ts';
+import { aStop, noStopStatus, stopCap, stopNoun } from '../../../base/stop-words.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -1047,7 +1047,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               ) : v?.price && valid(t.stopValue) ? (
                 <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
               ) : (
-                `With an ${stopNoun(side)}`
+                `With ${aStop(side)}`
               )
             ) : !selected && m.kind === 'perp' ? (
               noStopStatus(side)

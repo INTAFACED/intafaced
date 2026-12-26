@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boxOf } from '../../base/size.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
-import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { MIXED_STOP, noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
@@ -339,7 +339,7 @@ function Comparison({
           <>
             {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees
             {limited
-              ? ` · Some margins or ${rows.every((r) => r.trade.side === 'long') ? 'auto-sells' : rows.every((r) => r.trade.side === 'short') ? 'auto-closes' : 'auto-exits'} can’t be read`
+              ? ` · Some margins or ${rows.every((r) => r.trade.side === 'long') ? `${stopNoun('long')}s` : rows.every((r) => r.trade.side === 'short') ? `${stopNoun('short')}s` : `${MIXED_STOP}s`} can’t be read`
               : ''}
             {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}

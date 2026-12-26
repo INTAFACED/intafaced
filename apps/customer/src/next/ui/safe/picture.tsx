@@ -47,7 +47,7 @@ export function Picture({
   walked?: number | null;
 }): JSX.Element {
   const move = x.of === 'move',
-    stopCol = x.rows.some((r) => r.side === 'short') ? 'Auto-close' : 'Auto-sell';
+    stopCol = x.rows.some((r) => r.side === 'short') ? stopCap('short') : stopCap('long');
   return (
     <div className="ap" data-of={x.of}>
       {x.now === null ? null : <Strip x={x} now={x.now} ink={ink} />}

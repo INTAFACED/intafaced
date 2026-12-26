@@ -1,4 +1,5 @@
 /** Money: everything together, one place, people, and where a move is on its way. */
+import { MIXED_STOP_CAP } from '../../base/stop-words.ts';
 import { everywhere } from './locale.ts';
 import { useContext, useState, useSyncExternalStore, type JSX } from 'react';
 import type { Change, Dec, Range } from '../../plug.ts';
@@ -118,7 +119,7 @@ export function Everything(): JSX.Element {
       {Number(c.withdrawals) ? line('You took out', (x) => x.withdrawals) : null}
       {line('Your coins', (x) => x.coins, false, ['Your coins', (t) => money(t.ahead && t.ahead.change - t.ahead.trades, true)])}
       {line('Your trades', (x) => x.trading, false, ['Your trades, exits inside', (t) => money(t.ahead && t.ahead.trades, true)])}
-      {line('Funding', (x) => x.funding, false, ['Auto-exits reached', (t) => ended(t, 'stop')])}
+      {line('Funding', (x) => x.funding, false, [`${MIXED_STOP_CAP}s reached`, (t) => ended(t, 'stop')])}
       {line('Fees', (x) => x.fees, false, ['Targets reached', (t) => ended(t, 'target')])}
       {line('It is', END, true, ['It would be', (t) => money(t.whole())])}
       {c.note ? <Words>{c.note}</Words> : null}

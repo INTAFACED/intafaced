@@ -3,7 +3,7 @@ import type { Live, MarketId, Plug, Position } from '../../plug.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { coverOf } from '../cover.ts';
 import { cmp } from '../dec.ts';
-import { stopNoun } from '../stop-words.ts';
+import { ANY_STOP, ANY_STOP_DE, MIXED_STOP, stopDe, stopNoun, stopsDe, withA } from '../stop-words.ts';
 import { accountAmount } from '../total.ts';
 import { FALLS, stopsPicture } from './account-picture.ts';
 import { answerQuestion, sentence, type Question } from './questions.ts';
@@ -34,24 +34,24 @@ function missing(open: readonly Position[], de: boolean): string | null {
     const allShort = bare.every((p) => p.side === 'short');
     const allLong = bare.every((p) => p.side === 'long');
     if (de) {
-      const noun = allShort ? 'Auto-Ausstieg' : allLong ? 'Auto-Verkauf' : 'Auto-Verkauf oder Auto-Ausstieg';
+      const noun = allShort ? stopDe('short') : allLong ? stopDe('long') : ANY_STOP_DE;
       return `${who} ${bare.length > 1 ? 'haben' : 'hat'} keinen ${noun}.`;
     }
-    const noun = allShort ? 'auto-close' : allLong ? 'auto-sell' : 'auto-sell or auto-close';
+    const noun = allShort ? stopNoun('short') : allLong ? stopNoun('long') : ANY_STOP;
     return `${who} ${bare.length > 1 ? 'have' : 'has'} no ${noun}.`;
   }
   const [late] = by('late');
   if (late) {
     const name = coin(late.market);
     return de
-      ? `Der ${late.side === 'short' ? 'Auto-Ausstieg' : 'Auto-Verkauf'} für ${name} kommt erst nach der Zwangsschließung.`
+      ? `Der ${stopDe(late.side)} für ${name} kommt erst nach der Zwangsschließung.`
       : `The ${stopNoun(late.side)} on ${name} comes after the forced close.`;
   }
   const [part] = by('part');
   if (part) {
     const name = coin(part.market);
     return de
-      ? `Der ${part.side === 'short' ? 'Auto-Ausstieg' : 'Auto-Verkauf'} für ${name} deckt nur einen Teil.`
+      ? `Der ${stopDe(part.side)} für ${name} deckt nur einen Teil.`
       : `The ${stopNoun(part.side)} on ${name} covers only a part of it.`;
   }
   return null;
@@ -98,12 +98,14 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
   if (against) return drawn(whose + (q.direct ? `${de ? 'nein' : 'no'}. ${against}` : against.replace(/^The /, 'the ')));
   const allShort = open.every((p) => p.side === 'short');
   const hasShort = open.some((p) => p.side === 'short');
-  const plEn = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
-  const sgEn = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell';
-  const plDe = hasShort ? 'Auto-Ausstiege' : 'Auto-Verkäufe';
-  const sgDe = hasShort ? 'Auto-Ausstieg' : 'Auto-Verkauf';
+  const plEn = allShort ? `${stopNoun('short')}s` : hasShort ? `${MIXED_STOP}s` : `${stopNoun('long')}s`;
+  const sgEn = allShort ? stopNoun('short') : hasShort ? MIXED_STOP : stopNoun('long');
+  const plDe = stopsDe(hasShort ? 'short' : 'long');
+  const sgDe = stopDe(hasShort ? 'short' : 'long');
   if (open.some((p) => coverOf(p).is === 'unread'))
     return drawn(de ? `Dieses Konto: Die ${plDe} konnten nicht gelesen werden.` : `This account: its ${plEn} couldn’t be read.`);
   // A stop limits a loss and prevents none, so this is no "yes".
-  return drawn(de ? `Dieses Konto: Jeder Trade hat einen ${sgDe} für alles.` : `This account: every trade has an ${sgEn} for all of it.`);
+  return drawn(
+    de ? `Dieses Konto: Jeder Trade hat einen ${sgDe} für alles.` : `This account: every trade has ${withA(sgEn)} for all of it.`,
+  );
 }

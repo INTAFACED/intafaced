@@ -2,7 +2,7 @@
 import { type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { MIXED_STOP, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, MarketId } from '../../plug.ts';
 import { listed } from './cents.ts';
 import { SoonRow, useSoon } from './home.tsx';
@@ -62,8 +62,8 @@ export function Stops({
   };
   const allLong = list.every((p) => p.side === 'long'),
     allShort = list.every((p) => p.side === 'short'),
-    sg = allLong ? 'auto-sell' : allShort ? 'auto-close' : 'auto-exit',
-    pl = allLong ? 'auto-sells' : allShort ? 'auto-closes' : 'auto-exits';
+    sg = allLong ? stopNoun('long') : allShort ? stopNoun('short') : MIXED_STOP,
+    pl = allLong ? `${stopNoun('long')}s` : allShort ? `${stopNoun('short')}s` : `${MIXED_STOP}s`;
   const total = (what: 'stop' | 'target'): JSX.Element | null => {
     const v = sum(what);
     return v ? (

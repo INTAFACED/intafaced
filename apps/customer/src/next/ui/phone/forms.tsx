@@ -13,7 +13,7 @@ import { oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
-import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { aStop, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import {
   useEffect,
   useId,
@@ -868,8 +868,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   stopAt !== 'none'
                     ? `If the ${stopNoun(side)} fires, ${far(stopAt, from)}`
                     : end
-                      ? `Without an ${stopNoun(side)}, at its liquidation`
-                      : `Without an ${stopNoun(side)}`
+                      ? `Without ${aStop(side)}, at its liquidation`
+                      : `Without ${aStop(side)}`
                 }
                 warn={stopAt === 'none'}
               >
@@ -965,9 +965,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             <>
               {stopAt === 'none' ? (
                 end ? (
-                  `Without an ${stopNoun(side)} ${makes(end)} or more at its liquidation`
+                  `Without ${aStop(side)} ${makes(end)} or more at its liquidation`
                 ) : all ? (
-                  `Without an ${stopNoun(side)} all of ${cash(all)} can go`
+                  `Without ${aStop(side)} all of ${cash(all)} can go`
                 ) : null
               ) : s ? (
                 <>
