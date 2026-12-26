@@ -3,7 +3,7 @@
  * and `ui/phone` on phone. Desk stays pure Desk with one quiet top line while picking a decision.
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { foldDesk, RESULT } from '../../base/fold-desk';
 import { still } from '../../base/known';
@@ -34,7 +34,7 @@ import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
 import { T0CandleChart } from './charts';
-import { coinOf, deltaTone, px, quantity, signedUsd, clock, dateTime, dateWindow, inOwnTime } from './format';
+import { coinOf, deltaTone, px, quantity, signedUsd, clock, dateTime, dateWindow, inOwnTime, plainNames } from './format';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
 import { rememberReplay } from './recent';
@@ -581,16 +581,30 @@ export function ReplayRoom({
 
   /** Their own trades: where Home reads a public address, or borrows an account. The hand is already in the field. */
   const toOwn = useCallback(() => {
-    if (plug.copy) firstLook(plug.copy, back);
-    else back();
+    const who = plug.who.read(),
+      now = plug.copy?.now.read();
+    // The account a visitor borrowed goes, so that the field for their own stands there again.
+    if (who.is === 'known' && who.value.as === 'visitor' && now?.is === 'known' && now.value.at === 'read') void plug.copy?.clear();
+    const home = (): void => (plug.copy ? firstLook(plug.copy, back) : back());
     let tries = 0;
-    const find = (): void => {
+    const find = (): boolean => {
       const field = [...document.querySelectorAll<HTMLInputElement>('.ft-input input')].find((x) => x.getClientRects().length > 0);
-      if (field) field.focus({ preventScroll: true });
-      else if (tries++ < 60) requestAnimationFrame(find);
+      if (phone) field?.scrollIntoView({ block: 'center' });
+      field?.focus({ preventScroll: true });
+      return !!field;
     };
-    requestAnimationFrame(find);
-  }, [plug, back]);
+    const again = (): void => {
+      if (!find() && tries++ < 180) requestAnimationFrame(again);
+    };
+    if (!phone) {
+      home();
+      requestAnimationFrame(again);
+      return;
+    }
+    // A phone brings up its keyboard only for a field that is taken in the press itself.
+    flushSync(home);
+    again();
+  }, [plug, back, phone]);
 
   const activePosition = useMemo(() => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? null, [scenario, selectedSymbol]);
   const activeStop = useMemo(() => {
@@ -670,7 +684,7 @@ export function ReplayRoom({
           {allGaps.length > 0 ? (
             <ul className="rp-modal-list">
               {allGaps.map((g, i) => (
-                <li key={i}>{g}</li>
+                <li key={i}>{plainNames(g)}</li>
               ))}
             </ul>
           ) : null}
@@ -776,7 +790,7 @@ export function ReplayRoom({
 
         {error ? (
           <div className="rp-desk-err" role="alert">
-            <span>{inOwnTime(error)}</span>
+            <span>{plainNames(inOwnTime(error))}</span>
             <button type="button" className="rp-link-quiet" onClick={() => setError('')}>
               Dismiss
             </button>
@@ -861,7 +875,7 @@ export function ReplayRoom({
             </h2>
             <p className="dim">
               {lookingUp && showProgress && lookupPhase
-                ? lookupPhase
+                ? plainNames(lookupPhase)
                 : 'Checking positions, fills and one-minute prices across open markets.'}
             </p>
             {lookingUp && showProgress ? (
@@ -878,7 +892,7 @@ export function ReplayRoom({
         <WrapPane className="rp-state-pane" r={wrapRadius}>
           <div className="rp-state-inner">
             <p className="rp-state-sentence" role="alert">
-              {inOwnTime(error)}
+              {plainNames(inOwnTime(error))}
             </p>
             <div className="rp-state-actions">
               {showingTrade ? (
@@ -986,7 +1000,7 @@ export function ReplayRoom({
           running={running}
           recorded={fromDesk}
           settled={returned != null}
-          onOwn={ownAccount || ownAddress || phone ? undefined : toOwn}
+          onOwn={ownAccount || ownAddress || scenario.source === 'address' ? undefined : toOwn}
           onTryAgain={handed ? () => history.back() : returned ? () => leave?.({ room: 'desk', part: returned.id }) : () => setResult(null)}
         />
       ) : (

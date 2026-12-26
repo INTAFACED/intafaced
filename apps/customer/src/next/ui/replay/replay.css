@@ -922,7 +922,10 @@
 }
 
 .rp-ph-with-bar {
-  padding-bottom: 78px;
+  padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+}
+.rp-ph-with-bar.rp-ph-on {
+  padding-bottom: calc(134px + env(safe-area-inset-bottom, 0px));
 }
 
 .rp-ph-pane {
@@ -1155,8 +1158,15 @@
   --bf: 13px;
 }
 
-.rp-ph-bar .press:not(.quiet) {
+.rp-ph-bar .press + .press {
   flex: 1;
+}
+/* The next step has a line of its own, under the thumb. */
+.rp-ph-bar:has(.rp-ph-own) {
+  flex-wrap: wrap;
+}
+.rp-ph-bar .rp-ph-own.press {
+  flex: 1 0 100%;
 }
 
 /* Phone T0 chart & ticket: the chart takes the height that is left, and the choices stand just above the lower edge. */

@@ -18,6 +18,7 @@ import {
   decisionLabel,
   deltaTone,
   plainEventWords,
+  plainNames,
   px,
   quantity,
   signedUsd,
@@ -92,7 +93,7 @@ function groupActualFills(events: readonly ReplayEvent[]): readonly GroupedActua
 
   return out.map((g) => {
     if ((g.what !== 'fill' && g.what !== 'liquidation') || g.size === null || g.price === null) {
-      return { atMs: g.atMs, what: g.what, words: g.words, realisedPnl: g.pnl };
+      return { atMs: g.atMs, what: g.what, words: plainNames(g.words), realisedPnl: g.pnl };
     }
     const action = g.what === 'liquidation' ? 'Liquidated' : g.side === 'buy' ? 'Bought' : g.side === 'sell' ? 'Sold' : 'Filled';
     return {
@@ -390,9 +391,9 @@ export function OutcomeView({
     return fillTotals(gross, fees);
   }, [result.actualEvents]);
 
-  const baselineName = result.identical ? decisionLabel(lastDecision, result.baseline.label) : 'Do nothing';
-  const changedName = decisionLabel(lastDecision, result.changed.label);
-  const changedGerund = decisionGerund(lastDecision, result.changed.label);
+  const baselineName = result.identical ? decisionLabel(lastDecision, plainNames(result.baseline.label)) : 'Do nothing';
+  const changedName = decisionLabel(lastDecision, plainNames(result.changed.label));
+  const changedGerund = decisionGerund(lastDecision, plainNames(result.changed.label));
   const shortChangedCol =
     changedName.length <= 16
       ? changedName
@@ -626,7 +627,7 @@ export function OutcomeView({
     const selectedFill = selectedMkt ? fillsFor(result, selectedMkt.symbol) : '';
     return (
       <>
-        <div className="rp-ph-stack rp-ph-with-bar">
+        <div className={`rp-ph-stack rp-ph-with-bar${onOwn ? ' rp-ph-on' : ''}`}>
           <Surface phone className="rp-ph-pane">
             <h1 className="rp-ph-sent">
               <VerdictSentence
@@ -650,7 +651,7 @@ export function OutcomeView({
             ) : null}
             {result.changed.refused ? (
               <p className="down rp-sm" role="status">
-                The simulation declined this decision at the start. {result.changed.refused}
+                The simulation declined this decision at the start. {plainNames(result.changed.refused)}
               </p>
             ) : null}
             <div className="rp-ph-chart-done">
@@ -796,9 +797,14 @@ export function OutcomeView({
           <button type="button" className="press quiet" onClick={handleRestart}>
             Replay
           </button>
-          <button type="button" className="press" disabled={running} onClick={onTryAgain}>
+          <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
             Try another decision
           </button>
+          {onOwn ? (
+            <button type="button" className="press rp-ph-own" onClick={onOwn}>
+              Now with my own trades
+            </button>
+          ) : null}
         </div>
       </>
     );
@@ -1065,7 +1071,7 @@ export function OutcomeView({
           ) : null}
           {result.changed.refused ? (
             <p className="down rp-sm" role="status">
-              The simulation declined this decision at the start. {result.changed.refused}
+              The simulation declined this decision at the start. {plainNames(result.changed.refused)}
             </p>
           ) : null}
 

@@ -143,7 +143,7 @@ const PositionRow = memo(function PositionRow({
         <td>
           <button
             disabled={watching}
-            className={old ? 'past' : !stop.full && !stop.all ? 'warn' : ''}
+            className={old ? 'past' : !stop.full && !stop.all && p.replayAt === undefined ? 'warn' : ''}
             title={
               old
                 ? 'Not checked'
