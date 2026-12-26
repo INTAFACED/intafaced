@@ -247,10 +247,10 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   const { role, marginMode, tradingKeys, loans, subAccountsInUse, fullMarkets } = terms;
   const out: Reason<Doubt>[] = open
     .filter(({ market }) => fullMarkets?.includes(market))
-    .map(({ market }) =>
+    .map(({ market, dir }) =>
       doubt(
         'unread',
-        `${shortName(market)} is full. The exchange may turn a stop down there.`,
+        `${shortName(market)} is full. The exchange may turn an ${dir === 1 ? 'auto-sell' : 'auto-close'} down there.`,
         'Close it, or stay with it.',
         `full:${market}`,
       ),
@@ -280,10 +280,11 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   else {
     const live = tradingKeys.filter(({ id, untilMs }) => !known.has(id) && (untilMs === null || untilMs > atMs));
     const one = live.length === 1;
+    const guardPlural = open.every((p) => p.dir === 1) ? 'auto-sells' : 'auto-closes';
     const might =
       open.length === 0
         ? `${one ? 'It' : 'They'} can open something while you’re away.`
-        : `I can’t know what ${one ? 'it does' : 'they do'}, or whether ${one ? 'it cancels' : 'they cancel'} your stops at a set time.`;
+        : `I can’t know what ${one ? 'it does' : 'they do'}, or whether ${one ? 'it cancels' : 'they cancel'} your ${guardPlural} at a set time.`;
     if (live.length > 0)
       out.push(doubt('keys', `${some(live.length, 'program')} may trade this account. ${might}`, 'Say that you know them.'));
   }
@@ -337,15 +338,17 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
       doubts.push(doubt('unread', `Your ${name} is more than the market would take right now.`, todo, `thin:${market}`));
     }
     const [large] = exits.flatMap((x) => (x.kind === 'stop' && !x.limited ? (inParts(look.market(market), x.size, x.price) ?? []) : []));
-    if (large !== undefined)
+    if (large !== undefined) {
+      const guard = dir === 1 ? 'auto-sell' : 'auto-close';
       doubts.push(
         doubt(
           'unread',
-          `One stop for ${name} is bigger than the ${num(atOnce(look.market(market))!)} the exchange sells in one order. I can’t say whether all of it fills.`,
-          `Split it into ${large.parts} stops of ${num(large.each)} ${name}.`,
+          `One ${guard} for ${name} is bigger than the ${num(atOnce(look.market(market))!)} the exchange fills in one order. I can’t say whether all of it fills.`,
+          `Split it into ${large.parts} ${guard}s of ${num(large.each)} ${name}.`,
           `large:${market}`,
         ),
       );
+    }
   }
   if (stale.length > 0) {
     const words = stale.length === 1 ? `The ${stale[0]} price is old.` : `${stale.length} prices are old.`;

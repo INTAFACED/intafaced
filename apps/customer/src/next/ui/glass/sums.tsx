@@ -222,7 +222,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
-      {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
+      {stops ? <Pair name="End at their auto-exit">{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}

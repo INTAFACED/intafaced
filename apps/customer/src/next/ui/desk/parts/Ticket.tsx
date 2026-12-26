@@ -3,6 +3,7 @@ import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
+import { noStopStatus, stopCap, stopNoun } from '../../../base/stop-words.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -274,7 +275,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   const exitLabel = (what: 'stop' | 'target') => {
     const fromNow = !own && aheadAt(v, what) !== null;
     const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
-    return <span aria-label={`Estimated profit or loss${basis} if filled at the ${what}`}>{`At ${what}${basis}`}</span>;
+    const word = what === 'stop' ? stopNoun(side) : 'target';
+    return <span aria-label={`Estimated profit or loss${basis} if filled at the ${word}`}>{`At ${word}${basis}`}</span>;
   };
   const smaller =
     opens?.size.in === 'quote' && v?.value != null && cmp(round(opens.size.amount, 2, 'half-up'), round(v.value, 2, 'half-up')) > 0;
@@ -932,7 +934,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                   <small>Est. after fees</small>
                 </Pair>
                 {part && (
-                  <Pair name="Stops cover">
+                  <Pair name={`${stopCap(side)} covers`}>
                     <span className="warn">
                       {units(part.covers)} of {units(part.of)} {m.base}
                     </span>
@@ -944,7 +946,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                       {exitLabel('stop')}
                       <b className={tone(ifStop)}>{makes(ifStop)}</b>
                       {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
-                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m))}</small>}
+                      {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m), side)}</small>}
                     </span>
                   )}
                   {ifTarget != null && (
@@ -1040,14 +1042,14 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               )
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
-                'Stop waits for a fill'
+                `${stopCap(side)} waits for a fill`
               ) : v?.price && valid(t.stopValue) ? (
                 <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
               ) : (
-                'With a stop'
+                `With an ${stopNoun(side)}`
               )
             ) : !selected && m.kind === 'perp' ? (
-              'No stop'
+              noStopStatus(side)
             ) : (
               ''
             )}

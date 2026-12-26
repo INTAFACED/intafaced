@@ -138,7 +138,7 @@ export function NightRoom({ night, whose, change, example }: Props) {
           </div>
         )}
         {answer && checked && answer.is !== 'empty' && (
-          <Picture nights={replay} day={day} pick={pick} later={!!replay && replay.from > Date.now()} waiting={waiting} />
+          <Picture nights={replay} rows={rows} day={day} pick={pick} later={!!replay && replay.from > Date.now()} waiting={waiting} />
         )}
         <Receipt checked={checked} nights={replay} answer={answer} old={old} />
       </main>

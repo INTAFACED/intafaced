@@ -1,6 +1,7 @@
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
 import { madeBy, madeUntil, gainOf } from '../../base/made.ts';
 import { isZero, toPixel } from '../../base/dec.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
@@ -375,7 +376,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               to={plug.deal ? { k: 'deal', market: t.market, id: t.id } : coinOf(plug, t.market)}
               face={<Coin m={t.market} plug={plug} />}
               name={baseOf(plug, t.market)}
-              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? `, by its ${stopNoun(t.side)}` : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
               a={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
               b={when(t.closedAt)}
             />
@@ -577,7 +578,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
               Out at<b>{priced(m, t.exit)}</b>
             </span>
           </div>
-          {t.said ? <Tell name="Its stop had promised">{cash(t.said.amount, true)}</Tell> : null}
+          {t.said ? <Tell name={`Its ${stopNoun(t.side)} had promised`}>{cash(t.said.amount, true)}</Tell> : null}
         </Group>
       ) : null}
       <div className="from-here">
