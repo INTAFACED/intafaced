@@ -7,6 +7,7 @@ import type { Known, Plug } from '../../plug.ts';
 import type { CopyNow, CopyPart, Found } from '../../plug/copy.ts';
 import { cell } from '../../live/cell.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { pageNow } from '../../base/first-look.ts';
 import { useFirst, type First } from './entry.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,4 +59,14 @@ it.each([
   if (way === 'leave') expect(house.leave).toHaveBeenCalledExactlyOnceWith(to);
   else expect(house.leave).not.toHaveBeenCalled();
   act(() => root.unmount());
+});
+
+// Catches: "Leave" that opens the account menu again, because that is where they had pressed for the account.
+it.each([
+  ['/uc/account', '/home'],
+  ['/uc/safe', '/home'],
+  ['/trade/futures?symbol=ETH-PERP', '/trade/futures?symbol=ETH-PERP'],
+])('from %s the way back is %s', (now, back) => {
+  history.replaceState(null, '', now);
+  expect(pageNow()).toBe(back);
 });
