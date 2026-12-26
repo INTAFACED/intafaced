@@ -15,11 +15,11 @@ for (const size of ['phone', 'laptop'])
     ok('Stay means nothing happened', w.net.length === calls && /^Buy/.test(await w.mainSays()), w.net.slice(calls));
     // Back: member → group → compare, and a question closes first
     await btn(phone ? 'Leader’s side' : 'Leader').click(); await until('the group', async () => (await text('.group-room .hero h1')).startsWith('Night Shift'));
-    await p.goBack(); await until('the member', async () => /Night Shift/.test(await text('.invite'))); ok('Back from the group leads to the member', true);
+    await p.goBack(); await until('the member', async () => /Night Shift/.test(await text('.steps'))); ok('Back from the group leads to the member', true);
     await p.goForward(); await until('the group', async () => (await text('.group-room .hero h1')).startsWith('Night Shift')); ok('and forward again', true);
     await btn('Close today now').click(); await p.locator('.sheet').waitFor(); await p.goBack(); await wait(500);
     ok('Back closes the question and stays', !(await p.locator('.sheet').isVisible()) && (await p.locator('.group-room').isVisible()), p.url());
-    await p.goBack(); await until('the member', async () => /Night Shift/.test(await text('.invite')));
+    await p.goBack(); await until('the member', async () => /Night Shift/.test(await text('.steps')));
     let left = 0; for (; left < 6; left++) { await p.goBack().catch(() => 0); await wait(500); if (/Go back once more/.test(await text('.toast'))) break; if (!p.url().startsWith('http')) break; }
     ok('the last one says so before it leads out', /Go back once more/.test(await text('.toast')) && p.url().startsWith('http'), `${left} ${p.url()}`); await shot('back-at-the-start');
     // Leaving for real, and Not now at the signature

@@ -22,5 +22,5 @@ for (const size of ['laptop', 'phone'])
     w.say('hero:', await text('.hero')); w.say('really:', await text('.really'));
     // Later trades are still counted tonight: the member goes on, and the leader's number stays.
     await btn('Member').click(); await until('another trade', async () => /Buy|Another trade/.test(await text('.steps')));
-    await shot('member-again');
+    await wait(1200); ok('the member’s side stays', /Buy|Another trade/.test(await text('.steps')) && !(await p.locator('.group-room').isVisible())); await shot('member-again');
   });

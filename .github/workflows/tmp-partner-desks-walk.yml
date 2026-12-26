@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ["wish.mjs", "line.mjs laptop", "both.mjs laptop", "both.mjs phone", "plant.mjs 1", "plant.mjs 2", "plant.mjs 3", "plant.mjs 4"]
+        run: ["both.mjs laptop", "both.mjs phone", "wish.mjs", "line.mjs phone", "expired.mjs laptop"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

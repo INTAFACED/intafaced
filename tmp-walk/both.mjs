@@ -2,10 +2,10 @@ import { wait, walk } from './lib.mjs';
 const size = process.argv[2] ?? 'laptop';
 await walk(size, 'both', async (w) => {
   const { p, ok, btn, shot, text, until, main, phone } = w;
-  const leader = () => btn(phone ? 'Leader’s side' : 'Leader'), group = (n) => until(`the group ${n}`, async () => (await text('.group-room .hero h1')).startsWith(n)), invited = (n) => until(`the invitation of ${n}`, async () => (await text('.invite')).includes(n));
+  const leader = () => btn(phone ? 'Leader’s side' : 'Leader'), group = (n) => until(`the group ${n}`, async () => (await text('.group-room .hero h1')).startsWith(n)), invited = (n) => until(`the invitation of ${n}`, async () => (await text('.steps')).includes(n) && !(await p.locator('.group-room').isVisible().catch(() => false)));
   await w.lead('Erste Gruppe'); await btn('Member').click(); await invited('Erste Gruppe'); await w.buyReady();
   for (let k = 0; k < 2; k++) { await leader().click(); await group('Erste Gruppe'); await btn('Member').click(); await invited('Erste Gruppe'); await until('the order', async () => /^Buy \d/.test(await w.mainSays())); }
-  ok('back and forth without a question', w.net.filter((x) => x.endsWith('/v1/session')).length === 2, w.net);
+  await wait(900); ok('the member’s side stays', /^Buy \d/.test(await w.mainSays()), await w.mainSays()); ok('back and forth without a question', w.net.filter((x) => x.endsWith('/v1/session')).length === 2, w.net);
   await p.reload(); await wait(1200); await until('the order after a reload', async () => /^Buy \d/.test(await w.mainSays())); ok('the member is still in after a reload', true);
   await leader().click(); await group('Erste Gruppe'); ok('and the leader still leads', true); await shot('leader-after-reload');
   // A second group of the same leader: its member is no dead end.
