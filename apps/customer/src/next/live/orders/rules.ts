@@ -39,7 +39,7 @@ import type { Offered } from '../access';
 import { bareMargin, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
-import { atLeverage, changed, freeFor, keepMore, positionIn, type Facts } from './facts';
+import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
@@ -169,11 +169,17 @@ export function leveragePreview(f: Facts, to: NonNullable<Facts['leverage']>, di
   const margin = positionIn(f) ? difference : '0';
   // A separate margin account is outside the account summary.
   const change = f.market.marginAccount?.known ? null : margin;
+  /** What a higher leverage lets go of. */
+  const gives = change !== null && dec(change)! < ZERO ? -dec(change)! : null;
   return {
     ...now,
     margin,
     ...waitsAt(f, to),
-    after: { ...now.before, free: less(then.free, change), marginUsed: more(then.marginUsed, change) },
+    after: {
+      ...now.before,
+      free: gives === null ? less(then.free, change) : freeAfter([freesIn(atLeverage(f, to), gives, to.marginMode)]),
+      marginUsed: more(then.marginUsed, change),
+    },
   };
 }
 
@@ -851,6 +857,8 @@ export interface CloseOrder {
   readonly earns: Preview['earns'] | null;
   /** What this order alone brings, its fee paid. Null: the exchange's fee isn't known. */
   readonly brings: string | null;
+  /** What it sets free, for a sum with others that go at the same time. */
+  readonly frees: Frees;
   /** Where the stop and the target of what stays open go, once this part has closed. */
   readonly moves: readonly ExitChange[];
 }
@@ -996,7 +1004,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const ahead = (makes: Scaled | null) => fromNow(stays, makes);
   const fee = brings === null ? null : str(sub(dec(result)!, brings));
   const then = whole || rests ? null : endAfterPart(position, f, size, at, fee);
-  const after = afterClose(f, { position, size, whole, rests, fee, brings, sweeps: draft.orders === 'cancel' });
+  const { after, frees } = afterClose(f, { position, size, whole, rests, fee, brings, sweeps: draft.orders === 'cancel' });
   return {
     problems,
     order: problems.some((one) => one.weight === 'stops')
@@ -1013,6 +1021,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
           result,
           earns,
           brings: decOrNull(brings),
+          frees,
           moves,
         },
     preview: {
@@ -1122,12 +1131,15 @@ function afterClose(
     readonly brings: Scaled | null;
     readonly sweeps: boolean;
   },
-): Short {
+): { readonly after: Short; readonly frees: Frees } {
   const now = short(f, position.marginMode);
   const waits = f.orders.filter((o) => o.symbol === position.symbol && !o.reduceOnly);
   const back = sweeps ? freed(waits, f) : ZERO;
   const swept = back === null ? null : str(back);
-  if (rests) return { equity: now.equity, free: more(now.free, swept), marginUsed: less(now.marginUsed, swept) };
+  if (rests) {
+    const frees = freesIn(f, back, position.marginMode);
+    return { after: { equity: now.equity, free: freeAfter([frees]), marginUsed: less(now.marginUsed, swept) }, frees };
+  }
   const [all, part] = [dec(position.size)!, dec(size)!];
   const [margin, paid, open] = [dec(position.margin), dec(fee), dec(position.unrealisedPnl)];
   const change = brings === null || open === null ? null : sub(brings, (open * part) / all);
@@ -1143,22 +1155,20 @@ function afterClose(
   // What comes back of its own margin, with what this part made since it opened, and never less than nothing.
   const own =
     bare === null || paid === null || brings === null ? null : add(bare - (whole ? ZERO : ((bare - paid) * (all - part)) / all), brings);
-  const comesBack = alone
-    ? own === null
-      ? null
-      : str(own > ZERO ? own : ZERO)
-    : gone === null || change === null
-      ? null
-      : str(add(gone, change));
+  const comesBack = alone ? (own === null || own > ZERO ? own : ZERO) : gone === null || change === null ? null : add(gone, change);
   // An order that went against this trade needs margin for what it no longer closes: only the exchange knows how much.
   const shifts = !sweeps && waits.some((o) => opposes(o, position.side));
   const last = whole && f.positions.every((one) => one === position || (dec(one.size) ?? ZERO) === ZERO);
   const [used, waiting] = [dec(now.marginUsed), kept(f)];
   const left = used === null || gone === null || waiting === null ? null : once(used, gone, waiting, last);
+  const frees = freesIn(f, shifts || comesBack === null || back === null ? null : add(comesBack, back), position.marginMode);
   return {
-    equity: change === null ? null : more(now.equity, str(change)),
-    free: shifts ? null : more(more(now.free, comesBack), swept),
-    marginUsed: shifts || left === null ? null : less(str(left), swept),
+    after: {
+      equity: change === null ? null : more(now.equity, str(change)),
+      free: freeAfter([frees]),
+      marginUsed: shifts || left === null ? null : less(str(left), swept),
+    },
+    frees,
   };
 }
 

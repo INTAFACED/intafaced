@@ -500,6 +500,58 @@ describe('SAFE MONEY — Pillar 4: after a win & forced-close preservation', () 
     expect(isValidLine(win.line!, NOW)).toBe(true);
   });
 
+  it('rounds realized profit half-up to match Home/Desk/Trading while keeping the proposed move rounded down', () => {
+    // 66.9365 rounds half-up to $66.94 (matching madeBy / money), whereas floor would give $66.93.
+    const facts = baseFacts({
+      explicitTarget: null,
+      places: [place('trading', '5000'), place('wallet', '2500')],
+      holdings: [holding('trading', 'USDC', '5000'), holding('wallet', 'USDC', '2500')],
+      recentTrades: [{ id: 'w-round', result: '66.9365', closedAt: NOW - 10 * 60_000 }],
+    });
+    const win = assessSafeWin(facts);
+    expect(win.is).toBe('offer');
+    expect(win.winAmount).toBe('66.9365');
+    expect(win.moveAmount).toBe('22.31');
+    expect(win.arrivesAmount).toBe('21.31');
+    expect(win.line).toMatchObject({
+      moment: 'win',
+      words: 'Move $22.31 of your $66.94 profit from trading to your wallet?',
+      button: 'Move $22.31',
+      press: { do: 'move', asset: 'USDC', amount: '22.31', from: 'trading', to: 'wallet' },
+      stake: '22.31',
+    });
+    expect(win.line && isValidLine(win.line, NOW)).toBe(true);
+
+    // Even when netWin / 3 has a high fractional cent (66.959 / 3 = 22.319666...), the move stays floored at $22.31
+    // while realized profit rounds half-up to $66.96.
+    const flooredMove = assessSafeWin({
+      ...facts,
+      recentTrades: [{ id: 'w-floor-move', result: '66.959', closedAt: NOW - 10 * 60_000 }],
+    });
+    expect(flooredMove.is).toBe('offer');
+    expect(flooredMove.moveAmount).toBe('22.31');
+    expect(flooredMove.line).toMatchObject({
+      words: 'Move $22.31 of your $66.96 profit from trading to your wallet?',
+      button: 'Move $22.31',
+      press: { do: 'move', asset: 'USDC', amount: '22.31', from: 'trading', to: 'wallet' },
+    });
+
+    // When capped by withdrawable balance (22.319), the move stays floored at $22.31 so it never exceeds what is available.
+    const cappedMove = assessSafeWin({
+      ...facts,
+      tradingWithdrawable: '22.319',
+      mainCrossPoolEquity: '22.319',
+      inTradingValue: '22.319',
+      places: [place('trading', '22.319'), place('wallet', '2500')],
+      holdings: [holding('trading', 'USDC', '22.319'), holding('wallet', 'USDC', '2500')],
+      withdrawWay: { to: 'wallet', fee: '1', least: '2', most: '22.319', off: false },
+      recentTrades: [{ id: 'w-cap', result: '90', closedAt: NOW - 10 * 60_000 }],
+    });
+    expect(cappedMove.is).toBe('offer');
+    expect(cappedMove.moveAmount).toBe('22.31');
+    expect(cappedMove.line?.button).toBe('Move $22.31');
+  });
+
   it('says NOTHING after a win when any cross position has a finite liquidation price, is a short, pays funding, or mode is portfolio_margin', () => {
     const crossLongWithLiq: SafePositionFact = {
       symbol: 'BTC-PERP',
@@ -658,6 +710,11 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     expect(parseSafeAmount('1$2')).toBeNull();
     expect(formatUsd(123456n * 10n ** 16n, 'floor')).toBe('$1,234.56');
     expect(formatUsd(4n * 10n ** 15n, 'ceil')).toBe('$0.01');
+    expect(formatUsd(669_365n * 10n ** 14n, 'floor')).toBe('$66.93');
+    expect(formatUsd(669_365n * 10n ** 14n, 'half-up')).toBe('$66.94');
+    expect(formatUsd(66_935n * 10n ** 15n, 'half-up')).toBe('$66.94');
+    expect(formatUsd(669_349n * 10n ** 14n, 'half-up')).toBe('$66.93');
+    expect(formatUsd(66_995n * 10n ** 15n, 'half-up')).toBe('$67');
 
     const scope = fakeScope('user-a:0xaaa:hl:own');
     const store = createSafeMoneyStore(scope);
