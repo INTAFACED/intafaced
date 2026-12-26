@@ -19,10 +19,14 @@ import {
   type Pool,
 } from '../../../features/trade/risk/hurt';
 import { fillOf, isOwnExit } from '../../../features/trade/screen/futures/pointed-path';
-import type { VenueOrder } from '../../../features/trade/venue-api';
+import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { maintenanceMarginOf } from '@intafaced/venue-contracts';
 import { perObject } from '../store';
 
+/** The account, with what they set for the markets where an order waits that would open a trade. One that isn't in it couldn't be read. */
+export interface Risked extends HurtAccount {
+  readonly set?: ReadonlyMap<string, Pick<VenuePosition, 'leverageBps' | 'marginMode'>>;
+}
 export interface MarginThen {
   /** `unknown`: it can't be ruled out that it runs out. */
   readonly is: 'holds' | 'runs out' | 'unknown';
@@ -212,26 +216,17 @@ const known = perObject((account: HurtAccount) => {
   };
 });
 
-/** What a new trade puts behind each dollar of its size: what the exchange keeps aside for the order, or the least that the market asks. */
-function bringsOf(account: HurtAccount, symbol: string): Scaled | null {
-  for (const one of known(account).live.get(symbol) ?? []) {
-    const [kept, price, left] = [dec(one.locked), dec(one.price), dec(one.remaining)];
-    if (!one.reduceOnly && kept !== null && kept > ZERO && price !== null && left !== null) return ratio(kept, times(price, left));
-  }
-  const tiers = known(account).marketOf(symbol)?.marginTiers;
-  const most = tiers?.known ? tiers.value.reduce((top, one) => Math.max(top, one.maxLeverageBps), 0) : 0;
-  return most > 0 ? ratio(dec('10000')!, BigInt(most) * SCALE) : null;
-}
-
 /**
  * The margin of every trade on the way to these prices, by market: of the open ones, and of those that a waiting order opens. A market without a
  * price here stays where it is.
  */
-export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<string, string>>): ReadonlyMap<string, MarginThen> {
+export function marginOnTheWay(account: Risked, prices: Readonly<Record<string, string>>): ReadonlyMap<string, MarginThen> {
   const all = new Map<string, MarginThen>();
-  const { pools, marketOf, doubtful } = known(account);
+  const { pools, marketOf, doubtful, opening: waiting } = known(account);
   const goes = (symbol: string, mark: Scaled): Scaled => dec(prices[symbol] ?? null) ?? mark;
-  const opening = known(account).opening.filter((one) => prices[one] !== undefined);
+  const asked = waiting.filter((one) => prices[one] !== undefined);
+  const apart = (symbol: string): boolean => account.set?.get(symbol)?.marginMode === 'isolated';
+  const opening = asked.filter((one) => !apart(one));
   const fresh = (symbol: string, brings: Scaled | null = null): Leg | null => {
     const market = marketOf(symbol);
     const mark = market?.mark.known ? dec(market.mark.value) : null;
@@ -239,13 +234,25 @@ export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<str
     return { symbol, member: null, mark, to: goes(symbol, mark), tiers: tiersOf(market), brings, left: ZERO, result: ZERO, touched: false };
   };
   const sharedBy = (symbol: string): string => poolOf({ symbol, side: 'long', marginMode: 'cross' }, marketOf(symbol), account.mode);
-  // Where nothing is open yet that shares a margin, the first order that fills has all of it behind it.
-  const none = [...new Set(opening.map(sharedBy))]
-    .filter((key) => !pools.some((pool) => pool.key === key))
-    .map((key): Pool => ({ key, shared: true, members: [], equity: key === MAIN ? dec(account.crossAvailable) : null }));
+  const none = [
+    // Where nothing is open yet that shares a margin, the first order that fills has all of it behind it.
+    ...[...new Set(opening.map(sharedBy))]
+      .filter((key) => !pools.some((pool) => pool.key === key))
+      .map((key): Pool => ({ key, shared: true, members: [], equity: key === MAIN ? dec(account.crossAvailable) : null })),
+    // With a margin of its own it has nothing behind it until it fills.
+    ...asked.filter(apart).map((symbol): Pool => ({ key: `own:${symbol}`, shared: false, members: [], equity: ZERO })),
+  ];
+  const own = new Map(asked.filter(apart).map((symbol) => [`own:${symbol}`, symbol]));
   for (const pool of [...pools, ...none]) {
-    const legs = (): Leg[] =>
-      pool.members.map((member) => ({
+    const alone = own.get(pool.key);
+    const bare = (): Leg | null => {
+      const lever = alone === undefined ? undefined : account.set?.get(alone)?.leverageBps;
+      return alone === undefined ? null : fresh(alone, lever ? ratio(dec('10000')!, BigInt(lever) * SCALE) : null);
+    };
+    const legs = (): Leg[] => {
+      const waits = bare();
+      if (waits) return [waits];
+      return pool.members.map((member) => ({
         symbol: member.position.symbol,
         member,
         mark: member.mark,
@@ -256,7 +263,8 @@ export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<str
         result: ZERO,
         touched: false,
       }));
-    // An order that opens a trade in a market where none is: whether that shares this margin isn't known before it is there.
+    };
+    // An order that opens a trade in a market where none is: it shares this margin unless they set it apart there.
     const more = (): Leg[] =>
       opening.flatMap((symbol): Leg[] => {
         const leg = pool.shared && sharedBy(symbol) === pool.key ? fresh(symbol) : null;
@@ -286,14 +294,8 @@ export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<str
     // One and the same for all of them: whoever adds up what goes counts it once.
     const then: MarginThen = { is, at, kept };
     for (const { position } of pool.members) all.set(position.symbol, then);
+    if (alone !== undefined && mine.length > 0) all.set(alone, then);
     for (const { symbol } of others) all.set(symbol, then);
-  }
-  // It may just as well get a margin of its own, and lose no more than that: then the exchange closes it before the price is there.
-  for (const symbol of opening) {
-    const leg = fresh(symbol, bringsOf(account, symbol));
-    if (!leg || all.get(symbol)?.is !== 'holds') continue;
-    const { out, blind } = walk({ key: `own:${symbol}`, shared: false, members: [], equity: ZERO }, [leg], account, true);
-    if (out !== null || blind) all.set(symbol, { is: 'unknown', at: new Map(), kept: null });
   }
   return all;
 }

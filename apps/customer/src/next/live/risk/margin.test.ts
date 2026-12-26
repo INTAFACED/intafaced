@@ -5,6 +5,7 @@ import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-ap
 import { mul } from '../../base/dec';
 import { byLoss } from '../../base/trade-risk';
 import { whatIf } from '../act';
+import type { Risked } from './margin';
 
 /** The exchange keeps 1 % of a position here, in one step. */
 const tiers = { known: true, value: [{ minNotional: '0', maxLeverageBps: 500_000, maintenanceRate: '0.01', maintenanceDeduction: '0' }] };
@@ -29,7 +30,7 @@ const held = (symbol: string, over: Partial<VenuePosition> = {}): VenuePosition 
   ...over,
 });
 /** 1,000 dollars behind what is open. Two longs of 5,000 want 50 each kept, so 900 is left above that. */
-const account = (positions: VenuePosition[], orders: VenueOrder[] = [], more: Partial<HurtAccount> = {}): HurtAccount => ({
+const account = (positions: VenuePosition[], orders: VenueOrder[] = [], more: Partial<Risked> = {}): Risked => ({
   positions,
   orders,
   protections: [],
@@ -165,7 +166,7 @@ it('a price of nothing closes a long by force and pays a short in full', () => {
 describe('an order that waits where no trade is open', () => {
   const SOL = 'SOL-PERP';
   const listed = [BTC, ETH, SOL].map((symbol) => ({ ...market(symbol), mark: { known: true, value: '100' } as const }));
-  const from = (positions: VenuePosition[], orders: VenueOrder[], more: Partial<HurtAccount> = {}) =>
+  const from = (positions: VenuePosition[], orders: VenueOrder[], more: Partial<Risked> = {}) =>
     account(positions, orders, { markets: listed, ...more });
   const buy = (price: string, remaining: string, more: Partial<VenueOrder> = {}) =>
     waitingOrder({
@@ -185,7 +186,7 @@ describe('an order that waits where no trade is open', () => {
   });
   const stop = (price: string, size: string, type?: string) => behind(stopOrder(SOL, 'sell', price, size, type));
   /** One BTC long of 1,000, which loses 100 of it at 90. */
-  const one = (orders: VenueOrder[], more: Partial<HurtAccount> = {}) =>
+  const one = (orders: VenueOrder[], more: Partial<Risked> = {}) =>
     from([held(BTC, { size: '10' })], orders, { crossAvailable: '990', ...more });
   const fall = (own: HurtAccount, price: string) => at(own, { [BTC]: price, [SOL]: price });
 
@@ -246,10 +247,23 @@ describe('an order that waits where no trade is open', () => {
     expect(fall(unread, '90')).toMatchObject({ change: '-100', leftOut: [SOL] });
   });
   it('says so where the exchange may close it by force, and fills nothing once the margin is gone', () => {
-    // 5 times its margin: 20 % less than 94 is gone at 76, and before that it holds.
-    const bare = one([buy('94', '20')]);
-    expect(fall(bare, '85').unsure).toBeUndefined();
-    expect(fall(bare, '75').unsure).toBe(true);
+    const apart = (leverageBps: number, orders: VenueOrder[]) =>
+      one(orders, { set: new Map([[SOL, { marginMode: 'isolated', leverageBps }]]) });
+    // 5 times its own margin: it brings 18.80 for each, which is gone before 75, and before that it holds.
+    const bare = apart(50_000, [buy('94', '20')]);
+    expect(fall(bare, '85').positions[1]).toMatchObject({ ends: null, profit: '-180' });
+    const [, closed] = fall(bare, '75').positions;
+    expect(closed).toMatchObject({ opens: true, ends: 'liquidation' });
+    expect(Number(closed!.price)).toBeGreaterThan(75.2);
+    expect(Number(closed!.price)).toBeLessThan(79);
+    // Its stop closes it first, but not where the leverage leaves less room than that.
+    expect(fall(apart(50_000, [buy('94', '20'), stop('91', '20')]), '75').positions[1]).toMatchObject({ ends: 'stop', profit: '-60' });
+    expect(fall(apart(400_000, [buy('94', '20'), stop('91', '20')]), '75').positions[1]).toMatchObject({ ends: 'liquidation' });
+    // With the margin of the whole account behind it, or while nobody knows, none of that is said.
+    for (const set of [undefined, new Map([[SOL, { marginMode: 'cross' as const, leverageBps: 400_000 }]])])
+      expect(fall(one([buy('94', '20'), stop('91', '20')], { set }), '75')).toMatchObject({
+        positions: [{}, { ends: 'stop' }],
+      });
     expect(fall(one([buy('94', '20'), stop('91', '20')]), '75').unsure).toBeUndefined();
     const two = from(
       [BTC, ETH].map((symbol) => held(symbol)),
