@@ -137,8 +137,11 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     expect(box.querySelector('.orderAction small')?.textContent).toBe('Daily limit reached');
     await draw('new', live([]));
     expect(box.querySelector('[data-label="How much can you lose?"]')).toBeTruthy();
-    expect(box.querySelector('.orderAction small')?.textContent).toBe('');
+    const submit = () => box.querySelector<HTMLButtonElement>('.orderAction button[type="submit"]')!;
+    expect(submit().disabled).toBe(true);
+    expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter a loss in dollars');
     await type('50');
+    expect(submit().disabled).toBe(false);
     expect(box.querySelector('.profile')?.textContent).toContain('−$50.00');
     expect(box.querySelector('.levels [data-price="97"]')?.textContent).toContain('−$50.00');
     await press('.orderAction .cta');
@@ -148,7 +151,10 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     await press('[data-unit="base"]');
     await draw('back', live([]));
     expect(unit()).toBe('SOL');
+    expect(submit().disabled).toBe(true);
+    expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter a size');
     await type('16');
+    expect(submit().disabled).toBe(false);
     expect(box.querySelector('.profile')?.textContent).toContain('−$61.24');
   } finally {
     await act(async () => root.unmount());
