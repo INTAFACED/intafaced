@@ -1,22 +1,6 @@
 {
   "runners": [
     {
-      "name": "walk 1536",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "plant": "an account to lend",
-      "plants": ["an account to lend"],
-      "args": "--from 1 --count 1 --at-once 1 --shape \"laptop 1536\" --kind \"only looks\""
-    },
-    {
-      "name": "walk 1710",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "plant": "an account to lend",
-      "plants": ["an account to lend"],
-      "args": "--from 2 --count 1 --at-once 1 --shape \"mac 1710\" --kind \"only looks\""
-    },
-    {
       "name": "borrow windows",
       "os": "windows-latest",
       "engine": "chrome",

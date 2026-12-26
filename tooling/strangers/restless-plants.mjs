@@ -219,7 +219,15 @@ export const PLANTS = {
         fills: async () => ({ fromMs: null, lines: [] }),
         funding: async () => [],
         moves: async () => ({ fromMs: null, lines: [] }),
-        record: async () => ({ now: { worth: a('20000'), futures: zero }, points: [], futures: [] }),
+        // Thirty days, each a little better than the last. What was made counts up to now, so it ends at zero.
+        record: async () => {
+          const worth = a('20000') + open.reduce((sum, p) => sum + p.profit, zero);
+          const points = Array.from({ length: 31 }, (_, i) => {
+            const made = -a('40') * BigInt(30 - i);
+            return { atMs: Date.now() - (30 - i) * 86_400_000, worth: worth + made, made };
+          });
+          return { now: { worth, futures: a('1200') }, points, futures: points.map(({ atMs, made }) => ({ atMs, made })) };
+        },
       });
     },
     /** Signed out: borrow, the desk, "close everything", and an account from there. What does the new account hold? */

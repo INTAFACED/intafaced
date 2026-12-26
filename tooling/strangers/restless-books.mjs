@@ -23,8 +23,15 @@ export const total = (words) => [
   (name) => {
     const said = document.body.innerText;
     if (/\$?•{3,}/.test(said)) return 'hidden';
-    // Until somebody has traded, Home calls the same sum "Your money".
-    const from = said.includes(name) || name !== 'Everything you have' ? said.indexOf(name) : said.indexOf('Your money');
+    // Until somebody has traded, Home calls the same sum "Your money", and of an account that began as a copy "Value of your copy".
+    const names = name === 'Everything you have' ? [name, 'Value of your copy', 'Your money'] : [name];
+    const from = Math.max(
+      -1,
+      ...names
+        .filter((one) => said.includes(one))
+        .slice(0, 1)
+        .map((one) => said.indexOf(one)),
+    );
     const found = from < 0 ? null : /\$[\d,]+(?:\s*\.\s*\d+)?/.exec(said.slice(from, from + 120));
     return found ? found[0].replace(/[\s$]/g, '') : null;
   },

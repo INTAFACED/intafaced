@@ -705,6 +705,8 @@ export async function play(
     const cents = (v) => Number(v / 10n ** 16n) / 100;
     const watch = async () => {
       await goTo(room);
+      // Their own wallet isn't counted beside a copy, and the page says so: there money that goes to it does leave the sum.
+      const apart = () => ask(() => /isn.t counted here|Value of your copy/.test(document.body.innerText));
       let had = null;
       for (let i = 0, same = 0; i < 30 && same < 4; i++, await wait(500)) {
         const now = await read();
@@ -712,7 +714,7 @@ export async function play(
         had = now;
       }
       const done = await deed();
-      if (had === null || !done) return done;
+      if (had === null || !done || (await apart())) return done;
       await goTo(room);
       const seen = [];
       for (const until = Date.now() + 28_000; Date.now() < until; await wait(300)) {
@@ -723,7 +725,7 @@ export async function play(
       }
       // The first withdrawal brings a little of the network's coin along, about three dollars.
       const wrong = seen.filter((x) => (cents(x.now - had) < -2 || cents(x.now - had) > 3.4) && x.to - x.from > 900);
-      if (wrong.length)
+      if (wrong.length && !(await apart()))
         await fault('the sum of everything jumps while money moves', {
           where: room,
           words: `${cents(had)} before, then ${seen.map((x) => `${cents(x.now)} for ${((x.to - x.from) / 1000).toFixed(1)} s`).join(', ')}`,
