@@ -59,6 +59,19 @@ export type Offered = Allow | 'balance' | Both;
 export type Both = 'trading and fee' | 'stops and fee';
 export const partsOf = (what: Allow | Both): readonly Allow[] =>
   what === 'trading and fee' ? ['trading', 'fee'] : what === 'stops and fee' ? ['stops', 'fee'] : [what];
+/**
+ * What is asked for next. One press can give both, and the exchange takes them one after the other: while the second is on its way (`giving`: what that
+ * press asked for), both stay on the screen as they were read. Half of it would look like another question.
+ */
+export const askedNext = (
+  missing: readonly { readonly what: Allow }[],
+  giving: Offered | null,
+): 'trading' | 'fee' | 'trading and fee' | null => {
+  // The permission for stops isn't asked for here: only what needs it asks, and says why.
+  const left = missing.flatMap(({ what }) => (what === 'stops' ? [] : [what]));
+  if (left.length > 1 || (left[0] === 'fee' && giving === 'trading and fee')) return 'trading and fee';
+  return left[0] ?? null;
+};
 /** What was allowed and can place orders without asking the wallet each time, as the exchange says it. */
 export interface Given {
   readonly what: Exclude<Allow, 'fee'>;

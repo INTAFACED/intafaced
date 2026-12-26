@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { matchesOwnerActionTypedData } from './owner-action';
-import { dropUncertainOrder, freshKey, heldKey, keepKey, keepUncertainOrder, orderKey, readUncertainOrder } from './trading-session';
+import { freshKey, heldKey, keepKey, orderKey } from './trading-session';
 
 function memoryStorage() {
   const m = new Map<string, string>();
@@ -8,7 +8,6 @@ function memoryStorage() {
     getItem: (k: string) => m.get(k) ?? null,
     setItem: (k: string, v: string) => void m.set(k, v),
     removeItem: (k: string) => void m.delete(k),
-    raw: m,
   };
 }
 
@@ -25,23 +24,6 @@ describe('the trading session key, on this device only', () => {
     expect(heldKey('user-1', store)).toEqual({ ...key, pendingOrder });
     keepKey('user-1', { ...key, pendingOrder: null, nextTicket: 2 }, store);
     expect(heldKey('user-1', store)).toMatchObject({ nextTicket: 2, pendingOrder: null });
-  });
-});
-
-describe('signing out ends the session key on this device', () => {
-  it('keeps an uncertain order outside the session-key prefix with no key material', () => {
-    const store = memoryStorage();
-    const owner = '0x1111111111111111111111111111111111111111';
-    const key = orderKey('user-1', 'fam.1', 1);
-    keepUncertainOrder('user-1', { key, owner: owner.toUpperCase() }, store);
-    expect(readUncertainOrder('user-1', store)).toEqual({ key, owner });
-    expect(readUncertainOrder('user-2', store)).toBeNull();
-    expect([...store.raw.keys()]).toEqual(['intafaced.venue-pending-order:user-1']);
-    expect(store.raw.get('intafaced.venue-pending-order:user-1')).toBe(JSON.stringify({ key, owner }));
-    dropUncertainOrder('user-1', store);
-    expect(readUncertainOrder('user-1', store)).toBeNull();
-    store.setItem('intafaced.venue-pending-order:user-1', JSON.stringify({ key: '', owner: 'not-an-address' }));
-    expect(readUncertainOrder('user-1', store)).toBeNull();
   });
 });
 

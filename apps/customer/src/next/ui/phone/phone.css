@@ -2457,6 +2457,15 @@ body {
     color: var(--w3);
     margin-left: 7px;
   }
+  & .row:has(.name > .under) {
+    padding-block: 6px;
+  }
+  & .name > .under {
+    display: block;
+    margin-left: 0;
+    line-height: 15px;
+    white-space: normal;
+  }
   & button:is(.row, .part) {
     min-height: 44px;
   }

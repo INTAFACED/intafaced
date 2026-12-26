@@ -237,9 +237,12 @@ export const cancelStep = (f: Facts, ids: readonly string[], words: string, remo
   gone: ids,
   removesStop,
 });
+const leverageSaid = ({ leverageBps, marginMode }: Omit<NonNullable<Facts['leverage']>, 'symbol'>): string =>
+  `${leverageBps / 10_000}x, ${marginMode} margin`;
+const setsLeverage = (step: Step): boolean => step.do === 'act' && step.intent.kind === 'update_leverage';
 const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['leverage']>): Step => ({
   do: 'act',
-  words: `Set your leverage in ${coinOf(f.market.symbol)} to ${leverageBps / 10_000}x, ${marginMode} margin.`,
+  words: `Set your leverage in ${coinOf(f.market.symbol)} to ${leverageSaid({ leverageBps, marginMode })}.`,
   intent: { kind: 'update_leverage', symbol: f.market.symbol, leverageBps, marginMode },
   key: keys.leverage(f.owner, f.market.symbol, marginMode, leverageBps, newDraft()),
   gone: [],
@@ -314,7 +317,9 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
   const { steps, wanted } = sooner;
-  const before = steps.map((step) => step.words);
+  // They asked for the order, so the review says that first. What it does to their leverage stands behind it, though it is sent before it.
+  const before = steps.filter((step) => !setsLeverage(step)).map((step) => step.words);
+  const sets = steps.some(setsLeverage) && wanted.leverage ? [`Your leverage in ${coin} becomes ${leverageSaid(wanted.leverage)}.`] : [];
   const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
   const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
   // Counted with the worst price it may get in at. At the price that is shown it is less, and with a stop close by far less.
@@ -358,6 +363,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...(target ? [`Target at ${shown(target)}.`] : []),
+      ...sets,
     ].join(' '),
   });
   const { cover: _asked, ...asked } = draft;

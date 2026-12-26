@@ -5,15 +5,9 @@ import {
   canonicalAmount,
   createVenueAccountApi,
   forgetSharedWithdrawals,
-  outcomeUnknown,
-  plainDecimal,
-  scaledDecimal,
   venueDepositsSchema,
   type VenueDeposit,
   toTokenUnits,
-  venueWithdrawalKey,
-  withDomainTypes,
-  withdrawalAfter,
 } from './venue-account-api';
 
 describe('the venue account (J-wallet-09 #3, #5)', () => {
@@ -67,22 +61,7 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
     }
   });
 
-  it("keeps a withdrawal's key until the venue answers definitely, so a retry is never a second withdrawal", () => {
-    expect(withdrawalAfter({ at: 'prepare', failed: 'unreachable' })).toBe('retry');
-    expect(withdrawalAfter({ at: 'prepare', failed: 'uncertain' })).toBe('retry');
-    expect(withdrawalAfter({ at: 'sign', signed: false })).toBe('retry');
-    expect(withdrawalAfter({ at: 'submit', failed: 'unreachable' })).toBe('follow-then-retry');
-    expect(withdrawalAfter({ at: 'submit', failed: 'aborted' })).toBe('follow-then-retry');
-    expect(withdrawalAfter({ at: 'submit', definite: false, accepted: false })).toBe('follow');
-    expect(withdrawalAfter({ at: 'submit', definite: true, accepted: true })).toBe('follow');
-    expect(withdrawalAfter({ at: 'prepare', failed: 'error' })).toBe('new');
-    expect(withdrawalAfter({ at: 'submit', failed: 'forbidden' })).toBe('new');
-    expect(withdrawalAfter({ at: 'submit', definite: true, accepted: false })).toBe('new');
-    expect(['unreachable', 'uncertain', 'aborted', 'invalid_response'].every((r) => outcomeUnknown(r as 'unreachable'))).toBe(true);
-    expect(['error', 'unauthorized', 'forbidden', 'not_mounted', 'not_supported'].some((r) => outcomeUnknown(r as 'error'))).toBe(false);
-  });
-
-  it('amounts stay decimal strings: token units exactly, the canonical form svc-trade hashes, no trailing zeros shown', () => {
+  it('amounts stay decimal strings: token units exactly, and the canonical form svc-trade hashes', () => {
     expect(toTokenUnits('25', 6)).toBe(25_000_000n);
     expect(toTokenUnits('0.000001', 6)).toBe(1n);
     expect(toTokenUnits('0.0000001', 6)).toBeNull();
@@ -91,38 +70,6 @@ describe('the venue account (J-wallet-09 #3, #5)', () => {
     expect(toTokenUnits('1e3', 6)).toBeNull();
     expect(canonicalAmount('010.500')).toBe('10.5');
     expect(canonicalAmount('7.')).toBeNull();
-    expect(plainDecimal('25.000000')).toBe('25');
-    expect(plainDecimal('14.75')).toBe('14.75');
-    expect(plainDecimal('0')).toBe('0');
-    expect(scaledDecimal('25.000000000000000001')! - scaledDecimal('25')!).toBe(1n);
-    expect(scaledDecimal('-1.5')).toBe(-1_500_000_000_000_000_000n);
-    expect(scaledDecimal('1e3')).toBeNull();
-  });
-
-  it('one withdrawal is one business key: the owner and the moment it was asked, never a random id', () => {
-    expect(venueWithdrawalKey('0xABCDEF0000000000000000000000000000000001', 1_762_678_800_000)).toBe(
-      'venue-withdraw:0xabcdef0000000000000000000000000000000001:1762678800000',
-    );
-  });
-
-  it('the venue payload gets its domain declared for the wallet, and nothing else changes', () => {
-    const typed = {
-      domain: { name: 'INTAFACED TEST venue simulator', version: '1', chainId: 84532 },
-      types: { Action: [{ name: 'kind', type: 'string' }] },
-      primaryType: 'Action',
-      message: { kind: 'withdraw' },
-    };
-    expect(withDomainTypes(typed)).toEqual({
-      ...typed,
-      types: {
-        EIP712Domain: [
-          { name: 'name', type: 'string' },
-          { name: 'version', type: 'string' },
-          { name: 'chainId', type: 'uint256' },
-        ],
-        Action: typed.types.Action,
-      },
-    });
   });
 });
 

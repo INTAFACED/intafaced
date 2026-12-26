@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { subAccountTransferAssetOf } from '@intafaced/venue-contracts';
 import { HL_TESTNET_WALLET_CHAIN_ID, HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import { parseAmount } from '../../../shared/money';
-import { withDomainTypes } from '../venue-wallet/venue-account-api';
+import { walletTypedData } from '../../trade/venue-api';
 import { runSignRequest, type Eip1193Provider, type TypedDataDocument } from './eip1193';
 import type { HashedAction } from './hashed-action';
 
@@ -33,7 +33,7 @@ const provider: Eip1193Provider = {
 const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: async () => Promise.reject(new Error('no read is needed')) });
 async function prepared(intent: Parameters<HyperliquidTestnetUserVenue['prepare']>[2]) {
   const made = await venue.prepare({ venueId: venue.venue.id, owner: OWNER, subAccount: null }, { role: 'owner', address: OWNER }, intent);
-  const typedData = withDomainTypes(JSON.parse(JSON.stringify(made.typedData))) as TypedDataDocument;
+  const typedData = walletTypedData(JSON.parse(JSON.stringify(made.typedData)));
   return { typedData, nonce: made.nonce };
 }
 const opening = (name = NAME) => prepared({ kind: 'create_sub_account', name, subAccountKey: 'agent:account:test:create' });
