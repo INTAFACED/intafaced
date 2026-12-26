@@ -383,24 +383,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       copiedAt,
     ),
   );
-  // On Phone, the one-line card sits directly above "Open trades", so it arrives with the first picture of the page:
-  // wait for live positions + dangers (not remembered cache) before latching silent, and never suppress a forced close.
-  const [lineGate, setLineGate] = useState<'pending' | 'shown' | 'silent'>(() => (oneLine ? 'shown' : 'pending'));
-  const positionsKnown = plug.positions.read().is === 'known';
-  const dangersKnown = plug.dangers.read().is === 'known';
-  useEffect(() => {
-    if (!oneLineMode) return;
-    if (lineGate === 'pending') {
-      if (oneLine) setLineGate('shown');
-      else if (positionsKnown && dangersKnown) setLineGate('silent');
-    } else if (lineGate === 'shown' && !oneLine) {
-      setLineGate('silent');
-    }
-  }, [oneLineMode, lineGate, oneLine, positionsKnown, dangersKnown]);
   const [laterId, setLaterId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!oneLine && laterId !== null) setLaterId(null);
+  }, [oneLine, laterId]);
   const pushOffer = usePushOffer(plug);
-  const phoneOneLine =
-    (lineGate === 'silent' && (!oneLine || urgencyOf(oneLine) !== 'forced')) || (oneLine && laterId === oneLine.id) ? null : oneLine;
+  const phoneOneLine = oneLine && laterId !== oneLine.id ? oneLine : null;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
