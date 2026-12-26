@@ -257,10 +257,13 @@ function billDetail(
   const usableCents = cmp(availFloor, '0') > 0 ? availFloor : '0';
   const rawShort = sub(needCents, usableCents);
   const shortfall = cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
+  // Beside another figure for what is free, "left" would say that one of the two is wrong.
+  const differs = ticketShown != null && cmp(usableCents, ticketNonNeg) !== 0;
   if (together) {
-    return { shortfall, note: ` (${usd(needCents)} in all, ${usd(usableCents)} left)` };
+    const label = !differs ? 'left' : cmp(outsideCents, '0') > 0 ? 'can go to them' : 'can leave';
+    return { shortfall, note: ` (${usd(needCents)} in all, ${usd(usableCents)} ${label})` };
   }
-  if (ticketShown != null && cmp(usableCents, ticketNonNeg) !== 0) {
+  if (differs) {
     const label = cmp(outsideCents, '0') > 0 ? 'can go to it' : 'can leave';
     return { shortfall, note: ` (${usd(usableCents)} ${label})` };
   }
