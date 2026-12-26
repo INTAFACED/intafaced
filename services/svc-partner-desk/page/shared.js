@@ -1,13 +1,14 @@
 /** What more than one room uses: the state of the page, its panes and presses, signing in, and what a member and a leader may do. */
 import { h, put, s, short, utc } from './kit.js';
 import { go, root } from './page.js';
-import { browserWallet, hasBrowserWallet, madeWallet, person, signIn, signOut } from './person.js';
+import { browserWallet, comeBack, hasBrowserWallet, lyingHere, madeWallet, person, signIn, signOut, slotOf } from './person.js';
 import { D, isPractice, now } from './service.js';
 
 export const HOST = location.host,
   DAY = 86_400_000,
   HOUR = 3_600_000;
-export const state = { room: 'beside', desk: null, part: 60_000, day: null, lit: null, invite: null, post: null };
+/** `desk`: the group that is led here. `group`: the one whose member is looked at. */
+export const state = { room: 'beside', desk: null, group: null, part: 60_000, day: null, lit: null, invite: null, post: null };
 export const cents = (v) => Number(D.say(typeof v === 'bigint' ? v : D.of(v)));
 export const today = () => utc(now()).slice(0, 10),
   after = (d) => utc(Date.parse(d) + DAY).slice(0, 10);
@@ -80,41 +81,47 @@ export function Act(words, run, box, cls = '.main-do') {
   );
   return b;
 }
-/** The window of a wallet that was made in this browser: it says what is signed, and nothing happens without a yes. Any other wallet has its own. */
-function asks({ title, address, raw, rows = [], yes = 'Sign' }) {
-  return new Promise((ok, no) => {
-    const done = (f) => {
+/** A window that asks one thing. Gives back whether they said yes, no, or closed it. */
+export function Sheet({ title, from = null, raw = null, rows = [], yes, no = 'Not now' }) {
+  return new Promise((ok) => {
+    const done = (answer) => {
         over.remove();
         removeEventListener('keydown', key);
-        f();
+        ok(answer);
       },
-      key = (e) => e.key === 'Escape' && done(() => no(new Error('')));
-    const sign = Press(yes, () => done(ok), '.main-do');
+      key = (e) => e.key === 'Escape' && done(null);
+    const sure = Press(yes, () => done('yes'), '.main-do');
     const over = h(
       'div.sheet-over',
-      { onclick: (e) => e.target === over && done(() => no(new Error(''))) },
+      { onclick: (e) => e.target === over && done(null) },
       h(
         'div.sheet',
         { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
         h('h3', null, title),
-        h('p.from', null, `${short(address)} on ${HOST}`),
+        from ? h('p.from', null, from) : h('div', { style: 'height:9px' }),
         raw ? h('div.raw', null, raw) : null,
-        rows.map(([a, b]) => KV(a, b)),
+        rows.map(([x, y]) => KV(x, y)),
         h(
           'div.acts',
           null,
-          Press('Not now', () => done(() => no(new Error(''))), '.press.quiet'),
-          sign,
+          Press(no, () => done('no'), '.press.quiet'),
+          sure,
         ),
       ),
     );
     root.append(over);
     addEventListener('keydown', key);
-    sign.focus();
+    sure.focus();
   });
 }
-/** One of the two wallets of this browser: a leader can't trade in their own group, so each side has its own. */
-const made = (side) => madeWallet(side, asks);
+/** The window of a wallet that was made in this browser: it says what is signed, and nothing happens without a yes. Any other wallet has its own. */
+async function asks({ title, address, raw, rows, yes = 'Sign' }) {
+  if ((await Sheet({ title, from: `${short(address)} on ${HOST}`, raw, rows, yes })) !== 'yes') throw new Error('');
+}
+/** The wallet of a side that lies in this browser. The first press makes it. */
+const made = (side) => madeWallet(slotOf(side, state.group), asks);
+/** Whoever has a wallet here for this side is signed in with it, without a question. */
+export const back = (side, deskId = null) => comeBack(side, deskId, asks);
 /** The press that signs in and then does something, and beside it the way for somebody without a wallet. `side`: leader or member. */
 export function Enter(words, side, run, box) {
   // A wallet made here leads or trades, never both: with the other one signed in, this press changes over.
@@ -158,7 +165,8 @@ export function Enter(words, side, run, box) {
       if (e?.message) put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
     }
   };
-  if (isPractice())
+  if (isPractice()) {
+    const mine = lyingHere(side, state.group);
     return [
       Act(
         words,
@@ -172,7 +180,9 @@ export function Enter(words, side, run, box) {
       h(
         'p.small',
         { style: 'margin-top:11px' },
-        'The page makes you a wallet, with $5,000 in it that isn’t real. It lies in this browser only, so never send money to it.',
+        mine
+          ? `With your wallet in this browser, ${short(mine)}.`
+          : 'The page makes you a wallet, with $5,000 in it that isn’t real. It lies in this browser only, so never send money to it.',
         hasBrowserWallet()
           ? [
               ' Or ',
@@ -193,6 +203,7 @@ export function Enter(words, side, run, box) {
           : null,
       ),
     ];
+  }
   return [
     own,
     box,

@@ -1248,6 +1248,17 @@ describe('read against the account the exchange gives', () => {
     expect(next.map((one) => type(one).draft)).toMatchObject([{ size: dollars }, { size: coins }]);
   });
 
+  // Catches: "short btc with 100" offered on as "short 100 btc with", which is no sentence.
+  it('offers whole sentences where a small word led to the number', () => {
+    const type = (typed: string) => createSay({ ...deps, positions: now([]) })(typed, null);
+    const { next } = type('long sol with 9 stop 57');
+    expect(next).toEqual(['long sol with $9 stop 57', 'long 9 sol stop 57']);
+    expect(next.map((one) => type(one).draft)).toMatchObject([
+      { size: { in: 'quote', amount: '9' } },
+      { size: { in: 'base', amount: '9' } },
+    ]);
+  });
+
   it.each([
     ['short doge $13 stop 0.05205', { in: 'quote', amount: '13' }],
     ['short doge 13 usd stop 0.05205', { in: 'quote', amount: '13' }],

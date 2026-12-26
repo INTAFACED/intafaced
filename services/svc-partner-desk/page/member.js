@@ -1,10 +1,25 @@
 /** What a member sees: the invitation, one step after the other, and their own trades with who was paid from each. */
 import { Coin, Lens, T, candles, cash, clock, cost, day, dollars, draws, exact, h, many, put, short } from './kit.js';
 import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, placesOf, priceOf } from './market.js';
-import { lines, watchPanes } from './page.js';
-import { forgetTradingKey, hasTradingKey, last, makeTradingKey, person, showing, signApproval, signOut } from './person.js';
+import { inDoubt } from './last-order.js';
+import { go, lines, toTheName, watchPanes } from './page.js';
+import {
+  forgetTradingKey,
+  hasBrowserWallet,
+  hasTradingKey,
+  isIn,
+  last,
+  lyingHere,
+  makeTradingKey,
+  person,
+  showing,
+  signApproval,
+  signOut,
+  store,
+} from './person.js';
+import { LEAST, said } from './said.js';
 import { D, api, isPractice } from './service.js';
-import { Act, AllOf, AsSeen, Can, Enter, KV, Pane, Press, Told, state, toast } from './shared.js';
+import { Act, AllOf, AsSeen, Can, Enter, KV, Pane, Press, Told, back, state, toast } from './shared.js';
 
 const STATE_WORDS = {
   prepared: 'made, but not signed',
@@ -23,8 +38,11 @@ export function makeMember() {
     me = null,
     stage = 'who',
     order = null,
+    /** The order whose answer came straight to the press. Any other one is told as what became of an earlier press. */
+    straight = null,
     off = null,
     waits = 0,
+    shows = 0,
     trouble = null,
     ordered = { side: 'buy', coin: 'BTC', usd: '1000' };
   const By = () => h('p.by', null, 'led by ', h('b', null, h('code', null, group.leader)));
@@ -105,27 +123,66 @@ export function makeMember() {
     if (me.termsToAccept) return 'terms';
     if (me.approvalNeeded || me.approvalStillToSign) return 'sign';
     if (!hasTradingKey()) return 'key';
-    if (last.unclear() && (last.see(me.orders), last.unclear())) return 'doubt';
+    // One that went out, or may have, stands here until its end was read. Only then there is another Buy: see last-order.js.
+    const open = last().unclear();
+    if (open) {
+      const ended = order?.id === open.id && !inDoubt(order) ? order : last().see(me.orders);
+      if (!ended || inDoubt(ended)) return 'doubt';
+      order = ended;
+    }
     return order ? 'done' : 'order';
   }
+  /** What this wallet is in. A wallet of this browser signs in by itself. */
+  async function whoIs(deskId) {
+    const read = async () => ((await back('member', deskId)) ? api('GET', '/v1/me') : null);
+    const mine = await read().catch((e) => (e.code === 'session.required' ? read() : Promise.reject(e)));
+    if (!mine) return null;
+    isIn(mine.memberOf?.deskId ?? null);
+    // In practice this group has a member of its own beside the one who is in another group.
+    const elsewhere = deskId && mine.memberOf && mine.memberOf.deskId !== deskId;
+    return elsewhere && isPractice() && !person.wallet.own ? read() : mine;
+  }
   async function load() {
-    trouble = null;
-    me = person.wallet ? await api('GET', '/v1/me') : null;
-    let invite = null;
+    const turn = shows;
+    let invite = null,
+      no = null;
     if (state.invite)
       try {
         invite = await api('GET', `/v1/invites/${encodeURIComponent(state.invite)}`);
       } catch (e) {
-        trouble = e.message;
+        // Without any answer nothing is known, and what stands here stays.
+        if (!e.code) throw e;
+        no = e.message;
       }
+    if (turn !== shows) throw new Error('');
+    const mine = await whoIs(invite?.deskId ?? null);
+    if (turn !== shows) throw new Error('');
+    if (mine?.address !== me?.address) order = null;
+    me = mine;
+    trouble = no;
     // Somebody who is in the group trades on the terms they said yes to, not on the newest ones.
     group = me?.memberOf && (!invite || me.memberOf.deskId === invite.deskId) ? me.memberOf : invite;
+    state.group = group?.deskId ?? null;
     if (group) showing(group);
     stage = stageOf();
   }
+  /** Reads how everything stands. If nobody answers, an order that went out, or may have, is shown from what is known here. */
   const again = async () => {
-    await load();
+    const turn = shows;
+    try {
+      await load();
+    } catch (e) {
+      if (turn !== shows) return;
+      if (!person.wallet || !me || !(order || last().unclear())) throw e;
+      stage = stageOf();
+    }
     render();
+  };
+  /** They have read how the last one ended, and go on. */
+  const next = () => {
+    if (order) last().told(order);
+    order = null;
+    void again().catch(() => {});
   };
 
   const orderOf = () => {
@@ -192,22 +249,28 @@ export function makeMember() {
           'Sign out',
         ),
       );
+    const Lead = () =>
+      h(
+        'p.small',
+        { style: 'margin-top:11px' },
+        'Or lead a group yourself: ',
+        h('button.text', { type: 'button', onclick: toTheName }, 'make a link'),
+        '.',
+      );
     if (stage === 'who')
       say(
         'Your trades, and your invitation',
         null,
-        h(
-          'p.says',
-          null,
-          trouble ?? 'Open the link your leader sent you, and the invitation stands here. Are you in a group already? Then sign in.',
-        ),
-        Enter('Sign in', 'member', again, err),
+        h('p.says', null, trouble ?? 'Open the link your leader sent you, and the invitation stands here.'),
+        // Nobody has a wallet here yet, and the invitation makes one.
+        isPractice() && !lyingHere('member') && !hasBrowserWallet() ? Lead() : [Enter('Sign in', 'member', again, err), Lead()],
       );
     if (stage === 'nothing')
       say(
         'Open your leader’s link',
         null,
-        h('p.says', null, trouble ?? 'This wallet is in no group. Open the link your leader sent you, and the invitation stands here.'),
+        h('p.says', null, trouble ?? 'You’re in no group yet. Open the link your leader sent you, and the invitation stands here.'),
+        Lead(),
         signedIn(),
       );
     if (stage === 'join')
@@ -361,35 +424,39 @@ export function makeMember() {
         Leave(),
       );
     if (stage === 'doubt') {
-      const pending = last.unclear(),
-        known = last.see(me.orders),
+      const pending = last().unclear(),
+        known = order?.id === pending.id ? order : last().see(me.orders),
+        // The service has it, and nobody has sent it on: the line broke before the order itself went through.
+        isHere = known?.state === 'prepared',
         odd = known?.contradiction ?? null;
       say(
-        'Sent, and not answered yet',
+        isHere ? 'It never went out' : 'Sent, and not answered yet',
         null,
         Way,
         h(
           'p.says',
           null,
-          'Hyperliquid hasn’t said yet how it ended. It’s asked again every few seconds. Don’t send another one in its place: it could be bought twice.',
+          isHere
+            ? 'The line broke before your order was through, so nothing was traded. Send this same order now, or leave it: about a minute after you made it, it’s void by itself.'
+            : 'The line broke, or the exchange is slow. What became of it is looked up again every few seconds and then stands here. There is no other Buy until then, so nothing is bought twice.',
         ),
         Who(pending.order),
-        known ? KV('It is', STATE_WORDS[known.state]) : null,
+        known && !isHere ? KV('It is', STATE_WORDS[known.state]) : null,
         known?.knownFrom ? KV('It can be said from', `${clock(known.knownFrom, true)} UTC`) : null,
         known?.notice && !odd ? h('p.small', null, known.notice) : null,
         odd ? h('p.no', null, odd) : null,
         Act(
-          'Ask about it now',
+          isHere ? 'Send it now' : 'Look now',
           async () => {
-            order = await last.ask();
+            order = await last().ask();
             await again();
           },
           err,
-          '.press.quiet',
+          isHere ? '.main-do' : '.press.quiet',
         ),
         odd
           ? Press('Place another one anyway', () => {
-              last.letGo(pending.key);
+              last().letGo(pending.key);
               order = null;
               void again().catch(() => {});
             })
@@ -400,12 +467,8 @@ export function makeMember() {
       setTimeout(async () => {
         if (turn !== waits || state.room !== 'member') return;
         try {
-          if (pending.id) {
-            const o = await api('GET', `/v1/orders/${pending.id}`);
-            last.see([o]);
-            if (!last.unclear()) order = o;
-          }
-          await again();
+          if (pending.id) order = await api('GET', `/v1/orders/${pending.id}`);
+          if (turn === waits) await again();
         } catch {
           if (turn === waits) render();
         }
@@ -469,17 +532,20 @@ export function makeMember() {
         'Buy',
         async () => {
           if (!shown) throw new Error('The price isn’t here yet. Try again in a moment.');
-          if (D.of(shown.size) === 0n) throw new Error('Say first for how many dollars.');
+          if (D.of(ordered.usd || '0') === 0n) throw new Error('Say first for how many dollars.');
+          if (D.mul(D.of(shown.limitPrice), D.of(shown.size)) < D.of(LEAST))
+            throw new Error(`The exchange takes orders from $${LEAST} on. Put in a little more.`);
           isSending = true;
           put(send, 'Sent, waiting for Hyperliquid');
           try {
             // One that may have left is in `last`, and then it is asked about, whatever stands here: see last-order.js.
-            order = await last.place(shown);
+            order = await last().place(shown);
+            straight = order?.id ?? null;
           } catch (e) {
             isSending = false;
             show();
             if (/does not exist/i.test(e.message)) forgetTradingKey();
-            if (last.unclear()) {
+            if (last().unclear()) {
               await again();
               return;
             }
@@ -548,7 +614,7 @@ export function makeMember() {
           null,
           inPart && !/different order/.test(o.venueSays ?? '')
             ? `${o.side === 'buy' ? 'Bought' : 'Sold'} ${o.filledSize} of ${o.size} ${o.coin}. The rest found nobody at your price, and it has ended.`
-            : (o.venueSays ?? (waitsThere ? 'Hyperliquid took it.' : 'Nothing was traded.')),
+            : (said(o.venueSays) ?? (waitsThere ? 'Hyperliquid took it.' : 'Nothing was traded.')),
         ),
         Who(o),
         KV('Number at Hyperliquid', o.venueOrderId ?? '–'),
@@ -560,8 +626,7 @@ export function makeMember() {
               { style: 'margin-top:9px' },
               Press('Back to the order', () => {
                 if (/does not exist/i.test(o.venueSays ?? '')) forgetTradingKey();
-                order = null;
-                void again().catch(() => {});
+                next();
               }),
             ),
       );
@@ -583,6 +648,13 @@ export function makeMember() {
         `${o.side === 'buy' ? 'Bought' : 'Sold'} ${o.filledSize} ${o.coin}`,
         `${clock(o.fills[0].at, true)} UTC`,
         me.orders.length > 1 ? null : Way,
+        o.id === straight
+          ? null
+          : h(
+              'p.says',
+              null,
+              'The answer to your press got lost on its way. This is what became of it: it went through once, and nothing else was ordered.',
+            ),
         KV('Price', priceAt(o)),
         KV('Hyperliquid’s fee', exact(o.venueFee)),
         KV('App fee', exact(o.appFee)),
@@ -594,14 +666,15 @@ export function makeMember() {
         ),
         o.paid.map((p) => KV(p.role === 'intafaced' ? 'to INTAFACED' : 'to your leader', exact(p.amount))),
         h('p.small', { style: 'margin:7px 0 12px' }, 'Hyperliquid paid both inside this trade.'),
-        h(
-          'div',
-          { style: 'display:flex;gap:6px' },
-          Press('Another trade', () => {
-            order = null;
-            void again().catch(() => {});
-          }),
-        ),
+        // Where one person plays both sides, the next thing they want to see is what arrived over there.
+        isPractice() && lyingHere('leader', o.deskId)
+          ? h(
+              'div.acts',
+              null,
+              Press('Another trade', next),
+              Press('See it on the leader’s side', () => go('group'), '.main-do'),
+            )
+          : h('div', { style: 'display:flex;gap:6px' }, Press('Another trade', next)),
         Leave(),
       );
     }
@@ -775,9 +848,8 @@ export function makeMember() {
           {
             type: 'button',
             onclick: () => {
-              if (stage === 'done') order = null;
               ordered.coin = c;
-              if (stage === 'done') void again().catch(() => {});
+              if (stage === 'done') next();
               else render();
             },
           },
@@ -842,15 +914,22 @@ export function makeMember() {
         h('div.steps', null, box, May(stage !== 'join'), reaches),
       );
     watchPanes();
+    if (stage !== 'done') return;
+    // An answer that came straight to the press is read here. One that was in doubt stays until they go on.
+    if (order.id === straight) last().told(order);
+    if (order.fills.length) store.set(`bought.${order.deskId}`, Date.parse(order.fills.at(-1).at));
   }
   async function show(o = {}) {
+    shows += 1;
     if (o.code) {
       state.invite = o.code;
       state.post = null;
     }
+    const turn = shows;
     try {
       await load();
     } catch (e) {
+      if (turn !== shows) return;
       trouble = e.message;
       group = null;
       stage = person.wallet ? 'nothing' : 'who';
@@ -865,6 +944,7 @@ export function makeMember() {
       off?.();
       off = null;
       waits += 1;
+      shows += 1;
     },
   };
 }

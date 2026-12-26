@@ -50,6 +50,7 @@ import {
   useCuts,
   useLost,
   useParts,
+  useFigures,
   useReview,
   useWatchBook,
   type Going,
@@ -287,8 +288,7 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
       },
     );
   };
-  // Something has to be allowed first: what they asked for stands under it as the form counted it, and nothing can be sent from it.
-  const v = r?.preview ?? (no && step && !retired && draft.do !== 'cancel' ? plug.preview(draft) : undefined),
+  const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,

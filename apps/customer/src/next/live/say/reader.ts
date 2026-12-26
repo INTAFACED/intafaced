@@ -1969,9 +1969,12 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     const most = mostOf(m);
     if (!free || most === null || worth <= free.equity * most) {
       const f = named[0]?.t,
+        // "short btc with 100" goes on as "short 100 btc": the small word that led to the number goes with it.
+        led = tk[tk.indexOf(t0!) - 1],
+        gone = new Set(led && ['with', 'for', 'of', 'worth'].includes(led.text.toLowerCase()) ? [led, t0!] : [t0!]),
         ways = [
           swap(t0!, `$${num(size.n)}`),
-          f ? cut(new Set([t0!]), { t: f, w: `${num(size.n)} ${f.text.toLowerCase()}` }) : swap(t0!, `${num(size.n)} ${coin}`),
+          f ? cut(gone, { t: f, w: `${num(size.n)} ${f.text.toLowerCase()}` }) : swap(t0!, `${num(size.n)} ${coin}`),
         ];
       return no('size', dollarsOrCoins(size.n, m.base, worth), ...ways);
     }

@@ -355,6 +355,26 @@ describe('createReplayPlug', () => {
     expect(laptop.boxes['chart1']?.chosen).toEqual({ step: '1m' });
   });
 
+  // Catches: "Unknown" where the engine ruled a liquidation out, or "None" where it only couldn't tell.
+  it('says no price takes the trade only when the engine ruled it out', () => {
+    const position = { ...SAMPLE.positions[0]!, liquidationPrice: null };
+    const plugWith = (one: typeof position & { noLiquidation?: true }) =>
+      createReplayPlug({ scenario: { ...SAMPLE, positions: [one] }, onDecision: async () => ({ ok: true }) });
+    const safe = plugWith({ ...position, noLiquidation: true }),
+      unsure = plugWith(position);
+    const shown = (plug: typeof safe) => {
+      const read = plug.positions.read();
+      return read.is === 'known' ? read.value[0]?.noLiquidation : 'unread';
+    };
+    expect(shown(safe)).toBe(true);
+    expect(shown(unsure)).toBeUndefined();
+    const after = (plug: typeof safe, share: string) =>
+      plug.preview({ do: 'close', market: 'BTC-PERP', share, kind: 'market' }).noLiquidationAfter;
+    expect(after(safe, '0.5')).toBe(true);
+    expect(after(safe, '1')).toBeUndefined();
+    expect(after(unsure, '0.5')).toBeUndefined();
+  });
+
   // Catches: add-to-position preview counting a partial stop or non-reduceOnly entry trigger as covering the whole existing position.
   it('sums only closing stops capped at position size when previewing an add-to-position', () => {
     const basePos = SAMPLE.positions[0];

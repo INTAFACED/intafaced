@@ -42,6 +42,7 @@ import {
   sendReviewed,
   soldPage,
   useCuts,
+  useFigures,
   useReview,
   useWatchBook,
   type Going,
@@ -121,7 +122,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
       },
     );
   };
-  const v = r?.preview,
+  const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
     stop = reviewStop(draft, v),

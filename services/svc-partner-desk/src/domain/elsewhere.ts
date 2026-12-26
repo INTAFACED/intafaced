@@ -42,7 +42,7 @@ export async function placedElsewhere(ctx: Context, told: OrdersPlacedElsewhere)
       SELECT m.id FROM partner_desk.members m JOIN partner_desk.desk_splits s ON s.desk_id = m.desk_id AND s.version = ${told.termsVersion}
       WHERE m.account = ${told.member.toLowerCase()} AND m.desk_id = ${told.deskId}
       ORDER BY (m.joined_at <= ${told.preparedAt}::timestamptz) DESC, m.joined_at DESC LIMIT 1`;
-    if (!member) throw new Refusal('order.terms_unknown', 'This account was never in this desk, or the desk never had these terms.');
+    if (!member) throw new Refusal('order.terms_unknown', 'This account was never in this group, or the group never had these terms.');
     const split = await splitOf(tx, told.deskId, told.termsVersion);
     const action = JSON.stringify({
       type: 'order',

@@ -114,12 +114,13 @@ export const hashIn = (text: string): Hex | null => (TRANSACTION.test(text) ? he
 
 /** The page that stands where a real network has its explorer. Everything in it comes from the network: addresses, amounts, a block's number. */
 export function transactionPage(tx: Transaction | null): string {
-  const row = (m: Move) => `<tr><td class="mono">${m.from}</td><td class="mono">${m.to}</td><td class="number">${m.amount}</td></tr>`;
+  const address = (a: Address) => `<code>${a}</code>`;
+  const row = (m: Move) => `<tr><td>${address(m.from)}</td><td>${address(m.to)}</td><td class="n">${m.amount}</td></tr>`;
   const said =
     tx === null
       ? '<h1>Not here</h1><p>The practice network does not have this transaction.</p>'
-      : `<h1>One transaction</h1><p class="mono">${tx.hash}</p><p>${tx.done ? 'Done' : 'Failed, nothing moved'}, in block ${tx.block}. ${
+      : `<h1>One transaction</h1><p><code>${tx.hash}</code></p><p>${tx.done ? 'Done' : 'Failed, nothing moved'}, in block ${tx.block}. ${
           tx.done ? 'First the total leaves the firm, then each person gets their part, in the same moment.' : ''
-        }</p><div class="scroll"><table><thead><tr><th>From</th><th>To</th><th class="number">USDC</th></tr></thead><tbody>${tx.moves.map(row).join('')}</tbody></table></div>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>One transaction</title><link rel="icon" href="data:," /><link rel="stylesheet" href="/assets/style.css" /></head><body><p class="banner">Nothing here is real money.</p><main class="desk">${said}</main></body></html>`;
+        }</p><table><thead><tr><th>From</th><th>To</th><th class="n">USDC</th></tr></thead><tbody>${tx.moves.map(row).join('')}</tbody></table>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>One transaction · INTAFACED</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assets/page.css"></head><body><div class="glass"><main class="one-tx">${said}<p class="small">This is for practice: the money isn’t real.</p></main></div></body></html>`;
 }

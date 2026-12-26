@@ -55,7 +55,10 @@ export const replayPositionSchema = z.object({
   leverage: z.number().int(),
   marginMode: z.enum(['cross', 'isolated']),
   unrealisedPnl: amount,
+  /** Null alone means unknown. */
   liquidationPrice: amount.nullable(),
+  /** The engine ruled it out: no price takes this position. */
+  noLiquidation: z.literal(true).optional(),
 });
 
 export const replayOrderSchema = z.object({

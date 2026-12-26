@@ -2456,3 +2456,24 @@
     width: max-content;
   }
 }
+.group-room .close-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 11px;
+  margin-top: 8px;
+  white-space: normal;
+}
+.group-room .close-now[hidden],
+.close-now > .main-do[hidden] {
+  display: none;
+}
+.group-room .close-now > p {
+  flex: 1 1 190px;
+  max-width: 330px;
+  text-wrap: pretty;
+}
+.member .steps .acts {
+  display: flex;
+  gap: 6px;
+}
