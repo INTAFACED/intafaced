@@ -47,7 +47,8 @@ const pin = createHash('sha256')
   .digest('base64');
 for (const f of ['k.pem', 'c.pem']) fs.rmSync(path.join(out, f));
 
-let goal = '';
+let goal = '',
+  late = true;
 const squeezed = new Map();
 const mine = (headers) => {
   const it = Object.fromEntries(Object.entries(headers).filter(([k]) => k[0] !== ':'));
@@ -62,7 +63,8 @@ const door = http2.createSecureServer({ key, cert, allowHTTP1: true }, (q, r) =>
       `<!doctype html><title>film</title><style>html,body{margin:0;height:100%;background:#0a5a2a}i{position:fixed;inset:0 auto auto 0;width:60px;height:60px;background:#000}</style><i id=k></i><script>addEventListener('click',(e)=>{k.style.background='#fff';pressed(performance.timeOrigin+e.timeStamp);location.href=${JSON.stringify(goal)}})</script>`,
     );
   }
-  if (q.url === '/hold.css') return void setTimeout(() => (r.writeHead(200, { 'content-type': 'text/css' }), r.end()), 3000);
+  if (q.url === '/hold.css')
+    return void setTimeout(() => (r.writeHead(late ? 200 : 404, { 'content-type': 'text/css' }), r.end()), late ? 3000 : 0);
   const ask = http.request(
     {
       host: front.hostname,
@@ -224,6 +226,7 @@ const mid = (rows, k) => {
 const LINES = [
   ['a line of 50 Mbit and 40 ms', 40, 50],
   ['no line between', 0, 0],
+  ['no line between, nothing held', 0, 0],
 ];
 const launch = (width, height) =>
   chromium.launchPersistentContext('', {
@@ -239,11 +242,21 @@ const launch = (width, height) =>
       '--window-size=1536,900',
     ],
   });
+let told = false,
+  shown = 0;
 const ready = async (ctx, mbit, rtt) => {
   const page = ctx.pages()[0] ?? (await ctx.newPage()),
     cdp = await ctx.newCDPSession(page);
   await page.exposeBinding('pressed', (_, t) => page.heard?.(t));
   await page.addInitScript(watch);
+  if (!told) {
+    told = true;
+    console.log('WAY version', ctx.browser()?.version() ?? (await page.evaluate(() => navigator.userAgent)));
+    page.on('framenavigated', (f) => console.log('WAY at', f.url().slice(0, 120)));
+    page.on('requestfailed', (q) => console.log('WAY not fetched', q.url().slice(0, 100), q.failure()?.errorText));
+    page.on('console', (m) => console.log('WAY said', m.text().slice(0, 200)));
+    page.on('pageerror', (e) => console.log('WAY broke', String(e).slice(0, 200)));
+  }
   await cdp.send('Network.enable');
   if (mbit)
     await cdp.send('Network.emulateNetworkConditions', {
@@ -274,6 +287,7 @@ const film = (name) => {
     await Promise.race([new Promise((r) => p.on('close', r)), wait(8000)]);
   };
 };
+goal = `https://${APP}/trade/futures?from=film&place=order&exit=target&layout=2`;
 if (process.platform === 'win32')
   for (const [width, height] of [
     [1536, 730],
@@ -296,9 +310,10 @@ if (process.platform === 'win32')
   }
 for (const [line, rtt, mbit] of LINES)
   for (const [width, height, rounds] of [
-    [1536, 730, 5],
+    [1536, 730, 3],
     [390, 844, 3],
   ]) {
+    late = !/nothing held/.test(line);
     const cold = [],
       warm = [];
     for (let i = 0; i < rounds; i++) {
@@ -312,7 +327,8 @@ for (const [line, rtt, mbit] of LINES)
         if (!i) console.log(`WAY ${width} warm ${line} ${i + 1} ${JSON.stringify(warm.at(-1))}`);
         if (!i) await it.page.screenshot({ path: path.join(out, `${width}-end-${mbit}.png`) });
       } catch (why) {
-        console.log(`WAY ${width} ${line} ${i + 1} failed ${String(why).slice(0, 300)}`);
+        console.log(`WAY ${width} ${line} ${i + 1} failed at ${ctx.pages()[0]?.url()} ${String(why).slice(0, 200)}`);
+        if (process.platform === 'darwin' && shown++ < 3) execFileSync('screencapture', ['-x', path.join(out, `failed-${shown}.png`)]);
       }
       await ctx.close();
     }
