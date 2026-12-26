@@ -71,6 +71,7 @@ function mapPosition(r: PositionRisk, tick: Amount): ReplayPosition {
     marginMode: r.mode,
     unrealisedPnl: r.unrealised,
     liquidationPrice: r.liquidation.known ? r.liquidation.value : null,
+    ...('none' in r.liquidation ? { noLiquidation: true as const } : {}),
   };
 }
 

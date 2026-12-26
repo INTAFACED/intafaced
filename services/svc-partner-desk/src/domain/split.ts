@@ -48,8 +48,8 @@ export async function splitOf(tx: Tx, deskId: string, version?: number): Promise
 
 export function checkedRecipients(recipients: readonly Recipient[], limits: { builder: string; leaderShareMax: number }): Recipient[] {
   const list = recipients.map((r) => ({ address: r.address.toLowerCase(), share: r.share }));
-  if (list.length === 0) throw new Refusal('split.no_recipient', 'A desk pays at least one address.');
-  if (list.length > MAX_RECIPIENTS) throw new Refusal('split.too_many_recipients', `A desk pays at most ${MAX_RECIPIENTS} addresses.`);
+  if (list.length === 0) throw new Refusal('split.no_recipient', 'A group pays at least one address.');
+  if (list.length > MAX_RECIPIENTS) throw new Refusal('split.too_many_recipients', `A group pays at most ${MAX_RECIPIENTS} addresses.`);
   if (new Set(list.map((r) => r.address)).size !== list.length) throw new Refusal('split.repeated_address', 'An address is named twice.');
   if (list.some((r) => !Number.isSafeInteger(r.share) || r.share <= 0))
     throw new Refusal('split.share_not_positive', 'Every share must be a whole number above zero.');

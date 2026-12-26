@@ -16,6 +16,7 @@ import {
   PARTNER_DESK_STATEMENT,
   PARTNER_DESK_SUBMIT_ORDER,
   type ReadyView,
+  tidyName,
 } from '@intafaced/partner-desk-contract';
 import { BETA_TESTNET_CHAIN_IDS } from '@intafaced/config';
 import { HL_TESTNET_API_URL } from '@intafaced/venue-hyperliquid';
@@ -44,7 +45,7 @@ import { orderView, ownOrder, payerOf, prepareOrder, recentOrders, submitOrder, 
 import { accountOf, endSession, openChallenge, openSession } from './domain/sessions.js';
 import { settleAccount } from './domain/settle.js';
 import { feePercent, sharePercent } from './domain/split.js';
-import { statementCsv, statementFor } from './domain/for-leader.js';
+import { closeToday, statementCsv, statementFor } from './domain/for-leader.js';
 import { Refusal } from './errors.js';
 import { builderHasEnough, builderModeIsStandard, onBehalfOf } from './venue/client.js';
 
@@ -55,8 +56,25 @@ const PAGE_DIR = joinPath(dirname(fileURLToPath(import.meta.url)), '..', 'dist',
 function parsed<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
   const { success, data, error } = schema.safeParse(value ?? {});
   if (success) return data;
-  const issue = sure(error.issues[0]);
-  throw new Refusal('request.invalid', `${issue.path.join('.') || 'request'}: ${issue.message}`);
+  const { path, message } = sure(error.issues[0]);
+  throw new Refusal('request.invalid', inWords(path, value), { field: path.join('.') || 'request', problem: message });
+}
+
+/** A request that can't be read, said to the person who made it. What a program needs to know about it stands in `details`. */
+function inWords(path: readonly PropertyKey[], value: unknown): string {
+  const field = path.findLast((part) => typeof part === 'string');
+  if (field === 'name') {
+    const name = tidyName(String(fieldOf(value, 'name') ?? ''));
+    if (name === '') return 'Give your group a name first. Your members see it.';
+    if (name.length > 60) return 'This name is too long. It can have up to 60 characters.';
+    return 'This name can’t be used as it is. Begin with a letter, a number or an emoji, and leave out unusual signs.';
+  }
+  if (field === 'address') return 'This address can’t be right. It begins with 0x and has 40 more letters and numbers. Copy it once more.';
+  if (field === 'share') return 'This part can’t be read. Write a percentage with at most 3 decimals, for example 60.';
+  if (field === 'size' || field === 'limitPrice') return 'This amount can’t be read. Write it in digits, for example 250.';
+  if (field === 'signature') return 'The signature of your wallet didn’t arrive whole. Sign once more.';
+  if (field === 'inviteCode') return 'This invite link isn’t whole. Ask your leader to send it again.';
+  return 'Something in this couldn’t be read, so nothing was done. Reload the page and try again.';
 }
 
 function idOf({ params }: FastifyRequest, notFound: 'desk.not_found' | 'order.not_found' | 'approval.not_found'): string {
@@ -171,7 +189,8 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   app.setErrorHandler((error, req, reply) => {
     if (error instanceof Refusal) return reply.code(error.status).send(refusalBody(error.code, error.message, error.details));
     const status = fieldOf(error, 'statusCode');
-    if (typeof status === 'number' && status < 500) return reply.code(status).send(refusalBody('request.invalid', messageOf(error)));
+    if (typeof status === 'number' && status < 500)
+      return reply.code(status).send(refusalBody('request.invalid', inWords([], null), { field: 'request', problem: messageOf(error) }));
     req.log.error({ err: error }, 'request failed');
     return reply
       .code(500)
@@ -324,6 +343,11 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
         .header('content-disposition', `attachment; filename="partner-desk-${view.from.slice(0, 10)}-to-${view.to.slice(0, 10)}.csv"`)
         .send(statementCsv(view));
     }),
+  );
+
+  app.post(
+    '/v1/desks/:id/close-today',
+    signedIn(async (me, req) => closeToday(ctx, await ownDesk(ctx, me, idOf(req, 'desk.not_found')))),
   );
 
   for (const [path, [file, type]] of Object.entries(PAGE_FILES))

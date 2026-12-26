@@ -55,6 +55,7 @@ export const REFUSALS = {
   'order.terms_unknown': 'CONFLICT',
   'statement.period_invalid': 'BAD_REQUEST',
   'statement.version_unknown': 'NOT_FOUND',
+  'statement.closes_by_itself': 'PRECONDITION_FAILED',
   'account.too_many_requests': 'TOO_MANY_REQUESTS',
   'caller.too_many_requests': 'TOO_MANY_REQUESTS',
   'account.not_on_venue': 'PRECONDITION_FAILED',

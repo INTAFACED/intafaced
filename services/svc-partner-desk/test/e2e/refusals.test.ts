@@ -4,6 +4,7 @@ import type { DeskView } from '@intafaced/partner-desk-contract';
 import { USER_SIGNED_TYPES, splitSignature, userSignedTypedData } from '@intafaced/venue-hyperliquid';
 import { type Person, addressOf, call, newWallet, signTyped } from '../support/client.js';
 import { Running, plainEnv } from '../support/processes.js';
+import type { ApiError } from '../support/api-error.js';
 import { World } from '../support/world.js';
 
 let world: World;
@@ -71,6 +72,44 @@ describe('a split that cannot be paid is refused before anything exists', () => 
     await expect(by.createDesk('Refused', recipients())).rejects.toEqual(refused(code));
     await expect(by.newSplit(own.id, recipients())).rejects.toEqual(refused(code));
     expect((await by.get<DeskView>(`/v1/desks/${own.id}`)).split.version).toBe(1);
+  });
+});
+
+describe('what a person reads', () => {
+  const to = () => [{ address: leader.address, share: 1000 }];
+  it.each(["Nino's group", 'Nino’s  group ', 'Équipe de nuit', '夜のグループ', 'نادي الليل', '🌙 Night & Day, 24/7'])(
+    'a group can be named %s',
+    async (name) => {
+      const by = await world.person('0');
+      const own = await by.createDesk(name, [{ address: by.address, share: 1000 }]);
+      expect(own.name).toBe(name.replace(/\s+/g, ' ').trim());
+    },
+  );
+
+  it.each([
+    ['no name', '/v1/desks', () => ({ name: ' ', recipients: to() }), /^Give your group a name first/, 'name'],
+    ['a name too long', '/v1/desks', () => ({ name: 'a'.repeat(61), recipients: to() }), /up to 60 characters/, 'name'],
+    ['a formula', '/v1/desks', () => ({ name: '=1+1', recipients: to() }), /^This name can’t be used/, 'name'],
+    ['text that turns round', '/v1/desks', () => ({ name: 'Nino\u202egroup', recipients: to() }), /^This name can’t be used/, 'name'],
+    [
+      'half an address',
+      '/v1/desks',
+      () => ({ name: 'A', recipients: [{ address: '0x12', share: 1 }] }),
+      /^This address/,
+      'recipients.0.address',
+    ],
+    ['no percentage', '/v1/desks', () => ({ name: 'A', recipients: [{ ...to()[0], share: 'x' }] }), /^This part/, 'recipients.0.share'],
+    ['no amount', '/v1/orders/prepare', () => ({ coin: 'BTC', side: 'buy', size: 'x' }), /^This amount/, 'size'],
+    ['nothing at all', '/v1/orders/prepare', () => ({}), /^Something in this couldn’t be read/, 'coin'],
+  ])('%s is refused in a sentence, and the field stands beside it', async (_what, path, body, words, field) => {
+    const error = await member.post(path, body()).then(
+      () => null,
+      (e: ApiError) => e,
+    );
+    expect(error).toMatchObject({ status: 400, code: 'request.invalid', details: { field, problem: expect.any(String) } });
+    const read = error!.message.replace('400 request.invalid: ', '');
+    expect(read).toMatch(words);
+    expect(read).not.toMatch(/recipients|limitPrice|coin|expected|string|[:_{}[\]]/i);
   });
 });
 

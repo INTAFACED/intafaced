@@ -4,9 +4,9 @@ import { makeDoor } from './door.js';
 import { makeGroup } from './group.js';
 import { LOGO, Mark, clock, h, put, short } from './kit.js';
 import { makeMember } from './member.js';
-import { person, signOut } from './person.js';
-import { isPractice, now, onEnd, settings } from './service.js';
-import { HOST, Press, copy, linkFor, state } from './shared.js';
+import { onOver, person, signOut, store } from './person.js';
+import { api, isPractice, now, settings } from './service.js';
+import { HOST, Press, back, copy, linkFor, state } from './shared.js';
 
 export const root = document.getElementById('app'),
   ROOMS = [
@@ -18,12 +18,15 @@ const topLine = h('div.pane.linkline', { 'data-pane': '' }),
   meIs = h('span.me'),
   rail = h('nav.rail.pane', { 'data-pane': '', 'aria-label': 'Rooms' }),
   dockNav = h('nav', { 'aria-label': 'Rooms' });
-const Room = (id, icon, word) =>
-  h('button.room', { type: 'button', 'data-room': id, onclick: () => go(id) }, Mark(icon).firstChild, h('small', null, word));
+const Room = (id, icon, word, press = () => go(id)) =>
+  h('button.room', { type: 'button', 'data-room': id, onclick: press }, Mark(icon).firstChild, h('small', null, word));
 rail.append(...ROOMS.map((r) => Room(...r)));
-dockNav.append(...ROOMS.map((r) => Room(...r)), Room('member', 'phone', 'Member'));
-const tile = h('button.tile', { type: 'button', onclick: () => go(state.room === 'member' ? (state.from ?? 'group') : 'member') });
-const door = h('button.press.quiet.phone-only', { type: 'button', onclick: () => go(state.from ?? 'group') }, 'Leader’s side');
+dockNav.append(
+  ...ROOMS.map((r) => Room(...r)),
+  Room('member', 'phone', 'Member', () => across()),
+);
+const tile = h('button.tile', { type: 'button', onclick: () => across() });
+const door = h('button.press.quiet.phone-only', { type: 'button', onclick: () => go('group') }, 'Leader’s side');
 /** Under the thumb a member has one thing: the press that counts now. It presses the one in the pane, so there is only one of it. */
 const thumb = h('button.main-do', {
   type: 'button',
@@ -65,14 +68,7 @@ export function lines(desk) {
         ? Press('Copy', () => copy(linkFor(desk), 'Your link is copied.'), '.press.quiet')
         : member
           ? null
-          : Press(
-              'Make your link',
-              () => {
-                rooms.beside.name.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                rooms.beside.name.focus({ preventScroll: true });
-              },
-              '.press.quiet',
-            ),
+          : Press('Make your link', toTheName, '.press.quiet'),
     );
   put(
     meIs,
@@ -88,21 +84,58 @@ export function lines(desk) {
                 type: 'button',
                 onclick: async () => {
                   await signOut();
+                  forget();
                   go('beside');
                 },
               },
               'Sign out',
             ),
           ]
-        : h('button.text', { type: 'button', onclick: () => go('group') }, 'Sign in'),
+        : h('button.text', { type: 'button', onclick: () => go('group') }, store.get('wallet.leader') ? 'Your group' : 'Sign in'),
   );
 }
 const rooms = {};
+/** Where a leader begins. */
+export async function toTheName() {
+  await go('beside');
+  rooms.beside.name.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  rooms.beside.name.focus({ preventScroll: true });
+}
+/**
+ * Whether somebody leads a group here, and which one is opened: the one whose member they were just looking at, or the one that was open
+ * last. A wallet of this browser is signed in with by itself, so the way to the leader's side and back is one press, also tomorrow.
+ */
+async function leads() {
+  if (!(await back('leader'))) return false;
+  const { desks } = await api('GET', '/v1/me'),
+    has = (id) => desks.some((d) => d.id === id),
+    slot = `desk.${person.wallet.address}`;
+  state.desks = desks;
+  state.desk = [state.group, state.desk, store.get(slot)].find(has) ?? desks.at(-1)?.id ?? null;
+  if (state.desk !== null) store.set(slot, state.desk);
+  return state.desk !== null;
+}
+/** From a group's leader to its member, and back. */
+async function across() {
+  if (state.room === 'member') return go('group');
+  // Whoever leads a group here looks at that one. Without one it's the invitation that was opened, or the group they are in.
+  if (state.room !== 'group') await leads().catch(() => false);
+  const desk = state.desks?.find((d) => d.id === state.desk);
+  return go('member', desk && person.wallet ? { code: desk.inviteCode } : undefined);
+}
+let turns = 0;
 export async function go(want, opt) {
-  // A leader's group is behind their wallet.
-  const room = want === 'group' && !(person.wallet && state.desk) ? 'door' : want;
+  const turn = ++turns;
   rooms[state.room]?.leave?.();
-  if (rooms[state.room] && !['member', 'door'].includes(state.room)) state.from = state.room;
+  let room = want;
+  // A leader's group is behind their wallet.
+  if (want === 'group') {
+    // Another one of their groups was chosen in the leader's own rooms, so the member's group has no say.
+    if (state.room !== 'member') state.group = null;
+    const is = await leads().catch((e) => ((opt = { trouble: e.message }), false));
+    if (turn !== turns) return;
+    if (!is) room = 'door';
+  }
   state.room = room;
   rail.hidden = room === 'member';
   put(
@@ -163,11 +196,16 @@ export const reach = (yes) => {
 };
 export const watchPanes = () => window.__panes?.();
 
-/** The session is over, whoever ended it: nothing of the group stays on the screen. */
-onEnd(() => {
+/** Whoever was signed in no longer is: nothing of the group stays on the screen, unless their wallet here signs in again by itself. */
+const forget = () => {
   state.desk = null;
+  state.desks = null;
+  rooms.group?.leave?.();
   rooms.group?.el.remove();
   delete rooms.group;
+};
+onOver(() => {
+  forget();
   if (state.room === 'group') go('group');
 });
 /** Where the address leads: an invitation, or a room. */

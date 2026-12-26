@@ -1,6 +1,7 @@
 /** Who is here: their wallet, their session, their trading key, and the order that nobody can say yet how it ended. */
 import { lastOrder } from './last-order.js';
-import { api, onEnd, setToken, settings, venue } from './service.js';
+import { said } from './said.js';
+import { api, isPractice, onEnd, setToken, settings, venue } from './service.js';
 import { DOMAIN, addressOf, newKey, orderDigest, signMessage, signTyped } from './signing.js';
 
 export const store = {
@@ -17,7 +18,24 @@ export const store = {
 
 /** The wallet that is signed in, or null. */
 export const person = { wallet: null };
-onEnd(() => (person.wallet = null));
+/** The sessions of this tab by address. A leader who looks at the member's side comes back without signing in again. */
+const sessions = new Map();
+const over = new Set();
+/** Tells who listens that whoever was signed in no longer is, whoever ended it. */
+export const onOver = (f) => over.add(f);
+onEnd((session) => {
+  const [address] = [...sessions].find(([, t]) => t === session) ?? [];
+  if (address === undefined) return;
+  sessions.delete(address);
+  if (person.wallet?.address !== address) return;
+  putAway();
+  for (const f of over) f();
+});
+/** Nobody speaks for now. The sessions stay for whoever comes back. */
+export function putAway() {
+  setToken(null);
+  person.wallet = null;
+}
 
 export const hasBrowserWallet = () => Boolean(window.ethereum);
 
@@ -48,18 +66,53 @@ export async function browserWallet() {
     typed: (t) => ask('eth_signTypedData_v4', [address, JSON.stringify({ ...t, types: { EIP712Domain: DOMAIN, ...t.types } })]),
   };
 }
-/** A wallet that is made in this browser and stays in it, one for leading and one for trading. It has no window of its own, so `ask` says what is signed. */
-export function madeWallet(name, ask) {
-  const key = store.get(`wallet.${name}`) ?? newKey();
-  store.set(`wallet.${name}`, key);
+/**
+ * The wallet of a side that is made in this browser and stays in it. A leader can't trade in their own group, so leading and trading have one
+ * each. In practice every group has a member of its own as well: whoever made two groups can go into both.
+ */
+export function slotOf(side, deskId) {
+  if (side === 'leader' || !isPractice()) return side;
+  if (!deskId) return store.get('member.now') ?? side;
+  const own = store.get(`of.${deskId}`);
+  if (own !== null) return own;
+  return store.names('of.').some((k) => store.get(k) === side) ? `${side}.${deskId}` : side;
+}
+/** The address of the wallet that lies here for this side already, or null. */
+export const lyingHere = (side, deskId) => {
+  const key = store.get(`wallet.${slotOf(side, deskId)}`);
+  return key === null ? null : addressOf(key);
+};
+/** Remembers which group this member's wallet is in, or that it left. */
+export function isIn(deskId) {
+  const { wallet } = person;
+  if (!wallet || wallet.own) return;
+  for (const k of store.names('of.')) if (store.get(k) === wallet.slot && k !== `of.${deskId}`) store.remove(k);
+  if (deskId) store.set(`of.${deskId}`, wallet.slot);
+  store.set('member.now', wallet.slot);
+}
+/** A wallet that is made here has no window of its own, so `ask` says what is signed. Signing in is asked once, when the wallet is made. */
+export function madeWallet(slot, ask) {
+  const had = store.get(`wallet.${slot}`),
+    key = had ?? newKey();
+  store.set(`wallet.${slot}`, key);
   const address = addressOf(key);
   return {
     own: false,
-    side: name,
+    slot,
+    side: slot.split('.')[0],
     address,
     chainId: 421614,
     message: async (m) => {
-      await ask({ title: 'Your wallet asks: sign in?', address, raw: 'Signing in moves no money and approves no fee.', yes: 'Sign in' });
+      if (had === null)
+        await ask({
+          title: 'Your wallet asks: sign in?',
+          address,
+          raw: 'Signing in moves no money and approves no fee.',
+          yes: 'Sign in',
+        }).catch((error) => {
+          store.remove(`wallet.${slot}`);
+          throw error;
+        });
       return signMessage(key, m);
     },
     typed: async (t, say) => {
@@ -70,18 +123,38 @@ export function madeWallet(name, ask) {
 }
 
 export async function signIn(wallet) {
+  store.remove('out');
   if (person.wallet?.address === wallet.address) return;
-  if (person.wallet) await signOut();
-  const { nonce, message } = await api('POST', '/v1/session/challenge', { address: wallet.address });
-  const { token } = await api('POST', '/v1/session', { nonce, signature: await wallet.message(message) });
-  setToken(token);
+  if (!sessions.has(wallet.address)) {
+    const { nonce, message } = await api('POST', '/v1/session/challenge', { address: wallet.address });
+    const { token } = await api('POST', '/v1/session', { nonce, signature: await wallet.message(message) });
+    sessions.set(wallet.address, token);
+  }
+  setToken(sessions.get(wallet.address));
   person.wallet = wallet;
 }
-/** The session ends at the service. If that can't be reached, it is forgotten here, and there it ends by itself. */
+/**
+ * Whoever was here comes back by themselves: from the other side, after the page was loaded again, and tomorrow. The wallet lies in this
+ * browser, and signing in moves nothing. Gives back whether somebody speaks for this side now. Not after they signed out themselves.
+ */
+export async function comeBack(side, deskId, ask) {
+  if (person.wallet?.own) return true;
+  const slot = slotOf(side, deskId);
+  if (person.wallet?.slot === slot) return true;
+  if (store.get('out') !== null || store.get(`wallet.${slot}`) === null) {
+    putAway();
+    return false;
+  }
+  await signIn(madeWallet(slot, ask));
+  return true;
+}
+/** Every session of this tab ends at the service. If that can't be reached, they are forgotten here, and there they end by themselves. */
 export async function signOut() {
-  await api('POST', '/v1/session/end', {}).catch(() => undefined);
-  setToken(null);
-  person.wallet = null;
+  const all = [...sessions.values()];
+  sessions.clear();
+  putAway();
+  store.set('out', true);
+  await Promise.all(all.map((session) => api('POST', '/v1/session/end', {}, {}, session).catch(() => undefined)));
 }
 
 const nonceSlot = () => `nonce.${person.wallet.address}`;
@@ -103,7 +176,7 @@ export async function signApproval(approval, builder) {
     attempt: approval.attempt ?? 0,
   });
   if (result.state === 'confirmed') return result;
-  throw new Error(result.detail ?? 'Hyperliquid did not confirm it. Try again.');
+  throw new Error(said(result.detail) ?? 'Hyperliquid did not confirm it. Try again.');
 }
 
 const agentSlot = () => `agent.${person.wallet.address}`;
@@ -149,7 +222,7 @@ export async function makeTradingKey() {
     vaultAddress: null,
     expiresAfter: null,
   });
-  if (answer.status !== 'ok') throw new Error(`Hyperliquid did not take it: ${answer.response}`);
+  if (answer.status !== 'ok') throw new Error(said(String(answer.response)));
   store.set(agentSlot(), key);
 }
 
@@ -168,31 +241,40 @@ function checkWhatIsSigned(prepared) {
 }
 
 /** Every order has an entry of its own, so no tab can overwrite what another one still has to find out. */
-const slot = (key = '') => `pending.${person.wallet.address}.${key}`;
-/** So trying again can never make a second order: see last-order.js. */
-export const last = lastOrder({
-  entries: {
-    all: () =>
-      store
-        .names(slot())
-        .map((name) => store.get(name))
-        .filter((entry) => entry !== null),
-    set: (key, entry) => store.set(slot(key), entry),
-    remove: (key) => store.remove(slot(key)),
-  },
-  // Two tabs are one member. Where the browser cannot do that, each tab still sees the entries of the other.
-  alone: (run) =>
-    navigator.locks
-      ? navigator.locks.request(`partner-desk.order.${person.wallet.address}`, { ifAvailable: true }, (lock) => {
-          if (lock === null) throw new Error('Another tab is placing an order just now. Wait until it is done.');
-          return run();
-        })
-      : run(),
-  api,
-  // One order of this wallet at this moment: two tabs share the entries, and only one of them orders at a time.
-  newKey: () => `order:${person.wallet.address}:${Date.now()}`,
-  sign: (prepared) => {
-    checkWhatIsSigned(prepared);
-    return signTyped(store.get(agentSlot()), prepared.typedData);
-  },
-});
+const ordersOf = ({ address }) => {
+  const slot = (key = '') => `pending.${address}.${key}`;
+  return lastOrder({
+    entries: {
+      all: () =>
+        store
+          .names(slot())
+          .map((name) => store.get(name))
+          .filter((entry) => entry !== null),
+      set: (key, entry) => store.set(slot(key), entry),
+      remove: (key) => store.remove(slot(key)),
+    },
+    // Two tabs are one member. Where the browser cannot do that, each tab still sees the entries of the other.
+    alone: (run) =>
+      navigator.locks
+        ? navigator.locks.request(`partner-desk.order.${address}`, { ifAvailable: true }, (lock) => {
+            if (lock === null) throw new Error('Another tab is placing an order just now. Wait until it is done.');
+            return run();
+          })
+        : run(),
+    // An order that is on its way belongs to this wallet, also when its owner looks at the leader's side meanwhile.
+    api: (method, path, body, headers) => api(method, path, body, headers, sessions.get(address)),
+    // One order of this wallet at this moment: two tabs share the entries, and only one of them orders at a time.
+    newKey: () => `order:${address}:${Date.now()}`,
+    sign: (prepared) => {
+      checkWhatIsSigned(prepared);
+      return signTyped(store.get(`agent.${address}`), prepared.typedData);
+    },
+  });
+};
+const known = new Map();
+/** The orders of whoever is signed in. So trying again can never make a second order: see last-order.js. */
+export const last = () => {
+  const { address } = person.wallet;
+  if (!known.has(address)) known.set(address, ordersOf(person.wallet));
+  return known.get(address);
+};
