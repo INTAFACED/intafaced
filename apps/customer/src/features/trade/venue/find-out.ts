@@ -4,12 +4,20 @@ import { parseAmount } from '../../../shared/money';
 import type { VenueApi, VenueOrder } from '../venue-api';
 import type { Held, Proof } from './unanswered';
 
-/** `never`: it can't arrive any more, because our service has withdrawn it or the exchange's own deadline is over. */
+/**
+ * `never`: it can't arrive any more, because our service has withdrawn it or the exchange's own deadline is over. `elsewhere`: it went
+ * to an exchange we no longer trade on, so nobody here will learn what became of it. Nothing of it can be at the one of today.
+ */
 export type Found =
   | { readonly is: 'reached'; readonly order: VenueOrder | null }
   | { readonly is: 'refused'; readonly why: string | null }
   | { readonly is: 'never' }
+  | { readonly is: 'elsewhere' }
   | { readonly is: 'waiting' };
+
+/** Nobody here can ask there, which is not the same as "it never arrived". */
+export const FORMER_EXCHANGE =
+  'went to an exchange we no longer trade on, so we can’t find out what became of it. Nothing of it is on the exchange you trade on now.';
 
 type Read = Pick<VenueApi, 'orderByClientId' | 'ordersByClientIdOn' | 'openOrders'>;
 export interface Asking {
@@ -55,6 +63,7 @@ async function findOut({ venue, api, owner }: Asking, proof: Proof, since: numbe
   const { state, detail } = settled.data;
   if (state === 'accepted') return { is: 'reached', order: null };
   if (state === 'refused') return { is: 'refused', why: detail };
+  if (state === 'elsewhere') return { is: 'elsewhere' };
   return { is: state === 'waiting' ? 'waiting' : 'never' };
 }
 
