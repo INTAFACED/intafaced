@@ -247,11 +247,24 @@
   text-align: left;
   margin-bottom: 3px;
 }
-.from .addr-of {
+/* What was just done is said at the foot, never over an amount. */
+.toast {
+  top: auto;
+  bottom: 24px;
+}
+:is(.from, .door) .addr-of {
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 16px;
   font-size: 12px;
+}
+/* What people compare stays in one piece, also when the address takes two lines. */
+:is(.from, .door) .addr-of b {
+  white-space: nowrap;
+}
+.door .addr-of {
+  font-size: 11.5px;
+  letter-spacing: 0;
 }
 .from .small {
   margin-top: 5px;
@@ -751,6 +764,54 @@
 }
 
 /* ---- right: what has to happen now */
+.got {
+  max-height: 236px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  margin: 6px 0 10px;
+  border: solid var(--hair);
+  border-width: 1px 0;
+}
+.got .more-less {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--hair);
+}
+.got .more-less:first-child {
+  border-top: 0;
+}
+.got span {
+  color: var(--w1);
+  font-weight: 520;
+}
+.glass .got small {
+  grid-column: 1 / 3;
+  color: var(--w2);
+  white-space: normal;
+  line-height: 15px;
+}
+.again .set {
+  grid-template-columns: 1fr;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+}
+.again .chips {
+  margin: 6px 0 2px;
+}
+.glass .chips > * {
+  flex: 0 1 auto;
+}
+.home-is {
+  font-size: 19px;
+  line-height: 25px;
+  font-weight: 580;
+  letter-spacing: -0.014em;
+  color: var(--w1) !important;
+  overflow-wrap: anywhere;
+  margin-bottom: 2px;
+}
 .probs {
   display: grid;
   margin: 0 -10px 8px;
@@ -1864,6 +1925,9 @@ details.ck {
 }
 
 @media (max-width: 820px) {
+  .toast {
+    bottom: 124px;
+  }
   .side,
   .centre,
   .aside {
@@ -1970,6 +2034,25 @@ details.ck {
   }
   .people .on .a {
     display: block;
+  }
+  /* A few fit with their names. More than that stand in the list, and whoever approves reads that one first. */
+  .people:not(:has(.col:nth-child(6))) :is(.a, .b) {
+    display: block;
+  }
+  .approve .people:has(.col:nth-child(6)) {
+    display: none;
+  }
+  .approve .the-list {
+    order: 1;
+  }
+  .approve :is(.newer, .accepted) {
+    order: 2;
+  }
+  .approve .now {
+    order: 3;
+  }
+  .approve .happened {
+    order: 4;
   }
   .stages {
     grid-template-columns: repeat(4, 1fr);
@@ -2222,7 +2305,16 @@ details.ck {
     flex: 1;
   }
   .way-in .door {
+    order: 0;
+  }
+  .way-in .hero {
     order: 1;
+  }
+  .way-in .hero .ask-head {
+    display: none;
+  }
+  .door .ask-head {
+    padding: 2px 16px 6px;
   }
   .way-in .stops {
     order: 2;

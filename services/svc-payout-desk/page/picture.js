@@ -157,7 +157,13 @@ export function Hero(p, { firm = null, before = null, since = null } = {}) {
       h(
         'div',
         null,
-        h('h1', null, firm ? [h('b', null, firm), ' pays ', p.title] : [p.title, h('small', null, `made ${when(p.createdAt)}`)]),
+        h(
+          'h1',
+          null,
+          firm
+            ? [h('b', null, firm), ' pays ', p.title === 'Payout' ? 'this list' : p.title]
+            : [p.title, h('small', null, `made ${when(p.createdAt)}`)],
+        ),
         h('div.fig', null, total === null ? h('span.open', null, 'No total yet') : big(is.amount ?? total)),
         h(
           'p.read',
