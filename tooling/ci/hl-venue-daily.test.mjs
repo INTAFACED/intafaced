@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { chosenFiles, optIn, optedInFiles } from './hl-venue-daily.mjs';
+import { installTestWallet } from '../../apps/customer/tests/real-app/test-wallet.mjs';
+import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 
 test('a venue file opts in by calling hyperliquidForThisFile once with its recording written out', () => {
   assert.equal(
@@ -56,4 +58,24 @@ test('a run of only some files never touches the red-run issue: their green says
   const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
   const issue = daily.slice(daily.indexOf('\n  issue:'));
   assert.match(issue, /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files \}\}/);
+});
+
+// Catches: the browser wallet that holds the daily run's key talking to any network but the one test network its deposit goes over.
+test('the TEST wallet reaches Arbitrum Sepolia in the daily run, and nothing else outside this machine', async () => {
+  const page = { exposeFunction: () => Promise.reject(new Error('connected')) };
+  const { url, chainId } = HL_TESTNET_WALLET_NODE;
+  const before = process.env.HL_VENUE_LIVE;
+  const connects = (live, id, rpcUrl) => {
+    process.env.HL_VENUE_LIVE = live;
+    return installTestWallet(page, { chainId: id, rpcUrl });
+  };
+  try {
+    await assert.rejects(connects('1', chainId, url), /connected/);
+    await assert.rejects(connects('', chainId, url), /only connects to a loopback chain/);
+    await assert.rejects(connects('1', 42_161, url), /only connects to a loopback chain/);
+    await assert.rejects(connects('1', chainId, 'https://arb1.arbitrum.io/rpc'), /only connects to a loopback chain/);
+  } finally {
+    if (before === undefined) delete process.env.HL_VENUE_LIVE;
+    else process.env.HL_VENUE_LIVE = before;
+  }
 });
