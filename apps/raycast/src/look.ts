@@ -3,9 +3,11 @@
  * file may load the app's reader of public accounts (held by tooling/ci/boundary-scan.mjs), and the reader itself can
  * ask nothing but its closed list of questions.
  */
+import { cmp } from '../../customer/src/next/base/dec';
 import type { WorstDayMove } from '../../customer/src/next/base/worst-day';
 import type { Reading } from '../../customer/src/next/night';
-import { Exchange, isOutrun, worstDayOf, yearOf } from '../../customer/src/next/public/exchange';
+import { text } from '../../customer/src/next/night/sums';
+import { Exchange, worstDayOf, yearOf } from '../../customer/src/next/public/exchange';
 import { follow } from '../../customer/src/next/public/live';
 import type { Notes } from './notes';
 
@@ -72,7 +74,9 @@ function keptOf(notes: Notes, { look }: Reading, coin: string): { move: WorstDay
   const { at, move: kept } = notes.worstDay(coin) ?? { at: 0, move: null };
   const today = look.live(coin)?.change ?? null;
   // Today may be the worst one. Then it is read again, as often as the app does.
-  return { move: kept, again: kept === null || (isOutrun(kept, today) && look.now - at >= AGAIN) };
+  const was = today === null || kept === null ? null : today < 0n ? kept.down : kept.up;
+  const isWorse = today !== null && was !== null && cmp(text(today < 0n ? -today : today), was) > 0;
+  return { move: kept, again: kept === null || (isWorse && look.now - at >= AGAIN) };
 }
 
 async function freshOf(

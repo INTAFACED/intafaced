@@ -42,7 +42,7 @@ export const worstDayOf = (days: readonly PublicCandle[], now: Time): WorstDayMo
     now,
   );
 /** Today may be the worst day of all. Then the one that is kept is too small. `today`: what the price did in 24 hours. */
-export function isOutrun(kept: WorstDayMove, today: Amount | null): boolean {
+function isOutrun(kept: WorstDayMove, today: Amount | null): boolean {
   const was = today === null ? null : today < 0n ? kept.down : kept.up;
   return today !== null && was !== null && cmp(text(abs(today)), was) > 0;
 }
