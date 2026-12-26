@@ -48,7 +48,7 @@ export async function ensureReadings(ctx: Context, recipients: readonly string[]
   const known = new Set(have.map((r) => r.recipient));
   const missing = recipients.filter((r) => !known.has(r));
   if ((await takeReadings(ctx, missing)).length > 0)
-    throw new Refusal('venue.unavailable', 'The exchange didn’t answer just now. Try again in a few seconds.');
+    throw new Refusal('venue.unavailable', 'The starting total of a payout address could not be read. Try again.');
 }
 
 /**
@@ -1068,6 +1068,12 @@ export async function closedByHand(
   return row ? closedVersion(ctx, { deskId, period: row.period, version }) : null;
 }
 
+/** The day that a close by hand is about: one with trades that is over and still waits for its hour comes before today. */
+export async function nextByHand(ctx: Context, deskId: string, now: number): Promise<number> {
+  const [waiting] = await daysNotClosed(ctx, { over: now, deskId });
+  return waiting ? Number(waiting.from_ms) : now - (now % DAY_MS);
+}
+
 /**
  * In practice alone: closes now what would close at night, by the same count, so that somebody who tries it sees the pay arrive. A day that is
  * over and still waits for its hour comes first, whole. Otherwise it is today up to this moment, once for each desk and UTC day; what is
@@ -1088,8 +1094,8 @@ export async function closeByHand(
       'A day closes by itself, about an hour after midnight UTC. It can be closed by hand only where the money isn’t real.',
     );
   const now = await ctx.venue.time();
-  const [waiting] = await daysNotClosed(ctx, { over: now, deskId });
-  const fromMs = waiting ? Number(waiting.from_ms) : now - (now % DAY_MS);
+  const fromMs = await nextByHand(ctx, deskId, now);
+  const waiting = fromMs + DAY_MS <= now;
   const wanted = waiting ? fromMs + DAY_MS : Math.max(now, fromMs + 1);
   await ctx.sql.begin(async (tx) => {
     const period = `${instant(fromMs)}/${instant(wanted)}`;

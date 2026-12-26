@@ -16,19 +16,12 @@ const EMOJI = '\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicat
  * The name of a group, in any language. It begins with a letter, a number or an emoji, so that no table takes it for a formula. Nothing in it
  * is invisible or turns the text around: what a member reads is what the leader wrote.
  */
-const written = (first: string, most: number, words: string) =>
-  z
-    .string()
-    .regex(
-      new RegExp(
-        `^[\\p{L}\\p{N}${EMOJI}${first}](?:[\\p{L}\\p{M}\\p{N}${EMOJI} .,:;!?&+/#%*@()'"‘’“”«»·_–—-]|\\u200d[${EMOJI}]){0,${most - 1}}$`,
-        'u',
-      ),
-      words,
-    );
-export const groupName = written('', 60, 'a name of at most 60 characters that begins with a letter or a number');
-/** What a leader's members know them by, for example a handle. The leader wrote it and nobody has checked it. */
-export const leaderName = written('@', 40, 'a name or handle of at most 40 characters');
+export const groupName = z
+  .string()
+  .regex(
+    new RegExp(`^[\\p{L}\\p{N}${EMOJI}](?:[\\p{L}\\p{M}\\p{N}${EMOJI} .,:;!?&+/#%*@()'"‘’“”«»·_–—-]|\\u200d[${EMOJI}]){0,59}$`, 'u'),
+    'a name of at most 60 characters that begins with a letter or a number',
+  );
 /** One way of writing it: a hand types a space twice, and two keyboards make the same accent differently. */
 export const tidyName = (name: string): string => name.normalize('NFC').replace(/\s+/gu, ' ').trim();
 
@@ -62,8 +55,6 @@ export const inviteSchema = z.object({
   deskId: uuidString,
   name: z.string(),
   leader: addressString,
-  /** The name or handle the leader wrote. Say with it that nobody has checked it. Null: they gave none. */
-  ledBy: z.string().nullable().default(null),
   splitVersion: z.number().int(),
   terms: termsSchema,
 });
@@ -108,7 +99,6 @@ export const deskSchema = z.strictObject({
   id: uuidString,
   name: z.string(),
   leader: addressString,
-  ledBy: z.string().nullable().default(null),
   status: z.string(),
   inviteCode: z.string(),
   openedAt: instantString,
@@ -148,7 +138,7 @@ export const deskSchema = z.strictObject({
   /** Null when the owner's settings are not complete. */
   leaderPart: leaderPartSchema.nullable().default(null),
   /**
-   * In practice alone, where the money isn't real: how the leader's own close of today stands. Whether anybody has traded is not in it.
+   * In practice alone, where the money isn't real: how the leader's own close of today stands. Whether anybody has traded today is not in it.
    * Null everywhere else: there a day closes by itself.
    */
   closeToday: z
@@ -156,6 +146,8 @@ export const deskSchema = z.strictObject({
       state: z.enum(['ready', 'closing', 'closed']),
       /** Up to when today was counted. Null while it is `ready`. */
       upTo: instantString.nullable(),
+      /** The UTC day that a press closes: the one before, if it has trades and still waits for its hour. Else today. */
+      next: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     })
     .nullable()
     .default(null),

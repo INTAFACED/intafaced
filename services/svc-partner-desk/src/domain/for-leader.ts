@@ -5,7 +5,7 @@ import { instant, type Context, type Tx } from '../context.js';
 import { Refusal } from '../errors.js';
 import type { Check, FullStatement } from './full-statement.js';
 import { CONDITION, MATCHED } from './judge.js';
-import { closeByHand, closeOfDay, closedByHand, statement } from './statement.js';
+import { closeByHand, closeOfDay, closedByHand, nextByHand, statement } from './statement.js';
 
 /**
  * Everything a leader is told about their desk, and the only place where it is made. The rule: their own pay to the last decimal for each closed
@@ -117,7 +117,10 @@ const BEING_CLOSED = 'It is being closed. A trade that is still on its way is wa
 export async function closeOfToday(ctx: Context, deskId: string, now: number): Promise<DeskView['closeToday']> {
   if (ctx.env.PARTNER_DESK_PRACTICE !== 'on') return null;
   const today = await closeOfDay(ctx, deskId, midnight(now));
-  return today === null ? { state: 'ready', upTo: null } : { state: today.isClosed ? 'closed' : 'closing', upTo: instant(today.upTo) };
+  const next = instant(await nextByHand(ctx, deskId, now)).slice(0, 10);
+  return today === null
+    ? { state: 'ready', upTo: null, next }
+    : { state: today.isClosed ? 'closed' : 'closing', upTo: instant(today.upTo), next };
 }
 
 /** One line for each person, also when they left and came back. Their number goes by who came first. */

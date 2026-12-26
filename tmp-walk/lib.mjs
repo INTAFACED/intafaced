@@ -6,7 +6,7 @@ export const BASE = process.env.BASE ?? 'http://127.0.0.1:4733';
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 process.on('exit', () => (process.exitCode ||= failed ? 1 : 0));
-export async function open(size, label, more = {}) {
+export async function open(size, label, { seat, hash, ...more } = {}) {
   mkdirSync('shots', { recursive: true });
   const phone = size === 'phone',
     b = await chromium.launch({ args: ['--disable-gpu'] }),
@@ -50,8 +50,8 @@ export async function open(size, label, more = {}) {
     async bought() { return p.locator('.yours .item').count(); },
     async end() { w.ok('no error in the page', errs.length === 0, errs.join(' | ')); say('calls', net.join(', ')); await b.close(); },
   };
-  await p.goto(more.hash ? `${BASE}/${more.hash}` : `${BASE}/`);
-  if (process.env.DOOR) await (await import(process.env.DOOR)).default(p, BASE);
+  await p.goto(`${BASE}/${hash ?? ''}`);
+  if (process.env.DOOR) await (await import(process.env.DOOR)).default(p, BASE, seat);
   await p.locator('.live').first().waitFor();
   return w;
 }

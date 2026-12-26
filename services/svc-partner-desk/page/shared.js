@@ -81,18 +81,10 @@ export function Act(words, run, box, cls = '.main-do') {
   );
   return b;
 }
-let open = null;
-/** Closes the window that asks something, as if they had said no to it. Gives back whether one stood there. */
-export const closeSheet = () => {
-  const was = open;
-  was?.(null);
-  return was !== null;
-};
 /** A window that asks one thing. Gives back whether they said yes, no, or closed it. */
 export function Sheet({ title, from = null, raw = null, rows = [], yes, no = 'Not now' }) {
   return new Promise((ok) => {
     const done = (answer) => {
-        open = null;
         over.remove();
         removeEventListener('keydown', key);
         ok(answer);
@@ -117,7 +109,6 @@ export function Sheet({ title, from = null, raw = null, rows = [], yes, no = 'No
         ),
       ),
     );
-    open = done;
     root.append(over);
     addEventListener('keydown', key);
     sure.focus();
