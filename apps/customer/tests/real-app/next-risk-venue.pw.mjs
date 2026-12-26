@@ -59,12 +59,14 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   await fillTicket(page, { market, side: 'long', size: '0.1', price: entry, stop: '3100' });
   await ticketLeverage(page, '5');
   const form = page.getByRole('form', { name: 'Order for ' + market });
-  await sizeIn(form, 'risk');
-  await form.getByLabel('Risk $', { exact: true }).fill(risk);
+  await sizeIn(form, 'loss');
+  await form.getByLabel('How much can you lose?', { exact: true }).fill(risk);
   const calls = doorCalls(page);
   await expect(form).toContainText(/the stop has to be below 3,000/, wait);
   await expect(theTrade(page).button).toBeDisabled();
   expect(calls.of('submit')).toHaveLength(0);
+  await form.getByRole('button', { name: 'Details', exact: true }).click();
+  await expect(form.getByLabel('Stop price', { exact: true })).toHaveValue('3100');
   await form.getByLabel('Stop price', { exact: true }).fill(stop);
   await expect(form.getByText(size + ' ETH', { exact: true })).toBeVisible(wait);
   const act = theTrade(page);
