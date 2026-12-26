@@ -58,7 +58,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     last = trail.at(-1),
     over = !!last && !BESIDE.has(last.k),
     side = over ? undefined : last,
-    [t, set] = useTill(side, isEmpty(useKnown(plug.money?.places), useKnown(plug.money?.gaps)));
+    [t, set, unsure] = useTill(side, isEmpty(useKnown(plug.money?.places), useKnown(plug.money?.gaps)));
   useKnown(plug.money?.ways);
   useKnown(plug.holdings);
   // From a page beside the picture the next one opens after it; whatever rises over the room starts anew.
@@ -135,7 +135,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
             <div className="m-scroll" ref={hand} key={form ? 'form' : keyOf(side!)}>
               <Guard>
                 {form ? (
-                  <ColIs.Provider value={HOME}>{away ? <Doors /> : <Form t={t} set={set} />}</ColIs.Provider>
+                  <ColIs.Provider value={HOME}>{away ? <Doors /> : <Form t={t} set={set} unsure={unsure} />}</ColIs.Provider>
                 ) : (
                   <Beside page={side!} col={col} leave={() => (trail.length > 1 ? back(trail.length - 2) : shut())} />
                 )}
