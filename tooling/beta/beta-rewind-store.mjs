@@ -411,6 +411,9 @@ function parseJsonBuffer(buf) {
   }
 }
 
+/** The browser stamps some events and the front others. */
+const CLOCKS_APART_MS = 10_000;
+
 export class RewindStore {
   constructor({
     dir,
@@ -673,6 +676,13 @@ export class RewindStore {
       blobsToWrite.push({ hash: reqBodyRef, serialized: serializedReq });
     }
 
+    // Which questions a large bundle answers in full, so that a replay finds the last answer to each without opening them all.
+    const { questions: asked, answers } = exchanged.resBody ?? {};
+    const questions =
+      Array.isArray(asked) && Array.isArray(answers)
+        ? JSON.parse(standInAddresses(salt, JSON.stringify(asked.filter((one, i) => one && answers[i]?.body !== undefined))))
+        : null;
+
     const eventRecord = {
       type: exchanged.mode === 'meta_only' ? 'http_meta' : 'http_body',
       ts,
@@ -684,6 +694,7 @@ export class RewindStore {
       mode: exchanged.mode,
       ...(exchanged.reason ? { reason: exchanged.reason } : {}),
       ...(bodyRef ? { bodyRef } : {}),
+      ...(bodyRef && questions ? { questions } : {}),
       ...(inlineBody !== undefined ? { body: inlineBody } : {}),
       ...(reqBodyRef ? { reqBodyRef } : {}),
       ...(bodyOmitted ? { bodyOmitted } : {}),
@@ -840,7 +851,12 @@ export class RewindStore {
     return results;
   }
 
-  loadSessionTape(sessionId) {
+  /**
+   * A whole visit, or the events of a whole visit with only the large bodies that a moment needs: those of the last
+   * `bodiesForMs` before `untilMs`, and of everything older the last answer to each question. A visit of an hour has more
+   * bodies than fit in memory.
+   */
+  loadSessionTape(sessionId, { untilMs = Infinity, bodiesForMs = Infinity } = {}) {
     if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) {
       throw new Error('invalid rewind sessionId');
     }
@@ -852,6 +868,7 @@ export class RewindStore {
     }
     const hourDirs = entries.filter((e) => e.isDirectory() && hourStartMs(e.name) !== null).sort((a, b) => a.name.localeCompare(b.name));
 
+    const lines = [];
     const events = [];
     const httpByRid = {};
     let actor = null;
@@ -873,26 +890,37 @@ export class RewindStore {
       if (!fs.existsSync(tapePath)) continue;
       found = true;
       const blobsDir = path.join(hourDir, 'blobs');
-      for (const ev of readGzipNdjson(tapePath)) {
-        if (ev.type === 'header') {
-          header = ev;
-          if (!actor && typeof ev.actor === 'string') actor = ev.actor;
-        }
-        const hydrated = { ...ev };
-        if (typeof ev.bodyRef === 'string') {
-          hydrated.body = readBlob(blobsDir, ev.bodyRef);
-        }
-        if (typeof ev.reqBodyRef === 'string') {
-          hydrated.reqBody = readBlob(blobsDir, ev.reqBodyRef);
-        }
-        if ((hydrated.type === 'http_body' || hydrated.type === 'http_meta') && typeof hydrated.rid === 'string') {
-          httpByRid[hydrated.rid] = hydrated;
-        }
-        events.push(hydrated);
-      }
+      for (const ev of readGzipNdjson(tapePath)) lines.push({ ev, blobsDir });
     }
 
     if (!found) return null;
+
+    const fromMs = bodiesForMs === Infinity ? -Infinity : untilMs - bodiesForMs;
+    const answered = new Set();
+    const wanted = new Set();
+    for (const line of [...lines].reverse()) {
+      const { ts, bodyRef, questions, url } = line.ev;
+      if (untilMs === Infinity || !Number.isFinite(ts) || (ts >= fromMs && ts <= untilMs + CLOCKS_APART_MS)) wanted.add(line);
+      else if (ts < fromMs && typeof bodyRef === 'string') {
+        const names = questions ?? [url];
+        if (names.some((name) => !answered.has(name))) wanted.add(line);
+        for (const name of names) answered.add(name);
+      }
+    }
+    for (const line of lines) {
+      const { ev, blobsDir } = line;
+      if (ev.type === 'header') {
+        header = ev;
+        if (!actor && typeof ev.actor === 'string') actor = ev.actor;
+      }
+      const hydrated = { ...ev };
+      if (typeof ev.bodyRef === 'string' && wanted.has(line)) hydrated.body = readBlob(blobsDir, ev.bodyRef);
+      if (typeof ev.reqBodyRef === 'string' && wanted.has(line)) hydrated.reqBody = readBlob(blobsDir, ev.reqBodyRef);
+      if ((hydrated.type === 'http_body' || hydrated.type === 'http_meta') && typeof hydrated.rid === 'string') {
+        httpByRid[hydrated.rid] = hydrated;
+      }
+      events.push(hydrated);
+    }
 
     // Join server HTTP bodies onto client HTTP events sharing the same `rid`.
     const joinedEvents = events.map((ev) => {

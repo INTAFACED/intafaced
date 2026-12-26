@@ -8,13 +8,15 @@ import { stripTypeScriptTypes } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
+import { buildAnswers } from './beta-rewind-answers.mjs';
 import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
-import { actorHash, assertZeroLeaks, syntheticUserId } from './beta-rewind-scrub.mjs';
+import { actorHash, assertZeroLeaks, scrubTogetherResponse, syntheticUserId } from './beta-rewind-scrub.mjs';
 import { RewindStore } from './beta-rewind-store.mjs';
 import { createRewindWorker } from './beta-rewind-worker.mjs';
 import {
+  formatReport,
   generateThrowawayWallet,
   keccak256,
   launchReplayBrowser,
@@ -1327,7 +1329,8 @@ test('the customer batch reader reuses the exact price with the new time on a ca
     <script type="importmap">{"imports":{"@intafaced/contracts/guards":"/guards.js"}}</script>
     <script type="module">
       import { gatherer } from '/together.js';
-      const send = gatherer(url => fetch(url));
+      const gather = gatherer(url => fetch(url));
+      const send = async (url, token) => (await gather(url, token)) ?? fetch(url); // as shared/api.ts does
       const read = () => Promise.all(['tickers', 'positions'].map(part => send('/api/v1/venue/' + part, 'fixture')));
       let mode = 'pending';
       globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode }));
@@ -1366,6 +1369,204 @@ test('the customer batch reader reuses the exact price with the new time on a ca
   assert.deepEqual(result.divergences, []);
   assert.deepEqual(result.faults, []);
   assert.deepEqual(JSON.parse(result.finalBelief.mode), [{ price, asOf, reportedAt }, { positions: [] }]);
+});
+
+// Catches: a replayed page that groups its reads otherwise than the recorded one and so gets no answer, another market's
+// chart, or an answer from after the moment (project-state#5648).
+test('every question of a bundled read gets its own answer, however the replayed page groups them', async () => {
+  const js = (file) => stripTypeScriptTypes(fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
+  const distDir = writeDistApp(
+    `<!doctype html><html data-money-mode="test">
+    <script type="importmap">{"imports":{"@intafaced/contracts/guards":"/guards.js"}}</script>
+    <script type="module">
+      import { gatherer } from '/together.js';
+      const gather = gatherer(url => fetch(url));
+      const send = async (url, token) => (await gather(url, token)) ?? fetch(url); // as shared/api.ts does
+      const said = {};
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ mode: JSON.stringify(said) }));
+      const read = async (name, part) => {
+        const response = await send('/api/v1/venue/' + part, 'fixture');
+        said[name] = [response.status, (await response.json()).value];
+      };
+      read('eth', 'candles?symbol=ETH-PERP&interval=1h&limit=2');
+      read('btc', 'candles?symbol=BTC-PERP&interval=1h&limit=2');
+      read('sol', 'candles?symbol=SOL-PERP&interval=1h&limit=2');
+      read('closed', 'fee-tier');
+      read('week', 'fills?since=2026-12-19T14:38:09.000Z');
+      read('ever', 'fills?since=1970-01-01T00:00:00.000Z');
+      read('private', 'deposits');
+      fetch('/api/bank/trpc/spaces.list,ownMoves.list').then((r) => { said.bank = r.status; }, () => { said.bank = 'failed'; });
+      fetch('/api/bank/trpc/payYourself.summary').then((r) => { said.away = r.status; });
+      setTimeout(() => read('later', 'candles?symbol=ETH-PERP&interval=1h&limit=2'), 2000);
+    </script></html>`,
+    { 'together.js': js('../../apps/customer/src/shared/together.ts'), 'guards.js': js('../../packages/contracts/src/guards.ts') },
+  );
+  const store = new RewindStore({ dir: makeTempDir('rewind-questions-') });
+  const sessionId = 'sess_questions';
+  const actor = actorHash(store.getSalt(), 'fixture');
+  const chart = (symbol) => `/api/v1/venue/candles?symbol=${symbol}&interval=1h&limit=2`;
+  const ok = (value) => ({ status: 200, body: { value } });
+  const groups = [
+    [
+      [chart('BTC-PERP'), ok('btc 1')],
+      ['/api/v1/venue/deposits', ok('not kept')],
+    ],
+    [
+      ['/api/v1/venue/fee-tier', { status: 503, body: { value: 'away' } }],
+      [chart('ETH-PERP'), ok('eth 1')],
+    ],
+    [
+      [chart('ETH-PERP'), ok('eth 2')],
+      [chart('BTC-PERP'), ok('btc 2')],
+    ],
+    [
+      ['/api/v1/venue/fills?since=1970-01-01T00:00:00.000Z', ok('ever')],
+      ['/api/v1/venue/fills?since=2026-12-19T14:38:01.000Z', ok('week')],
+    ],
+  ];
+  const events = [];
+  for (const [i, group] of groups.entries()) {
+    const rid = 'group-' + i;
+    const tMs = [1, 2, 2001, 2][i];
+    const rawUrl = '/api/v1/together?' + group.map(([url]) => 'ask=' + encodeURIComponent(url)).join('&');
+    const rawBodyBuffer = Buffer.from(JSON.stringify({ answers: group.map(([, answer]) => answer) }));
+    assert.ok(store.storeHttpBody({ actor, sessionId, rid, rawUrl, status: 200, rawBodyBuffer }).stored);
+    events.push(
+      { kind: 'http.start', rid, tMs, path: '/api/v1/together' },
+      { kind: 'http.headers', rid, tMs: tMs + 40, status: 200 },
+      { kind: 'http.body', rid, tMs: tMs + 40, status: 200 },
+    );
+  }
+  // Private reads: the tape holds that they were answered, never with what.
+  for (const [rid, names, status] of [
+    ['bank-0', 'spaces.list', 200],
+    ['bank-1', 'ownMoves.list,offers.list', 200],
+    ['bank-2', 'payYourself.summary', 500],
+  ]) {
+    const rawUrl = '/api/bank/trpc/' + names;
+    store.storeHttpBody({ actor, sessionId, rid, rawUrl, status, rawBodyBuffer: Buffer.from('[{"result":{"data":"not kept"}}]') });
+    events.push(
+      { kind: 'http.start', rid, tMs: 3, path: rawUrl },
+      { kind: 'http.headers', rid, tMs: 44, status },
+      { kind: 'http.body', rid, tMs: 44, status },
+    );
+  }
+  events.push({ kind: 'ui.nav', tMs: 2100, route: '/desk' });
+  const { httpByRid } = store.loadSessionTape(sessionId);
+  const result = await replayTape({ tape: { events, httpByRid }, distDir, browser: sharedBrowser });
+  const said = JSON.parse(result.finalBelief.mode);
+  assert.deepEqual(said.eth, [200, 'eth 1']);
+  assert.deepEqual(said.btc, [200, 'btc 1']);
+  assert.deepEqual(said.later, [200, 'eth 2']);
+  assert.deepEqual(said.closed, [503, 'away']);
+  assert.deepEqual(said.week, [200, 'week'], 'a week ago moves with the clock');
+  assert.deepEqual(said.ever, [200, 'ever']);
+  assert.deepEqual(said.sol, [503, null], "never another market's answer");
+  assert.equal(said.private, undefined, 'never a failure or a value the page did not see');
+  assert.equal(said.bank, undefined, 'nor in a group of its own');
+  assert.equal(said.away, 500, 'a failure the page did see is played again');
+  assert.deepEqual(result.notKept, ['/api/bank/trpc/ownMoves.list', '/api/bank/trpc/spaces.list', '/api/v1/venue/deposits']);
+  assert.match(formatReport(result), /no error was recorded here, so judge the picture/);
+  assert.match(formatReport(result), /loading or missing in the picture: .*\/api\/v1\/venue\/deposits/);
+  assert.ok(result.divergences.some((d) => d.kind === 'unmatched_request' && d.url.startsWith('/api/v1/venue/candles')));
+});
+
+// Catches: a replay whose press hits another market than the person's did, handed over as the moment (project-state#5648).
+test('the starred markets come back, and a press that lands elsewhere is called out', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><body><script type="module">
+    const ask = (names, input) => fetch('/api/identity/trpc/' + names + '?input=' + encodeURIComponent(JSON.stringify(input)));
+    const stars = { namespace: 'trade.watchlists' };
+    const bundle = await ask('me,preferences.get', { 1: stars });
+    const [, list] = bundle.ok ? await bundle.json() : [null, await (await ask('preferences.get', stars)).json()];
+    const starred = list.result.data.value[0].sections[0].symbols;
+    const rows = [...starred, 'ZEC-PERP'].map((symbol) => {
+      const row = document.createElement('button');
+      row.textContent = symbol;
+      row.onclick = () => history.pushState(null, '', '/coin/' + symbol);
+      return row;
+    });
+    document.body.append(...rows);
+  </script></body></html>`);
+  const replay = (value) => {
+    const body = { stars: { namespace: 'trade.watchlists', version: 1, value } };
+    const list = (symbols) => [{ sections: [{ symbols }] }];
+    body.stars.value = list(value);
+    const events = [
+      { kind: 'http.start', seq: 1, rid: 'a', tMs: 1, method: 'GET', path: '/api/identity/trpc/me,preferences.get' },
+      { kind: 'http.headers', seq: 2, rid: 'a', tMs: 2, status: 200, ok: true },
+      { kind: 'http.body', seq: 3, rid: 'a', tMs: 2, status: 200, ok: true, body },
+      { kind: 'ui.press', seq: 4, tMs: 50, target: { tag: 'button', cssPath: 'body > button:nth-of-type(1)' }, durationMs: 1, movedPx: 0 },
+      { kind: 'ui.nav', seq: 5, tMs: 60, route: '/coin/SOL-PERP' },
+    ];
+    return replayTape({ tape: makeBaseTape(events, { initialRoute: '/home' }), distDir, browser: sharedBrowser });
+  };
+  const same = await replay(['SOL-PERP']);
+  assert.deepEqual(same.divergences, []);
+  assert.doesNotMatch(formatReport(same), /WRONG PAGE/);
+  const other = await replay([]);
+  const [told] = other.divergences.filter((d) => d.kind === 'other_page');
+  assert.deepEqual([told.recorded, told.replayed], ['/coin/SOL-PERP', '/coin/ZEC-PERP']);
+  assert.match(formatReport(other), /WRONG PAGE: .*now \/coin\/ZEC-PERP, recorded \/coin\/SOL-PERP.* not the moment/);
+});
+
+// Catches: a visit of an hour that no longer fits in memory, so that its moment can't be shown; and a moment that lost what
+// was read only once, at the start (project-state#5648).
+test('of a long visit only the bodies near the moment are loaded, and the last answer to everything older', () => {
+  const t0 = Date.parse('2026-12-26T10:00:00Z');
+  const store = new RewindStore({ dir: makeTempDir('rewind-long-'), now: () => t0 + 3_600_000 });
+  const sessionId = 'sess_long';
+  const actor = actorHash(store.getSalt(), 'fixture');
+  const filler = 'x '.repeat(4000);
+  const put = (rid, ts, asks) => {
+    const rawUrl = '/api/v1/together?' + asks.map(([url]) => 'ask=' + encodeURIComponent(url)).join('&');
+    const answers = asks.map(([, value]) => ({ status: 200, body: { value, filler } }));
+    const { stored } = store.storeHttpBody({
+      actor,
+      sessionId,
+      rid,
+      rawUrl,
+      status: 200,
+      rawBodyBuffer: Buffer.from(JSON.stringify({ answers })),
+      ts,
+    });
+    assert.ok(stored);
+  };
+  const [once, polled] = ['/api/v1/venue/status', '/api/v1/venue/tickers'];
+  put('first', t0, [[once, 'once'], [polled, 0]]); // prettier-ignore
+  for (let i = 1; i <= 50; i++) put('poll-' + i, t0 + i * 60_000, [[polled, i]]);
+  const moment = { untilMs: t0 + 30 * 60_000 + 1000, bodiesForMs: 120_000 };
+  const { httpByRid } = store.loadSessionTape(sessionId, moment);
+  const loaded = Object.keys(httpByRid).filter((rid) => httpByRid[rid].body !== undefined);
+  assert.deepEqual(loaded.sort(), ['first', 'poll-28', 'poll-29', 'poll-30']);
+  assert.equal(Object.keys(httpByRid).length, 51, 'every event is still there');
+  assert.equal(Object.values(store.loadSessionTape(sessionId).httpByRid).filter((one) => one.body).length, 51);
+});
+
+// Catches: a chart that stops at the price of a minute ago, because the page was sent only its last bar; and a bar put onto
+// a chart it does not belong to (project-state#5648).
+test('a chart that came back as its last bar stands on the chart before it, or not at all', () => {
+  const rows = Array.from({ length: 32 }, (_, i) => ({ t: i, close: `${100 + i}` }));
+  const end = (close) => ({ asOf: 'later', value: [{ t: 31, close }] });
+  const tape = (answers) =>
+    answers.flatMap(([asked, answer], i) => {
+      const ask = encodeURIComponent('/api/v1/venue/candles?symbol=ETH-PERP&interval=1h&limit=32');
+      const body = scrubTogetherResponse('/api/v1/together?ask=' + ask, { answers: [answer] }, { salt: randomBytes(32), sessionId: 's' });
+      const rid = 'r' + i;
+      return [
+        { kind: 'http.start', rid, tMs: asked, method: 'GET', path: '/api/v1/together' },
+        { kind: 'http.body', rid, tMs: asked + 5, status: 200, body },
+      ];
+    });
+  const closes = (answers) => {
+    const { bodies, questions } = buildAnswers(tape(answers));
+    const [all] = Object.values(questions);
+    return all.map(({ body }) => (body === undefined ? null : [bodies[body].value.length, bodies[body].value.at(-1).close]));
+  };
+  const full = { status: 200, body: { asOf: 'then', value: rows } };
+  const bar = (close, rowCount = 32) => ({ status: 200, rowCount, candleEnd: end(close) });
+  assert.deepEqual(closes([[0, full], [10, bar('7')], [20, bar('8')]]), [[32, '131'], [32, '7'], [32, '8']]); // prettier-ignore
+  assert.deepEqual(closes([[0, full], [10, bar('7', 33)]]), [[32, '131'], null]); // prettier-ignore
+  assert.deepEqual(closes([[0, bar('7')]]), [null]);
 });
 
 // Catches: a projected partial notification failure going to the other caller if their requests swap order.

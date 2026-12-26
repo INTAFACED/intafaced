@@ -12,6 +12,7 @@ export const PROJECTION_PATHS = Object.freeze({
   '/api/identity/trpc/me': 'project_me',
   '/api/protocol/trpc/embeddedWallet.status': 'project_wallet',
   '/api/protocol/trpc/embeddedWallet.create': 'project_wallet',
+  '/api/trade/trpc/accountCopy.get': 'project_copy',
 });
 
 export const FULL_ALLOWLIST_PATHS = new Set([
@@ -20,6 +21,12 @@ export const FULL_ALLOWLIST_PATHS = new Set([
   '/api/v1/venue/tickers',
   '/api/v1/venue/public-book',
   '/api/v1/venue/chart-candles',
+  '/api/v1/venue/candles',
+  '/api/v1/venue/book',
+  '/api/v1/venue/best-prices',
+  '/api/v1/venue/trades',
+  '/api/v1/venue/builder-fee-approval',
+  '/api/v1/venue/protection-agent',
   '/api/v1/venue/status',
   '/api/v1/venue/balances',
   '/api/v1/venue/positions',
@@ -50,6 +57,10 @@ export const FULL_ALLOWLIST_PATHS = new Set([
 const VENUE_COPY_PREFIX = '/api/v1/venue/copy/';
 const TRADE_TRPC_PREFIX = '/api/trade/trpc/';
 const NOTIFY_TRPC_PREFIX = '/api/notify/trpc/';
+const IDENTITY_TRPC_PREFIX = '/api/identity/trpc/';
+const STARS = 'trade.watchlists';
+// As packages/contracts/src/market-symbol.ts has it.
+const MARKET_RE = /^(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\d{1,6})?$/;
 const ALERT_LIST = new Set(['notify.alerts', 'alerts.list']);
 const UNREAD_COUNT = new Set(['notify.unreadCount', 'inbox.unreadCount']);
 
@@ -57,6 +68,11 @@ export const ALLOWLISTED_TRADE_TRPC_PROCS = new Set([
   'facts.dayLines',
   'facts.marketDays',
   'facts.pastPrices',
+  'tradeLimit.get',
+  'dailyLoss.get',
+  'coolDown.get',
+  'entryExits.list',
+  'venueOrderLabels.list',
   'venue.orderLabels.list',
   'venue.entryExits.list',
   'venue.sharedTrade.get',
@@ -84,7 +100,10 @@ export const ALLOWLISTED_QUERY_KEYS = new Set([
   'interval',
   'every',
   'depth',
+  'figures',
   'limit',
+  'since',
+  'before',
   'coin',
 ]);
 
@@ -354,6 +373,21 @@ function sensitiveKeyIn(key, cache) {
   return sensitive;
 }
 
+const TRADING_HOURS_KEYS = new Set(
+  'state homeMarket offHoursMode offHoursBand offHoursMaxLeverageBps reopensAt offHoursRule schedule longClose'.split(' '),
+);
+
+/**
+ * A market's trading hours are called `session` too (trade-venue-door.ts), and the app refuses a list of markets without
+ * them. Only exactly that shape is told apart from a sign-in; what is in it goes through the same scrubber.
+ */
+function isTradingHours(val) {
+  const names = val && typeof val === 'object' ? Object.keys(val).sort().join() : '';
+  if (names === 'known') return val.known === false;
+  if (names !== 'known,value' || val.known !== true || !['open', 'off_hours', 'closed'].includes(val.value?.state)) return false;
+  return Object.keys(val.value).every((key) => TRADING_HOURS_KEYS.has(key));
+}
+
 function isErrorDataPath(pathStack) {
   const n = pathStack.length;
   if (n >= 2 && pathStack[n - 2] === 'error' && pathStack[n - 1] === 'data') return true;
@@ -424,6 +458,10 @@ export function classifyHttpPath(rawUrl) {
   }
   if (FULL_ALLOWLIST_PATHS.has(decoded)) {
     return { mode: 'allow', allowReqBody: REQ_BODY_ALLOWLIST_PATHS.has(decoded), normalizedPath: decoded };
+  }
+  if (decoded.startsWith(IDENTITY_TRPC_PREFIX)) {
+    const procedures = decoded.slice(IDENTITY_TRPC_PREFIX.length).split(',');
+    if (procedures.includes('preferences.get')) return { mode: 'project_stars', procedures, allowReqBody: false, normalizedPath: decoded };
   }
   if (decoded.startsWith(VENUE_COPY_PREFIX) && decoded.length > VENUE_COPY_PREFIX.length) {
     return { mode: 'allow', allowReqBody: false, normalizedPath: decoded };
@@ -664,7 +702,8 @@ function scrubValue(value, scan, state) {
       }
       continue;
     }
-    if (sensitiveKeyIn(key, scan.keys)) {
+    const plainDecimals = key === 'tokenDecimals' && Number.isInteger(val) && val >= 0 && val <= 18;
+    if (sensitiveKeyIn(key, scan.keys) && !plainDecimals && !(key === 'session' && isTradingHours(val))) {
       out[key] = REDACTED;
       continue;
     }
@@ -833,6 +872,41 @@ function projectNotifyBatch(procedures, body) {
   });
 }
 
+/**
+ * Whose account somebody copied stays off the tape, address and name alike. Only "this account is no copy" is kept: without
+ * it every market says that it can't be read. Null: anything else, and then nothing is kept.
+ */
+function projectNoCopy(body) {
+  const data = body?.result?.data;
+  if (!data || data.copy !== null || data.reading !== null || data.refused !== null) return null;
+  if (!/^(?:0x[0-9a-fA-F]{40}|\d{1,12})$/.test(String(data.stands)) || typeof data.traded !== 'boolean') return null;
+  return { result: { data: { reading: null, stands: String(data.stands), traded: data.traded, copy: null, refused: null } } };
+}
+
+/**
+ * Of a person's settings only the markets they starred, because the order of the list, and so what a press hits, hangs on
+ * it. No name of a list, and nothing of the other settings. Null: the answer held no such list.
+ */
+function projectStars(procedures, body) {
+  const all = procedures.length === 1 ? [body] : Array.isArray(body) ? body : [];
+  const data = procedures
+    .map((name, i) => (name === 'preferences.get' ? all[i]?.result?.data : null))
+    .find((one) => one?.namespace === STARS && Number.isSafeInteger(one.version));
+  if (!data || (data.value !== null && !Array.isArray(data.value))) return null;
+  const listOf = (list, i) => ({
+    id: list?.id === 'watchlist' ? 'watchlist' : `list-${i}`,
+    name: `List ${i + 1}`,
+    flag: null,
+    sections: (Array.isArray(list?.sections) ? list.sections : []).map((part, at) => ({
+      id: `part-${at}`,
+      title: `Part ${at + 1}`,
+      collapsed: part?.collapsed === true,
+      symbols: (Array.isArray(part?.symbols) ? part.symbols : []).filter((one) => typeof one === 'string' && MARKET_RE.test(one)),
+    })),
+  });
+  return { stars: { namespace: STARS, version: data.version, value: data.value && data.value.map(listOf) } };
+}
+
 // The client needs equality across reads, never the original validator. Keep that
 // equality local to this recording, including when an older reply arrives late.
 function togetherCacheFields(ans, salt, sessionId) {
@@ -854,6 +928,18 @@ function togetherCacheFields(ans, salt, sessionId) {
   return fields;
 }
 
+/**
+ * One name for a question, on the tape and in the replayed page: its path, the parameters a tape may hold and the start of
+ * its input. Runs in the page too, so it leans on nothing here.
+ */
+export function questionOf(rawUrl, keys, clean = (text) => text) {
+  const url = new URL(rawUrl, 'http://front.invalid');
+  const asked = keys.filter((key) => url.searchParams.has(key)).map((key) => key + '=' + clean(url.searchParams.get(key)).slice(0, 64));
+  const input = url.searchParams.get('input');
+  if (input) asked.push('input=' + clean(input).slice(0, 160) + '#' + input.length);
+  return [url.pathname, ...asked].join(' ');
+}
+
 // Classify each inner URL separately before projecting its answer.
 export function scrubTogetherResponse(rawUrl, parsed, { salt, sessionId, nowMs = Date.now(), canaryContext } = {}) {
   if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.answers)) return null;
@@ -871,7 +957,16 @@ export function scrubTogetherResponse(rawUrl, parsed, { salt, sessionId, nowMs =
     if (cls.mode === 'allow') {
       if (status === 304) return { status, ...togetherCacheFields(ans, salt, sessionId) };
       const body = scrubDeep(ans.body, { canaryContext });
+      // A chart the page already had comes back as its last bar alone (services/svc-trade/src/together.ts).
+      if (status === 200 && ans.body === undefined && Number.isInteger(ans.rowCount) && cls.normalizedPath === '/api/v1/venue/candles') {
+        return { status, rowCount: ans.rowCount, candleEnd: scrubDeep(ans.candleEnd, { canaryContext }) };
+      }
       return status === 200 ? { status, body, ...togetherCacheFields(ans, salt, sessionId) } : { status, body };
+    }
+    if (cls.mode === 'project_copy') {
+      if (status === 304) return { status, ...togetherCacheFields(ans, salt, sessionId) };
+      const body = status === 200 ? projectNoCopy(ans.body) : null;
+      return body ? { status, body, ...togetherCacheFields(ans, salt, sessionId) } : { status, omitted: true, reason: 'copied_account' };
     }
     if (cls.mode === 'project_auth') {
       return { status, body: projectAuthResponse(ans.body, salt, nowMs) };
@@ -887,7 +982,12 @@ export function scrubTogetherResponse(rawUrl, parsed, { salt, sessionId, nowMs =
     }
     return { status, omitted: true, reason: cls.reason ?? cls.mode };
   });
-  return { answers };
+  const questions = asks.slice(0, answers.length).map((ask) => {
+    const cls = classifyHttpPath(ask);
+    if (cls.mode === 'allow') return questionOf(ask, [...ALLOWLISTED_QUERY_KEYS], (text) => scrubString(text, { canaryContext }));
+    return cls.normalizedPath ? scrubString(cls.normalizedPath, { canaryContext }) : null;
+  });
+  return { answers, questions };
 }
 
 /**
@@ -911,6 +1011,9 @@ export function scrubHttpExchange({ method, rawUrl, reqBody, resBody, salt, sess
     cleanRes = projectWalletResponse(resBody, { canaryContext });
   } else if (cls.mode === 'project_notify') {
     cleanRes = projectNotifyBatch(cls.procedures, resBody);
+  } else if (cls.mode === 'project_copy' || cls.mode === 'project_stars') {
+    cleanRes = cls.mode === 'project_copy' ? projectNoCopy(resBody) : projectStars(cls.procedures, resBody);
+    if (!cleanRes) return { mode: 'meta_only', reason: 'not_allowlisted', record: true, url, reqBody: undefined, resBody: undefined };
   } else if (cls.mode === 'together') {
     cleanRes = scrubTogetherResponse(rawUrl, resBody, { salt, sessionId, nowMs, canaryContext });
   } else if (cls.mode === 'allow') {
