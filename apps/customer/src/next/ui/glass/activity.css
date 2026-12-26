@@ -1192,6 +1192,22 @@
     grid-template-rows: 92px minmax(0, 1fr) 360px;
   }
 }
+/* In a low window the three markets give their charts away, so that the days above them keep their dates and sums apart. */
+@media (max-height: 700px) {
+  .activity.fresh {
+    grid-template-rows: 92px minmax(0, 1fr) 250px;
+  }
+  .activity .a-begin {
+    gap: 10px;
+    padding: 16px 24px 18px;
+    & .way {
+      display: none;
+    }
+    & .a-three button {
+      padding-block: 10px;
+    }
+  }
+}
 .activity .a-note {
   padding: 10px 12px 0;
   font-size: 11.5px;

@@ -29,18 +29,30 @@ function watchFits(el: Element, cb: () => void): () => void {
  * Words with a short form for where the whole ones have no room: a name cut in the middle says neither. The place has a width of its own (`flex: 1`),
  * and the whole words stay in it unseen, so that they are measured, and read out, all the same.
  */
-export function Fits({ of, short }: { of: string; short: string }): JSX.Element {
+export function Fits({
+  of,
+  short,
+  least,
+}: {
+  of: string;
+  short: string;
+  /** Where even the short form has no room: an amount that is cut reads like another amount. */ least?: string;
+}): JSX.Element {
   const box = useRef<HTMLSpanElement>(null),
     same = of === short,
-    [tight, put] = useState(false);
+    /** 0: whole. 1: the short form. 2: the least. */ [tight, put] = useState<0 | 1 | 2>(0),
+    shorter = least !== undefined && least !== short;
   useLayoutEffect(() => {
     if (same) {
-      put(false);
+      put(0);
       return;
     }
     const el = box.current!;
     const child = el.firstElementChild as HTMLElement;
-    const read = (): void => put(child.offsetWidth > el.clientWidth);
+    const read = (): void => {
+      const second = el.children[1] as HTMLElement | undefined;
+      put(child.offsetWidth <= el.clientWidth ? 0 : shorter && second && second.offsetWidth > el.clientWidth ? 2 : 1);
+    };
     read();
     const stopBox = watchFits(el, read);
     const stopChild = watchFits(child, read);
@@ -48,11 +60,16 @@ export function Fits({ of, short }: { of: string; short: string }): JSX.Element 
       stopBox();
       stopChild();
     };
-  }, [same]);
+  }, [same, shorter, tight]);
   return (
     <span className={`fits${!same && tight ? ' tight' : ''}`} ref={box} title={!same && tight ? of : undefined}>
       <span>{of}</span>
-      {!same && tight ? <span aria-hidden>{short}</span> : null}
+      {!same && tight ? (
+        <span aria-hidden className={tight === 2 ? 'gone' : undefined}>
+          {short}
+        </span>
+      ) : null}
+      {!same && tight === 2 ? <span aria-hidden>{least}</span> : null}
     </span>
   );
 }

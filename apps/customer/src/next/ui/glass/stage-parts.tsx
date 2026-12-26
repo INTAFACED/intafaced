@@ -73,22 +73,26 @@ export const Line = ({
   title?: string;
 }): JSX.Element => {
   const h = useContext(HouseIs),
-    c = useCol();
-  return (
-    <button
-      type="button"
-      className={`s-line${warn ? ' warn' : ''}`}
-      title={title}
-      onClick={() => (to ? h.open(c.lane, c.at, '', to) : press?.())}
-    >
-      {face ?? null}
-      <span className="name">
-        {name}
-        {more ? <small>{more}</small> : null}
-      </span>
-      {a !== undefined ? <span className="n a">{a}</span> : null}
-      {b !== undefined ? <span className="n b">{b}</span> : null}
+    c = useCol(),
+    what = (
+      <>
+        {face ?? null}
+        <span className="name">
+          {name}
+          {more ? <small>{more}</small> : null}
+        </span>
+        {a !== undefined ? <span className="n a">{a}</span> : null}
+        {b !== undefined ? <span className="n b">{b}</span> : null}
+      </>
+    ),
+    look = { className: `s-line${warn ? ' warn' : ''}`, title };
+  // One that leads nowhere is read and no button: it would light up under the hand and do nothing.
+  return to || press ? (
+    <button type="button" {...look} onClick={() => (to ? h.open(c.lane, c.at, '', to) : press?.())}>
+      {what}
     </button>
+  ) : (
+    <div {...look}>{what}</div>
   );
 };
 
