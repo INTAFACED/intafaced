@@ -503,7 +503,7 @@ export function makeCutSpeaker(
 }
 
 /**
- * Compute the exact plain review sentence ("Now an 8.8% drop closes SOL. Afterwards it takes 24.8%.")
+ * Compute the exact plain review sentence ("Now an 8.8% drop force-sells SOL. After this, a 24.8% drop does.")
  * directly for ANY `close` or `close all` draft against the live account & past-year worst day.
  *
  * Immune to live mark-price ticks between button click and venue review round-trip, and works identically

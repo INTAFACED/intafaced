@@ -131,20 +131,21 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
     // Verify Line contract passes ONE LINE's strict validator (`isValidLine` & `chooseLine`)
     const benefit = poolLiquidationDrop(account, scenario, res.best);
     expect(benefit).not.toBeNull();
-    expect(reviewCutSentence(res.best, benefit)).toBe('Now a 7.6% drop closes both trades. Afterwards it takes 8%.');
+    expect(reviewCutSentence(res.best, benefit)).toBe('Now a 7.6% drop force-sells both trades. After this, an 8% drop does.');
 
     const line = bestCutLine(res, { fall: { headlineMove: '0.08', direction: 'drop', basis: 'ordinary-week' }, benefit });
     expect(line).not.toBeNull();
     expect(isValidLine(line!, NOW)).toBe(true);
     expect(chooseLine([line], NOW)).toEqual(line);
     expect(line!.moment).toBe('open');
-    expect(line!.words).toBe('Both trades close on a 7.6% drop. Sell $1,562 of SOL?');
+    expect(line!.words).toBe('Both trades force-sell on a 7.6% drop. Sell $1,562 of SOL?');
     expect(line!.button).toBe('Sell $1,562');
     expect(line!.press).toEqual({ do: 'close', market: 'SOL-PERP', share: res.best.share, kind: 'market' });
   });
 
-  it('leads with the real closing drop + worst-day date, produces SYSTEM’s exact review sentence, and snaps near-full cuts to "Close SOL?"', () => {
+  it('leads with the real closing drop + worst-day date, produces WORDS-reviewed force-sell copy, and snaps near-full cuts to "Close SOL?"', () => {
     const dec4 = Date.UTC(2026, 11, 4);
+    const aug19 = Date.UTC(2026, 7, 19);
     const account: ImpactAccount = {
       mode: 'standard',
       poolCrossEquity: { 'shared:USDC': '5000' },
@@ -160,7 +161,7 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
       bills: [],
     };
 
-    // 1. 10% worst-day drop on 4 December: leads with real 7.6% cliff, cites 4 December 10% fall, exact review sentence!
+    // 1. 10% worst-day drop on 4 December: leads with real 7.6% cliff, cites 4 December 10% fall, WORDS-reviewed review sentence!
     const drop10: CrashScenario = { prices: { 'SOL-PERP': '90', 'ETH-PERP': '1800' }, horizonDays: 0, includeCarry: false };
     const res10 = evaluateBestCutHeadless({
       account,
@@ -171,8 +172,8 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
     if (res10.cut.status !== 'cut' || res10.cut.best.kind !== 'single') throw new Error('expected single cut');
     expect(res10.cut.best.symbol).toBe('SOL-PERP');
     expect(res10.cut.best.cutBase).toBe('80.95');
-    expect(res10.reviewWords).toBe('Now a 7.6% drop closes both trades. Afterwards it takes 10%.');
-    expect(res10.line?.words).toBe('Both trades close on a 7.6% drop. On 4 December they fell 10%. Sell $8,095 of SOL?');
+    expect(res10.reviewWords).toBe('Now a 7.6% drop force-sells both trades. After this, a 10% drop does.');
+    expect(res10.line?.words).toBe('Both trades force-sell on a 7.6% drop. On 4 December they fell 10%. Sell $8,095 of SOL?');
     expect(res10.line?.button).toBe('Sell $8,095');
 
     // 2. 10.5% worst-day drop: raw SOL partial would be ~89.4% (>= 85%, hardly anything left) -> snaps cleanly to "Close SOL?"
@@ -187,9 +188,9 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
     expect(res105.cut.best.symbol).toBe('SOL-PERP');
     expect(res105.cut.best.share).toBe('1');
     expect(res105.cut.best.cutBase).toBe('100');
-    expect(res105.line?.words).toBe('Both trades close on a 7.6% drop. On 4 December they fell 10.5%. Close SOL?');
+    expect(res105.line?.words).toBe('Both trades force-sell on a 7.6% drop. On 4 December they fell 10.5%. Close SOL?');
     expect(res105.line?.button).toBe('Close SOL');
-    expect(res105.reviewWords).toBe('Now a 7.6% drop closes both trades. Afterwards it takes 10.7%.');
+    expect(res105.reviewWords).toBe('Now a 7.6% drop force-sells both trades. After this, a 10.7% drop does.');
 
     // 3. Single trade (SYSTEM's beta case): leads with real 8.8% drop + "On 4 December it fell 24.2%. Sell $...?"
     const singleSol: ImpactAccount = {
@@ -210,8 +211,31 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
       fallLabel: { headlineMove: '0.242', direction: 'drop', basis: 'worst-day', dateMs: dec4 },
     });
     expect(resSingle.cut.status).toBe('cut');
-    expect(resSingle.line?.words).toMatch(/^SOL closes if it falls 8\.8%\. On 4 December it fell 24\.2%\. Sell \$[\d,]+\?$/);
-    expect(resSingle.reviewWords).toMatch(/^Now an 8\.8% drop closes SOL\. Afterwards it takes 24\.\d%\.$/);
+    expect(resSingle.line?.words).toMatch(/^SOL force-sells on an 8\.8% drop\. On 4 December it fell 24\.2%\. Sell \$[\d,]+\?$/);
+    expect(resSingle.reviewWords).toMatch(/^Now an 8\.8% drop force-sells SOL\. After this, a 24\.\d% drop does\.$/);
+
+    // 3b. Short trade: uses "force-closes", "Buy back $...?", and matching "[Buy $...]" button (WORDS fix #3)
+    const shortEth: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '3300' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('ETH-PERP', 'short', '10', '2000', { leverage: 20 })],
+      orders: [],
+      markets: [market('ETH-PERP', '2000', { lotSize: '0.001', tiers: flatTier('0.02', 20), takerFeeRate: '0.00045' })],
+      bills: [],
+    };
+    const rise224: CrashScenario = { prices: { 'ETH-PERP': '2448' }, horizonDays: 0, includeCarry: false };
+    const resShort = evaluateBestCutHeadless({
+      account: shortEth,
+      scenario: rise224,
+      fallLabel: { headlineMove: '0.224', direction: 'rise', basis: 'worst-day', dateMs: aug19 },
+    });
+    expect(resShort.cut.status).toBe('cut');
+    expect(resShort.line?.words).toMatch(/^ETH force-closes on a 14\.\d% rise\. On 19 August it rose 22\.4%\. Buy back \$[\d,]+\?$/);
+    expect(resShort.line?.button).toMatch(/^Buy \$[\d,]+$/);
+    expect(resShort.reviewWords).toMatch(/^Now a 14\.\d% rise force-closes ETH\. After this, a 22\.\d% rise does\.$/);
 
     // 4. Verify oracle matches the exact near-full-close snap!
     const oracle105 = bruteForceBestCut(account, drop105);
@@ -223,7 +247,7 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
 
     // 5. Verify grammar ("An 18.7% rise") and consistent floor rounding when benefit is omitted
     const riseLine = bestCutLine(res10.cut, { fall: { headlineMove: '0.1876', direction: 'rise', basis: 'worst-day' } });
-    expect(riseLine?.words).toMatch(/^An 18\.7% rise would close both trades\./);
+    expect(riseLine?.words).toMatch(/^An 18\.7% rise would force-close both trades\./);
   });
 
   it('snaps dust remnants (< minOrderNotional remaining) to full close, and falls back to residual partial if full close exceeds book depth', () => {
@@ -1207,15 +1231,15 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
     expect(got.value.moment).toBe('open');
     expect(got.value.urgency).toBe('forced');
     expect(got.value.market).toBe('SOL-PERP');
-    expect(got.value.words).toContain('Both trades close on a 7.6% drop.');
+    expect(got.value.words).toContain('Both trades force-sell on a 7.6% drop.');
     expect(got.value.words).toContain('they fell 10%.');
     expect(got.value.press).toMatchObject({ do: 'close', market: 'SOL-PERP' });
     expect(isValidLine(got.value, NOW)).toBe(true);
     if (got.value.press && 'do' in got.value.press && got.value.press.do === 'close') {
-      expect(on.reviewNote(got.value.press)).toBe('Now a 7.6% drop closes both trades. Afterwards it takes 10%.');
+      expect(on.reviewNote(got.value.press)).toBe('Now a 7.6% drop force-sells both trades. After this, a 10% drop does.');
       // Even if a live tick shifts share slightly between button press and review response, reviewNote still computes exact drop!
       expect(on.reviewNote({ do: 'close', market: 'SOL-PERP', share: '0.8091', kind: 'market' })).toBe(
-        'Now a 7.6% drop closes both trades. Afterwards it takes 9.9%.',
+        'Now a 7.6% drop force-sells both trades. After this, a 9.9% drop does.',
       );
       // Non-close drafts never receive a BEST CUT review sentence
       expect(on.reviewNote({ do: 'cancel', orders: 'all' })).toBeNull();
