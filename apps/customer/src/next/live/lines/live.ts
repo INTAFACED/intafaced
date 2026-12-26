@@ -309,13 +309,33 @@ export function createLines(deps: LinesDeps): {
   const liveNow: Live<Line | null> = derive((get) => {
     const silence = readVal(get(deps.silence), EMPTY_SILENCE);
     const riskedAns = deps.risked ? get(deps.risked) : null;
-    if (deps.venueMarkets) get(deps.venueMarkets);
+    const venueAns = deps.venueMarkets ? get(deps.venueMarkets) : null;
+    let historyLoading = false;
     if (deps.pastDaily && riskedAns && has(riskedAns)) {
-      for (const sym of symbolsForCut(riskedAns.value)) get(deps.pastDaily(sym));
+      for (const sym of symbolsForCut(riskedAns.value)) {
+        const ans = get(deps.pastDaily(sym));
+        if ('missing' in ans && ans.missing === 'loading') historyLoading = true;
+      }
     } else if (deps.marketDays) {
-      get(deps.marketDays);
+      const daysAns = get(deps.marketDays);
+      if ('missing' in daysAns && daysAns.missing === 'loading') historyLoading = true;
     }
     const facts = snapshot(get);
+    const openCount = riskedAns && has(riskedAns) ? symbolsForCut(riskedAns.value).length : 0;
+    const cutInputsLoading =
+      Boolean(deps.risked) &&
+      ((riskedAns !== null && 'missing' in riskedAns && riskedAns.missing === 'loading') ||
+        (openCount > 0 &&
+          (historyLoading ||
+            (venueAns !== null && 'missing' in venueAns && venueAns.missing === 'loading') ||
+            facts.account.is === 'loading')));
+    if (cutInputsLoading) {
+      // Say nothing while positions' full 1-year OHLC or venue risk figures are still loading,
+      // so neither BEST CUT nor lower-priority speakers flash a temporary figure and jump a second later.
+      if ('value' in lastKnown && lastKnown.value === null) return lastKnown;
+      lastKnown = { is: 'known', value: null, at: facts.now };
+      return lastKnown;
+    }
     const picked = pick(facts, speakers, silence);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
     const next = extras.length > 0 ? chooseLine([picked, ...extras], facts.now, silence) : picked;

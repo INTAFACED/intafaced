@@ -1134,13 +1134,38 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
     expect(pastDailyWatchCount).toBe(0);
     stopOff();
 
-    // 2. While pastDaily is still loading for ANY open symbol, BEST CUT stays completely silent (NEVER flashes shorter marketDays!)
+    // 2. While pastDaily is still loading for ANY open symbol, the entire line stays completely silent
+    // (NEVER flashes shorter marketDays OR lower-priority 10% leave fallback and then jumps a second later!)
+    const unprotectedPositions = still({
+      is: 'known' as const,
+      value: [
+        {
+          market: 'SOL-PERP',
+          side: 'long' as const,
+          size: '50',
+          value: '10000',
+          entry: '200',
+          mark: '200',
+          profit: '0',
+          margin: '500',
+          marginMode: 'cross' as const,
+          leverage: '20',
+          liquidation: '184',
+          room: '0.08',
+          stop: null,
+          target: null,
+          guards: [],
+          guardsRead: 'known' as const,
+        },
+      ],
+      at: NOW,
+    });
     const partialPastDaily = (sym: MarketId): Store<Answer<PastDailyPrices>> => ({
       read: () => (sym === 'SOL-PERP' ? { value: pastBySymbol['SOL-PERP']!, at: NOW } : { missing: 'loading' }),
       watch: () => () => {},
     });
-    const whileLoading = createLines({ ...sharedDeps, pastDaily: partialPastDaily, on: true });
-    expect(whileLoading.lines.now.read()).toEqual({ is: 'known', value: null, at: NOW });
+    const whileLoading = createLines({ ...sharedDeps, positions: unprotectedPositions, pastDaily: partialPastDaily, on: true });
+    expect(whileLoading.lines.now.read()).toEqual({ is: 'known', value: null, at: 0 });
 
     // 3. Switch ON with all pastDaily loaded: BEST CUT fires once with final worst-day figure, leads with 7.6% cliff + date,
     // and reviewNote stays accurate even if draft.share shifts slightly from a live price tick during review!
