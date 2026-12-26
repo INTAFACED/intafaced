@@ -149,7 +149,7 @@ await step(
     await page.getByLabel('Email', { exact: true }).fill(who);
     await press(/^Send me a code$/);
   },
-  /The 6 digits/,
+  /Type the code/,
 );
 await step(
   'account-open',
