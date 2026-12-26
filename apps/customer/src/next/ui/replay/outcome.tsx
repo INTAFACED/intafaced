@@ -285,6 +285,36 @@ function Surface({ phone, className, children }: { readonly phone: boolean; read
   );
 }
 
+/** Only show a fill after it happens, including when the race is scrubbed backwards. */
+function priceLine(
+  changed: ReplayRunResult['changed'],
+  lastDecision: ReplayDecision,
+  symbol: string,
+  atMs: number,
+  position: ReplayScenarioPublic['positions'][number] | null,
+) {
+  if (!changed.refused && lastDecision?.kind === 'protect' && lastDecision.symbol === symbol && lastDecision.stopPrice) {
+    return { price: lastDecision.stopPrice, label: `Stop ${px(lastDecision.stopPrice)}` };
+  }
+  const fill = changed.events.find(
+    (e) => e.symbol === symbol && e.atMs <= atMs && (e.what === 'fill' || e.what === 'stop' || e.what === 'target') && e.price,
+  );
+  if (fill?.price) {
+    let verb = 'Filled';
+    if (fill.what === 'stop') verb = 'Stop filled';
+    else if (fill.what === 'target') verb = 'Target filled';
+    else if (lastDecision?.kind === 'close_all' || (lastDecision?.kind === 'close' && lastDecision.symbol === symbol)) {
+      verb = 'Closed';
+    } else if (lastDecision?.kind === 'flip' && lastDecision.symbol === symbol) {
+      verb = 'Reversed';
+    } else if (lastDecision?.kind === 'open' && lastDecision.symbol === symbol) {
+      verb = !position ? 'Opened' : position.side === lastDecision.side ? 'Added' : 'Filled';
+    }
+    return { price: fill.price, label: `${verb} ${px(fill.price)}` };
+  }
+  return null;
+}
+
 export function OutcomeView({
   phone,
   ownAccount,
@@ -318,7 +348,7 @@ export function OutcomeView({
   const [elapsedMs, setElapsedMs] = useState<number>(() => (instant() ? DURATION_MS : 0));
   const [playing, setPlaying] = useState<boolean>(() => !instant());
   const [speed, setSpeed] = useState<1 | 2>(1);
-  const [chartSymbol, setChartSymbol] = useState<string>(scenario.primaryMarket);
+  const [chartSymbol, setChartSymbol] = useState<string | null>(null);
   const [selectedReceiptMarket, setSelectedReceiptMarket] = useState<string>(scenario.primaryMarket);
   const [showAllActual, setShowAllActual] = useState<boolean>(false);
   const [replayNonce, setReplayNonce] = useState(0);
@@ -336,7 +366,7 @@ export function OutcomeView({
     setElapsedMs(atOnce ? DURATION_MS : 0);
     setPlaying(!atOnce);
     setSpeed(1);
-    setChartSymbol(scenario.primaryMarket);
+    setChartSymbol(null);
     setSelectedReceiptMarket(scenario.primaryMarket);
     setShowAllActual(false);
   }, [result, scenario.primaryMarket, settled]);
@@ -408,9 +438,16 @@ export function OutcomeView({
   const visibleMarkets = useMemo(() => visibleStepMarkets(step.markets, DESKTOP_VISIBLE_MARKETS), [step.markets]);
 
   // On the receipt it is the market that moved the difference most, the first of the list above it.
-  const shownSymbol = (finished ? namedMarkets[0]?.symbol : undefined) ?? chartSymbol;
+  // For a pair, keep both charts in place even when the bigger move changes hands.
+  // With more markets follow the two biggest impacts so far, unless a row was picked.
+  const followImpact = !phone && step.markets.length > 2;
+  const shownSymbol =
+    (finished ? namedMarkets[0]?.symbol : undefined) ??
+    chartSymbol ??
+    (followImpact ? step.markets[0]?.symbol : undefined) ??
+    scenario.primaryMarket;
   const activeRaceMarket = step.markets.find((m) => m.symbol === shownSymbol) ?? step.markets[0] ?? null;
-  const activeRaceSymbol = activeRaceMarket?.symbol ?? chartSymbol;
+  const activeRaceSymbol = activeRaceMarket?.symbol ?? shownSymbol;
   const leadForSymbol = useMemo(
     () => scenario.leadCandles.find((s) => s.symbol === activeRaceSymbol)?.candles ?? [],
     [scenario.leadCandles, activeRaceSymbol],
@@ -424,30 +461,10 @@ export function OutcomeView({
     [scenario.positions, activeRaceSymbol],
   );
 
-  // Reference price line on mini candle chart (stop trigger or opening fill price for the selected market)
-  const referenceLine = useMemo(() => {
-    if (!result.changed.refused && lastDecision?.kind === 'protect' && lastDecision.symbol === activeRaceSymbol && lastDecision.stopPrice) {
-      return { price: lastDecision.stopPrice, label: `Stop ${px(lastDecision.stopPrice)}` };
-    }
-    const fill = result.changed.events.find(
-      (e) =>
-        e.symbol === activeRaceSymbol && e.atMs <= step.atMs && (e.what === 'fill' || e.what === 'stop' || e.what === 'target') && e.price,
-    );
-    if (fill?.price) {
-      let verb = 'Filled';
-      if (fill.what === 'stop') verb = 'Stop filled';
-      else if (fill.what === 'target') verb = 'Target filled';
-      else if (lastDecision?.kind === 'close_all' || (lastDecision?.kind === 'close' && lastDecision.symbol === activeRaceSymbol)) {
-        verb = 'Closed';
-      } else if (lastDecision?.kind === 'flip' && lastDecision.symbol === activeRaceSymbol) {
-        verb = 'Reversed';
-      } else if (lastDecision?.kind === 'open' && lastDecision.symbol === activeRaceSymbol) {
-        verb = !posForSymbol ? 'Opened' : posForSymbol.side === lastDecision.side ? 'Added' : 'Filled';
-      }
-      return { price: fill.price, label: `${verb} ${px(fill.price)}` };
-    }
-    return null;
-  }, [result.changed, lastDecision, activeRaceSymbol, step.atMs, posForSymbol]);
+  const referenceLine = useMemo(
+    () => priceLine(result.changed, lastDecision, activeRaceSymbol, step.atMs, posForSymbol),
+    [result.changed, lastDecision, activeRaceSymbol, step.atMs, posForSymbol],
+  );
 
   const miss = finished ? missedStop(result, lastDecision, scenario) : null;
   const topMarket = namedMarkets[0];
@@ -966,6 +983,8 @@ export function OutcomeView({
     </Surface>
   );
   if (!finished) {
+    const other = step.markets.find((m) => m.symbol !== activeRaceSymbol);
+    const pair = activeRaceMarket && other ? [activeRaceMarket, other] : [activeRaceMarket];
     return (
       <div className={single ? 'rp-done-grid is-single' : 'rp-race-grid'}>
         <Surface phone={false} className="rp-race-hero">
@@ -1045,27 +1064,34 @@ export function OutcomeView({
           beside
         ) : (
           <aside className="rp-race-side">
-            <Surface phone={false} className="rp-mini-pane">
-              <div className="title">
-                <h2>{coinOf(activeRaceSymbol)} · 1m</h2>
-                <span className="dim">
-                  {activeRaceMarket?.markPrice ? <b className="rp-w1">{px(activeRaceMarket.markPrice)}</b> : null}
-                  {posForSymbol ? ` · ${posForSymbol.side === 'long' ? 'Long' : 'Short'} ${quantity(posForSymbol.size)}` : ''}
-                </span>
-              </div>
-              <div className="rp-mini-body">
-                <MiniCandleChart
-                  leadCandles={leadForSymbol}
-                  revealedCandles={revealedForSymbol}
-                  currentMs={step.atMs}
-                  startMs={result.startMs}
-                  endMs={result.endMs}
-                  liveMark={activeRaceMarket?.markPrice ?? null}
-                  referencePrice={referenceLine?.price ?? null}
-                  referenceLabel={referenceLine?.label ?? null}
-                />
-              </div>
-            </Surface>
+            {pair.map((market) => {
+              const symbol = market?.symbol ?? activeRaceSymbol;
+              const pos = scenario.positions.find((p) => p.symbol === symbol) ?? null;
+              const line = priceLine(result.changed, lastDecision, symbol, step.atMs, pos);
+              return (
+                <Surface key={symbol} phone={false} className="rp-mini-pane">
+                  <div className="title">
+                    <h2>{coinOf(symbol)} · 1m</h2>
+                    <span className="dim">
+                      {market?.markPrice ? <b className="rp-w1">{px(market.markPrice)}</b> : null}
+                      {pos ? ` · ${pos.side === 'long' ? 'Long' : 'Short'} ${quantity(pos.size)}` : ''}
+                    </span>
+                  </div>
+                  <div className="rp-mini-body">
+                    <MiniCandleChart
+                      leadCandles={scenario.leadCandles.find((s) => s.symbol === symbol)?.candles ?? []}
+                      revealedCandles={result.revealedCandles.find((s) => s.symbol === symbol)?.candles ?? []}
+                      currentMs={step.atMs}
+                      startMs={result.startMs}
+                      endMs={result.endMs}
+                      liveMark={market?.markPrice ?? null}
+                      referencePrice={line?.price ?? null}
+                      referenceLabel={line?.label ?? null}
+                    />
+                  </div>
+                </Surface>
+              );
+            })}
 
             <Surface phone={false} className="rp-movers-pane">
               <div className="title">
