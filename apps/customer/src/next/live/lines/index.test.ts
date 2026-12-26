@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  BEST_CUT_STORAGE_KEY,
   EMPTY_SILENCE,
   ONE_LINE_STORAGE_KEY,
   SILENCE_AFTER,
+  TEST_MONEY_MARKER_SELECTOR,
   URGENCY_ORDER,
+  bestCutOn,
   chooseLine,
   clearSilence,
   compareLines,
@@ -12,6 +15,7 @@ import {
   isMoneyMove,
   isOpen,
   isSilenced,
+  isTestMoneyPage,
   isUrgentNotice,
   isValidLine,
   lineId,
@@ -277,20 +281,58 @@ describe('one-line contract and arbitrator', () => {
     expect(isUrgentNotice({ moment: 'win' })).toBe(false);
   });
 
-  it('keeps the one-line feature switch off by default for everybody', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('turns one-line on by default only with the test-money marker, stays off in real-money mode, and keeps best-cut off everywhere', () => {
     const emptyStorage = { getItem: () => null };
     const enabledStorage = { getItem: (k: string) => (k === ONE_LINE_STORAGE_KEY ? '1' : null) };
+    const disabledStorage = { getItem: (k: string) => (k === ONE_LINE_STORAGE_KEY ? '0' : null) };
+    const enabledCutStorage = { getItem: (k: string) => (k === BEST_CUT_STORAGE_KEY ? '1' : null) };
     const throwingStorage = {
       getItem: () => {
         throw new Error('blocked');
       },
     };
-    expect(oneLineOn('', emptyStorage)).toBe(false);
-    expect(oneLineOn('', throwingStorage)).toBe(false);
-    expect(oneLineOn('?symbol=BTC-PERP', emptyStorage)).toBe(false);
-    expect(oneLineOn('?one-line=1', emptyStorage)).toBe(true);
-    expect(oneLineOn('?one-line=true', emptyStorage)).toBe(true);
-    expect(oneLineOn('', enabledStorage)).toBe(true);
-    expect(oneLineOn('?one-line=0', enabledStorage)).toBe(false);
+    const testMarkerDoc = {
+      querySelector: (selector: string) => (selector === TEST_MONEY_MARKER_SELECTOR ? ({} as Element) : null),
+    };
+    const plainDoc = { querySelector: () => null };
+
+    // Without the test-money marker: OFF by default everywhere.
+    expect(oneLineOn('', emptyStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(false);
+    expect(oneLineOn('', throwingStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(false);
+    expect(oneLineOn('?symbol=BTC-PERP', emptyStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(false);
+    expect(oneLineOn('', emptyStorage, { doc: null, moneyMode: 'test' })).toBe(false);
+
+    // With the test-money marker (beta / non-real build): ON by default, still overridable via query/storage.
+    expect(isTestMoneyPage({ doc: testMarkerDoc, moneyMode: 'test' })).toBe(true);
+    expect(isTestMoneyPage({ doc: testMarkerDoc, moneyMode: '' })).toBe(true);
+    expect(oneLineOn('', emptyStorage, { doc: testMarkerDoc, moneyMode: 'test' })).toBe(true);
+    expect(oneLineOn('', throwingStorage, { doc: testMarkerDoc, moneyMode: 'test' })).toBe(true);
+    expect(oneLineOn('?one-line=0', emptyStorage, { doc: testMarkerDoc, moneyMode: 'test' })).toBe(false);
+    expect(oneLineOn('', disabledStorage, { doc: testMarkerDoc, moneyMode: 'test' })).toBe(false);
+
+    // Planted check: in real-money mode (VITE_MONEY=real), one-line is OFF by default even if a test marker is planted in the DOM.
+    expect(isTestMoneyPage({ doc: testMarkerDoc, moneyMode: 'real' })).toBe(false);
+    expect(oneLineOn('', emptyStorage, { doc: testMarkerDoc, moneyMode: 'real' })).toBe(false);
+    vi.stubEnv('VITE_MONEY', 'real');
+    expect(isTestMoneyPage({ doc: testMarkerDoc })).toBe(false);
+    expect(oneLineOn('', emptyStorage, { doc: testMarkerDoc })).toBe(false);
+
+    // Explicit opt-in/out switches still behave deterministically.
+    expect(oneLineOn('?one-line=1', emptyStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(true);
+    expect(oneLineOn('?one-line=true', emptyStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(true);
+    expect(oneLineOn('', enabledStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(true);
+    expect(oneLineOn('?one-line=0', enabledStorage, { doc: plainDoc, moneyMode: 'test' })).toBe(false);
+
+    // "Which trade to shrink" (best-cut) has its own switch and stays OFF by default even when one-line is on.
+    expect(bestCutOn('', emptyStorage)).toBe(false);
+    expect(bestCutOn('?one-line=1', enabledStorage)).toBe(false);
+    expect(bestCutOn('?best-cut=1', emptyStorage)).toBe(true);
+    expect(bestCutOn('?best-cut=true', emptyStorage)).toBe(true);
+    expect(bestCutOn('', enabledCutStorage)).toBe(true);
+    expect(bestCutOn('?best-cut=0', enabledCutStorage)).toBe(false);
   });
 });

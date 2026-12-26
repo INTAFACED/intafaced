@@ -12,11 +12,15 @@
 export type { Dec, Draft, Time } from '../../plug.ts';
 export type { Facts, Line, LineFigure, LinePress, Lines, Moment, MoneyMove, Open, Silence, Speaker, Urgency } from '../../plug/lines.ts';
 export {
+  BEST_CUT_STORAGE_KEY,
+  BEST_CUT_SWITCH,
   EMPTY_SILENCE,
   ONE_LINE_STORAGE_KEY,
   ONE_LINE_SWITCH,
   SILENCE_AFTER,
+  TEST_MONEY_MARKER_SELECTOR,
   URGENCY_ORDER,
+  bestCutOn,
   chooseLine,
   clearSilence,
   compareLines,
@@ -25,12 +29,14 @@ export {
   isMoneyMove,
   isOpen,
   isSilenced,
+  isTestMoneyPage,
   isUrgentNotice,
   isValidLine,
   oneLineOn,
   recordDismiss,
   recordIgnore,
   urgencyOf,
+  type SwitchEnv,
 } from '../../base/one-line.ts';
 export { day, suggestDayLimit } from './day.ts';
 export { leave } from './leave.ts';

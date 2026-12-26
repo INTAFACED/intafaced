@@ -1111,8 +1111,19 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
     expect(pastDailyWatchCount).toBe(0);
     stopOff();
 
-    // 2. Switch ON: BEST CUT fires against past-year worst day with forced urgency, exact reviewNote, and ignores cannot silence it
-    const on = createLines({ ...sharedDeps, on: true });
+    // 2. one-line ON but separate best-cut switch default OFF: BEST CUT stays silent and subscribes to nothing
+    const cutOff = createLines({ ...sharedDeps, on: true });
+    expect(cutOff.lines.on).toBe(true);
+    const cutOffGot = cutOff.lines.now.read();
+    expect(cutOffGot.is === 'known' ? cutOffGot.value : 'unexpected').toBeNull();
+    expect(cutOff.reviewNote({ do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' })).toBeNull();
+    const stopCutOff = cutOff.start();
+    expect(riskedWatchCount).toBe(0);
+    expect(pastDailyWatchCount).toBe(0);
+    stopCutOff();
+
+    // 3. Both switches ON: BEST CUT fires against past-year worst day with forced urgency, exact reviewNote, and ignores cannot silence it
+    const on = createLines({ ...sharedDeps, on: true, cutOn: true });
     expect(on.lines.on).toBe(true);
     const got = on.lines.now.read();
     expect(got.is).toBe('known');

@@ -6,7 +6,7 @@
  */
 import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { HurtAccount } from '../../../features/trade/risk/hurt.ts';
-import { chooseLine, EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore } from '../../base/one-line.ts';
+import { bestCutOn, chooseLine, EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import type {
   Account,
@@ -103,6 +103,8 @@ export interface LinesDeps {
   /** Additional live line feeds (such as `safeMoney.line`) arbitrated through the same single `chooseLine` priority order. */
   readonly extraLines?: readonly Live<Line | null>[];
   readonly on?: boolean;
+  /** Separate switch for "Which trade to shrink" (BEST CUT); defaults to `bestCutOn()` (OFF everywhere by default). */
+  readonly cutOn?: boolean;
   readonly now?: () => Time;
 }
 
@@ -152,6 +154,7 @@ export function createLines(deps: LinesDeps): {
   readonly reviewNote: (draft: Draft) => string | null;
 } {
   const on = deps.on ?? oneLineOn();
+  const cutOn = on && (deps.cutOn ?? bestCutOn());
   const now = deps.now ?? Date.now;
 
   if (!on) {
@@ -188,73 +191,74 @@ export function createLines(deps: LinesDeps): {
     return [...set];
   };
 
-  const cutSpeaker: Speaker | null = deps.risked
-    ? makeCutSpeaker(
-        (facts) => {
-          const riskedAns = deps.risked!.read();
-          if (!has(riskedAns)) return null;
-          const venueAns = deps.venueMarkets?.read();
-          const daysAns = deps.marketDays?.read();
-          const venueMarkets = venueAns && has(venueAns) ? venueAns.value : null;
-          const marketDays = daysAns && has(daysAns) ? daysAns.value : null;
-          const booksBySymbol = deps.depth
-            ? new Map<MarketId, Depth | null>(riskedAns.value.positions.map((p) => [p.symbol, deps.depth!(p.symbol)]))
-            : undefined;
+  const cutSpeaker: Speaker | null =
+    cutOn && deps.risked
+      ? makeCutSpeaker(
+          (facts) => {
+            const riskedAns = deps.risked!.read();
+            if (!has(riskedAns)) return null;
+            const venueAns = deps.venueMarkets?.read();
+            const daysAns = deps.marketDays?.read();
+            const venueMarkets = venueAns && has(venueAns) ? venueAns.value : null;
+            const marketDays = daysAns && has(daysAns) ? daysAns.value : null;
+            const booksBySymbol = deps.depth
+              ? new Map<MarketId, Depth | null>(riskedAns.value.positions.map((p) => [p.symbol, deps.depth!(p.symbol)]))
+              : undefined;
 
-          let dailyBars: Record<MarketId, readonly DailyPriceBar[]> | null = null;
-          let stillLoadingPastDaily = false;
-          if (deps.pastDaily) {
-            const map: Record<MarketId, readonly DailyPriceBar[]> = {};
-            let anyLoaded = false;
-            for (const sym of symbolsForCut(riskedAns.value)) {
-              const ans = deps.pastDaily(sym).read();
-              if (has(ans)) {
-                map[sym] = parsePastDaily(ans.value);
-                anyLoaded = true;
-              } else if ('missing' in ans && ans.missing === 'loading') {
-                stillLoadingPastDaily = true;
+            let dailyBars: Record<MarketId, readonly DailyPriceBar[]> | null = null;
+            let stillLoadingPastDaily = false;
+            if (deps.pastDaily) {
+              const map: Record<MarketId, readonly DailyPriceBar[]> = {};
+              let anyLoaded = false;
+              for (const sym of symbolsForCut(riskedAns.value)) {
+                const ans = deps.pastDaily(sym).read();
+                if (has(ans)) {
+                  map[sym] = parsePastDaily(ans.value);
+                  anyLoaded = true;
+                } else if ('missing' in ans && ans.missing === 'loading') {
+                  stillLoadingPastDaily = true;
+                }
+              }
+              if (anyLoaded) dailyBars = map;
+            }
+
+            const blockedSymbols = new Set<MarketId>();
+            if (facts.holds) {
+              if ('value' in facts.holds) {
+                for (const hold of facts.holds.value) blockedSymbols.add(hold.market);
+              } else if (facts.holds.is === 'unknown') {
+                for (const pos of riskedAns.value.positions) blockedSymbols.add(pos.symbol);
               }
             }
-            if (anyLoaded) dailyBars = map;
-          }
-
-          const blockedSymbols = new Set<MarketId>();
-          if (facts.holds) {
-            if ('value' in facts.holds) {
-              for (const hold of facts.holds.value) blockedSymbols.add(hold.market);
-            } else if (facts.holds.is === 'unknown') {
-              for (const pos of riskedAns.value.positions) blockedSymbols.add(pos.symbol);
+            if ('value' in facts.markets) {
+              for (const m of facts.markets.value) {
+                if (m.closed !== null) blockedSymbols.add(m.id);
+              }
             }
-          }
-          if ('value' in facts.markets) {
-            for (const m of facts.markets.value) {
-              if (m.closed !== null) blockedSymbols.add(m.id);
-            }
-          }
 
-          const stillLoadingHistory =
-            stillLoadingPastDaily || (!dailyBars && Boolean(daysAns && 'missing' in daysAns && daysAns.missing === 'loading'));
-          return {
-            account: riskedAns.value,
-            venueMarkets,
-            ...(booksBySymbol ? { booksBySymbol } : {}),
-            platformFeeBps: deps.platformFeeBps ? deps.platformFeeBps() : null,
-            ...(dailyBars ? { dailyBars } : {}),
-            marketDays,
-            ...(blockedSymbols.size > 0 ? { blockedSymbols } : {}),
-            now: facts.now,
-            quietOnUnknown: stillLoadingHistory,
-          };
-        },
-        (assessed) => {
-          if (assessed && assessed.cut.status === 'cut' && assessed.reviewWords) {
-            lastCutReview = { draft: assessed.cut.best.draft, words: assessed.reviewWords };
-          } else {
-            lastCutReview = null;
-          }
-        },
-      )
-    : null;
+            const stillLoadingHistory =
+              stillLoadingPastDaily || (!dailyBars && Boolean(daysAns && 'missing' in daysAns && daysAns.missing === 'loading'));
+            return {
+              account: riskedAns.value,
+              venueMarkets,
+              ...(booksBySymbol ? { booksBySymbol } : {}),
+              platformFeeBps: deps.platformFeeBps ? deps.platformFeeBps() : null,
+              ...(dailyBars ? { dailyBars } : {}),
+              marketDays,
+              ...(blockedSymbols.size > 0 ? { blockedSymbols } : {}),
+              now: facts.now,
+              quietOnUnknown: stillLoadingHistory,
+            };
+          },
+          (assessed) => {
+            if (assessed && assessed.cut.status === 'cut' && assessed.reviewWords) {
+              lastCutReview = { draft: assessed.cut.best.draft, words: assessed.reviewWords };
+            } else {
+              lastCutReview = null;
+            }
+          },
+        )
+      : null;
   const speakers = deps.speakers ?? (cutSpeaker ? [cutSpeaker, ...SPEAKERS] : SPEAKERS);
 
   function snapshot(get: Get, extra: Partial<Facts> = {}): Facts {
@@ -289,12 +293,12 @@ export function createLines(deps: LinesDeps): {
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveNow: Live<Line | null> = derive((get) => {
     const silence = readVal(get(deps.silence), EMPTY_SILENCE);
-    const riskedAns = deps.risked ? get(deps.risked) : null;
-    if (deps.venueMarkets) get(deps.venueMarkets);
-    if (deps.pastDaily && riskedAns && has(riskedAns)) {
+    const riskedAns = cutOn && deps.risked ? get(deps.risked) : null;
+    if (cutOn && deps.venueMarkets) get(deps.venueMarkets);
+    if (cutOn && deps.pastDaily && riskedAns && has(riskedAns)) {
       for (const sym of symbolsForCut(riskedAns.value)) get(deps.pastDaily(sym));
     }
-    if (deps.marketDays) get(deps.marketDays);
+    if (cutOn && deps.marketDays) get(deps.marketDays);
     const facts = snapshot(get);
     const picked = pick(facts, speakers, silence);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
@@ -371,6 +375,7 @@ export function createLines(deps: LinesDeps): {
   }
 
   function reviewNote(draft: Draft): string | null {
+    if (!cutOn) return null;
     if (draft.do !== 'close' && draft.do !== 'close all') return null;
     liveNow.read();
     return lastCutReview && sameCutDraft(draft, lastCutReview.draft) ? lastCutReview.words : null;
