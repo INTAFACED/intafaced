@@ -291,7 +291,14 @@ function Bare({
           does={wrong ?? `${long ? 'Sells' : 'Buys back'} all of it at`}
           wrong={!!wrong}
           figures={shown.length}
-          sum={wrong ? null : <i className="neg">{cash(there(withIt, stop), true)}</i>}
+          sum={
+            wrong ? null : (
+              <>
+                <i className="neg">{cash(there(withIt, stop), true)}</i>
+                {here === null && ' from now'}
+              </>
+            )
+          }
         >
           <StopPick
             value={shown}

@@ -15,8 +15,7 @@ import type { RecordedDesk } from './now';
 
 const ROW = 22,
   /** Its own name, and the names of its columns. */
-  HEADS = 54,
-  FAR = '0.05';
+  HEADS = 54;
 function MarketRow({ id, change }: { id: string; /** Since the first of the recorded minutes. */ change: Dec | null }) {
   const { market, go } = useShell(),
     m = useMarket(id),
@@ -56,7 +55,7 @@ function Minutes({ now }: { now: RecordedDesk }) {
     first = s.positions.find((x) => x.symbol === main),
     last = r?.liquidation ?? first?.liquidationPrice ?? null,
     // Farther away than this no minute brings it nearer to the eye, and what the trade made says more.
-    ends = first && last && cmp(abs(sub(first.markPrice, last)), mul(first.markPrice, FAR, 'floor')) <= 0 ? last : null,
+    ends = first && last && cmp(abs(sub(first.markPrice, last)), mul(first.markPrice, '0.05', 'floor')) <= 0 ? last : null,
     long = (r?.side ?? first?.side) === 'long',
     ref = useRef<HTMLDivElement>(null),
     { h } = useBox(ref, undefined, 'laid out'),
