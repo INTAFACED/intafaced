@@ -7,10 +7,11 @@
 import { toPixel } from '../../base/dec.ts';
 import { tint } from './tone.ts';
 
-/** `Q`: its points to one px of the page. `OUT`: so far around the sheet it looks, because the blur reaches out. */
+/** `Q`: its points to one px of the page. `OUT`: so far around the sheet it looks, because the blur reaches out. `FILL`: how much of a filled shape shows. */
 const Q = 0.25,
   SOFT = 13,
-  OUT = 44;
+  OUT = 44,
+  FILL = 0.1;
 type Ctx = CanvasRenderingContext2D;
 const canvas = (): { c: HTMLCanvasElement; g: Ctx } => {
   const c = document.createElement('canvas');
@@ -132,8 +133,13 @@ export class Ghost {
         return;
       }
       if (seen(s.backgroundColor)) {
+        // A filled shape stays as strong under the blur as it is, where letters thin out: the bars of a market day lay across the
+        // coin's own chart as a green and a red smear. It weighs about what a line of letters does.
+        g.save();
+        g.globalAlpha *= FILL;
         g.fillStyle = s.backgroundColor;
         g.fillRect(r.x, r.y, r.width, r.height);
+        g.restore();
       }
       for (const n of el.childNodes)
         if (n.nodeType === 3 && n.textContent!.trim()) {
