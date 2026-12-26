@@ -274,6 +274,8 @@ it('takes the price a coin has to come to out of the sentence, and never for how
   expect(opens('buy sol at 55').typed).toEqual({ way: 'buy', at: '55' });
   expect(opens('buy sol 500').typed).toEqual({ way: 'buy', amount: '500' });
   expect(opens('sell 2 sol at 70').typed).toEqual({ way: 'sell', amount: '2', at: '70' });
+  // Never at once for less than the target that was said.
+  expect(opens('sell 2 sol take profit at 80').typed).toEqual({ way: 'sell', amount: '2', at: '80' });
   expect(opens('sell $100 of my sol above 70').typed).toEqual({ way: 'sell', amount: '$100', at: '70' });
   expect(opens('sell half of my sol at 70').typed).toEqual({ way: 'sell', amount: '1.75', at: '70' });
   expect(opens('sell all my sol at 70').typed).toEqual({ way: 'sell', amount: '3.5', at: '70' });
