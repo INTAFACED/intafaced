@@ -10,7 +10,7 @@ import type { Dec, Market } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { coinOf, usd, verdictOf } from '../../replay/format';
 import { displayedChange } from '../../replay/receipt';
-import { cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
+import { cash, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import { Decide } from './Decide';
 import { useKeysHere } from './keys';
 import { endedOf } from './moments';
@@ -56,12 +56,14 @@ function Two({ run, time, many }: { run: Run; /** What the desk's own clock says
       </div>
       {row(run.mine, nameOf(run.decision, many), 'mine')}
       {row(run.other, run.decision ? 'Doing nothing' : many ? 'Closing everything' : 'Closing', 'other')}
-      {/* The sum above, and the two it comes from. */}
-      <div className="apart">
-        <dt>Difference</dt>
-        <dd />
-        <dd className={tone(apart)}>{cash(apart, true)}</dd>
-      </div>
+      {/* The sum above, and the two it comes from. While the minutes run it would look like the end. */}
+      {run.over && (
+        <div className="apart">
+          <dt>Difference</dt>
+          <dd />
+          <dd className={tone(apart)}>{cash(apart, true)}</dd>
+        </div>
+      )}
     </dl>
   );
 }
@@ -96,7 +98,10 @@ function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
   }, []);
   return (
     <>
-      <time className="runTime">{clockTime(now.time, 'device', { bare: true })}</time>
+      <div className="runTime">
+        <time>{clockTime(now.time, 'device', { bare: true })}</time>
+        <small>runs to {clockTime(now.scenario.endMs, 'device', { bare: true })}</small>
+      </div>
       <p>{sofar(run, list)}</p>
       <div className="curtainFoot">
         <span />
@@ -144,19 +149,32 @@ function Verdict({ run, theirs, many }: { run: Run; /** The hour of a real accou
 function Next({ now }: { now: RecordedDesk }) {
   // The desk of an account that is only looked at reads no other one by `copy`. The form stays what it is until the next desk has come.
   const [live] = useState(now.live),
+    { go } = useShell(),
     visits = val(useFeed(live.who))?.as === 'visitor',
     lent = live.borrowed && live.borrowed.address === null;
   if (visits && live.copy) return <Own copy={live.copy} opens={now.opens} ahead={now.ahead} />;
   if (visits && lent) return <OwnNext live={live} opens={now.opens} ahead={now.ahead} />;
   if (visits && live.borrowed) return <TakeAlong />;
+  const back = (look: string) => (
+    <button type="button" className={look} onClick={now.back}>
+      {live.borrowed ? 'Back to this account' : 'Back to my desk'}
+    </button>
+  );
+  if (live.borrowed || !live.replay?.ownAccount) return <div className="ownTrades">{back('primary')}</div>;
   return (
     <div className="ownTrades">
-      <button type="button" className="primary" onClick={now.back}>
-        {live.borrowed ? 'Back to this account' : 'Back to my desk'}
-      </button>
+      <h3>Now with your own trades</h3>
+      <p>The ten minutes that cost you most, in the last three days.</p>
+      <div className="ownField">
+        <button type="button" className="primary" onClick={() => go('replay')}>
+          Find my ten minutes
+        </button>
+        {back('minor')}
+      </div>
     </div>
   );
 }
+/** The way out stands above the desk. Not here as well: whoever presses "To the end" a moment late would be out before they saw what it came to. */
 function Ways({ now }: { now: RecordedDesk }) {
   return (
     <div className="curtainFoot">
@@ -165,10 +183,6 @@ function Ways({ now }: { now: RecordedDesk }) {
       </button>
       <button type="button" className="leave" onClick={now.dollars}>
         Every dollar
-      </button>
-      <i className="grow" />
-      <button type="button" className="leave" onClick={now.back}>
-        {now.scenario.source === 'recorded' ? 'Back to live' : 'Back to now'} <kbd>Esc</kbd>
       </button>
     </div>
   );

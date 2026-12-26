@@ -96,8 +96,9 @@ function NoneFound({ look }: { look: 'primary' | 'minor' }) {
     </div>
   );
 }
-/** A lent one is somebody's whose trades everybody can see. */
-const askedOf = (p: Plug): string => (p.borrowed && p.borrowed.address === null ? 'Is this public account safe?' : 'Is this account safe?');
+/** A lent one is somebody else's. The question is what whoever looks at it would do, and never what that person did. */
+const askedOf = (p: Plug): string =>
+  p.borrowed && p.borrowed.address === null ? 'If this were yours, would you be safe?' : 'Is this account safe?';
 /** What stands against it, in the words of the trade itself. */
 function lacks(r: Position, coin: string): string {
   const cover = coverOf(r),

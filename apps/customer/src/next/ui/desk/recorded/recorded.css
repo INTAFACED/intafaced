@@ -260,11 +260,9 @@
     justify-content: space-between;
     color: var(--dim);
   }
-  & .curtainFoot .grow {
-    flex: 1;
-  }
   & .curtain[data-at='over'] .curtainFoot {
     inset-inline-start: 12px;
+    justify-content: start;
   }
   & .leave {
     gap: 7px;
@@ -273,12 +271,21 @@
     color: var(--soft);
   }
   & .runTime {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     height: 26px;
     color: var(--fg);
     font-size: 30px;
     font-weight: 540;
     letter-spacing: -0.02em;
     line-height: 24px;
+  }
+  & .runTime small {
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0;
   }
   & .curtain :is(.verdict, .ownTrades) {
     animation: curtainIn 0.36s cubic-bezier(0.22, 0.78, 0.18, 1);
@@ -754,6 +761,9 @@
       font-size: 44px;
       line-height: 35px;
     }
+    & .runTime small {
+      font-size: 17px;
+    }
     & .two {
       gap: 10px;
       margin-top: 22px;
@@ -862,13 +872,6 @@
   @container curtain (max-width: 320px) {
     & .curtain[data-at='over'] .curtainIn {
       padding-bottom: 70px;
-    }
-    & .curtain[data-at='over'] .curtainFoot {
-      flex-wrap: wrap;
-      row-gap: 0;
-    }
-    & .curtain[data-at='over'] .curtainFoot .grow {
-      flex: 0 0 100%;
     }
     & .ownField input {
       padding: 0 8px;
