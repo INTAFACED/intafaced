@@ -866,3 +866,14 @@
     }
   }
 }
+/* What is typed needs the line more than the names of the keys. */
+@media (max-width: 760px) {
+  .glass .palette.open {
+    & label > kbd {
+      display: none;
+    }
+    & .ghost {
+      overflow: hidden;
+    }
+  }
+}

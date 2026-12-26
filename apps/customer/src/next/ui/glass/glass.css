@@ -993,6 +993,26 @@ body {
 .home .while {
   flex: none;
 }
+/* What needs the person comes first. The lower the window, the more of what is only told gives way, so that nothing runs out of the window or stands there as a heading alone. */
+@media (min-width: 1021px) and (max-height: 960px) {
+  .home .aside:has(> .needs ~ .needs ~ .needs) > .movers {
+    display: none;
+  }
+}
+@media (min-width: 1021px) and (max-height: 800px) {
+  .home .aside:has(> .needs ~ .needs) > .movers,
+  .home .aside:has(> .needs ~ .needs ~ .needs) > .while {
+    display: none;
+  }
+  .home .aside:has(> .needs ~ .needs ~ .needs) > .coming {
+    flex: 1 1 0;
+  }
+}
+@media (min-width: 1021px) and (max-height: 700px) {
+  .home .aside:has(> .needs ~ .needs):not(:has(> .needs ~ .needs ~ .needs)) > .coming {
+    display: none;
+  }
+}
 .home :is(.coins, .coming, .offer, .movers) .list {
   display: flex;
   flex-direction: column;

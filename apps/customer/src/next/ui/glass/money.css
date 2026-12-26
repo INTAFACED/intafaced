@@ -2760,4 +2760,7 @@
   .money .costs .co-line small {
     display: none;
   }
+  .money .costs .title .n {
+    width: 66px;
+  }
 }
