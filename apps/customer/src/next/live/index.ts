@@ -559,6 +559,10 @@ const safeMoney = createSafeMoneyPart({
     return sum ? account.withdrawable(get, sum) : null;
   },
   tradingStays: (get) => stays(get(venueStatus).up),
+  tradingComing: (get) =>
+    [get(account.risked), get(account.ownListing), account.summary(get), account.mode(get)].some(
+      (one) => 'missing' in one && one.missing === 'loading',
+    ),
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   trades,

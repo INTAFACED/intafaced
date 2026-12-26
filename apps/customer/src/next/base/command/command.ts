@@ -308,7 +308,12 @@ export class Command {
       ...(m ? [m.moves] : []),
       ...(m?.mayLeave ? [m.mayLeave] : []),
       ...(questionsOn(plug)
-        ? [...(plug.lines ? [plug.lines.now] : []), ...(plug.bills ? [plug.bills] : []), ...(plug.holds ? [plug.holds] : [])]
+        ? [
+            ...(plug.lines ? [plug.lines.now] : []),
+            ...(plug.bills ? [plug.bills] : []),
+            ...(plug.holds ? [plug.holds] : []),
+            ...(plug.safeMoney ? [plug.safeMoney.status] : []),
+          ]
         : []),
       plug.account,
       ...(plug.waits ? [plug.waits] : []),

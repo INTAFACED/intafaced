@@ -146,6 +146,8 @@ export interface SafeMoneyLiveDeps {
   readonly venueMarkets: (get: Get) => readonly VenueMarket[] | null;
   readonly tradingWithdrawable: (get: Get) => Dec | null;
   readonly tradingStays: (get: Get) => boolean;
+  /** Something that decides how much may leave trading has not answered for the first time. */
+  readonly tradingComing?: (get: Get) => boolean;
   readonly ways: Live<readonly Way[]>;
   readonly moves: Live<readonly Move[]>;
   readonly trades: Live<readonly Trade[]>;
@@ -272,8 +274,16 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
         'Your safe money and bills can’t be read right now.';
       return { is: 'unknown', why };
     }
-    const facts = buildSafeFacts(get, deps);
-    return { is: 'known', value: assessSafeStatus(facts), at };
+    const value = assessSafeStatus(buildSafeFacts(get, deps));
+    const set = value.target !== null && value.target !== '0';
+    const coming =
+      isPerson &&
+      set &&
+      !value.covered &&
+      (haveNow.is === 'loading' ||
+        haveNow.is === 'old' ||
+        (value.moveOffer === null && (get(deps.ways).is === 'loading' || deps.tradingComing?.(get) === true)));
+    return { is: 'known', value: coming ? { ...value, coming } : value, at };
   });
 
   const line: Live<Line | null> = derive((get): Known<Line | null> => {

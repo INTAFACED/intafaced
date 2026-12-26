@@ -2,6 +2,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Danger, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
+import type { Rules } from '../../plug/rest.ts';
+import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
@@ -711,6 +713,77 @@ it('says that it reads the account until all of it is here, and only then that i
   expect(says('Am I safe?')).toBe('I can’t tell from the current account data.');
   reads.positions = loading;
   expect(says('How far am I from liquidation?')).toBe('Reading your account…');
+});
+
+// Catches: "You have no open trades or orders" for two seconds, and then "No. $2,500 of your safe money is still in trading." (seen on the beta):
+// the line about it was silent only because the safe money was still being read.
+it('gives no all-clear before the safe money, the held orders and the own limits have been read', () => {
+  const loading = { is: 'loading' } as const,
+    unread = { is: 'unknown', why: 'offline' } as const;
+  const covered = { target: '2500', outsideSafe: '2500', covered: true },
+    short = { target: '2500', outsideSafe: '0', covered: false };
+  const known = (value: Partial<SafeMoneyStatus>): Known<SafeMoneyStatus> => ({ is: 'known', value: partial(value), at: 0 });
+  let status = known(covered),
+    holds: Known<never[]> = { is: 'known', value: [], at: 0 },
+    rules: Known<Rules> = { is: 'known', value: partial<Rules>({}), at: 0 },
+    line: { words: string } | null = null,
+    changed = (): void => undefined;
+  const plug = basePlug({
+    positions: live([]),
+    orders: live([]),
+    dangers: live([]),
+    holds: { ...live([]), read: () => holds },
+    rest: partial<NonNullable<Plug['rest']>>({ rules: { ...live({} as never), read: () => rules } }),
+    safeMoney: partial<NonNullable<Plug['safeMoney']>>({
+      status: {
+        read: () => status,
+        watch: (tell) => {
+          changed = tell;
+          return () => undefined;
+        },
+      },
+    }),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: { ...live(null), read: () => live(line as never).read() } }),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+  const says = (question: string) => {
+    box.close();
+    box.open(question);
+    return box.read().rows[0]!.title;
+  };
+  const clear = 'Yes. You have no open trades or orders right now.',
+    reading = 'Reading your account…';
+  expect(says('Am I safe?')).toBe(clear);
+  for (const one of [loading, known({ ...short, outsideSafe: null, coming: true }), known({ ...short, coming: true })]) {
+    status = one;
+    for (const question of ['Am I safe?', 'Can I sleep?']) expect(says(question), JSON.stringify(one)).toBe(reading);
+  }
+  // It has been read: the answer comes by itself, and it is the only one that was ever given.
+  says('Am I safe?');
+  status = known(short);
+  line = {
+    moment: 'start',
+    words: '$2,500 of your safe money is still in trading. Move it out?',
+    button: 'Move $2,501',
+    press: null,
+    until: null,
+  } as never;
+  changed();
+  expect(box.read().rows[0]!.title).toBe('No. $2,500 of your safe money is still in trading.');
+  line = null;
+  for (const one of [unread, known({ ...short, outsideSafe: null })]) {
+    status = one;
+    expect(says('Am I safe?'), JSON.stringify(one)).toBe('I can’t tell from the current account data.');
+  }
+  status = known(covered);
+  holds = loading;
+  expect(says('Am I safe?')).toBe(reading);
+  holds = { is: 'known', value: [], at: 0 };
+  rules = loading;
+  expect(says('Am I safe?')).toBe(reading);
+  rules = { is: 'known', value: partial<Rules>({}), at: 0 };
+  expect(says('Am I safe?')).toBe(clear);
+  box.close();
 });
 
 // Catches: "Sign in to check your account." over a borrowed account whose trades without a stop stand right there, or an order offered for it.

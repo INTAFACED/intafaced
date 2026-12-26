@@ -24,6 +24,8 @@ const current = <T>(source?: Live<T>): T | null => {
 };
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
 const coming = (source?: Live<unknown>): boolean => ['loading', 'old'].includes(source?.read().is ?? '');
+/** It has never answered. Where the last answer is good enough, only this is worth waiting for. */
+const first = (source?: Live<unknown>): boolean => source?.read().is === 'loading';
 export function questionsOn(p: Plug): boolean {
   try {
     return p.lines?.on ?? oneLineOn();
@@ -147,9 +149,9 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
     case 'sleep':
     case 'trouble':
       return [p.positions, p.orders];
-    case 'stops':
+    case 'stops': // a trade can be there before the orders that protect it
+      return [p.positions, p.orders];
     case 'liquidation':
-    case 'result':
       return [p.positions];
     case 'orders':
       return [p.orders];
@@ -175,7 +177,8 @@ function read(s: Seen, q: Question): Row {
   let from: Live<unknown> | undefined,
     line: Line | null = null;
   // Until all of it is here nothing is an answer: neither "I can’t tell" nor anything that sounds like a finding about the account.
-  let reads = coming(p.who);
+  let reads = coming(p.who),
+    /** Safe money is set, and nobody can say where it lies. */ unsure = false;
   const privateRead = who?.as === 'person' && !who.next?.wallet && p.mode !== 'watching';
   if (privateRead) {
     const a = current(p.account);
@@ -186,8 +189,11 @@ function read(s: Seen, q: Question): Row {
     facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
     if (q.intent === 'bills' || q.intent === 'runway') {
       from = p.safeMoney?.status;
+      reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
     }
+    // The account can be there before the prices its coins are counted with.
+    if (q.intent === 'balance' && facts.equity === null) reads ||= coming(p.quotes) || coming(p.holdings);
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
       const shared = p.lines?.now.read();
@@ -211,7 +217,11 @@ function read(s: Seen, q: Question): Row {
         const found = current(p.walkAway);
         reads ||= found !== null && found.walk === undefined;
       }
-      reads ||= coming(p.dangers) || coming(p.lines?.now);
+      // The line is silent as long as what it would speak from isn't there: the safe money, the trades, or the person's own limits.
+      const safe = p.safeMoney?.status;
+      reads ||= [p.dangers, p.lines?.now, safe].some(coming) || [p.holds, p.rest?.rules].some(first) || current(safe)?.coming === true;
+      const { target = null, outsideSafe = null } = current(safe) ?? {};
+      unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
     }
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
@@ -219,16 +229,26 @@ function read(s: Seen, q: Question): Row {
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
       reads ||= !!value?.coming?.length;
+      // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
+      if (q.intent === 'result') {
+        const open = p.positions.read();
+        if ('value' in open) facts.positions = open.value;
+        reads ||= first(p.positions);
+      }
     }
     reads ||= coming(from) || ownReads(p, q).some(coming);
   }
-  const answer = answerQuestion(q, facts);
+  const found = answerQuestion(q, facts),
+    // A trade it names is worth saying at once. Whatever else it says could be taken back by what is still on its way.
+    named = found.market !== null && (found.is === 'no' || q.intent === 'trouble'),
+    waits = reads && !named,
+    answer = q.intent !== 'unknown' && (waits || (unsure && found.is === 'yes')) ? answerQuestion(q, { now }) : found;
   const title =
     who?.as === 'visitor' && q.intent !== 'unknown'
       ? q.de
         ? 'Melde dich an, um dein Konto zu prüfen.'
         : 'Sign in to check your account.'
-      : reads && answer.is === 'cant tell' && q.intent !== 'unknown'
+      : waits && q.intent !== 'unknown'
         ? q.de
           ? 'Dein Konto wird gerade gelesen …'
           : 'Reading your account…'
