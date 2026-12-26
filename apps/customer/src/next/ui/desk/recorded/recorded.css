@@ -904,6 +904,14 @@
     & .race.fall:has(~ .lead) {
       display: none;
     }
+    /* The headline says the difference as well. */
+    & .two:has(.really) .apart {
+      display: none;
+    }
+    & .two .really {
+      padding-top: 6px;
+      border-top: 1px solid var(--line);
+    }
     & .curtain .lead {
       margin-top: 9px;
     }
