@@ -6,7 +6,6 @@ import { useEffect, useEffectEvent, useMemo } from 'react';
 import { accountWord } from '../../../base/borrowed';
 import { abs, cmp } from '../../../base/dec';
 import { still } from '../../../base/known';
-import { stopNoun } from '../../../base/stop-words';
 import { byLoss, distanceAsked, moveOf, percentAsked } from '../../../base/trade-risk';
 import { hour } from '../../columns/kit.tsx';
 import { Percent } from '../../first/percent.tsx';
@@ -104,7 +103,7 @@ export function IfItMoves({ m, trade }: { m: Market; trade: Position }) {
       </p>
       <small>
         From now, before fees
-        {ends && ends !== 'liquidation' ? ` · ends at its ${ends === 'stop' ? stopNoun(trade.side) : ends}` : ''}
+        {ends && ends !== 'liquidation' ? ` · ends at its ${ends}` : ''}
         {joins ? ` · ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
       </small>
       {ends === 'liquidation' ? <small className="warn">It is closed by force on the way. The exchange may keep more.</small> : null}

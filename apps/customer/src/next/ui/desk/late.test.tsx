@@ -385,7 +385,7 @@ test.each([
   await press();
   await pass(1000);
   expect(said()).toContain(title);
-  expect(said()).toContain('Auto-sellChecking');
+  expect(said()).toContain('StopChecking');
   expect(document.querySelector('.receipt .warn')).toBeNull();
   expect(said()).not.toContain('Active');
   await pass(1000);

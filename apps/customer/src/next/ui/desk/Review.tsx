@@ -766,7 +766,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
           <Pair name="Open position">
             {units(pos.size)} {base(pos.market)} {pos.side}
           </Pair>
-          <Pair name={stopCap(pos.side)}>
+          <Pair name="Stop">
             {status.full && status.trigger ? (
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : (
@@ -815,9 +815,6 @@ function Receipt({
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
   const status = pos ? coverage(pos) : null;
-  /** Until the account was read again the trade from before the order says which way it goes. */
-  const way = pos?.side ?? draftExitSide(d, val(positions)?.find((r) => r.market === market)?.side),
-    guard = way ? stopCap(way) : 'Auto-exit';
   // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
   const [early, waits] = useState(true);
   useEffect(() => {
@@ -1008,7 +1005,7 @@ function Receipt({
       )}
       {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
-          <Pair name={guard}>
+          <Pair name="Stop">
             {waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
@@ -1127,7 +1124,7 @@ function Rest({
         </Pair>
       ) : null}
       <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
-      <Pair name={stopCap(left?.side ?? pos?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
+      <Pair name="Stop">{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
       <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
       {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
@@ -1887,7 +1884,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
         <Pair
           key={g.orderId}
           name={
-            (g.kind === 'stop' ? stopCap(r.side) : 'Target') +
+            (g.kind === 'stop' ? 'Stop' : 'Target') +
             ' · ' +
             { armed: 'Active', waiting: 'Waiting', asked: 'Sent', lost: 'Missing' }[g.state]
           }
