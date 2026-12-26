@@ -18,5 +18,14 @@ export function onAway(f: () => void): () => void {
   document.addEventListener('visibilitychange', f);
   return () => document.removeEventListener('visibilitychange', f);
 }
+/** Once somebody sees the page: at once, except where it opens ahead of them. What it returns calls it off. */
+export function onceSeen(f: () => void): () => void {
+  if (!opensAhead()) {
+    f();
+    return () => undefined;
+  }
+  document.addEventListener('prerenderingchange', f, { once: true });
+  return () => document.removeEventListener('prerenderingchange', f);
+}
 /** Nobody sees any window of ours. */
 export const unseen = (): boolean => away() && ![...beside].some((w) => !w.closed);

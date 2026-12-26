@@ -23,6 +23,10 @@ import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from 
 const session = pageSession;
 export const signIn: Store<ReturnType<typeof session.getState>> = { read: session.getState, watch: session.subscribe };
 export const userId = derive((get) => get(signIn).session?.userId ?? null);
+let visitorSoFar = false;
+/** Nobody has said yet who this is. In a page opened ahead, in a browser where nobody was ever signed in, that is a visitor until the server says otherwise. */
+export const asking = derive((get) => get(signIn).restoring && !visitorSoFar);
+export const beginAsVisitor = (): void => void (visitorSoFar = true);
 const accessToken = derive((get) => get(signIn).session?.accessToken);
 export const api = derive((get) => sessionApi(session, get(accessToken)));
 
@@ -420,7 +424,7 @@ export const made = derive((get) => {
  */
 export const owner = derive((get): { address: string | null; unknown: boolean } => {
   const user = get(userId);
-  if (user === null) return { address: null, unknown: get(signIn).restoring };
+  if (user === null) return { address: null, unknown: get(asking) };
   // Whatever network it is on: it is the one an order goes out from, and signing asks it to change its network.
   const { status, address, wallets } = get(walletNow);
   if (status === 'connected' && address) return { address: address.toLowerCase(), unknown: false };

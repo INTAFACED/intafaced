@@ -38,8 +38,8 @@ export function standBy(askNow: () => void): () => void {
   return () => root.unmount();
 }
 
-/** Draws the app in the page and starts its reads. */
-export function open(): void {
+/** Draws the app in the page and starts its reads. `visitor`: the server hasn't answered yet, and nobody was ever signed in here. */
+export function open(visitor = false): void {
   const root = emptyPage();
   document.documentElement.toggleAttribute('data-bars', !isApple());
   const leave = (to: string): void => history.replaceState(null, '', to),
@@ -50,7 +50,7 @@ export function open(): void {
     return;
   }
   begin();
-  const { plug, door } = openPlug();
+  const { plug, door } = openPlug(visitor);
   attachRewindBelief(plug);
   const wants = plug.person?.settings;
   openVeil({

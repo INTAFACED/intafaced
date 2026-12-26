@@ -61,6 +61,7 @@ import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import {
+  beginAsVisitor,
   answered,
   api,
   firstStep,
@@ -855,8 +856,12 @@ function startPushOwnerGuard(): () => void {
   };
 }
 
-/** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
-export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
+/**
+ * Opens the contract for whoever is signed in, and the door for who isn't yet. `visitor`: it opens before anybody has said who this is, for somebody
+ * who was never signed in here. `stop` ends everything it started.
+ */
+export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): void } {
+  if (visitor) beginAsVisitor();
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
   const stops = [

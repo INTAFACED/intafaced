@@ -55,7 +55,7 @@ export async function openTheApp(): Promise<void> {
   files.then((next) => next.comeAlong()).catch(() => undefined);
   try {
     const answered = pageSession.start();
-    if (ahead) (await files).open();
+    if (ahead) (await files).open(true);
     await answered;
     if (unsaid()) await untilSaid(ahead ? says : (await files).standBy);
     if (!ahead) (await files).open();

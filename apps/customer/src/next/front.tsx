@@ -31,6 +31,7 @@ import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
+import { onceSeen } from './base/windows';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
 import { askPublic, publicRead } from './base/figures';
@@ -299,10 +300,14 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         // An empty one would fill in the middle of the way there.
         await publicRead(plug, FIGURES_MS, over.signal);
         if (!over.signal.aborted) startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
-      },
+      };
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const seen = onceSeen(() => {
       soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()).catch(() => undefined), REST_AFTER_MS);
+    });
     return () => {
       over.abort();
+      seen();
       clearTimeout(soon);
     };
   }, [readies, visitor, plug]);

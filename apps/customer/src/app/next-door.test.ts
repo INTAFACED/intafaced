@@ -104,7 +104,7 @@ it.each<[string, { film?: boolean; hidden?: boolean; kept?: string }, () => Resp
   const done = openTheApp();
   await vi.waitFor(() => expect(calls).toEqual(['auth.refresh']));
   await vi.dynamicImportSettled();
-  expect(opened).toHaveBeenCalledTimes(ahead ? 1 : 0);
+  expect(opened.mock.calls).toEqual(ahead ? [[true]] : []);
   answer(says());
   await done;
   Reflect.deleteProperty(document, 'prerendering');
