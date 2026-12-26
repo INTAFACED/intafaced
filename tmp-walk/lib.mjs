@@ -1,7 +1,7 @@
 // Temporary: a browser over a copy of partner desks with its practice exchange, one at a time.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
-const { chromium } = createRequire(new URL('../package.json', import.meta.url))('@playwright/test');
+const { chromium } = createRequire(process.env.ROOT ?? new URL('../package.json', import.meta.url))('@playwright/test');
 export const BASE = process.env.BASE ?? 'http://127.0.0.1:4733';
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -51,6 +51,7 @@ export async function open(size, label, more = {}) {
     async end() { w.ok('no error in the page', errs.length === 0, errs.join(' | ')); say('calls', net.join(', ')); await b.close(); },
   };
   await p.goto(more.hash ? `${BASE}/${more.hash}` : `${BASE}/`);
+  if (process.env.DOOR) await (await import(process.env.DOOR)).default(p, BASE);
   await p.locator('.live').first().waitFor();
   return w;
 }

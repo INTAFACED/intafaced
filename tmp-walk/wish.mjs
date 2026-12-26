@@ -1,5 +1,5 @@
 import { wait, walk } from './lib.mjs';
-for (const size of ['laptop', 'phone'])
+for (const size of ['laptop', 'phone'].filter((x) => !process.argv[2] || x === process.argv[2]))
   await walk(size, 'wish', async (w) => {
     const { p, ok, btn, shot, text, until, main } = w;
     const began = Date.now();

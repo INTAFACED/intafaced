@@ -2,11 +2,11 @@
 name: Partner desks walk (temporary)
 on:
   push:
-    branches: [walk/desks]
+    branches: ['walk/desks*']
 permissions:
   contents: read
 concurrency:
-  group: partner-desks-walk
+  group: partner-desks-walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   walk:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ["second.mjs","wish.mjs","both.mjs phone","line.mjs phone submit","line.mjs phone prepare","plant.mjs 6","tests test/e2e/refusals.test.ts src page","tests test/e2e/leader.test.ts","tests test/e2e/flow.test.ts","tests test/e2e/elsewhere.test.ts","tests test/e2e/two-copies.test.ts","generated"]
+        run: ["second.mjs","both.mjs laptop","expired.mjs","line.mjs laptop prepare","line.mjs laptop submit"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

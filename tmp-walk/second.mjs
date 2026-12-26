@@ -1,5 +1,5 @@
 import { wait, walk } from './lib.mjs';
-for (const size of ['phone', 'laptop'])
+for (const size of ['phone', 'laptop'].filter((x) => !process.argv[2] || x === process.argv[2]))
   await walk(size, 'second', async (w) => {
     const { p, ok, btn, shot, text, until, phone } = w;
     ok('the first room is called Compare', await btn('Compare').isVisible()); ok('it says what the money is', /Not real money/.test(await text('.bar')), await text('.bar')); await shot('first');
