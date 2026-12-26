@@ -179,8 +179,8 @@ function hasControlChar(value) {
   return false;
 }
 
-/** Minimal screen-matching payload: title, body, and safe same-site href only. */
-export function buildWirePayload({ kind, title, body, data }) {
+/** Minimal screen-matching payload: strictly title, body, and optional safe same-site href only. */
+export function buildWirePayload({ title, body, data }) {
   const safeTitle = typeof title === 'string' ? title.trim().slice(0, 200) : '';
   const safeBody = typeof body === 'string' ? body.trim().slice(0, 500) : '';
   const rawHref = data && typeof data === 'object' ? data.href : null;
@@ -190,7 +190,6 @@ export function buildWirePayload({ kind, title, body, data }) {
     title: safeTitle,
     body: safeBody,
     ...(safeHref ? { href: safeHref } : {}),
-    ...(kind === 'notify.channel.verify' ? { kind: 'notify.channel.verify' } : {}),
   };
 }
 
@@ -263,40 +262,74 @@ export class PushIdempotencyStore {
   }
 
   #load() {
-    let raw = '';
+    let rawBuf;
     try {
-      raw = fs.readFileSync(this.filePath, 'utf8');
-    } catch {
-      return;
+      rawBuf = fs.readFileSync(this.filePath);
+    } catch (err) {
+      if (err && typeof err === 'object' && err.code === 'ENOENT') return;
+      // Fail closed on journal permission/IO errors so we never start empty and duplicate sends.
+      throw err;
     }
-    for (const line of raw.split('\n')) {
-      if (!line) continue;
+    if (rawBuf.length === 0) return;
+
+    // Repair any torn final line (without trailing newline) from an interrupted crash before appending again.
+    let validLen = rawBuf.length;
+    if (rawBuf[rawBuf.length - 1] !== 0x0a) {
+      const lastNl = rawBuf.lastIndexOf(0x0a);
+      validLen = lastNl >= 0 ? lastNl + 1 : 0;
+      const fd = fs.openSync(this.filePath, 'r+');
       try {
-        const entry = JSON.parse(line);
-        if (typeof entry.key !== 'string') continue;
-        if (entry.state === 'failed') {
-          this.records.delete(entry.key);
-        } else if (
-          (entry.state === 'pending' || entry.state === 'accepted' || entry.state === undefined) &&
-          typeof entry.id === 'string' &&
-          typeof entry.at === 'number'
-        ) {
-          this.records.set(entry.key, {
-            id: entry.id,
-            state: entry.state === 'pending' ? 'pending' : 'accepted',
-            at: entry.at,
-          });
-        }
-      } catch {}
+        fs.ftruncateSync(fd, validLen);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      rawBuf = rawBuf.subarray(0, validLen);
+    }
+
+    const lines = rawBuf.toString('utf8').split('\n');
+    for (let i = 0; i < lines.length - 1; i++) {
+      const line = lines[i];
+      if (!line) continue;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch (err) {
+        throw new Error(`corrupt push idempotency journal line ${i + 1}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      if (!entry || typeof entry !== 'object' || typeof entry.key !== 'string' || entry.key.length === 0) {
+        throw new Error(`invalid push idempotency journal record on line ${i + 1}`);
+      }
+      if (entry.state === 'failed') {
+        this.records.delete(entry.key);
+      } else if (
+        (entry.state === 'pending' || entry.state === 'accepted' || entry.state === undefined) &&
+        typeof entry.id === 'string' &&
+        typeof entry.at === 'number'
+      ) {
+        this.records.set(entry.key, {
+          id: entry.id,
+          state: entry.state === 'pending' ? 'pending' : 'accepted',
+          at: entry.at,
+        });
+      } else {
+        throw new Error(`unrecognized push idempotency journal state on line ${i + 1}`);
+      }
     }
   }
 
   #appendDurable(entry) {
     if (!this.filePath) return;
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
+    const buf = Buffer.from(`${JSON.stringify(entry)}\n`, 'utf8');
     const fd = fs.openSync(this.filePath, 'a', 0o600);
     try {
-      fs.writeSync(fd, `${JSON.stringify(entry)}\n`);
+      let offset = 0;
+      while (offset < buf.length) {
+        const written = fs.writeSync(fd, buf, offset, buf.length - offset);
+        if (written <= 0) throw new Error('short write to push idempotency journal');
+        offset += written;
+      }
       fs.fsyncSync(fd);
     } finally {
       fs.closeSync(fd);
@@ -308,7 +341,7 @@ export class PushIdempotencyStore {
 
   getAccepted(key) {
     const hit = this.records.get(key);
-    return hit ? hit.id : null;
+    return hit && hit.state === 'accepted' ? hit.id : null;
   }
 
   async runOnce(key, work) {
@@ -316,7 +349,14 @@ export class PushIdempotencyStore {
     if (active) return active;
 
     const prior = this.records.get(key);
-    if (prior) return { status: 200, body: { id: prior.id, deduplicated: true } };
+    if (prior) {
+      if (prior.state === 'accepted') {
+        return { status: 200, body: { id: prior.id, deduplicated: true } };
+      }
+      // Delivery outcome of the prior attempt was indeterminate (timeout / 5xx / crash): never send a second push,
+      // and never falsely claim confirmed acceptance. 409 is terminal (non-retryable) in svc-notify.
+      return { status: 409, body: { error: 'delivery_outcome_unknown', id: prior.id } };
+    }
 
     // Durably reserve BEFORE calling the browser push host so a crash mid-send never duplicates.
     const reservationId = crypto.randomUUID();
@@ -333,11 +373,11 @@ export class PushIdempotencyStore {
           this.records.set(key, { id: finalId, state: 'accepted', at: acceptedAt });
           this.#appendDurable({ key, id: finalId, state: 'accepted', at: acceptedAt });
         } else if (result.definitelyUnsent) {
-          // Upstream explicitly refused before accepting (404/410/422/429/5xx HTTP response or pre-connect refusal).
+          // Upstream explicitly refused before accepting (4xx client/gone/rate-limit or pre-connect DNS/validation error).
           this.records.delete(key);
           this.#appendDurable({ key, state: 'failed', at: this.now() });
         }
-        // Ambiguous outcomes (timeout / socket drop / process crash) stay `pending` so retries never send twice.
+        // Ambiguous outcomes (5xx / timeout / socket drop / process crash) stay `pending` so retries never send twice.
         return result.response;
       } finally {
         this.inFlight.delete(key);
@@ -434,7 +474,8 @@ export async function sendEncryptedWebPush({
           } else if (status === 429) {
             resolve({ ok: false, retryable: true, status: 429, upstreamStatus: status, definitelyUnsent: true });
           } else if (status >= 500) {
-            resolve({ ok: false, retryable: true, status: 502, upstreamStatus: status, definitelyUnsent: true });
+            // 5xx (especially 502/504) is ambiguous: upstream may have already accepted or queued delivery.
+            resolve({ ok: false, retryable: true, status: 502, upstreamStatus: status, definitelyUnsent: false });
           } else {
             resolve({ ok: false, retryable: false, status: 422, upstreamStatus: status, definitelyUnsent: true });
           }
@@ -521,7 +562,7 @@ export function createPushGatewayServer({
     const bodyRes = await readBoundedJson(req);
     if (!bodyRes.ok) return sendJson(res, bodyRes.status, { error: bodyRes.error });
 
-    const { channel, to, title, body, kind, severity, data } = bodyRes.value;
+    const { channel, to, title, body, severity, data } = bodyRes.value;
     if (channel !== 'push' || typeof title !== 'string' || typeof body !== 'string') {
       return sendJson(res, 400, { error: 'invalid_push_request' });
     }
@@ -532,7 +573,7 @@ export function createPushGatewayServer({
       return sendJson(res, 422, { error: 'endpoint_not_allowed' });
     }
 
-    const wirePayload = buildWirePayload({ kind, title, body, data });
+    const wirePayload = buildWirePayload({ title, body, data });
     const urgency = severity === 'critical' || severity === 'action' ? 'high' : 'normal';
 
     const outcome = await dedupStore.runOnce(idempotencyKey, async () => {

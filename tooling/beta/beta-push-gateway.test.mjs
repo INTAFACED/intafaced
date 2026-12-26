@@ -145,14 +145,22 @@ test('buildWirePayload carries only screen sentence and safe same-site href, nev
   assert.deepEqual(evil, { title: 'BTC has no stop', body: 'BTC has no stop.' });
   assert.equal('href' in evil, false);
 
-  // Verification message retains only kind marker for same-origin auto-confirm.
+  // Wire payload is strictly { title, body, href? } — never adds kind or extra metadata even for verify.
   const verify = buildWirePayload({
-    kind: 'notify.channel.verify',
     title: 'Confirm notifications',
     body: 'Code 123456',
-    data: { href: null },
+    data: { href: null, userId: 'u-1' },
   });
-  assert.deepEqual(verify, { title: 'Confirm notifications', body: 'Code 123456', kind: 'notify.channel.verify' });
+  assert.deepEqual(verify, { title: 'Confirm notifications', body: 'Code 123456' });
+  assert.equal('kind' in verify, false);
+
+  // Control characters in href are stripped.
+  const crlf = buildWirePayload({
+    title: 'T',
+    body: 'B',
+    data: { href: '/trade/futures?symbol=BTC-PERP\r\nX-Injected: 1' },
+  });
+  assert.deepEqual(crlf, { title: 'T', body: 'B' });
 });
 
 test('ensurePushSecrets creates VAPID keypair and token once with mode 0600 and reuses them', async () => {
@@ -234,6 +242,31 @@ test('sendEncryptedWebPush uses maintained web-push RFC 8291/8292 encryption, pi
   assert.match(String(capturedOpts.headers.Authorization), /^vapid t=/);
   // Ciphertext must NOT contain the plaintext sentence.
   assert.equal(capturedBody.toString('utf8').includes('BTC has no stop'), false);
+
+  // Upstream 504 Gateway Timeout is ambiguous: must NOT mark definitelyUnsent so reservation stays locked.
+  const gwTimeout = await sendEncryptedWebPush({
+    subscription: sub,
+    wirePayload: { title: 'BTC has no stop', body: 'BTC has no stop.' },
+    vapid,
+    lookup: async () => [{ address: '142.250.190.10', family: 4 }],
+    requestImpl: (_opts, cb) => ({
+      on() {},
+      write() {},
+      end() {
+        const handlers = {};
+        cb({
+          statusCode: 504,
+          on(ev, fn) {
+            handlers[ev] = fn;
+          },
+          destroy() {},
+        });
+        handlers.end?.();
+      },
+    }),
+  });
+  assert.equal(gwTimeout.ok, false);
+  assert.equal(gwTimeout.definitelyUnsent, false);
 });
 
 test('gateway enforces auth, closed host list, idempotency across retries/restarts/crashes, 404/410 mapping, and secret-free logs', async () => {
@@ -332,7 +365,7 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     const reloaded = new PushIdempotencyStore(dedupFile, { now: () => Date.now() + 30 * 24 * 60 * 60_000 });
     assert.equal(reloaded.getAccepted('k-once'), 'msg-1');
 
-    // Crash/timeout after send started: pending reservation stays durable on disk so retry never duplicates
+    // Crash/timeout after send started: pending reservation stays durable on disk, retry returns 409 (indeterminate, never 200), zero duplicate sends.
     mode = 'timeout';
     const beforeTimeoutCalls = calls.length;
     const rTimeout = await postJson(`${baseUrl}/push`, {
@@ -342,15 +375,43 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     assert.equal(rTimeout.status, 504);
     assert.equal(calls.length, beforeTimeoutCalls + 1);
     const reloadedAfterCrash = new PushIdempotencyStore(dedupFile);
-    assert.ok(reloadedAfterCrash.getAccepted('k-crash-mid-send'));
+    assert.equal(reloadedAfterCrash.getAccepted('k-crash-mid-send'), null);
     mode = 'ok';
     const rAfterTimeout = await postJson(`${baseUrl}/push`, {
       headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-crash-mid-send' },
       body: reqBody,
     });
-    assert.equal(rAfterTimeout.status, 200);
-    assert.equal(rAfterTimeout.json.deduplicated, true);
+    assert.equal(rAfterTimeout.status, 409);
+    assert.equal(rAfterTimeout.json.error, 'delivery_outcome_unknown');
     assert.equal(calls.length, beforeTimeoutCalls + 1);
+
+    // Torn trailing journal line from an interrupted crash is repaired before appending so the next reservation is never corrupted.
+    const tornFile = path.join(dir, 'torn.jsonl');
+    fs.writeFileSync(
+      tornFile,
+      `${JSON.stringify({ key: 'k-before', id: 'id-1', state: 'accepted', at: 1 })}\n{"key":"k-torn","state":"pend`,
+      { mode: 0o600 },
+    );
+    const repaired = new PushIdempotencyStore(tornFile);
+    assert.equal(repaired.getAccepted('k-before'), 'id-1');
+    let nextSends = 0;
+    const firstAfterRepair = await repaired.runOnce('k-after-repair', async () => {
+      nextSends += 1;
+      return { accepted: false, definitelyUnsent: false, response: { status: 504, body: { error: 'upstream_timeout' } } };
+    });
+    assert.equal(firstAfterRepair.status, 504);
+    const afterRestart = new PushIdempotencyStore(tornFile);
+    const secondAfterRepair = await afterRestart.runOnce('k-after-repair', async () => {
+      nextSends += 1;
+      return { accepted: true, id: 'dup', response: { status: 201, body: { id: 'dup' } } };
+    });
+    assert.equal(secondAfterRepair.status, 409);
+    assert.equal(nextSends, 1);
+
+    // Corrupt complete line in the journal fails closed (throws) instead of silently starting empty.
+    const corruptFile = path.join(dir, 'corrupt.jsonl');
+    fs.writeFileSync(corruptFile, 'not-valid-json\n', { mode: 0o600 });
+    assert.throws(() => new PushIdempotencyStore(corruptFile), /corrupt push idempotency journal/);
 
     // Upstream 404 and 410 both return HTTP 410 so svc-notify deletes the dead subscription
     mode = '404';
