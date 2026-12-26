@@ -2421,11 +2421,14 @@
   }
   .money .months .mo-foot {
     padding-top: 2px;
-    /* A longer note is read under the pointer, and in the file. */
+    /* Two lines beside the button. A longer note is read under the pointer, and in the file. */
     & .words {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      line-height: 13px;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
   }
 }
