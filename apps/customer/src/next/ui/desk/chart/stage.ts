@@ -557,6 +557,8 @@ export class Stage implements Drawn {
           step: (v) => toStep(v, this.market.priceStep(v), 'half-up'),
         })
       : [];
+    // On an account that somebody only looks at, a line stands where it stands: nothing moves it and nothing takes it away.
+    if (this.plug.mode === 'watching') this.marks = this.marks.map(({ gone: _, ...one }) => ({ ...one, drag: false }));
     if (this.pickedStop) {
       this.marks = this.marks.filter((x) => x.kind !== 'stop' && x.kind !== 'draft stop');
       this.marks.push({

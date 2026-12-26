@@ -1,10 +1,11 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { veil } from '../../base/veil.ts';
 import { still } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
 import { onFirstLook } from '../../base/first-look.ts';
+import { leaveReading, showReading, useLeftReading } from '../../base/borrowed.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
 import type { Live, Plug } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
@@ -137,10 +138,20 @@ export function useFirst() {
     current.value &&
     refreshed.is === 'known' &&
     refreshed.value;
-  const active = visible && page !== 'edit' && (now?.at === 'read' || now?.at === 'copied');
+  // Closed on the desk is closed here too.
+  const closed = useLeftReading(copy, now);
+  useLayoutEffect(() => {
+    if (closed && !visitor) set('no');
+  }, [closed, visitor]);
+  const active = visible && !closed && page !== 'edit' && (now?.at === 'read' || now?.at === 'copied');
+  const looksAt = active && now?.at === 'read' ? now.found : null;
+  useEffect(() => {
+    if (copy && looksAt) showReading(copy, looksAt);
+  }, [copy, looksAt]);
   const leave = useCallback(() => {
     // Nobody keeps what a visitor read. Closing it ends it, and the way to the next one stands there again.
     if (visitor) return void copy?.clear();
+    if (copy && now?.at === 'read') leaveReading(copy, now.found);
     set('no');
     saved?.set(now?.at === 'copied' ? now.made.copied : true);
   }, [saved, visitor, copy, now]);
@@ -172,7 +183,10 @@ export function useFirst() {
     visitor,
     leave,
     back,
-    open: () => set('show'),
+    open: () => {
+      if (copy && now?.at === 'read') showReading(copy, now.found);
+      set('show');
+    },
   };
 }
 export type First = ReturnType<typeof useFirst>;

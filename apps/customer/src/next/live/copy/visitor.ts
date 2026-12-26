@@ -10,6 +10,7 @@ import { cell } from '../cell';
 import { derive, type Store } from '../store';
 import { foundOf } from './index';
 import { keep, KEPT_MS, keptOne, type Kept } from './kept';
+import { lookOnly } from './look-only';
 import { failed, NOT_LENT, NOT_SENT, type Reading } from './words';
 
 export interface VisitorDeps {
@@ -180,6 +181,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
   const visits = () => who.read() === 'visitor';
   return {
     ...theirs,
+    desk: (plug, found) => lookOnly(plug, found, visits),
     now: {
       read: now.read,
       watch(onChange) {

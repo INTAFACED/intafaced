@@ -65,6 +65,7 @@ import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { Flow } from './parts/Book';
+import { LookOnly } from './parts/Borrowed';
 import { Watch } from './parts/Markets';
 import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
@@ -262,7 +263,7 @@ function AccountBox() {
         </>
       )}
       <button onClick={() => popup('risk')}>What can hurt me?</button>
-      {p.look && (
+      {p.look && !p.borrowed && (
         <div className="facts publicAccounts">
           <b>Public positions · View only</b>
           <form
@@ -384,14 +385,14 @@ function Top() {
         <kbd>K</kbd>
       </button>
       <div className="status">
-        <Mode />
+        {p.borrowed ? <LookOnly /> : <Mode />}
         <button aria-label="Trading account" onClick={() => popup('account')}>
           <Icon name="money" size={13} />
           <span className="accountName">Trading account</span>
           <Icon name="down" size={12} />
         </button>
         <Tool name="settings" label="Desk settings" click={() => popup('settings')} />
-        {p.mode === 'watching' ? null : who?.as === 'visitor' ? (
+        {p.mode === 'watching' && !(p.borrowed && who?.as === 'visitor') ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
           <button className="avatar tip" aria-label={own} aria-describedby="desk-new" onClick={() => go(p.person ? 'account' : 'home')}>
@@ -439,7 +440,7 @@ function Footer() {
         </span>
         <span className="sayShort">{p.replayAt !== undefined ? 'Replay' : online ? 'Reconnecting…' : 'Offline'}</span>
       </span>
-      {p.mode === 'watching' && <span>View only</span>}
+      {p.mode === 'watching' && !p.borrowed && <span>View only</span>}
       <LeftToday />
       {waits &&
         (waits.length > 1 ? (
@@ -517,7 +518,8 @@ function WorkspaceApp({
   const sharp = useSharp();
   const reader = useDeskReader();
   const [place, setPlace] = useState<Place>(() => {
-    return { page: 'desk', market: at?.market ?? mostTraded(p) };
+    const asked = val(p.borrowed?.asked.read() ?? NOWHERE)?.market;
+    return { page: 'desk', market: at?.market ?? asked ?? mostTraded(p) };
   });
   // The address says which market, also when somebody comes back to a desk that was already open; and it follows the desk.
   const asked = useRef(at?.market);
@@ -632,7 +634,7 @@ function WorkspaceApp({
   const review = useCallback(
     (draft: Draft, hold?: RowHold) => {
       if (p.mode === 'watching') {
-        tell('View only · Leave view to trade.');
+        tell(p.borrowed ? 'This is a public account. You can look at it, not trade it.' : 'View only · Leave view to trade.');
         return;
       }
       show((current) => (current && typeof current === 'object' && 'draft' in current ? current : { draft, hold }));
@@ -682,7 +684,7 @@ function WorkspaceApp({
       prepare,
       at: (price: string, market: string, side?: 'long' | 'short') => {
         if (p.mode === 'watching') {
-          tell('View only · Leave view to trade.');
+          tell(p.borrowed ? 'This is a public account. You can look at it, not trade it.' : 'View only · Leave view to trade.');
           return;
         }
         setPlace({ page: 'desk', market });

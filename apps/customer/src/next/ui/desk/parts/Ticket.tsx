@@ -18,6 +18,7 @@ import { AtLevels, Profile } from './Levels';
 import { useGuest } from './TakeOver';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { IfItMoves } from './Borrowed';
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
 import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market } from '../../../plug';
@@ -79,9 +80,9 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const recent = val(fills)?.filter((f) => f.market === m.id);
   return (
     <section className="panel ticket">
-      <Head name={m.base + ' · Public view'}>
+      <Head name={m.base + (p.borrowed ? ' · Public account' : ' · Public view')}>
         <i className="grow" />
-        <small>View only</small>
+        <small>{p.borrowed ? 'Look only' : 'View only'}</small>
       </Head>
       <div className="scroll orderForm publicPosition">
         {p.glance && <AccountGlance feed={p.glance} />}
@@ -114,6 +115,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             <small>No open {m.base} position</small>
           )}
         </Buffered>
+        {pos && p.borrowed && <IfItMoves m={m} trade={pos} />}
         <div className="levels">
           <b>Open orders</b>
           <Buffered of={orders}>
