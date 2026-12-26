@@ -1,85 +1,80 @@
 /**
  * The desk of the recorded hour goes away into the sign that brings it back: a picture of the desk as it stood draws together towards the lower left,
- * and Home, with what came of the decision, is already there below it. What counts its own time begins once the last edge has gone (`way`).
+ * and Home, with what came of the decision, is already there below it. Nothing in the picture moves, only its edge does, and the compositor moves it:
+ * however long Home takes to be built for the first time, the edge never stutters. What counts its own time begins once it has gone (`way`).
  */
 import { way } from '../base/way';
 import './fold.css';
 
 const MS = 420,
   /** It rests for a moment, so that the eye sees which desk it is that goes. */
-  REST = 60;
+  REST = 60,
+  /** What Home shows below it. The desk stays until that is there, and never longer than this. */
+  THERE = '.glass :is(.rp-done-grid, .rp-race-grid)',
+  MOST = 900;
 interface Shot {
   readonly ready: Promise<void>;
   readonly finished: Promise<void>;
   skipTransition(): void;
 }
-type Shoots = Document & { startViewTransition?: (change: () => void) => Shot };
+type Shoots = Document & { startViewTransition?: (change: () => Promise<void>) => Shot };
+const there = (): Promise<void> => {
+  const from = performance.now();
+  return new Promise((ready) => {
+    const look = (): void => {
+      if (document.querySelector(THERE) || performance.now() - from > MOST) ready();
+      else setTimeout(look, 16);
+    };
+    look();
+  });
+};
 
 /** False: nothing was called, and the page changes at once. */
 export function fold(change: () => void): boolean {
   const doc = document as Shoots,
-    root = document.documentElement;
-  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState !== 'visible')
+    root = document.documentElement,
+    desk = document.querySelector<HTMLElement>('.otherTime');
+  if (!desk || !doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState !== 'visible')
     return false;
-  way.runs = true;
-  root.classList.add('folds');
   let changed = false;
   const once = (): void => {
       if (changed) return;
       changed = true;
       change();
     },
+    skip = (): void => shot.skipTransition(),
     over = (): void => {
       way.runs = false;
       root.classList.remove('folds');
+      desk.style.removeProperty('view-transition-name');
       window.removeEventListener('keydown', skip, true);
-      edge.remove();
+      once();
     };
-  const edge = document.createElement('i');
-  edge.className = 'foldEdge';
-  let shot: Shot;
-  const skip = (): void => shot.skipTransition();
-  try {
-    shot = doc.startViewTransition(once);
-  } catch {
+  way.runs = true;
+  root.classList.add('folds');
+  desk.style.setProperty('view-transition-name', 'desk-goes');
+  const shot = doc.startViewTransition(() => {
     once();
-    over();
-    return true;
-  }
+    return there();
+  });
   window.addEventListener('keydown', skip, true);
-  void shot.ready.then(
+  shot.ready.then(
     () => {
       const sign = document.querySelector('.glass .door')?.getBoundingClientRect(),
-        zoom = Number(root.style.zoom) || 1,
-        to = sign?.width ? sign : { x: 14, y: innerHeight - 80, width: 58, height: 66 },
-        [w, h] = [innerWidth, innerHeight],
-        /** The upper right goes first, so what stands there gives way before the corner it all goes to. */
-        shape = (x: number, y: number, right: number, bottom: number, round: number): string =>
-          `inset(${y}px ${w - right}px ${h - bottom}px ${x}px round ${round}px)`,
-        how: KeyframeAnimationOptions = { duration: MS - REST, delay: REST, easing: 'cubic-bezier(.45,0,.65,.35)', fill: 'both' };
-      root.animate(
-        [
-          { clipPath: shape(0, 0, w, h, 0), opacity: 1 },
-          { opacity: 1, offset: 0.72 },
-          { clipPath: shape(to.x, to.y, to.x + to.width, to.y + to.height, 8), opacity: 0 },
-        ],
-        { ...how, pseudoElement: '::view-transition-old(root)' },
-      );
-      edge.style.zoom = String(1 / zoom);
-      document.body.append(edge);
-      edge.animate(
-        [
-          { left: '0px', top: '0px', width: `${w}px`, height: `${h}px`, borderRadius: '0px', opacity: 0.9 },
-          { left: `${to.x}px`, top: `${to.y}px`, width: `${to.width}px`, height: `${to.height}px`, borderRadius: '8px', opacity: 0.35 },
-        ],
-        how,
-      );
+        x = 1 - (sign?.width ? sign.right : 72) / innerWidth,
+        y = (sign?.width ? sign.top : innerHeight - 80) / innerHeight,
+        how: KeyframeAnimationOptions = { duration: MS - REST, delay: REST, easing: 'cubic-bezier(.45,0,.65,.35)', fill: 'both' },
+        /** The picture goes the other way at the same time, so it stands still. */
+        to = (k: 1 | -1): string => `translate(${-k * x * 100}%, ${k * y * 100}%)`;
+      root.animate([{ transform: 'none' }, { transform: to(1) }], { ...how, pseudoElement: '::view-transition-group(desk-goes)' });
+      root.animate([{ transform: 'none' }, { transform: to(-1) }], { ...how, pseudoElement: '::view-transition-old(desk-goes)' });
+      root.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], {
+        ...how,
+        pseudoElement: '::view-transition-image-pair(desk-goes)',
+      });
     },
     () => undefined,
   );
-  void shot.finished.then(over, () => {
-    once();
-    over();
-  });
+  shot.finished.then(over, over);
   return true;
 }
