@@ -387,6 +387,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
     return days.length ? withRest(sums, madeIn(days).made, exact) : { lines: sums, rest: null };
   }, [groups, days]);
   const sales = by !== 'coin' && days.some((d) => d.markets?.some((x) => x.sold));
+  const more = sales ? 'coins, open trades, fees' : 'open trades, fees';
   const vs = groups.map((g) => Number(g.sum)),
     lo = Math.min(0, ...vs),
     hi = Math.max(0, ...vs),
@@ -470,8 +471,8 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
         {groups.length && rest !== null ? (
           <div className="item a-src">
             <Sign of="line" />
-            <span className="name" style={{ flex: 1 }}>
-              {sales ? 'The rest: coins, open trades, fees' : 'The rest: open trades, fees'}
+            <span className="name" style={{ flex: 1 }} title={`The rest: ${more}`}>
+              The rest<span className="a-rest">: {more}</span>
             </span>
             <span className={`n fig ${tone(rest)}`}>{cash(rest, true)}</span>
           </div>
