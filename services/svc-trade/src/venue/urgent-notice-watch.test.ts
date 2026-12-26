@@ -3,7 +3,15 @@ import { partial } from '@intafaced/service-kit/testing';
 import type { UserVenue, UserVenueAccount, UserVenueOrder, UserVenuePosition, VenueCandle } from '@intafaced/venue-contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryUrgentNoticeStore } from './urgent-notice-store.js';
-import { ACTIVE_POS_AGAIN_MS, ORDERS_AGAIN_MS, REST_AGAIN_MS, UrgentNoticeWatch, type UrgentNoticeEvent } from './urgent-notice-watch.js';
+import {
+  ACTIVE_POS_AGAIN_MS,
+  ORDERS_AGAIN_MS,
+  REST_AGAIN_MS,
+  UrgentNoticeWatch,
+  WORST_DAY_ERROR_RETRY_MS,
+  type UrgentNoticeEvent,
+} from './urgent-notice-watch.js';
+import { requestLane } from './venue-lane.js';
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
@@ -69,9 +77,12 @@ function makeHarness(state: {
   equity?: Record<string, string>;
   accounts?: Array<{ userId: string; owner: string; subAccount: string | null }>;
   ordered?: Array<{ owner: string; subAccount: string | null; at: Date }>;
+  failCandlesTimes?: number;
 }) {
   let nowMs = START;
+  let candleFailuresLeft = state.failCandlesTimes ?? 0;
   const calls = { positions: 0, openOrders: 0, accountSummary: 0, candles: 0 };
+  const candleLanes: Array<string | null> = [];
   const published: UrgentNoticeEvent[] = [];
   const store = new InMemoryUrgentNoticeStore();
 
@@ -105,6 +116,11 @@ function makeHarness(state: {
     }),
     candles: async () => {
       calls.candles++;
+      candleLanes.push(requestLane());
+      if (candleFailuresLeft > 0) {
+        candleFailuresLeft--;
+        throw new Error('The real market’s history is on its way.');
+      }
       return { venueId: VENUE_ID, asOf: new Date(nowMs), value: dailyCandles(nowMs) };
     },
   });
@@ -132,6 +148,7 @@ function makeHarness(state: {
   return {
     watch,
     calls,
+    candleLanes,
     published,
     store,
     advance: (ms: number) => {
@@ -312,5 +329,43 @@ describe('UrgentNoticeWatch', () => {
     h.advance(REST_AGAIN_MS + 1_000);
     await h.watch.tick();
     expect(h.calls.candles).toBe(1);
+  });
+
+  // Catches: idle-lane discovery calling /candles outside the watch lane (stalling in the background queue)
+  // and a transient candle read error poisoning the 10-minute worst-day cache + sealing ordersReadAt for 30 min.
+  it('reads daily candles in the watch lane and recovers quickly after a transient candle read error', async () => {
+    const state = {
+      // 16% away from liquidation: suppressed by 10% fallback when candles fail, alerted by 21.07% worst day once recovered.
+      positions: { [WALLET_A]: [makePosition()] },
+      orders: { [WALLET_A]: [] as UserVenueOrder[] },
+      failCandlesTimes: 1,
+    };
+    const h = makeHarness(state);
+
+    // Tick 1 (idle discovery): candles still run inside watch lane, fail transiently, and suppress the 16%-away trade for now.
+    await h.watch.tick();
+    expect(h.candleLanes).toEqual(['watch']);
+    expect(h.published).toHaveLength(0);
+
+    // Within WORST_DAY_ERROR_RETRY_MS, negative cache stays quiet (no hammering).
+    h.advance(WORST_DAY_ERROR_RETRY_MS - 5_000);
+    h.watch.filled({ venueId: VENUE_ID, owner: WALLET_A, subAccount: null });
+    await h.watch.tick();
+    expect(h.calls.candles).toBe(1);
+    expect(h.published).toHaveLength(0);
+
+    // After ACTIVE_POS_AGAIN_MS (3 min, well before 10 min and 30 min): candles retry in watch lane, succeed,
+    // and the unchanged open position is re-evaluated (ordersReadAt was not sealed) and publishes immediately!
+    h.advance(ACTIVE_POS_AGAIN_MS + 1_000);
+    await h.watch.tick();
+    expect(h.calls.candles).toBe(2);
+    expect(h.candleLanes).toEqual(['watch', 'watch']);
+    expect(h.published).toHaveLength(1);
+    expect(h.published[0]).toMatchObject({
+      alertKey: `urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:0`,
+      danger: 'no_stop',
+      cost: '687',
+      basis: 'worst_day',
+    });
   });
 });
