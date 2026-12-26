@@ -20,6 +20,8 @@ One page for the firm (`/desk`), for whoever approves (`/approve/<code>`) and fo
 - **A row says what arrived.** When USDC refuses somebody, the row in the list says "3 of 4 paid, 1 came back" with the amount that was really paid, so "Paid so far" is the sum of the rows.
 - **A personal page leads to one payment.** `proofUrl` is what USDC did with this person's address, on our own practice network a page with this one transfer. The whole transaction is the desk's: in practice its link carries a seal that only this server can make. On a public network anybody can look up all of it, without names. The page says that to the firm before it pays, and to the person.
 - **Whoever has a desk in this browser is greeted by its name.** Only the name and the wallet's address are kept there, never a key of ours.
+- **Amounts as another country writes them** (`1.250,50`) are read all at once by one press, with the total before it (`page/amounts.js`). A person chooses when both readings make sense, and a list that mixes both is put right line by line. The service itself still refuses every amount with two meanings. The columns may have their names in other languages (`HEADINGS` in `domain/list.ts`); a word that can mean two columns is refused.
+- **The same people again** begins from a paid list that is final: the next month as its title, and for each person a reference made of that month and their address. The list still says who got the same before, and asking is still a press of its own.
 - **The sign-in belongs to one tab** (`sessionStorage`) and ends with it. A list that was changed while somebody read it is said and not signed.
 - `test/e2e/page.test.ts` presses the real page in front of the real server and asks the network what then happened.
 

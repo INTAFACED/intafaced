@@ -71,7 +71,7 @@ function lines(kind, code) {
     firm
       ? [h('b', null, S.firm.name), Press('Sign out', signOut)]
       : S.key && kind !== 'in'
-        ? Press('Back to the desk', () => go(S.p ? `#/${S.p.id}` : '#'))
+        ? Press('Back to the desk', () => go(`#/${S.p?.id ?? viewed()?.payout.id ?? ''}`))
         : null,
   );
   for (const box of [topLine, dockLine])
@@ -112,8 +112,10 @@ export function show(el, is = '') {
     again?.focus({ preventScroll: true });
     if (at?.[0] !== null && at?.[0] !== undefined) again?.setSelectionRange?.(...at);
   }
+  // Whoever has no payout yet begins with the first one.
+  const here = room === 'payouts' && S.firm && S.payouts.length === 0 ? 'new' : room;
   for (const b of document.querySelectorAll('[data-room]')) {
-    if (b.dataset.room === room) b.setAttribute('aria-current', 'page');
+    if (b.dataset.room === here) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
   window.__panes?.();

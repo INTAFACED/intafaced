@@ -1,3 +1,12 @@
+/** One cell of a file that a spreadsheet opens: nothing in it is taken for a formula. */
+const safe = (t) => {
+  const text = /^[=+\-@\t]/.test(t ?? '') ? `'${t}` : (t ?? '');
+  return /[",;\t\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+/** Everybody's own page, for sending each person theirs. It begins with the mark without which Excel breaks accents. */
+export const linksOf = (p) =>
+  `\ufeff${[['name', 'reference', 'address', 'link'], ...p.lines.map((l) => [l.name, l.reference, l.address, l.receiptUrl])].map((r) => r.map(safe).join(',')).join('\r\n')}\r\n`;
+
 /** The list as it stands, to be corrected. What could not be read stays as it was written, and a doubtful amount is not made certain here. `edit`: what was changed in the rows. */
 export function csvOf(p, edit) {
   const cell = (t) => (/[",;\t\r\n]/.test(t ?? '') ? `"${t.replace(/"/g, '""')}"` : (t ?? '')),

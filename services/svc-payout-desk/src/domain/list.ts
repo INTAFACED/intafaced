@@ -85,12 +85,37 @@ export const clean = (text: string): string =>
     .trim();
 
 const FIELDS = ['address', 'amount', 'name', 'reference'] as const satisfies readonly (keyof LineInput)[];
-const HEADINGS: Record<keyof LineInput, readonly string[]> = {
-  address: ['address', 'wallet', 'wallet address', 'to', 'recipient', 'account address'],
-  amount: ['amount', 'usdc', 'amount usdc', 'amount (usdc)', 'payout', 'value', 'sum'],
-  name: ['name', 'person', 'trader', 'member', 'username', 'user'],
-  reference: ['reference', 'ref', 'id', 'payout id', 'payment id', 'account', 'account id', 'number'],
+/** Without accents and capitals, and without the currency beside a word: `Montant (USDC)` is `montant`. */
+const plainWord = (text: string): string => clean(text).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+const heading = (text: string): string => {
+  const word = plainWord(text);
+  return word.replace(/\s*(?:\(usdc\)|\[usdc\]|(?:in |en |em )?usdc)$/, '') || word;
 };
+/**
+ * What the columns are called in the languages of the people who make such lists. A word that can mean two of them stands in none, such as "Konto"
+ * or "Empfänger", or that is the same for everybody, such as "Verwendungszweck": then the list is refused, and the sentence names what to rename.
+ */
+export const HEADINGS: Record<keyof LineInput, ReadonlySet<string>> = {
+  address: columns(`address, wallet, wallet address, to, recipient, account address,
+    Adresse, Wallet-Adresse, Walletadresse, adresse du portefeuille, portefeuille, dirección, billetera, dirección de la billetera, monedero,
+    indirizzo, portafoglio, indirizzo del portafoglio, endereço, carteira, endereço da carteira, adres, walletadres, portemonnee, alamat,
+    alamat dompet, dompet, portfel, adres portfela, adress, plånbok, cüzdan, cüzdan adresi, адрес, кошелек, адрес кошелька, địa chỉ, ví, địa chỉ ví,
+    地址, 钱包, 钱包地址, 錢包, 錢包地址, アドレス, ウォレット, ウォレットアドレス, 주소, 지갑, 지갑 주소`),
+  amount: columns(`amount, usdc, payout, value, sum,
+    Betrag, Summe, Auszahlung, montant, somme, importe, monto, cantidad, importo, somma, quantia, valor, montante, bedrag, som, jumlah, nominal,
+    kwota, suma, belopp, summa, beløb, beløp, tutar, miktar, сумма, số tiền, 金额, 金額, 数量, 數量, 금액`),
+  name: columns(`name, person, trader, member, username, user,
+    voller Name, Mitarbeiter, Mitglied, nom, nom complet, employé, membre, nombre, nombre completo, empleado, miembro, nome,
+    nome completo, dipendente, membro, funcionário, naam, medewerker, lid, nama, nama lengkap, karyawan, anggota, imię, imię i nazwisko, nazwa, namn,
+    navn, ad, isim, ad soyad, имя, фио, tên, họ tên, họ và tên, 姓名, 名字, 名前, 氏名, 이름, 성명`),
+  reference: columns(`reference, ref, id, payout id, payment id, account, account id, number,
+    Referenz, Referenznummer, Zahlungs-ID, référence, référence du paiement, numéro, referencia, número,
+    riferimento, numero, referência, referentie, kenmerk, betalingskenmerk, referensi, nomor, referencja, numer, referens,
+    referanse, referans, референс, номер, mã, mã tham chiếu, 编号, 参考号, 編號, 参照, 参照番号, 番号, 참조, 번호`),
+};
+function columns(words: string): ReadonlySet<string> {
+  return new Set(words.split(',').map(plainWord));
+}
 
 interface Cell {
   readonly text: string;
@@ -180,23 +205,23 @@ function linesOfCsv(text: string): Array<LineInput & { line: number }> {
     for (const c of cells)
       if (clean(c.text).includes('\ufffd'))
         throw no(`Line ${line}: letters were lost in "${clean(c.text).slice(0, 100)}". Save the file as "CSV UTF-8" and read it again.`);
-  const heading = sure(rows.shift()).cells.map((c) => clean(c.text).toLowerCase());
+  const names = sure(rows.shift()).cells.map((c) => clean(c.text).toLowerCase());
   // The amount last: then nothing stands behind it that could be a part of it.
   const example = `For example: ${['name', 'address', 'reference', 'amount'].join(separator)}`;
-  if (heading.some((c) => c.startsWith('0x')))
+  if (names.some((c) => c.startsWith('0x')))
     throw no(
       `The first row has to name the columns, so that no other number is taken for the amount. Put such a row above your list. ${example}`,
     );
   const at = { address: -1, amount: -1, name: -1, reference: -1 };
   for (const field of FIELDS) {
-    const found = heading.flatMap((c, i) => (HEADINGS[field].includes(c) ? [i] : []));
-    if (found.length > 1) throw no(`Two columns could be the ${field}: "${heading[sure(found[0])]}" and "${heading[sure(found[1])]}".`);
+    const found = names.flatMap((c, i) => (HEADINGS[field].has(heading(c)) ? [i] : []));
+    if (found.length > 1) throw no(`Two columns could be the ${field}: "${names[sure(found[0])]}" and "${names[sure(found[1])]}".`);
     at[field] = found[0] ?? -1;
   }
   if (at.address < 0 || at.amount < 0)
     throw no(
       `The first row must name the columns "address" and "amount", and if you like "name" and "reference". It has: ` +
-        `${heading.slice(0, 20).join(', ').slice(0, 300)}. Rename the column with the wallets to "address" and the one with the USDC to ` +
+        `${names.slice(0, 20).join(', ').slice(0, 300)}. Rename the column with the wallets to "address" and the one with the USDC to ` +
         `"amount". Keep one row for each payment: take out totals and check rows, or they are paid as well. ${example}`,
     );
   if (rows.length === 0) throw no('The list has a heading but no people.');
@@ -212,7 +237,7 @@ function linesOfCsv(text: string): Array<LineInput & { line: number }> {
     'Here a comma may have cut the amount in two. Write it like 1250.00, or put it in quotes.',
   );
   refuse(
-    rows.filter((r) => r.cells.length > heading.length),
+    rows.filter((r) => r.cells.length > names.length),
     'This row has more cells than the first row. A name with a comma or a semicolon in it does that: put it in quotes. ' +
       'Empty cells at the end have to go, or get a name in the first row.',
   );

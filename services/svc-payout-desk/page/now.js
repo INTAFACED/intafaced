@@ -4,7 +4,9 @@ import { h, Mark, short } from './kit.js';
 import { go, load } from './page.js';
 import { refill } from './people.js';
 import { insteadOf, insteadOfIt, light } from './picture.js';
-import { csvOf } from './csv.js';
+import { readings } from './amounts.js';
+import { csvOf, linksOf } from './csv.js';
+import { payAgain } from './new.js';
 import { take } from './service.js';
 import {
   Act,
@@ -14,6 +16,7 @@ import {
   copy,
   dayOf,
   EVERYBODY,
+  here,
   KV,
   left,
   monthOf,
@@ -21,9 +24,9 @@ import {
   Pane,
   plain,
   Press,
-  root,
   S,
   Said,
+  saveFile,
   Small,
   some,
   STATES,
@@ -99,6 +102,8 @@ const spoken = (words) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
+/** Whoever began with "Pay the same people again" has said it already. It still stands there to be read, and is asked for by a press of its own. */
+export const isAgainFor = ({ id, version }, words) => (paidFor = { of: `${id} ${version}`, words });
 /** Who of this list got the same amount before, when and in which payout, and what the new payment is for. Never only a tick: that is made in passing. */
 function Again(p, twice) {
   const of_ = `${p.id} ${p.version}`,
@@ -154,6 +159,45 @@ function Again(p, twice) {
     ),
   );
 }
+/** Amounts as a spreadsheet of another country writes them: read all at once, in the way that a person says, with the total before the press. */
+function Commas(p, err) {
+  const ways = readings(p);
+  if (!ways.length) return null;
+  const n = ways[0].cells.size,
+    all = n === 1 ? 'it' : `all ${n}`;
+  return h(
+    'div.commas',
+    null,
+    Said(
+      ways.length > 1
+        ? `${some(n, 'amount')} can be read in two ways. Which one is meant?`
+        : `${some(n, 'amount')} ${n === 1 ? 'is' : 'are'} written ${
+            ways[0].way === 'comma' && [...ways[0].cells.keys()].some((n) => p.lines.find((l) => l.line === n).amount.includes(','))
+              ? 'with a comma for the cents'
+              : 'in another way than we read them'
+          }. The total isn’t known yet.`,
+    ),
+    ways.map(({ cells, from, to, total }) =>
+      Act(
+        [
+          `Read ${all} like this: ${from} is ${plain(to)}`,
+          h('small', null, total ? `Then the list is ${plain(total)} USDC in all` : 'Other amounts are still missing'),
+        ],
+        async () => {
+          const edit = S.edit?.of === `${p.id} ${p.version}` ? S.edit : { cells: new Map(), out: new Set() },
+            read = new Map(edit.cells);
+          for (const [line, amount] of cells) read.set(line, { amount, ...read.get(line) });
+          await call('POST', `/v1/payouts/${p.id}/list`, { version: p.version, list: { csv: csvOf(p, { cells: read, out: edit.out }) } });
+          S.edit = null;
+          await load();
+          toast(`${some(n, 'amount')} read${total && !edit.cells.size && !edit.out.size ? `: ${plain(total)} USDC in all` : ''}.`, 6_000);
+        },
+        err,
+        ways.length > 1 ? '.press.quiet.wide.two-lines' : '.main-do.two-lines',
+      ),
+    ),
+  );
+}
 export function Now(p) {
   const err = h('div.err'),
     post = (path, body) => async () => {
@@ -186,6 +230,7 @@ export function Now(p) {
     return box(
       'To fix first',
       `${p.errors}`,
+      Commas(p, err),
       Problems(errors),
       Small('Put it right in the list, where it stands. Then it is checked again as a whole.'),
     );
@@ -261,6 +306,8 @@ export function Now(p) {
       Small(EVERYBODY(S.config.practice)),
     );
   }
+  if ((s === 'awaiting_approval' || s === 'approved') && Date.parse(p.approval.expiresAt) <= Date.now())
+    return box('The approval has ended', null, Approvers(p.approval), Said(p.note), Small(`It ended ${when(p.approval.expiresAt)}.`));
   if (s === 'awaiting_approval' || s === 'approved') {
     const c = codeOf(p.approveUrl),
       waits = p.noteCode && !['waiting_for_approval', 'sent_in_a_moment'].includes(p.noteCode);
@@ -363,18 +410,16 @@ export function Now(p) {
         Act(
           [Mark('save'), 'Download the statement'],
           async () => {
-            const name = `payout-${p.title.replace(/[^\w-]+/g, '-')}.csv`,
-              blob = await take(`/v1/payouts/${p.id}/statement.csv`, { authorization: `Bearer ${S.key}` }),
-              a = h('a', { href: URL.createObjectURL(blob), download: name });
-            root.append(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(a.href), 20_000);
-            toast(`${name} is saved.`);
+            const blob = await take(`/v1/payouts/${p.id}/statement.csv`, { authorization: `Bearer ${S.key}` }),
+              text = (await blob.text()).replace(/^\ufeff/, ''),
+              // For a program it is the time in London. Here it is the one on this screen, with how far that is from there.
+              own = text.replace(/\b20\d\d-\d\d-\d\dT[\d:.]+Z(?=,)/g, here);
+            saveFile(fileOf('payout', p), new Blob([`\ufeff${own}`], { type: 'text/csv' }));
           },
           err,
         ),
       ),
+      Links(p),
       back && p.final && !p.retriedBy
         ? h(
             'div.after-do',
@@ -395,6 +440,14 @@ export function Now(p) {
             'div.after-do',
             null,
             Press(by ? `Open ${by.title}` : 'Open the payout instead of it', () => go(`#/${p.retriedBy}`), '.press.quiet.wide'),
+          )
+        : null,
+      // Until then the network can still change it, and the note above says to wait.
+      p.final && p.lines.some((l) => l.state === 'paid')
+        ? h(
+            'div.after-do',
+            null,
+            Press('Pay these people again', () => payAgain(p), '.press.quiet.wide'),
           )
         : null,
     );
@@ -421,6 +474,27 @@ export function Now(p) {
           Press('Make a new one', () => go('#new'), '.press.quiet.wide'),
         )
       : null,
+  );
+}
+const fileOf = (what, p) => `${what}-${p.title.replace(/[^\w-]+/g, '-')}.csv`;
+/** Everybody's own page at once, to send each of them theirs. */
+function Links(p) {
+  if (!p.lines.every((l) => l.receiptUrl)) return null;
+  const all = p.lines.map((l) => `${l.name ?? short(l.address)}: ${l.receiptUrl}`).join('\n');
+  return h(
+    'div.links',
+    null,
+    h(
+      'div.acts',
+      null,
+      Press([Mark('link'), p.people === 1 ? 'Copy the personal link' : `Copy all ${p.people} links`], () =>
+        copy(all, p.people === 1 ? 'The link is copied.' : `${p.people} links are copied, one line for each person.`),
+      ),
+      p.people === 1
+        ? null
+        : Press('Save them as a file', () => saveFile(fileOf('links', p), new Blob([linksOf(p)], { type: 'text/csv' }))),
+    ),
+    Small(p.people === 1 ? 'It shows only this payment.' : 'Each link shows one payment. Send everybody only their own.'),
   );
 }
 /** What has happened, with its times, and what is still to come. */
