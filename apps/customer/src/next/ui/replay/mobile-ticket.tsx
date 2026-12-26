@@ -167,7 +167,10 @@ export function MobileTicket({
 
   const coin = coinOf(pos.symbol);
   const isIso = pos.marginMode === 'isolated';
-  const existingStops = scenario.orders.filter((o) => o.symbol === pos.symbol && o.kind === 'stop' && o.triggerPrice !== null);
+  const closeSide: 'buy' | 'sell' = pos.side === 'long' ? 'sell' : 'buy';
+  const existingStops = scenario.orders.filter(
+    (o) => o.symbol === pos.symbol && o.kind === 'stop' && o.reduceOnly && o.side === closeSide && o.triggerPrice !== null,
+  );
   const existingStop = existingStops[0] ?? null;
   const multiStops = existingStops.length > 1;
   const stopsUnavailable = scenario.source === 'address' || scenario.source === 'borrowed';

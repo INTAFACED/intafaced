@@ -859,4 +859,48 @@ test('replay-plug and MobileTicket surface standing stops honestly and suppress 
     root.render(<MobileTicket key="addr-ticket" scenario={publicAddr} selectedSymbol="BTC-PERP" running={false} onRun={() => {}} />);
   });
   expect(document.body.textContent ?? '').toContain('Unfilled stops aren’t in public Hyperliquid history.');
+
+  // 4. Waiting entry trigger (reduceOnly: false, buy-stop above a long) must NOT look like a protective stop or silence "no stop".
+  const withEntryTrigger: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-entry-trigger',
+    source: 'practice',
+    orders: [
+      {
+        id: 'entry-stop-1',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        kind: 'stop',
+        price: '51000',
+        triggerPrice: '50500',
+        size: '1',
+        reduceOnly: false,
+      },
+    ],
+  };
+  const plugEntry = createReplayPlug({ scenario: withEntryTrigger, onDecision: async () => ({ ok: true }) });
+  const entryPos = plugEntry.positions.read();
+  expect(entryPos.is).toBe('known');
+  if (entryPos.is === 'known') {
+    const btc = entryPos.value.find((p) => p.market === 'BTC-PERP');
+    expect(btc?.stop).toBeNull();
+    expect(btc?.guards).toEqual([]);
+  }
+  const entryDangers = plugEntry.dangers.read();
+  expect(entryDangers.is).toBe('known');
+  if (entryDangers.is === 'known') {
+    expect(entryDangers.value.some((d) => d.market === 'BTC-PERP')).toBe(true);
+  }
+  const entryOrders = plugEntry.orders.read();
+  expect(entryOrders.is).toBe('known');
+  if (entryOrders.is === 'known') {
+    expect(entryOrders.value).toHaveLength(1);
+  }
+  await act(async () => {
+    root.render(<MobileTicket key="entry-ticket" scenario={withEntryTrigger} selectedSymbol="BTC-PERP" running={false} onRun={() => {}} />);
+  });
+  const entryTicketText = document.body.textContent ?? '';
+  expect(entryTicketText).toContain('Set stop');
+  expect(entryTicketText).not.toContain('Standing stop');
+  expect(entryTicketText).not.toContain('Remove stop');
 });

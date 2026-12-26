@@ -366,10 +366,13 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const value = mul(p.size, p.markPrice, 'half-up');
       const room =
         p.liquidationPrice && cmp(p.markPrice, '0') > 0 ? div(abs(sub(p.markPrice, p.liquidationPrice)), p.markPrice, 'half-up') : null;
-      const stopOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'stop' && o.triggerPrice);
-      const targetOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'target' && o.triggerPrice);
+      const closeSide: 'buy' | 'sell' = p.side === 'long' ? 'sell' : 'buy';
+      const isClosingTrigger = (o: ReplayScenarioPublic['orders'][number], kind: 'stop' | 'target') =>
+        o.symbol === p.symbol && o.kind === kind && o.reduceOnly && o.side === closeSide && o.triggerPrice !== null;
+      const stopOrd = scenario.orders.find((o) => isClosingTrigger(o, 'stop'));
+      const targetOrd = scenario.orders.find((o) => isClosingTrigger(o, 'target'));
       const guards = scenario.orders.flatMap((o) =>
-        o.symbol === p.symbol && (o.kind === 'stop' || o.kind === 'target') && o.triggerPrice !== null
+        (isClosingTrigger(o, 'stop') || isClosingTrigger(o, 'target')) && o.triggerPrice !== null
           ? [
               {
                 orderId: o.id,

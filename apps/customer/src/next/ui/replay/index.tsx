@@ -545,10 +545,15 @@ export function ReplayRoom({
   );
 
   const activePosition = useMemo(() => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? null, [scenario, selectedSymbol]);
-  const activeStop = useMemo(
-    () => scenario?.orders.find((o) => o.symbol === selectedSymbol && o.kind === 'stop' && o.triggerPrice !== null) ?? null,
-    [scenario, selectedSymbol],
-  );
+  const activeStop = useMemo(() => {
+    if (!scenario || !activePosition) return null;
+    const closeSide: 'buy' | 'sell' = activePosition.side === 'long' ? 'sell' : 'buy';
+    return (
+      scenario.orders.find(
+        (o) => o.symbol === activePosition.symbol && o.kind === 'stop' && o.reduceOnly && o.side === closeSide && o.triggerPrice !== null,
+      ) ?? null
+    );
+  }, [scenario, activePosition]);
   const activeMarket = useMemo(
     () => scenario?.markets.find((m) => m.symbol === selectedSymbol) ?? scenario?.markets[0] ?? null,
     [scenario, selectedSymbol],
