@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  NOTIFY_PUSH_KEY,
+  NOTIFY_REGISTER_TARGET,
+  NOTIFY_REMOVE_TARGET,
+  NOTIFY_VERIFY_TARGET,
+} from '@intafaced/contracts/notify-procedures';
+import { NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
 import type { ApiClient } from '../../../shared/api';
 import { clearPushOwner, readPushOwner, writePushOwner, type PushHost } from '../../../features/notifications/screen/push-device';
 import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, reconcilePushOwner } from './telling';
@@ -56,18 +63,18 @@ describe('device push setup and cross-user isolation', () => {
     const verifiedCodes: string[] = [];
     const mutedCalls: unknown[] = [];
     const api = fakeApi({
-      'notify.pushKey': () => ({ ok: true, data: { publicKey: VAPID_KEY, unsetCode: null } }),
-      'notify.registerTarget': () => {
+      [NOTIFY_PUSH_KEY.name]: () => ({ ok: true, data: { publicKey: VAPID_KEY, unsetCode: null } }),
+      [NOTIFY_REGISTER_TARGET.name]: () => {
         queueMicrotask(() => {
           for (const fn of listeners) fn({ data: { type: 'intafaced:push-verify', body: 'Your code is 314159.' } });
         });
         return { ok: true, data: { status: 'sent', channel: 'push', code: null, expiresAt: new Date(Date.now() + 60_000).toISOString() } };
       },
-      'notify.verifyTarget': (input) => {
+      [NOTIFY_VERIFY_TARGET.name]: (input) => {
         verifiedCodes.push((input as { code: string }).code);
         return { ok: true, data: { verified: true, code: null } };
       },
-      'notify.setMute': (input) => {
+      [NOTIFY_SET_MUTE.name]: (input) => {
         mutedCalls.push(input);
         return { ok: true, data: [{ channel: 'push', muted: false }] };
       },
@@ -112,7 +119,7 @@ describe('device push setup and cross-user isolation', () => {
     };
     const removed: string[] = [];
     const api = fakeApi({
-      'notify.removeTarget': (input) => {
+      [NOTIFY_REMOVE_TARGET.name]: (input) => {
         removed.push((input as { channel: string }).channel);
         return { ok: true, data: { removed: true } };
       },
