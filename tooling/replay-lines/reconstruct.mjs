@@ -461,9 +461,9 @@ export function buildTradeFacts(perpFills) {
  * Reconstruct the full normalized account timeline ready for sentence, Guardian, Last Year, and 100-ideas replays.
  */
 export function reconstructAccount(rawAccount, { candlesByCoin, marketMap }) {
-  const fills = (rawAccount.fills ?? [])
+  const rawFills = (rawAccount.fills ?? [])
     .filter((f) => !f.coin.startsWith('@') && !f.coin.includes('/'))
-    .map((f) => ({
+    .map((f, idx) => ({
       orderId: String(f.orderId ?? `${f.coin}:${f.atMs}`),
       coin: f.coin,
       side: f.side,
@@ -476,8 +476,60 @@ export function reconstructAccount(rawAccount, { candlesByCoin, marketMap }) {
       feeCoin: f.feeCoin ?? 'USDC',
       liquidates: Boolean(f.liquidates),
       atMs: Number(f.atMs),
+      _origIdx: idx,
     }))
-    .sort((a, b) => a.atMs - b.atMs);
+    .sort((a, b) => a.atMs - b.atMs || a._origIdx - b._origIdx);
+
+  // Chain-order multiple fills sharing the exact same (coin, atMs) so `prev.after === next.before`
+  const fills = [];
+  const runningByCoin = new Map();
+  for (let i = 0; i < rawFills.length;) {
+    let j = i + 1;
+    while (j < rawFills.length && rawFills[j].atMs === rawFills[i].atMs) j += 1;
+    if (j - i === 1) {
+      const f = rawFills[i];
+      fills.push(f);
+      runningByCoin.set(f.coin, add(f.before, f.side === 'buy' ? f.size : -f.size));
+    } else {
+      // Group this millisecond by coin while preserving inter-coin order
+      const byCoin = new Map();
+      const coinOrder = [];
+      for (let k = i; k < j; k += 1) {
+        const f = rawFills[k];
+        if (!byCoin.has(f.coin)) {
+          byCoin.set(f.coin, []);
+          coinOrder.push(f.coin);
+        }
+        byCoin.get(f.coin).push(f);
+      }
+      for (const coin of coinOrder) {
+        const group = byCoin.get(coin);
+        if (group.length === 1) {
+          const f = group[0];
+          fills.push(f);
+          runningByCoin.set(coin, add(f.before, f.side === 'buy' ? f.size : -f.size));
+          continue;
+        }
+        const remaining = [...group];
+        let expected = runningByCoin.has(coin) ? runningByCoin.get(coin) : null;
+        if (expected === null) {
+          // Pick the chain head whose `before` is not produced as any other fill's `after` in this millisecond
+          const afterSet = new Set(remaining.map((x) => add(x.before, x.side === 'buy' ? x.size : -x.size)));
+          const head = remaining.find((x) => !afterSet.has(x.before));
+          if (head) expected = head.before;
+        }
+        while (remaining.length > 0) {
+          let pickIdx = expected !== null ? remaining.findIndex((x) => x.before === expected) : 0;
+          if (pickIdx < 0) pickIdx = 0;
+          const [picked] = remaining.splice(pickIdx, 1);
+          fills.push(picked);
+          expected = add(picked.before, picked.side === 'buy' ? picked.size : -picked.size);
+        }
+        runningByCoin.set(coin, expected);
+      }
+    }
+    i = j;
+  }
 
   const funding = (rawAccount.funding ?? [])
     .map((r) => ({
