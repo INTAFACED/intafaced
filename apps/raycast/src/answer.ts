@@ -1,4 +1,5 @@
 /** What a command, the card and the sign in the menu bar show. All of them ask here, so they can't differ. */
+import { bareTrades } from '../../customer/src/next/base/command/questions';
 import { openIn, symbolOf } from './engine/account';
 import { tell, type Told } from './engine/tell';
 import { kept } from './keep';
@@ -34,14 +35,18 @@ export async function ask(byPerson: boolean, by: Look = look): Promise<Shown> {
   const once = async (): Promise<Shown> => {
     const notes = await Notes.open();
     try {
-      let coin: string | null = null;
-      const { reading, worstDay } = await by(address, notes, (reading) => {
-        const { safe } = tell(reading, known);
-        if (!NO_HISTORY.test(safe.why)) return null;
-        coin = openIn(reading.account).find((one) => [one.coin, symbolOf(one.coin)].includes(safe.market ?? ''))?.coin ?? null;
-        return coin;
+      const { reading, worstDays } = await by(address, notes, (reading) => {
+        const { safe, hurt } = tell(reading, known);
+        if (!NO_HISTORY.test(safe.why)) return [];
+        // The one named so far comes first. The others too, because the one is named whose own worst day would cost most.
+        const markets = [safe.market, ...bareTrades(safe.market, hurt.list).map(({ market }) => market)];
+        const open = openIn(reading.account);
+        return [
+          ...new Set(markets.flatMap((market) => open.find((one) => [one.coin, symbolOf(one.coin)].includes(market ?? ''))?.coin ?? [])),
+        ];
       });
-      return { is: 'told', address, told: tell(reading, known, coin && worstDay ? { [symbolOf(coin)]: worstDay } : null) };
+      const byMarket = Object.fromEntries([...worstDays].map(([coin, move]) => [symbolOf(coin), move]));
+      return { is: 'told', address, told: tell(reading, known, byMarket) };
     } catch {
       if (notes.short === 'minute') return { is: 'wait', words: ENOUGH, until: notes.freeAt() };
       return { is: 'no answer', words: notes.short === 'busy' ? BUSY : SILENT };

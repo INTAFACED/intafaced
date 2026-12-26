@@ -15,9 +15,7 @@ const COINS: RealCoins = {
   named: new Map([['USDC', 0]]),
 };
 
-async function waitDone(
-  poll: () => Promise<{ readonly value: ReplayLookupState | null }>,
-): Promise<ReplayLookupState> {
+async function waitDone(poll: () => Promise<{ readonly value: ReplayLookupState | null }>): Promise<ReplayLookupState> {
   return vi.waitFor(async () => {
     const res = (await poll()).value;
     if (!res || res.state === 'waiting' || res.state === 'reading') {
@@ -223,6 +221,8 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     };
     const reads = {
       account: vi.fn(async () => realAccount),
+      money: vi.fn(async () => 'by list' as const),
+      spot: vi.fn(async () => []),
       positions: vi.fn(async () => realAccount.lists),
       fills: vi.fn(async () => ({ lines: [realFill], fromMs: null })),
       fillsByTime: vi.fn(async () => ({ lines: [realFill], fromMs: null, truncated: false })),
@@ -233,6 +233,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
       coins: vi.fn(async () => COINS),
       traders: vi.fn(async () => []),
       funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
       moves: vi.fn(async () => ({ fromMs: null, lines: [] })),
     } satisfies PublicReads & ReplayAddressReads;
 
@@ -607,9 +608,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
           if (!r.body.includes('"stop_loss"')) continue;
           const parsed: unknown = JSON.parse(r.body);
           if (parsed === null || typeof parsed !== 'object') continue;
-          const stripped = Object.fromEntries(
-            Object.entries(parsed).filter(([k]) => k !== 'endedAt' && k !== 'amountHistory'),
-          );
+          const stripped = Object.fromEntries(Object.entries(parsed).filter(([k]) => k !== 'endedAt' && k !== 'amountHistory'));
           db.prepare('UPDATE orders SET body = ? WHERE account = ? AND cloid = ?').run(JSON.stringify(stripped), r.account, r.cloid);
         }
       } finally {

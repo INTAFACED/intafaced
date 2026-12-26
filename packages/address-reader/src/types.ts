@@ -39,6 +39,8 @@ export interface RealList {
   /** All the money of this list, open profit included. It says something only when money stands `by list`. */
   readonly worth: Amount;
   readonly positions: readonly RealPosition[];
+  /** The exchange's own timestamp for this list's snapshot when read directly. */
+  readonly atMs?: number;
 }
 
 export interface RealCoin {
@@ -162,6 +164,24 @@ export interface RealMove {
   readonly other: string | null;
   /** When the exchange listed it. A withdrawal has left some minutes before. */
   readonly atMs: number;
+}
+
+/**
+ * One non-trade ledger update expressed as its exact USDC effect on margin-backing cash.
+ * Null delta means the move's margin effect is unknown or ambiguous (for example a backstop liquidation or an unrecognised type).
+ */
+export interface RealMarginMove {
+  readonly id: string;
+  readonly atMs: number;
+  /** For withdrawals, the signed departure time (`<= atMs`) when published by the exchange. */
+  readonly leftAtMs?: number;
+  readonly kind: string;
+  /** Exact USDC effect on main perp (`""`) when the account keeps money `by list`. */
+  readonly perpDelta: Amount | null;
+  /** Exact USDC effect on shared USDC when the account keeps money `together`. */
+  readonly unifiedDelta: Amount | null;
+  /** For `send` touching named builder dexes (e.g. `xyz`), exact USDC effect per dex when `by list`. */
+  readonly dexDeltas?: Readonly<Record<string, Amount>>;
 }
 
 /** What the exchange counted for the address at one moment, vaults and staking too. `made` counts up to now, so it ends at zero. */

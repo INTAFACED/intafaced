@@ -125,6 +125,7 @@ const orders = createOrders({
   turnedDown: (what) => turnedDown(what),
   tradingFirst: async () => (await access.mayTrade()) === false,
   feeFirst: () => lacks('fee'),
+  feeAgreed: access.feeAgreed,
   asksThem,
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
@@ -305,6 +306,31 @@ const typed: SayDeps = {
   preview: orders.preview,
   reads: orders.reads,
 };
+const worstDayCache = new WeakMap<object, { readonly at: number; readonly move: WorstDayMove }>();
+const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get) => {
+  const posRead = get(account.positions);
+  if (!('value' in posRead) || posRead.value.length === 0) {
+    return { is: 'known', value: {}, at: 'at' in posRead ? posRead.at : 0 };
+  }
+  const byMarket: Record<MarketId, WorstDayMove> = {};
+  let at = posRead.at;
+  for (const pos of posRead.value) {
+    const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
+    if (!has(past)) continue;
+    const raw = past.value;
+    const cached = worstDayCache.get(raw);
+    const move =
+      cached && cached.at === past.at
+        ? cached.move
+        : 'from' in raw
+          ? worstDayFromPastPrices(raw, past.at)
+          : worstDayFromVenueCandles(raw, past.at);
+    if (!cached || cached.at !== past.at) worstDayCache.set(raw, { at: past.at, move });
+    byMarket[pos.market] = move;
+    if (past.at > at) at = past.at;
+  }
+  return { is: 'known', value: byMarket, at };
+});
 const risk = createRisk({
   holds: orders.holds,
   preview: orders.preview,
@@ -321,6 +347,7 @@ const risk = createRisk({
   safeMoneyUnread: () => bills.read().is !== 'known' || (oneLineOn() && safeMoneyStore.read().is !== 'known'),
   have: money.have,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
+  worstDay: liveWorstDay,
 });
 let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
@@ -637,31 +664,6 @@ const person = createPerson({
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
-const worstDayCache = new WeakMap<object, { readonly at: number; readonly move: WorstDayMove }>();
-const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get) => {
-  const posRead = get(account.positions);
-  if (!('value' in posRead) || posRead.value.length === 0) {
-    return { is: 'known', value: {}, at: 'at' in posRead ? posRead.at : 0 };
-  }
-  const byMarket: Record<MarketId, WorstDayMove> = {};
-  let at = posRead.at;
-  for (const pos of posRead.value) {
-    const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
-    if (!has(past)) continue;
-    const raw = past.value;
-    const cached = worstDayCache.get(raw);
-    const move =
-      cached && cached.at === past.at
-        ? cached.move
-        : 'from' in raw
-          ? worstDayFromPastPrices(raw, past.at)
-          : worstDayFromVenueCandles(raw, past.at);
-    if (!cached || cached.at !== past.at) worstDayCache.set(raw, { at: past.at, move });
-    byMarket[pos.market] = move;
-    if (past.at > at) at = past.at;
-  }
-  return { is: 'known', value: byMarket, at };
-});
 const lineKept = keeper(riskScope, { visitor: false });
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
@@ -681,6 +683,7 @@ const oneLine = createLines({
   rules: ownRules.rules,
   leaving: risk.leaving,
   worstDay: liveWorstDay,
+  stops: risk.sharedStops,
   silence: safeMoneyStore.silence,
   dayOffered: safeMoneyStore.dayOffered,
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),

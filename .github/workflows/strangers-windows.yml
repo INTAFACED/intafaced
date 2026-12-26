@@ -180,6 +180,12 @@ jobs:
           $chrome = (Get-Item "C:\Program Files\Google\Chrome\Application\chrome.exe" -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
           Write-Host "Real Windows Google Chrome version: $chrome"
           Write-Host "PostgreSQL bin: $pgBin"
+      - name: A camera for the screen
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress | Select-Object -Last 3
       - name: Run Real Windows Chrome replay against local practice exchange
         env:
           INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}

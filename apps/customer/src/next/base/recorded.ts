@@ -7,7 +7,10 @@ import type { ReplayCallResult, ReplayDecision, ReplayPart, ReplayRunResult, Rep
 
 /** On for everybody. `?ten-minutes=0` turns it off for this tab, also after the address has moved on, and here it goes off for all. */
 const SWITCH = 'ten-minutes',
-  ON = true;
+  ON = true,
+  /** The same on the phone, which has a design of its own: `?ten-minutes-phone=0` turns off only that one. */
+  PHONE = 'ten-minutes-phone',
+  ON_PHONE = true;
 const store = (kind: 'local' | 'session'): Storage | null => {
   try {
     return kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;
@@ -17,23 +20,28 @@ const store = (kind: 'local' | 'session'): Storage | null => {
 };
 const said = (word: string | null | undefined): boolean | null =>
   word == null ? null : /^(?:|1|true|on)$/i.test(word.trim()) ? true : /^(?:0|false|off)$/i.test(word.trim()) ? false : null;
-const KEY = `intafaced:switch:${SWITCH}`;
 /** Read once for each page: nothing on it may come or go while somebody looks at it. */
-let on: boolean | null = null;
-export function recordedOn(): boolean {
-  if (on !== null) return on;
-  const tab = store('session'),
-    asked = said(typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(SWITCH));
+const read = new Map<string, boolean>();
+function turned(name: string, first: boolean): boolean {
+  const had = read.get(name);
+  if (had !== undefined) return had;
+  const key = `intafaced:switch:${name}`,
+    tab = store('session'),
+    asked = said(typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(name));
+  let on = asked ?? first;
   try {
-    if (asked !== null) tab?.setItem(KEY, asked ? '1' : '0');
-    on = asked ?? said(tab?.getItem(KEY)) ?? said(store('local')?.getItem(KEY)) ?? ON;
+    if (asked !== null) tab?.setItem(key, asked ? '1' : '0');
+    on = asked ?? said(tab?.getItem(key)) ?? said(store('local')?.getItem(key)) ?? first;
   } catch {
-    on = asked ?? ON;
+    // Without storage the address alone says it.
   }
+  read.set(name, on);
   return on;
 }
+export const recordedOn = (): boolean => turned(SWITCH, ON);
+export const recordedOnPhone = (): boolean => recordedOn() && turned(PHONE, ON_PHONE);
 /** For a test: the next question reads the address again. */
-export const askAgain = (): void => void (on = null);
+export const askAgain = (): void => read.clear();
 
 // ---------------------------------------------------------------- the session
 

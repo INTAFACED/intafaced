@@ -414,8 +414,8 @@ describe('ten-minute twin-future replay', () => {
     };
     const emptyAccount: RealAccount = {
       money: 'together',
-      lists: [{ list: '', token: 0, worth: a('4200'), positions: [] }],
-      coins: [],
+      lists: [{ list: '', token: 0, worth: a('4248.62'), positions: [] }],
+      coins: [{ token: 0, name: 'USDC', total: a('4248.62') }],
       orders: [],
       sliced: [],
       leverage: new Map(),
@@ -452,7 +452,10 @@ describe('ten-minute twin-future replay', () => {
       },
       history: {
         candles,
-        candlesSoFar: async ({ startMs: s, endMs: e, turn }) => ({ rows: await candles({ startMs: s, endMs: e, turn }), wholeToMs: e - 45_000 }),
+        candlesSoFar: async ({ startMs: s, endMs: e, turn }) => ({
+          rows: await candles({ startMs: s, endMs: e, turn }),
+          wholeToMs: e - 45_000,
+        }),
         wideBook: async () => {
           throw new Error('no book');
         },
@@ -674,6 +677,8 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('positions() should be used instead of WebSocket account()');
         }),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
           fromMs,
@@ -681,6 +686,8 @@ describe('ten-minute twin-future replay', () => {
           truncated: false,
         })),
         fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => record),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -826,6 +833,8 @@ describe('ten-minute twin-future replay', () => {
       account: vi.fn(async () => {
         throw new Error('unused');
       }),
+      money: vi.fn(async () => 'by list' as const),
+      spot: vi.fn(async () => []),
       positions: vi.fn(async () => positions),
       fillsByTime: vi.fn(async (_addr: string, { fromMs }: { fromMs: number }) => ({
         fromMs,
@@ -833,6 +842,8 @@ describe('ten-minute twin-future replay', () => {
         truncated: false,
       })),
       fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+      funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
       record: vi.fn(async () => record),
       role: vi.fn(async () => ({ is: 'account' as const })),
       volume: vi.fn(async () => new Map()),
@@ -863,7 +874,9 @@ describe('ten-minute twin-future replay', () => {
           list: 'xyz',
           token: 0,
           worth: a('5000'),
-          positions: [{ coin: 'xyz:TSLA', size: a('10'), value: a('4000'), profit: a('100'), margin: a('400'), isolated: false, leverage: 10 }],
+          positions: [
+            { coin: 'xyz:TSLA', size: a('10'), value: a('4000'), profit: a('100'), margin: a('400'), isolated: false, leverage: 10 },
+          ],
         },
       ]),
       history: baseHistory,
@@ -919,7 +932,14 @@ describe('ten-minute twin-future replay', () => {
       const openMs = coarseStartMs - 60 * 60_000 + i * 60_000;
       const inDip = openMs >= coarseStartMs + 10 * 60_000 && openMs < coarseStartMs + 20 * 60_000;
       const px = inDip ? '49990' : '50000';
-      return { openMs, open: inDip && openMs === coarseStartMs + 10 * 60_000 ? '50000' : px, high: '50000', low: px, close: px, volume: '1' };
+      return {
+        openMs,
+        open: inDip && openMs === coarseStartMs + 10 * 60_000 ? '50000' : px,
+        high: '50000',
+        low: px,
+        close: px,
+        volume: '1',
+      };
     });
     const allBtc = [...smallDipBtc, ...bigBtc];
 
@@ -1110,6 +1130,8 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('unused');
         }),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [
           {
             list: '',
@@ -1121,6 +1143,8 @@ describe('ten-minute twin-future replay', () => {
         ]),
         fillsByTime,
         fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => record),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -1215,9 +1239,13 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('unused');
         }),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({ fromMs, lines: [], truncated: false })),
         fills: vi.fn(async () => ({ fromMs: null, lines: [oldFill] })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => flatRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -1270,6 +1298,8 @@ describe('ten-minute twin-future replay', () => {
         account: vi.fn(async () => {
           throw new Error('unused');
         }),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
           fromMs,
@@ -1277,6 +1307,8 @@ describe('ten-minute twin-future replay', () => {
           truncated: false,
         })),
         fills: vi.fn(async () => ({ fromMs: null, lines: reboundFills })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => flatRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),

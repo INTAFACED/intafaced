@@ -40,7 +40,7 @@ const TO_KNOW: ReadonlySet<string> = new Set(['keys', 'keys:run', 'other account
 export function tell(reading: Reading, known: readonly string[] = [], worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null): Told {
   const facts = factsOf({ ...reading, until: reading.look.now + DAY, known: new Set(known) });
   // Nobody can be rung from here, so nothing stands in for a stop, as in the app's own check (`live/risk/walk.ts`).
-  const { answer } = judge(facts, NONE, { ears: false, rings: false });
+  const { answer } = judge(facts, NONE, { ears: false, rings: false, worstDay: worstDay ?? null });
   const dangers = facts.positions.length > 0 ? dangersOf(aroundOf(reading, facts)) : [];
   const have = haveOf(reading);
 

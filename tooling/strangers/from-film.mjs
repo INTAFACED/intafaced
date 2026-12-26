@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Measures the way from a page on another address to the standing desk on this machine's real Google Chrome: from the press on, with nothing cached and then with
 // everything cached. The practice stack's own front stands behind a small local door that speaks h2 and brotli, as a public front does.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { X509Certificate, createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import http2 from 'node:http2';
@@ -18,11 +19,32 @@ const state = JSON.parse(fs.readFileSync(path.join(process.env.LOCAL_STACK_STATE
   front = new URL(state.customerUrl);
 fs.mkdirSync(out, { recursive: true });
 const { chromium } = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
-execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', path.join(out, 'k.pem'), '-out', path.join(out, 'c.pem'), '-days', '2', '-subj', '/CN=app.example'], {
-  stdio: 'ignore',
-  env: { ...process.env, MSYS_NO_PATHCONV: '1' },
-});
+execFileSync(
+  'openssl',
+  [
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-keyout',
+    path.join(out, 'k.pem'),
+    '-out',
+    path.join(out, 'c.pem'),
+    '-days',
+    '2',
+    '-subj',
+    '/CN=app.example',
+  ],
+  {
+    stdio: 'ignore',
+    env: { ...process.env, MSYS_NO_PATHCONV: '1' },
+  },
+);
 const [key, cert] = ['k.pem', 'c.pem'].map((f) => fs.readFileSync(path.join(out, f)));
+const pin = createHash('sha256')
+  .update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' }))
+  .digest('base64');
 for (const f of ['k.pem', 'c.pem']) fs.rmSync(path.join(out, f));
 
 let goal = '';
@@ -37,32 +59,49 @@ const door = http2.createSecureServer({ key, cert, allowHTTP1: true }, (q, r) =>
   if ((q.headers[':authority'] ?? q.headers.host).startsWith(FILM)) {
     r.setHeader('content-type', 'text/html');
     return r.end(
-      `<!doctype html><title>film</title><style>html,body{margin:0;height:100%;background:#0a2a1a}</style><script>addEventListener('click',(e)=>{pressed(performance.timeOrigin+e.timeStamp);location.href=${JSON.stringify(goal)}})</script>`,
+      `<!doctype html><title>film</title><style>html,body{margin:0;height:100%;background:#0a5a2a}i{position:fixed;inset:0 auto auto 0;width:60px;height:60px;background:#000}</style><i id=k></i><script>addEventListener('click',(e)=>{k.style.background='#fff';pressed(performance.timeOrigin+e.timeStamp);location.href=${JSON.stringify(goal)}})</script>`,
     );
   }
-  const ask = http.request({ host: front.hostname, port: front.port, method: q.method, path: q.url, headers: { ...mine(q.headers), 'accept-encoding': 'identity' } }, (a) => {
-    const type = a.headers['content-type'] ?? '',
-      kept = q.url.startsWith('/assets/') && a.statusCode === 200,
-      head = Object.fromEntries(Object.entries(a.headers).filter(([k]) => !['connection', 'transfer-encoding', 'keep-alive', 'content-length'].includes(k)));
-    if (kept) head['cache-control'] = 'public, max-age=31536000, immutable';
-    if (!/javascript|css|json|html|svg/.test(type)) {
-      r.writeHead(a.statusCode, head);
-      return void a.pipe(r);
-    }
-    const parts = [];
-    a.on('data', (d) => parts.push(d)).on('end', () => {
-      const small = (kept && squeezed.get(q.url)) || zlib.brotliCompressSync(Buffer.concat(parts), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
-      if (kept) squeezed.set(q.url, small);
-      r.writeHead(a.statusCode, { ...head, 'content-encoding': 'br' });
-      r.end(small);
-    });
-  });
+  const ask = http.request(
+    {
+      host: front.hostname,
+      port: front.port,
+      method: q.method,
+      path: q.url,
+      headers: { ...mine(q.headers), 'accept-encoding': 'identity' },
+    },
+    (a) => {
+      const type = a.headers['content-type'] ?? '',
+        kept = q.url.startsWith('/assets/') && a.statusCode === 200,
+        head = Object.fromEntries(
+          Object.entries(a.headers).filter(([k]) => !['connection', 'transfer-encoding', 'keep-alive', 'content-length'].includes(k)),
+        );
+      if (kept) head['cache-control'] = 'public, max-age=31536000, immutable';
+      if (!/javascript|css|json|html|svg/.test(type)) {
+        r.writeHead(a.statusCode, head);
+        return void a.pipe(r);
+      }
+      const parts = [];
+      a.on('data', (d) => parts.push(d)).on('end', () => {
+        const small =
+          (kept && squeezed.get(q.url)) ||
+          zlib.brotliCompressSync(Buffer.concat(parts), { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } });
+        if (kept) squeezed.set(q.url, small);
+        r.writeHead(a.statusCode, { ...head, 'content-encoding': 'br' });
+        r.end(small);
+      });
+    },
+  );
   ask.on('error', () => r.destroy());
   q.pipe(ask);
 });
 door.on('upgrade', (q, s, head) => {
   const u = net.connect(+front.port, front.hostname, () => {
-    u.write(`${q.method} ${q.url} HTTP/1.1\r\n${Object.entries(mine(q.headers)).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`);
+    u.write(
+      `${q.method} ${q.url} HTTP/1.1\r\n${Object.entries(mine(q.headers))
+        .map(([k, v]) => `${k}: ${v}\r\n`)
+        .join('')}\r\n`,
+    );
     u.write(head);
     u.pipe(s);
     s.pipe(u);
@@ -88,7 +127,7 @@ const watch = () => {
     ));
   const see = () => {
     if (q('.waiting').length) at('loadingPicture');
-    if (q('.summit .box .panel').length && q('.summit .orderForm input').length) at('desk'), (window.__first ??= rects());
+    if (q('.summit .box .panel').length && q('.summit .orderForm input').length) (at('desk'), (window.__first ??= rects()));
     if (q('.ph .sh').length) at('desk');
     if (says('.summit .strip', /\d,\d{3}/) || says('.ph .sh', /\$\d+,\d{3}/)) at('price');
     if (says('.summit [data-box^=book]', /\d,\d{3}[\s\S]*\d,\d{3}/)) at('book');
@@ -107,7 +146,8 @@ const watch = () => {
   requestAnimationFrame(see);
   window.__shift = [];
   new PerformanceObserver((l) => {
-    for (const e of l.getEntries()) window.__shift.push([Math.round(performance.timeOrigin + e.startTime), Math.round(e.value * 1e4) / 1e4]);
+    for (const e of l.getEntries())
+      window.__shift.push([Math.round(performance.timeOrigin + e.startTime), Math.round(e.value * 1e4) / 1e4]);
   }).observe({ type: 'layout-shift', buffered: true });
 };
 const KEYS = ['head', 'who', 'lastFile', 'begins', 'fcp', 'desk', 'price', 'book', 'chart', 'takeOver', 'loadingPicture'];
@@ -141,39 +181,118 @@ async function cross({ page, cdp, shot }) {
       on: document.querySelector('.topbar nav [aria-pressed=true]')?.textContent,
       head: abs(n.responseStart),
       who: abs(a.find((x) => /auth\.refresh/.test(x.name))?.responseEnd ?? 0),
-      lastFile: abs(Math.max(0, ...a.filter((x) => /page-desk[^/]*\.(js|css)$|page-phone[^/]*\.js$/.test(x.name) && x.startTime < 1500).map((x) => x.responseEnd))),
+      lastFile: abs(
+        Math.max(
+          0,
+          ...a.filter((x) => /page-desk[^/]*\.(js|css)$|page-phone[^/]*\.js$/.test(x.name) && x.startTime < 1500).map((x) => x.responseEnd),
+        ),
+      ),
       fcp: abs(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0),
       ...window.__m,
       kb: Math.round(a.reduce((s, x) => s + x.encodedBodySize, 0) / 1024),
       fetched: Math.round(a.reduce((s, x) => s + x.transferSize, 0) / 1024),
-      moved: Object.keys(now).filter((k) => was[k] && was[k] !== now[k]).map((k) => [k, was[k], now[k]]),
+      moved: Object.keys(now)
+        .filter((k) => was[k] && was[k] !== now[k])
+        .map((k) => [k, was[k], now[k]]),
       shift: window.__shift,
     };
   });
   if (shot) {
     await cdp.send('Page.stopScreencast').catch(() => {});
     cdp.off('Page.screencastFrame', seen);
-    for (const [t, d] of frames) fs.writeFileSync(path.join(out, `${shot}-${String(Math.max(0, Math.round(t - pressed))).padStart(5, '0')}.jpg`), Buffer.from(d, 'base64'));
+    for (const [t, d] of frames)
+      fs.writeFileSync(
+        path.join(out, `${shot}-${String(Math.max(0, Math.round(t - pressed))).padStart(5, '0')}.jpg`),
+        Buffer.from(d, 'base64'),
+      );
   }
   return Object.fromEntries(
-    Object.entries(r).map(([k, v]) => [k, typeof v === 'number' && v > 1e12 ? Math.round(v - pressed) : k === 'shift' ? v.map(([t, x]) => [Math.round(t - pressed), x]) : v]),
+    Object.entries(r).map(([k, v]) => [
+      k,
+      typeof v === 'number' && v > 1e12 ? Math.round(v - pressed) : k === 'shift' ? v.map(([t, x]) => [Math.round(t - pressed), x]) : v,
+    ]),
   );
 }
 const mid = (rows, k) => {
-  const a = rows.map((r) => r[k]).filter((x) => typeof x === 'number').sort((x, y) => x - y);
+  const a = rows
+    .map((r) => r[k])
+    .filter((x) => typeof x === 'number')
+    .sort((x, y) => x - y);
   return a[a.length >> 1];
 };
 const LINES = [
   ['a line of 50 Mbit and 40 ms', 40, 50],
   ['no line between', 0, 0],
 ];
-const launch = () =>
-  chromium.launch({
+const launch = (width, height) =>
+  chromium.launchPersistentContext('', {
     channel: 'chrome',
     headless: false,
+    viewport: { width, height },
+    ...(width < 600 ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}),
     ignoreDefaultArgs: ['--hide-scrollbars', '--disable-gpu'],
-    args: ['--ignore-certificate-errors', `--host-resolver-rules=MAP ${APP} 127.0.0.1:${port},MAP ${FILM} 127.0.0.1:${port}`, '--window-position=0,0', '--window-size=1536,900'],
+    args: [
+      `--ignore-certificate-errors-spki-list=${pin}`,
+      `--host-resolver-rules=MAP ${APP} 127.0.0.1:${port},MAP ${FILM} 127.0.0.1:${port}`,
+      '--window-position=0,0',
+      '--window-size=1536,900',
+    ],
   });
+const ready = async (ctx, mbit, rtt) => {
+  const page = ctx.pages()[0] ?? (await ctx.newPage()),
+    cdp = await ctx.newCDPSession(page);
+  await page.exposeBinding('pressed', (_, t) => page.heard?.(t));
+  await page.addInitScript(watch);
+  await cdp.send('Network.enable');
+  if (mbit)
+    await cdp.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: rtt,
+      downloadThroughput: (mbit * 1e6) / 8,
+      uploadThroughput: 2.5e6,
+    });
+  return { page, cdp };
+};
+// What the real screen shows, not what the page thinks: the whole screen, filmed.
+const film = (name) => {
+  const file = path.join(out, `${name}.mkv`),
+    from =
+      process.platform === 'win32'
+        ? ['-f', 'gdigrab', '-framerate', '30', '-i', 'desktop']
+        : ['-f', 'avfoundation', '-framerate', '30', '-i', 'Capture screen 0:none'];
+  const p = spawn(
+    'ffmpeg',
+    ['-y', '-loglevel', 'error', ...from, '-vf', 'scale=iw/2:-2', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', file],
+    { stdio: ['pipe', 'inherit', 'inherit'] },
+  );
+  let bad = null;
+  p.on('error', (e) => (bad = e));
+  return async () => {
+    if (bad) return console.log(`WAY ${name} not filmed ${bad.message}`);
+    p.stdin.write('q');
+    await Promise.race([new Promise((r) => p.on('close', r)), wait(8000)]);
+  };
+};
+if (process.platform === 'win32')
+  for (const [width, height] of [
+    [1536, 730],
+    [390, 844],
+  ]) {
+    goal = `https://${APP}/trade/futures?from=film&place=order&exit=target&layout=2`;
+    const ctx = await launch(width, height);
+    try {
+      const it = await ready(ctx, 50, 40);
+      for (const what of ['cold', 'warm']) {
+        const cut = film(`screen-${width}-${what}`);
+        await wait(1500);
+        console.log(`WAY ${width} filmed ${what} ${JSON.stringify(await cross({ ...it, shot: null }))}`);
+        await cut();
+      }
+    } catch (why) {
+      console.log(`WAY ${width} filmed failed ${String(why).slice(0, 300)}`);
+    }
+    await ctx.close();
+  }
 for (const [line, rtt, mbit] of LINES)
   for (const [width, height, rounds] of [
     [1536, 730, 5],
@@ -181,27 +300,20 @@ for (const [line, rtt, mbit] of LINES)
   ]) {
     const cold = [],
       warm = [];
-    goal = `https://${APP}/trade/futures?from=film&place=order&exit=target&layout=2`;
     for (let i = 0; i < rounds; i++) {
-      const b = await launch();
+      const ctx = await launch(width, height);
       try {
-        const ctx = await b.newContext({ viewport: { width, height }, ignoreHTTPSErrors: true, ...(width < 600 ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) }),
-          page = await ctx.newPage(),
-          cdp = await ctx.newCDPSession(page);
-        await page.exposeBinding('pressed', (_, t) => page.heard?.(t));
-        await page.addInitScript(watch);
-        await cdp.send('Network.enable');
-        if (mbit) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: rtt, downloadThroughput: (mbit * 1e6) / 8, uploadThroughput: 2.5e6 });
-        const shot = i === 1 && mbit ? `${width}-cold` : null;
-        cold.push(await cross({ page, cdp, shot }));
+        const it = await ready(ctx, mbit, rtt);
+        cold.push(await cross({ ...it, shot: i === 1 && mbit ? `${width}-cold` : null }));
         console.log(`WAY ${width} cold ${line} ${i + 1} ${JSON.stringify(cold.at(-1))}`);
-        warm.push(await cross({ page, cdp, shot: null }));
+        await cross({ ...it, shot: null });
+        warm.push(await cross({ ...it, shot: null }));
         if (!i) console.log(`WAY ${width} warm ${line} ${i + 1} ${JSON.stringify(warm.at(-1))}`);
-        if (!i) await page.screenshot({ path: path.join(out, `${width}-end-${mbit}.png`) });
+        if (!i) await it.page.screenshot({ path: path.join(out, `${width}-end-${mbit}.png`) });
       } catch (why) {
         console.log(`WAY ${width} ${line} ${i + 1} failed ${String(why).slice(0, 300)}`);
       }
-      await b.close();
+      await ctx.close();
     }
     for (const [what, rows] of [
       ['cold', cold.slice(rounds > 3 ? 1 : 0)],

@@ -1,5 +1,6 @@
 import { createWalletClient, defineChain, encodeAbiParameters, getAddress, http } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-venue.mjs';
 
 // A TEST browser wallet for the Web3 journeys. A real wallet extension cannot be installed in the headless browser, so
 // this stands in for one: it announces itself the standard way (EIP-6963) and answers the EIP-1193 calls the app makes
@@ -59,8 +60,11 @@ export async function installTestWallet(
   const urls = new Map(Object.entries(nodes).map(([id, url]) => [Number(id), url]));
   if (rpcUrl) urls.set(chainId, rpcUrl);
   // The TEST wallet only ever talks to a chain on this machine: an rpcUrl anywhere else is refused, whoever handed it over.
-  for (const url of urls.values())
-    if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname))
+  // The one exception is the daily run (HL_VENUE_LIVE=1), whose deposit goes over Arbitrum Sepolia: that test network at that node, and no other.
+  const daily = (id, url) =>
+    process.env.HL_VENUE_LIVE === '1' && id === HL_TESTNET_WALLET_NODE.chainId && url === HL_TESTNET_WALLET_NODE.url;
+  for (const [id, url] of urls)
+    if (!daily(id, url) && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname))
       throw new Error(`The TEST wallet only connects to a loopback chain, not ${url}`);
   const account = privateKeyToAccount(privateKey);
   const clients = new Map(

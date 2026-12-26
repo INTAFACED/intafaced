@@ -91,10 +91,11 @@ const reviewButton = (page) => ticket(page).locator('button[type="submit"]');
 /**
  * Signs in on today's sign-in page, as everybody does, and opens the new front with a TEST wallet in the browser. Then gives
  * each permission the ticket asks for, one at a time, until its button offers the review of the order that stands in it.
+ * `node` connects that wallet to its chain (`{ rpcUrl }`), for a walk in which it sends something there.
  */
-export async function openToTrade(page, who, privateKey, weight = STEP_WEIGHT) {
+export async function openToTrade(page, who, privateKey, weight = STEP_WEIGHT, node = {}) {
   const { chainId } = await venueInfo();
-  const wallet = await installTestWallet(page, { chainId, privateKey });
+  const wallet = await installTestWallet(page, { chainId, privateKey, ...node });
   await signIn(page, who, '/verification');
   await testVenueMinuteHasRoom(weight);
   await page.goto('/trade/futures');
@@ -111,6 +112,12 @@ export async function secondDesk(page, privateKey) {
   const connect = ticket(page).getByRole('button', { name: 'Open your wallet', exact: true });
   await connect.click({ timeout: 30_000 });
 }
+
+/**
+ * TEST dollars for a draft that is never sent. A ticket starts at 1x, so it has to fit into what is free: $1,000 on the simulator, but on the
+ * daily run's wallet what is left beside an open trade ($70 on 26 December), and Review stays asleep over an amount that doesn't fit.
+ */
+const DRAFT = process.env.HL_VENUE_LIVE === '1' ? '20' : '100';
 
 export async function readyToTrade(page) {
   const granted = new Set();
@@ -137,7 +144,7 @@ export async function readyToTrade(page) {
     if (await ready.isVisible()) return;
     if (!sized && (await empty.isVisible())) {
       await sizeIn(ticket(page), 'quote');
-      await field(ticket(page), 'Size').fill('100');
+      await field(ticket(page), 'Size').fill(DRAFT);
       sized = true;
       continue;
     }

@@ -3,7 +3,7 @@
  * and `ui/phone` on phone. Desk stays pure Desk with one quiet top line while picking a decision.
  */
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { foldDesk, RESULT } from '../../base/fold-desk';
 import { still } from '../../base/known';
@@ -17,7 +17,6 @@ import {
   standOn,
   type Outcome,
 } from '../../base/recorded';
-import { firstLook } from '../../base/first-look';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
 import type { CopyNow } from '../../plug/copy';
@@ -34,6 +33,8 @@ import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
 import { T0CandleChart } from './charts';
+import { Estimated } from './estimated';
+import { toOwnTrades } from './own-trades';
 import { coinOf, deltaTone, px, quantity, signedUsd, clock, dateTime, dateWindow, inOwnTime, plainNames } from './format';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
@@ -579,32 +580,7 @@ export function ReplayRoom({
     [back, leave],
   );
 
-  /** Their own trades: where Home reads a public address, or borrows an account. The hand is already in the field. */
-  const toOwn = useCallback(() => {
-    const who = plug.who.read(),
-      now = plug.copy?.now.read();
-    // The account a visitor borrowed goes, so that the field for their own stands there again.
-    if (who.is === 'known' && who.value.as === 'visitor' && now?.is === 'known' && now.value.at === 'read') void plug.copy?.clear();
-    const home = (): void => (plug.copy ? firstLook(plug.copy, back) : back());
-    let tries = 0;
-    const find = (): boolean => {
-      const field = [...document.querySelectorAll<HTMLInputElement>('.ft-input input')].find((x) => x.getClientRects().length > 0);
-      if (phone) field?.scrollIntoView({ block: 'center' });
-      field?.focus({ preventScroll: true });
-      return !!field;
-    };
-    const again = (): void => {
-      if (!find() && tries++ < 180) requestAnimationFrame(again);
-    };
-    if (!phone) {
-      home();
-      requestAnimationFrame(again);
-      return;
-    }
-    // A phone brings up its keyboard only for a field that is taken in the press itself.
-    flushSync(home);
-    again();
-  }, [plug, back, phone]);
+  const toOwn = useCallback(() => toOwnTrades(plug, back, phone), [plug, back, phone]);
 
   const activePosition = useMemo(() => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? null, [scenario, selectedSymbol]);
   const activeStop = useMemo(() => {
@@ -656,105 +632,71 @@ export function ReplayRoom({
   const allGaps = result ? result.gaps : (scenario?.gaps ?? []);
 
   const disclosureModal = infoOpen ? (
-    <div
-      className="rp-modal-back"
-      role="dialog"
-      aria-modal="true"
-      aria-label="What is estimated"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setInfoOpen(false);
-      }}
-    >
-      <div className="rp-modal float">
-        <div className="rp-modal-head">
-          <h2>What is estimated</h2>
-          <button type="button" className="x" onClick={() => setInfoOpen(false)} aria-label="Close">
-            ×
-          </button>
-        </div>
-        <div className="rp-modal-body">
-          <p className="rp-modal-note">
-            Both versions start from the same positions at the opening mark and run through the same one-minute prices. Neither version
-            touches any live account or copies later trades.
-          </p>
-          <p className="rp-modal-note">
-            Simulated fills assume unlimited depth at the modeled bid or ask; actual slippage is unknown. Stops fill at the trigger within a
-            modeled minute or at the opening quote after a gap.
-          </p>
-          {allGaps.length > 0 ? (
-            <ul className="rp-modal-list">
-              {allGaps.map((g, i) => (
-                <li key={i}>{plainNames(g)}</li>
-              ))}
-            </ul>
-          ) : null}
-
-          {scenario ? (
-            <div className="rp-modal-sec">
-              <div className="rp-modal-sec-row">
-                <div>
-                  <b>Verify identical runs</b>
-                  <small>Run the same decision twice to verify zero drift.</small>
-                </div>
-                <button
-                  type="button"
-                  className="press quiet"
-                  disabled={running}
-                  onClick={() => void runDecision(result ? lastDecision : null, result ? lastDecision : null)}
-                >
-                  {running ? 'Running…' : 'Prove identical'}
-                </button>
-              </div>
+    <Estimated gaps={allGaps} shut={() => setInfoOpen(false)}>
+      {scenario ? (
+        <div className="rp-modal-sec">
+          <div className="rp-modal-sec-row">
+            <div>
+              <b>Verify identical runs</b>
+              <small>Run the same decision twice to verify zero drift.</small>
             </div>
-          ) : null}
-
-          {summaries.length > 0 ? (
-            <form
-              className="rp-modal-sec"
-              autoComplete="off"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void loadFromAddress(addressDraft, false);
-              }}
+            <button
+              type="button"
+              className="press quiet"
+              disabled={running}
+              onClick={() => void runDecision(result ? lastDecision : null, result ? lastDecision : null)}
             >
-              <label className="rp-modal-field">
-                <span>Try another public Hyperliquid address</span>
-                <div className="rp-modal-input-row">
-                  <input
-                    type="text"
-                    data-open=""
-                    value={addressDraft}
-                    placeholder="0x…"
-                    autoCorrect="off"
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    onPaste={(e) => {
-                      e.preventDefault();
-                      handlePaste(e.clipboardData.getData('text/plain'));
-                    }}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setAddressDraft(v);
-                      if (v && !/^(?:0|0x[0-9a-f]{0,40})$/i.test(v)) handlePaste(v);
-                      else setAddrWarn('');
-                    }}
-                  />
-                  <button type="submit" className="press quiet" disabled={lookingUp || running || !addressDraft.trim()}>
-                    {lookingUp ? 'Finding…' : 'Load'}
-                  </button>
-                </div>
-              </label>
-              {addrWarn ? (
-                <p className="down rp-sm" role="alert">
-                  {addrWarn}
-                </p>
-              ) : null}
-            </form>
-          ) : null}
+              {running ? 'Running…' : 'Prove identical'}
+            </button>
+          </div>
         </div>
-      </div>
-    </div>
+      ) : null}
+
+      {summaries.length > 0 ? (
+        <form
+          className="rp-modal-sec"
+          autoComplete="off"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void loadFromAddress(addressDraft, false);
+          }}
+        >
+          <label className="rp-modal-field">
+            <span>Try another public Hyperliquid address</span>
+            <div className="rp-modal-input-row">
+              <input
+                type="text"
+                data-open=""
+                value={addressDraft}
+                placeholder="0x…"
+                autoCorrect="off"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                onPaste={(e) => {
+                  e.preventDefault();
+                  handlePaste(e.clipboardData.getData('text/plain'));
+                }}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setAddressDraft(v);
+                  if (v && !/^(?:0|0x[0-9a-f]{0,40})$/i.test(v)) handlePaste(v);
+                  else setAddrWarn('');
+                }}
+              />
+              <button type="submit" className="press quiet" disabled={lookingUp || running || !addressDraft.trim()}>
+                {lookingUp ? 'Finding…' : 'Load'}
+              </button>
+            </div>
+          </label>
+          {addrWarn ? (
+            <p className="down rp-sm" role="alert">
+              {addrWarn}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+    </Estimated>
   ) : null;
 
   const deskVisible = !phone && !!scenario && !result && !!replayPlug && !loading && !lookingUp;

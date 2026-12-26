@@ -1,0 +1,549 @@
+/* The recorded trade on the phone. The chart has the height, what is pressed lies under the thumb, and nothing touches an edge. */
+.ph .pane:is(.tn-offer, .tn-hold) {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+}
+.ph .pane.tn-offer {
+  /* One thing on the first screen: it ends just above the dock, and the edge of the next pane says that there is more. */
+  min-height: max(400px, calc(100svh - var(--top) - var(--foot) - 200px));
+}
+.ph .tn-when {
+  color: var(--w3);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+.ph .tn-offer h2,
+.ph .tn-hold h1 {
+  color: var(--w1);
+  font-size: 19px;
+  line-height: 25px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.ph .tn-offer h2 {
+  margin-top: 4px;
+}
+.ph :is(.tn-offer, .tn-hold) > p {
+  color: var(--w3);
+  margin-top: 2px;
+}
+.ph .tn-hour {
+  position: relative;
+  flex: 1 1 var(--least, 150px);
+  min-height: var(--least, 150px);
+  margin-top: 14px;
+  & svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: visible;
+  }
+  & .room {
+    fill: rgba(var(--t3), 0.05);
+  }
+  & .level.told {
+    stroke: rgba(var(--t1), 0.7);
+    stroke-dasharray: 5 4;
+  }
+  & .edge {
+    stroke: rgba(var(--t3), 0.34);
+    stroke-dasharray: 3 3;
+  }
+  & .level {
+    stroke: rgba(var(--t2), 0.3);
+    stroke-dasharray: 2 4;
+  }
+  & .level.end {
+    stroke: rgba(var(--d), 0.5);
+  }
+  & .level.now {
+    stroke: rgba(var(--t1), 0.5);
+  }
+  & .risk {
+    fill: rgba(var(--d), 0.1);
+  }
+  & .rise {
+    fill: var(--up);
+  }
+  & .fall {
+    fill: var(--down);
+  }
+  & .bead {
+    fill: rgb(var(--t1));
+  }
+  & text {
+    fill: rgba(var(--t3), 0.66);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  & text.end {
+    fill: var(--down);
+  }
+  & text.now {
+    fill: var(--w1);
+    font-weight: 600;
+  }
+  & text.name {
+    font-size: 10px;
+    paint-order: stroke;
+    stroke: rgb(var(--g1));
+    stroke-width: 3px;
+  }
+  & text.told {
+    fill: var(--w1);
+  }
+}
+/* While the stop is pulled the thumb belongs to it, not to the page. */
+.ph .tn-hour[data-pulls] {
+  touch-action: none;
+  cursor: ns-resize;
+}
+.ph .tn-stop {
+  position: absolute;
+  inset: -0.5px 0 auto;
+  height: 1px;
+  outline: 0;
+  & i {
+    position: absolute;
+    inset: 0;
+    background: rgb(var(--t1));
+  }
+  & b {
+    position: absolute;
+    right: 0;
+    top: -13px;
+    height: 26px;
+    padding: 0 8px 0 18px;
+    border: 1px solid rgba(var(--t1), 0.8);
+    border-radius: var(--r);
+    background: rgb(var(--g1));
+    color: var(--w1);
+    font-size: 12px;
+    line-height: 24px;
+    font-weight: 620;
+  }
+  /* Two short lines: this can be taken. */
+  & b::before {
+    content: '';
+    position: absolute;
+    left: 7px;
+    top: 9px;
+    width: 6px;
+    height: 6px;
+    border-block: 1px solid rgba(var(--t1), 0.7);
+  }
+  &:focus-visible b {
+    outline: 2px solid rgb(var(--t1));
+    outline-offset: 2px;
+  }
+}
+.ph .tn-now {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: var(--hl) solid var(--hair);
+  color: var(--w3);
+  & b {
+    font-size: 15px;
+    font-weight: 620;
+  }
+}
+.ph .tn-take.press {
+  --bh: 50px;
+  --bf: 15px;
+  width: 100%;
+  margin-top: 14px;
+}
+.ph .tn-own {
+  align-self: center;
+  height: 44px;
+  margin-bottom: -10px;
+  padding: 0 16px;
+  color: var(--w2);
+  font-size: 13px;
+  text-align: center;
+}
+.ph .tn-own:focus-visible {
+  outline: 2px solid rgb(var(--t1));
+  outline-offset: -4px;
+  border-radius: var(--r);
+}
+.ph .pane.tn-again {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 16px;
+  & span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    color: var(--w1);
+    font-weight: 560;
+  }
+  & small {
+    color: var(--w3);
+    font-size: 11.5px;
+  }
+  & > i {
+    font-style: normal;
+    color: var(--w3);
+  }
+}
+
+/* ---- in it ---- */
+.ph .tn-room {
+  min-height: calc(100dvh - var(--top));
+  padding-bottom: calc(var(--foot) + 2px);
+  padding-top: 6px;
+}
+/* No dock stands here, so nothing fades out above it. */
+.ph .scene:has(.tn-room)::after {
+  display: none;
+}
+.ph .tn-room .rp-ph-top {
+  min-height: 36px;
+}
+.ph .tn-room .rp-ph-top .tn-when {
+  flex: 1;
+  text-align: center;
+}
+.ph .tn-room .rp-ph-top .rp-link-quiet {
+  font-size: 11.5px;
+}
+.ph .pane.tn-hold {
+  flex: 1;
+  & dl {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: var(--hl) solid var(--hair);
+  }
+  & dt {
+    color: var(--w3);
+    font-size: 11.5px;
+    line-height: 16px;
+  }
+  & dd {
+    font-size: 13.5px;
+    line-height: 19px;
+    font-weight: 580;
+    white-space: nowrap;
+  }
+  & dd:not(.up, .down) {
+    color: var(--w1);
+  }
+  & dd small {
+    color: var(--w3);
+    font-size: 11.5px;
+    font-weight: 460;
+  }
+}
+.ph .pane.tn-ask {
+  display: flex;
+  flex-direction: column;
+  min-height: 218px;
+  padding: 14px 12px 12px;
+}
+.ph .tn-q {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 0 4px;
+  & h2 {
+    color: var(--w1);
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 620;
+    outline: 0;
+  }
+  & small {
+    color: var(--w3);
+    font-size: 11.5px;
+    line-height: 16px;
+  }
+  & small[role='alert'] {
+    color: var(--down);
+  }
+}
+.ph .tn-four {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+  & button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    min-height: 76px;
+    padding: 8px 12px;
+    border: var(--hl) solid rgba(var(--t1), 0.2);
+    border-radius: var(--r);
+    background: rgba(var(--t1), 0.045);
+    color: var(--w3);
+    font-size: 11.5px;
+    line-height: 17px;
+    transition:
+      border-color 0.08s linear,
+      background-color 0.12s linear,
+      opacity 0.12s linear;
+  }
+  & b {
+    color: var(--w1);
+    font-size: 15px;
+    line-height: 21px;
+    font-weight: 600;
+  }
+  & em {
+    font-weight: 600;
+  }
+  & button:is([data-down], [data-on]) {
+    background: rgba(var(--t1), 0.14);
+    border-color: rgba(var(--t1), 0.7);
+  }
+  & button:focus-visible {
+    outline: 2px solid rgb(var(--t1));
+    outline-offset: 2px;
+  }
+  & button:disabled:not([data-on]) {
+    opacity: 0.45;
+  }
+}
+.ph .tn-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  & button {
+    width: 56px;
+    height: 44px;
+    border: var(--hl) solid rgba(var(--t1), 0.2);
+    border-radius: var(--r);
+    background: rgba(var(--t1), 0.045);
+    color: var(--w1);
+    font-size: 20px;
+    text-align: center;
+  }
+  & button[data-down] {
+    background: rgba(var(--t1), 0.14);
+  }
+  & button:focus-visible {
+    outline: 2px solid rgb(var(--t1));
+    outline-offset: 2px;
+  }
+  & output {
+    flex: 1;
+    color: var(--w1);
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 620;
+    text-align: center;
+  }
+}
+.ph .tn-there {
+  flex: 1;
+  margin: 10px 4px;
+  color: var(--w3);
+  font-size: 12px;
+  line-height: 17px;
+}
+.ph .tn-acts {
+  display: flex;
+  gap: 8px;
+  & .press {
+    --bh: 48px;
+    --bf: 14px;
+    flex: 1;
+  }
+  & .press.quiet {
+    flex: 0 0 92px;
+  }
+}
+.ph .pane.tn-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-height: 160px;
+  padding: 18px 16px;
+}
+
+/* ---- the ten minutes ---- */
+.ph .tn-room[data-part='result'] {
+  --bar: 114px;
+  padding-bottom: calc(var(--bar) + max(12px, var(--bottom)) + 10px);
+  /* Nothing is read through the bar, nor under it. */
+  &::after {
+    content: '';
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 19;
+    height: calc(var(--bar) + max(12px, var(--bottom)) + 14px);
+    background: linear-gradient(transparent, rgb(var(--g0)) 26px);
+    pointer-events: none;
+  }
+}
+/* What runs fills the screen down to the bar, and the title of what each outcome did stands above it. */
+.ph .tn-out {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: calc(100dvh - var(--top) - 50px - var(--bar) - max(12px, var(--bottom)) - var(--peek, 52px));
+}
+.ph .tn-head {
+  min-height: var(--head, 72px);
+  & p {
+    color: var(--w3);
+    margin-top: 2px;
+  }
+  & p + p {
+    margin-top: 0;
+  }
+  & .rp-ph-sent {
+    font-size: 17.5px;
+    line-height: 24px;
+    outline: 0;
+  }
+}
+.ph .pane.tn-lines {
+  display: flex;
+  flex-direction: column;
+  height: clamp(150px, calc(50dvh - 190px), 250px);
+  padding: 10px 16px 12px;
+  & .tn-race {
+    flex: 1;
+    min-height: 0;
+    margin: 0 -4px;
+  }
+  & dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: var(--hl) solid var(--hair);
+  }
+  & dt {
+    overflow: hidden;
+    color: var(--w3);
+    font-size: 11.5px;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & dd {
+    color: var(--w1);
+    font-size: 13.5px;
+    line-height: 19px;
+    font-weight: 580;
+  }
+  & dd small {
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+}
+.ph .pane.tn-did {
+  padding: 14px 16px;
+  & .rp-did {
+    margin: 0;
+    border: 0;
+  }
+  & .title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 11.5px;
+  }
+  & h2 {
+    color: var(--w1);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  & .rp-did-list {
+    padding: 0;
+  }
+}
+.ph .tn-bar {
+  flex-wrap: wrap;
+  align-content: space-between;
+  height: var(--bar);
+  & .rp-scrubber {
+    flex: 1 0 100%;
+    height: 38px;
+    padding: 0 8px;
+    border: 0;
+  }
+  & .press {
+    --bh: 45px;
+  }
+  & .press.tn-fast {
+    flex: 0 0 60px;
+  }
+}
+
+/* A short phone, or one whose browser keeps its bars: the trade, the question and the choices stay on one screen, and the figures give way. */
+@media (max-height: 610px) {
+  .ph {
+    --least: 116px;
+    --head: 46px;
+    --peek: 0px;
+  }
+  .ph .tn-room[data-part='result'] {
+    --bar: 104px;
+  }
+  .ph .tn-bar {
+    & .rp-scrubber {
+      height: 34px;
+    }
+    & .press {
+      --bh: 41px;
+    }
+  }
+  .ph .tn-head p + p {
+    display: none;
+  }
+  .ph .pane.tn-lines {
+    height: 142px;
+    padding-block: 6px 9px;
+  }
+  .ph .tn-lines dl {
+    margin-top: 4px;
+    padding-top: 6px;
+  }
+  .ph :is(.tn-now, .tn-hold dl, .tn-offer .ft-what span, .tn-head .rp-eyebrow) {
+    display: none;
+  }
+  .ph .pane.tn-offer {
+    min-height: 0;
+    padding-block: 12px;
+  }
+  .ph .tn-offer .ft-what {
+    margin-bottom: 4px;
+  }
+  .ph .tn-hour {
+    margin-top: 8px;
+  }
+  .ph .tn-take.press {
+    margin-top: 10px;
+  }
+  .ph .tn-four {
+    margin-top: 8px;
+  }
+  .ph .tn-four button {
+    min-height: 70px;
+  }
+}
