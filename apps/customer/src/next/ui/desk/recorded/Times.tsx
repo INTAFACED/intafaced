@@ -155,21 +155,24 @@ export function Times({
   useLayoutEffect(() => {
     if (stands !== 'both') return;
     const from = wanted.current,
-      comes = from ? outer.current : live.current;
-    if (!outer.current || !inner.current || !comes) return settle(from);
-    if (from) outer.current.style.transform = 'translateX(100%)';
-    let gone = false;
+      over = outer.current,
+      still = inner.current,
+      comes = from ? over : live.current;
+    if (!over || !still || !comes) return settle(from);
+    if (from) over.style.transform = 'translateX(100%)';
+    let gone = false,
+      runs: Sweep | null = null;
     void drawn(comes).then(() => {
-      if (gone || !outer.current || !inner.current) return;
-      way.current = sweep(outer.current, inner.current, from, settle);
-      outer.current.style.transform = '';
-      way.current.to(wanted.current);
+      if (gone) return;
+      way.current = runs = sweep(over, still, from, settle);
+      over.style.transform = '';
+      runs.to(wanted.current);
     });
     return () => {
       gone = true;
-      way.current?.end();
+      runs?.end();
       way.current = null;
-      if (outer.current) outer.current.style.transform = '';
+      over.style.transform = '';
     };
   }, [stands, settle]);
   // Whoever came by the keyboard goes on from there, and a screen reader says where they are: at the choices, and back at the button that led to them.

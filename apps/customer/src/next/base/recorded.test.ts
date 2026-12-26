@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test, vi } from 'vitest';
-import type { ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../plug/replay.ts';
+import type { ReplayPart, ReplayPosition, ReplayRunResult, ReplayScenarioPublic, ReplayScenarioSummary } from '../plug/replay.ts';
 import {
   askAgain,
   backToNow,
@@ -16,13 +16,15 @@ import {
   takeOver,
 } from './recorded.ts';
 
-const HOUR = {
+/** The part of it that is read here, each field checked. */
+const partial = <T>(some: Partial<T>): T => some as T;
+const HOUR = partial<ReplayScenarioPublic>({
   id: 'btc-dec24-1815',
   source: 'recorded',
   primaryMarket: 'BTC-PERP',
-  positions: [{ symbol: 'BTC-PERP' }],
+  positions: [partial<ReplayPosition>({ symbol: 'BTC-PERP' })],
   leadCandles: [{ symbol: 'BTC-PERP', candles: [] }],
-} as unknown as ReplayScenarioPublic;
+});
 /** As the real one: it runs nothing before it was asked for its list. */
 const engine = () => {
   let asked = false;
@@ -30,14 +32,14 @@ const engine = () => {
       asked ? { ok: true as const, value: {} as ReplayRunResult } : { ok: false as const, words: 'Not asked yet.' },
     ),
     scenario = vi.fn(async () => ({ ok: true as const, value: HOUR }));
-  const part = {
+  const part = partial<ReplayPart>({
     scenarios: async () => {
       asked = true;
-      return { ok: true, value: [HOUR] };
+      return { ok: true, value: [partial<ReplayScenarioSummary>({ id: HOUR.id, source: 'recorded' })] };
     },
     scenario,
     run,
-  } as unknown as ReplayPart;
+  });
   return { part, run, scenario };
 };
 const loaded = async (part: ReplayPart): Promise<ReplayScenarioPublic> => {

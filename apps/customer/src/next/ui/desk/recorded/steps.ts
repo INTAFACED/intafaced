@@ -5,12 +5,19 @@ import type { Dec, Position } from '../../../plug.ts';
 
 /** 1, 2, 5, 10, 20, 50 and so on, from a millionth up to a hundred thousand. */
 const ROUND: readonly Dec[] = [
-  ...['0.000001', '0.00001', '0.0001', '0.001', '0.01', '0.1', '1', '10', '100', '1000', '10000', '100000'].flatMap((p) => [
-    p,
-    mul(p, '2', 'half-up'),
-    mul(p, '5', 'half-up'),
-  ]),
-];
+  '0.000001',
+  '0.00001',
+  '0.0001',
+  '0.001',
+  '0.01',
+  '0.1',
+  '1',
+  '10',
+  '100',
+  '1000',
+  '10000',
+  '100000',
+].flatMap((p) => [p, mul(p, '2', 'half-up'), mul(p, '5', 'half-up')]);
 /** The first round step that is at least this much, and never finer than the market's own. */
 export const roundUp = (least: Dec, finest: Dec): Dec =>
   ROUND.find((s) => cmp(s, least) >= 0 && cmp(s, finest) >= 0 && cmp(toStep(s, finest, 'floor'), s) === 0) ?? ROUND.at(-1)!;
