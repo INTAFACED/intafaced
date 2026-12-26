@@ -325,7 +325,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
   for (const { said, from } of movedWords(moved, {
     gut,
     end: then,
-    most: then + GAP - 12,
+    most: then + GAP,
     taken,
     wide: (word) => g.measureText(word).width,
   }))
