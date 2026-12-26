@@ -633,7 +633,21 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
       [['Buy Bitcoin', 'Amounts here are in dollars, so say how many dollars.', 'Say how much', false]],
     ]);
   const long = formsOf(mine, 'long btc 500 euros stop 2%');
-  expect(long.map((one) => 'amount' in one.page)).toEqual([false]);
+  expect(long.map(({ note, page }) => [note, 'amount' in page])).toEqual([
+    ['Amounts here are in dollars, so say how many dollars.', false],
+  ]);
+  expect(['buy 100 euros of bitcoin', 'long btc 500 euros stop 2%'].map(phone)).toEqual([true, true]);
+  // Never the whole trade, or a hundred coins, for whoever wants to sell some euros' worth of it.
+  for (const side of ['long', 'short'] as const) {
+    const held: Plug = {
+      ...mine,
+      positions: live([
+        partial<Position>({ market: 'BTC-PERP', side, leverage: '2', value: '900', profit: '1', size: '0.6', guardsRead: 'known' }),
+      ]),
+    };
+    for (const line of ['sell 100 euros of bitcoin', 'sell €100 of bitcoin', 'close 100 euros of bitcoin'])
+      expect([line, formsOf(held, line).some(({ page }) => page.k === 'sure' || 'amount' in page)]).toEqual([line, false]);
+  }
   expect(titles('buy 100 dollars of bitcoin')).toEqual(['Buy Bitcoin, $100']);
   // No coin was named, so each of them is a question.
   expect(formsOf(mine, 'long 100 stop 5%').every((one) => one.which)).toBe(true);
