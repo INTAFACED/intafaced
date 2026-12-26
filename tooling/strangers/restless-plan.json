@@ -1,64 +1,20 @@
 {
   "runners": [
     {
-      "name": "windows 1",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--lively 1 --from 6101 --count 20 --at-once 3"
-    },
-    {
-      "name": "windows 2",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--lively 1 --from 6121 --count 20 --at-once 3"
-    },
-    {
-      "name": "windows 3",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--lively 1 --from 6141 --count 20 --at-once 3"
-    },
-    {
-      "name": "linux 1",
+      "name": "borrowed, then own",
       "os": "ubuntu-24.04",
       "engine": "chrome",
-      "args": "--lively 1 --from 6161 --count 20 --at-once 3"
+      "plant": "an account to lend",
+      "plants": ["an account to lend"],
+      "args": "--from 1 --count 1 --at-once 1 --shape \"laptop 1536\" --kind \"only looks\""
     },
     {
-      "name": "linux 2",
+      "name": "borrowed, then own, 1710",
       "os": "ubuntu-24.04",
       "engine": "chrome",
-      "args": "--lively 1 --from 6181 --count 20 --at-once 3"
-    },
-    {
-      "name": "linux safari",
-      "os": "ubuntu-24.04",
-      "engine": "webkit",
-      "args": "--lively 1 --from 6201 --count 20 --at-once 3"
-    },
-    {
-      "name": "mac",
-      "os": "macos-15",
-      "engine": "webkit",
-      "args": "--lively 1 --from 6221 --count 20 --at-once 2"
-    },
-    {
-      "name": "small phone",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--lively 1 --from 6241 --count 20 --at-once 3 --shape \"small phone\""
-    },
-    {
-      "name": "phone",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--lively 1 --from 6261 --count 20 --at-once 3 --shape \"phone\""
-    },
-    {
-      "name": "phone in Safari",
-      "os": "ubuntu-24.04",
-      "engine": "webkit",
-      "args": "--lively 1 --from 6281 --count 20 --at-once 3 --shape \"phone in Safari\""
+      "plant": "an account to lend",
+      "plants": ["an account to lend"],
+      "args": "--from 2 --count 1 --at-once 1 --shape \"mac 1710\" --kind \"only looks\""
     }
   ]
 }

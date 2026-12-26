@@ -166,6 +166,108 @@ export const PLANTS = {
       };
     },
   },
+  // Not a mistake: somebody whose trades can be borrowed, made up like everybody here. The made-up market has no people of its own.
+  'an account to lend': {
+    ends: true,
+    async venue() {
+      const { AddressReader } = await import('../../packages/address-reader/dist/index.js');
+      const { parseAmount: a, mul } = await import('../../packages/ledger-client/dist/money.js');
+      const PUBLIC = `0x${'c0'.repeat(20)}`;
+      const [zero, now] = [a('0'), { BTC: '60000', ETH: '3000', SOL: '150' }];
+      const open = [
+        ['BTC', '0.2', '58000', 1n],
+        ['ETH', '3', '2900', 1n],
+        ['SOL', '-40', '155', -1n],
+      ].map(([coin, size, from]) => {
+        const held = a(size.replace('-', ''));
+        const [value, cost] = [mul(held, a(now[coin])), mul(held, a(from))];
+        const short = size.startsWith('-');
+        const profit = short ? cost - value : value - cost;
+        return { coin, size: a(size), value: short ? -value : value, profit, margin: zero, isolated: false, leverage: 5 };
+      });
+      const stop = (id, coin, side, size, trigger, price) => ({
+        id,
+        coin,
+        side,
+        kind: 'stop',
+        limit: false,
+        price: a(price),
+        trigger: a(trigger),
+        size: a(size),
+        wholePosition: false,
+        closesOnly: true,
+        placedAtMs: Date.now() - 86_400_000,
+        behind: null,
+      });
+      const account = () => ({
+        money: 'together',
+        lists: [{ list: '', token: 0, worth: zero, positions: open }],
+        coins: [{ token: 0, name: 'USDC', total: a('20000') + open.reduce((sum, p) => sum + p.profit, zero) }],
+        orders: [stop('1', 'BTC', 'sell', '0.2', '52000', '46800'), stop('2', 'ETH', 'sell', '3', '2500', '2250')],
+        sliced: [],
+        leverage: new Map(),
+        atMs: Date.now(),
+        steady: true,
+      });
+      Object.assign(AddressReader.prototype, {
+        coins: async () => ({ prices: new Map([[0, a('1')]]), pairs: new Map(), named: new Map([['USDC', 0]]) }),
+        traders: async () => [PUBLIC],
+        account: async () => account(),
+        volume: async () => new Map(),
+        role: async () => ({ is: 'never used' }),
+        others: async () => [],
+        fills: async () => ({ fromMs: null, lines: [] }),
+        funding: async () => [],
+        moves: async () => ({ fromMs: null, lines: [] }),
+        record: async () => ({ now: { worth: a('20000'), futures: zero }, points: [], futures: [] }),
+      });
+    },
+    /** Signed out: borrow, the desk, "close everything", and an account from there. What does the new account hold? */
+    async tour({ page, step, wait, see, makeAccount, dir, shot }) {
+      const borrow = page.getByRole('button', { name: /Borrow a public account/ }).first();
+      await borrow.waitFor({ timeout: 120_000 });
+      await shot('1-home');
+      step('borrows a public account');
+      await borrow.click();
+      await wait(8000);
+      await see();
+      await shot('2-borrowed');
+      step('press', { name: 'Desk' });
+      await page
+        .getByRole('button', { name: /^Desk$/ })
+        .or(page.getByRole('link', { name: /^Desk$/ }))
+        .first()
+        .click();
+      await wait(6000);
+      await see();
+      await shot('3-desk');
+      step('search', { text: 'close everything' });
+      await page.keyboard.press('Control+k');
+      await wait(700);
+      await page.keyboard.type('close everything', { delay: 25 });
+      await wait(2500);
+      await shot('4-close-everything');
+      step('key', { key: 'Enter' });
+      await page.keyboard.press('Enter');
+      await wait(3000);
+      await shot('5-the-door');
+      await makeAccount(true);
+      await wait(5000);
+      await shot('6-the-new-account');
+      await wait(15_000);
+      await see();
+      await shot('7-twenty-seconds-later');
+      const { writeFileSync } = await import('node:fs');
+      const said = [];
+      for (const room of ['/home', '/trade/futures']) {
+        await page.goto(new URL(room, page.url()).href);
+        await wait(7000);
+        said.push(`${room}: ${(await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 1800)}`);
+        await shot(`8-${room.replace(/\//g, '-')}`);
+      }
+      writeFileSync(`${dir}/rooms.txt`, said.join('\n\n'));
+    },
+  },
   probe: {
     ends: true,
     async tour({ page, ready, trade, makeAccount, wait, dir }) {

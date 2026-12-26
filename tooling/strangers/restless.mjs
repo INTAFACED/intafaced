@@ -610,10 +610,11 @@ export async function play(
     });
   }
 
-  async function makeAccount() {
+  async function makeAccount(here = false) {
     step('makes an account');
     const go = async () => {
-      await page.goto(`${ready.customerUrl}/register`, { waitUntil: 'domcontentloaded' });
+      if (here) await page.getByRole('button', { name: 'Create an account', exact: true }).click();
+      else await page.goto(`${ready.customerUrl}/register`, { waitUntil: 'domcontentloaded' });
       const again = page.getByRole('button', { name: 'Another address', exact: true });
       await page.getByLabel('Email', { exact: true }).or(again).first().waitFor();
       if (await again.isVisible()) {
@@ -1106,7 +1107,25 @@ export async function play(
       }
     }
     const tour = plant ? (PLANTS[plant].tour ?? null) : null;
-    if (tour) await tour({ page, ready, press, ask, handles, see, wait, patience, type, sends, step, trade, act, makeAccount, dir });
+    if (tour)
+      await tour({
+        page,
+        ready,
+        press,
+        ask,
+        handles,
+        see,
+        wait,
+        patience,
+        type,
+        sends,
+        step,
+        trade,
+        act,
+        makeAccount,
+        dir,
+        shot: (name) => page.screenshot({ path: path.join(dir, `${name}.jpg`), type: 'jpeg', quality: 80 }),
+      });
     else
       for (let i = 0; i < most && Date.now() - began < 260_000; i++) {
         if (!made && i >= makeAt) {
