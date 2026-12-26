@@ -221,7 +221,7 @@ function Hour({
   }, []);
   const dollars = useCallback(() => {
     if (!run) return;
-    handOver({ scenario, decision: run.decision, result: run.result });
+    handOver({ scenario, decision: run.decision, result: run.result, seen: true });
     all.current.leave?.({ room: 'replay' });
   }, [run, scenario]);
   const now = useMemo<RecordedDesk>(
