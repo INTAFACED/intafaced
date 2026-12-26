@@ -23,7 +23,8 @@ export const total = (words) => [
   (name) => {
     const said = document.body.innerText;
     if (/\$?•{3,}/.test(said)) return 'hidden';
-    const from = said.indexOf(name);
+    // Until somebody has traded, Home calls the same sum "Your money".
+    const from = said.includes(name) || name !== 'Everything you have' ? said.indexOf(name) : said.indexOf('Your money');
     const found = from < 0 ? null : /\$[\d,]+(?:\s*\.\s*\d+)?/.exec(said.slice(from, from + 120));
     return found ? found[0].replace(/[\s$]/g, '') : null;
   },

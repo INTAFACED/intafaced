@@ -567,6 +567,8 @@ export async function play(
     }
     // The move whose own page is open leads to itself.
     if (/arrived/i.test(h.name) && /arrived/i.test(h.place)) return;
+    // The public account they asked for a moment ago is still being read, and the page says so.
+    if (await ask(() => /Reading a public account/.test(document.body.innerText))) return;
     // What this one opens, or the refusal it gives, stands there already.
     if (led.get(says) === before) return;
     if (new URL(page.url()).pathname === `/coin/${h.name.split(' ')[0]}`) return;
