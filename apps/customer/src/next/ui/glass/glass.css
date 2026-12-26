@@ -297,6 +297,20 @@ body {
 .glass.wide main {
   right: calc(38% + 24px);
 }
+/* Home already gives the dock this room before its chart and stylesheet arrive. */
+.glass .stage.dock,
+.glass .pane.dock-opening {
+  position: absolute !important;
+  right: 14px;
+  top: 64px;
+  bottom: 14px;
+  width: 38%;
+}
+.glass.wide .stage.dock,
+.glass .pane.dock-opening,
+.glass .dock-opening .later p[role='status'] {
+  animation: none;
+}
 /* A room or a box that broke says so in its own place, and everything beside it goes on. */
 .glass .broken {
   display: grid;

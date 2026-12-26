@@ -63,7 +63,7 @@ import { told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
 import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
-import { later } from '../columns/later.tsx';
+import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useWould, type TradeThen } from './would.ts';
@@ -115,14 +115,27 @@ export const GlassHome = memo(function GlassHome({ under, dock }: { under: boole
       </main>
       {dock ? (
         <Guard>
-          <HomeDetail way={dock} lead={lead} />
+          <HomeDock way={dock} lead={lead} />
         </Guard>
       ) : null}
     </FirstHome>
   );
 });
 
-const HomeDetail = later<{ way: RoomProps; lead: string | undefined }>(() => import('./home-detail.tsx').then((m) => m.HomeDetail));
+type DockProps = { way: RoomProps; lead: string | undefined };
+const HomeDetail = later<DockProps>(() => import('./home-detail.tsx').then((m) => m.HomeDetail));
+
+function HomeDock(props: DockProps): JSX.Element {
+  const part = HomeDetail.useWay(true),
+    Detail = part.is;
+  return Detail ? (
+    <Detail {...props} />
+  ) : (
+    <Pane className="dock-opening" edge={20}>
+      <Waits way={part} />
+    </Pane>
+  );
+}
 
 function GlassBody({
   first,
