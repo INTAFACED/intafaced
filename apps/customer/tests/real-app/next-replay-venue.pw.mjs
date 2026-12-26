@@ -60,7 +60,7 @@ test('J-charts-desk-20 #4 close two trades, replay the first and leave the same 
     summary = await read('/account-summary'),
     n = calls.of('submit').length;
   const button = (where, name) => where.getByRole('button', { name, exact: true });
-  const menu = button(page, 'Replay trade');
+  const menu = button(page, 'Play back a trade');
   const first = button(page, /^Long 0\.1\b/);
   const last = button(page, /^Long 0\.3\b/);
   await menu.click();

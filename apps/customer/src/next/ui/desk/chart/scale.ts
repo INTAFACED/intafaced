@@ -151,16 +151,8 @@ export interface Moment {
   minute: number; // of the day
   days: number; // since 1970, in the same time
 }
-export function moment(t: Time, byDate: boolean, utc = false): Moment {
+export function moment(t: Time, byDate: boolean): Moment {
   const d = new Date(t);
-  if (utc && !byDate)
-    return {
-      year: d.getUTCFullYear(),
-      month: d.getUTCMonth(),
-      day: d.getUTCDate(),
-      minute: d.getUTCHours() * 60 + d.getUTCMinutes(),
-      days: Math.floor(t / DAY),
-    };
   return byDate
     ? { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate(), minute: 0, days: Math.floor(t / DAY) }
     : {
@@ -199,8 +191,8 @@ export function timeLabel(m: Moment, before: Moment | null, space: string): stri
   return before && before.days !== m.days ? date : `${two(Math.floor(m.minute / 60))}:${two(m.minute % 60)}`;
 }
 /** Under the pointer: "Tue 23 Dec 04:00". */
-export function fullTime(t: Time, byDate: boolean, now: Time, utc = false): string {
-  const m = moment(t, byDate, utc),
+export function fullTime(t: Time, byDate: boolean, now: Time): string {
+  const m = moment(t, byDate),
     week = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][(m.days + 4) % 7];
   const year = m.year === new Date(now).getFullYear() ? '' : ` ${m.year}`;
   return `${week} ${m.day} ${MONTHS[m.month]}${year}${byDate ? '' : ` ${two(Math.floor(m.minute / 60))}:${two(m.minute % 60)}`}`;

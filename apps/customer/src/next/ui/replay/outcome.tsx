@@ -21,8 +21,8 @@ import {
   signedUsd,
   splitUsd,
   usd,
-  utcClock,
-  utcDateWindow,
+  clock,
+  dateWindow,
 } from './format';
 import { fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
 
@@ -379,7 +379,7 @@ export function OutcomeView({
         <div className="rp-ph-stack">
           <Surface phone className="rp-ph-pane">
             <div className="rp-eyebrow">
-              {utcDateWindow(result.startMs, result.endMs).split(',')[0]} · {utcClock(step.atMs)} UTC · {minuteNum} of 10 min
+              {dateWindow(result.startMs, result.endMs).split(',')[0]} · {clock(step.atMs)} · {minuteNum} of 10 min
             </div>
             <div className={`rp-ph-big ${heroTone}`}>
               {heroSplit.head}
@@ -414,7 +414,7 @@ export function OutcomeView({
               </div>
             </div>
             <div className="rp-scrubber">
-              <span>{utcClock(result.startMs)}</span>
+              <span>{clock(result.startMs)}</span>
               <div
                 className="rp-scrub-track"
                 role="progressbar"
@@ -426,7 +426,7 @@ export function OutcomeView({
                 <div className="rp-scrub-bead" style={{ left: `${(progress * 100).toFixed(2)}%` }} />
               </div>
               <span className="rp-scrub-now">{(elapsedMs / 1000).toFixed(1)}s</span>
-              <span>{utcClock(result.endMs)}</span>
+              <span>{clock(result.endMs)}</span>
             </div>
             <div className="rp-ph-ctrls">
               <button type="button" className="press quiet" onClick={handleTogglePlay}>
@@ -577,7 +577,7 @@ export function OutcomeView({
             <div className="rp-sec-head">
               <h2>Where every dollar came from</h2>
               <span className="dim">
-                {utcClock(result.startMs)}–{utcClock(result.endMs)} UTC
+                {clock(result.startMs)}–{clock(result.endMs)}
               </span>
             </div>
 
@@ -655,7 +655,7 @@ export function OutcomeView({
               <div className="rp-actual-list">
                 {(showAllActual ? groupedActual : groupedActual.slice(0, 4)).map((e, i) => (
                   <div key={i} className="rp-fill-row">
-                    <span className="dim">{utcClock(e.atMs, true)}</span>
+                    <span className="dim">{clock(e.atMs, true)}</span>
                     <span>{e.words}</span>
                     {e.realisedPnl ? <span className={`n ${deltaTone(e.realisedPnl)}`}>{signedUsd(e.realisedPnl)}</span> : <span />}
                   </div>
@@ -687,7 +687,7 @@ export function OutcomeView({
           <div className="rp-race-head">
             <div className="rp-race-lead">
               <div className="rp-eyebrow">
-                {changedName} vs {baselineName.toLowerCase()} · {utcClock(step.atMs)} UTC · {minuteNum} of 10 min
+                {changedName} vs {baselineName.toLowerCase()} · {clock(step.atMs)} · {minuteNum} of 10 min
               </div>
               <div className={`rp-race-figure ${heroTone}`}>
                 {heroSplit.head}
@@ -731,7 +731,7 @@ export function OutcomeView({
           </div>
 
           <div className="rp-scrubber">
-            <span>{utcClock(result.startMs)}</span>
+            <span>{clock(result.startMs)}</span>
             <div
               className="rp-scrub-track"
               role="progressbar"
@@ -743,9 +743,9 @@ export function OutcomeView({
               <div className="rp-scrub-bead" style={{ left: `${(progress * 100).toFixed(2)}%` }} />
             </div>
             <span className="rp-scrub-now">
-              {utcClock(step.atMs)} · {(elapsedMs / 1000).toFixed(1)}s of 10s
+              {clock(step.atMs)} · {(elapsedMs / 1000).toFixed(1)}s of 10s
             </span>
-            <span>{utcClock(result.endMs)}</span>
+            <span>{clock(result.endMs)}</span>
           </div>
         </Surface>
 
@@ -903,7 +903,7 @@ export function OutcomeView({
           <div className="title">
             <h2>Where every dollar came from</h2>
             <span className="dim">
-              {utcClock(result.startMs)}–{utcClock(result.endMs)} UTC
+              {clock(result.startMs)}–{clock(result.endMs)}
             </span>
           </div>
 
@@ -975,7 +975,7 @@ export function OutcomeView({
               <div className="rp-actual-scroll">
                 {(showAllActual ? groupedActual : groupedActual.slice(0, defaultActualCount)).map((e, i) => (
                   <div key={i} className="rp-fill-row">
-                    <span className="dim">{utcClock(e.atMs, true)}</span>
+                    <span className="dim">{clock(e.atMs, true)}</span>
                     <span>{e.words}</span>
                     {e.realisedPnl ? <span className={`n ${deltaTone(e.realisedPnl)}`}>{signedUsd(e.realisedPnl)}</span> : <span />}
                   </div>

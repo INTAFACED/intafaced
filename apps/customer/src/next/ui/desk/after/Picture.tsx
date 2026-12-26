@@ -8,7 +8,7 @@ import { Switch, Tabs, Window } from '../look';
 
 const SHAPES = ['Wide', 'Tall'] as const;
 /** Somebody else's account that is only watched makes no pictures. */
-export function Picture({ trade }: { trade: Trade }) {
+export function Picture({ trade, short }: { trade: Trade; /** In a row that is that trade already. */ short?: boolean }) {
   const p = usePlug(),
     [open, set] = useState(false);
   if (p.mode === 'watching') return null;
@@ -17,13 +17,13 @@ export function Picture({ trade }: { trade: Trade }) {
       <button
         type="button"
         className="pictureWord"
-        aria-label={'Picture of ' + base(trade.market) + ' ' + trade.side}
+        aria-label={(short ? 'Picture' : 'Trade picture') + ', ' + base(trade.market) + ' ' + trade.side}
         onClick={(e) => {
           e.stopPropagation();
           set(true);
         }}
       >
-        Picture
+        {short ? 'Picture' : 'Trade picture'}
       </button>
       {open && <Panel trade={trade} close={() => set(false)} />}
     </>
@@ -46,7 +46,7 @@ function Panel({ trade, close }: { trade: Trade; close: () => void }) {
   }, [copied]);
   const words = `${base(trade.market)} ${trade.side}, closed`;
   return (
-    <Window title="Picture" kind="picture" close={close}>
+    <Window title="Trade picture" kind="picture" close={close}>
       <div className="pictureBar">
         <Tabs items={SHAPES} value={shape} onChange={setShape} kind="segment" label="Shape" />
         <Switch label="With dollars" on={dollars} change={setDollars} />

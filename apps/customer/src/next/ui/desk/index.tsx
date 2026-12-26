@@ -439,7 +439,7 @@ function Footer() {
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
-          {p.replayAt === undefined ? told.say : `Replay · ${dayDate(p.replayAt, 'UTC')}, ${clockTime(p.replayAt, 'UTC')}`}
+          {p.replayAt === undefined ? told.say : `Replay · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
         </span>
         <span className="sayShort">{p.replayAt !== undefined ? 'Replay' : online ? 'Reconnecting…' : 'Offline'}</span>
       </span>
