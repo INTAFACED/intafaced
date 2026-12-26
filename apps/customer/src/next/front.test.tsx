@@ -54,6 +54,7 @@ vi.mock('./ui/glass', async () => {
           <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
           <button onClick={() => leave?.({ room: 'money' })}>Money</button>
           <button onClick={() => leave?.({ room: 'activity' })}>Activity</button>
+          <button onClick={() => leave?.({ room: 'desk' })}>Desk</button>
         </main>
       );
     },
@@ -259,6 +260,27 @@ it('Home stands ready, hidden, once somebody sits on the desk, and the way there
   await press('Home');
   expect(document.querySelector('main[data-home]')).toBe(home);
   expect(home?.style.display).toBe('');
+});
+
+// Catches: the first way to the desk waited one to four seconds for its files and for all of it to be built.
+it('the desk stands ready, hidden, once Home rests, and the way there shows that same one', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  await open('/home');
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(stands()).toBeNull();
+  // The files of the desk come outside of the clock, so each step of it gets a turn.
+  for (let step = 0; step < 20; step++) {
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    await settled();
+  }
+  vi.useRealTimers();
+  const desk = stands();
+  expect(desk?.style.display).toBe('none');
+  expect(document.querySelector<HTMLElement>('main[data-home]')?.style.display).toBe('');
+  expect(location.pathname).toBe('/home');
+  await press('Desk');
+  expect(stands()).toBe(desk);
+  expect(desk?.style.display).toBe('');
 });
 
 // Catches: a desk that is hidden and stood up again around Home's first measuring. The browser then lays all of it out anew, 25 to 40 ms inside the press.
