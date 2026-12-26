@@ -53,6 +53,7 @@ test('J-home-ia-01 #9 Home gives the all clear only while the open trade has its
   await expectFront(home, 'next');
   const quiet = home.getByRole('region', { name: 'What needs you', exact: true });
   const warning = home.getByRole('region', { name: 'Needs you', exact: true });
+  const trades = home.getByRole('region', { name: 'Open trades', exact: true });
   const clear = home.getByText('You can leave it alone', { exact: true });
   await expect(quiet).toContainText('You can leave it alone', wait);
   await expect(warning).toHaveCount(0);
@@ -64,12 +65,20 @@ test('J-home-ia-01 #9 Home gives the all clear only while the open trade has its
   await expect.poll(exits, wait).toEqual([]);
   await position();
   await home.bringToFront();
-  await expect(warning).toContainText(/ETH.*no stop/i, wait);
+  // Removing the stop drops the all-clear immediately; for a non-liquidating trade (~$300 on $15,000),
+  // proactive Needs you stays quiet while Open trades shows "No stop" and "Am I safe?" still says no.
+  await expect(trades).toContainText(/ETH.*No stop/i, wait);
   await expect(clear).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
   await home.reload();
   await expectFront(home, 'next');
-  await expect(warning).toContainText(/ETH.*no stop/i, wait);
+  await expect(trades).toContainText(/ETH.*No stop/i, wait);
   await expect(clear).toHaveCount(0);
+  await expect(warning).toHaveCount(0);
+  await home.keyboard.press('Control+k');
+  const ask = home.getByRole('combobox', { name: 'Search or say what to do' });
+  await ask.fill('Am I safe?');
+  await expect(home.getByRole('option', { name: /No\..*ETH has no stop/i }).first()).toBeVisible(wait);
   await position();
   expect(await exits()).toEqual([]);
 });
