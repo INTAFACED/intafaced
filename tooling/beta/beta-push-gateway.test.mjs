@@ -311,16 +311,28 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     // Wrong token -> 401
     const unauth = await postJson(`${baseUrl}/push`, {
       headers: { authorization: 'Bearer wrong', 'idempotency-key': 'k-unauth' },
-      body: { channel: 'push', to: goodSub, title: 'T', body: 'B' },
+      body: { channel: 'push', kind: 'trade.urgent.no_stop', to: goodSub, title: 'T', body: 'B' },
     });
     assert.equal(unauth.status, 401);
+
+    // Non-urgent or missing kind -> 422 kind_not_allowed, zero outbound sends
+    for (const badKind of [undefined, 'trade.fill', 'wallet.received', 'transfer.received', 'alert.price.crossed', 'trade.urgent.promo']) {
+      const refused = await postJson(`${baseUrl}/push`, {
+        headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': `k-bad-kind-${String(badKind)}` },
+        body: { channel: 'push', ...(badKind === undefined ? {} : { kind: badKind }), to: goodSub, title: 'Filled', body: 'Filled 1 BTC' },
+      });
+      assert.equal(refused.status, 422, `expected 422 for kind=${String(badKind)}`);
+      assert.equal(refused.json.error, 'kind_not_allowed');
+    }
+    assert.equal(calls.length, 0);
 
     // SSRF host -> 422, zero outbound sends
     const ssrf = await postJson(`${baseUrl}/push`, {
       headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-ssrf' },
-      body: { channel: 'push', to: makeSub('https://internal.corp/steal'), title: 'T', body: 'B' },
+      body: { channel: 'push', kind: 'trade.urgent.no_stop', to: makeSub('https://internal.corp/steal'), title: 'T', body: 'B' },
     });
     assert.equal(ssrf.status, 422);
+    assert.equal(ssrf.json.error, 'endpoint_not_allowed');
     assert.equal(calls.length, 0);
 
     // Concurrent + sequential retries with the same Idempotency-Key send strictly ONCE
@@ -428,6 +440,33 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
       body: reqBody,
     });
     assert.equal(r410.status, 410);
+
+    // Verification code (`notify.channel.verify`) and `trade.urgent.forced_close` are allowed; wire payload never leaks `kind`.
+    mode = 'ok';
+    const beforeAllowed = calls.length;
+    const rVerify = await postJson(`${baseUrl}/push`, {
+      headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-verify' },
+      body: {
+        channel: 'push',
+        kind: 'notify.channel.verify',
+        severity: 'action',
+        to: goodSub,
+        title: 'Confirm this address',
+        body: 'Your confirmation code is 654321. It expires in 15 minutes.',
+        data: { href: null, kind: 'notify.channel.verify', notificationId: 'verify:u:push' },
+      },
+    });
+    assert.equal(rVerify.status, 201);
+    assert.deepEqual(calls[beforeAllowed].wirePayload, {
+      title: 'Confirm this address',
+      body: 'Your confirmation code is 654321. It expires in 15 minutes.',
+    });
+
+    const rForced = await postJson(`${baseUrl}/push`, {
+      headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-forced' },
+      body: { ...reqBody, kind: 'trade.urgent.forced_close' },
+    });
+    assert.equal(rForced.status, 201);
 
     // Logs must never leak token, privateKey, endpoint, title, or body
     const joined = logs.join('\n');

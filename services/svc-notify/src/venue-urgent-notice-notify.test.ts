@@ -1,9 +1,9 @@
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
-import { ChannelDeliveryError, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
+import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { InAppChannel } from './channels/gateway.js';
-import { ChannelRegistry } from './channels/registry.js';
+import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
 import { NotificationDispatcher } from './dispatch.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
@@ -220,5 +220,203 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
 
     await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:alice-after-handover:0' }));
     expect(push.sent).toHaveLength(0);
+  });
+
+  it('never sends non-urgent notices (trade.fill, wallet.received, critical liquidation, price alerts) over push even when verified', async () => {
+    const { push, email, targets, deliveries, notify, bus } = await setup();
+    const notifyWithVerify = new NotifyService(
+      new MemoryNotifyStore(),
+      { fanoutEnabled: true, verifyTtlMinutes: 15, verifyCodePepper: 'test-pepper-for-verify-only' },
+      {
+        targets,
+        deliveries,
+        channels: new ChannelRegistry([new InAppChannel(), email, push, new SpyChannel('sms')]),
+        dispatcher: new NotificationDispatcher(
+          new ChannelRegistry([new InAppChannel(), email, push, new SpyChannel('sms')]),
+          targets,
+          deliveries,
+          { maxAttempts: 3, outOfAppEnabled: true },
+        ),
+      },
+    );
+
+    const sub = JSON.stringify({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/alice-verified-device',
+      keys: { p256dh: 'A'.repeat(24), auth: 'B'.repeat(16) },
+    });
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: sub });
+    await verifyTarget(targets, { userId: ALICE, channel: 'email', address: 'alice@example.com' });
+
+    const fill = await notify.create({
+      userId: ALICE,
+      kind: 'trade.fill',
+      titleKey: 'notify.trade.fill.title',
+      bodyKey: 'notify.trade.fill.body',
+      severity: 'info',
+      sourceSubject: 'intafaced.trade.fill.settled',
+      sourceIdempotencyKey: 'fill-must-not-push',
+    });
+    const deposit = await notify.create({
+      userId: ALICE,
+      kind: 'wallet.received',
+      titleKey: 'notify.wallet.received.title',
+      bodyKey: 'notify.wallet.received.body',
+      severity: 'info',
+      sourceSubject: 'intafaced.wallet.received',
+      sourceIdempotencyKey: 'deposit-must-not-push',
+    });
+    const liq = await notify.create({
+      userId: ALICE,
+      kind: 'trade.position.liquidated',
+      titleKey: 'notify.trade.position.liquidated.title',
+      bodyKey: 'notify.trade.position.liquidated.body',
+      severity: 'critical',
+      sourceSubject: 'intafaced.trade.position.liquidated',
+      sourceIdempotencyKey: 'liq-must-not-push',
+    });
+    const priceAlert = await notify.create({
+      userId: ALICE,
+      kind: 'alert.price.crossed',
+      titleKey: 'notify.alert.price.crossed.title',
+      bodyKey: 'notify.alert.price.crossed.body',
+      severity: 'action',
+      sourceSubject: 'intafaced.notify.alert.price.crossed',
+      sourceIdempotencyKey: 'price-alert-must-not-push',
+      askedChannels: ['push'],
+      onlyAsked: true,
+    });
+
+    expect(push.sent).toHaveLength(0);
+    expect(email.sent).toHaveLength(3);
+    for (const res of [fill, deposit, liq, priceAlert]) {
+      const id = res.notification?.id;
+      expect(id).toBeDefined();
+      const row = (await deliveries.listForNotification(id!)).find((d) => d.channel === 'push');
+      expect(row).toMatchObject({ status: 'refused', refusalCode: 'channel.disabled' });
+    }
+
+    // Verification code (`notify.channel.verify`) and urgent trade warnings (`trade.urgent.*`) still send over push.
+    const reg = await notifyWithVerify.registerTarget({ userId: ALICE, channel: 'push', address: sub, locale: 'en' });
+    expect(reg.status).toBe('sent');
+    expect(push.sent).toHaveLength(1);
+    expect(push.sent[0]?.kind).toBe('notify.channel.verify');
+
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: sub });
+    await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:alice-allowed:0' }));
+    expect(push.sent).toHaveLength(2);
+    expect(push.sent[1]?.kind).toBe('trade.urgent.no_stop');
+  });
+
+  it('marks a configured push gateway available after /health probe, stays unprobed when unhealthy, and refuses non-urgent kinds in PushChannel', async () => {
+    let healthStatus = 200;
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = [];
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const method = init?.method ?? 'GET';
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : null;
+      calls.push({ url, method, body });
+      if (url.endsWith('/health')) {
+        return new Response(JSON.stringify({ ok: healthStatus === 200 }), { status: healthStatus });
+      }
+      return new Response(JSON.stringify({ id: 'gw-msg-1' }), { status: 201 });
+    };
+
+    const channels = channelsFromEnv(
+      {
+        NOTIFY_PUSH_GATEWAY_URL: 'http://127.0.0.1:6295/push',
+        NOTIFY_PUSH_GATEWAY_TOKEN: 'beta-push-token-0123456789',
+        NOTIFY_GATEWAY_TIMEOUT_MS: 2_000,
+      },
+      fakeFetch,
+    );
+
+    // Before probing, push is honestly reported as configured but unprobed (unavailable).
+    expect(channels.status().find((s) => s.channel === 'push')).toMatchObject({
+      configured: true,
+      available: false,
+      reason: 'channel.unprobed',
+    });
+
+    // After /health returns 200, push becomes available so customer channelState unlocks the device switch.
+    await channels.probeAll();
+    expect(calls[0]).toEqual({ url: 'http://127.0.0.1:6295/health', method: 'GET', body: null });
+    expect(channels.status().find((s) => s.channel === 'push')).toMatchObject({
+      configured: true,
+      available: true,
+      reason: null,
+    });
+    expect(channels.availableChannels()).toContain('push');
+
+    // PushChannel itself refuses non-urgent kinds before ever hitting the gateway.
+    const pushAdapter = channels.get('push');
+    const sub = JSON.stringify({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/probe-test',
+      keys: { p256dh: 'A'.repeat(24), auth: 'B'.repeat(16) },
+    });
+    await expect(
+      pushAdapter.deliver({
+        notificationId: 'n-fill',
+        userId: ALICE,
+        channel: 'push',
+        kind: 'trade.fill',
+        severity: 'info',
+        titleKey: 'notify.trade.fill.title',
+        bodyKey: 'notify.trade.fill.body',
+        title: 'Order filled',
+        body: 'Filled 0.1 BTC',
+        href: '/trade/futures',
+        locale: 'en',
+        address: sub,
+        idempotencyKey: 'n-fill:push',
+      }),
+    ).rejects.toThrow(ChannelRefusal);
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
+
+    // Urgent notice passes through with kind included in the POST JSON.
+    const receipt = await pushAdapter.deliver({
+      notificationId: 'n-urgent',
+      userId: ALICE,
+      channel: 'push',
+      kind: 'trade.urgent.no_stop',
+      severity: 'action',
+      titleKey: 'notify.trade.urgent.no_stop.title',
+      bodyKey: 'notify.trade.urgent.no_stop.body_worst_day',
+      title: 'BTC has no stop',
+      body: 'BTC’s worst day this year would close your trade, costing $687.',
+      href: '/trade/futures?symbol=BTC-PERP&stop=1',
+      locale: 'en',
+      address: sub,
+      idempotencyKey: 'n-urgent:push',
+    });
+    expect(receipt.reference).toBe('gw-msg-1');
+    expect(calls.find((c) => c.method === 'POST')?.body?.['kind']).toBe('trade.urgent.no_stop');
+
+    // If /health later fails, re-probing honestly marks push unavailable again.
+    healthStatus = 503;
+    await channels.probeAll();
+    expect(channels.status().find((s) => s.channel === 'push')).toMatchObject({
+      configured: true,
+      available: false,
+      reason: 'channel.unprobed',
+    });
+
+    // When out-of-app is disabled globally, probeAll never probes and push reports channel.disabled.
+    const disabledCalls = calls.length;
+    const disabled = channelsFromEnv(
+      {
+        NOTIFY_PUSH_GATEWAY_URL: 'http://127.0.0.1:6295/push',
+        NOTIFY_PUSH_GATEWAY_TOKEN: 'beta-push-token-0123456789',
+        NOTIFY_GATEWAY_TIMEOUT_MS: 2_000,
+        NOTIFY_OUT_OF_APP_ENABLED: false,
+      },
+      fakeFetch,
+    );
+    await disabled.probeAll();
+    expect(calls.length).toBe(disabledCalls);
+    expect(disabled.status().find((s) => s.channel === 'push')).toMatchObject({
+      configured: true,
+      available: false,
+      reason: 'channel.disabled',
+    });
   });
 });

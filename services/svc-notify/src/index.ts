@@ -173,6 +173,7 @@ const deliveries = new PostgresDeliveryStore(sql, {
 let lastReapRetired = 0;
 let lastReapAt: string | null = null;
 const channels = channelsFromEnv(env);
+await channels.probeAll();
 if (env.NOTIFY_OPS_SERVICE_SECRET) {
   if (env.NOTIFY_OPS_SERVICE_SECRET === env.EDGE_PRINCIPAL_SECRET || env.NOTIFY_OPS_SERVICE_SECRET === process.env.INTERNAL_SERVICE_SECRET)
     throw new Error('Guest ops ingress requires a dedicated secret');
@@ -558,6 +559,11 @@ const telegramSweep = setInterval(() => {
 }, TELEGRAM_SWEEP_INTERVAL_MS);
 telegramSweep.unref();
 
+const channelProbe = setInterval(() => {
+  void channels.probeAll().catch(() => undefined);
+}, 30_000);
+channelProbe.unref();
+
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 
 app.log.info(
@@ -605,6 +611,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       clearInterval(reaper);
+      clearInterval(channelProbe);
       clearInterval(alertSweep);
       clearInterval(alertWebhookWorker);
       for (const sub of subscriptions) await sub.unsubscribe().catch(() => undefined);

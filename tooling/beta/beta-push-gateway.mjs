@@ -37,6 +37,15 @@ const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,256}$/;
 const B64URL_KEY_RE = /^[A-Za-z0-9_-]{16,256}$/;
 const RELATIVE_HREF_RE = /^\/(?!\/|\\)/;
 
+/** Closed allowlist of notification kinds permitted over push. */
+export const ALLOWED_PUSH_KINDS = new Set([
+  'notify.channel.verify',
+  'trade.urgent.forced_close',
+  'trade.urgent.no_stop',
+  'trade.urgent.part_stop',
+  'trade.urgent.late_stop',
+]);
+
 /** Closed allowlist of official browser push vendor hosts (Google, Mozilla, Apple, Microsoft). */
 const EXACT_PUSH_HOSTS = new Set([
   'fcm.googleapis.com',
@@ -563,9 +572,13 @@ export function createPushGatewayServer({
     const bodyRes = await readBoundedJson(req);
     if (!bodyRes.ok) return sendJson(res, bodyRes.status, { error: bodyRes.error });
 
-    const { channel, to, title, body, severity, data } = bodyRes.value;
+    const { channel, kind, to, title, body, severity, data } = bodyRes.value;
     if (channel !== 'push' || typeof title !== 'string' || typeof body !== 'string') {
       return sendJson(res, 400, { error: 'invalid_push_request' });
+    }
+    if (typeof kind !== 'string' || !ALLOWED_PUSH_KINDS.has(kind)) {
+      log('push rejected=kind_not_allowed');
+      return sendJson(res, 422, { error: 'kind_not_allowed' });
     }
 
     const subscription = parsePushSubscription(to);

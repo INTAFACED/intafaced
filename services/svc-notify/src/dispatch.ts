@@ -2,6 +2,7 @@ import type { ChannelRegistry } from './channels/registry.js';
 import {
   ChannelDeliveryError,
   ChannelRefusal,
+  isPushAllowedKind,
   OUT_OF_APP_CHANNELS,
   type ChannelId,
   type OutOfAppChannel,
@@ -120,6 +121,20 @@ export class NotificationDispatcher {
                     : unverified.has(channel)
                       ? 'address registered but never confirmed'
                       : 'no confirmed address on this channel',
+                ),
+              );
+            }
+            continue;
+          }
+
+          if (channel === 'push' && !isPushAllowedKind(notification.kind)) {
+            if (target || asked.has(channel)) {
+              outcomes.push(
+                await this.refuse(
+                  notification,
+                  channel,
+                  'channel.disabled',
+                  `push only carries urgent trade warnings, not ${notification.kind}`,
                 ),
               );
             }
