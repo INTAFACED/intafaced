@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { askEarly } from '../shared/early-question';
+import { HELD } from '../next/base/first-picture';
 import { NARROW, NEXT_PATHS, pageAt, type NextPage } from './next-paths';
 
 /** The files that each page of the app starts with, beside those that every page needs. */
@@ -23,10 +24,14 @@ export const bootScript = (files: PageFiles) => `(function () {
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
-    var root = document.documentElement.style;
-    root.display = 'none';
+    var held = document.createElement('link');
+    held.id = '${HELD}';
+    held.rel = 'stylesheet';
+    held.setAttribute('blocking', 'render');
+    held.setAttribute('href', '/hold.css');
+    document.head.append(held);
     setTimeout(function () {
-      root.display = '';
+      held.remove();
     }, ${HELD_MS});
   }
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {

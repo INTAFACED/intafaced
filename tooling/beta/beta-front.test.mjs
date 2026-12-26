@@ -1322,6 +1322,19 @@ test('while the beta updates, or after it was refused, a page load gets the hold
   }
 });
 
+// Catches: a white or dark page between the film's last picture and the app's first, because the sheet the page waits for came at once.
+test('the sheet that keeps the film on the screen comes late, empty, and never from the app behind', async () => {
+  const h = await frontHarness({});
+  try {
+    const from = Date.now();
+    const sheet = await h.ask('/hold.css', { method: 'GET', headers: accessCookie('alice@gmail.com') });
+    assert.ok(Date.now() - from >= 2_900);
+    assert.deepEqual([sheet.status, sheet.text, h.seen.length], [200, '', 0]);
+  } finally {
+    h.close();
+  }
+});
+
 // Catches: an order lost, or sent twice, because the beta changed its version just then.
 test('while the beta switches versions an order waits and is sent once; whoever hung up meanwhile never gets it sent', async () => {
   const [fs, http] = await Promise.all([import('node:fs'), import('node:http')]);
