@@ -667,7 +667,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
         <Row
           face="clock"
           name={FIRST_MINUTE.title}
-          more="ten real minutes on the desk, hidden until you decide"
+          more="ten real minutes, hidden until you decide"
           press={() => leave({ room: 'desk', part: FIRST })}
         />
       ) : null}

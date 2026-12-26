@@ -193,7 +193,7 @@ export function verdictOf(
     : { who, did: c > 0 ? 'saved you' : 'cost you', sum: abs(made), good: c > 0 };
 }
 
-/** Removes any internal "A · or "B · " prefixes from engine event wording for trader-facing copy. */
+/** Removes any internal "A · " or "B · " prefixes from engine event wording for trader-facing copy. */
 export function plainEventWords(words: string): string {
   return plainNames(words.replace(/^(?:Future\s+)?[AB]\s*·\s*/i, ''));
 }
