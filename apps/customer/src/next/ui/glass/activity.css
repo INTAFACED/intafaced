@@ -1325,6 +1325,34 @@
     flex-wrap: wrap;
   }
 }
+/* The worst shares its row with a question: there the question gets smaller, never the heading cut. */
+@media (max-width: 1160px) {
+  .activity .a-worst .title {
+    gap: 6px;
+    padding-inline-end: 10px;
+    & .asks {
+      font-size: 11px;
+    }
+  }
+}
+@media (max-width: 940px) {
+  .activity .a-worst .title {
+    padding-inline: 10px 8px;
+    & .asks {
+      font-size: 10.5px;
+      letter-spacing: -0.03em;
+    }
+  }
+  /* The rows below it as well: "BTC long" to its last letter beside a loss with cents. */
+  .activity .a-one {
+    gap: 7px;
+    padding-inline: 6px;
+    & .name,
+    & .n {
+      letter-spacing: -0.025em;
+    }
+  }
+}
 /* Low as well: every trade stands in the list, so the best and the worst give way. */
 @media (max-width: 1160px) and (max-height: 819px) {
   .activity .a-under {

@@ -1568,6 +1568,15 @@ body {
     text-overflow: ellipsis;
   }
 }
+/* In half a window the price and "Alert 21.9% away" just fit side by side. */
+@media (max-width: 860px) {
+  .home .tile .item .t-foot {
+    gap: 5px;
+    & small {
+      letter-spacing: -0.03em;
+    }
+  }
+}
 .home.no-trades .watch {
   flex: 1;
   grid-template-columns: repeat(3, minmax(0, 1fr));
