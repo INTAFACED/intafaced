@@ -148,12 +148,10 @@
     grid-template-columns: 0 minmax(0, 1fr) auto;
     column-gap: 0;
   }
-  & .choice > button:not(:has(> kbd)) + .stopPick {
-    left: 104px;
-  }
   & .choice > button {
     display: grid;
     grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-content: center;
     gap: 3px 10px;
     width: 100%;
     height: auto;
@@ -206,22 +204,31 @@
   & .choice i {
     font-style: normal;
   }
+  /* The price stands at the end of its own sentence, under the sum, and the middle of the row stays the button. */
+  & .choice:has(> .stopPick) > button > span > span:first-child {
+    padding-inline-end: calc(var(--pick) + 4px);
+  }
+  & .choice[data-wrong] > button > span > span:first-child {
+    white-space: normal;
+  }
   & .stopPick {
+    --pick: 118px;
     position: absolute;
-    top: 7px;
-    left: 128px;
+    inset-inline-end: 8px;
+    bottom: 7px;
     display: flex;
     align-items: center;
-    width: 122px;
-    height: 26px;
+    width: var(--pick);
+    height: 24px;
     border-radius: var(--corner);
     background: var(--glass);
     box-shadow: var(--hair);
   }
   & .stopPick button {
     flex: none;
-    width: 26px;
-    height: 26px;
+    width: 25px;
+    height: 100%;
+    padding: 0;
     color: var(--soft);
   }
   & .stopPick input {
@@ -301,7 +308,7 @@
     font-weight: 560;
   }
   & .race {
-    flex: 0 1 200px;
+    flex: 1 1 0;
     display: block;
     width: 100%;
     min-height: 40px;
@@ -319,6 +326,9 @@
     stroke: var(--fg);
     stroke-width: 1.6;
     stroke-linejoin: round;
+  }
+  & .race .between {
+    fill: #ffffff0b;
   }
   & .race .other {
     stroke: var(--dim);
@@ -399,6 +409,9 @@
     font-size: 13px;
     text-overflow: ellipsis;
   }
+  & .ownField .minor {
+    margin: 0;
+  }
   & .ownTrades .primary {
     flex: none;
     width: auto;
@@ -458,13 +471,14 @@
   & .worth tbody th {
     color: var(--text);
   }
-  & .worth td:nth-child(2) {
+  & .worth td.far {
     color: var(--dim);
   }
-  & .worth td:is(.pos) {
+  /* Only the way their hand is on has a colour. A table all in red says nothing. */
+  & .worth td[data-on]:is(.pos) {
     color: var(--up);
   }
-  & .worth td:is(.neg) {
+  & .worth td[data-on]:is(.neg) {
     color: var(--down);
   }
   & .worth .ends {
@@ -477,6 +491,14 @@
   }
   & .worth .here :is(.pos, .neg) {
     color: inherit;
+  }
+  /* Where the sums find no place, the choices take it. */
+  & .worth[data-none] {
+    display: none;
+  }
+  & .curtainIn:has(> .worth[data-none]) .picks:has(.choice + .choice) {
+    flex: 0 1 380px;
+    grid-auto-rows: minmax(min-content, 1fr);
   }
   /* The markets of the hour, and under them how near the end came in each minute. */
   & .near {
@@ -619,9 +641,16 @@
     font-size: 13px;
     font-weight: 570;
   }
+  & .runway[data-many] {
+    flex: none;
+  }
+  & .runway[data-many]:not(:has(li)) {
+    display: none;
+  }
   & .runway ul {
     display: grid;
-    gap: 4px;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 4px 20px;
   }
   & .runway li {
     display: flex;
@@ -672,15 +701,14 @@
       font-size: 17px;
     }
     & .stopPick {
-      top: 11px;
-      left: 166px;
-      width: 150px;
+      --pick: 156px;
+      inset-inline-end: 11px;
+      bottom: 10px;
       height: 32px;
       font-size: 15px;
     }
     & .stopPick button {
       width: 32px;
-      height: 32px;
     }
     & .curtainFoot {
       inset-inline: 34px 22px;
@@ -703,7 +731,6 @@
       font-size: 14px;
     }
     & .race {
-      flex-basis: 360px;
       margin-top: 20px;
     }
     & .ownTrades {
@@ -717,9 +744,6 @@
     & .worth {
       margin-top: 24px;
       font-size: 14px;
-    }
-    & .choice > button:not(:has(> kbd)) + .stopPick {
-      left: 132px;
     }
     & .ownTrades h3 {
       font-size: 19px;
@@ -738,14 +762,24 @@
       font-size: 18px;
     }
     & .picks {
-      gap: 5px;
+      gap: 6px;
       margin-top: 11px;
     }
     & .choice > button {
       padding-block: 6px 7px;
     }
+    /* Four choices fill what a low window has, and the sums stay on the wider ones. */
+    & .picks:has(.choice + .choice) {
+      flex: 1 1 0;
+      grid-auto-rows: minmax(min-content, 1fr);
+    }
+    & .picks:has(.choice + .choice) ~ .worth {
+      display: none;
+    }
     & .stopPick {
-      top: 3px;
+      --pick: 104px;
+      bottom: 5px;
+      height: 21px;
     }
     & .ownTrades {
       margin-top: 9px;
@@ -764,8 +798,12 @@
     }
   }
   @container curtain (max-width: 380px) {
-    & .choice b + span > span:last-child {
-      display: none;
+    & .choice > button {
+      column-gap: 8px;
+      padding-inline: 10px;
+    }
+    & .choice > button > span > span:last-child {
+      font-size: 12px;
     }
     & .curtainIn {
       padding-inline: 14px;
@@ -822,8 +860,7 @@
       text-align: start;
     }
     & .stopPick {
-      left: 116px;
-      width: 88px;
+      --pick: 92px;
       font-size: 12px;
     }
     & .stopPick button {

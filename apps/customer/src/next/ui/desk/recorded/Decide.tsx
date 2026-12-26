@@ -24,6 +24,7 @@ export function Choice({
   does,
   sum,
   near,
+  wrong = false,
   children,
 }: {
   name: string;
@@ -36,6 +37,8 @@ export function Choice({
   does: ReactNode;
   sum: ReactNode;
   near?: (on: boolean) => void;
+  /** What stands there says why it can’t be taken. */
+  wrong?: boolean;
   children?: ReactNode;
 }) {
   const said = useId();
@@ -43,6 +46,7 @@ export function Choice({
     <div
       className="choice"
       data-chosen={chosen || undefined}
+      data-wrong={wrong || undefined}
       onPointerEnter={() => near?.(true)}
       onPointerLeave={(e) => near?.(e.currentTarget.contains(document.activeElement))}
       onFocus={() => near?.(true)}
@@ -141,6 +145,8 @@ export function Decide({
     guards = valid ? p.preview({ do: 'protect', market: r.market, stop, target: 'keep' }) : null,
     wrong = guards?.problems.find((x) => x.weight === 'stops')?.words,
     exit = long ? 'Sells' : 'Buys',
+    /** "both" of two, and a number of more. */
+    each = all.length === 2 ? 'both' : `all ${all.length}`,
     whole = `${units(r.size)} ${m.base}`,
     brings = everything?.closes?.every((x) => x.brings !== null) ? add('0', ...everything.closes.map((x) => x.brings!)) : null;
   const step = roundUp(mul(room, '0.1', 'ceil'), m.priceStep(r.mark));
@@ -223,11 +229,7 @@ export function Decide({
           chosen={last === 'close'}
           near={weighs('close')}
           take={() => take('close')}
-          does={
-            many
-              ? `Closes all ${all.length} trades. Fee ${costs(everything?.fee ?? null)}`
-              : `${exit} ${whole} at ${price(closes.price, m)}`
-          }
+          does={many ? `Closes ${each} trades. Fee ${costs(everything?.fee ?? null)}` : `${exit} ${whole} at ${price(closes.price, m)}`}
           sum={<Sum of={many ? brings : closed} />}
         />
         <Choice
@@ -238,7 +240,8 @@ export function Decide({
           chosen={last === 'stop'}
           near={weighs('stop')}
           take={() => take('stop')}
-          does={wrong ?? `${exit} there. A jump past it fills worse`}
+          does={wrong ?? `${long ? 'Sells' : 'Buys back'} all of it at`}
+          wrong={!!wrong}
           sum={wrong ? null : <Sum of={guards?.ifStop ?? null} />}
         >
           <StopPick
@@ -274,7 +277,7 @@ export function Decide({
           take={() => take('none')}
           does={
             many
-              ? `Keeps all ${all.length} trades`
+              ? `Keeps ${each} trades`
               : r.liquidation === null
                 ? `Keeps ${whole}`
                 : `Liquidation at ${price(r.liquidation, m)}, ${pct(r.room, 1, false)} away`
@@ -287,7 +290,11 @@ export function Decide({
         m={m}
         room={room}
         ways={ways}
-        says={many ? `Since entry. The other trades go by the same percent.` : 'Since entry, with the fees of what closes.'}
+        says={
+          many
+            ? 'Since entry. The other trades go by the same percent. A jump past a stop fills worse.'
+            : 'Since entry, with the fees of what closes. A jump past a stop fills worse.'
+        }
       />
       <div className="curtainFoot">
         <span role={fault ? 'alert' : 'status'} className={fault ? 'warn' : undefined}>

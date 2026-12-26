@@ -110,7 +110,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
                 {pos.noLiquidation && !pos.unread?.includes('liquidation') ? 'None at size' : price(pos.liquidation, m)}
               </Pair>
               {pos.room != null && <Pair name="Distance">{pct(pos.room, 1, false)}</Pair>}
-              <Pair name="Stop">{stop?.full ? price(stop.trigger, m) : stop?.status}</Pair>
+              <Pair name="Stop">{stop?.full ? price(stop.trigger, m) : stop?.none ? 'No stop' : stop?.status}</Pair>
               <Pair name="Target">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
             </div>
           ) : (

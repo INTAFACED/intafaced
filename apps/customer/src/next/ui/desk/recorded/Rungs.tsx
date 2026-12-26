@@ -8,7 +8,7 @@ import { cash, pct, price, tone, useFeed, usePlug, val } from '../core';
 import { Head } from '../look';
 import { useFinish, whole } from '../look/finish';
 import { type Run, useRecorded } from './now';
-import { rungs, type Rung } from './steps';
+import { roomOf, rungs, type Rung } from './steps';
 
 function Row({
   of: one,
@@ -101,7 +101,8 @@ function Prices({ m }: { m: Market }) {
     L = useFinish().level;
   const room = Math.max(0, h - 32),
     count = Math.max(4, Math.min(64, Math.floor(room / (h < 700 ? L : L + 4)))),
-    all = useMemo(() => (r && h ? rungs(r, count, m.priceStep(r.mark)) : null), [r, h, count, m]);
+    hour = now?.scenario,
+    all = useMemo(() => (r && h ? rungs(r, count, m.priceStep(r.mark), hour && roomOf(hour, r)) : null), [r, h, count, m, hour]);
   const lines = all ? all.above.length + all.below.length : 1,
     most = all ? Math.max(...[...all.above, ...all.below].map((x) => Math.abs(toPixel(x.profit)))) : 1,
     // Only where a stop can stand: between now and the price that ends it.

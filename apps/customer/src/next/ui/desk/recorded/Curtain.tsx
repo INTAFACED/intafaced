@@ -57,7 +57,7 @@ function Two({ run, time, many }: { run: Run; /** What the desk's own clock says
   );
 }
 /** What the exchange has done with it so far. */
-function sofar(run: Run, m: Market): string {
+function sofar(run: Run, list: readonly Market[] | undefined): string {
   const it = run.mine.frames
     .slice(0, run.at + 1)
     .flatMap((f) => f.events)
@@ -65,10 +65,14 @@ function sofar(run: Run, m: Market): string {
     .at(-1);
   if (!it) return 'Ten minutes in ten seconds';
   const did = it.side === 'sell' ? 'sold' : 'bought',
-    what = `${units(it.size)} ${m.base} at ${price(it.price, m)}`;
+    what = `${units(it.size)} ${coinOf(it.symbol)} at ${price(
+      it.price,
+      list?.find((x) => x.id === it.symbol),
+    )}`;
   return it.what === 'fill' ? `You ${did} ${what}` : `${it.what === 'stop' ? 'Your stop' : 'The exchange'} ${did} ${what}`;
 }
-function Runs({ now, run, m }: { now: RecordedDesk; run: Run; m: Market }) {
+function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
+  const list = val(useFeed(usePlug().markets));
   const key = useEffectEvent((e: KeyboardEvent): void => {
     if (e.key !== ' ' || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable=true], dialog')) return;
@@ -84,7 +88,7 @@ function Runs({ now, run, m }: { now: RecordedDesk; run: Run; m: Market }) {
   return (
     <>
       <time className="runTime">{clockTime(now.time, 'device', { bare: true })}</time>
-      <p>{sofar(run, m)}</p>
+      <p>{sofar(run, list)}</p>
       <div className="curtainFoot">
         <span />
         <button type="button" className="leave" onClick={now.skip}>
@@ -170,7 +174,7 @@ function Ways({ now }: { now: RecordedDesk }) {
       </button>
       <i className="grow" />
       <button type="button" className="leave" onClick={now.back}>
-        Back to live <kbd>Esc</kbd>
+        {now.scenario.source === 'recorded' ? 'Back to live' : 'Back to now'} <kbd>Esc</kbd>
       </button>
     </div>
   );
@@ -207,7 +211,7 @@ export function Curtain() {
       <div className="curtainIn" key={run ? 'runs' : 'asks'}>
         {run ? (
           <>
-            {run.over ? <Verdict run={run} theirs={theirs} many={many} /> : <Runs now={now} run={run} m={m} />}
+            {run.over ? <Verdict run={run} theirs={theirs} many={many} /> : <Runs now={now} run={run} />}
             {/* It opens between the words and the two accounts once the minutes are over, so the next press stands right under the sum. */}
             <div className="nextRoom" inert={!run.over}>
               <div>{run.over && <Next now={now} />}</div>

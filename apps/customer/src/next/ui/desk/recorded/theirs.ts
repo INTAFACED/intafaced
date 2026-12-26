@@ -49,10 +49,12 @@ const see = (key: string): void => {
 export const readingAt = (plug: Plug): string | null =>
   plug.mode === 'watching' ? `${plug.borrowed?.at}|${plug.borrowed?.address ?? plug.borrowed?.book ?? ''}` : null;
 
-/** The trade that says the most: the one without a stop that loses most, and where every trade has one, simply the one that loses most. */
+/** Something of it can go without any stop in the way. One whose orders nobody could read isn't meant. */
+export const isBare = (p: Position): boolean => !['whole', 'unread'].includes(coverOf(p).is);
+/** The trade that says the most: the one that isn't covered and loses most, and where every trade is, simply the one that loses most. */
 export function firstTrade(plug: Plug): Position | undefined {
   const all = byLoss(plug.whatIf, val(plug.positions.read()) ?? [], DEFAULT_MOVE);
-  return (all.find((x) => coverOf(x.trade).is === 'none') ?? all[0])?.trade;
+  return (all.find((x) => isBare(x.trade)) ?? all[0])?.trade;
 }
 
 export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, stands: boolean): Theirs | null {

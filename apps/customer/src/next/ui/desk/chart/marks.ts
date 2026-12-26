@@ -129,7 +129,7 @@ export function marksOf(m: Mine): Mark[] {
         value: e.trigger,
         name: (kind === 'stop' ? (e.orderId.startsWith(TRIED) ? 'Tried stop' : 'Stop') : 'Target') + (sure ? '' : '?'),
         ...(e.covers ? { extra: m.share(e.covers) } : {}),
-        ink: kind === 'stop' ? 'warn' : 'up',
+        ink: kind === 'target' ? 'up' : e.orderId.startsWith(TRIED) ? 'text' : 'warn',
         firm: sure,
         drag: sure,
       });

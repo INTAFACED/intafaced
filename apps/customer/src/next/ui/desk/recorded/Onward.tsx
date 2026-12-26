@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { coverOf } from '../../../base/cover';
 import { dateTime } from '../../replay/format';
 import { useFeed, usePlug, useShell, val } from '../core';
-import { firstTrade, useTheirs } from './theirs';
+import { firstTrade, isBare, useTheirs } from './theirs';
 
 export function Onward() {
   const p = usePlug(),
@@ -15,7 +15,7 @@ export function Onward() {
     list = val(useFeed(p.positions)),
     bare = useMemo(() => {
       const r = list?.length ? firstTrade(p) : undefined;
-      return r && coverOf(r).is === 'none' ? r : null;
+      return r && isBare(r) ? r : null;
     }, [p, list]);
   if (!theirs || theirs.open || !list || (!bare && !theirs.began)) return null;
   const { began } = theirs;
@@ -25,7 +25,7 @@ export function Onward() {
       className="costly"
       onClick={() => {
         // The question stands on the chart of a trade it is about.
-        if (bare && !list.some((x) => x.market === market && coverOf(x).is === 'none')) go('desk', bare.market);
+        if (bare && !list.some((x) => x.market === market && isBare(x))) go('desk', bare.market);
         theirs.show(true);
       }}
     >
@@ -33,7 +33,8 @@ export function Onward() {
         {bare ? (
           <>
             <b>
-              {bare.market.replace(/^[^:]*:/, '').replace(/-PERP$/, '')} {bare.side} has no stop.
+              {bare.market.replace(/^[^:]*:/, '').replace(/-PERP$/, '')} {bare.side}{' '}
+              {coverOf(bare).is === 'none' ? 'has no stop' : 'isn’t covered by a stop'}.
             </b>{' '}
             What would one change?
           </>

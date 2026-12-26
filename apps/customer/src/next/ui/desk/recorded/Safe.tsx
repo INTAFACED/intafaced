@@ -2,23 +2,21 @@
  * On the desk of an account that was only read, in the place where the recorded hour asked: whether it is safe, a stop to try on it, and then the ten
  * minutes that cost it most. The stop stands on this desk alone, and every figure of the desk goes with it.
  */
-import { useEffect, useEffectEvent, useState } from 'react';
-import { moved } from '../../../base/at-price';
-import { coverOf } from '../../../base/cover';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { coverOf, shareCovered } from '../../../base/cover';
 import { abs, add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { against, DEFAULT_MOVE, moveOf } from '../../../base/trade-risk';
-import type { Dec, Live, Market, Position } from '../../../plug';
+import type { Dec, Live, Market, Plug, Position } from '../../../plug';
 import type { Tried } from '../../../plug/copy';
 import { still } from '../../../base/known';
 import { cash, price, useFeed, usePlug, useShell, val } from '../core';
 import { dateTime } from '../../replay/format';
 import { Choice, StopPick } from './Decide';
 import { firstStop, liveRoom, roundUp } from './steps';
-import { useTheirs, type Theirs } from './theirs';
+import { isBare, useTheirs, type Theirs } from './theirs';
 import { Worth } from './Worth';
 
 export const NOTHING_TRIED: Live<Tried | null> = still<Tried | null>({ is: 'known', value: null, at: 0 });
-const falls = (r: Position): string => (r.side === 'long' ? 'falls' : 'rises');
 
 /** The ten minutes of this account, once they were found. */
 function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step, and not only the one after. */ first: boolean }) {
@@ -38,7 +36,17 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
     </div>
   );
 }
-/** The trade in front has no stop: what a fall costs it, and what one would change. */
+/** What stands against it, in the words of the trade itself. */
+function lacks(r: Position, coin: string): string {
+  const cover = coverOf(r),
+    its = `${coin} ${r.side}`;
+  return cover.is === 'part'
+    ? `No. A stop covers only ${shareCovered(cover, r.size)} of its ${its}.`
+    : cover.is === 'late'
+      ? `No. The stop of its ${its} comes after the liquidation.`
+      : `No. Its ${its} has no stop.`;
+}
+/** The trade in front isn’t safe: what a fall costs it, and what a stop for all of it would change. */
 function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tried | null; theirs: Theirs; more: number }) {
   const p = usePlug(),
     [typing, type] = useState(false),
@@ -48,6 +56,7 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
     finest = m.priceStep(r.mark),
     // It is theirs once they press. Until then it only stands there, and the price may go on.
     [first] = useState(() => firstStop(r, finest, room)),
+    [wasSaid] = useState(() => lacks(r, m.base)),
     here = tried?.market === r.market ? tried.stop : null,
     weighed = theirs.weighs?.market === r.market ? theirs.weighs.stop : null,
     stop = typed ?? here ?? weighed ?? first ?? '',
@@ -61,9 +70,15 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
           ? 'The exchange would close it before that.'
           : null,
     step = roundUp(mul(room, '0.05', 'ceil'), finest),
-    bare = moved(r.side, r.size, r.mark, long ? mul(r.mark, '0.95', 'half-up') : mul(r.mark, '1.05', 'half-up')),
-    asIs = moveOf(p.whatIf, r, against(r, DEFAULT_MOVE)),
-    now = asIs.change;
+    // Both by the same sums as everywhere on this desk: the account as it was read, and the same one with this stop in it.
+    { asRead, withIt } = useMemo(() => {
+      const of = p.borrowed?.tried?.whatIf;
+      return { asRead: of?.(null) ?? p.whatIf, withIt: of && !wrong ? of({ market: r.market, stop }) : null };
+    }, [p, r.market, stop, wrong]),
+    fall = against(r, DEFAULT_MOVE),
+    before = moveOf(asRead, r, fall).change,
+    after = withIt && moveOf(withIt, r, fall).change,
+    there = (sums: Plug['whatIf'] | null, at: Dec): Dec | null => (sums && sums({ [r.market]: at }).change) ?? null;
   const set = (next: string): void => {
     if (here !== null) p.borrowed?.tried?.set({ market: r.market, stop: next });
     else theirs.weigh({ market: r.market, stop: next });
@@ -86,39 +101,36 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
     if (wrong) return;
     p.borrowed?.tried?.set(here === null ? { market: r.market, stop } : null);
   };
-  const atStop = valid ? moved(r.side, r.size, r.mark, stop) : null,
-    gone = here !== null && now !== null,
-    less = gone && cmp(now, bare) > 0;
+  const move = `5% ${long ? 'fall' : 'rise'}`,
+    less = before !== null && after !== null && cmp(after, before) > 0;
   return (
     <>
       <small className="kicker">{here === null ? 'Is this account safe?' : 'Only tried here. Nothing was sent.'}</small>
       <h2 role="status">
         {here === null
-          ? `No. Its ${m.base} ${r.side} has no stop.`
+          ? wasSaid
           : less
-            ? `A 5% ${long ? 'fall' : 'rise'} now costs ${cash(abs(now))}, not ${cash(abs(bare))}.`
-            : `A 5% ${long ? 'fall' : 'rise'} still costs ${cash(abs(bare))}. The stop stands farther away.`}
+            ? `A ${move} now costs ${cash(abs(after))}, not ${cash(abs(before))}.`
+            : before === null
+              ? `The stop stands at ${price(here, m)}.`
+              : `A ${move} still costs ${cash(abs(before))}. The stop stands farther away.`}
       </h2>
       {here === null && (
         <p>
-          If {m.base} {falls(r)} 5%, it loses {cash(abs(now ?? bare))}.
-          {more > 0 ? ` ${more} more ${more === 1 ? 'trade has' : 'trades have'} none either.` : ''}
+          {before === null ? '' : `If ${m.base} ${long ? 'falls' : 'rises'} 5%, it loses ${cash(abs(before))}.`}
+          {more > 0 ? ` ${more} more ${more === 1 ? 'trade isn’t covered' : 'trades aren’t covered'} either.` : ''}
         </p>
       )}
       <div className="picks">
         <Choice
-          name={here === null ? 'Set a stop' : 'Stop'}
+          name={here === null ? 'Set a stop' : 'Take the stop off'}
           busy={false}
           off={!!wrong}
           chosen={here !== null}
           take={take}
-          does={
-            wrong ??
-            (here === null
-              ? `${long ? 'Sells' : 'Buys back'} all of it there`
-              : `${long ? 'Sells' : 'Buys back'} all of it there. Press to take it off`)
-          }
-          sum={atStop === null || wrong ? null : <i className="neg">{cash(atStop, true)}</i>}
+          does={wrong ?? `${long ? 'Sells' : 'Buys back'} all of it at`}
+          wrong={!!wrong}
+          sum={wrong ? null : <i className="neg">{cash(there(withIt, stop), true)}</i>}
         >
           <StopPick
             value={typing ? stop : valid ? price(stop, m) : stop}
@@ -139,19 +151,10 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
         m={m}
         room={room}
         ways={[
-          { name: 'No stop', on: here === null, at: (x) => sub(x.profit, r.profit) },
-          {
-            name: 'With it',
-            on: here !== null,
-            at: (x) =>
-              atStop === null || wrong
-                ? null
-                : (long ? cmp(x.price, stop) <= 0 : cmp(x.price, stop) >= 0)
-                  ? atStop
-                  : sub(x.profit, r.profit),
-          },
+          { name: 'As it is', on: here === null, at: (x) => there(asRead, x.price) },
+          { name: 'With a stop', on: here !== null, at: (x) => there(withIt, x.price) },
         ]}
-        says="From now, before fees."
+        says="From now, before fees. A jump past a stop fills worse."
       />
     </>
   );
@@ -163,8 +166,8 @@ export function Safe({ m }: { m: Market }) {
     list = val(useFeed(p.positions)),
     tried = val(useFeed(p.borrowed?.tried ?? NOTHING_TRIED)) ?? null,
     r = list?.find((x) => x.market === m.id),
-    bare = list?.filter((x) => coverOf(x).is === 'none') ?? [],
-    isBare = !!r && (tried?.market === r.market || coverOf(r).is === 'none');
+    bare = list?.filter(isBare) ?? [],
+    asks = !!r && (tried?.market === r.market || isBare(r));
   const key = useEffectEvent((e: KeyboardEvent): void => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;
     if (document.querySelector('dialog[open], :popover-open, [role=menu], .later.over')) return;
@@ -183,7 +186,7 @@ export function Safe({ m }: { m: Market }) {
   return (
     <section className="curtain" data-at="safe" tabIndex={-1} aria-label="Is this account safe?" onPointerDown={(e) => e.stopPropagation()}>
       <div className="curtainIn">
-        {r && isBare ? (
+        {r && asks ? (
           <Bare key={r.market} r={r} m={m} tried={tried} theirs={theirs} more={bare.filter((x) => x.market !== r.market).length} />
         ) : (
           <>
@@ -194,7 +197,7 @@ export function Safe({ m }: { m: Market }) {
                 : unread
                   ? 'Its stops couldn’t be read.'
                   : bare.length
-                    ? `No. ${bare.length} of ${list.length} trades have no stop.`
+                    ? `No. ${bare.length} of ${list.length} trades aren’t covered by a stop.`
                     : 'Every trade here has a stop.'}
             </h2>
             <p>

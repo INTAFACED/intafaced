@@ -218,7 +218,11 @@ export interface Borrowed {
   /** Asked for only while somebody watches it, and then once. */
   readonly before?: Live<Before>;
   /** A stop that somebody tries on it. Every figure of this desk goes with it, nothing leaves this page, and Home knows nothing of it. */
-  readonly tried?: Live<Tried | null> & { set(next: Tried | null): void };
+  readonly tried?: Live<Tried | null> & {
+    set(next: Tried | null): void;
+    /** What a price does to the account with this stop in it, before anybody tries it. Null: as it was read. */
+    whatIf(of: Tried | null): Plug['whatIf'];
+  };
   /** Which of the lent accounts it is, for a question about its past. */
   readonly book?: string | null;
 }

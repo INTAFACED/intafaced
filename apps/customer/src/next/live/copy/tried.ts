@@ -17,12 +17,14 @@ export interface Trying {
 }
 export function trying(plug: Plug, found: Found, shared: SharedAccount): Trying {
   const tried = cell<Tried | null>({ is: 'known', value: null, at: found.at });
-  let last: { of: Tried; account: SharedAccount } | null = null;
+  /** The one that stands, and the one they weigh. */
+  let made: readonly { readonly of: Tried; readonly account: SharedAccount }[] = [];
   /** The account as it stands on this desk: with the stop they try, or as it was read. */
   const standing = (of: Tried | null): SharedAccount => {
     const trade = of && found.trades.find((one) => one.market === of.market);
     if (!of || !trade) return shared;
-    if (last?.of.market === of.market && last.of.stop === of.stop) return last.account;
+    const had = made.find((one) => one.of.market === of.market && one.of.stop === of.stop);
+    if (had) return had.account;
     const account = accountFrom(
       plug,
       {
@@ -45,12 +47,17 @@ export function trying(plug: Plug, found: Found, shared: SharedAccount): Trying 
       },
       shared.key,
     );
-    last = { of, account };
+    made = [{ of, account }, ...made].slice(0, 2);
     return account;
   };
   const now = (known: Known<Tried | null>): SharedAccount => standing('value' in known ? known.value : null);
   return {
-    tried: { read: tried.read, watch: tried.watch, set: (value) => tried.set({ is: 'known', value, at: Date.now() }) },
+    tried: {
+      read: tried.read,
+      watch: tried.watch,
+      set: (value) => tried.set({ is: 'known', value, at: Date.now() }),
+      whatIf: (of) => (prices) => standing(of).whatIf(prices),
+    },
     positions: derive((get) => get(now(get(tried)).positions)),
     orders: derive((get) => get(now(get(tried)).orders)),
     whatIf: (prices) => now(tried.read()).whatIf(prices),

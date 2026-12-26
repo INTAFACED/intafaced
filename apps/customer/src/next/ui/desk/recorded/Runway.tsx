@@ -4,7 +4,7 @@
  */
 import { abs, cmp, sub, toPixel } from '../../../base/dec';
 import { clockTime } from '../../../base/shared';
-import { cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
+import { base, cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { useRecorded } from './now';
 
 const DID = { fill: '', stop: 'Stop · ', target: 'Target · ', liquidation: 'Liquidation · ' } as const;
@@ -15,9 +15,11 @@ export function Runway() {
     main = now?.scenario.primaryMarket ?? '',
     r = val(useFeed(p.positions))?.find((x) => x.market === main),
     stop = val(useFeed(p.orders))?.find((o) => o.market === main && o.kind === 'stop')?.trigger ?? null,
-    m = useMarket(main);
+    m = useMarket(main),
+    list = val(useFeed(p.markets));
   if (!now || !m) return null;
   const { run } = now,
+    many = now.scenario.positions.length > 1,
     events = run
       ? run.mine.frames.slice(0, run.at + 1).flatMap((f) => f.events.filter((e) => e.what in DID && e.price !== null && e.size !== null))
       : [];
@@ -28,8 +30,9 @@ export function Runway() {
     over = r && end ? cmp(r.mark, end) * (r.side === 'long' ? 1 : -1) <= 0 : false,
     left = r && end ? abs(sub(r.mark, end)) : null;
   return (
-    <div className="runway">
-      {r && end && left && (
+    <div className="runway" data-many={many || undefined}>
+      {/* With several trades their rows need the place, and the room to that price stands beside the chart as well. */}
+      {r && end && left && !many && (
         <div className="way" role="img" aria-label={`${cash(left)} between the price and the liquidation`}>
           <i className="gone" style={{ width: `${at(r.mark)}%` }} />
           <span className="ends">
@@ -56,18 +59,21 @@ export function Runway() {
       {events.length > 0 && (
         <ul>
           {events
-            .slice(-3)
+            .slice(many ? -12 : -3)
             .reverse()
-            .map((e, i) => (
-              <li key={`${e.atMs}:${i}`}>
-                <time>{clockTime(e.atMs, 'device', { seconds: true, bare: true })}</time>
-                <span>
-                  {DID[e.what as keyof typeof DID]}
-                  {e.side === 'sell' ? 'Sold' : 'Bought'} {units(e.size)} {m.base} at {price(e.price, m)}
-                </span>
-                <span className={tone(e.realisedPnl)}>{cash(e.realisedPnl, true)}</span>
-              </li>
-            ))}
+            .map((e, i) => {
+              const its = list?.find((x) => x.id === e.symbol);
+              return (
+                <li key={`${e.atMs}:${i}`}>
+                  <time>{clockTime(e.atMs, 'device', { seconds: true, bare: true })}</time>
+                  <span>
+                    {DID[e.what as keyof typeof DID]}
+                    {e.side === 'sell' ? 'Sold' : 'Bought'} {units(e.size)} {base(e.symbol)} at {price(e.price, its)}
+                  </span>
+                  <span className={tone(e.realisedPnl)}>{cash(e.realisedPnl, true)}</span>
+                </li>
+              );
+            })}
         </ul>
       )}
     </div>

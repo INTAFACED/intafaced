@@ -28,9 +28,12 @@ export const Race = memo(function Race({
     x = (t: number): number => ((t - s.startMs) / (s.endMs - s.startMs)) * W,
     y = (v: number): number => AIR + ((top - v) / (top - low)) * (H - AIR * 2),
     line = (all: typeof a): string => all.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join('');
+  // What lies between the two is what the decision was worth.
+  const between = `${line(a)}${line([...b].reverse()).replace('M', 'L')}Z`;
   return (
     <svg className="race" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
       <line x1={0} x2={W} y1={y(start)} y2={y(start)} />
+      <path className="between" d={between} />
       <path className="other" d={line(b)} />
       <path className="mine" d={line(a)} />
     </svg>

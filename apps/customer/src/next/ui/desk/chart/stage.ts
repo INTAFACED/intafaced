@@ -587,7 +587,7 @@ export class Stage implements Drawn {
         kind: 'stop',
         value: this.pickedStop,
         name: this.roomy ? 'Stop to try' : 'Stop · if hit',
-        ink: this.plug.replayAsks ? 'text' : 'warn',
+        ink: this.plug.replayAsks || this.roomy ? 'text' : 'warn',
         firm: false,
         drag: false,
       });
