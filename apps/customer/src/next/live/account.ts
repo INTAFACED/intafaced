@@ -3,7 +3,7 @@ import { add, dec, decOrNull, ratio, roundScaled, str, sub, sumOf, times, ZERO, 
 import { closableSize, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { positionValue } from '../../features/trade/screen/futures/position-figures';
 import { withOwnRates } from '../../features/trade/screen/futures/own-rates';
-import type { HurtAccount } from '../../features/trade/risk/hurt';
+import { adds } from '../../features/trade/risk/hurt';
 import { cutRange, READ_OF } from '../../features/trade/screen/perps/account-ranges';
 import { askable, venueFigures } from '../../features/home/screen/pay-yourself';
 import type {
@@ -30,6 +30,7 @@ import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
 import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
+import type { Risked } from './risk/margin';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
 import { answered, api, asking, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
@@ -248,6 +249,7 @@ export const account: Live<Account> = live(whose, (get) =>
       free: now.free,
       ...(now.freeIsolated === undefined ? {} : { freeIsolated: now.freeIsolated }),
       ...(now.freeOn ? { freeOn: now.freeOn } : {}),
+      ...(now.heldAt ? { heldAt: now.heldAt } : {}),
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
@@ -438,8 +440,29 @@ const kept = own(
     return now.ok ? { ok: true, data: { value: now.data.protections, asOf: new Date().toISOString() } } : now;
   },
 );
+/** What they set for a market, which a trade there takes that a waiting order opens. The exchange counts this read dear, and it hardly ever changes: after an order it is read again. */
+const SET_MS = 300_000;
+const SET_MOST = 10;
+const setIn = perKey((symbol) =>
+  own(
+    (one) => `next-market-setting:${one}:${symbol}`,
+    (from, one, signal) => from.leverage(one, symbol, signal),
+    SET_MS,
+    TERMS_MS,
+  ),
+);
+const settings = (get: Get, positions: readonly VenuePosition[], orders: readonly VenueOrder[]): Risked['set'] => {
+  const held = new Set(positions.map((one) => one.symbol));
+  const markets = [...new Set(orders.flatMap((one) => (!held.has(one.symbol) && adds(one, positions) ? [one.symbol] : [])))];
+  return new Map(
+    markets.slice(0, SET_MOST).flatMap((symbol) => {
+      const one = orNull(setIn(symbol)(get));
+      return one ? [[symbol, one] as const] : [];
+    }),
+  );
+};
 /** The account as the sums about risk need it, one for all of them. Without its positions or its orders nobody can say what is protected. */
-export const risked = derive((get): Answer<HurtAccount> => {
+export const risked = derive((get): Answer<Risked> => {
   const [how, now] = [orNull(mode(get)), orNull(summary(get))];
   const [stops, markets] = [orNull(kept(get)), orNull(get(ownListing))];
   const open = openOrders(get);
@@ -453,6 +476,7 @@ export const risked = derive((get): Answer<HurtAccount> => {
     markets,
     mode: how?.mode ?? null,
     crossAvailable: now?.crossAvailable?.known ? now.crossAvailable.value : null,
+    set: settings(get, held, orders),
   }));
 });
 const everywhere = derive((get): Standing | null => {

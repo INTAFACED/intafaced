@@ -189,7 +189,6 @@ function Account({ exchange, ...props }: AccountProps & { exchange: Exchange }) 
 }
 function Reading({ night, address, asked, start, look, change, close }: AccountProps & { night: Night }) {
   const answer = useShown(night, 'answer');
-  const watch = useShown(night, 'watch');
   const wrong = answer?.doubts.find((reason) => reason.what === 'no account');
   useLayoutEffect(() => {
     if (wrong) start([wrong.words, wrong.todo].filter(Boolean).join(' '));
@@ -197,14 +196,13 @@ function Reading({ night, address, asked, start, look, change, close }: AccountP
   useAnywhere('popstate', () => {
     // A new part after the # comes this way too, and is read as a link.
     if (location.hash) return;
-    if (watch.on) change();
-    else start(null);
+    start(null);
   });
   if (wrong) return null;
   return (
     <>
       <NightRoom night={night} change={change} whose={<Whose address={address} />} />
-      {asked !== null && <ChangeAddress key={asked} address={address} filled={asked} watch={watch} look={look} close={close} />}
+      {asked !== null && <ChangeAddress key={asked} address={address} filled={asked} look={look} close={close} />}
     </>
   );
 }

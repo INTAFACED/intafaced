@@ -1798,6 +1798,10 @@ body {
   flex-direction: column-reverse;
 }
 /* one answer: what was meant, its few figures, one bright press */
+/* Several lines to read before one press stand close together, under its name. */
+.ph .ans > .words:is(.words + *, :has(+ .words)) {
+  padding: 3px 0;
+}
 .ph .ans {
   padding: 4px 14px 3px 16px;
   animation: come 0.18s var(--ease) backwards;
@@ -3286,6 +3290,13 @@ body {
 }
 
 /* ---- the forms: one amount, what it costs and brings, the press at the bottom */
+.ph .f-kind {
+  margin-top: -2px;
+  padding: 0 var(--pad) 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--w3);
+}
 .ph .f-amount {
   display: flex;
   align-items: center;

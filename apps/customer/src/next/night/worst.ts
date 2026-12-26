@@ -237,12 +237,6 @@ export function takes(one: Leg, past = MOST): Amount {
     past,
   );
 }
-/** The same as long as the price hasn't passed this one. */
-export function until(one: Leg, price: Amount, past = MOST): Amount {
-  const l = bundled(one);
-  return worstOf(l, [price, ...l.outs.map((x) => leapOf(l, x.price, past)).filter((at) => beyond(l, price, at))], past);
-}
-
 /** The money behind a position with margin of its own, or behind all that share the account's. */
 export const behind = (place: Place, look: Look, p: Pos): Amount =>
   p.iso === null ? figures(place, look).shared : p.iso + profitAt(p, look.mark(p.market)!);

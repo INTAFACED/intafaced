@@ -67,9 +67,6 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
                 <Key kind="stop" /> Stop
               </span>
               <span>
-                <Key kind="ring" /> Alarm
-              </span>
-              <span>
                 <Key kind="forced" /> Forced close
               </span>
               <span className="wide">{old ? 'Last funding' : <>Funding to {clock}</>}</span>
@@ -128,9 +125,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
   const partial = r.missing === null && r.covers !== '1';
   const stop = r.missing !== null ? stopWord(r.missing) : partial ? stopWord(r.stop === null ? 'no stop' : 'small stop') : price(r.stop);
   const side = (r.side === 'long' ? 'Long ' : 'Short ') + r.leverage + '×';
-  const ring = r.ring === null ? 'None' : price(r.ring.price);
   const gain = cash(r.gain, true);
-  const alarm = r.ring === null ? '—' : old ? 'Last level' : r.ring.set ? 'Set' : 'Possible';
   return (
     <button
       type="button"
@@ -138,7 +133,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
       disabled={old}
       aria-pressed={chosen}
       onClick={() => choose(r.market)}
-      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, stop ${stop}, distance ${way(r.toStop)}, alarm ${alarm} ${ring}, forced close ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
+      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, stop ${stop}, distance ${way(r.toStop)}, forced close ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
     >
       <span className="pair instrument">
         <span>
@@ -172,13 +167,6 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
         </small>
         <b className={r.missing ? 'amber' : ''}>{stop}</b>
         <small>{(r.missing || partial) && r.stop !== null ? price(r.stop) : way(r.toStop)}</small>
-      </span>
-      <span className="pair level-ring">
-        <small className="label">
-          <Key kind="ring" /> Alarm
-        </small>
-        <b className={r.ring?.set && !old ? 'amber' : 'dim'}>{ring}</b>
-        <small>{alarm}</small>
       </span>
       <span className="pair level-close">
         <small className="label">

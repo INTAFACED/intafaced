@@ -1859,9 +1859,11 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       </Pair>
       <Pair name="Entry">{price(r.entry)}</Pair>
       <HoldingCost r={r} />
-      <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
-        <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
-      </Field>
+      <div className="stopField">
+        <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
+          <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
+        </Field>
+      </div>
       <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
       {r.guards?.map((g) => (
         <Pair

@@ -519,7 +519,7 @@ describe.each(['person', 'one for all'] as const)('what leaves trading, %s', (ki
 // Catches: a second set of rules growing here, so that the night says "Not yet" and the desk says "You can go" about the same account.
 describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s', (kind) => {
   it('get the same answer here as in the night, and a repair takes its reason away', { timeout: 60_000 }, () => {
-    const seen = { go: 0, 'not yet': 0, 'cant tell': 0, ring: 0 };
+    const seen = { go: 0, 'not yet': 0, 'cant tell': 0 };
     let repaired = 0;
     for (let done = 0; done < 60;) {
       const any = random(kind);
@@ -628,6 +628,11 @@ describe('our own reading of it', () => {
     // The step of 48,850 may hold a part of what stands at 48,858 already.
     says.set(wide, good({ bids: (['48870', '48860', '48850', '48840', '48830'] as const).map((price) => line([price, '60'])), asks: [] }));
     expect(bids('50')).toEqual([...nearest, ['48840', '60'], ['48830', '60']]);
+    // Catches: "Am I safe?" of 421 BTC and 44,718 HYPE that named no stop for either, because even those lines didn't hold all the HYPE.
+    const widest = read('next-held-book-widest:BTC-PERP', none, 1e9) as Store<unknown>;
+    expect(asked.has(widest)).toBe(false);
+    says.set(widest, good({ bids: (['48800', '48700', '48600'] as const).map((price) => line([price, '900'])), asks: [] }));
+    expect(bids('500')).toEqual([...nearest, ['48840', '60'], ['48830', '60'], ['48700', '900'], ['48600', '900']]);
   });
 
   // Catches: "Not answered yet" for ten seconds with seven open trades: their books were asked only once everything else had come.

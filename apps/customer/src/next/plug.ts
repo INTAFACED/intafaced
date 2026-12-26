@@ -137,6 +137,8 @@ export interface Account {
   freeIsolated?: Dec | null;
   /** The same in a list of markets beside the exchange's own. A list that is missing isn't known. Not there: `free` holds in all of them. */
   freeOn?: readonly { dex: string; free: Dec | null }[];
+  /** Markets where a new trade may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
+  heldAt?: readonly { symbol: MarketId; heldMore: Dec | null }[];
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;
@@ -1081,14 +1083,15 @@ export interface WhatIf {
     toStop?: Dec | null;
   }[];
   /**
-   * The markets without a trade where a waiting order fills on the way there. What each makes is in `change`. `met` and `ends` as above. `profit`: null
-   * where it can't be worked out; then it is in no sum, and whoever shows the sum says so.
+   * The markets without a trade where a waiting order fills on the way there. What each makes is in `change`. `met` and `ends` as above; where the
+   * exchange closes it by force, that is the last of `met`. `profit`: null where it can't be worked out; then it is in no sum, and whoever shows
+   * the sum says so.
    */
   opened?: readonly {
     market: MarketId;
     profit: Dec | null;
-    met: readonly { what: 'buy' | 'sell' | 'stop' | 'target'; price: Dec }[];
-    ends: 'stop' | 'target' | null;
+    met: readonly { what: 'buy' | 'sell' | 'stop' | 'target' | 'liquidation'; price: Dec }[];
+    ends: 'stop' | 'target' | 'liquidation' | null;
   }[];
 }
 

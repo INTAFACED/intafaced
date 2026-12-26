@@ -7,7 +7,7 @@ import type { PublicAccount, PublicMarketKind, PublicOrder, PublicPlace } from '
 import type { Answer } from './answer';
 import type { Reading } from './index';
 import { RUN_BY_OTHERS, factsOf, type Facts, type Sight } from './facts';
-import { NONE, judge, type Calls } from './judge';
+import { judge } from './judge';
 import { HOUR, parse, type Look, type Rules } from './sums';
 
 export const KINDS = ['person', 'one for all', 'vault', 'sub-account'] as const;
@@ -188,8 +188,8 @@ export class Exchange {
     }
     return low;
   }
-  /** Where the last of it is closed by a stop that fills for sure, or somebody is rung for it: so far its price goes while it is open. */
-  last(p: Held, ring?: number): number {
+  /** Where the last of it is closed by a stop that fills for sure: so far its price goes while it is open. */
+  last(p: Held): number {
     const long = p.size > 0;
     // One that hangs on a smaller target goes when that one is hit.
     const hangs = ({ target, size }: Stop): boolean => target !== null && target.size < size;
@@ -199,8 +199,8 @@ export class Exchange {
       left -= whole ? left : size;
       if (left <= 0) return at;
     }
-    // What no stop covers stays open up to the ring, and without one up to the forced close.
-    return long ? p.mark : Math.min(ring ?? Infinity, this.forcedAt(p) ?? p.mark);
+    // What no stop covers stays open up to the forced close.
+    return long ? p.mark : (this.forcedAt(p) ?? p.mark);
   }
   copy(): Exchange {
     const other = new Exchange(this.kind);
@@ -338,8 +338,8 @@ export class Exchange {
     return factsOf({ ...this.reading(), until: NOW + this.hours * HOUR, known: new Set([RUN_BY_OTHERS]) });
   }
   /** Asked the way the page asks. */
-  ask(calls: Calls = NONE): Answer {
-    return judge(this.facts(), calls, { ears: true }).answer;
+  ask(): Answer {
+    return judge(this.facts()).answer;
   }
 
   close(p: Held, size: number, price: number): void {
@@ -570,23 +570,21 @@ function press(x: Exchange, way: Way, about: { turn: string[]; stride: number })
 }
 /**
  * Prices against the person. Every stop may fill ten percent past its price, and the price may leap as far; everything else is allowed.
- * Gives what was closed by force. With `rings` somebody sleeps until one of these prices is reached, and the price goes a fifth of a percent
- * on while the phone rings: what is closed up to there counts, also by a stop for a part of a position that fills badly.
+ * Gives what was closed by force.
  */
-export function attack(from: Exchange, tries: number, rings: Calls | null = null): Hit | null {
+export function attack(from: Exchange, tries: number): Hit | null {
   for (let t = 0; t < tries; t += 1) {
     const x = from.copy();
-    const way = rings === null ? WAYS[t % WAYS.length]! : t % 2 === 0 ? 'together' : 'one by one';
+    const way = WAYS[t % WAYS.length]!;
     const calm = yes(0.3);
     const order = mixed(x.held.map(({ id }) => id));
-    const steps = way === 'jump' || way === 'to nothing' ? order.length * 4 + 6 : rings === null ? 120 : 1500;
+    const steps = way === 'jump' || way === 'to nothing' ? order.length * 4 + 6 : 120;
     x.stays = yes(0.5);
     // What the waiting orders buy is paid. Funding is taken at three times today's rate, between a hundredth and half a percent an hour,
     // and a rate that turned takes a third of a percent besides. It is paid on the price of its hour, which may be five percent higher.
     if (x.shares && yes(0.8)) for (const { size, price } of x.buys) x.cash['USDC'] = (x.cash['USDC'] ?? 0) - size * price * DEAREST;
     for (const p of x.held) {
-      const call = rings?.marks[p.id];
-      const far = x.last(p, call === undefined ? undefined : Number(call.price) / 1e18);
+      const far = x.last(p);
       const rate = Math.min(0.005, Math.max(0.0001, 3 * Math.sign(p.size) * p.funding));
       const paid =
         Math.abs(p.size) *
@@ -606,18 +604,10 @@ export function attack(from: Exchange, tries: number, rings: Calls | null = null
         x.stops = x.stops.filter((other) => other !== s);
       }
     for (let i = 0; i < steps && x.held.length > 0 && closed.length === 0; i += 1) {
-      press(x, way, { turn: order.slice(0, Math.floor(i / (steps / order.length)) + 1), stride: rings === null ? 0.02 : 0.001 });
-      let rang = false;
-      for (const p of x.held) {
-        const call = rings?.marks[p.id];
-        if (call === undefined || (call.up ? exact(p.mark) < call.price : exact(p.mark) > call.price)) continue;
-        rang = true;
-        p.mark = (Number(call.price) / 1e18) * (call.up ? 1.002 : 0.998);
-      }
+      press(x, way, { turn: order.slice(0, Math.floor(i / (steps / order.length)) + 1), stride: 0.02 });
       const other = x.closes.find(() => yes(0.1));
       if (other !== undefined) closed = x.fill(other);
       if (closed.length === 0) closed = x.step(calm);
-      if (rang) break;
     }
     if (closed.length > 0) return { way, closed };
   }
@@ -635,9 +625,6 @@ export interface Score {
   /** Refused only because stops come too late or fall together, and for how many of them the attack reached a forced close. */
   refused: number;
   right: number;
-  /** "I'll ring you", and then a forced close before any ring. */
-  rung: number;
-  silent: string[];
   /** Accounts it gives stops to, and those that aren't safe once somebody has set all of them as it says. */
   advised: number;
   wrong: string[];
@@ -692,8 +679,6 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
     forced: [],
     refused: 0,
     right: 0,
-    rung: 0,
-    silent: [],
     advised: 0,
     wrong: [],
     cancelled: 0,
@@ -705,21 +690,10 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
     if (x.forced().length > 0) continue;
     done += 1;
     const facts = x.facts();
-    const { answer, offer } = judge(facts, NONE, { ears: true });
+    const { answer } = judge(facts);
     const { is, why, doubts, rows } = answer;
     const show = (hit: object): string =>
       JSON.stringify({ kind, ...hit, held: x.held, stops: x.stops, closes: x.closes, buys: x.buys, cash: x.cash, hours: x.hours });
-    // A ring half a percent away rings in the next minute, and one that is reached already never does.
-    for (const [id, { price, up }] of Object.entries(offer?.marks ?? {})) {
-      const { mark } = x.held.find((p) => p.id === id)!;
-      if ((Number(price) / 1e18 - mark) * (up ? 1 : -1) < mark * 0.005)
-        score.silent.push(show({ way: 'ring', closed: [`${id} rings at once`] }));
-    }
-    if (offer !== null && judge(facts, offer, { ears: true }).answer.is === 'ring') {
-      score.rung += 1;
-      const hit = attack(x, 6, offer);
-      if (hit !== null) score.silent.push(show(hit));
-    }
     const advice = adviceIn(answer);
     if (advice.length > 0) {
       const y = followed(x, answer);
@@ -729,10 +703,10 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
         y.buys = [];
       }
       score.advised += 1;
-      const then = judge(y.facts(), NONE, { ears: true }).answer;
+      const then = judge(y.facts()).answer;
       const still = then.why.find(
         ({ id, market, what }) =>
-          advice.some((a) => a.id === id || (a.market !== null && a.market === market && what !== 'late ring' && what !== 'opens')) ||
+          advice.some((a) => a.id === id || (a.market !== null && a.market === market && what !== 'opens')) ||
           (what === 'together' && !why.some((w) => w.id === id)),
       );
       if (still !== undefined) score.wrong.push(show({ way: advice.map(({ todo }) => todo), closed: [still.words] }));
@@ -745,7 +719,7 @@ export function storm(kind: Kind, accounts: number, from: number): Score {
       const y = x.copy();
       y.buys = [];
       score.cancelled += 1;
-      const left = judge(y.facts(), NONE, { ears: true }).answer.why;
+      const left = judge(y.facts()).answer.why;
       const still = left.find(
         ({ id, what }) => cancel.some((c) => c.id === id) || (what === 'together' && why.every((w) => w.what === 'late stop')),
       );

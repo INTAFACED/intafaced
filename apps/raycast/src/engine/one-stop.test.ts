@@ -88,10 +88,8 @@ function onPage(x: Exchange, days: Days): ReadonlyMap<MarketId, string | null> {
   const night = openNight(
     {
       read: () => x.reading(),
-      ended: () => [],
       hours: () => null,
       worstDay: (id) => days[symbolOf(id)] ?? null,
-      between: () => Promise.resolve(null),
       onNews: () => () => undefined,
     },
     () => NOW,

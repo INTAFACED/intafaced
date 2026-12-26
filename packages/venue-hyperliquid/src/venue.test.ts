@@ -4029,6 +4029,46 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     expect((await read(dexs)).dexEquity).toBeUndefined();
   });
 
+  // Catches: an account that has orders against an open position told the figure of its other markets there, and one whose orders couldn't be
+  // read told it as if they had been.
+  it('accountSummary: names the markets where own orders rest against a position, on every list', async () => {
+    const fake = fakeVenue();
+    const state = (coin: string) => ({
+      marginSummary: { accountValue: '1000', totalMarginUsed: '10' },
+      crossMarginSummary: { accountValue: '1000', totalMarginUsed: '10', totalNtlPos: '100' },
+      crossMaintenanceMarginUsed: '1',
+      withdrawable: '957',
+      assetPositions: [{ position: { coin, szi: '1', positionValue: '100', marginUsed: '10', leverage: { type: 'cross', value: 10 } } }],
+      time: NOW,
+    });
+    fake.info.spotMeta = () => ({ ...SPOT_META, tokens: SPOT_META.tokens.map((t) => ({ ...t, tokenId: `test-token-${t.index}` })) });
+    fake.info.perpDexs = () => PERP_DEXS;
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz' ? [XYZ_META, XYZ_CTXS] : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    fake.info.clearinghouseState = (b) => state(b.dex === 'xyz' ? 'xyz:TSLA' : 'BTC');
+    const against = (coin: string) => [{ coin, side: 'A', limitPx: '110', sz: '5', reduceOnly: false, isTrigger: false }];
+    let down = false;
+    fake.info.frontendOpenOrders = (b) => {
+      if (b.dex !== 'xyz') return against('BTC');
+      if (down) throw new Error('unavailable');
+      return against('xyz:TSLA');
+    };
+    const heldAt = async () => {
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, perpDexs: ['xyz'], warn: () => undefined });
+      return venueAccountSummarySchema.parse(encodeVenueWire((await venue.accountSummary(account)).value)).heldAt;
+    };
+    // 33 is held now: 55 less 22. With a new order it is 35: 55 less 10 and less 10.
+    expect(await heldAt()).toEqual([
+      { symbol: 'BTC-PERP', heldMore: '2' },
+      { symbol: 'xyz:TSLA-PERP', heldMore: '2' },
+    ]);
+    down = true;
+    expect(await heldAt()).toEqual([
+      { symbol: 'BTC-PERP', heldMore: '2' },
+      { symbol: 'xyz:TSLA-PERP', heldMore: null },
+    ]);
+  });
+
   // Catches: the margin in use on another list left inside what a trade may use: $167,596 where the exchange said $92,043.
   it('accountSummary: one balance, all of it held back: what is free is the balance less the margin in use on every list', async () => {
     const fake = fakeVenue();
