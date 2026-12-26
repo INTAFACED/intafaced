@@ -978,6 +978,7 @@ it('says of an account that somebody only looks at that it is one, and asks nobo
 
 // Catches: "No matches" for "close everything" or "long eth risk $100 stop 2%" on the desk of a borrowed account (seen on the beta).
 it('leads the words for an order on a borrowed account’s desk to where an own one can be sent, and sends none itself', () => {
+  const went: unknown[] = [];
   const first = (text: string, as: 'visitor' | 'person') => {
     const box = new Command(
       basePlug({
@@ -986,17 +987,19 @@ it('leads the words for an order on a borrowed account’s desk to where an own 
         who: live(partial<import('../../plug.ts').Who>({ as })),
         say: () => ({ draft: null, parts: [], problems: [], next: [] }),
       }),
-      { here: () => ETH.id, open: () => undefined, visit: () => undefined },
+      { here: () => ETH.id, open: () => undefined, visit: (to) => void went.push(to) },
     );
     box.open(text);
     const rows = box.read().rows;
+    if (as === 'visitor' && rows[0]) box.run(rows[0]);
     box.close();
-    return rows.map((r) => [r.id, r.note, r.acts?.map((a) => a.do.to)]);
+    return rows.map((r) => [r.id, r.note]);
   };
   for (const line of ['close everything', 'long eth risk $100 stop 2%', 'stop on everything 5%', 'daily limit $500', 'cancel all orders']) {
-    expect([line, first(line, 'visitor')]).toEqual([line, [['do:in', 'A new account starts with a copy of this one.', ['visit']]]]);
-    expect([line, first(line, 'person')]).toEqual([line, [['step:mine', 'Then your own orders can be sent.', ['look']]]]);
+    expect([line, first(line, 'visitor')]).toEqual([line, [['do:in', 'A new account starts with a copy of this one.']]]);
+    expect([line, first(line, 'person')]).toEqual([line, [['step:mine', 'Then your own orders can be sent.']]]);
   }
+  expect(went).toEqual(Array(5).fill({ room: 'door' }));
   expect(first('qwertz', 'visitor')).toEqual([]);
 });
 
