@@ -8,6 +8,9 @@
   /* One thing on the first screen: it ends just above the dock, and the edge of the next pane says that there is more. */
   min-height: max(400px, calc(100svh - var(--top) - var(--foot) - 200px));
 }
+.ph .ft-entry {
+  scroll-margin-top: calc(var(--top) + 8px);
+}
 .ph .tn-when {
   color: var(--w3);
   font-size: 11.5px;
@@ -558,7 +561,7 @@
   }
   .ph .pane.tn-offer {
     display: grid;
-    grid-template-columns: minmax(0, 290px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 318px) minmax(0, 1fr);
     column-gap: 22px;
     align-content: start;
     & .ft-what,
@@ -590,6 +593,11 @@
   }
   .ph .tn-out {
     flex-direction: row;
+    height: calc(100dvh - var(--top) - 50px - var(--bar) - max(12px, var(--bottom)) - 10px);
+    min-height: 190px;
+    & > .tn-hold {
+      padding-block: 10px;
+    }
     & > .pane {
       flex: 1 1 0;
       min-width: 0;

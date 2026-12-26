@@ -79,19 +79,16 @@ export const Hour = memo(function Hour({
       const at = toPixel(runs!.mark);
       return { ...one, c: at, h: Math.max(one.o, at), l: Math.min(one.o, at) };
     });
-  const liq = p.liquidationPrice,
-    entry = toPixel(p.entryPrice),
-    end = liq === null ? null : toPixel(liq),
-    price = runs?.mark ?? p.markPrice,
+  const price = runs?.mark ?? p.markPrice,
     mark = toPixel(price),
     decided = runs?.line ?? null,
-    all = [
-      ...[...rows, ...seen].flatMap((c) => [c.h, c.l]),
-      ...(decided ? [toPixel(decided.price)] : []),
-      entry,
-      mark,
-      ...(end === null ? [] : [end]),
-    ],
+    moved = [...[...rows, ...seen].flatMap((c) => [c.h, c.l]), mark, ...(decided ? [toPixel(decided.price)] : [])],
+    // What the price did fills the height. A line three such heights away would press it flat, so that one isn't drawn.
+    reach = 3 * (Math.max(...moved) - Math.min(...moved)),
+    drawn = (v: Dec | null): number | null => (v === null || Math.abs(toPixel(v) - mark) > reach ? null : toPixel(v)),
+    entry = drawn(p.entryPrice),
+    end = stop && p.liquidationPrice !== null ? toPixel(p.liquidationPrice) : drawn(p.liquidationPrice),
+    all = [...moved, ...(entry === null ? [] : [entry]), ...(end === null ? [] : [end])],
     top = Math.max(...all),
     low = Math.min(...all),
     hidden = Math.round((s.endMs - s.startMs) / MINUTE),
@@ -132,11 +129,13 @@ export const Hour = memo(function Hour({
   };
   // The prices at the right edge. Two that lie on each other are read as neither.
   const words = [
-    { at: y(entry), says: figure(p.entryPrice), kind: '' },
-    ...(end === null ? [] : [{ at: y(end), says: figure(liq!), kind: 'end' }]),
+    ...(entry === null ? [] : [{ at: y(entry), says: figure(p.entryPrice), kind: '' }]),
+    ...(end === null ? [] : [{ at: y(end), says: figure(p.liquidationPrice!), kind: 'end' }]),
     { at: y(mark), says: figure(price), kind: 'now' },
   ].sort((a, b) => a.at - b.at);
   for (let i = 1; i < words.length; i++) words[i]!.at = Math.max(words[i]!.at, words[i - 1]!.at + 14);
+  /** Two names on each other are read as neither, and what they decided comes first. */
+  const clash = (v: number): boolean => decided !== null && Math.abs(y(v) - y(toPixel(decided.price))) < 13;
   const draw = w > 150 && h > 70 && rows.length > 1;
   return (
     <div
@@ -156,7 +155,7 @@ export const Hour = memo(function Hour({
           {at === null ? null : (
             <rect className="risk" x={now} y={Math.min(y(at), y(mark))} width={right - now} height={Math.abs(y(at) - y(mark))} />
           )}
-          <line className="level" x1={0} x2={right} y1={line(entry)} y2={line(entry)} />
+          {entry === null ? null : <line className="level" x1={0} x2={right} y1={line(entry)} y2={line(entry)} />}
           {end === null ? null : <line className="level end" x1={0} x2={right} y1={line(end)} y2={line(end)} />}
           <line className="level now" x1={now} x2={right} y1={line(mark)} y2={line(mark)} />
           {decided ? (
@@ -174,15 +173,17 @@ export const Hour = memo(function Hour({
             );
           })}
           <circle className="bead" cx={now} cy={y(mark)} r={3} />
-          <text className="name" x={0} y={y(entry) - 5}>
-            Entry
-          </text>
+          {entry === null || clash(entry) ? null : (
+            <text className="name" x={0} y={y(entry) - 5}>
+              Entry
+            </text>
+          )}
           {decided ? (
             <text className="name told" x={0} y={y(toPixel(decided.price)) - 5}>
               {decided.word} {figure(decided.price)}
             </text>
           ) : null}
-          {end === null || (at !== null && Math.abs(y(at) - y(end)) < 30) ? null : (
+          {end === null || clash(end) || (at !== null && Math.abs(y(at) - y(end)) < 30) ? null : (
             <text className="name end" x={0} y={y(end) - 5}>
               Liquidation
             </text>
