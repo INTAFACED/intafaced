@@ -8,7 +8,7 @@ import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
-import { expectFront, openWallet, walletPress } from './next-front.mjs';
+import { expectFront, openWalletOnMoney } from './next-front.mjs';
 import { api, toUnits } from './stack.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 
@@ -40,10 +40,8 @@ test('J-cex-spot-01 #12 one signed withdrawal from verification through pending,
     expect((await testVenue('/test/switches', { withdrawalsHeld })).body.withdrawalsHeld).toBe(withdrawalsHeld);
   await page.goto('/money');
   await expectFront(page, 'next');
-  const connect = walletPress(page);
-  const ready = page.getByRole('radiogroup', { name: 'From' });
-  await expect(ready.or(connect).first()).toBeVisible(wait);
-  if (await connect.isVisible()) await openWallet(page);
+  await openWalletOnMoney(page);
+  await expect(page.getByRole('radiogroup', { name: 'From' })).toBeVisible(wait);
   const select = (name, where) =>
     page.getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: where, exact: true }).click(wait);
   await select('From', 'Trading');
