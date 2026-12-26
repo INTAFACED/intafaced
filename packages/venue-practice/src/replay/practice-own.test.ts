@@ -1,8 +1,9 @@
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RealAccount, RealCoins, RealFill, RealPosition, RealRecord } from '@intafaced/address-reader';
 import { add, ZERO } from '@intafaced/ledger-client/money';
 import type { ReplayLookupState } from '@intafaced/venue-contracts';
-import { a, market, person, send, world, type World } from '../practice.testkit.js';
+import { a, exit, key, market, openOf, person, send, world, type World } from '../practice.testkit.js';
 import type { PublicReads } from '../venue.js';
 import type { ReplayAddressReads } from './from-address.js';
 import { MINUTE_MS } from './types.js';
@@ -425,5 +426,116 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     // Must land on the 02:30 drop strictly inside [00:01, 06:00], NEVER in the 4 hours before 14:00!
     expect(sc.startMs).toBe(Date.parse('2026-12-26T02:30:00Z'));
     expect(sc.endMs).toBe(Date.parse('2026-12-26T02:40:00Z'));
+  });
+
+  // Catches: standing play-account stops showing as "No stop", older closed-trade stops leaking in, or post-T0 stop moves overwriting T0.
+  it('replays standing stops (including legacy position_closed rows and pre-move triggers) without leaking old stops', async () => {
+    const base = Date.parse('2026-12-26T08:00:00Z');
+    const w = world({ now: '2026-12-26T08:00:10Z', start: '20000' });
+    worlds.push(w);
+    const trader = person('standing-stop-trader');
+
+    // Trade 1 (08:00..08:04): closed before Trade 2 opens; its position_closed stop at 48,000 must NEVER leak into Trade 2.
+    w.live('BTC', { bid: '50000', ask: '50000', mark: '50000' });
+    await send(w, trader, market('buy', { amount: '0.2', price: '51000' }));
+    await send(w, trader, exit('stop_loss', 'sell', { amount: '0.2', at: '48000' }));
+    w.now = Date.parse('2026-12-26T08:04:00Z');
+    await send(w, trader, market('sell', { amount: '0.2', price: '49000', reduceOnly: true }));
+
+    // Trade 2 (08:10..08:14): set a stop at 49,500 AND a second stop at 48,500 cancelled before T0 (08:10:40), then move 49,500 -> 49,100 after T0!
+    w.now = Date.parse('2026-12-26T08:10:10Z');
+    w.live('BTC', { bid: '50000', ask: '50000', mark: '50000' });
+    await send(w, trader, market('buy', { amount: '0.5', price: '51000' }));
+    const openedAt = w.now;
+
+    const mainStopKey = key('main-stop');
+    const cancelledBeforeKey = key('cancelled-before');
+    w.now = Date.parse('2026-12-26T08:10:20Z');
+    await send(w, trader, exit('stop_loss', 'sell', { amount: '0.5', at: '49500', clientOrderKey: mainStopKey }));
+    await send(w, trader, exit('stop_loss', 'sell', { amount: '0.5', at: '48500', clientOrderKey: cancelledBeforeKey }));
+    const liveOrders = await openOf(w, trader);
+    const mainStopCloid = liveOrders.find((o) => o.trigger?.price === a('49500'))?.venueClientOrderId;
+    expect(mainStopCloid).toBeTruthy();
+    if (!mainStopCloid) return;
+
+    // Cancel the 48,500 stop BEFORE the first full minute (08:11:00)
+    w.now = Date.parse('2026-12-26T08:10:40Z');
+    await send(w, trader, { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: cancelledBeforeKey });
+
+    // Move the 49,500 stop AFTER T0 (08:11:30) to 49,100, then close the position manually at 08:14:00 (cancelling stop with position_closed).
+    w.now = Date.parse('2026-12-26T08:11:30Z');
+    await send(w, trader, {
+      kind: 'move_trigger',
+      symbol: 'BTC-PERP',
+      venueClientOrderId: mainStopCloid,
+      triggerPrice: a('49100'),
+      price: a('44190'),
+    });
+    w.now = Date.parse('2026-12-26T08:14:00Z');
+    w.live('BTC', { bid: '49300', ask: '49300', mark: '49300' });
+    await send(w, trader, market('sell', { amount: '0.5', price: '48000', reduceOnly: true }));
+    const closedAt = w.now;
+
+    // Strip `endedAt` from the position_closed stop row on disk to prove legacy rows already saved on beta also recover cleanly.
+    w.restart(() => {
+      const db = new DatabaseSync(w.path);
+      try {
+        const rows = db.prepare('SELECT account, cloid, body FROM orders').all();
+        for (const r of rows) {
+          if (typeof r.account !== 'number' || typeof r.cloid !== 'string' || typeof r.body !== 'string') continue;
+          if (!r.body.includes('"position_closed"')) continue;
+          const parsed: unknown = JSON.parse(r.body);
+          if (parsed === null || typeof parsed !== 'object') continue;
+          const stripped = Object.fromEntries(Object.entries(parsed).filter(([k]) => k !== 'endedAt'));
+          db.prepare('UPDATE orders SET body = ? WHERE account = ? AND cloid = ?').run(JSON.stringify(stripped), r.account, r.cloid);
+        }
+      } finally {
+        db.close();
+      }
+    });
+
+    // Candles: steady 50,000 lead, then steady drop from 50,000 down to 48,800 across 08:11..08:25 (crossing 49,500 at 08:15!)
+    w.opens.push(
+      ...makeBtcCandles(base - 60 * MINUTE_MS, 60, () => ({ o: '50000', h: '50020', l: '49980', c: '50000' })),
+      ...makeBtcCandles(base, 35, (i) => {
+        const step = Math.max(0, i - 11);
+        const o = 50_000 - step * 120;
+        const c = i < 11 ? 50_000 : 50_000 - (step + 1) * 120;
+        return { o: String(o), h: String(o + 10), l: String(c - 10), c: String(c) };
+      }),
+    );
+    w.now = Date.parse('2026-12-26T08:30:00Z');
+
+    await w.venue.replayOwnAccount('own:u6:stop', trader.account, {
+      kind: 'start',
+      trade: { symbol: 'BTC-PERP', openedAt, closedAt },
+    });
+    const settled = await waitDone(() => w.venue.replayOwnAccount('own:u6:stop', trader.account, { kind: 'poll' }));
+    expect(settled.state).toBe('done');
+    expect(settled.outcome?.ok).toBe(true);
+    if (!settled.outcome || !settled.outcome.ok) return;
+
+    const sc = settled.outcome.scenario;
+    // Exactly ONE standing stop at T0 (08:11): the 49,500 pre-move trigger (NOT Trade 1's 48,000, NOT cancelled 48,500, NOT post-T0 49,100!).
+    expect(sc.startMs).toBe(Date.parse('2026-12-26T08:11:00Z'));
+    expect(sc.orders).toHaveLength(1);
+    expect(sc.orders[0]?.kind).toBe('stop');
+    expect(sc.orders[0]?.triggerPrice).toBe(a('49500'));
+    expect(sc.gaps.join(' ')).toContain('Included 1 standing order');
+
+    // "Do nothing" triggers the standing 49,500 stop; removing the stop in Future B holds through the crash and reconciles to the cent!
+    const run = (
+      await w.venue.replayRun('own:u6:stop', {
+        scenarioId: sc.id,
+        decisionB: { kind: 'protect', symbol: 'BTC-PERP', stopAction: 'none', stopPrice: null, targetAction: 'keep', targetPrice: null },
+      })
+    ).value;
+    expect(run).not.toBeNull();
+    if (!run) return;
+    expect(run.baseline.events.some((e) => e.what === 'stop')).toBe(true);
+    expect(run.changed.events.some((e) => e.what === 'stop')).toBe(false);
+    expect(run.difference < ZERO).toBe(true);
+    const sumCents = run.receipt.reduce((sum, line) => add(sum, line.cents), ZERO);
+    expect(sumCents).toBe(run.differenceCents);
   });
 });

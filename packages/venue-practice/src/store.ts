@@ -373,6 +373,13 @@ export class PracticeStore {
     return { ...stateOf(body), orders: new Map(orders.map((o) => [orderKey(o), o])) };
   }
 
+  /** Every placed order on this account, oldest first, so replay can restore standing stops, targets, and limits at an earlier minute. */
+  allOrders(no: number): readonly PlacedOrder[] {
+    return this.rows('SELECT body FROM orders WHERE account = ? ORDER BY placed_at, seq', no).map((r) =>
+      thaw<PlacedOrder>(text(r, 'body')),
+    );
+  }
+
   /** What this account is a copy of, and which account comes back without it. Null: it is no copy. */
   copyOf<T>(no: number): { readonly before: number; readonly body: T } | null {
     const r = this.row('SELECT before, body FROM copies WHERE account = ?', no);

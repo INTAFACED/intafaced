@@ -21,7 +21,13 @@ function cloneAccountState(s: AccountState): AccountState {
   const positions = new Map<string, Position>();
   for (const [k, p] of s.positions) positions.set(k, { ...p });
   const orders = new Map<string, PlacedOrder>();
-  for (const [k, o] of s.orders) orders.set(k, { ...o, parent: o.parent ? { ...o.parent } : null });
+  for (const [k, o] of s.orders) {
+    orders.set(k, {
+      ...o,
+      parent: o.parent ? { ...o.parent } : null,
+      ...(o.triggerHistory ? { triggerHistory: o.triggerHistory.slice() } : {}),
+    });
+  }
   const settings = new Map<string, { x: number; mode: VenueMarginMode }>();
   for (const [k, v] of s.settings) settings.set(k, { ...v });
   const liquidating = new Map<string, OpenLiquidation>();
@@ -119,6 +125,7 @@ export class AccountChange {
   }
 
   end(o: PlacedOrder): void {
+    o.endedAt = this.now;
     this.state.orders.delete(orderKey(o));
     this.ended.set(orderKey(o), o);
   }

@@ -1432,6 +1432,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const now = entry?.order.price ?? mark;
     if (crossesTrigger(o.order.side, moved, now))
       this.refuse('venue_rejected', `this ${waitingName(o.order, trigger)} would go off at once: the price is ${formatAmount(now)}`);
+    const baseHistory =
+      o.triggerHistory && o.triggerHistory.length > 0
+        ? o.triggerHistory
+        : [{ atMs: o.placedAt.getTime(), triggerPrice: trigger.price, price: o.order.price }];
+    o.triggerHistory = [...baseHistory, { atMs: tx.now.getTime(), triggerPrice: intent.triggerPrice, price: intent.price }];
     tx.update(o, { trigger: moved, price: intent.price });
     return o.order;
   }
@@ -2005,6 +2010,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           accountStartMs: copy ? copy.body.copiedAt.getTime() : s.createdAt.getTime(),
           isCopy: copy !== null,
           fills: localFills,
+          orders: this.store.allOrders(no),
           liqFillIds,
           positions,
           settings,

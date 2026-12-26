@@ -368,6 +368,22 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         p.liquidationPrice && cmp(p.markPrice, '0') > 0 ? div(abs(sub(p.markPrice, p.liquidationPrice)), p.markPrice, 'half-up') : null;
       const stopOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'stop' && o.triggerPrice);
       const targetOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'target' && o.triggerPrice);
+      const guards = scenario.orders.flatMap((o) =>
+        o.symbol === p.symbol && (o.kind === 'stop' || o.kind === 'target') && o.triggerPrice !== null
+          ? [
+              {
+                orderId: o.id,
+                kind: o.kind === 'target' ? ('target' as const) : ('stop' as const),
+                trigger: o.triggerPrice,
+                covers: o.size,
+                state: 'armed' as const,
+                rests: 'exchange' as const,
+              },
+            ]
+          : [],
+      );
+      const coverShare = (ordSize: Dec): Dec | undefined =>
+        cmp(p.size, '0') > 0 && cmp(ordSize, p.size) < 0 ? div(ordSize, p.size, 'floor') : undefined;
       return {
         market: p.symbol,
         side: p.side,
@@ -382,8 +398,21 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         liquidation: p.liquidationPrice,
         share: cmp(p.margin, '0') > 0 ? div(p.unrealisedPnl, p.margin, 'half-up') : null,
         room,
-        stop: stopOrd?.triggerPrice ? { ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps), orderId: stopOrd.id } : null,
-        target: targetOrd?.triggerPrice ? { ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps), orderId: targetOrd.id } : null,
+        stop: stopOrd?.triggerPrice
+          ? {
+              ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps),
+              orderId: stopOrd.id,
+              ...(coverShare(stopOrd.size) !== undefined ? { covers: coverShare(stopOrd.size) } : {}),
+            }
+          : null,
+        target: targetOrd?.triggerPrice
+          ? {
+              ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps),
+              orderId: targetOrd.id,
+              ...(coverShare(targetOrd.size) !== undefined ? { covers: coverShare(targetOrd.size) } : {}),
+            }
+          : null,
+        guards,
         guardsRead: 'known',
         paid: null,
         openedAt: null,
@@ -412,16 +441,19 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     },
   ];
 
-  const dangers: readonly Danger[] = positions
-    .filter((p) => !p.stop)
-    .map((p) => ({
-      kind: 'no stop' as const,
-      market: p.market,
-      title: `${p.market.replace(/-PERP$/, '')} has no stop`,
-      words: `${p.market.replace(/-PERP$/, '')} has no stop at this minute.`,
-      cost: null,
-      fix: null,
-    }));
+  const ordersKnown = scenario.source === 'practice' || scenario.source === 'recorded';
+  const dangers: readonly Danger[] = ordersKnown
+    ? positions
+        .filter((p) => !p.stop)
+        .map((p) => ({
+          kind: 'no stop' as const,
+          market: p.market,
+          title: `${p.market.replace(/-PERP$/, '')} has no stop`,
+          words: `${p.market.replace(/-PERP$/, '')} has no stop at this minute.`,
+          cost: null,
+          fix: null,
+        }))
+    : [];
 
   const who: Who = { as: 'person', name: null, blocked: null };
   const beforeShort: Short = { equity: scenario.startEquity, free: scenario.free, marginUsed: scenario.marginUsed };

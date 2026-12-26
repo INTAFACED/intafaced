@@ -9,7 +9,8 @@ import type {
   UserVenueFill,
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
-import { hourOf, HOUR_MS } from '../account.js';
+import { hourOf, HOUR_MS, type PlacedOrder } from '../account.js';
+import { orderKey } from '../change.js';
 import { coinOf } from '../coins.js';
 import type { RealHistory } from '../engine.js';
 import { firstSetting, practiceMarket, symbolOf, type ListedCoin } from '../market.js';
@@ -37,6 +38,7 @@ import {
   MINUTE_MS,
   TEN_MINUTES_MS,
   type ReplayFundingRate,
+  type ReplayInitialOrder,
   type ReplayInitialPosition,
 } from './types.js';
 
@@ -56,6 +58,7 @@ export interface PracticeReplaySnapshot {
   readonly accountStartMs: number;
   readonly isCopy: boolean;
   readonly fills: readonly UserVenueFill[];
+  readonly orders?: readonly PlacedOrder[];
   readonly liqFillIds: ReadonlySet<string>;
   readonly positions: ReadonlyMap<string, PracticeReplayPosition>;
   readonly settings: ReadonlyMap<string, { readonly x: number; readonly mode: VenueMarginMode }>;
@@ -318,6 +321,187 @@ function reconstructPracticePositionAtT0(args: {
     return { size: sizeAtT0, cost, entryEstimated: addedCost !== ZERO, hasAfterFills };
   }
   return null;
+}
+
+/**
+ * Reconstructs every waiting stop, target, and resting limit order that stood on a play account at `startMs` (`T0`).
+ * Uses `endedAt` when present, and also recovers legacy rows saved before `endedAt` existed when their exit reason
+ * (`position_closed`, `linked`, or post-`T0` fill) proves they stood at `T0`. Never invents orders with unknown cancel times.
+ */
+function reconstructOrdersAtT0(args: {
+  readonly orders: readonly PlacedOrder[];
+  readonly fills: readonly UserVenueFill[];
+  readonly realFills: readonly RealFill[];
+  readonly positionsAtT0: ReadonlyMap<string, ReplayInitialPosition>;
+  readonly validSymbols: ReadonlySet<string>;
+  readonly startMs: number;
+}): { readonly initialOrders: readonly ReplayInitialOrder[]; readonly unknownLegacyCancels: number } {
+  const { orders, fills, realFills, positionsAtT0, validSymbols, startMs } = args;
+  if (orders.length === 0) return { initialOrders: [], unknownLegacyCancels: 0 };
+
+  const orderByKey = new Map<string, PlacedOrder>();
+  for (const o of orders) orderByKey.set(orderKey(o).toLowerCase(), o);
+
+  const fillsByCloid = new Map<string, UserVenueFill[]>();
+  const fillsByOid = new Map<string, UserVenueFill[]>();
+  for (const f of fills) {
+    if (f.venueClientOrderId) {
+      const k = f.venueClientOrderId.toLowerCase();
+      const list = fillsByCloid.get(k);
+      if (list) list.push(f);
+      else fillsByCloid.set(k, [f]);
+    }
+    if (f.venueOrderId) {
+      const list = fillsByOid.get(f.venueOrderId);
+      if (list) list.push(f);
+      else fillsByOid.set(f.venueOrderId, [f]);
+    }
+  }
+
+  const fillsOf = (o: PlacedOrder): readonly UserVenueFill[] => {
+    const cloid = o.order.venueClientOrderId?.toLowerCase();
+    if (cloid) {
+      const byCloid = fillsByCloid.get(cloid);
+      if (byCloid) return byCloid;
+    }
+    return (o.order.venueOrderId ? fillsByOid.get(o.order.venueOrderId) : undefined) ?? [];
+  };
+
+  const completedAtMs = (o: PlacedOrder): number | null => {
+    if (o.endedAt !== undefined) return o.endedAt.getTime();
+    if (o.order.status !== 'filled') return null;
+    const list = fillsOf(o);
+    let last = o.placedAt.getTime();
+    for (const f of list) last = Math.max(last, f.filledAt.getTime());
+    return last;
+  };
+
+  const stayedOpenSameSide = (symbol: string, fromMs: number, posSizeAtT0: Amount): boolean => {
+    const coin = perpCoinOf(symbol);
+    const sameSign = (v: Amount): boolean => v !== ZERO && v > ZERO === posSizeAtT0 > ZERO;
+    const between = realFills.filter((f) => f.coin === coin && f.atMs >= fromMs && f.atMs < startMs);
+    if (between.length === 0) return true;
+    for (const f of between) {
+      const after = add(f.before, signed(f));
+      if (!sameSign(after)) return false;
+      // An opening fill in the same tick as an attached stop transitions 0 -> open; strictly later fills must stay open before and after.
+      if (f.atMs > fromMs && !sameSign(f.before)) return false;
+      if (f.atMs === fromMs && f.before !== ZERO && !sameSign(f.before)) return false;
+    }
+    return true;
+  };
+
+  const initialOrders: ReplayInitialOrder[] = [];
+  let unknownLegacyCancels = 0;
+
+  for (const o of orders) {
+    const { order } = o;
+    if (!validSymbols.has(order.symbol)) continue;
+    if (o.placedAt.getTime() >= startMs) continue;
+    if (order.status === 'rejected') continue;
+
+    const kind: ReplayInitialOrder['kind'] | null =
+      order.trigger?.role === 'stop_loss'
+        ? 'stop'
+        : order.trigger?.role === 'take_profit'
+          ? 'target'
+          : !order.trigger && order.type === 'limit' && order.timeInForce !== 'IOC'
+            ? 'limit'
+            : null;
+    if (kind === null) continue;
+
+    let armedAtMs = o.placedAt.getTime();
+    if (o.parent !== null) {
+      const parentOrd = orderByKey.get(o.parent.cloid.toLowerCase());
+      if (!parentOrd || parentOrd.order.status !== 'filled') continue;
+      const parentDoneMs = completedAtMs(parentOrd);
+      if (parentDoneMs === null || parentDoneMs >= startMs) continue;
+      armedAtMs = Math.max(armedAtMs, parentDoneMs);
+    }
+
+    if (order.trigger?.triggeredAt && order.trigger.triggeredAt.getTime() < startMs) continue;
+
+    const filledBeforeT0 = fillsOf(o)
+      .filter((f) => f.filledAt.getTime() < startMs)
+      .reduce((sum, f) => add(sum, f.amount), ZERO);
+    const remainingAtT0 = sub(order.amount, filledBeforeT0);
+    if (remainingAtT0 <= ZERO) continue;
+
+    const posAtT0 = positionsAtT0.get(order.symbol);
+    if (order.reduceOnly) {
+      if (!posAtT0 || posAtT0.size === ZERO) continue;
+      const expectedSide: 'buy' | 'sell' = posAtT0.size > ZERO ? 'sell' : 'buy';
+      if (order.side !== expectedSide) continue;
+    }
+
+    let stoodAtT0 = false;
+    if (order.status === 'open' || order.status === 'partially_filled') {
+      stoodAtT0 = true;
+    } else if (o.endedAt !== undefined) {
+      stoodAtT0 = o.endedAt.getTime() >= startMs;
+    } else if (order.status === 'filled') {
+      stoodAtT0 = true;
+    } else if (order.status === 'canceled') {
+      const reason = order.cancelReason;
+      if (reason === 'entry_ended' || reason === 'self_trade') {
+        stoodAtT0 = false;
+      } else if (reason === 'position_closed') {
+        stoodAtT0 = posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size);
+      } else if (reason === 'linked' && o.parent !== null) {
+        const parentCloid = o.parent.cloid.toLowerCase();
+        const myKey = orderKey(o).toLowerCase();
+        const sibFilledAtOrAfter = orders.some((sib) => {
+          if (sib.parent?.cloid.toLowerCase() !== parentCloid || orderKey(sib).toLowerCase() === myKey) return false;
+          if (sib.order.status !== 'filled') return false;
+          const done = completedAtMs(sib);
+          return done !== null && done >= startMs;
+        });
+        stoodAtT0 = sibFilledAtOrAfter && posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size);
+      } else {
+        // Legacy manual cancel (`null`), `reduce_only`, `margin`, or `scheduled_cancel` without `endedAt`: do not guess.
+        const relevant = order.reduceOnly
+          ? posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size)
+          : startMs - armedAtMs <= 24 * HOUR_MS;
+        if (relevant) unknownLegacyCancels += 1;
+        stoodAtT0 = false;
+      }
+    }
+    if (!stoodAtT0) continue;
+
+    let triggerPrice: Amount | null = null;
+    let price = order.price;
+    if (kind === 'stop' || kind === 'target') {
+      if (o.triggerHistory && o.triggerHistory.length > 0) {
+        let rev = o.triggerHistory[0];
+        for (const item of o.triggerHistory) {
+          if (item.atMs < startMs) rev = item;
+        }
+        if (!rev) continue;
+        triggerPrice = rev.triggerPrice;
+        price = rev.price;
+      } else if (order.trigger) {
+        triggerPrice = order.trigger.price;
+      } else {
+        continue;
+      }
+    }
+
+    const size = order.reduceOnly && posAtT0 ? min(remainingAtT0, abs(posAtT0.size)) : remainingAtT0;
+    if (size <= ZERO) continue;
+
+    initialOrders.push({
+      id: order.venueClientOrderId ?? order.venueOrderId ?? `ord-${o.seq}`,
+      symbol: order.symbol,
+      side: order.side,
+      kind,
+      price,
+      triggerPrice,
+      size,
+      reduceOnly: order.reduceOnly,
+    });
+  }
+
+  return { initialOrders, unknownLegacyCancels };
 }
 
 /**
@@ -702,14 +886,32 @@ export async function buildScenarioFromPractice(args: {
       continue;
     }
 
+    const positionsAtT0 = new Map(initialPositions.map((p) => [p.symbol, p]));
+    const validSymbols = new Set(validCoins.map((c) => symbolOf(c.coin)));
+    const { initialOrders, unknownLegacyCancels } = reconstructOrdersAtT0({
+      orders: snapshot.orders ?? [],
+      fills: snapshot.fills,
+      realFills,
+      positionsAtT0,
+      validSymbols,
+      startMs,
+    });
+
     const partialSearch =
       !tradeBounds && (!scannedFullReach || skippedNotes.length > 0 || totalSkippedWindows > 0 || pricedUntil < cand.untilMs);
     const searchedFrom = searchedRanges.reduce((m, r) => Math.min(m, r.fromMs), effectiveFrom);
     const searchedUntil = searchedRanges.reduce((m, r) => Math.max(m, r.untilMs), pricedUntil);
     const gaps: string[] = [
       'Historical order book depth and tick-by-tick trades aren’t stored minute by minute. Both futures step through Hyperliquid’s real 1-minute candles (open, high, low and close).',
-      'Unfilled stops and limit orders that stood on your play account at that minute aren’t replayed into the starting book.',
+      initialOrders.length > 0
+        ? `Included ${initialOrders.length} standing ${initialOrders.length === 1 ? 'order' : 'orders'} from your play account at that minute in the starting book, so Do nothing runs with the protection you had set.`
+        : 'Standing stops, targets, and limit orders from your play account at that minute are included in the starting book (none stood at this minute).',
     ];
+    if (unknownLegacyCancels > 0) {
+      gaps.push(
+        `${unknownLegacyCancels} older manually cancelled ${unknownLegacyCancels === 1 ? 'order has' : 'orders have'} no stored cancel timestamp and ${unknownLegacyCancels === 1 ? 'was' : 'were'} left out of the starting book.`,
+      );
+    }
     if (skippedNotes.length > 0) {
       gaps.push(
         `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing a verified ten minutes with complete, verified prices and positions.`,
@@ -767,7 +969,7 @@ export async function buildScenarioFromPractice(args: {
         fundingRates,
         initialCash,
         initialPositions,
-        initialOrders: [],
+        initialOrders,
         volume14d: snapshot.volume14d,
         actualEvents,
         selectionNote: tradeBounds
