@@ -185,15 +185,29 @@ export const hasTradingKey = () => store.get(agentSlot()) !== null;
 export const forgetTradingKey = () => store.remove(agentSlot());
 export async function makeTradingKey() {
   const { wallet } = person;
+  // One past everything this account signed lately: the service numbers the fee approvals by the same clock.
+  const key = await allowKey(wallet.chainId, (store.get(nonceSlot()) ?? 0) + 1, (typedData, nonce) => {
+    store.set(nonceSlot(), nonce);
+    return wallet.typed(typedData, {
+      title: 'Your wallet asks: allow this key?',
+      rows: [
+        ['Can place and end trades', 'Yes'],
+        ['Can withdraw', 'No'],
+        ['Where it lies', 'In this browser'],
+      ],
+    });
+  });
+  store.set(agentSlot(), key);
+}
+/** Makes a key that may trade and never withdraw, and allows it at the exchange. `sign`: the wallet it is for. */
+export async function allowKey(chainId, atLeast, sign) {
   const key = newKey();
   const { time: venueNow } = await venue('/info', { type: 'exchangeStatus' });
-  // One past everything this account signed lately: the service numbers the fee approvals by the same clock.
-  const nonce = Math.max(venueNow + 1, (store.get(nonceSlot()) ?? 0) + 1);
-  store.set(nonceSlot(), nonce);
+  const nonce = Math.max(venueNow + 1, atLeast);
   const fields = { hyperliquidChain: 'Testnet', agentAddress: addressOf(key), agentName: 'partner desk' };
-  const signature = await wallet.typed(
+  const signature = await sign(
     {
-      domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: wallet.chainId, verifyingContract: `0x${'0'.repeat(40)}` },
+      domain: { name: 'HyperliquidSignTransaction', version: '1', chainId, verifyingContract: `0x${'0'.repeat(40)}` },
       types: {
         'HyperliquidTransaction:ApproveAgent': [
           { name: 'hyperliquidChain', type: 'string' },
@@ -205,17 +219,10 @@ export async function makeTradingKey() {
       primaryType: 'HyperliquidTransaction:ApproveAgent',
       message: { ...fields, nonce: String(nonce) },
     },
-    {
-      title: 'Your wallet asks: allow this key?',
-      rows: [
-        ['Can place and end trades', 'Yes'],
-        ['Can withdraw', 'No'],
-        ['Where it lies', 'In this browser'],
-      ],
-    },
+    nonce,
   );
   const answer = await venue('/exchange', {
-    action: { type: 'approveAgent', signatureChainId: `0x${wallet.chainId.toString(16)}`, ...fields, nonce },
+    action: { type: 'approveAgent', signatureChainId: `0x${chainId.toString(16)}`, ...fields, nonce },
     nonce,
     // Some wallets end a signature with 0 or 1 where Hyperliquid wants 27 or 28.
     signature: { r: signature.slice(0, 66), s: `0x${signature.slice(66, 130)}`, v: (parseInt(signature.slice(130), 16) % 27) + 27 },
@@ -223,7 +230,7 @@ export async function makeTradingKey() {
     expiresAfter: null,
   });
   if (answer.status !== 'ok') throw new Error(said(String(answer.response)));
-  store.set(agentSlot(), key);
+  return key;
 }
 
 /** What the member sees while they order: the group with its terms, as they said yes to it. */
