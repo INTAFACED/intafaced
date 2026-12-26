@@ -412,6 +412,17 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     expect(todayOf(await seen.get(principal, owner))).toMatchObject({ loss: '11', reached: true, reachedAt });
     expect((await own.get({ userId: USER, venueId: venue.sim.venue.id, owner }))?.reachedAt?.toISOString()).toBe(reachedAt);
 
+    // Catches: a limit reached on a borrowed account that kept the person's own account shut for the day after they gave the copy back.
+    const whose = { userId: USER, venueId: venue.sim.venue.id, owner };
+    await own.forgetReached(whose, now());
+    expect(await ask()).toMatchObject({ code: 'trade.daily_loss_limit_reached' });
+    await own.forgetReached(whose, new Date(start));
+    expect(todayOf(await seen.get(principal, owner))).toMatchObject({ loss: '11', reached: false, reachedAt: null });
+    expect(await ask()).toBeNull();
+    open = '-60';
+    expect(await ask()).toMatchObject({ code: 'trade.daily_loss_limit_reached' });
+    open = '-10';
+
     at(start + 86_400_000);
     const next = partial<typeof v>({
       ...held,

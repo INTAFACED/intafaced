@@ -40,6 +40,8 @@ export interface DailyLossLimitStore {
   update(key: DailyLossKey, fn: (current: DailyLossRecord | null) => DailyLossRecord): Promise<DailyLossRecord>;
   /** Keeps the first moment of the day that began at `since`, and answers it. */
   noteReached(key: DailyLossKey, at: Date, since: Date): Promise<Date>;
+  /** A limit seen reached since `from` was reached on an account that is gone: a copy the person gave back. An earlier one stays. */
+  forgetReached(key: DailyLossKey, from: Date): Promise<void>;
   /** Every limit that stops new trades at this moment. */
   blocking(venueId: string, now: Date): Promise<readonly DailyLossRecord[]>;
 }
@@ -71,6 +73,10 @@ export class InMemoryDailyLossLimitStore implements DailyLossLimitStore {
     if (row.reachedAt && row.reachedAt >= since) return row.reachedAt;
     this.rows.set(id(key), { ...row, reachedAt: at });
     return at;
+  }
+  async forgetReached(key: DailyLossKey, from: Date) {
+    const row = this.rows.get(id(key));
+    if (row?.reachedAt && row.reachedAt >= from) this.rows.set(id(key), { ...row, reachedAt: null });
   }
   async blocking(venueId: string, now: Date) {
     return [...this.rows.values()].filter(
@@ -168,6 +174,13 @@ export class SqlDailyLossLimitStore implements DailyLossLimitStore {
       RETURNING reached_at`,
     );
     return rows[0]?.reached_at ?? at;
+  }
+
+  async forgetReached({ userId, venueId, owner }: DailyLossKey, from: Date) {
+    await this.sql`
+      UPDATE trade.user_venue_daily_loss_limits
+      SET reached_at = NULL
+      WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} AND reached_at >= ${from}`;
   }
 
   async blocking(venueId: string, now: Date) {
