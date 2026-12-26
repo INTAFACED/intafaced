@@ -451,6 +451,14 @@
   &.warm h3 {
     color: var(--warn);
   }
+  /* An amount beside a heading is never the part that gives way: the words take a second line. */
+  &.sum h3 {
+    white-space: normal;
+    text-wrap: pretty;
+  }
+  &.sum > header > span {
+    flex: none;
+  }
 }
 .glass .s-do + .own > .group:first-child,
 .glass .own > .group:first-child {

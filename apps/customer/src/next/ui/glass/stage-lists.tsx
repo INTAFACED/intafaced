@@ -334,7 +334,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {ways.some((w) => w.from === where && w.to === 'somebody') ? act('Send', { k: 'people' }) : null}
       </nav>
       {p.stuck.map((s) => (
-        <Group key={s.why} name={s.words} more={cash(s.amount)}>
+        <Group key={s.why} name={s.words} more={cash(s.amount)} className="sum">
           {s.parts?.map((x) => (
             <Line
               key={x.id}
