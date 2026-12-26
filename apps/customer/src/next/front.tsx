@@ -29,6 +29,7 @@ import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
+import { lendFold } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
 import { fold } from './enter/fold';
 import { useLate, whenStuck } from './enter/late';
@@ -77,7 +78,7 @@ const bring = <K extends NextPage>(is: K): Promise<void> => {
     }));
 };
 /** The desk's own first reads and drawing go before it. */
-const DOOR_AFTER_MS = 1_500;
+const REST_AFTER_MS = 1_500;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -265,19 +266,25 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       gone = true;
     };
   }, [first, missing]);
-  // Whoever isn't signed in may press "Sign in" next: the form's files come once the desk stands, and never before it.
+  // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it.
   const visits = usePart(plug.who, (who) => who.as === 'visitor'),
-    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known' && visits.value;
+    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known',
+    visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
-    const soon = setTimeout(() => void bring('door').catch(() => undefined), DOOR_AFTER_MS);
+    const home = (): Promise<void> => bring('home').catch(() => undefined),
+      soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()), REST_AFTER_MS);
     return () => clearTimeout(soon);
-  }, [readies]);
+  }, [readies, visitor]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
-    const it = openWay();
+    const it = openWay(),
+      lent = lendFold((change, whole) => it.go('out', change, whole));
     between.current = it;
-    return () => it.close();
+    return () => {
+      lent();
+      it.close();
+    };
   }, []);
   const ahead = useCallback((room: Visit['room']): void => {
     void bring(room === 'desk' ? 'desk' : 'home').catch(() => undefined);
@@ -322,7 +329,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [],
   );
-  const go = useCallback((at: Visit, step: () => void, back?: string) => {
+  /** `back`: where the door they go to leads back to. `shown`: the browser itself already drew this step. */
+  const go = useCallback((at: Visit, step: () => void, back?: string, shown = false) => {
     const turn = ++nav.current,
       is = productOf(at, back),
       door = at.room === 'door',
@@ -342,9 +350,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         };
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
-      // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
-      if (way === 'out' && outcomeWaits() && fold(change, FIRST.home)) return;
-      if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
+      // A key normally ends the reveal. If it arrived during the import, or the browser itself already showed the way there, nothing is left to animate.
+      if (way === 'out' && !shown && outcomeWaits() && fold(change, FIRST.home)) return;
+      if (!between.current?.go(shown || entry?.hasSide() ? null : way, change)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
     if (here[target]) {
@@ -437,9 +445,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, []);
   useEffect(() => {
     // Home and the phone walk their own steps; this hears a step from one product to another, and one between the pages of the door.
-    const back = (): void => {
+    const back = (e?: PopStateEvent): void => {
       const at = visitAt(location);
-      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current) go(at, () => undefined);
+      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current)
+        go(at, () => undefined, undefined, e?.hasUAVisualTransition);
     };
     let wide = innerWidth;
     const resized = (): void => {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, Profiler, type ReactNode, useState } from 'react';
+import { act, Activity, Profiler, type ReactNode, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -1228,4 +1228,24 @@ test('the arrows and Enter change the unit, and Escape leaves it', async () => {
   expect(review).not.toHaveBeenCalled();
   expect(heard).not.toHaveBeenCalled();
   window.removeEventListener('keydown', heard);
+});
+
+// Catches: an order half typed on the desk was gone after a look at Home.
+test('what was typed is still there after the desk was away', async () => {
+  const render = await showTicket();
+  const desk = (mode: 'visible' | 'hidden') =>
+    render(
+      {},
+      <Activity mode={mode}>
+        <Ticket m={market} />
+      </Activity>,
+    );
+  await desk('visible');
+  await act(async () => box().focus());
+  await typeIntoFocus('37');
+  await press('Sell / Short');
+  await desk('hidden');
+  await desk('visible');
+  expect(box().value).toBe('37');
+  expect(document.querySelector('.orderAction button[type=submit]')!.textContent).toMatch(/short/i);
 });
