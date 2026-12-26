@@ -111,16 +111,25 @@ function unprotected(market: MarketId | null, f: QuestionFacts): UnprotectedLine
 
 /** Of several trades without a stop, the one that would cost most. The exchange lists them in no order that means anything. `named`: the walk's own. */
 function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
-  const bare = (f.dangers ?? []).filter((d) => !d.draft && d.kind === 'no stop' && d.market !== null);
-  if (!bare.some((d) => d.market === named)) return named;
-  let most = unprotected(named, f)?.cost ?? null;
-  let market = named;
-  for (const d of bare) {
-    // Without a stop to offer there, or a figure to compare, the walk's own stays.
-    const cost = d.fix?.do === 'protect' && d.fix.market === d.market ? (unprotected(d.market, f)?.cost ?? null) : null;
-    if (most !== null && cost !== null && cmp(cost, most) > 0) [market, most] = [d.market, cost];
-  }
-  return market;
+  // Without a stop to offer there, the walk's own stays.
+  const bare = (f.dangers ?? []).filter(
+    (d) =>
+      !d.draft &&
+      d.kind === 'no stop' &&
+      d.market !== null &&
+      (d.market === named || (d.fix?.do === 'protect' && d.fix.market === d.market)),
+  );
+  const own = bare.find((d) => d.market === named);
+  if (!own) return named;
+  // Each market's worst day arrives by itself. Until all are here every trade is held against the same 10%, or the answer would change its mind.
+  const worst = bare.map((d) => unprotected(d.market, f));
+  const said = worst.every((x) => x?.source === 'worst-day') ? worst : bare.map((d) => unprotected(d.market, { ...f, worstDay: null }));
+  let most = bare.indexOf(own);
+  said.forEach((x, i) => {
+    const [cost, before] = [x?.cost ?? null, said[most]?.cost ?? null];
+    if (cost !== null && before !== null && cmp(cost, before) > 0) most = i;
+  });
+  return bare[most]!.market;
 }
 
 function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {

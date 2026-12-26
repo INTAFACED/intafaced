@@ -711,6 +711,9 @@ it('names the trade without a stop that would cost most, whatever the exchange l
   expect(sentence(first)).toBe('No. ETH has no stop. Its worst day this year would cost you $727,350.');
   expect(first.market).toBe('ETH-PERP');
   expect(sentence(answerQuestion(questionOf('Bin ich sicher?')!, facts))).toContain('ETH hat keinen Stopp');
+  // ETH's past is still on its way: the answer names it from the start and doesn't go from BTC to ETH under somebody's Enter.
+  const { 'BTC-PERP': btcOnly } = facts.worstDay;
+  expect(answerQuestion(questionOf('Am I safe?')!, { ...facts, worstDay: { 'BTC-PERP': btcOnly } }).market).toBe('ETH-PERP');
   // Nothing can be offered for ETH: then the one that can be repaired is named.
   const closed = {
     ...facts,
