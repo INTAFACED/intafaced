@@ -202,7 +202,11 @@ function Lines({ x, ink, act, press }: { x: AccountPicture; ink: Ink; act: strin
             data-way={r.makes === null ? undefined : sign(r.makes) > 0 ? 'up' : isZero(r.makes) ? undefined : 'down'}
           >
             {!move && r.makes !== null && r.at !== 'stop' ? (
-              <small>{r.at === 'worst day' ? 'worst day' : `${r.side === 'long' ? 'falls' : 'rises'} 10%`} </small>
+              <small>
+                {r.at === 'worst day'
+                  ? `worst day${r.move === null ? '' : ` ${ink.far(r.move)}`}`
+                  : `${r.side === 'long' ? 'falls' : 'rises'} 10%`}{' '}
+              </small>
             ) : null}
             {r.makes === null ? <em>{x.reading ? 'Reading…' : 'Not known'}</em> : <b>{written(ink, r.makes, r.at)}</b>}
           </span>

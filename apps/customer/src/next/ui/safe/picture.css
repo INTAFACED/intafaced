@@ -19,7 +19,7 @@
     white-space: nowrap;
   }
 }
-.ap-ends {
+.ap .ap-ends {
   display: flex;
   justify-content: space-between;
   gap: 4px 16px;
@@ -33,7 +33,7 @@
     white-space: nowrap;
   }
 }
-.ap-bar {
+.ap .ap-bar {
   position: relative;
   height: var(--ap-bar);
   margin-top: 6px;
@@ -53,7 +53,7 @@
     box-shadow: inset -1px 0 var(--ap-ink);
   }
 }
-.ap-part {
+.ap .ap-part {
   container: part / inline-size;
   display: grid;
   place-items: center;
@@ -71,6 +71,11 @@
       color-mix(in srgb, currentColor 44%, transparent) 0 1px,
       color-mix(in srgb, currentColor 11%, transparent) 1px 5px
     );
+    & b {
+      padding: 0 5px;
+      border-radius: 2px;
+      background: var(--ap-cut);
+    }
   }
   & b {
     font-size: var(--ap-small);
@@ -83,7 +88,7 @@
     }
   }
 }
-.ap-change {
+.ap .ap-change {
   display: flex;
   justify-content: flex-end;
   gap: 7px;
@@ -99,11 +104,11 @@
     color: var(--ap-up);
   }
 }
-.ap-rows {
+.ap .ap-rows {
   display: grid;
   grid-template-columns: minmax(max-content, 1.25fr) repeat(3, minmax(max-content, 1fr)) minmax(max-content, 1.15fr);
 }
-:is(.ap-head, .ap-row) {
+.ap :is(.ap-head, .ap-row) {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -115,12 +120,12 @@
     text-align: end;
   }
 }
-.ap-head {
+.ap .ap-head {
   color: var(--ap-dim);
   font-size: var(--ap-small);
   padding-bottom: 5px;
 }
-.ap-row {
+.ap .ap-row {
   position: relative;
   padding-block: var(--ap-row);
   border-top: 1px solid var(--ap-line);
@@ -140,7 +145,7 @@
     margin-inline-start: 5px;
   }
 }
-.ap-trade {
+.ap .ap-trade {
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -155,7 +160,7 @@
     color: var(--ap-down);
   }
 }
-.ap-cost {
+.ap .ap-cost {
   color: var(--ap-dim);
   & b {
     font-weight: 560;
@@ -171,7 +176,7 @@
     margin-inline-end: 3px;
   }
 }
-.ap-way {
+.ap .ap-way {
   grid-column: 1 / -1;
   position: relative;
   height: 9px;
@@ -223,10 +228,10 @@
     inset-block: 0;
   }
 }
-.ap-row:is([data-cover='none'], [data-cover='late'], [data-cover='part']) .ap-open {
+.ap .ap-row:is([data-cover='none'], [data-cover='late'], [data-cover='part']) .ap-open {
   background: repeating-linear-gradient(-45deg, var(--ap-down) 0 1px, color-mix(in srgb, var(--ap-down) 30%, transparent) 1px 4px);
 }
-.ap-scale {
+.ap .ap-scale {
   grid-column: 1 / -1;
   position: relative;
   height: 15px;
@@ -249,7 +254,7 @@
 }
 /* Narrow: the trade and what it costs on one line, the prices under them. */
 @container ap (max-width: 470px) {
-  .ap-ends > span {
+  .ap .ap-ends > span {
     display: grid;
     &:last-child {
       text-align: end;
@@ -258,16 +263,16 @@
       margin: 0;
     }
   }
-  .ap-scale [data-far] {
+  .ap .ap-scale [data-far] {
     display: none;
   }
-  .ap-head {
+  .ap .ap-head {
     display: none;
   }
-  .ap-rows {
+  .ap .ap-rows {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .ap-row {
+  .ap .ap-row {
     row-gap: 1px;
     & .ap-trade {
       grid-area: 1 / 1 / 2 / 3;
