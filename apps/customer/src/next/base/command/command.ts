@@ -309,7 +309,7 @@ export class Command {
       ...(m?.mayLeave ? [m.mayLeave] : []),
       ...(questionsOn(plug)
         ? [
-            ...(plug.lines ? [plug.lines.now] : []),
+            ...(plug.lines ? [plug.lines.now, ...(plug.lines.worstDay ? [plug.lines.worstDay] : [])] : []),
             ...(plug.bills ? [plug.bills] : []),
             ...(plug.holds ? [plug.holds] : []),
             ...(plug.safeMoney ? [plug.safeMoney.status] : []),
