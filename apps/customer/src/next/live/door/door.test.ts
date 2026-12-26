@@ -190,6 +190,23 @@ describe('the door', () => {
     expect(third.at().at).toBe('name');
   });
 
+  // Catches: /register that shows "Type the code" for a sign-in given up before, in place of the form for a new account.
+  it('keeps a code for the page it was asked for on', async () => {
+    const asked = door({ loginCodeRequest: CODE_SENT });
+    await asked.enter({ do: 'open' });
+    await asked.enter({ do: 'send a code', to: 'me@example.com' });
+    const fresh = door({ loginCodeRequest: CODE_SENT });
+    await fresh.enter({ do: 'open', fresh: true });
+    expect(fresh.at().at).toBe('name');
+    await fresh.enter({ do: 'send a code', to: 'new@example.com', fresh: true });
+    // Loaded again, that page still waits for its own code. Signing in doesn't.
+    const again = door({});
+    await again.enter({ do: 'open', fresh: true });
+    expect(again.at()).toMatchObject({ at: 'code', sentTo: 'new@example.com' });
+    await again.enter({ do: 'open' });
+    expect(again.at().at).toBe('name');
+  });
+
   // Catches: somebody who already passed the login in front of the beta, asked who they are; and one who pressed "another way" taken in anyway.
   it('lets whoever passed the outer login in at once, unless they chose another way', async () => {
     const at = { ...session(), opened: true };

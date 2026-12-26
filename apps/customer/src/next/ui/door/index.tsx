@@ -44,10 +44,18 @@ export default function DoorSheet({
   /** They have read an account before they had one here, and it becomes theirs once they are in. */ brings: boolean;
 }): JSX.Element {
   const at = known(useLive(door.door)),
-    help = part !== undefined && part !== 'new';
+    fresh = part === 'new',
+    help = part !== undefined && !fresh;
   useEffect(
-    () => void door.enter({ do: 'open', ...(back ? { back } : {}), ...(invite ? { invite } : {}), ...(help ? { help } : {}) }),
-    [door, back, invite, help],
+    () =>
+      void door.enter({
+        do: 'open',
+        ...(back ? { back } : {}),
+        ...(invite ? { invite } : {}),
+        ...(help ? { help } : {}),
+        ...(fresh ? { fresh } : {}),
+      }),
+    [door, back, invite, help, fresh],
   );
   // What the door says to somebody stands beside signing in, so the page that helped them leads there.
   const told = help && at?.at === 'name' && at.said !== undefined;
