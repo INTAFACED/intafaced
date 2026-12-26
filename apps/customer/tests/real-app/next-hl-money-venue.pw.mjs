@@ -4,14 +4,14 @@ import { verify } from './desk.mjs';
 import { test, expect } from './journey.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
 import { exchangeReads } from './exchange-reads.mjs';
-import { nextCode } from './identity-factors.mjs';
 import { enrolOnAccount } from './next-authenticator.mjs';
 import { reviewCoin } from './next-coins.mjs';
 import { expectFront, openToTrade } from './next-front.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
+import { moneyOut } from './next-hl-money.mjs';
 import { totp } from './person-door.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { hyperliquidForThisFile, sameDecimal, testVenue } from './venue.mjs';
+import { hyperliquidForThisFile } from './venue.mjs';
 
 // The new front's money on Hyperliquid's own test network, once a day: a coin that is bought and sold again, and dollars that leave for the
 // person's own wallet and for somebody else. After each step the exchange itself is asked what it holds. The trades are in
@@ -21,11 +21,11 @@ const { run, venue, exchange, pace, trader, quiet } = nextOnHyperliquid('hl-mone
 );
 const chain = exchangeReads(venue.kind);
 const SCALE = toUnits('1');
-const CENT = SCALE / 100n;
 /** The one coin with buyers and sellers on that network every day, and the simulator's own. TEST: a little over the smallest order (10). */
 const { COIN, PAYS, SELLS } = exchange.live ? { COIN: 'PURR', PAYS: '16', SELLS: '3' } : { COIN: 'BTC', PAYS: '200', SELLS: '0.001' };
 /** TEST: all that leaves trading. What the way there costs is inside it, so less than that is signed. */
 const WITHDRAWN = '1.5';
+const { leavesTrading, arrives, toTheirWallet } = moneyOut({ run, exchange, chain });
 
 /**
  * TEST setup: our service lets dollars go out of trading to somebody else only for a person it has verified. Before any walk, because
@@ -42,62 +42,6 @@ test.beforeAll(async ({ browser }) => {
     await page.close();
   }
 });
-
-/** The next code of the person's authenticator: the server takes each one only once. */
-async function nextOfTheirs() {
-  const { codes } = run.read();
-  const { code, step } = await nextCode(totp, codes.secret, codes.step);
-  run.write({ codes: { ...codes, step } });
-  return code;
-}
-
-/**
- * Holds the button, gives the authenticator's code, and sees at the exchange that WITHDRAWN left trading, once. The answer: what was
- * signed and for whom, and the nonce by which the exchange lists it.
- */
-async function leavesTrading(page, { owner, hold }) {
-  const inTrading = await exchange.dollars(owner);
-  // The first question is answered with "the code first", so only an answer that carries the withdrawal counts.
-  const prepared = [];
-  page.on('response', (one) => {
-    if (new URL(one.url()).pathname !== '/api/v1/venue/prepare' || one.request().method() !== 'POST' || !one.ok()) return;
-    if (one.request().postDataJSON().intent?.kind === 'withdraw') prepared.push(one);
-  });
-  await hold.click({ delay: 1_200 });
-  const asks = page.getByRole('textbox', { name: 'The six digits from your authenticator' });
-  await expect(asks).toBeVisible({ timeout: 60_000 });
-  await asks.fill(await nextOfTheirs());
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-
-  await expect.poll(() => prepared.length, { timeout: 60_000, message: 'the withdrawal was prepared, once' }).toBe(1);
-  const { nonce } = (await prepared[0].json()).prepared;
-  const { amount: signed, destination } = prepared[0].request().postDataJSON().intent;
-  const left = async () => sameDecimal((await chain.left(owner, nonce)) ?? '0', signed);
-  await expect.poll(left, { timeout: 120_000, intervals: [2_000, 5_000], message: `${signed} left the exchange` }).toBe(true);
-  // Beside the amount the exchange takes its own fee. Live it is known only afterwards, so the page keeps up to a cent aside for it.
-  const gone = exchange.live ? fromUnits(toUnits(signed) + toUnits(await chain.feeOf(owner, nonce))) : WITHDRAWN;
-  expect(toUnits(gone), 'never more than was typed').toBeLessThanOrEqual(toUnits(WITHDRAWN));
-  expect(toUnits(WITHDRAWN) - toUnits(gone), 'and less than a cent under it').toBeLessThan(CENT);
-  const less = async () => fromUnits(toUnits(inTrading) - toUnits(await exchange.dollars(owner)));
-  await expect.poll(less, { timeout: 60_000, message: 'trading holds that much less, once and with every cost' }).toBe(gone);
-  if (!exchange.live) expect((await testVenue('/test/settle-withdrawals', {})).body.settled).toBeGreaterThan(0);
-  return { nonce, signed, destination };
-}
-
-/** The receipt says that it arrived, and how much to the cent. `holds`: what the wallet it went to has, by its own chain. */
-async function arrives(page, { heading, holds, before, signed }) {
-  const arrived = async () => toUnits(await holds()) - toUnits(before);
-  await expect
-    .poll(async () => (await arrived()) > 0n, { timeout: 300_000, intervals: [5_000], message: 'the withdrawal is in the wallet' })
-    .toBe(true);
-  const got = await arrived();
-  expect(got, 'no more arrived than left').toBeLessThanOrEqual(toUnits(signed));
-  const receipt = page.getByRole('region', { name: 'Move, send, add' });
-  await expect(receipt.getByRole('heading', { name: heading, exact: true })).toBeVisible({ timeout: 120_000 });
-  const [whole, cents = ''] = fromUnits((got / CENT) * CENT).split('.');
-  const says = receipt.getByText('Arrived', { exact: true }).locator('..').locator('b, strong').first();
-  await expect(says).toHaveText(`$${whole}.${cents.padEnd(2, '0')}`);
-}
 
 // Catches: a purchase that buys the future instead of the coin, another size than the review named, a fee that nobody counted, a second
 // order from one press, and a coin that the page shows other than the exchange holds it.
@@ -165,31 +109,6 @@ test('on Hyperliquid’s test network a coin is bought and sold again, and its b
   }
 });
 
-/** Dollars from trading to the wallet this person signs with. */
-async function toTheirWallet(page, owner) {
-  const before = await chain.inWallet(owner);
-  await page.goto('/money');
-  await expectFront(page, 'next');
-  const pick = (name, where) =>
-    page.getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: where, exact: true }).click({ timeout: 60_000 });
-  // With nothing in the wallet yet the page turns to "Add money" once it knows that, so the move is chosen until it stays.
-  const from = page.getByRole('radiogroup', { name: 'From', exact: true }).getByRole('radio', { name: 'Trading', exact: true });
-  await expect(async () => {
-    await page.getByRole('tab', { name: /^(Move|Withdraw)$/ }).click({ timeout: 10_000 });
-    await from.click({ timeout: 5_000 });
-    await expect(from).toBeChecked({ timeout: 3_000 });
-  }, 'the money can be moved from trading').toPass({ timeout: 90_000 });
-  await pick('To', 'Your wallet');
-  await page.getByRole('textbox', { name: /^Amount/ }).fill(WITHDRAWN);
-  await page.getByRole('button', { name: /^Review\b/ }).click();
-  await expect(page.getByRole('heading', { name: 'Withdraw to your wallet' })).toBeVisible();
-  for (const risk of await page.getByRole('checkbox').all()) await risk.check();
-  const hold = page.getByRole('button', { name: /^Hold to withdraw \$1\.50/ });
-  await expect(hold).toBeEnabled();
-  const { nonce, signed } = await leavesTrading(page, { owner, hold });
-  await arrives(page, { heading: 'Arrived in your wallet', holds: () => chain.inWallet(owner, nonce), before, signed });
-}
-
 /** Dollars from trading to an address that isn't theirs. */
 async function toSomebody(page, owner) {
   // TEST: an address nobody has used. Its key is dropped here, so these test dollars stay where they are.
@@ -232,7 +151,7 @@ async function toSomebody(page, owner) {
   await four.fill(friend.slice(-4));
   for (const risk of await page.getByRole('checkbox').all()) await risk.check();
   await expect(hold).toBeEnabled({ timeout: 60_000 });
-  const { nonce, signed, destination } = await leavesTrading(page, { owner, hold });
+  const { nonce, signed, destination } = await leavesTrading(page, { owner, hold, amount: WITHDRAWN });
   expect(destination.toLowerCase(), 'it is signed for the address that was checked').toBe(friend);
   await arrives(page, {
     heading: `${friend.slice(0, 6)}…${friend.slice(-4)} received`,
@@ -256,7 +175,7 @@ test('on Hyperliquid’s test network dollars leave trading for the person’s o
   await openToTrade(page, run.read().person, privateKey);
   run.write({ codes: await enrolOnAccount(page, totp) });
   await quiet();
-  await toTheirWallet(page, owner);
+  await toTheirWallet(page, owner, WITHDRAWN);
   await quiet();
   await toSomebody(page, owner);
 });

@@ -7,7 +7,9 @@
 # green run closes it. When a venue file asks for something new, commit its recording from the run's `hl-recordings` artifact.
 # The `next-hl-*` walks keep no recording: they walk signing itself (session, orders, exits, withdrawal) and ask the
 # exchange and the chain directly after each step (tests/real-app/exchange-reads.mjs), because on play money nobody on the beta
-# signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 1.6 TEST USDC.
+# signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 10 TEST USDC: 5 of them come in over
+# the exchange's bridge (next-hl-deposit-venue) and go out again in Circle's test USDC, which that bridge doesn't take. The fee of that deposit on
+# Arbitrum Sepolia is paid in test ETH, which the wallet gets by itself from the test USDC it holds there (tests/real-app/hl-test-eth.mjs).
 # The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
 # project-state decision PR #3989; TEST funds only: nothing trades or is sent on mainnet). This browser suite uses its
 # own dedicated testnet-only secret `HL_TESTNET_DAILY_KEY`, never `HL_TESTNET_TRADER_KEY` (#12387).
@@ -39,7 +41,7 @@ jobs:
     name: Venue files on the live test network
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
     env:
@@ -64,7 +66,7 @@ jobs:
             echo "$files" | tr ' ' '\n'
           fi
 
-      # Never pass secrets.HL_TESTNET_TRADER_KEY to this 90-minute browser suite (#12387). Fail fast before building if the dedicated testnet-only secret is not set.
+      # Never pass secrets.HL_TESTNET_TRADER_KEY to this browser suite (#12387). Fail fast before building if the dedicated testnet-only secret is not set.
       - name: Require dedicated testnet-only daily key
         if: steps.plan.outputs.files != ''
         env:
