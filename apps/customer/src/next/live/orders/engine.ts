@@ -162,6 +162,8 @@ export interface OrdersDeps {
   readonly tradingFirst?: () => boolean | Promise<boolean>;
   /** The same for our fee: then both are asked for in one step, before an order that has one. */
   readonly feeFirst?: () => boolean;
+  /** Their wallet is one they brought, and asks them about each thing it signs. */
+  readonly asksThem?: () => boolean;
   /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */
   readonly shownAt?: (what: Allow, owner: string) => number | null;
   /** What rests at the exchange and what is over there, for whatever is told of an order after its answer. */
@@ -372,6 +374,7 @@ export function createOrders(deps: OrdersDeps) {
     turnedDown: whyNot,
     tradingFirst,
     feeFirst: lacksFee,
+    asksThem,
     shownAt,
     soFar,
     lists,
@@ -1068,7 +1071,8 @@ export function createOrders(deps: OrdersDeps) {
     const draft = frozen(structuredClone(asked));
     // On a new phone or browser nothing can be sent until its wallet allowed it once: said here with the step that gives it, and never only
     // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
-    if (await mayNotTrade(asked)) return offeredWith(lacksFee?.() && surelyHasFee(draft) ? bothFirst(status()) : TRADING_FIRST);
+    if (await mayNotTrade(asked))
+      return offeredWith(lacksFee?.() && surelyHasFee(draft) ? bothFirst(status(), asksThem?.() ?? false) : TRADING_FIRST);
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
     if (!market && draft.do === 'change order') {

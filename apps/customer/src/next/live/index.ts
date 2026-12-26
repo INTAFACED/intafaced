@@ -78,7 +78,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { connect, connected, pick, sign, startWallet, suggested } from './wallet';
+import { asksThem, connect, connected, pick, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
@@ -124,6 +124,7 @@ const orders = createOrders({
   turnedDown: (what) => turnedDown(what),
   tradingFirst: async () => (await access.mayTrade()) === false,
   feeFirst: () => lacks('fee'),
+  asksThem,
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
   soFar: (one) => {
@@ -207,6 +208,7 @@ const {
   sending,
 } = createMoves({
   access,
+  asksThem,
   offer,
   turnedDown,
   changed: orders.lookAgain,
@@ -255,7 +257,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? (second ? bothFirst(access.status()).words : first.words),
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? (second ? bothFirst(access.status(), asksThem()).words : first.words),
       next: offer(what),
     },
   };

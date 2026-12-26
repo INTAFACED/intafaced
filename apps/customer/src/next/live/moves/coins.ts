@@ -117,6 +117,8 @@ export interface CoinsDeps {
   readonly unread: () => readonly Allow[] | null;
   /** Answers as soon as it is known whether this browser may trade, or that nobody can say. */
   readonly mayTrade: () => Promise<boolean | null>;
+  /** Their wallet is one they brought, and asks them about each thing it signs. */
+  readonly asksThem: () => boolean;
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
@@ -217,7 +219,7 @@ export function createCoins(deps: CoinsDeps) {
 
   /** `fee`: what goes out has one that nobody agreed to yet, so both are one step. */
   function tradingFirst(fee: boolean) {
-    const { refused, words } = fee ? bothFirst(status()) : TRADING_FIRST;
+    const { refused, words } = fee ? bothFirst(status(), deps.asksThem()) : TRADING_FIRST;
     return { refused, words, next: offer(fee ? 'trading and fee' : 'trading') };
   }
   function allowed(side: CoinSide): Problem[] {

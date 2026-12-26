@@ -392,6 +392,7 @@ export function world() {
       },
       missing: () => state.missing,
       unread: () => state.unread,
+      asksThem: () => false,
       mayTrade: async () => {
         await state.checking;
         return state.session !== 'needed';
