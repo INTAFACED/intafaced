@@ -124,6 +124,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     return out;
   });
 }
+const PLACE = { wallet: 'your wallet', trading: 'trading', spending: 'spending' } as const;
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
     // Somebody nobody knows yet has nothing here, and no line is needed to say so.
@@ -161,7 +162,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               key={h.where}
               id={`own:${h.where}`}
               to={{ k: 'place', where: h.where }}
-              name={h.where === 'wallet' ? 'In your wallet' : h.where === 'trading' ? 'In trading' : 'In spending'}
+              name={`In ${PLACE[h.where]}`}
               a={<span data-own>{many(h.amount)}</span>}
               b={cash(inCents(h))}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
@@ -176,7 +177,12 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                 c=""
               />
             ) : h.day ? (
-              <Fact key={h.where} name="Made you in 24h" b={<span className={tone(h.day)}>{cash(h.day, true)}</span>} c="" />
+              <Fact
+                key={h.where}
+                name={mine.length > 1 ? `Made you in 24h in ${PLACE[h.where]}` : 'Made you in 24h'}
+                b={<span className={tone(h.day)}>{cash(h.day, true)}</span>}
+                c=""
+              />
             ) : null,
           )}
           {coin
