@@ -1019,9 +1019,9 @@
     flex-flow: row-reverse wrap;
     justify-content: flex-end;
     column-gap: 4px;
-    height: 28px;
+    height: 16px;
     overflow: hidden;
-    padding: 6px 5px;
+    padding: 0 5px;
     white-space: nowrap;
     box-shadow: none;
     background: none;
@@ -2873,7 +2873,7 @@
   }
   .money .costs .title .n,
   .money .costs .co-line .n:not(.wide) {
-    width: 70px;
+    width: 74px;
   }
   /* Its words are short, so the name beside them keeps its last letters. */
   .money .costs .co-two .n:first-child {
