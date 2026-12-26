@@ -22,7 +22,6 @@ export const OFF_SCREEN_SERVER_GAPS = [
   'svc-trade has no background watcher that checks all linked accounts for perpetual positions without a valid exchange stop (entry-exits.ts only notifies when an entry-attached stop fails to place).',
   'svc-trade has no automatic cross-margin per-position near-liquidation watcher (risk-alerts.ts watches isolated positions only after manual per-symbol opt-in; margin-use-watch.ts tracks whole-account margin-use %, not per-position room).',
   'svc-notify AlertService refuses kind "liquidation_proximity" on venue markets (service.ts:537) and has no NATS consumers for unprotected-position or per-position near-liquidation events.',
-  'night/ ("Ring me instead") runs strictly in-page on a 1s interval + Web Audio and stops when the tab closes.',
 ] as const;
 
 export interface NoticeMemory {

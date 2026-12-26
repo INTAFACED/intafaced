@@ -8,7 +8,7 @@ import { dec, SCALE, sub, sumOf, times, ZERO, type Scaled } from '../../../data/
 import { guardsNow } from '../../../features/trade/screen/futures/exit-figures';
 import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { factsOf } from '../../night/facts';
-import { judge, NONE, type Judged } from '../../night/judge';
+import { judge, type Judged } from '../../night/judge';
 import type { WorstDay } from '../../night/rows';
 import { text, type Look, type Price, type Rules } from '../../night/sums';
 import type { Dec, Draft, MarketId, Time } from '../../plug';
@@ -219,7 +219,7 @@ function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccoun
   };
 }
 
-/** The night's judge on this account, from now until this time tomorrow. Nobody agreed to be rung, so nothing stands in for a stop. */
+/** The night's judge on this account, from now until this time tomorrow. Nothing stands in for a stop. */
 function judged(own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged {
   const byCoin = new Map(own.markets.map((one) => [nameOf(one), one]));
   const known = new Map<string, Rules | null>();
@@ -249,7 +249,7 @@ function judged(own: Own, account: PublicAccount, worstDay?: Readonly<Record<Mar
   };
   const ours = account.terms.tradingKeys?.filter(({ id }) => own.ours.has(id)).map(({ id }) => id) ?? [];
   const facts = factsOf({ until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) });
-  return judge(facts, NONE, { ears: false, rings: false, ...(worstDay ? { worstDay } : {}) });
+  return judge(facts, { worstDay: worstDay ?? null });
 }
 
 const TITLES = { go: 'You can go', 'not yet': 'Not yet', 'cant tell': 'I can’t tell' } as const;

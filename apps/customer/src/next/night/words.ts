@@ -15,11 +15,6 @@ export function num(a: Amount, places = 8): string {
   const [whole, frac] = parts(a, places);
   return `${a < 0n ? '−' : ''}${whole}${frac && `.${frac}`}`;
 }
-/** "214.30 USDC", always two places. */
-export function money(a: Amount, name = 'USDC'): string {
-  const [whole, frac] = parts(a, 2);
-  return `${a < 0n ? '−' : ''}${whole}.${frac.padEnd(2, '0')} ${name}`;
-}
 /** "9.9%" out of 0.099 */
 export const pct = (a: Amount, places = 1): string => `${num(round(a * 100n, places), places)}%`;
 export const some = (k: number, one: string, more = `${one}s`): string => `${k} ${k === 1 ? one : more}`;
@@ -36,10 +31,3 @@ export const clockOf = (at: number): string => {
   const d = new Date(at);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
-/** "8 h 2 min" */
-export function long(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  const hours = Math.floor(minutes / 60);
-  if (hours === 0) return `${minutes} min`;
-  return `${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
-}

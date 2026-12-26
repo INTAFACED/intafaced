@@ -3,7 +3,7 @@ import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
 import type { WorstDayMove } from '../../../customer/src/next/base/worst-day';
 import type { Reading } from '../../../customer/src/next/night';
 import { RUN_BY_OTHERS, SUB_ACCOUNTS, factsOf } from '../../../customer/src/next/night/facts';
-import { NONE, judge } from '../../../customer/src/next/night/judge';
+import { judge } from '../../../customer/src/next/night/judge';
 import { answerQuestion, type Reply } from '../../../customer/src/next/base/command/questions';
 import { plainly } from '../../../customer/src/next/base/at-stake';
 import { cmp, isDec, mul, sub } from '../../../customer/src/next/base/dec';
@@ -39,8 +39,8 @@ const TO_KNOW: ReadonlySet<string> = new Set(['keys', 'keys:run', 'other account
 
 export function tell(reading: Reading, known: readonly string[] = [], worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null): Told {
   const facts = factsOf({ ...reading, until: reading.look.now + DAY, known: new Set(known) });
-  // Nobody can be rung from here, so nothing stands in for a stop, as in the app's own check (`live/risk/walk.ts`).
-  const { answer } = judge(facts, NONE, { ears: false, rings: false, worstDay: worstDay ?? null });
+  // Nothing stands in for a stop, as in the app's own check (`live/risk/walk.ts`).
+  const { answer } = judge(facts, { worstDay: worstDay ?? null });
   const dangers = facts.positions.length > 0 ? dangersOf(aroundOf(reading, facts)) : [];
   const have = haveOf(reading);
 

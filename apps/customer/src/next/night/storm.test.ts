@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
 import { factsOf } from './facts';
-import { judge, NONE } from './judge';
+import { judge } from './judge';
 import { hoursOf } from './rows';
 import { Exchange, KINDS, MOST, NOW, adviceIn, attack, edge, followed, storm, type Close, type Held, type Stop } from './storm.testkit';
 import { HOUR } from './sums';
@@ -9,10 +9,10 @@ import { HOUR } from './sums';
 /** On a busy computer. Alone it takes a few seconds. */
 const LONG = 60_000;
 
-test.each(KINDS)('random accounts, %s: nobody is closed by force after a yes, or before the ring', { timeout: LONG }, (kind) => {
-  const { go, edge: least, bare, rung, advised, forced, silent, wrong } = storm(kind, 90, 11);
-  expect({ forced, silent, wrong }).toEqual({ forced: [], silent: [], wrong: [] });
-  expect(Math.min(go, least, bare, rung, advised), 'enough of each to mean something').toBeGreaterThan(5);
+test.each(KINDS)('random accounts, %s: nobody is closed by force after a yes', { timeout: LONG }, (kind) => {
+  const { go, edge: least, bare, advised, forced, wrong } = storm(kind, 90, 11);
+  expect({ forced, wrong }).toEqual({ forced: [], wrong: [] });
+  expect(Math.min(go, least, bare, advised), 'enough of each to mean something').toBeGreaterThan(5);
 });
 
 const market = (more: Partial<Held>): Held => ({
@@ -68,7 +68,7 @@ test('two stops far apart: the nearer one can fill badly before the price reache
 const btc = (more: Partial<Held> = {}): Held =>
   market({ id: 'BTC', size: 1, mark: 50_000, entry: 50_000, leverage: 25, book: [[(more.mark ?? 50_000) * 0.99998, 200]], ...more });
 
-test('an order for coins that would take the money behind a position is no reason to go, with a ring or without', () => {
+test('an order for coins that would take the money behind a position is no reason to go', () => {
   const x = new Exchange('one for all');
   x.held = [btc({ mark: 100_000, entry: 100_000, leverage: 40 })];
   x.stops = [stop(95_000, 0, { id: 'BTC', whole: true, worst: 85_500 })];
@@ -76,8 +76,8 @@ test('an order for coins that would take the money behind a position is no reaso
   expect(x.ask().is).toBe('go');
   for (const size of [17_000, 19_000]) {
     x.buys = [{ id: '@107', size, price: 1 }];
-    const { answer, offer } = judge(x.facts(), NONE, { ears: true });
-    expect([answer.is, offer]).toEqual(['not yet', null]);
+    const answer = x.ask();
+    expect(answer.is).toBe('not yet');
     expect(answer.why[0]!.words).toMatch(/I count your waiting order for a coin as paid/);
     expect(answer.why[0]!.todo).toMatch(/Or cancel that order/);
   }
@@ -98,48 +98,8 @@ test.each([
   x.cash = { '': 13_000 };
   expect(x.ask().is).toBe('go');
   x.closes = [close];
-  const { answer, offer } = judge(x.facts(), NONE, { ears: true });
-  expect(answer.is).toBe(is);
+  expect(x.ask().is).toBe(is);
   if (is === 'go') expect(attack(x, 200)).toBeNull();
-  // Only an order that rings may be left to a ring, and no ring comes before this one.
-  else expect(offer?.marks ?? {}).toEqual({});
-});
-
-test('of 61 stops the nearest can fill before a ring that lies beyond it', () => {
-  const x = new Exchange('person');
-  x.held = [btc({ mark: 100_000, entry: 100_000, leverage: 20 })];
-  const far = Array.from({ length: 60 }, (_, i) => stop(94_000 - i, 0, { id: 'BTC', size: 0.002, worst: (94_000 - i) * 0.9 }));
-  x.stops = [stop(99_000, 0, { id: 'BTC', size: 0.5, worst: 89_100 }), ...far];
-  let rings = 0;
-  for (const cash of [5_500, 6_500, 7_500, 9_000, 12_000]) {
-    x.cash = { '': cash };
-    const { offer } = judge(x.facts(), NONE, { ears: true });
-    if (offer === null) continue;
-    rings += 1;
-    expect(attack(x, 40, offer)).toBeNull();
-  }
-  expect(rings).toBeGreaterThan(0);
-});
-
-test('where a ring stands beside stops, there is still room beyond it when they fill at their worst', () => {
-  const x = new Exchange('person');
-  const ether = btc({ id: 'ETH', size: 40, mark: 2_500, entry: 2_500 });
-  x.held = [btc({ mark: 100_000, entry: 100_000, leverage: 40 }), ether];
-  x.stops = [stop(2_450, 0, { id: 'ETH', whole: true, worst: 2_205 })];
-  x.hours = 0;
-  let rings = 0;
-  for (let cash = 14_000; cash < 22_000; cash += 50) {
-    x.cash = { '': cash };
-    const marks = judge(x.facts(), NONE, { ears: true }).offer?.marks ?? {};
-    if (marks['BTC'] === undefined || marks['ETH'] !== undefined) continue;
-    rings += 1;
-    // Ether falls ten percent past its stop and has not filled yet, and Bitcoin goes on while the phone rings.
-    const y = x.copy();
-    y.held[0]!.mark = (Number(marks['BTC'].price) / 1e18) * 0.996;
-    y.held[1]!.mark = 2_205;
-    expect(y.forced(), String(cash)).toEqual([]);
-  }
-  expect(rings).toBeGreaterThan(20);
 });
 
 test('no price for a stop where the book or the margin can’t be judged', () => {
@@ -164,7 +124,7 @@ test('no price for a stop while the kind of margin is unknown', () => {
   const { account, ...rest } = x.reading();
   const terms = { ...account.terms, marginMode: null };
   const facts = factsOf({ ...rest, account: { ...account, terms }, until: NOW + 8 * HOUR, known: new Set() });
-  expect(judge(facts, NONE, { ears: true }).answer.why[0]).toMatchObject({ price: null });
+  expect(judge(facts).answer.why[0]).toMatchObject({ price: null });
 });
 
 test('the funding of an hour that has just ended is still taken off, because the money was read before', () => {
@@ -190,16 +150,6 @@ test('dollars that were withdrawn a moment ago don’t pay for a waiting order',
   // The exchange shows no forced close with 105,000 either, so nothing but a new reading can say that they are gone.
   x.dollarsAt = NOW - 3 * 60_000;
   expect(x.ask().is).toBe('not yet');
-});
-
-test('a short that a stop covers only in part pays its funding up to the ring', () => {
-  const x = new Exchange('person');
-  x.hours = 24;
-  x.held = [btc({ id: 'ETH', size: -100, mark: 100, entry: 100, leverage: 20, funding: -0.002, book: [[100.01, 50_000]] })];
-  x.stops = [stop(101, 0, { id: 'ETH', size: 0.1, worst: 111.1 })];
-  x.cash = { '': 3_638.75 };
-  const agreed = { marks: { ETH: { price: 120n * 10n ** 18n, up: true, half: false } }, orders: [] };
-  expect(x.ask(agreed).is).toBe('not yet');
 });
 
 test('funding is counted on the price of other exchanges where that is higher', () => {
@@ -264,7 +214,7 @@ test('what only says something about a stop is no doubt where none is needed, an
     until: NOW + 8 * HOUR,
     known: new Set(),
   });
-  expect(judge(facts, NONE, { ears: true }).answer).toMatchObject({ is: 'not yet', why: [{ what: 'no stop' }] });
+  expect(judge(facts).answer).toMatchObject({ is: 'not yet', why: [{ what: 'no stop' }] });
   // A waiting order can still open something.
   x.closes = [{ id: 'BTC', kind: 'limit', at: 60_000, size: 2, worst: 60_000, opens: true }];
   expect(x.ask()).toMatchObject({ is: 'not yet', why: [{ what: 'opens' }] });
@@ -326,7 +276,7 @@ test('no advice to set a stop comes without its price, whatever keeps the page f
   ]);
   const { book, ...reading } = x.reading();
   const facts = factsOf({ ...reading, book: (id) => (id === 'ETH' ? null : book(id)), until: NOW + 8 * HOUR, known: new Set() });
-  for (const todo of said(judge(facts, NONE, { ears: true }).answer)) expect(todo).toMatch(/until I’ve read the order book of ETH\.$/);
+  for (const todo of said(judge(facts).answer)) expect(todo).toMatch(/until I’ve read the order book of ETH\.$/);
   expect(adviceIn(x.ask())).toEqual([]);
 });
 
@@ -346,8 +296,6 @@ test('an account with nothing open says so in the headline, and still gives no y
   const ask = (terms: Partial<typeof account.terms>, known: string[] = []) =>
     judge(
       factsOf({ ...rest, account: { ...account, terms: { ...account.terms, ...terms } }, until: NOW + 8 * HOUR, known: new Set(known) }),
-      NONE,
-      { ears: true },
     ).answer;
   const tradingKeys = [{ id: 'key', name: 'bot', untilMs: null }];
   expect(ask({ tradingKeys })).toMatchObject({

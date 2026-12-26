@@ -1,8 +1,6 @@
 /** One public account, live and only read, as "Can I walk away?" wants to see it. */
-import type { PublicAccount, PublicAway, PublicFill, PublicPrice } from '@intafaced/account-reader';
-import type { Came, Reading, Source } from '../night';
-import { endedBy, remember, type Stood } from '../night/ended';
-import type { Ended } from '../night/ring';
+import type { PublicAccount, PublicAway, PublicPrice } from '@intafaced/account-reader';
+import type { Reading, Source } from '../night';
 import { div, type Look, type MarketId, type Price, type Time } from '../night/sums';
 import type { Exchange } from './exchange';
 
@@ -12,7 +10,6 @@ const PATIENCE = 15_000;
 const AGAIN_FOR = 5_000;
 /** So long the first look waits for the worst day of a trade without a stop, or its stop would change under somebody's eyes. */
 const DAYS_FOR = 3_000;
-const MOST_FILLS = 600;
 
 const priceFrom = ({ mark, oracle, funding, dayBefore }: PublicPrice): Price => ({
   mark,
@@ -26,12 +23,9 @@ const openIn = ({ places }: PublicAccount): MarketId[] => places.flatMap(({ posi
 export function follow(exchange: Exchange, address: string, { days = false } = {}): Source & { close(): void } {
   const { reader, clock } = exchange;
   const began = clock();
-  const ears = new Set<(came?: Came) => void>();
+  const ears = new Set<() => void>();
   const prices = new Map<MarketId, { price: Price; at: Time }>();
   const listening = new Map<MarketId, () => void>();
-  const stood: Stood = new Map();
-  let fills = new Map<string, PublicFill>();
-  let ended: Ended[] = [];
   let account: PublicAccount | null = null;
   /** Why that one isn't current any more. */
   let away: PublicAway | null = null;
@@ -39,8 +33,8 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
   let whole = false;
   let partSince: Time | null = null;
 
-  const tell = (came?: Came): void => {
-    for (const ear of ears) ear(came);
+  const tell = (): void => {
+    for (const ear of ears) ear();
   };
   const take = (price: PublicPrice): void => {
     prices.set(price.coin, { price: priceFrom(price), at: price.atMs });
@@ -58,7 +52,7 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
       if (listening.has(id)) continue;
       const off = reader.followPrice(id, (price) => {
         take(price);
-        tell({ market: id, mark: price.mark });
+        tell();
       });
       listening.set(id, off);
     }
@@ -70,24 +64,12 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
       onAccount(next) {
         account = next;
         away = null;
-        remember(stood, next.orders);
         hear(openIn(next));
         tell();
       },
       onAway(why) {
         away = why;
         partSince = null;
-        tell();
-      },
-      onFills(more) {
-        const all = [...new Map([...fills, ...more.map((fill): [string, PublicFill] => [fill.id, fill])]).values()];
-        fills = new Map(
-          all
-            .sort((a, b) => a.atMs - b.atMs)
-            .slice(-MOST_FILLS)
-            .map((fill) => [fill.id, fill]),
-        );
-        ended = endedBy([...fills.values()], stood);
         tell();
       },
     }),
@@ -139,9 +121,7 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
       } satisfies Reading;
     },
     pending: () => account,
-    ended: () => ended,
     hours: (id) => exchange.hours(id),
-    between: (id, from, to) => exchange.between(id, from, to),
     onNews(ear) {
       ears.add(ear);
       return () => {

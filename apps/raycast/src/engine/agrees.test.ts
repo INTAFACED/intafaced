@@ -7,7 +7,7 @@ import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
 import { ownOf } from '../../../customer/src/next/live/risk/own.testkit';
 import type { Reading } from '../../../customer/src/next/night';
 import { factsOf } from '../../../customer/src/next/night/facts';
-import { NONE, judge } from '../../../customer/src/next/night/judge';
+import { judge } from '../../../customer/src/next/night/judge';
 import { Exchange, KINDS, NOW, random } from '../../../customer/src/next/night/storm.testkit';
 import { DAY, maintenance, mul, parse, type Rules } from '../../../customer/src/next/night/sums';
 import { aroundOf } from './account';
@@ -133,7 +133,7 @@ const SHARED_UNPROTECTED =
 const valueOf = (x: Exchange) => x.held.reduce((all, { size, mark }) => all + Math.abs(size) * mark, 0);
 const stopsOf = (x: Exchange) => {
   const facts = factsOf({ ...x.reading(), until: NOW + DAY, known: new Set() });
-  return -Number(judge(facts, NONE, { ears: false, rings: false }).answer.worth.hit);
+  return -Number(judge(facts).answer.worth.hit);
 };
 /** The search takes the first sentence. */
 const firstOf = (line: string) => line.split(/[.!?](?:\s|$)/)[0]!;

@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from './art';
 import type { Answer } from '../../night/answer';
-import { DAY, HOUR, type Time } from '../../night/sums';
+import { DAY, HOUR } from '../../night/sums';
 import type { Night } from '../../night';
 import { cash, hh } from './say';
 import { useNow, useShown } from './use-night';
@@ -28,17 +28,16 @@ interface Props {
   night: Night;
   answer: Answer | null;
   children: ReactNode;
-  watchingSince: Time | null;
   example: boolean;
   complete: boolean;
   old?: boolean;
 }
-export function Verdict({ night, answer: a, children, watchingSince, example, complete, old = false }: Props) {
+export function Verdict({ night, answer: a, children, example, complete, old = false }: Props) {
   return (
     <section className="answer">
       <div className="verdict" role="status" aria-atomic="true">
         <h2>
-          <Icon of={!a ? 'clock' : a.is === 'go' || a.is === 'empty' ? 'check' : a.is === 'ring' ? 'bell' : 'info'} size={18} />
+          <Icon of={!a ? 'clock' : a.is === 'go' || a.is === 'empty' ? 'check' : 'info'} size={18} />
           {a?.words ?? (example ? 'Reading a public fund…' : 'Reading your positions…')}
         </h2>
         <p>{a?.line ?? 'I’ll check the stops first, then replay the last 30 nights.'}</p>
@@ -49,7 +48,6 @@ export function Verdict({ night, answer: a, children, watchingSince, example, co
         {a && (
           <span className="stamp">
             <Seen night={night} old={old} />
-            {watchingSince !== null && ` · watching since ${hh(watchingSince)}`}
           </span>
         )}
       </div>

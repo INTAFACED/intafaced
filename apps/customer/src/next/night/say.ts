@@ -1,21 +1,18 @@
 /** What the judgement says, in whole sentences. */
 import type { PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Reason } from './answer';
-import type { Calls, Late } from './judge';
 import type { Repair, Row } from './rows';
-import { ONE, mul, shortName, type Amount, type MarketId, min, sum } from './sums';
-import { money, names, num, pct, some } from './words';
+import { ONE, shortName, type Amount, type MarketId, min, sum } from './sums';
+import { names, num, pct, some } from './words';
 
 export const WORDS = {
   answer: {
     go: 'You can go.',
     empty: 'Nothing is open. You can go.',
-    ring: 'Go. I’ll ring.',
     'not yet': 'Not yet.',
     'cant tell': 'I can’t tell.',
   } satisfies Record<Answer['is'], string>,
   nothing: 'Nothing is open.',
-  quiet: { words: 'The sound is off, so you wouldn’t hear me.', todo: null },
   market: 'A stop sells at the market, at most 10% past its price. When a price leaps further than that at once, it may not fill.',
   works: { todo: 'Stop it, or wait until it is done.' },
 };
@@ -59,12 +56,6 @@ interface About {
   crowded: boolean;
   /** In so many orders: one alone would be bigger than the exchange takes. Null: one is enough. */
   parts: { parts: number; each: Amount } | null;
-  /** So near is its forced close that no ring helps. */
-  near: Amount | null;
-  /** No ring can promise to come first, because of what its stops, the others or waiting orders may cost before. */
-  mute: boolean;
-  quick: number;
-  late: Late | null;
 }
 /** "GOLD", or "GOLD (xyz)" where the account holds another GOLD. */
 function called(id: MarketId, among: readonly MarketId[]): string {
@@ -111,16 +102,7 @@ export function paidWords(orders: readonly PublicOrder[]): { words: string; todo
   const [who, it] = orders.length === 1 ? ['order', 'that order'] : ['orders', 'those orders'];
   return { words: ` I count your waiting ${who} for ${all} as paid.`, todo: ` Or cancel ${it}.` };
 }
-export function missingWords(r: Row, how: About): Pick<Reason, 'words' | 'todo'> {
-  const { near, mute, quick, late } = how;
-  const why = ((): string => {
-    if (near !== null) return ` Its forced close is only ${pct(near)} away, too near for a ring.`;
-    if (mute) return ' My ring could come after its forced close.';
-    if (quick === 0 || late === null || r.forced === null) return '';
-    return ` On ${quick} of ${late.of} ${late.noun}s my ring might have come less than an hour before its forced close.`;
-  })();
-  return { words: whatIsWrong(r) + why, todo: whatToDo(r, how) };
-}
+export const missingWords = (r: Row, how: About): Pick<Reason, 'words' | 'todo'> => ({ words: whatIsWrong(r), todo: whatToDo(r, how) });
 const namesOf = (rows: readonly Row[]): string => names(rows.map((r) => r.open.market));
 export const togetherWords = (rows: readonly Row[]): string =>
   `If ${namesOf(rows)} leap against you together, the exchange can close you before the stops do.`;
@@ -128,13 +110,11 @@ export const togetherTodo = (short: Amount | null, r: Row): string =>
   short === null
     ? 'Move the stops nearer, or make a position smaller.'
     : `Move the stops nearer, make a position smaller, or add about ${about(short, r)}.`;
-export const lateRingWords = (rows: readonly Row[]): string => `The forced close of ${namesOf(rows)} moved. My ring would come too late.`;
 export function opensWords(orders: readonly PublicOrder[]): string {
   const all = names(orders.map(({ coin }) => coin));
   const who = orders.length === 1 ? `An order for ${all} waits and` : `${orders.length} orders wait (${all}) and`;
   return `${who} can open something while you’re away.`;
 }
-export const readingWords = (unread: ReadonlySet<MarketId>): string => `I’m still reading the past prices of ${names([...unread])}.`;
 export const worksWords = (works: readonly { market: MarketId }[]): string =>
   `${works.length === 1 ? 'An order is' : `${works.length} orders are`} still being worked in ${names(works.map(({ market }) => market))} and can add to a position.`;
 
@@ -157,17 +137,13 @@ interface Line {
   safe: number;
   /** Orders to buy coins: they can't cost more than their price. */
   waits: readonly PublicOrder[];
-  /** What it rings for. */
-  keep: Calls;
 }
-export function lineOf({ is, why, doubts, open, covered, safe, waits, keep }: Line): string {
+export function lineOf({ is, why, doubts, open, covered, safe, waits }: Line): string {
   switch (is) {
     case 'cant tell':
       return doubts[0]!.words;
     case 'not yet':
       return missingLine(why);
-    case 'ring':
-      return ringLine(open, covered, safe, keep);
     case 'go':
       if (safe > 0) return safeLine(open, covered, safe);
       return open === 1
@@ -193,41 +169,8 @@ function safeLine(open: number, covered: number, safe: number): string {
     return `None of your ${open} positions can be closed by force, even if every price falls to zero. Without a stop you can still lose all they’re worth.`;
   return `${covered} of ${open} positions ${covered === 1 ? 'has' : 'have'} a stop in time. The other ${safe === 1 ? 'one' : safe} can’t be closed by force, even at a price of zero. Without a stop you can still lose all ${safe === 1 ? 'it’s' : 'they’re'} worth.`;
 }
-function ringLine(open: number, covered: number, safe: number, { marks, orders }: Calls): string {
-  if (covered + safe === open) {
-    const rings = [
-      ...(Object.keys(marks).length > 0 ? ['a price comes too far'] : []),
-      ...(orders.length > 0 ? ['a waiting order opens something'] : []),
-    ];
-    const each = `Every position has a stop in time${safe > 0 ? ' or can’t be closed by force' : ''}`;
-    return `${open > 0 ? each : 'Nothing is open'}. I ring if ${rings.join(' or ')}.`;
-  }
-  if (safe > 0)
-    return `${safe} of ${open} positions can’t be closed by force${covered > 0 ? `, and ${covered} ${covered === 1 ? 'has' : 'have'} a stop in time` : ''}. For the rest I ring.`;
-  if (covered > 0) return `${covered} of ${open} positions ${covered === 1 ? 'has' : 'have'} a stop in time. For the rest I ring.`;
-  return open === 1
-    ? 'Your position has no stop in time, so I ring for it.'
-    : `None of ${open} positions has a stop in time, so I ring for them.`;
-}
 function emptyLine(waits: readonly PublicOrder[]): string {
   if (waits.length === 0) return 'No position and no order that could open one.';
   if (waits.length === 1) return `No position. An order to buy ${names([waits[0]!.coin])} waits. It can’t cost more than its price.`;
   return `No position. ${waits.length} orders to buy coins wait. They can’t cost more than their price.`;
-}
-
-/** "I ring if BTC reaches 44,000 (−214.30 USDC from now), or if one of 2 more does." */
-export function ringWords({ marks, orders }: Calls, rows: readonly Row[]): string {
-  const all = Object.entries(marks)
-    .map(([id, { price }]) => {
-      const r = rows.find(({ open }) => open.market === id);
-      return { id, price, cost: r === undefined ? 0n : mul(r.pos.size, price - r.mark) * BigInt(r.pos.dir), name: r?.market.money };
-    })
-    // What costs most first.
-    .sort((a, b) => (a.cost < b.cost ? -1 : 1));
-  const parts = all
-    .slice(0, 2)
-    .map(({ id, price, cost, name }) => `${shortName(id)} reaches ${num(price)} (${money(cost, name)} from now)`);
-  if (all.length > 2) parts.push(`one of ${all.length - 2} more does`);
-  if (orders.length > 0) parts.push(orders.length === 1 ? 'your waiting order opens something' : 'a waiting order opens something');
-  return `I ring if ${parts.length > 1 ? `${parts.slice(0, -1).join(', if ')}, or if ${parts.at(-1)}` : parts.join('')}.`;
 }
