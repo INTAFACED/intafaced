@@ -214,6 +214,24 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
   }
   if (stayed) await shown('/home', total('Everything you have'), equity, 'worth on Home');
   if (stayed && !phone) await shown('/money', total('All your money'), equity, 'worth on Money');
+  // Coins of their own and money in their wallet count too, and the exchange's worth has neither. There the rooms have to agree with each other.
+  const coins = book?.entries.some((e) => e.kind === 'coin');
+  if (book && !stayed) {
+    let home = null;
+    const settles = async () => (here) => {
+      if (here === null) return 'the page names no worth';
+      const same = here === home;
+      home = here;
+      return same ? '' : `${here}, still changing`;
+    };
+    await shown('/home', total('Everything you have'), settles, 'worth on Home');
+    const asHome = async () => (here) => {
+      if (here === 'hidden' || home === 'hidden') return '';
+      const [a, b] = [units(here ?? ''), units(home ?? '')];
+      return a !== null && b !== null && (a > b ? a - b : b - a) <= ONE / 50n ? '' : `${here} on Money, ${home} on Home`;
+    };
+    if (!phone) await shown('/money', total('All your money'), asHome, 'Home and Money');
+  }
   if (!phone && (await ask(() => !document.documentElement.hasAttribute('data-phone')))) {
     await shown(
       '/trade/futures',
@@ -222,7 +240,7 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
         if (box && /•{3,}/.test(box.textContent)) return 'hidden';
         return box ? (box.querySelector('strong data[value]')?.value ?? null) : document.querySelector('.orderForm') ? 'no box' : null;
       },
-      equity,
+      coins ? async () => (here) => (here === null ? 'the page names no worth' : '') : equity,
       'worth on the desk',
     );
     const rows = async () => {

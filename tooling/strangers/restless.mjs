@@ -440,7 +440,7 @@ export async function play(
   /** Presses, and waits until something answers. Nobody looks at a page for longer than three seconds before they press again. */
   async function press(h, how) {
     const top = h.inTop ? (await ask(handles))?.top : null;
-    const holds = /^(hold to|keep holding)/i.test(h.name);
+    const holds = /^(hold|keep holding)\b/i.test(h.name);
     const way = how ?? (holds ? 'hold' : 'once');
     step(way === 'once' ? 'press' : way === 'hold' ? 'hold' : 'press twice', {
       name: scrubText(h.name, hidden),
@@ -459,6 +459,8 @@ export async function play(
       h.off ||
       again ||
       h.chosen ||
+      /^copied/i.test(h.name) ||
+      (/^your account$/i.test(h.name) && /account/.test(page.url())) ||
       h.same ||
       /^(input|select|textarea|slider|combobox|searchbox|textbox)$/.test(h.role) ||
       /^(last|max|\d+%)$|^zoom |chart, .*arrows walk/i.test(h.name) ||
@@ -899,6 +901,12 @@ export async function play(
         trail.push(next.name);
         await tap(next).catch(() => {});
       } else {
+        // The way back can stand further up.
+        await page
+          .evaluate(() => {
+            for (const e of [document.scrollingElement, ...document.querySelectorAll('*')]) if (e && e.scrollTop > 0) e.scrollTop = 0;
+          })
+          .catch(() => {});
         trail.push('Escape');
         await page.keyboard.press('Escape');
       }
