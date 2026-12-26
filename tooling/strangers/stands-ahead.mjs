@@ -178,11 +178,11 @@ async function chrome(more = [], exe = EXE) {
 const DESK = `(() => { const n = performance.getEntriesByType('navigation')[0], g = +sessionStorage.pressed, o = performance.timeOrigin, words = document.body.innerText,
   q = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length), drawn = (c) => { const x = c.getContext('2d'); if (!x || !c.width) return false; const d = x.getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 0; i < d.length; i += 148) if (d[i + 3] > 200 && Math.abs(d[i] - d[i + 1]) > 90) k++; return k > 12; };
   return { openedAhead: n.activationStart > 0, firstPicture: performance.getEntriesByType('paint').slice(0, 1).map((x) => Math.round(o + x.startTime - g))[0] ?? null, looked: Math.round(o + performance.now() - g), room: innerWidth + 'x' + innerHeight,
-    boxes: q('.summit [data-box]').length, charts: q('.summit [data-box^=chart]').filter((b) => [...b.querySelectorAll('canvas')].some(drawn)).length, price: /\\d,\\d{3}/.test(q('.summit .strip')[0]?.textContent ?? ''), book: q('.summit [data-box^=book] .level').length, trade: /have no stop/.test(words), opening: /Opening/.test(words) }; })()`;
+    boxes: q('.summit [data-box]').length, charts: q('.summit [data-box^=chart]').filter((b) => [...b.querySelectorAll('canvas')].some(drawn)).length, price: /\\d,\\d{3}/.test(q('.summit .strip')[0]?.textContent ?? ''), book: q('.summit [data-box^=book] .level').length, trade: /have no (?:stop|auto-sell)/.test(words), opening: /Opening/.test(words) }; })()`;
 /** Notes in the page when each part of the desk is really there. */
 const MARKS = `if (!/film/.test(location.pathname)) { const m = (window.__m = {}), at = (n) => { m[n] ??= Math.round(performance.now()); }, q = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length);
   const drawn = (c) => { const x = c.getContext('2d'); if (!x || !c.width) return false; const d = x.getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 0; i < d.length; i += 148) if (d[i + 3] > 200 && Math.abs(d[i] - d[i + 1]) > 90) k++; return k > 12; };
-  const see = () => { if (document.readyState !== 'loading') { if (q('.summit [data-box]').length) at('boxes'); if (/\\d,\\d{3}/.test(q('.summit .strip')[0]?.textContent ?? '')) at('price'); if (q('.summit [data-box^=book] .level').length > 9) at('book'); if (/have no stop/.test(document.body?.innerText ?? '')) at('trade');
+  const see = () => { if (document.readyState !== 'loading') { if (q('.summit [data-box]').length) at('boxes'); if (/\\d,\\d{3}/.test(q('.summit .strip')[0]?.textContent ?? '')) at('price'); if (q('.summit [data-box^=book] .level').length > 9) at('book'); if (/have no (?:stop|auto-sell)/.test(document.body?.innerText ?? '')) at('trade');
     if (!m.chart && q('.summit [data-box=chart1] canvas').some(drawn)) at('chart'); if (!m.all && m.chart) { const b = q('.summit [data-box^=chart]'); if (b.length && b.every((x) => [...x.querySelectorAll('canvas')].some(drawn))) at('all'); } }
     if (performance.now() < 9000 && !(m.all && m.trade && m.book && m.price)) setTimeout(see, 16); }; see();
   addEventListener('load', () => at('load')); addEventListener('DOMContentLoaded', () => at('dcl')); }`;
@@ -197,7 +197,7 @@ async function cross(page, hold, name, plain = false) {
   const files = await page.ask('files()');
   if (!plain) await page.ask('rest()');
   await wait(hold);
-  const ahead = page.holds() ? await page.hidden(`/have no stop/.test(document.body.innerText)`).catch(() => null) : 'none';
+  const ahead = page.holds() ? await page.hidden(`/have no (?:stop|auto-sell)/.test(document.body.innerText)`).catch(() => null) : 'none';
   await page.press(400, 300);
   const painted = await page.until(PAINTED, 30_000);
   const first = painted === null ? null : await page.ask(DESK);

@@ -142,10 +142,10 @@ const code = async (to) => {
 await step(
   'desk',
   () => page.goto(`${front}/trade/futures?from=film&place=charts&exit=target&layout=2`),
-  /have no stop[\s\S]*Take over this trade/,
+  /have no (?:stop|auto-sell)[\s\S]*Take over this trade/,
 );
 say('    ', await desk());
-await step('reload', () => page.reload(), /have no stop[\s\S]*Take over this trade/);
+await step('reload', () => page.reload(), /have no (?:stop|auto-sell)[\s\S]*Take over this trade/);
 say('    ', await desk());
 await step('the-hour', () => press(/^Take over this trade/), /What do you do/);
 await step('decide', () => press(/^Close$/, true), /Do nothing/);
@@ -193,7 +193,7 @@ if (/Allow trading/.test(await words())) await step('allow', () => press(/^Allow
 await step('order-receipt', () => page.keyboard.press('Enter'), /Receipt|accepted|filled/i, 30_000);
 await escape();
 await step('position', async () => {}, /Long \d+×/, 20_000);
-await step('am-i-safe', () => search('Am I safe?'), /If (the|both|all|your)[^|]{0,60}stop|You (would|can) lose|No\.|Yes\./, 15_000);
+await step('am-i-safe', () => search('Am I safe?'), /If (the|both|all|your)[^|]{0,60}(?:stop|auto-sell|auto-close)|You (would|can) lose|No\.|Yes\./, 15_000);
 say('    ', (await words()).slice(-500));
 await escape();
 const size = page.viewportSize();
