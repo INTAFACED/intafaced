@@ -690,7 +690,9 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
 
     const hurt: HurtAccount = {
       mode: 'standard',
-      equity: '4000',
+      // Equity $4,000 minus total MM ($500 SOL + $800 ETH = $1,300) -> $2,700 crossAvailable
+      crossAvailable: '2700',
+      protections: [],
       positions: [
         {
           symbol: 'SOL-PERP',
