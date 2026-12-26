@@ -527,7 +527,12 @@ function Says({
   const [b, rest] = move ? told(move) : sentence(road!),
     s = t.says;
   return (
-    <p key={t.id} className={`r-says ${s.side}`} style={{ top: s.side === 'here' ? s.y : y, left: s.x }} aria-hidden>
+    <p
+      key={t.id}
+      className={`r-says ${s.side}`}
+      style={s.side === 'here' ? { top: s.y, left: s.x } : { top: y, left: s.x, maxWidth: `calc(100% - ${s.x}px)` }}
+      aria-hidden
+    >
       {b ? <b>{b} </b> : null}
       {rest}
     </p>
