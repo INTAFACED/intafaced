@@ -2687,6 +2687,7 @@
     scroll-padding-top: 23px;
   }
   & .ledger > .scroll.remainder {
+    container: study-space / size;
     scrollbar-gutter: auto;
     flex: 1;
     min-height: 0;
@@ -2700,10 +2701,35 @@
     overflow-anchor: none;
   }
   & .ledger > .scroll.remainder > .study {
+    --study-head: 32px;
+    --headings: calc(var(--study-head) + 23px);
     min-height: 0;
     overflow: auto;
+    scroll-padding-top: var(--headings);
     scrollbar-gutter: var(--bar-gutter, auto);
-    height: calc(55px + round(down, 100% - 55px, var(--tr)));
+    height: calc(var(--headings) + round(down, 100% - var(--headings), var(--tr)));
+  }
+  /* Two positions and their stop suggestions can leave less than one row below the headings. */
+  @container study-space (height < 80px) {
+    & .ledger > .scroll.remainder > .study {
+      --study-head: 22px;
+    }
+    & .ledger > .scroll.remainder > .study .studyHead {
+      height: var(--study-head);
+    }
+    & .ledger > .scroll.remainder > .study th {
+      top: var(--study-head);
+    }
+  }
+  /* In a smaller custom panel, let both headings scroll away so every row is reachable. */
+  @container study-space (height < 70px) {
+    & .ledger > .scroll.remainder > .study {
+      height: 100%;
+      scroll-padding-top: 0;
+    }
+    & .ledger > .scroll.remainder > .study :is(.studyHead, th) {
+      position: static;
+    }
   }
 }
 
