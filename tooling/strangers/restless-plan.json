@@ -1,21 +1,25 @@
 {
   "runners": [
     {
-      "name": "planted in the page",
+      "name": "planted 1",
       "os": "ubuntu-24.04",
       "engine": "chrome",
-      "plants": [
-        "a dead button",
-        "a covered button",
-        "not a number",
-        "a figure cut short",
-        "a wait without an end",
-        "a page that stops",
-        "a blank page after back",
-        "a page that freezes",
-        "the page shows another worth"
-      ],
-      "args": "--count 2 --at-once 3 --kind \"makes an account\""
+      "plants": ["a dead button", "a covered button", "not a number"],
+      "args": "--from 1 --count 4 --at-once 3 --kind \"makes an account\""
+    },
+    {
+      "name": "planted 2",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plants": ["a figure cut short", "a wait without an end", "a page that stops"],
+      "args": "--from 1001 --count 4 --at-once 3 --kind \"makes an account\""
+    },
+    {
+      "name": "planted 3",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plants": ["a blank page after back", "a page that freezes", "the page shows another worth"],
+      "args": "--from 2001 --count 4 --at-once 3 --kind \"makes an account\""
     },
     {
       "name": "planted twice",
@@ -23,7 +27,7 @@
       "engine": "chrome",
       "plant": "an order goes twice",
       "plants": ["an order goes twice"],
-      "args": "--count 3 --at-once 3 --kind \"makes an account\""
+      "args": "--count 4 --at-once 3 --kind \"makes an account\""
     },
     {
       "name": "planted cent",
@@ -31,25 +35,31 @@
       "engine": "chrome",
       "plant": "a cent is lost",
       "plants": ["a cent is lost"],
-      "args": "--count 3 --at-once 3 --kind \"makes an account\""
+      "args": "--count 4 --at-once 3 --kind \"makes an account\""
     },
     {
-      "name": "windows",
+      "name": "windows A",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--from 1 --count 4 --at-once 3"
+      "args": "--from 1 --count 24 --at-once 3"
+    },
+    {
+      "name": "windows B",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--from 25 --count 24 --at-once 3"
     },
     {
       "name": "mac",
       "os": "macos-15",
       "engine": "webkit",
-      "args": "--from 5 --count 3 --at-once 2"
+      "args": "--from 49 --count 18 --at-once 2"
     },
     {
       "name": "linux",
       "os": "ubuntu-24.04",
       "engine": "chrome",
-      "args": "--from 8 --count 3 --at-once 3"
+      "args": "--from 67 --count 34 --at-once 3"
     }
   ]
 }

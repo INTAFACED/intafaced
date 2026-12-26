@@ -44,13 +44,18 @@ if (process.argv.includes('--plants')) {
   for (const [plant, p] of by)
     console.log(`${plant}: ${p.sessions} session(s): ${[...p.kinds].map(([k, n]) => `${k} ×${n}`).join(', ') || 'nothing'}`);
 }
+const pressed = new Set(
+  all.flatMap((s) =>
+    s.steps.filter((x) => x.name && /press|hold/.test(x.act)).map((x) => `${x.place}|${x.name.replace(/[\d.,$%×+−-]+/g, '#')}`),
+  ),
+);
 const broke = all.filter((s) => s.notes?.broke);
 console.log(
   `${all.length} sessions, ${all.filter((s) => s.faults.length === 0 && !s.notes?.broke).length} without a fault, ${lines.length} causes, ${broke.length} sessions broke off`,
 );
 const sum = (f) => all.reduce((a, s) => a + (f(s) ?? 0), 0);
 console.log(
-  `${sum((s) => s.steps.length)} steps, ${sum((s) => (s.notes.account ? 1 : 0))} accounts, ${sum((s) => s.notes.orders)} orders, ${sum((s) => s.notes.fills)} fills, books to the last digit in ${sum((s) => (s.notes.books ? 1 : 0))}, copied ${sum((s) => (s.notes.copied ? 1 : 0))}`,
+  `${sum((s) => s.steps.length)} steps, ${pressed.size} different things pressed, ${sum((s) => (s.notes.account ? 1 : 0))} accounts, ${sum((s) => s.notes.orders)} orders, ${sum((s) => s.notes.fills)} fills, books to the last digit in ${sum((s) => (s.notes.books ? 1 : 0))}, copied ${sum((s) => (s.notes.copied ? 1 : 0))}`,
 );
 for (const s of broke.slice(0, 5)) console.log(`BROKE ${s.seed}: ${s.notes.broke.split('\n').slice(0, 2).join(' ')}`);
 const limit = Number(process.env.TOP ?? 60);
