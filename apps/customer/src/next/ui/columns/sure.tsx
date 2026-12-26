@@ -50,16 +50,21 @@ import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTu
 import { useStands } from './stands.ts';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent } from './record.tsx';
 
-/** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
-export function useCuts(draft: Draft, v: Preview | undefined): string | null {
+/**
+ * An order against a trade he has already, up to its size, only makes that one smaller, and says so. A coin he owns is no long: selling it is called a
+ * sale. What it does is read once, so the words don't turn when it has gone through.
+ */
+export function useCuts(draft: Draft, v: Preview | undefined, spot: boolean): string | null {
   const plug = usePlug(),
-    was = useRef<string | null>(null);
-  if (draft.do === 'open' && v?.effect && was.current === null) {
-    const b = baseOf(plug, draft.market),
-      side = draft.side === 'long' ? 'short' : 'long';
-    was.current = v.effect === 'shrinks' ? `Make your ${b} ${side} smaller` : v.effect === 'closes' ? `Close your ${b} ${side}` : '';
-  }
-  return was.current || null;
+    was = useRef<Preview['effect']>(undefined);
+  if (draft.do !== 'open') return null;
+  was.current ??= v?.effect;
+  if (was.current !== 'shrinks' && was.current !== 'closes') return null;
+  const b = baseOf(plug, draft.market),
+    part = was.current === 'shrinks',
+    side = draft.side === 'long' ? 'short' : 'long';
+  if (spot) return `Sell ${part ? 'part' : 'all'} of your ${b}`;
+  return part ? `Make your ${b} ${side} smaller` : `Close your ${b} ${side}`;
 }
 /** An order that waits goes through at its own price or a better one. One that goes now has the price the book gives it. */
 export const priceIs = (d: Draft, v: Preview): string =>

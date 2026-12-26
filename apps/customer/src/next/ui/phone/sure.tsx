@@ -123,7 +123,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     ends = endsAt(v, (x) => priced(m, x)),
-    cuts = useCuts(draft, v),
+    cuts = useCuts(draft, v, m?.kind === 'spot'),
     title = cuts ?? draftTitle(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
   return (

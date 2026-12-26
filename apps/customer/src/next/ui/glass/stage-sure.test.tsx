@@ -37,6 +37,7 @@ import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
 import { isHeard } from '../columns/left.ts';
 import { received, type Page } from '../columns/trail.ts';
 import { useLines as phoneLines } from '../phone/home.tsx';
+import { PhoneSure } from '../phone/sure.tsx';
 import { useKept } from '../columns/kept.ts';
 import { SEEN } from '../columns/meant.ts';
 import { asked, useAskedTime } from './asked.tsx';
@@ -132,6 +133,46 @@ test('what is held stands last, alone in the foot, before the words come, with t
     expect(change()).toBe('hidden');
   } finally {
     vi.useRealTimers();
+  }
+});
+
+// Catches: a limit sale of coins somebody owns called "Make your HYPE long smaller", on the laptop and on the phone (#18751).
+test.each([
+  ['spot', 'shrinks', 'Sell part of your HYPE'],
+  ['spot', 'closes', 'Sell all of your HYPE'],
+  ['perp', 'shrinks', 'Make your HYPE long smaller'],
+  ['perp', 'closes', 'Close your HYPE long'],
+] as const)('a %s order that %s what is there is titled "%s", on its button too', async (kind, effect, title) => {
+  const market = kind === 'spot' ? 'HYPE-USDC' : 'HYPE-PERP',
+    draft: Draft = {
+      do: 'open',
+      market,
+      side: 'short',
+      size: { in: 'base', amount: '1' },
+      kind: 'limit',
+      price: '70',
+      stop: 'none',
+      target: 'none',
+    },
+    preview = partial<Preview>({
+      effect,
+      size: '1',
+      before: { equity: '10', free: '10', marginUsed: '0' },
+      after: { equity: '10', free: '10', marginUsed: '0' },
+      liquidation: { before: null, after: null },
+      problems: [],
+    });
+  for (const page of [<Review key="mac" draft={draft} />, <PhoneSure key="phone" draft={draft} at={0} />]) {
+    draw(page, {
+      who: cell({ as: 'person', name: null, blocked: null }),
+      markets: cell([partial<Market>({ id: market, base: 'HYPE', kind, priceStep: () => '0.001' })]),
+      book: () => cell(null) as never,
+      quote: () => cell(null) as never,
+      review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
+    });
+    await act(async () => {});
+    expect(box.querySelector('.r-title b, .s-head b')!.textContent).toBe(title);
+    expect(box.textContent).toContain(`Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`);
   }
 });
 
