@@ -9,6 +9,7 @@ import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug'
 import { NOT_YET } from '../../../base/known';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
+import { useOverdue } from '../overdue';
 
 /** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
 export const asMeant = (d: Draft): Draft =>
@@ -446,6 +447,7 @@ export function usePlan(m: Market) {
       ? { ...order, do: 'close', share: div(sizeValue, '100', 'half-up') }
       : asks(requested);
   const hold = val(holds)?.find((h) => h.market === m.id);
+  const overdue = useOverdue(val(holds));
   const waits = q.is !== 'known' ? 'Waiting for fresh prices' : account.is !== 'known' ? 'Waiting for account' : null;
   const barred = val(who)?.blocked;
   const blocked =
@@ -454,7 +456,7 @@ export function usePlan(m: Market) {
       : p.mode === 'watching'
         ? 'Leave public view to trade'
         : (barred ??
-          hold?.words ??
+          (hold && (overdue.includes(hold) ? hold.words : 'Sent. Waiting for the exchange')) ??
           (!m.open ? (m.closed ?? 'Market closed') : !selected && m.unread?.includes('maxLeverage') ? 'Waiting for market rules' : waits));
   // At a price that isn't fresh, or with a permission still to give, the figures stand there all the same, and nothing can be sent.
   const preview = draft && (!blocked || ((blocked === waits || blocked === barred) && val(q) && val(account))) ? p.preview(draft) : null;

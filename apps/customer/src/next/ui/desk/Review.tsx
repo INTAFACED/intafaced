@@ -40,6 +40,7 @@ import {
 } from './core';
 import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/shared-link';
+import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
@@ -645,7 +646,7 @@ function Confirm({
           </p>
         ))}
       {/* What was sent a moment ago is only on its way, and the foot says so. This is for an answer that stays away. */}
-      {held && (!busy || now - held.since >= 5000) && (
+      {held && (!busy || now - held.since >= OVERDUE_MS) && (
         <p className="warn" role="alert">
           {dollars(held.words)}
         </p>
