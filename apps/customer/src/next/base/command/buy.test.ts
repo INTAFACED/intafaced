@@ -102,6 +102,10 @@ it('offers signing in to a visitor who types what only an account can do, and ne
     positions: unread,
     orders: unread,
     account: unread,
+    rest: partial<NonNullable<Plug['rest']>>({
+      find: () => [],
+      rules: unread as unknown as NonNullable<NonNullable<Plug['rest']>['rules']>,
+    }),
     say: createSay({
       markets,
       quotes,
@@ -114,7 +118,7 @@ it('offers signing in to a visitor who types what only an account can do, and ne
       lastRisk: () => null,
     } as SayDeps),
   });
-  for (const line of ['close half of btc', 'close btc']) {
+  for (const line of ['close half of btc', 'close btc', 'daily limit $500', 'day limit']) {
     const box = new Command(out, { here: () => null, open: () => undefined, owns: true });
     box.open();
     box.type(line);
