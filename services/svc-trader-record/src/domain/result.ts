@@ -26,9 +26,9 @@ const percent = (bps: Amount): string => `${formatAmount(bps / 100n)}%`;
 /** At most so much: never less than it is. */
 const dollarsUp = (amount: Amount): string => dollars(((amount + CENT - 1n) / CENT) * CENT);
 
-/** Whole cents, for sentences. The figures themselves are exact. */
+/** Whole cents, for sentences, cut like those of the tables, so that both name the same amount. The figures themselves are exact. */
 function dollars(amount: Amount): string {
-  const cents = ((amount < ZERO ? -amount : amount) + CENT / 2n) / CENT;
+  const cents = abs(amount) / CENT;
   const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
   return `$${whole}.${(cents % 100n).toString().padStart(2, '0')}`;
 }
