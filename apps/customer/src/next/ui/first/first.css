@@ -168,6 +168,12 @@
   & .ft-intro p {
     max-width: 48ch;
   }
+  & .ft-told p {
+    min-block-size: 2lh;
+  }
+  & .ft-said {
+    color: var(--w1);
+  }
   & form {
     display: flex;
     gap: 7px;
