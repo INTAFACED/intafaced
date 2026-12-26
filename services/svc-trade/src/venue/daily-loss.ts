@@ -162,20 +162,21 @@ export class DayCounter {
       const day = { asset, positions: positions.value, fills: fills.value, funding: funding.value };
       const result =
         made?.openResult === undefined
-          ? dayResultOf({ ...day, atStart, priceAtStart: await this.pricesAt(venue, atStart.keys(), from, made ? '1m' : '1h') })
+          ? dayResultOf({ ...day, atStart, priceAtStart: await this.pricesAt(venue, atStart.keys(), { from, step: made ? '1m' : '1h' }) })
           : minus(dayResultOf({ ...day, atStart: new Map(), priceAtStart: new Map() }), made.openResult);
       const asOf = new Date(Math.min(positions.asOf.getTime(), fills.asOf.getTime()));
       return { result, loss: lossOf(result), asOf, from };
     }
   }
 
-  private async pricesAt(venue: UserVenue, symbols: Iterable<string>, from: Date, step: VenueCandleInterval) {
+  private async pricesAt(venue: UserVenue, symbols: Iterable<string>, { from, step }: { from: Date; step: VenueCandleInterval }) {
     // Only a candle that is over keeps its last price.
     const at = new Date(Math.floor(from.getTime() / MINUTE_MS) * MINUTE_MS);
-    return new Map(await Promise.all([...symbols].map(async (symbol) => [symbol, await this.priceAt(venue, symbol, at, step)] as const)));
+    const each = [...symbols].map(async (symbol) => [symbol, await this.priceAt(venue, symbol, { at, step })] as const);
+    return new Map(await Promise.all(each));
   }
 
-  private async priceAt(venue: UserVenue, symbol: string, at: Date, step: VenueCandleInterval): Promise<Amount> {
+  private async priceAt(venue: UserVenue, symbol: string, { at, step }: { at: Date; step: VenueCandleInterval }): Promise<Amount> {
     const day = `${at.getTime()}:${venue.venue.id}:`;
     const kept = this.starts.get(day + symbol);
     if (kept !== undefined) return kept;
