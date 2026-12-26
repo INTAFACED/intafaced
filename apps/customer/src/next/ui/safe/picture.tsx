@@ -3,7 +3,7 @@
  * trade with its own way, all on one scale. It works nothing out; every figure stands in `AccountPicture`. The desk, Home and the phone each give it
  * their own ink (`picture.css` has the layout, their own style sheet the rest).
  */
-import type { CSSProperties, JSX, ReactNode } from 'react';
+import { useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { AccountPicture, PictureCase, PictureRow } from '../../base/command/account-picture.ts';
 import { abs, add, cmp, div, isZero, max, sign, sub, toPixel } from '../../base/dec.ts';
 import type { Dec, MarketId } from '../../plug.ts';
@@ -35,12 +35,15 @@ export function Picture({
   ink,
   act,
   press,
+  walked,
 }: {
   of: AccountPicture;
   ink: Ink;
   /** What Enter does with the trade that stands out. */
   act?: string | null;
   press?: () => void;
+  /** The trade that the arrow keys stand on: its marks say what they are, as they do under the pointer. */
+  walked?: number | null;
 }): JSX.Element {
   const move = x.of === 'move';
   return (
@@ -57,7 +60,7 @@ export function Picture({
             </span>
           ))}
         </div>
-        <Lines x={x} ink={ink} act={act ?? null} press={press} />
+        <Lines x={x} ink={ink} act={act ?? null} press={press} walked={walked ?? null} />
       </div>
     </div>
   );
@@ -141,7 +144,21 @@ function reach(x: AccountPicture): number {
   return x.of === 'move' ? most : most * 1.03;
 }
 
-function Lines({ x, ink, act, press }: { x: AccountPicture; ink: Ink; act: string | null; press?: () => void }): JSX.Element {
+function Lines({
+  x,
+  ink,
+  act,
+  press,
+  walked,
+}: {
+  x: AccountPicture;
+  ink: Ink;
+  act: string | null;
+  press?: () => void;
+  walked: number | null;
+}): JSX.Element {
+  const [over, point] = useState<string | null>(null),
+    told = x.rows.find((r) => r.market === over) ?? (walked === null ? undefined : x.rows[walked]);
   const end = reach(x),
     ticks = steps(end),
     move = x.of === 'move';
@@ -156,7 +173,12 @@ function Lines({ x, ink, act, press }: { x: AccountPicture; ink: Ink; act: strin
           data-leads={r.leads || undefined}
           onMouseDown={r.leads ? (e) => e.preventDefault() : undefined}
           data-press={(r.leads && !!press) || undefined}
-          onClick={r.leads ? press : undefined}
+          data-on={r === told || undefined}
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') point(r.market);
+          }}
+          onPointerLeave={() => point(null)}
+          onClick={r.leads && press ? press : () => point(over === r.market ? null : r.market)}
         >
           <span role="cell" className="ap-trade">
             {ink.face?.(r)}
@@ -214,13 +236,33 @@ function Lines({ x, ink, act, press }: { x: AccountPicture; ink: Ink; act: strin
         </div>
       ))}
       <div className="ap-scale" aria-hidden>
-        <i style={{ insetInlineStart: '0%' }}>Now</i>
-        {ticks.map((v) => (
-          <i key={v} data-far={v / end > 0.8 ? 'far' : v / end > 0.6 ? 'mid' : undefined} style={{ insetInlineStart: at(v / end) }}>
-            {`${Math.round(v * 1000) / 10}%`}
-          </i>
-        ))}
-        <span>{move ? x.says : 'price against you'}</span>
+        {told ? (
+          apart(marksOf(told, end, move, ink)).map((tag, n) => (
+            <i
+              key={tag.map((m) => m.what).join()}
+              className="ap-tag"
+              data-end={tag[0]!.at < 0.14 ? 'start' : tag.at(-1)!.at > 0.86 ? 'end' : undefined}
+              style={{ insetInlineStart: at((tag[0]!.at + tag.at(-1)!.at) / 2) }}
+            >
+              {n === 0 && x.rows.length > 1 ? <b>{told.name}</b> : null}
+              {tag.map((m) => (
+                <span key={m.what}>
+                  {m.what} <b>{m.price}</b>
+                </span>
+              ))}
+            </i>
+          ))
+        ) : (
+          <>
+            <i style={{ insetInlineStart: '0%' }}>Now</i>
+            {ticks.map((v) => (
+              <i key={v} data-far={v / end > 0.8 ? 'far' : v / end > 0.6 ? 'mid' : undefined} style={{ insetInlineStart: at(v / end) }}>
+                {`${Math.round(v * 1000) / 10}%`}
+              </i>
+            ))}
+            <span>{move ? x.says : 'price against you'}</span>
+          </>
+        )}
       </div>
     </>
   );
@@ -263,6 +305,7 @@ function Way({ r, end, ticks, move }: { r: PictureRow; end: number; ticks: reado
           ? 0
           : (room ?? end),
     good = move && r.makes !== null && cmp(r.makes, '0') > 0;
+  const worst = !move && r.cover !== 'whole' && r.move !== null ? toPixel(r.move) : null;
   return (
     <span className="ap-way" aria-hidden>
       {ticks.map((v) => (
@@ -272,11 +315,42 @@ function Way({ r, end, ticks, move }: { r: PictureRow; end: number; ticks: reado
         <i className="ap-past" style={{ insetInlineStart: on(open), width: on(goes - open) }} />
       ) : null}
       <i className="ap-open" data-way={good ? 'up' : 'down'} style={{ width: `max(2px, ${on(open)})` }} />
-      {!move && r.cover !== 'whole' && r.move !== null ? (
-        <i className="ap-worst" style={{ insetInlineStart: on(toPixel(r.move)) }} />
-      ) : null}
+      {worst !== null ? <i className="ap-worst" style={{ insetInlineStart: on(worst) }} /> : null}
       {stop !== null && stop <= end && (!move || r.at === 'stop') ? <i className="ap-at" style={{ insetInlineStart: on(stop) }} /> : null}
       {room !== null && room <= end ? <i className="ap-gone" style={{ insetInlineStart: on(room) }} /> : null}
     </span>
   );
+}
+interface Mark {
+  readonly what: string;
+  /** Its place on the scale, 0 to 1. */
+  readonly at: number;
+  readonly price: string;
+}
+/** The marks on a trade's line, with their prices. They stand on the scale while somebody points at that trade. */
+function marksOf(r: PictureRow, end: number, move: boolean, ink: Ink): Mark[] {
+  const marks: Mark[] = [],
+    add = (what: string, at: number | null, price: Dec | null): void => {
+      if (at !== null && at <= end && price !== null) marks.push({ what, at: at / end, price: ink.price(r.market, price) });
+    };
+  if (r.cover !== 'none' && (!move || r.at === 'stop')) add('Stop', pixel(r.away), r.stop);
+  if (!move && r.cover !== 'whole') add(r.at === 'ten' ? '10% away' : 'Worst day', pixel(r.move), r.there);
+  if (move && r.at !== 'stop' && r.at !== 'liquidation')
+    add(
+      r.at === 'target' ? 'Target' : 'Then',
+      r.there === null ? null : Math.abs(toPixel(div(sub(r.there, r.now), r.now, 'half-up'))),
+      r.there,
+    );
+  if (!r.never) add('Liquidation', pixel(r.room), r.liquidation);
+  return marks;
+}
+/** From the nearest price on. Two that stand too close for a word each share one tag, in their order. */
+function apart(marks: readonly Mark[]): Mark[][] {
+  const tags: Mark[][] = [];
+  for (const m of [...marks].sort((a, b) => a.at - b.at)) {
+    const last = tags.at(-1);
+    if (last && m.at - last.at(-1)!.at < 0.3) last.push(m);
+    else tags.push([m]);
+  }
+  return tags;
 }

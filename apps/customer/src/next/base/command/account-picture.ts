@@ -5,7 +5,7 @@
  */
 import type { Dec, MarketId, Position, WhatIf } from '../../plug.ts';
 import { coverOf, type Cover } from '../cover.ts';
-import { abs, add, cmp, div, isDec, neg, round, sign, sub } from '../dec.ts';
+import { abs, add, cmp, div, isDec, mul, neg, round, sign, sub } from '../dec.ts';
 import { noLess } from '../dollars.ts';
 import { centsTo } from '../total.ts';
 import { unprotected, type QuestionFacts } from './questions.ts';
@@ -31,8 +31,9 @@ export interface PictureRow {
   readonly at: PictureCase;
   /** How far the price goes for that, where no stop says it. */
   readonly move: Dec | null;
-  /** Of a move: the price it ends at, or stands at there, and how far its market was asked to go. */
+  /** The price for that. Of a move: the one it ends at, or stands at there. */
   readonly there: Dec | null;
+  /** How far its market was asked to go. */
   readonly goes: Dec | null;
   /** Enter leads to this one. */
   readonly leads: boolean;
@@ -61,6 +62,11 @@ const cents = (a: Dec): Dec => round(a, 2, 'half-up');
 const known = (a: Dec | null | undefined): a is Dec => a != null && isDec(a);
 const share = (from: Dec, to: Dec | null): Dec | null =>
   to === null || !isDec(from) || sign(from) <= 0 ? null : div(abs(sub(to, from)), from, 'half-up');
+/** Where the price stands once it has gone that far against the trade. */
+const priceAt = (p: Position, move: Dec): Dec | null => {
+  const at = mul(p.mark, p.side === 'long' ? sub('1', move) : add('1', move), 'half-up');
+  return sign(at) > 0 ? at : null;
+};
 const costly = (a: PictureRow, b: PictureRow): number => cmp(a.makes ?? '0', b.makes ?? '0');
 
 const rowOf = (p: Position): Omit<PictureRow, 'makes' | 'at' | 'move' | 'there' | 'goes' | 'leads'> => {
@@ -113,7 +119,15 @@ export function stopsPicture(
       move = said?.move ?? null;
     }
     if (cost !== null) costs.set(p.market, cost);
-    return { ...row, makes: cost === null ? null : neg(noLess(cost)), at, move, there: null, goes: null, leads: mine && led.leads };
+    return {
+      ...row,
+      makes: cost === null ? null : neg(noLess(cost)),
+      at,
+      move,
+      there: move === null ? null : priceAt(p, move),
+      goes: null,
+      leads: mine && led.leads,
+    };
   });
   const now = known(f.equity) ? cents(f.equity) : null,
     covered = all.every((r) => r.cover === 'whole'),

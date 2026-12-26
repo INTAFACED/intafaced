@@ -1824,6 +1824,14 @@ body {
     color: var(--w1);
     text-wrap: balance;
   }
+  /* Beside a sentence about the whole account only a short press has room. A longer one stands under it. */
+  & .ans-top:has(+ .ap) {
+    flex-wrap: wrap;
+    padding-bottom: 4px;
+    & > b {
+      flex-basis: 62%;
+    }
+  }
   & .ans-go {
     flex: none;
     --bh: 36px;
