@@ -52,6 +52,33 @@ export const PLANTS = {
       }, 60);
     }),
   },
+  'one text over another': {
+    finds: 'text on text',
+    page: script(() => {
+      setInterval(() => {
+        if (document.querySelector('.planted')) return;
+        const lies = [...document.querySelectorAll('data[value], h1, h2, h3, b')].find((e) => {
+          const r = e.getBoundingClientRect();
+          return (
+            r.width > 30 &&
+            r.left >= 0 &&
+            r.right < innerWidth &&
+            r.top > 60 &&
+            r.bottom < innerHeight * 0.6 &&
+            e.textContent.trim().length > 3
+          );
+        });
+        const home = lies?.closest('section, main');
+        if (!home) return;
+        const r = lies.getBoundingClientRect();
+        const one = document.createElement('span');
+        one.className = 'planted';
+        one.textContent = '0.050640';
+        one.style.cssText = `position:fixed;z-index:auto;color:#fff;font:500 14px sans-serif;pointer-events:none;left:${r.left + 4}px;top:${r.top + 2}px`;
+        lies.after(one);
+      }, 300);
+    }),
+  },
   'a wait without an end': {
     finds: 'a wait without an end',
     page: script(() => {

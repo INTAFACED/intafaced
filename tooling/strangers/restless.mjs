@@ -51,6 +51,8 @@ export const SHAPES = {
   'wide 5120': { width: 5120, height: 1313, scale: 1 },
   phone: { width: 390, height: 844, scale: 2, touch: true },
   'phone in Safari': { width: 390, height: 664, scale: 2, touch: true },
+  // Asked for by name only, so that a number keeps the window it always had.
+  'small phone': { width: 360, height: 780, scale: 2, touch: true },
 };
 const WINDOWS = [
   [1366, 641],

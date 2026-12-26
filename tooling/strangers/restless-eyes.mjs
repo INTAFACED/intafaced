@@ -292,6 +292,8 @@ export function look() {
     document.head.append(open);
     const told = new Set();
     const hides = (el) => {
+      // What can't be seen hides nothing: the phone's search keeps a veil over the whole page that is clear while it is closed.
+      if (ink(el) < 0.1) return false;
       const s = getComputedStyle(el);
       const alpha = (v) => {
         const m = /rgba?\(([^)]+)\)/.exec(v);
@@ -306,6 +308,7 @@ export function look() {
         if (
           q.content !== 'none' &&
           q.position === 'absolute' &&
+          parseFloat(q.opacity) > 0.1 &&
           parseFloat(q.width) > el.clientWidth * 0.8 &&
           parseFloat(q.height) > el.clientHeight * 0.8 &&
           (alpha(q.backgroundColor) > 0.55 || (q.backdropFilter && q.backdropFilter !== 'none'))
