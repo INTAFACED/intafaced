@@ -12,7 +12,8 @@ function watchLine(changed: () => void): () => void {
   };
 }
 
-export function Waiting({ askNow }: { askNow(): void }): JSX.Element {
+/** `files`: the server answers, and a file of the page is still on its way. */
+export function Waiting({ askNow, files = false }: { askNow(): void; files?: boolean }): JSX.Element {
   const line = useSyncExternalStore(watchLine, () => navigator.onLine);
   useEffect(() => {
     addEventListener('online', askNow);
@@ -22,8 +23,15 @@ export function Waiting({ askNow }: { askNow(): void }): JSX.Element {
     <main className="waiting">
       <Mark />
       <div role="status">
-        <h1>{line ? 'Reconnecting' : 'You are offline'}</h1>
-        <p>{line ? 'Our server is not answering for a moment.' : 'This device has no connection right now.'} The app opens by itself.</p>
+        <h1>{!line ? 'You are offline' : files ? 'Still opening' : 'Reconnecting'}</h1>
+        <p>
+          {!line
+            ? 'This device has no connection right now.'
+            : files
+              ? 'A part of this page is slow to arrive.'
+              : 'Our server is not answering for a moment.'}{' '}
+          The app opens by itself.
+        </p>
       </div>
       <button type="button" onClick={askNow}>
         Try now
