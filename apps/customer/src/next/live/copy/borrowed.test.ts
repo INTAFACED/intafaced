@@ -190,6 +190,8 @@ it('moves only what follows the price, and to the last digit', () => {
   const all = value(account.read());
   expect(all).toMatchObject({ openProfit: '15.82', equity: '9985.82', marginUsed: '1013.52' });
   expect(sub(all.everything!, found.here)).toBe('-4.86');
+  // the desk names the same sum as Home, its coins in it ($3,239.88 there and $2,995.14 here for one account, 26 Dec 2026)
+  expect([all.inTrading, all.everything]).toEqual(['10195.82', '10195.82']);
   expect(value(holdings.read()).map((h) => [h.asset, h.value])).toEqual([
     ['HYPE', '210'],
     ['USDC', '9985.82'],
