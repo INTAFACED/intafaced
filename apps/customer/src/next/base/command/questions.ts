@@ -15,7 +15,7 @@ export { questionOf, type Question, type Intent } from './question-words.ts';
 export interface QuestionFacts {
   now: number;
   /** The app supplies its winning sentence and the walk verdict. Public readers can supply the night's judge directly. */
-  line?: Pick<Line, 'words' | 'market' | 'button' | 'unread' | 'until' | 'moment'> | null;
+  line?: (Pick<Line, 'words' | 'market' | 'button' | 'unread' | 'until' | 'moment'> & Partial<Pick<Line, 'press'>>) | null;
   /** Current exchange reads confirmed there is no exposure or unresolved instruction. */
   clearBook?: boolean;
   walk?: Walk | null;
@@ -60,9 +60,11 @@ const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
 function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
   const no = direct ? (de ? 'Nein' : 'No') : de ? 'Handlungsbedarf' : 'Needs attention';
   const { line, walk, night } = f;
-  if (line && line.moment !== 'win') {
+  // The invitation to choose a safe amount says nothing about the current risk. A known shortfall does.
+  const setup = line?.moment === 'start' && line.press && 'open' in line.press && line.press.open === 'safe-money';
+  if (line && line.moment !== 'win' && !setup) {
     if (line.until !== null && line.until <= f.now) return unknown;
-    const uncertain = line.unread || line.moment === 'start';
+    const uncertain = line.unread;
     const reason = first(line.words);
     if (de && line.market && /has no stop/i.test(reason))
       return reply(
