@@ -13,6 +13,7 @@ import { clockTime } from '../../../base/shared';
 import { cash, price, useFeed, usePlug, useShell, val } from '../core';
 import { dateTime } from '../../replay/format';
 import { Choice, StopPick } from './Decide';
+import { useKeysHere } from './keys';
 import { TakeAlong } from './Own';
 import { firstStop, liveRoom, roundUp } from './steps';
 import { isBare, useTheirs, type Theirs } from './theirs';
@@ -188,7 +189,8 @@ export function Safe({ m }: { m: Market }) {
     tried = val(useFeed(p.borrowed?.tried ?? NOTHING_TRIED)) ?? null,
     r = list?.find((x) => x.market === m.id),
     bare = list?.filter(isBare) ?? [],
-    asks = !!r && (tried?.market === r.market || isBare(r));
+    asks = !!r && (tried?.market === r.market || isBare(r)),
+    here = useKeysHere(list ? m.id : '');
   const key = useEffectEvent((e: KeyboardEvent): void => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;
     if (document.querySelector('dialog[open], :popover-open, [role=menu], .later.over')) return;
@@ -205,7 +207,14 @@ export function Safe({ m }: { m: Market }) {
   const unread = list.some((x) => coverOf(x).is === 'unread'),
     all = list.reduce((sum, x) => add(sum, moveOf(p.whatIf, x, against(x, DEFAULT_MOVE)).change ?? '0'), '0');
   return (
-    <section className="curtain" data-at="safe" tabIndex={-1} aria-label="Is this account safe?" onPointerDown={(e) => e.stopPropagation()}>
+    <section
+      ref={here}
+      className="curtain"
+      data-at="safe"
+      tabIndex={-1}
+      aria-label="Is this account safe?"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <div className="curtainIn">
         {r && asks ? (
           <Bare key={r.market} r={r} m={m} tried={tried} theirs={theirs} more={bare.filter((x) => x.market !== r.market).length} />

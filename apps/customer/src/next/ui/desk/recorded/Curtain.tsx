@@ -11,6 +11,7 @@ import type { ReplayDecision } from '../../../plug/replay';
 import { coinOf, usd, verdictOf } from '../../replay/format';
 import { cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { Decide } from './Decide';
+import { useKeysHere } from './keys';
 import { endedOf } from './moments';
 import { useRecorded, type RecordedDesk, type Run } from './now';
 import { Own, OwnNext, TakeAlong } from './Own';
@@ -179,6 +180,7 @@ export function Curtain() {
     const at = firstStop(r, m.priceStep(r.mark), roomOf(scenario, r));
     if (at) ask(at);
   }, [r, m, ask, none, scenario]);
+  const here = useKeysHere(!now || !m ? '' : now.run ? (now.run.over ? 'over' : 'runs') : !r || isZero(r.size) ? '' : 'asks');
   if (!now || !m) return null;
   const { run } = now,
     at = !run ? 'asks' : run.over ? 'over' : 'runs';
@@ -187,6 +189,7 @@ export function Curtain() {
     theirs = now.scenario.source !== 'recorded';
   return (
     <section
+      ref={here}
       className="curtain"
       data-at={at}
       tabIndex={-1}
