@@ -49,12 +49,13 @@ const fundingOf = (r: Results) => formatFunding(r.funding);
 
 function ResultsSummary({ label, format }: { label: string; format: (r: Results) => string | null }) {
   const p = usePlug();
-  const watching = p.mode === 'watching';
+  const watching = p.mode === 'watching',
+    guest = useGuest();
   const weekSource = useMemo<Live<Results>>(() => (watching ? NOT_YET : (p.money?.results('1W') ?? NO_RESULTS)), [p.money, watching]);
   const monthSource = useMemo<Live<Results>>(() => (watching ? NOT_YET : (p.money?.results('1M') ?? NO_RESULTS)), [p.money, watching]);
   const week = useFeed(weekSource);
   const month = useFeed(monthSource);
-  if (watching) return null;
+  if (watching || guest) return null;
   const old = week.is === 'old' || month.is === 'old';
   const why = (week.is === 'unknown' && week.why) || (month.is === 'unknown' && month.why) || undefined;
   const title = old ? (why ? `Last read · ${why}` : 'Last read') : why;
@@ -84,7 +85,7 @@ function MarketLink({ id }: { id: MarketId }) {
   );
 }
 const HISTORY_PAGE = 50;
-const EMPTY = { is: 'known', value: null, at: 0 } as const;
+const EMPTY = { is: 'known', value: true, at: 0 } as const;
 function Table<T>({ source, cols, empty, row }: { source: Live<readonly T[]>; cols: string[]; empty: string; row: (x: T) => ReactNode }) {
   const live = useFeed(source),
     items = val(live),
