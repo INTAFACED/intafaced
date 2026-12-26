@@ -75,19 +75,20 @@ function makeHarness(state: {
   const store = new InMemoryUrgentNoticeStore();
 
   const venue = partial<UserVenue>({
-    venue: { id: VENUE_ID, displayName: 'Test Venue', kind: 'perpetual', environment: 'testnet' },
+    venue: { id: VENUE_ID, displayName: 'Test Venue', kind: 'external-dex', environment: 'testnet' },
     positions: vi.fn(async (a: UserVenueAccount) => {
       calls.positions++;
-      return { asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
+      return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.positions[a.owner.toLowerCase()] ?? [] };
     }),
     openOrders: vi.fn(async (a: UserVenueAccount) => {
       calls.openOrders++;
-      return { asOf: new Date(nowMs), value: state.orders[a.owner.toLowerCase()] ?? [] };
+      return { venueId: VENUE_ID, asOf: new Date(nowMs), value: state.orders[a.owner.toLowerCase()] ?? [] };
     }),
     accountSummary: vi.fn(async (a: UserVenueAccount) => {
       calls.accountSummary++;
       const eq = state.equity?.[a.owner.toLowerCase()] ?? '10000';
       return {
+        venueId: VENUE_ID,
         asOf: new Date(nowMs),
         value: {
           asset: 'USDC',
@@ -96,13 +97,13 @@ function makeHarness(state: {
           withdrawable: parseAmount(eq),
           usedMargin: parseAmount('326'),
           maintenanceMargin: parseAmount('100'),
-          whole: { known: true, value: parseAmount(eq) },
+          whole: { known: true as const, value: parseAmount(eq) },
         },
       };
     }),
     candles: async () => {
       calls.candles++;
-      return { asOf: new Date(nowMs), value: dailyCandles(nowMs) };
+      return { venueId: VENUE_ID, asOf: new Date(nowMs), value: dailyCandles(nowMs) };
     },
   });
 
