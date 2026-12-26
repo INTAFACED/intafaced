@@ -187,7 +187,8 @@ export async function deskView(ctx: Context, leader: string, deskId: string): Pr
 export async function readInvite(ctx: Context, code: string): Promise<InviteView> {
   const [desk] = await ctx.sql<{ id: string; name: string; leader: string; led_by: string | null }[]>`
     SELECT id, name, leader, led_by FROM partner_desk.desks WHERE invite_code = ${code} AND status = 'active'`;
-  if (!desk) throw new Refusal('invite.not_found', 'This invite link is not valid.');
+  if (!desk)
+    throw new Refusal('invite.not_found', 'This link leads to no group. Ask whoever sent it for the whole link, and open that one.');
   const split = await splitOf(ctx.sql, desk.id);
   return { deskId: desk.id, name: desk.name, leader: desk.leader, ledBy: desk.led_by, splitVersion: split.version, terms: termsOf(split) };
 }
