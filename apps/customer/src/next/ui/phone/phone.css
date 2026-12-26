@@ -65,9 +65,8 @@ body {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-  & *,
-  & *::before,
-  & *::after {
+  /* `::before` and `::after`: as in glass.css. */
+  & * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;

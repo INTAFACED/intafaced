@@ -1958,6 +1958,7 @@
     position: relative;
     opacity: 0.9;
     &::after {
+      box-sizing: border-box;
       content: '';
       position: absolute;
       right: 0;
