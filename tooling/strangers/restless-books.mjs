@@ -1,0 +1,176 @@
+// What a restless session leaves behind, checked against the practice exchange: the page says what the exchange holds, the money adds up
+// from the records alone, and there is no order that nobody confirmed. Amounts are whole numbers of 1e-18, as the exchange keeps them.
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ONE = 10n ** 18n;
+export const units = (text) => {
+  const [, sign, whole, part = ''] = /^([-−]?)(\d+)(?:\.(\d+))?$/.exec(String(text).replace(/[,$\s]/g, '')) ?? [];
+  if (whole === undefined) return null;
+  const v = BigInt(whole) * ONE + BigInt(part.padEnd(18, '0').slice(0, 18) || '0');
+  return sign ? -v : v;
+};
+export const text = (v) => {
+  const a = v < 0n ? -v : v;
+  const part = String(a % ONE)
+    .padStart(18, '0')
+    .replace(/0+$/, '');
+  return `${v < 0n ? '-' : ''}${a / ONE}${part ? `.${part}` : ''}`;
+};
+
+export async function atExchange(ready, where, owner, more = {}) {
+  const res = await fetch(`${ready.venueUrl}${where}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ account: { venueId: 'intafaced-practice', owner, subAccount: null }, ...more }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new Error(`the exchange answered ${res.status} to ${where}`);
+  return (await res.json()).value;
+}
+
+/** The exchange keeps its file to itself, so a copy is read. A copy taken in the middle of a write doesn't open: then once more. */
+export async function records(state, out, seed, owner) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const from = path.join(state, 'practice-accounts.sqlite');
+  const to = path.join(out, `books-${seed}.sqlite`);
+  for (let i = 0; ; i++) {
+    let db = null;
+    try {
+      for (const end of ['-shm', '-wal', '']) fs.rmSync(to + end, { force: true });
+      fs.copyFileSync(from, to);
+      if (fs.existsSync(`${from}-wal`)) fs.copyFileSync(`${from}-wal`, `${to}-wal`);
+      db = new DatabaseSync(to);
+      const no = db.prepare('SELECT no FROM accounts WHERE lower(owner) = ?').get(owner.toLowerCase())?.no;
+      if (no === undefined) return null;
+      const all = (sql) => db.prepare(sql).all(no);
+      return {
+        version: db.prepare('SELECT version FROM accounts WHERE no = ?').get(no).version,
+        copied: all('SELECT account FROM copies WHERE account = ?').length > 0,
+        entries: all('SELECT kind, amount FROM entries WHERE account = ?'),
+        orders: all('SELECT placed_at AS at, body FROM orders WHERE account = ? ORDER BY seq').map((r) => ({
+          at: Number(r.at),
+          ...JSON.parse(r.body),
+        })),
+        fills: all('SELECT body FROM fills WHERE account = ?').map((r) => JSON.parse(r.body)),
+        fundings: all('SELECT body FROM fundings WHERE account = ?').map((r) => JSON.parse(r.body)),
+        arrivals: all('SELECT body FROM arrivals WHERE account = ?').map((r) => JSON.parse(r.body)),
+        withdrawals: all('SELECT body FROM withdrawals WHERE account = ?').map((r) => JSON.parse(r.body)),
+      };
+    } catch (e) {
+      if (i === 5) throw e;
+      await new Promise((go) => setTimeout(go, 400));
+    } finally {
+      try {
+        db?.close();
+      } catch {}
+      for (const end of ['-shm', '-wal', '']) fs.rmSync(to + end, { force: true });
+    }
+  }
+}
+
+const n = (v) => (v === null || v === undefined ? 0n : BigInt(v.$n));
+
+/** What the account is worth by its records alone: the sum packages/venue-practice/src/adds-up.property.test.ts makes. */
+export function worthBy(r, marks) {
+  let total = 0n;
+  const open = new Map();
+  for (const fill of r.fills) {
+    const worth = (n(fill.price) * n(fill.amount)) / ONE;
+    if (fill.symbol.endsWith('-USDC')) total += fill.side === 'buy' ? -worth : worth - n(fill.venueFee) - n(fill.builderFee);
+    else {
+      const by = fill.side === 'buy' ? n(fill.amount) : -n(fill.amount);
+      open.set(fill.symbol, (open.get(fill.symbol) ?? 0n) + by);
+      total -= (by * n(fill.price)) / ONE + n(fill.venueFee) + n(fill.builderFee);
+    }
+  }
+  for (const [symbol, size] of open) {
+    if (size === 0n) continue;
+    if (!marks.has(symbol)) return { problem: `${text(size)} ${symbol} open by the records, nothing at the exchange` };
+    total += (size * marks.get(symbol)) / ONE;
+  }
+  for (const a of r.arrivals) total += n(a.amount);
+  for (const w of r.withdrawals) if (w.status !== 'failed') total -= n(w.amount);
+  for (const f of r.fundings) total += n(f.amount);
+  for (const e of r.entries) if (['start', 'covered', 'forfeit'].includes(e.kind)) total += BigInt(e.amount);
+  return { total };
+}
+
+/** Every order that opens something needs a press that sent it, and one press never sends the same order twice. */
+export function strayOrders(orders, sends) {
+  const found = [];
+  const seen = new Map();
+  for (const { at, order } of orders) {
+    if (order.trigger || order.reduceOnly) continue;
+    const said = `${order.side} ${text(n(order.amount))} ${order.symbol}`;
+    const press = sends.filter((s) => s.at <= at + 1500 && at - s.at < 60_000).at(-1);
+    if (!press) {
+      found.push({ what: 'an order nobody confirmed', words: said });
+      continue;
+    }
+    const key = `${press.at}|${said}|${text(n(order.price))}`;
+    if (seen.has(key)) found.push({ what: 'one press sent the same order twice', words: `${said} after "${press.name}"` });
+    seen.set(key, true);
+  }
+  return found;
+}
+
+export async function accountOf({ page, ready, state, out, owner, fault, wait, ask, sends, rec, phone, look }) {
+  const at = (where) => atExchange(ready, where, owner);
+  // The money, from the records alone.
+  let book = null;
+  for (let i = 0; i < 6; i++) {
+    const [positions, balances] = [await at('/positions'), await at('/balances')];
+    book = await records(state, out, rec.seed, owner);
+    const again = await at('/balances');
+    if (!book || balances[0]?.total !== again[0]?.total) {
+      await wait(700);
+      continue;
+    }
+    rec.notes.orders = book.orders.length;
+    rec.notes.fills = book.fills.length;
+    rec.notes.copied = book.copied;
+    for (const one of strayOrders(book.orders, sends)) await fault(one.what, { words: one.words, same: one.what });
+    if (book.copied) break;
+    const marks = new Map(positions.map((p) => [p.symbol, units(p.markPrice)]));
+    const by = worthBy(book, marks);
+    const says = positions.reduce((sum, p) => sum + units(p.unrealisedPnl), units(balances[0].total));
+    if (by.problem) await fault('the money does not add up', { words: by.problem, same: 'positions' });
+    else if (by.total !== says)
+      await fault('the money does not add up', {
+        words: `${text(says)} at the exchange, ${text(by.total)} by the records`,
+        same: 'dollars',
+      });
+    else rec.notes.books = 'to the last digit';
+    break;
+  }
+  // The page, against the exchange. Prices move, so both are read until they agree.
+  const shown = async (room, read, truth, what) => {
+    await page.goto(`${ready.customerUrl}${room}`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
+    let off = '';
+    for (const until = Date.now() + 30_000; Date.now() < until; await wait(500)) {
+      const [here, there] = await Promise.all([ask(read), truth()]);
+      off = there(here ?? null);
+      if (!off) break;
+    }
+    if (off) await fault('the page and the exchange differ', { where: room, words: off, same: what });
+    else rec.notes[`agrees on ${room}`] = true;
+    await look();
+  };
+  const equity = async () => {
+    const s = await at('/account-summary');
+    return (here) => {
+      if (here === null) return 'the page names no worth';
+      const [a, b] = [units(here), units(s.equity)];
+      // What is written on a page is rounded to the cent.
+      return a !== null && (a > b ? a - b : b - a) <= ONE / 100n ? '' : `${here} on the page, ${s.equity} at the exchange`;
+    };
+  };
+  if (!phone)
+    await shown(
+      '/trade/futures',
+      () => document.querySelector('section.wallet strong data[value]')?.value ?? null,
+      equity,
+      'worth on the desk',
+    );
+}

@@ -1,0 +1,213 @@
+# A thousand traders that nobody plays: a script presses, types, drags, goes back and loses the line in the real app beside the practice
+# exchange, and writes down what broke (tooling/strangers/restless.mjs). It starts only by a push to a branch named night/**, is no check
+# of any pull request, holds no secret, and knows only made-up accounts on the runner itself. What runs stands in
+# tooling/strangers/restless-plan.json of that branch.
+name: Restless traders
+
+on:
+  push:
+    branches:
+      - 'night/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restless-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  plan:
+    name: What runs tonight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      runners: ${{ steps.read.outputs.runners }}
+      js: ${{ steps.read.outputs.js }}
+      rust: ${{ steps.read.outputs.rust }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          echo "runners=$(jq -c .runners tooling/strangers/restless-plan.json)" >> "$GITHUB_OUTPUT"
+          echo "js=$(git rev-parse HEAD:apps HEAD:packages HEAD:services HEAD:pnpm-lock.yaml | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+          echo "rust=$(git rev-parse HEAD:crates HEAD:Cargo.lock | sha256sum | cut -c1-20)" >> "$GITHUB_OUTPUT"
+
+  js:
+    name: The app and its services
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: js-build
+          key: restless-js-v1-${{ needs.plan.outputs.js }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.built.outputs.cache-hit != 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Build what is not built yet
+        if: steps.built.outputs.cache-hit != 'true'
+        env:
+          VITE_MONEY: test
+          LOCAL_STACK_FAST_FRONT: '1'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @intafaced/customer... \
+               --filter @intafaced/svc-identity... \
+               --filter @intafaced/svc-protocol... \
+               --filter @intafaced/svc-trade... \
+               --filter @intafaced/svc-indexer... \
+               --filter @intafaced/svc-notify... \
+               --filter @intafaced/svc-support... \
+               --filter @intafaced/svc-ws... \
+               --filter @intafaced/svc-edge... \
+               --filter @intafaced/venue-practice... \
+               --filter @intafaced/venue-sim... \
+               --filter @intafaced/venue-hyperliquid... \
+               build
+          git ls-files --others --ignored --exclude-standard --directory \
+            | grep -Ev '(^|/)(node_modules|\.turbo)/' \
+            | grep -E '/dist/?$' > "$RUNNER_TEMP/js-outputs.txt"
+          mkdir -p js-build
+          tar -czf js-build/js-outputs.tar.gz -T "$RUNNER_TEMP/js-outputs.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: restless-js
+          path: js-build
+          retention-days: 2
+          compression-level: 0
+
+  rust:
+    name: Ledger and bank (${{ matrix.os }})
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: built
+        with:
+          path: rust-out
+          key: restless-rust-v1-${{ matrix.os }}-${{ needs.plan.outputs.rust }}
+      - name: Build what is not built yet
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          cargo build --release -p svc-ledger -p svc-bank
+          mkdir -p rust-out
+          for one in svc-ledger svc-bank; do cp "target/release/$one$([ "$RUNNER_OS" = Windows ] && echo .exe)" rust-out/; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: restless-rust-${{ matrix.os }}
+          path: rust-out
+          retention-days: 2
+          compression-level: 1
+
+  traders:
+    name: ${{ matrix.run.name }}
+    needs: [plan, js, rust]
+    runs-on: ${{ matrix.run.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        run: ${{ fromJSON(needs.plan.outputs.runners) }}
+    env:
+      # Neither is a real list: a stand-in, so that the app's door opens on this throwaway stack.
+      INTAFACED_SANCTIONS_REGIONS: 'ZZ:not-a-real-list'
+      INTAFACED_SANCTIONS_LIST_SOURCE: 'test-fixture of the restless traders, not-a-real-list'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: restless-js
+          path: js-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: restless-rust-${{ matrix.run.os }}
+          path: target/release
+      - name: Unpack the build, get NATS and the test chain (SHA-256 checked)
+        shell: bash
+        run: |
+          tar -xzf js-build/js-outputs.tar.gz
+          BIN="$RUNNER_TEMP/bins" && mkdir -p "$BIN" && cd "$BIN"
+          sum() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+          get() { curl -sSL --retry 4 -o "$2" "$1"; [ "$(sum "$2")" = "$3" ] || { echo "$2 is not the file we know"; exit 1; }; }
+          NATS=https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24
+          FOUNDRY=https://github.com/foundry-rs/foundry/releases/download/v1.11.0/foundry_v1.11.0
+          case "$RUNNER_OS" in
+            Linux)
+              get $NATS-linux-amd64.tar.gz n.tgz ee6500f364e3a741b496ae0296c04f2a9d53bbaabac457104ac74596b4a59d85
+              get ${FOUNDRY}_linux_amd64.tar.gz f.tgz efd0d8fedb6d8d07c33a66ce3743fe146b63d5f7f673f3e5b77538a0e9088b99
+              tar -xzf n.tgz --strip-components=1 && tar -xzf f.tgz anvil ;;
+            macOS)
+              get $NATS-darwin-arm64.tar.gz n.tgz 4077bf18b37bb2aa0d15118fec3f9b1218c605ccb130cddff626f4df6726cca9
+              get ${FOUNDRY}_darwin_arm64.tar.gz f.tgz e87056580e00d4d1ba92b86e3f1b5020046fb8c88af9e5259e0f7b2594516b1a
+              tar -xzf n.tgz --strip-components=1 && tar -xzf f.tgz anvil ;;
+            Windows)
+              get $NATS-windows-amd64.zip n.zip bf94c9a9f1685147fd95f6c62f26d16fb72dc8c8c592e2d8c9115e2491c508c3
+              get ${FOUNDRY}_win32_amd64.zip f.zip 2683db904d12f9aa47bea4739fcd212a7b172f55bdbb46105d1ea6a8b2d40ee2
+              unzip -qo n.zip && cp nats-server-*/nats-server.exe . && unzip -qo f.zip anvil.exe ;;
+          esac
+          if [ "$RUNNER_OS" = Windows ]; then
+            cygpath -w "$BIN" >> "$GITHUB_PATH"
+            echo "PG_BIN=$PGBIN" >> "$GITHUB_ENV"
+          else
+            chmod +x "$BIN/nats-server" "$BIN/anvil" "$GITHUB_WORKSPACE"/target/release/svc-*
+            echo "$BIN" >> "$GITHUB_PATH"
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then echo "PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"; fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install -q postgresql@16
+            echo "PG_BIN=$(brew --prefix postgresql@16)/bin" >> "$GITHUB_ENV"
+          fi
+      - name: Safari's engine
+        if: matrix.run.engine == 'webkit'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then pnpm exec playwright install --with-deps webkit; else pnpm exec playwright install webkit; fi
+      - name: The traders
+        shell: bash
+        run: |
+          export LOCAL_STACK_STATE="$RUNNER_TEMP/s" RESTLESS_PLANT='${{ matrix.run.plant }}'
+          mkdir -p "$LOCAL_STACK_STATE" "$RUNNER_TEMP/restless"
+          node tooling/strangers/windows-practice-stack.mjs --run \
+            node tooling/strangers/restless.mjs --engine ${{ matrix.run.engine }} --out "$RUNNER_TEMP/restless" ${{ matrix.run.args }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: restless-${{ matrix.run.name }}
+          path: |
+            ${{ runner.temp }}/restless
+            ${{ runner.temp }}/s/logs
+          retention-days: 7
+          compression-level: 1

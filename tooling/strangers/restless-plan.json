@@ -1,0 +1,8 @@
+{
+  "runners": [
+    { "name": "linux probe", "os": "ubuntu-24.04", "engine": "chrome", "args": "--from 1 --count 1 --shape \"mac 1710\" --plant probe" },
+    { "name": "linux safari", "os": "ubuntu-24.04", "engine": "webkit", "args": "--from 1 --count 3 --at-once 3" },
+    { "name": "windows", "os": "windows-latest", "engine": "chrome", "args": "--from 4 --count 3 --at-once 3" },
+    { "name": "mac", "os": "macos-15", "engine": "webkit", "args": "--from 7 --count 3 --at-once 2" }
+  ]
+}

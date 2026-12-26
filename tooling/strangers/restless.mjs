@@ -1,0 +1,825 @@
+#!/usr/bin/env node
+// A restless trader: a script that uses the app the way nobody planned, and says what broke. No model runs in it. The number of a session
+// decides its window, its person and every choice, so `--from 217 --count 1` plays 217 again. Prices are live, so what stands on the page
+// can differ; what it pressed the first time stands in `steps` of its record.
+// It runs beside the practice stack of windows-practice-stack.mjs: play money on this machine, accounts it makes up, no key, no secret.
+//   node tooling/strangers/restless.mjs --out <folder> --from 1 --count 10 --at-once 3 [--engine chrome|chromium|webkit] [--shape phone] [--steps 60] [--plant <name>]
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { frame, handles, look, signature, unframe } from './restless-eyes.mjs';
+import { accountOf } from './restless-books.mjs';
+import { PLANTS } from './restless-plants.mjs';
+import { scrubText } from './scrub.mjs';
+
+const arg = (name, fallback = null) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i === -1 ? fallback : process.argv[i + 1];
+};
+const wait = (ms) => new Promise((go) => setTimeout(go, ms));
+
+export function dice(seed) {
+  let s = (Math.imul(seed, 0x9e3779b1) ^ 0x5bd1e995) >>> 0;
+  const next = () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const by = (pairs) => {
+    let at = next() * pairs.reduce((sum, [, w]) => sum + w, 0);
+    for (const [one, w] of pairs) if ((at -= w) <= 0) return one;
+    return pairs.at(-1)[0];
+  };
+  return {
+    next,
+    by,
+    pick: (from) => from[Math.floor(next() * from.length)],
+    up: (to) => Math.floor(next() * to),
+    chance: (p) => next() < p,
+  };
+}
+
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
+export const SHAPES = {
+  'laptop 1366': { width: 1366, height: 641, scale: 1 },
+  'laptop 1536': { width: 1536, height: 730, scale: 1.25 },
+  'mac 1710': { width: 1710, height: 981, scale: 1 },
+  'wide 5120': { width: 5120, height: 1313, scale: 1 },
+  phone: { width: 390, height: 844, scale: 2, touch: true },
+  'phone in Safari': { width: 390, height: 664, scale: 2, touch: true },
+};
+const WINDOWS = [
+  [1366, 641],
+  [1536, 730],
+  [1710, 981],
+  [1920, 950],
+  [1180, 720],
+  [1280, 593],
+  [2560, 1300],
+];
+const PHRASES = [
+  'btc',
+  'find a market',
+  'buy 100 sol',
+  'long eth 50',
+  'short btc with 100',
+  'close all',
+  'am i safe?',
+  'sell everything',
+  'stop at 5%',
+  'what if btc falls 10%',
+  'money',
+  'withdraw',
+  'close half of my btc',
+  'gold',
+  'xyzzy',
+  'where is my money',
+  '100',
+  'how much did i lose today',
+  'cancel all orders',
+  'desk',
+  'help',
+  '🙂',
+  'buy',
+  '-5',
+  'sell 0.0000001 btc',
+];
+const AMOUNTS = ['50', '100', '10', '25', '0.01', '1', '250', '0', '1000000', '1,000.50', '12,5', '0.000001', '-5', 'abc', '33.333333', ''];
+const ROOMS = [
+  '/home',
+  '/trade',
+  '/trade/futures',
+  '/money',
+  '/money/activity',
+  '/money/pnl',
+  '/trade/journal',
+  '/notifications',
+  '/uc/account',
+  '/help',
+  '/replay',
+  '/trade/BTC-PERP',
+  '/trade/SOL-PERP',
+  '/money/move?do=withdraw',
+  '/money/move',
+  '/agents',
+  '/nowhere-at-all',
+];
+const FORWARD =
+  /^(review|confirm|hold to|allow|agree|continue|go on|open desk|take over|long|short|buy|sell|set|save|use |place|make|try|next|close$|close |half|do it|show|yes)/i;
+const MONEY = /^(review|confirm|hold to|allow|agree|long|short|buy|sell|close|half)/i;
+const SENDS = /^(confirm|hold to|keep holding|send|close|half|sell|buy|flip|reverse|yes|do it|place)/i;
+const NEVER = /delete|close (my|your|this) account|remove (my|your) (account|passkey|wallet)|download|upload|take a photo|share|print/i;
+
+const plain = (t) =>
+  t
+    .replace(/0x[\da-f…]+/gi, '0x#')
+    .replace(/[+−-]?\$?\d[\d.,]*[KMB%×x]?/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+function playwright() {
+  return createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test');
+}
+
+async function mailedCode(outbox, email, ms = 40_000) {
+  for (const until = Date.now() + ms; Date.now() < until; await wait(300)) {
+    if (!fs.existsSync(outbox)) continue;
+    for (const line of fs.readFileSync(outbox, 'utf8').split('\n').reverse()) {
+      if (!line.includes(email)) continue;
+      const code = /\b(\d{6})\b/.exec(line.replace(email, ''));
+      if (code) return code[1];
+    }
+  }
+  return null;
+}
+
+export async function play(browser, seed, { ready, state, out, shape: wanted, steps: most = 60, plant = null, others, engine }) {
+  const d = dice(seed);
+  const phoneOnly = d.chance(0.3);
+  const shapeName =
+    wanted ??
+    (phoneOnly
+      ? d.pick(['phone', 'phone in Safari'])
+      : d.by([
+          ['laptop 1366', 3],
+          ['laptop 1536', 4],
+          ['mac 1710', 3],
+          ['wide 5120', 1.2],
+        ]));
+  const shape = SHAPES[shapeName];
+  const kind = d.by([
+    ['makes an account', 6],
+    ['borrows first', 2],
+    ['only looks', 1.2],
+    ['looks, then makes one', 2],
+  ]);
+  const began = Date.now();
+  const at = () => +((Date.now() - began) / 1000).toFixed(1);
+  const rec = { seed, engine, os: process.platform, shape: shapeName, kind, plant, steps: [], faults: [], notes: {}, seconds: 0 };
+  const dir = path.join(out, `s${String(seed).padStart(4, '0')}`);
+  fs.mkdirSync(dir, { recursive: true });
+
+  const ctx = await browser.newContext({
+    viewport: { width: shape.width, height: shape.height },
+    deviceScaleFactor: shape.scale,
+    locale: d.by([
+      ['en-US', 7],
+      ['en-GB', 2],
+      ['de-DE', 2],
+    ]),
+    timezoneId: d.pick(['Asia/Makassar', 'Europe/Berlin', 'America/New_York', 'UTC']),
+    reducedMotion: d.chance(0.12) ? 'reduce' : 'no-preference',
+    ...(shape.touch ? { hasTouch: true, isMobile: true, ...(engine === 'webkit' ? { userAgent: IPHONE } : {}) } : {}),
+  });
+  if (plant && PLANTS[plant]?.page) await PLANTS[plant].page(ctx);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(12_000);
+  const who = {
+    email: `restless-${seed}-${randomBytes(3).toString('hex')}@local-test.invalid`,
+    password: `Restless-${randomBytes(9).toString('base64url')}`,
+  };
+  const hidden = [who.email, who.password];
+  let owner = null;
+  let online = true;
+  let quiet = 0;
+  let popups = 0;
+  let pictures = 0;
+  const known = new Set();
+  const sends = [];
+  const submits = [];
+  const refusals = {};
+  const answers = [];
+
+  const picture = async (name, rects = []) => {
+    if (pictures >= 14) return null;
+    pictures += 1;
+    const file = path.join(dir, `${String(rec.steps.length).padStart(3, '0')}-${name}.jpg`);
+    if (rects.length) await page.evaluate(frame, rects).catch(() => {});
+    await page.screenshot({ path: file, type: 'jpeg', quality: 70, timeout: 15_000 }).catch(() => {});
+    if (rects.length) await page.evaluate(unframe).catch(() => {});
+    return path.relative(out, file);
+  };
+  const fault = async (what, { where = '', words = '', same = '', rects = [], more = '' } = {}) => {
+    const key = `${what}|${where}|${same || plain(words).slice(0, 70)}`;
+    if (known.has(key)) return;
+    known.add(key);
+    rec.faults.push({
+      what,
+      where,
+      words: scrubText(String(words), hidden).slice(0, 300),
+      same: same || plain(scrubText(String(words), hidden)).slice(0, 90),
+      more: scrubText(String(more), hidden).slice(0, 300),
+      step: rec.steps.length,
+      at: at(),
+      path: new URL(page.url()).pathname,
+      window: page.viewportSize(),
+      picture: await picture(what.replace(/[^a-z]+/gi, '-').slice(0, 30), rects),
+    });
+  };
+
+  page.on(
+    'pageerror',
+    (e) =>
+      void fault('an error in the page', {
+        words: String(e?.stack ?? e)
+          .split('\n')
+          .slice(0, 3)
+          .join(' | '),
+        same: plain(String(e?.message ?? e)).slice(0, 90),
+      }),
+  );
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || !online || Date.now() < quiet) return;
+    const t = m.text();
+    if (/Failed to load resource|net::ERR|the network connection was lost|WebSocket connection|due to access control checks/i.test(t))
+      return;
+    void fault('an error in the console', { words: t.slice(0, 400), same: plain(t).slice(0, 90) });
+  });
+  page.on('response', async (res) => {
+    const url = new URL(res.url());
+    if (!/^\/api\//.test(url.pathname)) return;
+    if (/embeddedWallet\.(?:status|create)/.test(url.pathname) && res.ok()) {
+      const parsed = await res.json().catch(() => null);
+      const w = (Array.isArray(parsed) ? parsed : [parsed]).map((x) => x?.result?.data?.wallet).find((x) => x?.address);
+      if (w && w.address !== owner) {
+        owner = w.address;
+        hidden.push(owner, owner.toLowerCase());
+        others.set(seed, [who.email, owner.toLowerCase()]);
+      }
+    }
+    if (res.status() >= 400) {
+      const name = `${res.status()} ${url.pathname.replace(/[\da-f-]{20,}/g, '#')}`;
+      refusals[name] = (refusals[name] ?? 0) + 1;
+      if (res.status() >= 500 && online && Date.now() > quiet)
+        void fault('the server failed', { words: `${name} ${(await res.text().catch(() => '')).slice(0, 200)}`, same: name });
+    }
+  });
+  page.on('request', (r) => {
+    if (/\/venue\/submit$/.test(new URL(r.url()).pathname))
+      submits.push({ at: Date.now(), key: (r.postDataJSON?.() ?? {}).actionKey ?? '' });
+  });
+  page.on('popup', (p) => {
+    popups += 1;
+    setTimeout(() => p.close().catch(() => {}), 1500);
+  });
+  page.on('dialog', (x) => void x.accept().catch(() => {}));
+  page.on('download', () => (popups += 1));
+  page.on('filechooser', () => (popups += 1));
+
+  /** Asks the page something. A page that can't answer in ten seconds stands still. */
+  const ask = async (fn, given) => {
+    for (let i = 0; ; i++) {
+      const late = Symbol('late');
+      const got = await Promise.race([page.evaluate(fn, given).catch((e) => e), wait(12_000).then(() => late)]);
+      if (got === late) {
+        await fault('the page stands still', { words: 'nothing answered for 12 seconds', where: new URL(page.url()).pathname });
+        await page.reload({ waitUntil: 'commit', timeout: 20_000 }).catch(() => {});
+        return null;
+      }
+      if (!(got instanceof Error)) return got;
+      if (i === 4) return null;
+      await wait(400);
+    }
+  };
+
+  const waiting = new Map();
+  let lastPath = '';
+  /** One look, and a second one for whatever is new: only what both saw is a fault. */
+  async function see() {
+    const one = await ask(look);
+    if (!one) return null;
+    const fresh = one.found.filter((f) => !known.has(`${f.kind}|${f.where}|${f.same}`));
+    if (fresh.length) {
+      await wait(1100);
+      const two = await ask(look);
+      if (two) {
+        const again = new Set(two.found.map((f) => `${f.kind}|${f.where}|${f.same}`));
+        for (const f of fresh.filter((x) => again.has(`${x.kind}|${x.where}|${x.same}`)).slice(0, 6))
+          await fault(f.kind, { where: f.where, words: f.words, same: f.same, more: f.more ?? '', rects: f.rect ? [f.rect] : [] });
+      }
+    }
+    if (one.stopped) await fault('a page stopped', { words: one.stopped, where: one.path });
+    if (one.letters < 30 || one.parts === 0) {
+      for (let i = 0; i < 16; i++) {
+        await wait(500);
+        const later = await ask(look);
+        if (later && later.letters >= 30 && later.parts > 0) return later;
+      }
+      await fault('a blank page', { words: `${one.letters} letters after 8 seconds`, where: one.path, same: one.path });
+    }
+    for (const [n, theirs] of others)
+      if (n !== seed)
+        for (const t of theirs)
+          if (one.text.toLowerCase().includes(t.toLowerCase()))
+            await fault("somebody else's data", { words: `shows what belongs to session ${n}`, same: 'other person' });
+    const now = Date.now();
+    if (one.path !== lastPath || !online) waiting.clear();
+    lastPath = one.path;
+    const names = new Set(one.waits.map((w) => `${w.where}|${plain(w.words)}`));
+    for (const k of [...waiting.keys()]) if (!names.has(k)) waiting.delete(k);
+    for (const w of one.waits) {
+      const k = `${w.where}|${plain(w.words)}`;
+      if (!waiting.has(k)) waiting.set(k, now);
+      else if (now - waiting.get(k) > 35_000)
+        await fault('a wait without an end', {
+          where: w.where,
+          words: `${w.words} (${Math.round((now - waiting.get(k)) / 1000)} s)`,
+          same: plain(w.words),
+          rects: [w.rect],
+        });
+    }
+    return one;
+  }
+  async function patience(ms = 38_000) {
+    for (const until = Date.now() + ms; Date.now() < until; await wait(1500)) {
+      const one = await see();
+      if (!one || waiting.size === 0) return;
+    }
+  }
+
+  const step = (act, more = {}) => rec.steps.push({ n: rec.steps.length + 1, at: at(), act, path: new URL(page.url()).pathname, ...more });
+  const tap = async (h, how = 'once') => {
+    if (shape.touch && how === 'once') await page.touchscreen.tap(h.x, h.y);
+    else {
+      await page.mouse.move(h.x, h.y);
+      if (how === 'hold') {
+        await page.mouse.down();
+        await wait(1900);
+        await page.mouse.up();
+      } else await page.mouse.click(h.x, h.y, { clickCount: how === 'twice' ? 2 : 1 });
+    }
+  };
+  /** Presses, and waits until something answers. Nobody looks at a page for longer than three seconds before they press again. */
+  async function press(h, how) {
+    const top = h.inTop ? (await ask(handles))?.top : null;
+    const holds = /^(hold to|keep holding)/i.test(h.name);
+    const way = how ?? (holds ? 'hold' : 'once');
+    step(way === 'once' ? 'press' : way === 'hold' ? 'hold' : 'press twice', {
+      name: scrubText(h.name, hidden),
+      place: h.place,
+      x: h.x,
+      y: h.y,
+    });
+    if (SENDS.test(h.name) && !h.off) sends.push({ at: Date.now(), name: h.name, review: top ?? '' });
+    const before = await ask(signature);
+    const opened = popups;
+    const t0 = Date.now();
+    await tap(h, way).catch(() => {});
+    if (h.off || h.chosen || h.same || /^(input|select|textarea|slider)$/.test(h.role) || !online) return void (await wait(350));
+    const answered = async (ms) => {
+      for (const until = Date.now() + ms; Date.now() < until;) {
+        await wait(120);
+        const now = await ask(signature);
+        if (now === null || now !== before || popups !== opened) return true;
+      }
+      return false;
+    };
+    if (await answered(3000)) return void answers.push(Date.now() - t0);
+    const still = (await ask(handles))?.list.find(
+      (x) => x.name === h.name && x.place === h.place && Math.abs(x.x - h.x) < 30 && Math.abs(x.y - h.y) < 30,
+    );
+    if (!still || still.off) return;
+    await tap(still, way).catch(() => {});
+    if (await answered(3000)) return;
+    await fault('a press without an answer', {
+      where: h.place,
+      words: h.name,
+      same: plain(h.name).slice(0, 60),
+      rects: [[Math.round(h.x - h.w / 2), Math.round(h.y - h.h / 2), h.w, h.h]],
+    });
+  }
+
+  async function makeAccount() {
+    step('makes an account');
+    const go = async () => {
+      await page.goto(`${ready.customerUrl}/register`, { waitUntil: 'domcontentloaded' });
+      await page.getByLabel('Email', { exact: true }).fill(who.email);
+      await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
+      const code = await mailedCode(ready.outboxPath, who.email);
+      if (!code) throw new Error('no code was sent');
+      await page.getByLabel('The 6 digits', { exact: true }).fill(code);
+      await page.getByLabel('Full name, as on your papers', { exact: true }).fill('Restless Trader');
+      await see();
+      await page.getByLabel('Born: day month year', { exact: true }).fill('14061992');
+      await page.getByLabel('Nationality', { exact: true }).selectOption('DE');
+      await page.getByLabel('Country you live in', { exact: true }).selectOption('DE');
+      const no = page.getByRole('radio', { name: 'No', exact: true });
+      await no.check({ timeout: 5000 }).catch(() => page.getByText('No', { exact: true }).first().click());
+      await page.getByLabel('Choose a password', { exact: true }).fill(who.password);
+      await page.getByRole('button', { name: 'Open my account', exact: true }).click();
+      await page.waitForURL((u) => !/^\/(login|register)/.test(u.pathname), { timeout: 45_000 });
+      for (const until = Date.now() + 30_000; Date.now() < until && !owner;) await wait(300);
+    };
+    try {
+      await go();
+      rec.notes.account = at();
+    } catch (e) {
+      await fault('an account could not be made', {
+        words: String(e.message).split('\n')[0],
+        same: plain(String(e.message).split('\n')[0]).slice(0, 80),
+      });
+    }
+  }
+
+  /** The straight way through one trade, so that nearly every session moves money: opens a coin, says how much, and presses on until it is done. */
+  async function trade() {
+    const coin = d.pick(['BTC', 'ETH', 'SOL', 'XRP', 'DOGE']);
+    const side = d.pick(['Long', 'Short']);
+    const amount = d.pick(['25', '50', '80', '120', '300']);
+    step('starts a trade', { coin, side, amount });
+    const to = shape.touch ? `/coin/${coin}` : `/trade/${coin}-PERP`;
+    await page.goto(`${ready.customerUrl}${to}`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
+    await wait(2500);
+    const find = async (re, any = false) => {
+      const h = await ask(handles);
+      return h?.list.find((x) => re.test(x.name) && (any || !x.off) && (!h.top || x.inTop)) ?? null;
+    };
+    const chosen = await find(new RegExp(`^${side}\\b`, 'i'));
+    if (chosen) await press(chosen, 'once');
+    await wait(400);
+    const field = (await find(/^how much can you lose/i)) ?? (await find(/^(worth|amount|for how much|size)/i));
+    if (field) await type(field, amount, false);
+    await see();
+    for (let i = 0; i < 9; i++) {
+      const h = await ask(handles);
+      if (!h) return;
+      const can = h.list.filter((x) => !x.off && !x.out && (!h.top || x.inTop));
+      const next = [
+        /^hold to (long|short|buy|sell)/i,
+        /^confirm/i,
+        /^(allow|agree)/i,
+        /^(open your wallet|choose your wallet)/i,
+        /^review/i,
+      ]
+        .map((re) => can.find((x) => re.test(x.name)))
+        .find(Boolean);
+      if (!next) {
+        const words = await ask(() => document.body.innerText);
+        if (/\bfilled\b|order is (placed|waiting)|you’re (long|short)/i.test(words ?? ''))
+          return void rec.steps.at(-1) && (rec.notes.trades = (rec.notes.trades ?? 0) + 1);
+        await wait(1500);
+        continue;
+      }
+      await press(next);
+      await wait(900);
+      await see();
+    }
+  }
+
+  const counts = new Map();
+  const keyOf = (h) => `${h.place}|${plain(h.name)}|${h.role}`;
+  async function choose() {
+    const h = await ask(handles);
+    if (!h) return null;
+    const open = h.list.filter((x) => !x.off && !x.out && !NEVER.test(x.name) && (!h.top || x.inTop || d.chance(0.12)));
+    if (!open.length) return { h, one: null };
+    const one = d.by(
+      open.map((x) => {
+        const seen = counts.get(keyOf(x)) ?? 0;
+        let w = 1 / (1 + seen) ** 1.6;
+        if (FORWARD.test(x.name)) w *= 2.2;
+        if (owner && MONEY.test(x.name)) w *= 2.2;
+        if (/^sign out/i.test(x.name)) w *= 0.08;
+        if (x.type === 'password' || x.type === 'file') w *= 0.1;
+        if (x.chosen || x.same) w *= 0.3;
+        return [x, w];
+      }),
+    );
+    counts.set(keyOf(one), (counts.get(keyOf(one)) ?? 0) + 1);
+    return { h, one };
+  }
+  const type = async (h, text, enter) => {
+    step('type', { name: scrubText(h.name, hidden), text, enter });
+    await tap(h).catch(() => {});
+    await wait(120);
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a');
+    if (text) await page.keyboard.type(text, { delay: 12 });
+    else await page.keyboard.press('Backspace');
+    if (enter) {
+      sends.push({ at: Date.now(), name: 'Enter', review: '' });
+      await page.keyboard.press('Enter');
+    }
+    await wait(300);
+  };
+
+  let trades = 0;
+  async function act() {
+    if (owner && trades < 3 && d.chance(trades === 0 ? 0.18 : 0.05)) {
+      trades += 1;
+      return trade();
+    }
+    const what = d.by([
+      ['press', 56],
+      ['type', 12],
+      ['scroll', 7],
+      ['drag', 5],
+      ['key', 5],
+      ['back', 3],
+      ['reload', 2.5],
+      ['offline', 2],
+      ['size', 2.5],
+      ['search', 4],
+      ['twice', 2],
+      ['room', 3.5],
+      ['patience', 1.5],
+    ]);
+    if (what === 'press' || what === 'twice') {
+      const c = await choose();
+      if (!c?.one) {
+        step('key', { key: 'Escape', why: 'nothing to press' });
+        await page.keyboard.press('Escape');
+        if (c && c.h.list.length === 0)
+          await fault('nothing can be pressed', { where: new URL(page.url()).pathname, words: c.h.top ?? '' });
+        return;
+      }
+      const x = c.one;
+      if (/^(input|textarea)$/.test(x.role) && !/checkbox|radio|range|button|submit/.test(x.type))
+        return type(x, x.numeric ? d.pick(AMOUNTS) : d.pick(PHRASES), d.chance(0.25));
+      if (x.role === 'select') {
+        step('choose', { name: x.name });
+        await page.evaluate(([a, b]) => document.elementFromPoint(a, b)?.closest('select')?.focus(), [x.x, x.y]).catch(() => {});
+        await page.keyboard.press('ArrowDown');
+        return void (await wait(300));
+      }
+      return press(x, what === 'twice' ? 'twice' : undefined);
+    }
+    if (what === 'type') {
+      const h = await ask(handles);
+      const fields =
+        h?.list.filter(
+          (x) =>
+            /^(input|textarea)$/.test(x.role) &&
+            !/checkbox|radio|range|button|submit|file|password/.test(x.type) &&
+            !x.off &&
+            (!h.top || x.inTop),
+        ) ?? [];
+      if (!fields.length) return act();
+      const f = d.pick(fields);
+      return type(f, f.numeric ? d.pick(AMOUNTS) : d.pick(PHRASES), d.chance(0.3));
+    }
+    if (what === 'scroll') {
+      const [x, y] = [d.up(shape.width), 60 + d.up(shape.height - 120)];
+      const by = d.pick([300, 700, 1500, -400, -1500]);
+      step('scroll', { x, y, by });
+      if (shape.touch)
+        await page
+          .evaluate(
+            ([a, b, c]) => {
+              let e = document.elementFromPoint(a, b);
+              while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement;
+              (e ?? window).scrollBy(0, c);
+            },
+            [x, y, by],
+          )
+          .catch(() => {});
+      else {
+        await page.mouse.move(x, y);
+        await page.mouse.wheel(0, by);
+      }
+      return void (await wait(350));
+    }
+    if (what === 'drag') {
+      const h = await ask(handles);
+      const grips = h?.list.filter((x) => x.drag && !x.off) ?? [];
+      const area = h?.canvases.length ? d.pick(h.canvases) : null;
+      if (!grips.length && !area) return act();
+      const g =
+        grips.length && (d.chance(0.6) || !area)
+          ? d.pick(grips)
+          : { x: area.x + d.up(area.w), y: area.y + d.up(area.h), name: 'the chart' };
+      const to = [g.x + d.up(400) - 200, g.y + d.up(240) - 120];
+      step('drag', { name: g.name, x: g.x, y: g.y, to });
+      await page.mouse.move(g.x, g.y);
+      await page.mouse.down();
+      await page.mouse.move((g.x + to[0]) / 2, (g.y + to[1]) / 2, { steps: 4 });
+      await page.mouse.move(to[0], to[1], { steps: 4 });
+      await page.mouse.up();
+      return void (await wait(400));
+    }
+    if (what === 'key') {
+      const key = d.pick([
+        'Escape',
+        'Escape',
+        'Tab',
+        'Tab',
+        'Enter',
+        'ArrowDown',
+        'ArrowUp',
+        'ArrowLeft',
+        'b',
+        's',
+        '/',
+        '?',
+        '1',
+        'Space',
+      ]);
+      step('key', { key });
+      if (key === 'Enter' || key === 'Space') sends.push({ at: Date.now(), name: key, review: '' });
+      await page.keyboard.press(key);
+      return void (await wait(350));
+    }
+    if (what === 'back') {
+      const on = d.chance(0.25);
+      step(on ? 'forward' : 'back');
+      const was = page.url();
+      await (on ? page.goForward({ waitUntil: 'commit', timeout: 10_000 }) : page.goBack({ waitUntil: 'commit', timeout: 10_000 })).catch(
+        () => {},
+      );
+      if (!page.url().startsWith(ready.customerUrl)) await page.goto(was, { waitUntil: 'domcontentloaded' }).catch(() => {});
+      return void (await wait(700));
+    }
+    if (what === 'reload') {
+      step('reload');
+      quiet = Date.now() + 2500;
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
+      return void (await wait(1500));
+    }
+    if (what === 'offline') {
+      const ms = 1500 + d.up(5000);
+      step('offline', { ms });
+      online = false;
+      await ctx.setOffline(true);
+      const c = await choose();
+      if (c?.one && !/^(input|textarea|select)$/.test(c.one.role)) await press(c.one).catch(() => {});
+      await wait(ms);
+      await ctx.setOffline(false);
+      quiet = Date.now() + 15_000;
+      online = true;
+      step('online');
+      return void (await wait(2500));
+    }
+    if (what === 'size') {
+      if (shape.touch) {
+        const v = page.viewportSize();
+        step('turn the phone');
+        await page.setViewportSize({ width: v.height, height: v.width });
+        await wait(700);
+        await see();
+        await page.setViewportSize(v);
+      } else {
+        const [width, height] = d.pick(WINDOWS);
+        step('window', { width, height });
+        await page.setViewportSize({ width, height });
+      }
+      return void (await wait(800));
+    }
+    if (what === 'search') {
+      const text = d.pick(PHRASES);
+      if (shape.touch) return act();
+      step('search', { text });
+      await page.keyboard.press('Control+k');
+      await wait(350);
+      await page.keyboard.type(text, { delay: 15 });
+      await wait(700);
+      await see();
+      if (d.chance(0.6)) {
+        sends.push({ at: Date.now(), name: 'Enter in the search', review: '' });
+        await page.keyboard.press('Enter');
+      }
+      return void (await wait(600));
+    }
+    if (what === 'room') {
+      const to = d.pick(ROOMS);
+      step('address', { to });
+      await page.goto(`${ready.customerUrl}${to}`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
+      return void (await wait(1200));
+    }
+    step('patience');
+    await patience(20_000);
+  }
+
+  /** From wherever they are, somebody has to find the way to Home by what stands on the page. */
+  async function wayHome() {
+    const trail = [];
+    for (let i = 0; i < 9; i++) {
+      const h = await ask(handles);
+      if (!h) return;
+      if (/^\/(home)?$/.test(new URL(page.url()).pathname) && h.dialogs === 0) return;
+      const home = h.list.filter((x) => !x.off && (!h.top || x.inTop)).find((x) => /^(home|back to home|intafaced)\b/i.test(x.name));
+      const out = h.list
+        .filter((x) => !x.off && (!h.top || x.inTop))
+        .find((x) => /^(close|done|back|cancel|not now|later|×|✕)\b/i.test(x.name) && !/position|trade|all|half/i.test(x.name));
+      const next = home ?? out;
+      if (next) {
+        trail.push(next.name);
+        await tap(next).catch(() => {});
+      } else {
+        trail.push('Escape');
+        await page.keyboard.press('Escape');
+      }
+      await wait(900);
+    }
+    await fault('no way back to Home', {
+      where: new URL(page.url()).pathname,
+      words: `tried ${trail.join(', ')}`,
+      same: new URL(page.url()).pathname,
+    });
+  }
+
+  try {
+    await page.goto(`${ready.customerUrl}/`, { waitUntil: 'domcontentloaded', timeout: 40_000 });
+    await wait(1200);
+    await see();
+    if (kind === 'makes an account') await makeAccount();
+    let made = kind === 'makes an account';
+    const makeAt = kind === 'only looks' ? Infinity : 8 + d.up(10);
+    if (kind === 'borrows first') {
+      const borrow = page.getByRole('button', { name: /Borrow a public account/ }).first();
+      if (await borrow.isVisible().catch(() => false)) {
+        step('borrows a public account');
+        await borrow.click().catch(() => {});
+        await wait(4000);
+        await see();
+      }
+    }
+    const tour = plant ? (PLANTS[plant].tour ?? null) : null;
+    if (tour) await tour({ page, ready, press, ask, handles, see, wait, patience, type, sends, step, trade, act, makeAccount, dir });
+    else
+      for (let i = 0; i < most && Date.now() - began < 260_000; i++) {
+        if (!made && i >= makeAt) {
+          made = true;
+          await makeAccount();
+        }
+        await act();
+        const one = await see();
+        if (one && waiting.size && d.chance(0.12)) await patience();
+      }
+    if (!tour || PLANTS[plant].ends) {
+      if (!online) await ctx.setOffline(false);
+      online = true;
+      await wayHome();
+      await patience();
+      if (owner) await accountOf({ page, ready, state, out, owner, fault, wait, ask, sends, rec, phone: Boolean(shape.touch), look: see });
+    }
+  } catch (e) {
+    rec.notes.broke = scrubText(String(e?.stack ?? e), hidden).slice(0, 600);
+  }
+  rec.seconds = at();
+  rec.notes.refusals = refusals;
+  rec.notes.sends = sends.map((s) => ({ name: s.name, at: Math.round((s.at - began) / 1000) }));
+  rec.notes.submits = submits.length;
+  answers.sort((a, b) => a - b);
+  rec.notes.answer = answers.length ? { half: answers[Math.floor(answers.length / 2)], slowest: answers.at(-1), of: answers.length } : null;
+  await picture('last').catch(() => {});
+  await Promise.race([ctx.close().catch(() => {}), wait(8000)]);
+  fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify(rec, null, 1));
+  return rec;
+}
+
+async function main() {
+  const out = path.resolve(arg('out', 'restless-out'));
+  const from = Number(arg('from', '1'));
+  const count = Number(arg('count', '10'));
+  const atOnce = Number(arg('at-once', '3'));
+  const engine = arg('engine', 'chromium');
+  const minutes = Number(arg('minutes', '100'));
+  const plant = arg('plant');
+  if (plant && !PLANTS[plant]) throw new Error(`no such plant: ${plant}. There are ${Object.keys(PLANTS).join(', ')}`);
+  const state = process.env.LOCAL_STACK_STATE;
+  const ready = JSON.parse(fs.readFileSync(path.join(state, 'win-stack-ready.json'), 'utf8'));
+  fs.mkdirSync(out, { recursive: true });
+  const pw = playwright();
+  const launch = () =>
+    engine === 'webkit'
+      ? pw.webkit.launch({ headless: true })
+      : pw.chromium.launch({ headless: true, channel: engine, ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--mute-audio'] });
+  let browser = await launch();
+  const others = new Map();
+  const until = Date.now() + minutes * 60_000;
+  const todo = Array.from({ length: count }, (_, i) => from + i);
+  const done = [];
+  const worker = async () => {
+    for (let seed = todo.shift(); seed !== undefined && Date.now() < until; seed = todo.shift()) {
+      if (!browser.isConnected()) browser = await launch();
+      const rec = await play(browser, seed, {
+        ready,
+        state,
+        out,
+        shape: arg('shape') ?? undefined,
+        steps: Number(arg('steps', '60')),
+        plant,
+        others,
+        engine,
+      }).catch((e) => ({ seed, faults: [], notes: { broke: String(e?.stack ?? e).slice(0, 600) }, steps: [], seconds: 0 }));
+      done.push(rec);
+      console.log(
+        `[restless] ${seed} ${rec.shape} ${engine} ${rec.kind}: ${rec.steps.length} steps in ${rec.seconds} s, ${rec.faults.length} fault(s)${rec.notes.broke ? ' BROKE' : ''}${rec.faults.length ? `: ${[...new Set(rec.faults.map((f) => f.what))].join(', ')}` : ''}`,
+      );
+    }
+  };
+  await Promise.all(Array.from({ length: atOnce }, worker));
+  await Promise.race([browser.close().catch(() => {}), wait(8000)]);
+  fs.writeFileSync(path.join(out, `sessions-${engine}-${process.platform}-${from}.json`), JSON.stringify(done));
+  console.log(`[restless] ${done.length} of ${count} sessions, ${done.filter((r) => r.faults.length).length} with a fault`);
+}
+if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
+  main().then(
+    () => process.exit(0),
+    (e) => {
+      console.error(e);
+      process.exit(1);
+    },
+  );
