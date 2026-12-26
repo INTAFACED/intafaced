@@ -200,6 +200,42 @@ function oneLine(rows: readonly Line[], detail: string): readonly Line[] {
   };
   return [both, ...rows.filter((x) => x !== price && x !== taken)];
 }
+/** The ten minutes as a line with a bead on it, which goes where it is pulled. It stops just before the end: the receipt comes when they let it run out. */
+function Scrub({
+  ms,
+  said,
+  seek,
+  hold,
+  release,
+}: {
+  readonly ms: number;
+  readonly said: string;
+  readonly seek: (ms: number) => void;
+  readonly hold: () => void;
+  readonly release: () => void;
+}) {
+  const at = `${((ms / DURATION_MS) * 100).toFixed(2)}%`;
+  return (
+    <div className="rp-scrub-track">
+      <div className="rp-scrub-fill" style={{ width: at }} />
+      <div className="rp-scrub-bead" style={{ left: at }} />
+      <input
+        type="range"
+        className="rp-scrub-hand"
+        aria-label="Time"
+        aria-valuetext={said}
+        min={0}
+        max={DURATION_MS - 100}
+        step={100}
+        value={Math.min(DURATION_MS - 100, Math.round(ms / 100) * 100)}
+        onChange={(e) => seek(e.currentTarget.valueAsNumber)}
+        onPointerDown={hold}
+        onPointerUp={release}
+        onPointerCancel={release}
+      />
+    </div>
+  );
+}
 /** Doing nothing is compared with closing, so its sentence is that one turned round. */
 function Decided({
   decision,
@@ -287,6 +323,8 @@ export function OutcomeView({
   const lastWallRef = useRef<number>(0);
   const offsetRef = useRef<number>(instant() ? DURATION_MS : 0);
   const speedRef = useRef<1 | 2>(1);
+  /** It ran when they took hold of the bead, so it goes on when they let go. */
+  const heldRef = useRef(false);
   speedRef.current = speed;
 
   useEffect(() => {
@@ -498,16 +536,22 @@ export function OutcomeView({
             </div>
             <div className="rp-scrubber">
               <span>{clock(result.startMs)}</span>
-              <div
-                className="rp-scrub-track"
-                role="progressbar"
-                aria-valuenow={Math.round(progress * 100)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div className="rp-scrub-fill" style={{ width: `${(progress * 100).toFixed(2)}%` }} />
-                <div className="rp-scrub-bead" style={{ left: `${(progress * 100).toFixed(2)}%` }} />
-              </div>
+              <Scrub
+                ms={elapsedMs}
+                said={clock(step.atMs)}
+                seek={(ms) => {
+                  offsetRef.current = ms;
+                  setElapsedMs(ms);
+                }}
+                hold={() => {
+                  heldRef.current = playing;
+                  setPlaying(false);
+                }}
+                release={() => {
+                  if (heldRef.current) setPlaying(true);
+                  heldRef.current = false;
+                }}
+              />
               <span className="rp-scrub-now">{(elapsedMs / 1000).toFixed(1)}s</span>
               <span>{clock(result.endMs)}</span>
             </div>
@@ -848,16 +892,22 @@ export function OutcomeView({
 
           <div className="rp-scrubber">
             <span>{clock(result.startMs)}</span>
-            <div
-              className="rp-scrub-track"
-              role="progressbar"
-              aria-valuenow={Math.round(progress * 100)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <div className="rp-scrub-fill" style={{ width: `${(progress * 100).toFixed(2)}%` }} />
-              <div className="rp-scrub-bead" style={{ left: `${(progress * 100).toFixed(2)}%` }} />
-            </div>
+            <Scrub
+              ms={elapsedMs}
+              said={clock(step.atMs)}
+              seek={(ms) => {
+                offsetRef.current = ms;
+                setElapsedMs(ms);
+              }}
+              hold={() => {
+                heldRef.current = playing;
+                setPlaying(false);
+              }}
+              release={() => {
+                if (heldRef.current) setPlaying(true);
+                heldRef.current = false;
+              }}
+            />
             <span className="rp-scrub-now">
               {clock(step.atMs)} · {(elapsedMs / 1000).toFixed(1)}s of 10s
             </span>
