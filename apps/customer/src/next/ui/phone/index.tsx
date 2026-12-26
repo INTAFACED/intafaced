@@ -15,7 +15,9 @@ import {
   type JSX,
 } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
+import { buildNext, thinLine } from '../../base/free.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
+import { isOwn } from '../../places.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
@@ -59,6 +61,9 @@ const Tuner = later<{ shut(): void }>(
 /** `ten`: the recorded trade somebody took over. */
 type PhoneRoom = Room | 'replay' | 'ten';
 const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, replay: ReplayRoom, ten: TenRoom };
+/** The rooms of the dock, in the order they are built. */
+const BESIDE = ['markets', 'money', 'activity'] as const;
+type Beside = (typeof BESIDE)[number];
 /** These two have no dock: whoever is in one is in the middle of something. */
 const bare = (r: PhoneRoom): r is 'replay' | 'ten' => r === 'replay' || r === 'ten';
 /** What opens a sheet: a press in a room. Signing in leads to the door. */
@@ -393,7 +398,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     return low ? (box.current?.querySelector<HTMLElement>(`.sh[data-id="${low.id}"]`) ?? null) : scene.current;
   };
 
-  // Mount rooms on first visit and keep visited ones alive in hidden <Activity>, avoiding 3 unused rooms + coin icon storms on cold boot.
+  // Keep visited rooms alive in hidden <Activity>.
   // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
   const [visited, setVisited] = useState<{ scope: number; rooms: readonly PhoneRoom[] }>(() => ({ scope, rooms: [room] }));
   const mounted = visited.scope === scope ? (visited.rooms.includes(room) ? visited.rooms : [...visited.rooms, room]) : [room];
@@ -403,33 +408,31 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       return prev.rooms.includes(room) ? prev : { scope, rooms: [...prev.rooms, room] };
     });
   }, [scope, room]);
-  // Once a non-Home room is already open (phone_later loaded), pre-mount sibling Money/Activity rooms inside hidden <Activity> (0 effects/subscriptions while hidden) so their first tap is instant.
+  const cameAt = useRef(0);
   useEffect(() => {
-    if (room === 'home' || room === 'ten' || under) return;
+    cameAt.current = performance.now();
+  }, [room]);
+  // The sheet and the rooms beside this one are made ready before anybody presses, as on the desktop. A hidden room asks for nothing and hears of nothing.
+  useEffect(() => {
+    if (bare(room) || under) return;
     const rooms = visited.scope === scope ? visited.rooms : [room];
-    const rest = (['money', 'activity'] as const).filter((r) => !rooms.includes(r));
-    if (!rest.length) return;
-    let dead = false;
-    const t = setTimeout(() => {
-      void Promise.all(rest.map((r) => LATER[r].prefetch())).then(
-        () => {
-          if (dead) return;
-          startTransition(() =>
-            setVisited((prev) => {
-              if (prev.scope !== scope) return prev;
-              const add = rest.filter((r) => !prev.rooms.includes(r));
-              return add.length ? { scope, rooms: [...prev.rooms, ...add] } : prev;
-            }),
-          );
-        },
-        () => undefined,
-      );
-    }, 80);
-    return () => {
-      dead = true;
-      clearTimeout(t);
+    const beside = (): Beside[] => {
+      const read = plug.who.read(),
+        who = 'value' in read ? read.value : null;
+      // Whoever only looks around finds the door before every room of somebody's own.
+      return BESIDE.filter((r) => !rooms.includes(r) && !(who?.as === 'visitor' && !who.next && isOwn({ room: r })));
     };
-  }, [room, under, scope, visited]);
+    // On a thin line Home brings only itself along.
+    if (!beside().length || (room === 'home' && thinLine())) return;
+    return buildNext(cameAt.current, beside, {
+      files: (r) => Promise.all([LATER[r].prefetch(), Sheets.prefetch()]),
+      // Then this begins anew, with the next one.
+      build: (r) =>
+        startTransition(() =>
+          setVisited((was) => (was.scope !== scope || was.rooms.includes(r) ? was : { scope, rooms: [...was.rooms, r] })),
+        ),
+    });
+  }, [room, under, scope, visited, plug]);
 
   const covered = live.length > 0 || under;
 

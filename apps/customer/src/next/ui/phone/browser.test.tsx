@@ -46,7 +46,7 @@ beforeEach(async () => {
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ currentTime: 0, cancel() {} }) as Animation);
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
-  const plug: Partial<Plug> = { mode: 'test', markets: NOT_YET, holdings: NOT_YET, account: NOT_YET };
+  const plug: Partial<Plug> = { mode: 'test', who: NOT_YET, markets: NOT_YET, holdings: NOT_YET, account: NOT_YET };
   act(() => root.render(<Phone plug={plug as Plug} />));
   home = history.state;
   act(() => button('SOL').click());
