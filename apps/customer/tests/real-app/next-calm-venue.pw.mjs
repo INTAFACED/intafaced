@@ -78,7 +78,7 @@ test('J-home-ia-01 #9 Home gives the all clear only while the open trade has its
   await home.keyboard.press('Control+k');
   const ask = home.getByRole('combobox', { name: 'Search or say what to do' });
   await ask.fill('Am I safe?');
-  await expect(home.getByRole('option', { name: /No\..*ETH has no stop/i }).first()).toBeVisible(wait);
+  await expect(home.getByText(/No\.\s*ETH has no stop/i)).toBeVisible(wait);
   await position();
   expect(await exits()).toEqual([]);
 });
