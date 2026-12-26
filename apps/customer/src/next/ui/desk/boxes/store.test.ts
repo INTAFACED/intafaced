@@ -155,6 +155,25 @@ test('the small charts show the other open trades, the largest first, and never 
   expect(small(store)).toEqual(['HYPE', 'ANT']);
 });
 
+// Catches: candles asked for ahead that belong to other coins than the ones the desk then shows, and a desk that is changed by the question.
+test('a desk nobody has seen yet says which coins its small charts will show, and is not changed by it', () => {
+  let top: string[] = [];
+  const store = new Store(kinds, account(null), undefined, () => top, undefined, 'open'),
+    before = store.read();
+  expect(store.soon('ANT')).toEqual([]);
+  // The prices came after it was built, and a hidden room doesn't hear of that.
+  top = trades;
+  const said = store.soon('ANT').map((b) => b.market);
+  expect(said).toEqual(['HYPE', 'BTC']);
+  expect(store.read()).toBe(before);
+  store.face('ANT');
+  store.meet(true);
+  expect(small(store)).toEqual(said);
+  // On somebody else's account nothing is asked ahead.
+  store.face('ANT', true);
+  expect(store.soon('ANT')).toEqual([]);
+});
+
 test('a chart somebody chose keeps its market, also after a reload, and the other one goes on by itself', () => {
   const kept = account(null),
     store = charts(kept);
