@@ -2,7 +2,7 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import type { Account, Draft, Live, Market, Plug, Preview, Quote, Who } from '../../plug.ts';
+import type { Account, Draft, Known, Live, Market, Plug, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, Swap } from '../../plug/markets.ts';
 import type { MoneyPreview, Way } from '../../plug/money.ts';
 import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
@@ -91,8 +91,9 @@ test('the button of a visitor’s order leads to the sign-in', async () => {
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
     leave = vi.fn(),
-    now = { is: 'known' as const, value: { as: 'visitor', name: null, blocked: 'Sign in to trade.' } as Who, at: 0 },
-    plug = { who: { read: () => now, watch: () => () => {} } } as unknown as Plug;
+    partial = <T,>(some: Partial<T>): T => some as T,
+    now: Known<Who> = { is: 'known', value: partial<Who>({ as: 'visitor', name: null, blocked: 'Sign in to trade.' }), at: 0 },
+    plug = partial<Plug>({ who: { read: () => now, watch: () => () => {} } });
   function Bar() {
     const asks = useStepOf({ field: 'account', words: 'Sign in to trade.', weight: 'stops' });
     return (
@@ -104,7 +105,7 @@ test('the button of a visitor’s order leads to the sign-in', async () => {
   try {
     act(() =>
       root.render(
-        <HouseIs.Provider value={{ plug, leave } as unknown as House}>
+        <HouseIs.Provider value={partial<House>({ plug, leave })}>
           <Bar />
         </HouseIs.Provider>,
       ),
