@@ -290,6 +290,8 @@ export function startLiquid(
     cancelAnimationFrame(next);
   };
 }
+/** Whether the liquid was drawn there already, or is about to be. */
+export const stands = (canvas: HTMLCanvasElement): boolean => keptLiquids.has(canvas) || askedAhead.has(canvas);
 /**
  * Draws the liquid once on a canvas that nobody sees yet, and lets it rest there. The first picture of all is the dear one: a machine without a graphics
  * chip works 110 ms on it, and the page stands still for as long. `free` is waited for between two steps, and `gone` ends it.
@@ -298,10 +300,10 @@ export async function drawAhead(
   canvas: HTMLCanvasElement,
   { tone, w, h, free, gone }: { tone: Tint; w: number; h: number; free(): Promise<void>; gone(): boolean },
 ): Promise<void> {
-  if (keptLiquids.has(canvas) || askedAhead.has(canvas)) return;
+  if (stands(canvas)) return;
   const gl = contextOf(canvas);
   await free();
-  if (gone() || keptLiquids.has(canvas)) return;
+  if (gone() || stands(canvas)) return;
   const ext = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null,
     programs = askAll(gl);
   askedAhead.set(canvas, programs);
