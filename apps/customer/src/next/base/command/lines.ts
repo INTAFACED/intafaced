@@ -10,7 +10,7 @@ export const DOING = new Set(
   ),
 );
 const SPOKEN_TRADE_CUE =
-  /\b(?:same\s+(?:trade\s+|thing\s+)?as\s+yesterday|yesterday(?:'?s)?\s+\S*\s*(?:trade|long|short)|repeat\s+(?:(?:my|the)\s+)?(?:last\s+(?:trade|long|short|position|order)|yesterday(?:'?s)?(?:\s+\S+)?\s*(?:trade|long|short|position)?)|run\s+(?:it\s+|yesterday\S*\s+)?back|wie\s+gestern|gestern\s+nochmal|trades?\s+von\s+gestern|flatten|halve|liquidate|unwind|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|glattstell\w*|hebel|risikier\w*|dreh\w*)\b/i;
+  /\b(?:same\s+(?:trade\s+|thing\s+)?as\s+yesterday|yesterday(?:'?s)?\s+\S*\s*(?:trade|long|short)|repeat\s+(?:(?:my|the)\s+)?(?:last\s+(?:trade|long|short|position|order)|yesterday(?:'?s)?(?:\s+\S+)?\s*(?:trade|long|short|position)?)|run\s+(?:it\s+|yesterday\S*\s+)?back|wie\s+gestern|gestern\s+nochmal|trades?\s+von\s+gestern|flatten|halve|liquidate|unwind|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|glattstell\w*|hebel|risikier\w*|dreh\w*)\b|\bschließ(?!\p{L})/iu;
 const SPOKEN_PORTFOLIO_CUE =
   /\b(?:leave|keep|spare|lass\w*|red|green|losers?|winners?|underwater|biggest|smallest|worst|best|verlierer\w*|gewinner\w*)\b.*\b(?:close|exit|flatten|cut|sell|halve|dump|kill|out|schließ\w*|schliess\w*|verkauf\w*|zu|dicht)\b/i;
 const SPOKEN_VERB_ANYWHERE = new Set(

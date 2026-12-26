@@ -42,7 +42,12 @@ export interface SayOptions {
   readonly owns?: boolean;
   /** Competing ASR transcripts (N-best). Any disagreement on the prepared trade refuses with one short question and clickable choices. */
   readonly alternatives?: readonly string[];
+  /** "All", "the whole lot", "my coins" were said: with a trade and a coin of the same name open, both may be meant. */
+  readonly whole?: boolean;
 }
+/** Also German: alles, ganz, komplett. */
+const WHOLE =
+  /\b(?:all|whole|everything|entire|entirely|complete(?:ly)?|both|coins?|spot|100 ?%|alles?|ganze?[snm]?|komplett|beide[sn]?)(?![\wäöüß])/i;
 
 type Unit = '' | '%' | 'x' | 'r' | '$';
 interface Token {
@@ -398,7 +403,8 @@ function meantIn(all: readonly Market[], line: string): readonly Market[] {
   return left;
 }
 
-function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: string, here0: MarketId | null, how1: SayOptions = {}): Said {
+  const how0 = WHOLE.test(typedLine) ? { ...how1, whole: true } : how1;
   const line = wished(typedLine, (w) => names(every).exact.has(w));
   // "Give me 500 dollars of eth" goes on as "buy 500 dollars of eth", and whoever reads the words again is told so.
   if (line !== typedLine) {
@@ -1400,8 +1406,16 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       if (asked.length === 1) ms = asked;
       else if (holds && mine.length) {
         // Selling a coin when you hold a spot coin AND a short perp: selling closes the spot coin, never the short!
-        const sellSpot = selling && how0.owns ? mine.filter((m) => m.kind === 'spot') : [];
-        ms = sellSpot.length === 1 ? sellSpot : mine;
+        const sellSpot = selling && how0.owns ? mine.filter((m) => m.kind === 'spot') : [],
+          // A trade is closed, a coin is sold: with both open, "close btc" is the trade. Before the trades are read it can't be the coin either.
+          // "The whole lot" may mean both, so that still asks.
+          closes = verb === 'close' && !how0.whole && verbs.every((v) => /^(?:close|exit|out)$/.test(v.t.low)),
+          trades = closes ? mine.filter((m) => m.kind === 'perp') : [];
+        if (closes && !trades.length && s.unread && ms.some((m) => m.kind === 'perp')) {
+          stop('market', lacks(''));
+          return null;
+        }
+        ms = sellSpot.length === 1 ? sellSpot : trades.length === 1 ? trades : mine;
       } else if (
         selling &&
         how0.owns &&
