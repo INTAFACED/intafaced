@@ -58,7 +58,10 @@ const sessions = new WeakMap<ReplayPart, Map<string, Session>>();
 /** The part that `recordedOnly` was made from. An hour that is loaded stays the same one, whoever's account the desk shows. */
 const whole = new WeakMap<ReplayPart, ReplayPart>(),
   only = new WeakMap<ReplayPart, ReplayPart>();
-/** The recorded hours and nothing that knows an account: what the desk of an account somebody only looks at may have. */
+/**
+ * The recorded hours and nothing that knows the person's own account: what the desk of an account somebody only looks at may have. About a public
+ * address it says one thing, when its costliest ten minutes began.
+ */
 export function recordedOnly(replay: ReplayPart): ReplayPart {
   const had = only.get(replay);
   if (had) return had;
@@ -67,6 +70,7 @@ export function recordedOnly(replay: ReplayPart): ReplayPart {
     scenario: (id) => replay.scenario(id),
     run: (args) => replay.run(args),
     fromAddress: async () => ({ ok: false, words: 'Open this from Home.' }),
+    ...(replay.ahead ? { ahead: (from) => replay.ahead!(from) } : {}),
   };
   only.set(replay, it);
   whole.set(it, replay);

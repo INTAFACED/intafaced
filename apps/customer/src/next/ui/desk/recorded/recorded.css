@@ -341,6 +341,30 @@
     width: auto;
     margin-top: 11px;
   }
+  /* Under their own trades: the ten minutes that cost them most. */
+  & .costly {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    flex: none;
+    width: 100%;
+    height: auto;
+    padding: 11px 16px 12px;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+    font-size: 13px;
+    text-align: start;
+  }
+  & .costly b {
+    color: var(--fg);
+    font-weight: 540;
+  }
+  & .costly i {
+    font-style: normal;
+  }
+  & .costly:hover {
+    background: var(--lift);
+  }
   /* How much room is left to the price that ends it. */
   & .runway {
     flex: 1 0 auto;

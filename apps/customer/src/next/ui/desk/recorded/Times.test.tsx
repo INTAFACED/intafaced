@@ -105,6 +105,11 @@ test('nothing turns for somebody who is signed in, unless they ask for it', asyn
   history.replaceState(null, '', '/trade/futures?first-minute');
   root = createRoot(host);
   await draw(plugOf('person'));
+  await passes(1_000);
+  // A press says that their hand is on the desk, not that they changed their mind: whoever opened the link still gets it.
+  const e = new Event('pointerdown', { bubbles: true });
+  Object.defineProperty(e, 'isTrusted', { value: true });
+  await act(async () => void document.body.dispatchEvent(e));
   await passes(12_000);
   expect(recordedAt()).toBe(FIRST);
 });

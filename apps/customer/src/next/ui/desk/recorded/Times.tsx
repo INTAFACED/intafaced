@@ -75,8 +75,10 @@ function useTurn({
   useEffect(() => {
     if (!why) return;
     const busy = (e: Event): void => {
-        // Their own hand is on the desk. It stays theirs, and the recorded hour stays where it is offered.
-        if (e.isTrusted) may(null);
+        if (!e.isTrusted) return;
+        moves();
+        // Their own hand is on the desk. It stays theirs, and the recorded hour stays where it is offered. Whoever asked for it still gets it.
+        if (why === 'first') may(null);
       },
       moves = (): void => void (moved.current = performance.now()),
       acts = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
@@ -94,10 +96,11 @@ function useTurn({
     const turn = (): void => {
       if (gone) return;
       const rests = performance.now() - moved.current;
-      if (document.hidden || rests < RESTS_MS) return void (timer = setTimeout(turn, Math.max(120, RESTS_MS - rests)));
+      const open = document.querySelector('dialog[open], :popover-open, [role=menu], .later.over') !== null;
+      if (document.hidden || rests < RESTS_MS || (open && why === 'asked'))
+        return void (timer = setTimeout(turn, Math.max(120, RESTS_MS - rests)));
       may(null);
-      if (document.querySelector('dialog[open], :popover-open, [role=menu], .later.over')) return;
-      turnTo(id);
+      if (!open) turnTo(id);
     };
     void drawn(live.current, 6_000).then(() => {
       if (!gone) timer = setTimeout(turn, STANDS_MS);

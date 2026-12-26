@@ -19,6 +19,7 @@ import { AfterLine } from '../after';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { TakeOver, useGuest } from './TakeOver';
+import { Costly } from '../recorded/Costly';
 import { Runway } from '../recorded/Runway';
 import { useRecorded } from '../recorded/now';
 import {
@@ -537,7 +538,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : null}
         </div>
-        {recorded && isPositions && <Runway />}
+        {isPositions && (recorded ? <Runway /> : <Costly />)}
         {remainder && !recorded && (
           <div className="scroll remainder">
             <FirstSteps orders={false} held={remainder} />
