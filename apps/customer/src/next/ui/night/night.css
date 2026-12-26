@@ -15,7 +15,8 @@ body {
   --accent: #b0d7c2;
   --up: #7aff90;
   --down: #f38877;
-  --warn: #f9d593;
+  /* As on Home: what needs somebody stands brightest, and the words say what it is. */
+  --warn: #d6f5e6;
   --target: #a9c3ee;
   --panel: #121314;
   --wash: #ffffff06;
@@ -177,8 +178,8 @@ body {
     color: var(--accent);
   }
   & .copy {
-    box-shadow: inset 0 0 0 1px #f9d59382;
-    background: #f9d5930e;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 51%, transparent);
+    background: color-mix(in srgb, var(--warn) 5.5%, transparent);
     color: var(--warn);
     font-size: var(--sm);
   }
