@@ -19,7 +19,7 @@ import {
 } from './person.js';
 import { LEAST, said } from './said.js';
 import { D, api, exchange, isPractice } from './service.js';
-import { Act, AllOf, AsSeen, Can, Enter, KV, Pane, Press, Sheet, Told, back, state, toast } from './shared.js';
+import { Act, AllOf, AsSeen, Can, Enter, KV, Leader, Pane, Press, Sheet, Told, back, state, toast } from './shared.js';
 
 const STATE_WORDS = {
   prepared: 'made, but not signed',
@@ -106,7 +106,7 @@ export function makeMember() {
       '.may',
       'Who can do what',
       null,
-      h('div.body', null, Can(group.name), AsSeen(group.name), told ? h('p.told', null, Told(group)) : null),
+      h('div.body', null, Can(group.ledBy ?? 'Leader'), AsSeen(group), told ? h('p.told', null, Told(group)) : null),
     );
   const Who = (o) => [
     KV('Your order', `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.size} ${o.coin}`),
@@ -769,7 +769,7 @@ export function makeMember() {
     return Pane(
       '.yours',
       'Your trades, and who was paid from each',
-      h('span.dim.not-phone', null, `${group.name} doesn’t see this list`),
+      h('span.dim.not-phone', null, `${Leader(group)} doesn’t see this list`),
       list.length ? head : null,
       h(
         'div.list',
