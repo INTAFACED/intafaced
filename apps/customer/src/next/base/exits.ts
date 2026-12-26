@@ -70,14 +70,30 @@ export function reviewStop(draft: Draft, v: Preview | null | undefined) {
 /**
  * What it makes at the target, and at which: the order alone where it adds to a trade and names one. `held`: the trade has a target that covers only the
  * part held before, so this order has nothing to say about it. A review then leaves it out; "none" would be wrong.
+ * `limit`: a market order is counted with the worst price it may get in at, and from there a near target reads as a loss that nobody expects. So `makes`
+ * is counted from the price that is shown, and this is the same from the worst one, or null where that says nothing new.
  */
-export function targetOf(v: Preview | null | undefined): { at: Dec | null; makes: Dec | null; held: boolean } {
+export function targetOf(v: Preview | null | undefined): {
+  at: Dec | null;
+  makes: Dec | null;
+  held: boolean;
+  limit: { price: Dec; makes: Dec } | null;
+} {
   const adds = v?.effect === 'adds',
     own = adds ? (v.ownIfTarget ?? null) : null,
-    makes = own ?? atTarget(v),
-    at = (own !== null || (adds && makes === null) ? v?.ownAt?.target : exitsOf(v)?.target) ?? null;
-  return { at, makes, held: at === null && !!v?.exits?.target };
+    worst = own ?? atTarget(v),
+    near = (v?.effect === 'opens' || own !== null) && worst !== null ? (v?.filled?.ifTarget ?? null) : null,
+    at = (own !== null || (adds && worst === null) ? v?.ownAt?.target : exitsOf(v)?.target) ?? null;
+  return {
+    at,
+    makes: near ?? worst,
+    held: at === null && !!v?.exits?.target,
+    limit:
+      near !== null && v?.worst && round(near, 2, 'half-up') !== round(worst!, 2, 'half-up') ? { price: v.worst, makes: worst! } : null,
+  };
 }
+/** The figure at the target for a form, which speaks of the whole trade: also where the order adds to one. */
+export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect === 'opens' ? targetOf(v).makes : atTarget(v));
 
 /** What stands beside each of these figures, the same on every screen. The prices come written the way that screen writes them. */
 export const STOP_SAYS = {

@@ -30,7 +30,7 @@ import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
-import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
+import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -661,7 +661,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     [marks, stopAt, targetAt, edit, limit, up],
   );
   const s = atStop(v),
-    t = atTarget(v),
+    t = winsAt(v),
     /** Without a stop: the least it costs where the exchange closes it. Where no price does that, a long can still fall to nothing. */
     end = stopAt === 'none' ? atItsEnd(v, side) : null,
     all = stopAt === 'none' && up && v?.noLiquidationAfter ? v.value : null,
