@@ -81,6 +81,7 @@ const plug = partial<Plug>({
   dangers: live([]),
   quote: () => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined }),
   book: () => live({ bids: [], asks: [] }),
+  preview: () => order as never,
   review: async (draft) => review({ draft, preview: order }) as never,
   send,
   money: partial<Money>({

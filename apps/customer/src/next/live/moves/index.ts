@@ -86,6 +86,7 @@ function around(pair: ConvertPair, side: CoinSide, ownBps: string | null): Aroun
 
 export function createMoves({
   access,
+  asksThem,
   offer,
   turnedDown,
   changed,
@@ -93,6 +94,8 @@ export function createMoves({
   holdings,
 }: {
   readonly access: ReturnType<typeof createAccess>;
+  /** Their wallet is one they brought, and asks them about each thing it signs. */
+  readonly asksThem: () => boolean;
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
@@ -120,6 +123,7 @@ export function createMoves({
     missing: () => permissions()?.missing.map((one) => one.what) ?? null,
     unread: () => permissions()?.unread ?? null,
     mayTrade: access.mayTrade,
+    asksThem,
     offer,
     turnedDown,
     standing,

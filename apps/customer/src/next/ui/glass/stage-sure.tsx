@@ -278,7 +278,8 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       },
     );
   };
-  const v = r?.preview,
+  // Something has to be allowed first: what they asked for stands under it as the form counted it, and nothing can be sent from it.
+  const v = r?.preview ?? (no && step && !retired ? plug.preview(draft) : undefined),
     sums = shownOpenSums(v),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
@@ -315,7 +316,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
         changed={r?.changed}
       >
         {v?.removes?.length ? <Say warn>{`This takes your ${v.removes.join(' and your ')} away.`}</Say> : null}
-        {v?.problems.map((p) => (
+        {r?.preview.problems.map((p) => (
           <Say key={p.words} warn>
             {plain(p.words)}
           </Say>
