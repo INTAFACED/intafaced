@@ -61,7 +61,10 @@ export interface SafeMoneyRemoteDeps {
 }
 
 export interface SafeMoneyRemote {
-  readonly store: SafeMoneyStore & { readonly dayOffered: Live<boolean> & { set(next: boolean): void } };
+  readonly store: Omit<SafeMoneyStore, 'silence'> & {
+    readonly silence: Live<Silence> & { set(next: Silence): void };
+    readonly dayOffered: Live<boolean> & { set(next: boolean): void };
+  };
   readonly bills: Live<readonly Bill[]> & { set(next: readonly Bill[]): void };
   readonly saveError: Live<string | null>;
   readonly retry: () => void;

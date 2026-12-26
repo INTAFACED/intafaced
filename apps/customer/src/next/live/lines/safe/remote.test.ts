@@ -76,9 +76,9 @@ function makeFakeIdentityServer() {
   const apiFor = (user: () => string | null): ApiClient =>
     partial<ApiClient>({
       call: (async (proc: { name: string }, input: Record<string, unknown>): Promise<ApiResult<unknown>> => {
-        if (offline) return { ok: false, status: 0, message: 'network offline' };
+        if (offline) return { ok: false, reason: 'unreachable', status: 0, message: 'network offline' };
         const u = user();
-        if (!u) return { ok: false, status: 401, message: 'unauthenticated' };
+        if (!u) return { ok: false, reason: 'unauthorized', status: 401, message: 'unauthenticated' };
         const key = u.toLowerCase();
         if (proc.name === 'identity.preferences.get') {
           const cur = getRow(key);
@@ -91,13 +91,13 @@ function makeFakeIdentityServer() {
             beforeSet = null;
             await hook();
           }
-          if (offline) return { ok: false, status: 0, message: 'network offline' };
+          if (offline) return { ok: false, reason: 'unreachable', status: 0, message: 'network offline' };
           const parsed = safeMoneyPreferenceValueSchema.safeParse(input.value);
-          if (!parsed.success) return { ok: false, status: 412, message: 'identity.preferences_value_invalid' };
+          if (!parsed.success) return { ok: false, reason: 'error', status: 412, message: 'identity.preferences_value_invalid' };
           const cur = rows.get(key);
           const curVersion = cur?.version ?? 0;
           if (input.ifVersion !== curVersion) {
-            return { ok: false, status: 409, message: CONFLICT };
+            return { ok: false, reason: 'error', status: 409, message: CONFLICT };
           }
           const nextVersion = curVersion + 1;
           rows.set(key, { version: nextVersion, value: structuredClone(parsed.data) });
@@ -106,7 +106,7 @@ function makeFakeIdentityServer() {
             data: { namespace: SAFE_MONEY_NAMESPACE, version: nextVersion, value: structuredClone(parsed.data), outcome: 'stored' },
           };
         }
-        return { ok: false, status: 404, message: 'unknown' };
+        return { ok: false, reason: 'not_mounted', status: 404, message: 'unknown' };
       }) as ApiClient['call'],
     });
 
@@ -357,14 +357,14 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
     const device = makeDevice(server, ALICE, makeMemoryStorage());
 
     // Initial state while loading -> silent on Home/Desk/Phone/ASK (Tester 7 invariant!)
-    const who = makeStore<Known<Who>>({ is: 'known', value: { as: 'person', id: ALICE } as Who, at: NOW });
+    const who = makeStore<Known<Who>>({ is: 'known', value: partial<Who>({ as: 'person' }), at: NOW });
     const have = makeStore<Known<Have>>({
       is: 'known',
       value: {
         everything: '7500',
         places: [
-          { where: 'trading', name: 'Trading', keptBy: 'HL', value: '5000', mayLeave: '5000', stuck: [], read: 'known', at: NOW } as Place,
-          {
+          partial<Place>({ where: 'trading', name: 'Trading', keptBy: 'HL', value: '5000', mayLeave: '5000', stuck: [], read: 'known' }),
+          partial<Place>({
             where: 'wallet',
             name: 'Your wallet',
             keptBy: 'Only you',
@@ -372,8 +372,7 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
             mayLeave: '2500',
             stuck: [],
             read: 'known',
-            at: NOW,
-          } as Place,
+          }),
         ],
         holdings: [
           { asset: 'USDC', name: 'USD Coin', where: 'trading', amount: '5000', value: '5000', change24h: '0' } as Holding,
