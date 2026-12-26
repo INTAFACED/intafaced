@@ -10,7 +10,7 @@ import { kept, once } from './aside';
 import { planChange } from './change';
 import { ofCoin, planCoin } from './coin';
 import type { Depth } from './cost';
-import type { Facts } from './facts';
+import { freeAfter, type Facts } from './facts';
 import { isExit } from './guards';
 import { planLadder } from './ladder';
 import { planMargin } from './margin';
@@ -113,7 +113,10 @@ function afterAll(plans: readonly Plan[], rest: Scaled | null = null): Preview['
     const left = once(began, -change, rest ?? ZERO, rest !== null);
     return left === null ? null : str(left);
   };
-  return { equity: of('equity'), free: of('free'), marginUsed: of('marginUsed') };
+  // What each of them says is free stops at zero, so their figures don't add up where more was kept than there is.
+  const frees = plans.flatMap((one) => (one.frees ? [one.frees] : []));
+  const free = frees.length === plans.length ? freeAfter(frees) : of('free');
+  return { equity: of('equity'), free, marginUsed: of('marginUsed') };
 }
 
 /** What the orders in every other market keep. */

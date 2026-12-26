@@ -112,6 +112,10 @@ export function exchange() {
     free: dec('80000')!,
     /** Whether the account's own figures follow what is open and what waits. Otherwise they stand still. */
     counts: false,
+    /** Whether what the account is worth follows its trades too: what they stand at, what they made, and their fees. Only with `counts`. */
+    follows: false,
+    /** It is the practice exchange. */
+    practice: false,
     /** How much of that margin it doesn't show yet: the price moved between two reads. */
     late: '0',
     /** What happens at the exchange while an action is on its way to it. */
@@ -477,8 +481,20 @@ export function exchange() {
       return add(sum, add(of(`${at}:both`), buys > sells ? buys : sells));
     }, ZERO);
   };
-  /** What neither a trade nor an order holds, where the account's figures follow both. */
-  const free = () => dec('100000')! - behind() - inOrders();
+  const resultOf = (some: ReturnType<typeof positions>) => some.reduce((sum, one) => add(sum, dec(one.unrealisedPnl)!), ZERO);
+  const worth = () => {
+    if (!state.follows) return dec('100000')!;
+    const paid = fills.reduce(
+      (sum, one) => sum + (dec(one.realisedPnl as string) ?? ZERO) - dec(one.venueFee as string)! - dec(one.builderFee as string)!,
+      ZERO,
+    );
+    return dec('100000')! + paid + resultOf(positions());
+  };
+  /** What neither a trade nor an order holds, where the account's figures follow both. Below zero: more is held than there is. */
+  const free = () =>
+    worth() - behind() - inOrders() - (state.follows ? resultOf(positions().filter((one) => one.marginMode === 'isolated')) : ZERO);
+  /** As every exchange says it: never below zero. */
+  const freeSaid = () => str(state.counts ? (free() > ZERO ? free() : ZERO) : state.free);
   const venue = {
     markets: read(() =>
       MARKETS.map((one) => ({
@@ -494,6 +510,7 @@ export function exchange() {
         triggerSources: ['mark'],
         marginAssets: ['USDC'],
         mark: { known: true, value: str(price.get(one.symbol)!) },
+        feed: { known: false },
         takerFeeBps: ofCoin(one.symbol) ? { known: false } : { known: true, value: state.taker },
         makerFeeBps: ofCoin(one.symbol) ? { known: false } : { known: true, value: '1.5' },
         feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
@@ -527,8 +544,8 @@ export function exchange() {
     entryExits: async () => ok({ exits: state.owed }),
     accountSummary: read(() => ({
       asset: 'USDC',
-      equity: '100000',
-      free: str(state.counts ? free() : state.free),
+      equity: str(worth()),
+      free: freeSaid(),
       usedMargin: state.counts ? str(add(behind(), dec(state.late)!)) : '20000',
       crossAvailable: { known: true, value: '80000' },
     })),
@@ -558,7 +575,7 @@ export function exchange() {
         margin: str(now.margin),
         minimumMargin: str(now.minimum),
         removable: str(now.removable),
-        free: str(state.free),
+        free: freeSaid(),
         asset: 'USDC',
         liquidationPrice: endOf(symbol),
         rule: 'TEST',
@@ -729,7 +746,7 @@ export function exchange() {
       api: () => api,
       venue: () => venue,
       status: () => ({
-        venue: { id: 'sim' },
+        venue: { id: 'sim', ...(state.practice ? { practice: true } : {}) },
         chainId: 1,
         tradesSignedBy: 'owner_wallet',
         builder: { address: '0x00000000000000000000000000000000000000b9', feeBps: '1' },
