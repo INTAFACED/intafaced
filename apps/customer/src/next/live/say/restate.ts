@@ -220,28 +220,40 @@ export function restated(text: string, coinOf: (w: string) => boolean): Restated
   let now: Piece = pieces[0]!;
   for (const p of pieces.slice(1)) {
     const next: Piece = { ...now, ...p };
-    if (p.amount && now.amount) {
-      const bare = !p.amount.unit && !p.amount.of && !p.amount.glued && !p.coin,
-        // What this piece says again itself can't be what its bare number is for.
-        others = (['stop', 'target', 'price', 'lever'] as const).flatMap((k) =>
-          now[k] && p[k] === undefined && /\d/.test(now[k]) ? [now[k]] : [],
-        );
-      if (bare && others.length) {
-        // "Long eth 500 stop 2%, no wait, 300" can only be the amount. "Stop 44000, no wait, 43000" can be both, so it is asked.
-        const n = numberIn(p.amount.n);
-        if (!others.every((x) => /[%rx]$/.test(x)) || n <= 100) {
-          const ways = [
-            written({ ...next, amount: { ...now.amount, n: p.amount.n } }),
-            ...others.map((x) => {
-              if (x === now.lever) return written({ ...next, amount: now.amount, lever: `${p.amount!.n}x` });
-              const what = x.startsWith('stop') ? 'stop' : x.startsWith('target') ? 'target' : 'price',
-                end = /[%r]$/.exec(x)?.[0] ?? '';
-              return written({ ...next, amount: now.amount, [what]: `${what === 'price' ? 'at' : what} ${p.amount!.n}${end}` });
-            }),
-          ];
-          return { ask: `Which number should be changed to ${p.amount.n}?`, next: ways };
+    if (p.amount) {
+      const n = p.amount.n,
+        // What this piece says again itself can't be what its number is for.
+        others = (['stop', 'target', 'price', 'lever'] as const).filter((k) => now[k] && p[k] === undefined && /\d/.test(now[k])),
+        share = (k: (typeof others)[number]): string => /[%rx]$/.exec(now[k]!)?.[0] ?? '',
+        // "$1450" can be a price as well, where one was said. "300 of eth" and "2 eth" are how much, and so is what is said of another coin.
+        loose =
+          !p.amount.of &&
+          !p.amount.glued &&
+          (!p.coin || p.coin.toLowerCase() === now.coin?.toLowerCase()) &&
+          (!p.amount.unit || others.some((k) => !share(k)));
+      // "Long eth 500 stop 2%, no wait, 300" can only be the amount. "Stop 44000, no wait, 43000" can be both, so it is asked.
+      if (loose && others.length && (others.some((k) => !share(k)) || numberIn(n) <= 100)) {
+        const put = (k: (typeof others)[number]): Piece => ({
+            ...next,
+            amount: now.amount,
+            [k]: k === 'lever' ? `${n}x` : `${k === 'price' ? 'at' : k} ${n}${share(k)}`,
+          }),
+          [only] = others;
+        // No amount was said yet, so it takes the place of the one number there was: "stop 1400, no wait, 1450".
+        if (!now.amount && others.length === 1 && (!share(only!) || numberIn(n) <= 20)) {
+          now = put(only!);
+          continue;
         }
+        return {
+          ask: `Which number should be changed to ${n}?`,
+          next: [
+            ...(now.amount || share(only!) ? [written({ ...next, amount: { ...(now.amount ?? p.amount), n } })] : []),
+            ...others.map((k) => written(put(k))),
+          ],
+        };
       }
+    }
+    if (p.amount && now.amount) {
       // It counts what was counted before, and stands where it stood.
       const same = !p.amount.unit && !p.amount.glued && !p.amount.of && !p.coin;
       next.amount = same

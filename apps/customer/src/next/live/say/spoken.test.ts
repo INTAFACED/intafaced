@@ -1339,6 +1339,8 @@ describe('the last correction counts', () => {
     ['long eth 500 stop 2%, no wait, 300', 'long ETH-PERP 300 quote stop 1440.7'],
     ['long eth 500 stop 2%, make that 3%', 'long ETH-PERP 500 quote stop 1426'],
     ['long eth 500 5x, make that 3x, stop 1400', 'long ETH-PERP 500 quote stop 1400 3x'],
+    // Without an amount the number is the one it corrects, never how much.
+    ['buy 500 of btc at 44000, no wait, at 43000', 'long BTC-USDC 500 quote'],
     ['short, no, long eth 500 stop 1400', 'long ETH-PERP 500 quote stop 1400'],
     ['long eth 500 stop 2%, no wait, short', 'short ETH-PERP 500 quote stop 1499.5'],
   ])('%s', (line, want) => expect(offered(line)).toBe(want));
@@ -1347,6 +1349,12 @@ describe('the last correction counts', () => {
     ['long eth 500 stop 1400 no wait 1450', /Which number .*1450.*\[long eth 1450 stop 1400 \| long eth 500 stop 1450\]/],
     ['long eth 500 leverage 5, no wait 3, stop 2%', /Which number .*3.*\[long eth 3 5x stop 2% \| long eth 500 3x stop 2%\]/],
     ['buy 500 or 300 of eth', /500 or 300\? Keep one\. \[buy 500 of eth \| buy 300 of eth\]/],
+    ['long eth 500 stop 1400 no wait $1450', /Which number .*1450/],
+    ['long eth stop 1400 no wait 1450', /^asks: How much\?/],
+    ['buy eth at 1400, no wait, 1300', /^asks: How much\?/],
+    ['long eth 5x, no wait, 3', /^asks: How much\?/],
+    ['long eth 5x, no wait, 50', /Which number .*50\? \[long eth 50 5x \| long eth 50x\]/],
+    ['long eth stop 1400 target 1600 no wait 1650', /Which number .*\[long eth stop 1650 target 1600 \| long eth stop 1400 target 1650\]/],
     ['long eth 500 stop 1400, I mean btc', /Stop 1400 was for ETH\. Say the stop for BTC\./],
     ['buy 500 of eth, actually no', /Cancelled/],
     ['buy 500 eth no wait forget it', /Cancelled/],
@@ -1356,6 +1364,12 @@ describe('the last correction counts', () => {
   it('tells whoever reads the words again what was meant, and nothing of what was taken back', () => {
     const meant = (line: string) => run(line, { profile: 'empty', owns: true }).meant;
     expect(meant('Buy 500, no wait, 300 of eth stop 2%')).toBe('buy 300 of eth stop 2%');
+    // Catches: the price that corrects a stop or a limit taken for how much, beside the one that was taken back.
+    expect(meant('long eth stop 1400 no wait 1450')).toBe('long eth stop 1450');
+    expect(meant('buy eth at 1400, no wait, 1300')).toBe('buy eth at 1300');
+    expect(meant('long eth 5x, no wait, 3')).toBe('long eth 3x');
+    expect(meant('long eth stop 2%, no wait, 3')).toBe('long eth stop 3%');
+    expect(meant('long eth stop 2%, no wait, 300')).toBe('long eth 300 stop 2%');
     for (const line of ['buy 500 or 300 of eth', 'buy 500 of eth, never mind', 'long eth 500 stop 1400 no wait 1450', 'kauf nicht eth'])
       expect([line, meant(line)]).toEqual([line, null]);
   });
