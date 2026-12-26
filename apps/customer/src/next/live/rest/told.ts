@@ -6,6 +6,7 @@ import { carried } from '../../base/carried';
 import { coverOf, openPart } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
 import { madeBy } from '../../base/made';
+import { noStopStatus, stopNoun } from '../../base/stop-words';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
 import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
 import { chartValue } from '../../../shared/chart-value';
@@ -97,7 +98,7 @@ const HEAR: readonly (readonly [Kind, RegExp])[] = [
   ['leave', /\b(withdraw|take .*out|cash ?out|pay ?out|held|locked in)/i],
   ['refused', /\b(refus|reject|declin|fail|not filled|(didn.t|not) (fill|go)|cancel|expired)/i],
   ['liquidation', /\b(liquidat|liq\b|margin call|wiped)/i],
-  ['stop', /\b(stops?\b|stopped|protect|sl\b)/i],
+  ['stop', /\b(stops?\b|stopped|protect|sl\b|auto[- ]?(?:sell|close))/i],
   ['funding', /\bfunding/i],
   ['fees', /\b(fee|cost|charge|commission|expensive|pay\b|paid)/i],
   [
@@ -130,9 +131,10 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
   const about = { kind: 'move', id: null } as const;
   if (places && all !== null) {
     // first what makes up the sum, then what stays and why. A place nothing can leave is only in the second part: "Spending $0.00" would read as empty.
+    const counted = places.filter((place) => !place.aside);
     const lines: Line[] = [
-      ...places.filter((place) => isAbove(place.mayLeave)).map((place) => ({ words: place.name, amount: place.mayLeave })),
-      ...places.flatMap((place) => place.stuck.map((one) => ({ words: one.words, amount: one.amount, bad: true }))),
+      ...counted.filter((place) => isAbove(place.mayLeave)).map((place) => ({ words: place.name, amount: place.mayLeave })),
+      ...counted.flatMap((place) => place.stuck.map((one) => ({ words: one.words, amount: one.amount, bad: true }))),
     ];
     return { title: `${usd(all)} can leave now`, lines: laid(lines), go: MONEY, topic, about };
   }
@@ -208,31 +210,34 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
   const unsure = open.some((one) => !one.stop && !one.fired && !bare.includes(one));
   const lines = open.map((one): Line => {
     const words = `${coinOf(one.market)} ${one.side}`;
+    const guard = stopNoun(one.side);
     if (!one.stop && one.fired)
       return {
-        words: `${words}, its stop fired`,
+        words: `${words}, its ${guard} fired`,
         text: stillGoes({ side: one.side, fired: one.fired }, coinOf(one.market), shown),
         bad: true,
       };
-    if (!one.stop) return { words, text: bare.includes(one) ? 'No stop' : 'Not known', bad: true };
+    if (!one.stop) return { words, text: bare.includes(one) ? noStopStatus(one.side) : 'Not known', bad: true };
     const { result, trigger } = one.stop;
-    const at = `${words}, stop at $${shown(trigger)}`;
+    const at = `${words}, ${guard} at $${shown(trigger)}`;
     const cover = coverOf(one);
-    if (cover.is === 'part') return { words: at, text: `${openPart(cover, one.size, coinOf(one.market), shown)} has no stop`, bad: true };
+    if (cover.is === 'part')
+      return { words: at, text: `${openPart(cover, one.size, coinOf(one.market), shown)} has no ${guard}`, bad: true };
     if (cover.is === 'late') return { words: at, text: 'Liquidation comes first', bad: true };
     return { words: at, ...(result ? { amount: result } : { text: 'set' }) };
   });
   const names = (of: readonly Position[]) => of.map((one) => coinOf(one.market)).join(', ');
+  const groupGuard = (of: readonly Position[]) => (of.some((p) => p.side === 'short') ? 'auto-close' : 'auto-sell');
   const title =
     bare.length > 0
-      ? `No stop on ${names(bare)}`
+      ? `No ${groupGuard(bare)} on ${names(bare)}`
       : fired.length > 0
-        ? `The stop on ${names(fired)} fired and isn’t done`
+        ? `The ${groupGuard(fired)} on ${names(fired)} fired and isn’t done`
         : weak.length > 0
           ? `Not fully protected: ${names(weak)}`
           : unsure
-            ? 'Not every stop could be read'
-            : 'Every position has a stop';
+            ? `Not every ${groupGuard(open)} could be read`
+            : `Every position has an ${groupGuard(open)}`;
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
 
@@ -379,7 +384,7 @@ function example(reads: ToldReads, kind: 'stop' | 'fees', topic: Topic | null): 
     });
     const most = tries.at(-1)?.lost;
     const part = (lost: Dec) => [0, chartValue(str(ratio(scaled(lost), scaled(most)) ?? ZERO))] as const;
-    const lines = tries.map(({ away, lost }) => ({ words: `Stop ${away}% away`, amount: lost, part: part(lost) }));
+    const lines = tries.map(({ away, lost }) => ({ words: `Auto-sell ${away}% away`, amount: lost, part: part(lost) }));
     return most ? { title: 'Estimated loss on $100 of Bitcoin', lines, go: DESK, topic, about: NOTHING } : null;
   }
   const [taken, waits] = [reads.preview(ask({})), reads.preview(ask({ price: at(1n) }))];

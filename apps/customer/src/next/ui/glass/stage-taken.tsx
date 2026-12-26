@@ -2,6 +2,7 @@
 import { useRef, useState, type JSX } from 'react';
 import { stopOf, targetOf } from '../../base/exits.ts';
 import { RISKS } from '../../base/risk.ts';
+import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Draft, MarketId } from '../../plug.ts';
 import { makes } from '../columns/cents.ts';
 import { cash, day, many, pct, plain, priced, tone } from '../columns/kit.tsx';
@@ -38,7 +39,15 @@ export function TakenForm(): JSX.Element {
       ? [
           line('new:at', t.entry, 'Their entry', 'entry'),
           ...(stopAt
-            ? [line('new:stop', stopAt, stop.makes ? `Stop ${makes(stop.makes)}` : 'Stop', 'stop', free ? x.put : undefined)]
+            ? [
+                line(
+                  'new:stop',
+                  stopAt,
+                  stop.makes ? `${stopCap(t.side)} ${makes(stop.makes)}` : stopCap(t.side),
+                  'stop',
+                  free ? x.put : undefined,
+                ),
+              ]
             : []),
           ...(t.target ? [line('new:target', t.target, target.makes ? `Target ${makes(target.makes)}` : 'Target', 'target')] : []),
         ]
@@ -70,7 +79,9 @@ export function TakenForm(): JSX.Element {
         {priced(m, t.entry)}
         {x.moved && t.closedAt === null ? <small> {pct(x.moved, 1)} since</small> : null}
       </Tell>
-      <Tell name={t.stop ? `Their stop, ${off(t.stop.price)}` : 'Their stop'}>{t.stop ? priced(m, t.stop.price) : 'not said'}</Tell>
+      <Tell name={t.stop ? `Their ${stopNoun(t.side)}, ${off(t.stop.price)}` : `Their ${stopNoun(t.side)}`}>
+        {t.stop ? priced(m, t.stop.price) : 'not said'}
+      </Tell>
       <Tell name={t.target ? `Their target, ${off(t.target)}` : 'Their target'}>{t.target ? priced(m, t.target) : 'none'}</Tell>
       {t.closedAt !== null ? (
         <Tell name={`Closed ${day(t.closedAt)}`}>
@@ -79,14 +90,14 @@ export function TakenForm(): JSX.Element {
       ) : null}
       {t.stop?.part ? (
         <Say warn>
-          Their stop is for {many(t.stop.part.covers)} of their {many(t.stop.part.of)} {a.symbol} only.
+          Their {stopNoun(t.side)} is for {many(t.stop.part.covers)} of their {many(t.stop.part.of)} {a.symbol} only.
         </Say>
       ) : null}
-      {t.stop?.late ? <Say warn>They would be liquidated before that stop.</Say> : null}
+      {t.stop?.late ? <Say warn>They would be liquidated before that {stopNoun(t.side)}.</Say> : null}
       {taking.is === 'open' ? (
         <>
           <Big
-            label="Loss at the stop"
+            label={`Loss at the ${stopNoun(t.side)}`}
             dollars
             value={x.share ? (x.risk ?? '') : x.text}
             set={(p) => {
@@ -97,8 +108,10 @@ export function TakenForm(): JSX.Element {
             under={<span>{v?.size ? `So your size is ${many(v.size)} ${a.symbol}, ${cash(v.value)}` : ' '}</span>}
           />
           <Picks label="How much of what you trade with" of={SHARES} on={x.share ?? ''} set={x.pick} />
-          {x.needs ? <Small label="Your stop" dollars value={x.stop} set={x.put} go={review} placeholder="or press on the chart" /> : null}
-          <Tell name={stop.at ? `If the stop at ${priced(m, stop.at)} fires` : 'If the stop fires'}>
+          {x.needs ? (
+            <Small label={stopFormLabel(t.side)} dollars value={x.stop} set={x.put} go={review} placeholder="or press on the chart" />
+          ) : null}
+          <Tell name={stop.at ? `If the ${stopNoun(t.side)} at ${priced(m, stop.at)} fires` : `If the ${stopNoun(t.side)} fires`}>
             {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
           </Tell>
           {t.target ? (
@@ -151,7 +164,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
         </b>
       </Head>
       <Tell name="You got in at">{priced(m, p.entry)}</Tell>
-      <Tell name="Stop">{g.stop ? priced(m, g.stop) : 'none'}</Tell>
+      <Tell name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : 'none'}</Tell>
       <Tell name="Target">{g.target ? priced(m, g.target) : 'none'}</Tell>
       <Say>
         Not how much, not what it made, and not who you are. Whoever opens it says what they can lose, and gets their own size and their own

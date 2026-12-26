@@ -6,6 +6,7 @@
  */
 import { abs, cmp } from '../../base/dec.ts';
 import { leaveReading, lookedAt, lookOnlyWords } from '../../base/borrowed.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
 import type { Before, Found } from '../../plug/copy.ts';
 import { cell, type Cell } from '../cell.ts';
@@ -49,14 +50,16 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
     if (!('value' in now)) return now;
     const all = now.value.map((p): { rank: number; one: Danger } => {
       const coin = coinOf(p.market),
+        guard = stopNoun(p.side),
         near = p.room !== null && cmp(abs(p.room), '0.10') <= 0,
         about = { market: p.market, cost: null, fix: null };
       if (near && !p.stop) return { rank: 0, one: { ...about, kind: 'near liquidation', words: `${coin} is close to its liquidation.` } };
-      if (p.guardsRead !== 'known') return { rank: 2, one: { ...about, kind: 'no stop', words: `${coin}: its stops couldn’t be read.` } };
-      if (!p.stop) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no stop.` } };
+      if (p.guardsRead !== 'known')
+        return { rank: 2, one: { ...about, kind: 'no stop', words: `${coin}: its ${guard} couldn’t be read.` } };
+      if (!p.stop) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no ${guard}.` } };
       return {
         rank: 3,
-        one: { ...about, kind: 'stop', words: p.stop.covers ? `A stop covers a part of ${coin}.` : `${coin} has a stop.` },
+        one: { ...about, kind: 'stop', words: p.stop.covers ? `An ${guard} covers a part of ${coin}.` : `${coin} has an ${guard}.` },
       };
     });
     return { ...now, value: all.sort((a, b) => a.rank - b.rank).map(({ one }) => one) };
@@ -106,7 +109,7 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     watchlist: plug.watchlist,
     kept,
 
-    borrowed: { ...shared.borrowed, before },
+    borrowed: { ...shared.borrowed, before, ...(plug.replay && { replays: true as const }) },
     looking: still({ is: 'known', value: { state: 'open', address: shared.key, words: null }, at }),
     async look(address) {
       if (!copy) return refused;

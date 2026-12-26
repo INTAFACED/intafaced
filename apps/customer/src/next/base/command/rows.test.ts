@@ -1,12 +1,12 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Danger, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { Account, Danger, Dec, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
-import { actsOf, type Seen, type Row } from './rows.ts';
+import { actsOf, missing, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -271,7 +271,7 @@ it('never offers a close or market order under stop, target or alert phrases eve
   box.type('remove target eth');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the target away');
   box.type('cancel stop eth');
-  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the stop away');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the auto-sell away');
 });
 
 // Catches: the command box falling back to a runnable suggestion once the prefilled form refuses an explicit number.
@@ -886,7 +886,11 @@ it('answers for the account on screen while somebody only looks at it, says whos
       box.open(question);
       const row = box.read().rows[0]!;
       box.close();
-      expect(row.acts, question).toEqual([]);
+      // No order and no stop: at most the next question.
+      expect(
+        row.acts?.filter((a) => a.do.to !== 'line'),
+        question,
+      ).toEqual([]);
       return row.title;
     });
   };
@@ -906,9 +910,55 @@ it('answers for the account on screen while somebody only looks at it, says whos
   for (const asked of ['Am I in trouble?', 'Am I at risk?', 'Should I worry?', 'Are any trades without a stop?'])
     expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no auto-sell.'));
   expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Auto-Verkauf.'));
-  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has a stop for all of it.'));
-  expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stops couldn’t be read.'));
+  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has an auto-sell for all of it.'));
+  expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its auto-sells couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
+});
+
+// Catches: "What if everything falls 10%?" pressed under "This account: …" in Markets or Money, and the person's own account answering it.
+it('answers a move for the account that somebody looks at, says whose it is, and never mixes in their own', () => {
+  const falls = (change: Dec) =>
+    vi.fn(() => ({ equity: null, change, openProfit: change, free: null, positions: [{ market: ETH.id, profit: change, ends: null }] }));
+  const [mine, theirs] = [falls('-900'), falls('105')];
+  const looked = partial<Plug>({
+    mode: 'watching',
+    positions: live([ethPos]),
+    orders: live([]),
+    holdings: live([]),
+    account: live(partial<Account>({ equity: '7000' })),
+    whatIf: theirs,
+  });
+  const looks = {
+    account: live(partial<Account>({ equity: '1000' })),
+    whatIf: mine,
+    copy: partial<NonNullable<Plug['copy']>>({
+      now: live<CopyNow>({
+        at: 'read',
+        found: partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] }),
+        asks: null,
+        refused: null,
+        made: null,
+        visiting: true,
+      }),
+      desk: (plug: Plug) => ({ ...plug, ...looked }),
+    }),
+  };
+  const row = answer('what if everything falls 10%', looks);
+  expect(row?.title).toContain('105');
+  expect(row?.note).toMatch(/^This account: /);
+  expect(mine).not.toHaveBeenCalled();
+  const own = answer('what if everything falls 10%', { account: looks.account, whatIf: mine });
+  expect(own?.title).toContain('900');
+  expect(own?.note).not.toContain('This account');
+});
+
+// Catches: "Sign in to see your positions and orders." under an answer about seven positions that stand right there (seen on the beta).
+it('says of an account that somebody only looks at that it is one, and asks nobody to sign in for it', () => {
+  const seen = (more: Partial<Plug>) => missing(basePlug({ who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })), ...more }));
+  expect(seen({})).toEqual(['Sign in to see your positions and orders.']);
+  expect(seen({ mode: 'watching', borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }) })).toEqual([
+    'This is a borrowed account. You can look at it, not trade it.',
+  ]);
 });
 
 // Catches: "Yes. You have no open trades or orders right now." while Money says "$8,000 short", because Home was speaking of today's loss,
@@ -1190,7 +1240,7 @@ it('says what can still hurt, and not what today already cost', () => {
   const walk = partial<Walk>({ is: 'go', covered: true });
   const both = [partial<Position>({}), partial<Position>({})];
   expect(said({ line: offer, positions: both, orders: [], dangers: [stop('96057.28'), stop('71000')], walk })).toBe(
-    'If both stops are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
+    'If both auto-sells are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
   );
   const reached = { ...offer, words: 'You’ve lost $62,000 today, past your $61,900 limit.', button: 'OK', press: null };
   expect(said({ line: reached, positions: both, orders: [], walk })).toBe('No. You’ve lost $62,000 today, past your $61,900 limit.');

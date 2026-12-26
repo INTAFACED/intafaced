@@ -429,7 +429,12 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
           label="Where it came from"
         />
       </header>
-      <div className="list" onPointerLeave={back}>
+      {/* the longest sum says how wide their column is */}
+      <div
+        className="list"
+        style={{ '--fig': Math.max(0, ...[...lines, ...(rest === null ? [] : [rest])].map((x) => cash(x, true).length)) } as CSSProperties}
+        onPointerLeave={back}
+      >
         {groups.map((g, i) => {
           const v = Number(g.sum),
             won = g.all.filter((t) => Number(t.result) > 0).length;

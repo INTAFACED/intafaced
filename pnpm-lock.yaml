@@ -1406,6 +1406,9 @@ importers:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5
@@ -1650,6 +1653,12 @@ importers:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      happy-dom:
+        specifier: 21.0.4
+        version: 21.0.4
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5
@@ -8677,7 +8686,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.0
+      ws: 8.23.3
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate

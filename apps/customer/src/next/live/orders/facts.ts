@@ -15,10 +15,11 @@ import {
   type VenueUp,
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import { freeIn, modeIn } from '../../base/free-in';
+import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
 import { metIn } from '../rest/met';
+import { keptBy, opposes } from './aside';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
 import { tradesOf } from '../trades-of';
@@ -88,14 +89,58 @@ export function freeFor(f: Facts, mode?: Mode): string | null {
   const set = mode ?? modeIn({ isolatedOnly: only === 'isolated' && more.length === 0 }, positionIn(f)?.marginMode, f.leverage?.marginMode);
   return f.summary && freeIn(f.summary, f.market.symbol, set);
 }
-/** The account with this much more to use, in each figure that says it. One that isn't known stays unknown. */
-export function withMoreFree(now: VenueAccountSummary, by: Scaled): VenueAccountSummary {
-  const more = (was: string | null) => (was === null ? null : str(add(dec(was)!, by)));
+/** The account with another figure wherever it says what may be used. One that isn't known stays unknown. */
+const withFree = (now: VenueAccountSummary, to: (was: string) => string | null): VenueAccountSummary => {
+  const then = (was: string | null) => (was === null ? null : to(was));
   return {
     ...now,
-    free: more(now.free),
-    ...(now.freeIsolated === undefined ? {} : { freeIsolated: more(now.freeIsolated) }),
-    ...(now.freeOn ? { freeOn: now.freeOn.map((one) => ({ ...one, free: more(one.free) })) } : {}),
+    free: then(now.free),
+    ...(now.freeIsolated === undefined ? {} : { freeIsolated: then(now.freeIsolated) }),
+    ...(now.freeOn ? { freeOn: now.freeOn.map((one) => ({ ...one, free: then(one.free) })) } : {}),
+  };
+};
+/** The account with this much more to use, in each figure that says it. */
+export const withMoreFree = (now: VenueAccountSummary, by: Scaled): VenueAccountSummary => withFree(now, (was) => str(add(dec(was)!, by)));
+
+type Set = Pick<VenueLeverage, 'leverageBps'>;
+/** Own orders that wait in this market and keep dollars, and what each of them, or all together, keep more once it is set to another leverage. */
+function waitingAt(f: Facts, to: Set) {
+  const [trade, from] = [positionIn(f), positionIn(f) ?? f.leverage];
+  const waits = from?.leverageBps === to.leverageBps ? [] : f.orders.filter((o) => o.symbol === f.market.symbol && keptBy(o, f) !== ZERO);
+  // Those against an open trade close a part of it first, so what they keep only the exchange knows.
+  const known = from !== null && waits.every((o) => keptBy(o, f) !== null && !(trade && opposes(o, trade.side)));
+  const at = ({ leverageBps }: Set) => str((dec(String(leverageBps)) ?? ZERO) / 10_000n);
+  const more = (some: readonly VenueOrder[]): string | null =>
+    known
+      ? heldMore(
+          some.map(({ side, remaining, price }) => ({ side, left: remaining, price })),
+          { from: at(from), to: at(to), adds: f.status.venue.practice === true },
+        )
+      : null;
+  return { waits, more };
+}
+/** How many own orders wait in this market, and how much more they keep once it is set to that leverage. Below zero: less. Null: it isn't known. */
+export function keepMore(f: Facts, to: Set): { readonly many: number; readonly more: Scaled | null } {
+  const { waits, more } = waitingAt(f, to);
+  return { many: waits.length, more: waits.length === 0 ? ZERO : dec(more(waits)) };
+}
+/**
+ * The same moment once this market is set to another leverage. What own orders that wait there keep is reckoned anew, so more or less is free, and
+ * what is free can come out below zero: then it isn't enough.
+ */
+export function atLeverage(f: Facts, to: VenueLeverage): Facts {
+  const { waits, more } = waitingAt(f, to);
+  const all = waits.length === 0 ? '0' : more(waits);
+  const kept = (o: VenueOrder): string => {
+    const by = dec(more([o]));
+    // Without a number the order says that it keeps something, and nobody knows how much.
+    return by === null ? '' : str(add(dec(o.locked)!, by));
+  };
+  return {
+    ...f,
+    leverage: to,
+    orders: f.orders.map((o) => (waits.includes(o) ? { ...o, locked: kept(o) } : o)),
+    summary: f.summary && withFree(f.summary, (was) => (all === null ? null : freeOnce(was, all))),
   };
 }
 

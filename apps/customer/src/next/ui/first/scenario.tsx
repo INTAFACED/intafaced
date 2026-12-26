@@ -1,6 +1,7 @@
 /** A question from the command line has one answer across the whole of Home. A chart scrub keeps its own pointer. */
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { add, isZero, mul, round, sub } from '../../base/dec.ts';
+import { stopCap, type ExitSide } from '../../base/stop-words.ts';
 import { centsOf, splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
@@ -51,10 +52,11 @@ export function usePriceCommand(line: Line | undefined, ask: Ask | null, allowed
 }
 
 export const nameOf = (a: Pick<Asset, 'name' | 'symbol'>) => a.name ?? a.symbol;
-export function question({ move, only }: Ask) {
-  return (
-    'If ' + (only ? nameOf(only) : 'every price') + ' ' + (move < 0 ? 'falls ' : 'rises ') + Number(Math.abs(move * 100).toFixed(10)) + '%'
-  );
+/** `theirs`: it is answered for an account that somebody only looks at, in a room that shows their own. */
+export function question({ move, only }: Ask, theirs = false) {
+  const way =
+    'f ' + (only ? nameOf(only) : 'every price') + ' ' + (move < 0 ? 'falls ' : 'rises ') + Number(Math.abs(move * 100).toFixed(10)) + '%';
+  return (theirs ? 'This account, i' : 'I') + way;
 }
 
 /** An amount as it stands on the page. */
@@ -264,5 +266,13 @@ export function cashThere(s: View, where: string, has: Dec | null | undefined) {
   if (!s.result || !has) return '–';
   return cash(s.result.dollars.get(where));
 }
-export const exitWord = (end: string | null | undefined) =>
-  end === 'liquidation' ? 'Liquidated' : end === 'stop' ? 'Stop hit' : end === 'target' ? 'Target hit' : 'Open';
+export const exitWord = (end: string | null | undefined, side?: ExitSide | null) =>
+  end === 'liquidation'
+    ? 'Liquidated'
+    : end === 'stop'
+      ? side
+        ? `${stopCap(side)} hit`
+        : 'Auto-exit hit'
+      : end === 'target'
+        ? 'Target hit'
+        : 'Open';

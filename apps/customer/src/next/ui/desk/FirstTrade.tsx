@@ -444,8 +444,10 @@ function BuyingPower({ m, swap, held = '' }: { m: Market; swap: ReactNode; held?
     <div className="study fits">
       <div className="studyHead">
         <b>What fits · {cash(money)}</b>
-        <small>
-          {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop
+        <small className="fitHow">
+          <span>
+            {p.fits ? '99% of available' : cash(amount)} · {leverage}× {side} · 2% stop
+          </span>
         </small>
         {swap}
       </div>

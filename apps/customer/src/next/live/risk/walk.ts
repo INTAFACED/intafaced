@@ -16,6 +16,7 @@ import type { Walk } from '../../plug/waits';
 import { round } from '../../base/dec';
 import { firedWay } from '../../base/fired';
 import { money } from '../../base/format';
+import { stopNoun } from '../../base/stop-words';
 import { firedOf } from '../orders/guards';
 import { coinOf } from '../orders/words';
 import { num } from './words';
@@ -493,7 +494,7 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
     if (fired)
       return say(
         'not yet',
-        `The stop on ${coinOf(one.symbol)} fired, and ${num(of(fired.left))} is still ${firedWay(one.side)[1]}. Nothing guarantees its price.`,
+        `The ${stopNoun(one.side)} on ${coinOf(one.symbol)} fired, and ${num(of(fired.left))} is still ${firedWay(one.side)[1]}. Nothing guarantees its price.`,
       );
   }
   const account = accountOf(own, coins);
@@ -571,7 +572,8 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       if (first.what === 'late stop' && first.shrink) {
         const shrunk = shrinkFix(first.shrink);
         if (shrunk) {
-          extraLine = atWorst(own.positions.find((one) => one.symbol === market)) ?? ' Moving the stops closer isn’t enough.';
+          const g = own.positions.some((p) => p.side === 'short') ? 'auto-closes' : 'auto-sells';
+          extraLine = atWorst(own.positions.find((one) => one.symbol === market)) ?? ` Moving the ${g} closer isn’t enough.`;
           return shrunk;
         }
       }

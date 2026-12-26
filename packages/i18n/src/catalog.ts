@@ -200,8 +200,12 @@ export const en = {
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
-  'notify.trade.venue_exit.stop_loss.title': 'Your stop loss filled, {symbol}',
-  'notify.trade.venue_exit.stop_loss.title_test': 'Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title': 'Your auto-close (stop loss) filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_test': 'Your auto-close (stop loss) filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_long': 'Your auto-sell filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_long_test': 'Your auto-sell filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_short': 'Your auto-close filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_short_test': 'Your auto-close filled, {symbol}',
   'notify.trade.venue_exit.take_profit.title': 'Your take profit filled, {symbol}',
   'notify.trade.venue_exit.take_profit.title_test': 'Your take profit filled, {symbol}',
   'notify.trade.venue_exit.liquidation.title': 'The venue liquidated your position, {symbol}',
@@ -212,9 +216,9 @@ export const en = {
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
-  'notify.trade.exit_failed.stop_loss.title': 'Stop loss not working: {symbol}',
+  'notify.trade.exit_failed.stop_loss.title': 'Auto-close (stop loss) not working: {symbol}',
   'notify.trade.exit_failed.stop_loss.body':
-    'Your stop loss at {price} did not go through, so {amount} of your {symbol} position has no stop loss from that order. Open the desk to see why, then close the position or set a new stop.',
+    'Your auto-close (stop loss) at {price} did not go through, so {amount} of your {symbol} position is no longer covered by it. Open the desk to see why, then close the position or set a new one.',
   'notify.trade.exit_failed.take_profit.title': 'Take profit not working: {symbol}',
   'notify.trade.exit_failed.take_profit.body':
     'Your take profit at {price} did not go through, so {amount} of your {symbol} position has no take profit from that order. Open the desk to see why, then close the position or set a new take profit.',

@@ -8,7 +8,7 @@ import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
-import { askNoStopButton } from '../stop-words.ts';
+import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
@@ -16,7 +16,7 @@ import { sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { lookedAtAnswer } from './looked-at.ts';
-import { stopsPicture } from './account-picture.ts';
+import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 
 const current = <T>(source?: Live<T>): T | null => {
@@ -113,6 +113,7 @@ function stopOf(
   sharedStops?: Readonly<Record<MarketId, Dec>> | null,
   buttonOverride?: string | null,
 ): Line | null {
+  const pos = positions?.find((p) => p.market === market);
   if (
     walk?.is === 'not yet' &&
     walk.fix?.do === 'protect' &&
@@ -124,7 +125,7 @@ function stopOf(
       id: `ask:${market}:stop`,
       moment: 'leave',
       words,
-      button: buttonOverride ?? 'Move stop',
+      button: buttonOverride ?? stopAction(true, pos?.side),
       press: walk.fix,
       stake: walk.fixLoss ?? '0',
       until: null,
@@ -132,7 +133,6 @@ function stopOf(
     };
   }
   const danger = dangers?.find((d) => !d.draft && d.market === market && (d.kind === 'no stop' || d.kind === 'late stop'));
-  const pos = positions?.find((p) => p.market === market);
   const listed = markets?.find((m) => m.id === market);
   const bareOpen = Boolean(pos && coverOf(pos).is === 'none' && (!listed || listed.open));
   const jointStop =
@@ -427,8 +427,8 @@ function read(s: Seen, q: Question): Row {
   if (asks)
     acts.push({
       id: 'fall',
-      title: q.de ? 'Was, wenn alles 10 % fällt?' : 'What if everything falls 10%?',
-      do: { to: 'line', text: FALLS },
+      title: FALLS.says(q.de),
+      do: { to: 'line', text: FALLS.text },
     });
   return {
     id: 'question',
@@ -446,7 +446,6 @@ function read(s: Seen, q: Question): Row {
   };
 }
 
-const FALLS = 'what if everything falls 10%';
 /** Questions about what stands open: the answer is drawn trade by trade. */
 export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sleep', 'trouble', 'stops', 'liquidation']);
 

@@ -1,7 +1,7 @@
 /* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
 import type { RecordEvent } from '@intafaced/trader-record-contract';
 import { withSignedApps } from '../../src/domain/fees.js';
-import { describe as describeRecord } from '../../src/domain/result.js';
+import { describe as describeRecord, type KnownApp } from '../../src/domain/result.js';
 import { judgeWith, type Verdict } from '../../src/domain/verdict.js';
 import type { OurFee } from '../../src/env.js';
 import { parseAmount } from '../../src/money.js';
@@ -44,6 +44,7 @@ export async function assess(
   isMadeUp = false,
   /** Null: INTAFACED has set none. */
   ourFee: OurFee | null = { perpBps: parseAmount('3'), spotBps: parseAmount('8') },
+  { apps = new Map(), isTestKey = false }: { apps?: ReadonlyMap<string, KnownApp>; isTestKey?: boolean } = {},
 ): Promise<Assessed> {
   const venue: Reader & Together = {
     // Whoever asks about somebody else must not get this account's list: it would bear itself out.
@@ -131,7 +132,8 @@ export async function assess(
     askedFrom,
     isMadeUp,
     ourFee,
-    apps: new Map(),
+    apps,
+    isTestKey,
     label: (coin) => markets.label(coin),
     isForgotten: (e) => forgotten.includes(e.t),
   });

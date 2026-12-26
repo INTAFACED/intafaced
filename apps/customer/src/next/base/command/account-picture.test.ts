@@ -44,9 +44,30 @@ it('every stop: the rows, the parts and the drop are one amount, to the cent', (
     nobody,
     'said',
   );
-  expect(x).toMatchObject({ change: '-155019.6', after: '1082828.74', says: 'If all 3 stops are hit' });
+  expect(x).toMatchObject({ change: '-155019.6', after: '1082828.74', says: 'If all 3 auto-sells are hit' });
   expect(sum(x)).toBe('-155019.6');
   expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-155019.6');
+});
+
+// Catches: "Not known" for what a stop costs on an account that somebody only looks at (seen on the beta), and that figure without a word on the fees.
+it('somebody else’s account: from now to its stop, before fees, and it says so', () => {
+  const stopped = (coin: string, profit: string, open: string): Position => ({
+    ...trade(coin, '1', '100', profit, '90'),
+    stop: partial<Exit>({ orderId: coin, trigger: '90', result: null, open }),
+  });
+  const x = stopsPicture(
+    { now: 1, equity: '1000', positions: [stopped('BTC', '-3', '-20.001'), stopped('ETH', '5', '1')] },
+    nobody,
+    'said',
+    true,
+  );
+  expect(x).toMatchObject({ change: '-21.01', after: '978.99', says: 'If both auto-sells are hit', beforeFees: true });
+  expect(x!.rows.map((r) => [r.name, r.makes, r.at])).toEqual([
+    ['BTC', '-17.01', 'stop'],
+    ['ETH', '-4', 'stop'],
+  ]);
+  // A person's own account never takes that figure: its stops have one with the fees in it.
+  expect(stopsPicture(facts({ positions: [stopped('BTC', '-3', '-20.001')] }), nobody, 'said')!.rows[0]!.makes).toBeNull();
 });
 
 // Catches: the strip adding up trades that the sentence never named, or Enter leading to another trade than the one that stands out.

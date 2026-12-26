@@ -926,7 +926,7 @@ export function createOrders(deps: OrdersDeps) {
             (held.marginMode !== 'cross' && before !== dec(held.margin))
           )
             return no(CHANGED, facts);
-          plan = { ...plan, preview: leveragePreview(facts, ask.marginMode, v.difference) };
+          plan = { ...plan, preview: leveragePreview(facts, ask, v.difference) };
         }
       }
     } else if (!plan.closes)

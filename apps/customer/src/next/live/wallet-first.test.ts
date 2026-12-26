@@ -23,6 +23,16 @@ describe('what stops a form while the wallet is closed', () => {
     });
   });
 
+  // Catches: a visitor who picks an amount and reads "Reading the market." for ever, though nothing is on its way.
+  it('is the sign-in for a visitor, also while something says that it is being read', () => {
+    const reading: Problem = { field: 'market', words: 'Reading the market.', weight: 'stops', reading: true };
+    const visitor = as({ as: 'visitor', blocked: 'Sign in to trade.' });
+    expect(walletFirst({ problems: [reading] }, visitor)).toEqual({
+      problems: [{ field: 'account', words: 'Sign in to trade.', weight: 'stops' }],
+    });
+    expect(walletFirst({ problems: [] }, visitor)).toEqual({ problems: [] });
+  });
+
   it('changes nothing when only a warning stands, the wallet is open, or another step is missing', () => {
     const warned = { problems: [{ ...stops, weight: 'warns' as const }] };
     const stopped = { problems: [stops] };

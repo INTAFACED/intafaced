@@ -5,7 +5,7 @@ import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
-import { stopAction } from '../stop-words.ts';
+import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
@@ -13,6 +13,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
+import { lookOnlyWords } from '../borrowed.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { dollars } from '../dollars.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
@@ -222,8 +223,12 @@ export const placesOf = (h: Host): readonly Place[] => (typeof h.places === 'fun
 export function missing(plug: Plug): string[] {
   const out: string[] = [];
   // Somebody who isn't signed in has nothing here that failed: there is one step to take, and it is the first row.
-  if (val(plug.who.read())?.as === 'visitor')
-    return plug.markets.read().is === 'unknown' ? ['The markets can’t be read right now.'] : ['Sign in to see your positions and orders.'];
+  // Over an account that somebody only looks at, its trades stand right there: a sign-in shows no more of them.
+  const looks = plug.mode === 'watching' ? plug.borrowed : undefined;
+  if (looks || val(plug.who.read())?.as === 'visitor')
+    return plug.markets.read().is === 'unknown'
+      ? ['The markets can’t be read right now.']
+      : [looks ? lookOnlyWords(looks.address) : 'Sign in to see your positions and orders.'];
   for (const [name, live] of [
     ['markets', plug.markets],
     ['positions', plug.positions],
@@ -1523,17 +1528,17 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       const all = coverAll(p);
       if (all && coversRest(currentPosition(plug.positions.read(), id), all))
-        act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
+        act('cover', `Cover all of it at its ${stopNoun(p.side)}`, { to: 'review', draft: all });
       act(
         'stop',
         `${stopAction(Boolean(p.stop), p.side)}…`,
         say(m, (n) => `${n} stop `),
       );
-      act('half entry', 'Close half, stop to entry', {
+      act('half entry', `Close half, ${stopNoun(p.side)} to entry`, {
         to: 'review',
         draft: { do: 'close', market: id, share: '0.5', kind: 'market', stopTo: 'entry' },
       });
-      act('entry', 'Stop to entry', { to: 'review', draft: { do: 'protect', market: id, stop: 'entry', target: 'keep' } });
+      act('entry', `${stopCap(p.side)} to entry`, { to: 'review', draft: { do: 'protect', market: id, stop: 'entry', target: 'keep' } });
       act(
         'target',
         p.target ? 'Move the target…' : 'Set a target…',
@@ -1564,7 +1569,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (p.stop)
         act(
           'drop stop',
-          'Take the stop away',
+          `Take the ${stopNoun(p.side)} away`,
           { to: 'review', draft: { do: 'protect', market: id, stop: 'none', target: 'keep' } },
           { danger: true },
         );

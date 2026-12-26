@@ -56,6 +56,7 @@ import {
   plain,
   priced,
   stepOf,
+  useStepOf,
   tone,
   typedNumber,
   useAsset,
@@ -549,7 +550,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     byLoss = by === 'loss' && !against,
     lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
     byRisk = (by === 'risk' || byLoss) && !against,
-    free = useFreeIn(account, m, same?.marginMode);
+    free = useFreeIn(account, m, same, String(lever));
   // Its book, for what an order now would pay. It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useLive(byLoss ? plug.book(market) : NOT_YET);
   // A close ending elsewhere must not put the default risk back on the button.
@@ -615,6 +616,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
+    asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
@@ -716,7 +718,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         />
         {byLoss && <div className="lossQuestion">{LOSS_QUESTION}</div>}
         <Amount
-          label={byLoss ? LOSS_QUESTION : byRisk ? 'Loss at the stop' : 'Worth'}
+          label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : 'Worth'}
           unit="$"
           text={text}
           set={(value) => {
@@ -864,10 +866,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
               <Fact
                 name={
                   stopAt !== 'none'
-                    ? `If the stop fires, ${far(stopAt, from)}`
+                    ? `If the ${stopNoun(side)} fires, ${far(stopAt, from)}`
                     : end
-                      ? 'Without a stop, at its liquidation'
-                      : 'Without a stop'
+                      ? `Without an ${stopNoun(side)}, at its liquidation`
+                      : `Without an ${stopNoun(side)}`
                 }
                 warn={stopAt === 'none'}
               >
@@ -901,7 +903,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       </div>
       <GoBar
         off={!ready}
-        step={stepOf(trouble)}
+        step={asks}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         begins={() => beginReview(plug, draft)}
         beside={
@@ -963,13 +965,13 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             <>
               {stopAt === 'none' ? (
                 end ? (
-                  `Without a stop ${makes(end)} or more at its liquidation`
+                  `Without an ${stopNoun(side)} ${makes(end)} or more at its liquidation`
                 ) : all ? (
-                  `Without a stop all of ${cash(all)} can go`
+                  `Without an ${stopNoun(side)} all of ${cash(all)} can go`
                 ) : null
               ) : s ? (
                 <>
-                  If the stop fires <i className={tone(s)}>{makes(s)}</i>
+                  If the {stopNoun(side)} fires <i className={tone(s)}>{makes(s)}</i>
                 </>
               ) : null}
               {t ? (
@@ -1051,6 +1053,7 @@ export function SwapForm({
     hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
+    asks = useStepOf(trouble),
     ready = !!s?.draft,
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     swapSizingPx = limit ?? (buys ? (swapPreview?.worst ?? swapPreview?.price ?? mark ?? null) : (swapPreview?.price ?? mark ?? null)),
@@ -1127,7 +1130,7 @@ export function SwapForm({
       </div>
       <GoBar
         off={!ready}
-        step={stepOf(trouble)}
+        step={asks}
         press={() => s?.draft && open({ k: 'sure', draft: s.draft }, at)}
         begins={() => beginReview(plug, s?.draft)}
         beside={

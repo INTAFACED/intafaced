@@ -5,7 +5,7 @@ import { coverOf } from '../cover.ts';
 import { cmp } from '../dec.ts';
 import { stopNoun } from '../stop-words.ts';
 import { accountAmount } from '../total.ts';
-import { stopsPicture } from './account-picture.ts';
+import { FALLS, stopsPicture } from './account-picture.ts';
 import { answerQuestion, sentence, type Question } from './questions.ts';
 import type { Row } from './rows.ts';
 
@@ -85,14 +85,25 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
       { now, positions: open, equity: worth?.inTrading ?? accountAmount(worth, 'equity') },
       { market: null, stake: null, leads: false },
       'said',
+      true,
     ),
-    drawn = (title: string): Row => ({ ...said(title), ...(picture && { picture }) });
+    // No stop can be set there, so what follows every answer is the next thing one asks, with the same picture.
+    drawn = (title: string): Row => ({
+      ...said(title),
+      ...(picture && { picture, acts: [{ id: 'fall', title: FALLS.says(de), do: { to: 'line', text: FALLS.text } }] }),
+    });
   if (q.intent === 'liquidation') return drawn(whose + sentence(answerQuestion(q, { now, positions: open })));
   const against = missing(open, de);
   // Only a yes-or-no question about being safe gets a "no". "Am I in trouble?" would hear the opposite of the truth, so it gets the fact alone.
   if (against) return drawn(whose + (q.direct ? `${de ? 'nein' : 'no'}. ${against}` : against.replace(/^The /, 'the ')));
+  const allShort = open.every((p) => p.side === 'short');
+  const hasShort = open.some((p) => p.side === 'short');
+  const plEn = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
+  const sgEn = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell';
+  const plDe = hasShort ? 'Auto-Ausstiege' : 'Auto-Verkäufe';
+  const sgDe = hasShort ? 'Auto-Ausstieg' : 'Auto-Verkauf';
   if (open.some((p) => coverOf(p).is === 'unread'))
-    return drawn(de ? 'Dieses Konto: Die Stopps konnten nicht gelesen werden.' : 'This account: its stops couldn’t be read.');
+    return drawn(de ? `Dieses Konto: Die ${plDe} konnten nicht gelesen werden.` : `This account: its ${plEn} couldn’t be read.`);
   // A stop limits a loss and prevents none, so this is no "yes".
-  return drawn(de ? 'Dieses Konto: Jeder Trade hat einen Stopp für alles.' : 'This account: every trade has a stop for all of it.');
+  return drawn(de ? `Dieses Konto: Jeder Trade hat einen ${sgDe} für alles.` : `This account: every trade has an ${sgEn} for all of it.`);
 }

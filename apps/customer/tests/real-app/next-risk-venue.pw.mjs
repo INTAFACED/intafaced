@@ -78,7 +78,7 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   expect(sends, words).toBe(true);
   for (const n of [size, stop]) expect(numbersIn(words).map(toUnits), words).toContain(toUnits(n));
   const dialog = page.getByRole('dialog', { name: /^Review/ });
-  const line = dialog.getByText(/^Stop 2,900.*about/).locator('..');
+  const line = dialog.getByText(/^Auto-sell 2,900.*about/).locator('..');
   await expect(line).toContainText(/[−-]/);
   await expect
     .poll(

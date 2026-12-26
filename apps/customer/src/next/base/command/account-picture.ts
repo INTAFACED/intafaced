@@ -7,8 +7,15 @@ import type { Dec, MarketId, Position, WhatIf } from '../../plug.ts';
 import { coverOf, type Cover } from '../cover.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sign, sub } from '../dec.ts';
 import { noLess } from '../dollars.ts';
+import { stopNoun } from '../stop-words.ts';
 import { centsTo } from '../total.ts';
 import { unprotected, type QuestionFacts } from './questions.ts';
+
+/** What one asks after "Am I safe?": the button, and the line it puts in the search. */
+export const FALLS = {
+  says: (de: boolean): string => (de ? 'Was, wenn alles 10 % fällt?' : 'What if everything falls 10%?'),
+  text: 'what if everything falls 10%',
+};
 
 /** Where the figure of a trade is taken. `ten`: its past couldn't be read, so it is a move of 10%. Null: there is no figure. */
 export type PictureCase = 'stop' | 'worst day' | 'ten' | 'target' | 'liquidation' | 'open' | null;
@@ -51,6 +58,8 @@ export interface AccountPicture {
   readonly rows: readonly PictureRow[];
   /** Some of it is on its way. What isn't here yet is said to be, and has no figure. */
   readonly reading: boolean;
+  /** Somebody else's account: what they pay to leave isn't known here, so no figure has it in, and the drawing says so. */
+  readonly beforeFees?: true;
 }
 
 const named = (id: MarketId): string =>
@@ -91,11 +100,13 @@ const rowOf = (p: Position): Omit<PictureRow, 'makes' | 'at' | 'move' | 'there' 
  * "Am I safe?", and what is asked like it. `led`: the trade that the sentence names, with the amount that the sentence says where it brought its own.
  * Where every trade has a stop the account ends at all of them. Else it ends where the sentence does: after what the named trade can cost.
  * `told`: a sentence that is still being read, or can't tell, has no amount, and then neither has the picture. What one trade's own stop costs stays.
+ * `theirs`: an account that somebody only looks at.
  */
 export function stopsPicture(
   f: QuestionFacts,
   led: { readonly market: MarketId | null; readonly stake: Dec | null; readonly leads: boolean },
   told: 'said' | 'reading' | 'unknown',
+  theirs = false,
 ): AccountPicture | null {
   const open = f.positions,
     said = told === 'said',
@@ -110,8 +121,8 @@ export function stopsPicture(
       move: Dec | null = null;
     if (row.cover === 'whole') {
       const told = f.dangers?.find((d) => d.kind === 'stop' && !d.draft && d.market === p.market)?.cost,
-        // Somebody else's account has no list of dangers. The stop's own figure from now on is the same one.
-        ahead = f.dangers ? null : p.stop?.ahead;
+        // Somebody else's account has no list of dangers and no fees: from the price of now to their stop.
+        ahead = theirs ? (known(p.stop?.open) ? sub(p.stop.open, p.profit) : null) : f.dangers ? null : p.stop?.ahead;
       cost = known(told) ? told : known(ahead) && sign(ahead) <= 0 ? abs(ahead) : null;
       at = cost === null ? null : 'stop';
     } else if (said && (row.cover === 'none' || row.cover === 'late' || row.cover === 'part')) {
@@ -151,6 +162,10 @@ export function stopsPicture(
   const shown = counted ? rows : first && first.makes !== null ? [first] : [],
     change = shown.length ? add('0', ...shown.map((r) => r.makes!)) : null,
     left = now !== null && change !== null ? add(now, change) : null;
+  const allShort = rows.length > 0 && rows.every((r) => r.side === 'short'),
+    hasShort = rows.some((r) => r.side === 'short'),
+    sg = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell',
+    pl = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
   return {
     of: 'stops',
     now,
@@ -161,18 +176,19 @@ export function stopsPicture(
         ? 'No limit'
         : 'Not known',
     says: reading
-      ? 'If your stops are hit'
+      ? `If ${theirs ? 'the' : 'your'} ${pl} are hit`
       : covered
-        ? `If ${rows.length === 1 ? 'your stop is' : rows.length === 2 ? 'both stops are' : `all ${rows.length} stops are`} hit`
+        ? `If ${rows.length === 1 ? `${theirs ? 'the' : 'your'} ${sg} is` : rows.length === 2 ? `both ${pl} are` : `all ${rows.length} ${pl} are`} hit`
         : first?.at === 'worst day'
           ? `After ${first.name}’s worst day`
           : first?.at === 'ten'
             ? `If ${first.name} ${first.side === 'long' ? 'falls' : 'rises'} 10%`
-            : 'With no stop',
+            : `With no ${first ? stopNoun(first.side) : sg}`,
     change,
     parts: shown.map((r) => ({ key: r.market, name: r.name, makes: r.makes!, at: r.at })),
     rows,
     reading,
+    ...(theirs && { beforeFees: true as const }),
   };
 }
 

@@ -5,6 +5,7 @@ import { question, usePriceCommand } from '../first/scenario.tsx';
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
  */
 import { add } from '../../base/dec.ts';
+import { borrowedNow } from '../../base/borrowed.ts';
 import {
   useContext,
   useEffect,
@@ -22,7 +23,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { useVoice, type Row as Found, type SoundAlike } from '../../base/command/index.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
-import { stopAction } from '../../base/stop-words.ts';
+import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
@@ -122,6 +123,13 @@ export function useCommand({ plug, go, room, here }: Props) {
 /** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
 const LIST = 'found-list';
 /** One line of the list. `page` and `say` are what Enter does; `more` are the other things, the first of them on ⌘↵. */
+/** The words that all of these lines begin with. In a narrow list they give way, so that what sets the lines apart is still read. */
+export const beginning = (lines: readonly string[]): string => {
+  const [first = '', ...rest] = lines;
+  let n = rest.length ? first.length : 0;
+  for (const x of rest) while (!x.startsWith(first.slice(0, n))) n -= 1;
+  return first.slice(0, first.slice(0, n).lastIndexOf(' ') + 1);
+};
 interface Entry {
   key: string;
   group: string;
@@ -530,7 +538,7 @@ function found(
             ? { sum: <MoneySum page={page} /> }
             : r.picture && !out.length
               ? { sum: <Drawn of={r.picture} /> }
-              : whatIf(text) !== null && !out.length
+              : /* that sum is of their own account */ whatIf(text) !== null && !out.length && !borrowedNow(plug)
                 ? { sum: <WhatSum move={whatIf(text)!} /> }
                 : {}),
         look: draft ? (
@@ -655,7 +663,8 @@ export function Palette({
   };
   // The list skips a market that stands twice, so the chosen one is found by its name and not by its place.
   // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
-  const disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
+  const alike = beginning(entries.flatMap((e) => (e.row?.thing.is === 'more' ? [e.title] : []))),
+    disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
     disambigTitle = disambig && entries[0]?.row?.thing.is === 'more' ? entries[0].row.thing.ask : undefined;
   const at = disambig
       ? own?.text === s.text
@@ -1007,7 +1016,13 @@ export function Palette({
                 <div className="a-top" data-question={s.rows[0]?.id === 'question' || undefined}>
                   {move === null ? on!.face : <Sign of="line" />}
                   <h4 aria-live="polite">
-                    {move === null ? on!.title : reviewing ? 'Finish the review first' : home ? 'Price scenario' : question(move)}
+                    {move === null
+                      ? on!.title
+                      : reviewing
+                        ? 'Finish the review first'
+                        : home
+                          ? 'Price scenario'
+                          : question(move, borrowedNow(plug) !== null)}
                   </h4>
                   {move === null && on!.soundAlike ? (
                     <button
@@ -1024,7 +1039,7 @@ export function Palette({
                       {on!.soundAlike.label}
                     </button>
                   ) : null}
-                  {move === null ? <small>{on!.note}</small> : null}
+                  {move === null || (!home && !on!.sum) ? <small>{on!.note}</small> : null}
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
                       {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
@@ -1087,7 +1102,7 @@ export function Palette({
                         role="option"
                         aria-selected={i === at}
                         aria-disabled={!!e.off || undefined}
-                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}`}
+                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}${e.group === 'Answer' ? ' says' : ''}`}
                         data-on={i === at || undefined}
                         tabIndex={-1}
                         onPointerMove={() => {
@@ -1098,7 +1113,14 @@ export function Palette({
                       >
                         {e.face}
                         <span className="name">
-                          {e.title}
+                          {alike && e.row?.thing.is === 'more' ? (
+                            <span className="f-ends">
+                              <span>{alike}</span>
+                              <span>{e.title.slice(alike.length)}</span>
+                            </span>
+                          ) : (
+                            e.title
+                          )}
                           {e.note ? <small>{e.note}</small> : null}
                         </span>
                         {e.end ?? null}
@@ -1306,7 +1328,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
-    near = aheadAt(v, 'target');
+    near = aheadAt(v, 'target'),
+    openPos = useKnown(plug.positions)?.find((p) => p.market === market),
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   return (
     <div className="coin-look">
       <header>
@@ -1329,7 +1353,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         ) : null}
         {stop.at ? (
           <Pair
-            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
+            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide)}
             t={tone(stop.makes ?? v.bare?.stop)}
           >
             <Makes of={stop.makes} bare={v.bare?.stop} />
@@ -1341,12 +1365,15 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide)} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}
         {stop.whole ? (
-          <Pair name="The whole trade at its stops" t={tone(stop.whole)}>
+          <Pair
+            name={`The whole trade at its ${stopSide === 'short' ? 'auto-closes' : stopSide ? 'auto-sells' : 'auto-exits'}`}
+            t={tone(stop.whole)}
+          >
             {makes(stop.whole)}
           </Pair>
         ) : null}

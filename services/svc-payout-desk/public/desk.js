@@ -1,4 +1,21 @@
-import { h, $, show, ApiError, api, memory, wallet, csvOf, when, money, heading, short, txLink, action, isLess } from './common.js';
+import {
+  h,
+  $,
+  show,
+  ApiError,
+  api,
+  memory,
+  wallet,
+  csvOf,
+  when,
+  money,
+  heading,
+  short,
+  txLink,
+  action,
+  isLess,
+  untilFinal,
+} from './common.js';
 
 /** The firm's side: lists, what is wrong with them, asking for approval, and what became of each payout. */
 const STATES = {
@@ -58,8 +75,14 @@ function signInForm() {
       h('h3', {}, 'Open or manage your desk'),
       config.accountsOnly && h('p', {}, 'A new desk is opened from inside INTAFACED. If you have one, sign in here with its wallet.'),
       field('Name of the firm, the first time', name),
-      field('Safe address, if the firm pays from a Safe (a wallet with several owners)', safe),
-      action('Sign in with wallet', async () => {
+      !config.practice && field('Safe address, if the firm pays from a Safe (a wallet with several owners)', safe),
+      config.practice &&
+        h(
+          'p',
+          { className: 'small' },
+          'The wallet above is made for you in this browser. It gets 10,000 USDC that aren’t real when you sign in.',
+        ),
+      action(config.practice ? 'Sign in with this wallet' : 'Sign in with wallet', async () => {
         const proof = await signed(safe.value.trim());
         const answer = await api('POST', '/v1/firms', { name: name.value.trim() || 'My firm', ...proof });
         session = answer.sessionKey;
@@ -106,6 +129,8 @@ async function textOf(file) {
 
 /** One list: pasted, or read from a file into the same box, so that what is sent is what can be seen. */
 function listBox(now = '') {
+  const fill = (label, large) =>
+    h('button', { type: 'button', className: 'quiet', onclick: () => (box.value = window.practice.list(large)) }, label);
   const box = h('textarea', { placeholder: `${EXAMPLE}\nAda,0x…,dec-1,1250.50`, spellcheck: false, value: now });
   const file = h('input', { type: 'file', accept: '.csv,text/csv,text/plain' });
   const said = h('div', { role: 'status' });
@@ -128,6 +153,9 @@ function listBox(now = '') {
       return { csv: box.value };
     },
     nodes: [
+      window.practice &&
+        now === '' &&
+        h('div', { className: 'actions' }, fill('Fill in three made-up people', false), fill('Three that need a second approver', true)),
       field('A CSV file', file),
       said,
       field('Or paste it here. The first row has to name the columns; address and amount are needed.', box),
@@ -195,6 +223,17 @@ function settingsForm() {
     firm.walletKind === 'safe'
       ? h('p', { className: 'small' }, 'You pay from a Safe. The Safe itself says how many owners must approve.')
       : field('Second approver. Then nobody is paid without both of you.', second),
+    firm.walletKind !== 'safe' &&
+      window.practice &&
+      h(
+        'div',
+        { className: 'actions' },
+        h(
+          'button',
+          { type: 'button', className: 'quiet', onclick: () => (second.value = window.practice.addressOf()) },
+          'Take my practice wallet “A second approver”',
+        ),
+      ),
     field('Most USDC for one person', person),
     field('Most USDC for one payout', payout),
     action('Save, with your wallet', async () => {
@@ -393,7 +432,8 @@ function buttons(p) {
     list.push(action('Ask for approval again', act('request', { version: p.version, acceptWarnings: p.warnings })));
   if (p.approveUrl && ['awaiting_approval', 'approved'].includes(p.state))
     list.push(h('a', { href: p.approveUrl, target: '_blank' }, 'Open the approval page'));
-  if (p.state === 'approved')
+  // The wallet for practice only signs, and there we always send it.
+  if (p.state === 'approved' && !config.practice)
     list.push(
       action(
         'Send it from my own wallet',
@@ -475,7 +515,7 @@ function detail(p, statement) {
       p.networkCost &&
         row(
           'Network fee',
-          `${p.networkCost.eth} test ETH${
+          `${p.networkCost.eth}${config.practice ? '' : ' test'} ETH${
             !p.networkCost.estimated
               ? ''
               : config.relayer === 'off'
@@ -509,7 +549,7 @@ function detail(p, statement) {
           `${money(p.result.returned)} for ${p.result.returnedPeople} people. USDC refused their address${
             p.final
               ? ', and you have that money back.'
-              : '. In about 15 minutes that is certain. Until then the network can still change it, so do not pay them again yet.'
+              : `. In about ${untilFinal(config.practice)} that is certain. Until then the network can still change it, so do not pay them again yet.`
           }`,
         ),
       statement &&
@@ -585,7 +625,7 @@ async function load() {
       'Pays from ',
       h('span', { className: 'mono' }, firm.wallet),
       firm.walletKind === 'safe' ? ', a Safe.' : '.',
-      ` ${config.network}, a test network. We never hold the money.`,
+      config.practice ? ' We never hold the money.' : ` ${config.network}, a test network. We never hold the money.`,
     ),
     h(
       'p',

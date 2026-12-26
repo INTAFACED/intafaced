@@ -4,7 +4,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
-import { stopAction, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
@@ -58,6 +58,7 @@ import { triesAgain } from '../columns/kept.ts';
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
+import { GuestDoor, useVisits } from './parts/TakeOver';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 import { Guarded, Guards } from './Guards';
@@ -469,6 +470,10 @@ function Confirm({
       )
     );
   };
+  const reviewSide = draftExitSide(d, current?.side, m?.kind === 'spot');
+  const reviewGuard = reviewSide ? stopNoun(reviewSide) : 'auto-exit';
+  const reviewGuardCap = reviewSide ? stopCap(reviewSide) : 'Auto-exit';
+  const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : 'No auto-exit';
   return (
     <>
       {sealed.changed?.map((change, i) => (
@@ -482,7 +487,9 @@ function Confirm({
       {swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
           <span>
-            {cover!.taken ? 'Leave the added ' + units(cover!.adds) + ' without a stop' : 'Cover the added ' + units(cover!.adds) + ' too'}
+            {cover!.taken
+              ? `Leave the added ${units(cover!.adds)} without an ${reviewGuard}`
+              : 'Cover the added ' + units(cover!.adds) + ' too'}
           </span>
           {letters && (
             <>
@@ -519,7 +526,12 @@ function Confirm({
         {(opening(d) || d.do === 'protect') && (
           <>
             {stays && (
-              <Pair name={(several ? 'Stops' : 'Stop ' + price(stays)) + (part ? ' · what it covers' : told('stop', ' · est.'))}>
+              <Pair
+                name={
+                  (several ? `${reviewGuardCap}s` : `${reviewGuardCap} ${price(stays)}`) +
+                  (part ? ' · what it covers' : told('stop', ' · est.'))
+                }
+              >
                 <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Pair>
             )}
@@ -527,14 +539,14 @@ function Confirm({
               <Pair
                 name={
                   at === 'none'
-                    ? 'Stop'
+                    ? reviewGuardCap
                     : at === 'entry'
                       ? 'Break-even'
-                      : 'Stop ' + price(at) + (adds ? those + ', about' : told('stop', ' · about'))
+                      : `${reviewGuardCap} ${price(at)}` + (adds ? those + ', about' : told('stop', ' · about'))
                 }
               >
                 {at === 'none' ? (
-                  <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
+                  <span className="warn">{d.do === 'protect' ? 'Remove' : reviewNoStop}</span>
                 ) : stopResult != null ? (
                   <span className={tone(stopResult)}>{makes(stopResult)}</span>
                 ) : d.do === 'open' && !v.price ? (
@@ -551,17 +563,17 @@ function Confirm({
               </Pair>
             )}
             {reach && (
-              <Pair name={STOP_SAYS.reach(reach, price(reach.price))}>
+              <Pair name={STOP_SAYS.reach(reach, price(reach.price), reviewSide)}>
                 <span className={tone(reach.makes)}>{makes(reach.makes)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (
-              <Pair name={several || !stands || cmp(stands, at!) !== 0 ? 'Whole position at its stops' : 'Whole position'}>
+              <Pair name={several || !stands || cmp(stands, at!) !== 0 ? `Whole position at its ${reviewGuard}s` : 'Whole position'}>
                 <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Pair>
             )}
             {part && (adds || stays) && (
-              <Pair name="Stops cover">
+              <Pair name={`${reviewGuardCap} covers`}>
                 <span className="warn">
                   {units(part.covers)} of {units(part.of)} {base(d.market)}
                 </span>
@@ -599,12 +611,12 @@ function Confirm({
               name={
                 left.stop
                   ? several && d.do === 'close'
-                    ? 'Stops' + told('stop', ' · est.')
-                    : 'Stop ' + price(left.stop) + told('stop', ' · est.')
-                  : 'Stop'
+                    ? `${reviewGuardCap}s` + told('stop', ' · est.')
+                    : `${reviewGuardCap} ${price(left.stop)}` + told('stop', ' · est.')
+                  : reviewGuardCap
               }
             >
-              {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">No stop</span>}
+              {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">{reviewNoStop}</span>}
             </Pair>
             {left.stop && since('stop')}
             {left.target && (
@@ -647,7 +659,7 @@ function Confirm({
             </span>
           </Pair>
         )}
-        {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin, true)}</Pair>}
+        {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
@@ -1885,18 +1897,24 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       )}
       {tooLate(current ?? r, stop) && (
         <p role="status" className="warn">
-          Liquidation at {price((current ?? r).liquidation)} comes before this stop.
+          Liquidation at {price((current ?? r).liquidation)} comes before this {stopNoun(r.side)}.
         </p>
       )}
       {!stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
       {atStop(trial) != null && (
-        <Pair name={aheadAt(trial, 'stop') === null ? 'At stop · est. after fees' : 'At stop from now · est. after fees'}>
+        <Pair
+          name={
+            aheadAt(trial, 'stop') === null
+              ? `At ${stopNoun(r.side)} · est. after fees`
+              : `At ${stopNoun(r.side)} from now · est. after fees`
+          }
+        >
           <b className={tone(atStop(trial))}>{makes(atStop(trial))}</b>
         </Pair>
       )}
       {wider && (
         <p role="status" className="warn">
-          {wider.less ? cash(wider.less) + ' more at risk.' : 'This moves your stop further away.'}
+          {wider.less ? cash(wider.less) + ' more at risk.' : `This moves your ${stopNoun(r.side)} further away.`}
         </p>
       )}
       <button className="primary" data-start={initialStop && canEdit ? '' : undefined} disabled={!canEdit} onClick={() => review(exits)}>
@@ -1994,7 +2012,11 @@ export function Edit({ item, stop }: { item: Position | Order; stop?: Dec }) {
 export function Risk() {
   return (
     <Card title="What can hurt me?">
-      <RiskList />
+      {useVisits() ? (
+        <GuestDoor says="Nothing yet: you have no account open. Once you do, this lists what your open trades could cost you." />
+      ) : (
+        <RiskList />
+      )}
     </Card>
   );
 }

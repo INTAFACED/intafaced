@@ -50,12 +50,14 @@ import {
   judgeOpen,
   leverageFor,
   onceAdded,
+  onceItsLeverage,
   PAST_END,
   pastEnd,
   reaches,
   reachOf,
   standsOn,
   tooLate,
+  waitsOnce,
   withOldStop,
   WRONG_SIDE,
   type Found,
@@ -246,7 +248,7 @@ function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
   if (share > SCALE) return stopping('size', 'next.size_share', 'Say how much of what fits you want to use, up to all of it.');
   const [lot, side, least] = [lotOf(f), sideOf(draft), leastOf(prices, f)];
   const { leverageBps: leverage, marginMode } = leverageOf(draft, f) ?? {};
-  const [free, fee] = [dec(freeFor(f, marginMode)), dec(ratesOf(f, side, prices[0]!).in)];
+  const [free, fee] = [dec(freeFor(onceItsLeverage(draft, f), marginMode)), dec(ratesOf(f, side, prices[0]!).in)];
   if (free === null || fee === null || !leverage)
     return stopping('size', 'next.most_unread', "How much fits can't be worked out right now. Set the size in coins or by its value.");
   // value × (1 ÷ leverage + fee) = free, both of them out of ten thousand. A little stays back for the last digits, which are rounded up.
@@ -442,6 +444,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
   const each = rungs.map((rung) => judgeOpen(oneOf(draft, rung), f));
   const problems = rulesOf(each);
   const leverage = leverageOf(draft, f);
+  const set = onceItsLeverage(draft, f);
   const preview = blank(f, leverage?.marginMode);
   if (each.some((one) => one.preview.size === null)) return { problems, order: null, preview: { ...preview, problems } };
 
@@ -461,7 +464,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     size: str(size),
     position: held ?? undefined,
     cost,
-    free: freeFor(f, leverage?.marginMode),
+    free: freeFor(set, leverage?.marginMode),
   });
 
   const stop = draft.stop === 'none' || cantStand(problems, 'stop') ? null : canonical(draft.stop);
@@ -470,7 +473,8 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
 
   // With too little money for it there is no trade, so no place where the exchange would close it either: that isn't said then.
   const past = missing ? null : stop && pastStop(draft, rungs, f);
-  if (missing)
+  // Where what waits there already keeps too much at that leverage, no size of theirs is at fault.
+  if (missing && !problems.some(({ code }) => code === 'next.leverage_short'))
     problems.push(
       stopping('size', 'next.margin_short', `You need ${shown(centsUp(missing))} ${quote} more in your trading account for this size.`),
     );
@@ -513,6 +517,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     size: str(size),
     value,
     margin,
+    ...waitsOnce(draft, f),
     price: str(average),
     fee,
     ...(venue !== null && platform !== null ? { feeParts: { venue, platform } } : {}),
@@ -530,7 +535,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     ...reaches(side, reach, decOrNull(atReach), end),
     // All of them wait: nothing on the position changes yet, and without one there is nothing to guard yet.
     exits: held && standsOn(held, f),
-    after: afterOpen(f, { side, size: str(size), price: str(average), likely: str(average), rests: true, margin, fee, leverage }),
+    after: afterOpen(set, { side, size: str(size), price: str(average), likely: str(average), rests: true, margin, fee, leverage }),
   };
   return { problems, order: problems.some((one) => one.weight === 'stops') ? null : { side, rungs, exits }, preview: figures };
 }
@@ -610,7 +615,7 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
   const { side, rungs, exits } = order;
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
-  const { steps, wanted } = sooner;
+  const { steps, wanted, keeps } = sooner;
   if (!wanted.leverage) return no('next.leverage_unread', `Your leverage in ${coin} can't be read right now. Try again in a moment.`);
   const before = steps.map((step) => step.words);
   // One name for the ladder and one for each order in it, both fixed here: whatever is sent, asked about or tried again later goes by these.
@@ -655,7 +660,7 @@ export function planLadder(draft: Ladder, f: Facts): Planned {
     plan: {
       market: market.symbol,
       preview,
-      words: [...before, wordsOf(draft, order, preview, coin)].join(' '),
+      words: [...before, ...keeps, wordsOf(draft, order, preview, coin)].join(' '),
       steps,
       spends: true,
       closes: false,

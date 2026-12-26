@@ -39,6 +39,7 @@ import {
   plain,
   priced,
   stepOf,
+  useStepOf,
   tone,
   typedNumber,
   useAsset,
@@ -238,7 +239,7 @@ export function TradeForm({
       write(v);
     },
     lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
-    free = useFreeIn(account, m, same?.marginMode);
+    free = useFreeIn(account, m, same, String(lever));
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
     weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },
@@ -279,6 +280,7 @@ export function TradeForm({
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
+    asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
@@ -550,7 +552,7 @@ export function TradeForm({
         </div>
       ) : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
-      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
+      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={asks}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
       {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
@@ -696,6 +698,7 @@ function Exchange({
     hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
+    asks = useStepOf(trouble),
     ready = !!s?.draft && !(kind === 'at' && !good(at)),
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     inCoinMode = inCoins || Boolean(word),
@@ -883,7 +886,7 @@ function Exchange({
           ) : null}
         </div>
       ) : null}
-      <Press press={go} off={!ready} step={stepOf(trouble)}>
+      <Press press={go} off={!ready} step={asks}>
         {n ? <Fresh market={a?.own}>Review</Fresh> : 'Type how much'}
       </Press>
       {!n ? (

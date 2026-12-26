@@ -43,6 +43,12 @@ test('what arrived leads, and what left stands under it with its fee', () => {
   });
 });
 
+// Catches: "$50,000.00 arrived at outside", for money that left to an address nobody told us (seen on a borrowed account, 27 Dec 2026).
+test('an end without an address is told as a whole sentence', () => {
+  const o = outcomeOf(move({ kind: 'withdraw', to: { where: 'outside', address: null } }));
+  expect([o.lead, o.line]).toEqual(['Arrived at an outside address', '$24.00 arrived at an outside address']);
+});
+
 const FLIES = { state: 'moving', now: { where: 'on its way', words: 'On its way to Mara.' } } as const;
 const HOME = { where: 'trading', words: '$25 is in your trading account.' } as const;
 

@@ -1,5 +1,6 @@
 /** What led to a line. For a trade: the way of the price while it was open, every step with its cost, and what its stop had said. */
 import { coverOf } from '../../base/cover.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
@@ -344,11 +345,11 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
       <Steps id={t.id} market={t.market} from={t.openedAt} to={t.closedAt} m={m} sum={t.result} last="The whole trade" />
       {s ? (
         <p className="s-said">
-          Its stop at {priced(m, s.stop)} would have {toPixel(s.amount) < 0 ? 'cost' : 'kept'} <b>{cash(s.amount).replace('−', '')}</b>.
-          {parts.length ? ` The difference: ${parts.join(', ')}.` : ''}
+          Its {stopNoun(t.side)} at {priced(m, s.stop)} would have {toPixel(s.amount) < 0 ? 'cost' : 'kept'}{' '}
+          <b>{cash(s.amount).replace('−', '')}</b>.{parts.length ? ` The difference: ${parts.join(', ')}.` : ''}
         </p>
       ) : s === null ? (
-        <p className="s-said">It had no stop.</p>
+        <p className="s-said">It had no {stopNoun(t.side)}.</p>
       ) : null}
       {children}
       {again ? (
@@ -360,19 +361,26 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
       <Foot
         market={t.market}
         id={t.id}
-        more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
+        more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? `by its ${stopNoun(t.side)}` : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
       />
     </>
   );
 }
 /** What stands under an open trade about its stop, where that isn't simply there. */
-const AND: Readonly<Record<ReturnType<typeof coverOf>['is'], string>> = {
-  whole: '',
-  part: ', with a stop for only a part of it',
-  late: ', with a stop that comes after its liquidation',
-  fired: ', its stop fired',
-  none: ', without a stop',
-  unread: '',
+const andStop = (state: ReturnType<typeof coverOf>['is'], side: Side): string => {
+  const guard = stopNoun(side);
+  switch (state) {
+    case 'part':
+      return `, with an ${guard} for only a part of it`;
+    case 'late':
+      return `, with an ${guard} that comes after its liquidation`;
+    case 'fired':
+      return `, its ${guard} fired`;
+    case 'none':
+      return `, without an ${guard}`;
+    default:
+      return '';
+  }
 };
 function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Element {
   const m = useMarket(p.market),
@@ -385,7 +393,7 @@ function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Elem
       />
       <Steps market={p.market} from={from} to={now} m={m} sum={p.profit} last="The price since then" open />
       {children}
-      <Foot market={p.market} id={null} more={`Open for ${long(now - from)}${AND[coverOf(p).is]}`} />
+      <Foot market={p.market} id={null} more={`Open for ${long(now - from)}${andStop(coverOf(p).is, p.side)}`} />
     </>
   );
 }

@@ -104,6 +104,10 @@
     color: var(--ap-up);
   }
 }
+/* The head of the column says it. Only where there is no head does it stand here. */
+.ap .ap-fees {
+  display: none;
+}
 .ap .ap-rows {
   display: grid;
   grid-template-columns: minmax(max-content, 1.25fr) repeat(3, minmax(max-content, 1fr)) minmax(max-content, 1.15fr);
@@ -318,6 +322,9 @@
   }
   .ap .ap-head {
     display: none;
+  }
+  .ap .ap-fees {
+    display: inline;
   }
   .ap .ap-rows {
     grid-template-columns: repeat(3, minmax(0, 1fr));

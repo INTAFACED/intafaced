@@ -236,3 +236,10 @@ describe('two approvers at the same moment', () => {
     for (const asked of all) expect(received.get(asked.lines[0]!.address.toLowerCase())).toEqual([usdc(asked.lines[0]!.amount)]);
   });
 });
+
+it('practice does not start on a node that is no practice network, whatever its address is', async () => {
+  // Gives money to whoever signs in, so it asks who it speaks to.
+  const start = w.start({ env: { PAYOUT_DESK_PRACTICE: 'on' } });
+  if (process.env.PAYOUT_DESK_TEST_CHAIN === 'pretend') await expect(start).rejects.toThrow('practice.not_a_practice_network');
+  else await expect(start).resolves.toBeDefined();
+});
