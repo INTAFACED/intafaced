@@ -1406,7 +1406,7 @@ describe('the margin an order names', () => {
     const w = world();
     const tab = w.tab();
     const made = await reviewed(tab, buy({ marginMode: 'isolated', ...(leverage ? { leverage } : {}) }));
-    expect(made.words).toContain('Set your leverage in ETH to 5x, isolated margin.');
+    expect(made.words).toMatch(/^Buy .* Your leverage in ETH becomes 5x, isolated margin\.$/);
     expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
     expect(sent(w).map(({ kind }) => kind)).toEqual(['update_leverage', 'place_orders']);
     expect(sent(w)[0]).toMatchObject({ symbol: 'ETH-PERP', leverageBps: 50_000, marginMode: 'isolated' });
@@ -1418,7 +1418,7 @@ describe('the margin an order names', () => {
     const same = await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }));
     expect(same.words).not.toContain('leverage');
     const both = await reviewed(tab, buy({ leverage: '3', marginMode: 'isolated' }));
-    expect(both.words).toContain('Set your leverage in ETH to 3x, isolated margin.');
+    expect(both.words).toMatch(/^Buy .* Your leverage in ETH becomes 3x, isolated margin\.$/);
   });
 
   // Catches: a review that says "5× cross" and an order that goes out isolated, because another tab changed the market in between.
@@ -1494,7 +1494,7 @@ describe('the margin an order names', () => {
       refused: 'next.margin_mode_open',
       words: 'Isolated or cross can only be changed while you have nothing open in ETH.',
     });
-    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).not.toContain('Set your leverage');
+    expect((await reviewed(tab, buy({ leverage: '5', marginMode: 'cross' }))).words).not.toContain('our leverage');
   });
 
   it('is refused where the market doesn’t take it', async () => {
