@@ -329,8 +329,8 @@ export function Decide({
         ways={ways}
         says={
           many
-            ? 'The other trades go by the same percent. A jump past a stop fills worse.'
-            : 'With the fees of what closes. A jump past a stop fills worse.'
+            ? 'Since entry. The other trades go by the same percent. A jump past a stop fills worse.'
+            : 'Since entry, with the fees of what closes. A jump past a stop fills worse.'
         }
       />
       <div className="curtainFoot">

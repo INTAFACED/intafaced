@@ -6,6 +6,7 @@ import {
   Activity,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,8 +16,11 @@ import {
   type RefObject,
 } from 'react';
 import {
+  against,
   backToNow,
   doneRecorded,
+  beginsWith,
+  didWith,
   liveTheirs,
   handOver,
   mayTurn,
@@ -198,6 +202,7 @@ function Hour({
       // They went back meanwhile: nothing opens over what they look at now.
       if (!here.current) return { ok: true };
       doneRecorded();
+      if (scenario.source === 'recorded') didWith(decision);
       const runs = shows(scenario, decision) && plays(scenario, it.value);
       if (scenario.source !== 'recorded')
         liveTheirs(
@@ -215,6 +220,12 @@ function Hour({
     },
     [scenario],
   );
+  // They were told what their choice comes to here, and pressed to see it.
+  const start = useEffectEvent((): void => {
+    const as = scenario.source === 'recorded' ? null : beginsWith();
+    if (as) void decide(as === 'nothing' ? null : against(null, scenario.primaryMarket, scenario.positions.length));
+  });
+  useEffect(() => start(), []);
   const own = useMemo(() => {
     const room = roomOf(window),
       w = Math.max(300, Math.round(room.w - 8)),

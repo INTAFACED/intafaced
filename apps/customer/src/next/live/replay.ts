@@ -18,6 +18,7 @@ import type {
   ReplayPart,
   ReplayScenarioPublic,
 } from '../plug/replay';
+import { against as againstIt } from '../base/recorded';
 import { cell, type Cell } from './cell';
 import { derive, type Store } from './store';
 
@@ -175,13 +176,16 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
   };
   /** The same run that "Do nothing" gets. Null: it didn't come, and nothing is said about it. */
   const heldThrough = async (of: ReplayScenarioPublic): Promise<ReplayHeld | null> => {
-    const it = await part.run({ scenarioId: of.id, decisionB: null }).catch(() => null);
+    const it = await part
+      .run({ scenarioId: of.id, decisionB: againstIt(null, of.primaryMarket, of.positions.length), decisionA: null })
+      .catch(() => null);
     if (!it?.ok || it.value.baseline.refused !== null) return null;
     const { startEquity: from, endEquity: to } = it.value.baseline;
     return {
       from,
       to,
       traded: it.value.traderChangeBeforeFunding ?? null,
+      closing: it.value.changed.refused === null ? it.value.differenceCents : null,
       trades: of.positions.length,
       way: it.value.baseline.frames.map(({ atMs, equity }) => ({ atMs, equity })),
       startMs: of.startMs,

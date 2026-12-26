@@ -375,6 +375,9 @@
     border-top: 1px solid var(--line);
     font-weight: 560;
   }
+  & .two .really {
+    grid-template-columns: minmax(0, 1fr) 0 auto;
+  }
   & .two .mine :is(dt, dd:nth-of-type(1)) {
     color: var(--fg);
     font-weight: 560;

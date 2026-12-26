@@ -101,7 +101,10 @@ it('says with them what holding on came to, and offers them without it when nobo
       endEquity: '716759.511556084498114223',
       frames: [{ atMs: 603_000, equity: '716759.511556084498114223', cash: '716759.511556084498114223', events: [] }],
     },
-    one = exchange(async () => ({ ok: true, data: { baseline, traderChangeBeforeFunding: '-3867.860283' } })),
+    one = exchange(async () => ({
+      ok: true,
+      data: { baseline, changed: { refused: null }, differenceCents: '3712.44', traderChangeBeforeFunding: '-3867.860283' },
+    })),
     began = one.part.ahead!({ address: A });
   await vi.advanceTimersByTimeAsync(1);
   one.ends(found(3_000));
@@ -113,6 +116,7 @@ it('says with them what holding on came to, and offers them without it when nobo
       from: baseline.startEquity,
       to: baseline.endEquity,
       traded: '-3867.860283',
+      closing: '3712.44',
       startMs: 3_000,
       endMs: 603_000,
       way: [{ atMs: 603_000, equity: baseline.endEquity }],

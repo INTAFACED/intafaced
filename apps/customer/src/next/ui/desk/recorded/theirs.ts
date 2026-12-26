@@ -7,8 +7,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   accountAsked,
   accountWished,
+  beginWith,
   bringTheirs,
   livedTheirs,
+  type Did,
   type Lived,
   readingAs,
   recordedAt,
@@ -47,8 +49,8 @@ export interface Theirs {
   readonly why: string;
   /** The same hour from the exchange once more: it keeps one for a quarter of an hour, and loses it when it starts anew. */
   renew(hour: ReplayScenarioPublic): Promise<ReplayScenarioPublic | null>;
-  /** The whole desk turns to them. */
-  turn(): void;
+  /** The whole desk turns to them. `as`: they have decided already, so they run at once. */
+  turn(as?: Did): void;
   readonly turns: boolean;
   readonly fault: string;
 }
@@ -146,26 +148,30 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
       },
       [from, hours],
     );
-  const turn = useCallback(() => {
-    if (!from || turns) return;
-    works(true);
-    tell('');
-    void hours
-      .fromAddress(from)
-      .catch(() => ({ ok: false as const, words: 'The ten minutes did not load. Try again.' }))
-      .then((it) => {
-        if (here.current !== key) return;
-        works(false);
-        // They went to another room meanwhile, and nothing takes them back from there.
-        if (left.current) return;
-        if (!it.ok) return tell(it.words);
-        if (!it.value.ok) return tell(it.value.words);
-        bringTheirs(hours, it.value.scenario, key ?? undefined);
-        goes({ who, from: open });
-        set(false);
-        takeOver(THEIRS);
-      });
-  }, [from, hours, key, who, open, set, turns]);
+  const turn = useCallback(
+    (as?: Did) => {
+      if (!from || turns) return;
+      works(true);
+      tell('');
+      void hours
+        .fromAddress(from)
+        .catch(() => ({ ok: false as const, words: 'The ten minutes did not load. Try again.' }))
+        .then((it) => {
+          if (here.current !== key) return;
+          works(false);
+          // They went to another room meanwhile, and nothing takes them back from there.
+          if (left.current) return;
+          if (!it.ok) return tell(it.words);
+          if (!it.value.ok) return tell(it.value.words);
+          bringTheirs(hours, it.value.scenario, key ?? undefined);
+          goes({ who, from: open });
+          set(false);
+          beginWith(as ?? null);
+          takeOver(THEIRS);
+        });
+    },
+    [from, hours, key, who, open, set, turns],
+  );
   return useMemo(
     () =>
       key === null ? null : { open, show: set, weighs, weigh, began, held, been, lived, phase, again, why, renew, turn, turns, fault },

@@ -120,6 +120,21 @@ export interface Came {
 export interface Lived {
   readonly missed: Came | null;
 }
+/** What somebody did with the recorded trade. At a real account they are told what the same comes to there, and nobody asks them twice. */
+export type Did = 'closed' | 'nothing';
+let did: Did | null = null,
+  begins: Did | null = null;
+export const didBefore = (): Did | null => did;
+export const didWith = (d: ReplayDecision): void => {
+  did = d === null ? 'nothing' : d.kind === 'close_all' || (d.kind === 'close' && d.orderType === 'market') ? 'closed' : null;
+};
+/** The hour that opens next runs with that at once. Asked for only once. */
+export const beginWith = (as: Did | null): void => void (begins = as);
+export const beginsWith = (): Did | null => {
+  const as = begins;
+  begins = null;
+  return as;
+};
 /** Whose ten minutes somebody has decided on this page. Like the names below it stays in the page's memory. */
 const livedHere = new Map<string, Lived>();
 export const livedTheirs = (who: string | null): Lived | null => (who === null ? null : (livedHere.get(who) ?? null));

@@ -9,7 +9,7 @@ import { clockTime } from '../../../base/shared';
 import type { Dec, Market } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { coinOf, pastOf, usd, verdictOf } from '../../replay/format';
-import { displayedChange } from '../../replay/receipt';
+import { displayedChange, tradedInThem } from '../../replay/receipt';
 import { cash, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import { Decide } from './Decide';
 import { useKeysHere } from './keys';
@@ -34,7 +34,17 @@ const nameOf = (d: ReplayDecision, many: boolean): string =>
 /** What it has made since the decision. Of the sums that stand there, so that whoever subtracts them finds the same. */
 const madeOf = (one: Run['mine'], at: number): Dec => displayedChange(one.frames[at]!.equity, one.startEquity);
 /** The two accounts beside each other, at the moment the desk stands at. The question counted from the entry; from here on it counts from the decision. */
-function Two({ run, time, many }: { run: Run; /** What the desk's own clock says. */ time: number; many: boolean }) {
+function Two({
+  run,
+  time,
+  many,
+  really,
+}: {
+  run: Run;
+  /** What the desk's own clock says. */ time: number;
+  many: boolean;
+  /** What the trader came to who did something else in them. Null: just that, or nobody knows. */ really: Dec | null;
+}) {
   const apart = sub(madeOf(run.mine, run.at), madeOf(run.other, run.at));
   const row = (one: Run['mine'], name: string, kind: 'mine' | 'other') => {
     const f = one.frames[run.at]!,
@@ -62,6 +72,14 @@ function Two({ run, time, many }: { run: Run; /** What the desk's own clock says
           <dt>Difference</dt>
           <dd />
           <dd className={tone(apart)}>{cash(apart, true)}</dd>
+        </div>
+      )}
+      {/* Whoever has decided asks this next. It is worked out from public trades, so it is about that much. */}
+      {run.over && really && (
+        <div className="really">
+          <dt>What its trader did came to about</dt>
+          <dd />
+          <dd className={tone(really)}>{cash(really, true)}</dd>
         </div>
       )}
     </dl>
@@ -220,7 +238,7 @@ export function Curtain() {
             <div className="nextRoom" inert={!run.over}>
               <div>{run.over && <Next now={now} />}</div>
             </div>
-            <Two run={run} time={now.time} many={many} />
+            <Two run={run} time={now.time} many={many} really={theirs ? tradedInThem(now.held) : null} />
             <Race of={now.scenario} mine={run.mine} other={run.other} at={run.at} />
             {run.over && <Ways now={now} />}
           </>

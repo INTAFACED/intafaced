@@ -6,7 +6,7 @@ import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type 
 import { coverOf, shareCovered } from '../../../base/cover';
 import { abs, add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { pageNow } from '../../../base/first-look';
-import { FIRST, recordedDone, takeOver, type Came } from '../../../base/recorded';
+import { didBefore, FIRST, recordedDone, takeOver, type Came } from '../../../base/recorded';
 import { against, DEFAULT_MOVE, moveOf } from '../../../base/trade-risk';
 import type { Dec, Live, Market, Plug, Position } from '../../../plug';
 import type { Tried } from '../../../plug/copy';
@@ -67,7 +67,7 @@ function Costliest({
       </p>
       {drawn && lost && held && <Fall of={held} />}
       {began ? (
-        <button type="button" className={look} disabled={turns} onClick={turn}>
+        <button type="button" className={look} disabled={turns} onClick={() => turn()}>
           {turns ? 'Opening…' : 'Replay these ten minutes'}
         </button>
       ) : again ? (
@@ -116,7 +116,29 @@ function useLeads(p: Plug, theirs: Theirs, tried: Tried | null): boolean {
 }
 function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs }) {
   const lost = lostInThem(held),
-    at = clockTime(began!, 'device', { bare: true });
+    at = clockTime(began!, 'device', { bare: true }),
+    [did] = useState(didBefore);
+  // They have decided about the recorded trade a moment ago. Here it says what the same would have come to, and nobody asks them again.
+  if (did && lost && held?.closing) {
+    const same = pastOf(did === 'nothing' ? null : { kind: 'close_all' }, held.closing, true);
+    if (same.sum !== null)
+      return (
+        <>
+          <small className="kicker">{`${dateTime(began!)} to ${clockTime(held.endMs, 'device', { bare: true })}`}</small>
+          <h2 role="status">
+            You {did === 'nothing' ? 'did nothing' : 'closed'}. Here that {same.did}{' '}
+            <span className={same.good ? 'pos' : 'neg'}>{usd(same.sum)}</span>.
+          </h2>
+          <Fall of={held} />
+          <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
+            {fault || `${theTrades(held, 'Its')} lost ${cash(lost)} in ten minutes.`}
+          </p>
+          <button type="button" className="primary lead" disabled={turns} onClick={() => turn(did)}>
+            {turns ? 'Opening…' : 'Watch these ten minutes'}
+          </button>
+        </>
+      );
+  }
   return (
     <>
       <small className="kicker">
@@ -135,7 +157,7 @@ function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs 
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
         {fault || `This desk goes back to ${at}. What would you have done?`}
       </p>
-      <button type="button" className="primary lead" disabled={turns} onClick={turn}>
+      <button type="button" className="primary lead" disabled={turns} onClick={() => turn()}>
         {turns ? 'Opening…' : 'Replay these ten minutes'}
       </button>
     </>

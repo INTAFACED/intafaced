@@ -251,6 +251,8 @@ export interface ReplayHeld {
   readonly to: Dec;
   /** What the account itself came to in them, with whatever it traded. Null: nobody knows. */
   readonly traded: Dec | null;
+  /** How much better closing everything at their beginning would have come out, as the result says it. Null: nobody knows. */
+  readonly closing: Dec | null;
   readonly trades: number;
   /** What it was worth on the way. */
   readonly way: readonly { readonly atMs: Time; readonly equity: Dec }[];

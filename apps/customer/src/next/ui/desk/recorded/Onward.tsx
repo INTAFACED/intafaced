@@ -44,7 +44,7 @@ export function Onward({ again = false }: { /** The trades may stand beside it, 
         </button>
       )}
       {began && (
-        <button type="button" disabled={turns} onClick={turn}>
+        <button type="button" disabled={turns} onClick={() => turn()}>
           <span role={fault ? 'alert' : undefined}>
             {fault || (
               <>

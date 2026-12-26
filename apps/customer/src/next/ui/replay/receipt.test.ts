@@ -17,6 +17,7 @@ import {
   receiptView,
   stepBreakdown,
   theTrades,
+  tradedInThem,
   visibleStepMarkets,
 } from './receipt';
 
@@ -28,7 +29,7 @@ it('subtracts the same displayed balances on the chart and labels the cent left 
 
 // Catches: an offer that names another sum than the result it leads to, by a cent of rounding, and a gain that is offered as a loss.
 it('says of the trades the very sum that the result says of doing nothing', () => {
-  const held = { trades: 9, startMs: 0, endMs: 600_000, traded: '-33.2', way: [] };
+  const held = { trades: 9, startMs: 0, endMs: 600_000, traded: '-33.2', closing: null, way: [] };
   expect(lostInThem({ ...held, from: '41575.693', to: '41542.5154' })).toBe('33.17');
   expect(lostInThem({ ...held, from: '100', to: '100.004', traded: '0.004' })).toBeNull();
   expect(lostInThem({ ...held, from: '100', to: '101', traded: '1' })).toBeNull();
@@ -37,11 +38,15 @@ it('says of the trades the very sum that the result says of doing nothing', () =
 
 // Catches: "its trades lost $1,623.54" about an account that lost $3,790.97, because it traded in the middle (a lent one on the beta, 27 Dec 2026).
 it('says that the sum is of trades left alone where the account itself came out elsewhere, or nobody knows where', () => {
-  const held = { trades: 4, startMs: 0, endMs: 600_000, way: [], from: '91260.584', to: '89637.048' };
+  const held = { trades: 4, startMs: 0, endMs: 600_000, closing: null, way: [], from: '91260.584', to: '89637.048' };
   expect(lostInThem({ ...held, traded: '-3790.969688' })).toBe('1623.53');
   expect(theTrades({ ...held, traded: '-3790.969688' }, 'Its')).toBe('Left alone, its 4 trades');
   expect(theTrades({ ...held, traded: null }, 'your')).toBe('left alone, your 4 trades');
   expect(theTrades({ ...held, traded: '-1623.53605' }, 'Its')).toBe('Its 4 trades');
+  // And only then the result has more to say about the trader.
+  expect(tradedInThem({ ...held, traded: '-3790.969688' })).toBe('-3790.969688');
+  expect(tradedInThem({ ...held, traded: '-1623.53605' })).toBeNull();
+  expect(tradedInThem({ ...held, traded: null })).toBeNull();
 });
 
 // Catches: the receipt passing a wrong row or column just because the net difference matches.
