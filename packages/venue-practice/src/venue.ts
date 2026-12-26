@@ -208,6 +208,11 @@ const ORDERS_KEPT_IN_HISTORY = 2_000;
 const MOST_CANDLES = 5_000;
 /** Twenty markets come in one answer. One whose candles are still on their way to us by then is left out, and is asked for alone. */
 const PAST_WAITS_MS = 300;
+/**
+ * A line in a list may miss this much of its newest end: the app keeps it for five minutes anyway, and the price of now stands beside it. After a
+ * break in the live line every market misses a few seconds, and it takes the reader some minutes to put those of the lists right.
+ */
+const PAST_LATE_MS = 900_000;
 /** Whoever looks at a chart waits this long for its newest minutes, and sees what is held of it until they are here. */
 const CHART_PATIENCE_MS = 700;
 const HISTORY_POINTS = 400;
@@ -893,12 +898,17 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async pastPrices(symbols: readonly string[], interval: VenueCandleInterval, limit: number): Promise<AsOf<readonly VenuePastPrices[]>> {
     const here: VenuePastPrices[] = [];
+    let wholeToMs = this.clock().getTime();
+    const late = { patienceMs: PAST_WAITS_MS, goodForMs: PAST_LATE_MS };
     const reads = symbols.map(async (symbol) => {
-      const { rows } = await this.bars(symbol, interval, { limit });
-      here.push(pastPricesOf(symbol, interval, rows));
+      const read = await this.bars(symbol, interval, { limit, soFar: true, late });
+      const toMs = read.wholeToMs ?? wholeToMs;
+      if (this.clock().getTime() - toMs > PAST_LATE_MS) return;
+      wholeToMs = Math.min(wholeToMs, toMs);
+      here.push(pastPricesOf(symbol, interval, read.rows));
     });
     await atMost(PAST_WAITS_MS, Promise.allSettled(reads));
-    return this.asOf([...here]);
+    return this.asOf([...here], new Date(wholeToMs));
   }
 
   async candles(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>> {
@@ -916,7 +926,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     );
   }
 
-  private async bars(symbol: string, interval: VenueCandleInterval, { limit, since, openBefore, soFar }: VenueCandleQuery) {
+  private async bars(
+    symbol: string,
+    interval: VenueCandleInterval,
+    { limit, since, openBefore, soFar, late }: VenueCandleQuery & { readonly late?: { patienceMs: number; goodForMs: number } },
+  ) {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`candle limit must be a whole number above 0, not ${limit}`);
     if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval) || interval === '6h')
       this.refuse('not_offered', `the real market publishes no ${interval} candles`);
@@ -929,9 +943,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const turn = turnNow();
     const want = { coin, interval, startMs, endMs: endMs - 1, turn };
     const { history } = this.options;
-    const patienceMs = turn === 'person' ? CHART_PATIENCE_MS : 0;
+    const waits = late ?? { patienceMs: turn === 'person' ? CHART_PATIENCE_MS : 0 };
     const { rows, wholeToMs } = await this.history(async () =>
-      soFar ? history.candlesSoFar({ ...want, patienceMs }) : { rows: await history.candles(want), wholeToMs: null },
+      soFar ? history.candlesSoFar({ ...want, ...waits }) : { rows: await history.candles(want), wholeToMs: null },
     );
     return { rows: rows.filter((c) => c.openMs < endMs).slice(-limit), wholeToMs };
   }

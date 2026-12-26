@@ -137,6 +137,63 @@ it('keeps showing an open chart while its newest minutes are on their way, and s
   expect((await whole).wholeToMs).toBe(last.endMs);
 });
 
+// Catches: after a break in the live line, a list of twenty markets reading each of them anew in the turn of a person, so that the chart somebody
+// then opened waited 13 seconds (seen on 26 Dec 2026), or a chart somebody looks at losing its turn to a list that shows the same market.
+it('a list gets what misses only its last minutes at once, and its repair waits behind what a person looks at', async () => {
+  const turns: string[] = [];
+  let answer = () => {};
+  const rows = Array.from({ length: 10 }, (_, i) => bar(TODAY - (9 - i) * DAY_MS));
+  const source: CandleSource = {
+    ask: (_, turn) => {
+      turns.push(turn);
+      return { answer: new Promise((take) => (answer = () => take(rows))), want: (again) => void turns.push(`then ${again}`) };
+    },
+    waitMs: () => 1_000,
+  };
+  const candles = new Candles(source, Date.now, null);
+  const ask = (): CandleAsk => ({ coin: 'BTC', interval: '1d', startMs: TODAY - 9 * DAY_MS, endMs: Date.now(), turn: 'person' });
+  candles.hears('BTC', TODAY);
+  const first = candles.soFar(ask(), 700);
+  await vi.advanceTimersByTimeAsync(0);
+  answer();
+  await first;
+  vi.setSystemTime(TODAY + 600_000);
+  candles.hears('BTC', null);
+  vi.setSystemTime(TODAY + 603_000);
+  candles.hears('BTC', Date.now());
+
+  turns.length = 0;
+  await expect(candles.soFar(ask(), 300, 900_000)).resolves.toMatchObject({ rows: { length: 10 }, wholeToMs: TODAY + 570_000 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(turns).toEqual(['later']);
+  const looked = candles.soFar(ask(), 700);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(turns).toEqual(['later', 'then person']);
+  await vi.advanceTimersByTimeAsync(700);
+  await looked;
+  answer();
+  await vi.advanceTimersByTimeAsync(0);
+
+  // both in the same moment: the person's turn counts, whoever came first
+  candles.hears('BTC', null);
+  vi.setSystemTime(TODAY + 900_000);
+  candles.hears('BTC', Date.now());
+  turns.length = 0;
+  const [looks] = [candles.soFar(ask(), 700), candles.soFar(ask(), 300, 900_000)];
+  await vi.advanceTimersByTimeAsync(0);
+  expect(turns).toEqual(['person']);
+
+  // what stood still for longer is no line of now: it is waited for
+  vi.setSystemTime(TODAY + 3_600_000);
+  let told = false;
+  void candles.soFar(ask(), 300, 900_000).then(() => (told = true));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(told).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await looks;
+  expect(told).toBe(true);
+});
+
 const HOUR_MS = 3_600_000;
 
 function instantSource(): CandleSource {

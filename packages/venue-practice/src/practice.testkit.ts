@@ -61,6 +61,8 @@ export interface World {
   readonly opens: { openMs: number; open: string; high: string; low: string; close: string; volume: string }[];
   /** The coins whose candles never come. */
   readonly silent: Set<string>;
+  /** Until when the candles held of a coin are whole; without one, up to now. */
+  readonly heldToMs: Map<string, number>;
   /** `between` gets the file while no venue has it. */
   restart(between?: () => void): void;
   close(): void;
@@ -109,12 +111,13 @@ export function world(
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
-  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent'> = {
+  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent' | 'heldToMs'> = {
     warnings: [],
     rates: [],
     opens: [],
     wide: new Map(),
     silent: new Set(),
+    heldToMs: new Map(),
   };
   const open = () =>
     new PracticeVenue({
@@ -131,7 +134,8 @@ export function world(
       warn: (message) => kept.warnings.push(message),
       history: {
         candles: async ({ coin }) => (kept.silent.has(coin) ? new Promise(() => undefined) : kept.opens),
-        candlesSoFar: async ({ endMs }) => ({ rows: kept.opens, wholeToMs: endMs }),
+        candlesSoFar: async ({ coin, endMs }) =>
+          kept.silent.has(coin) ? new Promise(() => undefined) : { rows: kept.opens, wholeToMs: kept.heldToMs.get(coin) ?? endMs },
         fundingHistory: async ({ startMs }) => kept.rates.filter((r) => r.timeMs >= startMs),
         wideBook: async ({ coin, figures }) => {
           const book = kept.wide.get(`${coin} ${figures}`);
