@@ -2,6 +2,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Danger, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
+import type { Rules } from '../../plug/rest.ts';
+import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
@@ -718,13 +720,12 @@ it('says that it reads the account until all of it is here, and only then that i
 it('gives no all-clear before the safe money, the held orders and the own limits have been read', () => {
   const loading = { is: 'loading' } as const,
     unread = { is: 'unknown', why: 'offline' } as const;
-  type Status = ReturnType<NonNullable<Plug['safeMoney']>['status']['read']>;
   const covered = { target: '2500', outsideSafe: '2500', covered: true },
     short = { target: '2500', outsideSafe: '0', covered: false };
-  const known = (value: object) => ({ is: 'known', value, at: 0 }) as unknown as Status;
-  let status: Status = known(covered),
+  const known = (value: Partial<SafeMoneyStatus>): Known<SafeMoneyStatus> => ({ is: 'known', value: partial(value), at: 0 });
+  let status = known(covered),
     holds: Known<never[]> = { is: 'known', value: [], at: 0 },
-    rules = { is: 'known', value: {}, at: 0 } as unknown as ReturnType<NonNullable<NonNullable<Plug['rest']>['rules']>['read']>,
+    rules: Known<Rules> = { is: 'known', value: partial<Rules>({}), at: 0 },
     line: { words: string } | null = null,
     changed = (): void => undefined;
   const plug = basePlug({
@@ -780,7 +781,7 @@ it('gives no all-clear before the safe money, the held orders and the own limits
   holds = { is: 'known', value: [], at: 0 };
   rules = loading;
   expect(says('Am I safe?')).toBe(reading);
-  rules = { is: 'known', value: {} as never, at: 0 };
+  rules = { is: 'known', value: partial<Rules>({}), at: 0 };
   expect(says('Am I safe?')).toBe(clear);
   box.close();
 });
