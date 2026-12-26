@@ -368,19 +368,13 @@ function Top() {
     who = val(useFeed(p.who)),
     own = p.person ? 'Account' : 'Home',
     asked = useSuggestion(p),
-    /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null;
+    /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null,
+    /* a replay has its own way Home above the desk */ says = connected && p.replayAt === undefined;
   return (
     <header className="topbar">
-      <button
-        className={connected ? 'brand named' : 'brand tip'}
-        aria-label="Home"
-        {...presses}
-        onPointerLeave={drop}
-        onPointerCancel={drop}
-      >
+      <button className={says ? 'brand named' : 'brand tip'} aria-label="Home" {...presses} onPointerLeave={drop} onPointerCancel={drop}>
         <img src={mark} alt="" />
-        {/* The desk of a replay has its way Home above it. */}
-        {connected ? 'Home' : <span role="tooltip">Home</span>}
+        {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
       <nav>
         <DeskBar />
