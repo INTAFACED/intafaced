@@ -155,13 +155,14 @@ export interface Invite {
 
 export type DoorOrder =
   /** `help`: they came for a page that helps them back in, so nobody is signed in by it, and whoever is signed in already may use it too. */
-  | { do: 'open'; back?: string; invite?: string; help?: boolean }
+  /** `fresh`: they came to make an account. A code that they asked for on the other page, to sign in, is given up then, and the other way round. */
+  | { do: 'open'; back?: string; invite?: string; help?: boolean; fresh?: boolean }
   /** Gives up, or goes on into the product when they are in. Only closing the sheet needs no order. */
   | { do: 'leave' }
   /** One step. `out`: all of it is given up, also a code that went out, for whoever needs another way in. */
   | { do: 'step back'; out?: boolean }
   /** An e-mail address, a phone number or a handle. */
-  | { do: 'send a code'; to: string }
+  | { do: 'send a code'; to: string; fresh?: boolean }
   | { do: 'send it again' }
   | { do: 'enter the code'; code: string }
   | { do: 'use a password'; name: string; password: string }
