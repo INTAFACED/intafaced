@@ -108,7 +108,13 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     watchlist: plug.watchlist,
     kept,
 
-    borrowed: { ...shared.borrowed, before, tried: tries.tried, book: found.book ?? null },
+    borrowed: {
+      ...shared.borrowed,
+      before,
+      tried: tries.tried,
+      book: found.book ?? null,
+      ...(found.book && copy?.borrow && { another: (back) => copy.borrow!(back) }),
+    },
     looking: still({ is: 'known', value: { state: 'open', address: shared.key, words: null }, at }),
     async look(address) {
       if (!copy) return refused;

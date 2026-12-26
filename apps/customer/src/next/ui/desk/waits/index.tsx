@@ -447,7 +447,13 @@ export function RiskList() {
             })}
           </div>
         ) : (
-          <p>{s.is === 'old' ? 'What you have open is being checked.' : 'Nothing is open.'}</p>
+          <p>
+            {s.is === 'old'
+              ? 'What you have open is being checked.'
+              : p.replayAt !== undefined && val(open)?.length
+                ? 'What could hurt these trades isn’t known here.'
+                : 'Nothing is open.'}
+          </p>
         )}
       </Buffered>
     </>

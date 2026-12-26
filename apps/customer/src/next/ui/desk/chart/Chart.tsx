@@ -307,7 +307,9 @@ function View({
     recorded = useRecorded(),
     theirs = useTheirs(),
     // Of an account that was only read: its own question stands on the chart in front.
-    asked = !!theirs?.open && shell.market === m.id;
+    asked = !!theirs?.open && shell.market === m.id,
+    // The question of a recorded hour stays where it is when they look at another market of it.
+    holds = plug.replayAsks !== undefined && shell.market === m.id;
   const hasTried = val(useFeed(plug.borrowed?.tried ?? NOTHING_TRIED))?.market === m.id;
   // In the recorded hour the stop they are weighing stands in the chart for as long as their hand is on it.
   const proposed =
@@ -321,6 +323,9 @@ function View({
   useLayoutEffect(() => {
     stage?.makeRoom(asked);
   }, [stage, asked]);
+  useLayoutEffect(() => {
+    if (plug.replayAsks !== undefined) stage?.holdMinutes(holds);
+  }, [stage, holds, plug]);
   useLayoutEffect(() => {
     stage?.moveStop(proposed);
   }, [stage, proposed]);
@@ -489,7 +494,7 @@ function View({
             {writing && <Note key={writing.id} stage={stage} d={writing} done={() => write(null)} />}
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
             {played && <Replay key={played.id} trade={played} stage={stage} m={m} close={() => play(null)} />}
-            {plug.replayAsks === m.id && <Curtain />}
+            {holds && <Curtain />}
             {asked && <Safe m={m} />}
           </>
         ) : (

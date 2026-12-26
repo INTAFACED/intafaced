@@ -256,7 +256,7 @@ function AccountBox() {
         )}
       </Buffered>
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
-      {p.mode !== 'watching' && connected && (
+      {p.mode !== 'watching' && p.replayAt === undefined && connected && (
         <>
           <button className="primary" onClick={() => go('money')}>
             Money and activity

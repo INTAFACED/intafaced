@@ -1295,7 +1295,7 @@ export interface Plug {
   replayAt?: Time;
   /** Until when the minutes after `replayAt` are hidden from whoever looks. With it a chart shows all of that time and keeps the room of what is still to come. */
   replayUntil?: Time;
-  /** The market whose chart keeps a room behind its last candle, where the question about those minutes stands. */
+  /** The market that the question about those minutes is asked of. It stands on the chart in front, in a room behind its last candle. */
   replayAsks?: MarketId;
   /** One short sentence with one button at the seven moments that matter, behind the `one-line` switch: `plug/lines.ts`. */
   lines?: import('./plug/lines.ts').Lines;

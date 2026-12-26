@@ -544,6 +544,17 @@ export class Stage implements Drawn {
     if (on) this.fill();
     this.lay('back');
   }
+  /** Null: nobody said it yet, and then it is the chart of the market it asks about. */
+  private holds: boolean | null = null;
+  /** In a recorded hour the question about the hidden minutes stands on the chart in front, whichever market that shows. */
+  holdMinutes(on: boolean): void {
+    const was = this.curtain;
+    this.holds = on;
+    if (this.curtain === was) return;
+    this.filled = '';
+    this.fill();
+    this.lay('back');
+  }
   private quiet = false;
   /** While a decision runs through the recorded hour, the order that the ticket still holds isn't drawn: nothing can be placed there. */
   hush(on: boolean): void {
@@ -676,7 +687,7 @@ export class Stage implements Drawn {
   }
   /** The room behind the last candle that the question about them takes. Each minute comes out from under it. */
   private get curtain(): number {
-    return (this.roomy || this.plug.replayAsks === this.market.id) && this.X > PAD ? curtainOf(this.X) : 0;
+    return (this.roomy || (this.holds ?? this.plug.replayAsks === this.market.id)) && this.X > PAD ? curtainOf(this.X) : 0;
   }
   /** How wide a candle is at first. A recorded hour fills the chart, together with the room of the minutes that are hidden. */
   private get firstBar(): number {

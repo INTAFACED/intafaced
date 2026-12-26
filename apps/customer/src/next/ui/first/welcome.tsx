@@ -84,9 +84,11 @@ export function Welcome({
         <div className="ft-told" aria-live="polite">
           <p className={said ? 'ft-said' : undefined}>
             {said ||
-              (beside === undefined
-                ? 'Copy your positions, coins and orders from Hyperliquid. Your account there stays untouched.'
-                : 'Paste your public Hyperliquid address to see your trades, orders and coins. No sign-in needed.')}
+              (help
+                ? 'In Hyperliquid, open the account menu and copy the 0x address for the account you trade with.'
+                : beside === undefined
+                  ? 'Copy your positions, coins and orders from Hyperliquid. Your account there stays untouched.'
+                  : 'Paste your public Hyperliquid address to see your trades, orders and coins. No sign-in needed.')}
           </p>
         </div>
         <form
@@ -149,7 +151,6 @@ export function Welcome({
             Find my address
           </button>
         </div>
-        {help ? <p>In Hyperliquid, open the account menu and copy the 0x address for the account you trade with.</p> : null}
         {/* Without one the offer isn't there. Nobody has to hear that. The accounts of the address somebody just asked for go before a stranger's. */}
         {(looking || book) && !others.length ? (
           <div className="ft-alt">
