@@ -841,7 +841,15 @@ export function find(s: Seen, raw: string): readonly Group[] {
       },
     ];
   }
-  if (typedNow) {
+  const offers = deeds(s, names);
+  // Somebody who isn't signed in has no trades that could be read in a moment, no day whose loss a limit could count,
+  // and nothing an alert could be kept with: there is one step to take.
+  const signIn =
+    (typedNow?.id === 'limit' || typedNow?.id === 'alert' || (line?.off && /can’t be read right now/.test(line.off))) &&
+    val(s.plug.who.read())?.as === 'visitor'
+      ? offers.find((x) => x.row.id === 'do:in')?.row
+      : undefined;
+  if (typedNow && !signIn) {
     const typedWithAlt =
       s.spoken?.() && !alts.length && !typedNow.off
         ? (() => {
@@ -851,7 +859,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
         : typedNow;
     hits.push({ part: 'answer', row: typedWithAlt, tier: -2, weight: 0 });
   }
-  for (const next of typedNow?.next ?? [])
+  for (const next of (signIn ? null : typedNow?.next) ?? [])
     if (next.trim().toLowerCase() !== typed)
       hits.push({
         part: 'more',
@@ -862,12 +870,6 @@ export function find(s: Seen, raw: string): readonly Group[] {
         tier: -2,
         weight: 0,
       });
-  const offers = deeds(s, names);
-  // Somebody who isn't signed in has no trades that could be read in a moment: there is one step to take.
-  const signIn =
-    line?.off && /can’t be read right now/.test(line.off) && val(s.plug.who.read())?.as === 'visitor'
-      ? offers.find((x) => x.row.id === 'do:in')?.row
-      : undefined;
   if (signIn) hits.push({ part: 'line', row: { ...signIn, note: 'This needs your account.' }, tier: -2, weight: 0 });
   else if (line) {
     const t = line.thing as Line;

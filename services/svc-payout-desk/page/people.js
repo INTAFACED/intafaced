@@ -2,7 +2,7 @@ import { h, Lens, Mark, put, short } from './kit.js';
 import { csvOf } from './csv.js';
 import { go, load } from './page.js';
 import { isBack, light } from './picture.js';
-import { Act, Address, call, codeOf, coins, LINES, Pane, plain, read_, S, some } from './shared.js';
+import { Act, Address, call, codeOf, coins, dayWord, FREE, LINES, Pane, plain, read_, S, some } from './shared.js';
 
 // ---------- the list
 const FIELD = (code) =>
@@ -68,6 +68,10 @@ export function List(p, { mine = false, before = null, marks = new Map(), sort =
       );
     return box;
   };
+  /** The first line of each person: with two lines somebody reads their last payment once. */
+  const firstOf = new Map([...p.lines].reverse().map((l) => [l.address.toLowerCase(), l.line]));
+  /** The warning below it names the same payment already. */
+  const saysSo = (l, has) => l.lately.payouts === 1 && has.some((x) => x.code === 'paid_before' && x.earlier?.title === l.lately.title);
   const rowOf = (l) => {
     const has = problems.get(l.line) ?? [],
       wrong = new Set(has.filter((x) => x.level === 'error').map((x) => FIELD(x.code))),
@@ -170,6 +174,14 @@ export function List(p, { mine = false, before = null, marks = new Map(), sort =
               .filter((f) => l[f] !== mark[f])
               .map((f) => (f === 'amount' ? `${plain(mark[f])} USDC` : (mark[f] ?? `no ${f}`)))
               .join(', ')}`,
+          )
+        : null,
+      // No warning and nothing to tick: whoever looks at the line sees it, and decides.
+      l.lately && FREE.includes(p.state) && !out && firstOf.get(l.address.toLowerCase()) === l.line && !saysSo(l, has)
+        ? h(
+            'p.why.lately',
+            null,
+            `got ${plain(l.lately.amount)} ${l.lately.payouts > 1 ? `in ${l.lately.payouts} payouts, the last ` : ''}${dayWord(l.lately.paidAt)}, ${l.lately.title}`,
           )
         : null,
       out

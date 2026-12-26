@@ -3,6 +3,7 @@ import type {
   Approval,
   Delivery,
   DeliveryErrorCode,
+  Line,
   LineState,
   NoteCode,
   Outcome,
@@ -234,17 +235,50 @@ async function outcomes(db: Db, payoutId: string): Promise<Map<number, LandingLi
 
 const lineView = (
   app: App,
-  { p, v, l, known, paidBefore }: { p: PayoutRow; v: VersionRow; l: LineRow; known: Map<number, LandingLine>; paidBefore: Set<string> },
-) => ({
+  {
+    p,
+    v,
+    l,
+    known,
+    paidBefore,
+    lately,
+  }: {
+    p: PayoutRow;
+    v: VersionRow;
+    l: LineRow;
+    known: Map<number, LandingLine>;
+    paidBefore: Set<string>;
+    lately: Map<string | null, NonNullable<Line['lately']>>;
+  },
+): Line => ({
   line: l.line,
   name: l.name,
   reference: l.reference,
   address: l.address === null ? l.address_text : getAddress(l.address),
   amount: l.amount === null ? l.amount_text : wire(l.amount),
   newAddress: l.address !== null && !paidBefore.has(l.address),
+  lately: lately.get(l.address) ?? null,
   state: lineState(p, known.get(l.idx)?.outcome),
   receiptUrl: v.requested_at === null ? null : `${app.settings.publicUrl}/r/${l.code}`,
 });
+
+/** What the firm paid each of these addresses in the last days, by the chain's own time. Nothing once this payout is paid itself: then it is history. */
+async function paidLately(tx: Db, p: PayoutRow, version: number): Promise<Map<string | null, NonNullable<Line['lately']>>> {
+  const now = (await readCursor(tx))?.head.time;
+  if (now === undefined || p.state === 'paid' || p.state === 'closed') return new Map();
+  const rows = await tx<{ address: string; amount: string; payouts: number; title: string; at: bigint }[]>`
+    SELECT l.address, sum(l.amount) AS amount, count(DISTINCT q.id)::int AS payouts, max(g.block_time) AS at,
+      (array_agg(q.title ORDER BY g.block_time DESC, q.created_at DESC))[1] AS title
+    FROM payouts q JOIN landings g ON g.payout_id = q.id JOIN landing_lines o ON o.payout_id = q.id AND o.outcome = 'paid'
+    JOIN payout_lines l ON l.payout_id = q.id AND l.version = g.version AND l.idx = o.idx
+    WHERE q.firm_id = ${p.firm_id} AND q.id <> ${p.id} AND g.block_time > ${now - LATELY_SECONDS}
+      AND l.address IN (SELECT address FROM payout_lines WHERE payout_id = ${p.id} AND version = ${version})
+    GROUP BY l.address`;
+  return new Map(
+    rows.map(({ address, amount, payouts, title, at }) => [address, { amount: wire(amount), payouts, title, paidAt: iso(at) }]),
+  );
+}
+const LATELY_SECONDS = 7n * 86_400n;
 
 /** Everything about one payout: the list that was paid, or else the newest one. */
 export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promise<Payout> {
@@ -253,7 +287,7 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
     const all = await loaded(tx, [p]);
     const v = all.version(id);
     const g = all.landing(id);
-    const [firm, lines, known, given, retry, before] = await Promise.all([
+    const [firm, lines, known, given, retry, before, lately] = await Promise.all([
       firmById(tx, p.firm_id),
       linesOf(tx, id, v.version),
       outcomes(tx, id),
@@ -265,6 +299,7 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
         JOIN payout_lines l ON l.payout_id = q.id AND l.version = g.version AND l.idx = o.idx
         WHERE q.firm_id = ${p.firm_id} AND q.id <> ${id}
           AND l.address IN (SELECT address FROM payout_lines WHERE payout_id = ${id} AND version = ${v.version})`,
+      paidLately(tx, p, v.version),
     ]);
     const paidBefore = new Set(before.map((b) => b.address));
     const rest = {
@@ -272,7 +307,7 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
       problems: v.problems,
       paysAgainFor: v.pays_again_for,
       retriedBy: retry[0]?.id ?? null,
-      lines: lines.map((l) => lineView(app, { p, v, l, known, paidBefore })),
+      lines: lines.map((l) => lineView(app, { p, v, l, known, paidBefore, lately })),
     };
     return { v, g, firm, given, rest };
   });
@@ -375,7 +410,7 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
     }));
   }
   return {
-    payout: { ...payout, lines: payout.lines.map((l) => ({ ...l, receiptUrl: null })) },
+    payout: { ...payout, lines: payout.lines.map((l) => ({ ...l, receiptUrl: null, lately: null })) },
     firm: { name: firm.name, wallet: getAddress(firm.wallet), walletKind: firm.wallet_kind },
     network: {
       chainId: CHAIN.id,

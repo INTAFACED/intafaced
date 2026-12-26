@@ -221,7 +221,7 @@
 }
 .bar-of {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 74px 78px;
+  grid-template-columns: minmax(0, 1fr) 74px minmax(78px, auto);
   align-items: center;
   gap: 10px;
   min-height: 23px;
@@ -575,8 +575,9 @@
   color: inherit;
   font-weight: inherit;
 }
+/* Four digits and six decimals, as in the column beside it. */
 .l-was {
-  width: 58px;
+  width: 84px;
   color: var(--w3);
 }
 .l-state {
@@ -825,6 +826,15 @@
   gap: 6px;
   border: 0;
   padding: 0;
+}
+.again .instead-of {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.after-do > .press + .small,
+.after-do > .main-do + .small {
+  margin-top: 8px;
 }
 .again .chips {
   margin: 6px 0 2px;
@@ -1879,7 +1889,7 @@ details.ck {
     width: 128px;
   }
   .bar-of {
-    grid-template-columns: minmax(0, 1fr) 34px 66px;
+    grid-template-columns: minmax(0, 1fr) 34px minmax(66px, auto);
   }
   .h-head {
     gap: 24px;

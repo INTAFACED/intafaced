@@ -40,7 +40,7 @@ export const Small = (...words) => h('p.small', null, ...words),
   KV = (a, ...b) => h('div.kv', null, h('span', null, a), h('b', null, ...b));
 export const no = (code, message) => new Refused(code, message),
   SAID_NO = 'You said no in your wallet. Nothing was sent.';
-/** One press, one answer: what went wrong stands where it was pressed. */
+/** One press, one answer: what went wrong stands where it was pressed, also when the room was drawn again meanwhile (`data-said`, see `show`). */
 export function Act(words, run, box, cls = '.main-do') {
   const b = h(
     `button${cls}`,
@@ -54,8 +54,9 @@ export function Act(words, run, box, cls = '.main-do') {
         try {
           await run();
         } catch (e) {
-          const t = e?.code === 4001 ? SAID_NO : (e?.message ?? String(e));
-          if (box?.isConnected) put(box, h('p.no', { role: 'alert' }, t));
+          const t = e?.code === 4001 ? SAID_NO : (e?.message ?? String(e)),
+            now = box?.isConnected ? box : [...root.querySelectorAll('[data-said]')].find((x) => x.dataset.said === box?.dataset.said);
+          if (now) put(now, h('p.no', { role: 'alert' }, t));
           else toast(t);
         }
         b.disabled = false;
@@ -127,6 +128,12 @@ export const isAmount = (t) => /^\d+(\.\d+)?$/.test(t ?? ''),
   least = (own, all) => (own !== null && isLess(own, all) ? own : all),
   same = (a, b) => a.toLowerCase() === b.toLowerCase(),
   some = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+/** "today", "yesterday" or "24 Dec", for something that was paid. */
+export const dayWord = (iso, now = Date.now()) => {
+  const day = (t) => new Date(new Date(t).getFullYear(), new Date(t).getMonth(), new Date(t).getDate(), 12).getTime(),
+    ago = Math.round((day(now) - day(iso)) / 86_400_000);
+  return ago === 0 ? 'today' : ago === 1 ? 'yesterday' : `on ${dayOf(iso)}`;
+};
 /** The first and last characters are what a person compares, so they stand out. */
 export const Address = (a) =>
   /^0x[0-9a-fA-F]{40}$/.test(a)

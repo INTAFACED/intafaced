@@ -860,6 +860,21 @@ it('waits with a finding for what can change it, and for nothing else', () => {
   box.close();
 });
 
+// Catches: "Sign in to check your account." with nothing to press, for somebody who came without an account.
+it('a question that needs an account leads a visitor to the sign-in', () => {
+  const went: unknown[] = [];
+  const plug = basePlug({
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, visit: (to) => void went.push(to) });
+  box.open('Am I safe?');
+  const row = box.read().rows[0]!;
+  expect(row).toMatchObject({ title: 'Sign in to check your account.', acts: [{ title: 'Sign in' }] });
+  box.run(row);
+  expect(went).toEqual([{ room: 'door' }]);
+});
+
 // Catches: "Sign in to check your account." over a borrowed account whose trades without a stop stand right there, or an order offered for it.
 it('answers for the account on screen while somebody only looks at it, says whose answer it is, and offers nothing', () => {
   const trade = (market: string, value: string, more: Partial<Position> = {}): Position => ({

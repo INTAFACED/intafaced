@@ -1,7 +1,7 @@
 import { parseAmount } from '@intafaced/money-math';
 import { describe, expect, it } from 'vitest';
 import { TOKEN } from '../chain/network.js';
-import { checkList, clean, HEADINGS, readList, type Known } from './list.js';
+import { checkList, clean, HEADINGS, readList, sameThing, type Known } from './list.js';
 
 const A = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
 const B = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
@@ -17,6 +17,7 @@ const known = (change: Partial<Known> = {}): Known => ({
   contracts: new Set(),
   takenReferences: new Map(),
   earlier: new Map(),
+  paidForThis: new Map(),
   open: new Map(),
   alone: null,
   sameListAs: () => null,
@@ -251,7 +252,7 @@ describe('every line is checked', () => {
   it('the same person and amount, or the same whole list, as before', () => {
     expect(
       codes(`address,amount\n${A},5.0`, {
-        earlier: new Map([[`${A.toLowerCase()}|5`, { title: 'November', paidAt: null }]]),
+        earlier: new Map([[`${A.toLowerCase()}|5`, { title: 'November', amount: '5', paidAt: null }]]),
         sameListAs: () => 'November',
       }),
     ).toEqual(['list same_list_as_before', '2 paid_before']);
@@ -298,4 +299,26 @@ it('adds up exactly, and gives no total and no fingerprint while something is wr
   expect(good.hash).toMatch(/^0x[0-9a-f]{64}$/);
   expect(check(`address,amount\n${B},0.2\n${A},0.1`).hash).not.toBe(good.hash);
   expect(check(`address,amount\n${A},0.1\n${B},x`)).toMatchObject({ errors: 1, total: null, hash: null });
+});
+
+it('two payouts are for the same thing by their words: the same ones, or all of one in the other', () => {
+  const same = (own: string, was: string) => sameThing(own, was);
+  for (const [own, was] of [
+    ['January 2027', 'january  2027!'],
+    ['January 2027', 'January 2027 wages'],
+    ['January 2027 wages', 'January 2027'],
+    ['December', 'December wages'],
+    ['Payout', 'payout'],
+  ] as const)
+    expect(same(own, was), `${own} / ${was}`).toBe(true);
+  for (const [own, was] of [
+    ['February 2027', 'January 2027'],
+    ['January wages', 'Wages'],
+    ['January 20271', 'January 2027'],
+    ['Payout', 'December payout'],
+    ['', ''],
+    ['!', '?'],
+    ['January 2027', ''],
+  ] as const)
+    expect(same(own, was), `${own} / ${was}`).toBe(false);
 });

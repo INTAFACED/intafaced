@@ -33,6 +33,7 @@ import {
   preparedBy,
   requestApproval,
   retryReturned,
+  takeUp,
   withdraw,
   type PayoutRow,
 } from '../domain/payouts.js';
@@ -89,7 +90,8 @@ export function registerApi(server: FastifyInstance, app: App): void {
   const viewOf = async (holder: KeyHolder, row: PayoutRow) => {
     const payout = await payoutView(app, row);
     hurryWhenOver(payout);
-    return hides(holder, row) ? { ...payout, approval: null, approveUrl: null } : payout;
+    const lines = holder.onlyPrepare ? payout.lines.map((l) => ({ ...l, lately: null })) : payout.lines;
+    return hides(holder, row) ? { ...payout, lines, approval: null, approveUrl: null } : { ...payout, lines };
   };
 
   serve(calls.CONFIG_READ, async () => ({
@@ -181,6 +183,11 @@ export function registerApi(server: FastifyInstance, app: App): void {
   serve(calls.PAYOUT_WITHDRAW, async ({ params, req }) => {
     const holder = await fullKey(req);
     await withdraw(app, holder, payoutId(params));
+    return view(holder, sure(params.id));
+  });
+  serve(calls.PAYOUT_TAKE_UP, async ({ params, req }) => {
+    const holder = await fullKey(req);
+    await takeUp(app, holder, payoutId(params));
     return view(holder, sure(params.id));
   });
   serve(calls.PAYOUT_RETRY, async ({ params, req }) => {

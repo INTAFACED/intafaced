@@ -216,7 +216,7 @@ export function showApproval(code) {
             null,
             p.note && p.state !== 'draft' && p.note !== 'Waiting for approval.' ? h(`p${waits ? '.no' : '.said'}`, null, p.note) : null,
             open && p.paysAgainFor
-              ? Said('Some of them got the same amount before. The firm pays them again for ', h('b', null, p.paysAgainFor), '.')
+              ? Said('Some of them were paid before. The firm pays them again for ', h('b', null, p.paysAgainFor), '.')
               : null,
             open && lacks
               ? network.practice

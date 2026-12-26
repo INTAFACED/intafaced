@@ -996,13 +996,13 @@ describe('a visitor sees an account and gets none', () => {
     await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
     const [lent] = (await w.venue.borrowedBooks()).value;
     const visitors = ['a', 'b', 'c', 'd', 'e'];
-    const from = (one: string) => (one === 'e' ? { address: PUBLIC } : { book: lent!.id });
+    const from = (one: string) => (one === 'd' ? { book: lent!.id } : { address: OTHER });
     for (const one of visitors) await w.venue.visitorReading(one, from(one));
     const readings = new Map<string, string>();
     for (const one of visitors) {
       await vi.waitFor(async () => expect((await asked(w, one))?.state).toBe('done'));
       readings.set(one, (await asked(w, one))!.id);
-      expect((await asked(w, one))!.book).toBe(one === 'e' ? null : lent!.id);
+      expect((await asked(w, one))!.book).toBe(one === 'd' ? lent!.id : null);
     }
     const before = async (one: string) => (await w.venue.visitorBefore(one, readings.get(one)!)).value;
     for (const one of ['a', 'b', 'c']) await before(one);
@@ -1014,6 +1014,67 @@ describe('a visitor sees an account and gets none', () => {
     expect(await before('e')).toBeNull();
     w.now += 61 * 60_000;
     expect(await before('d')).toBeNull();
+  });
+
+  // Catches: the third who looks at the same lent account in a minute standing before "Loading…" for half a minute, and the fifth told to come back
+  // later (the beta, 27 Dec 2026). And one list for all that lacks the trade that has ended since.
+  it('what a lent account did before is read once for everybody, and anew once a trade of it has ended', async () => {
+    const btc = (size: string) => long('BTC', size, { from: '96000', now: '100000' });
+    const [hype, tesla] = [long('HYPE', '-20', { from: '61', now: '60' }), long('xyz:TSLA', '4', { from: '390', now: '400' })];
+    let open = [btc('0.1'), hype, tesla];
+    const fills = vi.fn(async (_address: string, _turn?: string): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: [] }));
+    const w = start({
+      ...reads(there({ dollars: '9000', open })),
+      account: async () => there({ dollars: '9000', open, atMs: w?.now }),
+      traders: async () => [PUBLIC],
+      fills,
+    });
+    await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+    const [lent] = (await w.venue.borrowedBooks()).value;
+    const looks = async (one: string) => {
+      await w.venue.visitorReading(one, { book: lent!.id });
+      await vi.waitFor(async () => expect((await asked(w, one))?.state).toBe('done'));
+      const { id } = (await asked(w, one))!;
+      return async () => (await w.venue.visitorBefore(one, id)).value!.state;
+    };
+    const all = [];
+    for (const one of ['a', 'b', 'c', 'd', 'e', 'f']) all.push(await looks(one));
+    for (const before of all) expect(await before()).toBe('coming');
+    for (const before of all) await vi.waitFor(async () => expect(await before()).toBe('here'));
+    expect(askedFills(fills)).toEqual(['person']);
+
+    // One that grew or shrank is the same trade.
+    w.now += 60_000;
+    open = [btc('0.05'), hype, tesla];
+    await (
+      await looks('g')
+    )();
+    expect(askedFills(fills)).toHaveLength(1);
+    // One that ended, or turned around, is not.
+    open = [btc('0.05'), hype];
+    await (
+      await looks('h')
+    )();
+    expect(askedFills(fills)).toHaveLength(2);
+    open = [btc('-0.1'), hype];
+    await (
+      await looks('i')
+    )();
+    expect(askedFills(fills)).toHaveLength(3);
+    // And after five minutes it is read anew in any case.
+    w.now += 4 * 60_000;
+    await (
+      await looks('j')
+    )();
+    expect(askedFills(fills)).toHaveLength(3);
+    w.now += 60_000;
+    // What didn't come serves nobody.
+    fills.mockRejectedValueOnce(new Error('TEST: away'));
+    const [away, next] = [await looks('k'), await looks('l')];
+    await away();
+    await vi.waitFor(async () => expect(await away()).toBe('missing'));
+    await next();
+    expect(askedFills(fills)).toHaveLength(5);
   });
 
   it('a borrowed reading shows only times and worth from the record, to visitors and to people who sign in', async () => {

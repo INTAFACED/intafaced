@@ -23,10 +23,21 @@ export interface ReadLine {
   readonly fromFile: boolean;
 }
 
-/** Another payout of the firm that gives an address the same amount. `paidAt`: null as long as it is not paid and still can be. */
+/**
+ * Another payout of the firm that gives an address the same amount, or one that is for the same thing. `amount`: what it gives this address.
+ * `paidAt`: null as long as it is not paid and still can be.
+ */
 export interface Earlier {
   readonly title: string;
+  readonly amount: string;
   readonly paidAt: string | null;
+}
+
+/** What a payout gives one person. */
+interface Paid {
+  readonly title: string;
+  readonly name: string | null;
+  readonly amount: Amount;
 }
 
 export interface Known {
@@ -39,10 +50,15 @@ export interface Known {
   readonly contracts: ReadonlySet<string>;
   /** References of this firm that are paid or could still be paid by another payout, with that payout's title. */
   readonly takenReferences: ReadonlyMap<string, string>;
-  /** `address|amount` of this firm's other payouts that the chain has, with the newest of them. */
+  /** `address|amount` of this firm's other payouts that the chain has, with the newest of them. The amount of one line, or of a person's lines together. */
   readonly earlier: ReadonlyMap<string, Earlier>;
-  /** By address: this firm's other payouts that are not paid and still can be, with the most that each can pay this address. */
-  readonly open: ReadonlyMap<string, ReadonlyArray<{ readonly title: string; readonly name: string | null; readonly amount: Amount }>>;
+  /** By address: what this firm's other payouts for the same thing have paid, see `sameThing`. Whatever the amount, the newest first. */
+  readonly paidForThis: ReadonlyMap<string, ReadonlyArray<Paid & { readonly paidAt: string }>>;
+  /**
+   * By address: this firm's other payouts that are not paid and still can be, with the most that each can pay this address. `sameThing`: they
+   * are for the same thing as this one.
+   */
+  readonly open: ReadonlyMap<string, ReadonlyArray<Paid & { readonly sameThing?: boolean }>>;
   /** What one approver is not enough for. Null when two approve this payout anyway, or when nobody asks for it. */
   readonly alone: Alone | null;
   /** The title of another payout with exactly this list. */
@@ -344,6 +360,18 @@ export const spoken = (words: string): string =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
+/** What stands there when nobody has said what a payout is for. */
+const SAYS_NOTHING = ['payout', 'no title'];
+/**
+ * Whether a payout with this title is for what another one was for, by the words alone: they are the same, or one says all of the other.
+ * "Wages" and "January wages" are two things, because a single word says too little.
+ */
+export function sameThing(title: string, other: string): boolean {
+  const [own, was] = [spoken(title), spoken(other)];
+  if (own === '' || was === '' || own === was) return own !== '' && own === was;
+  if (SAYS_NOTHING.includes(own)) return false;
+  return ` ${was} `.includes(` ${own} `) || (was.includes(' ') && ` ${own} `.includes(` ${was} `));
+}
 /**
  * The same people for another month: each payment gets a reference of its own, made of what it is for and who gets it. So a list for a month that
  * was paid is refused by the references as well, also when somebody has changed an amount in it. A reference that is there already stays.
@@ -367,6 +395,8 @@ export function checkList(lines: readonly ReadLine[], known: Known): CheckedList
 
   const perPerson = new Map<string, { sum: Amount; lines: number[] }>();
   const references = new Map<string, number>();
+  /** Who is told already that a line has the same amount as before. */
+  const alike = new Set<string>();
   lines.forEach((l) => {
     const n = l.line;
     const error = (code: ProblemCode, message: string) => add('error', { line: n, code, message });
@@ -401,26 +431,47 @@ export function checkList(lines: readonly ReadLine[], known: Known): CheckedList
     seen.lines.push(n);
     perPerson.set(l.address, seen);
     const before = known.earlier.get(personKey(l.address, l.amount));
-    if (before !== undefined)
-      add('warning', {
-        line: n,
-        code: 'paid_before',
-        message: `"${before.title}" already pays this address the same amount.`,
-        earlier: before,
-      });
+    if (before === undefined || known.paidForThis.has(l.address)) return;
+    alike.add(l.address);
+    add('warning', {
+      line: n,
+      code: 'paid_before',
+      message: `"${before.title}" already pays this address the same amount.`,
+      earlier: before,
+    });
   });
+  // Whatever the amount: a cent more, or two lines instead of one, are no new payment by themselves. Said once for each person.
+  for (const [address, { sum: here, lines: at }] of perPerson) {
+    const paid = known.paidForThis.get(address);
+    const together = alike.has(address) ? undefined : known.earlier.get(personKey(address, here));
+    if (paid !== undefined) {
+      const got = sum(paid.map((p) => p.amount));
+      add('warning', {
+        line: sure(at[0]),
+        code: 'paid_before',
+        message: `This address already got money for this: ${named(paid)}. With this list it gets ${usdc(got + here)} in all.`,
+        earlier: { title: sure(paid[0]).title, amount: formatAmount(got), paidAt: sure(paid[0]).paidAt },
+      });
+    } else if (together !== undefined)
+      add('warning', {
+        line: sure(at[0]),
+        code: 'paid_before',
+        message: `"${together.title}" already pays this address the same amount, all its lines together.`,
+        earlier: together,
+      });
+  }
   // Whatever the amount: a payout that waits for money goes out as soon as there is some, and then they are paid twice.
   for (const [address, { sum: here, lines: at }] of perPerson) {
     const others = known.open.get(address) ?? [];
     if (others.length === 0) continue;
-    const alike = others.find((o) => o.amount === here);
+    const asked = others.find((o) => o.sameThing) ?? others.find((o) => o.amount === here);
     add('warning', {
       line: sure(at[0]),
       code: 'in_open_payout',
       message:
         `This address is also in ${named(others)}, which ${others.length === 1 ? 'is' : 'are'} not paid yet and still can be. ` +
         `With this list it gets ${usdc(others.reduce((sum, o) => sum + o.amount, here))} in all.`,
-      ...(alike && { earlier: { title: alike.title, paidAt: null } }),
+      ...(asked && { earlier: { title: asked.title, amount: formatAmount(asked.amount), paidAt: null } }),
     });
   }
   for (const { sum: all, lines: at } of perPerson.values())
