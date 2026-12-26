@@ -69,6 +69,7 @@ import { Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
 import { Today, useVisits } from '../columns/today.tsx';
+import { Again, Offer, useTen } from './ten/offer.tsx';
 
 export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
@@ -337,6 +338,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
     visits = stranger && !reading,
+    recorded = useTen(plug, visits && !scenario),
     rawOneLine = useHomeOneLine(plug),
     // Until the wallet opens, Needs carries its button even when there is no warning.
     oneLineMode = Boolean(plug.lines?.on) && !who?.next?.wallet && !visits && !reading?.snapshot && !first.previewing && !scenario,
@@ -404,9 +406,10 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       )}
       {visits && !scenario ? (
         <>
+          {recorded.first ? <Offer ten={recorded.ten} /> : null}
           {first.copy ? (
             <Pane label="Your own account" className="ft-entry">
-              <Welcome first={first} phone beside={null} />
+              <Welcome first={first} phone named={!recorded.first} beside={null} />
             </Pane>
           ) : null}
           <Today />
@@ -528,6 +531,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       <Watch mine={mine} />
       {visits ? firstCoins : null}
+      {recorded.again && recorded.ten ? <Again ten={recorded.ten} /> : null}
       {next.length ? (
         <Pane className="coming" label="Comes next">
           <Title to={{ k: 'next' }} more={<span className="dim">{last?.from ?? 'by itself, from now'}</span>}>

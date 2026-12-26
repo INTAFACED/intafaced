@@ -5,11 +5,12 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { firstLook } from '../../../base/first-look';
 import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
+import { holds, whenOf } from '../../../base/recorded-words';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { clockTime, dayHeading } from '../../../base/shared';
 import type { Live } from '../../../plug';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay';
-import { cash, Icon, pct, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
+import { cash, Icon, pct, price, tone, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import './take-over.css';
 
 const NONE: Live<ReplayScenarioPublic> = { read: () => NOT_HERE, watch: () => () => {} };
@@ -22,17 +23,6 @@ export function useGuest(): boolean {
     who = val(useFeed(p.who));
   return recordedOn() && p.mode !== 'watching' && p.replayAt === undefined && who?.as === 'visitor';
 }
-
-/** "You hold 2.5 BTC and have no stop." */
-export function holds(s: ReplayScenarioPublic): string {
-  const list = s.positions.map((p) => `${p.side === 'short' ? 'short ' : ''}${units(p.size)} ${coin(p)}`),
-    many = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? 'nothing'),
-    bare = s.positions.every((p) => !s.orders.some((o) => o.symbol === p.symbol && o.kind === 'stop'));
-  return `You hold ${many}${bare && list.length ? `${list.length > 1 ? ',' : ''} and have no stop` : ''}.`;
-}
-const coin = (p: ReplayPosition): string => p.symbol.replace(/-PERP$/, '');
-/** "24 December, 18:15", in the person's own time. */
-export const whenOf = (s: ReplayScenarioPublic): string => `${dayHeading(s.startMs, 'device')}, ${clockTime(s.startMs, 'device')}`;
 
 /** The hour before, minute by minute, and the room of the ten that are still hidden. */
 const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPublic; position: ReplayPosition }) {
