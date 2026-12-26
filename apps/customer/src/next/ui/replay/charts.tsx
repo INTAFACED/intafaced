@@ -450,6 +450,8 @@ export function MiniCandleChart({
   liveMark,
   referencePrice,
   referenceLabel,
+  endsPrice,
+  endsLabel,
 }: {
   readonly leadCandles: readonly ReplayCandle[];
   readonly revealedCandles: readonly ReplayCandle[];
@@ -459,6 +461,9 @@ export function MiniCandleChart({
   readonly liveMark: Dec | null;
   readonly referencePrice?: Dec | null;
   readonly referenceLabel?: string | null;
+  /** Where the position is taken away. */
+  readonly endsPrice?: Dec | null;
+  readonly endsLabel?: string | null;
 }) {
   const veiled = useVeiled();
   const [boxRef, { w, h }] = useContainerSize<HTMLDivElement>(340, 220);
@@ -492,6 +497,7 @@ export function MiniCandleChart({
   for (const c of allShown) prices.push(toPixel(c.highPrice), toPixel(c.lowPrice));
   if (liveMark) prices.push(toPixel(liveMark));
   if (referencePrice) prices.push(toPixel(referencePrice));
+  if (endsPrice) prices.push(toPixel(endsPrice));
   const rawMin = prices.length ? Math.min(...prices) : 0;
   const rawMax = prices.length ? Math.max(...prices) : 1;
   const padP = Math.max((rawMax - rawMin) * 0.14, Math.max(rawMax * 0.0005, 0.0001));
@@ -504,6 +510,7 @@ export function MiniCandleChart({
   const xNow = padL + allShown.length * slotW;
   const markNum = liveMark ? toPixel(liveMark) : allShown.length ? toPixel(allShown.at(-1)!.closePrice) : null;
   const refNum = referencePrice ? toPixel(referencePrice) : null;
+  const endNum = endsPrice ? toPixel(endsPrice) : null;
 
   return (
     <div ref={boxRef} className="rp-chart-box" aria-label="One-minute market candles">
@@ -513,9 +520,12 @@ export function MiniCandleChart({
           return (
             <g key={i}>
               <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(var(--t3), 0.065)" strokeWidth="1" />
-              <text x={w - padR + 6} y={y + 3.5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-                {veiled ? DOTS : compactPrice(p)}
-              </text>
+              {/* The price of now stands on the same axis, and one of two on each other can't be read. */}
+              {markNum !== null && Math.abs(yOf(markNum) - y) < 14 ? null : (
+                <text x={w - padR + 6} y={y + 3.5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
+                  {veiled ? DOTS : compactPrice(p)}
+                </text>
+              )}
             </g>
           );
         })}
@@ -525,6 +535,20 @@ export function MiniCandleChart({
 
         {/* Start of ten-minute window */}
         <line x1={xStart} y1={padT} x2={xStart} y2={h - padB} stroke="rgba(var(--t3), 0.20)" strokeWidth="1" strokeDasharray="2 3" />
+
+        {endNum !== null && endsLabel ? (
+          <>
+            <line
+              x1={padL}
+              y1={yOf(endNum)}
+              x2={w - padR}
+              y2={yOf(endNum)}
+              stroke="rgba(var(--d), 0.5)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+          </>
+        ) : null}
 
         {/* Reference level (closed price or stop trigger) placed cleanly on right side so it never overlaps lead-in candles */}
         {refNum !== null && referenceLabel ? (
@@ -538,16 +562,6 @@ export function MiniCandleChart({
               strokeWidth="1"
               strokeDasharray="3 3"
             />
-            <text
-              x={w - padR - 4}
-              y={Math.max(padT + 10, yOf(refNum) - 5)}
-              textAnchor="end"
-              fill="rgba(var(--u), 0.82)"
-              fontSize="9.5"
-              fontFamily="Glass, system-ui, sans-serif"
-            >
-              {veiled ? cover(referenceLabel) : referenceLabel}
-            </text>
           </>
         ) : null}
 
@@ -570,6 +584,33 @@ export function MiniCandleChart({
             </g>
           );
         })}
+
+        {/* The names of the two lines stand in front of the candles. */}
+        {endNum !== null && endsLabel ? (
+          <text
+            x={padL + 2}
+            y={yOf(endNum) + 12}
+            fill="rgba(var(--d), 0.9)"
+            fontSize="9.5"
+            fontFamily="Glass, system-ui, sans-serif"
+            style={{ paintOrder: 'stroke', stroke: 'rgb(var(--g1))', strokeWidth: 4, strokeLinejoin: 'round' }}
+          >
+            {veiled ? cover(endsLabel) : endsLabel}
+          </text>
+        ) : null}
+        {refNum !== null && referenceLabel ? (
+          <text
+            x={w - padR - 4}
+            y={Math.max(padT + 10, yOf(refNum) - 5)}
+            textAnchor="end"
+            fill="rgba(var(--u), 0.82)"
+            fontSize="9.5"
+            fontFamily="Glass, system-ui, sans-serif"
+            style={{ paintOrder: 'stroke', stroke: 'rgb(var(--g1))', strokeWidth: 4, strokeLinejoin: 'round' }}
+          >
+            {veiled ? cover(referenceLabel) : referenceLabel}
+          </text>
+        ) : null}
 
         {/* Current price plate on right axis */}
         {markNum !== null ? (
@@ -692,7 +733,7 @@ export function T0CandleChart({
           {clock(startMs)}
         </span>
       </div>
-      <div ref={boxRef} className="rp-chart-box" style={{ height: 176 }}>
+      <div ref={boxRef} className="rp-chart-box rp-t0-box">
         <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" style={{ display: 'block' }}>
           {yTicks.map((p, i) => {
             const y = Math.round(yOf(p)) + 0.5;

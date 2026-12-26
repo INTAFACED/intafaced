@@ -1,6 +1,6 @@
 import type { AddressReader } from '@intafaced/address-reader';
 import type { AccountFound, BorrowedBook } from '@intafaced/venue-contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { abs, mul, parseAmount } from '@intafaced/ledger-client/money';
 import type { CopySource } from './copy.js';
 
 export type BookReads = Pick<AddressReader, 'account' | 'coins' | 'traders'>;
@@ -18,7 +18,7 @@ const KEPT_MS = 30 * 60_000;
 /** After a round that found too few. */
 const AGAIN_MS = 60_000;
 const LOOKED_AT_MOST = 60;
-/** So many more are looked at for one whose trades matter, once there are enough that would do. */
+/** So many more are looked at for one whose trades matter and stand still, once there are enough that would do. */
 const BETTER_MOST = 15;
 const AT_ONCE = 2;
 /** Whoever trades one of these now may be anybody. Together they are what most books here are made of. */
@@ -39,6 +39,21 @@ export const suits = ({ positions, orders, here, steady, leftInAll }: AccountFou
 /** Its trades are what the account is about: three of them are more than a crumb, and together they are at least half of what it is worth. */
 const matters = ({ positions, here }: AccountFound): boolean =>
   positions.filter(({ value }) => value * 200n >= here).length >= 3 && positions.reduce((all, { value }) => all + value, 0n) * 2n >= here;
+
+/**
+ * Nobody quotes at the price on it. The price passes an order that waits a hair away every minute, and each time all that is said about "if it falls"
+ * jumps by the size of that order. So none that would add to a trade stands within one percent of what the trade is worth now.
+ */
+const calm = ({ positions, orders }: AccountFound): boolean =>
+  !positions.some(({ symbol, side, size, value }) =>
+    orders.some(
+      (o) =>
+        o.symbol === symbol &&
+        o.trigger === null &&
+        o.side === (side === 'long' ? 'buy' : 'sell') &&
+        abs(mul(o.price, size) - value) * 100n < value,
+    ),
+  );
 
 const withoutStop = ({ positions, orders }: AccountFound): number =>
   positions.filter(({ symbol }) => !orders.some((o) => o.symbol === symbol && o.kind === 'stop')).length;
@@ -96,7 +111,7 @@ export class BorrowedBooks {
           if (!one || !suits(one)) continue;
           const markets = one.positions.map(({ symbol }) => symbol);
           const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
-          found.push({ address, book, good: matters(one) });
+          found.push({ address, book, good: matters(one) && calm(one) });
           if (none) this.books = best();
         }
       };

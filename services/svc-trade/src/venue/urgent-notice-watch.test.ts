@@ -24,7 +24,8 @@ function makePosition(over: Partial<UserVenuePosition> = {}): UserVenuePosition 
     marginMode: 'cross',
     margin: parseAmount('326'),
     leverageBps: 100_000,
-    liquidationPrice: { known: true, value: parseAmount('38000') },
+    // 16% away from $50,000 mark: BTC's 21.07% worst day reaches liquidation (`no_stop_prod_wd_liq`).
+    liquidationPrice: { known: true, value: parseAmount('42000') },
     ...over,
   };
 }
@@ -184,6 +185,17 @@ describe('UrgentNoticeWatch', () => {
     await h.watch.tick();
     expect(h.published).toHaveLength(2);
     expect(h.published[1]?.alertKey).toBe(`urgent:${ALICE}:${VENUE_ID}:${WALLET_A}:-:BTC-PERP:unprotected:1`);
+  });
+
+  it('stays completely quiet for a bare trade whose worst day this year would not force-close it', async () => {
+    const state = {
+      // Liquidation 24% away vs 21.07% worst day -> survives -> watcher must publish 0 notices.
+      positions: { [WALLET_A]: [makePosition({ liquidationPrice: { known: true, value: parseAmount('38000') } })] },
+      orders: { [WALLET_A]: [] as UserVenueOrder[] },
+    };
+    const h = makeHarness(state);
+    await h.watch.tick();
+    expect(h.published).toHaveLength(0);
   });
 
   it('fires forced_close with hysteresis (rearms only at >= 15%) and prioritizes forced_close over unprotected on the same trade', async () => {

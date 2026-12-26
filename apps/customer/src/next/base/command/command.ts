@@ -9,6 +9,7 @@
  *  4. The market in front of the person is read once, when the box opens.
  */
 import { questionsOn } from './account-question.ts';
+import { abs, cmp, mul, sub } from '../dec.ts';
 import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
@@ -299,7 +300,7 @@ export class Command {
       m = plug.money;
     for (const l of [
       ...(d ? [d.alerts, d.lists, d.inbox] : []),
-      ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : [])] : []),
+      ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : []), ...(p.telling ? [p.telling] : [])] : []),
       ...(r?.agents ? [r.agents] : []),
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
@@ -508,8 +509,9 @@ export class Command {
         this.changed.set(was.id, now);
         return { ...was, gone: true };
       }
+      const other = turnedInto(was, r);
       if (
-        r.means === was.means &&
+        !other &&
         sameCopy(r, was) &&
         r.title === was.title &&
         r.note === was.note &&
@@ -519,7 +521,7 @@ export class Command {
       )
         return freshen(was, r);
       same = false;
-      if (r.means !== was.means || was.gone) this.changed.set(was.id, now);
+      if (other || was.gone) this.changed.set(was.id, now);
       return r;
     };
     const kept: Group[] = groups.map((g) => ({ title: g.title, rows: g.rows.map(turned) }));
@@ -575,7 +577,7 @@ export class Command {
     this.refresh();
     const now = this.s.rows.find((r) => r.id === row.id),
       changed = this.changed.get(row.id);
-    return !now || !!now.gone || now.means !== row.means || (changed !== undefined && this.now() - changed < UNSEEN);
+    return !now || !!now.gone || turnedInto(row, now) || (changed !== undefined && this.now() - changed < UNSEEN);
   }
   /** Says that a press didn't count, and why. */
   wait(): void {
@@ -589,7 +591,7 @@ export class Command {
     const now = this.s.rows.find((r) => r.id === row.id);
     if (!now || now.gone) return this.no('It isn’t there any more.');
     const changed = this.changed.get(row.id);
-    if (now.means !== row.means || (changed !== undefined && this.now() - changed < UNSEEN))
+    if (turnedInto(row, now) || (changed !== undefined && this.now() - changed < UNSEEN))
       return this.no('This just changed. Look again, then press Enter.');
     const acts = actsOf(this.seen, now),
       act = id ? acts.find((a) => a.id === id) : acts[0];
@@ -1080,10 +1082,20 @@ function sameCopy(a: Row, b: Row): boolean {
   return (x?.to === 'copy' ? x.text : undefined) === (y?.to === 'copy' ? y.text : undefined);
 }
 
+/** Enter would do something else than a moment ago. An offered stop goes with the market, and the review shows its price: under 0.5% it is the same offer. */
+function turnedInto(was: Row, now: Row): boolean {
+  if (now.means !== was.means || !now.offers !== !was.offers) return true;
+  return !!now.offers && !!was.offers && cmp(mul(abs(sub(now.offers, was.offers)), '200', 'floor'), abs(was.offers)) > 0;
+}
+
 /** The same row with the figures of now in it, for those who read them from `thing`. Nothing a person reads as text changed. */
 function freshen(was: Row, now: Row): Row {
   if (now.thing.is === 'position' || now.thing.is === 'order' || now.thing.is === 'danger' || now.thing.is === 'line')
     was.thing = now.thing;
+  if (now.offers) {
+    was.offers = now.offers;
+    was.acts = now.acts;
+  }
   return was;
 }
 

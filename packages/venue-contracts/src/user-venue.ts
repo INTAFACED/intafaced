@@ -5,6 +5,7 @@ import type { VenueOrderStatus, VenueOrderType } from './account.js';
 import type {
   AccountCopyForget,
   AccountCopyFrom,
+  AccountBefore,
   AccountReading,
   AccountCopyUndo,
   AccountCopyWanted,
@@ -1861,6 +1862,9 @@ export interface UserVenue {
    * whoever has it sees this reading. It waits behind everybody with an account, is never copied, and is forgotten after a quarter of an hour.
    */
   visitorReading?(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>>;
+  /** What the account of this reading did before. The first call asks the exchange, and the next ones say how far it is. Null: that reading is gone. */
+  visitorBefore?(visitor: string, reading: string): Promise<AsOf<AccountBefore | null>>;
+  accountBefore?(account: UserVenueAccount, reading: string): Promise<AsOf<AccountBefore | null>>;
   /** Books anybody may borrow. Empty: they are being picked, or none was found. */
   borrowedBooks?(): Promise<AsOf<readonly BorrowedBook[]>>;
   /** Puts what was read in the place of this account. The same reading is never copied twice. */

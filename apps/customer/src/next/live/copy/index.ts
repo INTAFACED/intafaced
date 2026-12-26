@@ -212,7 +212,12 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
     const before = view;
     const [came, waits] = [comes(before), comes(next)];
     view = next;
-    const value = { account: next.stands, copy: next.copy !== null, paidElsewhere: next.paidElsewhere ?? null };
+    const value = {
+      account: next.stands,
+      copy: next.copy !== null,
+      paidElsewhere: next.paidElsewhere ?? null,
+      ...(next.copy ? { readAt: Date.parse(next.copy.at) } : {}),
+    };
     which.set({ is: 'known', value, at: Date.now() });
     // the total of the one before doesn't stand until the exchange answers again
     if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);

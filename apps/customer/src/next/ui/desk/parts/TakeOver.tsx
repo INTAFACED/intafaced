@@ -134,14 +134,15 @@ function useOwnTrades(): () => void {
 /** Stands in the empty Positions box of a desk nobody is signed in to. */
 export function TakeOver() {
   const p = usePlug(),
-    { go } = useShell(),
     own = useOwnTrades(),
     session = useFeed(p.replay ? recordedSession(p.replay) : NONE),
     s = val(session),
     first = s?.positions.find((x) => x.symbol === s.primaryMarket) ?? s?.positions[0],
     m = useMarket(first?.symbol ?? ''),
-    [done] = useState(recordedDone),
+    [done, know] = useState(recordedDone),
     [late, wait] = useState(false);
+  // The desk is kept while somebody is at Home with what came of it: back here it is no longer put in front of them.
+  useLayoutEffect(() => know(recordedDone()), []);
   useEffect(() => {
     const timer = setTimeout(() => wait(true), 1_200);
     return () => clearTimeout(timer);
@@ -149,7 +150,6 @@ export function TakeOver() {
   const open = (): void => {
     if (!s) return;
     takeOver(s.id);
-    go('replay');
   };
   if (!s || !first || done)
     return session.is === 'loading' && !late ? null : (

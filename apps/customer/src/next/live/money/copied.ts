@@ -13,6 +13,8 @@ export interface Which {
   readonly copy: boolean;
   /** The deposits that arrived on another account of theirs here, by the exchange's own names. Null: our service doesn't say it. */
   readonly paidElsewhere: readonly string[] | null;
+  /** When the copied account was read at its own exchange. Absent: this is no copy. */
+  readonly readAt?: number;
 }
 let which: Store<Known<Which>> | null = null;
 /** Said once, where the page is put together (`live/index.ts`). */
@@ -23,6 +25,12 @@ let practice = false;
 
 /** Before this is known no sum stands: with the person's own wallet in it, it would be the total of nobody. */
 export const copyStands = (get: Get): Answer<boolean> => map(whichStands(get), (one) => one?.copy ?? false);
+
+/** Until when its past is another exchange's record. Null: this is no copy, or nobody knows right now. */
+export function copyReadAt(get: Get): number | null {
+  const now = whichStands(get);
+  return has(now) ? (now.value?.readAt ?? null) : null;
+}
 
 /** Null: nobody can copy an account there, so there is only ever this one. */
 function whichStands(get: Get): Answer<Which | null> {

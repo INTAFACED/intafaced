@@ -831,7 +831,7 @@ test('a price move only projects the balance in the account where it was tried',
   expect(box.textContent).toContain('Everything you have$100.00');
   fall();
   showAccount(false, true);
-  expect(box.textContent).toContain('Everything you have$100.00');
+  expect(box.textContent).toContain('Value of your copy$100.00');
   expect(slider().getAttribute('aria-valuenow')).toBe('0');
   fall();
 

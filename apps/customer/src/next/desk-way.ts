@@ -3,6 +3,7 @@
  * where the desk stands. The app draws one of them at a time, so the desk is built under the closed canvas, and then loads where it stands. On the way
  * back the desk that was left stands over Home until it is folded away (`enter/stays.ts`).
  */
+import { way } from './base/way';
 import { BACK, LOADS, LOADS_FIRST, measure, waiting, type Place, type Stage, type Take } from './enter/load';
 import { willStay, type Stays } from './enter/stays';
 
@@ -87,6 +88,7 @@ export function openWay(): Way {
     if (was?.change) was.change();
     was?.desk?.end();
     over.hidden = true;
+    if (was) way.runs = false;
   };
   const paint = (one: Run, now: number): void => {
     if (one.take.stands) one.desk?.leave(one.take.stands(one.at, one.stage), one.stage.k);
@@ -198,6 +200,7 @@ export function openWay(): Way {
         size: { w: innerWidth, h: innerHeight },
         desk: null,
       };
+      way.runs = true;
       over.hidden = false;
       over.style.pointerEvents = 'auto';
       let paintedAt = now;

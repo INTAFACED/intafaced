@@ -27,6 +27,8 @@ export interface SoFar {
   readonly size: string;
   readonly entry: string;
   readonly from: number;
+  /** The order that opened it carried our fee, so it was sent from here. One that came along with a copied account never carries it. */
+  readonly ours?: true;
 }
 
 interface Deal {
@@ -46,6 +48,7 @@ interface Open {
   funding: Amount;
   carried: Amount;
   parted: boolean;
+  readonly ours: boolean;
 }
 
 const bare = (value: Amount): Amount => (value < ZERO ? -value : value);
@@ -216,7 +219,7 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
         if (before === ZERO || (after !== ZERO && before > ZERO !== after > ZERO)) {
           // One fill can end a trade and begin the next: its fee is shared by size.
           const share = feeForNext(fee, bare(after), one.amount);
-          open = { from: time, realised: ZERO, fees: share, funding: ZERO, carried: share, parted: false };
+          open = { from: time, realised: ZERO, fees: share, funding: ZERO, carried: share, parted: false, ours: one.builderFee > ZERO };
         } else if (after === ZERO) open = null;
         else if (open && bare(after) > bare(before)) {
           open.fees += fee;
@@ -252,7 +255,7 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
   const { open, held } = walkSymbol(position.symbol, fills, payments);
   const size = dec(position.size);
   if (!open || size === null || held !== (position.side === 'long' ? size : -size)) return null;
-  const { from, realised, fees, funding, carried, parted } = open;
+  const { from, realised, fees, funding, carried, parted, ours } = open;
   return {
     net: str(sub(sub(realised, fees), funding)),
     realised: str(realised),
@@ -263,6 +266,7 @@ export function soFar(position: VenuePosition, fills: readonly VenueFill[], paym
     size: position.size,
     entry: position.entryPrice,
     from,
+    ...(ours ? { ours } : {}),
   };
 }
 

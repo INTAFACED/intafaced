@@ -432,6 +432,13 @@ export const HOLE = {
 /** Marks the way over a hole. */
 export const holed = (points: readonly Point[], hole: number): readonly Point[] =>
   points.map((one, i) => (i > 0 && one.t - points[i - 1]!.t > hole ? { ...one, gap: true as const } : one));
+/** External: Hyperliquid draws an account's whole life with points two weeks apart at most, and its last month, week and day closer. */
+export const JOINED_MS = 15 * 86_400_000;
+/** What an account was worth before it was copied comes from that line. It is one line there, so it is one here too, up to when it was read. */
+export const joinedUntil = (points: readonly Point[], read: Time): readonly Point[] =>
+  points.map((one, i) =>
+    one.gap && i > 0 && one.t <= read && one.t - points[i - 1]!.t <= JOINED_MS ? { t: one.t, v: one.v, thin: true as const } : one,
+  );
 /**
  * Why the time in which a range begins isn't known: a sum from another moment would be called "today" and be another day's. Null: it is known, or
  * they had nothing here yet.

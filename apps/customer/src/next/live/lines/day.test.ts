@@ -178,9 +178,23 @@ describe('day ("On a bad day")', () => {
     expect(isValidLine(unread!, NOW)).toBe(true);
   });
 
+  // Catches: "Set $61,750 limit" beside a loss of $113,644: one press, and no new trade for the rest of the day.
+  it('offers no limit that today has already passed', () => {
+    const lost = (amount: string) =>
+      day(
+        baseFacts({
+          safeMoney: '4000',
+          rules: { is: 'known', at: NOW, value: makeRules({ today: { lost: amount, trades: null, until: TOMORROW } }) },
+        }),
+      );
+    expect(lost('499')?.button).toBe('Set $500 limit');
+    expect(lost('500')).toBeNull();
+    expect(lost('900')).toBeNull();
+  });
+
   it('skips the daily limit offer instead of treating unread bills as $0', () => {
     const losing = {
-      rules: { is: 'known' as const, at: NOW, value: makeRules({ today: { lost: '250', trades: null, until: TOMORROW } }) },
+      rules: { is: 'known' as const, at: NOW, value: makeRules({ today: { lost: '240', trades: null, until: TOMORROW } }) },
     };
     expect(day(baseFacts({ ...losing, bills: { is: 'unknown', why: 'offline' } }))).toBeNull();
     expect(day(baseFacts({ ...losing, bills: { is: 'loading' } }))).toBeNull();
