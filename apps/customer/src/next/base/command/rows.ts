@@ -842,9 +842,11 @@ export function find(s: Seen, raw: string): readonly Group[] {
     ];
   }
   const offers = deeds(s, names);
-  // Somebody who isn't signed in has no trades that could be read in a moment, and no day whose loss a limit could count: there is one step to take.
+  // Somebody who isn't signed in has no trades that could be read in a moment, no day whose loss a limit could count,
+  // and nothing an alert could be kept with: there is one step to take.
   const signIn =
-    (typedNow?.id === 'limit' || (line?.off && /can’t be read right now/.test(line.off))) && val(s.plug.who.read())?.as === 'visitor'
+    (typedNow?.id === 'limit' || typedNow?.id === 'alert' || (line?.off && /can’t be read right now/.test(line.off))) &&
+    val(s.plug.who.read())?.as === 'visitor'
       ? offers.find((x) => x.row.id === 'do:in')?.row
       : undefined;
   if (typedNow && !signIn) {

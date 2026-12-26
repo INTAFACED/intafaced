@@ -12,7 +12,7 @@ import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
-import { sendMoney } from './deeds.ts';
+import { room, sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { lookedAtAnswer } from './looked-at.ts';
@@ -377,6 +377,8 @@ function read(s: Seen, q: Question): Row {
   if (canShrink && answer.todo) {
     acts.push({ id: 'close', title: answer.todo, do: { to: 'review', draft: shrinkDraft } });
   }
+  // The sentence names the one step there is, so that step can be pressed.
+  if (who?.as === 'visitor' && q.intent !== 'unknown') acts.push({ id: 'in', title: q.de ? 'Anmelden' : 'Sign in', do: room(s, 'door') });
   const large = answer.large ? answer.market : null;
   if (large && answer.todo) acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => s.host.open(large) } });
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.

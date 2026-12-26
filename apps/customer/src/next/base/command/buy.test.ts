@@ -4,6 +4,8 @@ import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote } f
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import { Command } from './command.ts';
 
+type Daily = NonNullable<Plug['daily']>;
+
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
 const market = (id: string, base: string, name: string, kind: 'perp' | 'spot'): Market =>
@@ -103,6 +105,12 @@ it('offers signing in to a visitor who types what only an account can do, and ne
     orders: unread,
     account: unread,
     rest: partial<NonNullable<Plug['rest']>>({ find: () => [], rules: unread }),
+    daily: partial<Daily>({
+      alerts: partial<Daily['alerts']>({ ...unread, ways: unread, look: () => ({ way: 'up', away: '0.2', problem: null }) }),
+      lists: partial<Daily['lists']>(unread),
+      inbox: partial<Daily['inbox']>(unread),
+      find: () => [],
+    }),
     say: createSay({
       markets,
       quotes,
@@ -115,7 +123,7 @@ it('offers signing in to a visitor who types what only an account can do, and ne
       lastRisk: () => null,
     } as SayDeps),
   });
-  for (const line of ['close half of btc', 'close btc', 'daily limit $500', 'day limit']) {
+  for (const line of ['close half of btc', 'close btc', 'daily limit $500', 'day limit', 'alert btc 60000']) {
     const box = new Command(out, { here: () => null, open: () => undefined, owns: true });
     box.open();
     box.type(line);
