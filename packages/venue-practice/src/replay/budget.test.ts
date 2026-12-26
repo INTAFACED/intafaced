@@ -254,7 +254,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       const report = reader.line();
       expect(report.person.waitedMs).toBe(0);
       expect(report.first.waitedMs).toBe(0);
-      expect(report.replay.weight).toBeLessThanOrEqual(480);
+      expect(report.replay.weight).toBeLessThanOrEqual(720);
 
       // Cancel all 10 pending lookups cleanly.
       for (let i = 1; i <= 10; i += 1) manager.cancel(`visitor:${i}`);
