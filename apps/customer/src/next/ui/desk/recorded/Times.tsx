@@ -29,7 +29,7 @@ import {
 import { roomOf } from '../../../base/size';
 import type { ProductProps } from '../../../base/house';
 import type { Dec, Live, Plug } from '../../../plug';
-import type { ReplayDecision, ReplayScenarioPublic } from '../../../plug/replay';
+import type { ReplayDecision, ReplayPart, ReplayScenarioPublic } from '../../../plug/replay';
 import { kinds } from '../boxes/Boxes';
 import { useFeed, val } from '../core';
 import { recordedDesks } from './boxes';
@@ -111,6 +111,7 @@ function useTurn({
 
 function Hour({
   plug,
+  hours,
   scenario,
   make,
   leave,
@@ -118,6 +119,7 @@ function Hour({
   children,
 }: {
   plug: Plug;
+  hours: ReplayPart;
   scenario: ReplayScenarioPublic;
   make: Make;
   leave: Leave;
@@ -127,12 +129,13 @@ function Hour({
 }) {
   const [running, works] = useState(false),
     [stop, askStop] = useState<Dec | null>(null),
+    [weighs, weigh] = useState(false),
     [run, stand] = useState<Run | null>(null),
     sending = useRef(false),
     here = useRef(true),
     // Another plug comes when somebody reads an account from here. The recorded hour stays the one it is.
-    all = useRef({ plug, leave });
-  all.current = { plug, leave };
+    all = useRef({ hours, leave });
+  all.current = { hours, leave };
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
@@ -142,7 +145,7 @@ function Hour({
       if (sending.current) return { ok: false, words: 'The ten minutes are running already.' };
       sending.current = true;
       works(true);
-      const it = await runRecorded(all.current.plug.replay!, scenario, decision);
+      const it = await runRecorded(all.current.hours, scenario, decision);
       sending.current = false;
       works(false);
       if (!it.ok) return it;
@@ -217,6 +220,7 @@ function Hour({
   const again = useCallback(() => {
     stand(null);
     askStop(null);
+    weigh(false);
   }, []);
   const dollars = useCallback(() => {
     if (!run) return;
@@ -235,10 +239,12 @@ function Hour({
       dollars,
       stop,
       askStop,
+      weighs,
+      weigh,
       back: backToNow,
       live: plug,
     }),
-    [scenario, decide, running, run, last, skip, again, dollars, stop, plug],
+    [scenario, decide, running, run, last, skip, again, dollars, stop, weighs, plug],
   );
   return (
     <RecordedContext.Provider value={now}>
@@ -251,12 +257,14 @@ function Hour({
 
 export function Times({
   plug,
+  hours,
   leave,
   ahead: near,
   recorded,
   children,
 }: {
   plug: Plug;
+  hours: ReplayPart;
   leave: Leave;
   ahead: Ahead;
   /** The same desk, on another plug. */
@@ -268,7 +276,7 @@ export function Times({
     // Whoever has an account is never offered it, so nothing of it is loaded for them until they ask.
     [invited] = useState(() => mayTurn(location) === 'asked'),
     wants = visits || invited || asked !== null,
-    source = wants ? recordedSession(plug.replay!, asked ?? undefined) : NOTHING,
+    source = wants ? recordedSession(hours, asked ?? undefined) : NOTHING,
     session = useFeed(source),
     scenario = val(session) ?? null,
     [make, take] = useState<Make | null>(() => made),
@@ -407,7 +415,7 @@ export function Times({
         <Activity key={`then:${visit}`} mode={stands === 'now' ? 'hidden' : 'visible'}>
           <div className="otherTime" ref={outer} inert={stands === 'both'}>
             <div className="otherTimeIn" ref={inner}>
-              <Hour plug={plug} scenario={scenario} make={make} leave={leave} settled={stands === 'then'}>
+              <Hour plug={plug} hours={hours} scenario={scenario} make={make} leave={leave} settled={stands === 'then'}>
                 {recorded}
               </Hour>
             </div>
@@ -426,7 +434,7 @@ export function Times({
           </p>
           <div>
             {session.is === 'unknown' && (
-              <button type="button" className="primary" onClick={() => recordedSession(plug.replay!, asked).again()}>
+              <button type="button" className="primary" onClick={() => recordedSession(hours, asked).again()}>
                 Try again
               </button>
             )}

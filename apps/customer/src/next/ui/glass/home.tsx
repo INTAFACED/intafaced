@@ -60,6 +60,7 @@ import { Pane } from './pool.tsx';
 import { Below } from './below.tsx';
 import { notYet } from './reach.ts';
 import { told, useSince } from './since.ts';
+import { Minute, useMinute } from './minute.tsx';
 import { Small, SmallOf } from './small.tsx';
 import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
@@ -167,6 +168,7 @@ function GlassBody({
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     visits = useVisits(under) && !reading,
+    minute = useMinute(plug, visits && !scenario),
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
@@ -216,7 +218,7 @@ function GlassBody({
           label={first.copy ? 'Your Hyperliquid account' : 'The market today'}
           edge={20}
         >
-          {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
+          {first.copy ? <Welcome first={first} beside={minute === undefined ? <Today /> : <Minute of={minute} />} /> : <Today />}
         </Pane>
       ) : reading ? (
         <Pane className="hero" label="Account value" edge={20}>

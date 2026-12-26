@@ -75,7 +75,7 @@ import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
 import { RecordedBar } from './recorded/Bar';
-import { useRecorded } from './recorded/now';
+import { HoursContext, useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
 import { useOverdue } from './overdue';
@@ -952,7 +952,7 @@ function AccountScope({
   return <WorkspaceApp key={scope} {...props} looking={state} />;
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
-export default function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
+export default function Desktop({ plug, version, recorded, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
   useWake();
   useLayoutEffect(() => {
     finish.set(version);
@@ -962,9 +962,11 @@ export default function Desktop({ plug, version, ...rest }: ProductProps & { ver
       <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
-  return plug.replay && plug.replayAt === undefined && recordedOn() ? (
+  const hours = recorded ?? plug.replay;
+  return hours && plug.replayAt === undefined && recordedOn() ? (
     <Times
       plug={plug}
+      hours={hours}
       leave={rest.leave}
       ahead={rest.ahead}
       recorded={(then, market) => (
@@ -975,7 +977,7 @@ export default function Desktop({ plug, version, ...rest }: ProductProps & { ver
         </Engine.Provider>
       )}
     >
-      {now}
+      <HoursContext.Provider value={hours}>{now}</HoursContext.Provider>
     </Times>
   ) : (
     now

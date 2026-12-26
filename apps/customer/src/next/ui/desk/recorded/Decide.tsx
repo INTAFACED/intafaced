@@ -21,6 +21,7 @@ function Choice({
   take,
   does,
   sum,
+  near,
   children,
 }: {
   name: string;
@@ -31,11 +32,19 @@ function Choice({
   take: () => void;
   does: ReactNode;
   sum: ReactNode;
+  near?: (on: boolean) => void;
   children?: ReactNode;
 }) {
   const said = useId();
   return (
-    <div className="choice" data-chosen={chosen || undefined} data-off={off || undefined}>
+    <div
+      className="choice"
+      data-chosen={chosen || undefined}
+      onPointerEnter={() => near?.(true)}
+      onPointerLeave={(e) => near?.(e.currentTarget.contains(document.activeElement))}
+      onFocus={() => near?.(true)}
+      onBlur={() => near?.(false)}
+    >
       <button type="button" disabled={busy || off} aria-describedby={said} aria-keyshortcuts={String(nth)} onClick={take}>
         <kbd aria-hidden>{nth}</kbd>
         <b>{name}</b>
@@ -118,6 +127,7 @@ export function Decide({ now, r, m }: { now: RecordedDesk; r: Position; m: Marke
           busy={now.running}
           off={!valid || !!wrong}
           chosen={last === 'stop'}
+          near={now.weigh}
           take={() => take('stop')}
           does={wrong ?? `${exit} there. A jump past it fills worse`}
           sum={wrong ? null : <i className={tone(guards?.ifStop)}>{cash(guards?.ifStop, true)}</i>}

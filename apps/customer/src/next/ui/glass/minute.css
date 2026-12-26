@@ -1,0 +1,101 @@
+/* The recorded trade on Home. The chart takes the height that is left, and the one button stands under it. */
+.glass .mn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px 24px;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 22px auto 22px 0;
+    border-inline-start: 1px solid var(--hair);
+  }
+  & small {
+    color: var(--ft-quiet, var(--w3));
+  }
+  & h2 {
+    margin-top: 5px;
+    color: var(--w1);
+    font-size: clamp(19px, 2cqi, 26px);
+    font-weight: 570;
+    line-height: 1.25;
+    letter-spacing: -0.014em;
+    text-wrap: balance;
+  }
+  & p {
+    margin-top: 4px;
+    color: var(--w2);
+  }
+  & .press {
+    align-self: flex-start;
+    margin-top: 14px;
+  }
+}
+.glass .mn-words {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+}
+.glass .mn-now {
+  flex: none;
+  color: var(--w3);
+  white-space: nowrap;
+  & b {
+    margin-inline-start: 6px;
+    font-weight: 570;
+  }
+}
+.glass .tn-hour {
+  position: relative;
+  flex: 1 1 120px;
+  min-height: 96px;
+  margin-top: 14px;
+  & svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: visible;
+  }
+  & .room {
+    fill: rgba(var(--t3), 0.06);
+  }
+  & .edge {
+    stroke: rgba(var(--t3), 0.5);
+  }
+  & .level {
+    stroke: rgba(var(--t2), 0.3);
+    stroke-dasharray: 2 4;
+  }
+  & .level.end {
+    stroke: rgba(var(--d), 0.5);
+  }
+  & .level.now {
+    stroke: rgba(var(--t1), 0.5);
+  }
+  & .rise {
+    fill: var(--up);
+  }
+  & .fall {
+    fill: var(--down);
+  }
+  & .bead {
+    fill: rgb(var(--t1));
+  }
+  & text {
+    fill: rgba(var(--t3), 0.72);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  & text.end {
+    fill: var(--down);
+  }
+  & text.now {
+    fill: var(--w1);
+    font-weight: 600;
+  }
+  & text.name {
+    font-size: 10.5px;
+  }
+}

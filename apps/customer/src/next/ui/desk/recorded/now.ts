@@ -1,7 +1,7 @@
 /** What every box of the desk may know while it stands in a recorded hour. Null: it stands at now. */
 import { createContext, useContext } from 'react';
 import type { Dec, Plug, Time } from '../../../plug';
-import type { ReplayDecision, ReplayFutureOutcome, ReplayRunResult, ReplayScenarioPublic } from '../../../plug/replay';
+import type { ReplayDecision, ReplayFutureOutcome, ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../../../plug/replay';
 
 /** The ten minutes with what somebody decided, as far as they have come. */
 export interface Run {
@@ -33,9 +33,14 @@ export interface RecordedDesk {
   /** The stop that stands in the choice, once somebody named one: by hand, or by pressing a price. */
   readonly stop: Dec | null;
   askStop(price: Dec): void;
+  /** Their hand is on that choice: the chart shows where the stop would stand. */
+  readonly weighs: boolean;
+  weigh(on: boolean): void;
   back(): void;
   /** The desk of now. Only to read a public account with, and to know whether somebody is signed in. */
   readonly live: Plug;
 }
+/** The recorded hours this desk can turn to. Null: it has none. */
+export const HoursContext = createContext<ReplayPart | null>(null);
 export const RecordedContext = createContext<RecordedDesk | null>(null);
 export const useRecorded = (): RecordedDesk | null => useContext(RecordedContext);
