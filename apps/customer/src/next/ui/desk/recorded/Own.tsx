@@ -189,7 +189,7 @@ function Ask({
         </button>
       )}
       <p role="status" className={why || failed ? 'warn' : undefined}>
-        {words || 'Read from Hyperliquid, no sign-in. Kept 15 minutes.'}
+        {words || 'Read from Hyperliquid, no sign-in. Forgotten after 15 minutes.'}
       </p>
     </form>
   );

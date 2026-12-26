@@ -2,7 +2,7 @@
  * While somebody signed in looks at an account that isn't theirs, nothing of their own leaves: what they typed before, or what they press now, could be
  * meant for the account they see. Leaving it is one press, and then their own is back.
  */
-import { accountWord, lookedAt } from '../../base/borrowed.ts';
+import { accountInWords, lookedAt } from '../../base/borrowed.ts';
 import type { Plug } from '../../plug.ts';
 import type { CopyPart } from '../../plug/copy.ts';
 
@@ -11,7 +11,7 @@ type Orders = Pick<Plug, 'review' | 'send'>;
 export function whileLooking(now: CopyPart['now'], { review, send }: Orders): Orders {
   const words = (): string | null => {
     const one = lookedAt(now);
-    return one && `You are looking at a ${accountWord(one.found.address).toLowerCase()}. Leave it first, then your own orders can be sent.`;
+    return one && `You are looking at ${accountInWords(one.found.address)}. Leave it first, then your own orders can be sent.`;
   };
   return {
     async review(draft, along) {

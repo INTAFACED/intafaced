@@ -377,7 +377,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
   const read = state?.at === 'read' ? state : null;
   const time = info?.at;
   const label =
-    info && snapshot ? accountWord(info.address) : info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : 'Borrowed account';
+    info && snapshot ? accountWord(info.address) : info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : accountWord(null);
   const [clear, confirm] = useState(false),
     [pending, wait] = useState(false);
   const restore = async (approved = false) => {

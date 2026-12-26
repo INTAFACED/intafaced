@@ -9,6 +9,7 @@ import { Wallet, Watch } from './Markets';
 import { Ticket } from './Ticket';
 import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
+import { Onward } from '../recorded/Onward';
 
 const Activity = later<{ funding?: boolean }>(() => import('./History').then((m) => m.Activity));
 const FeesSummary = later(() => import('./History').then((m) => m.FeesSummary));
@@ -75,6 +76,7 @@ export const history = () => (
     </Head>
     <AfterLine kind="history" />
     <Activity />
+    <Onward again />
   </section>
 );
 export const funding = () => (

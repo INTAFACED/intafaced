@@ -145,7 +145,7 @@ export function Welcome({
         </form>
         <div className="ft-row">
           <small>
-            {beside === undefined ? 'Address saved with your copy. No wallet connection.' : 'Kept 15 minutes. No wallet needed.'}
+            {beside === undefined ? 'Address saved with your copy. No wallet connection.' : 'No wallet needed. Forgotten after 15 minutes.'}
           </small>
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
             Find my address

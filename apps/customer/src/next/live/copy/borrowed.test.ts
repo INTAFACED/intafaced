@@ -320,7 +320,7 @@ it('tells the time of an order only for an address that somebody pasted themselv
   expect(orders(pasted)).toMatchObject([{ id: '7', at: AT - 1_000 }]);
   expect(orders(pasted)[0]!.undated).toBeUndefined();
   const refused = async (of: Found) => lookOnly(person().plug, of, SIGNED_IN).review({ do: 'close all' });
-  expect(await refused(found)).toMatchObject({ words: 'This is a borrowed account. You can look at it, not trade it.' });
+  expect(await refused(found)).toMatchObject({ words: 'This is someone’s account. You can look at it, not trade it.' });
   expect(await refused(pasted)).toMatchObject({ words: 'This is a public account. You can look at it, not trade it.' });
 });
 

@@ -406,14 +406,16 @@ function Top() {
       </button>
       <div className="status">
         {p.borrowed ? <LookOnly /> : <Mode />}
-        {/* The words beside it say whose account this is. */}
-        <button aria-label={p.borrowed ? 'Account details' : 'Trading account'} onClick={() => popup('account')}>
-          <Icon name="money" size={13} />
-          <span className="accountName">{p.borrowed ? 'Details' : 'Trading account'}</span>
-          <Icon name="down" size={12} />
-        </button>
+        {/* The words beside it say whose account this is. A recorded hour is nobody's account here, so there none is named. */}
+        {!recorded && (
+          <button aria-label={p.borrowed ? 'Account details' : 'Trading account'} onClick={() => popup('account')}>
+            <Icon name="money" size={13} />
+            <span className="accountName">{p.borrowed ? 'Details' : 'Trading account'}</span>
+            <Icon name="down" size={12} />
+          </button>
+        )}
         <Tool name="settings" label="Desk settings" click={() => popup('settings')} />
-        {p.mode === 'watching' && !(p.borrowed && who?.as === 'visitor') ? null : who?.as === 'visitor' ? (
+        {recorded || (p.mode === 'watching' && !(p.borrowed && who?.as === 'visitor')) ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
           <button className="avatar tip" aria-label={own} aria-describedby="desk-new" onClick={() => go(p.person ? 'account' : 'home')}>

@@ -21,7 +21,7 @@ it('sends nothing of their own while they look at another account, also what was
   const found = partial<Found>({ address: null });
   const read = { at: 'read', found, asks: null, refused: null, made: null, visiting: true, looks: { back: '/trade' } } as const;
   now.set({ is: 'known', value: read, at: 1 });
-  const words = 'You are looking at a borrowed account. Leave it first, then your own orders can be sent.';
+  const words = 'You are looking at someone’s account. Leave it first, then your own orders can be sent.';
   expect(await orders.review(draft)).toEqual({ refused: 'watching.look_only', words });
   const left = vi.fn();
   expect(await orders.send(reviewed, { left } as never)).toEqual({ result: 'refused', code: 'watching.look_only', words });

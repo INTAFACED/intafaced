@@ -637,6 +637,9 @@
     flex: none;
     border-top: 1px solid var(--line);
   }
+  &:has(.onward:not(.again)) .onward.again {
+    display: none;
+  }
   & .onward button {
     display: flex;
     justify-content: space-between;

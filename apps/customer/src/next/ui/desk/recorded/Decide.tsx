@@ -1,7 +1,7 @@
 /** The question of the recorded hour. Four choices under each other, none of them advised, and each one's whole row is the button. */
 import { useEffect, useEffectEvent, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { moved } from '../../../base/at-price';
-import { add, cmp, div, isDec, mul, sub } from '../../../base/dec';
+import { add, cmp, div, isDec, mul, neg, sub } from '../../../base/dec';
 import { holds } from '../../../base/recorded-words';
 import type { Dec, Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
@@ -143,7 +143,7 @@ export function Decide({
     long = r.side === 'long',
     many = all.length > 1,
     theirs = now.scenario.source !== 'recorded',
-    /** Of a real account it isn't hidden: they came for this very sum. */
+    /** Of a real account it isn't hidden: they came for this very sum. It is the only one then, for what the others come to is what the run shows. */
     lost = lostInThem(now.held),
     said = now.held ? theTrades(now.held, 'these') : '',
     room = useMemo(() => roomOf(now.scenario, r), [now.scenario, r]),
@@ -250,7 +250,7 @@ export function Decide({
               : 'The next ten minutes are hidden. What do you do?'}
         </span>
         {/* Over the amounts it is about. The run counts from the decision on, and says so in the same place. */}
-        <small>{many ? `${all.length === 2 ? 'Both' : `All ${all.length}`} since entry` : 'P&L since entry'}</small>
+        {!lost && <small>{many ? `${all.length === 2 ? 'Both' : `All ${all.length}`} since entry` : 'P&L since entry'}</small>}
       </p>
       <div className="picks" role="group" aria-label="What do you do?" aria-busy={now.running}>
         <Choice
@@ -266,7 +266,7 @@ export function Decide({
                 `Closes ${each} trades, after fees`
               : `${exit} ${whole} at ${price(closes.price, m)}`
           }
-          sum={<Sum of={many ? brings : closed} />}
+          sum={!lost && <Sum of={many ? brings : closed} />}
         />
         <Choice
           name={many ? `${m.base} stop` : 'Set a stop'}
@@ -279,7 +279,7 @@ export function Decide({
           does={wrong ?? `${long ? 'Sells' : 'Buys back'} all of it at`}
           wrong={!!wrong}
           figures={shown.length}
-          sum={wrong ? null : <Sum of={together(guards?.ifStop ?? null)} />}
+          sum={!wrong && !lost && <Sum of={together(guards?.ifStop ?? null)} />}
         >
           <StopPick
             value={shown}
@@ -303,7 +303,7 @@ export function Decide({
               ? `${exit} it${long ? '' : ' back'} at ${price(closes.price, m)}. The rest stays`
               : `${exit} ${units(turns?.size)} ${m.base}. Then you are ${units(r.size)} ${long ? 'short' : 'long'}`
           }
-          sum={many ? <Sum of={together(closed)} /> : <>Fee {costs(turns?.fee ?? null)}</>}
+          sum={many ? !lost && <Sum of={together(closed)} /> : <>Fee {costs(turns?.fee ?? null)}</>}
         />
         <Choice
           name="Do nothing"
@@ -313,15 +313,13 @@ export function Decide({
           near={weighs('none')}
           take={() => take('none')}
           does={
-            lost
-              ? `Keeps ${many ? `${each} trades` : whole}, loses ${cash(lost)}`
-              : many
-                ? `Keeps ${each} trades`
-                : r.liquidation === null
-                  ? `Keeps ${whole}`
-                  : `Liquidation at ${price(r.liquidation, m)}, ${farOff(r.room)} away`
+            many
+              ? `Keeps ${each} trades`
+              : r.liquidation === null || lost
+                ? `Keeps ${whole}`
+                : `Liquidation at ${price(r.liquidation, m)}, ${farOff(r.room)} away`
           }
-          sum={<Sum of={open} />}
+          sum={<Sum of={lost ? neg(lost) : open} />}
         />
       </div>
       <Worth

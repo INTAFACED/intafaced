@@ -12,10 +12,14 @@ import { useLive, usePart } from './use-live.ts';
 export const readingOf = (found: Found): string =>
   [found.address ?? 'borrowed', found.at, found.here, found.dollars, found.trades.length].join('|');
 
-/** One word in every room. Whose the one is that we lend, nobody is told. What stands at an address that they pasted is public there. */
-export const accountWord = (address: string | null): string => (address ? 'Public account' : 'Borrowed account');
-export const lookOnlyWords = (address: string | null): string =>
-  `This is a ${accountWord(address).toLowerCase()}. You can look at it, not trade it.`;
+/**
+ * One word in every room. Of the one that we lend it says that the money is somebody else's, and whose, nobody is told. What stands at an address that
+ * they pasted is public there.
+ */
+export const accountWord = (address: string | null): string => (address ? 'Public account' : 'Someone’s account');
+/** The same in the middle of a sentence. */
+export const accountInWords = (address: string | null): string => (address ? 'a public account' : 'someone’s account');
+export const lookOnlyWords = (address: string | null): string => `This is ${accountInWords(address)}. You can look at it, not trade it.`;
 
 /** What somebody signed in only looks at now, or null. While it stands, nothing of their own is sent. */
 export function lookedAt(now: Live<CopyNow> | undefined): (Extract<CopyNow, { at: 'read' }> & { readonly looks: Looks }) | null {

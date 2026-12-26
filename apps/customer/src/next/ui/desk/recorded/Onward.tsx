@@ -1,6 +1,7 @@
 /**
  * Under the trades of an account that was only read, while its question doesn't stand on the chart: the line that leads on from here, to
- * its stop and to its worst ten minutes. Whoever looked elsewhere finds the way back in it.
+ * its stop and to its worst ten minutes. Whoever looked elsewhere finds the way back in it, also in the account's history when that took the place
+ * of the trades.
  */
 import { useMemo } from 'react';
 import { coverOf } from '../../../base/cover';
@@ -9,7 +10,7 @@ import { lostInThem, theTrades } from '../../replay/receipt';
 import { cash, useFeed, usePlug, useShell, val } from '../core';
 import { firstTrade, isBare, useTheirs } from './theirs';
 
-export function Onward() {
+export function Onward({ again = false }: { /** The trades may stand beside it, with this very line under them. */ again?: boolean }) {
   const p = usePlug(),
     theirs = useTheirs(),
     { go, market } = useShell(),
@@ -22,7 +23,7 @@ export function Onward() {
   const { began, held, turn, turns, fault } = theirs,
     lost = lostInThem(held);
   return (
-    <div className="onward">
+    <div className={again ? 'onward again' : 'onward'}>
       {bare && (
         <button
           type="button"
