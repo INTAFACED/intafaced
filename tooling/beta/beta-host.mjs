@@ -1045,7 +1045,7 @@ export function restartsNothing(gitWith, checkout, from, to) {
   return diff.status === 0 && files.every((file) => NOT_SERVED.test(file) || SITES.test(file));
 }
 
-export const SERVICES_REST_MS = 15 * 60_000;
+export const SERVICES_REST_MS = 5 * 60_000;
 /** When the services may restart again, after a move that shut the door on whoever was clicking; null when they may now. */
 const restsUntil = (paths, now) => {
   const until = Date.parse(readJson(paths.served, {})?.restartedAt ?? '') + SERVICES_REST_MS;
