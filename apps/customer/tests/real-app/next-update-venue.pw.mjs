@@ -44,6 +44,8 @@ test('a new build of everything takes over in seconds, and an open trade is stil
   await send(buy);
   expect(await answer(buy)).toMatchObject({ result: 'accepted' });
   await windowsAway(page);
+  // The list hears of the trade a moment after the order's own answer.
+  await expect.poll(() => positionsShown(page), SOON).toMatchObject([{ market, side: 'long' }]);
   const held = await positionsShown(page);
   expect(held).toMatchObject([{ market, side: 'long' }]);
 
