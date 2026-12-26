@@ -1,7 +1,7 @@
 /** What the account was worth with the decision and without it, from the first minute to the one the desk stands at. The scale knows no more than whoever looks. */
 import { memo } from 'react';
 import { toPixel } from '../../../base/dec';
-import type { ReplayFutureOutcome, ReplayScenarioPublic } from '../../../plug/replay';
+import type { ReplayFutureOutcome, ReplayHeld, ReplayScenarioPublic } from '../../../plug/replay';
 
 const W = 400,
   H = 100,
@@ -36,6 +36,24 @@ export const Race = memo(function Race({
       <path className="between" d={between} />
       <path className="other" d={line(b)} />
       <path className="mine" d={line(a)} />
+    </svg>
+  );
+});
+
+/** What holding on did to the account in its ten minutes, before anybody goes back there. The words beside it say the same. */
+export const Fall = memo(function Fall({ of: { from, way, startMs, endMs } }: { of: ReplayHeld }) {
+  const start = toPixel(from),
+    all = [{ t: startMs, v: start }, ...way.map((f) => ({ t: f.atMs, v: toPixel(f.equity) }))],
+    top = Math.max(...all.map((p) => p.v)),
+    tall = top - Math.min(...all.map((p) => p.v)) || 1,
+    x = (t: number): number => ((t - startMs) / (endMs - startMs)) * W,
+    y = (v: number): number => AIR + ((top - v) / tall) * (H - AIR * 2),
+    line = all.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join('');
+  return (
+    <svg className="race fall" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
+      <line x1={0} x2={W} y1={y(start)} y2={y(start)} />
+      <path className="between" d={`${line}L${x(all.at(-1)!.t).toFixed(1)} ${y(start).toFixed(1)}L0 ${y(start).toFixed(1)}Z`} />
+      <path className="mine" d={line} />
     </svg>
   );
 });

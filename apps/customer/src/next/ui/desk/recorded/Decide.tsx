@@ -158,6 +158,9 @@ export function Decide({
     brings = everything?.closes?.every((x) => x.brings !== null) ? add('0', ...everything.closes.map((x) => x.brings!)) : null;
   /** What it shows open now. Closing brings that, less the fees and the price step. */
   const open = many ? add('0', ...all.map((o) => o.profit)) : r.profit,
+    // All four sums are of everything it holds, so that they can be held against each other.
+    rest = sub(open, r.profit),
+    together = (one: Dec | null): Dec | null => one && add(one, rest),
     shown = valid && !typing ? price(stop, m) : stop,
     step = roundUp(mul(room, '0.1', 'ceil'), m.priceStep(r.mark));
   const decisions: Record<Kind, ReplayDecision> = {
@@ -246,7 +249,7 @@ export function Decide({
               : 'The next ten minutes are hidden. What do you do?'}
         </span>
         {/* Over the amounts it is about. The run counts from the decision on, and says so in the same place. */}
-        <small>P&amp;L since entry</small>
+        <small>{many ? `${all.length === 2 ? 'Both' : `All ${all.length}`} since entry` : 'P&L since entry'}</small>
       </p>
       <div className="picks" role="group" aria-label="What do you do?" aria-busy={now.running}>
         <Choice
@@ -275,7 +278,7 @@ export function Decide({
           does={wrong ?? `${long ? 'Sells' : 'Buys back'} all of it at`}
           wrong={!!wrong}
           figures={shown.length}
-          sum={wrong ? null : <Sum of={guards?.ifStop ?? null} />}
+          sum={wrong ? null : <Sum of={together(guards?.ifStop ?? null)} />}
         >
           <StopPick
             value={shown}
@@ -299,7 +302,7 @@ export function Decide({
               ? `${exit} it${long ? '' : ' back'} at ${price(closes.price, m)}. The rest stays`
               : `${exit} ${units(turns?.size)} ${m.base}. Then you are ${units(r.size)} ${long ? 'short' : 'long'}`
           }
-          sum={many ? <Sum of={closed} /> : <>Fee {costs(turns?.fee ?? null)}</>}
+          sum={many ? <Sum of={together(closed)} /> : <>Fee {costs(turns?.fee ?? null)}</>}
         />
         <Choice
           name="Do nothing"

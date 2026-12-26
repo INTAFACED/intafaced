@@ -21,6 +21,7 @@ import { OwnNext, TakeAlong } from './Own';
 import { firstStop, liveRoom, roundUp } from './steps';
 import { HoursContext } from './now';
 import { firstTrade, isBare, useTheirs, type Theirs } from './theirs';
+import { Fall } from './Race';
 import { Worth } from './Worth';
 
 export const NOTHING_TRIED: Live<Tried | null> = still<Tried | null>({ is: 'known', value: null, at: 0 });
@@ -107,6 +108,7 @@ function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs 
           `Its worst ten minutes: ${dateTime(began!)}.`
         )}
       </h2>
+      {lost && held && <Fall of={held} />}
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
         {fault || `This desk goes back to ${at}. What would you have done?`}
       </p>

@@ -18,7 +18,7 @@ it('subtracts the same displayed balances on the chart and labels the cent left 
 
 // Catches: an offer that names another sum than the result it leads to, by a cent of rounding, and a gain that is offered as a loss.
 it('says of the trades the very sum that the result says of doing nothing', () => {
-  const held = { trades: 9, startMs: 0, endMs: 600_000, traded: '-33.2' };
+  const held = { trades: 9, startMs: 0, endMs: 600_000, traded: '-33.2', way: [] };
   expect(lostInThem({ ...held, from: '41575.693', to: '41542.5154' })).toBe('33.17');
   expect(lostInThem({ ...held, from: '100', to: '100.004', traded: '0.004' })).toBeNull();
   expect(lostInThem({ ...held, from: '100', to: '101', traded: '1' })).toBeNull();
@@ -27,7 +27,7 @@ it('says of the trades the very sum that the result says of doing nothing', () =
 
 // Catches: "its trades lost $1,623.54" about an account that lost $3,790.97, because it traded in the middle (a lent one on the beta, 27 Dec 2026).
 it('names no sum where the account itself came out elsewhere, or nobody knows where', () => {
-  const held = { trades: 4, startMs: 0, endMs: 600_000, from: '91260.584', to: '89637.048' };
+  const held = { trades: 4, startMs: 0, endMs: 600_000, way: [], from: '91260.584', to: '89637.048' };
   expect(lostInThem({ ...held, traded: '-3790.969688' })).toBeNull();
   expect(lostInThem({ ...held, traded: null })).toBeNull();
   expect(lostInThem({ ...held, traded: '-1623.53605' })).toBe('1623.53');

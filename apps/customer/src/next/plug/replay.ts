@@ -252,6 +252,8 @@ export interface ReplayHeld {
   /** What the account itself came to in them, with whatever it traded. Null: nobody knows. */
   readonly traded: Dec | null;
   readonly trades: number;
+  /** What it was worth on the way. */
+  readonly way: readonly { readonly atMs: Time; readonly equity: Dec }[];
   readonly startMs: Time;
   readonly endMs: Time;
 }

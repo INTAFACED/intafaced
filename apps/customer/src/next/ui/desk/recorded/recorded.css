@@ -139,6 +139,12 @@
     }
   }
   /* On a lent account the ten minutes stand at the head, with their press right under them, and what is asked about today below a line. */
+  /* The way down of the account that is asked about, under the sum it ended in. */
+  & .race.fall {
+    flex: none;
+    height: 62px;
+    margin-top: 10px;
+  }
   & .curtain .lead {
     flex: none;
     width: 100%;

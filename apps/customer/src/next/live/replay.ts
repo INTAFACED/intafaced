@@ -183,6 +183,7 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
       to,
       traded: it.value.traderChangeBeforeFunding ?? null,
       trades: of.positions.length,
+      way: it.value.baseline.frames.map(({ atMs, equity }) => ({ atMs, equity })),
       startMs: of.startMs,
       endMs: of.endMs,
     };
