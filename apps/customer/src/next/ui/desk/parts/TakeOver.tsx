@@ -10,7 +10,7 @@ import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { clockTime, dayHeading } from '../../../base/shared';
 import type { Live } from '../../../plug';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay';
-import { cash, Icon, pct, price, tone, useFeed, useMarket, usePlug, useShell, val } from '../core';
+import { cash, farOff, Icon, price, tone, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import './take-over.css';
 
 const NONE: Live<ReplayScenarioPublic> = { read: () => NOT_HERE, watch: () => () => {} };
@@ -182,7 +182,7 @@ export function TakeOver() {
             <div>
               <dt>Liquidation</dt>
               <dd>
-                {price(liq, m)} <small>{pct(room, 1, false)}</small>
+                {price(liq, m)} <small>{farOff(room)}</small>
               </dd>
             </div>
           )}

@@ -300,7 +300,7 @@
     color: var(--dim);
     font-size: var(--sm);
   }
-  & .two :not(.heads) > dt::before {
+  & .two :is(.mine, .other) > dt::before {
     content: '';
     display: inline-block;
     width: 12px;
@@ -316,6 +316,12 @@
   }
   & .two dd {
     text-align: end;
+  }
+  /* What lies between the two, and the sum of the headline. */
+  & .two .apart {
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+    font-weight: 560;
   }
   & .two .mine :is(dt, dd:nth-of-type(1)) {
     color: var(--fg);
@@ -573,27 +579,34 @@
     display: none;
   }
   /* Under their own trades: what comes next, while it doesn't stand on the chart. */
-  & .costly {
+  & .onward {
+    display: flex;
+    flex-wrap: wrap;
+    flex: none;
+    border-top: 1px solid var(--line);
+  }
+  & .onward button {
     display: flex;
     justify-content: space-between;
     gap: 14px;
-    flex: none;
-    width: 100%;
+    flex: 1 1 340px;
     height: auto;
     padding: 11px 16px 12px;
-    border-top: 1px solid var(--line);
     color: var(--soft);
     font-size: 13px;
     text-align: start;
   }
-  & .costly b {
+  & .onward button + button {
+    border-inline-start: 1px solid var(--line);
+  }
+  & .onward b {
     color: var(--fg);
     font-weight: 540;
   }
-  & .costly i {
+  & .onward i {
     font-style: normal;
   }
-  & .costly:hover {
+  & .onward button:hover {
     background: var(--lift);
   }
   /* How much room is left to the price that ends it. */
@@ -840,7 +853,7 @@
     & .two dt {
       white-space: nowrap;
     }
-    & .two :not(.heads) > dt::before {
+    & .two :is(.mine, .other) > dt::before {
       width: 9px;
       margin-inline-end: 6px;
     }

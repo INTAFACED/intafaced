@@ -3,12 +3,13 @@
  * advised. Then the minutes come out from under its edge while the whole desk goes with them, and what the choice came to stands in the same place.
  */
 import { useEffect, useEffectEvent, useState } from 'react';
-import { isZero, round, sub } from '../../../base/dec';
+import { isZero, sub } from '../../../base/dec';
 import { figure } from '../../../base/recorded-words';
 import { clockTime } from '../../../base/shared';
 import type { Dec, Market } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { coinOf, usd, verdictOf } from '../../replay/format';
+import { displayedChange } from '../../replay/receipt';
 import { cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { Decide } from './Decide';
 import { useKeysHere } from './keys';
@@ -31,12 +32,13 @@ const nameOf = (d: ReplayDecision, many: boolean): string =>
           ? `Your stop at ${figure(d.stopPrice)}`
           : 'Your decision';
 /** The two accounts beside each other, at the moment the desk stands at. The question counted from the entry; from here on it counts from the decision. */
-const cents = (sum: Dec): Dec => round(sum, 2, 'half-up');
 function Two({ run, time, many }: { run: Run; /** What the desk's own clock says. */ time: number; many: boolean }) {
+  // Of the sums that stand there, so that whoever subtracts them finds the same.
+  const madeOf = (one: Run['mine']): Dec => displayedChange(one.frames[run.at]!.equity, one.startEquity),
+    apart = sub(madeOf(run.mine), madeOf(run.other));
   const row = (one: Run['mine'], name: string, kind: 'mine' | 'other') => {
     const f = one.frames[run.at]!,
-      // Of the two sums that stand there, so that whoever subtracts them finds the same.
-      made: Dec = sub(cents(f.equity), cents(one.startEquity));
+      made = madeOf(one);
     return (
       <div className={kind}>
         <dt>{name}</dt>
@@ -54,6 +56,12 @@ function Two({ run, time, many }: { run: Run; /** What the desk's own clock says
       </div>
       {row(run.mine, nameOf(run.decision, many), 'mine')}
       {row(run.other, run.decision ? 'Doing nothing' : many ? 'Closing everything' : 'Closing', 'other')}
+      {/* The sum above, and the two it comes from. */}
+      <div className="apart">
+        <dt>Difference</dt>
+        <dd />
+        <dd className={tone(apart)}>{cash(apart, true)}</dd>
+      </div>
     </dl>
   );
 }
@@ -103,7 +111,7 @@ function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
 function Verdict({ run, theirs, many }: { run: Run; /** The hour of a real account. */ theirs: boolean; many: boolean }) {
   const d = run.decision,
     // Of several trades it says which one was closed.
-    { who, did, sum, good } = verdictOf(d, run.result.difference),
+    { who, did, sum, good } = verdictOf(d, run.result.differenceCents),
     names = many && d?.kind === 'close' ? `Closing ${coinOf(d.symbol)}` : theirs && d?.kind === 'protect' ? 'That stop' : who,
     // What became of a real account is its past. Nobody saved it anything.
     came = theirs && sum !== null ? (good ? 'would have saved' : 'would have cost') : did,

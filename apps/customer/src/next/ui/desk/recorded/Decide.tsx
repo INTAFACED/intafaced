@@ -5,8 +5,9 @@ import { add, cmp, div, isDec, mul, sub } from '../../../base/dec';
 import { holds } from '../../../base/recorded-words';
 import type { Dec, Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
-import { cash, costs, pct, price, tone, units, usePlug } from '../core';
+import { cash, costs, farOff, price, tone, units, usePlug } from '../core';
 import type { RecordedDesk } from './now';
+import { displayedChange } from '../../replay/receipt';
 import { roomOf, roundUp, type Rung } from './steps';
 import { Worth, type Way } from './Worth';
 
@@ -153,7 +154,9 @@ export function Decide({
     each = all.length === 2 ? 'both' : `all ${all.length}`,
     whole = `${units(r.size)} ${m.base}`,
     brings = everything?.closes?.every((x) => x.brings !== null) ? add('0', ...everything.closes.map((x) => x.brings!)) : null;
-  const shown = valid && !typing ? price(stop, m) : stop,
+  /** What it shows open now. Closing brings that, less the fees and the price step. */
+  const open = many ? add('0', ...all.map((o) => o.profit)) : r.profit,
+    shown = valid && !typing ? price(stop, m) : stop,
     step = roundUp(mul(room, '0.1', 'ceil'), m.priceStep(r.mark));
   const decisions: Record<Kind, ReplayDecision> = {
     close: many ? { kind: 'close_all' } : { kind: 'close', symbol: r.market, share: '1', orderType: 'market', price: null },
@@ -228,7 +231,7 @@ export function Decide({
           {theirs ? 'Its costliest ten minutes come next. What would you have done?' : 'The next ten minutes are hidden. What do you do?'}
         </span>
         {/* Over the amounts it is about. The run counts from the decision on, and says so in the same place. */}
-        <small>Since entry</small>
+        <small>P&amp;L since entry</small>
       </p>
       <div className="picks" role="group" aria-label="What do you do?" aria-busy={now.running}>
         <Choice
@@ -238,7 +241,11 @@ export function Decide({
           chosen={last === 'close'}
           near={weighs('close')}
           take={() => take('close')}
-          does={many ? `Closes ${each} trades. Fee ${costs(everything?.fee ?? null)}` : `${exit} ${whole} at ${price(closes.price, m)}`}
+          does={
+            many
+              ? `Closes ${each} trades. ${brings === null ? '' : `Costs ${cash(displayedChange(open, brings))}`}`
+              : `${exit} ${whole} at ${price(closes.price, m)}`
+          }
           sum={<Sum of={many ? brings : closed} />}
         />
         <Choice
@@ -290,9 +297,9 @@ export function Decide({
               ? `Keeps ${each} trades`
               : r.liquidation === null
                 ? `Keeps ${whole}`
-                : `Liquidation at ${price(r.liquidation, m)}, ${pct(r.room, 1, false)} away`
+                : `Liquidation at ${price(r.liquidation, m)}, ${farOff(r.room)} away`
           }
-          sum={<Sum of={many ? add('0', ...all.map((o) => o.profit)) : r.profit} />}
+          sum={<Sum of={open} />}
         />
       </div>
       <Worth

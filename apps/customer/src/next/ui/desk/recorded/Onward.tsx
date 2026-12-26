@@ -1,6 +1,6 @@
 /**
- * Under the trades of an account that was only read, while its question doesn't stand on the chart: the one line that leads on from here. Whoever
- * looked elsewhere finds the way back in it.
+ * Under the trades of an account that was only read, while its question doesn't stand on the chart: the line that leads on from here, to
+ * its stop and to its worst ten minutes. Whoever looked elsewhere finds the way back in it.
  */
 import { useMemo } from 'react';
 import { coverOf } from '../../../base/cover';
@@ -18,33 +18,40 @@ export function Onward() {
       return r && isBare(r) ? r : null;
     }, [p, list]);
   if (!theirs || theirs.open || !list || (!bare && !theirs.began)) return null;
-  const { began } = theirs;
+  const { began, turn, turns, fault } = theirs;
   return (
-    <button
-      type="button"
-      className="costly"
-      onClick={() => {
-        // The question stands on the chart of a trade it is about.
-        if (bare && !list.some((x) => x.market === market && isBare(x))) go('desk', bare.market);
-        theirs.show(true);
-      }}
-    >
-      <span>
-        {bare ? (
-          <>
+    <div className="onward">
+      {bare && (
+        <button
+          type="button"
+          onClick={() => {
+            // The question stands on the chart of a trade it is about.
+            if (!list.some((x) => x.market === market && isBare(x))) go('desk', bare.market);
+            theirs.show(true);
+          }}
+        >
+          <span>
             <b>
               {bare.market.replace(/^[^:]*:/, '').replace(/-PERP$/, '')} {bare.side}{' '}
               {coverOf(bare).is === 'none' ? 'has no stop' : 'isn’t covered by a stop'}.
             </b>{' '}
             What would one change?
-          </>
-        ) : (
-          <>
-            <b>Its worst ten minutes: {dateTime(began!)}.</b> What would you have done?
-          </>
-        )}
-      </span>
-      <i aria-hidden>↗</i>
-    </button>
+          </span>
+          <i aria-hidden>↗</i>
+        </button>
+      )}
+      {began && (
+        <button type="button" disabled={turns} onClick={turn}>
+          <span role={fault ? 'alert' : undefined}>
+            {fault || (
+              <>
+                <b>Its worst ten minutes: {dateTime(began)}.</b> {turns ? 'Opening…' : 'What would you have done?'}
+              </>
+            )}
+          </span>
+          <i aria-hidden>↗</i>
+        </button>
+      )}
+    </div>
   );
 }

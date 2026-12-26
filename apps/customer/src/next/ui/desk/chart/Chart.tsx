@@ -1,5 +1,5 @@
 import { useStopMove } from '../parts/StopKeys';
-import { Shell } from '../core';
+import { farOff, Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { atThat } from '../../../base/at-price';
 import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
@@ -1148,7 +1148,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
           {room && (
             <div className="pair">
               <span>To liquidation</span>
-              <span className={cmp(room, '0.03') < 0 ? 'neg' : ''}>{pct(room, 1, false)}</span>
+              <span className={cmp(room, '0.03') < 0 ? 'neg' : ''}>{farOff(room)}</span>
             </div>
           )}
           {fired && (

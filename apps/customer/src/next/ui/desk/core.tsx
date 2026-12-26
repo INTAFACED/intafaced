@@ -342,6 +342,8 @@ export const pct = (v: Numeric, digits = 2, signed = true) =>
     : typeof v === 'string'
       ? percent(v, { places: digits, plus: signed })
       : (signed ? sign(v) : +v < 0 ? '−' : '') + number(Math.abs(+v) * 100, digits) + '%';
+/** How far it is to a price that is a long way off: from a whole price away the decimal says nothing, and a small point is easily missed. */
+export const farOff = (room: Dec | null | undefined) => pct(room, room && cmp(room, '1') >= 0 ? 0 : 1, false);
 export const compact = (v: Numeric) =>
   v == null
     ? 'Unknown'

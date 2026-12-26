@@ -17,11 +17,12 @@ import {
   base,
   called,
   cash,
-  costs,
-  makes,
   clock,
+  costs,
   day,
+  farOff,
   Icon,
+  makes,
   Pair,
   pct,
   price,
@@ -1017,7 +1018,7 @@ function Receipt({
             </Pair>
           )}
           {pos && d.do === 'flip' && <Pair name="Entry">{price(pos.entry)}</Pair>}
-          {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
+          {pos?.room && <Pair name="To liquidation">{farOff(pos.room)}</Pair>}
           {missing && pos && !reads && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
               {stopAction(false, pos.side)}
@@ -1113,7 +1114,7 @@ function Rest({
       <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
       <Pair name="Stop">{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
       <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
-      {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
+      {now?.room && <Pair name="To liquidation">{farOff(now.room)}</Pair>}
     </div>
   );
 }

@@ -29,11 +29,14 @@ import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
 import { dollars, shownOpenSums } from '../../../base/dollars';
 import {
+  Buffered,
   called,
   Cash,
   cash,
-  makes,
+  doneAt,
+  farOff,
   Icon,
+  makes,
   Pair,
   price,
   State,
@@ -45,9 +48,6 @@ import {
   usePlug,
   useShell,
   val,
-  doneAt,
-  pct,
-  Buffered,
 } from '../core';
 
 import { usePlan, valid, shifted, type Plan } from './plan';
@@ -109,7 +109,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
               <Pair name="Liquidation">
                 {pos.noLiquidation && !pos.unread?.includes('liquidation') ? 'None at size' : price(pos.liquidation, m)}
               </Pair>
-              {pos.room != null && <Pair name="Distance">{pct(pos.room, 1, false)}</Pair>}
+              {pos.room != null && <Pair name="Distance">{farOff(pos.room)}</Pair>}
               <Pair name="Stop">{stop?.full ? price(stop.trigger, m) : stop?.none ? 'No stop' : stop?.status}</Pair>
               <Pair name="Target">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
             </div>
@@ -590,7 +590,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             <Pair
               name={
                 <b className="warn" role="status">
-                  Liquidation · {pct(pos.room, 1, false)}
+                  Liquidation · {farOff(pos.room)}
                 </b>
               }
             >

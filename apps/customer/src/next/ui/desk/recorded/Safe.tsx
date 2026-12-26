@@ -96,6 +96,8 @@ function NoneFound({ look }: { look: 'primary' | 'minor' }) {
     </div>
   );
 }
+/** A lent one is somebody's whose trades everybody can see. */
+const askedOf = (p: Plug): string => (p.borrowed && p.borrowed.address === null ? 'Is this public account safe?' : 'Is this account safe?');
 /** What stands against it, in the words of the trade itself. */
 function lacks(r: Position, coin: string): string {
   const cover = coverOf(r),
@@ -166,7 +168,7 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
     less = before !== null && after !== null && cmp(after, before) > 0;
   return (
     <>
-      <small className="kicker">{here === null ? 'Is this account safe?' : 'Only tried here. Nothing was sent.'}</small>
+      <small className="kicker">{here === null ? askedOf(p) : 'Only tried here. Nothing was sent.'}</small>
       <h2 role="status">
         {here === null
           ? wasSaid
@@ -257,20 +259,13 @@ export function Safe({ m }: { m: Market }) {
   const unread = list.some((x) => coverOf(x).is === 'unread'),
     all = list.reduce((sum, x) => add(sum, moveOf(p.whatIf, x, against(x, DEFAULT_MOVE)).change ?? '0'), '0');
   return (
-    <section
-      ref={here}
-      className="curtain"
-      data-at="safe"
-      tabIndex={-1}
-      aria-label="Is this account safe?"
-      onPointerDown={(e) => e.stopPropagation()}
-    >
+    <section ref={here} className="curtain" data-at="safe" tabIndex={-1} aria-label={askedOf(p)} onPointerDown={(e) => e.stopPropagation()}>
       <div className="curtainIn">
         {r && asks ? (
           <Bare key={r.market} r={r} m={m} tried={tried} theirs={theirs} more={bare.filter((x) => x.market !== r.market).length} />
         ) : (
           <>
-            <small className="kicker">Is this account safe?</small>
+            <small className="kicker">{askedOf(p)}</small>
             <h2 role="status">
               {!list.length
                 ? 'Nothing is open here now.'

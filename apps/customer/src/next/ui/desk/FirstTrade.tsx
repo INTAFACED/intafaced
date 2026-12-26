@@ -7,19 +7,20 @@ import {
   base,
   Buffered,
   cash,
-  makes,
+  farOff,
   Icon,
+  makes,
   pct,
   price,
+  State,
   tone,
+  units,
   useFeed,
   useMarket,
   usePlug,
   useQuote,
   useShell,
-  units,
   val,
-  State,
 } from './core';
 import { NO_DAYS, snapped, Spark, trendInk, useBars, useTrendBars } from './chart';
 import { useChartPriority } from './parts/MarketPeek';
@@ -379,7 +380,7 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
       <td>{waits ? '' : cash(fit ? fit.value : trial?.value)}</td>
       <td className="fitExtra">{waits ? '' : cash(fit ? fit.margin : trial?.margin)}</td>
       <td>{waits ? '' : none ? 'None at size' : price(liq, m)}</td>
-      <td className="fitRoom">{waits ? '' : none ? 'None' : pct(room, 1, false)}</td>
+      <td className="fitRoom">{waits ? '' : none ? 'None' : farOff(room)}</td>
       {p.fits && (
         <td title="Median daily move, before fees">
           {fit?.usualDay?.amount != null ? (

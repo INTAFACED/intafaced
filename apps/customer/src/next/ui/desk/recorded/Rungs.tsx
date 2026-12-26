@@ -3,6 +3,7 @@ import { useMemo, useRef, type CSSProperties } from 'react';
 import { cmp, div, sub, toPixel } from '../../../base/dec';
 import { clockTime } from '../../../base/shared';
 import type { Market, Position } from '../../../plug';
+import { displayedChange } from '../../replay/receipt';
 import { useBox } from '../chart';
 import { cash, pct, price, tone, useFeed, usePlug, val } from '../core';
 import { Head } from '../look';
@@ -57,7 +58,7 @@ function Minutes({ run, m }: { run: Run; m: Market }) {
               at: one.atMs,
               seen: i <= run.at,
               mark: one.marks.find((x) => x.symbol === m.id)?.markPrice,
-              by: sub(run.mine.frames[i]!.equity, run.other.frames[i]!.equity),
+              by: displayedChange(run.mine.frames[i]!.equity, run.other.frames[i]!.equity),
             },
           ]
         : [],

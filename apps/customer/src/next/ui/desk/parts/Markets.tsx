@@ -5,31 +5,32 @@ import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import { madeBy, madeUntil } from '../../../base/made';
 import {
-  Tick,
   base,
-  called,
   Buffered,
+  called,
   Cash,
   cash,
   compact,
+  farOff,
   Icon,
   inTrading,
   Pair,
   pct,
   price,
   State,
+  Tick,
   tone,
   Tool,
   units,
+  useDisplay,
   useFeed,
   useLast,
   useMarket,
   useOnline,
+  useOpening,
   usePlug,
   useQuote,
   useShell,
-  useDisplay,
-  useOpening,
   val,
 } from '../core';
 import { Head, More, Named } from '../look';
@@ -108,7 +109,7 @@ export function Strip({ m }: { m: Market }) {
           <b className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</b>
           {pos.room != null && (
             <b className={urgent ? 'warn' : 'muted'}>
-              {urgent ? '⚠ ' : ''}Liq. {pct(pos.room, 1, false)}
+              {urgent ? '⚠ ' : ''}Liq. {farOff(pos.room)}
             </b>
           )}
           <State of={positions} />

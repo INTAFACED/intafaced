@@ -5,10 +5,13 @@
 import type { CSSProperties } from 'react';
 import { abs, cmp, sub, toPixel } from '../../../base/dec';
 import { clockTime } from '../../../base/shared';
+import type { ReplayEvent } from '../../../plug/replay';
 import { base, cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { useRecorded } from './now';
 
 const DID = { fill: '', stop: 'Stop · ', target: 'Target · ', liquidation: 'Liquidation · ' } as const;
+
+const madeOf = (e: ReplayEvent) => e.realisedPnl && sub(e.realisedPnl, e.fee ?? '0');
 
 export function Runway() {
   const now = useRecorded(),
@@ -40,9 +43,10 @@ export function Runway() {
         did: `${DID[e.what as keyof typeof DID]}${e.side === 'sell' ? 'Sold' : 'Bought'} ${units(e.size)} ${base(e.symbol)} at ${price(
           e.price,
           list?.find((x) => x.id === e.symbol),
-        )}`,
-        made: cash(e.realisedPnl, true),
-        tone: tone(e.realisedPnl),
+        )}${e.fee && cmp(e.fee, '0') !== 0 ? ` · fee ${cash(e.fee)}` : ''}`,
+        // What it brought once its fee is paid: the same as the row that offered it says, and as the account counts it.
+        made: cash(madeOf(e), true),
+        tone: tone(madeOf(e)),
       })),
     // Every column is as wide as the longest of them, so that no sum stands on another one.
     long = Math.max(0, ...rows.map((x) => x.time.length + x.did.length + x.made.length));

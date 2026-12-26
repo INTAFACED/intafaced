@@ -29,6 +29,7 @@ import {
   Buffered,
   cash,
   doneAt,
+  farOff,
   Icon,
   pct,
   price,
@@ -37,13 +38,13 @@ import {
   Tool,
   units,
   useAccountScope,
+  useDisplay,
   useFeed,
   useLast,
   useMarket,
   useOnline,
   usePlug,
   useShell,
-  useDisplay,
   val,
 } from '../core';
 
@@ -131,7 +132,7 @@ const PositionRow = memo(function PositionRow({
           {r.room != null && (
             <small className="room">
               {near ? '⚠ ' : ''}
-              {pct(r.room, 1, false)}
+              {farOff(r.room)}
             </small>
           )}
         </td>
