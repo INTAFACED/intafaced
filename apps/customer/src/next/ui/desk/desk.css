@@ -979,6 +979,13 @@
     background: var(--lift);
     font-size: var(--sm);
   }
+  /* A long name takes a line of its own, never the edge of its button. */
+  & .chips.wraps {
+    flex-wrap: wrap;
+  }
+  & .chips.wraps button {
+    flex: 1 0 auto;
+  }
   & .toggles {
     gap: 12px;
     font-size: var(--sm);
@@ -1613,6 +1620,16 @@
     margin-top: 9px;
     padding-top: 9px;
   }
+  /* "Auto-sell covers 0.3149 of 2,500.3149": a figure too long for the box goes below its name, never over the edge. */
+  & .ticket .wholeRisk .pair {
+    height: auto;
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 0;
+  }
+  & .ticket .wholeRisk .pair > span + span {
+    margin-inline-start: auto;
+  }
   & .railBar {
     height: 4px;
     background: var(--hover);
@@ -2137,8 +2154,9 @@
   & .orderForm .profile svg {
     height: 66px;
   }
+  /* The last column holds "−$1,168,766.62"; a long name may run on into the free side of the price. */
   & .orderForm .levels button {
-    grid-template-columns: 1.15fr 1fr 1fr;
+    grid-template-columns: 0.9fr 1fr 1.2fr;
   }
   & .ticket .levels .studyToggle {
     display: none;

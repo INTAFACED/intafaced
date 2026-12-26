@@ -956,7 +956,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 {part && (
                   <Pair name={`${stopCap(side)} covers`}>
                     <span className="warn">
-                      {units(part.covers)} of {units(part.of)} {m.base}
+                      {units(part.covers)} of {units(part.of)}
                     </span>
                   </Pair>
                 )}
