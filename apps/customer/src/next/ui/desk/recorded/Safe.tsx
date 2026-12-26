@@ -2,7 +2,7 @@
  * On the desk of an account that was only read, in the place where the recorded hour asked: whether it is safe, a stop to try on it, and then the ten
  * minutes that cost it most. The stop stands on this desk alone, and every figure of the desk goes with it.
  */
-import { createContext, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { coverOf, shareCovered } from '../../../base/cover';
 import { abs, add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { pageNow } from '../../../base/first-look';
@@ -58,10 +58,11 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
     </div>
   );
 }
+/** They asked for another account. Its desk goes to the trade that says the most, once it stands there: this panel begins anew with it. */
+let others = false;
 /** It has no such minutes, or nobody can show them: another account that the app lends, and else the recorded trade for whoever hasn't lived it. */
 function NoneFound({ look }: { look: 'primary' | 'minor' }) {
   const another = usePlug().borrowed?.another,
-    turns = useContext(OthersContext),
     hours = useContext(HoursContext);
   const [reads, wait] = useState(false),
     [fault, tell] = useState('');
@@ -83,7 +84,7 @@ function NoneFound({ look }: { look: 'primary' | 'minor' }) {
           void another(pageNow())
             .then((it) => {
               if ('words' in it) return tell(it.words);
-              turns.current = true;
+              others = true;
               it.show();
             })
             .catch(() => tell('No other account could be read right now.'))
@@ -95,8 +96,6 @@ function NoneFound({ look }: { look: 'primary' | 'minor' }) {
     </div>
   );
 }
-/** They asked for another account: the desk goes to the trade of it that says the most. */
-const OthersContext = createContext<{ current: boolean }>({ current: false });
 /** What stands against it, in the words of the trade itself. */
 function lacks(r: Position, coin: string): string {
   const cover = coverOf(r),
@@ -234,11 +233,10 @@ export function Safe({ m }: { m: Market }) {
     asks = !!r && (tried?.market === r.market || isBare(r)),
     here = useKeysHere(list ? m.id : '');
   const { go } = useShell(),
-    others = useRef(false),
     at = p.borrowed?.at;
   const move = useEffectEvent((): void => {
-    if (!others.current) return;
-    others.current = false;
+    if (!others) return;
+    others = false;
     const first = firstTrade(p)?.market;
     if (first && first !== m.id) go('desk', first);
   });
@@ -267,39 +265,37 @@ export function Safe({ m }: { m: Market }) {
       aria-label="Is this account safe?"
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <OthersContext.Provider value={others}>
-        <div className="curtainIn">
-          {r && asks ? (
-            <Bare key={r.market} r={r} m={m} tried={tried} theirs={theirs} more={bare.filter((x) => x.market !== r.market).length} />
-          ) : (
-            <>
-              <small className="kicker">Is this account safe?</small>
-              <h2 role="status">
-                {!list.length
-                  ? 'Nothing is open here now.'
-                  : unread
-                    ? 'Its stops couldn’t be read.'
-                    : bare.length
-                      ? `No. ${bare.length} of ${list.length} trades aren’t covered by a stop.`
-                      : 'Every trade here has a stop.'}
-              </h2>
-              <p>
-                {!list.length
-                  ? 'So nothing can be lost at this moment. Its past says more.'
-                  : `If each price moves 5% against it, it loses ${cash(abs(all))}.`}
-              </p>
-              {bare.length > 0 && <NextBare r={bare[0]!} />}
-              <Costliest theirs={theirs} first={!bare.length} />
-            </>
-          )}
-          <div className="curtainFoot">
-            <span />
-            <button type="button" className="leave" onClick={() => theirs.show(false)}>
-              Just look around <kbd>Esc</kbd>
-            </button>
-          </div>
+      <div className="curtainIn">
+        {r && asks ? (
+          <Bare key={r.market} r={r} m={m} tried={tried} theirs={theirs} more={bare.filter((x) => x.market !== r.market).length} />
+        ) : (
+          <>
+            <small className="kicker">Is this account safe?</small>
+            <h2 role="status">
+              {!list.length
+                ? 'Nothing is open here now.'
+                : unread
+                  ? 'Its stops couldn’t be read.'
+                  : bare.length
+                    ? `No. ${bare.length} of ${list.length} trades aren’t covered by a stop.`
+                    : 'Every trade here has a stop.'}
+            </h2>
+            <p>
+              {!list.length
+                ? 'So nothing can be lost at this moment. Its past says more.'
+                : `If each price moves 5% against it, it loses ${cash(abs(all))}.`}
+            </p>
+            {bare.length > 0 && <NextBare r={bare[0]!} />}
+            <Costliest theirs={theirs} first={!bare.length} />
+          </>
+        )}
+        <div className="curtainFoot">
+          <span />
+          <button type="button" className="leave" onClick={() => theirs.show(false)}>
+            Just look around <kbd>Esc</kbd>
+          </button>
         </div>
-      </OthersContext.Provider>
+      </div>
     </section>
   );
 }
