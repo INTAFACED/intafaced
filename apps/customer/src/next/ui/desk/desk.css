@@ -2154,8 +2154,9 @@
   & .orderForm .profile svg {
     height: 66px;
   }
+  /* The last column holds "−$1,168,766.62"; a long name may run on into the free side of the price. */
   & .orderForm .levels button {
-    grid-template-columns: 1.15fr 1fr 1fr;
+    grid-template-columns: 0.9fr 1fr 1.2fr;
   }
   & .ticket .levels .studyToggle {
     display: none;
