@@ -51,6 +51,8 @@ export interface Reply {
   market: MarketId | null;
   /** It is about safe money that is short, so Money's own offer goes with it. */
   safe?: true;
+  /** The trade is too large for one order: a single stop would not close it, so none is offered with this. */
+  large?: true;
 }
 const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string | null = null, market: MarketId | null = null): Reply => ({
   is,
@@ -242,6 +244,17 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
       const covered = walk.fixLossCount ?? Math.max(walk.tighten?.length ?? 1, f.positions?.length ?? 1);
       const steps = walk.tighten?.length ?? 1;
       return reply(no, 'no', first(walk.line), tightenButton(coin(named), walk.fixLoss, covered, steps, de), named);
+    }
+    if (!fix && walk.split) {
+      const { market, parts, each } = walk.split;
+      const side = sideOf(market, f);
+      const name = coin(market);
+      // Without its question: there is no single one to want.
+      const bare = first((!de && unprotectedReason(market, f)) || askNoStopReason(name, side, de));
+      const many = de
+        ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${side === 'short' ? 'Auto-Ausstiege' : 'Auto-Verkäufe'} über je ${grouped(each, '.', ',')} ${name}`
+        : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}s of ${grouped(each, ',', '.')} ${name} each`;
+      return { ...reply(no, 'no', `${bare}. ${many}`, de ? `${name} zeigen` : `Show ${name}`, market), large: true };
     }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const side = sideOf(market, f);

@@ -103,6 +103,8 @@ export interface Walk {
   stops?: Readonly<Record<MarketId, Dec>>;
   /** The stop the check names for each trade without one, also where it wouldn't hold in a crash: the public page and Raycast say the same price. */
   named?: Readonly<Record<MarketId, Dec>>;
+  /** The first trade without a stop is more than one order closes: it needs so many, of so much each. No press sets them, so there is no `fix`. */
+  split?: { readonly market: MarketId; readonly parts: number; readonly each: Dec };
   /** `go`: a stop in time closes all of every open trade. Not so where one can't be closed by force without it. */
   covered?: boolean;
 }
