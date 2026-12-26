@@ -2,7 +2,7 @@
 
 Offline empirical replay ruler, planted-account proof suite, and zero-per-person-row shard aggregator for `project-state#5691` (shared plan `project-state#5690`).
 
-Evaluates the 7 plan sentences, **THE GUARDIAN vs. Plain Stop**, **YOUR LAST YEAR** (both the non-overlapping 3-part avoidable split and the usual-loss-exit / 1-minute-return assumption audit), **all 100 ideas**, the **two beta-switch sentences** (`beta-two.mjs` + `beta-two-rollup.mjs`), and the **same-moment paired BEST CUT vs. Add a Stop (3% app, 5%, 8%) comparison across 13 real-time regimes** (`cut-vs-stop.mjs` + `cut-vs-stop-rollup.mjs`) — carrying equity and remaining position sizes forward event-by-event across real multi-resolution historical candles (`1m`, `5m`, `15m`, `1h`, `1d`) and exact Hyperliquid tiered maintenance margins.
+Evaluates the 7 plan sentences, **THE GUARDIAN vs. Plain Stop**, **YOUR LAST YEAR** (both the non-overlapping 3-part avoidable split and the usual-loss-exit / 1-minute-return assumption audit), **all 100 ideas**, the **two beta-switch sentences** (`beta-two.mjs` + `beta-two-rollup.mjs`), the **same-moment paired BEST CUT vs. Add a Stop (3% app, 5%, 8%) comparison across 13 real-time regimes** (`cut-vs-stop.mjs` + `cut-vs-stop-rollup.mjs`), and the **final three-point settling audit** (`settle-three.mjs` + `settle-three-rollup.mjs`: exact S7 app stop vs coin-scaled & 8% stops, one-bad-day ruin counts + median hurt cost, and full account-level carry-forward `Next Clip` & `Stop Ratchet` with live open size and ex-top-3 outlier checks) — carrying equity and remaining position sizes forward event-by-event across real multi-resolution historical candles (`1m`, `5m`, `15m`, `1h`, `1d`) and exact Hyperliquid tiered maintenance margins.
 
 ## Floor & Safety Guarantees
 
@@ -14,7 +14,7 @@ Evaluates the 7 plan sentences, **THE GUARDIAN vs. Plain Stop**, **YOUR LAST YEA
 ## Verification (Ruler Proof on Hand-Worked Planted Accounts & Rollups)
 
 ```bash
-node --test tooling/replay-lines/planted.test.mjs tooling/replay-lines/scorer.test.mjs tooling/replay-lines/beta-two.test.mjs tooling/replay-lines/cut-vs-stop.test.mjs
+node --test tooling/replay-lines/planted.test.mjs tooling/replay-lines/scorer.test.mjs tooling/replay-lines/beta-two.test.mjs tooling/replay-lines/cut-vs-stop.test.mjs tooling/replay-lines/settle-three.test.mjs
 ```
 
 ## Calibration & Verdict Rules
