@@ -283,7 +283,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
-    cuts = useCuts(draft, v),
+    cuts = useCuts(draft, v, m?.kind === 'spot'),
     title = cuts ?? draftTitle(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
     sized = draft.do !== 'protect' && draft.do !== 'cancel',
