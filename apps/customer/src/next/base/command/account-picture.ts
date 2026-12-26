@@ -40,11 +40,11 @@ export interface PictureRow {
 export interface AccountPicture {
   readonly of: 'stops' | 'move';
   readonly now: Dec | null;
-  readonly then: Dec | null;
-  /** What `then` is, in the words of the sentence, and what stands there while it has no figure. */
+  readonly after: Dec | null;
+  /** What `after` is, in the words of the sentence, and what stands there while it has no figure. */
   readonly says: string;
   readonly unsaid: string;
-  /** From `now` to `then`, in cents. It is the sentence's amount, and the parts come to it. */
+  /** From `now` to `after`, in cents. It is the sentence's amount, and the parts come to it. */
   readonly change: Dec | null;
   readonly parts: readonly { readonly key: string; readonly name: string; readonly makes: Dec; readonly at: PictureCase }[];
   readonly rows: readonly PictureRow[];
@@ -137,7 +137,7 @@ export function stopsPicture(
   return {
     of: 'stops',
     now,
-    then: left !== null && sign(left) >= 0 ? left : null,
+    after: left !== null && sign(left) >= 0 ? left : null,
     unsaid: reading
       ? 'Reading…'
       : bare.some((r) => r.cover === 'none' || r.cover === 'late' || r.cover === 'part')
@@ -198,7 +198,7 @@ export function movePicture(
   return {
     of: 'move',
     now,
-    then: add(now, change),
+    after: add(now, change),
     says: sum.says,
     unsaid: 'Not known',
     change,

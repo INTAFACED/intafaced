@@ -87,7 +87,7 @@ function Strip({ x, now, ink }: { x: AccountPicture; now: Dec; ink: Ink }): JSX.
     share = x.change !== null && sign(now) > 0 ? div(abs(x.change), now, 'half-up') : null,
     then = (
       <span className="ap-then">
-        {x.says} <b>{x.then === null ? x.unsaid : ink.cash(x.then)}</b>
+        {x.says} <b>{x.after === null ? x.unsaid : ink.cash(x.after)}</b>
       </span>
     ),
     is = (

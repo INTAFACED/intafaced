@@ -44,7 +44,7 @@ it('every stop: the rows, the parts and the drop are one amount, to the cent', (
     nobody,
     false,
   );
-  expect(x).toMatchObject({ change: '-155019.6', then: '1082828.74', says: 'If all 3 stops are hit' });
+  expect(x).toMatchObject({ change: '-155019.6', after: '1082828.74', says: 'If all 3 stops are hit' });
   expect(sum(x)).toBe('-155019.6');
   expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-155019.6');
 });
@@ -59,7 +59,7 @@ it('without a stop: only what the sentence names is taken off, and its trade lea
     { market: 'BTC-PERP', stake: '515148.66', leads: true },
     false,
   );
-  expect(x).toMatchObject({ change: '-515148.66', then: '722699.68' });
+  expect(x).toMatchObject({ change: '-515148.66', after: '722699.68' });
   expect(x!.rows.map((r) => [r.name, r.cover, r.leads, r.at])).toEqual([
     ['BTC', 'none', true, 'worst day'],
     ['ETH', 'whole', false, 'stop'],
@@ -76,7 +76,7 @@ it('while something is being read there is no sum, and no figure for that trade'
     nobody,
     true,
   );
-  expect(x).toMatchObject({ change: null, then: null, unsaid: 'Reading…', parts: [] });
+  expect(x).toMatchObject({ change: null, after: null, unsaid: 'Reading…', parts: [] });
   expect(x!.rows.find((r) => r.name === 'BTC')?.makes).toBeNull();
 });
 
@@ -90,7 +90,7 @@ it('what if: the trades and the coins come to the change, to the cent', () => {
     ],
     { now: '10000', change: '-5250', says: 'Everything −10%', coins: '-100.001', to: { 'BTC-PERP': '45000', 'ETH-PERP': '1350' } },
   );
-  expect(x).toMatchObject({ change: '-5250', then: '4750' });
+  expect(x).toMatchObject({ change: '-5250', after: '4750' });
   expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-5250');
   expect(x!.rows.map((r) => r.makes)).toEqual(['-5000', '-150']);
 });
