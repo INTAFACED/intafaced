@@ -28,7 +28,6 @@ import { closeOfToday, earnedFor, membersFor } from './for-leader.js';
 import { mustNotKeepFailing } from './orders.js';
 import { VENUE_CAP_TENTHS_BP, checkedRecipients, mayGiveOut, feePercent, splitOf, termsOf } from './split.js';
 import { SEEN_BEFORE } from './settle.js';
-import { pretendsToBeUs } from './pretends.js';
 import { insertSplit, leaderPart, leaderShares, startOrRead, type LeaderShares } from './early.js';
 import { takeReadings } from './statement.js';
 import { sure } from '@intafaced/feature-kit';
@@ -65,20 +64,15 @@ async function mustHaveAccount(ctx: Context, account: string): Promise<void> {
 
 async function startReadings(ctx: Context, recipients: readonly string[]): Promise<void> {
   if ((await takeReadings(ctx, recipients)).length > 0)
-    throw new Refusal('venue.unavailable', 'The exchange didn’t answer just now, so nothing was saved. Try again in a few seconds.');
+    throw new Refusal('venue.unavailable', 'The starting total of a payout address could not be read. Nothing was saved. Try again.');
 }
 
 export async function createDesk(
   ctx: Context,
   leader: string,
-  input: { name: string; ledBy?: string | undefined; recipients: readonly Recipient[] },
+  input: { name: string; recipients: readonly Recipient[] },
 ): Promise<DeskView> {
   const owner = ownerSettings(ctx);
-  if ([input.name, input.ledBy ?? ''].some(pretendsToBeUs))
-    throw new Refusal(
-      'desk.name_not_yours',
-      'Members would take this name for INTAFACED or Hyperliquid. Choose a name of your own, for example the one your members know you by.',
-    );
   const recipients = checkedRecipients(input.recipients, {
     builder: owner.builder,
     leaderShareMax: sure(await leaderPart(ctx, leader)).share,
@@ -95,8 +89,8 @@ export async function createDesk(
     .begin(async (tx) => {
       mayGiveOut(recipients, await startOrRead(tx, { shares: owner.shares, leader, now }));
       const [desk] = await tx<{ id: string }[]>`
-        INSERT INTO partner_desk.desks (leader, name, led_by, invite_code, created_ms)
-        VALUES (${leader}, ${tidyName(input.name)}, ${input.ledBy === undefined ? null : tidyName(input.ledBy)}, ${randomBytes(12).toString('base64url')}, ${now}) RETURNING id`;
+        INSERT INTO partner_desk.desks (leader, name, invite_code, created_ms)
+        VALUES (${leader}, ${tidyName(input.name)}, ${randomBytes(12).toString('base64url')}, ${now}) RETURNING id`;
       await insertSplit(tx, {
         deskId: sure(desk).id,
         split: { version: 1, builder: owner.builder, feeTenthsBp: owner.feeTenthsBp, recipients },
@@ -113,10 +107,8 @@ export async function createDesk(
 }
 
 export async function ownDesk(ctx: Context, leader: string, deskId: string) {
-  const [desk] = await ctx.sql<
-    { id: string; leader: string; name: string; led_by: string | null; status: string; invite_code: string; created_ms: string }[]
-  >`
-    SELECT id, leader, name, led_by, status, invite_code, created_ms FROM partner_desk.desks WHERE id = ${deskId}`;
+  const [desk] = await ctx.sql<{ id: string; leader: string; name: string; status: string; invite_code: string; created_ms: string }[]>`
+    SELECT id, leader, name, status, invite_code, created_ms FROM partner_desk.desks WHERE id = ${deskId}`;
   if (!desk) throw new Refusal('desk.not_found', 'There is no such group.');
   if (desk.leader !== leader) throw new Refusal('desk.not_yours', 'Only the leader sees this.');
   return desk;
@@ -164,7 +156,6 @@ export async function deskView(ctx: Context, leader: string, deskId: string): Pr
     id: desk.id,
     name: desk.name,
     leader: desk.leader,
-    ledBy: desk.led_by,
     status: desk.status,
     inviteCode: desk.invite_code,
     openedAt: instant(Number(desk.created_ms)),
@@ -185,11 +176,11 @@ export async function deskView(ctx: Context, leader: string, deskId: string): Pr
 }
 
 export async function readInvite(ctx: Context, code: string): Promise<InviteView> {
-  const [desk] = await ctx.sql<{ id: string; name: string; leader: string; led_by: string | null }[]>`
-    SELECT id, name, leader, led_by FROM partner_desk.desks WHERE invite_code = ${code} AND status = 'active'`;
+  const [desk] = await ctx.sql<{ id: string; name: string; leader: string }[]>`
+    SELECT id, name, leader FROM partner_desk.desks WHERE invite_code = ${code} AND status = 'active'`;
   if (!desk) throw new Refusal('invite.not_found', 'This invite link is not valid.');
   const split = await splitOf(ctx.sql, desk.id);
-  return { deskId: desk.id, name: desk.name, leader: desk.leader, ledBy: desk.led_by, splitVersion: split.version, terms: termsOf(split) };
+  return { deskId: desk.id, name: desk.name, leader: desk.leader, splitVersion: split.version, terms: termsOf(split) };
 }
 
 /** The desk an account trades in, on the terms it accepted, and what still waits for it. */
@@ -203,10 +194,9 @@ export async function membershipOf(ctx: Context, account: string) {
       read: string | null;
       name: string;
       leader: string;
-      led_by: string | null;
     }[]
   >`
-    SELECT m.desk_id, m.accepted_version, m.agreed_max_tenths_bp, m.venue_max_tenths_bp, m.venue_max_read_ms AS read, d.name, d.leader, d.led_by
+    SELECT m.desk_id, m.accepted_version, m.agreed_max_tenths_bp, m.venue_max_tenths_bp, m.venue_max_read_ms AS read, d.name, d.leader
     FROM partner_desk.members m JOIN partner_desk.desks d ON d.id = m.desk_id WHERE m.account = ${account} AND m.left_at IS NULL`;
   if (!m) return { memberOf: null, termsToAccept: null, approvalNeeded: false, approvalHeld: null, needsDeposit: false };
   const accepted = await splitOf(ctx.sql, m.desk_id, m.accepted_version);
@@ -223,7 +213,6 @@ export async function membershipOf(ctx: Context, account: string) {
     deskId: m.desk_id,
     name: m.name,
     leader: m.leader,
-    ledBy: m.led_by,
     splitVersion: accepted.version,
     terms: termsOf(accepted, m.agreed_max_tenths_bp),
   };

@@ -2390,14 +2390,12 @@
   .can {
     grid-template-columns: minmax(0, 1fr) 46px 72px 74px !important;
   }
-  .invite .by:has(code) {
+  .invite .by {
     display: block;
   }
   .invite .by b {
-    letter-spacing: -0.01em;
-  }
-  .invite .by:has(code) b {
     display: block;
+    letter-spacing: -0.01em;
   }
   .invite .i-in {
     display: block;
@@ -2475,27 +2473,7 @@
   max-width: 330px;
   text-wrap: pretty;
 }
-@media (max-width: 820px) {
-  .group-room .close-now > p {
-    flex-basis: 100%;
-    max-width: none;
-  }
-}
 .member .steps .acts {
   display: flex;
-  align-items: center;
   gap: 6px;
-}
-.cost td .lens {
-  --bh: 26px;
-  display: inline-flex;
-  width: 124px;
-}
-.cost td .lens button {
-  flex: 1;
-  padding: 0 4px;
-}
-.rail .room small {
-  font-size: 10px;
-  letter-spacing: -0.015em;
 }

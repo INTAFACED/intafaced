@@ -115,13 +115,22 @@ describe('closing today by hand, in practice', () => {
     const { leader, desk, member } = await world.desk();
     await at(tomorrow + DAY - 60_000);
     await buy(member, 'before-midnight', '0.02');
+    const { leader: other, desk: empty } = await world.desk();
+    expect((await leader.desk(desk.id)).closeToday).toEqual({ state: 'ready', upTo: null, next: dayOf(tomorrow) });
     await at(tomorrow + DAY + 20_000);
+    expect((await leader.desk(desk.id)).closeToday, 'and the leader is told that it is this day').toMatchObject({ next: dayOf(tomorrow) });
+    expect((await other.desk(empty.id)).closeToday, 'a day without a trade holds nothing up').toMatchObject({
+      next: dayOf(tomorrow + DAY),
+    });
     expect(await pressed(leader, desk.id)).toMatchObject({
       from: `${dayOf(tomorrow)}T00:00:00.000Z`,
       to: `${dayOf(tomorrow + DAY)}T00:00:00.000Z`,
       earned: '0.25',
     });
-    expect(await leader.desk(desk.id)).toMatchObject({ closeToday: { state: 'ready' }, earned: { total: '0.25', closedDays: 1 } });
+    expect(await leader.desk(desk.id)).toMatchObject({
+      closeToday: { state: 'ready', next: dayOf(tomorrow + DAY) },
+      earned: { total: '0.25', closedDays: 1 },
+    });
     await buy(member, 'after-midnight', '0.04');
     expect(await pressed(leader, desk.id)).toMatchObject({ from: `${dayOf(tomorrow + DAY)}T00:00:00.000Z`, earned: '0.5' });
     expect((await leader.desk(desk.id)).earned).toMatchObject({ total: '0.75', closedDays: 2 });

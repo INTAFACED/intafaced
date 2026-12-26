@@ -1,6 +1,6 @@
 /** What a member sees: the invitation, one step after the other, and their own trades with who was paid from each. */
 import { Coin, Lens, T, candles, cash, clock, cost, day, dollars, draws, exact, h, many, put, short } from './kit.js';
-import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, orderFor, placesOf, priceOf } from './market.js';
+import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, placesOf, priceOf } from './market.js';
 import { inDoubt } from './last-order.js';
 import { go, lines, toTheName, watchPanes } from './page.js';
 import {
@@ -18,18 +18,18 @@ import {
   store,
 } from './person.js';
 import { LEAST, said } from './said.js';
-import { D, api, exchange, isPractice } from './service.js';
-import { Act, AllOf, AsSeen, Can, Enter, KV, Pane, Press, Sheet, Told, back, state, toast } from './shared.js';
+import { D, api, isPractice } from './service.js';
+import { Act, AllOf, AsSeen, Can, Enter, KV, Pane, Press, Told, back, state, toast } from './shared.js';
 
 const STATE_WORDS = {
   prepared: 'made, but not signed',
   signed: 'signed, on its way',
-  sent: 'sent, waiting for the exchange',
+  sent: 'sent, waiting for Hyperliquid',
   unconfirmed: 'not answered yet',
   open: 'waiting in the order book',
   filled: 'filled',
   canceled: 'ended before it was filled completely',
-  rejected: 'refused by the exchange',
+  rejected: 'refused by Hyperliquid',
   not_placed: 'not placed',
 };
 export function makeMember() {
@@ -45,14 +45,12 @@ export function makeMember() {
     shows = 0,
     trouble = null,
     ordered = { side: 'buy', coin: 'BTC', usd: '1000' };
-  const By = () => h('p.by', null, 'led by ', h('b', null, group.ledBy ?? h('code', null, group.leader)));
+  const By = () => h('p.by', null, 'led by ', h('b', null, h('code', null, group.leader)));
   const Whose = () =>
     h(
       'p.small',
       null,
-      group.ledBy
-        ? `${group.ledBy} wrote this name, and INTAFACED hasn’t checked it. If you didn’t get the link from them, ask them before you join.`
-        : 'Anybody can type a name, and make an address with the same ends. Compare the whole of it with the one your leader posted.',
+      'Anybody can type a name, and make an address with the same ends. Compare the whole of it with the one your leader posted.',
     );
   const Costs = (t) => {
     const L = t.recipients.reduce((a, x) => a + D.of(x.perThousandDollars), 0n),
@@ -69,14 +67,14 @@ export function makeMember() {
       h(
         'div.keys',
         null,
-        h('span', null, h('i'), `${exchange(true)} `, h('b', null, '$0.45')),
+        h('span', null, h('i'), 'Hyperliquid ', h('b', null, '$0.45')),
         h('span', null, h('i.two'), 'your leader ', h('b', null, dollars(L))),
         h('span', null, h('i.three'), 'INTAFACED ', h('b', null, dollars(t.intafacedPerThousandDollars))),
       ),
       h(
         'p.small',
         { style: 'margin-top:9px' },
-        `The last two are the app fee, ${t.feePercent}. When your order waits in the book, ${exchange()} takes $0.15 instead of $0.45.`,
+        `The last two are the app fee, ${t.feePercent}. When your order waits in the book, Hyperliquid takes $0.15 instead of $0.45.`,
       ),
     ];
   };
@@ -187,30 +185,32 @@ export function makeMember() {
     void again().catch(() => {});
   };
 
-  const orderOf = () => orderFor(ordered);
+  const orderOf = () => {
+    const price = priceOf(ordered.coin),
+      step = placesOf(ordered.coin);
+    if (price === null || step === null) return null;
+    return {
+      coin: ordered.coin,
+      side: ordered.side,
+      size: D.say(D.trim(D.per(D.of(ordered.usd || '0'), D.of(price)), step)),
+      limitPrice: String(Number((Number(price) * (ordered.side === 'buy' ? 1.01 : 0.99)).toPrecision(4))),
+      tif: 'Ioc',
+      reduceOnly: false,
+    };
+  };
   /** Always a fresh approval: one that Hyperliquid has seen once can never be used again. */
   const agree = async (version) => {
     const { approval } = await api('POST', `/v1/desks/${deskId()}/members/me/split`, { splitVersion: version, walletChainId: chain() });
     if (approval) await signApproval(approval, short);
-  };
-  /** Nothing has happened before they said yes here. */
-  const askToLeave = async () => {
-    const answer = await Sheet({
-      title: `Leave ${group.name}?`,
-      raw: `You leave at once and no longer trade through this group. Then your wallet asks for one signature, which ends the fee at ${exchange()} too.`,
-      yes: 'Leave',
-      no: 'Stay',
-    });
-    if (answer === 'yes') await leave();
   };
   const leave = async () => {
     const { approval } = await api('POST', `/v1/desks/${me?.memberOf?.deskId ?? me.approvalStillToSign.deskId}/members/me/leave`, {
       walletChainId: chain(),
     });
     try {
-      if (!approval) return toast('You left. No fee was allowed yet, so there is nothing else to end.');
+      if (!approval) return toast('You left. Nothing was allowed at Hyperliquid, so there is nothing to end there.');
       const { heldMaximumFeePercent: held } = await signApproval(approval, short);
-      toast(`You left, and the fee is ended: ${exchange()} now holds a maximum of ${held} for you.`);
+      toast(`You left. Hyperliquid now holds a maximum app fee of ${held} for you.`);
     } finally {
       order = null;
       await again();
@@ -350,7 +350,7 @@ export function makeMember() {
         h(
           'p.says',
           null,
-          `You joined, and ${exchange()} doesn’t hold the fee you agreed to. No order goes out before you allow at most ${t.maximumFeePercent}.`,
+          `You joined, and Hyperliquid doesn’t hold the fee you agreed to. No order goes out before you allow at most ${t.maximumFeePercent}.`,
         ),
         Act(
           'Sign the fee approval',
@@ -367,11 +367,7 @@ export function makeMember() {
       say(
         'One signature is left',
         null,
-        h(
-          'p.says',
-          null,
-          `You left the group. This one ends the fee at ${exchange()} too. Until then nothing is charged, because the fee only comes with an order from this page.`,
-        ),
+        h('p.says', null, 'You left the group. This one ends the fee at Hyperliquid too.'),
         Act('End the fee', leave, err),
         err,
         signedIn(),
@@ -446,7 +442,7 @@ export function makeMember() {
         ),
         Who(pending.order),
         known && !isHere ? KV('It is', STATE_WORDS[known.state]) : null,
-        known?.knownFrom ? KV('It can be said from', clock(known.knownFrom, true)) : null,
+        known?.knownFrom ? KV('It can be said from', `${clock(known.knownFrom, true)} UTC`) : null,
         known?.notice && !odd ? h('p.small', null, known.notice) : null,
         odd ? h('p.no', null, odd) : null,
         Act(
@@ -500,21 +496,20 @@ export function makeMember() {
         if (isSending) return;
         const o = (shown = orderOf());
         if (!o) {
-          put(out, h('p.small', null, 'Reading the price…'));
+          put(out, h('p.small', null, 'Reading the price from Hyperliquid…'));
           put(send, ordered.side === 'buy' ? 'Buy' : 'Sell');
           return;
         }
         const v = D.mul(D.of(priceOf(o.coin)), D.of(o.size)),
-          // Cut where the exchange cuts, so what is read before the press is what the receipt says at the same price.
-          fee = D.trim((v * BigInt(Math.round(Number(t.feePercent.slice(0, -1)) * 1000))) / 100_000n, 6),
+          fee = (v * BigInt(Math.round(Number(t.feePercent.slice(0, -1)) * 1000))) / 100_000n,
           L = (fee * BigInt(t.recipients.reduce((a, x) => a + x.share, 0))) / 100_000n;
         put(
           out,
           KV('Size', `${o.size} ${o.coin}`),
           KV(o.side === 'buy' ? 'Not above' : 'Not below', many(o.limitPrice)),
-          KV(`${exchange(true)}’s fee, about`, exact(D.trim((v * 45n) / 100_000n, 6))),
-          KV(`App fee, ${t.feePercent}`, exact(fee)),
-          KV('of it to your leader', exact(L)),
+          KV('Hyperliquid’s fee, about', cost((v * 45n) / 100_000n, 3)),
+          KV(`App fee, ${t.feePercent}`, cost(fee, 3)),
+          KV('of it to your leader', cash(L, 3)),
         );
         put(send, `${o.side === 'buy' ? 'Buy' : 'Sell'} ${o.size} ${o.coin}`);
       };
@@ -541,7 +536,7 @@ export function makeMember() {
           if (D.mul(D.of(shown.limitPrice), D.of(shown.size)) < D.of(LEAST))
             throw new Error(`The exchange takes orders from $${LEAST} on. Put in a little more.`);
           isSending = true;
-          put(send, 'Sent, waiting for the exchange');
+          put(send, 'Sent, waiting for Hyperliquid');
           try {
             // One that may have left is in `last`, and then it is asked about, whatever stands here: see last-order.js.
             order = await last().place(shown);
@@ -619,10 +614,10 @@ export function makeMember() {
           null,
           inPart && !/different order/.test(o.venueSays ?? '')
             ? `${o.side === 'buy' ? 'Bought' : 'Sold'} ${o.filledSize} of ${o.size} ${o.coin}. The rest found nobody at your price, and it has ended.`
-            : (said(o.venueSays) ?? (waitsThere ? `${exchange(true)} took it.` : 'Nothing was traded.')),
+            : (said(o.venueSays) ?? (waitsThere ? 'Hyperliquid took it.' : 'Nothing was traded.')),
         ),
         Who(o),
-        KV('Number at the exchange', o.venueOrderId ?? '–'),
+        KV('Number at Hyperliquid', o.venueOrderId ?? '–'),
         o.contradiction ? h('p.no', null, o.contradiction) : o.notice ? h('p.told', null, o.notice) : null,
         waitsThere
           ? null
@@ -651,7 +646,7 @@ export function makeMember() {
       const o = order;
       say(
         `${o.side === 'buy' ? 'Bought' : 'Sold'} ${o.filledSize} ${o.coin}`,
-        clock(o.fills[0].at, true),
+        `${clock(o.fills[0].at, true)} UTC`,
         me.orders.length > 1 ? null : Way,
         o.id === straight
           ? null
@@ -661,7 +656,7 @@ export function makeMember() {
               'The answer to your press got lost on its way. This is what became of it: it went through once, and nothing else was ordered.',
             ),
         KV('Price', priceAt(o)),
-        KV(`${exchange(true)}’s fee`, exact(o.venueFee)),
+        KV('Hyperliquid’s fee', exact(o.venueFee)),
         KV('App fee', exact(o.appFee)),
         o.feeAsAgreed === false ? h('p.no', null, 'That isn’t the fee you agreed to. Your leader’s statement names it too.') : null,
         h(
@@ -670,7 +665,7 @@ export function makeMember() {
           o.paid.map((p) => h(p.role === 'intafaced' ? 'i.three' : 'i.two', { style: `flex-grow:${Number(p.amount) * 1000}` })),
         ),
         o.paid.map((p) => KV(p.role === 'intafaced' ? 'to INTAFACED' : 'to your leader', exact(p.amount))),
-        h('p.small', { style: 'margin:7px 0 12px' }, `${exchange(true)} paid both inside this trade.`),
+        h('p.small', { style: 'margin:7px 0 12px' }, 'Hyperliquid paid both inside this trade.'),
         // Where one person plays both sides, the next thing they want to see is what arrived over there.
         isPractice() && lyingHere('leader', o.deskId)
           ? h(
@@ -694,7 +689,7 @@ export function makeMember() {
             type: 'button',
             onclick: async () => {
               try {
-                await askToLeave();
+                await leave();
               } catch (e) {
                 if (e?.message) toast(e.message);
               }
@@ -702,7 +697,7 @@ export function makeMember() {
           },
           `Leave ${group.name}`,
         ),
-        '. ',
+        stage === 'fund' ? '. ' : '. You leave at once, and a second signature ends the fee at Hyperliquid too. ',
         h(
           'button.text',
           {
@@ -734,11 +729,11 @@ export function makeMember() {
     const head = h(
       'div.head-row',
       null,
-      h('span.y-at', null, 'when'),
+      h('span.y-at', null, 'UTC'),
       h('span.name', { style: 'padding-left:28px;color:inherit' }, 'your trade'),
       h('span.n.y-price', null, 'price'),
       h('span.n.y-worth', null, 'worth'),
-      h('span.n.y-venue', null, `${exchange(true)}’s fee`),
+      h('span.n.y-venue', null, 'Hyperliquid’s fee'),
       h('span.n.y-app', null, 'app fee'),
       h('span.n.y-led', null, 'your leader got'),
       h('span.n.y-nr', null, 'number there'),
@@ -800,7 +795,7 @@ export function makeMember() {
                   6,
                 ),
               ),
-              ` in app fee. ${exchange(true)} paid `,
+              ' in app fee. Hyperliquid paid ',
               h(
                 'b',
                 null,
@@ -843,7 +838,7 @@ export function makeMember() {
               price: Number(priceOf(coin) ?? list.at(-1).c),
               lines: f0 ? [{ v: Number(f0.price), word: order.side === 'buy' ? 'You bought' : 'You sold', kind: 'entry' }] : [],
             })(w, y)
-          : T(0, 9, 'Reading the last 20 hours…');
+          : T(0, 9, 'Reading the last 20 hours from Hyperliquid…');
       });
     const reach_ = Object.entries(NAMES).map(([c, name]) => {
         const b = h('span.n');
@@ -907,7 +902,7 @@ export function makeMember() {
             h(
               'div',
               null,
-              h('p.dim', null, stage === 'join' ? 'You’re invited to' : stage === 'end' ? 'You left' : 'You trade with'),
+              h('p.dim', null, ['join', 'fund', 'sign'].includes(stage) ? 'You’re invited to' : 'You trade with'),
               h('h1', null, group.name),
               By(),
               Whose(),

@@ -63,7 +63,6 @@ describe('a split that cannot be paid is refused before anything exists', () => 
     ['split.shares_above_whole', () => some(2, 50_001)],
     ['split.shares_above_leader_part', () => some(1, 80_001)],
     ['split.recipient_is_intafaced', () => [{ address: world.builder, share: 1 }]],
-    ['split.recipient_is_nobody', () => [{ address: `0x${'0'.repeat(40)}`, share: 1 }]],
     ['split.recipient_not_on_venue', () => some(1, 1000)],
     ['split.recipient_not_on_venue', () => [{ address: addressOf(member.agent), share: 1000 }]],
   ])('%s', async (code, recipients) => {
@@ -86,34 +85,6 @@ describe('what a person reads', () => {
       expect(own.name).toBe(name.replace(/\s+/g, ' ').trim());
     },
   );
-
-  it('the invitation carries the name the leader wrote, or none', async () => {
-    const by = await world.person('0');
-    const own = await by
-      .post<DeskView>('/v1/desks', { name: 'Night Shift', ledBy: ' @night  shift ', recipients: [{ address: by.address, share: 1000 }] })
-      .catch((e: ApiError) => e);
-    // A name begins with a letter, so the page sends it without the spaces around it.
-    expect(own).toMatchObject({ code: 'request.invalid', details: { field: 'ledBy' } });
-    const desk_ = await by.post<DeskView>('/v1/desks', {
-      name: 'Night Shift',
-      ledBy: '@night  shift',
-      recipients: [{ address: by.address, share: 1000 }],
-    });
-    expect(desk_.ledBy).toBe('@night shift');
-    expect(await call(world.serviceUrl, 'GET', `/v1/invites/${desk_.inviteCode}`)).toMatchObject({
-      name: 'Night Shift',
-      ledBy: '@night shift',
-    });
-    expect(await call(world.serviceUrl, 'GET', `/v1/invites/${desk.inviteCode}`)).toMatchObject({ ledBy: null });
-    await expect(
-      by.post('/v1/desks', { name: 'Late Shift', ledBy: '@intafaced', recipients: [{ address: by.address, share: 1000 }] }),
-    ).rejects.toEqual(refused('desk.name_not_yours'));
-  });
-
-  it('a group cannot carry our name or the one of the exchange', async () => {
-    for (const name of ['INTAFACED', 'Hyperliquid Support', 'іntаfасеd'])
-      await expect(leader.createDesk(name, to())).rejects.toEqual(refused('desk.name_not_yours'));
-  });
 
   it.each([
     ['no name', '/v1/desks', () => ({ name: ' ', recipients: to() }), /^Give your group a name first/, 'name'],
