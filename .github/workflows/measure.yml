@@ -20,17 +20,17 @@ jobs:
           const pick = [...seen].filter(([a, n]) => n >= 2 && n <= 30).slice(0, 400);
           console.log('candidates', seen.size, pick.length);
           const ask = async (b) => { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.ok ? r.json() : null; };
-          const why = {}, good = [], nap = () => new Promise((r) => setTimeout(r, 1500)), end = Date.now() + 150000;
+          const why = {}, good = [], nap = () => new Promise((r) => setTimeout(r, 1300)), end = Date.now() + 200000;
           for (const [a] of pick) {
             if (good.length >= 4 || Date.now() > end) break;
             const l = await ask({ type: 'userNonFundingLedgerUpdates', user: a, startTime: 0 }); await nap();
-            if (!l || !l.length || l.length > 12 || l.some((x) => !['deposit', 'withdraw', 'accountClassTransfer', 'send', 'internalTransfer', 'spotTransfer'].includes(x.delta.type)) || !l.some((x) => ['deposit', 'send', 'internalTransfer'].includes(x.delta.type))) { const k = !l ? 'refused' : l.length > 12 ? 'many' : l.map((x) => x.delta.type).find((q) => !['deposit', 'withdraw', 'accountClassTransfer', 'send', 'internalTransfer', 'spotTransfer'].includes(q)) ?? 'none'; why[k] = (why[k] ?? 0) + 1; continue; }
-            const x = await ask({ type: 'userFills', user: a }); await nap(); if (!x || x.length > 200 || x.length < 8 || x.some((f) => /[@\/]/.test(f.coin) || f.twapId || f.liquidation)) { why.fills = (why.fills ?? 0) + 1; continue; }
+            if (!l || !l.length || l.length > 45 || l.some((x) => !['deposit', 'withdraw', 'accountClassTransfer', 'send', 'internalTransfer', 'spotTransfer'].includes(x.delta.type)) || !l.some((x) => ['deposit', 'send', 'internalTransfer'].includes(x.delta.type))) { const k = !l ? 'refused' : l.length > 45 ? 'many' : l.map((x) => x.delta.type).find((q) => !['deposit', 'withdraw', 'accountClassTransfer', 'send', 'internalTransfer', 'spotTransfer'].includes(q)) ?? 'none'; why[k] = (why[k] ?? 0) + 1; continue; }
+            const x = await ask({ type: 'userFills', user: a }); await nap(); if (!x || x.length > 400 || x.length < 8 || x.some((f) => /[@\/]/.test(f.coin) || f.twapId || f.liquidation)) { why.fills = (why.fills ?? 0) + 1; continue; }
             const s2 = await ask({ type: 'spotClearinghouseState', user: a }); await nap();
             const c = await ask({ type: 'clearinghouseState', user: a }); await nap();
             const v = await ask({ type: 'userVaultEquities', user: a }); await nap(); const d = await ask({ type: 'delegatorSummary', user: a }); await nap();
             const t = x.map((f) => f.time), b = x.filter((f) => Number(f.builderFee) > 0).length;
-            good.push({ a, fills: x.length, withAppFee: b, coins: new Set(x.map((f) => f.coin)).size, moves: l.map((q) => q.delta.type).join('+'), spot: (s2?.balances ?? []).filter((q) => Number(q.total) > 0).map((q) => q.coin).join(), open: c?.assetPositions?.length, vaults: v?.length, staked: d?.delegated, from: new Date(Math.min(...t)).toISOString().slice(0, 10), to: new Date(Math.max(...t)).toISOString().slice(0, 10) });
+            good.push({ a, fills: x.length, withAppFee: b, coins: new Set(x.map((f) => f.coin)).size, moves: l.length, kinds: [...new Set(l.map((q) => q.delta.type))].join('+'), spot: (s2?.balances ?? []).filter((q) => Number(q.total) > 0).map((q) => q.coin).join(), open: c?.assetPositions?.length, vaults: v?.length, staked: d?.delegated, from: new Date(Math.min(...t)).toISOString().slice(0, 10), to: new Date(Math.max(...t)).toISOString().slice(0, 10) });
             console.log('EXAMPLE', JSON.stringify(good.at(-1)));
           }
           console.log('WHY', JSON.stringify(why));
