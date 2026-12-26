@@ -1,0 +1,65 @@
+# On how many of about 300 public accounts is there one night in which one decision mattered (project-state#5702).
+# The definition is tooling/your-night/DEFINITION.md, committed before the run. Only totals leave a runner's memory.
+name: Your night, counted
+on:
+  push:
+    branches: ['one-line/your-night/count-*']
+permissions:
+  contents: read
+concurrency:
+  group: your-night-${{ github.ref_name }}
+  cancel-in-progress: true
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+jobs:
+  readers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: node --test tooling/your-night/engine.test.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @intafaced/venue-practice... build
+      - run: tar -cf "$RUNNER_TEMP/readers.tar" packages/*/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: readers, path: '${{ runner.temp }}/readers.tar', retention-days: 1, compression-level: 1 }
+  count:
+    needs: readers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: readers, path: '${{ runner.temp }}' }
+      - run: tar -xf "$RUNNER_TEMP/readers.tar"
+      - run: node tooling/your-night/count-shard.mjs "$RUNNER_TEMP/count/${{ matrix.shard }}.json"
+        env: { SHARD_INDEX: '${{ matrix.shard }}', SHARD_TOTAL: '16', TARGET_PER_SHARD: '25', MAX_MINUTES: '27' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'count-${{ matrix.shard }}', path: '${{ runner.temp }}/count', retention-days: 1 }
+  total:
+    needs: count
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version-file: .node-version }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: 'count-*', path: '${{ runner.temp }}/all' }
+      - run: node tooling/your-night/total.mjs "$RUNNER_TEMP/all" "$RUNNER_TEMP/total.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: your-night-total, path: '${{ runner.temp }}/total.json', retention-days: 14 }
