@@ -72,24 +72,30 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
 const LATE_MS = 1_500;
 /** Of an account that the app lent: whose stop is missing is nobody's worry here, but what ten minutes did to it can be seen. So that comes first. */
 function useLeads(p: Plug, theirs: Theirs, tried: Tried | null): boolean {
-  const lost = !!lostInThem(theirs.held),
-    [leads, lead] = useState(lost),
+  const found = !!theirs.began,
+    [leads, lead] = useState(found),
     opened = useRef(Date.now());
   useEffect(() => {
-    if (lost && Date.now() - opened.current < LATE_MS) lead(true);
-  }, [lost]);
-  return leads && lost && !theirs.been && !tried && !!p.borrowed && p.borrowed.address === null;
+    if (found && Date.now() - opened.current < LATE_MS) lead(true);
+  }, [found]);
+  return leads && found && !theirs.been && !tried && !!p.borrowed && p.borrowed.address === null;
 }
-function Lead({ theirs: { held, turn, turns, fault } }: { theirs: Theirs }) {
-  if (!held) return null;
-  const at = clockTime(held.startMs, 'device', { bare: true });
+function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs }) {
+  const lost = lostInThem(held),
+    at = clockTime(began!, 'device', { bare: true });
   return (
     <>
       <small className="kicker">
-        {dateTime(held.startMs)} to {clockTime(held.endMs, 'device', { bare: true })}
+        {lost && held ? `${dateTime(began!)} to ${clockTime(held.endMs, 'device', { bare: true })}` : 'Look back first'}
       </small>
       <h2 role="status">
-        {theTrades(held, 'Its')} lost <span className="neg">{cash(lostInThem(held))}</span> in ten minutes.
+        {lost && held ? (
+          <>
+            {theTrades(held, 'Its')} lost <span className="neg">{cash(lost)}</span> in ten minutes.
+          </>
+        ) : (
+          `Its worst ten minutes: ${dateTime(began!)}.`
+        )}
       </h2>
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
         {fault || `This desk goes back to ${at}. What would you have done?`}
