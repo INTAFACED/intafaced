@@ -325,7 +325,7 @@ it.each([true, false])('stands in its place at once when it is the first picture
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const animate = vi
       .spyOn(Element.prototype, 'animate')
-      .mockImplementation(() => ({ currentTime: 0, cancel() {}, finished: new Promise(() => {}) }) as unknown as Animation),
+      .mockImplementation(() => partial<Animation>({ currentTime: 0, cancel() {}, finished: new Promise<Animation>(() => {}) })),
     behindEl = document.createElement('div'),
     box = document.createElement('div');
   document.body.append(behindEl, box);
