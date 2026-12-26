@@ -158,6 +158,8 @@ export interface AccountCopyMade extends AccountCopySource {
   /** The reading it was made of. One reading never makes a second copy. */
   readonly reading: string;
   readonly copiedAt: Date;
+  /** What its open positions had made by then, before the person had them: no result of theirs. Absent: it wasn't kept, or a price was missing. */
+  readonly openResult?: Amount;
   readonly positions: number;
   readonly orders: number;
   readonly coins: number;

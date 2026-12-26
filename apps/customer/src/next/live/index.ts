@@ -675,7 +675,6 @@ const oneLine = createLines({
   holds: orders.holds,
   trades,
   fills: account.fills,
-  change1d: then.change('1D', 'trading'),
   usualStop,
   places: liveMoney.places,
   gaps: money.gaps,

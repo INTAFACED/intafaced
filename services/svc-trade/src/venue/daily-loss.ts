@@ -1,11 +1,16 @@
 import { add, compare, mul, sub as minus, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   fillResultOf,
+  VenueRefusalError,
+  type AccountCopyMade,
+  type AsOf,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueAccountCopy,
   type UserVenueFill,
   type UserVenueFundingPayment,
   type UserVenuePosition,
+  type VenueCandleInterval,
 } from '@intafaced/venue-contracts';
 
 export function dailyLossOf(
@@ -109,8 +114,28 @@ export function dayResultOf(day: {
 
 const READS = 3;
 const AGAIN_MS = 400;
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
 
-/** Counts an account's day from the venue's own record. Throws `DayUnreadError`, or what the venue said, when any part of it is missing. */
+/** Null: nobody can copy an account there. Only play money can be a copy, so no other venue is asked. */
+async function copyThere(venue: UserVenue, account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy> | null> {
+  if (!venue.venue.practice) return null;
+  try {
+    return (await venue.accountCopy?.(account)) ?? null;
+  } catch (error) {
+    if (error instanceof VenueRefusalError && error.refusal.code === 'not_offered') return null;
+    throw error;
+  }
+}
+/** Each of them says which account it was read from, where it can be another one a moment later. */
+const ofOneAccount = (names: readonly (string | undefined)[]): boolean => new Set(names.filter((name) => name !== undefined)).size <= 1;
+
+/** What the day counts from: its first second, or the moment a copy was made in it. What a copied position did before that, somebody else did. */
+function beginsAt(since: Date, copy: AccountCopyMade | null): { readonly from: Date; readonly made: AccountCopyMade | null } {
+  return copy && copy.copiedAt.getTime() > since.getTime() ? { from: copy.copiedAt, made: copy } : { from: since, made: null };
+}
+
+/** Counts an account's day from the venue's own record, and says from when (`from`). Throws `DayUnreadError`, or what the venue said, when any part of it is missing. */
 export class DayCounter {
   /** The last price before a day began never changes again. */
   private readonly starts = new Map<string, Amount>();
@@ -119,41 +144,45 @@ export class DayCounter {
 
   async count(venue: UserVenue, account: UserVenueAccount, { asset, since }: { readonly asset: string; readonly since: Date }) {
     for (let read = 1; ; read += 1) {
-      const [positions, fills, funding] = await Promise.all([
+      const [positions, fills, funding, copied] = await Promise.all([
         venue.positions(account),
         venue.fills(account, since),
         venue.fundingPayments ? venue.fundingPayments(account, since) : null,
+        copyThere(venue, account),
       ]);
       if (funding === null) throw new DayUnreadError('uncountable', `${venue.venue.displayName} doesn't say what funding was paid`);
-      const atStart = heldAtStart(positions.value, fills.value);
+      const isOne = ofOneAccount([positions.account, fills.account, funding.account, copied?.value.stands]);
+      const atStart = isOne ? heldAtStart(positions.value, fills.value) : null;
       if (atStart === null) {
-        if (read === READS) throw new DayUnreadError('unread', 'an order was filling while the account was read');
+        if (read === READS) throw new DayUnreadError('unread', 'the account changed while it was read');
         await this.sleep(AGAIN_MS);
         continue;
       }
-      const priceAtStart = new Map(
-        await Promise.all([...atStart.keys()].map(async (symbol) => [symbol, await this.priceAt(venue, symbol, since)] as const)),
-      );
-      const result = dayResultOf({
-        asset,
-        positions: positions.value,
-        fills: fills.value,
-        funding: funding.value,
-        atStart,
-        priceAtStart,
-      });
+      const { from, made } = beginsAt(since, copied?.value.copy ?? null);
+      const day = { asset, positions: positions.value, fills: fills.value, funding: funding.value };
+      const result =
+        made?.openResult === undefined
+          ? dayResultOf({ ...day, atStart, priceAtStart: await this.pricesAt(venue, atStart.keys(), { from, step: made ? '1m' : '1h' }) })
+          : minus(dayResultOf({ ...day, atStart: new Map(), priceAtStart: new Map() }), made.openResult);
       const asOf = new Date(Math.min(positions.asOf.getTime(), fills.asOf.getTime()));
-      return { result, loss: lossOf(result), asOf };
+      return { result, loss: lossOf(result), asOf, from };
     }
   }
 
-  private async priceAt(venue: UserVenue, symbol: string, at: Date): Promise<Amount> {
+  private async pricesAt(venue: UserVenue, symbols: Iterable<string>, { from, step }: { from: Date; step: VenueCandleInterval }) {
+    // Only a candle that is over keeps its last price.
+    const at = new Date(Math.floor(from.getTime() / MINUTE_MS) * MINUTE_MS);
+    const each = [...symbols].map(async (symbol) => [symbol, await this.priceAt(venue, symbol, { at, step })] as const);
+    return new Map(await Promise.all(each));
+  }
+
+  private async priceAt(venue: UserVenue, symbol: string, { at, step }: { at: Date; step: VenueCandleInterval }): Promise<Amount> {
     const day = `${at.getTime()}:${venue.venue.id}:`;
     const kept = this.starts.get(day + symbol);
     if (kept !== undefined) return kept;
-    const last = (await venue.candles?.(symbol, '1h', { limit: 1, openBefore: at }))?.value.at(-1);
+    const last = (await venue.candles?.(symbol, step, { limit: 1, openBefore: at }))?.value.at(-1);
     if (!last) throw new DayUnreadError('unread', `${symbol} has no price from when the day began`);
-    for (const key of this.starts.keys()) if (Number(key.slice(0, key.indexOf(':'))) < at.getTime()) this.starts.delete(key);
+    for (const key of this.starts.keys()) if (Number(key.slice(0, key.indexOf(':'))) < at.getTime() - DAY_MS) this.starts.delete(key);
     this.starts.set(day + symbol, last.closePrice);
     return last.closePrice;
   }

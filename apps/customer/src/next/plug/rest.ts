@@ -153,6 +153,8 @@ export interface Rules {
   today: {
     /** Lost so far, positive; "0" when up. Null: it couldn't be read. That is never "nothing lost", and a hard rule then holds. */
     lost: Dec | null;
+    /** What `lost` counts from: 00:00 UTC, or the moment a copy was made after it, because what came before that another person lost. */
+    since?: Time;
     /** New trades so far. Null: nobody counted them, because no rule asks for it, or they couldn't be read. */
     trades: { hour: number; day: number } | null;
     /** When the day begins again. */

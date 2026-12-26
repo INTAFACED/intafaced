@@ -1,4 +1,5 @@
 import type { Book, CopyPart } from '../plug/copy.ts';
+import { hrefOf, visitAt } from '../places.ts';
 
 // A request can come from Home itself or from another room before Home mounts.
 // It carries no account data and lasts only until the requested screen opens.
@@ -21,5 +22,6 @@ export function onFirstLook(copy: CopyPart, open: () => void): () => void {
 
 /** Which of the lent accounts is offered: one with a trade that has no stop says the most. */
 export const offeredOf = (books: readonly Book[] | null | undefined): Book | undefined => books?.find((b) => b.noStop > 0) ?? books?.[0];
-/** The page they are on now, for the way back. */
-export const pageNow = (): string => location.pathname + location.search + location.hash;
+/** The page they are on now, for the way back. Their account settings are only a menu they passed through: from there it is Home. */
+export const pageNow = (): string =>
+  visitAt(location).room === 'account' ? hrefOf({ room: 'home' }) : location.pathname + location.search + location.hash;

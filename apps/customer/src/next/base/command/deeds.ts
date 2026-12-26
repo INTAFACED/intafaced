@@ -29,7 +29,7 @@ export interface Deed {
 }
 type Told = Extract<Do, { to: 'told' }>;
 const told = (words: string, good = true): Told => ({ to: 'told', words, good });
-const work = (run: () => Promise<Do>): Do => ({ to: 'work', run });
+const work = (run: () => Promise<Do>, words?: string): Do => ({ to: 'work', run, ...(words ? { words } : {}) });
 const list = <T>(l: Live<readonly T[]> | undefined): readonly T[] => (l && val(l.read())) ?? [];
 
 // ---------------------------------------------------------------- going somewhere, and asking
@@ -331,7 +331,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
               end.show();
             },
           };
-        }),
+        }, 'Reading a public account. This takes a few seconds.'),
         'Look only, your own account stays as it is',
       );
     }

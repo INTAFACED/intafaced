@@ -9,7 +9,6 @@ import { still } from '../../base/still.ts';
 import type {
   Account,
   Bill,
-  Change,
   Danger,
   Dec,
   Draft,
@@ -58,7 +57,6 @@ export interface LinesDeps {
   readonly holds?: Live<readonly Hold[]>;
   readonly trades?: Live<readonly Trade[]>;
   readonly fills?: Live<readonly Fill[]>;
-  readonly change1d?: Live<Change>;
   readonly usualStop?: Live<Dec | null>;
   readonly places?: Live<readonly Place[]>;
   readonly gaps?: Live<readonly Gap[]>;
@@ -151,7 +149,6 @@ export function createLines(deps: LinesDeps): {
       ...(deps.holds ? { holds: get(deps.holds) } : {}),
       ...(deps.trades ? { trades: deps.trades.read() } : {}),
       ...(deps.fills ? { fills: deps.fills.read() } : {}),
-      ...(deps.change1d ? { change1d: get(deps.change1d) } : {}),
       ...(deps.usualStop ? { usualStop: get(deps.usualStop) } : {}),
       ...(deps.places ? { places: deps.places.read() } : {}),
       ...(deps.gaps ? { gaps: deps.gaps.read() } : {}),

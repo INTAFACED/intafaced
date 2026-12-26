@@ -2,9 +2,10 @@
  * The market of today as one picture, for somebody the app knows nothing about yet: each market is one bar, from the one that rose most to the one
  * that fell most. It stands where a person's own line stands once they are in. The Mac and the phone draw the same one.
  */
-import { useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { pct, tone, useKnown, useOpen, usePlug } from './kit.tsx';
 import { useWhy } from './state.tsx';
+import { reach, scaleOf } from './today-scale.ts';
 import './today.css';
 
 interface Bar {
@@ -13,8 +14,10 @@ interface Bar {
   day: string;
   by: number;
 }
-/** A side with little in it keeps so much of the height that its bars can still be seen. */
-const LEAST = 0.12;
+/** A line of a name, and the room the largest that isn't cut has for its own. */
+const NAME_PX = 16;
+const LEAD_PX = 20;
+const FEW = 0.35;
 
 /** Nobody is signed in: Home holds what anybody may see. `under`: they are at the door over it, and until they are through, what they saw stays. */
 export function useVisits(under: boolean): boolean {
@@ -43,16 +46,18 @@ export function Today(): JSX.Element {
         .sort((a, b) => b.by - a.by),
     [assets, board],
   );
+  const scale = useMemo(() => scaleOf(bars.map((b) => b.by)), [bars]);
   if (!moved) return <p className="td-why">{why}</p>;
-  const first = bars[0],
-    last = bars.at(-1),
-    up = Math.max(first?.by ?? 0, 0),
-    down = Math.max(-(last?.by ?? 0), 0),
-    /** Where the line of "as yesterday" lies, from the top. */ zero = !up
-      ? 0
-      : !down
-        ? 1
-        : Math.min(1 - LEAST, Math.max(LEAST, up / (up + down))),
+  const { up, one, most, cutUp, cutDown } = scale,
+    first = bars[cutUp],
+    last = bars[bars.length - 1 - cutDown],
+    // Past the others the cut ones stand beside their names.
+    over = LEAD_PX + (cutUp ? cutUp * NAME_PX + 4 : 0),
+    under = cutDown ? cutDown * NAME_PX + 10 : 0,
+    fell = bars.filter((b) => b.by < 0).length,
+    /** So few fell that over them the line isn't free as far as a name reaches. */ isFew = fell < bars.length * FEW,
+    /** Which of the cut ones at its end this is, the largest first. Null: it is whole. */ cutAt = (i: number): number | null =>
+      i < cutUp ? i : i >= bars.length - cutDown ? bars.length - 1 - i : null,
     hot = on === null ? null : (bars[on] ?? null);
   const at = (e: { clientX: number; currentTarget: Element }): number => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -78,27 +83,59 @@ export function Today(): JSX.Element {
       {first && last ? (
         <div
           className="td-bars"
-          style={{ '--zero': zero } as CSSProperties}
+          style={{ '--up': up, '--over': `${over}px`, '--under': `${under}px`, '--n': bars.length } as CSSProperties}
           onPointerMove={(e) => (e.pointerType === 'mouse' ? point(at(e)) : undefined)}
           onPointerLeave={() => point(null)}
           onClick={(e) => open('', { k: 'coin', id: bars[at(e)]!.id })}
           aria-hidden
         >
-          {bars.map((b, i) => (
-            <i
-              key={i}
-              className={`${b.by > 0 ? 'up' : 'down'}${i === on ? ' on' : ''}`}
-              style={{ '--i': i, '--n': bars.length, '--by': Math.abs(b.by) / (b.by > 0 ? up : down) } as CSSProperties}
-            />
-          ))}
-          <span className="td-end">
-            {first.name} <b className={tone(first.day)}>{pct(first.day)}</b>
-          </span>
-          <span className="td-end last">
-            {last.name} <b className={tone(last.day)}>{pct(last.day)}</b>
-          </span>
+          {bars.map((b, i) => {
+            const cut = cutAt(i),
+              side = `${b.by > 0 ? 'up' : 'down'}${i === on ? ' on' : ''}`,
+              far = Math.min(Math.abs(b.by), most);
+            return (
+              <Fragment key={i}>
+                <i
+                  className={`${side}${cut === null ? '' : ' cut'}`}
+                  style={{ '--i': i, '--by': far * one, '--lit': most ? far / most : 0 } as CSSProperties}
+                />
+                {cut === null ? null : (
+                  <i
+                    className={`${side} past`}
+                    style={{ '--i': i, '--by': most * one, '--reach': reach(cut, b.by > 0 ? cutUp : cutDown) } as CSSProperties}
+                  />
+                )}
+              </Fragment>
+            );
+          })}
+          {cutUp ? <Cut end="up" of={bars.slice(0, cutUp)} far={most * one} /> : null}
+          {cutDown ? <Cut end="down" of={bars.slice(-cutDown).reverse()} far={most * one} /> : null}
+          {/* On a day when all went one way, the end that moved least is no news, and its name would lie across the others. */}
+          {first.by > 0 ? (
+            <span className={`td-end${cutUp ? ' after' : ''}`} style={{ '--i': cutUp } as CSSProperties}>
+              {first.name} <b className={tone(first.day)}>{pct(first.day)}</b>
+            </span>
+          ) : null}
+          {last.by < 0 ? (
+            <span className={`td-end last${isFew ? ' beside' : ''}`} style={{ '--i': isFew ? fell : cutDown } as CSSProperties}>
+              {last.name} <b className={tone(last.day)}>{pct(last.day)}</b>
+            </span>
+          ) : null}
         </div>
       ) : null}
     </div>
   );
 }
+/** The break across the ones that ran away, and beside what is past it their names, the largest first. */
+const Cut = ({ end, of, far }: { end: 'up' | 'down'; of: readonly Bar[]; far: number }): JSX.Element => (
+  <div className={`td-cut ${end}`} style={{ '--by': far, '--of': of.length } as CSSProperties}>
+    <u />
+    <p>
+      {of.map((b) => (
+        <span key={b.id}>
+          {b.name} <b className={tone(b.day)}>{pct(b.day)}</b>
+        </span>
+      ))}
+    </p>
+  </div>
+);

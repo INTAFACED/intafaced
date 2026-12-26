@@ -6,7 +6,7 @@
  *
  * Re-exported alongside the arbitrator (`pick`) from `live/lines/index.ts`.
  */
-import type { Account, Bill, Change, Danger, Dec, Draft, Fill, Hold, Known, Live, Market, MarketId, Order, Position, Preview, Quote, Time, Trade } from '../plug.ts';
+import type { Account, Bill, Danger, Dec, Draft, Fill, Hold, Known, Live, Market, MarketId, Order, Position, Preview, Quote, Time, Trade } from '../plug.ts';
 import type { Gap, MoneyDraft, MoneyPreview, Place } from './money.ts';
 import type { Reading } from './reading.ts';
 import type { Rules } from './rest.ts';
@@ -120,7 +120,6 @@ export interface Facts {
   readonly holds?: Known<readonly Hold[]>;
   readonly trades?: Known<readonly Trade[]>;
   readonly fills?: Known<readonly Fill[]>;
-  readonly change1d?: Known<Change>;
   readonly usualStop?: Known<Dec | null>;
   readonly places?: Known<readonly Place[]>;
   readonly gaps?: Known<readonly Gap[]>;

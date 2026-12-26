@@ -219,15 +219,31 @@ export class InfoLine {
     return this.bookBudget.waitMs(weight, BOOK_WEIGHT) === 0 && this.budget.waitMs(weight, MOST_WEIGHT.first + BOOK_WEIGHT) === 0;
   }
 
-  private next(): Waiting | undefined {
-    const before = (a: Waiting, b: Waiting): boolean => {
-      const turns = TURNS.indexOf(a.turn) - TURNS.indexOf(b.turn);
-      if (turns !== 0) return turns < 0;
-      return a.turn === 'later' || a.turn === 'past' || a.turn === 'replay' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
-    };
-    let best: Waiting | undefined;
-    for (const one of this.waiting) if (!best || before(one, best)) best = one;
-    return best;
+  /** The best of each turn, the first turn first. */
+  private next(): Waiting[] {
+    const before = (a: Waiting, b: Waiting): boolean =>
+      a.turn === 'later' || a.turn === 'past' || a.turn === 'replay' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
+    const best = new Map<ReadTurn, Waiting>();
+    for (const one of this.waiting) {
+      const other = best.get(one.turn);
+      if (!other || before(one, other)) best.set(one.turn, one);
+    }
+    return TURNS.flatMap((turn) => best.get(turn) ?? []);
+  }
+
+  /**
+   * What goes out now, or how long until something does. Whoever has to wait for room or for the pace of the charts holds up only their own
+   * turn: every later one has a lower ceiling, so it takes nothing that the one before it waits for. A chart that waits a moment for its pace
+   * used to hold up all of them, and on a busy beta a search somebody was looking at never began, with half of the minute unused.
+   */
+  private pick(): { readonly one: Waiting } | { readonly waitMs: number } | null {
+    let least: number | null = null;
+    for (const one of this.next()) {
+      const waitMs = this.waitFor(one.turn, one.weight);
+      if (waitMs <= 0) return { one };
+      least = least === null ? waitMs : Math.min(least, waitMs);
+    }
+    return least === null ? null : { waitMs: least };
   }
 
   private send(): void {
@@ -246,13 +262,13 @@ export class InfoLine {
       if (one.turn === 'person') this.personMs = now;
       this.go(one, now);
     }
-    for (let one = this.next(); one; one = this.next()) {
-      const waitMs = this.waitFor(one.turn, one.weight);
-      if (waitMs > 0) {
-        this.timer = setTimeout(() => this.send(), Math.min(waitMs, WANTED_MS));
+    for (let picked = this.pick(); picked; picked = this.pick()) {
+      if ('waitMs' in picked) {
+        this.timer = setTimeout(() => this.send(), Math.min(picked.waitMs, WANTED_MS));
         this.timer.unref?.();
         return;
       }
+      const { one } = picked;
       if (one.turn === 'person' && !one.signal?.aborted) {
         this.personMs = now;
         if (this.shouldPacePerson(one.weight))
