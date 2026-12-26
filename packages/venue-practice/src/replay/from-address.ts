@@ -46,8 +46,12 @@ const PAD_MS = 10 * MINUTE_MS;
 const MAX_CANDIDATES = 6;
 /** Bound total uncached 1-minute candle slices fetched once a verified drop is found, so 10-position whales finish in one burst. */
 const MAX_REPLAY_CANDLE_CALLS = 14;
+/** Small retail accounts keep follow-up slices tight so cold lookups stay under ~180 weight and finish well under 10 seconds. */
+const SMALL_ACCOUNT_WORTH = parseAmount('100000');
+const SMALL_ACCOUNT_MAX_POSITIONS = 3;
+const MAX_SMALL_CANDLE_CALLS = 3;
 const CANDLE_WAVE_SIZE = 6;
-/** Only use `fillsByTime` for recent slices (<= 12h); older spans on active accounts frequently truncate at 2,000 fills. */
+/** Use `fillsByTime` for recent slices (<= 12h) or small retail accounts across candle reach; older active whale spans skip it to avoid truncating at 2,000 fills. */
 const RECENT_FILLS_WINDOW_MS = 12 * HOUR_MS;
 const COARSE_BAR_MS = 15 * MINUTE_MS;
 const PERP_COIN = /^(?:[a-z][a-z0-9]{0,9}:)?[A-Za-z0-9]{1,20}$/;
@@ -811,6 +815,7 @@ export async function buildScenarioFromAddress(args: {
   const maxEndMs = floorMinute(nowMs);
   const dayStartMs = maxEndMs - DAY_MS;
   const reachStartMs = maxEndMs - CANDLE_REACH_MS;
+  const isSmallAccount = record.now.worth < SMALL_ACCOUNT_WORTH && currentPositions.size <= SMALL_ACCOUNT_MAX_POSITIONS;
 
   // Manage targeted fills loading with exact truncation tracking (object wrapper avoids closure-narrowing issues).
   // Truncation is determined on raw upstream fills before dropping spot pairs / prediction markets.
@@ -861,7 +866,10 @@ export async function buildScenarioFromAddress(args: {
     if (fillState.truncatedSince !== null) return null;
     report('Reading trades around the drop…');
     try {
-      if (reads.fillsByTime && wantFromMs >= maxEndMs - RECENT_FILLS_WINDOW_MS) {
+      const useWindowedFills =
+        reads.fillsByTime !== undefined &&
+        (wantFromMs >= maxEndMs - RECENT_FILLS_WINDOW_MS || (isSmallAccount && wantFromMs >= reachStartMs));
+      if (useWindowedFills && reads.fillsByTime) {
         // Read fills with no upper bound so any trade between `maxEndMs` and the live `currentPositions` snapshot is present.
         const res = await reads.fillsByTime(address, { fromMs: wantFromMs }, { turn: 'replay', ...(signal ? { signal } : {}) });
         if (signal?.aborted) return CANCELLED;
@@ -950,8 +958,15 @@ export async function buildScenarioFromAddress(args: {
 
   const firstCand = tradeBounds ? undefined : candidates[0];
   if (!tradeBounds && firstCand) {
-    // Load fills covering the steepest drop first (avoids pulling older fills just for a small secondary dip).
-    const fillErr = await loadFillsCovering(firstCand.fromMs);
+    // Small retail accounts fetch fills ONCE across all candidate drops (cheap 20–30w windowed call vs 140w lifetime userFills);
+    // larger/high-activity accounts fetch from the steepest drop first to avoid pulling older fills for minor dips.
+    const initialFillFrom = isSmallAccount
+      ? Math.max(
+          baseFrom,
+          candidates.reduce((earliestFrom, c) => Math.min(earliestFrom, c.fromMs), firstCand.fromMs),
+        )
+      : firstCand.fromMs;
+    const fillErr = await loadFillsCovering(initialFillFrom);
     if (fillErr) return fillErr;
     const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (fillState.truncatedSince !== null) {
@@ -1222,7 +1237,8 @@ export async function buildScenarioFromAddress(args: {
     const names = [...activeCoins].sort();
     const leadStartMs = effectiveFrom - LEAD_MINUTES * MINUTE_MS;
     const needCount = uncachedCoins(names, leadStartMs, cand.untilMs).length;
-    if (hasVerifiedWinner && needCount > 0 && candleFetchesUsed + needCount > MAX_REPLAY_CANDLE_CALLS) {
+    const maxCandleCalls = !tradeBounds && isSmallAccount ? MAX_SMALL_CANDLE_CALLS : MAX_REPLAY_CANDLE_CALLS;
+    if (hasVerifiedWinner && needCount > 0 && candleFetchesUsed + needCount > maxCandleCalls) {
       skippedForBudget = true;
       continue;
     }
@@ -1422,7 +1438,9 @@ export async function buildScenarioFromAddress(args: {
     }
     if (skippedForBudget) {
       gaps.push(
-        `Stopped scanning smaller multi-market candidate drops after checking ${candleFetchesUsed} market price slices around the steepest verified drops.`,
+        isSmallAccount
+          ? `Stopped scanning smaller candidate drops after checking ${candleFetchesUsed} market price slices around the steepest verified drops.`
+          : `Stopped scanning smaller multi-market candidate drops after checking ${candleFetchesUsed} market price slices around the steepest verified drops.`,
       );
     }
     if (unsearchedMiddles.length > 0) {
