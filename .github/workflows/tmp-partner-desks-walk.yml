@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ["sizes.mjs"]
+        run: ["midnight.mjs phone","sizes.mjs"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -38,9 +38,10 @@ jobs:
             contract) cd packages/partner-desk-contract && npx vitest run; exit;;
             tests*) cd services/svc-partner-desk && npx vitest run ${RUN#tests }; exit;;
           esac
+          case "$RUN" in midnight*) sudo timedatectl set-ntp false; sudo date -u -s "$(date -u +%F) 23:58:50";; esac
           (cd services/svc-partner-desk && HTTP_PORT=4733 npx tsx scripts/local.ts --practice > /tmp/local.log 2>&1 &)
           for i in $(seq 60); do curl -sf http://127.0.0.1:4733/v1/config && break; sleep 1; done
-          node tmp-walk/$RUN; code=$?; tail -5 /tmp/local.log; exit $code
+          node tmp-walk/$RUN; code=$?; case "$RUN" in midnight*) sudo date -u -s "$(curl -skI https://github.com | tr -d '\r' | sed -n 's/^date: //Ip')";; esac; tail -5 /tmp/local.log; exit $code
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
