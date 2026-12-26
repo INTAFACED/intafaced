@@ -523,17 +523,20 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           : DESK_URGENCY_RANK['safe-money']
         : null;
   /** What the order does, in one sentence. While something is still to be allowed it stands above that: nobody says yes to an order they haven't read. */
-  const does =
-    byLoss && v?.size && loss ? (
-      <LossLine
-        side={side}
-        coin={m.base}
-        size={units(v.size)}
-        at={price(t.stopValue, m)}
-        cost={cash(round(abs(loss), 2, 'ceil'))}
-        edit={changeStop}
-      />
-    ) : null;
+  /** What stands in this order's way whatever is allowed. Said before that: nobody allows trading for an order that can't go. */
+  const refused = t.next && v?.problems.find((x) => x.weight === 'stops' && !x.next && !x.reading);
+  const does = refused ? (
+    dollars(refused.words)
+  ) : byLoss && v?.size && loss ? (
+    <LossLine
+      side={side}
+      coin={m.base}
+      size={units(v.size)}
+      at={price(t.stopValue, m)}
+      cost={cash(round(abs(loss), 2, 'ceil'))}
+      edit={changeStop}
+    />
+  ) : null;
   const showTicketLine = useDeskTicketGate(ticketLineRank);
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
