@@ -41,7 +41,7 @@
   }
   .summit .boxHost .prints .level{grid-template-columns:1.2fr 1fr;padding:0 8px}
   .summit .boxHost .printsList .level{padding-right:calc(8px - var(--bar,0px))}
-  .summit .boxHost .prints .level>:nth-child(3){display:none}
+  .summit .boxHost .prints :is(.level>:nth-child(3),.labels>:nth-child(2)){display:none}
 }
 /* The order keeps every step; only what stands beside a step gives way. */
 @container room (max-width:250px){
