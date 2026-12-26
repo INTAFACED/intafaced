@@ -13,7 +13,9 @@ import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
 import {
+  createElement,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -64,7 +66,7 @@ import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { Flow } from './parts/Book';
 import { Watch } from './parts/Markets';
-import { Card } from './card';
+import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
@@ -85,6 +87,7 @@ import { clockTime, dayDate } from '../../base/shared';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
+import { DeskEntry, isSearchKey } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
@@ -112,6 +115,55 @@ const EditMarginModal = modalLater<ComponentProps<typeof import('./Review').Edit
 );
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
+/** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
+function SearchModal({ shut, first, reader }: { shut: () => void; first: string; reader: ReturnType<typeof useDeskReader> }) {
+  const way = CommandsModal.useWay(true),
+    entry = useContext(DeskEntry),
+    [words, type] = useState(first),
+    [meant, mean] = useState(first),
+    field = useRef<HTMLInputElement>(null);
+  if (first !== meant) {
+    mean(first);
+    type(first);
+  }
+  // By now the window has the keyboard, so nothing falls between the two.
+  useEffect(() => {
+    const held = entry?.words();
+    if (!held) return;
+    // In the field at once: the next letter may come before React has drawn these.
+    if (field.current) field.current.value += held;
+    type((was) => (was === AGAIN ? '' : was) + held);
+  }, [entry]);
+  if (way.is) return createElement(way.is, { shut, props: { initial: words, ...reader } });
+  return (
+    <Window title="Search" kind="ink" close={shut}>
+      <div className="cmdPanel">
+        <div className="inksearch">
+          <Icon name="search" size={18} />
+          <input
+            ref={field}
+            role="combobox"
+            aria-label="Search, trade or do anything"
+            aria-expanded={false}
+            autoComplete="off"
+            spellCheck={false}
+            value={words === AGAIN ? '' : words}
+            onChange={(e) => type(e.target.value)}
+          />
+          <button onClick={shut} aria-label="Close search">
+            <kbd>Esc</kbd>
+          </button>
+        </div>
+        <div className="scroll inkbody">
+          <div className="pending" role={way.failed ? 'alert' : 'status'}>
+            {way.failed ? 'The search didn’t load. ' : 'Opening…'}
+            {way.failed && <button onClick={way.again}>Try again</button>}
+          </div>
+        </div>
+      </div>
+    </Window>
+  );
+}
 const ShareModal = modalLater<ComponentProps<typeof import('./parts/Shared').Share>>(() => import('./parts/Shared').then((m) => m.Share));
 const SharedTradeModal = modalLater<ComponentProps<typeof import('./parts/Shared').SharedTrade>>(() =>
   import('./parts/Shared').then((m) => m.SharedTrade),
@@ -644,6 +696,8 @@ function WorkspaceApp({
   useEffect(() => {
     if (under) return;
     function keys(e: KeyboardEvent) {
+      // Held a little long it is still one press, and never the browser's own search.
+      if (e.repeat && isSearchKey(e)) e.preventDefault();
       if (e.defaultPrevented || e.isComposing || (e.repeat && !['ArrowUp', 'ArrowDown'].includes(e.key))) return;
       if (e.key === 'Escape' && modal && document.querySelector('.summit .later.over')) {
         e.preventDefault();
@@ -664,7 +718,8 @@ function WorkspaceApp({
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (!modal) popup('search');
+        // A card gives way to it, and so does a window whose files aren't here yet. An open review decides that itself.
+        if (modal !== 'search' && (!modal || typeof modal === 'string' || document.querySelector('.summit .later.over'))) popup('search');
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key === '.' && !modal) {
@@ -727,6 +782,12 @@ function WorkspaceApp({
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   }, [go, p, place, modal, popup, under]);
+  // After the desk's own keys listen: whoever asked for the search before the desk stood gets it now, with every letter since.
+  const entry = useContext(DeskEntry);
+  useEffect(() => {
+    if (entry?.searching()) popup('search');
+    else entry?.cancel();
+  }, [entry, popup]);
   useEffect(() => {
     // Once the desk is open and settled, warm Review and Search so Enter and ⌘K open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
@@ -774,7 +835,7 @@ function WorkspaceApp({
                 </button>
               </Card>
             )}
-            {modal === 'search' && <CommandsModal shut={shutModal} props={{ initial: command, ...reader }} />}
+            {modal === 'search' && <SearchModal shut={shutModal} first={command} reader={reader} />}
             {modal === 'settings' && <Settings />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {modal === 'keys' && <Keys />}
