@@ -69,7 +69,7 @@ function StepBar({ step }: { step: Step }): JSX.Element {
 }
 /** Under the title, from the press on. */
 const SAYS = {
-  checking: 'Checking the price and your account once more',
+  checking: 'Checking price and account again',
   sending: 'On its way, no second press needed',
   sent: 'Sent',
 } as const;
@@ -237,7 +237,9 @@ function BeforeAfter({ name, a, z }: { name: string; a: Dec | null; z: Dec | nul
     <div className="fct two">
       <span>{name}</span>
       <small>{cash(a)}</small>
-      <b className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{afterwards(a, z)}</b>
+      <b className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : a !== null && z === null ? 'later' : ''}>
+        {afterwards(a, z)}
+      </b>
     </div>
   );
 }
