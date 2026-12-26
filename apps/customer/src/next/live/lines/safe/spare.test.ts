@@ -96,6 +96,9 @@ describe('what can still leave for safe money', () => {
     const holds = vi.fn((out: string) => Number(out) <= 1_234.5);
     expect(spareOffer(facts(), holds)?.amount).toBe('1200');
     expect(spareOffer(facts(), () => false)).toBeNull();
+    // Catches: "Move $10" beside $8,251 that are missing, seen on the beta after the first part had left.
+    expect(spareOffer(facts(), (out) => Number(out) <= 10.5)).toBeNull();
+    expect(spareOffer(facts(), (out) => Number(out) <= 520)?.amount).toBe('510');
   });
 
   it('offers nothing where nobody can tell, nothing is missing or nothing may leave', () => {
