@@ -139,7 +139,7 @@ it('a list of the hidden Home holds all of its lines before anybody sees it', as
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
   let drawn = 0;
   const List = () => {
-    const [box, { h: high }] = useSize<HTMLDivElement>('list');
+    const [box, { h: high }] = useSize<HTMLDivElement>('before paint', 'list');
     drawn += 1;
     return h(
       'div',
