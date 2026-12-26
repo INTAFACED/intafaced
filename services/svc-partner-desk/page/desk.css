@@ -2477,3 +2477,7 @@
   display: flex;
   gap: 6px;
 }
+.cost td .press {
+  --bh: 26px;
+  width: 104px;
+}
