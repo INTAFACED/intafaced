@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { sure } from '@intafaced/feature-kit';
 import type { ApiError } from '../support/api-error.js';
 import type { Person } from '../support/client.js';
+import { SECRET, sendElsewhere, tell } from '../support/elsewhere.js';
 import { World } from '../support/world.js';
 
 /** Nobody sees another person's data: what a leader is told about members, what a member is told about the others, and when. */
@@ -178,6 +179,59 @@ describe("the leader's list shows what the pay needs", () => {
       if (call.startsWith('GET /v1/desks/')) expect(text, call).not.toMatch(/BTC|ETH|"(account|side|price|size|fills|orders|volume|at)":/);
     }
     expect(answers.filter((a) => a.status === 200).length, 'most of them are real answers').toBeGreaterThan(15);
+  });
+
+  // Catches: a trade on the better desk that tells the leader more than one made here, or that the member can't find.
+  it("a trade on INTAFACED's own desk reaches the leader inside the sums alone, and the member in full", async () => {
+    world = await World.open({ INTERNAL_SERVICE_SECRET: SECRET });
+    const { leader, desk, member: first } = await world.desk();
+    const members = [first];
+    while (members.length < 4) members.push(await world.member(desk));
+    // The first one's second account at Hyperliquid. This exchange has none, so somebody else's wallet stands in for it.
+    const second = await world.member(desk);
+    await at(tomorrow + 9 * HOUR + 60_000);
+    for (const member of members) await tell(world, await sendElsewhere(world, { member, desk, leader }));
+    await tell(world, { ...(await sendElsewhere(world, { member: second, desk, leader })), member: first.address });
+
+    const ordersOf = async (person: Person) => (await person.get<{ orders: OrderView[] }>('/v1/me')).orders;
+    const orders: OrderView[] = [];
+    for (const [member, count] of [[first, 2] as const, ...members.slice(1).map((one) => [one, 1] as const)])
+      orders.push(
+        ...(await until(
+          'the member to read their orders in full',
+          () => ordersOf(member),
+          (rows) => rows.length === count && rows.every((o) => o.fills.length > 0),
+        )),
+      );
+    // 0.02 at 50000 is 1000 dollars, 0.05% of it is 0.5, and half of that is the leader's.
+    for (const order of orders)
+      expect(order).toMatchObject({ coin: 'BTC', size: '0.02', paid: [{ address: leader.address, amount: '0.25' }, { amount: '0.25' }] });
+    expect((await first.order(orders[0]!.id)).id).toBe(orders[0]!.id);
+
+    await at(tomorrow + 10 * HOUR + 60_000);
+    expect((await leader.desk(desk.id)).earned.today.about, 'five accounts of four people are four').toBeNull();
+    await at(tomorrow + DAY + 65_000);
+    await until(
+      'the day to close by itself',
+      () => leader.desk(desk.id),
+      (view) => view.earned.closedDays === 1,
+    );
+    const view = await leader.desk(desk.id);
+    expect(view.earned.total).toBe('1.25');
+    expect(view.members.map((m) => m.broughtAbout).sort()).toEqual(['0', '0.25', '0.25', '0.25', '0.5']);
+    expect(await leader.statementAsLeader(desk.id, day(tomorrow))).toMatchObject({ result: 'matched', earned: '1.25' });
+    const names = await namesOf([...members, second], orders);
+    for (const { call, text } of await everyAnswer(leader, { deskId: desk.id, code: desk.inviteCode, orderIds: [orders[0]!.id] })) {
+      const inQuestion = (name: string) => call.includes(name);
+      expect(
+        found(
+          text,
+          names.filter((name) => !inQuestion(name)),
+        ),
+        call,
+      ).toEqual([]);
+      if (call.startsWith('GET /v1/desks/')) expect(text, call).not.toMatch(/BTC|ETH|"(account|side|price|size|fills|orders|volume|at)":/);
+    }
   });
 
   it("a member's own answers hold nothing of another member, whatever they ask for", async () => {

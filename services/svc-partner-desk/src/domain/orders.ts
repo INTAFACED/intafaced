@@ -60,6 +60,8 @@ const silentSince = (order: OrderRow): Date | null => {
 
 /** What the member must know about an order whose story is not a simple one. */
 function noticeOf(ctx: Context, order: OrderRow): string | null {
+  if (order.state === 'unconfirmed' && order.placed_elsewhere)
+    return "This order went out from INTAFACED's own desk, and no clear answer came back. We are asking Hyperliquid about it. Please do not place it again.";
   if (order.state === 'unconfirmed' && order.signed_body === null)
     return 'This order was not signed in time, and nothing was sent from here. We only make sure that Hyperliquid does not have it either.';
   const silent = silentSince(order);
@@ -241,7 +243,7 @@ async function activeMember(tx: Tx, account: string) {
 
 async function mustHaveRoomForOne(ctx: Context, tx: Tx, account: string): Promise<void> {
   const [open] = await tx<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM partner_desk.order_intents WHERE account = ${account} AND NOT settled AND signed_body IS NULL AND venue_order_id IS NULL`;
+    SELECT count(*)::int AS n FROM partner_desk.order_intents WHERE account = ${account} AND NOT settled AND NOT placed_elsewhere AND signed_body IS NULL AND venue_order_id IS NULL`;
   if (sure(open).n >= ctx.env.MAX_PREPARED_ORDERS)
     throw new Refusal(
       'order.too_many_prepared',
@@ -370,8 +372,12 @@ async function prepareNew(
   }
 }
 
+/** Theirs too: what they traded on INTAFACED's own desk with a sub-account. Nobody but they said yes to its terms. */
+const isTheirs = (ctx: Context, account: string) => ctx.sql`
+  (account = ${account} OR (placed_elsewhere AND member_id IN (SELECT id FROM partner_desk.members WHERE account = ${account})))`;
+
 export async function ownOrder(ctx: Context, account: string, id: string): Promise<OrderRow> {
-  const [row] = await ctx.sql<OrderRow[]>`SELECT * FROM partner_desk.order_intents WHERE id = ${id} AND account = ${account}`;
+  const [row] = await ctx.sql<OrderRow[]>`SELECT * FROM partner_desk.order_intents WHERE id = ${id} AND ${isTheirs(ctx, account)}`;
   if (!row) throw new Refusal('order.not_found', 'You have no such order.');
   return row;
 }
@@ -565,6 +571,8 @@ async function submitOnce(
 }
 
 export async function recentOrders(ctx: Context, account: string): Promise<OrderView[]> {
-  const rows = await ctx.sql<OrderRow[]>`SELECT * FROM partner_desk.order_intents WHERE account = ${account} ORDER BY nonce DESC LIMIT 20`;
+  const rows = await ctx.sql<
+    OrderRow[]
+  >`SELECT * FROM partner_desk.order_intents WHERE ${isTheirs(ctx, account)} ORDER BY nonce DESC LIMIT 20`;
   return Promise.all(rows.map((row) => orderView(ctx, row)));
 }

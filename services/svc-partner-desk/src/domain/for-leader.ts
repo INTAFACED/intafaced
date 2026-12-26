@@ -18,7 +18,10 @@ import { statement } from './statement.js';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
-/** With fewer members who traded today, even a rounded figure says what one of them just did. */
+/**
+ * With fewer members who traded today, even a rounded figure says what one of them just did. They are counted by the wallet they joined with:
+ * a second account of the same person is nobody else.
+ */
 const ENOUGH_MEMBERS = 5;
 const WHEN_IT_CLOSES = 'Counted when the day closes, about an hour after midnight UTC.';
 
@@ -44,8 +47,8 @@ async function todayOf(ctx: Context, desk: Desk, now: number): Promise<DeskView[
   let seen = known.get(desk.id);
   if (seen?.until !== until) {
     const [row] = await ctx.sql<{ members: number; earned: string }[]>`
-      SELECT count(DISTINCT f.account)::int AS members, coalesce(sum(s.amount), 0)::text AS earned
-      FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id
+      SELECT count(DISTINCT m.account)::int AS members, coalesce(sum(s.amount), 0)::text AS earned
+      FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id JOIN partner_desk.members m ON m.id = o.member_id
       JOIN partner_desk.fee_shares s ON (s.account, s.filled_ms, s.coin, s.tid) = (f.account, f.filled_ms, f.coin, f.tid)
       WHERE o.desk_id = ${desk.id} AND s.role = 'recipient' AND f.filled_ms >= ${since(desk, midnight(now))} AND f.filled_ms < ${until}`;
     seen = { until, about: sure(row).members >= ENOUGH_MEMBERS ? about(parseAmount(sure(row).earned)) : null };
@@ -102,13 +105,13 @@ export async function membersFor(ctx: Context, desk: Desk): Promise<Pick<DeskVie
     SELECT bool_or(m.told_here) AS here, bool_or(m.told_here AND m.told_signed) AS signed,
       coalesce(max(b.brought), 0)::text AS brought, coalesce(max(b.trades), 0) > 0 AS trades
     FROM partner_desk.members m LEFT JOIN (
-      SELECT f.account, sum(s.amount) AS brought, count(*) AS trades
-      FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id
+      SELECT p.account, sum(s.amount) AS brought, count(*) AS trades
+      FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id JOIN partner_desk.members p ON p.id = o.member_id
       JOIN partner_desk.fee_shares s ON (s.account, s.filled_ms, s.coin, s.tid) = (f.account, f.filled_ms, f.coin, f.tid)
       WHERE o.desk_id = ${desk.id} AND s.role = 'recipient' AND EXISTS (
         SELECT 1 FROM partner_desk.statements d WHERE d.desk_id = ${desk.id} AND d.state = 'closed' AND d.to_ms - d.from_ms = ${DAY_MS}
           AND f.filled_ms < d.to_ms AND (f.filled_ms >= d.from_ms OR d.from_ms <= ${desk.created_ms}))
-      GROUP BY f.account
+      GROUP BY p.account
     ) b USING (account)
     WHERE m.desk_id = ${desk.id} AND m.told_hour_ms IS NOT NULL GROUP BY account ORDER BY min(m.joined_at), account`;
   const members = rows.map((r, n) => ({

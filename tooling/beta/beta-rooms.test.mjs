@@ -124,6 +124,19 @@ test("a room gets nothing of the beta's own, and nobody can point it anywhere el
   assert.throws(() => envOf(ROOMS[0], { paths, dbPort: 18460, env }), /names elsewhere\.net/);
 });
 
+// Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.
+test('partner desks get the one word they share with the desk, and no other room and no other word', () => {
+  const paths = roomPaths(folder('shares'));
+  const all = () => ROOMS.map((one) => [one.name, envOf(one, { paths, dbPort: 18460, env: {} })]);
+  for (const [, own] of all()) assert.equal(own.INTERNAL_SERVICE_SECRET, undefined);
+  fs.mkdirSync(path.dirname(paths.stackSecrets), { recursive: true });
+  fs.writeFileSync(paths.stackSecrets, JSON.stringify({ internalService: 'TEST-the-whole-beta', tradePartnerDesk: 'TEST-these-two' }));
+  for (const [name, own] of all()) {
+    assert.equal(own.INTERNAL_SERVICE_SECRET, name === 'desks' ? 'TEST-these-two' : undefined);
+    assert.ok(!Object.values(own).includes('TEST-the-whole-beta'));
+  }
+});
+
 test("partner desks ask the exchange only while the beta's own desk trades elsewhere", async () => {
   const paths = roomPaths(folder('share'));
   const desks = ROOMS.find((one) => one.name === 'desks');
