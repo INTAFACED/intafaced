@@ -62,6 +62,7 @@ import {
   useKnown,
   usePlug,
   when,
+  whole,
 } from '../columns/kit.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
@@ -291,10 +292,8 @@ export const useLines = (plug: Plug): void => {
   );
   usePart(plug.events, (e) => e[0]?.id ?? '');
 };
-/** An amount where the cents say nothing: "$12,020". */
-export const whole = (v: Dec): string => cash(v).split('.')[0]!;
-/** The same for a list: from a hundred thousand on nobody reads the cents, and the line needs the room. */
-export const trim = (v: Dec, plus = false): string => (Math.abs(Number(v)) >= 100_000 ? cash(v, plus).split('.')[0]! : cash(v, plus));
+/** For a list: from a hundred thousand on nobody reads the cents, and the line needs the room. */
+export const trim = (v: Dec, plus = false): string => (Math.abs(Number(v)) >= 100_000 ? whole(v, plus) : cash(v, plus));
 /** What a trade is worth: "$12,020", and from a million on "$1.23M". */
 const worthSaid = (v: Dec): string => (Math.abs(Number(v)) >= 1_000_000 ? `$${short(v)}` : whole(v));
 /** As many names as have room, whole ones only. The line above says how many there are. */
@@ -1323,15 +1322,9 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
       }
       sub={<span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span>}
       mid={gone ? <span className="gone">closed</span> : <Track id={id} would={t} />}
-      b={gone ? '$0' : cash(t.value).split('.')[0]}
+      b={gone ? '$0' : whole(t.value)}
       d={
-        t.brings ? (
-          <span className={tone(t.brings)}>{cash(t.brings, true)}</span>
-        ) : was ? (
-          <i className="was">{cash(was).split('.')[0]}</i>
-        ) : (
-          'worth then'
-        )
+        t.brings ? <span className={tone(t.brings)}>{cash(t.brings, true)}</span> : was ? <i className="was">{whole(was)}</i> : 'worth then'
       }
     />
   );
