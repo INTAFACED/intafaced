@@ -1007,11 +1007,6 @@
     & .curtain[data-at='over'] .curtainIn {
       padding-bottom: 70px;
     }
-    /* A long name takes a second line before it touches its sum. */
-    & .choice b {
-      padding-inline-end: 8px;
-      white-space: normal;
-    }
     & .ownField input {
       padding: 0 8px;
       font-size: 12px;
@@ -1061,6 +1056,17 @@
     }
     & .choice:has(> .stopPick) > button > span > span:first-child {
       padding-inline-end: 0;
+    }
+    /* And beside it the sum, so that the name has its line to itself. */
+    & .choice:has(> .stopPick):not(:has(kbd)) {
+      & > button > span > span:last-child {
+        position: absolute;
+        bottom: 9px;
+        inset-inline-start: 13px;
+      }
+      & .fromNow {
+        display: none;
+      }
     }
     & .ownTrades > :is(.primary, .minor) {
       width: 100%;

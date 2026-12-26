@@ -385,7 +385,7 @@ function Bare({
             wrong ? null : (
               <>
                 <i className="neg">{cash(there(withIt, stop), true)}</i>
-                {here === null && ' from now'}
+                {here === null && <span className="fromNow"> from now</span>}
               </>
             )
           }
