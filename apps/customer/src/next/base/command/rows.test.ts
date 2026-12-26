@@ -1323,6 +1323,46 @@ it('offers the tested stop on "Am I safe?" while another trade shares the money,
   expect(offered([bare, { ...bare, market: 'BTC-PERP' }])).toEqual(fix);
 });
 
+// Catches: "No. BTC has no stop." as a dead end for a very large trade: no amount, no reason, and an Enter that does nothing.
+it('says what a trade too large for one order needs, and Enter shows it instead of offering one stop', () => {
+  const [open, prepareStop] = [vi.fn(), vi.fn()];
+  const short: Position = { ...ethPos, market: 'BTC-PERP', side: 'short', size: '922.6', mark: '49000', entry: '49000', stop: null };
+  // Home speaks of something else, which says nothing about this trade
+  const line = { moment: 'win', words: 'You made $300 today.', button: null, press: null, until: null, stake: '0', id: 'win' } as const;
+  const plug = basePlug({
+    positions: live([{ ...short, liquidation: '90000', guardsRead: 'known' as const }]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({
+      on: true,
+      now: live(partial<import('../../plug/lines.ts').Line>(line)),
+      worstDay: live({ 'BTC-PERP': { down: '0.20', up: '0.20' } }),
+    }),
+    walkAway: live(
+      partial<Leaving>({
+        walk: partial<Walk>({
+          is: 'not yet',
+          line: 'BTC has no stop.',
+          fix: null,
+          split: { market: 'BTC-PERP', parts: 2, each: '461.3' },
+          named: { 'BTC-PERP': '53000' },
+        }),
+      }),
+    ),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open, prepareStop });
+  box.open('Am I safe?');
+  const [row] = box.read().rows;
+  expect(row!.title).toMatch(
+    /^No\. Your BTC trade has no auto-close; this year’s worst rise would cost \$[\d,]+(\.\d\d)?\. It is too large/,
+  );
+  expect(row!.title).toContain('It is too large for one order, so it needs 2 auto-closes of 461.3 BTC each.');
+  expect(row!.acts?.[0]?.title).toBe('Show BTC');
+  box.run(row);
+  expect(open).toHaveBeenCalledWith('BTC-PERP');
+  expect(prepareStop).not.toHaveBeenCalled();
+  box.close();
+});
+
 // Catches: "Am I safe?" falling back to tight shield stops when the walk judge proved a wider joint stop set across shared-money trades.
 it('offers the judge-verified shared-money stop on "Am I safe?" when walk.stops or lines.stops provides it', () => {
   const tightEth = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;

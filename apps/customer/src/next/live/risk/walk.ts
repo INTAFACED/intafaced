@@ -529,6 +529,10 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       }
       return null;
     })();
+    const large = first.what === 'no stop' && first.each && first.market ? markets.get(first.market) : undefined;
+    const size = large && own.positions.find((one) => one.symbol === large)?.size;
+    const each = of(first.each ?? '0');
+    const split = large && size && each > ZERO ? { market: large, parts: Number((of(size) + each - 1n) / each), each: text(each) } : null;
     const stops = worstDay ? collectStops(own, account, answer.why, markets, ready, worstDay) : {};
     const more = answer.why.length - 1;
     const rest = more === 0 ? '' : more === 1 ? ' One more thing is missing.' : ` ${more} more things are missing.`;
@@ -545,6 +549,7 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       ...(fixLoss ? { fixLoss } : {}),
       ...(fixLossCount !== undefined ? { fixLossCount } : {}),
       ...(tighten ? { tighten } : {}),
+      ...(split ? { split } : {}),
       ...(Object.keys(stops).length > 0 ? { stops } : {}),
       ...(Object.keys(named).length > 0 ? { named } : {}),
     };

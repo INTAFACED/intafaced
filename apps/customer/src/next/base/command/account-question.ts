@@ -298,7 +298,7 @@ function read(s: Seen, q: Question): Row {
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
   const own =
-    answer.is === 'no' && answer.market && line?.market !== answer.market
+    answer.is === 'no' && answer.market && line?.market !== answer.market && !answer.large
       ? stopOf(
           answer.market,
           answer.why,
@@ -371,6 +371,8 @@ function read(s: Seen, q: Question): Row {
   if (canShrink && answer.todo) {
     acts.push({ id: 'close', title: answer.todo, do: { to: 'review', draft: shrinkDraft } });
   }
+  const large = answer.large ? answer.market : null;
+  if (large && answer.todo) acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => s.host.open(large) } });
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.
   if (
     offered?.moment === 'start' &&

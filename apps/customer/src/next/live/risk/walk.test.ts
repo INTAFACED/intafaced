@@ -98,6 +98,20 @@ describe('can I walk away', () => {
     expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: stopOffered, target: 'keep' }))).is).toBe('go');
   });
 
+  // Catches: "BTC has no stop." with no word on why nothing is offered, for a trade that is more than one order closes.
+  it('says in how many orders a very large trade needs its stop, where one can’t close it', () => {
+    const x = long();
+    x.cash[''] = 50_000_000;
+    x.held = [held({ size: 700_000, book: Array.from({ length: 20 }, (_, i) => [99.99 - i * 0.01, 100_000] as const) })];
+    const walk = walkOf(ownOf(x));
+    expect(walk).toMatchObject({ is: 'not yet', line: 'BTC has no stop.', fix: null, split: { market: 'BTC-PERP' } });
+    const { parts, each } = walk.split!;
+    expect(parts).toBe(3);
+    expect(Number(each) * 100).toBeLessThanOrEqual(30_000_000);
+    expect(Number(each) * parts).toBeGreaterThanOrEqual(700_000);
+    expect(walkOf(ownOf(long())).split).toBeUndefined();
+  });
+
   // Catches: two bare trades on shared money falling back to tight 0.15–3% stops instead of the widest joint stops the judge accepts,
   // or the second trade's offer failing after the first stop is set.
   it('offers the widest joint stops for BTC and ETH longs on shared money that the judge accepts in either order', () => {
