@@ -31,7 +31,7 @@ import { became, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { onTheWay, ownAt } from './sums.tsx';
-import { formsOf, namedIn, type Deed } from './stage-ask.ts';
+import { asksSafe, formsOf, namedIn, type Deed } from './stage-ask.ts';
 
 const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
@@ -859,8 +859,7 @@ function walkAway(plug: Plug, t: string): Asked | null {
 }
 /** "What can hurt me?": the lines that stand on Home, the most pressing first. What nobody can press away (a market that is closed now) is said as well. */
 function whatNeeds(plug: Plug, t: string): Asked | null {
-  if (!/\bwhat (can|could|might|would) hurt me\b|\bwhat needs me\b|\bam i (safe|in danger)\b|\b(biggest|worst) (risk|danger)\b/.test(t))
-    return null;
+  if (!asksSafe(t)) return null;
   const no = notRead('trades', plug.dangers);
   if (no) return no;
   const unsure = needs(plug).length ? null : (notSure('trades', plug.positions) ?? notSure('orders', plug.orders));
