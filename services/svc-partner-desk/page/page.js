@@ -18,12 +18,13 @@ const topLine = h('div.pane.linkline', { 'data-pane': '' }),
   meIs = h('span.me'),
   rail = h('nav.rail.pane', { 'data-pane': '', 'aria-label': 'Rooms' }),
   dockNav = h('nav', { 'aria-label': 'Rooms' });
-const Room = (id, icon, word) =>
-  h('button.room', { type: 'button', 'data-room': id, onclick: () => go(id) }, Mark(icon).firstChild, h('small', null, word));
+const Room = (id, icon, word, press = () => go(id)) =>
+  h('button.room', { type: 'button', 'data-room': id, onclick: press }, Mark(icon).firstChild, h('small', null, word));
 rail.append(...ROOMS.map((r) => Room(...r)));
-const memberDoor = Room('member', 'phone', 'Member');
-memberDoor.onclick = () => across();
-dockNav.append(...ROOMS.map((r) => Room(...r)), memberDoor);
+dockNav.append(
+  ...ROOMS.map((r) => Room(...r)),
+  Room('member', 'phone', 'Member', () => across()),
+);
 const tile = h('button.tile', { type: 'button', onclick: () => across() });
 const door = h('button.press.quiet.phone-only', { type: 'button', onclick: () => go('group') }, 'Leader’s side');
 /** Under the thumb a member has one thing: the press that counts now. It presses the one in the pane, so there is only one of it. */
