@@ -31,7 +31,7 @@ export function Runway() {
   return (
     <div className="runway">
       {r && end && left && (
-        <div className="way" role="img" aria-label={`${price(left, m)} between the price and the liquidation`}>
+        <div className="way" role="img" aria-label={`${cash(left)} between the price and the liquidation`}>
           <i className="gone" style={{ width: `${at(r.mark)}%` }} />
           <span className="ends">
             Liquidation <b>{price(end, m)}</b>
@@ -49,7 +49,7 @@ export function Runway() {
             </span>
           )}
           <span className="here" style={{ left: `${at(r.mark)}%` }}>
-            <b>{over ? 'Reached' : `$${price(left, m)} left`}</b>
+            <b>{over ? 'Reached' : `${cash(left)} left`}</b>
           </span>
         </div>
       )}

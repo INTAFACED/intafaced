@@ -54,7 +54,8 @@ const JUST_CAME = 250;
 const STANDS_MS = 2_400,
   RESTS_MS = 700;
 /** A minute of the market in a second. */
-const RUN_MS = 10_000;
+const RUN_MS = 10_000,
+  FROM_NOW = { at: 0, over: false } as const;
 
 /**
  * Whoever comes for the first time and asks for nothing sees the desk of now, and then the same desk turns to the recorded hour. Only once in this browser,
@@ -130,7 +131,9 @@ function Hour({
   const [running, works] = useState(false),
     [stop, askStop] = useState<Dec | null>(null),
     [weighs, weigh] = useState(false),
-    [run, stand] = useState<Run | null>(null),
+    [ran, end] = useState<Omit<Run, 'at' | 'over'> | null>(null),
+    [place, stand] = useState<Pick<Run, 'at' | 'over'>>(FROM_NOW),
+    run = useMemo<Run | null>(() => ran && { ...ran, ...place }, [ran, place]),
     sending = useRef(false),
     here = useRef(true),
     // Another plug comes when somebody reads an account from here. The recorded hour stays the one it is.
@@ -152,16 +155,10 @@ function Hour({
       // They went back meanwhile: nothing opens over what they look at now.
       if (!here.current) return { ok: true };
       doneRecorded();
-      if (shows(scenario, decision) && plays(scenario, it.value))
-        stand({
-          result: it.value,
-          decision,
-          mine: chosenOf(it.value, decision),
-          other: otherOf(it.value, decision),
-          at: 0,
-          over: false,
-        });
-      else {
+      if (shows(scenario, decision) && plays(scenario, it.value)) {
+        stand(FROM_NOW);
+        end({ result: it.value, decision, mine: chosenOf(it.value, decision), other: otherOf(it.value, decision) });
+      } else {
         handOver({ scenario, decision, result: it.value });
         all.current.leave?.({ room: 'replay' });
       }
@@ -176,25 +173,21 @@ function Hour({
     return playing(make, { scenario, onDecision: decide, boxes: recordedDesks(w, h, kinds, scenario) });
   }, [make, scenario, decide]);
   // The whole desk stands at one moment of the run before React draws it.
-  const at = run?.at;
+  const { at, over } = place,
+    marks = ran?.result.stepMarks,
+    last = (marks?.length ?? 1) - 1;
   useLayoutEffect(() => {
-    if (!run || at === undefined) return own.show(null);
+    if (!ran) return own.show(null);
     own.show({
-      session: momentOf(scenario, run.result, run.mine, run.decision, at),
-      run: run.result,
-      at,
-      fills: fillsOf(run.mine, at),
+      session: momentOf(scenario, ran.result, ran.mine, ran.decision, at),
+      fills: fillsOf(ran.mine, at),
     });
-    // The run itself changes only with a new decision.
-  }, [own, scenario, run?.result, at]);
-  const runs = run !== null && !run.over;
-  const last = (run?.result.stepMarks.length ?? 1) - 1;
-  const skip = useCallback(() => stand((was) => was && { ...was, at: was.result.stepMarks.length - 1, over: true }), []);
+  }, [own, scenario, ran, at]);
+  const skip = useCallback(() => stand({ at: last, over: true }), [last]);
   useEffect(() => {
-    if (!runs || !run) return;
+    if (!marks || over) return;
     if (calm()) return skip();
-    const marks = run.result.stepMarks,
-      from = scenario.startMs,
+    const from = scenario.startMs,
       long = scenario.endMs - from;
     let passed = 0,
       before = performance.now(),
@@ -209,16 +202,17 @@ function Hour({
       while (to < marks.length - 1 && marks[to + 1]!.atMs <= till) to++;
       if (to !== stood) {
         stood = to;
-        stand((was) => was && { ...was, at: to });
+        stand({ at: to, over: false });
       }
       if (passed >= RUN_MS) return skip();
       next = requestAnimationFrame(step);
     };
     next = requestAnimationFrame(step);
     return () => cancelAnimationFrame(next);
-  }, [runs, run?.result, scenario, skip]);
+  }, [marks, over, scenario, skip]);
   const again = useCallback(() => {
-    stand(null);
+    end(null);
+    stand(FROM_NOW);
     askStop(null);
     weigh(false);
   }, []);

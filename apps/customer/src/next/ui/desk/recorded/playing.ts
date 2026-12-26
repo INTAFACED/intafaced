@@ -3,9 +3,8 @@
  * all the way, so nothing on it is built anew. Nothing here can reach an account, and while the minutes run nothing can be decided.
  */
 import type { Candle, Fill, Known, Live, MarketId, Plug, Quote, Step } from '../../../plug.ts';
-import type { ReplayRunResult, ReplayScenarioPublic } from '../../../plug/replay.ts';
+import type { ReplayScenarioPublic } from '../../../plug/replay.ts';
 import type { ReplayPlugOptions } from '../../replay/replay-plug.ts';
-import { cameOf } from './moments.ts';
 
 interface Turning<T> extends Live<T> {
   turn(next: Live<T>): void;
@@ -14,7 +13,7 @@ interface Turning<T> extends Live<T> {
 function turning<T>(first: Live<T>): Turning<T> {
   const heard = new Set<() => void>(),
     tell = (): void => {
-      for (const f of [...heard]) f();
+      for (const f of heard) f();
     };
   let now = first,
     off: (() => void) | null = null;
@@ -50,8 +49,6 @@ export interface Playing {
   show(
     moment: {
       readonly session: ReplayScenarioPublic;
-      readonly run: ReplayRunResult;
-      readonly at: number;
       readonly fills: readonly Fill[];
     } | null,
   ): void;
@@ -61,7 +58,7 @@ const RUNS = { refused: 'replay.runs', words: 'The ten minutes are running. Noth
 export function playing(make: (options: ReplayPlugOptions) => Plug, options: ReplayPlugOptions): Playing {
   const first = make({ ...options });
   let now = first,
-    runs: { run: ReplayRunResult; at: number } | null = null;
+    runs = false;
   const quotes = turning(first.quotes),
     account = turning(first.account),
     positions = turning(first.positions),
@@ -73,16 +70,16 @@ export function playing(make: (options: ReplayPlugOptions) => Plug, options: Rep
     candles = new Map<string, { market: MarketId; step: Step; live: Turning<readonly Candle[]> & { older(): Promise<boolean> } }>();
   /** The minutes from before stay the very same ones, so a chart takes only what is new. */
   const rows = (market: MarketId, step: Step): Live<readonly Candle[]> => {
-    if (!runs || step !== '1m') return now.candles(market, step);
-    const before = first.candles(market, step).read(),
-      was = candles.get(`${market}:${step}`)?.live.read(),
-      had = was && 'value' in was ? was.value : [],
-      lead = 'value' in before ? before.value : [];
-    return known([...lead, ...cameOf(runs.run, market, runs.at)].map((c, i) => (had[i] && same(had[i], c) ? had[i] : c)));
+    const next = now.candles(market, step),
+      it = next.read(),
+      was = candles.get(`${market}:${step}`)?.live.read();
+    if (!runs || !('value' in it) || !was || !('value' in was)) return next;
+    const had = was.value;
+    return known(it.value.map((c, i) => (had[i] && same(had[i], c) ? had[i] : c)));
   };
   return {
     show(moment) {
-      runs = moment && { run: moment.run, at: moment.at };
+      runs = moment !== null;
       now = moment ? make({ ...options, scenario: moment.session }) : first;
       for (const [id, live] of quote) live.turn(now.quote(id));
       quotes.turn(now.quotes);

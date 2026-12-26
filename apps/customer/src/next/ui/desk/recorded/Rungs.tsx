@@ -1,12 +1,13 @@
 /** Stands where the order book is. Nobody recorded a book, so here is what the position itself is worth at each price: plain sums, and nothing made up. */
 import { useMemo, useRef, type CSSProperties } from 'react';
 import { cmp, div, sub, toPixel } from '../../../base/dec';
+import { clockTime } from '../../../base/shared';
 import type { Market, Position } from '../../../plug';
 import { useBox } from '../chart';
 import { cash, pct, price, tone, useFeed, usePlug, val } from '../core';
 import { Head } from '../look';
 import { useFinish, whole } from '../look/finish';
-import { useRecorded } from './now';
+import { type Run, useRecorded } from './now';
 import { rungs, type Rung } from './steps';
 
 function Row({
@@ -40,7 +41,59 @@ function Row({
     <div className={kind}>{said}</div>
   );
 }
+/** Once the position is gone, or the minutes are over: what the decision was worth at each of them against the other way. */
+function Minutes({ run, m }: { run: Run; m: Market }) {
+  const ref = useRef<HTMLDivElement>(null),
+    { h } = useBox(ref, undefined, 'laid out'),
+    L = useFinish().level,
+    room = Math.max(0, h - 8),
+    { stepMarks: marks } = run.result,
+    // As many moments as there is room for: each one the hour has, or every second or fourth of them.
+    every = [1, 2, 4].find((n) => Math.ceil(marks.length / n) * L <= room) ?? 4,
+    all = marks.flatMap((one, i) =>
+      i % every === 0 || i === marks.length - 1
+        ? [
+            {
+              at: one.atMs,
+              seen: i <= run.at,
+              mark: one.marks.find((x) => x.symbol === m.id)?.markPrice,
+              by: sub(run.mine.frames[i]!.equity, run.other.frames[i]!.equity),
+            },
+          ]
+        : [],
+    ),
+    shown = all.filter((x) => x.seen),
+    most = Math.max(...shown.map((x) => Math.abs(toPixel(x.by))));
+  return (
+    <section className="panel book rungs">
+      <Head name={run.decision ? 'Against doing nothing' : 'Against closing'} />
+      <div className="level labels">
+        Time<span>Price</span>
+        <span>Difference</span>
+      </div>
+      <div className="ladder" ref={ref} style={{ '--level': `${whole(Math.max(L - 1, room / all.length))}px` } as CSSProperties}>
+        {h > 0 && (
+          <div className="stairs">
+            {shown.map((x) => (
+              <div key={x.at} className={`level ${cmp(x.by, '0') < 0 ? 'loses' : 'gains'}`}>
+                <i style={{ width: `${(Math.abs(toPixel(x.by)) / (most || 1)) * 100}%` }} />
+                <span className="muted">{clockTime(x.at, 'device', { bare: true, seconds: every < 4 })}</span>
+                <span>{x.mark ? price(x.mark, m) : '—'}</span>
+                <span className={tone(x.by)}>{cash(x.by, true)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
 export function Rungs({ m }: { m: Market }) {
+  const run = useRecorded()?.run,
+    stands = val(useFeed(usePlug().positions))?.some((x) => x.market === m.id);
+  return run && (run.over || !stands) ? <Minutes run={run} m={m} /> : <Prices m={m} />;
+}
+function Prices({ m }: { m: Market }) {
   const r = val(useFeed(usePlug().positions))?.find((x) => x.market === m.id),
     now = useRecorded(),
     ref = useRef<HTMLDivElement>(null),

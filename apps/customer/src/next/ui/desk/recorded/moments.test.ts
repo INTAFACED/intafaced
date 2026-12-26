@@ -5,6 +5,8 @@ import { createReplayPlug } from '../../replay/replay-plug.ts';
 import { cameOf, fillsOf, momentOf, plays, shows } from './moments.ts';
 import { playing } from './playing.ts';
 
+/** The part of it that is read here, each field checked. */
+const partial = <T>(some: Partial<T>): T => some as T;
 /** The first of the hidden minutes in four quarters, with the figures of the real run: 24 December 2026, 18:15 UTC, a long of 2.5 BTC from 49380. */
 const START = Date.UTC(2026, 11, 24, 18, 15),
   QUARTER = 15_000,
@@ -22,7 +24,7 @@ const long = (mark: string, profit: string): ReplayPosition =>
     unrealisedPnl: profit,
     liquidationPrice: '48810.2',
   }) as ReplayPosition;
-const S = {
+const S = partial<ReplayScenarioPublic>({
   id: 'btc-dec24-1815',
   title: '',
   subtitle: '',
@@ -63,7 +65,7 @@ const S = {
   makerFeeBps: '1.5',
   takerFeeBps: '4.5',
   gaps: [],
-} as unknown as ReplayScenarioPublic;
+});
 const PROFIT = ['-452.5', '-700', '-975', '-825', '-800'];
 const frame = (i: number, more: Partial<ReplayFrame> = {}): ReplayFrame =>
   ({
@@ -95,7 +97,7 @@ const NOTHING = future(MARKS.map((_, i) => frame(i))),
         : frame(i, { equity: '3732.38', cash: '3732.38', openProfit: '0', positions: [], events: i === 2 ? [SOLD as never] : [] }),
     ),
   );
-const RUN = {
+const RUN = partial<ReplayRunResult>({
   scenarioId: S.id,
   startMs: START,
   endMs: S.endMs,
@@ -113,7 +115,7 @@ const RUN = {
     },
   ],
   difference: '0',
-} as unknown as ReplayRunResult;
+});
 const STOP = {
   kind: 'protect',
   symbol: 'BTC-PERP',
@@ -132,9 +134,9 @@ const value = <T>(now: Live<T>): T => {
 test('a minute that is running says no more than the price has said', () => {
   const [now, ...rest] = cameOf(RUN, 'BTC-PERP', 1);
   expect(rest).toEqual([]);
-  expect(now).toMatchObject({ o: 49199, h: 49199, l: 49100, c: 49100, v: 0 });
+  expect(now).toMatchObject({ openPrice: '49199', highPrice: '49199', lowPrice: '49100', closePrice: '49100', baseVolume: '0' });
   // Its last quarter: now the minute is whole.
-  expect(cameOf(RUN, 'BTC-PERP', 3)).toMatchObject([{ l: 48988, h: 49201, v: 90 }]);
+  expect(cameOf(RUN, 'BTC-PERP', 3)).toMatchObject([{ lowPrice: '48988', highPrice: '49201', baseVolume: '90' }]);
 });
 
 // Catches: a desk that says one account in one box and another in the next, and a stop that still stands after it sold.
@@ -164,13 +166,16 @@ test('the same plug goes through the minutes and back to the first one, and noth
     { plug } = desk,
     heard: string[] = [],
     stop = plug.account.watch(() => void heard.push(value(plug.account).equity)),
-    chart = plug.candles('BTC-PERP', '1m');
+    chart = plug.candles('BTC-PERP', '1m'),
+    hour = plug.candles('BTC-PERP', '1h');
   expect(value(chart)).toHaveLength(1);
-  desk.show({ session: momentOf(S, RUN, STOPPED, STOP, 1), run: RUN, at: 1, fills: [] });
+  desk.show({ session: momentOf(S, RUN, STOPPED, STOP, 1), fills: [] });
   expect(Number(heard.at(-1))).toBe(4050);
   expect(value(plug.positions)[0]).toMatchObject({ mark: '49100' });
   expect(value(plug.orders)).toHaveLength(1);
   expect(value(chart)).toHaveLength(2);
+  // The hour knows what the minute knows. Else the desk calls 49,190 the low of a price that stands at 49,100.
+  expect(value(hour)).toMatchObject([{ l: 49100, c: 49100 }]);
   expect(await plug.review({ do: 'flip', market: 'BTC-PERP' } as never)).toMatchObject({ refused: 'replay.runs' });
   desk.show(null);
   expect(Number(heard.at(-1))).toBe(4297.5);

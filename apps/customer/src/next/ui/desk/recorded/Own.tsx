@@ -56,7 +56,7 @@ export function Own({ copy }: { copy: CopyPart }) {
         <input
           ref={field}
           aria-label="Public Hyperliquid address"
-          placeholder="Public Hyperliquid address, 0x…"
+          placeholder="Public address, 0x…"
           disabled={busy}
           autoComplete="off"
           autoCorrect="off"
@@ -80,7 +80,7 @@ export function Own({ copy }: { copy: CopyPart }) {
         </button>
       </div>
       <p role="status" className={why || now?.at === 'failed' ? 'warn' : undefined}>
-        {words || 'No sign-in and no wallet. Kept for 15 minutes.'}
+        {words || 'Read from Hyperliquid, no sign-in. Kept 15 minutes.'}
       </p>
       {book && !words ? (
         <button

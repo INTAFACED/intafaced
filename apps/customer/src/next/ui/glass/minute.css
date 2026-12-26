@@ -29,7 +29,9 @@
   }
   & .press {
     align-self: flex-start;
+    width: auto;
     margin-top: 14px;
+    --bp: 26px;
   }
 }
 .glass .mn-words {

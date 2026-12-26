@@ -2201,10 +2201,17 @@ export class Stage implements Drawn {
 
   private listen(): () => void {
     const h = this.host,
-      off: (() => void)[] = [];
+      off: (() => void)[] = [],
+      // What lies on the curtain is not the chart's: no crosshair under it, and no pull or zoom through it.
+      covered = (e: Event): boolean =>
+        e.type !== 'pointerleave' && !this.hold && !this.drag && e.target instanceof Element && e.target.closest('.curtain') !== null;
     const on = <K extends keyof HTMLElementEventMap>(name: K, f: (e: HTMLElementEventMap[K]) => void, how?: AddEventListenerOptions) => {
-      h.addEventListener(name, f, how);
-      off.push(() => h.removeEventListener(name, f, how));
+      const hears = (e: HTMLElementEventMap[K]): void => {
+        if (!covered(e)) f(e);
+        else if (this.pointer) this.leave();
+      };
+      h.addEventListener(name, hears, how);
+      off.push(() => h.removeEventListener(name, hears, how));
     };
     on('wheel', (e) => this.wheel(e), { passive: false });
     on('pointerdown', (e) => this.down(e));
