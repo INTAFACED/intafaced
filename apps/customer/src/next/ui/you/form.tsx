@@ -120,6 +120,14 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     };
   }, [p]);
 
+  /** What the account lacks for this. Trying again can't help, adding it does. */
+  const lacks: { words: string; to: Act } | null =
+    wrong?.code === 'next.no_authenticator'
+      ? { words: 'Add an authenticator', to: { do: 'add authenticator' } }
+      : (wrong?.code === 'next.no_factor' || wrong?.code === 'identity.second_factor_required') && order.do !== 'add passkey'
+        ? { words: 'Add a passkey', to: { do: 'add passkey' } }
+        : null;
+
   if (done)
     return done.once.length ? (
       <Once of={done.once} words={done.words} kept={() => setDone({ ...done, once: [] })} />
@@ -179,6 +187,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           {wrong ? <Wrongly of={wrong} /> : null}
           {before.refused ? null : wrong?.code === NEW_FIRST ? (
             <Press press={() => go({ do: 'renew password' })}>Take a new password</Press>
+          ) : lacks ? (
+            <Press press={() => go(lacks.to)}>{lacks.words}</Press>
           ) : deed.asks ? (
             wrong ? (
               <Press press={send}>Try again</Press>

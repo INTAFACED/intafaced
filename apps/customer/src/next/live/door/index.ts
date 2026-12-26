@@ -64,6 +64,8 @@ export type AtDoor = Pick<Person, 'door' | 'enter' | 'removal'>;
 type Field = Extract<Answer, { result: 'refused' }>['field'];
 type In = ApiResult<SignInAnswer>;
 
+/** Only what can't be an address at all is stopped here. The rest our service judges. */
+const MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PAUSE_MS = 3_000;
 const LISTEN_MS = 60_000;
 const LOOK_MS = 4_000;
@@ -216,6 +218,9 @@ export function createDoor(deps: DoorDeps): AtDoor {
   async function sendCode(to: string, fresh: boolean): Promise<Answer> {
     const name = to.trim();
     if (!name) return refused('no_name', 'Type your e-mail address first.', { field: 'name' });
+    // Else a mail that can reach nobody is said to be on its way. Whoever has an account may type their name instead, and that has no space.
+    if (fresh ? !MAIL.test(name) : /\s/.test(name))
+      return refused('no_email', 'That isn’t an e-mail address. One looks like you@example.com.', { field: 'name' });
     const mine = turn;
     const answer = await deps.api().call(IDENTITY_AUTH_LOGIN_CODE_REQUEST, { identifier: name }, { signal: signal() });
     if (mine !== turn) return NONE_DUE;

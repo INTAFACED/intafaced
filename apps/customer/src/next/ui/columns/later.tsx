@@ -21,6 +21,7 @@ export interface Later<P> {
   /** For whoever draws the wait differently. `wanted`: it is needed now. */
   useWay(wanted: boolean): Way<P>;
 }
+const ONCE_MORE_MS = 1000;
 /** `shut`: for what lies over a page, how it is put away again. */
 export function later<P extends object>(load: () => Promise<ComponentType<P>>, shut?: (props: P) => () => void): Later<P> {
   let here: ComponentType<P> | null = null,
@@ -52,11 +53,19 @@ export function later<P extends object>(load: () => Promise<ComponentType<P>>, s
     useEffect(() => {
       if (!missing) return;
       drawn.current = true;
-      prefetch().catch((why: unknown) => {
-        reportError(why);
-        if (drawn.current) fail(true);
+      let t: ReturnType<typeof setTimeout> | undefined;
+      // A line that dropped for a moment is back in one, so it is asked for once more by itself before anybody hears of it.
+      prefetch().catch(() => {
+        if (!drawn.current) return;
+        t = setTimeout(() => {
+          prefetch().catch((why: unknown) => {
+            reportError(why);
+            if (drawn.current) fail(true);
+          });
+        }, ONCE_MORE_MS);
       });
       return () => {
+        clearTimeout(t);
         drawn.current = false;
         fail(false);
       };

@@ -26,6 +26,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   box.remove();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -51,17 +52,47 @@ function Room({ Part }: { Part: Later<P> }): JSX.Element {
 }
 const draw = (Part: Later<P>): void => act(() => root.render(<Room Part={Part} />));
 
+/** So long until it asks once more by itself. */
+const moment = (): Promise<void> =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+
+// Catches: "This page didn’t come" and a press for somebody whose line dropped for one moment (seen by the night's automatic traders).
+test('files that were dropped once come by themselves, and nobody hears of it', async () => {
+  vi.useFakeTimers();
+  const load = vi.fn().mockRejectedValueOnce(lost).mockResolvedValue(Page);
+  draw(later<P>(load, (p) => p.shut));
+  await press('Open');
+  expect(box.querySelector('[role=status]')?.textContent).toBe('Opening…');
+  await moment();
+  expect(box.querySelector('article')?.textContent).toBe('Here it is');
+  expect(reportError).not.toHaveBeenCalled();
+});
+
+test('put away before that, it asks for nothing more', async () => {
+  vi.useFakeTimers();
+  const load = vi.fn().mockRejectedValue(lost);
+  draw(later<P>(load, (p) => p.shut));
+  await press('Open');
+  await press('Close');
+  await moment();
+  expect(load).toHaveBeenCalledTimes(1);
+});
+
 // Catches: one file that didn't come took Home away with it, or stayed lost until the whole page was loaded again.
 test('files that did not come leave the rest standing, and the next press brings them', async () => {
-  const load = vi.fn().mockRejectedValueOnce(lost).mockResolvedValue(Page),
+  vi.useFakeTimers();
+  const load = vi.fn().mockRejectedValueOnce(lost).mockRejectedValueOnce(lost).mockResolvedValue(Page),
     Part = later<P>(load, (p) => p.shut);
   draw(Part);
   await press('Open');
+  await moment();
   expect(box.querySelector('main')).not.toBeNull();
   expect(box.querySelector('[role=alert]')?.textContent).toBe('This page didn’t come. The rest goes on.');
-  expect(load).toHaveBeenCalledTimes(1);
-  await press('Open it again');
   expect(load).toHaveBeenCalledTimes(2);
+  await press('Open it again');
+  expect(load).toHaveBeenCalledTimes(3);
   expect(box.querySelector('article')?.textContent).toBe('Here it is');
   expect(box.querySelector('main')).not.toBeNull();
   expect(box.querySelector('.broken')).toBeNull();
@@ -109,12 +140,14 @@ test('while it is on its way it can be put away, and they are back at what they 
 
 // Catches: after a new version the old file is gone for good, and "Open it again" would fail for ever.
 test('files that are still missing with a line start the page again, and without a line it waits in its place', async () => {
+  vi.useFakeTimers();
   const Part = later<P>(
     () => Promise.reject(lost),
     (p) => p.shut,
   );
   draw(Part);
   await press('Open');
+  await moment();
   const line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   await press('Open it again');
   expect(stopped).not.toHaveBeenCalled();
