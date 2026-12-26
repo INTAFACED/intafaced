@@ -412,12 +412,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Pane label="What needs you">
               <Finding phone />
             </Pane>
-          ) : (
-            <Pane className="ft-ways" label="This account">
-              <CostliestTenMinutes />
-              <Tonight />
-            </Pane>
-          )}
+          ) : null}
         </>
       ) : first.visible && !scenario ? (
         <>
@@ -475,6 +470,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         </Pane>
       ) : null}
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
+      {reading && oneLineMode ? (
+        <Pane className="ft-ways" label="This account">
+          <CostliestTenMinutes />
+          <Tonight />
+        </Pane>
+      ) : null}
       {visits || first.previewing || reading || first.visible ? null : firstCoins}
       {noCoins ? (
         <Pane label={holdingsTitle}>

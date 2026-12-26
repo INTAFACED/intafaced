@@ -592,6 +592,9 @@
 .glass .home.ft-reading .aside > .ft-ways {
   flex: none;
 }
+.ph .pane.ft-ways {
+  padding: 0;
+}
 /* where a read account leads: the pane is the frame, each way is one line in it */
 .ft-ways .ft-query {
   display: flex;
