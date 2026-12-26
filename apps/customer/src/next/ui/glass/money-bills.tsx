@@ -182,7 +182,7 @@ export function BillsPane(): JSX.Element | null {
   ) : list.length === 0 ? (
     <p className="mb-empty">
       {safeEnabled
-        ? 'Add upcoming bills (next 45 days) to fold them into the same safe-money figure.'
+        ? 'Rent or another bill coming up? Add it and it counts as safe money until it’s paid.'
         : 'Add bills due in the next 45 days so orders warn before putting them short.'}
     </p>
   ) : (
@@ -231,8 +231,23 @@ export function BillsPane(): JSX.Element | null {
 
   const configured = Boolean(safeStatus?.configured && safeStatus.target && cmp(safeStatus.target, '0') > 0);
   const showSafeForm = editingSafe || !configured;
+  const trimmedSafe = safeInput.trim();
+  const cleanedSafe = trimmedSafe ? plainly(trimmedSafe.replace(/^\$\s*/, '')) : '';
+  const canSaveSafe = Boolean(trimmedSafe && isDec(cleanedSafe) && (editingSafe ? cmp(cleanedSafe, '0') >= 0 : cmp(cleanedSafe, '0') > 0));
   const placeWord = safeStatus?.singleBalanceExchange ? 'has left the exchange' : 'is outside trading';
   const tradingDollars = account?.inTrading ?? account?.equity ?? null;
+  const inTransitPos = Boolean(safeStatus?.inTransitToSafe && cmp(safeStatus.inTransitToSafe, '0') > 0);
+  const allShortfallInTrading = Boolean(
+    configured &&
+    safeStatus &&
+    !safeStatus.covered &&
+    safeStatus.outsideSafe !== null &&
+    cmp(safeStatus.outsideSafe, '0') === 0 &&
+    safeStatus.shortfall &&
+    !inTransitPos &&
+    tradingDollars !== null &&
+    cmp(tradingDollars, safeStatus.shortfall) >= 0,
+  );
   const showTradingNote = Boolean(
     configured &&
     safeStatus &&
@@ -267,13 +282,10 @@ export function BillsPane(): JSX.Element | null {
           >
             <label className="mb-field">
               <span>How much money must stay safe?</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={safeInput}
-                placeholder={safeStatus?.suggestedFromBills ? shortUsd(safeStatus.suggestedFromBills) : '2,500'}
-                onChange={(e) => setSafeInput(e.target.value)}
-              />
+              <span className="ms-input">
+                <em aria-hidden="true">$</em>
+                <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
+              </span>
             </label>
             {safeErr ? (
               <p className="mb-err" role="status">
@@ -281,7 +293,7 @@ export function BillsPane(): JSX.Element | null {
               </p>
             ) : null}
             <div className="ms-btns">
-              <button type="submit" className="mb-save">
+              <button type="submit" className="mb-save" disabled={!canSaveSafe}>
                 Keep safe
               </button>
               {editingSafe && safeStatus?.explicitTarget ? (
@@ -311,19 +323,27 @@ export function BillsPane(): JSX.Element | null {
               </p>
             ) : safeStatus?.covered ? (
               <p className="ms-status ok" role="status">
-                <SafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}.
+                All of it {placeWord}.
               </p>
             ) : safeStatus ? (
               <>
                 <p className="ms-status warn" role="status">
-                  <SafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
-                  {safeStatus.shortfall ? (
+                  {allShortfallInTrading && safeStatus.shortfall ? (
                     <>
-                      {' '}
-                      — <SafeFigure amount={safeStatus.shortfall} /> short.
+                      <SafeFigure amount={safeStatus.shortfall} /> of it is still in trading.
                     </>
                   ) : (
-                    '.'
+                    <>
+                      <SafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
+                      {safeStatus.shortfall ? (
+                        <>
+                          {' '}
+                          — <SafeFigure amount={safeStatus.shortfall} /> short.
+                        </>
+                      ) : (
+                        '.'
+                      )}
+                    </>
                   )}
                 </p>
                 {showTradingNote ? <p className="ms-note">Money in trading can be lost, so it never counts as safe.</p> : null}
@@ -339,7 +359,7 @@ export function BillsPane(): JSX.Element | null {
                       className="mb-save ms-move"
                       onClick={() => open('go', { k: 'suremoney', draft: safeStatus.moveOffer!.draft }, true)}
                     >
-                      Move {shortUsd(safeStatus.moveOffer.amount)}
+                      Move {shortUsd(safeStatus.moveOffer.amount)} out
                     </button>
                     <small className="ms-note">
                       {cmp(safeStatus.moveOffer.fee, '0') > 0

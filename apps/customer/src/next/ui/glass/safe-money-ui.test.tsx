@@ -5,7 +5,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
-import type { Bill, Live, Plug, Who } from '../../plug.ts';
+import type { Bill, Live, Market, Plug, Who } from '../../plug.ts';
+import type { Leaving } from '../../plug/waits.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { Money, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Way } from '../../plug/money.ts';
 import {
@@ -18,6 +19,7 @@ import {
   type SafeMoveCheck,
 } from '../../plug/safe-money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
+import { Done } from '../columns/sure.tsx';
 import { Opens } from '../phone/opens.ts';
 import { PhoneSureMoney } from '../phone/sure.tsx';
 import { BillsPane } from './money-bills.tsx';
@@ -234,10 +236,154 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(box.textContent).toContain('Money in trading can be lost, so it never counts as safe.');
     expect(box.textContent).toContain('Needs your wallet signature.');
 
-    const moveBtn = [...box.querySelectorAll('button')].find((b) => b.textContent?.includes('Move $1,001'));
+    const moveBtn = [...box.querySelectorAll('button')].find((b) => b.textContent?.includes('Move $1,001 out'));
     expect(moveBtn).toBeDefined();
     await act(async () => moveBtn!.click());
     expect(open).toHaveBeenCalledWith('home', 0, 'go', { k: 'suremoney', draft: moveDraft }, true);
+  });
+
+  it('shows empty "$" field with dimmed Keep safe when unset, shortfall wording when all in trading, and "All of it" when covered', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const unset = makePlug({});
+    await render(unset.plug, unset.open, <BillsPane />);
+    expect(box.textContent).toContain('Rent or another bill coming up? Add it and it counts as safe money until it’s paid.');
+    expect(box.querySelector('.ms-input em')?.textContent).toBe('$');
+    const input = box.querySelector<HTMLInputElement>('.ms-input input');
+    expect(input?.placeholder).toBe('');
+    const saveBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Keep safe') as HTMLButtonElement | undefined;
+    expect(saveBtn?.disabled).toBe(true);
+
+    // All $2,500 still in trading -> "$2,500 of it is still in trading." + [Move $2,501 out]
+    const moveDraft: MoneyDraft = { do: 'move', asset: 'USDC', amount: '2501', from: 'trading', to: 'wallet' };
+    const missing = makePlug({
+      status: {
+        configured: true,
+        target: '2500',
+        explicitTarget: '2500',
+        suggestedFromBills: null,
+        billsTotal: '0',
+        extraCushion: '2500',
+        outsideSafe: '0',
+        inTransitToSafe: '0',
+        shortfall: '2500',
+        covered: false,
+        singleBalanceExchange: false,
+        maxSafeWithdraw: '5000',
+        moveOffer: { amount: '2501', fee: '1', arrives: '2500', draft: moveDraft, coversAll: true },
+        unknownReason: null,
+      },
+    });
+    await render(missing.plug, missing.open, <BillsPane />);
+    expect(box.textContent).toContain('$2,500 of it is still in trading.');
+    expect(box.textContent).toContain('Move $2,501 out');
+
+    // Cap MUST NOT say "$2,500 of it is still in trading." when trading is empty ($0) or money is already on its way out!
+    const emptyTrading = makePlug({
+      status: {
+        configured: true,
+        target: '2500',
+        explicitTarget: '2500',
+        suggestedFromBills: null,
+        billsTotal: '0',
+        extraCushion: '2500',
+        outsideSafe: '0',
+        inTransitToSafe: '0',
+        shortfall: '2500',
+        covered: false,
+        singleBalanceExchange: false,
+        maxSafeWithdraw: '0',
+        moveOffer: null,
+        unknownReason: null,
+      },
+    });
+    emptyTrading.plug.account = live(
+      partial({ equity: '0', inTrading: '0', free: '0', withdrawable: '0', marginUsed: '0', openProfit: '0' }),
+    );
+    await render(emptyTrading.plug, emptyTrading.open, <BillsPane />);
+    expect(box.textContent).not.toContain('still in trading');
+    expect(box.textContent).toContain('$0 is outside trading');
+    expect(box.textContent).toContain('$2,500 short');
+
+    // Covered -> "All of it is outside trading." + win sentence without repeating the button
+    const covered = makePlug({
+      status: {
+        configured: true,
+        target: '2500',
+        explicitTarget: '2500',
+        suggestedFromBills: null,
+        billsTotal: '0',
+        extraCushion: '2500',
+        outsideSafe: '2500',
+        inTransitToSafe: '0',
+        shortfall: '0',
+        covered: true,
+        singleBalanceExchange: false,
+        maxSafeWithdraw: '5000',
+        moveOffer: null,
+        unknownReason: null,
+      },
+      line: {
+        id: 'win:2026-12-26',
+        moment: 'win',
+        urgency: 'win',
+        words: 'You made $900. A third of it can stay safe.',
+        button: 'Move $300',
+        press: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' },
+        stake: '300',
+        until: null,
+      },
+    });
+    await render(covered.plug, covered.open, <BillsPane />);
+    expect(box.textContent).toContain('All of it is outside trading.');
+    expect(box.textContent).toContain('You made $900. A third of it can stay safe.');
+    expect(box.textContent).toContain('Move $300');
+  });
+
+  it('shows the win offer in Done right after closing a winning trade (Phone & Glass receipt)', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const winDraft: MoneyDraft = { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' };
+    const { plug, open } = makePlug({
+      line: {
+        id: 'win:2026-12-26',
+        moment: 'win',
+        urgency: 'win',
+        words: 'You made $900. A third of it can stay safe.',
+        button: 'Move $300',
+        press: winDraft,
+        stake: '300',
+        until: null,
+      },
+    });
+    const fullPlug: Plug = {
+      ...plug,
+      markets: live([
+        partial<Market>({ id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin', kind: 'perp', priceStep: () => '1', sizeStep: '0.001' }),
+      ]),
+      positions: live([]),
+      dangers: live([]),
+      orders: live([]),
+      fills: live([]),
+      holds: live([]),
+      trades: live([]),
+      quotes: live({}),
+      events: live([]),
+      past: live([]),
+      leaving: live(partial<Leaving>({ words: 'Nothing waits.' })),
+    };
+    await render(
+      fullPlug,
+      open,
+      <Done
+        draft={{ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' }}
+        out={{ result: 'accepted', orders: ['ord-1'], protected: true, filled: '0.1', price: '99000', earned: '900' }}
+        words="Closed BTC long."
+      />,
+    );
+    expect(box.textContent).toContain('You made $900. A third of it can stay safe.');
+    const winBtn = [...box.querySelectorAll('button')].find((b) => b.textContent?.includes('Move $300'));
+    expect(winBtn).toBeDefined();
+    await act(async () => winBtn!.click());
+    expect(open).toHaveBeenCalledWith('home', 0, 'safe-win', { k: 'suremoney', draft: winDraft }, true);
   });
 
   it('shows calm dip sentence with "Leave it" as the FIRST button in MoveForm and never blocks going on', async () => {
@@ -272,7 +418,9 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(dipBox?.textContent).toContain('This $1,000 is from your safe money. Still move it to trading?');
     const buttons = [...dipBox!.querySelectorAll('button')];
     expect(buttons[0]?.textContent).toBe('Leave it');
+    expect(buttons[0]?.classList.contains('m-go')).toBe(true);
     expect(buttons[1]?.textContent).toBe('Still move');
+    expect(buttons[1]?.classList.contains('m-quiet')).toBe(true);
 
     // First button clears the move calmly.
     await act(async () => buttons[0]!.click());
@@ -353,6 +501,8 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
       );
     });
     await act(async () => void (await vi.advanceTimersByTimeAsync(200)));
-    expect(box.querySelector('.ph-safe-dip .ph-leave')?.textContent).toBe('Leave it');
+    const phoneLeave = box.querySelector('.ph-safe-dip .ph-leave');
+    expect(phoneLeave?.textContent).toBe('Leave it');
+    expect(phoneLeave?.classList.contains('go')).toBe(true);
   });
 });

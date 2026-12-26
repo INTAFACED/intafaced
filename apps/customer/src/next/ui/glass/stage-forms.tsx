@@ -3,7 +3,7 @@ import { alertSubtext } from '../../base/alerts.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
-import { isMoneyMove, isOpen, oneLineOn } from '../../base/one-line.ts';
+import { oneLineOn } from '../../base/one-line.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
@@ -40,7 +40,6 @@ import {
   useHeld,
   useKnown,
   useMarket,
-  useOpen,
   usePlug,
   useSaleBalance,
   when,
@@ -165,7 +164,6 @@ export function TradeForm({
   target?: Dec;
 }): JSX.Element {
   const plug = usePlug(),
-    open = useOpen(),
     a = useAsset(id),
     m = useMarket(market),
     account = useKnown(plug.account),
@@ -173,7 +171,6 @@ export function TradeForm({
     bills = useKnown(plug.bills),
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
     safeSetting = useKnown(safeOn ? plug.safeMoney?.setting : undefined),
-    safeLine = useKnown(safeOn ? plug.safeMoney?.line : undefined),
     hasBills = bills?.some((b) => !b.locked) ?? false,
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     mark = known(useLive(plug.quote(market)))?.mark,
@@ -512,7 +509,7 @@ export function TradeForm({
       {blocked ? <Say warn>{blocked}</Say> : null}
       {unread ? <Say warn>{`This ${unread} can’t be read as a price.`}</Say> : null}
       {trouble && !(less && trouble.weight !== 'stops') ? <Say warn>{plain(trouble.words)}</Say> : null}
-      {(hasContext || (safeOn && safeLine)) && !less && !blocked && !unread && trouble?.weight !== 'stops' ? (
+      {hasContext && !less && !blocked && !unread && trouble?.weight !== 'stops' ? (
         <div className="impact-slot">
           {impactNotice ? (
             <p className={`say-so impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
@@ -529,22 +526,6 @@ export function TradeForm({
               {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
                 <button type="button" className="impact-cut" onClick={() => set(impactNotice.safeQuote!)}>
                   {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
-                </button>
-              ) : null}
-            </p>
-          ) : safeOn && !trouble && safeLine ? (
-            <p className={`say-so impact${safeLine.unread ? ' unknown' : ''}`} role="status">
-              {hidden ? cover(safeLine.words) : safeLine.words}
-              {safeLine.button && (isMoneyMove(safeLine.press) || isOpen(safeLine.press)) ? (
-                <button
-                  type="button"
-                  className="impact-cut"
-                  onClick={() => {
-                    if (isMoneyMove(safeLine.press)) open('go', { k: 'suremoney', draft: safeLine.press }, true);
-                    else if (isOpen(safeLine.press)) open('go', { k: 'money' });
-                  }}
-                >
-                  {hidden ? cover(safeLine.button) : safeLine.button}
                 </button>
               ) : null}
             </p>

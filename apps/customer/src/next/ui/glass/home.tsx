@@ -151,7 +151,8 @@ function GlassBody({
     visits = useVisits(under) && !reading,
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
-    oneLine = oneLineMode ? rawOneLine : null,
+    [laterId, setLaterId] = useState<string | null>(null),
+    oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id ? rawOneLine : null,
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -232,7 +233,11 @@ function GlassBody({
           <>
             {oneLineMode ? (
               <>
-                {oneLine ? <OneLineNeed line={oneLine} /> : need.length || (!first.visible && calm) ? <Needs all={need} /> : null}
+                {oneLine ? (
+                  <OneLineNeed line={oneLine} onLater={setLaterId} />
+                ) : need.length || (!first.visible && calm) ? (
+                  <Needs all={need} />
+                ) : null}
                 {first.visible && !trades.length && !need.length && !oneLine ? (
                   <Pane label="Your money">
                     <Balance />
@@ -458,7 +463,7 @@ function CalmLeaving({ why }: { why: string | null }): JSX.Element {
     leaving = useKnown(why ? undefined : plug.leaving);
   return <p className="words">{why ?? leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
 }
-function OneLineNeed({ line }: { line: Line }): JSX.Element {
+function OneLineNeed({ line, onLater }: { line: Line; onLater: (id: string) => void }): JSX.Element {
   const plug = usePlug();
   const open = useOpen();
   const house = useContext(HouseIs);
@@ -481,7 +486,14 @@ function OneLineNeed({ line }: { line: Line }): JSX.Element {
       <Title
         more={
           urgencyOf(line) !== 'forced' && line.press !== null ? (
-            <button type="button" className="dim" onClick={() => plug.lines?.ignore(line)}>
+            <button
+              type="button"
+              className="dim"
+              onClick={() => {
+                onLater(line.id);
+                plug.lines?.ignore(line);
+              }}
+            >
               Later
             </button>
           ) : null

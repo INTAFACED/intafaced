@@ -92,20 +92,35 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
   );
   if (p.mode === 'watching' || !place || of(place.on) !== kind) return null;
   const away = gap?.to ? <WhileAway key={gap.to} from={gap.from} to={gap.to} open={open} head={head} /> : null;
-  if (head) return oneLine ? null : away;
+  const win = oneLine?.moment === 'win' ? oneLine : null;
+  const otherLine = oneLine && !win ? oneLine : null;
+  if (head) return otherLine ? null : away;
   if (bare) return <NoStop {...bare} />;
-  if (oneLine && (urgencyOf(oneLine) === 'forced' || urgencyOf(oneLine) === 'unprotected')) return <OneLineAfter line={oneLine} />;
+  if (otherLine && (urgencyOf(otherLine) === 'forced' || urgencyOf(otherLine) === 'unprotected')) return <OneLineAfter line={otherLine} />;
   if (ready.first) return <Ready key={ready.first.id} wait={ready.first} more={ready.more} />;
-  if (oneLine) return <OneLineAfter line={oneLine} />;
-  return away && !IN_HEAD.includes(kind) ? away : <LastTrade open={open} />;
+  if (otherLine) return <OneLineAfter line={otherLine} />;
+  return away && !IN_HEAD.includes(kind) ? away : <LastTrade open={open} win={win} />;
 }
 function OneLineAfter({ line }: { line: Line }) {
   const p = usePlug();
   const shell = useShell();
   const positions = val(useFeed(p.positions));
+  const [dismissedId, setDismissedId] = useState<string | null>(null);
+  if (dismissedId === line.id) return null;
   const tier = urgencyOf(line);
   return (
-    <Strip oneLine label={line.words} done={tier === 'forced' ? undefined : () => p.lines?.ignore(line)}>
+    <Strip
+      oneLine
+      label={line.words}
+      done={
+        tier === 'forced'
+          ? undefined
+          : () => {
+              setDismissedId(line.id);
+              p.lines?.ignore(line);
+            }
+      }
+    >
       <span className="oneLineText">{line.words}</span>
       {line.button && (
         <button type="button" className="impactCut" onClick={() => runDeskLinePress(line, p, shell, positions)}>
@@ -201,14 +216,16 @@ function WhileAway({ from, to, open, head }: { from: number; to: number; open: (
   );
 }
 /** The moment a trade closes: what we said, and what it was. */
-function LastTrade({ open }: { open: (kind: string) => void }) {
+function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: Line | null }) {
   const p = usePlug(),
     play = usePlayed(),
-    trades = val(useFeed<readonly Trade[] | null>(p.trades ?? nothing));
+    trades = val(useFeed<readonly Trade[] | null>(p.trades ?? nothing)),
+    positions = val(useFeed(p.positions));
   const [read, forget] = useStored('trade-read', ''),
     [since] = useState(() => Date.now() - 2_000),
     [told, tell] = useStored('trade-told', '');
-  const { popup } = useShell(),
+  const shell = useShell(),
+    { popup } = shell,
     { kept, words, keep } = useKept();
   const last = trades?.[0],
     fresh = !!last && last.closedAt >= since;
@@ -220,11 +237,22 @@ function LastTrade({ open }: { open: (kind: string) => void }) {
   }, [news]);
   if (!last || (!fresh && last.id !== told) || last.id === read || Date.now() - last.closedAt > NEWS)
     return kept ? (
-      <Strip done={() => keep(null)} label="Last trade">
+      <Strip
+        done={() => {
+          keep(null);
+          if (win) p.lines?.ignore(win);
+        }}
+        label="Last trade"
+      >
         <button onClick={() => popup({ receipt: kept })}>
           <b>{words}</b>
           <span className="muted">Receipt</span>
         </button>
+        {win && win.button && (
+          <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
+            {win.button} to safe money
+          </button>
+        )}
       </Strip>
     ) : null;
   // Closed with one press: they belong together.
@@ -234,6 +262,7 @@ function LastTrade({ open }: { open: (kind: string) => void }) {
       done={() => {
         forget(last.id);
         if (kept) keep(null);
+        if (win) p.lines?.ignore(win);
       }}
       label="Last trade"
     >
@@ -244,6 +273,11 @@ function LastTrade({ open }: { open: (kind: string) => void }) {
         <SaidWas trade={last} />
       </button>
       <Picture trade={last} />
+      {win && win.button && (
+        <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
+          {win.button} to safe money
+        </button>
+      )}
       {kept && (
         <button className="muted" onClick={() => popup({ receipt: kept })}>
           Receipt

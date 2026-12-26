@@ -2371,8 +2371,12 @@
     font-size: 12px;
     font-weight: 560;
   }
-  & .mb-save:hover {
+  & .mb-save:not(:disabled):hover {
     background: var(--fill);
+  }
+  & .mb-save:disabled {
+    opacity: 0.38;
+    cursor: default;
   }
   & .mb-list {
     display: grid;
@@ -2434,6 +2438,38 @@
 }
 /* Unified Safe money + Upcoming bills section inside .m-bills (behind one-line). */
 .money .m-safe {
+  & .ms-input {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding-inline: 8px;
+    border-radius: calc(5px * var(--k));
+    background: var(--fill);
+    border: 1px solid var(--hair);
+    & em {
+      flex: none;
+      font-style: normal;
+      font-size: 12.5px;
+      color: var(--w3);
+    }
+    & input {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--w1);
+      font-size: 12.5px;
+    }
+    & input:focus {
+      outline: 0;
+    }
+  }
+  & .ms-input:focus-within {
+    border-color: rgba(var(--t1), 0.48);
+  }
   & .ms-btns {
     display: flex;
     align-items: center;
@@ -2537,9 +2573,10 @@
 }
 .money .m-safe-dip {
   display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: calc(8px * var(--k));
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: var(--r);
   background: var(--fill);
   border: 1px solid var(--hair);
   & p {
@@ -2548,35 +2585,19 @@
     color: var(--w1);
     text-wrap: pretty;
   }
+  & .m-go,
+  & .m-quiet {
+    margin-top: 0;
+    width: 100%;
+    --bh: 40px;
+    --bf: 13px;
+  }
+}
+.money .r-foot .m-safe-dip {
+  margin-top: 0;
 }
 .money .m-safe-acts {
   display: grid;
-  gap: 6px;
-}
-.money .m-leave {
-  height: 40px;
-  width: 100%;
-  text-align: center;
-  border-radius: calc(8px * var(--k));
-  background: var(--w1);
-  color: var(--ink, #0b0c10);
-  font-size: 13.5px;
-  font-weight: 580;
-  cursor: pointer;
-}
-.money .m-still {
-  height: 36px;
-  width: 100%;
-  text-align: center;
-  border-radius: calc(8px * var(--k));
-  background: transparent;
-  border: 1px solid var(--hair);
-  color: var(--w2);
-  font-size: 12.5px;
-  font-weight: 540;
-  cursor: pointer;
-}
-.money .m-still:hover {
-  background: var(--wash);
-  color: var(--w1);
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }

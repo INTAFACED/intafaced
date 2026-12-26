@@ -145,17 +145,14 @@ function fakeScope(initial: string | null): Scope & { set(next: string | null): 
 }
 
 describe('SAFE MONEY — Pillar 1: at the start & unified with upcoming bills', () => {
-  it('asks "How much money must stay safe?" when unset and money is at stake', () => {
-    const line = safeStartLine(baseFacts());
-    expect(line).not.toBeNull();
-    expect(isValidLine(line!, NOW)).toBe(true);
-    expect(line).toMatchObject({
-      moment: 'start',
-      words: 'How much money must stay safe?',
-      button: 'Keep safe',
-      press: { open: 'safe-money' },
-      stake: '5000',
-    });
+  it('stays completely silent when no safe money is set, and while account balances are still loading', () => {
+    // Unset with money in trading -> silent on Home/Desk/Phone/ASK (Money pane offers the input).
+    expect(safeStartLine(baseFacts())).toBeNull();
+    // Unset while account balances are still loading -> MUST stay silent (never "Your safe money can't be checked right now.").
+    expect(safeStartLine(baseFacts({ haveFresh: false, places: null, holdings: null, gaps: null }))).toBeNull();
+    expect(assessSafeStatus(baseFacts({ haveFresh: false, places: null, holdings: null, gaps: null })).unknownReason).toBeNull();
+    // Even with a target set, stay silent while balances are still loading.
+    expect(safeStartLine(baseFacts({ explicitTarget: '2500', haveFresh: false, places: null, holdings: null, gaps: null }))).toBeNull();
   });
 
   it('stays quiet when unset and the account has zero balance everywhere', () => {
@@ -260,12 +257,94 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     const line = safeStartLine(facts);
     expect(line).not.toBeNull();
     expect(isValidLine(line!, NOW)).toBe(true);
-    expect(line?.words).toBe('$1,500 has left the exchange, $1,000 short of $2,500. Move $1,001 to your wallet ($1,000 arrives)?');
+    expect(line?.words).toBe('$1,000 of your safe money is still in trading. Move it out?');
     expect(line?.button).toBe('Move $1,001');
     expect(line?.press).toEqual({ do: 'move', asset: 'USDC', amount: '1001', from: 'trading', to: 'wallet' });
+
+    // All $8,000 still in trading with a small unliquidatable SOL cross long + normal positive Hyperliquid funding + stop:
+    const solLong: SafePositionFact = {
+      symbol: 'SOL-PERP',
+      side: 'long',
+      size: '2', // $300 notional vs $9,325 equity -> unliquidatable even after moving $8,001
+      markPrice: '150',
+      marginMode: 'cross',
+      leverage: 5,
+      margin: '60',
+      unrealisedPnl: '0',
+      liquidationPrice: { known: false, none: true },
+    };
+    const tester5 = baseFacts({
+      accountMode: 'unified',
+      explicitTarget: '8000',
+      tradingWithdrawable: '9000',
+      mainCrossPoolEquity: '9325',
+      inTradingValue: '9325',
+      places: [place('trading', '9325'), place('wallet', '0')],
+      holdings: [holding('trading', 'USDC', '9325'), holding('wallet', 'USDC', '0')],
+      positions: [solLong],
+      orders: [
+        {
+          id: 'stop-1',
+          symbol: 'SOL-PERP',
+          side: 'sell',
+          kind: 'stop',
+          remaining: '2',
+          price: '140',
+          reduceOnly: true,
+          lockedMargin: null,
+        },
+      ],
+      markets: [BTC_MARKET, { ...SOL_MARKET, hourlyFundingRate: '0.0000125' }],
+      withdrawWay: { to: 'wallet', fee: '1', least: '2', most: '9000', off: false },
+    });
+    const tester5Line = safeStartLine(tester5);
+    expect(tester5Line?.words).toBe('Your $8,000 safe money is still in trading. Move it out?');
+    expect(tester5Line?.button).toBe('Move $8,001');
+    expect(tester5Line?.press).toEqual({ do: 'move', asset: 'USDC', amount: '8001', from: 'trading', to: 'wallet' });
+
+    // When a shortfall cannot be moved safely right now (e.g. leveraged cross short), stay silent rather than a buttonless dead end.
+    const crossShort: SafePositionFact = {
+      symbol: 'SOL-PERP',
+      side: 'short',
+      size: '10',
+      markPrice: '150',
+      marginMode: 'cross',
+      leverage: 5,
+      margin: '300',
+      unrealisedPnl: '0',
+      liquidationPrice: { known: true, value: '600' },
+    };
+    expect(safeStartLine({ ...tester5, positions: [crossShort] })).toBeNull();
+
+    // Never claim the whole shortfall is "still in trading" when trading holds less than the shortfall or part is already in transit!
+    const smallTrading = baseFacts({
+      explicitTarget: '2500',
+      tradingWithdrawable: '100',
+      inTradingValue: '100',
+      mainCrossPoolEquity: '100',
+      places: [place('trading', '100'), place('wallet', '0')],
+      holdings: [holding('trading', 'USDC', '100')],
+      withdrawWay: { to: 'wallet', fee: '1', least: '2', most: '100', off: false },
+    });
+    const smallLine = safeStartLine(smallTrading);
+    expect(smallLine?.words).toBe('Your safe money is $2,500 short. Move $100 out of trading?');
+    expect(smallLine?.button).toBe('Move $100');
+
+    const partialTransit = baseFacts({
+      explicitTarget: '2500',
+      places: [place('trading', '5000'), place('wallet', '1500')],
+      holdings: [
+        holding('trading', 'USDC', '5000'),
+        holding('wallet', 'USDC', '1500'),
+        holding('wallet', 'USDC', '600', '600', { onItsWay: true }),
+      ],
+    });
+    const transitLine = safeStartLine(partialTransit);
+    expect(transitLine?.words).toBe('$400 of your safe money is still short ($600 is on its way out). Move the rest out?');
+    expect(transitLine?.button).toBe('Move $401');
   });
 
-  it('does NOT offer a duplicate withdrawal when a pending withdrawal in flight already covers the shortfall', () => {
+  it('stays silent on Home/Desk when a pending withdrawal in flight already covers the shortfall (status still records inTransit)', () => {
     const facts = baseFacts({
       explicitTarget: '2500',
       places: [place('trading', '4000'), place('wallet', '1500')],
@@ -281,9 +360,7 @@ describe('SAFE MONEY — Pillar 2: honest safe accounting across account modes',
     expect(status.covered).toBe(false);
     expect(status.moveOffer).toBeNull();
 
-    const line = safeStartLine(facts);
-    expect(line?.button).toBeNull();
-    expect(line?.words).toContain('on its way out');
+    expect(safeStartLine(facts)).toBeNull();
   });
 
   it('returns honest unknown (never 0) when outside wallet cannot be read or has a blocking gap', () => {
@@ -390,7 +467,7 @@ describe('SAFE MONEY — Pillar 3: after a loss / dipping into safe money', () =
 });
 
 describe('SAFE MONEY — Pillar 4: after a win & forced-close preservation', () => {
-  it('offers "You made $900. Move $300 to your safe money?" when flat or only isolated positions are open', () => {
+  it('offers "You made $900. A third of it can stay safe." + [Move $300] when flat or only isolated positions are open', () => {
     const isoPos: SafePositionFact = {
       symbol: 'BTC-PERP',
       side: 'long',
@@ -416,7 +493,7 @@ describe('SAFE MONEY — Pillar 4: after a win & forced-close preservation', () 
     expect(win.arrivesAmount).toBe('299');
     expect(win.line).toMatchObject({
       moment: 'win',
-      words: 'You made $900. Move $300 to your safe money?',
+      words: 'You made $900. A third of it can stay safe.',
       button: 'Move $300',
       press: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' },
       stake: '300',
@@ -473,9 +550,42 @@ describe('SAFE MONEY — Pillar 4: after a win & forced-close preservation', () 
     };
     expect(safeWinLine({ ...baseWin, positions: [safeCrossLong] })?.button).toBe('Move $300');
 
-    // Same cross long, but longs pay positive funding -> says NOTHING!
-    const payingFundingMarket: SafeMarketFact = { ...SOL_MARKET, hourlyFundingRate: '0.0001' };
-    expect(safeWinLine({ ...baseWin, positions: [safeCrossLong], markets: [BTC_MARKET, payingFundingMarket] })).toBeNull();
+    // Same cross long with bounded normal positive funding (+0.00125%/hr) -> still provably unliquidatable across 90-day horizon!
+    const normalFundingMarket: SafeMarketFact = { ...SOL_MARKET, hourlyFundingRate: '0.0000125' };
+    expect(safeWinLine({ ...baseWin, positions: [safeCrossLong], markets: [BTC_MARKET, normalFundingMarket] })?.button).toBe('Move $300');
+
+    // Cap MUST subtract the 90-day 2x-rally funding reserve when binding (never leave only $0.01 cushion for positive funding!).
+    const bindingPool = baseFacts({
+      accountMode: 'unified',
+      explicitTarget: '10000',
+      tradingWithdrawable: '9325',
+      mainCrossPoolEquity: '9325',
+      inTradingValue: '9325',
+      places: [place('trading', '9325'), place('wallet', '0')],
+      holdings: [holding('trading', 'USDC', '9325'), holding('wallet', 'USDC', '0')],
+      positions: [{ ...safeCrossLong, size: '10', markPrice: '100', margin: '1000' }], // $1,000 notional
+      markets: [BTC_MARKET, { ...SOL_MARKET, mark: '100', hourlyFundingRate: '0.0000125' }],
+      withdrawWay: { to: 'wallet', fee: '1', least: '2', most: '9325', off: false },
+    });
+    // Reserve = $1,000 * 0.0000125 * 2160 * 2 = $54.00 -> max = 9325 - 1000 - 54 - 0.01 = 8270.99 (leaves $1,054.01, never $1,000.01!)
+    const boundNormal = computeMaxSafeWithdrawal(bindingPool);
+    expect(boundNormal.known).toBe(true);
+    expect(boundNormal.max).toBe(827_099n * 10n ** 16n);
+    const bindingStart = safeStartLine(bindingPool);
+    expect(bindingStart?.button).toBe('Move $8,270.99');
+    expect(bindingStart?.words).toBe('Your safe money is $10,000 short. Move $8,270.99 out of trading?');
+
+    // Higher positive funding (0.0001/hr): reserves $1,000 * 0.0001 * 2160 * 2 = $432.00 -> max = 9325 - 1000 - 432 - 0.01 = 7892.99.
+    const boundHigher = computeMaxSafeWithdrawal({
+      ...bindingPool,
+      markets: [BTC_MARKET, { ...SOL_MARKET, mark: '100', hourlyFundingRate: '0.0001' }],
+    });
+    expect(boundHigher.known).toBe(true);
+    expect(boundHigher.max).toBe(789_299n * 10n ** 16n);
+
+    // Same cross long, but extreme positive funding (>90-day 2x carry bound) -> says NOTHING!
+    const extremeFundingMarket: SafeMarketFact = { ...SOL_MARKET, hourlyFundingRate: '0.00025' };
+    expect(safeWinLine({ ...baseWin, positions: [safeCrossLong], markets: [BTC_MARKET, extremeFundingMarket] })).toBeNull();
 
     // Same account, flat positions, but resting non-reduce-only cross entry order -> says NOTHING!
     expect(
@@ -653,10 +763,23 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       now: () => NOW,
     });
 
-    // Unset target -> asks start question.
+    // While account balances are loading -> stay completely silent (even if a target or win exists).
+    have.set({ is: 'loading' });
+    expect(part.line.read()).toMatchObject({ is: 'known', value: null });
+
+    // Restore loaded balances; with target unset, safeStartLine stays quiet so the post-win line can speak cleanly (or silence with no win).
+    have.set({
+      is: 'known',
+      value: {
+        places: [place('trading', '5000'), place('wallet', '2500')],
+        holdings: [holding('trading', 'USDC', '5000'), holding('wallet', 'USDC', '2500')],
+        gaps: [],
+        copied: false,
+      },
+      at: NOW,
+    });
     const firstLine = part.line.read();
-    expect(firstLine.is === 'known' && firstLine.value?.moment).toBe('start');
-    expect(firstLine.is === 'known' && firstLine.value?.words).toBe('How much money must stay safe?');
+    expect(firstLine.is === 'known' && firstLine.value?.moment).toBe('win');
 
     // Set safe money to $2,500 -> fully covered by $2,500 in wallet -> win offer appears!
     expect(part.setTarget('2500')).toBe(true);
@@ -664,7 +787,7 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     expect(statusKnown.is === 'known' && statusKnown.value.covered).toBe(true);
     const winLine = part.line.read();
     expect(winLine.is === 'known' && winLine.value?.moment).toBe('win');
-    expect(winLine.is === 'known' && winLine.value?.words).toBe('You made $900. Move $300 to your safe money?');
+    expect(winLine.is === 'known' && winLine.value?.words).toBe('You made $900. A third of it can stay safe.');
 
     // Checking move with amount:'all' from wallet to trading detects $2,500 dip with "Leave it" first!
     const allCheck = part.checkMove({ do: 'move', asset: 'USDC', amount: 'all', from: 'wallet', to: 'trading' });

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Draft, Plug, Position } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
+import { pageAt } from '../columns/trail.ts';
 import { pageForLine } from '../columns/one-line.ts';
 import {
   DESK_URGENCY_RANK,
@@ -70,6 +71,23 @@ describe('desk & home one-line press routing', () => {
     };
     runDeskLinePress(dayReached, plug, shell, []);
     expect(plug.lines!.dismiss).toHaveBeenCalledWith(dayReached);
+
+    const winMove: Line = {
+      id: 'win:2026-12-26',
+      moment: 'win',
+      urgency: 'win',
+      words: 'You made $900. A third of it can stay safe.',
+      button: 'Move $300',
+      press: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' },
+      stake: '300',
+      until: null,
+    };
+    runDeskLinePress(winMove, plug, shell, []);
+    expect(shell.go).toHaveBeenCalledWith('money', undefined, 'safe:wallet:300');
+    expect(pageAt({ room: 'money', part: 'safe:wallet:300' })).toEqual({
+      k: 'suremoney',
+      draft: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' },
+    });
   });
 
   it('routes Home & Phone button presses to confirmation or stop editor pages', () => {

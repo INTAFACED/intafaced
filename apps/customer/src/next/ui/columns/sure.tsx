@@ -6,6 +6,7 @@ import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, who
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { cmp } from '../../base/dec.ts';
+import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import type { Dec, Draft, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { SaleOutcome } from '../../plug/money.ts';
 import { filteredAnswers } from '../../base/known.ts';
@@ -665,7 +666,9 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
+    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    safeEnabled = oneLineOn() && Boolean(plug.safeMoney),
+    safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
   const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
@@ -704,7 +707,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const moved = marginDone(draft, m, p) ?? topUpDone(draft),
-    title = now.title ?? ofAll ?? moved?.title ?? doneTitle(draft, b, trade, filled, became, clear, r, `Bought ${many(got.size, 8)} ${b}`);
+    title = now.title ?? ofAll ?? moved?.title ?? doneTitle(draft, b, trade, filled, became, clear, r, `Bought ${many(got.size, 8)} ${b}`),
+    winOffer = safeEnabled && closes && safeLine?.moment === 'win' && isMoneyMove(safeLine.press) ? safeLine : null;
   const next = (id: string, face: string, name: string, page: Page): JSX.Element => (
     <Row id={id} to={page} face={<Sign of={face} />} name={name} />
   );
@@ -774,6 +778,17 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         ) : null}
         <CloseRest rest={rest} />
         <Others but={draft.do === 'protect' ? market : null} />
+        {winOffer ? (
+          <>
+            <Words>{winOffer.words}</Words>
+            <Row
+              id="safe-win"
+              to={{ k: 'suremoney', draft: winOffer.press as Extract<typeof winOffer.press, { do: 'move' }> }}
+              face={<Sign of="between" />}
+              name={winOffer.button ?? 'Move to safe money'}
+            />
+          </>
+        ) : null}
         <Part name="From here" />
         {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}
         {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}

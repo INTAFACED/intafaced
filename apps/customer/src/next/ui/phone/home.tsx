@@ -367,7 +367,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       setLineGate('silent');
     }
   }, [oneLineMode, lineGate, oneLine, positionsKnown, dangersKnown]);
-  const phoneOneLine = lineGate === 'silent' && (!oneLine || urgencyOf(oneLine) !== 'forced') ? null : oneLine;
+  const [laterId, setLaterId] = useState<string | null>(null);
+  const phoneOneLine =
+    (lineGate === 'silent' && (!oneLine || urgencyOf(oneLine) !== 'forced')) || (oneLine && laterId === oneLine.id) ? null : oneLine;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -426,7 +428,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!first.previewing ? <Presses /> : null}
         </>
       )}
-      {oneLineMode && phoneOneLine ? <OneLinePhoneNeed line={phoneOneLine} /> : null}
+      {oneLineMode && phoneOneLine ? <OneLinePhoneNeed line={phoneOneLine} onLater={setLaterId} /> : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
           <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
@@ -626,7 +628,7 @@ function CalmLeaving(): JSX.Element {
     leaving = useKnown(plug.leaving);
   return <p className="words">{leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
 }
-function OneLinePhoneNeed({ line }: { line: OneLine }): JSX.Element {
+function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (id: string) => void }): JSX.Element {
   const plug = usePlug();
   const open = useOpens();
   const [confirmMost, setConfirmMost] = useState<Dec | null>(null);
@@ -675,7 +677,14 @@ function OneLinePhoneNeed({ line }: { line: OneLine }): JSX.Element {
       <Title
         more={
           urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
-            <button type="button" className="dim" onClick={() => plug.lines?.ignore(line)}>
+            <button
+              type="button"
+              className="dim"
+              onClick={() => {
+                onLater(line.id);
+                plug.lines?.ignore(line);
+              }}
+            >
               Later
             </button>
           ) : null

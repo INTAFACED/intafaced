@@ -174,7 +174,7 @@ function PhoneBills(): JSX.Element | null {
   ) : list.length === 0 ? (
     <p className="words">
       {safeEnabled
-        ? 'Add upcoming bills (next 45 days) to fold them into the same safe-money figure.'
+        ? 'Rent or another bill coming up? Add it and it counts as safe money until it’s paid.'
         : 'Add bills due in the next 45 days so orders warn before putting them short.'}
     </p>
   ) : (
@@ -225,8 +225,23 @@ function PhoneBills(): JSX.Element | null {
 
   const configured = Boolean(safeStatus?.configured && safeStatus.target && cmp(safeStatus.target, '0') > 0);
   const showSafeForm = editingSafe || !configured;
+  const trimmedSafe = safeInput.trim();
+  const cleanedSafe = trimmedSafe ? plainly(trimmedSafe.replace(/^\$\s*/, '')) : '';
+  const canSaveSafe = Boolean(trimmedSafe && isDec(cleanedSafe) && (editingSafe ? cmp(cleanedSafe, '0') >= 0 : cmp(cleanedSafe, '0') > 0));
   const placeWord = safeStatus?.singleBalanceExchange ? 'has left the exchange' : 'is outside trading';
   const tradingDollars = account?.inTrading ?? account?.equity ?? null;
+  const inTransitPos = Boolean(safeStatus?.inTransitToSafe && cmp(safeStatus.inTransitToSafe, '0') > 0);
+  const allShortfallInTrading = Boolean(
+    configured &&
+    safeStatus &&
+    !safeStatus.covered &&
+    safeStatus.outsideSafe !== null &&
+    cmp(safeStatus.outsideSafe, '0') === 0 &&
+    safeStatus.shortfall &&
+    !inTransitPos &&
+    tradingDollars !== null &&
+    cmp(tradingDollars, safeStatus.shortfall) >= 0,
+  );
   const showTradingNote = Boolean(
     configured &&
     safeStatus &&
@@ -260,13 +275,10 @@ function PhoneBills(): JSX.Element | null {
         >
           <label className="ph-b-field">
             <span>How much money must stay safe?</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={safeInput}
-              placeholder={safeStatus?.suggestedFromBills ? shortUsd(safeStatus.suggestedFromBills) : '2,500'}
-              onChange={(e) => setSafeInput(e.target.value)}
-            />
+            <span className="ph-s-input">
+              <em aria-hidden="true">$</em>
+              <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
+            </span>
           </label>
           {safeErr ? (
             <p className="words ph-b-err" role="status">
@@ -274,7 +286,7 @@ function PhoneBills(): JSX.Element | null {
             </p>
           ) : null}
           <div className="ph-s-btns">
-            <button type="submit" className="ph-b-save">
+            <button type="submit" className="ph-b-save" disabled={!canSaveSafe}>
               Keep safe
             </button>
             {editingSafe && safeStatus?.explicitTarget ? (
@@ -304,19 +316,27 @@ function PhoneBills(): JSX.Element | null {
             </p>
           ) : safeStatus?.covered ? (
             <p className="ph-s-status" role="status">
-              <PhoneSafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}.
+              All of it {placeWord}.
             </p>
           ) : safeStatus ? (
             <>
               <p className="ph-s-status warn" role="status">
-                <PhoneSafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
-                {safeStatus.shortfall ? (
+                {allShortfallInTrading && safeStatus.shortfall ? (
                   <>
-                    {' '}
-                    — <PhoneSafeFigure amount={safeStatus.shortfall} /> short.
+                    <PhoneSafeFigure amount={safeStatus.shortfall} /> of it is still in trading.
                   </>
                 ) : (
-                  '.'
+                  <>
+                    <PhoneSafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
+                    {safeStatus.shortfall ? (
+                      <>
+                        {' '}
+                        — <PhoneSafeFigure amount={safeStatus.shortfall} /> short.
+                      </>
+                    ) : (
+                      '.'
+                    )}
+                  </>
                 )}
               </p>
               {showTradingNote ? <p className="ph-s-note">Money in trading can be lost, so it never counts as safe.</p> : null}
@@ -332,7 +352,7 @@ function PhoneBills(): JSX.Element | null {
                     className="ph-b-save"
                     onClick={() => open({ k: 'suremoney', draft: safeStatus.moveOffer!.draft }, -1)}
                   >
-                    Move {shortUsd(safeStatus.moveOffer.amount)}
+                    Move {shortUsd(safeStatus.moveOffer.amount)} out
                   </button>
                   <small className="ph-s-note">
                     {cmp(safeStatus.moveOffer.fee, '0') > 0

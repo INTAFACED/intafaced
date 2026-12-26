@@ -9,7 +9,7 @@ import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
-import { isMoneyMove, isOpen, oneLineOn } from '../../base/one-line.ts';
+import { oneLineOn } from '../../base/one-line.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import {
@@ -485,7 +485,6 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     bills = useKnown(plug.bills),
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
     safeSetting = useKnown(safeOn ? plug.safeMoney?.setting : undefined),
-    safeLine = useKnown(safeOn ? plug.safeMoney?.line : undefined),
     hasBills = bills?.some((b) => !b.locked) ?? false,
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     quote = useLive(plug.quote(market)),
@@ -898,23 +897,6 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                 }}
               >
                 {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
-              </button>
-            ) : null}
-          </p>
-        ) : safeOn && !less && !blocked && !unread && !trouble && !byLoss && safeLine ? (
-          <p className={`f-say impact${safeLine.unread ? ' unknown' : ''}`} role="status">
-            {hidden ? cover(safeLine.words) : safeLine.words}
-            {safeLine.button && (isMoneyMove(safeLine.press) || isOpen(safeLine.press)) ? (
-              <button
-                type="button"
-                className="f-cut"
-                onClick={() => {
-                  tick(4);
-                  if (isMoneyMove(safeLine.press)) open({ k: 'suremoney', draft: safeLine.press }, at);
-                  else if (isOpen(safeLine.press)) open({ k: 'money' }, at);
-                }}
-              >
-                {hidden ? cover(safeLine.button) : safeLine.button}
               </button>
             ) : null}
           </p>
@@ -2102,20 +2084,22 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
         {isDip ? (
           <div className="ph-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
-            <button
-              type="button"
-              className="ph-leave"
-              onClick={() => {
-                tick(4);
-                pick(null);
-                set('');
-              }}
-            >
-              {safeDip!.line!.button ?? 'Leave it'}
-            </button>
-            <button type="button" className="ph-still" onClick={() => draft && ready && open({ k: 'suremoney', draft }, at)}>
-              Still move
-            </button>
+            <div className="ph-safe-acts">
+              <button
+                type="button"
+                className="go ph-leave"
+                onClick={() => {
+                  tick(4);
+                  pick(null);
+                  set('');
+                }}
+              >
+                {safeDip!.line!.button ?? 'Leave it'}
+              </button>
+              <button type="button" className="go quiet ph-still" onClick={() => draft && ready && open({ k: 'suremoney', draft }, at)}>
+                Still move
+              </button>
+            </div>
           </div>
         ) : null}
         <button type="button" className="f-link" onClick={() => lead(to, from)}>
