@@ -4,6 +4,8 @@
  *
  * Behind the off-by-default switch `one-line`: when off, subscribes to nothing and returns `still(null)`.
  */
+import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
+import type { HurtAccount } from '../../../features/trade/risk/hurt.ts';
 import { EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import type {
@@ -31,7 +33,10 @@ import type { Way } from '../../plug/markets.ts';
 import type { Gap, Place } from '../../plug/money.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
-import { derive, type Get } from '../store.ts';
+import type { Depth } from '../orders/cost.ts';
+import type { ImpactVenueMarket } from '../risk/impact-adapter.ts';
+import { derive, has, type Answer, type Get, type Store } from '../store.ts';
+import { makeCutSpeaker } from './cut/adapter.ts';
 import { pick, SPEAKERS } from './speakers.ts';
 import {
   deliverBrowserNotice,
@@ -65,6 +70,12 @@ export interface LinesDeps {
   readonly rules?: Live<Rules>;
   readonly leaving?: Live<Leaving>;
   readonly walk?: Live<Walk>;
+  /** Exact venue risk inputs for BEST CUT (`moment: 'open'`, `urgency: 'forced'`), subscribed only when `one-line` is on. */
+  readonly risked?: Store<Answer<HurtAccount>>;
+  readonly venueMarkets?: Store<Answer<readonly ImpactVenueMarket[]>>;
+  readonly marketDays?: Store<Answer<Readonly<Record<MarketId, MarketDays>>>>;
+  readonly depth?: (market: MarketId) => Depth | null;
+  readonly platformFeeBps?: () => string | null;
   /** Persistent silence memory per account. */
   readonly silence: KeptValue<Silence>;
   /** Persistent flag recording whether "On a bad day" already offered a daily limit once. */
@@ -109,7 +120,6 @@ function sameLine(a: Line | null, b: Line | null): boolean {
  */
 export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly start: () => () => void } {
   const on = deps.on ?? oneLineOn();
-  const speakers = deps.speakers ?? SPEAKERS;
   const now = deps.now ?? Date.now;
 
   if (!on) {
@@ -124,6 +134,47 @@ export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly 
       start: () => () => {},
     };
   }
+
+  const cutSpeaker: Speaker | null = deps.risked
+    ? makeCutSpeaker((facts) => {
+        const riskedAns = deps.risked!.read();
+        if (!has(riskedAns)) return null;
+        const venueAns = deps.venueMarkets?.read();
+        const daysAns = deps.marketDays?.read();
+        const venueMarkets = venueAns && has(venueAns) ? venueAns.value : null;
+        const marketDays = daysAns && has(daysAns) ? daysAns.value : null;
+        const booksBySymbol = deps.depth
+          ? new Map<MarketId, Depth | null>(riskedAns.value.positions.map((p) => [p.symbol, deps.depth!(p.symbol)]))
+          : undefined;
+
+        const blockedSymbols = new Set<MarketId>();
+        if (facts.holds) {
+          if ('value' in facts.holds) {
+            for (const hold of facts.holds.value) blockedSymbols.add(hold.market);
+          } else if (facts.holds.is === 'unknown') {
+            for (const pos of riskedAns.value.positions) blockedSymbols.add(pos.symbol);
+          }
+        }
+        if ('value' in facts.markets) {
+          for (const m of facts.markets.value) {
+            if (m.closed !== null) blockedSymbols.add(m.id);
+          }
+        }
+
+        const stillLoadingHistory = Boolean(daysAns && 'missing' in daysAns && daysAns.missing === 'loading');
+        return {
+          account: riskedAns.value,
+          venueMarkets,
+          ...(booksBySymbol ? { booksBySymbol } : {}),
+          platformFeeBps: deps.platformFeeBps ? deps.platformFeeBps() : null,
+          marketDays,
+          ...(blockedSymbols.size > 0 ? { blockedSymbols } : {}),
+          now: facts.now,
+          quietOnUnknown: stillLoadingHistory,
+        };
+      })
+    : null;
+  const speakers = deps.speakers ?? (cutSpeaker ? [cutSpeaker, ...SPEAKERS] : SPEAKERS);
 
   function snapshot(get: Get, extra: Partial<Facts> = {}): Facts {
     const dayLimitOffered = readVal(get(deps.dayOffered), false);
@@ -156,6 +207,9 @@ export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly 
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveNow: Live<Line | null> = derive((get) => {
     const silence = readVal(get(deps.silence), EMPTY_SILENCE);
+    if (deps.risked) get(deps.risked);
+    if (deps.venueMarkets) get(deps.venueMarkets);
+    if (deps.marketDays) get(deps.marketDays);
     const facts = snapshot(get);
     const next = pick(facts, speakers, silence);
     if ('value' in lastKnown && sameLine(lastKnown.value, next)) return lastKnown;

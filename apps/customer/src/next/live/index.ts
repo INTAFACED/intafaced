@@ -43,6 +43,7 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
+import { everyDay } from './markets/pasts';
 import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
@@ -620,6 +621,11 @@ const oneLine = createLines({
   gaps: money.gaps,
   rules: ownRules.rules,
   leaving: risk.leaving,
+  risked: account.risked,
+  venueMarkets: account.ownListing,
+  marketDays: everyDay,
+  depth: market.depth,
+  platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   silence: lineKept<Silence>('one-line-silence', EMPTY_SILENCE),
   dayOffered: lineKept<boolean>('one-line-day-offered', false),
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
