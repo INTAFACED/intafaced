@@ -41,6 +41,13 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
     NOTIFY_TELEGRAM_TEST_OUTBOX: path.join(STATE, 'notify-telegram-outbox.log'),
     NOTIFY_TELEGRAM_WEBHOOK_SECRET: secrets.notifyTelegramWebhook,
     NOTIFY_TELEGRAM_BOT_NAME: '@intafaced_test_bot',
+    ...(process.env.NOTIFY_PUSH_GATEWAY_URL && process.env.NOTIFY_PUSH_GATEWAY_TOKEN && process.env.NOTIFY_PUSH_PUBLIC_KEY
+      ? {
+          NOTIFY_PUSH_GATEWAY_URL: process.env.NOTIFY_PUSH_GATEWAY_URL,
+          NOTIFY_PUSH_GATEWAY_TOKEN: process.env.NOTIFY_PUSH_GATEWAY_TOKEN,
+          NOTIFY_PUSH_PUBLIC_KEY: process.env.NOTIFY_PUSH_PUBLIC_KEY,
+        }
+      : {}),
     TEST_AGE_DOOR: 'on',
   }),
 });

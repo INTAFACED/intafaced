@@ -1,0 +1,587 @@
+#!/usr/bin/env node
+/**
+ * Beta-only local Web Push (RFC 8030 / 8291 / 8292) gateway speaking svc-notify's HTTP push contract.
+ *
+ * Security invariants:
+ * - Listens ONLY on 127.0.0.1 (never exposed off-box).
+ * - Uses maintained `web-push` for RFC 8291 AES-128-GCM encryption and RFC 8292 VAPID ES256 signing.
+ * - Generates its VAPID keypair + bearer token once on disk with mode 0600; never prints or logs secrets.
+ * - Closed allowlist of browser push hosts (Google, Mozilla, Apple, Microsoft) over HTTPS:443 only,
+ *   plus public-IP DNS verification and zero redirect following (prevents SSRF & DNS rebinding).
+ * - Deduplicates on Idempotency-Key across retries and restarts so the same key never sends twice.
+ * - Encrypts minimal screen-matching text only ({ title, body, href }); never includes user/account metadata.
+ * - Returns HTTP 410 on upstream 404/410 so svc-notify deletes dead subscriptions automatically.
+ */
+import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import webPush from 'web-push';
+
+export const DEFAULT_PUSH_GATEWAY_PORT = 6295;
+const LOOPBACK_HOST = '127.0.0.1';
+const MAX_BODY_BYTES = 16 * 1024;
+const DEFAULT_UPSTREAM_TIMEOUT_MS = 8_000;
+const DEDUP_TTL_MS = 7 * 24 * 60 * 60_000;
+const MAX_DEDUP_ENTRIES = 50_000;
+const VAPID_SUBJECT = 'mailto:beta-push@intafaced.com';
+const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,256}$/;
+const B64URL_KEY_RE = /^[A-Za-z0-9_-]{16,256}$/;
+const RELATIVE_HREF_RE = /^\/(?!\/|\\)/;
+
+/** Closed allowlist of official browser push vendor hosts (Google, Mozilla, Apple, Microsoft). */
+const EXACT_PUSH_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'push.services.mozilla.com',
+  'web.push.apple.com',
+  'api.push.apple.com',
+]);
+
+const SUBDOMAIN_PUSH_PATTERNS = [
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.push\.services\.mozilla\.com$/,
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.push\.apple\.com$/,
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.notify\.windows\.com$/,
+];
+
+export function isAllowedPushHostname(rawHostname) {
+  if (typeof rawHostname !== 'string' || rawHostname.length === 0 || rawHostname.length > 253) return false;
+  if (rawHostname.endsWith('.') || rawHostname.startsWith('.') || rawHostname.includes('..')) return false;
+  const host = rawHostname.toLowerCase();
+  if (net.isIP(host) !== 0) return false;
+  if (EXACT_PUSH_HOSTS.has(host)) return true;
+  return SUBDOMAIN_PUSH_PATTERNS.some((re) => re.test(host));
+}
+
+export function parsePushEndpoint(rawEndpoint) {
+  if (typeof rawEndpoint !== 'string' || rawEndpoint.length < 12 || rawEndpoint.length > 2048) return null;
+  let url;
+  try {
+    url = new URL(rawEndpoint);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:') return null;
+  if (url.port !== '') return null;
+  if (url.username !== '' || url.password !== '') return null;
+  if (!isAllowedPushHostname(url.hostname)) return null;
+  if (!url.pathname || url.pathname === '/') return null;
+  return url;
+}
+
+export function parsePushSubscription(rawTo) {
+  if (typeof rawTo !== 'string' || rawTo.length < 20 || rawTo.length > 4096) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(rawTo);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const url = parsePushEndpoint(parsed.endpoint);
+  if (!url) return null;
+  const keys = parsed.keys;
+  if (!keys || typeof keys !== 'object' || Array.isArray(keys)) return null;
+  if (typeof keys.p256dh !== 'string' || !B64URL_KEY_RE.test(keys.p256dh)) return null;
+  if (typeof keys.auth !== 'string' || !B64URL_KEY_RE.test(keys.auth)) return null;
+  return {
+    endpoint: url.href,
+    url,
+    keys: {
+      p256dh: keys.p256dh,
+      auth: keys.auth,
+    },
+  };
+}
+
+function isPublicIpv4(ip) {
+  const parts = ip.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const [a, b, c] = parts;
+  if (a === 0 || a === 10 || a === 127) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT RFC 6598
+  if (a === 169 && b === 254) return false; // Link-local / cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return false; // Private RFC 1918
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false; // IETF / TEST-NET-1
+  if (a === 192 && b === 168) return false; // Private RFC 1918
+  if (a === 198 && (b === 18 || b === 19)) return false; // Benchmarking RFC 2544
+  if (a === 198 && b === 51 && c === 100) return false; // TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return false; // TEST-NET-3
+  if (a >= 224) return false; // Multicast + reserved + broadcast
+  return true;
+}
+
+function expandIpv6(ip) {
+  const lower = ip.toLowerCase().split('%')[0];
+  if (lower.includes('.')) {
+    const lastColon = lower.lastIndexOf(':');
+    const v4 = lower.slice(lastColon + 1);
+    const octets = v4.split('.').map(Number);
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    return expandIpv6(`${lower.slice(0, lastColon)}:${hi}:${lo}`);
+  }
+  const halves = lower.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = halves.length === 2 ? 8 - left.length - right.length : 0;
+  if (missing < 0 || (halves.length === 1 && left.length !== 8)) return null;
+  const groups = [...left, ...Array(missing).fill('0'), ...right];
+  if (groups.length !== 8) return null;
+  const nums = groups.map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : -1));
+  return nums.some((n) => n < 0) ? null : nums;
+}
+
+export function isPublicIp(rawAddress) {
+  if (typeof rawAddress !== 'string') return false;
+  const family = net.isIP(rawAddress);
+  if (family === 4) return isPublicIpv4(rawAddress);
+  if (family !== 6) return false;
+  const g = expandIpv6(rawAddress);
+  if (!g) return false;
+  // :: (unspecified) and ::1 (loopback)
+  if (g.slice(0, 7).every((x) => x === 0) && (g[7] === 0 || g[7] === 1)) return false;
+  // IPv4-mapped ::ffff:0:0/96 or NAT64 well-known prefix 64:ff9b::/96
+  const isV4Mapped = g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff;
+  const isNat64 = g[0] === 0x0064 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0);
+  if (isV4Mapped || isNat64) {
+    const v4 = `${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}`;
+    return isPublicIpv4(v4);
+  }
+  // ULA fc00::/7
+  if ((g[0] & 0xfe00) === 0xfc00) return false;
+  // Link-local fe80::/10
+  if ((g[0] & 0xffc0) === 0xfe80) return false;
+  // Multicast ff00::/8
+  if ((g[0] & 0xff00) === 0xff00) return false;
+  // Documentation 2001:db8::/32
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return false;
+  // Only allow global unicast 2000::/3
+  return (g[0] & 0xe000) === 0x2000;
+}
+
+/** Minimal screen-matching payload: title, body, and safe same-site href only. */
+export function buildWirePayload({ kind, title, body, data }) {
+  const safeTitle = typeof title === 'string' ? title.trim().slice(0, 200) : '';
+  const safeBody = typeof body === 'string' ? body.trim().slice(0, 500) : '';
+  const rawHref = data && typeof data === 'object' ? data.href : null;
+  const safeHref = typeof rawHref === 'string' && RELATIVE_HREF_RE.test(rawHref) && rawHref.length <= 512 ? rawHref : null;
+  return {
+    title: safeTitle,
+    body: safeBody,
+    ...(safeHref ? { href: safeHref } : {}),
+    ...(kind === 'notify.channel.verify' ? { kind: 'notify.channel.verify' } : {}),
+  };
+}
+
+function writeFile0600(filePath, content) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, content, { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, filePath);
+  fs.chmodSync(filePath, 0o600);
+}
+
+export function ensurePushSecrets(
+  filePath,
+  {
+    generateKeys = () => webPush.generateVAPIDKeys(),
+    mintToken = () => crypto.randomBytes(32).toString('base64url'),
+    subject = VAPID_SUBJECT,
+  } = {},
+) {
+  let existing = null;
+  try {
+    existing = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {}
+  if (
+    existing &&
+    typeof existing === 'object' &&
+    typeof existing.publicKey === 'string' &&
+    B64URL_KEY_RE.test(existing.publicKey) &&
+    typeof existing.privateKey === 'string' &&
+    B64URL_KEY_RE.test(existing.privateKey) &&
+    typeof existing.token === 'string' &&
+    existing.token.length >= 32
+  ) {
+    try {
+      fs.chmodSync(filePath, 0o600);
+    } catch {}
+    return {
+      publicKey: existing.publicKey,
+      privateKey: existing.privateKey,
+      token: existing.token,
+      subject: typeof existing.subject === 'string' && existing.subject.startsWith('mailto:') ? existing.subject : subject,
+    };
+  }
+  const { publicKey, privateKey } = generateKeys();
+  const next = {
+    publicKey,
+    privateKey,
+    token: mintToken(),
+    subject,
+    createdAt: new Date().toISOString(),
+  };
+  writeFile0600(filePath, `${JSON.stringify(next, null, 2)}\n`);
+  return {
+    publicKey: next.publicKey,
+    privateKey: next.privateKey,
+    token: next.token,
+    subject: next.subject,
+  };
+}
+
+export class PushIdempotencyStore {
+  constructor(filePath = null, { ttlMs = DEDUP_TTL_MS, now = () => Date.now() } = {}) {
+    this.filePath = filePath;
+    this.ttlMs = ttlMs;
+    this.now = now;
+    this.accepted = new Map();
+    this.inFlight = new Map();
+    if (filePath) this.#load();
+  }
+
+  #load() {
+    let raw = '';
+    try {
+      raw = fs.readFileSync(this.filePath, 'utf8');
+    } catch {
+      return;
+    }
+    const cutoff = this.now() - this.ttlMs;
+    let stale = 0;
+    for (const line of raw.split('\n')) {
+      if (!line) continue;
+      try {
+        const entry = JSON.parse(line);
+        if (typeof entry.key === 'string' && typeof entry.id === 'string' && typeof entry.at === 'number') {
+          if (entry.at >= cutoff) this.accepted.set(entry.key, { id: entry.id, at: entry.at });
+          else stale += 1;
+        }
+      } catch {}
+    }
+    if (stale > 0) this.#compact();
+  }
+
+  #compact() {
+    if (!this.filePath) return;
+    const cutoff = this.now() - this.ttlMs;
+    const lines = [];
+    for (const [key, rec] of this.accepted) {
+      if (rec.at < cutoff) {
+        this.accepted.delete(key);
+        continue;
+      }
+      lines.push(JSON.stringify({ key, id: rec.id, at: rec.at }));
+    }
+    writeFile0600(this.filePath, lines.length ? `${lines.join('\n')}\n` : '');
+  }
+
+  getAccepted(key) {
+    const hit = this.accepted.get(key);
+    if (!hit) return null;
+    if (this.now() - hit.at > this.ttlMs) {
+      this.accepted.delete(key);
+      return null;
+    }
+    return hit.id;
+  }
+
+  recordAccepted(key, id) {
+    const at = this.now();
+    this.accepted.set(key, { id, at });
+    if (this.accepted.size > MAX_DEDUP_ENTRIES) {
+      const oldest = this.accepted.keys().next().value;
+      if (oldest !== undefined) this.accepted.delete(oldest);
+      this.#compact();
+      return;
+    }
+    if (this.filePath) {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true, mode: 0o700 });
+      fs.appendFileSync(this.filePath, `${JSON.stringify({ key, id, at })}\n`, { mode: 0o600 });
+      try {
+        fs.chmodSync(this.filePath, 0o600);
+      } catch {}
+    }
+  }
+
+  async runOnce(key, work) {
+    const prior = this.getAccepted(key);
+    if (prior) return { status: 200, body: { id: prior, deduplicated: true } };
+
+    const active = this.inFlight.get(key);
+    if (active) return active;
+
+    const promise = (async () => {
+      try {
+        const result = await work();
+        if (result.accepted) this.recordAccepted(key, result.id);
+        return result.response;
+      } finally {
+        this.inFlight.delete(key);
+      }
+    })();
+    this.inFlight.set(key, promise);
+    return promise;
+  }
+}
+
+export async function sendEncryptedWebPush({
+  subscription,
+  wirePayload,
+  vapid,
+  urgency = 'high',
+  ttlSeconds = 3600,
+  timeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS,
+  lookup = (hostname) => dns.lookup(hostname, { all: true, verbatim: true }),
+  requestImpl = https.request,
+}) {
+  const parsed = typeof subscription === 'string' ? parsePushSubscription(subscription) : subscription;
+  if (!parsed || !parsed.url) return { ok: false, code: 'endpoint_not_allowed', status: 422 };
+
+  let records;
+  try {
+    records = await lookup(parsed.url.hostname);
+  } catch {
+    return { ok: false, code: 'dns_failed', status: 502, retryable: true };
+  }
+  if (!Array.isArray(records) || records.length === 0) {
+    return { ok: false, code: 'dns_failed', status: 502, retryable: true };
+  }
+  for (const rec of records) {
+    if (!isPublicIp(rec.address)) {
+      return { ok: false, code: 'non_public_ip', status: 422 };
+    }
+  }
+  const pinned = records[0];
+
+  let details;
+  try {
+    details = webPush.generateRequestDetails({ endpoint: parsed.endpoint, keys: parsed.keys }, JSON.stringify(wirePayload), {
+      vapidDetails: {
+        subject: vapid.subject,
+        publicKey: vapid.publicKey,
+        privateKey: vapid.privateKey,
+      },
+      TTL: ttlSeconds,
+      urgency,
+      contentEncoding: 'aes128gcm',
+    });
+  } catch {
+    return { ok: false, code: 'encryption_failed', status: 422 };
+  }
+
+  const endpointUrl = new URL(details.endpoint);
+  const pinnedLookup = (_hostname, options, cb) => {
+    const callback = typeof options === 'function' ? options : cb;
+    if (options && typeof options === 'object' && options.all) {
+      callback(null, [{ address: pinned.address, family: pinned.family }]);
+    } else {
+      callback(null, pinned.address, pinned.family);
+    }
+  };
+
+  return await new Promise((resolve) => {
+    const req = requestImpl(
+      {
+        protocol: 'https:',
+        hostname: endpointUrl.hostname,
+        port: 443,
+        path: `${endpointUrl.pathname}${endpointUrl.search}`,
+        method: details.method || 'POST',
+        headers: details.headers,
+        servername: endpointUrl.hostname,
+        lookup: pinnedLookup,
+        timeout: timeoutMs,
+      },
+      (res) => {
+        // Consume response body bounded so sockets close cleanly; never follow redirects or log bodies.
+        let bytes = 0;
+        res.on('data', (chunk) => {
+          bytes += chunk.length;
+          if (bytes > 8192) res.destroy();
+        });
+        res.on('end', () => {
+          const status = res.statusCode ?? 502;
+          if (status >= 200 && status < 300) {
+            const id = crypto.randomUUID();
+            resolve({ ok: true, status, id });
+          } else if (status === 404 || status === 410) {
+            resolve({ ok: false, gone: true, status: 410, upstreamStatus: status });
+          } else if (status === 429) {
+            resolve({ ok: false, retryable: true, status: 429, upstreamStatus: status });
+          } else if (status >= 500) {
+            resolve({ ok: false, retryable: true, status: 502, upstreamStatus: status });
+          } else {
+            resolve({ ok: false, retryable: false, status: 422, upstreamStatus: status });
+          }
+        });
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ ok: false, retryable: true, status: 504, code: 'upstream_timeout' });
+    });
+    req.on('error', () => {
+      resolve({ ok: false, retryable: true, status: 502, code: 'upstream_network_error' });
+    });
+    if (details.body) req.write(details.body);
+    req.end();
+  });
+}
+
+function bearerMatches(header, expectedToken) {
+  if (typeof header !== 'string' || !header.startsWith('Bearer ')) return false;
+  const given = Buffer.from(header.slice('Bearer '.length), 'utf8');
+  const want = Buffer.from(expectedToken, 'utf8');
+  if (given.length !== want.length) return false;
+  return crypto.timingSafeEqual(given, want);
+}
+
+function readBoundedJson(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    let tooBig = false;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        tooBig = true;
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (tooBig) return resolve({ ok: false, status: 413, error: 'payload_too_large' });
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return resolve({ ok: false, status: 400, error: 'invalid_json' });
+        }
+        resolve({ ok: true, value: parsed });
+      } catch {
+        resolve({ ok: false, status: 400, error: 'invalid_json' });
+      }
+    });
+    req.on('error', () => resolve({ ok: false, status: 400, error: 'read_failed' }));
+  });
+}
+
+export function createPushGatewayServer({
+  secrets,
+  dedupStore = new PushIdempotencyStore(null),
+  sendPush = (args) => sendEncryptedWebPush(args),
+  log = () => {},
+}) {
+  const sendJson = (res, status, payload) => {
+    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(payload));
+  };
+
+  return http.createServer(async (req, res) => {
+    const urlPath = (req.url ?? '/').split('?')[0];
+    if (req.method === 'GET' && urlPath === '/health') {
+      return sendJson(res, 200, { ok: true });
+    }
+    if (req.method !== 'POST' || urlPath !== '/push') {
+      return sendJson(res, 404, { error: 'not_found' });
+    }
+    if (!bearerMatches(req.headers.authorization, secrets.token)) {
+      return sendJson(res, 401, { error: 'unauthorized' });
+    }
+    const idempotencyKey = typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'].trim() : '';
+    if (!IDEMPOTENCY_KEY_RE.test(idempotencyKey)) {
+      return sendJson(res, 400, { error: 'idempotency_key_required' });
+    }
+
+    const bodyRes = await readBoundedJson(req);
+    if (!bodyRes.ok) return sendJson(res, bodyRes.status, { error: bodyRes.error });
+
+    const { channel, to, title, body, kind, severity, data } = bodyRes.value;
+    if (channel !== 'push' || typeof title !== 'string' || typeof body !== 'string') {
+      return sendJson(res, 400, { error: 'invalid_push_request' });
+    }
+
+    const subscription = parsePushSubscription(to);
+    if (!subscription) {
+      log('push rejected=endpoint_not_allowed');
+      return sendJson(res, 422, { error: 'endpoint_not_allowed' });
+    }
+
+    const wirePayload = buildWirePayload({ kind, title, body, data });
+    const urgency = severity === 'critical' || severity === 'action' ? 'high' : 'normal';
+
+    const outcome = await dedupStore.runOnce(idempotencyKey, async () => {
+      const sent = await sendPush({
+        subscription,
+        wirePayload,
+        vapid: {
+          subject: secrets.subject,
+          publicKey: secrets.publicKey,
+          privateKey: secrets.privateKey,
+        },
+        urgency,
+      });
+      if (sent.ok) {
+        log(`push status=${sent.status}`);
+        return { accepted: true, id: sent.id, response: { status: 201, body: { id: sent.id } } };
+      }
+      if (sent.gone) {
+        log(`push status=410 upstream=${sent.upstreamStatus ?? 410}`);
+        return {
+          accepted: false,
+          response: { status: 410, body: { error: 'subscription_gone', upstreamStatus: sent.upstreamStatus ?? 410 } },
+        };
+      }
+      log(`push status=${sent.status} code=${sent.code ?? 'upstream_error'}`);
+      return {
+        accepted: false,
+        response: { status: sent.status, body: { error: sent.code ?? 'upstream_error' } },
+      };
+    });
+
+    return sendJson(res, outcome.status, outcome.body);
+  });
+}
+
+function parseCliArgs(argv) {
+  let secretsPath = null;
+  let dedupPath = null;
+  let port = DEFAULT_PUSH_GATEWAY_PORT;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--secrets') secretsPath = argv[++i];
+    else if (arg === '--dedup') dedupPath = argv[++i];
+    else if (arg === '--port') port = Number(argv[++i]);
+  }
+  if (!secretsPath) throw new Error('--secrets <path> is required');
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(`invalid --port ${port}`);
+  return { secretsPath: path.resolve(secretsPath), dedupPath: dedupPath ? path.resolve(dedupPath) : null, port };
+}
+
+const SELF = fileURLToPath(import.meta.url);
+if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
+  const { secretsPath, dedupPath, port } = parseCliArgs(process.argv.slice(2));
+  const secrets = ensurePushSecrets(secretsPath);
+  const dedupStore = new PushIdempotencyStore(dedupPath);
+  const log = (line) => process.stdout.write(`${new Date().toISOString()} ${line}\n`);
+  const server = createPushGatewayServer({ secrets, dedupStore, log });
+  server.listen(port, LOOPBACK_HOST, () => {
+    log(`beta-push-gateway listening on ${LOOPBACK_HOST}:${port}`);
+  });
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3_000).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}

@@ -332,6 +332,10 @@ export class NotificationDispatcher {
         detail,
         attempted: true,
       });
+      if (channel === 'push' && err instanceof ChannelDeliveryError && (err.status === 404 || err.status === 410)) {
+        // Dead browser push subscription (404 / 410 Gone): remove only if the user still holds this exact address.
+        await this.targets.removeIfAddress(notification.userId, 'push', address).catch(() => undefined);
+      }
       if (status === 'abandoned') await this.noteHealth(notification, channel, address, false, refusalCode);
       return { channel, status, code: refusalCode, detail, retryable: status === 'failed' };
     }

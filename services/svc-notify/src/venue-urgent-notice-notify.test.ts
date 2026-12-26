@@ -1,7 +1,7 @@
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
-import type { NotificationChannel, OutboundMessage } from './channels/channel.js';
+import { ChannelDeliveryError, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { InAppChannel } from './channels/gateway.js';
 import { ChannelRegistry } from './channels/registry.js';
 import { NotificationDispatcher } from './dispatch.js';
@@ -17,11 +17,20 @@ const WALLET_A = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 class SpyChannel implements NotificationChannel {
   readonly unavailableReason = null;
   readonly sent: OutboundMessage[] = [];
+  nextStatus: number | null = null;
 
   constructor(readonly channel: 'email' | 'push' | 'sms') {}
 
   async deliver(message: OutboundMessage) {
     this.sent.push(message);
+    if (this.nextStatus !== null) {
+      const status = this.nextStatus;
+      this.nextStatus = null;
+      throw new ChannelDeliveryError(this.channel, `gateway responded ${status}`, {
+        retryable: status === 429 || status >= 500,
+        status,
+      });
+    }
     return { reference: `${this.channel}-${this.sent.length}` };
   }
 }
@@ -94,6 +103,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent[0]?.address).toBe('https://push.example.invalid/alice-device-token');
     expect(push.sent[0]?.title).toBe('BTC has no stop');
     expect(push.sent[0]?.body).toContain('BTC has no stop. Its worst day this year would cost you $687.');
+    expect(push.sent[0]?.href).toBe('/trade/futures?symbol=BTC-PERP&stop=1');
 
     const aliceInbox = await notify.list({ userId: ALICE, limit: 20, unreadOnly: false });
     const bobInbox = await notify.list({ userId: BOB, limit: 20, unreadOnly: false });
@@ -171,5 +181,44 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent[1]?.body).toContain('BTC has no stop. A 10% rise would cost you $500.');
     expect(push.sent[2]?.body).toContain('BTC stop only covers 40%. Its worst day this year would cost you $320 on the rest.');
     expect(push.sent[3]?.body).toContain('BTC stop comes after liquidation. Its worst day this year would cost you $687.');
+  });
+
+  it('removes dead push subscriptions on upstream 404 or 410 so future notices do not retry them', async () => {
+    const { push, targets, bus } = await setup();
+    const deadSub410 = JSON.stringify({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/dead-410',
+      keys: { p256dh: 'A'.repeat(24), auth: 'B'.repeat(16) },
+    });
+    const deadSub404 = JSON.stringify({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/dead-404',
+      keys: { p256dh: 'C'.repeat(24), auth: 'D'.repeat(16) },
+    });
+
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: deadSub410 });
+    push.nextStatus = 410;
+    await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:dead-410:0' }));
+    expect(await targets.list(ALICE)).toHaveLength(0);
+
+    await verifyTarget(targets, { userId: BOB, channel: 'push', address: deadSub404 });
+    push.nextStatus = 404;
+    await bus.publish('venueUrgentNotice', makeUrgent({ userId: BOB, alertKey: 'urgent:dead-404:0' }));
+    expect(await targets.list(BOB)).toHaveLength(0);
+  });
+
+  it('strips a shared device push subscription from the first user once another user verifies it', async () => {
+    const { push, targets, bus } = await setup();
+    const sharedEndpoint = 'https://fcm.googleapis.com/fcm/send/shared-laptop-device';
+    const subAsAlice = JSON.stringify({ endpoint: sharedEndpoint, keys: { p256dh: 'A'.repeat(24), auth: 'B'.repeat(16) } });
+    const subAsBob = JSON.stringify({ keys: { auth: 'C'.repeat(16), p256dh: 'D'.repeat(24) }, endpoint: sharedEndpoint });
+
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: subAsAlice });
+    await verifyTarget(targets, { userId: BOB, channel: 'push', address: subAsBob });
+
+    // Alice's device target was removed when Bob verified the same endpoint, so Alice's urgent notice never reaches Bob's device.
+    expect(await targets.verified(ALICE)).toHaveLength(0);
+    expect(await targets.verified(BOB)).toHaveLength(1);
+
+    await bus.publish('venueUrgentNotice', makeUrgent({ userId: ALICE, alertKey: 'urgent:alice-after-handover:0' }));
+    expect(push.sent).toHaveLength(0);
   });
 });
