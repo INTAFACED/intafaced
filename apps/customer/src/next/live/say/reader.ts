@@ -1902,8 +1902,11 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   let how: Size | null = null;
   if (!free && (risk ?? size)?.unit === '%')
     return no('size', 'Your account can’t be read right now, so a part of it can’t be worked out.');
+  if (size?.unit === '%' && !risk && free?.free === null)
+    return no('size', 'What you can use isn’t known right now, so a part of it can’t be worked out.');
   if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? round(mul(free!.equity, risk.n / 100n), 2) : risk.n) };
-  else if (size && size.unit === '%' && free) how = { in: 'quote', amount: text(round(mul(free.free, size.n / 100n), 2)) };
+  else if (size && size.unit === '%' && free && free.free !== null)
+    how = { in: 'quote', amount: text(round(mul(free.free, size.n / 100n), 2)) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
   // Nobody means cents.
   else if (size && (size.coins || size.n < ONE)) {

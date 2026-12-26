@@ -190,7 +190,7 @@ export function usePlan(m: Market) {
   );
   const mark = quote?.mark;
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
-  const sizeText = size ?? (a && unit === 'quote' ? suggested(a.free, m) : '');
+  const sizeText = size ?? (a?.free && unit === 'quote' ? suggested(a.free, m) : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {

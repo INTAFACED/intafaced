@@ -408,7 +408,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     const no = notSure('balances', plug.account) ?? (plug.money?.places && notSure('balances', plug.money.places));
     if (no) return no;
     return say(
-      `You can use ${usd(account.free, false)} in trading`,
+      account.free === null ? 'What you can use in trading isn’t known right now' : `You can use ${usd(account.free, false)} in trading`,
       places.map((p) => {
         const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
         return says(
