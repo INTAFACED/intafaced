@@ -13,13 +13,14 @@ const MOST = { in: { first: 840, again: 90 }, out: { first: 420, again: 85 } },
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
 const PATIENCE = 600;
 /** How long the desk stays for what `go` is told to wait for. */
-const HOLDS = 900;
+const HOLDS = 2_000;
 
 export interface Way {
   /**
    * `there`: what has to stand below the desk before it goes, such as the result of a decision. Such a moment is seen once, so it is as long as the first
-   * time. False: nothing moves (`to` is null, or this person asked for less movement), and `change` was not called. What still
-   * moved has ended.
+   * time. For whoever asked for less movement the desk stands still until then, and is gone at once.
+   * False: nothing moves (`to` is null, or less movement is asked for and nothing has to be waited for), and `change` was not called. What still moved has
+   * ended.
    */
   go(to: 'in' | 'out' | null, change: () => void, there?: string): boolean;
   close(): void;
@@ -45,6 +46,8 @@ interface Run {
   desk: Stays | null;
   /** The desk stands still until this is there, and no longer than `HOLDS`. */
   holds: { there: string; since: number } | null;
+  /** Less movement is asked for: nothing is drawn. */
+  calm: boolean;
 }
 
 /** The second half of a double press belongs to the first: it never leads straight back. Counted from when the hand came down, however late the page hears of it. */
@@ -99,6 +102,7 @@ export function openWay(): Way {
     if (was) way.runs = false;
   };
   const paint = (one: Run, now: number): void => {
+    if (one.calm) return;
     if (one.take.stands) one.desk?.leave(one.take.stands(one.at, one.stage), one.stage.k);
     if (!one.waits) return one.take.paint(pen!, one.at, one.stage);
     waiting(pen!, now - one.waits, one.stage);
@@ -124,6 +128,7 @@ export function openWay(): Way {
         one.holds = null;
         one.until = now + one.least;
         homeRests();
+        if (one.calm) return end();
       }
     } else if (one.waits) {
       const late = now - one.waits > PATIENCE;
@@ -194,8 +199,10 @@ export function openWay(): Way {
   return {
     go(to, change, there) {
       end();
-      if (!to || !pen || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!to || !pen || (calm && !there)) return false;
       fit();
+      if (calm) pen.clearRect(0, 0, canvas.width, canvas.height);
       const now = performance.now(),
         time = been[to] && !there ? 'again' : 'first',
         may = MOST[to][time],
@@ -221,6 +228,7 @@ export function openWay(): Way {
         size: { w: innerWidth, h: innerHeight },
         desk: null,
         holds: null,
+        calm,
       };
       way.runs = true;
       over.hidden = false;
