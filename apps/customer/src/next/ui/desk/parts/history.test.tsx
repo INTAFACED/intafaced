@@ -421,9 +421,14 @@ test('History of a lent account has closed trades with their day, and of a paste
     ['ETH', 'short', '−$0.004', '19 Dec'],
   ]);
   expect(tabs()).toEqual(['Closed trades']);
-  expect(document.querySelector('.historyNav small')?.textContent).toBe('After fees, before funding · since 3 Dec');
+  expect(document.querySelector('.historyNav small')?.textContent).toBe(
+    'After fees, before funding · since 3 Dec. Entry and exit would tell whose account this is, so they are left out.',
+  );
+  // Catches: such a row pressed for the trade that was, and the market of today opened as if it were that trade.
+  expect(document.querySelectorAll('tbody button')).toHaveLength(0);
 
   await shown(`0x${'c0'.repeat(20)}`);
+  expect(document.querySelector('.historyNav small')?.textContent).toBe('After fees, before funding · since 3 Dec');
   expect(tabs()).toEqual(['Closed trades', 'Fills']);
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.historyNav button')].at(-1)!.click());
   // what a coin brought when it was sold isn't told: it is not an entry

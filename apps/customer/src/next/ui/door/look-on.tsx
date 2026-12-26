@@ -59,7 +59,7 @@ export function LookOn({ plug, go, phone }: Onward): JSX.Element | null {
           'Look at real trades first, without an account'
         ) : (
           <>
-            Go on with {found.address ? 'the account you read' : 'the account you looked at'}
+            Back to {found.address ? 'the account you read' : 'the account you looked at'}
             {lost && of ? (
               <small>
                 {theTrades(of, 'Its')} lost <b className="down">{cash(lost)}</b> in ten minutes

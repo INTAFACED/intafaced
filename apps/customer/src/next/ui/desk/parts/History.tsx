@@ -335,7 +335,10 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
       <div className="historyNav">
         <Tabs items={['Closed trades', ...(lent ? [] : ['Fills'])]} value={tab} onChange={choose} kind="under" />
         {before && tab === 'Closed trades' ? (
-          <small className="muted">After fees, before funding{since ? ` ·${since}` : null}</small>
+          <small className="muted">
+            After fees, before funding{since ? ` ·${since}` : null}
+            {lent && before.closed.length ? '. Entry and exit would tell whose account this is, so they are left out.' : null}
+          </small>
         ) : null}
       </div>
       {tab === 'Fills' ? (
@@ -347,9 +350,8 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
           cols={['Market', 'Side', 'Result', lent ? 'Day (UTC)' : 'Closed']}
           row={(r) => (
             <tr key={r.id}>
-              <td>
-                <MarketLink id={r.market} />
-              </td>
+              {/* Five of the first who came pressed such a row for the trade and got the market of today. Where there is nothing more to see, nothing is to press. */}
+              <td>{lent ? <b title={called(r.market)}>{base(r.market)}</b> : <MarketLink id={r.market} />}</td>
               <td>{r.side}</td>
               <td className={tone(r.result)}>{small(r.result) ? booked(r.result, true) : cash(r.result, true)}</td>
               <td>{lent ? utcDay(r.at) : `${day(r.at)} · ${clock(r.at)}`}</td>
