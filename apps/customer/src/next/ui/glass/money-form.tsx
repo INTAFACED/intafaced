@@ -389,8 +389,23 @@ export function Form({ t, set, unsure }: { t: Till; set: Set; unsure?: boolean }
   const go = (d: MoneyDraft | null, ok: boolean): void => {
     if (d && ok) open('go', { k: 'suremoney', draft: d }, true);
   };
+  // It opened on "Withdraw" and slid over to "Add money" once the empty wallet was read. A slow answer never keeps the form away.
+  const [holds, letGo] = useState(true);
+  useEffect(() => {
+    if (!unsure) return;
+    const late = setTimeout(() => letGo(false), 1200);
+    return () => clearTimeout(late);
+  }, [unsure]);
+  if (unsure && holds)
+    return (
+      <div className="m-form">
+        <p className="m-note" role="status">
+          Reading your wallet…
+        </p>
+      </div>
+    );
   return (
-    <div className="m-form" data-open={(t.mode !== 'add' && t.text !== '') || undefined} data-unsure={unsure || undefined}>
+    <div className="m-form" data-open={(t.mode !== 'add' && t.text !== '') || undefined}>
       <Lens<Mode>
         of={[
           // the same word as on Home for the same thing

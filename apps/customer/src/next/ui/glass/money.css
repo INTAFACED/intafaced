@@ -876,11 +876,6 @@
     stroke: var(--w2);
   }
 }
-@keyframes unsure {
-  from {
-    opacity: 0;
-  }
-}
 @keyframes routes {
   from {
     opacity: 0;
@@ -1373,10 +1368,6 @@
     flex-direction: column;
     padding-top: 12px;
     animation: in 0.28s var(--ease);
-  }
-  /* Opened on "Withdraw", it slid over to "Add money" as soon as the empty wallet was read. A slow answer never keeps the form away. */
-  &[data-unsure] {
-    animation: unsure 1.2s step-end both;
   }
   & h3 {
     font-size: 15px;
