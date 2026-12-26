@@ -105,7 +105,7 @@ const MarkRow = z.object({
 });
 
 export class SqlUrgentNoticeStore implements UrgentNoticeStore {
-  constructor(private readonly sql: Sql) {}
+  constructor(readonly sql: Sql) {}
 
   async reads(venueId: string) {
     return ReadRow.array().parse(

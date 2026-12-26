@@ -164,7 +164,7 @@ export function worstDayFromCandles(candles: readonly VenueCandle[], nowMs: numb
 /** Whether a stop triggers at or past liquidation (matches `liquidatedFirst` in `exit-figures.ts`). */
 function liquidatedFirst(position: Pick<UserVenuePosition, 'side' | 'liquidationPrice'>, triggerPrice: Amount): boolean | null {
   const end = position.liquidationPrice;
-  if (!end.known) return end.none ? false : null;
+  if (!end.known) return 'none' in end && end.none ? false : null;
   if (triggerPrice <= ZERO || end.value <= ZERO) return null;
   return position.side === 'long' ? triggerPrice <= end.value : triggerPrice >= end.value;
 }
