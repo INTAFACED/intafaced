@@ -138,6 +138,7 @@ import {
 } from './local-test-site.mjs';
 import {
   addressesIn,
+  besideSocketPath,
   encodeHostSpawnEnv,
   extractUrlValues,
   hostArgv,
