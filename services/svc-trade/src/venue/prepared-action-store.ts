@@ -12,6 +12,7 @@ import {
   type VenueOrderType,
   type VenueSignature,
   type VenueSubmitOutcome,
+  type BuilderFeeShare,
 } from '@intafaced/venue-contracts';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 import { assertNotSentAlready } from './same-order.js';
@@ -91,6 +92,12 @@ export interface PreparedActionStore {
     account: { readonly owner: string; readonly subAccount: string | null },
     venueClientOrderIds: readonly string[],
   ): Promise<ReadonlySet<string>>;
+  /** The same orders, each with the parts of its builder fee that the venue credits to others. None: the whole fee is ours. */
+  builderFeeSharesOf(
+    venueId: string,
+    account: { readonly owner: string; readonly subAccount: string | null },
+    venueClientOrderIds: readonly string[],
+  ): Promise<BuilderFeeSharesByOrder>;
 
   ownerSignedAccounts(userId: string, venueId: string): Promise<OwnerSignedAccount[]>;
 
@@ -191,9 +198,12 @@ export interface RoutedOrder {
   readonly venueClientOrderId: string;
 }
 
+export type BuilderFeeSharesByOrder = ReadonlyMap<string, readonly BuilderFeeShare[]>;
+
 interface SentOrder {
   readonly venueClientOrderId: string;
   readonly feeBps: Amount | null;
+  readonly shares: readonly BuilderFeeShare[];
   readonly accepted: boolean;
 }
 
@@ -205,6 +215,7 @@ export function ordersOf({ prepared, lastOutcome }: Pick<StoredVenueAction, 'pre
       {
         venueClientOrderId: prepared.venueClientOrderId,
         feeBps: prepared.builderFee?.feeBps ?? null,
+        shares: prepared.builderFee?.shares ?? [],
         accepted: took,
       },
     ];
@@ -216,6 +227,7 @@ export function ordersOf({ prepared, lastOutcome }: Pick<StoredVenueAction, 'pre
       {
         venueClientOrderId: venueClientOrderId(prepared.venueId, order.clientOrderKey),
         feeBps: order.builderFee?.feeBps ?? null,
+        shares: order.builderFee?.shares ?? [],
         accepted: placed?.accepted === true,
       },
     ];
@@ -225,6 +237,7 @@ export function ordersOf({ prepared, lastOutcome }: Pick<StoredVenueAction, 'pre
   return prepared.intent.orders.map((order, i) => ({
     venueClientOrderId: venueClientOrderId(prepared.venueId, order.clientOrderKey),
     feeBps: order.builderFee?.feeBps ?? null,
+    shares: order.builderFee?.shares ?? [],
     accepted: took && legs[i]?.accepted === true,
   }));
 }
@@ -312,7 +325,11 @@ const tookOrder = (row: StoredVenueAction, venueClientOrderId: string) =>
 
 const sameAddress = (a: string | null, b: string | null) => (a === null || b === null ? a === b : a.toLowerCase() === b.toLowerCase());
 
-function sentWithOurFee(row: StoredVenueAction, venueId: string, account: { owner: string; subAccount: string | null }): string[] {
+function sentWithOurFee(
+  row: StoredVenueAction,
+  venueId: string,
+  account: { owner: string; subAccount: string | null },
+): readonly SentOrder[] {
   const p = row.prepared;
   if (
     !row.signature ||
@@ -321,9 +338,16 @@ function sentWithOurFee(row: StoredVenueAction, venueId: string, account: { owne
     !sameAddress(p.account.subAccount ?? null, account.subAccount)
   )
     return [];
-  return ordersOf(row)
-    .filter((o) => o.feeBps !== null)
-    .map((o) => o.venueClientOrderId);
+  return ordersOf(row).filter((o) => o.feeBps !== null);
+}
+
+/** One id can stand on two actions of an account. The one the venue took is the one its fills belong to. */
+function sharesByOrder(sent: readonly SentOrder[], venueClientOrderIds: readonly string[]): BuilderFeeSharesByOrder {
+  const wanted = new Set(venueClientOrderIds);
+  const out = new Map<string, readonly BuilderFeeShare[]>();
+  for (const o of [...sent].sort((x, y) => Number(y.accepted) - Number(x.accepted)))
+    if (wanted.has(o.venueClientOrderId) && !out.has(o.venueClientOrderId)) out.set(o.venueClientOrderId, o.shares);
+  return out;
 }
 
 const marketsOf = (intent: VenueIntent): readonly string[] =>
@@ -650,10 +674,14 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     account: { owner: string; subAccount: string | null },
     venueClientOrderIds: readonly string[],
   ) {
-    const wanted = new Set(venueClientOrderIds);
-    const out = new Set<string>();
-    for (const row of this.rows.values()) for (const id of sentWithOurFee(row, venueId, account)) if (wanted.has(id)) out.add(id);
-    return out;
+    return new Set((await this.builderFeeSharesOf(venueId, account, venueClientOrderIds)).keys());
+  }
+
+  async builderFeeSharesOf(venueId: string, account: { owner: string; subAccount: string | null }, venueClientOrderIds: readonly string[]) {
+    return sharesByOrder(
+      [...this.rows.values()].flatMap((row) => sentWithOurFee(row, venueId, account)),
+      venueClientOrderIds,
+    );
   }
 
   async orderLabels(
@@ -1189,17 +1217,25 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     account: { owner: string; subAccount: string | null },
     venueClientOrderIds: readonly string[],
   ) {
-    const out = new Set<string>();
-    if (venueClientOrderIds.length === 0) return out;
+    return new Set((await this.builderFeeSharesOf(venueId, account, venueClientOrderIds)).keys());
+  }
+
+  async builderFeeSharesOf(
+    venueId: string,
+    account: { owner: string; subAccount: string | null },
+    venueClientOrderIds: readonly string[],
+  ): Promise<BuilderFeeSharesByOrder> {
+    if (venueClientOrderIds.length === 0) return new Map();
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, prepared, signature, last_outcome FROM trade.user_venue_actions
       WHERE venue_id = ${venueId} AND signature IS NOT NULL
         AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])}))
           OR kind IN ('place_orders', 'replace_order'))
         AND lower(prepared->'account'->>'owner') = lower(${account.owner})`;
-    const wanted = new Set(venueClientOrderIds);
-    for (const row of rows.map(fromRow)) for (const id of sentWithOurFee(row, venueId, account)) if (wanted.has(id)) out.add(id);
-    return out;
+    return sharesByOrder(
+      rows.map(fromRow).flatMap((row) => sentWithOurFee(row, venueId, account)),
+      venueClientOrderIds,
+    );
   }
 
   async orderLabels(

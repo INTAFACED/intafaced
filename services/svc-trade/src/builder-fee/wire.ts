@@ -75,6 +75,7 @@ export function wireBuilderFees(deps: {
           ledger,
           store: builderFeeStore,
           routedOrders: (venueId, ids) => venueActions.builderFeeOrders(venueId, ids),
+          ourOrders: (venueId, account, ids) => venueActions.builderFeeSharesOf(venueId, account, ids),
           builder: parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? null,
           now: () => new Date(),
         },
@@ -157,7 +158,7 @@ export function wireBuilderFees(deps: {
               venue: () => door.venue(),
               ledger,
               store: builderFeeStore,
-              ourOrders: (venueId, account, ids) => venueActions.sentBuilderFeeOrders(venueId, account, ids),
+              ourOrders: (venueId, account, ids) => venueActions.builderFeeSharesOf(venueId, account, ids),
               onStop: (stop) =>
                 log.error({ alert: 'trade.builder_fee_poster_stopped', job: 'venue.builder_fees', ...stop }, 'builder-fee poster stopped'),
               now: () => new Date(),

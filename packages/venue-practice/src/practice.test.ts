@@ -666,6 +666,49 @@ describe('an entry with its stop and target', () => {
     ]);
   });
 
+  // Catches: a leader who gets nothing, or too much, when an order fills in parts, when its stop goes off, when it is refused, when the same
+  // signed order comes twice, or after a restart.
+  it('credits each address the order names with its part of the builder fee, and the builder with what is left', async () => {
+    const w = btc();
+    const [builder, leader] = [`0x${'ab'.repeat(20)}`, `0x${'1d'.repeat(20)}`];
+    const earned = async () =>
+      Promise.all(
+        [builder, leader].map(async (who) => {
+          const { value } = await w.venue.builderTotals(who);
+          return value.known ? f(value.value.assets[0]!.earned) : null;
+        }),
+      );
+    const terms = { builder, feeBps: a('2.5'), shares: [{ address: leader, perHundredThousand: 60_000 }] };
+    await send(w, ann, { kind: 'approve_builder_fee', builder, maxFeeBps: a('2.5') });
+    const book = { coin: 'BTC', bids: [{ px: '100000', sz: '1' }] };
+    w.venue.onBook({
+      ...book,
+      timeMs: ++w.now,
+      asks: [
+        { px: '100010', sz: '0.05' },
+        { px: '100020', sz: '3' },
+      ],
+    });
+
+    const group = together(market('buy', { amount: '0.15', price: '101000' }), '0.15');
+    const signed = { ...group, orders: group.orders.map((one) => ({ ...one, builderFee: terms })) };
+    expect(taken(await send(w, ann, signed))).toBe(true);
+    expect(taken(await send(w, ann, signed))).toBe(false);
+    // 2.5 basis points of 5,000.50 and of 10,002, and 60% of each.
+    expect((await fillsOf(w, ann)).map((x) => f(x.builderFee))).toEqual(['1.250125', '2.5005']);
+    expect(await earned()).toEqual(['1.50025', '2.250375']);
+
+    const above = order('buy', { amount: '0.01', price: '100000', builderFee: { ...terms, feeBps: a('2.6') } });
+    expect(await codeOf(send(w, ann, above))).toBe('builder_fee_not_approved');
+    const whole = { ...terms, shares: [{ address: leader, perHundredThousand: 100_000 }] };
+    expect(await codeOf(send(w, ann, order('buy', { amount: '0.01', price: '100000', builderFee: whole })))).toBe('not_offered');
+    expect(await earned()).toEqual(['1.50025', '2.250375']);
+
+    w.live('BTC', { bid: '98990', ask: '99000' });
+    expect((await fillsOf(w, ann)).map((x) => f(x.builderFee)).at(-1)).toBe('3.712125');
+    expect(await earned()).toEqual(['2.9851', '4.47765']);
+  });
+
   // Catches: a stop left behind by an entry that never happened, which would later close another position.
   it('leaves no stop behind when the entry is refused or cancelled', async () => {
     const w = btc();
