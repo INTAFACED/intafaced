@@ -183,7 +183,7 @@ const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').List
 
 function Settings() {
   const { settings, setSettings, popup } = useShell();
-  const labels: Partial<Record<keyof DeskOptions, string>> = { volume: 'Volume bars', levels: 'Show positions and orders on chart' };
+  const labels: Partial<Record<keyof DeskOptions, string>> = { volume: 'Volume bars', levels: 'Positions and orders on chart' };
   return (
     <Card title="Desk settings">
       {(Object.keys(labels) as (keyof DeskOptions)[]).map((k) => (

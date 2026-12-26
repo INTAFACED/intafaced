@@ -30,7 +30,7 @@ export function TicketOptions() {
       />
       <small>Open positions keep their leverage.</small>
       <div className="spread sizeButtons">
-        Size buttons
+        Sizes
         <span>
           {options.sizes.map((value, i) => (
             <select

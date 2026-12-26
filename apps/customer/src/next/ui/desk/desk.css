@@ -2461,7 +2461,7 @@
   & .ticketPreferences .spread {
     gap: 4px;
   }
-  /* On a narrow order box the four sizes stand under their name. */
+  /* Where the four sizes don't fit beside their name, they stand under it. */
   & .ticketPreferences .sizeButtons {
     flex-wrap: wrap;
     & > span {
