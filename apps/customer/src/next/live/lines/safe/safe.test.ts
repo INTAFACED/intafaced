@@ -771,9 +771,11 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     have.set({
       is: 'known',
       value: {
+        everything: '7500',
         places: [place('trading', '5000'), place('wallet', '2500')],
         holdings: [holding('trading', 'USDC', '5000'), holding('wallet', 'USDC', '2500')],
         gaps: [],
+        flying: [],
         copied: false,
       },
       at: NOW,

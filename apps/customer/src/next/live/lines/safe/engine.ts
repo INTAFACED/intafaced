@@ -251,7 +251,7 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
     until: null,
     figures: [
       ...figures,
-      ...(inTransit > 0n ? [{ name: 'on its way', amount: formatDec(inTransit), unit: 'USDC' }] : []),
+      ...(inTransit > 0n ? [{ name: 'on its way', amount: formatDec(inTransit), unit: 'USDC' as const }] : []),
       { name: 'move', amount: offer.amount, unit: 'USDC' },
       { name: 'fee', amount: offer.fee, unit: 'USDC' },
       { name: 'arrives', amount: offer.arrives, unit: 'USDC' },
