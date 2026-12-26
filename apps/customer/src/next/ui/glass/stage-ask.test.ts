@@ -6,6 +6,7 @@ import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
 import { understood } from './asked.tsx';
+import { asksMuch } from '../phone/opens.ts';
 import { formsOf } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -273,6 +274,8 @@ it('takes the price a coin has to come to out of the sentence, and never for how
   expect(opens('buy sol at 55').typed).toEqual({ way: 'buy', at: '55' });
   expect(opens('buy sol 500').typed).toEqual({ way: 'buy', amount: '500' });
   expect(opens('sell 2 sol at 70').typed).toEqual({ way: 'sell', amount: '2', at: '70' });
+  // Never at once for less than the target that was said.
+  expect(opens('sell 2 sol take profit at 80').typed).toEqual({ way: 'sell', amount: '2', at: '80' });
   expect(opens('sell $100 of my sol above 70').typed).toEqual({ way: 'sell', amount: '$100', at: '70' });
   expect(opens('sell half of my sol at 70').typed).toEqual({ way: 'sell', amount: '1.75', at: '70' });
   expect(opens('sell all my sol at 70').typed).toEqual({ way: 'sell', amount: '3.5', at: '70' });
@@ -587,6 +590,18 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
   ]);
   expect(titles('Buy 500, no wait, 300 of eth')).toEqual(['Buy Ethereum, $300']);
   expect(titles('buy me some bitcoin')).toEqual(['Buy Bitcoin']);
+  expect(titles('i want some bitcoin')).toEqual(['Buy Bitcoin']);
+  // The phone opens that form and asks how much. A number the form can't hold is never left out in silence.
+  const phone = (line: string) => formsOf(mine, line).some((one) => asksMuch(one, line));
+  expect(['buy me some bitcoin', 'buy bitcoin', 'buy 2 eth', 'buy eth stop 1400', 'buy ME'].map(phone)).toEqual([
+    true,
+    true,
+    false,
+    false,
+    false,
+  ]);
+  // A stop's price is no price to buy at.
+  expect(titles('buy 500 of eth with a stop at 1400')[0]).toBe('Buy Ethereum, $500, without the stop');
   expect(titles('buy ME')).toEqual(['Long Magic Eden']);
   expect(titles('buy me 50')).toEqual(['Buy a coin']);
   expect(titles('alert me when bitcoin is near 90000')).toEqual(['Tell me when Bitcoin reaches 90,000']);

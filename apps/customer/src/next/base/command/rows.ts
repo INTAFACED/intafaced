@@ -24,6 +24,7 @@ import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
+import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
 import { keys } from '../keys.ts';
 
@@ -494,12 +495,16 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 
 // ---------------------------------------------------------------- a trade in one line
 
+/** "Give me 500 dollars of eth" with "buy" in front, or the text as it was. */
+const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
+
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   // A question beyond the vocabulary can still be an old price lookup, but never a trade.
   if (questionsOn(s.plug) && soundsLikeQuestion(text)) return null;
   const [first = '', ...more] = text.trim().split(/\s+/),
-    own = s.mine.word(first);
-  let line = text,
+    own = s.mine.word(first),
+    asked = own ? text : wants(names, text);
+  let line = asked,
     word: string | null = null,
     missed: string | null = null,
     ghost = '';
@@ -511,7 +516,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!spoken && !soundsLikeATrade(text)) return null;
+  } else if (!spoken && !soundsLikeATrade(asked)) return null;
   if (missed) {
     const said: Said = {
       draft: null,
@@ -560,6 +565,9 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
       said = { ...said, next: said.next.map((n) => (n.startsWith(own) ? asked + n.slice(own.length) : n)) };
     }
   }
+  // "Buy 500 of eth, actually no": it says that nothing is left of it, and offers nothing else.
+  if (!said.draft && said.problems[0]?.words.startsWith('Cancelled'))
+    return row(s, 'step:none', 'Cancelled', '', { is: 'step' }, 'cancelled', 'Nothing was prepared.');
   // A name people say that the plug doesn't know: "google". One market carries it, or none is taken.
   if (!said.draft)
     for (const p of said.parts) {
@@ -759,7 +767,8 @@ export function find(s: Seen, raw: string): readonly Group[] {
       weight: 0,
     });
   const alts = s.alternatives?.() ?? [];
-  const typedDirect = typedRow(s, names, expand(s, text));
+  // What somebody wants to have is a purchase, and no question what it is worth.
+  const typedDirect = wants(names, text) === text ? typedRow(s, names, expand(s, text)) : null;
   const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, a).trim())].filter(Boolean))] : [];
   // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
   let typedConflict: { question: string; choices: readonly { line: string; title: string; note: string }[] } | null = null;
@@ -796,6 +805,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
   );
   const typedNow = typedConflict || lineWins ? null : typedDirect,
     line = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names);
+  if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
   // Spoken disambiguation: show ONLY the question heading (e.g. "$50 or $15?") and its human-readable answers,
   // with NO duplicate disabled line row and NO unrelated search noise.
   let spokenAsk: string | null = null;

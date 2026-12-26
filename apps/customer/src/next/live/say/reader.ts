@@ -32,6 +32,7 @@ import {
 } from './seen';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
+import { wished } from '../../base/command/wished';
 import { corrects, eitherIn } from './restate';
 import { normalizeSpoken, type SpokenOutcome } from './spoken';
 
@@ -397,7 +398,13 @@ function meantIn(all: readonly Market[], line: string): readonly Market[] {
   return left;
 }
 
-function saySingle(s: Mine, look: Look, every: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+  const line = wished(typedLine, (w) => names(every).exact.has(w));
+  // "Give me 500 dollars of eth" goes on as "buy 500 dollars of eth", and whoever reads the words again is told so.
+  if (line !== typedLine) {
+    const said = saySingle(s, look, every, line, here0, how0);
+    return said.meant === undefined ? { ...said, meant: line } : said;
+  }
   const all = meantIn(every, line);
   const trimmed = line.trim();
   if (!trimmed) return sayCore(s, look, all, line, here0, how0);

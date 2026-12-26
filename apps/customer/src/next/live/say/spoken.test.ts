@@ -1404,6 +1404,47 @@ describe('an everyday word is a coin only where a coin stands', () => {
   ])('asks: %s', (line, want) => expect(offered(line)).toMatch(want));
 });
 
+// Catches: "give me 500 dollars of eth" answered with what that is worth, and a question about it taken for an order (26 Dec 2026).
+describe('an amount somebody wants to have is a purchase, a question about it is none', () => {
+  it.each([
+    ['give me 500 dollars of eth', 'long ETH-USDC 500 quote'],
+    ['i want 500 of eth', 'long ETH-USDC 500 quote'],
+    ['Give me five hundred dollars of bitcoin.', BTC_500],
+    ['gimme 500 of eth, no wait, 300', ETH_300],
+    ["i'd like 300 dollars of eth please", ETH_300],
+    ['i want half a bitcoin', 'long BTC-USDC 0.5 base'],
+    ['gib mir 500 dollar bitcoin', BTC_500],
+    ['ich möchte 300 dollar eth', ETH_300],
+    ['ich möchte 300 dollar eth kaufen', ETH_300],
+    ['i want 500 of eth, make that btc', BTC_500],
+  ])('%s', (line, want) => expect(offered(line)).toBe(want));
+
+  it.each([
+    'how much is 500 dollars of eth?',
+    'give me 500 dollars of eth?',
+    'i want 0.5 btc in usd',
+    'give me 2 eth in dollars',
+    'give me the price of eth',
+    'give me 3 reasons to buy eth',
+    'i want 5% of eth',
+    'i want 3 eth alerts',
+    'i need a link',
+    // The other way round: whoever wants a coin off or sold is never offered more of it.
+    "i'll take 2 eth off",
+    "i'll take 500 dollars of eth off",
+    "i'll take 500 off eth",
+    'i want 500 of eth gone',
+    'i want 500 of eth sold',
+    'i need 2 eth closed',
+    'i want 500 of eth out',
+    'give me 500 dollars for eth',
+    'ich will 300 eth verkaufen',
+    'ich möchte 300 dollar eth shorten',
+    'ich will 300 eth loswerden',
+    'gib mir 500 dollar für eth',
+  ])('no order: %s', (line) => expect(run(line, { profile: 'empty', owns: true }).draft).toBeNull());
+});
+
 // Catches: "close move" with ETH on screen offered as closing ETH, and "cancel move" as cancelling every order, once MOVE is taken for a word.
 it('never puts the coin on the screen, or all of them, in the place of the one that was named', () => {
   for (const line of [
