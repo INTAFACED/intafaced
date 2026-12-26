@@ -4,6 +4,7 @@ import type { Dec, Trade } from '../../../plug';
 import type { Activity } from '../../../plug/money';
 import type { Away } from '../../../plug/markets';
 import { age } from '../../../base/format';
+import { AGAIN, useAgainWith } from '../../../base/again';
 import { isZero } from '../../../base/dec';
 import { urgencyOf } from '../../../base/one-line';
 import type { Line } from '../../../plug/lines';
@@ -228,7 +229,8 @@ function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: L
     { popup } = shell,
     { kept, words, keep } = useKept();
   const last = trades?.[0],
-    fresh = !!last && last.closedAt >= since;
+    fresh = !!last && last.closedAt >= since,
+    again = useAgainWith(p, last, () => shell.go('replay'));
   // What this line said once it says again after a reload.
   const said = useEffectEvent((id: string) => tell(id)),
     news = fresh ? last.id : null;
@@ -273,6 +275,11 @@ function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: L
         <SaidWas trade={last} />
       </button>
       <Picture trade={last} />
+      {again && (
+        <button type="button" onClick={again}>
+          {AGAIN}
+        </button>
+      )}
       {win && win.button && (
         <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
           {win.button} to safe money

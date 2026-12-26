@@ -3,6 +3,7 @@ import { pageForLine } from './columns/one-line.ts';
 import { Command, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
+import { REPLAY_ALSO, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
 
@@ -58,8 +59,8 @@ export function createRoomCommand({
     });
   places.push({
     id: 'replay',
-    title: 'Your costliest ten minutes',
-    also: 'both futures replay ten minutes live twice hyperliquid worst decision',
+    title: REPLAY_TITLE,
+    also: REPLAY_ALSO,
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
   });

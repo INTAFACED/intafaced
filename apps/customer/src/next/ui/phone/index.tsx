@@ -45,7 +45,7 @@ const MarketsRoom = later<object>(() => import('./room-markets.tsx').then((m) =>
 const MoneyRoom = later<object>(() => import('./room-money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<object>(() => import('./room-activity.tsx').then((m) => m.ActivityRoom));
 const ReplayRoom = later<{ plug: Plug; back: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
-  import('../replay/index.tsx').then((m) => m.ReplayRoom),
+  import('../replay/asked.tsx').then((m) => m.AskedReplayRoom),
 );
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
 const Tuner = later<{ shut(): void }>(

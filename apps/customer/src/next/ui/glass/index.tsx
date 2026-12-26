@@ -40,7 +40,7 @@ const ReplayRoom = later<{
   phone: boolean;
   leave?: ProductProps['leave'];
   onDeskOpen?: (open: boolean) => void;
-}>(() => import('../replay/index.tsx').then((m) => m.ReplayRoom));
+}>(() => import('../replay/asked.tsx').then((m) => m.AskedReplayRoom));
 const Stage = later<RoomProps>(
   () => import('./stage.tsx').then((m) => m.Stage),
   (p) => p.shut,

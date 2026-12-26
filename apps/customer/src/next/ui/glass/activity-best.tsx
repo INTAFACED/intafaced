@@ -6,6 +6,7 @@ import { add, isZero, sign } from '../../base/dec.ts';
 import { closedParts, noneEnded } from '../../base/ended.ts';
 import type { Day } from '../../plug/money.ts';
 import { madeIn, partsIn, withRest } from '../columns/cents.ts';
+import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
 import { Face, Sign, cash, day, everyTrade, tone, useKnown, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
@@ -469,7 +470,8 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
       .slice(0, n),
     top = Math.max(1, ...[won[0], lost[0]].map((t) => Math.abs(Number(t?.result ?? 0)))),
     // one of them could have been the best or the worst
-    without = left.length ? `without ${left.length === 1 ? 'one trade' : `${left.length} trades`}` : null;
+    without = left.length ? `without ${left.length === 1 ? 'one trade' : `${left.length} trades`}` : null,
+    asks = useAsksTrading();
   return (
     <>
       <Pane className="a-best" label="The best trades">
@@ -482,7 +484,7 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
         </div>
       </Pane>
       <Pane className="a-worst" label="The worst trades">
-        <Title more={without}>The worst</Title>
+        <Title more={without ?? (asks ? <AsksTrading /> : null)}>The worst</Title>
         <div className="a-rows">
           {lost.map((t) => (
             <One key={t.id} t={t} top={top} />

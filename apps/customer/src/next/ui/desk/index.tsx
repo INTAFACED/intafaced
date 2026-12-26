@@ -3,6 +3,7 @@ import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
 import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
+import { useSuggestion } from '../../base/command/use-suggestion.ts';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
@@ -308,7 +309,8 @@ function Top() {
   const { go, popup } = useShell();
   const p = usePlug(),
     who = val(useFeed(p.who)),
-    own = p.person ? 'Account' : 'Home';
+    own = p.person ? 'Account' : 'Home',
+    asks = useSuggestion(p);
   return (
     <header className="topbar">
       <button className="brand tip" aria-label="Home" onClick={() => go('home')}>
@@ -322,9 +324,9 @@ function Top() {
           Markets
         </button>
       </nav>
-      <button className="search" onClick={() => popup('search')}>
+      <button className="search" aria-label="Search" onClick={() => popup('search')}>
         <Icon name="search" size={13} />
-        <span>Search</span>
+        <span>{asks ?? 'Search'}</span>
         <kbd>{cap('mod')}</kbd>
         <kbd>K</kbd>
       </button>

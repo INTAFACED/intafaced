@@ -900,6 +900,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
       )}
       {!snapshot && focus ? <Follow phone={phone} /> : null}
       {!empty && there ? <CostliestTenMinutes /> : null}
+      {!empty && there ? <Tonight /> : null}
       <Acceptance />
       <Holds name={phone ? 'warning-phone' : 'warning'} waits={!there && !empty} />
     </div>
@@ -907,7 +908,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
 }
 
 /** Under a read or copied account whose trades are already known: enter Both futures for that exact account. */
-function CostliestTenMinutes() {
+export function CostliestTenMinutes() {
   const { info, borrowed } = useReading()!;
   const house = useContext(HouseIs);
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
@@ -923,6 +924,18 @@ function CostliestTenMinutes() {
       </span>
       <b>↗</b>
     </button>
+  );
+}
+
+/** The night watch reads a real public account by itself, in a tab that can stay open. It knows nothing of a copy, so it is offered only where the address is theirs. */
+export function Tonight() {
+  const { info, borrowed } = useReading()!;
+  if (borrowed || !info?.address) return null;
+  return (
+    <a className="ft-query" href={`/walk-away#${info.address}`} target="_blank" rel="noreferrer">
+      <span>Can I walk away from my real account tonight?</span>
+      <b>↗</b>
+    </a>
   );
 }
 
