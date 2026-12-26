@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Known } from '../../../plug.ts';
-import { first, type Kinds } from './desks.ts';
+import { first, type Kinds, READY } from './desks.ts';
 import { Store } from './store.ts';
 
 // Which desk stands when somebody opens the page: "Open charts" for whoever kept nothing, for everybody else the one they left.
@@ -38,4 +38,17 @@ test('an account that answers late brings its own desk, unless somebody already 
   other.open('scalp');
   chosen.set({ ...first(), on: 'majors' });
   expect(other.read().desks.on).toBe('scalp');
+});
+
+// Catches: a ready desk of ours that comes later moves somebody off the desk they work on, or changes what Alt and a number open.
+test('a new ready desk is offered at the end, and everybody stays on the desk they left', () => {
+  const kept = account(null),
+    before = opens(kept);
+  before.open('scalp');
+  const { desks: saved } = before.read(),
+    older = { ...saved, all: saved.all.filter((s) => s.made !== 'flow') };
+  const { desks } = opens(account(older)).read();
+  expect(desks.on).toBe('scalp');
+  expect(desks.all.map((s) => s.id)).toEqual([...older.all.map((s) => s.id), 'flow']);
+  expect(READY.at(-1)).toBe('flow');
 });

@@ -81,7 +81,8 @@ export const knows =
 
 // ---------------------------------------------------------------- ready-made, each for a job
 
-export const READY = ['trading', 'open', 'focus', 'scalp', 'frames', 'majors', 'manage'] as const;
+// A new one goes to the end: Alt and a number keep opening the desk they opened before.
+export const READY = ['trading', 'open', 'focus', 'scalp', 'frames', 'majors', 'manage', 'flow'] as const;
 export type Ready = (typeof READY)[number];
 export const TOLD: Record<Ready, { name: string; words: string }> = {
   trading: { name: 'Trading', words: 'Everything for one market' },
@@ -91,6 +92,7 @@ export const TOLD: Record<Ready, { name: string; words: string }> = {
   frames: { name: 'Timeframes', words: 'One market from the day down to minutes' },
   majors: { name: 'Four markets', words: 'Yours first, then the most traded' },
   manage: { name: 'Open risk', words: 'Positions and orders first' },
+  flow: { name: 'Order flow', words: 'Book, tape and order in the middle, charts around them' },
 };
 const clamp = (low: number, x: number, high: number): number => Math.round(Math.min(high, Math.max(low, x)));
 const box = (kind: string, more: Partial<Box> = {}): Box => ({ kind, link: 1, market: null, chosen: undefined, ...more });
@@ -186,6 +188,39 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds, top: rea
           ? row([tabs('foot', 'positions1', 'history1', 'funding1'), 165], [tabs('orders', 'orders1'), 100])
           : tabs('foot', ...lists);
     tree = under(row([side, size.rail], [market, BIG]), foot);
+  } else if (which === 'flow') {
+    const ultra = w >= 3000,
+      seen = w >= 1800,
+      [bookW, tapeW, ticketW] = wide ? [size.book, size.tape, size.ticket] : [195, 185, 264];
+    const beside = w - bookW - tapeW - ticketW - (seen ? size.rail : 0) - 16;
+    // Beside the main one: two below it and four at the right, one and two, only the two, or none.
+    const [below, right] = ultra ? [2, 4] : seen ? [1, 2] : beside >= 880 ? [0, 2] : [0, 0];
+    const near = Array.from({ length: below + right }, (_, i) => `chart${i + 2}`);
+    near.forEach((id, i) => use(id, { link: 0, market: top.filter((m) => m !== 'BTC-PERP')[i] ?? null, chosen: { step: '15m' } }));
+    const side = col([tabs('account', 'account1'), 183], [tabs('watch', 'watchlist1'), BIG]);
+    const under = near.slice(0, below),
+      left = under.length ? col([chart, 610], [grid(under, below, (i) => `near${i}`), 390]) : chart;
+    const middle: [Node, number][] = [
+      [tabs('book', 'book1'), bookW],
+      [tabs('trades', 'trades1'), tapeW],
+      [tabs('ticket', 'ticket1'), ticketW],
+    ];
+    const charts: [Node, number][] = right
+      ? [[grid(near.slice(below), ultra ? 2 : 1, (i) => `right${i}`), beside * (ultra ? 0.5 : 0.47)]]
+      : [];
+    const market = row([left, beside * (right ? (ultra ? 0.5 : 0.53) : 1)], ...middle, ...charts);
+    const foot = ultra
+      ? row(
+          [tabs('foot', 'positions1'), beside * 0.5],
+          [tabs('past', 'history1'), bookW + tapeW + ticketW],
+          [tabs('orders', 'orders1'), beside * 0.32],
+          [tabs('funding', 'funding1'), beside * 0.18],
+        )
+      : seen
+        ? row([tabs('foot', 'positions1', 'funding1'), 58], [tabs('orders', 'orders1', 'history1'), 42])
+        : tabs('foot', ...lists, 'watchlist1', 'account1');
+    const desk = col([market, BIG], [foot, wide ? size.foot : 192]);
+    tree = col(bar, [seen ? row([side, size.rail], [desk, BIG]) : desk, BIG]);
   } else if (which === 'focus' || which === 'open') {
     drop('book1', 'trades1', 'watchlist1', 'account1');
     tree = under(col(bar, [chart, BIG]), tabs('foot', ...lists));
