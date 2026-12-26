@@ -58,15 +58,15 @@ beforeEach(() => {
   askAgain();
 });
 
-// Catches: the invitation in front of everybody before its owner has looked at it.
-test('it is off until the address or this browser asks for it, and then stays on in this tab', () => {
-  expect(recordedOn()).toBe(false);
-  history.replaceState(null, '', '/trade/futures?ten-minutes=1');
-  askAgain();
+// Catches: a switch that no longer turns it off, or one that is forgotten as soon as the address moves on.
+test('it is on for everybody, and the address turns it off for this tab', () => {
   expect(recordedOn()).toBe(true);
+  history.replaceState(null, '', '/trade/futures?ten-minutes=0');
+  askAgain();
+  expect(recordedOn()).toBe(false);
   history.replaceState(null, '', '/home');
   askAgain();
-  expect(recordedOn()).toBe(true);
+  expect(recordedOn()).toBe(false);
 });
 
 // Catches: every decision refused after a reload in the middle. The hour came from this tab's memory, and the engine hadn't been asked for its list (the beta, 26 Dec 2026).

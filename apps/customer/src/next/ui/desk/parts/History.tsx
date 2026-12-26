@@ -291,7 +291,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
                 {day(r.closedAt)} · {clock(r.closedAt)}
               </td>
               <td>
-                <Picture trade={r} />
+                <Picture trade={r} short />
               </td>
             </tr>
           )}

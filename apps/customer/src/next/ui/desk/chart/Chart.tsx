@@ -1651,10 +1651,10 @@ function Replays({ m, play }: { m: Market; play: (t: Trade) => void }) {
   void plug;
   if (!list.length) return null;
   return (
-    <Drop say="Replay trade" face={<Icon name="history" size={14} />}>
+    <Drop say="Play back a trade" face={<Icon name="history" size={14} />}>
       {(close) => (
         <>
-          <h4>Replay trade</h4>
+          <h4>Play back a trade</h4>
           {list.slice(0, 12).map((t) => (
             <button
               type="button"

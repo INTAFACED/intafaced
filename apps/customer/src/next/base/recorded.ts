@@ -5,9 +5,9 @@
 import type { Known, Live } from '../plug.ts';
 import type { ReplayCallResult, ReplayDecision, ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../plug/replay.ts';
 
-/** Off for everybody until it is turned on here. `?ten-minutes=1` turns it on for this tab, also after the address has moved on. */
+/** On for everybody. `?ten-minutes=0` turns it off for this tab, also after the address has moved on, and here it goes off for all. */
 const SWITCH = 'ten-minutes',
-  ON = false;
+  ON = true;
 const store = (kind: 'local' | 'session'): Storage | null => {
   try {
     return kind === 'local' ? globalThis.localStorage : globalThis.sessionStorage;

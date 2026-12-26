@@ -13,7 +13,7 @@ export function RecordedBar({ now }: { now: RecordedDesk }) {
       </button>
       <span role="status">
         <b>
-          {dayHeading(startMs, 'UTC')}, {clockTime(startMs, 'UTC')}
+          {dayHeading(startMs, 'device')}, {clockTime(startMs, 'device')}
         </b>
         <span>Recorded prices. Not your money.</span>
       </span>

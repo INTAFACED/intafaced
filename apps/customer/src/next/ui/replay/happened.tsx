@@ -1,7 +1,7 @@
 /** What each of the two outcomes did, minute by minute. Every size, price and fee is the engine's own; a run says "estimated" because nobody stood in the queue. */
 import { add, cmp, sub } from '../../base/dec';
 import type { ReplayFutureOutcome, ReplayRunResult } from '../../plug/replay';
-import { coinOf, px, quantity, signedUsd, usd, utcClock } from './format';
+import { clock, coinOf, px, quantity, signedUsd, usd } from './format';
 import { cents } from './receipt';
 
 interface Did {
@@ -75,7 +75,7 @@ export function Happened({
               </div>
               {did(outcome, atMs).map((e, k) => (
                 <div key={k} className="rp-did-row">
-                  <span className="dim">{utcClock(e.atMs, true)}</span>
+                  <span className="dim">{clock(e.atMs, true)}</span>
                   <span>{e.words}</span>
                   <span className="dim n">
                     {e.fee !== null && cmp(e.fee, '0') !== 0
@@ -85,7 +85,7 @@ export function Happened({
                 </div>
               ))}
               <div className="rp-did-row">
-                <span className="dim">{utcClock(atMs, true)}</span>
+                <span className="dim">{clock(atMs, true)}</span>
                 <span>{holds(outcome, step)}</span>
                 <span className="n">{usd(equity)}</span>
               </div>

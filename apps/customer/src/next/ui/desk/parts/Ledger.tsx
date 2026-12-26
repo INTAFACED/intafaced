@@ -6,6 +6,7 @@ import { RowExit } from './RowExit';
 import { watchRows } from './steady';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Account, Live, Position, Order } from '../../../plug';
+import { useAgainst } from './Borrowed';
 import { KeepContext, SizeCell, useKeep } from './Keep';
 import { LastOrders, LastPositions, LastVisit } from './LastVisit';
 import { SavedHours } from './Snapshot';
@@ -48,8 +49,10 @@ const PositionRow = memo(function PositionRow({
   old,
   stopKeys,
   coming,
+  against,
 }: {
   row: Position;
+  /** Only on a borrowed account: what the trade makes if its price moves against it. Null: it can't be told. */ against?: string | null;
   old?: boolean;
   /** Waiting for the current position or its stop. */ coming: boolean;
   stopKeys: ReturnType<typeof useStopKeys>;
@@ -158,6 +161,7 @@ const PositionRow = memo(function PositionRow({
         </td>
         <td>
           {result}
+          {against === undefined ? null : against === null ? 'Unknown' : <span className={tone(against)}>{cash(against, true)}</span>}
           {!watching && (
             <div className="rowActions">
               <button
@@ -244,7 +248,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         {partial && <small> / {units(r.size)}</small>}
       </td>
       <td>{r.closesOnly ? 'Yes' : 'No'}</td>
-      <td>{r.undated ? 'Unknown' : clock(r.at)}</td>
+      {watching && r.undated ? null : <td>{r.undated ? 'Unknown' : clock(r.at)}</td>}
       <td>
         {!watching && (
           <Tool name="close" label={'Cancel ' + base(r.market) + ' ' + r.kind} click={() => review({ do: 'cancel', orders: [r.id] })} />
@@ -313,6 +317,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     }
     return set;
   }, [isPositions, os]);
+  const against = useAgainst(isPositions ? ps : undefined);
   const stopKeys = useStopKeys(isPositions ? ps : undefined, online && visible.is === 'known');
   const missing = ps?.find((r) => urgency(r) === -1)?.market;
   const scroll = useRef<HTMLDivElement>(null),
@@ -470,7 +475,9 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th>Liquidation</th>
                         <th className="extra">Margin</th>
                         <th>Stop / target</th>
-                        <th>{watching ? '' : 'Exit'}</th>
+                        <th title={against ? 'Each trade by itself, from now, before fees' : undefined}>
+                          {against ? `If ${against.percent}% against it` : watching ? '' : 'Exit'}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -481,6 +488,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                           coming={visible.is !== 'known' || !os || (comingMarkets?.has(r.market) ?? false)}
                           row={visible.is === 'known' ? r : aged(r)}
                           old={visible.is === 'old'}
+                          against={against?.of.get(r.market)}
                         />
                       ))}
                     </tbody>
@@ -499,9 +507,11 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                   <table className="openOrders">
                     <thead>
                       <tr>
-                        {['Market', 'Side', 'Type', 'Price', 'Size', 'Filled', 'Reduce only', 'Placed', ''].map((l) => (
-                          <th key={l}>{l}</th>
-                        ))}
+                        {['Market', 'Side', 'Type', 'Price', 'Size', 'Filled', 'Reduce only', 'Placed', '']
+                          .filter((l) => l !== 'Placed' || !(watching && os[0]?.undated))
+                          .map((l) => (
+                            <th key={l}>{l}</th>
+                          ))}
                       </tr>
                     </thead>
                     <tbody>

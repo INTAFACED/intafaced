@@ -23,6 +23,7 @@ vi.mock('../services', async (original) => {
     'risk-mode': { mode: 'standard' },
     'next-sub-accounts-in-use': 0,
     'next-held-book': { bids: [], asks: [] },
+    'next-held-book-wide': { bids: [], asks: [] },
     'perps-account-summary': { equity: '1000', withdrawable: '1000', maintenanceMargin: '0' },
   };
   const positions = good(answers.p);
@@ -74,7 +75,8 @@ it('keeps the walk-away verdict when positions go stale', async () => {
 // Catches: showing a single sentence on Home polling a book per position and all the program and sub-account reads.
 it('reserves the full account check for the open question and drops its reads on close', async () => {
   const plug = risk();
-  const deep = () => [...watched].filter((key) => /^next-(held-book|programs|our-programs|sub-accounts-in-use):/.test(key)).sort();
+  const deep = () =>
+    [...watched].filter((key) => /^next-(held-book|held-book-wide|programs|our-programs|sub-accounts-in-use):/.test(key)).sort();
   const home = plug.leaving.watch(() => undefined);
   const summary = plug.leaving.read();
   expect(summary).toMatchObject({ is: 'known', value: { words: expect.stringContaining('7 positions') } });
@@ -86,7 +88,8 @@ it('reserves the full account check for the open question and drops its reads on
   expect(deep()).toEqual([]);
   const close = plug.walkAway.watch(() => undefined);
   expect(deep()).toEqual([
-    ...Array.from({ length: 7 }, (_, i) => `next-held-book:COIN${i}-PERP`),
+    // the nearest lines hold none of these positions, so each looks further
+    ...['next-held-book-wide', 'next-held-book'].flatMap((key) => Array.from({ length: 7 }, (_, i) => `${key}:COIN${i}-PERP`)),
     'next-our-programs:0xme',
     'next-programs:0xme',
     'next-sub-accounts-in-use:0xme',

@@ -564,6 +564,7 @@ export interface Glance {
 /** What became of the address somebody pasted, also when it came with the link (`?watch=0x…`). Null: nobody looks. */
 export interface Looking {
   state: 'opening' | 'open' | 'refused';
+  /** For a borrowed account without an address it is a name of this one reading, never to be shown (`Plug.borrowed`). */
   address: string;
   /** Why not, and what to do instead; or something to know about the account that opened. */
   words: string | null;
@@ -1251,6 +1252,8 @@ export interface Plug {
   /** Public accounts for whoever has no address at hand. They open even without a network. */
   examples?: readonly Example[];
   looking?: Live<Looking | null>;
+  /** The public account that Home and the desk show at once, and what is asked about it: `plug/copy.ts`. Only while `mode` is `watching`. */
+  borrowed?: import('./plug/copy.ts').Borrowed;
   /**
    * Three to five accounts for whoever has no address at hand, picked now among those that trade this minute: "$84M account,
    * 12 positions". It starts picking when a screen first watches it, and shows the recorded `examples` until then.
