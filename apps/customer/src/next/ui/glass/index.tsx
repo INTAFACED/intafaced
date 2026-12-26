@@ -8,6 +8,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
+import { What } from '../first/what.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent } from '../columns/later.tsx';
 import { HouseIs, seenOf, useOpen, type House } from '../columns/kit.tsx';
@@ -259,6 +260,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               <span className="brand">
                 <Mark />
               </span>
+              <What />
               <Palette
                 plug={plug}
                 cmd={cmd}
