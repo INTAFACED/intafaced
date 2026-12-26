@@ -180,6 +180,7 @@ export function Dock({
     leave();
   };
   const take = (r: Found | undefined): void => {
+    if (r?.id === 'question') return cmd.c.run(r);
     if (told && r === on) {
       const to = leadsTo(told);
       if (to) goes(to[1]);
@@ -256,7 +257,12 @@ export function Dock({
           <div className="found nodrag">
             <div className="found-in" ref={list} {...(lists ? { id: LIST, role: 'listbox', 'aria-label': 'What this can mean' } : {})}>
               {told ? (
-                <Answer title={titleOf(told)} go={leadsTo(told)?.[0] ?? null} press={() => take(on)} foot={footOf(told)}>
+                <Answer
+                  title={titleOf(told)}
+                  go={on?.id === 'question' ? (on.acts?.[0]?.title ?? null) : (leadsTo(told)?.[0] ?? null)}
+                  press={() => take(on)}
+                  foot={footOf(told)}
+                >
                   <GoIs.Provider value={goes}>
                     <ToldSum x={told} />
                   </GoIs.Provider>

@@ -59,6 +59,8 @@ export interface Host {
   person?(to: { do: PersonOrder['do']; id?: string }): void;
   /** The product's own review window. Without it the box shows the review itself. Either way nothing is sent from here. */
   review?(draft: Draft): void;
+  /** Open the same protective stop editor or review as the current account notice. */
+  prepareStop?(line: import('../../plug/lines.ts').Line): void;
   /** An order was answered while the box was closed. Say it where the person is. */
   told?(words: string, good: boolean): void;
   /** Its own review says what was sent (did.ts), so nothing counts as changed before that. */

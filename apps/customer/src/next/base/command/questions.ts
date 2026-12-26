@@ -6,6 +6,7 @@ import type { Line } from '../../plug/lines.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
 import { atStake } from '../at-stake.ts';
+import { money } from '../format.ts';
 import { coverOf } from '../cover.ts';
 import { abs, cmp, isDec, mul, plain, sign } from '../dec.ts';
 
@@ -15,6 +16,8 @@ export interface QuestionFacts {
   now: number;
   /** The app supplies its winning sentence and the walk verdict. Public readers can supply the night's judge directly. */
   line?: Pick<Line, 'words' | 'market' | 'button' | 'unread' | 'until' | 'moment'> | null;
+  /** Current exchange reads confirmed there is no exposure or unresolved instruction. */
+  clearBook?: boolean;
   walk?: Walk | null;
   night?: Answer | null;
   dangers?: readonly Danger[] | null;
@@ -45,6 +48,12 @@ const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string
 });
 const coin = (id: string) => id.replace(/-PERP$/, '');
 const amount = (x: Dec, de: boolean) => (de ? `${plain(x).replace('.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${abs(x)}`);
+const cost = (x: Dec, de: boolean): string => {
+  const magnitude = abs(x);
+  const cents = money(magnitude);
+  if (sign(magnitude) && cents === '0.00') return de ? 'weniger als 0,01 USD' : 'less than $0.01';
+  return de ? cents.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.')) + ' USD' : '$' + cents;
+};
 const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
 
@@ -60,7 +69,7 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
         uncertain ? unknown.words : no,
         uncertain ? 'cant tell' : 'no',
         coin(line.market) + ' hat keinen Stopp',
-        'Stopp prüfen',
+        'Stopp setzen',
         line.market,
       );
     return reply(uncertain ? unknown.words : no, uncertain ? 'cant tell' : 'no', reason, line.button, line.market ?? null);
@@ -94,6 +103,12 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   }
   if (walk?.is === 'cant tell' || night?.doubts.length)
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
+  if (f.positions?.length === 0 && f.orders?.length === 0 && f.clearBook)
+    return reply(
+      de ? 'Ja' : 'Yes',
+      'yes',
+      de ? 'Du hast gerade keine offenen Trades oder Aufträge' : 'You have no open trades or orders right now',
+    );
   if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
     const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
     // Whoever reads only the first words must not hear that all is well: a stop limits a loss, and bills aren't in here.
@@ -238,16 +253,25 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'result': {
       const value = intent === 'result' ? f.sums?.earned : f.sums?.[intent];
       if (!valid(value) || (intent === 'result' && f.sums?.blind?.length)) return unknown;
-      const v = amount(value, de),
+      const v = cost(value, de),
         when = periods[q.when][de ? 1 : 0];
-      if (intent === 'result')
-        return reply(say(`Your booked result after costs ${when} was ${v}`, `Dein gebuchtes Ergebnis nach Kosten betrug ${when} ${v}`));
+      if (intent === 'result') {
+        if (!sign(value))
+          return reply(say(`You broke even ${when}, costs included`, `Du hast ${when} nach Kosten weder Gewinn noch Verlust gemacht`));
+        const loss = sign(value) < 0;
+        return reply(
+          say(
+            `You ${loss ? 'lost' : 'made'} ${v} ${when}, costs included`,
+            `Du hast ${when} nach Kosten ${v} ${loss ? 'verloren' : 'verdient'}`,
+          ),
+        );
+      }
       const what = intent === 'fees' ? say('fees', 'Gebühren') : say('holding payments', 'Haltekosten');
       const paid = sign(value) <= 0;
       return reply(
         say(
-          `You ${paid ? 'paid' : 'received'} ${amount(abs(value), de)} in net ${what} ${when}`,
-          `Du hast ${when} netto ${amount(abs(value), de)} an ${what} ${paid ? 'gezahlt' : 'erhalten'}`,
+          `You ${paid ? 'paid' : 'received'} ${v} in net ${what} ${when}`,
+          `Du hast ${when} netto ${v} an ${what} ${paid ? 'gezahlt' : 'erhalten'}`,
         ),
       );
     }
@@ -284,7 +308,6 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
 }
 
 export function sentence(r: Reply): string {
-  const why = r.why ? ` — ${r.why}` : '';
-  const todo = r.todo ? ` — ${first(r.todo)}` : '';
-  return `${r.words}${why}${todo}.`;
+  const say = (text: string) => (/[.!?]$/.test(text) ? text : text + '.');
+  return r.why ? say(r.words) + ' ' + say(r.why[0]!.toUpperCase() + r.why.slice(1)) : say(r.words);
 }
