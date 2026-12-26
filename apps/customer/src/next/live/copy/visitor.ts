@@ -33,7 +33,7 @@ const PAST_EVERY_MS = 1_000;
 const PAST_MOST = 20;
 /** Public history waits behind active accounts. Keep the same request cap but cover the next minute of the exchange's queue. */
 const PAST_LATER_MS = 5_000;
-/** Hyperliquid was silent, or very many people read at once: asked again by itself, because they have pressed for the last time. */
+/** Hyperliquid was silent, or very many people read at once: asked again by itself. For a visitor once, because each time they wait longer. */
 const AGAIN_MS = 2_500;
 const AGAIN_MOST = 4;
 /** So long somebody who borrows waits for the list of the lent accounts to fill, for the list to come at all, and for the account itself. */
@@ -80,7 +80,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
   async function follow(of: Kept, anew: boolean): Promise<CopyNow | null> {
     const at = ++turn;
     const ask = (what: CopyFrom | null) => api().call(ACCOUNT_LOOK_READ, { visitor: of.visitor, ...what });
-    let [answer, asked, lost, since] = [await ask(anew ? of.from : null), anew, 0, 0];
+    let [answer, asked, again, lost, since] = [await ask(anew ? of.from : null), anew, false, 0, 0];
     for (;;) {
       if (at !== turn) return null;
       if (answer.ok && !answer.data.reading && !asked) {
@@ -93,7 +93,16 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
         return anew ? no('no answer', NOT_LENT) : drop();
       if (answer.ok && answer.data.reading) {
         lost = 0;
-        const now = say(told(answer.data.reading, of));
+        if (anew && !again && answer.data.reading.failure === 'no_answer') {
+          again = true;
+          say({ at: 'reading', ahead: 0, again, made: null });
+          await pause(AGAIN_MS);
+          if (at !== turn) return null;
+          answer = await ask(of.from);
+          continue;
+        }
+        const next = told(answer.data.reading, of);
+        const now = say(next.at === 'reading' && again ? { ...next, again } : next);
         if (now.at === 'failed') return now;
         if (now.at === 'read') {
           since ||= Date.now();
@@ -268,11 +277,14 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
       const visitor = crypto.randomUUID();
       const from = { book: book.id };
       const until = Date.now() + LENT_MS;
-      let answer = await api().call(ACCOUNT_LOOK_READ, { visitor, ...from });
-      for (let lost = 0; ; answer = await api().call(ACCOUNT_LOOK_READ, { visitor })) {
+      let [what, again, lost]: [CopyFrom | null, boolean, number] = [from, false, 0];
+      for (;;) {
+        const answer = await api().call(ACCOUNT_LOOK_READ, { visitor, ...what });
+        what = null;
         const reading = answer.ok ? answer.data.reading : null;
         lost = answer.ok ? 0 : lost + 1;
-        if (reading?.failure) {
+        if (reading?.failure === 'no_answer' && !again) [what, again] = [from, true];
+        else if (reading?.failure) {
           const { failure } = reading;
           return { words: failure === 'not_an_address' ? NOT_LENT : failure === 'too_often' ? LENT_OFTEN : failed(reading).words };
         }
