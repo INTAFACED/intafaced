@@ -13,8 +13,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest]
         part:
-          - plain,0,300 plain,0,450 plain,0,800 plain,600,300 display,0,300 display,600,300 display,2000,100 cs,0,800
-          - mod,600,200 mod,600,450 mod,600,800 mod,1500,300 csmod,600,800 css,600,200 css,600,450 css,1500,300
+          - link,0,300 link,600,300 link,2000,100 link,4000,100 plain,600,300
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

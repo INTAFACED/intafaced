@@ -14,7 +14,8 @@ const H = `<script>document.documentElement.style.cssText='display:none';window.
 const MOD = `<script>const s=document.createElement('script');s.type='module';s.async=true;s.setAttribute('blocking','render');s.src='/slow.js?ms=READY';document.head.append(s)</script>`;
 const CSS = `<link rel=stylesheet href="/slow.css?ms=READY">`;
 const DARK = `<meta name=color-scheme content=dark>`;
-const HEADS = { cs: DARK, csmod: DARK + MOD, csdisplay: DARK + H, plain: '', display: H, mod: MOD, css: CSS };
+const LINK = `<script>{const l=document.createElement('link');l.id='h';l.rel='stylesheet';l.setAttribute('blocking','render');l.href='/slow.css?ms=3000';document.head.append(l);window.go=()=>l.remove();setTimeout(()=>l.remove(),3000)}</script>`;
+const HEADS = { link: LINK, cs: DARK, csmod: DARK + MOD, csdisplay: DARK + H, plain: '', display: H, mod: MOD, css: CSS };
 const srv = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x');
   if (/favicon/.test(q.url)) {
