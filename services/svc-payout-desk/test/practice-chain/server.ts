@@ -61,7 +61,8 @@ const isKept = (x: Partial<Kept> | null): x is Kept =>
 
 const begin = async () => {
   clear();
-  return startAnvil({ port, finalAfter: FINAL_AFTER, ...(command ? { command } : {}) });
+  // What it held is put back in one request, and that soon is larger than the 2 MB it takes by itself.
+  return startAnvil({ port, finalAfter: FINAL_AFTER, more: ['--no-request-size-limit'], ...(command ? { command } : {}) });
 };
 let anvil = await begin();
 /** What viem has no words for. */

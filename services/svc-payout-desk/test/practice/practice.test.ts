@@ -4,7 +4,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,7 +60,7 @@ async function start() {
     PAYOUT_DESK_RELAY_MAX_ETH_PER_FIRM_PER_DAY: '1',
     PAYOUT_DESK_POLL_MS: '1000',
   });
-  return { epoch };
+  return { epoch, url };
 }
 /** As the box can lose them: at once, and in the middle of whatever they do. */
 async function crash(): Promise<void> {
@@ -129,7 +129,7 @@ class Firm {
 }
 
 it('a firm with a wallet made in the page pays its people once, and all of it is still there after a crash', async () => {
-  const { epoch } = await start();
+  const { epoch, url } = await start();
   const firm = await new Firm().signIn();
   const first = await firm.ask(['420.50', '180.25', '75.10'], 'first');
   await until('the money that is not real', () => firm.holds(first.code), { good: (x) => x === '10000', seconds: 60 });
@@ -138,6 +138,20 @@ it('a firm with a wallet made in the page pays its people once, and all of it is
   expect(paid).toMatchObject({ result: { paid: '675.85', paidPeople: 3, returnedPeople: 0 } });
   const page = await (await fetch(paid.transaction?.url.replace(/^.*(?=\/practice)/, service.url) ?? '')).text();
   for (const amount of ['675.85', '420.5', '180.25', '75.1']) expect(page).toContain(`>${amount}<`);
+
+  // After some days in use what it holds is larger than what one request to it may be by itself, and all of it has to come back.
+  await Promise.all(
+    [...Array(60)].map(async () => {
+      const [address, code] = [20, 24_000].map((n) => `0x${randomBytes(n).toString('hex')}`);
+      const answer = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'anvil_setCode', params: [address, code] }),
+      });
+      expect(await answer.json()).toMatchObject({ result: null });
+    }),
+  );
+  await until('it to be written down', () => statSync(join(folder, 'chain')).size, { good: (n) => n > 2.5 * 1024 ** 2, seconds: 120 });
 
   // Approved, and gone in the same moment: whatever the network had of it by then, these people are paid once.
   const second = await firm.ask(['400', '99.999999'], 'second');
