@@ -6,10 +6,10 @@ import { useEffect, useEffectEvent } from 'react';
 import { isZero, sub } from '../../../base/dec';
 import { figure } from '../../../base/recorded-words';
 import { clockTime } from '../../../base/shared';
-import type { Dec } from '../../../plug';
+import type { Dec, Market } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { usd, verdictOf } from '../../replay/format';
-import { cash, tone, useFeed, useMarket, usePlug, val } from '../core';
+import { cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { Decide } from './Decide';
 import { endedOf } from './moments';
 import { useRecorded, type RecordedDesk, type Run } from './now';
@@ -43,11 +43,23 @@ function Two({ run }: { run: Run }) {
   return (
     <dl className="two">
       {row(run.mine, nameOf(run.decision), 'mine')}
-      {row(run.other, run.decision ? 'Doing nothing' : 'Closing', 'other')}
+      {row(run.other, run.decision ? 'If you did nothing' : 'If you closed', 'other')}
     </dl>
   );
 }
-function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
+/** What the exchange has done with it so far. */
+function sofar(run: Run, m: Market): string {
+  const it = run.mine.frames
+    .slice(0, run.at + 1)
+    .flatMap((f) => f.events)
+    .filter((e) => (e.what === 'fill' || e.what === 'stop' || e.what === 'liquidation') && e.price !== null && e.size !== null)
+    .at(-1);
+  if (!it) return 'Ten minutes in ten seconds';
+  const did = it.side === 'sell' ? 'sold' : 'bought',
+    what = `${units(it.size)} ${m.base} at ${price(it.price, m)}`;
+  return it.what === 'fill' ? `You ${did} ${what}` : `${it.what === 'stop' ? 'Your stop' : 'The exchange'} ${did} ${what}`;
+}
+function Runs({ now, run, m }: { now: RecordedDesk; run: Run; m: Market }) {
   const key = useEffectEvent((e: KeyboardEvent): void => {
     if (e.key !== ' ' || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable=true], dialog')) return;
@@ -63,8 +75,7 @@ function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
   return (
     <>
       <time className="runTime">{clockTime(now.time, 'device', { bare: true })}</time>
-      <Two run={run} />
-      <Race of={now.scenario} mine={run.mine} other={run.other} at={run.at} />
+      <p>{sofar(run, m)}</p>
       <div className="curtainFoot">
         <span />
         <button type="button" className="leave" onClick={now.skip}>
@@ -74,14 +85,13 @@ function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
     </>
   );
 }
-function Over({ now, run }: { now: RecordedDesk; run: Run }) {
+/** The words of the end. They come where the clock stood. */
+function Verdict({ run }: { run: Run }) {
   const { who, did, sum, good } = verdictOf(run.decision, run.result.difference),
     lost = endedOf(run.mine),
-    without = run.decision ? endedOf(run.other) : null,
-    { copy } = now.live,
-    visits = val(useFeed(now.live.who))?.as === 'visitor';
+    without = run.decision ? endedOf(run.other) : null;
   return (
-    <>
+    <div className="verdict">
       <h2 role="status">
         {who} {did}
         {sum !== null && (
@@ -98,8 +108,15 @@ function Over({ now, run }: { now: RecordedDesk; run: Run }) {
             ? `Without it the exchange would have closed the position at ${clockTime(without.atMs, 'device', { bare: true })}.`
             : 'The position was never liquidated.'}
       </p>
-      <Two run={run} />
-      <Race of={now.scenario} mine={run.mine} other={run.other} at={run.at} />
+    </div>
+  );
+}
+/** Under the two accounts, which stay where they are: their own trades come next. */
+function Next({ now }: { now: RecordedDesk }) {
+  const { copy } = now.live,
+    visits = val(useFeed(now.live.who))?.as === 'visitor';
+  return (
+    <>
       {visits && copy ? (
         <Own copy={copy} />
       ) : (
@@ -150,8 +167,17 @@ export function Curtain() {
       aria-label={at === 'asks' ? 'The next ten minutes are hidden' : at === 'runs' ? 'The ten minutes' : 'What it came to'}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="curtainIn" key={at}>
-        {!run ? <Decide now={now} r={r!} m={m} /> : run.over ? <Over now={now} run={run} /> : <Runs now={now} run={run} />}
+      <div className="curtainIn" key={run ? 'runs' : 'asks'}>
+        {run ? (
+          <>
+            {run.over ? <Verdict run={run} /> : <Runs now={now} run={run} m={m} />}
+            <Two run={run} />
+            <Race of={now.scenario} mine={run.mine} other={run.other} at={run.at} />
+            {run.over && <Next now={now} />}
+          </>
+        ) : (
+          <Decide now={now} r={r!} m={m} />
+        )}
       </div>
     </section>
   );

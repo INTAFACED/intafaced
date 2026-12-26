@@ -99,9 +99,9 @@
   & .curtainIn {
     display: flex;
     flex-direction: column;
-    justify-content: center;
     height: 100%;
-    padding: 18px 20px 46px;
+    /* The question, the ten minutes and the result begin at the same height, so nothing jumps between them. */
+    padding: max(14px, calc((100cqh - 500px) * 0.4)) 20px 46px;
     animation: curtainIn 0.24s cubic-bezier(0.22, 0.78, 0.18, 1);
   }
   & .curtain h2 {
@@ -234,11 +234,15 @@
     color: var(--soft);
   }
   & .runTime {
+    height: 26px;
     color: var(--fg);
     font-size: 30px;
     font-weight: 540;
     letter-spacing: -0.02em;
-    line-height: 1;
+    line-height: 24px;
+  }
+  & .curtain :is(.verdict, .ownTrades) {
+    animation: curtainIn 0.36s cubic-bezier(0.22, 0.78, 0.18, 1);
   }
   & .two {
     display: grid;
@@ -275,7 +279,7 @@
     font-weight: 560;
   }
   & .race {
-    flex: 0 1 170px;
+    flex: 0 1 200px;
     display: block;
     width: 100%;
     min-height: 40px;
@@ -340,8 +344,11 @@
   /* How much room is left to the price that ends it. */
   & .runway {
     flex: 1 0 auto;
-    padding: 30px 16px 10px;
+    padding: 12px 16px 10px;
     border-top: 1px solid var(--line);
+  }
+  & .runway:has(.way) {
+    padding-top: 30px;
   }
   & .way {
     position: relative;
@@ -429,7 +436,7 @@
   /* On a very wide screen somebody sits farther away, and the question grows with it. */
   @container curtain (min-width: 620px) and (min-height: 760px) {
     & .curtainIn {
-      padding-inline: 34px;
+      padding: max(18px, calc((100cqh - 760px) * 0.4)) 34px 56px;
     }
     & .curtain h2 {
       font-size: 30px;
@@ -470,7 +477,9 @@
       font-size: 14px;
     }
     & .runTime {
+      height: 37.5px;
       font-size: 44px;
+      line-height: 35px;
     }
     & .two {
       gap: 10px;
@@ -481,7 +490,7 @@
       font-size: 17px;
     }
     & .race {
-      flex-basis: 260px;
+      flex-basis: 300px;
       margin-top: 20px;
     }
     & .ownTrades {
@@ -534,6 +543,14 @@
     & .curtainIn {
       padding-inline: 14px;
     }
+    & .two > div {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 8px;
+      font-size: 12px;
+    }
+    & .two dt::before {
+      margin-inline-end: 7px;
+    }
   }
 }
 .hourAt {
@@ -549,6 +566,10 @@
     opacity: 0.78;
   }
 }
+/* While the minutes run nothing can be ordered, and after them the next step is on the curtain. */
+.hourAt:is([data-at='runs'], [data-at='over']) .box[data-box='ticket1']:not(:hover, :focus-within) > .boxHost {
+  opacity: 0.5;
+}
 @keyframes curtainIn {
   from {
     opacity: 0;
@@ -556,7 +577,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .summit {
-    & .curtainIn {
+    & .curtain :is(.curtainIn, .verdict, .ownTrades) {
       animation: none;
     }
     & .way :is(.gone, .here),

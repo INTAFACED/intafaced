@@ -2,9 +2,10 @@
  * The recorded hour at each moment of its ten minutes, as the desk needs it. The run says what the account held and what every market was at; here is
  * only that said in the shape of a session, so that the same desk stands on it. No figure is worked out that the run doesn't have. No React.
  */
-import { add, cmp, sub, toPixel } from '../../../base/dec.ts';
-import type { Candle, Fill, MarketId } from '../../../plug.ts';
+import { add, cmp, max, min, sub } from '../../../base/dec.ts';
+import type { Fill, MarketId } from '../../../plug.ts';
 import type {
+  ReplayCandle,
   ReplayDecision,
   ReplayEvent,
   ReplayFrame,
@@ -76,6 +77,7 @@ export function momentOf(
     ...s,
     // Everything that began before this moment has been seen.
     startMs: f.atMs + 1,
+    leadCandles: s.leadCandles.map((c) => ({ ...c, candles: [...c.candles, ...cameOf(run, c.symbol, at)] })),
     markets: s.markets.map((m) => {
       const mark = marks.get(m.symbol) ?? m.markPrice,
         by = sub(mark, m.markPrice);
@@ -93,24 +95,24 @@ export function momentOf(
 }
 
 /** The candles of the minutes that have been seen: the last one as far as it has come. How much was traded is known only once it is over. */
-export function cameOf(run: ReplayRunResult, market: MarketId, at: number): readonly Candle[] {
+export function cameOf(run: ReplayRunResult, market: MarketId, at: number): readonly ReplayCandle[] {
   const now = run.stepMarks[at]!.atMs,
     whole = run.revealedCandles.find((c) => c.symbol === market)?.candles ?? [];
   return whole
     .filter((c) => c.openMs <= now)
     .map((c) => {
       const steps = run.stepMarks.filter((x) => x.atMs >= c.openMs && x.atMs < c.openMs + MINUTE),
-        seen = steps.filter((x) => x.atMs <= now).map((x) => toPixel(x.marks.find((m) => m.symbol === market)!.markPrice));
+        seen = steps.filter((x) => x.atMs <= now).map((x) => x.marks.find((m) => m.symbol === market)!.markPrice);
       return seen.length === steps.length || !seen.length
-        ? {
-            t: c.openMs,
-            o: toPixel(c.openPrice),
-            h: toPixel(c.highPrice),
-            l: toPixel(c.lowPrice),
-            c: toPixel(c.closePrice),
-            v: toPixel(c.baseVolume),
-          }
-        : { t: c.openMs, o: seen[0]!, h: Math.max(...seen), l: Math.min(...seen), c: seen.at(-1)!, v: 0 };
+        ? c
+        : {
+            openMs: c.openMs,
+            openPrice: seen[0]!,
+            highPrice: seen.reduce(max),
+            lowPrice: seen.reduce(min),
+            closePrice: seen.at(-1)!,
+            baseVolume: '0',
+          };
     });
 }
 

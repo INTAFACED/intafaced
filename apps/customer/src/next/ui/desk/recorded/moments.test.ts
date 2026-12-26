@@ -134,9 +134,9 @@ const value = <T>(now: Live<T>): T => {
 test('a minute that is running says no more than the price has said', () => {
   const [now, ...rest] = cameOf(RUN, 'BTC-PERP', 1);
   expect(rest).toEqual([]);
-  expect(now).toMatchObject({ o: 49199, h: 49199, l: 49100, c: 49100, v: 0 });
+  expect(now).toMatchObject({ openPrice: '49199', highPrice: '49199', lowPrice: '49100', closePrice: '49100', baseVolume: '0' });
   // Its last quarter: now the minute is whole.
-  expect(cameOf(RUN, 'BTC-PERP', 3)).toMatchObject([{ l: 48988, h: 49201, v: 90 }]);
+  expect(cameOf(RUN, 'BTC-PERP', 3)).toMatchObject([{ lowPrice: '48988', highPrice: '49201', baseVolume: '90' }]);
 });
 
 // Catches: a desk that says one account in one box and another in the next, and a stop that still stands after it sold.
@@ -166,13 +166,16 @@ test('the same plug goes through the minutes and back to the first one, and noth
     { plug } = desk,
     heard: string[] = [],
     stop = plug.account.watch(() => void heard.push(value(plug.account).equity)),
-    chart = plug.candles('BTC-PERP', '1m');
+    chart = plug.candles('BTC-PERP', '1m'),
+    hour = plug.candles('BTC-PERP', '1h');
   expect(value(chart)).toHaveLength(1);
-  desk.show({ session: momentOf(S, RUN, STOPPED, STOP, 1), run: RUN, at: 1, fills: [] });
+  desk.show({ session: momentOf(S, RUN, STOPPED, STOP, 1), fills: [] });
   expect(Number(heard.at(-1))).toBe(4050);
   expect(value(plug.positions)[0]).toMatchObject({ mark: '49100' });
   expect(value(plug.orders)).toHaveLength(1);
   expect(value(chart)).toHaveLength(2);
+  // The hour knows what the minute knows. Else the desk calls 49,190 the low of a price that stands at 49,100.
+  expect(value(hour)).toMatchObject([{ l: 49100, c: 49100 }]);
   expect(await plug.review({ do: 'flip', market: 'BTC-PERP' } as never)).toMatchObject({ refused: 'replay.runs' });
   desk.show(null);
   expect(Number(heard.at(-1))).toBe(4297.5);

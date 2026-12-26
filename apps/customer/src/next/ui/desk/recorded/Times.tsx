@@ -180,8 +180,6 @@ function Hour({
     if (!ran) return own.show(null);
     own.show({
       session: momentOf(scenario, ran.result, ran.mine, ran.decision, at),
-      run: ran.result,
-      at,
       fills: fillsOf(ran.mine, at),
     });
   }, [own, scenario, ran, at]);
