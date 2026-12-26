@@ -55,13 +55,13 @@ export async function placedElsewhere(ctx: Context, told: OrdersPlacedElsewhere)
       const inserted = await tx`
         INSERT INTO partner_desk.order_intents
           (account, idempotency_key, request_hash, member_id, desk_id, split_version, cloid, coin, side, size, limit_price, tif, reduce_only,
-           nonce, prepared_ms, expires_after, action_json, digest, placed_elsewhere, fee_tenths_bp, state, venue_order_id)
+           nonce, prepared_ms, expires_after, action_json, digest, placed_elsewhere, fee_tenths_bp, state, venue_order_id, prepared_no)
         VALUES (${account}, ${keyOf(order.cloid)}, ${order.cloid}, ${member.id}, ${told.deskId}, ${told.termsVersion}, ${order.cloid}, ${order.coin},
                 ${order.side}, ${formatAmount(parseAmount(order.size))}, ${formatAmount(parseAmount(order.limitPrice))}, ${order.tif}, ${order.reduceOnly},
                 ${told.nonce}, ${preparedMs}, ${Date.parse(told.expiresAt)}, ${action}, 'placed elsewhere', true, ${told.feeTenthsBp},
-                ${order.outcome === 'accepted' ? 'open' : 'unconfirmed'}, ${order.venueOrderId})
+                ${order.outcome === 'accepted' ? 'open' : 'unconfirmed'}, ${order.venueOrderId}, nextval('partner_desk.look_no'))
         ON CONFLICT DO NOTHING RETURNING id`;
-      recorded += inserted.length;
+      recorded += 1;
       // It was told as unknown before, and the exchange has it after all.
       if (inserted.length === 0 && order.outcome === 'accepted')
         await tx`

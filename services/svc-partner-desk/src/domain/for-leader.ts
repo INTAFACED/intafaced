@@ -47,7 +47,7 @@ async function todayOf(ctx: Context, desk: Desk, now: number): Promise<DeskView[
   let seen = known.get(desk.id);
   if (seen?.until !== until) {
     const [row] = await ctx.sql<{ members: number; earned: string }[]>`
-      SELECT count(DISTINCT m.account)::int AS members, coalesce(sum(s.amount), 0)::text AS earned
+      SELECT count(DISTINCT f.account)::int AS members, coalesce(sum(s.amount), 0)::text AS earned
       FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id JOIN partner_desk.members m ON m.id = o.member_id
       JOIN partner_desk.fee_shares s ON (s.account, s.filled_ms, s.coin, s.tid) = (f.account, f.filled_ms, f.coin, f.tid)
       WHERE o.desk_id = ${desk.id} AND s.role = 'recipient' AND f.filled_ms >= ${since(desk, midnight(now))} AND f.filled_ms < ${until}`;
