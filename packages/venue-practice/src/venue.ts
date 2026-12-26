@@ -137,7 +137,7 @@ import {
 import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
-import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
+import { BorrowedBooks, type BookReads } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
@@ -2009,7 +2009,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   // Isolated ten-minute twin-future replay
 
   /** Of an account that we lend: the same search and the same sum that a visitor gets, one at a time, so that a place stays free for whoever waits. */
-  private async savedIn(address: string): Promise<Weighed | null> {
+  private async savedIn(address: string): Promise<Amount | null> {
     const looked = await this.replays.fromAddress(this.lending, { address });
     if (!looked.ok) return null;
     const closed = await this.replays.run(this.lending, {
@@ -2017,11 +2017,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       decisionB: { kind: 'close_all' },
       decisionA: null,
     });
-    if (!closed || closed.changed.refused !== null) return null;
-    const { change } = closed.baseline,
-      its = closed.traderChangeBeforeFunding;
-    // A fee or a fill is less than a hundredth of it. More than that, and the account traded in the middle.
-    return { saves: closed.difference, heldOn: its !== undefined && abs(sub(its, change)) * 100n <= abs(change) };
+    return closed && closed.changed.refused === null ? closed.difference : null;
   }
 
   async replayScenarios(): Promise<AsOf<readonly ReplayScenarioSummary[]>> {

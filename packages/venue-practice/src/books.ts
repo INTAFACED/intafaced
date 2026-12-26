@@ -12,12 +12,6 @@ export interface LentBook {
   readonly untilMs: number;
 }
 
-export interface Weighed {
-  readonly saves: Amount;
-  /** It only held on in them: what its trades lost is what the account lost, so one sum says it all. */
-  readonly heldOn: boolean;
-}
-
 export interface BooksDeps {
   /** Those of before a restart: our service began anew, and somebody is still looking at one of them. */
   readonly lent: readonly LentBook[];
@@ -27,7 +21,7 @@ export interface BooksDeps {
   readonly ours: (address: string) => boolean;
   readonly look: (source: CopySource) => AccountFound | null;
   /** What closing everything would have saved in the ten minutes that cost it most. Null: it has none, or nobody can say now. Found once, it is there at once for whoever asks. */
-  readonly saves: (address: string) => Promise<Weighed | null>;
+  readonly saves: (address: string) => Promise<Amount | null>;
   readonly warn: (message: string) => void;
 }
 
@@ -156,18 +150,19 @@ export class BorrowedBooks {
       };
       await Promise.all(Array.from({ length: AT_ONCE }, lookOn));
       // What it did in its costliest ten minutes is what a visitor is asked about next, and one that has none leads nowhere.
-      const saves = new Map<(typeof found)[number], Weighed | null>();
+      const saves = new Map<(typeof found)[number], bigint>();
       const candidates = best(WEIGHED);
       const tells = (one: (typeof found)[number]): number => {
-        const it = saves.get(one);
-        return it === undefined ? 1 : !it || it.saves <= 0n ? 0 : !it.heldOn ? 2 : one.good ? 4 : 3;
+        const much = saves.get(one);
+        return much === undefined ? 1 : much > 0n ? (one.good ? 3 : 2) : 0;
       };
-      const much = (one: (typeof found)[number]): bigint => saves.get(one)?.saves ?? 0n;
       for (const one of candidates) {
-        saves.set(one, await this.deps.saves(one.address).catch(() => null));
+        saves.set(one, (await this.deps.saves(one.address).catch(() => null)) ?? 0n);
         // Until the last one is weighed those of before stand there. Where none did, what is known already counts at once.
         if (none || saves.size === candidates.length)
-          this.books = [...candidates].sort((a, b) => tells(b) - tells(a) || larger(much(a), much(b))).slice(0, BOOKS);
+          this.books = [...candidates]
+            .sort((a, b) => tells(b) - tells(a) || larger(saves.get(a) ?? 0n, saves.get(b) ?? 0n))
+            .slice(0, BOOKS);
       }
     } catch (error) {
       this.deps.warn(`no borrowed book was picked: ${error instanceof Error ? error.message : String(error)}`);
