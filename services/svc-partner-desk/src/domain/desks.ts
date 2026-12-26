@@ -8,6 +8,7 @@ import type {
   Recipient,
   VersionedTerms,
 } from '@intafaced/partner-desk-contract';
+import { tidyName } from '@intafaced/partner-desk-contract';
 import { BETA_TESTNET_CHAIN_IDS } from '@intafaced/config';
 import {
   HL_SIGNATURE_CHAIN_ID,
@@ -23,7 +24,7 @@ import { Once } from '../once.js';
 import { onBehalfOf } from '../venue/client.js';
 import { signedBody } from './order-bytes.js';
 import { maximumToShow, readMaximum } from './approval.js';
-import { earnedFor, membersFor } from './for-leader.js';
+import { closeOfToday, earnedFor, membersFor } from './for-leader.js';
 import { mustNotKeepFailing } from './orders.js';
 import { VENUE_CAP_TENTHS_BP, checkedRecipients, mayGiveOut, feePercent, splitOf, termsOf } from './split.js';
 import { SEEN_BEFORE } from './settle.js';
@@ -50,7 +51,7 @@ async function checkOnVenue(ctx: Context, leader: string, recipients: readonly R
       ctx.venue.failures.failed(leader);
       throw new Refusal(
         'split.recipient_not_on_venue',
-        `Hyperliquid can only pay an address that already has its own account there. Not one yet: ${address}.`,
+        `Hyperliquid can only pay an address that has an account there already, and ${address} has none yet. Send a small amount to it there first, or use the address of your own wallet.`,
       );
     }
 }
@@ -89,7 +90,7 @@ export async function createDesk(
       mayGiveOut(recipients, await startOrRead(tx, { shares: owner.shares, leader, now }));
       const [desk] = await tx<{ id: string }[]>`
         INSERT INTO partner_desk.desks (leader, name, invite_code, created_ms)
-        VALUES (${leader}, ${input.name}, ${randomBytes(12).toString('base64url')}, ${now}) RETURNING id`;
+        VALUES (${leader}, ${tidyName(input.name)}, ${randomBytes(12).toString('base64url')}, ${now}) RETURNING id`;
       await insertSplit(tx, {
         deskId: sure(desk).id,
         split: { version: 1, builder: owner.builder, feeTenthsBp: owner.feeTenthsBp, recipients },
@@ -99,7 +100,7 @@ export async function createDesk(
     })
     .catch((error: unknown) => {
       if (isUniqueViolation(error, 'desks_leader_name_key'))
-        throw new Refusal('desk.name_taken', 'You already have a desk with this name.');
+        throw new Refusal('desk.name_taken', 'You already have a group with this name. Choose another one.');
       throw error;
     });
   return deskView(ctx, leader, id);
@@ -108,7 +109,7 @@ export async function createDesk(
 export async function ownDesk(ctx: Context, leader: string, deskId: string) {
   const [desk] = await ctx.sql<{ id: string; leader: string; name: string; status: string; invite_code: string; created_ms: string }[]>`
     SELECT id, leader, name, status, invite_code, created_ms FROM partner_desk.desks WHERE id = ${deskId}`;
-  if (!desk) throw new Refusal('desk.not_found', 'There is no such desk.');
+  if (!desk) throw new Refusal('desk.not_found', 'There is no such group.');
   if (desk.leader !== leader) throw new Refusal('desk.not_yours', 'Only the leader sees this.');
   return desk;
 }
@@ -170,6 +171,7 @@ export async function deskView(ctx: Context, leader: string, deskId: string): Pr
     howToClaim:
       'Hyperliquid holds the money under each payout address. Open app.hyperliquid-testnet.xyz/referrals with that wallet and press Claim Rewards. INTAFACED never holds it.',
     leaderPart: await leaderPart(ctx, leader),
+    closeToday: await closeOfToday(ctx, desk.id, now),
   };
 }
 
@@ -324,7 +326,7 @@ export async function join(
 ): Promise<MembershipView> {
   const chain = walletChain(input.walletChainId);
   const invite = await readInvite(ctx, input.inviteCode);
-  if (invite.deskId !== deskId) throw new Refusal('invite.not_found', 'This invite link is for another desk.');
+  if (invite.deskId !== deskId) throw new Refusal('invite.not_found', 'This invite link is for another group.');
   // Somebody new has no money at the exchange yet. They are in all the same, so their leader sees that they came. The fee approval, which
   // the exchange takes only from an account, comes after the deposit: see `acceptSplit`.
   const isThere = await ctx.venue.hasAccount(account);
@@ -336,14 +338,14 @@ export async function join(
       if (sure(desk).leader === account || split.recipients.some((r) => r.address === account) || split.builder === account)
         throw new Refusal(
           'member.earns_from_desk',
-          'An address that is paid by this desk cannot trade in it. Use another wallet to trade.',
+          'This wallet is paid by the group, so it can’t trade in it. Use another wallet to trade.',
         );
       if (split.version !== input.splitVersion)
         throw new Refusal('invite.terms_changed', 'The terms changed after you opened the invitation. Read the new ones, then join.');
       const [active] = await tx<{ id: string; desk_id: string }[]>`
         SELECT id, desk_id FROM partner_desk.members WHERE account = ${account} AND left_at IS NULL FOR UPDATE`;
       if (active && active.desk_id !== deskId)
-        throw new Refusal('member.already_in_a_desk', 'You are already in another desk. Leave it first.');
+        throw new Refusal('member.already_in_a_desk', 'This wallet is already in another group. Leave that one first.');
       let memberId = active?.id;
       if (memberId === undefined) {
         const [row] = await tx<{ id: string }[]>`
@@ -368,7 +370,7 @@ export async function join(
     })
     .catch((error: unknown) => {
       if (isUniqueViolation(error, 'members_one_active_desk'))
-        throw new Refusal('member.already_in_a_desk', 'You joined a desk a moment ago. Reload the page.');
+        throw new Refusal('member.already_in_a_desk', 'You joined a group a moment ago. Reload the page.');
       throw error;
     });
 }
@@ -376,7 +378,7 @@ export async function join(
 async function builderOf(ctx: Context, deskId: string): Promise<string> {
   const [row] = await ctx.sql<{ builder: string }[]>`
     SELECT builder FROM partner_desk.desk_splits WHERE desk_id = ${deskId} ORDER BY version DESC LIMIT 1`;
-  if (!row) throw new Refusal('member.not_in_a_desk', 'You are not in this desk.');
+  if (!row) throw new Refusal('member.not_in_a_desk', 'This wallet isn’t in this group. Join it first.');
   return row.builder;
 }
 
@@ -403,7 +405,7 @@ export async function acceptSplit(
     await tx`SELECT 1 FROM partner_desk.desks WHERE id = ${deskId} FOR SHARE`;
     const [member] = await tx<{ id: string; agreed_max_tenths_bp: number }[]>`
       SELECT id, agreed_max_tenths_bp FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} AND left_at IS NULL FOR UPDATE`;
-    if (!member) throw new Refusal('member.not_in_a_desk', 'You are not in this desk.');
+    if (!member) throw new Refusal('member.not_in_a_desk', 'This wallet isn’t in this group. Join it first.');
     const split = await splitOf(tx, deskId);
     if (split.version !== input.splitVersion)
       throw new Refusal('invite.terms_changed', 'The terms changed again. Read the new ones, then accept.');
@@ -441,7 +443,7 @@ export async function leave(
       SELECT id, left_at FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} ORDER BY joined_at DESC LIMIT 1 FOR UPDATE`;
     const [elsewhere] =
       await tx`SELECT 1 FROM partner_desk.members WHERE account = ${account} AND desk_id <> ${deskId} AND left_at IS NULL`;
-    if (!member || elsewhere) throw new Refusal('member.not_in_a_desk', 'You are not in this desk.');
+    if (!member || elsewhere) throw new Refusal('member.not_in_a_desk', 'This wallet isn’t in this group. Join it first.');
     const [left] = await tx<{ left_at: Date }[]>`
       UPDATE partner_desk.members SET left_at = coalesce(left_at, now()) WHERE id = ${member.id} RETURNING left_at`;
     const leftAt = instant(sure(left).left_at);

@@ -1,10 +1,10 @@
 /** The leader's group: what they earned, how each day was paid, how far their members are, and the message that brings them over. */
 import { bars, climb, fileOf, firstDay, wrong } from './days.js';
 import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, utc } from './kit.js';
-import { go, lines, reach } from './page.js';
+import { go, lines, reach, toTheName } from './page.js';
 import { person, store } from './person.js';
 import { D, ONE, api, isPractice, now } from './service.js';
-import { Act, AllOf, DAY, HOUR, KV, Pane, Press, after, cents, copy, linkFor, state, toast, today } from './shared.js';
+import { Act, AllOf, DAY, HOUR, KV, Pane, Press, Sheet, after, cents, copy, linkFor, state, toast, today } from './shared.js';
 
 const RESULT = {
   matched: ['Matched', 'good'],
@@ -42,6 +42,7 @@ export function makeGroup() {
       'paidTube',
       'paidEdit',
       'note',
+      'nowNote',
     ].map((k) => [k, h('span')]),
   );
   const climbBox = h('div', { role: 'group', 'aria-label': 'What you earned in all, day by day' }),
@@ -93,7 +94,7 @@ export function makeGroup() {
     desk
       ? bars({
           days: days.slice(-14),
-          now: { date: today(), about: desk.earned.today.about ? Number(desk.earned.today.about) : null },
+          now: lastDay() === today() ? null : { date: today(), about: desk.earned.today.about ? Number(desk.earned.today.about) : null },
           on: chosen(),
           pick: pickDay,
           hover: (date) => {
@@ -108,13 +109,92 @@ export function makeGroup() {
     drawBars();
   };
   const closes = () => `${clock(Date.parse(after(today())) + 3_600_000)} UTC`;
+  /** Up to when a day was counted that was closed by hand. Null: the whole day is counted. */
+  const upTo = (view) => (Date.parse(view.to) % DAY ? view.to : null);
+  /** Just after midnight the day before can still be open. The service says which day a press closes, and the press says the same. */
+  const which = () => (desk.closeToday.next === today() ? 'today' : 'yesterday');
+
+  /**
+   * Where the money isn't real, nobody waits for the night: the day so far is closed by hand, by the same count. It works once a day for each
+   * group, so nobody spends it on an empty day by accident: whoever hasn't bought on the member's side in this browser is asked first.
+   */
+  async function closeNow() {
+    const id = desk.id,
+      day_ = which(),
+      since = Math.max(0, ...days.map((d) => Date.parse(d.view.to)));
+    if (day_ === 'today' && (store.get(`bought.${id}`) ?? 0) <= since) {
+      const answer = await Sheet({
+        title: 'Has anybody bought yet?',
+        raw: 'You can close a day by hand once. Whatever is traded later is counted at night. So let a member buy something first.',
+        yes: 'Go to the member’s side',
+        no: 'Close it now',
+      });
+      if (answer === null) return;
+      if (answer === 'yes') return void go('member', { code: desk.inviteCode });
+    }
+    put(nowPress, `Closing ${day_}…`);
+    const here = visit,
+      begun = await api('POST', `/v1/desks/${id}/close-today`, {}),
+      at = `/v1/desks/${id}/statement?from=${begun.from.slice(0, 10)}&to=${after(begun.from.slice(0, 10))}`;
+    // A trade that is still on its way is waited for. The service goes on by itself, this only looks.
+    let v = begun;
+    while (v.state !== 'closed') {
+      put(r.nowNote, WAITS);
+      await new Promise((ok) => setTimeout(ok, 1_500));
+      if (here !== visit) return;
+      v = await api('GET', at);
+    }
+    if (here !== visit) return;
+    state.day = null;
+    await update();
+  }
+  const WAITS = 'A trade is still on its way. It’s waited for, so that it’s in.';
+  let visit = 0,
+    busy = false;
+  const nowErr = h('div'),
+    nowPress = Act(
+      'Close today now',
+      async () => {
+        busy = true;
+        try {
+          await closeNow();
+        } finally {
+          busy = false;
+          if (desk) byHand();
+        }
+      },
+      nowErr,
+      '.main-do.slim',
+    );
+  /** What a leader can do about today, and what they did. Only where the money isn't real: the service offers it, and refuses it everywhere else. */
+  function byHand() {
+    const is = desk.closeToday;
+    r.now.hidden = is === null;
+    if (is === null || busy) return;
+    nowPress.hidden = is.state !== 'ready';
+    put(nowPress, `Close ${which()} now`);
+    put(
+      r.nowNote,
+      is.state === 'closed'
+        ? [
+            `You closed today at ${clock(is.upTo)} UTC. What’s traded after that is counted at night, about ${closes()}. To see it once more now, `,
+            h('button.text', { type: 'button', onclick: toTheName }, 'make another group'),
+            '.',
+          ]
+        : is.state === 'closing'
+          ? WAITS
+          : 'The money isn’t real here, so you don’t have to wait for the night.',
+    );
+  }
 
   /** How a day closed. One that closed clean is asked once; one that did not is asked again now and then, because it can close again. */
   async function readDay(id, k) {
     const at = `/v1/desks/${id}/statement?from=${k}&to=${after(k)}`,
       slot = `${id} ${k}`,
       known = read.get(slot);
-    if (known && (known.view.result === 'matched' || now() - known.at < 60_000)) return known.view;
+    // A day that was closed by hand is asked again too: the whole of it takes its place at night.
+    if (known && ((known.view.result === 'matched' && !upTo(known.view)) || now() - known.at < (upTo(known.view) ? 9_000 : 60_000)))
+      return known.view;
     const view = await api('GET', at);
     if (view.state !== 'closed') return null;
     // When it was closed again, its first count is asked too, because that is what the bar explains.
@@ -130,8 +210,10 @@ export function makeGroup() {
     const views = new Map();
     try {
       d = await api('GET', `/v1/desks/${id}`);
+      if (mine !== room) return;
       const first = Math.floor(Date.parse(d.openedAt) / DAY),
-        end = Math.floor((now() - HOUR - 60_000) / DAY),
+        // Where a day can be closed by hand, today and yesterday can be closed before their hour.
+        end = d.closeToday === null ? Math.floor((now() - HOUR - 60_000) / DAY) : Math.floor(now() / DAY) + 1,
         want = [];
       for (let k = Math.max(first, end - 31); k < end; k++) want.push(utc(k * DAY).slice(0, 10));
       // A few at a time: the first look at a quiet day closes it.
@@ -139,6 +221,7 @@ export function makeGroup() {
     } catch (e) {
       if (!person.wallet || mine !== room) return;
       reach(false);
+      r.now.hidden = true;
       if (!desk) {
         put(r.label, 'This can’t be read right now');
         put(r.sub, `${e.message} It’s tried again by itself. Your money doesn’t depend on it: Hyperliquid pays it, not this page.`);
@@ -175,13 +258,15 @@ export function makeGroup() {
               : 'and it matches Hyperliquid';
     put(r.label, h('b', null, d.name), n ? ` earned since ${day(d.openedAt)}` : ', since today');
     put(r.fig, figure(d.earned.total));
+    byHand();
     put(
       r.sub,
       !n ? `Counted when the day closes, about ${closes()}` : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}`,
     );
     r.monthBox.hidden = d.earned.month === d.earned.total;
     put(r.month, cash(d.earned.month));
-    r.lastBox.hidden = !last_;
+    const soFar = last_ === today() ? days.at(-1) : null;
+    r.lastBox.hidden = !last_ || soFar !== null;
     if (last_) {
       put(r.last, cash(days.at(-1).exact));
       put(r.lastName, after(last_) === today() ? 'Yesterday' : day(last_));
@@ -192,8 +277,11 @@ export function makeGroup() {
         ] ?? 'closed',
       );
     }
-    put(r.today, t.about ? `about ${rough(t.about)}` : 'not yet');
-    put(r.todayWhen, t.about ? `up to ${clock(t.until)} UTC` : 'counted when it closes');
+    put(r.today, soFar ? cash(soFar.exact) : t.about ? `about ${rough(t.about)}` : 'not yet');
+    put(
+      r.todayWhen,
+      soFar ? `closed, up to ${clock(soFar.view.to)} UTC` : t.about ? `up to ${clock(t.until)} UTC` : 'counted when it closes',
+    );
     put(r.part, part?.sharePercent ?? '–');
     put(r.partSub, part?.until ? `until ${day(part.until)} ${part.until.slice(0, 4)}` : 'of the app fee');
     way();
@@ -204,7 +292,8 @@ export function makeGroup() {
     barBox.classList.toggle('none', !days.length && !t.about);
     draw();
     lines(d);
-    names(await api('GET', '/v1/me'));
+    const me = await api('GET', '/v1/me').catch(() => null);
+    if (me && mine === room) names(me);
   }
 
   /** From the link to a first trade: how many are how far, and what the next step asks of them. Counts for the whole group, nobody by themselves. */
@@ -396,6 +485,7 @@ export function makeGroup() {
         (x) => {
           state.desk = x;
           state.day = null;
+          store.set(`desk.${person.wallet.address}`, x);
           update();
         },
         'Your groups',
@@ -407,7 +497,7 @@ export function makeGroup() {
     const date = chosen(),
       k = days.findIndex((d) => d.date === date),
       x = days[k],
-      list = [...days.map((d) => d.date), today()],
+      list = [...new Set([...days.map((d) => d.date), today()])],
       at = list.indexOf(date),
       step = (by) => {
         const to = list[at + by];
@@ -601,7 +691,14 @@ export function makeGroup() {
       h(
         'div.h-head',
         null,
-        h('div', null, h('h1', null, r.label), h('strong.fig', null, r.fig), h('p', null, r.sub)),
+        h(
+          'div',
+          null,
+          h('h1', null, r.label),
+          h('strong.fig', null, r.fig),
+          h('p', null, r.sub),
+          (r.now = h('div.close-now', { hidden: true }, nowPress, h('p', null, r.nowNote), nowErr)),
+        ),
         h('div.names', null, r.names),
         (r.monthBox = Side('This month', r.month, 'closed days')),
         (r.lastBox = Side(r.lastName, r.last, r.lastDay)),
@@ -687,6 +784,10 @@ export function makeGroup() {
   return {
     el,
     update,
+    leave: () => {
+      room += 1;
+      visit += 1;
+    },
     show: async () => {
       editing = false;
       aside.classList.remove('editing');
