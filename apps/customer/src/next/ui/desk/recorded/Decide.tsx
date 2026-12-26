@@ -279,7 +279,7 @@ export function Decide({
           sum={many ? <Sum of={closed} /> : <>Fee {costs(turns?.fee ?? null)}</>}
         />
         <Choice
-          name="Do nothing, just watch"
+          name="Do nothing"
           nth={4}
           busy={now.running}
           chosen={last === 'none'}
@@ -310,8 +310,9 @@ export function Decide({
         <span role={fault ? 'alert' : 'status'} className={fault ? 'warn' : undefined}>
           {fault || (now.running ? 'Running the ten minutes…' : '')}
         </span>
-        <button type="button" className="leave" onClick={now.back}>
-          Not now <kbd>Esc</kbd>
+        {/* Whoever would rather not decide about somebody's trades sees them run. The way out stands above the desk, with its key. */}
+        <button type="button" className="leave" disabled={now.running} onClick={() => take('none')}>
+          Just show me what happened
         </button>
       </div>
     </>

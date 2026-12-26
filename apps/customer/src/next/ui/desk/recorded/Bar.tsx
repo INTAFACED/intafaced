@@ -7,9 +7,9 @@ export function RecordedBar({ now }: { now: RecordedDesk }) {
   const { time } = now;
   return (
     <div className="recordedBar">
-      <button type="button" onClick={now.back} title="Esc">
+      <button type="button" onClick={now.back}>
         <Icon name="back" size={13} />
-        {now.scenario.source === 'recorded' ? 'Back to live' : 'Back to now'}
+        {now.scenario.source === 'recorded' ? 'Back to live' : 'Back to now'} <kbd>Esc</kbd>
       </button>
       <span role="status">
         <b>

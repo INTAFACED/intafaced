@@ -37,7 +37,7 @@ import { kinds } from '../boxes/Boxes';
 import { useFeed, val } from '../core';
 import { recordedDesks } from './boxes';
 import { chosenOf, fillsOf, momentOf, otherOf, plays, shows } from './moments';
-import { bringAccount, RecordedContext, type RecordedDesk, type Run } from './now';
+import { bringAccount, bringsAccount, RecordedContext, type RecordedDesk, type Run } from './now';
 import { playing } from './playing';
 import { calm, drawn, sweep, type Sweep } from './sweep';
 import { readingAt, TheirsContext, useTheirDesk, type Theirs } from './theirs';
@@ -289,6 +289,8 @@ function Hour({
   );
 }
 
+/** Of the word for a reading, whose account it is. */
+const whoseIs = (reading: string | null): string | null => reading && reading.slice(reading.indexOf('|') + 1);
 export function Times({
   plug,
   hours,
@@ -360,7 +362,8 @@ export function Times({
       if (stands === 'now') looked.current = null;
       return;
     }
-    if (looks !== looked.current && recordedAt() !== null) {
+    // The same account under a new reading isn't another one, as when our service began anew: whoever is in the middle of the ten minutes stays there.
+    if (looks !== looked.current && (bringsAccount() || whoseIs(looks) !== whoseIs(looked.current)) && recordedAt() !== null) {
       waitFor(true);
       backToNow();
     }
