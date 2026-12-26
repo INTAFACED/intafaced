@@ -594,6 +594,42 @@ it('lets Enter through when only the offered stop went along with the market', (
   box.close();
 });
 
+// Catches: Enter refused with "This just changed" because Home's own line about the very same stop arrived a moment later (met on the beta, real Brave).
+it('lets Enter through when only the reader of the same stop changed, and not when the trade did', () => {
+  const prepareStop = vi.fn();
+  const offer = (id: string, market = ETH.id) =>
+    live({
+      id,
+      moment: 'leave' as const,
+      words: `${market === ETH.id ? 'ETH' : 'BTC'} has no stop.`,
+      market,
+      stake: '15',
+      until: null,
+      button: 'Add a stop',
+      press: { do: 'protect' as const, market, stop: '1500', target: 'keep' as const },
+    }).read();
+  let now = offer(`leave:walk:${ETH.id}`);
+  const plug = basePlug({
+    positions: live([
+      { ...ethPos, stop: null },
+      { ...ethPos, market: 'BTC-PERP', stop: null },
+    ]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: { ...live(null), read: () => now } }),
+  });
+  let at = 0;
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop }, { now: () => at });
+  box.open('Am I safe?');
+  at = 5000;
+  now = offer(`leave:${ETH.id}:no-stop`);
+  expect(box.turned(box.read().rows[0]!)).toBe(false);
+  at = 5100;
+  now = offer(`leave:BTC-PERP:no-stop`, 'BTC-PERP');
+  box.run(box.read().rows[0]);
+  expect(prepareStop).not.toHaveBeenCalled();
+  expect(box.read().hint).toMatch(/just changed/);
+  box.close();
+});
+
 // Catches: an expired, unread or changed safe-money offer opening a different move under an old button.
 it('only offers the current safe-money move, and never an external send or an unbounded amount', () => {
   const draft = { do: 'move', asset: 'USDC', amount: '8000', from: 'trading', to: 'wallet' } as const;
