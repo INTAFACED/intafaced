@@ -570,18 +570,35 @@ export class PracticeStore {
   }
 
   commit(change: Change): void {
-    const { no } = change.state;
-    const version = this.versions.get(no);
-    if (version === undefined) throw new Error(`practice account ${no} was never opened`);
-    let committed: WrittenChange;
+    this.commitAll([change]);
+  }
+
+  /** Several accounts in one transaction, each of them once: all are written or none, and together they wait for the disk a single time. */
+  commitAll(changes: readonly Change[]): void {
+    if (changes.length === 0) return;
+    const due = changes.map((change) => {
+      const { no } = change.state;
+      const version = this.versions.get(no);
+      if (version === undefined) throw new Error(`practice account ${no} was never opened`);
+      return { change, version };
+    });
+    let written: readonly { readonly change: Change; readonly version: number; readonly committed: WrittenChange }[];
     try {
-      committed = this.atomic(() => this.write(change, version));
+      written = this.atomic(() => due.map((d) => ({ ...d, committed: this.write(d.change, d.version) })));
     } catch (error) {
-      this.seqs.delete(no);
-      this.snapshots.delete(no);
-      this.forgetLists(no);
+      for (const { state } of changes) {
+        this.seqs.delete(state.no);
+        this.snapshots.delete(state.no);
+        this.forgetLists(state.no);
+      }
       throw error;
     }
+    for (const { change, version, committed } of written) this.took(change, version, committed);
+  }
+
+  /** What is kept in memory follows, once it is on disk. */
+  private took(change: Change, version: number, committed: WrittenChange): void {
+    const { no } = change.state;
     this.versions.set(no, version + 1);
     this.snapshots.set(no, committed.snapshot);
     this.seqs.set(no, committed.seqs);

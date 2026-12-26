@@ -152,6 +152,90 @@ describe('practice store async backup, batched points, and conservation invarian
     }
   });
 
+  // Catches: the venue silent for seconds at the full hour, because each account waited for the disk by itself (beta, 26 Dec 2026, 09:00).
+  it('writes the funding of a full hour for many accounts at once, and pays each what it paid alone', async () => {
+    const people = ['one', 'two', 'three', 'four'].map((word) => person(`full-hour-${word}`));
+    const hour = '2026-12-22T11:00:00Z';
+    const paidBy = async (all: typeof people) => {
+      const w = world();
+      const commits = vi.spyOn(DatabaseSync.prototype, 'exec');
+      const written = () => commits.mock.calls.filter(([sql]) => sql === 'COMMIT').length;
+      try {
+        w.live('BTC', { bid: '100000', ask: '100010' });
+        for (const who of all)
+          expect(taken(await send(w, who, market('buy', { amount: `0.0${people.indexOf(who) + 1}`, price: '101000' })))).toBe(true);
+        w.now = Date.parse('2026-12-22T11:00:05Z');
+        w.live('BTC', { bid: '100000', ask: '100010' });
+        commits.mockClear();
+        w.venue.tick();
+        const counting = written();
+        w.rates.push({ timeMs: Date.parse(hour), rate: '0.0001', premium: null });
+        // The tick asked before there was a rate. What it asked has to be over first.
+        await w.venue.settleFunding();
+        commits.mockClear();
+        await w.venue.settleFunding();
+        await w.venue.settleFunding();
+        const paying = written();
+        w.restart();
+        const paid = [];
+        for (const who of all)
+          paid.push((await w.venue.fundingPayments(who.account, new Date(0))).value.map((p) => [p.periodAt.toISOString(), f(p.amount)]));
+        return { counting, paying, paid };
+      } finally {
+        commits.mockRestore();
+        w.close();
+      }
+    };
+    const together = await paidBy(people);
+    expect(together.paid.map((p) => p.length)).toEqual([1, 1, 1, 1]);
+    // Whatever else a tick writes (the points of five minutes) is the same for one account and for four.
+    const alone = [];
+    for (const who of people) alone.push(await paidBy([who]));
+    expect(together.paid).toEqual(alone.map(({ paid }) => paid[0]));
+    expect(alone.map(({ counting }) => counting)).toEqual(people.map(() => together.counting));
+    expect(together.paying).toBeLessThanOrEqual(1);
+  });
+
+  // Catches: one account that can't be written keeping everybody else's hour from being counted, or losing its own.
+  it('lets an account that is refused at the full hour hold only itself back, and pays it later, once', async () => {
+    const w = world();
+    const commitAll = PracticeStore.prototype.commitAll;
+    let refused: string | null = ben.wallet.address.toLowerCase();
+    const refusing = vi.spyOn(PracticeStore.prototype, 'commitAll').mockImplementation(function (this: PracticeStore, changes) {
+      if (changes.some((c) => c.state.owner === refused && c.at.getTime() >= Date.parse('2026-12-22T11:00:00Z')))
+        throw new Error('TEST the disk said no');
+      return commitAll.call(this, changes);
+    });
+    const paid = async (who: typeof ann) => (await w.venue.fundingPayments(who.account, new Date(0))).value.map((p) => f(p.amount));
+    try {
+      w.live('BTC', { bid: '100000', ask: '100010' });
+      expect(taken(await send(w, ann, market('buy', { amount: '0.05', price: '101000' })))).toBe(true);
+      expect(taken(await send(w, ben, market('sell', { amount: '0.05', price: '99000' })))).toBe(true);
+      w.now = Date.parse('2026-12-22T11:00:05Z');
+      w.live('BTC', { bid: '100000', ask: '100010' });
+      w.rates.push({ timeMs: Date.parse('2026-12-22T11:00:00Z'), rate: '0.0001', premium: null });
+      w.venue.tick();
+      await w.venue.settleFunding();
+      await w.venue.settleFunding();
+      expect(await paid(ann)).toEqual(['-0.5']);
+      expect(await paid(ben)).toEqual([]);
+      expect(w.warnings.join()).toContain('TEST the disk said no');
+
+      refused = null;
+      w.now += 60_000;
+      w.live('BTC', { bid: '100000', ask: '100010' });
+      w.opens.push({ openMs: Date.parse('2026-12-22T11:00:00Z'), open: '100000', high: '1', low: '1', close: '1', volume: '1' });
+      w.venue.tick();
+      await w.venue.settleFunding();
+      await w.venue.settleFunding();
+      expect(await paid(ben)).toEqual(['0.5']);
+      expect(await paid(ann)).toEqual(['-0.5']);
+    } finally {
+      refusing.mockRestore();
+      w.close();
+    }
+  });
+
   // Catches: cached conservation snapshots or sequence counters letting a tampered money or coin delta slip through, or corrupting cache on rollback.
   it('enforces exact money and coin conservation on every commit and recovers cleanly after a rejected commit', () => {
     const store = new PracticeStore(':memory:');

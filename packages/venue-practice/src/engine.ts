@@ -379,8 +379,54 @@ export class PracticeEngine {
     this.countFunding(tx);
     const out = work(tx);
     if (!tx.changed) return out;
+    this.store.commit(this.writtenNow(tx));
+    this.took(tx);
+    return out;
+  }
+
+  /**
+   * The same for many accounts in one write. Each write waits for the disk, and nobody gets an answer meanwhile: at the full hour of 26 Dec 2026
+   * one write per account kept the whole venue silent for longer than its callers wait. An account that can't be done holds only itself back.
+   */
+  protected changeEach(nos: readonly number[], work: (tx: AccountChange) => void): void {
+    this.turnDay();
+    const ready: AccountChange[] = [];
+    const alone = (no: number, error: unknown) =>
+      this.warn(`practice account ${no}: its hourly work waits: ${error instanceof Error ? error.message : String(error)}`);
+    for (const no of nos) {
+      try {
+        const tx = new AccountChange(this.loaded(no), this.clock());
+        this.countFunding(tx);
+        work(tx);
+        if (tx.changed) ready.push(tx);
+      } catch (error) {
+        alone(no, error);
+      }
+    }
+    try {
+      this.store.commitAll(ready.map((tx) => this.writtenNow(tx)));
+    } catch {
+      // One of them was refused and nothing is written: now each for itself.
+      for (const { state } of ready) {
+        try {
+          this.change(state.no, work);
+        } catch (error) {
+          alone(state.no, error);
+        }
+      }
+      return;
+    }
+    for (const tx of ready) this.took(tx);
+  }
+
+  private writtenNow(tx: AccountChange): ReturnType<AccountChange['written']> {
     const moved = tx.entries.length > 0 ? riskOf(tx.state, this.markOf, this.marketOf) : null;
-    this.store.commit(tx.written(moved ? { value: moved.equity, pnl: madeOf(tx.state, moved.equity) } : null));
+    return tx.written(moved ? { value: moved.equity, pnl: madeOf(tx.state, moved.equity) } : null);
+  }
+
+  /** It is on disk: from here on it is what the account is. */
+  private took(tx: AccountChange): void {
+    const { no } = tx.state;
     this.keep(tx.state);
     for (const { symbol, key, size } of tx.taken) {
       const had = this.takenBy(symbol, no);
@@ -388,7 +434,6 @@ export class PracticeEngine {
     }
     for (const key of tx.ended.keys()) this.ahead.delete(`${no}/${key}`);
     for (const [key, size] of tx.joined) if (tx.state.orders.has(key)) this.ahead.set(`${no}/${key}`, size);
-    return out;
   }
 
   /** An account that could take the place of this one, for the same person and their trading keys. Nothing is written yet. */
@@ -1503,8 +1548,11 @@ export class PracticeEngine {
         ]);
         const rates = new Map(published.map((r) => [Math.round(r.timeMs / HOUR_MS) * HOUR_MS, parseAmount(r.rate)]));
         const prices = new Map(opens.map((c) => [c.openMs, parseAmount(c.open)]));
-        for (const s of this.accounts.values())
-          if (s.owed.some((o) => o.symbol === symbol && rates.has(o.hour))) this.payFunding(s.no, symbol, { rates, prices });
+        const owing = [...this.accounts.values()].filter((s) => s.owed.some((o) => o.symbol === symbol && rates.has(o.hour)));
+        this.changeEach(
+          owing.map((s) => s.no),
+          (tx) => this.payFunding(tx, symbol, { rates, prices }),
+        );
       }
     } catch (error) {
       this.warn(`practice funding waits: ${error instanceof Error ? error.message : String(error)}`);
@@ -1512,41 +1560,39 @@ export class PracticeEngine {
   }
 
   private payFunding(
-    no: number,
+    tx: AccountChange,
     symbol: string,
     read: { readonly rates: ReadonlyMap<number, Amount>; readonly prices: ReadonlyMap<number, Amount> },
   ): void {
-    this.change(no, (tx) => {
-      const s = tx.state;
-      s.owed = s.owed.filter((owed) => {
-        const rate = read.rates.get(owed.hour);
-        const price = owed.price ?? read.prices.get(owed.hour);
-        if (owed.symbol !== symbol || rate === undefined || price === undefined) return true;
-        const p = s.positions.get(symbol);
-        const alone = p !== undefined && settingOf(s, this.market(symbol)).mode === 'isolated';
-        const due = toMoney(-mul(mul(owed.size, price), rate));
-        // Cap isolated funding at current isolated equity (`margin + unrealised`) so negative posted margin with open profit still pays.
-        const mark = this.markOf(symbol) ?? price;
-        const has = alone ? toMoney(atLeastZero(add(p.margin, sub(mul(p.size, mark), p.cost)))) : s.positions.size === 0 ? s.cash : null;
-        const amount = has === null ? due : max(due, -atLeastZero(has));
-        const ref = `funding:${symbol}:${owed.hour}`;
-        tx.book('funding', ref, amount);
-        if (alone) p.margin = add(p.margin, amount);
-        else s.cash = add(s.cash, amount);
-        tx.fundings.push({
-          paymentId: ref,
-          symbol,
-          side: owed.size > ZERO ? 'long' : 'short',
-          size: abs(owed.size),
-          markPrice: price,
-          rate,
-          amount,
-          asset: ASSET,
-          periodAt: new Date(owed.hour),
-        });
-        tx.dirty = true;
-        return false;
+    const s = tx.state;
+    s.owed = s.owed.filter((owed) => {
+      const rate = read.rates.get(owed.hour);
+      const price = owed.price ?? read.prices.get(owed.hour);
+      if (owed.symbol !== symbol || rate === undefined || price === undefined) return true;
+      const p = s.positions.get(symbol);
+      const alone = p !== undefined && settingOf(s, this.market(symbol)).mode === 'isolated';
+      const due = toMoney(-mul(mul(owed.size, price), rate));
+      // Cap isolated funding at current isolated equity (`margin + unrealised`) so negative posted margin with open profit still pays.
+      const mark = this.markOf(symbol) ?? price;
+      const has = alone ? toMoney(atLeastZero(add(p.margin, sub(mul(p.size, mark), p.cost)))) : s.positions.size === 0 ? s.cash : null;
+      const amount = has === null ? due : max(due, -atLeastZero(has));
+      const ref = `funding:${symbol}:${owed.hour}`;
+      tx.book('funding', ref, amount);
+      if (alone) p.margin = add(p.margin, amount);
+      else s.cash = add(s.cash, amount);
+      tx.fundings.push({
+        paymentId: ref,
+        symbol,
+        side: owed.size > ZERO ? 'long' : 'short',
+        size: abs(owed.size),
+        markPrice: price,
+        rate,
+        amount,
+        asset: ASSET,
+        periodAt: new Date(owed.hour),
       });
+      tx.dirty = true;
+      return false;
     });
   }
 
@@ -1564,10 +1610,15 @@ export class PracticeEngine {
     if (points) this.pointsAt = now;
     const duePoints: PointRow[] = [];
     let owing = false;
+    const late = [...this.accounts.values()].filter((s) => [...s.positions.values()].some((p) => p.fundedThrough < hour));
+    if (late.length > 0)
+      this.changeEach(
+        late.map((s) => s.no),
+        () => undefined,
+      );
     for (const s of this.accounts.values()) {
       try {
         if (s.cancelsAt !== null && s.cancelsAt.getTime() <= now) this.change(s.no, (tx) => this.fireScheduledCancel(tx));
-        if ([...s.positions.values()].some((p) => p.fundedThrough < hour)) this.change(s.no, () => undefined);
         if (points && s.positions.size > 0) {
           const point = this.pointOf(s.no);
           if (point) duePoints.push(point);
