@@ -125,7 +125,8 @@ describe('one-time post-Later push offer and account push toggle', () => {
   });
 
   it('offers once right after Later on an unprotected trade, displays Brave guidance, and never nags twice', async () => {
-    const braveWords = 'In Brave, turn on “Use Google services for push messaging” in Settings → Privacy and security, then try again.';
+    const braveWords =
+      'In Brave, turn on “Use Google services for push messaging” in Settings → Privacy and security, click Relaunch, then try again.';
     const plug = makePlug('not set up', async () => ({ result: 'refused', code: 'brave_push_off', words: braveWords }));
     await act(async () =>
       root.render(

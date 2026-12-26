@@ -63,6 +63,7 @@ describe('push-device helpers', () => {
       words: pushDeviceGuidance('brave'),
     });
     expect(res.ok === false && res.words).toContain('Use Google services for push messaging');
+    expect(res.ok === false && res.words).toContain('Relaunch');
   });
 
   it('gives one-sentence iPhone Home Screen guidance in non-standalone Safari, and allows standalone Home Screen', async () => {
