@@ -328,7 +328,8 @@ function steps(s: Seen): { row: Row; also: string }[] {
     last = lastRow(s);
   if (undo && (undo.still?.() ?? true)) add('take back revert mistake', 'undo', `Undo ${undo.words}`, '', undo.do);
   if (last) out.push({ row: last, also: 'again repeat last same' });
-  if (who?.next) {
+  // While they look at somebody else's account there is nothing of their own to get ready.
+  if (who?.next && !(plug.borrowed && who.as === 'person')) {
     const next = who.next;
     add('sign in start session connect wallet', 'next', next.words, who.blocked ?? '', { to: 'go', run: () => void next.start() });
   }

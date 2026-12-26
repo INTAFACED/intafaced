@@ -896,3 +896,25 @@ it('borrows a public account by what somebody types, and goes Home before it sho
   expect(box.read().rows.map((r) => r.title)).not.toContain('Again: Borrow a public account, do it');
   vi.unstubAllGlobals();
 });
+
+// Catches: "Allow trading" offered first on somebody else's account, and a way back by key that ends somewhere else than "Leave".
+it('on a borrowed desk offers nothing to get ready, and goes back to the page they came from', async () => {
+  const went: unknown[] = [];
+  const next = { words: 'Allow trading', start: async () => undefined };
+  const borrowed = {} as NonNullable<Plug['borrowed']>;
+  const look = vi.fn(async () => ({ address: '', back: '/trade' }));
+  const who = live({ as: 'person' as const, name: null, blocked: null, next });
+  const box = new Command(partial<Plug>({ ...plug, mode: 'watching', borrowed, look, who }), {
+    here: () => null,
+    open: () => undefined,
+    visit: (to) => void went.push(to),
+  });
+  vi.stubGlobal('location', { origin: 'https://here.example' });
+  box.open();
+  expect(box.read().rows.map((r) => r.title)).not.toContain('Allow trading');
+  const back = box.read().rows.find((r) => r.title === 'Back to your own account')!;
+  box.run(back);
+  await vi.waitFor(() => expect(went).toEqual([{ room: 'markets' }]));
+  expect(look).toHaveBeenCalledWith(null);
+  vi.unstubAllGlobals();
+});

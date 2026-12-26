@@ -495,7 +495,8 @@ export function Desk() {
   const bench = useBench(),
     { store, hand } = bench,
     now = useDesk(),
-    { market } = useShell();
+    { market } = useShell(),
+    lent = !!usePlug().borrowed;
   const ref = useRef<HTMLElement>(null),
     layer = useRef<HTMLDivElement>(null),
     { w, h } = useBox(ref, now.area);
@@ -537,8 +538,8 @@ export function Desk() {
     if (w) settled.current = stood;
   }, [stood, w]);
   useLayoutEffect(() => {
-    store.main = market;
-  }, [store, market]);
+    store.face(market, lent);
+  }, [store, market, lent]);
   // Undo can bring a box back that still stands in its window: then that window has done its work.
   useEffect(() => {
     for (const id in now.away) if (desk.boxes[id] && store.camefrom(id)) bench.homes.get(id)?.();
