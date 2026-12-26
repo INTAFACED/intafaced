@@ -32,6 +32,7 @@ const P: Record<MarketId, [price: string, places: number, size: number, lev: num
   'NOT-PERP': ['0.000257', 6, 0, 3, 'NOT', null],
   'MOVE-PERP': ['0.003466', 6, 0, 3, 'MOVE', null],
   'S-PERP': ['0.023755', 6, 0, 5, 'S', 'Sonic'],
+  'SEI-PERP': ['0.0306', 6, 0, 10, 'SEI', 'Sei'],
   'NEAR-PERP': ['2.2555', 5, 1, 10, 'NEAR', 'NEAR Protocol'],
   'xyz:NVDA-PERP': ['137', 2, 3, 10, 'NVDA', 'NVIDIA'],
   'io:NVDA-PERP': ['137', 2, 3, 25, 'NVDA', 'NVIDIA'],
@@ -1387,6 +1388,29 @@ describe('an everyday word is a coin only where a coin stands', () => {
     ['buy near 500', /Dollars or coins\? \$500, or 500 NEAR/],
     ['buy eth near 1400', /I don’t know “near”/],
   ])('asks: %s', (line, want) => expect(offered(line)).toMatch(want));
+});
+
+// Catches: "close move" with ETH on screen offered as closing ETH, and "cancel move" as cancelling every order, once MOVE is taken for a word.
+it('never puts the coin on the screen, or all of them, in the place of the one that was named', () => {
+  for (const line of [
+    'close move',
+    'close my move position',
+    'flip move',
+    'cancel move',
+    'cancel my move orders',
+    'stop near 1',
+    'long sei $500 stop 5%',
+    'close not',
+  ]) {
+    const { draft, problems } = run(line, { here: 'ETH-PERP', owns: true });
+    expect([line, draft && 'market' in draft ? draft.market : draft]).not.toEqual([line, 'ETH-PERP']);
+    expect([line, draft && draft.do === 'cancel' && !('market' in draft)]).not.toEqual([line, true]);
+    expect([line, draft !== null || problems.length > 0]).toEqual([line, true]);
+  }
+  expect(run('buy move $500 no stop', { here: 'ETH-PERP', owns: true }).draft).toMatchObject({ market: 'MOVE-PERP' });
+  // Said of the screen, these stay words.
+  expect(run('buy me $500 no stop', { here: 'ETH-PERP' }).draft).toMatchObject({ market: 'ETH-PERP' });
+  expect(run('close half now', { here: 'ETH-PERP' }).draft).toMatchObject({ do: 'close', market: 'ETH-PERP' });
 });
 
 // Catches: "buy eth 500 stop 2%" answered with a purchase of $500 without a word about the stop.

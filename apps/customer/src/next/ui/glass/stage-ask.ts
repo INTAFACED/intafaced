@@ -233,7 +233,7 @@ export function formsOf(plug: Plug, typed: string): readonly Opens[] {
       .replace(/\bnear (?=\$?\d)/g, only.has('near') && /^(?:buy|sell|long|short)$/.test(deed) ? 'at ' : '$&')
       .replace(/\s+/g, ' ')
       .trim(),
-    first = namedIn(plug, rest, true, only)[0] ?? null,
+    [first = null, second] = namedIn(plug, rest, true, only),
     lost = first
       ? ''
       : rest
@@ -245,7 +245,10 @@ export function formsOf(plug: Plug, typed: string): readonly Opens[] {
     /^(?:buy|sell|long|short)$/.test(deed) &&
     line?.problems.some(
       ({ words }) =>
-        /^(?:Two (?:markets|leverages):|A line with “)/.test(words) || (words.startsWith('Two sizes:') && !TO_PRICE.test(rest)),
+        /^(?:Two leverages:|A line with “)/.test(words) ||
+        // "Ape into eth" names one coin, though APE is one too.
+        (words.startsWith('Two markets:') && !!second) ||
+        (words.startsWith('Two sizes:') && !TO_PRICE.test(rest)),
     )
   )
     return [];
