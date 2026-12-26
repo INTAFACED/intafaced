@@ -83,6 +83,8 @@ import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
 import { SqlMarginUseStore } from './venue/margin-use-store.js';
+import { UrgentNoticeWatch } from './venue/urgent-notice-watch.js';
+import { SqlUrgentNoticeStore } from './venue/urgent-notice-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -370,6 +372,7 @@ const venueBalanceWatch = userVenue
       },
       publishFill: async (userId, fill) => {
         marginUseWatch.filled(fill);
+        urgentNoticeWatch.filled(fill);
         await bus.publish('venueOrderFilled', { ...fill, userId }, { idempotencyKey: `${fill.fillKey}:${userId}` });
       },
       now: () => new Date(),
@@ -397,6 +400,20 @@ const marginUseWatch = new MarginUseWatch({
   levels: marginUseLevelsSet,
   now: () => new Date(),
   // A look for a position weighs what the balance watch's glance at an account does, and most accounts are due only once an hour.
+  restPerMinute:
+    2 *
+    (accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE),
+});
+const urgentNoticeWatch = new UrgentNoticeWatch({
+  venue: userVenue ? () => userVenue.venue() : null,
+  accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
+  store: new SqlUrgentNoticeStore(sql),
+  publish: async (notice) => {
+    await bus.publish('venueUrgentNotice', notice, { idempotencyKey: notice.alertKey });
+  },
+  now: () => new Date(),
   restPerMinute:
     2 *
     (accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
@@ -530,14 +547,22 @@ if (userVenue && marginUseWatchMs > 0) {
   setInterval(() => {
     if (busy) return;
     busy = true;
-    marginUseWatch
-      .tick()
-      .catch((err: unknown) =>
-        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })}\n`),
-      )
-      .finally(() => {
-        busy = false;
-      });
+    Promise.all([
+      marginUseWatch
+        .tick()
+        .catch((err: unknown) =>
+          process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })}\n`),
+        ),
+      urgentNoticeWatch
+        .tick()
+        .catch((err: unknown) =>
+          process.stderr.write(
+            `${JSON.stringify({ level: 'warn', msg: 'trade.urgent_notice_watch.tick_failed', message: String(err) })}\n`,
+          ),
+        ),
+    ]).finally(() => {
+      busy = false;
+    });
   }, marginUseWatchMs).unref();
 }
 const liveRunTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);

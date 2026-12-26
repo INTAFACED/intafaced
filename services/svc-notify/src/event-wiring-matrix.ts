@@ -219,6 +219,13 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
       'One inbox row for the person when a stop or target typed with an entry could not be set or could not close, once per exit key, sent out of app',
   },
   {
+    event: 'venueUrgentNotice',
+    durable: 'notify-venue-urgent-notice',
+    subject: 'intafaced.trade.venue_urgent_notice.triggered',
+    effect:
+      'One inbox row and push-only delivery (when push is allowed) for an open trade without a protective stop or near liquidation, once per trade and danger',
+  },
+  {
     event: 'coreOpsReconciliationAlertOpened',
     durable: 'notify-recon-alert-opened',
     subject: 'intafaced.core-ops.reconciliation_alert.opened',

@@ -24,6 +24,7 @@ import {
   walletArrivalConfirmed,
   venueProfitLockReady,
   venueExitFailed,
+  venueUrgentNotice,
   venueBalanceChanged,
   orderUpdated,
   p2pEscrowLocked,
@@ -56,6 +57,21 @@ import type { Severity } from './store.js';
 
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
+
+function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
+  if (payload.danger === 'forced_close') {
+    return payload.cost !== null && payload.basis === 'liquidation'
+      ? 'notify.trade.urgent.forced_close.body_liquidation'
+      : 'notify.trade.urgent.forced_close.body_unread';
+  }
+  if (payload.cost === null || payload.basis === 'unread') {
+    return `notify.trade.urgent.${payload.danger}.body_unread`;
+  }
+  if (payload.basis === 'worst_day') {
+    return `notify.trade.urgent.${payload.danger}.body_worst_day`;
+  }
+  return `notify.trade.urgent.${payload.danger}.body_ten_pct_${payload.side}`;
+}
 import { notifyEventConsumerCount } from './event-wiring-matrix.js';
 
 export interface PendingConsumer {
@@ -863,6 +879,7 @@ export async function subscribeNotificationEvents(
           venueMarginUseWarned,
           venueRiskAlerted,
           venueExitFailed,
+          venueUrgentNotice,
           venueProfitLockReady,
           venueBalanceChanged,
         ].map((event) => event.subject),
@@ -927,6 +944,35 @@ export async function subscribeNotificationEvents(
           sourceSubject: venueExitFailed.subject,
           sourceIdempotencyKey: payload.exitKey,
           outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueUrgentNotice', venueUrgentNotice.subject, 'notify-venue-urgent-notice', async (payload) => {
+      const bodyKey = urgentNoticeBodyKey(payload);
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: `trade.urgent.${payload.danger}`,
+          titleKey: `notify.trade.urgent.${payload.danger}.title`,
+          bodyKey,
+          params: {
+            symbol: payload.symbol,
+            coin: payload.coin,
+            side: payload.side,
+            ...(payload.cost !== null ? { cost: payload.cost } : {}),
+            ...(payload.distancePct !== null ? { distancePct: payload.distancePct } : {}),
+            ...(payload.coveredShare !== null ? { coveredShare: payload.coveredShare } : {}),
+          },
+          href: '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueUrgentNotice.subject,
+          sourceIdempotencyKey: payload.alertKey,
+          outOfApp: true,
+          askedChannels: ['push'],
+          onlyAsked: true,
         }),
       );
     }),
