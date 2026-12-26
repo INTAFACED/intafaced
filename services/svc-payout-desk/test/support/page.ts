@@ -2,7 +2,7 @@
 import { build } from 'esbuild';
 import { webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { sleep } from '@intafaced/contracts/sleep';
+import { until } from '@intafaced/feature-test-kit';
 import { Window } from 'happy-dom';
 import type { PrivateKeyAccount } from 'viem';
 
@@ -105,15 +105,10 @@ export class Page {
     const { pathname, hash } = this.window.location;
     return pathname + hash;
   }
-  /** Waits until it is there. The limit only ends a test that hangs. */
+  /** Waits until it is there, and gives it. */
   async until<T>(what: string, look: () => T | null | undefined | false): Promise<T> {
-    for (let left = 1_200; ; left--) {
-      const found = look();
-      if (found) return found;
-      if (left === 0) throw new Error(`waited too long for ${what}. On the page: ${this.text().slice(0, 2_000)}`);
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- a tree without a browser has no event for words that appear; the test goes on as soon as they do
-      await sleep(50);
-    }
+    const isThere = (found: T | null | undefined | false): found is T => Boolean(found);
+    return until(what, look, { good: isThere, seconds: 60, told: () => `On the page: ${this.text().slice(0, 2_000)}` });
   }
   /** Waits until these words stand there. */
   sees(words: string | RegExp, selector?: string): Promise<true | null> {
