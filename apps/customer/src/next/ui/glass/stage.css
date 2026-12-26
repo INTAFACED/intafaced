@@ -1426,15 +1426,17 @@
     pointer-events: none;
   }
 }
-/* Safari can't tell when it stands at the foot, so there it always has its ground: without it the figures shine through the button. */
+/* Safari can't tell when it stands at the foot. In a window where it may, it always has its ground: without it the figures shine through the button. */
 @supports not (container-type: scroll-state) {
-  .glass .r-foot::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -12px -18px -22px;
-    background: linear-gradient(transparent, #0c0f10 16px);
-    pointer-events: none;
+  @media (max-height: 900px) {
+    .glass .r-foot::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -12px -18px -22px;
+      background: linear-gradient(transparent, #0c0f10 16px);
+      pointer-events: none;
+    }
   }
 }
 /* Beside Home the panel is as tall as the window. There the foot stays near its words. */
