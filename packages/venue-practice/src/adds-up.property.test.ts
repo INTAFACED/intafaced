@@ -101,6 +101,7 @@ async function play(seed: number) {
   const show = (c: (typeof COINS)[number]) => {
     const size = c.size(d.up(40));
     w.book(c.coin, { bid: price(c, -0.0002), ask: price(c, 0.0002), size });
+    w.behind(c.coin, (away) => price(c, away), size);
     w.prices(c.coin, price(c, 0));
   };
   COINS.forEach(show);

@@ -93,10 +93,18 @@ export interface Walk {
   line: string;
   /** The one press that repairs it. After that the answer names the next. */
   fix: Draft | null;
+  /** Exact total loss from now if every stop hits once a `together` / late-stop pull is applied. */
+  fixLoss?: Dec;
+  /** Number of trades summed into `fixLoss` (so single-trade vs multi-trade totals are labelled honestly). */
+  fixLossCount?: number;
+  /** Stops to pull closer when all trades already have stops (`together`); the first one is in `fix`. */
+  tighten?: readonly { readonly market: MarketId; readonly stop: Dec; readonly loss: Dec }[];
   /** Judge-verified wide stop prices for each bare market that holds jointly on its money (`short === 0`). */
   stops?: Readonly<Record<MarketId, Dec>>;
   /** The stop the check names for each trade without one, also where it wouldn't hold in a crash: the public page and Raycast say the same price. */
   named?: Readonly<Record<MarketId, Dec>>;
+  /** The first trade without a stop is more than one order closes: it needs so many, of so much each. No press sets them, so there is no `fix`. */
+  split?: { readonly market: MarketId; readonly parts: number; readonly each: Dec };
   /** `go`: a stop in time closes all of every open trade. Not so where one can't be closed by force without it. */
   covered?: boolean;
 }

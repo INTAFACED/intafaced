@@ -270,15 +270,31 @@ export class MarketReader {
     return this.charts.rows(this.askOf(q));
   }
 
-  /** The same, but what is held after at most `patienceMs` is enough, and `wholeToMs` says until when nothing is missing from it. */
+  /**
+   * The same, but what is held after at most `patienceMs` is enough, and `wholeToMs` says until when nothing is missing from it.
+   * What misses no more than the last `goodForMs` comes at once.
+   */
   async candlesSoFar({
     patienceMs = 0,
+    goodForMs = 0,
     ...q
-  }: CandleWindow & { readonly turn?: ReadTurn; readonly patienceMs?: number; readonly signal?: AbortSignal }): Promise<CandlesSoFar> {
-    return this.charts.soFar(this.askOf(q), patienceMs);
+  }: CandleWindow & {
+    readonly turn?: ReadTurn;
+    readonly patienceMs?: number;
+    readonly goodForMs?: number;
+    readonly signal?: AbortSignal;
+  }): Promise<CandlesSoFar> {
+    return this.charts.soFar(this.askOf(q), patienceMs, goodForMs);
   }
 
-  private askOf({ interval, startMs, endMs, turn = 'person', signal, ...q }: CandleWindow & { readonly turn?: ReadTurn; readonly signal?: AbortSignal }): CandleAsk {
+  private askOf({
+    interval,
+    startMs,
+    endMs,
+    turn = 'person',
+    signal,
+    ...q
+  }: CandleWindow & { readonly turn?: ReadTurn; readonly signal?: AbortSignal }): CandleAsk {
     this.mustBeOpen();
     const coin = coinOf(q.coin);
     intervalMsOf(interval);
@@ -286,7 +302,7 @@ export class MarketReader {
     return { coin, interval, startMs, endMs, turn, ...(signal ? { signal } : {}) };
   }
 
-  /** The book joined in wide steps. No order here is ever filled from it: `onBook` has the one that counts. */
+  /** The book joined in wide steps. `onBook` has the one that counts, and only what a large market order needs behind it is taken from here. */
   async wideBook(q: { readonly coin: string; readonly figures: BookFigures }): Promise<RealBook> {
     this.mustBeOpen();
     const coin = coinOf(q.coin);

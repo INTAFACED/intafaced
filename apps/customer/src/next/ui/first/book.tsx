@@ -175,6 +175,8 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const every = typed ? !one : all || !focus;
   const distance = distanceAsked(move, focus);
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
+  /** What somebody left behind: no price can move it by a cent worth reading. */
+  const dust = !empty && !!positions && !trades.length && account?.everything !== undefined && cmp(account.everything, '1') < 0;
   /** Everything the sentence is worked out from. While the newest is away the last of it stays, and `late` says from when it is. */
   const there =
     (snapshot || first.copied) &&
@@ -263,6 +265,7 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     ready,
     late,
     empty,
+    dust,
     account,
     /** When the prices are of that the account stands at. Null: the newest aren't here. */
     prices: figures.is === 'known' ? figures.at : null,
@@ -458,7 +461,8 @@ function Acceptance() {
       {info.restless ? <small>{info.restless}</small> : null}
       {different ? (
         <small>
-          {cash(info.there)} on Hyperliquid · {cash(info.here)} here
+          {/* The value above goes on with the prices. These two are of one moment, so that they can be laid side by side. */}
+          When it was read: {cash(info.there)} on Hyperliquid · {cash(info.here)} here
         </small>
       ) : null}
       {list ? (
@@ -792,6 +796,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     there,
     late,
     empty,
+    dust,
     snapshot,
     first,
     every,
@@ -857,9 +862,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     <div className="ft-first ft-finding">
       {!snapshot && !first.copied ? (
         <p role="status">Updating your account…</p>
-      ) : empty ? (
+      ) : empty || dust ? (
         <>
-          <h2>No open trades or coins here.</h2>
+          <h2>{empty ? 'No open trades or coins here.' : 'No open trades here, and less than a dollar.'}</h2>
           <button type="button" className="ft-link" onClick={first.back}>
             Read another address
           </button>
@@ -936,8 +941,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
         </>
       )}
       {!snapshot && focus ? <Follow phone={phone} /> : null}
-      {there ? <CostliestTenMinutes past={empty} /> : null}
-      {!empty && there ? <Tonight /> : null}
+      {there ? <CostliestTenMinutes past={empty || dust} /> : null}
+      {!empty && !dust && there ? <Tonight /> : null}
       <Acceptance />
       <Holds name={phone ? 'warning-phone' : 'warning'} waits={!there && !empty} />
     </div>
@@ -988,13 +993,16 @@ export function CostliestTenMinutes({ past = false }: { past?: boolean }) {
   );
 }
 
-/** The night watch reads a real public account by itself, in a tab that can stay open. It knows nothing of a copy, so it is offered only where the address is theirs. */
+/**
+ * The night watch reads a real public account by itself, in a tab that can stay open. It speaks about the account on the screen, whoever's it is. It knows
+ * nothing of a copy: beside stops that were just set on one it would say that they are missing, so it isn't offered there.
+ */
 export function Tonight() {
-  const { info, borrowed } = useReading()!;
-  if (borrowed || !info?.address) return null;
+  const { info, borrowed, made } = useReading()!;
+  if (borrowed || made || !info?.address) return null;
   return (
     <a className="ft-query" href={`/walk-away#${info.address}`} target="_blank" rel="noreferrer">
-      <span>Can I walk away from my real account tonight?</span>
+      <span>Can this account be left alone tonight?</span>
       <b>↗</b>
     </a>
   );

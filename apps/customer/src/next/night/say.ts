@@ -1,8 +1,8 @@
 /** What the judgement says, in whole sentences. */
 import type { PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Reason } from './answer';
-import type { Repair, Row } from './rows';
-import { ONE, shortName, type Amount, type MarketId, min, sum } from './sums';
+import type { Repair, Row, ShrinkOffer, TightenedStop } from './rows';
+import { ONE, mul, shortName, type Amount, type MarketId, min, sum } from './sums';
 import { names, num, pct, some } from './words';
 
 export const WORDS = {
@@ -17,12 +17,20 @@ export const WORDS = {
   works: { todo: 'Stop it, or wait until it is done.' },
 };
 
+/** The judge counts with the forced close at the end of the night, its fees paid. The one of now can still lie behind every stop. */
+const beforeForcedNow = ({ open, loose, pos }: Row): boolean => {
+  const { forced } = open;
+  return forced !== null && loose.length > 0 && loose.every(({ price }) => BigInt(pos.dir) * (price - forced) > 0n);
+};
+
 function whatIsWrong(r: Row): string {
   const name = shortName(r.open.market);
   switch (r.what) {
     case 'small stop':
       return `The ${name} ${r.outs.length === 1 ? 'stop covers' : 'stops cover'} only ${num(min(r.open.size, sum(r.outs.map(({ size }) => size))))} of ${num(r.open.size)}.`;
     case 'late stop':
+      if (r.upTo === null && beforeForcedNow(r))
+        return `The ${name} stop is only just ahead of the forced close, and a day of fees can put the forced close first.`;
       return r.upTo === null
         ? `The ${name} stop comes too late. The exchange closes you first.`
         : `The ${name} stop holds until ${pct(r.upTo - (r.upTo % (ONE / 1000n)))} past its price. In a crash it can fill worse, and the exchange closes you first.`;
@@ -110,6 +118,22 @@ export const togetherTodo = (short: Amount | null, r: Row): string =>
   short === null
     ? 'Move the stops nearer, or make a position smaller.'
     : `Move the stops nearer, make a position smaller, or add about ${about(short, r)}.`;
+export function togetherTightenTodo(stops: readonly TightenedStop[], loss: Amount, short: Amount | null, r: Row): string {
+  const list = stops.map((s) => `${shortName(s.market)} to ${num(s.price)}`).join(', ');
+  const lossNote = `new loss about ${about(loss, r)}`;
+  const more = short === null ? '' : `, or add about ${about(short, r)}`;
+  return `Move ${stops.length === 1 ? 'stop' : 'stops'} closer (${list}; ${lossNote})${more}.`;
+}
+export function togetherShrinkTodo(shrink: ShrinkOffer, rows: readonly Row[], short: Amount | null, r: Row): string {
+  const row = rows.find((x) => x.open.market === shrink.market) ?? r;
+  const which = `your ${shortName(shrink.market)} ${row.pos.dir === 1 ? 'long' : 'short'}`;
+  const action =
+    shrink.share >= ONE
+      ? `Close ${which}`
+      : `Make ${which} smaller by ${pct(shrink.share)} (${num(shrink.close)} ${shortName(shrink.market)})`;
+  const more = short === null ? '' : `, or add about ${about(short, r)}`;
+  return `Moving the stops closer isn’t enough. ${action}${more}.`;
+}
 export function opensWords(orders: readonly PublicOrder[]): string {
   const all = names(orders.map(({ coin }) => coin));
   const who = orders.length === 1 ? `An order for ${all} waits and` : `${orders.length} orders wait (${all}) and`;

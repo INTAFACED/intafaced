@@ -1,5 +1,5 @@
 import { GatewayChannel, truncate, type GatewayConfig } from './gateway.js';
-import type { OutboundMessage } from './channel.js';
+import { ChannelRefusal, isPushAllowedKind, type DeliveryReceipt, type OutboundMessage } from './channel.js';
 
 /**
  * External: A mailbox, shallowly.
@@ -44,8 +44,39 @@ export class EmailChannel extends GatewayChannel {
 }
 
 export class PushChannel extends GatewayChannel {
+  private probedOk = false;
+
   constructor(config: GatewayConfig, fetchImpl?: typeof fetch) {
     super('push', config, fetchImpl);
+  }
+
+  get probed(): boolean {
+    return this.probedOk;
+  }
+
+  async probe(): Promise<boolean> {
+    try {
+      const healthUrl = new URL('/health', this.config.url).toString();
+      const response = await this.fetchImpl(healthUrl, {
+        method: 'GET',
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.config.timeoutMs),
+      });
+      this.probedOk = response.ok;
+      await response.body?.cancel().catch(() => undefined);
+    } catch {
+      this.probedOk = false;
+    }
+    return this.probedOk;
+  }
+
+  override async deliver(message: OutboundMessage): Promise<DeliveryReceipt> {
+    if (!isPushAllowedKind(message.kind)) {
+      throw new ChannelRefusal('push', 'channel.disabled', `push only carries urgent trade warnings, not ${message.kind}`);
+    }
+    const receipt = await super.deliver(message);
+    this.probedOk = true;
+    return receipt;
   }
 
   protected routeAddress(address: string): string | null {

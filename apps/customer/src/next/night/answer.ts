@@ -41,6 +41,20 @@ export interface Reason<What extends string = Missing> {
   each?: Dec | null;
   /** True when `price` came from a judge-verified wide-stop set (`short === 0`) built from coin worst-day history. */
   wide?: true;
+  /** For `together` when pulling stops closer makes the pot hold: stops to pull closer (first first) and total new loss from now. */
+  tighten?: {
+    readonly stops: readonly { readonly market: MarketId; readonly price: Dec; readonly loss: Dec }[];
+    readonly loss: Dec;
+    /** Number of covered trades included in `loss`. */
+    readonly covered: number;
+  };
+  /** When no set of stops can make the pot hold: the heaviest trade and exact share/size to close. */
+  shrink?: {
+    readonly market: MarketId;
+    readonly share: Dec;
+    readonly close: Dec;
+    readonly holds: boolean;
+  };
 }
 
 export interface NightRow {

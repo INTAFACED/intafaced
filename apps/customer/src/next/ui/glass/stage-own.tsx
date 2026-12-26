@@ -5,6 +5,7 @@ import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { gainOf } from '../../base/made.ts';
 import { atExit } from '../../base/exits.ts';
+import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -32,6 +33,7 @@ import {
   useMarket,
   usePlug,
   when,
+  whole,
   rough,
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
@@ -267,7 +269,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
       <span>
-        {what === 'stop' ? 'Stop' : 'Target'}
+        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Target'}
         {e && !bare ? (
           <>
             {' '}
@@ -292,7 +294,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           'fired, not done yet'
         ) : none ? (
           what === 'stop' ? (
-            'Set a stop'
+            stopAction(false, h.coin ? 'coin' : h.side)
           ) : (
             'Set a target'
           )
@@ -354,7 +356,7 @@ export function TradeCard({
           {borrowed ? 'Account ·' : 'Your'} <span className={p.side}>{p.side}</span> {p.leverage}×
         </>
       }
-      more={`${many(p.size)} ${a.symbol}, ${cash(p.value).split('.')[0]}`}
+      more={`${many(p.size)} ${a.symbol}, ${whole(p.value)}`}
       className="t-card"
     >
       <div className="g-lead">

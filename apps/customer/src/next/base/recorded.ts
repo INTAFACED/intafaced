@@ -46,7 +46,7 @@ export const askAgain = (): void => read.clear();
 // ---------------------------------------------------------------- the session
 
 /** The one that opens. Another one that is there stands in for it, so a session that leaves the service never leaves an empty box. */
-const FIRST = 'btc-dec24-1815';
+export const FIRST = 'btc-dec24-1815';
 /** After a failure it is asked for again, each time a little later, and then no more until the page opens anew. */
 const AGAIN_MS = [1_500, 5_000, 15_000, 45_000];
 const LOADING: Known<never> = { is: 'loading' };

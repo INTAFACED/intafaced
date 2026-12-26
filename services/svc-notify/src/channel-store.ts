@@ -101,6 +101,28 @@ export interface TargetStore {
   unverifiedChannels(userId: string): Promise<readonly ChannelId[]>;
   markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean>;
   remove(userId: string, channel: ChannelId): Promise<boolean>;
+  removeIfAddress(userId: string, channel: ChannelId, address: string): Promise<boolean>;
+}
+
+/** Extract the Web Push endpoint URL from a JSON subscription target, or null when not a JSON subscription. */
+export function extractPushEndpoint(address: string): string | null {
+  const trimmed = address.trim();
+  if (!trimmed.startsWith('{')) return null;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const endpoint: unknown = Reflect.get(parsed, 'endpoint');
+      if (typeof endpoint === 'string' && endpoint.trim().length > 0) return endpoint.trim();
+    }
+  } catch {}
+  return null;
+}
+
+function samePushDevice(a: string, b: string): boolean {
+  if (a === b) return true;
+  const ea = extractPushEndpoint(a);
+  const eb = extractPushEndpoint(b);
+  return ea !== null && eb !== null && ea === eb;
 }
 
 function deliveryKey(notificationId: string, channel: ChannelId): string {
@@ -340,11 +362,26 @@ export class MemoryTargetStore implements TargetStore {
     row.updatedAt = now;
     row.verifyTokenHash = null;
     row.verifyExpiresAt = null;
+    if (channel === 'push') {
+      // A push subscription belongs to the device: once a new user confirms it, strip it from any prior user.
+      for (const [key, other] of this.rows.entries()) {
+        if (other.channel === 'push' && other.userId !== userId && samePushDevice(other.address, row.address)) {
+          this.rows.delete(key);
+        }
+      }
+    }
     return true;
   }
 
   async remove(userId: string, channel: ChannelId): Promise<boolean> {
     return this.rows.delete(this.key(userId, channel));
+  }
+
+  async removeIfAddress(userId: string, channel: ChannelId, address: string): Promise<boolean> {
+    const key = this.key(userId, channel);
+    const row = this.rows.get(key);
+    if (!row || row.address !== address) return false;
+    return this.rows.delete(key);
   }
 }
 
@@ -659,22 +696,62 @@ export class PostgresTargetStore implements TargetStore {
   }
 
   async markVerified(userId: string, channel: ChannelId, tokenHash: string, now: Date): Promise<boolean> {
-    const rows = await this.sql<Array<{ user_id: string }>>`
-      UPDATE notify.channel_targets
-         SET verified_at = ${now}, verify_token_hash = NULL, verify_expires_at = NULL, updated_at = now()
-       WHERE user_id = ${userId}
-         AND channel = ${channel}
-         AND verify_token_hash = ${tokenHash}
-         AND verify_expires_at > ${now}
-      RETURNING user_id
-    `;
-    return rows.length > 0;
+    return await this.sql.begin(async (tx) => {
+      const rows = await tx<Array<{ user_id: string; address: string }>>`
+        UPDATE notify.channel_targets
+           SET verified_at = ${now}, verify_token_hash = NULL, verify_expires_at = NULL, updated_at = now()
+         WHERE user_id = ${userId}
+           AND channel = ${channel}
+           AND verify_token_hash = ${tokenHash}
+           AND verify_expires_at > ${now}
+        RETURNING user_id, address
+      `;
+      const verified = rows[0];
+      if (!verified) return false;
+      if (channel === 'push') {
+        const endpoint = extractPushEndpoint(verified.address);
+        await tx`
+          DELETE FROM notify.channel_targets
+           WHERE channel = 'push'
+             AND user_id <> ${userId}
+             AND address = ${verified.address}
+        `;
+        if (endpoint !== null) {
+          const candidates = await tx<Array<{ user_id: string; address: string }>>`
+            SELECT user_id, address FROM notify.channel_targets
+             WHERE channel = 'push'
+               AND user_id <> ${userId}
+               AND position(${endpoint} in address) > 0
+          `;
+          for (const candidate of candidates) {
+            if (samePushDevice(candidate.address, verified.address)) {
+              await tx`
+                DELETE FROM notify.channel_targets
+                 WHERE user_id = ${candidate.user_id}
+                   AND channel = 'push'
+                   AND address = ${candidate.address}
+              `;
+            }
+          }
+        }
+      }
+      return true;
+    });
   }
 
   async remove(userId: string, channel: ChannelId): Promise<boolean> {
     const rows = await this.sql<Array<{ user_id: string }>>`
       DELETE FROM notify.channel_targets
        WHERE user_id = ${userId} AND channel = ${channel}
+      RETURNING user_id
+    `;
+    return rows.length > 0;
+  }
+
+  async removeIfAddress(userId: string, channel: ChannelId, address: string): Promise<boolean> {
+    const rows = await this.sql<Array<{ user_id: string }>>`
+      DELETE FROM notify.channel_targets
+       WHERE user_id = ${userId} AND channel = ${channel} AND address = ${address}
       RETURNING user_id
     `;
     return rows.length > 0;

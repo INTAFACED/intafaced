@@ -1,5 +1,6 @@
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf } from '../../../base/cover.ts';
+import { stopNoun } from '../../../base/stop-words.ts';
 import { cmp } from '../../../base/dec';
 import { usePart } from '../../../base/use-live';
 import { useStopKeys, useStopMove } from './StopKeys';
@@ -69,7 +70,7 @@ const PositionRow = memo(function PositionRow({
   const p = usePlug(),
     /** The same cents as beside this trade in Money. */ behind = usePart(p.account, (a) => a.behind?.[r.market] ?? null),
     margin = (!old && !watching && 'value' in behind && behind.value) || r.margin,
-    bare = !old && !watching && m?.kind === 'perp' && stop.status === 'No stop' && !coming,
+    bare = !old && !watching && m?.kind === 'perp' && Boolean(stop.none) && !coming,
     habit = useUsual(bare),
     [tabbed, tab] = useState(false);
   const cover = coverOf(r),
@@ -162,7 +163,11 @@ const PositionRow = memo(function PositionRow({
         </td>
         <td>
           {result}
-          {against === undefined ? null : against === null ? 'Unknown' : <span className={tone(against)}>{cash(against, true)}</span>}
+          {against === undefined ? null : against === null ? (
+            'Unknown'
+          ) : (
+            <span className={`keep ${tone(against)}`}>{cash(against, true)}</span>
+          )}
           {!watching && (
             <div className="rowActions">
               <button
@@ -195,7 +200,7 @@ const PositionRow = memo(function PositionRow({
             {part && rest && (
               <button type="button" className="offer" onClick={() => review(rest)}>
                 <span className="keep" data-own>
-                  {units(part.bare)} has no stop.
+                  {units(part.bare)} has no {stopNoun(r.side)}.
                 </span>{' '}
                 <span className="keep">Cover all of it at {price(part.at, m)}</span>
               </button>

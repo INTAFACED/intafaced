@@ -6,6 +6,7 @@ import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
 import { understood } from './asked.tsx';
+import { asksMuch } from '../phone/opens.ts';
 import { formsOf } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -273,6 +274,8 @@ it('takes the price a coin has to come to out of the sentence, and never for how
   expect(opens('buy sol at 55').typed).toEqual({ way: 'buy', at: '55' });
   expect(opens('buy sol 500').typed).toEqual({ way: 'buy', amount: '500' });
   expect(opens('sell 2 sol at 70').typed).toEqual({ way: 'sell', amount: '2', at: '70' });
+  // Never at once for less than the target that was said.
+  expect(opens('sell 2 sol take profit at 80').typed).toEqual({ way: 'sell', amount: '2', at: '80' });
   expect(opens('sell $100 of my sol above 70').typed).toEqual({ way: 'sell', amount: '$100', at: '70' });
   expect(opens('sell half of my sol at 70').typed).toEqual({ way: 'sell', amount: '1.75', at: '70' });
   expect(opens('sell all my sol at 70').typed).toEqual({ way: 'sell', amount: '3.5', at: '70' });
@@ -514,4 +517,107 @@ it('never misreads stop, target or duplicate prices as a spot coin purchase amou
     { k: 'swap', id: 'SOL', way: 'buy', amount: '2 sol' },
     'I can’t read all of that. Check every field before you go on.',
   ]);
+});
+
+// Catches: the form reading the raw words while the line read what was meant: "buy eth 500 no wait 300 stop 2%" opened at $500 with its stop gone, and
+// "alert me when bitcoin …" for a coin called ME (seen on the beta, 26 Dec 2026).
+it('opens what was meant, never what was taken back, and says it when a stop stays out', () => {
+  const coin = (symbol: string, name: string, own: boolean) =>
+      partial<Asset>({
+        id: symbol,
+        symbol,
+        name,
+        group: 'crypto',
+        main: `${symbol}-PERP`,
+        markets: [`${symbol}-PERP`, ...(own ? [`${symbol}-USDC`] : [])],
+        own: own ? `${symbol}-USDC` : null,
+        future: `${symbol}-PERP`,
+      }),
+    all = [
+      coin('ETH', 'Ethereum', true),
+      coin('BTC', 'Bitcoin', true),
+      coin('ME', 'Magic Eden', false),
+      coin('NEAR', 'NEAR Protocol', false),
+    ],
+    markets = live(
+      all.flatMap((one) =>
+        one.markets.map((id) =>
+          partial<Market>({
+            id,
+            base: one.symbol,
+            name: one.name,
+            quote: 'USDC',
+            kind: id.endsWith('PERP') ? 'perp' : 'spot',
+            group: 'crypto',
+            open: true,
+            closed: null,
+            maxLeverage: id.endsWith('PERP') ? 20 : null,
+            sizeStep: '0.00001',
+            priceStep: () => '0.01',
+            minValue: '10',
+          }),
+        ),
+      ),
+    ),
+    quotes = live(
+      Object.fromEntries(all.flatMap((one) => one.markets.map((id) => [id, partial<Quote>({ mark: '1500', bid: '1500', ask: '1500' })]))),
+    ),
+    mine = partial<Plug>({
+      ...plug([]),
+      markets,
+      quotes,
+      preview: () => partial<Preview>({ value: '300', problems: [] }),
+      say: createSay({
+        markets,
+        quotes,
+        account: live({ equity: '10000', free: '10000' }),
+        positions: live([]),
+        orders: live([]),
+        holdings: live([]),
+        watchlist: live([]),
+        setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+        lastRisk: () => null,
+      } as SayDeps),
+      daily: partial<MarketsPart>({
+        assets: live(all),
+        asset: (id) => live(all.find((one) => one.id === id || one.markets.includes(id)) ?? all[0]!),
+      }),
+    }),
+    titles = (line: string) => formsOf(mine, line).map((one) => one.title);
+  expect(formsOf(mine, 'buy eth 500 no wait 300 stop 2%').map(({ title, page }) => [title, page])).toMatchObject([
+    ['Buy Ethereum, $300, without the stop', { k: 'swap', id: 'ETH', amount: '300' }],
+    ['Long Ethereum, $300, stop 1,470', { k: 'trade', id: 'ETH', side: 'long', amount: '300', stop: '1470' }],
+  ]);
+  expect(titles('Buy 500, no wait, 300 of eth')).toEqual(['Buy Ethereum, $300']);
+  expect(titles('buy me some bitcoin')).toEqual(['Buy Bitcoin']);
+  expect(titles('i want some bitcoin')).toEqual(['Buy Bitcoin']);
+  // The phone opens that form and asks how much. A number the form can't hold is never left out in silence.
+  const phone = (line: string) => formsOf(mine, line).some((one) => asksMuch(one, line));
+  expect(['buy me some bitcoin', 'buy bitcoin', 'buy 2 eth', 'buy eth stop 1400', 'buy ME'].map(phone)).toEqual([
+    true,
+    true,
+    false,
+    false,
+    false,
+  ]);
+  // A stop's price is no price to buy at.
+  expect(titles('buy 500 of eth with a stop at 1400')[0]).toBe('Buy Ethereum, $500, without the stop');
+  expect(titles('buy ME')).toEqual(['Long Magic Eden']);
+  expect(titles('buy me 50')).toEqual(['Buy a coin']);
+  expect(titles('alert me when bitcoin is near 90000')).toEqual(['Tell me when Bitcoin reaches 90,000']);
+  // A price is no amount, and a few hundred is none either.
+  expect(titles('buy eth near 1400')).toEqual(['Buy Ethereum, at 1,400']);
+  expect(titles('buy a couple hundred of eth')).toEqual(['Buy Ethereum']);
+  // Two readings, or none: no form picks one.
+  for (const line of [
+    'buy 500 or 300 of eth',
+    'buy 500, 300 of eth',
+    'buy 500 btc and 300 eth',
+    'buy bitcoin and ethereum 500',
+    'buy 500 of eth but not now',
+    'buy 500 eth no wait forget it',
+  ])
+    expect([line, titles(line)]).toEqual([line, []]);
+  // No coin was named, so each of them is a question.
+  expect(formsOf(mine, 'long 100 stop 5%').every((one) => one.which)).toBe(true);
 });

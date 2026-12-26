@@ -329,4 +329,29 @@ describe('SqlPreparedActionStore: orders signed together are ours order by order
     );
     expect([...(await actions.sentBuilderFeeOrders('another-venue', account, ids))]).toEqual([]);
   });
+
+  // Catches: the leader's part lost on the way through the database, so that the poster books the whole fee as ours.
+  it('keeps the parts of the fee that go to others, for one order and for each of several signed together', async () => {
+    const actions = new SqlPreparedActionStore(db!.sql);
+    const account = { owner: OWNER, subAccount: null };
+    const at = new Date('2026-12-26T00:00:00.000Z');
+    const shares = [{ address: `0x${'d1'.repeat(20)}`, perHundredThousand: 60_000 }];
+    const builderFee = { builder: OWNER, feeBps: parseAmount('2.5'), shares };
+    const one = { ...prepared('400', '60000'), venueClientOrderId: '0x0400', builderFee, digest: '0xdigest400' };
+    const key = (part: string) => `reverse:${OWNER}:shares:${part}`;
+    const orders = ['close', 'open'].map((part) => ({ ...leg(part, part === 'close'), clientOrderKey: key(part), builderFee }));
+    const both = { ...together, intent: { kind: 'place_orders' as const, actionKey: key('both'), orders }, digest: '0xdigest401' };
+    for (const [name, action] of [
+      ['order:shares:1', one],
+      [key('both'), both],
+    ] as const) {
+      await actions.insertOnce(USER, name, action, at);
+      await actions.signOnce(USER, name, { digest: action.digest, signature: '0xsig', signedBy: OWNER }, at);
+    }
+    const sent = ['0x0400', ...orders.map((o) => venueClientOrderId('test-venue-sim', o.clientOrderKey))];
+    expect(await actions.builderFeeSharesOf('test-venue-sim', account, [...sent, 'elsewhere'])).toEqual(
+      new Map(sent.map((id) => [id, shares])),
+    );
+    expect((await actions.find(USER, 'order:shares:1'))!.prepared.builderFee).toEqual(builderFee);
+  });
 });

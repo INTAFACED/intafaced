@@ -24,6 +24,7 @@ import { REPLAY_BARS_BEFORE_ENTRY, TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_MAX_TRA
 import {
   fillChainFrom,
   fundingMatchesTrade,
+  fundingUnclear,
   isTestVenue,
   type AsOf,
   VENUE_CANDLE_INTERVALS,
@@ -518,12 +519,12 @@ export function journalTrade(
   const { openedAt, closedAt } = trip;
   const tripWindow = { side: trip.side, openedAt: openedAt.getTime(), closedAt: closedAt.getTime() };
   const otherSameSide = (read.otherTrades ?? []).filter((t) => t.symbol === trip.symbol && t.side === trip.side);
-  const paid = (funding ?? []).filter(
-    (f) =>
-      f.symbol === trip.symbol &&
-      fundingMatchesTrade({ periodAtMs: f.periodAt.getTime(), side: f.side, samples: f.samples }, tripWindow, otherSameSide),
-  );
-  const fundingPriced = funding !== null && paid.every((f) => isZero(f.amount) || isUsdSettlementAsset(f.asset));
+  const rows = (funding ?? []).filter((f) => f.symbol === trip.symbol);
+  const windowOf = (f: UserVenueFundingPayment) => ({ periodAtMs: f.periodAt.getTime(), side: f.side, samples: f.samples });
+  const paid = rows.filter((f) => fundingMatchesTrade(windowOf(f), tripWindow, otherSameSide));
+  // A day's sum that is another trade's too can't be shared out, so nobody knows what this one paid.
+  const unclear = rows.some((f) => !isZero(f.amount) && fundingUnclear(windowOf(f), tripWindow, otherSameSide));
+  const fundingPriced = funding !== null && !unclear && paid.every((f) => isZero(f.amount) || isUsdSettlementAsset(f.asset));
   const fundingTotal = fundingPriced ? sum(paid.map((f) => f.amount)) : ZERO;
   const realised = closes.some((p) => p.realisedPnl === null) ? null : sum(closes.map((p) => p.realisedPnl ?? ZERO));
   const net = realised === null || !fundingPriced || !feesPriced ? null : add(sub(realised, fees), fundingTotal);

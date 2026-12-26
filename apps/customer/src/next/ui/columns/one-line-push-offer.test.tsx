@@ -28,6 +28,7 @@ function makePlug(
   pushState: TellingData['ways'][number]['state'],
   onOrder: (o: PersonOrder) => Promise<Answer>,
   here = pushState === 'on',
+  extra?: { step?: string; note?: string },
 ): Plug {
   const offered = cell({ is: 'known' as const, value: false, at: 0 });
   const telling: Live<TellingData> = cell({
@@ -37,7 +38,7 @@ function makePlug(
       ways: [
         { way: 'app', state: 'on', to: null, words: 'Always.' },
         { way: 'email', state: 'off', to: null, words: 'Off.' },
-        { way: 'push', state: pushState, to: null, words: pushState === 'off' ? 'Off.' : 'Not set up.', here },
+        { way: 'push', state: pushState, to: null, words: pushState === 'off' ? 'Off.' : 'Not set up.', here, ...extra },
         { way: 'sms', state: 'off', to: null, words: 'Off.' },
         { way: 'telegram', state: 'off', to: null, words: 'Off.' },
       ],
@@ -75,9 +76,15 @@ function OfferHarness({ plug }: { plug: Plug }) {
       {offer.open ? (
         <div>
           <p data-testid="offer-words">{offer.words}</p>
-          <button type="button" onClick={offer.allow}>
-            Allow alerts
-          </button>
+          {offer.needsStep ? (
+            <button type="button" onClick={offer.dismiss}>
+              Got it
+            </button>
+          ) : (
+            <button type="button" onClick={offer.allow}>
+              Allow alerts
+            </button>
+          )}
           <button type="button" onClick={offer.dismiss}>
             Not now
           </button>
@@ -125,7 +132,8 @@ describe('one-time post-Later push offer and account push toggle', () => {
   });
 
   it('offers once right after Later on an unprotected trade, displays Brave guidance, and never nags twice', async () => {
-    const braveWords = 'In Brave, turn on “Use Google services for push messaging” in Settings → Privacy and security, then try again.';
+    const braveWords =
+      'In Brave, turn on “Use Google services for push messaging” in Settings → Privacy and security, click Relaunch, then try again. After a Brave restart, open INTAFACED once so alerts listen again.';
     const plug = makePlug('not set up', async () => ({ result: 'refused', code: 'brave_push_off', words: braveWords }));
     await act(async () =>
       root.render(
@@ -173,5 +181,33 @@ describe('one-time post-Later push offer and account push toggle', () => {
     expect(rowBtn).toBeTruthy();
     await act(async () => rowBtn!.click());
     expect(orders).toEqual([{ do: 'tell me by', way: 'push', to: 'this-device' }]);
+  });
+
+  it('shows the iPhone Home Screen step immediately in What we tell you and after Later, and shows Brave restart note only on Brave', async () => {
+    const iphoneStep = 'On iPhone, tap Share, then Add to Home Screen, and open the app from there to allow alerts.';
+    const iosPlug = makePlug('not set up', async () => ({ result: 'done', words: 'ok' }), false, { step: iphoneStep });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: iosPlug })}>
+          <OfferHarness plug={iosPlug} />
+          <Telling />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(host.textContent).toContain(iphoneStep);
+    await act(async () => buttonByText('Later').click());
+    expect(host.querySelector('[data-testid="offer-words"]')?.textContent).toBe(iphoneStep);
+    expect(buttonByText('Got it')).toBeTruthy();
+
+    const braveNote = 'After a Brave restart, open INTAFACED once so alerts listen again.';
+    const braveOnPlug = makePlug('on', async () => ({ result: 'done', words: 'ok' }), true, { note: braveNote });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: braveOnPlug })}>
+          <Telling />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(host.textContent).toContain(braveNote);
   });
 });

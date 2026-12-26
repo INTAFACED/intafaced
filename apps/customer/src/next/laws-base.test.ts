@@ -348,16 +348,16 @@ describe('base/command/typed and rows invariants (#17581, #18105, #18227, #18247
       };
     expect(ask('what if btc rises 5%', [pos])).toEqual([
       '+2,550.01 USDC',
-      'BTC +5% · trades +2,500.00, coins +50.01 · everything you have 11,600.10 → 14,150.11',
+      'BTC +5% · trades +2,500.00 USDC, coins +50.01 USDC · everything you have 11,600.10 USDC → 14,150.11 USDC',
     ]);
     expect(ask('what if everything falls 10%', [])).toEqual([
       '−160.01 USDC',
-      'Everything −10% · trades 0.00, coins −160.01 · everything you have 11,600.10 → 11,440.09',
+      'Everything −10% · trades 0.00 USDC, coins −160.01 USDC · everything you have 11,600.10 USDC → 11,440.09 USDC',
     ]);
     // Named after everything, a coin goes its own way once: −20% of its $1,000.10, and −10% of the other $600.
     expect(ask('what if everything falls 10% btc falls 20%', [pos])).toEqual([
       '−10,260.02 USDC',
-      'Everything −10%, BTC −20% · trades −10,000.00, coins −260.02 · everything you have 11,600.10 → 1,340.08',
+      'Everything −10%, BTC −20% · trades −10,000.00 USDC, coins −260.02 USDC · everything you have 11,600.10 USDC → 1,340.08 USDC',
     ]);
     const unread = ask('what if btc rises 5%', [pos], NOT_YET);
     expect(unread[0]).toBe('+2,500.00 USDC');

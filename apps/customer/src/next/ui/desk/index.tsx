@@ -62,6 +62,7 @@ import {
 } from './core';
 import { KeyGuide, Keys, DeskKeys } from './Workspace';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
+import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { Flow } from './parts/Book';
@@ -169,6 +170,8 @@ function SearchModal({ shut, first, reader }: { shut: () => void; first: string;
           </div>
         </div>
       </div>
+      {/* It stands beside the chart from its first frame, where the search will stand. */}
+      <ChartPreview />
     </Window>
   );
 }
@@ -698,12 +701,12 @@ function WorkspaceApp({
     [out, signedIn],
   );
   const size = useSize(),
-    sized = useRef(size);
+    sized = useRef(pageSize.asked());
   useEffect(() => {
-    if (size !== sized.current) {
-      sized.current = size;
-      if (size !== null) tell('Size ' + Math.round(size * 100) + '%', true);
-    }
+    // Only a size somebody asked for is told: the desk also takes its own as it opens.
+    if (sized.current === pageSize.asked()) return;
+    sized.current = pageSize.asked();
+    if (size !== null) tell('Size ' + Math.round(size * 100) + '%', true);
   }, [size, tell]);
   const asking = modal && typeof modal === 'object' && 'draft' in modal ? modal.draft : null;
   const connected = !!leave;

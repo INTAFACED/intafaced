@@ -8,8 +8,8 @@ import type {
   UserVenueOrder,
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
-import type { AccountState, OpenLiquidation, PlacedOrder, Position } from './account.js';
-import type { Change, CoinEntry, Entry, Withdrawn } from './store.js';
+import type { AccountState, FarBooks, OpenLiquidation, PlacedOrder, Position } from './account.js';
+import type { Change, CoinEntry, Entry, Unreached, Withdrawn } from './store.js';
 
 export const orderKey = (o: PlacedOrder): string => String(o.order.venueClientOrderId ?? o.order.venueOrderId);
 
@@ -51,6 +51,7 @@ function cloneAccountState(s: AccountState): AccountState {
     agents: new Map(s.agents),
     retiredAgents: new Set(s.retiredAgents),
     owed: s.owed.slice(),
+    sinceOwed: s.sinceOwed.slice(),
     volume: new Map(s.volume),
     liquidating,
     cancelsAt: s.cancelsAt,
@@ -74,6 +75,8 @@ export class AccountChange {
   withdrawals: Withdrawn[] = [];
   fills: UserVenueFill[] = [];
   fundings: UserVenueFundingPayment[] = [];
+  /** What of a late payment no longer reached the account, from which moment on. */
+  unreached: Unreached[] = [];
   marginChanges: UserVenueMarginChange[] = [];
   liquidations = new Map<string, UserVenueLiquidation>();
   builderEarned = new Map<string, Amount>();
@@ -84,6 +87,8 @@ export class AccountChange {
   joined = new Map<string, Amount | null>();
   action: Change['action'] = null;
   dirty = false;
+  /** What a large order at the market finds behind the nearest steps, read before this change began. */
+  far: FarBooks = new Map();
 
   constructor(
     before: AccountState,
@@ -172,6 +177,7 @@ export class AccountChange {
       this.withdrawals.length = 0;
       this.fills.length = 0;
       this.fundings.length = 0;
+      this.unreached.length = 0;
       this.marginChanges.length = 0;
       this.taken.length = 0;
       this.liquidations.clear();
@@ -187,8 +193,8 @@ export class AccountChange {
 
   /** Does all of `work`, or none of it. */
   attempt<T>(work: () => T): T {
-    const { entries, coinEntries, arrivals, withdrawals, fills, fundings, marginChanges, taken } = this;
-    const lists: unknown[][] = [entries, coinEntries, arrivals, withdrawals, fills, fundings, marginChanges, taken];
+    const { entries, coinEntries, arrivals, withdrawals, fills, fundings, unreached, marginChanges, taken } = this;
+    const lists: unknown[][] = [entries, coinEntries, arrivals, withdrawals, fills, fundings, unreached, marginChanges, taken];
     const lengths = lists.map((list) => list.length);
     const kept = {
       state: cloneAccountState(this.state),
@@ -227,6 +233,7 @@ export class AccountChange {
       orders,
       fills: this.fills,
       fundings: this.fundings,
+      unreached: this.unreached,
       liquidations: [...this.liquidations.values()],
       marginChanges: this.marginChanges,
       builderEarned: this.builderEarned,

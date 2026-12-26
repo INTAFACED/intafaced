@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Candles, type CandleAsk, type CandleSource } from './candles.js';
-import { DAY_MS } from './bars.js';
-import type { KeptCandles, KeptChart, RealCandle } from './types.js';
+import { DAY_MS, growBars, openOfBars } from './bars.js';
+import { intervalMsOf } from './door.js';
+import type { KeptCandles, KeptChart, RealCandle, RealTrade } from './types.js';
 
 const TODAY = Date.UTC(2026, 11, 24);
 const DAYS = 1_450;
@@ -134,6 +135,63 @@ it('keeps showing an open chart while its newest minutes are on their way, and s
   answers();
   await vi.advanceTimersByTimeAsync(0);
   expect((await whole).wholeToMs).toBe(last.endMs);
+});
+
+// Catches: after a break in the live line, a list of twenty markets reading each of them anew in the turn of a person, so that the chart somebody
+// then opened waited 13 seconds (seen on 26 Dec 2026), or a chart somebody looks at losing its turn to a list that shows the same market.
+it('a list gets what misses only its last minutes at once, and its repair waits behind what a person looks at', async () => {
+  const turns: string[] = [];
+  let answer = () => {};
+  const rows = Array.from({ length: 10 }, (_, i) => bar(TODAY - (9 - i) * DAY_MS));
+  const source: CandleSource = {
+    ask: (_, turn) => {
+      turns.push(turn);
+      return { answer: new Promise((take) => (answer = () => take(rows))), want: (again) => void turns.push(`then ${again}`) };
+    },
+    waitMs: () => 1_000,
+  };
+  const candles = new Candles(source, Date.now, null);
+  const ask = (): CandleAsk => ({ coin: 'BTC', interval: '1d', startMs: TODAY - 9 * DAY_MS, endMs: Date.now(), turn: 'person' });
+  candles.hears('BTC', TODAY);
+  const first = candles.soFar(ask(), 700);
+  await vi.advanceTimersByTimeAsync(0);
+  answer();
+  await first;
+  vi.setSystemTime(TODAY + 600_000);
+  candles.hears('BTC', null);
+  vi.setSystemTime(TODAY + 603_000);
+  candles.hears('BTC', Date.now());
+
+  turns.length = 0;
+  await expect(candles.soFar(ask(), 300, 900_000)).resolves.toMatchObject({ rows: { length: 10 }, wholeToMs: TODAY + 570_000 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(turns).toEqual(['later']);
+  const looked = candles.soFar(ask(), 700);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(turns).toEqual(['later', 'then person']);
+  await vi.advanceTimersByTimeAsync(700);
+  await looked;
+  answer();
+  await vi.advanceTimersByTimeAsync(0);
+
+  // both in the same moment: the person's turn counts, whoever came first
+  candles.hears('BTC', null);
+  vi.setSystemTime(TODAY + 900_000);
+  candles.hears('BTC', Date.now());
+  turns.length = 0;
+  const [looks] = [candles.soFar(ask(), 700), candles.soFar(ask(), 300, 900_000)];
+  await vi.advanceTimersByTimeAsync(0);
+  expect(turns).toEqual(['person']);
+
+  // what stood still for longer is no line of now: it is waited for
+  vi.setSystemTime(TODAY + 3_600_000);
+  let told = false;
+  void candles.soFar(ask(), 300, 900_000).then(() => (told = true));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(told).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await looks;
+  expect(told).toBe(true);
 });
 
 const HOUR_MS = 3_600_000;
@@ -381,4 +439,150 @@ it('serves replay slices from live charts at zero cost and fetches only the exac
   await vi.advanceTimersByTimeAsync(75_001);
   await hanging;
   expect(asked[2]?.aborted()).toBe(true);
+});
+
+// Catches: the search in a pasted account standing still for up to a minute, because the same 80 hours of minutes were read from the exchange again
+// for every account and every try; and one that builds on a minute the exchange still listed as empty, or that our own chart doesn't have.
+it('reads the minutes a search needs once for the most traded markets, and then only what came since', async () => {
+  const MINUTE = 60_000;
+  const SEARCH = 4_800 * MINUTE;
+  const asked: { readonly coin: string; readonly turn: string; readonly startMs: number; readonly endMs: number }[] = [];
+  const source: CandleSource = {
+    ask: ({ coin, interval, startMs, endMs }, turn) => {
+      if (interval !== '1m') return { answer: Promise.reject(new Error('only the minutes count here')), want() {} };
+      asked.push({ coin, turn, startMs, endMs });
+      const rows: RealCandle[] = [];
+      // its newest three minutes are listed as empty for a moment
+      for (let t = Math.ceil(startMs / MINUTE) * MINUTE; t <= endMs; t += MINUTE)
+        rows.push(t > Date.now() - 4 * MINUTE ? { ...bar(t), volume: '0' } : bar(t));
+      return { answer: Promise.resolve(rows), want() {} };
+    },
+    waitMs: () => 1_000,
+  };
+  const candles = new Candles(source, Date.now, null);
+  const ranked = ['BTC', ...Array.from({ length: 39 }, (_, i) => `NOT HEARD ${i}`), 'NEXT'];
+  const search = (coin: string) => {
+    const endMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+    return candles.rows({ coin, interval: '1m', startMs: endMs - SEARCH, endMs: endMs - 1, turn: 'replay' });
+  };
+  const right = (rows: readonly RealCandle[], endMs: number) => {
+    expect(rows.map((row) => row.openMs)).toEqual(Array.from({ length: 4_800 }, (_, i) => endMs - SEARCH + i * MINUTE));
+    expect(rows.slice(0, -4).every((row) => row.volume === '1')).toBe(true);
+  };
+  for (const coin of ['BTC', 'NEXT']) candles.hears(coin, Date.now());
+
+  // Nobody has searched yet: the past of the most traded one is read, once.
+  for (let i = 0; i < 3; i += 1) {
+    candles.tick(ranked);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(asked.splice(0)).toEqual([{ coin: 'BTC', turn: 'later', startMs: TODAY - 4_830 * MINUTE, endMs: TODAY - 1 }]);
+
+  // A search then asks for the newest minutes alone, and what was listed as empty is asked for again.
+  right(await search('BTC'), TODAY);
+  expect(asked.splice(0)).toEqual([{ coin: 'BTC', turn: 'replay', startMs: TODAY - 15 * MINUTE, endMs: TODAY - 1 }]);
+  vi.setSystemTime(TODAY + 5 * HOUR_MS);
+  right(await search('BTC'), TODAY + 5 * HOUR_MS);
+  expect(asked.splice(0)).toMatchObject([{ startMs: TODAY - 15 * MINUTE }]);
+  right(await search('BTC'), TODAY + 5 * HOUR_MS);
+  expect(asked.splice(0)).toMatchObject([{ startMs: TODAY + 5 * HOUR_MS - 15 * MINUTE }]);
+
+  // Of every other market the first search keeps it for the next one.
+  right(await search('NEXT'), TODAY + 5 * HOUR_MS);
+  expect(asked.splice(0)).toMatchObject([{ startMs: TODAY + 5 * HOUR_MS - SEARCH }]);
+  right(await search('NEXT'), TODAY + 5 * HOUR_MS);
+  expect(asked.splice(0)).toMatchObject([{ startMs: TODAY + 5 * HOUR_MS - 15 * MINUTE }]);
+
+  // After a day all of it is read again.
+  vi.setSystemTime(TODAY + DAY_MS + 1);
+  right(await search('BTC'), TODAY + DAY_MS);
+  expect(asked.splice(0)).toMatchObject([{ startMs: TODAY + DAY_MS - SEARCH }]);
+});
+
+// Catches: the last twelve minutes before a restart lying flat in every small chart, with a jump behind them, until the next restart (26 Dec
+// 2026): the exchange's list was minutes late, and it was believed over what had been heard.
+it('keeps the minutes it heard while the exchange still lists them as empty, and reads them again once it is no longer late', async () => {
+  const MINUTE_MS = 60_000;
+  const made: RealTrade[] = [];
+  let lateMs = 0;
+  let asked = 0;
+  const bars = (interval: string, toMs: number): RealCandle[] => {
+    const barMs = intervalMsOf(interval);
+    const rows: RealCandle[] = [];
+    for (const trade of made)
+      if (trade.timeMs <= toMs) growBars(rows, trade, { barMs, openOf: openOfBars(barMs, undefined), counts: true });
+    return rows;
+  };
+  const source: CandleSource = {
+    ask: ({ interval, startMs, endMs }) => {
+      asked += 1;
+      const rows = bars(interval, endMs - lateMs);
+      const { close } = rows.at(-1)!;
+      for (let openMs = rows.at(-1)!.openMs + intervalMsOf(interval); openMs <= endMs; openMs += intervalMsOf(interval))
+        rows.push({ openMs, open: close, high: close, low: close, close, volume: '0.0' });
+      return { answer: Promise.resolve(rows.filter((row) => row.openMs >= startMs)), want() {} };
+    },
+    waitMs: () => 1_000,
+  };
+  const file = new Map<string, KeptChart>();
+  const kept: KeptCandles = {
+    load: () => [...file.values()],
+    save: (charts) => {
+      for (const chart of charts) {
+        const rows = new Map([...(file.get(chart.interval)?.rows ?? []), ...chart.rows].map((row) => [row.openMs, row]));
+        file.set(chart.interval, { ...chart, rows: [...rows.values()] });
+      }
+    },
+  };
+  const trades = async (minutes: number, heardBy: Candles | null) => {
+    for (let at = 0; at < minutes * 3; at += 1) {
+      await vi.advanceTimersByTimeAsync(MINUTE_MS / 3);
+      const id = String(made.length);
+      made.push({ id, takerSide: 'buy', px: String(100 + ((made.length * 37) % 23)), sz: '2', timeMs: Date.now() - 1 });
+      heardBy?.grow('BTC', made.slice(-1));
+    }
+  };
+  const startMs = TODAY + 22 * 60 * MINUTE_MS;
+  const numbers = (rows: readonly RealCandle[]) => rows.map((row) => Object.values(row).map(Number));
+  const look = async (candles: Candles) => {
+    const shown: Record<string, number[][]> = {};
+    for (const interval of ['1m', '15m', '1h'])
+      shown[interval] = numbers(await candles.rows({ coin: 'BTC', interval, startMs, endMs: Date.now(), turn: 'person' }));
+    await vi.advanceTimersByTimeAsync(0);
+    return shown;
+  };
+  const real = () => Object.fromEntries(['1m', '15m', '1h'].map((interval) => [interval, numbers(bars(interval, Date.now()))]));
+
+  vi.setSystemTime(startMs);
+  await trades(80, null);
+  const first = new Candles(source, Date.now, kept);
+  first.hears('BTC', Date.now());
+  await look(first);
+  await trades(30, first);
+  expect(await look(first)).toEqual(real());
+  first.close();
+
+  // 23:50: it starts again, misses two minutes, and the list is twelve minutes late
+  const stoppedMs = Date.now();
+  await trades(2, null);
+  const again = new Candles(source, Date.now, kept);
+  again.hears('BTC', Date.now());
+  lateMs = 12 * MINUTE_MS;
+  await trades(2, again);
+  asked = 0;
+  const shown = await look(again);
+  const heard = ([openMs]: number[]) => openMs! < stoppedMs || openMs! >= stoppedMs + 2 * MINUTE_MS;
+  expect(shown['1m']!.filter(heard)).toEqual(real()['1m']!.filter(heard));
+  expect(shown['15m']!.slice(0, -1)).toEqual(real()['15m']!.slice(0, -1));
+  expect(asked).toBe(1);
+
+  // the day has ended before the list is right: the missed minutes are still found
+  lateMs = 0;
+  await trades(14, again);
+  await look(again);
+  expect(asked).toBe(1);
+  await trades(1, again);
+  await look(again);
+  expect(await look(again)).toEqual(real());
+  expect(asked).toBe(2);
 });

@@ -33,9 +33,9 @@ const signedIn = perKey((key) => {
 const runsIn = perKey((market) =>
   kept(({ fills, funding }: { fills: readonly VenueFill[]; funding: readonly VenueFundingPayment[] }) => {
     const here = <T extends { symbol: string }>(rows: readonly T[]) => rows.filter((one) => one.symbol === market);
-    const { ended, running } = walked(here(fills), here(funding));
+    const { ended, running, unshared } = walked(here(fills), here(funding));
     return [
-      ...ended.map((it): Run => ({ it, end: it.trade.closedAt })).sort((a, b) => a.end! - b.end!),
+      ...[...ended, ...unshared].map((it): Run => ({ it, end: it.trade.closedAt })).sort((a, b) => a.end! - b.end!),
       ...running.map((it): Run => ({ it, end: null })),
     ];
   }),
@@ -124,6 +124,7 @@ export function createDeal({ holds, became }: Lately): (market: string, id: stri
     );
     if (!deal) return undefined;
     const gaps = [
+      ...deal.gaps,
       ...listed.gaps,
       ...(has(signed) ? [] : ['What you changed on it can’t be read right now.']),
       ...(has(signed) && signed.value.more && (deal.openedAt ?? 0) < Date.parse(signed.value.actions[0]?.at ?? '')

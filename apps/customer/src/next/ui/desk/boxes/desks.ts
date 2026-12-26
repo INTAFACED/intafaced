@@ -56,6 +56,8 @@ export interface SetUp {
 export interface Before {
   desk: Desk;
   around: string;
+  /** Nobody had saved anything here then: not a size and not an open tab either. */
+  came?: true;
 }
 export interface Desks {
   v: 2;
@@ -514,16 +516,35 @@ export const first = (): Desks => ({
 });
 export const desksOn = (d: Desks): SetUp => d.all.find((s) => s.id === d.on) ?? d.all[0]!;
 
+function nearest(to: Width, has: (w: Width) => Desk | undefined): Desk | undefined {
+  const far = (w: Width): number => Math.abs(WIDTHS.indexOf(w) - WIDTHS.indexOf(to));
+  return [...WIDTHS]
+    .sort((a, b) => far(a) - far(b))
+    .map(has)
+    .find(Boolean);
+}
+const carried = new WeakMap<SetUp, Partial<Record<Width, Desk>>>();
 /** The desk of a set-up as it stands in this space. */
 export function deskAt(s: SetUp, w: number, h: number, kinds: Kinds): Desk {
   const width = widthOf(w),
     own = s.at[width];
   if (own) return { ...own, tree: suit(own.tree, w, h, own.boxes, kinds) };
-  if (s.made) return ready(s.made, w, h, kinds);
+  if (s.made) {
+    // On another screen only the number of charts was changed: here it is the same number, and everything else stands as it comes.
+    const as = ready(s.made, w, h, kinds),
+      other = nearest(width, (x) => s.before?.[x] && s.at[x]),
+      // Whoever closed the last chart there chose no number: here the ready desk stands.
+      n = (other && charts(other).length) || charts(as).length,
+      chosen = as.boxes[charts(as)[0] ?? '']?.chosen;
+    if (n === charts(as).length) return as;
+    // Found once for this width. While the window is pulled it only follows, like a desk that was kept.
+    const all = carried.get(s) ?? {},
+      desk = (all[width] ??= withCharts(as, n, w, h, kinds, () => box('chart', { link: 0, chosen })));
+    carried.set(s, all);
+    return { ...desk, tree: suit(desk.tree, w, h, desk.boxes, kinds) };
+  }
   // Made on another screen: the nearest one, brought to this width.
-  const here = WIDTHS.indexOf(width),
-    near = WIDTHS.filter((x) => s.at[x]).sort((a, b) => Math.abs(WIDTHS.indexOf(a) - here) - Math.abs(WIDTHS.indexOf(b) - here))[0];
-  const from = near && s.at[near];
+  const from = nearest(width, (x) => s.at[x]);
   return from ? { ...from, tree: suit(from.tree, w, h, from.boxes, kinds, true) } : ready('trading', w, h, kinds);
 }
 
@@ -635,7 +656,7 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
         const raw = is(s['before']) ? s['before'][w] : undefined,
           stood = is(raw) && text(raw['around'], 6000) ? raw['around'] : null,
           d = is(raw) && stood && at[w] ? readDesk(raw['desk'], kinds) : null;
-        if (d && stood) before[w] = { desk: made ? ours(d) : d, around: stood };
+        if (d && stood) before[w] = { desk: made ? ours(d) : d, around: stood, ...(is(raw) && raw['came'] === true ? { came: true } : {}) };
       }
       if (made || Object.keys(at).length) out.push({ id: s['id'], name, made, at, ...(Object.keys(before).length ? { before } : {}) });
     }

@@ -238,17 +238,20 @@ export function openWay(): Way {
       // Ignore synthetic resize events fired synchronously by openSize() inside change().
       run.change = null;
       switching = true;
+      let desk: Stays | null = null;
+      way.settled = () => void (desk ??= stay?.('at once') ?? null);
       try {
         change();
       } finally {
         switching = false;
+        way.settled = null;
       }
       fit();
       run.size = { w: innerWidth, h: innerHeight };
       if (to === 'out') {
         homeRests();
-        const desk = stay?.() ?? null,
-          at = door(),
+        desk ??= stay?.() ?? null;
+        const at = door(),
           home = bare(at).door;
         // Its files were let go, or another room stands there: nothing is left that could be folded away.
         if (!desk || !left) {

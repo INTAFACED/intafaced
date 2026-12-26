@@ -1,3 +1,4 @@
+import type { ChannelId } from '@intafaced/contracts/notify-call-schemas';
 import { coinName } from '@intafaced/contracts/coin-name';
 import { DEFAULT_LOCALE, createTranslator, hasCatalog, isMessageKey, type ParamValue } from '@intafaced/i18n';
 import type { Notification } from '../store.js';
@@ -31,11 +32,12 @@ export function normaliseLocale(locale: string | null | undefined): string {
   return locale && hasCatalog(locale) ? locale : DEFAULT_LOCALE;
 }
 
-export function renderNotification(notification: Notification, locale: string): RenderedCopy {
+/** A warning on a device is what the screen says and nothing else: the line about a confirmed address belongs to a message sent to one. */
+export function renderNotification(notification: Notification, locale: string, channel: ChannelId): RenderedCopy {
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
   const params = toParamValues(notification.params);
   const bodyCore = t.tUnsafe(notification.bodyKey, params);
-  const footer = t.t('notify.channel.footer');
+  const footer = channel === 'push' ? null : t.t('notify.channel.footer');
   return {
     title: t.tUnsafe(notification.titleKey, params),
     body: footer ? `${bodyCore}\n\n${footer}` : bodyCore,

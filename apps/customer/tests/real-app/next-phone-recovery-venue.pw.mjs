@@ -65,11 +65,11 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const bitcoin = (tab) => tab.getByRole('dialog').filter({ has: tab.getByText('Bitcoin', { exact: true }) });
   const show = async (tab, stop, target, expectedSize = size) => {
     const panel = bitcoin(tab);
-    await expect(button(panel, stop ? 'Move stop' : 'Set stop')).toBeVisible(wait);
+    await expect(panel.getByLabel(stop ? 'Move auto-sell' : 'Set auto-sell', { exact: true })).toBeVisible(wait);
     await expect(panel.getByText('Long', { exact: true })).toBeVisible(wait);
     await expect(panel.getByText('Size and worth', { exact: true }).locator('..')).toContainText(fromUnits(expectedSize) + ' BTC', wait);
     for (const [kind, price] of [
-      ['Stop', stop],
+      ['Auto-sell', stop],
       ['Target', target],
     ]) {
       if (price)
@@ -161,13 +161,13 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     await market(second);
     const details = bitcoin(second);
     const giveAccess = button(details, 'Long');
-    await expect(button(details, 'Move stop').or(giveAccess)).toBeVisible(wait);
+    await expect(button(details, 'Move auto-sell').or(giveAccess)).toBeVisible(wait);
     if (await giveAccess.isVisible()) {
       await giveAccess.tap(wait);
       const form = second.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
       await fill(form, /^Worth/, '607');
       await openWallet(second, 'tap');
-      await expect(button(details, 'Move stop')).toBeVisible(wait);
+      await expect(button(details, 'Move auto-sell')).toBeVisible(wait);
       await button(form, 'Close this page').tap(wait);
     }
     await show(second, '57000', '63000');
@@ -205,7 +205,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const move = async (what, price) => {
     const panel = bitcoin(page);
     if (what === 'target') await button(panel, 'More').tap();
-    await button(panel, what === 'stop' ? 'Move stop' : 'Target').tap();
+    await button(panel, what === 'stop' ? 'Move auto-sell' : 'Target').tap();
     await fill(page, what === 'stop' ? /^Sell if the mark price falls to/ : /^Sell when the mark price reaches/, price);
     await review(
       page

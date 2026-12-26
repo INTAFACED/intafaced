@@ -101,8 +101,8 @@ export interface Found {
 /** `made`: the copy that stands here meanwhile, from an earlier press. "Clear" is for that one. */
 export type CopyNow =
   | { readonly at: 'none' }
-  /** `ahead`: how many people are read first. */
-  | { readonly at: 'reading'; readonly ahead: number; readonly made: Copied | null }
+  /** `ahead`: how many people are read first. `again`: the exchange was silent, and it is asked once more by itself. */
+  | { readonly at: 'reading'; readonly ahead: number; readonly again?: boolean; readonly made: Copied | null }
   /** Never says that an account is empty unless the exchange itself said so (`nothing there`). `words` is the whole sentence. */
   | {
       readonly at: 'failed';

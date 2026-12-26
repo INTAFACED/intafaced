@@ -1,9 +1,11 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion, questionsOn } from './account-question.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
+import { stopAction } from '../stop-words.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
@@ -23,6 +25,7 @@ import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { typedRow } from './typed.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
+import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
 import { keys } from '../keys.ts';
 
@@ -128,6 +131,8 @@ export interface Row {
   from?: Live<unknown>;
   /** Quiet teen/ten sound-alike offer (e.g. "or $15?") for spoken inputs only; never blocks and never set for typed text. */
   soundAlike?: SoundAlike;
+  /** For an answer about the whole account: what a screen draws under the sentence. */
+  picture?: AccountPicture;
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
@@ -491,12 +496,16 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 
 // ---------------------------------------------------------------- a trade in one line
 
+/** "Give me 500 dollars of eth" with "buy" in front, or the text as it was. */
+const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
+
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   // A question beyond the vocabulary can still be an old price lookup, but never a trade.
   if (questionsOn(s.plug) && soundsLikeQuestion(text)) return null;
   const [first = '', ...more] = text.trim().split(/\s+/),
-    own = s.mine.word(first);
-  let line = text,
+    own = s.mine.word(first),
+    asked = own ? text : wants(names, text);
+  let line = asked,
     word: string | null = null,
     missed: string | null = null,
     ghost = '';
@@ -508,7 +517,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!spoken && !soundsLikeATrade(text)) return null;
+  } else if (!spoken && !soundsLikeATrade(asked)) return null;
   if (missed) {
     const said: Said = {
       draft: null,
@@ -540,19 +549,26 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
     const asked = line.trimEnd(),
       // "Get" is said of many things; before an amount it is a purchase.
-      buys = line.replace(/^\s*(?:get|purchase)\s+(?=\$?\d)/i, 'buy ');
+      buys = line.replace(/^\s*(?:get(?:\s+me)?|purchase)\s+(?=\$?\d)/i, 'buy ');
     if (buys !== line) {
       const rewritten = buys;
       said = readLine((line = buys));
       said = { ...said, next: said.next.map((n) => (n.startsWith(rewritten) ? asked + n.slice(rewritten.length) : n)) };
     }
-    const own = said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)));
+    // Only its question which of the markets is meant is answered here. "How much?" and "500 or 300?" stay questions: an amount nobody said is never taken.
+    const asksWhich = said.problems.some((p) => p.field === 'market' && p.weight === 'stops') && said.next.length > 1,
+      own = asksWhich
+        ? said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)))
+        : undefined;
     if (own) {
       line = own;
       said = readLine(line);
       said = { ...said, next: said.next.map((n) => (n.startsWith(own) ? asked + n.slice(own.length) : n)) };
     }
   }
+  // "Buy 500 of eth, actually no": it says that nothing is left of it, and offers nothing else.
+  if (!said.draft && said.problems[0]?.words.startsWith('Cancelled'))
+    return row(s, 'step:none', 'Cancelled', '', { is: 'step' }, 'cancelled', 'Nothing was prepared.');
   // A name people say that the plug doesn't know: "google". One market carries it, or none is taken.
   if (!said.draft)
     for (const p of said.parts) {
@@ -563,7 +579,9 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
         break;
       }
     }
-  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length)) return null;
+  // "Buy me some bitcoin" on the desk: how much is all that is missing, so it asks. Elsewhere the form asks.
+  const asksMuch = !s.host.owns && said.problems.some((p) => p.field === 'size');
+  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length) && !asksMuch) return null;
   const d = said.draft,
     id = d && 'market' in d ? d.market : undefined,
     m = id ? names.by.get(id) : undefined;
@@ -752,7 +770,8 @@ export function find(s: Seen, raw: string): readonly Group[] {
       weight: 0,
     });
   const alts = s.alternatives?.() ?? [];
-  const typedDirect = typedRow(s, names, expand(s, text));
+  // What somebody wants to have is a purchase, and no question what it is worth.
+  const typedDirect = wants(names, text) === text ? typedRow(s, names, expand(s, text)) : null;
   const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, a).trim())].filter(Boolean))] : [];
   // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
   let typedConflict: { question: string; choices: readonly { line: string; title: string; note: string }[] } | null = null;
@@ -789,6 +808,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
   );
   const typedNow = typedConflict || lineWins ? null : typedDirect,
     line = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names);
+  if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
   // Spoken disambiguation: show ONLY the question heading (e.g. "$50 or $15?") and its human-readable answers,
   // with NO duplicate disabled line row and NO unrelated search noise.
   let spokenAsk: string | null = null;
@@ -1062,7 +1082,7 @@ const ALSO: Readonly<Record<string, string>> = {
   'cancel market': 'remove delete all orders',
   add: 'more double increase',
   half: 'half off reduce',
-  stop: 'stop loss sl protect change',
+  stop: 'stop loss sl auto-sell auto-close protect change',
   target: 'take profit tp change',
   'drop stop': 'remove delete cancel no sl',
   'drop target': 'remove delete cancel no tp',
@@ -1074,9 +1094,13 @@ const ALSO: Readonly<Record<string, string>> = {
 const TRADES = /:(long|short|half|part|close|flip|add)$/;
 /** What sells or buys, and the words that ask for it. "Take profit link", "take profit off eth" and "stop on half of link" don't, so nothing of the kind stands under them. */
 const ENDS = new Set(['long', 'short', 'half', 'half entry', 'part', 'close', 'flip', 'add']),
-  WAITS = /\b(?:stops?|stop ?loss|sl|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
+  WAITS = /\b(?:stops?|stop ?loss|sl|auto[- ]?(?:sell|close)|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
   NEGATED =
     /^not\b|\b(?:don['’]?t|doesn['’]?t|didn['’]?t|do not|does not|did not|never|won['’]?t|wouldn['’]?t|shouldn['’]?t|can['’]?t|cannot|not to|no longer)\b/;
+/** Who ends a trade, and who says that it is only a part of it. */
+const CLOSES = /(?<!\p{L})(?:clos(?:e|ing)|exit|out|raus|schlie(?:ß|ss)\p{L}*)(?!\p{L})/u,
+  PARTLY =
+    /%|(?<!\p{L})(?:hal(?:f|ve|ves)|parts?|partly|partial(?:ly)?|portion|some|bit|little|most|rest|thirds?|quarters?|percent|h(?:ä|ae)lfte|halb\p{L}*|teil\p{L}*|etwas|bisschen|drittel|viertel|prozent)(?!\p{L})/u;
 const actRow = (s: Seen, from: Row, id: string, a: Act): Row => ({
   ...step(
     s,
@@ -1137,7 +1161,9 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         seen ? 'Nothing to add.' : 'Nothing to take out.',
       ),
     ];
-  const waits = WAITS.test(typed);
+  const waits = WAITS.test(typed),
+    // "Close btc" is all of it. The menu's "Close half" stands above "Close all of it" and fits those words too, but nobody said a part.
+    first = CLOSES.test(typed) && !PARTLY.test(typed) ? 'close' : null;
   return menuOf(s, names, id)
     .filter(({ act }) => !(waits && ENDS.has(act.id)))
     .filter(
@@ -1151,6 +1177,7 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         ) ?? 9) <= WORDS,
     )
     .filter(({ act }) => !(act.do.to === 'line' && act.do.text.trim().toLowerCase() === typed))
+    .sort((a, b) => Number(b.act.id === first) - Number(a.act.id === first))
     .slice(0, 5)
     .map(({ from, act }) => actRow(s, from, id!, act));
 }
@@ -1489,7 +1516,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
       act(
         'stop',
-        p.stop ? 'Move the stop…' : 'Set a stop…',
+        `${stopAction(Boolean(p.stop), p.side)}…`,
         say(m, (n) => `${n} stop `),
       );
       act('half entry', 'Close half, stop to entry', {

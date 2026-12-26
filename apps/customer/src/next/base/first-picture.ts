@@ -1,14 +1,17 @@
 /**
- * Whoever comes from the film goes on seeing its last picture until ours stands: a browser keeps the page before for as long as the new one draws
- * nothing. The head script (`app/boot.ts`) hides the page for them, and this shows it in the very moment there is something on it.
+ * Whoever comes from the film goes on seeing its last picture until ours stands. A browser keeps the page before on the screen for as long as a sheet that
+ * blocks the new one is on its way, so the head script (`app/boot.ts`) asks for one that the server answers late (`/hold.css`), and this drops it in the
+ * very moment there is something to see. After three seconds the desk's empty boxes stand there instead, and those go in the same moment.
  */
+export const HELD = 'film-held';
+export const STILL = 'film-still';
 let first = false;
 
-/** Before anything on the page is measured: hidden, it has no sizes. Does nothing for everybody else. */
+/** Before anything on the page is measured. Does nothing for everybody else. */
 export function letSee(): void {
-  const { style } = document.documentElement;
-  if (style.display !== 'none') return;
-  style.removeProperty('display');
+  const waits = [HELD, STILL].flatMap((id) => document.getElementById(id) ?? []);
+  if (!waits.length) return;
+  for (const one of waits) one.remove();
   first = true;
   queueMicrotask(() => (first = false));
 }

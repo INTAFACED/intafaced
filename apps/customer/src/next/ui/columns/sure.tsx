@@ -474,6 +474,11 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
+            {target.limit ? (
+              <Fact name={STOP_SAYS.limit(priced(m, target.limit.price))}>
+                <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>
+              </Fact>
+            ) : null}
             {past.target ? (
               <Fact name={STOP_SAYS.since}>
                 <span className={tone(past.target)}>{makes(past.target)}</span>
@@ -782,7 +787,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
               id="safe-win"
               to={{ k: 'suremoney', draft: winOffer.press as Extract<typeof winOffer.press, { do: 'move' }> }}
               face={<Sign of="between" />}
-              name={winOffer.button ?? 'Move to safe money'}
+              name={winOffer.button ?? 'Move to wallet'}
             />
           </>
         ) : null}

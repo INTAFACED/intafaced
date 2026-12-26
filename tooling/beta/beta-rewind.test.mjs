@@ -1048,6 +1048,17 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
   });
   assert.equal(incomplete.today.divergences[0].kind, 'ui_target_missing');
   assert.equal(incomplete.fixed, false);
+
+  // A press that something covers is told as a difference, and the picture of the moment is still made.
+  const coveredButton = writeDistApp(
+    '<!doctype html><html data-money-mode="test"><body><button data-testid="submit-btn">Place Order</button><div style="position:fixed;inset:0"></div></body></html>',
+  );
+  const covered = await replayTape({ tape, distDir: coveredButton, browser: sharedBrowser, outDir: makeTempDir('rewind-covered-') });
+  assert.deepEqual(
+    covered.divergences.map((d) => d.kind),
+    ['ui_action_failed'],
+  );
+  assert.ok(fs.existsSync(covered.screenshots.end));
   assert.match(incomplete.summary, /incomplete/i);
 
   // 1) Default private output under <rewindDir>/tests/ (mode 0o600)
@@ -1110,7 +1121,7 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
   assert.match(passOut, /pass 2/i, `emitted regression test must pass both subtests on repaired build:\n${passOut}`);
 });
 
-// Catches: a second swap in the generated test undoing the race that triggered the fault.
+// Catches: a second swap in the generated test undoing the race that triggered the fault, or another build shown as the recorded moment.
 test('a repair test runs the changed order exactly once and rejects a missing press', async () => {
   const dir = makeTempDir('rewind-swap-test-');
   const cli = path.join(import.meta.dirname, 'beta-rewind.mjs');
@@ -1130,6 +1141,7 @@ test('a repair test runs the changed order exactly once and rejects a missing pr
   fs.writeFileSync(file, JSON.stringify(tape));
   const input = ['--tape', file, '--dir', dir];
   await assert.rejects(rewindMain([...input, '--compare'], { repoRoot: dir }), /without the archived/);
+  await assert.rejects(rewindMain(input, { repoRoot: dir }), /without the archived/);
   fs.mkdirSync(build, { recursive: true });
   fs.writeFileSync(
     path.join(build, 'index.html'),

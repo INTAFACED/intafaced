@@ -2,13 +2,14 @@
 import type { JSX } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import { madeBy, shareOf } from '../../base/made.ts';
-import { cash, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { pct, tone, useKnown, usePlug, whole } from '../columns/kit.tsx';
 import { usePartOnly } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { ROOMS, type Room } from './dock.tsx';
 
 export function Pin({ room, up }: { room: Room; up(): void }): JSX.Element {
   const plug = usePlug(),
+    who = useKnown(plug.who),
     a = known(useLive(plug.account)),
     part = usePartOnly(),
     // a part of it would stand here without a word that it is one
@@ -20,9 +21,9 @@ export function Pin({ room, up }: { room: Room; up(): void }): JSX.Element {
     <>
       <i className="edge" aria-hidden />
       <button type="button" className="pin float" tabIndex={-1} aria-label="Back to the top" onClick={up}>
-        {room === 'home' ? (
+        {room === 'home' && !(who?.as === 'visitor' && !all) ? (
           <>
-            <b>{all ? cash(all).split('.')[0] : '–'}</b>
+            <b>{all ? whole(all) : '–'}</b>
             {share ? <span className={tone(did)}>{pct(share)}</span> : null}
           </>
         ) : (

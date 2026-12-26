@@ -1,6 +1,6 @@
 /** "Buy", and "close" without an account, with the engine's own reader behind the line, as the Mac's Home and the phone show it. TEST figures. */
-import { expect, it, vi } from 'vitest';
-import type { Account, Live, Market, Plug, Preview, Quote } from '../../plug.ts';
+import { describe, expect, it, vi } from 'vitest';
+import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import { Command } from './command.ts';
 
@@ -210,4 +210,102 @@ it('puts a market that begins with the letters above what they led to before, an
   expect(rows.map((r) => r.title)).toContain('Borrow a public account');
   // What is typed whole is still what opens.
   expect(found('borrow a public account')[0]!.title).toBe('Borrow a public account');
+});
+
+// Catches: "buy me bitcoin" standing there as $1,000 and "buy 500 of bitcoin, …" as another amount, because a suggestion was taken for the line.
+it('never puts an amount into the line that nobody said', () => {
+  expect(typed('buy me bitcoin', true)).toMatchObject({ draft: null, off: 'How much?' });
+  expect(typed('buy one bitcoin', true).draft).toBeNull();
+  for (const line of ['Buy 500, no wait, 300 of bitcoin', "buy 500 of btc, let's say 300", 'get me 300 of btc'])
+    expect([line, typed(line, true).draft]).toMatchObject([line, { market: 'BTC-USDC', size: { in: 'quote', amount: '300' } }]);
+  // A stop that was said is never dropped: a coin can't take one, and the line says so.
+  expect(typed('buy btc $500 no wait $300 stop 2%', true)).toMatchObject({
+    draft: null,
+    off: 'A coin gets its stop once it is yours. Buy it without, or go long with it?',
+  });
+  // The desk asks which of the two, and keeps the amount that was meant.
+  expect(typed('buy 500 of btc, no wait, 300', false)).toMatchObject({
+    draft: null,
+    off: expect.stringMatching(/BTC futures or BTC the coin\?$/),
+  });
+});
+
+// Catches: "give me 500 dollars of btc" shown as a sum, and "actually no" leaving a coin, a form or an amount standing there.
+it('offers what somebody wants to have, answers a question about it, and says when it is taken back', () => {
+  const rows = (text: string) => {
+    const box = new Command(plug, { here: () => null, open: () => undefined, owns: true });
+    box.open();
+    box.type(text);
+    return box.read().rows;
+  };
+  for (const line of ['give me 500 dollars of btc', 'i want 500 of bitcoin'])
+    expect([line, typed(line, true).draft]).toMatchObject([line, { market: 'BTC-USDC', size: { in: 'quote', amount: '500' } }]);
+  for (const line of ['how much is 500 dollars of btc?', '500 dollars of btc', 'i want 0.5 btc in usd'])
+    expect([line, rows(line)[0]?.id, rows(line).some((r) => r.id === 'line')]).toEqual([line, 'answer', false]);
+  for (const line of ['buy 500 of btc, actually no', 'long btc 500 stop 2%, forget it', 'give me 500 of btc, never mind'])
+    expect([line, rows(line).map((r) => [r.title, r.off])]).toEqual([line, [['Cancelled', 'Nothing was prepared.']]]);
+});
+
+// Catches: the desk answering "No matches" to somebody who only left out how much (26 Dec 2026).
+it('asks on the desk how much, when all that was said is "some"', () => {
+  const box = new Command(plug, { here: () => null, open: () => undefined });
+  box.open();
+  for (const line of ['buy me some btc', 'kauf mir etwas btc']) {
+    box.type(line);
+    const row = box.read().rows[0];
+    expect([line, row?.id, row?.off]).toEqual([line, 'line', expect.stringContaining('How much exactly?')]);
+  }
+});
+
+// Catches: "close btc" offering "Close half" to somebody with a BTC trade and some BTC of their own, seen on the phone (26 Dec 2026).
+describe('closing means all of the trade, unless a part was said', () => {
+  const holder = (side: 'long' | 'short', silent = false) => {
+    const own = {
+      markets,
+      quotes,
+      account: live(partial<Account>({ equity: '10000', free: '10000' })),
+      positions: live([
+        partial<Position>({
+          market: 'BTC-PERP',
+          side,
+          size: '0.2',
+          entry: '49000',
+          leverage: '10',
+          marginMode: 'cross',
+          stop: null,
+          target: null,
+        }),
+      ]),
+      holdings: live([partial<Holding>({ asset: 'BTC', amount: '0.01', where: 'trading' })]),
+      orders: live([]),
+      watchlist: live([]),
+    };
+    const say = createSay({ ...own, setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }), lastRisk: () => null } as SayDeps);
+    return partial<Plug>({
+      ...plug,
+      ...own,
+      watchlist: plug.watchlist,
+      // `silent`: the line asks and offers nothing, so the trade's own menu answers.
+      say: silent
+        ? () => ({ draft: null, parts: [], problems: [{ field: 'market', words: 'Which one?', weight: 'stops' }], next: [] })
+        : say,
+    });
+  };
+  const first = (on: Plug, text: string, owns: boolean) => {
+    const box = new Command(on, { here: () => null, open: () => undefined, ...(owns ? { owns: true as const } : {}) });
+    box.open();
+    box.type(text);
+    const row = box.read().rows[0],
+      act = row?.acts?.[0]?.do;
+    return (row?.thing.is === 'line' ? row.thing.said.draft : null) ?? (act?.to === 'review' ? act.draft : null);
+  };
+  for (const side of ['long', 'short'] as const)
+    for (const owns of [true, false])
+      for (const silent of [false, true])
+        it(`${side}, ${owns ? 'phone and laptop' : 'desk'}, ${silent ? 'the line is off' : 'the line is read'}`, () => {
+          const on = holder(side, silent);
+          for (const text of ['close btc', 'close my btc', 'exit btc', 'btc out', ...(silent ? [] : ['schließ btc'])])
+            expect([text, first(on, text, owns)]).toMatchObject([text, { do: 'close', market: 'BTC-PERP', share: '1' }]);
+          expect(first(on, 'close half of btc', owns)).toMatchObject({ do: 'close', market: 'BTC-PERP', share: '0.5' });
+        });
 });

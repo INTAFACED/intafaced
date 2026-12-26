@@ -1,0 +1,38 @@
+[
+  {
+    "coin": "DOGE",
+    "px": "0.049285",
+    "sz": "1014.0",
+    "side": "A",
+    "time": 1797997515425,
+    "startPosition": "7869.0",
+    "dir": "Close Long",
+    "closedPnl": "-0.012168",
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0005",
+    "oid": 10000000013,
+    "crossed": true,
+    "fee": "0.019989",
+    "tid": 100000000000005,
+    "cloid": "0xcccccccccccccccccccccccccccc0007",
+    "feeToken": "USDC",
+    "twapId": null
+  },
+  {
+    "coin": "BTC",
+    "px": "46700.0",
+    "sz": "0.0003",
+    "side": "B",
+    "time": 1797997516446,
+    "startPosition": "0.10541",
+    "dir": "Open Long",
+    "closedPnl": "0.0",
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0006",
+    "oid": 10000000014,
+    "crossed": false,
+    "fee": "-0.00042",
+    "tid": 100000000000006,
+    "cloid": "0xcccccccccccccccccccccccccccc0008",
+    "feeToken": "USDC",
+    "twapId": null
+  }
+]

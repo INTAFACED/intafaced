@@ -405,8 +405,8 @@ describe('SAFE MONEY — Pillar 3: after a loss / dipping into safe money', () =
     expect(check.holdMs).toBe(SAFE_DIP_HOLD_MS);
     expect(check.line).toMatchObject({
       moment: 'loss',
-      words: 'This $1,000 is from your safe money. Still move it to trading?',
-      button: 'Leave it',
+      words: 'You kept this $1,000 out of trading. Move it to trading anyway?',
+      button: 'Cancel move',
       press: { open: 'dismiss' },
       stake: '1000',
     });
@@ -427,8 +427,8 @@ describe('SAFE MONEY — Pillar 3: after a loss / dipping into safe money', () =
     expect(check.outsideAfter).toBe('1800');
     expect(check.afterLoss).toBe(true);
     expect(check.holdMs).toBe(SAFE_DIP_AFTER_LOSS_HOLD_MS);
-    expect(check.line?.words).toBe('$700 of this $1,000 is from your safe money. Still move it to trading?');
-    expect(check.line?.button).toBe('Leave it');
+    expect(check.line?.words).toBe('You kept $700 of this $1,000 out of trading. Move it to trading anyway?');
+    expect(check.line?.button).toBe('Cancel move');
   });
 
   it('NEVER warns, blocks, or slows withdrawals, sends to somebody, or deposits staying above safe money', () => {
@@ -492,7 +492,7 @@ describe('SAFE MONEY — Pillar 4: after a win & forced-close preservation', () 
     expect(win.arrivesAmount).toBe('299');
     expect(win.line).toMatchObject({
       moment: 'win',
-      words: 'You made $900. A third of it can stay safe.',
+      words: 'Move $300 of your $900 profit from trading to your wallet?',
       button: 'Move $300',
       press: { do: 'move', asset: 'USDC', amount: '300', from: 'trading', to: 'wallet' },
       stake: '300',
@@ -735,7 +735,9 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       at: NOW,
     });
 
+    const rulesOfTrading = cell<null>({ is: 'known', value: null, at: NOW });
     const part = createSafeMoneyPart({
+      tradingComing: (get) => get(rulesOfTrading).is === 'loading',
       mode: () => 'test',
       who,
       store,
@@ -786,13 +788,13 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     expect(statusKnown.is === 'known' && statusKnown.value.covered).toBe(true);
     const winLine = part.line.read();
     expect(winLine.is === 'known' && winLine.value?.moment).toBe('win');
-    expect(winLine.is === 'known' && winLine.value?.words).toBe('You made $900. A third of it can stay safe.');
+    expect(winLine.is === 'known' && winLine.value?.words).toBe('Move $300 of your $900 profit from trading to your wallet?');
 
-    // Checking move with amount:'all' from wallet to trading detects $2,500 dip with "Leave it" first!
+    // Checking move with amount:'all' from wallet to trading detects $2,500 dip with "Cancel move" first!
     const allCheck = part.checkMove({ do: 'move', asset: 'USDC', amount: 'all', from: 'wallet', to: 'trading' });
     expect(allCheck.is).toBe('dip');
     expect(allCheck.dipAmount).toBe('2500');
-    expect(allCheck.line?.button).toBe('Leave it');
+    expect(allCheck.line?.button).toBe('Cancel move');
     expect(allCheck.holdMs).toBe(SAFE_DIP_HOLD_MS);
 
     // Dismissing win 3 times silences it.
@@ -807,6 +809,38 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     // Mark win handled also suppresses even on fresh silence.
     part.markWinHandled(NOW);
     expect(part.setting.read()).toMatchObject({ is: 'known', value: { winHandledAt: NOW } });
+
+    // Catches: silence about safe money that lies in trading, only because what tells it was still being read.
+    const said = () => {
+      const [status, line] = [part.status.read(), part.line.read()];
+      return [status.is === 'known' && status.value.coming === true, line.is === 'known' && line.value !== null];
+    };
+    expect(said()).toEqual([false, false]);
+    const waysNow = ways.read();
+    have.set({ is: 'loading' });
+    expect(said()).toEqual([true, false]);
+    have.set({
+      is: 'known',
+      value: {
+        everything: '7500',
+        places: [place('trading', '7500'), place('wallet', '0')],
+        holdings: [holding('trading', 'USDC', '7500')],
+        gaps: [],
+        flying: [],
+        copied: false,
+      },
+      at: NOW,
+    });
+    ways.set({ is: 'loading' });
+    expect(said()).toEqual([true, false]);
+    ways.set({ is: 'known', value: [], at: NOW });
+    rulesOfTrading.set({ is: 'loading' });
+    expect(said()).toEqual([true, false]);
+    // Everything has answered and nothing can be moved: that is no waiting any more.
+    rulesOfTrading.set({ is: 'known', value: null, at: NOW });
+    expect(said()).toEqual([false, false]);
+    ways.set(waysNow);
+    expect(said()).toEqual([false, true]);
   });
 
   it('unifies safe-money target and upcoming bills inside buildImpactAccount (one calculation)', () => {

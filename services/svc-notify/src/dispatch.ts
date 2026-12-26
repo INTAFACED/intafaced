@@ -2,6 +2,7 @@ import type { ChannelRegistry } from './channels/registry.js';
 import {
   ChannelDeliveryError,
   ChannelRefusal,
+  isPushAllowedKind,
   OUT_OF_APP_CHANNELS,
   type ChannelId,
   type OutOfAppChannel,
@@ -120,6 +121,20 @@ export class NotificationDispatcher {
                     : unverified.has(channel)
                       ? 'address registered but never confirmed'
                       : 'no confirmed address on this channel',
+                ),
+              );
+            }
+            continue;
+          }
+
+          if (channel === 'push' && !isPushAllowedKind(notification.kind)) {
+            if (target || asked.has(channel)) {
+              outcomes.push(
+                await this.refuse(
+                  notification,
+                  channel,
+                  'channel.disabled',
+                  `push only carries urgent trade warnings, not ${notification.kind}`,
                 ),
               );
             }
@@ -286,7 +301,7 @@ export class NotificationDispatcher {
     }
 
     const adapter = this.channels.get(channel);
-    const copy = renderNotification(notification, locale);
+    const copy = renderNotification(notification, locale, channel);
 
     let receipt: { reference: string | null };
     try {
@@ -332,6 +347,10 @@ export class NotificationDispatcher {
         detail,
         attempted: true,
       });
+      if (channel === 'push' && err instanceof ChannelDeliveryError && (err.status === 404 || err.status === 410)) {
+        // Dead browser push subscription (404 / 410 Gone): remove only if the user still holds this exact address.
+        await this.targets.removeIfAddress(notification.userId, 'push', address).catch(() => undefined);
+      }
       if (status === 'abandoned') await this.noteHealth(notification, channel, address, false, refusalCode);
       return { channel, status, code: refusalCode, detail, retryable: status === 'failed' };
     }

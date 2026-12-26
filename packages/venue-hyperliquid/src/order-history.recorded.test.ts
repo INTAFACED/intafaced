@@ -265,14 +265,16 @@ it('an order that only closes says what it traded, not what it was sent for', as
     averagePrice: null,
   });
   listed = trades;
-  expect(await stopNow()).toMatchObject({ ...sizes, status: 'filled', origin: 'stop' });
+  // Catches: "You asked for 0.01" about an order that was sent for 0.02. The exchange goes on listing the size it was sent with.
+  const sent = { sentAmount: parseAmount('0.02') };
+  expect(await stopNow()).toMatchObject({ ...sizes, ...sent, status: 'filled', origin: 'stop' });
   const reads = () => asked.filter((type) => type === 'userFillsByTime').length;
   const once = reads();
   expect((await reader.orderByClientId(account, lateCloid)).value).toMatchObject(sizes);
   expect(await stopNow()).toMatchObject(sizes);
   expect(reads(), 'what an order that ended has traded is read once').toBe(once);
   expect((await reader.openOrders(account)).value).toMatchObject([
-    { status: 'open', amount: parseAmount('0.0089'), filled: 0n, remaining: parseAmount('0.0089') },
+    { status: 'open', amount: parseAmount('0.0089'), sentAmount: parseAmount(cut.origSz), filled: 0n, remaining: parseAmount('0.0089') },
   ]);
 });
 

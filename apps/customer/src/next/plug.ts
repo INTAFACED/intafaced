@@ -256,6 +256,8 @@ export interface Order {
   side: 'buy' | 'sell';
   kind: 'limit' | 'market' | 'stop' | 'target';
   size: Dec;
+  /** What it was sent with, where the exchange made it smaller since: it only closes, and less was open than it was sent for. */
+  sent?: Dec;
   /** A closing order can be reduced without trading. Until its trades are known, only the rest is certain. */
   filled: Dec | { remaining: Dec };
   price: Dec | null;
@@ -304,6 +306,8 @@ export interface OrderRecord {
   side: 'buy' | 'sell';
   /** What was asked for, and when. Absent, like `state`: the exchange doesn't list it any more, or not yet, so only what filled is known. */
   asked?: Pick<Order, 'kind' | 'size' | 'price' | 'trigger' | 'closesOnly' | 'at'>;
+  /** The size the exchange cut it to, without a trade: it only closes, and less was open than was asked for. Absent: it wasn't cut. */
+  cutTo?: Dec;
   /** What the venue still has open on a reduced order, independent of the trades listed. */
   remaining?: Dec;
   /** `waits`: it still rests there, also with a part of it filled. The others are over, and `size` says how much of it went through. */
@@ -1072,6 +1076,11 @@ export interface Said {
   problems: readonly Problem[];
   /** Ways to go on typing. Each is the whole line, so a screen puts it in place of what is there. */
   next: readonly string[];
+  /**
+   * The sentence as it was meant, where that isn't what was typed: "buy 500, no wait, 300 of eth" is "buy 300 of eth". Whoever reads the words once more
+   * reads these. Null: it was taken back, or a correction in it wasn't understood, so nothing may be made of the words at all.
+   */
+  meant?: string | null;
 }
 
 // ---------------------------------------------------------------- the plug

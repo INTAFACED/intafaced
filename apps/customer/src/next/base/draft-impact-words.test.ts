@@ -20,6 +20,10 @@ describe('draft-impact-words', () => {
     expect(impactLine(undefined, { base: 'BTC', sized: true, hasContext: false })).toBeNull();
     // Non-open drafts (e.g. a coin sale with do: 'close') pass sized: false and stay quiet even with open positions/bills
     expect(impactLine(undefined, { base: 'BTC', sized: false, hasContext: true })).toBeNull();
+    // A replay never works it out, so it doesn't promise a later answer.
+    expect(impactLine(undefined, { base: 'BTC', sized: true, hasContext: true, never: true })?.sentence).toBe(
+      'What it does to the other trades isn’t worked out in a replay.',
+    );
     expect(impactLine(undefined, { base: 'BTC', sized: true, hasContext: true })).toEqual({
       sentence: 'Other trades and bills can’t be checked right now.',
       parts: [{ text: 'Other trades and bills can’t be checked right now.' }],
@@ -57,11 +61,7 @@ describe('draft-impact-words', () => {
     );
     expect(out?.warn).toBe(true);
     expect(out?.sentence).toBe('Leaves $3,667.48 too little for Rent on the 1st.');
-    expect(out?.parts).toEqual([
-      { text: 'Leaves ' },
-      { text: '$3,667.48', red: true },
-      { text: ' too little for Rent on the 1st.' },
-    ]);
+    expect(out?.parts).toEqual([{ text: 'Leaves ' }, { text: '$3,667.48', red: true }, { text: ' too little for Rent on the 1st.' }]);
     expect(out?.cutLabel).toBe('Cut to $1,313.17');
     expect(out?.safeBase).toBe('0.02656');
     expect(out?.safeQuote).toBe('1313.17');
@@ -93,6 +93,20 @@ describe('draft-impact-words', () => {
       { text: '.' },
     ]);
     expect(near?.cutLabel).toBe('Cut to $25,000');
+
+    // Catches: "8.4% away and 1 more trade.", which reads as if the distance were also that of a trade nobody names.
+    const mine = { market: 'SOL-PERP', side: 'long', liqBefore: null, liqAfter: '58.2', roomBefore: null, roomAfter: '0.048' } as const;
+    const two = impactLine(
+      baseImpact({
+        status: 'danger',
+        tradesInDanger: [
+          { ...mine, reasons: ['near_liquidation'] },
+          { ...mine, market: 'ETH-PERP', reasons: ['near_liquidation'] },
+        ],
+      }),
+      { base: 'BTC', price: '50000' },
+    );
+    expect(two?.sentence).toBe('Moves the liquidation of your SOL long to 58.20, 4.8% away, and puts 1 more trade in danger.');
 
     const cheap = impactLine(
       baseImpact({

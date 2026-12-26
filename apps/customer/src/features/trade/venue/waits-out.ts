@@ -9,6 +9,7 @@ export interface FoundWait {
   readonly wait: WaitTry;
   /** The order it left as. */
   readonly name: string;
+  /** Also where nobody can find out any more: it was signed, so nobody may call it unsent. */
   readonly arrived: boolean;
 }
 
@@ -38,7 +39,7 @@ export async function findOutWaits(
       const end = await findOutAll({ api, venue, owner: sent.owner }, { sent: [sent.proof], since: wait.at });
       // The page that sent it is gone, or had no answer.
       if (end.is === 'waiting') return wait.is === 'out' ? tries.put({ ...wait, is: 'lost' }) : undefined;
-      const arrived = end.is === 'reached' && !didNothing(end.order);
+      const arrived = end.is === 'elsewhere' || (end.is === 'reached' && !didNothing(end.order));
       if (arrived) tries.drop(wait.by);
       else {
         tries.put({ ...wait, is: 'unsent', told: false, proof: null });

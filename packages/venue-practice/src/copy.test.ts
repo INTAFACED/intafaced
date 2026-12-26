@@ -595,6 +595,47 @@ describe('nothing is lost and nothing happens twice', () => {
     expect([await coinsOf(w, neighbour), (await positionOf(w, neighbour))?.size]).toEqual([theirs, a('0.03')]);
   });
 
+  // Catches: an hour that was owed when the account was set aside and is never paid, is paid by the copy, or is paid again after it came back.
+  it('an hour that is owed when the account is copied is paid once, when it is back, and one the copy owes goes with the copy', async () => {
+    const w = start(rich());
+    const [who, stays] = [person('owes-and-copies'), person('owes-and-stays')];
+    for (const one of [who, stays]) expect(await send(w, one, buys('0.02'))).toMatchObject({ accepted: true });
+    const [eleven, twelve] = [Date.parse('2026-12-22T11:00:00Z'), Date.parse('2026-12-22T12:00:00Z')];
+    const strikes = async (hour: number) => {
+      w.now = hour;
+      w.opens.push({ openMs: hour, open: '100000', high: '100000', low: '100000', close: '100000', volume: '1' });
+      w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
+      w.venue.tick();
+      await w.venue.settleFunding();
+    };
+    const publish = async (hour: number, rate: string) => {
+      w.rates.push({ timeMs: hour + 36, rate, premium: null });
+      await w.venue.settleFunding();
+    };
+    const paid = async (one: Person) =>
+      (await w.venue.fundingPayments(one.account, new Date(0))).value
+        .map((p) => `${new Date(p.periodAt).getUTCHours()}: ${f(p.amount)}`)
+        .sort();
+
+    await strikes(eleven);
+    const asked = await pasted(w, who);
+    const copy = await allowed(w, who, asked);
+    expect(copy).toMatchObject({ refused: null, copy: { address: PUBLIC } });
+    await publish(eleven, '0.0001');
+    expect([await paid(stays), await paid(who)]).toEqual([['11: -0.2'], []]);
+    expect(await coinsOf(w, who)).toEqual({ USDC: '7000' });
+
+    await strikes(twelve);
+    expect(await cleared(w, who, copy, true)).toMatchObject({ refused: null, stands: asked.stands, copy: null });
+    await publish(twelve, '-0.00002');
+    w.restart();
+    w.live('BTC', { bid: '99990', ask: '100010', mark: '100000' });
+    await w.venue.settleFunding();
+    for (const one of [stays, who]) expect(await paid(one)).toEqual(['11: -0.2', '12: 0.04']);
+    expect(await coinsOf(w, who)).toEqual(await coinsOf(w, stays));
+    expect(await equity(w, who)).toBe(await equity(w, stays));
+  });
+
   // Catches: a page that adds the trades of the account before a copy to those of the copy, because both answer for the same address.
   it('every answer about an account says which one was read, and a copy and its end change that everywhere at once', async () => {
     const w = start(rich());

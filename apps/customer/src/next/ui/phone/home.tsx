@@ -3,6 +3,7 @@ import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
+import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
@@ -13,7 +14,18 @@ import { Balance, Welcome } from '../first/welcome.tsx';
  * and came by itself. The total leads and lies straight on the liquid. Everything else is quiet glass under it.
  */
 import { numberWords } from '../columns/locale.ts';
-import { Fragment, memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import {
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
@@ -26,6 +38,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -50,14 +63,15 @@ import {
   useKnown,
   usePlug,
   when,
+  whole,
 } from '../columns/kit.tsx';
 import { Beside } from '../columns/beside.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
-import { WhatChanged, Why, useWhy } from '../columns/state.tsx';
+import { WhatChanged, Why, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, isLost, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
@@ -279,10 +293,8 @@ export const useLines = (plug: Plug): void => {
   );
   usePart(plug.events, (e) => e[0]?.id ?? '');
 };
-/** An amount where the cents say nothing: "$12,020". */
-export const whole = (v: Dec): string => cash(v).split('.')[0]!;
-/** The same for a list: from a hundred thousand on nobody reads the cents, and the line needs the room. */
-export const trim = (v: Dec, plus = false): string => (Math.abs(Number(v)) >= 100_000 ? cash(v, plus).split('.')[0]! : cash(v, plus));
+/** For a list: from a hundred thousand on nobody reads the cents, and the line needs the room. */
+export const trim = (v: Dec, plus = false): string => (Math.abs(Number(v)) >= 100_000 ? whole(v, plus) : cash(v, plus));
 /** What a trade is worth: "$12,020", and from a million on "$1.23M". */
 const worthSaid = (v: Dec): string => (Math.abs(Number(v)) >= 1_000_000 ? `$${short(v)}` : whole(v));
 /** As many names as have room, whole ones only. The line above says how many there are. */
@@ -317,7 +329,18 @@ export function PhoneHome({ under }: { under: boolean }): JSX.Element {
 function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
   const reading = useReading();
   const scenario = useScenario();
-  const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
+  const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own',
+    listedThen = useListedThen();
+  // An account that has just been read, or left again, begins at its top, wherever the button stood that was pressed.
+  const page = useRef<HTMLDivElement>(null),
+    isRead = !!reading,
+    wasRead = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (wasRead.current === isRead) return;
+    wasRead.current = isRead;
+    const room = page.current?.closest('.room');
+    if (room) room.scrollTop = 0;
+  }, [isRead]);
   const plug = usePlug(),
     open = useOpens(),
     [all, show] = useState(false),
@@ -334,6 +357,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     last = reading ? null : lastTrades,
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    lost = need.filter(isLost),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
@@ -361,24 +385,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       copiedAt,
     ),
   );
-  // On Phone, the one-line card sits directly above "Open trades", so it arrives with the first picture of the page:
-  // wait for live positions + dangers (not remembered cache) before latching silent, and never suppress a forced close.
-  const [lineGate, setLineGate] = useState<'pending' | 'shown' | 'silent'>(() => (oneLine ? 'shown' : 'pending'));
-  const positionsKnown = plug.positions.read().is === 'known';
-  const dangersKnown = plug.dangers.read().is === 'known';
-  useEffect(() => {
-    if (!oneLineMode) return;
-    if (lineGate === 'pending') {
-      if (oneLine) setLineGate('shown');
-      else if (positionsKnown && dangersKnown) setLineGate('silent');
-    } else if (lineGate === 'shown' && !oneLine) {
-      setLineGate('silent');
-    }
-  }, [oneLineMode, lineGate, oneLine, positionsKnown, dangersKnown]);
   const [laterId, setLaterId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!oneLine && laterId !== null) setLaterId(null);
+  }, [oneLine, laterId]);
   const pushOffer = usePushOffer(plug);
-  const phoneOneLine =
-    (lineGate === 'silent' && (!oneLine || urgencyOf(oneLine) !== 'forced')) || (oneLine && laterId === oneLine.id) ? null : oneLine;
+  const phoneOneLine = oneLine && laterId !== oneLine.id ? oneLine : null;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -396,7 +408,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     </Pane>
   ) : null;
   return (
-    <div className={reading ? 'home ft-reading' : 'home'} data-projecting={!!scenario || undefined}>
+    <div ref={page} className={reading ? 'home ft-reading' : 'home'} data-projecting={!!scenario || undefined}>
       {scenario ? (
         <header className="top">
           <PriceNotice />
@@ -438,6 +450,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!first.previewing ? <Presses /> : null}
         </>
       )}
+      {/* Above everything else, also while a sentence stands under it or was put off. */}
+      {oneLineMode && lost.length ? <Needs all={lost} trades={trades.length > 0} /> : null}
       {oneLineMode && phoneOneLine ? (
         <OneLinePhoneNeed
           line={phoneOneLine}
@@ -473,8 +487,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
           {oneLineMode ? (
-            !phoneOneLine && !pushOffer.open && need.length ? (
-              <Needs all={need} trades={trades.length > 0} />
+            !phoneOneLine && !pushOffer.open && need.length > lost.length ? (
+              <Needs all={need.filter((n) => !isLost(n))} trades={trades.length > 0} />
             ) : null
           ) : need.length || (!first.visible && calm) ? (
             <Needs all={need} trades={trades.length > 0} />
@@ -509,6 +523,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             more={
               again ? (
                 <span className="dim">Reading the newest…</span>
+              ) : listedThen ? (
+                <span className="dim">{listedThen}</span>
               ) : coins.length ? (
                 <span className="dim">{coins.length === 1 ? 'one coin and dollars' : `${coins.length} coins and dollars`}</span>
               ) : null
@@ -650,10 +666,10 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
-function CalmLeaving(): JSX.Element {
+function CalmLeaving({ but }: { but: string }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving);
-  return <p className="words">{leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
+  return <p className="words">{(leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) + but}</p>;
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
@@ -788,6 +804,10 @@ function PushOfferPhoneNeed({ offer }: { offer: PushOfferState }): JSX.Element {
               {offer.busy ? 'Confirming…' : 'Confirm'}
             </button>
           </form>
+        ) : offer.needsStep ? (
+          <button type="button" className="press one-line-cta" onClick={offer.dismiss}>
+            Got it
+          </button>
         ) : (
           <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
             {offer.busy ? 'Turning on…' : 'Allow alerts'}
@@ -802,7 +822,8 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
+    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    walk = useAlone(plug, trades && !all.length && !why);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
@@ -812,16 +833,6 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         {all.map((n) => (
           <NeedLine key={n.id} n={n} />
         ))}
-      </Pane>
-    );
-  if (why && (!who?.next || trades || !todo.length || /^Reading|right now\.$/.test(why)))
-    return (
-      <Pane className="needs" label="Your account">
-        <Title>Your account</Title>
-        <p className="words">
-          {why}
-          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
-        </p>
       </Pane>
     );
   // What an order needs besides the wallet is asked in its review.
@@ -834,11 +845,22 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
       mid={<em className="press">Go on</em>}
     />
   ) : null;
+  if (why && (!who?.next || trades || !todo.length || /^Reading|right now\.$/.test(why)))
+    return (
+      <Pane className="needs" label="Your account">
+        <Title>Your account</Title>
+        <p className="words">
+          {why}
+          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
+        </p>
+        {signIn}
+      </Pane>
+    );
   if (trades || !todo.length)
     return (
-      <Pane className="needs calm" label="Nothing needs you">
-        <Title to={{ k: 'next' }}>{trades ? 'You can leave it alone' : 'Nothing needs you'}</Title>
-        <CalmLeaving />
+      <Pane className="needs calm" label="What needs you">
+        <Title to={{ k: 'next' }}>{aloneTitle(trades, walk)}</Title>
+        <CalmLeaving but={aloneBut(walk)} />
         {signIn}
       </Pane>
     );
@@ -1267,7 +1289,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     <Swipe
       acts={[
         [
-          p.stop ? 'Stop' : 'Set stop',
+          p.stop ? stopCap(p.side) : stopAction(false, p.side),
           { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
           isWithout(p) || isPart(p) ? 'warn' : '',
         ],
@@ -1296,15 +1318,9 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
       }
       sub={<span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span>}
       mid={gone ? <span className="gone">closed</span> : <Track id={id} would={t} />}
-      b={gone ? '$0' : cash(t.value).split('.')[0]}
+      b={gone ? '$0' : whole(t.value)}
       d={
-        t.brings ? (
-          <span className={tone(t.brings)}>{cash(t.brings, true)}</span>
-        ) : was ? (
-          <i className="was">{cash(was).split('.')[0]}</i>
-        ) : (
-          'worth then'
-        )
+        t.brings ? <span className={tone(t.brings)}>{cash(t.brings, true)}</span> : was ? <i className="was">{whole(was)}</i> : 'worth then'
       }
     />
   );

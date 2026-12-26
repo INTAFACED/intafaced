@@ -40,7 +40,8 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
   const against = d.side !== null && (s.side === 'buy') !== (d.side === 'long'),
     first = d.steps.find((x) => x.what === 'order') === s,
     what = against ? 'Close' : first ? 'Order' : 'Order to add',
-    asked = s.asked ? askedOf(s.asked, b, m) : null;
+    cut = s.asked?.cutTo && `the exchange cut it to ${big(b, s.asked.cutTo)}`,
+    asked = s.asked ? join(askedOf(s.asked, b, m), cut) : null;
   if (!s.did || !s.price) {
     const none = { figure: null, warn: false, sign: 'clock' };
     switch (s.state) {
@@ -80,7 +81,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
           : s.did === 'closed'
             ? `Closed${by}`
             : `Closed ${half ? 'half' : 'a part'}${by}`,
-    all = s.asked?.size,
+    all = s.asked?.cutTo ?? s.asked?.size,
     rest = s.asked?.remaining ?? (all && cmp(all, s.size) > 0 ? sub(all, s.size) : null),
     left = rest && (s.state === 'waits' ? `${big(b, rest)} still waits` : `the other ${big(b, rest)} didn’t fill`),
     slow = s.sentAt !== undefined && s.at - s.sentAt > 60_000 && `sent ${day(s.sentAt)}, ${hour(s.sentAt)}`;
@@ -90,6 +91,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
     more: join(
       `${big(b, s.size)} at ${at(m, s.price)}`,
       s.parts > 1 && `${s.parts} parts`,
+      cut,
       left,
       slow,
       `fee ${booked(s.fee, false, feeDigits(d))}`,
@@ -179,25 +181,28 @@ export function standsOf(d: Deal): string {
     }
   }
 }
+/** What it made by its price less its fees, with what is still open where that is known. */
+export const beforeFunding = (d: Pick<Deal, 'made' | 'fees'>, open: Dec | null): Dec => add(sub(d.made, d.fees), open ?? '0');
 /** What it made, line by line, so that the last is the sum of the others, also as they are written. `open`: what the exchange says is still open, at the price of now. */
-export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec; says: string; whole?: true }[] {
+export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec | null; says: string; whole?: true }[] {
   if (d.is !== 'open' && d.is !== 'closed') return [];
   const parts = [
     ...(d.is === 'closed' || !isZero(d.made) ? [{ name: d.is === 'closed' ? 'By its price' : 'Closed so far', value: d.made }] : []),
     ...(d.is === 'open' && open ? [{ name: 'Still open, at the price of now', value: open }] : []),
     { name: 'Fees', value: neg(d.fees) },
-    { name: 'Funding', value: d.funding },
+    ...(d.funding === null ? [] : [{ name: 'Funding', value: d.funding }]),
   ];
+  const values = (all: readonly { value: Dec }[]) => all.map((x) => x.value);
   const written = (all: readonly { name: string; value: Dec; whole?: true }[], least: number) =>
     all.map((x) => ({ ...x, says: booked(x.value, true, least) }));
-  if (d.is === 'closed')
-    return written(
-      [...parts, { name: 'What came out', value: d.net, whole: true }],
-      digitsOf(
-        parts.map((x) => x.value),
-        d.net,
-      ),
-    );
+  // Without its funding there is no result. What it made before funding is exact, and is called that.
+  if (d.net === null) {
+    const before = d.is === 'closed' || open ? beforeFunding(d, open) : null;
+    const known = before === null ? parts : [...parts, { name: 'Before funding', value: before, whole: true as const }];
+    const least = before === null ? 2 : digitsOf(values(parts), before);
+    return [...written(known, least), { name: 'Funding', value: null, says: 'not known' }];
+  }
+  if (d.is === 'closed') return written([...parts, { name: 'What came out', value: d.net, whole: true }], digitsOf(values(parts), d.net));
   if (!open) return written(parts, 2);
   // The same unrounded result feeds the headline and the breakdown. Show more digits when cents would hide a difference.
   const all = add(d.net, open);

@@ -94,8 +94,7 @@ export const Candles = memo(function Candles({
     latest = useRef<() => void>(() => {});
   /** The line in the hand, and where it was let go. */
   const held = useRef<{ id: string; from: number; moved: boolean; last: Dec | null } | null>(null),
-    view = useRef<{ key: string; lo: number; hi: number; t: number } | null>(null),
-    asked = useRef(0);
+    view = useRef<{ key: string; lo: number; hi: number; t: number } | null>(null);
   const again = useCallback(() => {
       if (!frame.current)
         frame.current = requestAnimationFrame(() => {
@@ -132,10 +131,11 @@ export const Candles = memo(function Candles({
     g.textBaseline = 'middle';
     (g as { fontVariantNumeric?: string }).fontVariantNumeric = 'tabular-nums';
     if (!all.length) {
-      if (performance.now() - asked.current > 420) {
-        g.fillStyle = DIM;
-        g.fillText('Reading prices…', 2, H / 2);
-      }
+      g.save();
+      g.textAlign = 'center';
+      g.fillStyle = tint('t3', 0.68);
+      g.fillText('Waiting for prices', snap(W / 2), snap(H / 2));
+      g.restore();
       return;
     }
     const by = Math.max(1, Math.ceil((want * (length || span === '1Y' ? 2.6 : 4)) / plot)),
@@ -552,7 +552,7 @@ export const Candles = memo(function Candles({
     if (whose.current === is) return;
     whose.current = is;
     list.current = [];
-    asked.current = performance.now();
+    latest.current();
   }, [market, step]);
   // What a line says is painted together with the form that says the same, and never one picture later. The price goes with it.
   useLayoutEffect(() => {
@@ -564,17 +564,11 @@ export const Candles = memo(function Candles({
   });
   useEffect(() => {
     list.current = [];
-    asked.current = performance.now();
     again();
-    const slow = setTimeout(again, 450),
-      off = hearCandles(plug, market, step, (l) => {
-        list.current = l;
-        again();
-      });
-    return () => {
-      clearTimeout(slow);
-      off();
-    };
+    return hearCandles(plug, market, step, (l) => {
+      list.current = l;
+      again();
+    });
   }, [plug, market, step, again]);
   useEffect(() => {
     const q = plug.quote(priced),

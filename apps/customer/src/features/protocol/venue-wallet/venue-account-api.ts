@@ -10,30 +10,14 @@ import {
   venueWithdrawalTermsSchema,
   type VenueDepositRoute,
   type VenueListedWithdrawal,
-  type VenuePrepared,
 } from '@intafaced/contracts/protocol-venue-account';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
-import type { ApiClient, ApiResult, RefusalReason } from '../../../shared/api';
+import type { ApiClient, ApiResult } from '../../../shared/api';
 import { accountHeard, ofStandingAccount } from '../../../shared/account-stands';
 import { notePractice } from '../../../shared/practice';
 import { sharedPollSignal } from '../../../shared/together';
 
 export * from '@intafaced/contracts/protocol-venue-account';
-
-/**
- * External: The venue sends the EIP-712 domain without declaring it; the wallet sheet refuses a domain it cannot see declared.
- */
-const DOMAIN_FIELDS = [
-  { name: 'name', type: 'string' },
-  { name: 'version', type: 'string' },
-  { name: 'chainId', type: 'uint256' },
-  { name: 'verifyingContract', type: 'address' },
-  { name: 'salt', type: 'bytes32' },
-] as const;
-export function withDomainTypes(typed: VenuePrepared['prepared']['typedData']) {
-  const declared = DOMAIN_FIELDS.filter((field) => typed.domain[field.name] !== undefined).map((field) => ({ ...field }));
-  return { ...typed, types: { EIP712Domain: declared, ...typed.types } };
-}
 
 const SHARED_WITHDRAWALS_TTL_MS = 2_000;
 interface SharedWithdrawalsEntry {
@@ -162,25 +146,12 @@ export function depositCoin(route: Pick<VenueDepositRoute, 'asset'>): string {
   return base && SENT_AS_ITSELF.has(base) ? base : route.asset;
 }
 
-export function plainDecimal(value: string): string {
-  if (!value.includes('.')) return value;
-  const trimmed = value.replace(/0+$/, '').replace(/\.$/, '');
-  return trimmed === '' || trimmed === '-' ? '0' : trimmed;
-}
-
 export function canonicalAmount(amount: string): string | null {
   const match = /^([0-9]+)(?:\.([0-9]+))?$/.exec(amount.trim());
   if (!match) return null;
   const whole = BigInt(match[1]!).toString();
   const frac = (match[2] ?? '').replace(/0+$/, '');
   return frac === '' ? whole : `${whole}.${frac}`;
-}
-
-export function scaledDecimal(value: string): bigint | null {
-  const match = /^(-?)([0-9]+)(?:\.([0-9]{1,18}))?$/.exec(value.trim());
-  if (!match) return null;
-  const units = BigInt(match[2]!) * 10n ** 18n + BigInt((match[3] ?? '').padEnd(18, '0') || '0');
-  return match[1] === '-' ? -units : units;
 }
 
 export function toTokenUnits(amount: string, decimals: number): bigint | null {
@@ -191,28 +162,4 @@ export function toTokenUnits(amount: string, decimals: number): bigint | null {
   if (frac.length > decimals) return null;
   const units = BigInt(match[1]!) * 10n ** BigInt(decimals) + BigInt(frac.padEnd(decimals, '0') || '0');
   return units > 0n ? units : null;
-}
-
-export function venueWithdrawalKey(owner: string, askedAt: number): string {
-  return `venue-withdraw:${owner.toLowerCase()}:${askedAt}`;
-}
-
-export function outcomeUnknown(reason: RefusalReason): boolean {
-  return reason === 'unreachable' || reason === 'uncertain' || reason === 'aborted' || reason === 'invalid_response';
-}
-
-export type WithdrawalNext = 'retry' | 'new' | 'follow' | 'follow-then-retry';
-export function withdrawalAfter(
-  step:
-    | { at: 'prepare'; failed: RefusalReason }
-    | { at: 'sign'; signed: false }
-    | { at: 'submit'; failed: RefusalReason }
-    | { at: 'submit'; definite: boolean; accepted: boolean },
-): WithdrawalNext {
-  if (step.at === 'sign') return 'retry';
-  if ('failed' in step) {
-    if (!outcomeUnknown(step.failed)) return 'new';
-    return step.at === 'prepare' ? 'retry' : 'follow-then-retry';
-  }
-  return step.definite && !step.accepted ? 'new' : 'follow';
 }

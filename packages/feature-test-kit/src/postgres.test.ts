@@ -1,0 +1,170 @@
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { readdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import postgres from 'postgres';
+import { expect, it, vi } from 'vitest';
+import { postgresProcesses, serverOf, startPostgres } from './postgres.js';
+import { until } from './wait.js';
+
+/** The one folder of this name, and every process of the server that runs on it. */
+async function running(feature: string): Promise<{ dir: string; pids: number[] }> {
+  const names = (await readdir(tmpdir())).filter((name) => name.startsWith(`${feature}-pg-`));
+  expect(names).toHaveLength(1);
+  const dir = join(tmpdir(), names[0]!);
+  const server = await serverOf(dir);
+  const pids = (await postgresProcesses()).filter((p) => p.pid === server || p.parent === server).map((p) => p.pid);
+  // The server and its helpers.
+  expect(pids).toContain(server);
+  expect(pids.length).toBeGreaterThan(1);
+  return { dir, pids };
+}
+const stillThere = async (pids: number[]): Promise<number[]> =>
+  (await postgresProcesses()).map((p) => p.pid).filter((pid) => pids.includes(pid));
+
+it('starts, takes a table, and leaves neither a process nor a folder', async () => {
+  const server = await startPostgres('feature-test-kit');
+  const url = await server.database('try_me');
+  const sql = postgres(url, { max: 1 });
+  await sql`CREATE TABLE numbers (n int PRIMARY KEY)`;
+  await sql`INSERT INTO numbers VALUES (7)`;
+  expect((await sql`SELECT n FROM numbers`).map((row) => row.n)).toEqual([7]);
+  const { dir, pids } = await running('feature-test-kit');
+  // With a connection still open, as a test that failed leaves it.
+  await server.stop();
+  expect(await stillThere(pids)).toEqual([]);
+  expect(existsSync(dir)).toBe(false);
+  await sql.end({ timeout: 1 });
+});
+
+it('reports a slow statement, a long wait for a lock and a deadlock, and only when it is asked to', async () => {
+  const said: string[] = [];
+  const spy = vi.spyOn(process.stderr, 'write').mockImplementation((text) => said.push(String(text)) > 0);
+  /** Two that want what the other one holds. Postgres ends one of them. */
+  const quarrel = async (reports?: boolean): Promise<string[]> => {
+    said.length = 0;
+    const server = await startPostgres('feature-test-kit', reports === undefined ? {} : { reports });
+    const sql = postgres(await server.database('try_me'), { max: 2 });
+    try {
+      await sql`CREATE TABLE rows (id int PRIMARY KEY, n int)`;
+      await sql`INSERT INTO rows VALUES (1, 0), (2, 0)`;
+      // Each holds its own row before either asks for the other's.
+      let holding = 0;
+      const both = [
+        [1, 2],
+        [2, 1],
+      ].map(([first, second]) =>
+        sql.begin(async (tx) => {
+          await tx`UPDATE rows SET n = 1 WHERE id = ${first!}`;
+          holding += 1;
+          await until(
+            'both to hold a row',
+            () => holding,
+            (n) => n === 2,
+          );
+          await tx`UPDATE rows SET n = 2 WHERE id = ${second!}`;
+        }),
+      );
+      expect((await Promise.allSettled(both)).map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+      await sql.begin(async (tx) => {
+        await tx`UPDATE rows SET n = 3 WHERE id = 1`;
+        const waits = sql`UPDATE rows SET n = 4 WHERE id = 1`.execute();
+        await tx`SELECT pg_sleep(3.5)`;
+        void waits;
+      });
+    } finally {
+      await sql.end({ timeout: 5 });
+      await server.stop();
+    }
+    return said.filter((line) => line.startsWith('POSTGRES '));
+  };
+  try {
+    const lines = (await quarrel(true)).join('');
+    for (const what of ['deadlock detected', 'still waiting for', 'duration: ']) expect(lines).toContain(what);
+    expect(await quarrel()).toEqual([]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it('what a killed run has left is gone when the next one has started', async () => {
+  const feature = 'feature-test-kit-killed';
+  const code = `import { startPostgres } from ${JSON.stringify(new URL('./postgres.ts', import.meta.url).href)};
+    await startPostgres('${feature}'); console.log('READY'); setInterval(() => undefined, 1000);`;
+  const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const gone = new Promise((resolve) => child.once('exit', resolve));
+  await new Promise<void>((resolve, reject) => {
+    child.stdout.on('data', (chunk: Buffer) => chunk.toString().includes('READY') && resolve());
+    child.once('exit', () => reject(new Error('it ended by itself')));
+  });
+  const { dir, pids } = await running(feature);
+  child.kill('SIGKILL');
+  await gone;
+  // On Windows the server goes with its run, elsewhere it stays. The folder stays everywhere.
+  expect(existsSync(dir)).toBe(true);
+  const next = await startPostgres(feature);
+  expect(await stillThere(pids)).toEqual([]);
+  expect(existsSync(dir)).toBe(false);
+
+  // A server that did outlive its run: this one, once its folder names the run that is gone.
+  const old = await running(feature);
+  await writeFile(join(old.dir, 'owner.pid'), String(child.pid));
+  const last = await startPostgres(feature);
+  expect(await stillThere(old.pids)).toEqual([]);
+  expect(existsSync(old.dir)).toBe(false);
+  await next.stop();
+  await last.stop();
+});
+
+/**
+ * A program with a database, in a process of its own, and Ctrl+C for it. On Windows nobody can send that to another process, so there it does
+ * itself what Node does: whoever listens is called, and when nobody does, the program ends at once.
+ *
+ * The library ends the program after five seconds, whatever is still to be done. How fast this computer is proves nothing, so here it waits
+ * longer. What is left when they are up, the next start clears away: that is the test above.
+ */
+function program(feature: string) {
+  const code = `import { startPostgres } from ${JSON.stringify(new URL('./postgres.ts', import.meta.url).href)};
+    const later = globalThis.setTimeout;
+    globalThis.setTimeout = (what, ms, ...more) => later(what, ms === 5000 ? 200_000 : ms, ...more);
+    process.stdin.on('data', (keys) => { for (const _ of keys) if (!process.emit('SIGINT')) process.exit(130); });
+    await startPostgres('${feature}'); console.log('READY');`;
+  const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const said: string[] = [];
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk: Buffer) => said.push(chunk.toString()));
+  child.stdin.on('error', () => undefined);
+  const ended = new Promise<number | null>((resolve) => child.once('exit', resolve));
+  return {
+    ended,
+    said: () => said.join(''),
+    interrupt: () => void (process.platform === 'win32' ? child.stdin.write('c') : child.kill('SIGINT')),
+  };
+}
+const foldersOf = async (feature: string): Promise<string[]> =>
+  (await readdir(tmpdir())).filter((name) => name.startsWith(`${feature}-pg-`));
+/** Looks very often: what is wanted here is there for a moment only. */
+const comes = <T>(look: () => T | Promise<T>): Promise<NonNullable<T>> =>
+  until('what this waits for', look, { good: (found): found is NonNullable<T> => Boolean(found), everyMs: 5 });
+
+it.each([
+  ['once the database runs', 'ready', 'a'],
+  ['while the folder of the database is being made', 'initdb', 'b'],
+  ['while the server is starting', 'start', 'c'],
+] as const)('Ctrl+C %s, and once more while it cleans up: neither a process nor a folder is left', async (_, moment, letter) => {
+  const feature = `feature-test-kit-ctrl-c-${letter}`;
+  // A run of this test that went red can have left one, and it stays while its number belongs to somebody else's program.
+  const before = await foldersOf(feature);
+  const { ended, said, interrupt } = program(feature);
+  const name = await comes(async () => (await foldersOf(feature)).find((folder) => !before.includes(folder)));
+  const dir = join(tmpdir(), name);
+  if (moment === 'initdb') await comes(() => existsSync(join(dir, 'data')));
+  if (moment === 'start') await comes(() => existsSync(join(dir, 'data', 'postmaster.pid')));
+  if (moment === 'ready') await comes(() => said().includes('READY'));
+  const server = moment === 'ready' ? await serverOf(dir) : null;
+  interrupt();
+  interrupt();
+  expect(await ended, said()).toBe(130);
+  expect(existsSync(dir)).toBe(false);
+  expect((await postgresProcesses()).filter((p) => p.pid === server || p.parent === server || p.command.includes(name))).toEqual([]);
+});

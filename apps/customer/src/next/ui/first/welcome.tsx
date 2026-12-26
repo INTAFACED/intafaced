@@ -31,7 +31,17 @@ export function Welcome({
     reading = now?.at === 'reading';
   const busy = reading,
     others = now?.at === 'failed' ? now.others : [],
-    said = why || (now?.at === 'failed' ? now.words : !reading ? '' : now.ahead ? now.ahead + ' ahead of you' : 'Reading account…');
+    said =
+      why ||
+      (now?.at === 'failed'
+        ? now.words
+        : !reading
+          ? ''
+          : now.ahead
+            ? now.ahead + ' ahead of you'
+            : now.again
+              ? 'Hyperliquid is slow to answer. Still reading…'
+              : 'Reading account…');
   if (!copy) return null;
   const paste = (text: string) => {
     if (!input.current) return;

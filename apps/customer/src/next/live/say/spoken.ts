@@ -10,6 +10,7 @@
 import type { Market } from '../../plug';
 import { laterIn } from '../../base/command/lines';
 import { compileSpokenNumbers } from './numbers-spoken';
+import { corrects, eitherIn, restated } from './restate';
 
 export interface DictationFix {
   readonly from: string;
@@ -24,12 +25,17 @@ export type SpokenOutcome =
       readonly preFillers: string;
       readonly fixes: readonly DictationFix[];
       readonly ownsSpot?: boolean;
+      /** The sentence once every correction in it is made. Null: one is left that nobody could read. */
+      readonly meant: string | null;
+      /** A correction was read as a whole, so what was typed isn't what was meant. */
+      readonly turned?: true;
     }
   | {
       readonly kind: 'veto';
       readonly field: 'account' | 'market' | 'size' | 'price' | 'stop';
       readonly words: string;
       readonly next: readonly string[];
+      readonly meant: string | null;
     };
 
 /** Multi-word dictation homophones (checked before single-word ones, only when target market exists). */
@@ -1332,7 +1338,9 @@ function resolveSelfCorrections(
     /\b(?:forget\s+(?:it|about\s+it|the\s+whole\s+thing|everything|all\s+of\s+it)|scrap\s+(?:that|it|the\s+whole\s+thing|everything)|drop\s+(?:it|that|the\s+whole\s+thing)|call\s+it\s+off|bin\s+(?:it|that)|toss\s+(?:it|that)|leave\s+it\s+be|don'?t\s+bother|cancel\s+that\s+thought|skip\s+(?:it|that)|pass\s+on\s+(?:that|it)|i'?ll\s+pass|i\s+don'?t\s+think\s+so|keep\s+it\s+open|don'?t\s+do\s+(?:it|anything)|do\s+nothing|leave\s+everything\s+open|stand\s+down|abort|vergiss\s+(?:es|das|den\s+\w+)|doch\s+(?:lieber\s+)?nicht|doch\s+keinen?\s+trade|lass\s+(?:es|mal)(?:\s+(?:lieber|stecken))?|nein\s+doch\s+nicht|nee\s+doch\s+nicht|mach\s+doch\s+nicht|lieber\s+nicht|streich\s+das|abbrechen|halt\s+stopp?|mach\s+gar\s+nichts|gar\s+nichts|nichts\s+machen|lass\s+alles\s+offen|alles\s+offen\s+lassen|auf\s+keinen\s+fall|blo(?:ß|ss)\s+nicht)\b/i;
   if (
     UNCONDITIONAL_ABORT.test(s) ||
-    /\b(?:actually\s+)?(?:never\s*mind|forget\s+that|scratch\s+(?:that|it)|cancel\s+that)\s*[.!?]*$/i.test(s)
+    /\b(?:actually\s+)?(?:never\s*mind|forget\s+that|scratch\s+(?:that|it)|cancel\s+that)\s*[.!?]*$/i.test(s) ||
+    // "Buy 500 of eth, actually no": whoever ends on "no" took it back.
+    /(?:\b(?:actually|wait|oh|ah)[\s,]+|,\s*)(?:no|nope|nah|nein|nee)\s*[.!]*$/i.test(s)
   ) {
     return { text: s, abort: 'Cancelled — nothing was prepared.' };
   }
@@ -2265,13 +2273,14 @@ function applyDictationHomophones(input: string, lookup: ReturnType<typeof marke
   return { text: parts.join(''), fixes };
 }
 
+const NOT_MEANT = 'This sounds negated, so nothing was prepared.';
 /** Hard safety veto scanner: runs BEFORE open-vocabulary chatter stripping! */
 function scanSafetyVetoes(
   postCorrectionText: string,
   rawBeforeRewrite: string,
   originalRaw: string,
   lookup: ReturnType<typeof marketLookup>,
-): SpokenOutcome | null {
+): Omit<Extract<SpokenOutcome, { kind: 'veto' }>, 'meant'> | null {
   const low = postCorrectionText.toLowerCase();
 
   // 1. Foreign currency attached to a number OR non-US dollar currency anywhere in raw input (checked on BOTH pre-number and post-number text!)
@@ -2320,9 +2329,10 @@ function scanSafetyVetoes(
     /\b(?:kauf\w*|verkauf\w*|schließ\w*|schliess\w*|long\w*|short\w*|closen|wie\s+gestern|trade\s+von\s+gestern)\b[^.!?]*\bnicht\b/i.test(
       negScan,
     ) ||
+    /\b(?:buy|sell)\s+nicht\b/i.test(negScan) ||
     /\bnicht\b[^.!?]*\b(?:kauf\w*|verkauf\w*|schließ\w*|schliess\w*|closen|wiederhol\w*|wie\s+gestern)\b/i.test(negScan)
   ) {
-    return { kind: 'veto', field: 'account', words: 'This sounds negated, so nothing was prepared.', next: [] };
+    return { kind: 'veto', field: 'account', words: NOT_MEANT, next: [] };
   }
 
   // 3. Questions / advice / hypotheticals — structural EN/DE question grammar (both literal "?" and inverted auxiliary forms when dictation drops "?")!
@@ -3081,25 +3091,70 @@ function compileCanonical(
   return out.join(' ').replace(/\s+/g, ' ').trim();
 }
 
+/** Whether this word is a listed coin, by its ticker, its name or as dictation writes it. */
+const isNamed = (w: string, lookup: ReturnType<typeof marketLookup>): boolean =>
+  (lookup.exact.has(w) || w in WORD_HOMOPHONES) && !/^(?:me|not|move|s)$/.test(w) ? true : lookup.bases.has(w);
+/**
+ * "Buy 50 of ME": the four coins whose names the steps behind this one take for words go on under their market's own name. `ordinaryIn` has taken them out of
+ * the list already where they are only words here.
+ */
+const coinByItsId = (text: string, lookup: ReturnType<typeof marketLookup>): string =>
+  text.replace(/(?<![\w-])(\bof\s+|\$)?(me|not|move|s)\b(?![\w'’:-])/gi, (all, before: string | undefined, w: string) =>
+    (before || (/^[A-Z]+$/.test(w) && text !== text.toUpperCase())) && lookup.hasPerp.has(w.toLowerCase())
+      ? `${before === '$' ? '' : (before ?? '')}${w.toUpperCase()}-PERP`
+      : all,
+  );
+/** "Buy half bitcoin", "long a quarter eth": a part of one coin, where nothing is held that it could be a part of. */
+function partOfACoin(text: string, lookup: ReturnType<typeof marketLookup>): string {
+  if (!/\b(?:buy|long)\b/i.test(text) || /\b(?:close|sell|short|exit|reduce|trim|cut)\b/i.test(text)) return text;
+  return text.replace(
+    /\b(?:an?\s+)?(half|quarter)\s+(?:an?\s+)?([a-z][\w-]*)\b(?!\s+(?:positions?|trades?|long|short|perp|orders?|bag|lot)\b)/gi,
+    (all, part: string, coin: string) => (isNamed(coin.toLowerCase(), lookup) ? `${/^h/i.test(part) ? '0.5' : '0.25'} ${coin}` : all),
+  );
+}
+/** "Put 500 in eth", "throw me 200 bucks into bitcoin": money goes in, so it is bought. */
+const putIn = (text: string, lookup: ReturnType<typeof marketLookup>): string =>
+  text.replace(
+    /^(?:put|stick|throw|drop|park)\s+(?:me\s+)?\$?(\d+(?:\.\d+)?k?)(?:\s+(?:dollars?|bucks|usdc?))?\s+(?:in|into)\s+([a-z][\w-]*)(?=$|[\s,.!])/i,
+    (all, n: string, coin: string) => (isNamed(coin.toLowerCase(), lookup) ? `buy $${n} ${coin}` : all),
+  );
+
 /**
  * Full spoken-trade normalization pipeline.
  */
 export function normalizeSpoken(raw: string, all: readonly Market[], owns = false, nearMark?: (val: string) => boolean): SpokenOutcome {
   const trimmed = raw.replace(/\bnot (?:a )?financial advice\b|\b(?:nfa|dyor)\b/gi, ' ').trim();
-  if (!trimmed) return { kind: 'ok', canonical: '', preFillers: '', fixes: [] };
+  if (!trimmed) return { kind: 'ok', canonical: '', preFillers: '', fixes: [], meant: '' };
 
   const lookup = marketLookup(all);
 
   // Step 1: Exact bilingual numbers & fractions
-  const numbered = compileSpokenNumbers(trimmed.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–]/g, '-'), nearMark);
+  const numbered = compileSpokenNumbers(
+    trimmed.replace(/…/g, '...').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–]/g, '-'),
+    nearMark,
+  );
 
   // Step 2: Shield pronoun "me" & possessive "'s"
-  const shielded = stripPronounMeAndContractions(numbered);
+  const shielded = putIn(partOfACoin(stripPronounMeAndContractions(coinByItsId(numbered, lookup)), lookup).trim(), lookup);
 
   // Step 3: Self-corrections, restarts & abort vetoes
-  const corrected = resolveSelfCorrections(shielded, lookup);
-  if (corrected.abort) return { kind: 'veto', field: 'account', words: corrected.abort, next: [] };
-  if (corrected.ambiguous) return { kind: 'veto', field: 'size', words: corrected.ambiguous.words, next: corrected.ambiguous.next };
+  const again = restated(shielded, (w) => isNamed(w.toLowerCase(), lookup));
+  if (again && 'ask' in again) return { kind: 'veto', field: 'size', words: again.ask, next: again.next, meant: null };
+  const either = again ? null : eitherIn(shielded);
+  if (either) {
+    const { all, one, two } = either;
+    return {
+      kind: 'veto',
+      field: 'size',
+      words: `${one} or ${two}? Keep one.`,
+      next: [one, two].map((n) => shielded.replace(all, n).replace(/\s+/g, ' ').trim()),
+      meant: null,
+    };
+  }
+  const corrected: ReturnType<typeof resolveSelfCorrections> = again ?? resolveSelfCorrections(shielded, lookup);
+  if (corrected.abort) return { kind: 'veto', field: 'account', words: corrected.abort, next: [], meant: null };
+  if (corrected.ambiguous)
+    return { kind: 'veto', field: 'size', words: corrected.ambiguous.words, next: corrected.ambiguous.next, meant: null };
 
   // Step 4: Safe discourse idioms & pure-narrative preamble extraction
   const withoutRamble = stripSafeIdiomsAndPreamble(corrected.text, lookup.exact);
@@ -3112,7 +3167,9 @@ export function normalizeSpoken(raw: string, all: readonly Market[], owns = fals
 
   // Step 7: Hard Safety Veto Scanner (runs BEFORE open-vocabulary chatter stripping!)
   const veto = scanSafetyVetoes(rewritten.text, fixedDictation, trimmed, lookup);
-  if (veto) return veto;
+  // What still corrects itself wasn't read to its end, so nothing may be made of the words as they stand.
+  const meant = corrects(fixedDictation) ? null : fixedDictation;
+  if (veto) return { ...veto, meant: veto.words === NOT_MEANT ? null : meant };
 
   // Step 8: Open-vocabulary chatter filter with strict safety-token preservation
   const canonical = compileCanonical(rewritten.text, trimmed, lookup, rewritten.wantsSpot, rewritten.wantsPerp);
@@ -3122,6 +3179,8 @@ export function normalizeSpoken(raw: string, all: readonly Market[], owns = fals
     canonical,
     preFillers: rewritten.text,
     fixes,
+    meant,
+    ...(again ? { turned: true as const } : {}),
     ...(rewritten.wantsSpot ? { ownsSpot: true } : {}),
   };
 }

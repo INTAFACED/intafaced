@@ -9,7 +9,7 @@ import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueRecord } from './venue.mjs';
-import { expectFront, openWallet, walletPress } from './next-front.mjs';
+import { expectFront, openWallet, openWalletOnMoney } from './next-front.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 
 const run = nextVenue('transfers', { secondUser: true });
@@ -31,15 +31,12 @@ test('move dollars to trading and back once, matching the review to the chain an
   const open = async (total) => {
     await page.goto('/money');
     await expectFront(page, 'next');
-    const connect = walletPress(page);
-    const ready = page.getByRole('radiogroup', { name: 'From' });
-    await expect(ready.or(connect).first()).toBeVisible(wait);
-    if (await connect.isVisible()) await openWallet(page);
-    await expect(ready).toBeVisible(wait);
+    await openWalletOnMoney(page);
+    await expect(page.getByRole('radiogroup', { name: 'From' })).toBeVisible(wait);
     const { equity, withdrawable } = await read('/account-summary');
     const show = (n) => '$' + BigInt(n).toLocaleString('en-US') + '.00';
     expect(show(equity)).toBe(total);
-    await expect(page.getByRole('button', { name: /^Dollars in trading/ }).getByText(/^\$/)).toHaveText(show(withdrawable), wait);
+    await expect(page.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/)).toHaveText(show(withdrawable), wait);
   };
   const receipt = async (lead, expected, fee) => {
     const panel = page.getByRole('region', { name: 'Move, send, add' });

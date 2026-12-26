@@ -34,6 +34,7 @@ import {
   isRewindAllowed,
   pruneExpired,
   refuseLiveFilesUnderTest,
+  standInAddresses,
 } from './beta-rewind-store.mjs';
 import { createRewindWorker } from './beta-rewind-worker.mjs';
 
@@ -745,7 +746,7 @@ test('createRewindWorker scrubs Brotli/gzip HTTP bodies and events end-to-end wi
   assert.equal(tape.httpByRid.rid_auth.body.tier, 'full');
   assert.equal(tape.httpByRid.rid_auth.body.trd, true);
   assert.equal(tape.httpByRid.rid_auth.reqBody, undefined);
-  assert.equal(tape.httpByRid.rid_wallet.body.address, PUBLIC_WALLET_ADDR);
+  assert.equal(tape.httpByRid.rid_wallet.body.address, standInAddresses(store.getSalt(), PUBLIC_WALLET_ADDR));
   assert.equal('signerTicket' in tape.httpByRid.rid_wallet.body, false);
   assert.equal(tape.httpByRid.rid_together.body.answers[0].body.positions[0].symbol, 'ETH-USD');
   assert.equal(tape.httpByRid.rid_together.body.answers[1].omitted, true);

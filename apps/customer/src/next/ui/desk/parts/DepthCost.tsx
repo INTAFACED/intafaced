@@ -74,6 +74,8 @@ export const DepthCost = memo(function DepthCost({ m }: { m: Market }) {
   // What a size costs in this market nobody can say here: then the question isn't asked eight times.
   const said = rows?.filter(([, buy, sell]) => buy !== null || sell !== null);
   if (said && !said.length) return null;
+  // A replay has the prices of that time and no book: nothing is on its way.
+  if (!said && p.replayAt !== undefined) return null;
   return (
     <div className="slips">
       <Pair name={<b>Slippage</b>}>

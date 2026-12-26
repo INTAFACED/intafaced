@@ -44,13 +44,15 @@ import {
   usePlug,
   useSize,
   when,
+  whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
-import { WhatChanged, Why, useLeftOut, useWhy } from '../columns/state.tsx';
-import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
+import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
+import { baseOf, coinOf, idOf, isLost, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -61,7 +63,7 @@ import { told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
 import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
-import { later } from '../columns/later.tsx';
+import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useWould, type TradeThen } from './would.ts';
@@ -113,14 +115,27 @@ export const GlassHome = memo(function GlassHome({ under, dock }: { under: boole
       </main>
       {dock ? (
         <Guard>
-          <HomeDetail way={dock} lead={lead} />
+          <HomeDock way={dock} lead={lead} />
         </Guard>
       ) : null}
     </FirstHome>
   );
 });
 
-const HomeDetail = later<{ way: RoomProps; lead: string | undefined }>(() => import('./home-detail.tsx').then((m) => m.HomeDetail));
+type DockProps = { way: RoomProps; lead: string | undefined };
+const HomeDetail = later<DockProps>(() => import('./home-detail.tsx').then((m) => m.HomeDetail));
+
+function HomeDock(props: DockProps): JSX.Element {
+  const part = HomeDetail.useWay(true),
+    Detail = part.is;
+  return Detail ? (
+    <Detail {...props} />
+  ) : (
+    <Pane className="dock-opening" edge={20}>
+      <Waits way={part} />
+    </Pane>
+  );
+}
 
 function GlassBody({
   first,
@@ -138,8 +153,9 @@ function GlassBody({
 
   useLines(plug);
   useLeft();
-  const [box, size] = useSize<HTMLDivElement>();
-  const [own, { h: room }] = useSize<HTMLDivElement>();
+  // The extra market column must already have its place when the first chart is painted.
+  const [box, size] = useSize<HTMLDivElement>('before paint', 'home');
+  const [own, { h: room }] = useSize<HTMLDivElement>('observed', 'own');
   const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
   const lastTrades = useLastTrades(),
@@ -150,6 +166,7 @@ function GlassBody({
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    lost = need.filter(isLost),
     visits = useVisits(under) && !reading,
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
@@ -176,6 +193,7 @@ function GlassBody({
   const waits = comesIn.current;
   const ways = useLive(plug.money?.ways ?? (NONE as never)),
     out = useLeftOut(),
+    listedThen = useListedThen(),
     tall = size.h > 1200,
     vast = size.w > 2900,
     few = waits || (holdings !== null && coins.length < 5),
@@ -189,6 +207,7 @@ function GlassBody({
     <div
       className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
       ref={box}
+      data-ahead="home"
       data-projecting={!!scenario || undefined}
       data-short-aside={(reading?.snapshot && few) || undefined}
     >
@@ -239,6 +258,8 @@ function GlassBody({
           <>
             {oneLineMode ? (
               <>
+                {/* Nothing stands before it, and nothing that somebody has to put off first. */}
+                {lost.length && (oneLine || pushOffer.open) ? <Needs all={lost} /> : null}
                 {oneLine ? (
                   <OneLineNeed
                     line={oneLine}
@@ -337,7 +358,7 @@ function GlassBody({
           mine={new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))])}
         />
       </div>
-      <div className="own" ref={own}>
+      <div className="own" ref={own} data-ahead="own">
         {visits ? null : (
           <Pane
             className={`coins${few ? ' few' : ''}`}
@@ -352,11 +373,8 @@ function GlassBody({
                     ? reading?.borrowed
                       ? 'Reading holdings…'
                       : 'Reading what you own now…'
-                    : coins.length === 1
-                      ? 'one coin and dollars'
-                      : coins.length
-                        ? `${coins.length} coins and dollars`
-                        : ''}
+                    : (listedThen ??
+                      (coins.length === 1 ? 'one coin and dollars' : coins.length ? `${coins.length} coins and dollars` : ''))}
                 </span>
               }
               press={() => open('', { k: 'worth' })}
@@ -401,12 +419,12 @@ const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean
     open = useOpen();
   useLook();
   const parts = useShares(),
-    whole = known(usePart(seenOf(plug).account, () => true)) === true,
-    all = whole && parts.every((x) => x.tenths !== null) ? parts : [],
+    isRead = known(usePart(seenOf(plug).account, () => true)) === true,
+    all = isRead && parts.every((x) => x.tenths !== null) ? parts : [],
     width = (x: (typeof all)[number]) => Number(x.tenths),
-    away = useAt(() => '–'),
     big = all.filter((x) => width(x) > 28),
-    rest = all.filter((x) => width(x) <= 28);
+    rest = all.filter((x) => width(x) <= 28),
+    away = useAt((t) => shareAt(t, ...rest.map((x) => x.id)));
   if (!all.length || (hideDollars && all.some((x) => x.id === 'USDC' && x.tenths === 1000n))) return null;
   return (
     <div className="vial">
@@ -440,12 +458,19 @@ function Part({ id, v, of }: { id: string; v: number; of: string }): JSX.Element
   return <i style={{ flexGrow: Math.max(0.0001, at === null ? v : Number(at)), '--of': of } as CSSProperties} />;
 }
 function Share({ id, now }: { id: string; now: string }): JSX.Element {
-  const at = useAt((t) => {
-    const v = t.of(id),
-      m = t.made();
-    return !m || v === null ? '–' : `${((v / m.sum) * 100).toFixed(1)}%`;
-  });
+  const at = useAt((t) => shareAt(t, id));
   return <>{at ?? now}</>;
+}
+/** How much of everything these were at another moment, together. */
+function shareAt(t: Pick<Times, 'of' | 'made'>, ...ids: readonly string[]): string {
+  const m = t.made();
+  let sum = 0;
+  for (const id of ids) {
+    const v = t.of(id);
+    if (v === null) return '–';
+    sum += v;
+  }
+  return m ? `${((sum / m.sum) * 100).toFixed(1)}%` : '–';
 }
 
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {
@@ -478,10 +503,12 @@ function Received(): JSX.Element | null {
   ) : null;
 }
 /** Only subscribe to the summary when the calm card actually needs its sentence. */
-function CalmLeaving({ why }: { why: string | null }): JSX.Element {
+function CalmLeaving({ why, but }: { why: string | null; but: string }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(why ? undefined : plug.leaving);
-  return <p className="words">{why ?? leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
+  return (
+    <p className="words">{why ?? (leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) + but}</p>
+  );
 }
 function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => void }): JSX.Element {
   const plug = usePlug();
@@ -571,6 +598,10 @@ function PushOfferNeed({ offer }: { offer: PushOfferState }): JSX.Element {
               {offer.busy ? 'Confirming…' : 'Confirm'}
             </button>
           </form>
+        ) : offer.needsStep ? (
+          <button type="button" className="press one-line-cta" onClick={offer.dismiss}>
+            Got it
+          </button>
         ) : (
           <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
             {offer.busy ? 'Turning on…' : 'Allow alerts'}
@@ -584,7 +615,9 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
+    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    trades = (known(plug.positions.read()) ?? []).length > 0,
+    walk = useAlone(plug, trades && !all.length && !why);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
@@ -598,14 +631,13 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
         </div>
       </Pane>
     );
-  const trades = (known(plug.positions.read()) ?? []).length > 0,
-    starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
+  const starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
   return (
     <Pane className="needs calm" label="What needs you">
-      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? 'You can leave it alone' : 'Where to begin'}</Title>
+      <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? aloneTitle(trades, walk) : 'Where to begin'}</Title>
       <div className="list">
         {!starts ? (
-          <CalmLeaving why={why} />
+          <CalmLeaving why={why} but={aloneBut(walk)} />
         ) : (
           todo.map((t, i) => (
             <Item
@@ -661,7 +693,7 @@ function Coming({
   /** From when they are, while the newest are read. */ from: string | undefined;
 }): JSX.Element {
   const plug = usePlug();
-  const [box, { h }] = useSize<HTMLDivElement>(),
+  const [box, { h }] = useSize<HTMLDivElement>('observed', 'coming'),
     open = useOpen(),
     fit = Math.max(3, Math.floor(h / 30));
   return (
@@ -672,7 +704,7 @@ function Coming({
       >
         Comes next
       </Title>
-      <div className="list" ref={box}>
+      <div className="list" ref={box} data-ahead="coming">
         {all.slice(0, fit).map((x) => (
           <Item key={x.id} to={x.page} className={`soon${x.until ? ' timed' : ''}`}>
             {x.face}
@@ -812,7 +844,7 @@ function Sum(): JSX.Element {
   );
 }
 /** How many characters stand under a trade's name, and one more for when it grows: the longest makes the column, so no amount is cut off. */
-const lengthOf = (p: Position): number => `${p.side} ${p.leverage}×, ${cash(p.value).split('.')[0]}`.length + 1;
+const lengthOf = (p: Position): number => `${p.side} ${p.leverage}×, ${whole(p.value)}`.length + 1;
 /** A row hears every price and draws only when one of its own words changed. */
 const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
@@ -831,7 +863,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         ? [
             p.side,
             p.leverage,
-            cash(p.value).split('.')[0],
+            whole(p.value),
             cash(madeInCents(p), true),
             tone(madeInCents(p)),
             p.share ? pct(p.share, 1) : '',
@@ -911,7 +943,7 @@ function LastTrade({ p }: { p: Position }): JSX.Element {
       <span className="name">
         <b>{b}</b>
         <small>
-          <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}×, {cash(p.value).split('.')[0]}
+          <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}×, {whole(p.value)}
         </small>
       </span>
       <span className="track" />
@@ -938,14 +970,14 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
           <span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span> {lever}×
           {was ? (
             <>
-              , <i>{cash(was).split('.')[0]}</i>
+              , <i>{whole(was)}</i>
             </>
           ) : null}
         </small>
       </span>
       {gone ? <span className="gone">closed</span> : <Track id={id} would={t} />}
       <span className="two">
-        <b>{gone ? '' : cash(t.value).split('.')[0]}</b>
+        <b>{gone ? '' : whole(t.value)}</b>
         <small>{t.brings ? <span className={tone(t.brings)}>{cash(t.brings, true)}</span> : 'worth then'}</small>
       </span>
     </Item>
@@ -1086,7 +1118,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
     board = useKnown(plug.daily?.board),
     assets = useKnown(plug.daily?.assets),
     paths = useKnown(plug.daily?.paths?.('1D')),
-    [box, { h }] = useSize<HTMLDivElement>();
+    [box, { h }] = useSize<HTMLDivElement>('observed', busy ? 'busy' : 'movers');
   const list = useMemo(
     () =>
       (assets ?? [])
@@ -1109,7 +1141,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
       >
         {busy ? 'Traded most' : 'Moving most'}
       </Title>
-      <div className="list" ref={box}>
+      <div className="list" ref={box} data-ahead={busy ? 'busy' : 'movers'}>
         {list.slice(0, Math.max(3, Math.floor(h / 30))).map((a) => (
           <Item key={a.id} to={{ k: 'coin', id: a.id }} className="soon">
             <Face of={a.symbol} share={a.group === 'stock'} />
@@ -1139,17 +1171,23 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
   );
 }
 /** For who owns little yet: the coins most people begin with, one press from buying. */
-export function Offers({ has }: { has: readonly string[] }): JSX.Element {
+export function Offers({
+  has,
+  ahead,
+}: {
+  has: readonly string[];
+  /** Its box, where the room is built ahead. */ ahead?: string;
+}): JSX.Element {
   const plug = usePlug(),
     assets = useKnown(plug.daily?.assets),
     board = useKnown(plug.daily?.board),
     paths = useKnown(plug.daily?.paths?.('1D')),
-    [box, { h }] = useSize<HTMLDivElement>(),
+    [box, { h }] = useSize<HTMLDivElement>('observed', ahead),
     list = useKept([assets, board, has.join()], () =>
       biggest(assets ?? [], (a) => toPixel(board?.rows[a.id]?.volume ?? '0')).filter((a) => !has.includes(a.symbol)),
     );
   return (
-    <div className="list" ref={box}>
+    <div className="list" ref={box} data-ahead={ahead}>
       {list.slice(0, Math.max(3, Math.floor(h / 34))).map((a) => (
         <Item key={a.id} to={{ k: 'swap', id: a.id, way: 'buy' }} className="have">
           <Face of={a.symbol} />
@@ -1176,6 +1214,6 @@ export function Offers({ has }: { has: readonly string[] }): JSX.Element {
 const Offer = ({ has }: { has: readonly string[] }): JSX.Element => (
   <Pane className="offer" label="Coins you can own">
     <Title>Coins you can own</Title>
-    <Offers has={has} />
+    <Offers has={has} ahead="offers" />
   </Pane>
 );

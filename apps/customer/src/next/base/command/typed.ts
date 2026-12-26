@@ -11,9 +11,10 @@ import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sig
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy } from '../made.ts';
-import { accountAmount, countedIn, unreadOf } from '../total.ts';
+import { accountAmount, countedIn, madeInCents, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { whileAway } from '../waits.ts';
+import { movePicture, type AccountPicture } from './account-picture.ts';
 import { sendMoney } from './deeds.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import { DOING } from './lines.ts';
@@ -33,6 +34,7 @@ interface Said {
   of?: readonly MarketId[];
   from?: Live<unknown>;
   copy?: string;
+  picture?: AccountPicture;
   /** The same words can give a rate without a position, and money with one. */
   rate?: true;
   more?: readonly Act[];
@@ -432,6 +434,15 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');
+  /** In cents before they are added, so that both totals and the amount between them agree as they are written. */
+  const shown = (a: Dec): Dec => round(a, 2, 'half-up'),
+    held = here ? null : positionsNow(s).positions?.value,
+    /** Drawn only where a move of prices was asked about, and never beside a sum that leaves something out. */
+    drawn = (from: Dec | null | undefined, change: Dec, own: Dec | null): { picture?: AccountPicture } => {
+      const picture =
+        held && from != null ? movePicture(held, w.positions, { now: from, change, says: words, coins: own, to: prices }) : null;
+      return picture ? { picture } : {};
+    };
   if (coins && !isZero(coins.change)) {
     // Both parts as they are written, and the sum above them is exactly theirs.
     const exact = add(moved, coins.change),
@@ -444,8 +455,8 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       title: usd(both, true),
       note: [
         words,
-        `trades ${cash(trades, true)}, coins ${cash(sub(both, trades), true)}`,
-        from && to && `everything you have ${cash(from)} → ${cash(to)}`,
+        `trades ${usd(trades, true)}, coins ${usd(sub(both, trades), true)}`,
+        from && to && `everything you have ${usd(from)} → ${usd(to)}`,
         how,
       ]
         .filter(Boolean)
@@ -453,6 +464,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       tone: tone(both),
       of,
       copy: to ?? both,
+      ...drawn(from, exact, coins.change),
     };
   }
   const one = here && w.positions.find((x) => x.market === here.market);
@@ -465,10 +477,13 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
         : isZero(moved)
           ? 'Nothing would change'
           : usd(moved, true),
-    note: [words, balance && `account ${cash(balance.from)} → ${cash(balance.to)}`, how].filter(Boolean).join(' · '),
+    note: [words, balance && `account ${usd(shown(balance.from))} → ${usd(add(shown(balance.from), shown(moved)))}`, how]
+      .filter(Boolean)
+      .join(' · '),
     tone: tone(makes ?? moved),
     of,
     copy: makes ?? balance?.to,
+    ...drawn(balance?.from, moved, null),
   };
 }
 
@@ -555,7 +570,7 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       return mine(p?.entry, px, 'Entry');
     case 'pnl':
     case 'profit':
-      return mine(p?.profit, (v) => usd(v, true), 'Open profit', p ? tone(p.profit) : undefined);
+      return mine(p && madeInCents(p), (v) => usd(v, true), 'Open profit', p ? tone(madeInCents(p)) : undefined);
     case 'size':
       return mine(p?.size, (v) => `${size(v, m.sizeStep)} ${m.base}`, 'Size');
     case 'value':
@@ -741,6 +756,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
     typed: true,
     tone: a.tone,
     of: a.of,
+    ...(a.picture && { picture: a.picture }),
     from: a.from,
     acts,
   };

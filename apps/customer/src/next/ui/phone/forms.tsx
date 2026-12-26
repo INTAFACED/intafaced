@@ -13,6 +13,7 @@ import { oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
+import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import {
   useEffect,
   useId,
@@ -29,7 +30,7 @@ import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
-import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
+import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -629,7 +630,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
   const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
   const lossLine =
-    byLoss && !impactNotice && !trouble && m && v?.size && loss && stopAt ? (
+    byLoss && !trouble && m && v?.size && loss && stopAt ? (
       <LossLine
         side={side}
         size={many(v.size, 8)}
@@ -660,7 +661,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     [marks, stopAt, targetAt, edit, limit, up],
   );
   const s = atStop(v),
-    t = atTarget(v),
+    t = winsAt(v),
     /** Without a stop: the least it costs where the exchange closes it. Where no price does that, a long can still fall to nothing. */
     end = stopAt === 'none' ? atItsEnd(v, side) : null,
     all = stopAt === 'none' && up && v?.noLiquidationAfter ? v.value : null,
@@ -896,33 +897,37 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         beside={
           impactNotice ? (
-            <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
-              {impactNotice.parts.map((part, idx) => {
-                const line = hidden ? cover(part.text) : part.text;
-                return part.red ? (
-                  <span key={idx} className="f-mark">
-                    {line}
-                  </span>
-                ) : (
-                  line
-                );
-              })}
-              {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
-                <button
-                  type="button"
-                  className="f-cut"
-                  onClick={() => {
-                    tick(4);
-                    keepLossTerms();
-                    count('worth');
-                    pick(null);
-                    set(impactNotice.safeQuote!);
-                  }}
-                >
-                  {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
-                </button>
-              ) : null}
-            </p>
+            <>
+              {/* What it does stands first, then what that puts in danger. */}
+              {lossLine ? <p className="f-say impact">{lossLine}</p> : null}
+              <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
+                {impactNotice.parts.map((part, idx) => {
+                  const line = hidden ? cover(part.text) : part.text;
+                  return part.red ? (
+                    <span key={idx} className="f-mark">
+                      {line}
+                    </span>
+                  ) : (
+                    line
+                  );
+                })}
+                {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
+                  <button
+                    type="button"
+                    className="f-cut"
+                    onClick={() => {
+                      tick(4);
+                      keepLossTerms();
+                      count('worth');
+                      pick(null);
+                      set(impactNotice.safeQuote!);
+                    }}
+                  >
+                    {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                  </button>
+                ) : null}
+              </p>
+            </>
           ) : null
         }
         note={
@@ -1329,21 +1334,24 @@ export function ExitForm({
           name={
             stops
               ? p.stop
-                ? 'Move the stop'
+                ? stopAction(true, p.coin ? 'coin' : p.side)
                 : p.fired
-                  ? `${a?.symbol ?? id}: its stop fired`
+                  ? `${a?.symbol ?? id}: ${stopNoun(p.coin ? 'coin' : p.side)} fired`
                   : p.read === 'known'
-                    ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no stop`
-                    : `The stop of ${a?.symbol ?? id}`
+                    ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no ${stopNoun(p.coin ? 'coin' : p.side)}`
+                    : `${stopCap(p.coin ? 'coin' : p.side)} of ${a?.symbol ?? id}`
               : p.target
                 ? 'Move the target'
                 : 'Set a target'
           }
-          sub={
+          sub={[
+            stops ? stopFormLabel(p.coin ? 'coin' : p.side) : '',
             p.coin
               ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
-              : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')
-          }
+              : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' '),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           market={market}
         />
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
@@ -1404,15 +1412,17 @@ export function ExitForm({
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
-          {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
+          {now ? (
+            <Fact name={stops ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now` : 'Your target until now'}>{priced(m, now)}</Fact>
+          ) : null}
           {part ? (
-            <Fact name="No stop until now" warn>
+            <Fact name={`${noStopStatus(p.coin ? 'coin' : p.side)} until now`} warn>
               {openPart(part, p.size, a?.symbol ?? id, many)}
             </Fact>
           ) : null}
           {stops && !p.stop ? (
             p.fired ? (
-              <Fact name="Stop fired" warn>
+              <Fact name={`${stopCap(p.coin ? 'coin' : p.side)} fired`} warn>
                 {stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}
               </Fact>
             ) : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read }) ? (
@@ -1420,7 +1430,7 @@ export function ExitForm({
                 {withoutOne(dangers, { market, value: p.value, coin: p.coin })}
               </Fact>
             ) : (
-              <Fact name="Its stop now">can’t be read, it may have one</Fact>
+              <Fact name={`Its ${stopNoun(p.coin ? 'coin' : p.side)} now`}>can’t be read, it may have one</Fact>
             )
           ) : null}
         </div>
@@ -1987,7 +1997,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
                   set('');
                 }}
               >
-                {safeDip!.line!.button ?? 'Leave it'}
+                {safeDip!.line!.button ?? 'Cancel move'}
               </button>
               <button type="button" className="go quiet ph-still" onClick={() => draft && ready && open({ k: 'suremoney', draft }, at)}>
                 Still move

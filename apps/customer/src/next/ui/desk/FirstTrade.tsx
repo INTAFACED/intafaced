@@ -21,7 +21,7 @@ import {
   val,
   State,
 } from './core';
-import { NO_DAYS, snapped, Spark, trendInk, useBars, useLastDay } from './chart';
+import { NO_DAYS, snapped, Spark, trendInk, useBars, useTrendBars } from './chart';
 import { useChartPriority } from './parts/MarketPeek';
 import { useGuest } from './parts/TakeOver';
 import { shifted, stopPrice } from './parts/plan';
@@ -105,25 +105,32 @@ function StopStudy({ m, swap }: { m: Market; swap: ReactNode }) {
 }
 function RangeRow({ id, kept, live }: { id: string; kept: readonly Candle[] | undefined; live: boolean }) {
   const { go } = useShell(),
+    replay = usePlug().replayAt !== undefined,
     quote = useQuote(id),
     q = val(quote),
-    day = useLastDay(id, kept, live);
-  const bars = day?.length && q ? [...day, { t: day.at(-1)!.t, v: toPixel(q.mark) }] : day;
+    history = useTrendBars(id, kept, live);
+  const bars = history?.length && q ? [...history, { t: history.at(-1)!.t, v: toPixel(q.mark) }] : history;
   return (
     <tr>
       <td>
         <button onClick={() => go('desk', id)}>{base(id)}</button>
       </td>
       <td>{price(q?.mark)}</td>
-      <td className={tone(q?.change24h, 'percent')}>
-        {pct(q?.change24h)}
-        <small> 24h</small>
-      </td>
+      {!replay && (
+        <td className={tone(q?.change24h, 'percent')}>
+          {pct(q?.change24h)}
+          <small> 24h</small>
+        </td>
+      )}
       <td className="plotCell">
-        {!!bars?.length && (
-          <div className="rangeSpark">
-            <Spark points={bars} color={trendInk(q?.change24h)} />
-          </div>
+        {replay && (!bars || bars.length < 3) ? (
+          <small>Not enough history</small>
+        ) : (
+          !!bars?.length && (
+            <div className="rangeSpark">
+              <Spark points={bars} color={trendInk(q?.change24h)} />
+            </div>
+          )
         )}
       </td>
       <td>
@@ -176,8 +183,8 @@ function MarketStudy({
             <tr>
               <th>Market</th>
               <th>Mark</th>
-              <th>Change</th>
-              <th className="plotCell"></th>
+              {p.replayAt === undefined && <th>Change</th>}
+              <th className="plotCell">{p.replayAt !== undefined && 'Before the start · 1m'}</th>
               <th></th>
             </tr>
           </thead>

@@ -7,6 +7,7 @@ import { bareOf, several } from '../../base/cover.ts';
 import { useLive } from '../../base/use-live.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { firedWay } from '../../base/fired.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { cmp, isZero, mul, places, round, sub } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import type { Dec, Draft, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
@@ -79,7 +80,7 @@ export function OrderRows({
     size = r?.size ?? got?.size ?? '0',
     price = r?.price ?? got?.price ?? null,
     some = cmp(size, '0') > 0,
-    all = r?.asked?.size,
+    /** What the exchange cut off never waited, so only what it stands at can still fill. */ all = r?.cutTo ?? r?.asked?.size,
     part = some && !!all && cmp(all, size) > 0,
     rests = r?.state === 'waits',
     worth = worthOf(size, price),
@@ -92,6 +93,7 @@ export function OrderRows({
       ) : made.reads ? (
         <One name="You asked for">{reading}</One>
       ) : null}
+      {r?.cutTo ? <One name="Cut by the exchange">{`to ${quantity(r.cutTo)} ${b}, as no more was open`}</One> : null}
       {own && price ? (
         <One name="Price">{filledAt(m, price, size)}</One>
       ) : (
@@ -183,9 +185,9 @@ export function GuardedNow({
         ) : p.stop ? (
           covers(p.stop, 'stop')
         ) : stop.is === 'fired' ? (
-          <span className="warn">nothing is guaranteed, its stop fired</span>
+          <span className="warn">nothing is guaranteed, its {stopNoun(p.side)} fired</span>
         ) : (
-          <span className="warn">nothing, it has no stop</span>
+          <span className="warn">nothing, it has no {stopNoun(p.side)}</span>
         )}
       </One>
       {fired ? (

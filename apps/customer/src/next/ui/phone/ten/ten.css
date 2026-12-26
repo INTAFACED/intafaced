@@ -8,6 +8,32 @@
   /* One thing on the first screen: it ends just above the dock, and the edge of the next pane says that there is more. */
   min-height: max(400px, calc(100svh - var(--top) - var(--foot) - 200px));
 }
+/* What was on its way comes into the place that was kept for it. */
+.ph .tn-came :is(.tn-hour svg, .tn-now b) {
+  animation: tn-came 0.24s ease-out;
+}
+@keyframes tn-came {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph .tn-came :is(.tn-hour svg, .tn-now b) {
+    animation: none;
+  }
+}
+.ph .tn-hour > [role='status'] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--w3);
+  font-size: 12px;
+}
+.ph .ft-entry {
+  /* The way back to the top floats over the first line of a page that was pushed up. */
+  scroll-margin-top: calc(var(--top) + 52px);
+}
 .ph .tn-when {
   color: var(--w3);
   font-size: 11.5px;
@@ -203,7 +229,7 @@
   padding-top: 6px;
 }
 /* No dock stands here, so nothing fades out above it. */
-.ph .scene:has(.tn-room)::after {
+.ph .scene:has(.tn-room, .tn-out)::after {
   display: none;
 }
 .ph .tn-room .rp-ph-top {
@@ -218,6 +244,11 @@
 }
 .ph .pane.tn-hold {
   flex: 1;
+  & .rp-ph-swipe {
+    flex: none;
+    margin: 12px -14px 0;
+    padding-inline: 14px;
+  }
   & dl {
     display: flex;
     justify-content: space-between;
@@ -380,7 +411,7 @@
 }
 
 /* ---- the ten minutes ---- */
-.ph .tn-room[data-part='result'] {
+.ph .rp-ph-room:has(> .tn-out) {
   --bar: 114px;
   padding-bottom: calc(var(--bar) + max(12px, var(--bottom)) + 10px);
   /* Nothing is read through the bar, nor under it. */
@@ -409,6 +440,9 @@
   }
   & p + p {
     margin-top: 0;
+  }
+  & .rp-ph-big {
+    font-variant-numeric: tabular-nums;
   }
   & .rp-ph-sent {
     font-size: 17.5px;
@@ -447,6 +481,7 @@
     font-size: 13.5px;
     line-height: 19px;
     font-weight: 580;
+    font-variant-numeric: tabular-nums;
   }
   & dd small {
     font-size: 11.5px;
@@ -502,7 +537,7 @@
     --head: 46px;
     --peek: 0px;
   }
-  .ph .tn-room[data-part='result'] {
+  .ph .rp-ph-room:has(> .tn-out) {
     --bar: 104px;
   }
   .ph .tn-bar {
@@ -545,5 +580,81 @@
   }
   .ph .tn-four button {
     min-height: 70px;
+  }
+}
+/* On its side: the chart beside what is decided, and beside what came of it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ph {
+    --least: 90px;
+  }
+  /* Safari leaves 280 points of height there when it shows its tabs, and the dock takes half of them: what is said and pressed goes first. */
+  .ph .pane.tn-offer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+    align-items: center;
+    padding-block: 10px;
+    & .ft-what,
+    & .tn-own {
+      display: none;
+    }
+    & .tn-when,
+    & h2,
+    & > p {
+      grid-column: 1;
+    }
+    & .tn-take {
+      grid-column: 2;
+      grid-row: 1 / span 3;
+      margin-top: 0;
+    }
+    & .tn-hour {
+      grid-column: 1 / -1;
+      margin-top: 10px;
+    }
+  }
+  .ph .tn-room:not([data-part='result']) {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 1fr);
+    & > .rp-ph-top,
+    & > .tn-wait {
+      grid-column: 1 / -1;
+    }
+    & .tn-ask {
+      min-height: 0;
+    }
+  }
+  .ph .tn-room .tn-four button {
+    min-height: 60px;
+  }
+  .ph .rp-ph-room:has(> .tn-out) {
+    --bar: 58px;
+  }
+  .ph .tn-out {
+    flex-direction: row;
+    height: calc(100dvh - var(--top) - 50px - var(--bar) - max(12px, var(--bottom)) - 10px);
+    min-height: 190px;
+    & > .tn-hold {
+      padding-block: 10px;
+    }
+    & > .pane {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    & > .tn-lines {
+      height: auto;
+    }
+  }
+  .ph .tn-bar {
+    flex-wrap: nowrap;
+    align-items: center;
+    & .rp-scrubber {
+      flex: 1 1 0;
+    }
+    & .press {
+      flex: 0 0 auto;
+    }
+    & .rp-ph-own.press {
+      flex: 1 1 0;
+    }
   }
 }

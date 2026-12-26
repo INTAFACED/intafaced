@@ -21,14 +21,15 @@ export const endOf = ({ order, ended, words }: Past): Listed => {
   const why = ended === 'filled' ? null : endedBy(words);
   return { order, state: ended, ...(why ? { why } : {}) };
 };
-type Rest = Pick<OrderRecord, 'asked' | 'state' | 'why' | 'remaining'>;
+type Rest = Pick<OrderRecord, 'asked' | 'cutTo' | 'state' | 'why' | 'remaining'>;
 const restOf = (one: Listed | undefined): Rest => {
   if (!one) return {};
-  const { kind, size: of, price, trigger, closesOnly, at } = one.order;
+  const { kind, size: stands, sent, price, trigger, closesOnly, at } = one.order;
   const remaining = one.state === 'waits' && typeof one.order.filled !== 'string' ? one.order.filled : {};
   return {
     ...remaining,
-    asked: { kind, size: of, price, trigger, closesOnly, at },
+    asked: { kind, size: sent ?? stands, price, trigger, closesOnly, at },
+    ...(sent === undefined ? {} : { cutTo: stands }),
     state: one.state,
     ...(one.why ? { why: one.why } : {}),
   };

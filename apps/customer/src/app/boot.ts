@@ -8,8 +8,70 @@ type PageFiles = Readonly<Record<NextPage, readonly string[]>>;
 /** Which page each address opens in a wide window, where that isn't Home. */
 const PAGES = Object.fromEntries(NEXT_PATHS.map((path) => [path, pageAt(path)]).filter(([, page]) => page !== 'home'));
 
-/** Whoever comes from the film sees its last picture until ours stands (`next/base/first-picture.ts`), and never longer than this. */
-const HELD_MS = 3_000;
+/**
+ * Whoever comes from the film sees its last picture until ours stands (`next/base/first-picture.ts`). When that takes longer than this (Chrome on a Mac drops that picture for white after four seconds), the desk's own
+ * boxes stand there, empty, each where it will be, with a quiet word that the desk is opening: no figure, and nothing to press.
+ */
+const HELD_MS = 2_500;
+/** So long after that nothing of the app has come, and the person decides. */
+const LOST_MS = 17_500;
+
+/** The desk that the film's link opens for a visitor (`next/enter/from-film.ts`), or null where it opens another room. */
+export const SEAT = `function (search) {
+  var said = new URLSearchParams(search), place = said.get('place');
+  if (/^(home|markets|me)$/.test(place)) return null;
+  return place === 'trading' || place === 'focus' ? place : place !== 'charts' && said.get('layout') === '2' ? 'flow' : 'open';
+}`;
+
+/**
+ * The boxes of one of those desks, in the page's own pixels, the main chart first: the sums of `ready()` (`next/ui/desk/boxes/desks.ts`), written once more
+ * because this runs when no file of the app has come. On a phone it is the one sheet they arrive on.
+ */
+export const STILL = `function (desk, narrow, W, H) {
+  if (narrow) return [[0, 12, W, H + 12, '56 32 Bitcoin']];
+  var fit = function (a, v, b) { return Math.max(a, Math.min(v, b)); };
+  var w = W - 8, wide = w >= 1850, ultra = w >= 3000, flow = desk === 'flow', bare = desk === 'focus' || (desk === 'open' && w < 1250);
+  var seen = flow ? w >= 1800 : !bare && w >= 1250;
+  var rail = !seen ? 0 : wide ? fit(244, W * 0.1145, 330) : fit(214, W * 0.157, 246);
+  var three = wide ? [fit(243, W * 0.105, 295), fit(217, W * 0.086, 252), fit(286, W * 0.1172, 344)] : [195, 185, 264];
+  var middle = three[0] + three[1] + three[2];
+  var share = ultra ? 0.5 : seen || w - middle - 16 >= 880 ? 0.47 : 0;
+  var bar = wide ? 47 : 46, top = 43 + bar, low = H - 23, left = rail ? rail + 8 : 4, room = W - 4 - left;
+  var out = [], row = function (y, h, sizes, from, names) {
+    sizes.forEach(function (size, i) { out.push([from, y, size, h, names[i]]); from += size + 4; });
+  };
+  var none = [], one = ['12 16 Positions', '12 16 Open orders'], lists = ['30 16 BTC|69 16 Order book', '30 16 BTC|68 16 Trades'];
+  if (!flow) {
+    var ticket = wide ? three[2] : fit(264, W * 0.193, 295), under = wide ? fit(226, H * 0.19, 320) : fit(192, H * 0.261, 300);
+    var near = desk === 'open' && !bare, many = wide ? 3 : 2, i;
+    if (near) under = Math.min(under, low - top - 164 * many);
+    var book = wide ? three[0] : fit(218, W * 0.16, 260), all = w - ticket - 4, end = low - under - 4, tall = end - top;
+    var beside = bare || w < 1090 ? [] : ultra || (wide && desk === 'trading') ? [book, three[1]] : [book], some = all + 4 - left - (near ? 4 : 0);
+    beside.forEach(function (size) { some -= size + 4; });
+    var small = near ? Math.max(ultra ? 524 : 260, some - some / (ultra ? 1.98 : wide ? 1.47 : 1.38)) : 0, large = some - small;
+    out.push([left, top, large, tall, '27 17 BTC'], [left, 39, all + 4 - left, bar, '32 23 BTC-PERP'], [W - 4 - ticket, 39, ticket, low - 39, '30 17 BTC|69 17 Order']);
+    if (rail) out.push([4, 39, rail, 183, '12 16 Trading'], [4, 226, rail, end - 226, '12 17 Watchlist']);
+    for (i = 0; near && i < many; i++) row(top + (i * (tall + 4)) / many, (tall + 4) / many - 4, ultra ? [small / 2 - 2, small / 2 - 2] : [small], left + large + 4, none);
+    row(top, tall, beside, left + large + 4 + (near ? small + 4 : 0), lists);
+    var parts = bare || !wide ? [1] : ultra ? [15 / 37, 11 / 37, 11 / 37] : [165 / 265, 100 / 265];
+    row(low - under, under, parts.map(function (part) { return part * (all + 4 - 4 * parts.length); }), 4, one.concat('12 16 History'));
+    return out;
+  }
+  var foot = wide ? fit(226, H * 0.19, 320) : seen ? 192 : 160;
+  var high = low - foot - 4 - top, charts = room - middle - (share ? 16 : 12), main = charts * (1 - share), side = charts * share;
+  var first = seen ? (high - 4) * 0.61 : high, x = left;
+  out.push([left, top, main, first, '27 17 BTC'], [4, 39, w, bar, '32 23 BTC-PERP']);
+  if (rail) out.push([4, top, rail, 183, '12 16 Trading'], [4, top + 187, rail, low - top - 187, '12 17 Watchlist']);
+  if (seen) row(top + first + 4, high - first - 4, ultra ? [(main - 4) / 2, (main - 4) / 2] : [main], left, none);
+  row(top, high, three, (x += main + 4), lists.concat('30 17 BTC|69 17 Order'));
+  x += middle + 12;
+  [0, 1].forEach(function (i) {
+    if (share) row(top + (i * (high + 4)) / 2, (high - 4) / 2, ultra ? [(side - 4) / 2, (side - 4) / 2] : [side], x, none);
+  });
+  if (ultra) row(low - foot, foot, [main, middle, (side + 4) * 0.64, (side + 4) * 0.36], left, [one[0], '12 16 History', one[1], '12 16 Funding']);
+  else row(low - foot, foot, seen ? [(room - 4) * 0.58, (room - 4) * 0.42] : [room], left, one);
+  return out;
+}`;
 
 /**
  * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
@@ -23,11 +85,84 @@ export const bootScript = (files: PageFiles) => `(function () {
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
-    var root = document.documentElement.style;
-    root.display = 'none';
+    // Read now: the app takes the film's words out of the address as soon as it starts.
+    var seat = (${SEAT})(location.search), held = document.createElement('link');
+    held.id = 'film-held';
+    held.rel = 'stylesheet';
+    held.setAttribute('blocking', 'render');
+    held.setAttribute('href', '/hold.css');
+    document.head.append(held);
     setTimeout(function () {
-      root.display = '';
+      // Whoever is signed in sits down at a desk of their own, and by now the question above may have its answer.
+      var who = asked && asked.answer && asked.answer.then(function (one) { return one.status < 500 ? one.ok : undefined; });
+      Promise.race([new Promise(function (go) { setTimeout(go, 40); })].concat(who || []))
+        .catch(function () {})
+        .then(function (signedIn) {
+          if (held.isConnected) still(seat, signedIn);
+          held.remove();
+        });
     }, ${HELD_MS});
+  }
+  function still(desk, signedIn) {
+    var plain = devicePixelRatio < 1.5, z = narrow ? 1 : plain ? 0.84 : 0.76, theirs = false;
+    try {
+      if (!narrow) z = +localStorage.getItem('intafaced.next.size.desk.' + (plain ? 'plain' : 'sharp')) || z;
+      // Somebody who arranged a desk here comes back to that one. While nobody has said who this is, any desk kept here may be the one.
+      theirs = Object.keys(localStorage).some(function (key) {
+        return /^intafaced[.]next[.].+[.]desk:boxes$/.test(key) && signedIn !== /[.]visitor[.]/.test(key);
+      });
+    } catch (e) {}
+    var W = innerWidth / z, H = innerHeight / z, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Of a desk nobody knows here, only its outside: a box in a wrong place would jump. Of another room nothing but the words.
+    var boxes = !desk ? [] : theirs && !narrow ? [[4, 39, W - 8, H - 62]] : (${STILL})(signedIn ? 'open' : desk, narrow, W, H);
+    var main = boxes[0] || [0, 0, W, H], what = !desk ? 'This page' : narrow ? 'Bitcoin' : 'The desk';
+    var under = document.createElement('div'), line = document.querySelector('.opening'), size = 'calc(' + 1200 / innerWidth + ' * var(--vw, 1vw))';
+    var rects = function (some, look) {
+      return some.map(function (b) {
+        return '<rect x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" rx="' + (narrow ? 11 : 5) + '" pathLength="1" ' + look + '/>';
+      }).join('');
+    };
+    var names = boxes.map(function (b) {
+      return !b[4] ? '' : b[4].split('|').map(function (one) {
+        var at = one.split(' ');
+        return '<text x="' + (b[0] + +at[0]) + '" y="' + (b[1] + +at[1]) + '">' + at.slice(2).join(' ') + '</text>';
+      }).join('');
+    }).join('');
+    under.id = 'film-still';
+    under.setAttribute('aria-hidden', 'true');
+    under.style.cssText = 'position:fixed;inset:0;z-index:0;background:#070808';
+    // Drawn in the desk's own pixels and stretched to the window, so it stands still when the app sets the page's size.
+    under.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" fill="none">' +
+      '<linearGradient id="film-tone" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="' + H + '"><stop stop-color="#1f2123"/><stop offset="0.12" stop-color="#1b1d1f"/><stop offset="0.36" stop-color="#131415"/><stop offset="0.72" stop-color="#0c0c0d"/></linearGradient>' +
+      (narrow || !desk ? '' : '<rect width="' + W + '" height="39" fill="url(#film-tone)"/>') +
+      rects(boxes, 'fill="url(#film-tone)" stroke="#e9efed" stroke-opacity="0.07"') +
+      rects(boxes, 'class="way" stroke="#e9efed" stroke-opacity="0.5" stroke-dasharray="1 1" stroke-dashoffset="1"') +
+      rects(boxes.slice(0, 1), 'class="on" stroke="#e9efed" stroke-opacity="0.5" opacity="' + (calm ? 0.6 : 0) + '"') +
+      '<g fill="#f3f4f4" fill-opacity="0.72" font-family="Inter,system-ui,sans-serif" font-size="' + (narrow ? 17 : 13) + '" font-weight="580" dominant-baseline="central">' + names + '</g></svg>';
+    document.body.prepend(under);
+    if (!calm && under.animate) {
+      under.querySelectorAll('.way').forEach(function (one, i) {
+        var far = Math.hypot(boxes[i][0] - main[0], boxes[i][1] - main[1]) / Math.hypot(W, H);
+        one.animate([{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.7 }, { strokeDashoffset: 0, opacity: 0 }], { duration: 1500, delay: far * 700, easing: 'ease-out' });
+      });
+      under.querySelectorAll('.on').forEach(function (one) {
+        one.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1500, delay: 1400, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+      });
+    }
+    if (!line) return;
+    line.style.cssText = 'z-index:1;gap:0.8em;transform:translate(-50%,-50%);white-space:nowrap;font-size:' + size + ';left:' + ((main[0] + main[2] / 2) / W) * 100 + '%;top:' + ((main[1] + main[3] / 2) / H) * 100 + '%';
+    if (line.firstElementChild) line.firstElementChild.style.cssText = 'width:1.5em;height:1.5em';
+    line.lastChild.textContent = desk ? 'Opening ' + what.replace('The', 'the') + '…' : 'Opening…';
+    setTimeout(function () {
+      if (!under.isConnected) return;
+      var again = document.createElement('button');
+      again.type = 'button';
+      again.textContent = 'Try again';
+      again.style.cssText = 'height:' + (narrow ? 44 : 32) + 'px;padding:0 1.2em;border:1px solid rgb(247 251 249 / 0.3);border-radius:5px;background:rgb(247 251 249 / 0.05);color:#f7fbf9;font:inherit;cursor:pointer';
+      again.addEventListener('click', function () { location.reload(); });
+      line.lastChild.textContent = what + ' isn’t opening.';
+      line.append(again);
+    }, ${LOST_MS});
   }
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
     var hint = document.createElement('link');

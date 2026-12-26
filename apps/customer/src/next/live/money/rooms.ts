@@ -10,10 +10,11 @@ import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { feesIn } from '../rest/fees';
 import { soonOf } from '../moves/sending/pace';
+import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, type Answer, type Get } from '../store';
-import { walked, type Ended, type Untold } from '../trades-of';
+import { walked, type Ended, type Unshared, type Untold } from '../trades-of';
 import {
   activityFile,
   activityOf,
@@ -55,6 +56,8 @@ interface Told {
   /** The same trades, each with what its result is made of. */
   readonly ended: readonly Ended[];
   readonly untold: readonly Untold[];
+  /** Those of `untold` of which only the funding isn't known. */
+  readonly unshared: readonly Unshared[];
   /** What no list here will ever tell. */
   readonly gaps: readonly string[];
   /** What is still being asked for: the lists that didn't answer and have said nothing before, by name. A sum without them would be one of halves. */
@@ -80,8 +83,8 @@ const unbooked = ({ silent }: Pick<Told, 'silent'>, trades = false): string | nu
 const unread = (words: string) => ({ missing: 'unread', why: `${words}.` }) as const;
 // months of trades and funding: each list is made again only when something in it is new, and not at every new price
 const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => {
-  const { ended, untold } = walked(fills, funding);
-  return { ended, trades: ended.map((one) => one.trade), untold };
+  const { ended, untold, unshared } = walked(fills, funding);
+  return { ended, trades: ended.map((one) => one.trade), untold, unshared };
 });
 /** What their picture of now still counts as on its way. */
 const flies = (get: Get): readonly string[] => {
@@ -105,7 +108,7 @@ const told = derive((get): Answer<Told> => {
   const price = paidAt(get, lists.value.moved);
   if (price === 'loading') return LOADING;
   const { fills, funding, moved } = lists.value;
-  const { ended, trades, untold } = counted({ fills, funding });
+  const { ended, trades, untold, unshared } = counted({ fills, funding });
   const late = !get(settled);
   // while nothing is there yet, "nothing has happened" would be wrong
   if (late && moved.length === 0) return LOADING;
@@ -118,6 +121,7 @@ const told = derive((get): Answer<Told> => {
       trades,
       ended,
       untold,
+      unshared,
       gaps: missing(get, lists.value),
       coming: [
         ...(late ? [isHere(get, Date.now()) ? OLDER : 'Older trades are still being read'] : []),
@@ -403,24 +407,35 @@ const agreed = account.own(
   (from, one, signal) => from.builderFeeApproval(one, signal),
   60_000,
 );
-/** The markets by what they cost, the largest group first. One whose rate the exchange doesn't say is in none. */
+/**
+ * The markets by what they cost, the largest group first. One whose rate the exchange doesn't say is in none. A coin's rate is the person's own
+ * (`coins`), which the list of markets doesn't hold, and of a coin we take our part only when it is sold.
+ */
 export function ratesOf(
-  markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps'>[],
+  markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps' | 'feeTerms'>[],
   ours: Dec,
+  coins?: { readonly makerFeeBps: Bps; readonly takerFeeBps: Bps },
 ): Fees['trading'] {
   const groups = new Map<string, { name: string; markets: string[]; now: Rate; waits: Rate }>();
   for (const one of markets) {
-    const [now, waits] = [said(one.takerFeeBps), said(one.makerFeeBps)];
+    const isCoin = one.kind === 'spot';
+    const mine = (rate: VenueMarket['takerFeeBps'], own: Bps | undefined) => (isCoin && own ? ownRate(rate, one.feeTerms, own) : rate);
+    const [now, waits] = [said(mine(one.takerFeeBps, coins?.takerFeeBps)), said(mine(one.makerFeeBps, coins?.makerFeeBps))];
     if (now === null || waits === null) continue;
-    const key = `${one.kind} ${now} ${waits}`;
-    const group = groups.get(key) ?? {
-      name: one.kind === 'spot' ? 'Coins' : 'Futures',
-      markets: [],
-      now: { exchange: now, ours },
-      waits: { exchange: waits, ours },
-    };
-    group.markets.push(one.symbol);
-    groups.set(key, group);
+    const ways: readonly (readonly [name: string, ours: Dec])[] = !isCoin
+      ? [['Futures', ours]]
+      : (dec(ours) ?? ZERO) === ZERO
+        ? [['Coins to own', '0']]
+        : [
+            ['Buying a coin', '0'],
+            ['Selling a coin', ours],
+          ];
+    for (const [name, part] of ways) {
+      const key = `${name} ${now} ${waits}`;
+      const group = groups.get(key) ?? { name, markets: [], now: { exchange: now, ours: part }, waits: { exchange: waits, ours: part } };
+      group.markets.push(one.symbol);
+      groups.set(key, group);
+    }
   }
   return [...groups.values()].sort((a, b) => b.markets.length - a.markets.length);
 }
@@ -437,7 +452,7 @@ const fees = part((get): Answer<Fees> => {
     const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];
     const limit = dec(most);
     return {
-      trading: ratesOf(markets, ours),
+      trading: ratesOf(markets, ours, tier.account?.spot),
       volume,
       next:
         next && now !== null && waits !== null
@@ -472,7 +487,7 @@ function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
   }
   if ('year' in of) {
     const one = ready(years)?.find((row) => row.id === of.year);
-    return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades)) : NOT_YET);
+    return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades, now.value.unshared)) : NOT_YET);
   }
   if (!has(now)) return Promise.resolve(NOT_YET);
   const { rows, gaps: left, coming } = now.value;

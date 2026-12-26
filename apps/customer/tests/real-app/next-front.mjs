@@ -83,6 +83,16 @@ export async function openWallet(page, how = 'click') {
   await press[how]({ timeout: 30_000 });
   if (asks) await chooseWallet(page, how);
 }
+/**
+ * Opens the wallet on Money, unless it is open already. The places to move money between stand there before the page knows whether a wallet is open,
+ * so they say nothing about it (#19057): only the button that asks for the wallet does, or the total, which nobody sees without one.
+ */
+export async function openWalletOnMoney(page) {
+  const asks = walletPress(page);
+  const total = page.getByRole('region', { name: 'All your money', exact: true }).locator('strong').filter({ hasText: '$' });
+  await expect(asks.or(total).first(), 'Money asks for the wallet, or shows what it holds').toBeVisible({ timeout: 60_000 });
+  if (await asks.isVisible()) await openWallet(page);
+}
 
 /** Room for a whole step: it opens the desk, looks at the money and comes back. The heaviest one spent 7,900 of the TEST venue's 20,000. */
 export const STEP_WEIGHT = 10_000;
@@ -395,7 +405,9 @@ export async function anotherLeverage(page, market, leverage) {
 }
 export async function anotherStop(page, market, stop, target) {
   await windowOfPosition(page, market);
-  await windowOf(page).getByRole('textbox', { name: 'Stop loss', exact: true }).fill(stop);
+  await windowOf(page)
+    .getByRole('textbox', { name: /^Auto-(?:sell|close) \(stop loss\)$/ })
+    .fill(stop);
   if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
 }

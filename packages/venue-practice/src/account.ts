@@ -7,6 +7,7 @@ import {
   type UserVenueLiquidationPart,
   type UserVenueOrder,
   type VenueMarginMode,
+  type OrderBuilderFee,
 } from '@intafaced/venue-contracts';
 import { coinOf, heldOf } from './coins.js';
 import { firstSetting, type PracticeMarket } from './market.js';
@@ -29,11 +30,6 @@ export interface Position {
   fundedThrough: number;
 }
 
-export interface BuilderFee {
-  readonly builder: string;
-  readonly feeBps: Amount;
-}
-
 export interface TriggerRevision {
   readonly atMs: number;
   readonly triggerPrice: Amount;
@@ -49,7 +45,7 @@ export interface PlacedOrder {
   order: UserVenueOrder;
   readonly seq: number;
   readonly placedAt: Date;
-  readonly builderFee: BuilderFee | null;
+  readonly builderFee: OrderBuilderFee | null;
   /** The entry this exit was signed with. While that entry is live the exit waits behind it and closes nothing. */
   parent: { readonly cloid: string; live: boolean } | null;
   /** When this order left the live book (filled, canceled, or rejected). Absent on older rows saved before this field existed. */
@@ -66,7 +62,35 @@ export interface OwedFunding {
   readonly size: Amount;
   /** The oracle price at that hour. Null when nobody was reading it then: it is looked up before the hour is paid. */
   readonly price: Amount | null;
+  /** The rate the exchange itself expected as the hour struck. It only counts until the published one is read. Null: not known. */
+  readonly expected: Amount | null;
+  /**
+   * What an isolated position had behind it as the hour struck. Its mark is null when nobody was reading it then: the hour's price stands for it.
+   * All of it null: the position was on cross margin, so the account's dollars pay.
+   */
+  readonly own: { readonly size: Amount; readonly margin: Amount; readonly cost: Amount; readonly mark: Amount | null } | null;
+  /** How much of `sinceOwed` had happened before it. */
+  readonly after: number;
 }
+
+/** A part of an isolated position that is closed, with all that decides what of its own money comes back. */
+export interface OwnPart {
+  /** Before the close. */
+  readonly margin: Amount;
+  readonly held: Amount;
+  readonly closes: Amount;
+  /** What this part made or lost at its exact cost. */
+  readonly made: Amount;
+  readonly fees: Amount;
+}
+
+/**
+ * What has happened with a floor to it while an hour is owed. An hour that is paid later is worked out through these, so that it comes to the
+ * same for the account as if it had been paid when it struck. `taken`: the exchange took the position over, with what was left of its money.
+ */
+export type SinceOwed =
+  | { readonly is: 'closed'; readonly atMs: number; readonly symbol: string; readonly part: OwnPart; readonly taken: boolean }
+  | { readonly is: 'emptied'; readonly atMs: number };
 
 export interface OpenLiquidation {
   readonly liquidationId: string;
@@ -103,6 +127,8 @@ export interface AccountState {
   readonly agents: Map<string, UserVenueAgent>;
   readonly retiredAgents: Set<string>;
   owed: OwedFunding[];
+  /** Oldest first, and empty while no hour is owed. */
+  sinceOwed: SinceOwed[];
   readonly volume: Map<string, Amount>;
   readonly liquidating: Map<string, OpenLiquidation>;
   cancelsAt: Date | null;
@@ -128,6 +154,7 @@ export function newAccount(no: number, owner: string, createdAt: Date): AccountS
     agents: new Map(),
     retiredAgents: new Set(),
     owed: [],
+    sinceOwed: [],
     volume: new Map(),
     liquidating: new Map(),
     cancelsAt: null,
@@ -175,6 +202,19 @@ export interface BookedFill {
   readonly change: Amount;
 }
 
+/**
+ * External: on isolated margin the fee comes out of the position's own margin first, and what stays open keeps its share of what is left of
+ * that, cut to a millionth (Hyperliquid's test network, 25 Dec 2026). What a part lost beyond its own money is covered.
+ */
+export function closeOwn({ margin, held, closes, made, fees }: OwnPart): { stays: Amount; back: Amount; covered: Amount } {
+  // Keep negative posted margin (profit withdrawn while open) proportional on partial closes; clamping it to zero dumps the full
+  // negative margin into `back` and fabricates `covered` play money.
+  const left = sub(margin, fees);
+  const stays = cutTo(((margin < ZERO ? left : atLeastZero(left)) * sub(held, closes)) / held, MILLIONTH);
+  const back = sub(add(sub(margin, stays), made), fees);
+  return back < ZERO ? { stays, back: ZERO, covered: -back } : { stays, back, covered: ZERO };
+}
+
 export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFill {
   const { x, mode } = settingOf(s, m);
   s.settings.set(m.symbol, { x, mode });
@@ -193,23 +233,21 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
     const value = mul(closes, f.price);
     const asShown = mul(closes, entryPriceOf(p, m.tick));
     pnl = before > ZERO ? sub(value, asShown) : sub(asShown, value);
-    // External: what stays open keeps its share of the cost, cut to a millionth. On isolated margin the fee comes out of the position's
-    // own margin first, and what stays open keeps its share of what is left of that (Hyperliquid's test network, 25 Dec 2026).
-    const stays = (whole: Amount): Amount => cutTo((whole * sub(held, closes)) / held, MILLIONTH);
-    // Keep negative posted margin (profit withdrawn while open) proportional on partial closes; clamping it to zero dumps the full
-    // negative margin into `back` and fabricates `covered` play money.
-    const marginLeft = sub(p.margin, closeFees);
-    const [cost, margin] = [stays(p.cost), mode === 'isolated' ? stays(p.margin < ZERO ? marginLeft : atLeastZero(marginLeft)) : ZERO];
+    // External: what stays open keeps its share of the cost, cut to a millionth.
+    const cost = cutTo((p.cost * sub(held, closes)) / held, MILLIONTH);
     // The money stays exact: what the cut takes off the cost that stays is counted in what this part made, so nothing is lost or gained.
     made = sub(before > ZERO ? value : -value, sub(p.cost, cost));
-    let back = sub(add(sub(p.margin, margin), made), closeFees);
+    let back = sub(add(p.margin, made), closeFees);
+    let margin = ZERO;
+    if (mode === 'isolated') {
+      const part = { margin: p.margin, held, closes, made, fees: closeFees };
+      ({ stays: margin, back, covered } = closeOwn(part));
+      if (s.owed.some((o) => o.symbol === m.symbol))
+        s.sinceOwed.push({ is: 'closed', atMs: f.at.getTime(), symbol: m.symbol, part, taken: false });
+    }
     p.size = before > ZERO ? sub(p.size, closes) : add(p.size, closes);
     p.cost = cost;
     p.margin = margin;
-    if (mode === 'isolated' && back < ZERO) {
-      covered = -back;
-      back = ZERO;
-    }
     s.cash = add(s.cash, back);
   }
   if (opens !== ZERO) {
@@ -378,6 +416,25 @@ export interface Level {
 export const takenKey = (side: 'buy' | 'sell', price: Amount): string => `${side}:${price}`;
 
 /** Walks the real book from its best price to `limit`. `taken` is what this account has already had from this same book. */
+/** The real book joined in wide steps. */
+export interface FarBook {
+  readonly bids: readonly Level[];
+  readonly asks: readonly Level[];
+}
+/** By market, the finer book first. */
+export type FarBooks = ReadonlyMap<string, readonly FarBook[]>;
+
+/**
+ * What of a book joined in wide steps lies behind the deepest price known so far. The first joined step there may still hold that price, so it is
+ * left out: no size counts twice. Each step stands at its worse end (the exchange rounds joined bids down and asks up), so nobody gets a better
+ * price here than there.
+ */
+export function behind(near: readonly Level[], joined: readonly Level[], side: 'buy' | 'sell'): readonly Level[] {
+  const last = near.at(-1)?.price;
+  if (last === undefined) return [];
+  return joined.filter(({ price }) => (side === 'buy' ? compare(price, last) >= 0 : compare(price, last) <= 0)).slice(1);
+}
+
 export function walkBook(
   levels: readonly Level[],
   want: { readonly side: 'buy' | 'sell'; readonly limit: Amount | null; readonly size: Amount },

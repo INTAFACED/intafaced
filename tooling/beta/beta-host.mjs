@@ -10,11 +10,12 @@ import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import { AGENTS_INVITE_PREFIX, TOKEN_RE, invitedPaths, readInvited, readRevoked, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
+import { DEFAULT_PUSH_GATEWAY_PORT, ensurePushSecrets } from './beta-push-gateway.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
-import { RETENTION_MS, pruneExpired, rewindOptedIn } from './beta-rewind-store.mjs';
+import { RETENTION_MS, REWIND_SETTINGS, hostRecords, pruneExpired } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -52,6 +53,7 @@ export function betaPaths(home = os.homedir()) {
     screening: path.join(root, 'state', 'screening.local.json'),
     ...invitedPaths(root),
     unit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta.service'),
+    roomsUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-rooms.service'),
     frontUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-front.service'),
     tunnelUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service'),
     tunnelDropIn: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service.d', '50-beta-priority.conf'),
@@ -67,6 +69,10 @@ export function betaPaths(home = os.homedir()) {
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
     voiceAssets: path.join(home, '.intafaced', 'voice-assets'),
+    pushSecrets: path.join(root, 'state', 'push-gateway.json'),
+    pushPid: path.join(root, 'state', 'run', 'push-gateway.json'),
+    pushLog: path.join(root, 'state', 'logs', 'push-gateway.log'),
+    pushDedup: path.join(root, 'state', 'push-gateway-sent.jsonl'),
   };
 }
 
@@ -125,6 +131,7 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
     LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS: BETA_REFRESH_RECOVERY_SECONDS,
     LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
+    BETA_PUSH_GATEWAY: 'on',
   });
 export function ownerWalkEmail(paths) {
   let raw;
@@ -154,6 +161,25 @@ const settingsLine = (paths, ceiling) =>
     .map(([k, v]) => `${k}=${v}`)
     .join(' ');
 
+function pushGatewayEnv(paths) {
+  if (!paths?.pushSecrets) return {};
+  const secret = readJson(paths.pushSecrets, null);
+  if (
+    !secret ||
+    typeof secret.publicKey !== 'string' ||
+    typeof secret.token !== 'string' ||
+    secret.publicKey.length < 16 ||
+    secret.token.length < 32
+  ) {
+    return {};
+  }
+  return {
+    NOTIFY_PUSH_GATEWAY_URL: `http://127.0.0.1:${DEFAULT_PUSH_GATEWAY_PORT}/push`,
+    NOTIFY_PUSH_GATEWAY_TOKEN: secret.token,
+    NOTIFY_PUSH_PUBLIC_KEY: secret.publicKey,
+  };
+}
+
 export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(paths.anvil), ceiling = BETA_PAID_SIGNATURES_PER_MONTH) => ({
   ...env,
   ...(hasAnvil && !env.LOCAL_STACK_ANVIL_BIN ? { LOCAL_STACK_ANVIL_BIN: paths.anvil } : {}),
@@ -166,6 +192,7 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   LOCAL_STACK_QUANT_LAKE_CAPTURE_SECONDS: String(BETA_CADENCE_SECONDS),
   LOCAL_STACK_BUILD_SCOPE: 'low',
   ...stackSettings(paths, ceiling),
+  ...pushGatewayEnv(paths),
 });
 
 function settingsChanged(paths, ceiling) {
@@ -469,7 +496,9 @@ function getText(url, { refusals = false } = {}) {
 }
 
 async function checkStack(state, link, allow = NO_HOSTS) {
-  const records = readJson(path.join(state, 'run', 'processes.json'), {});
+  const records = { ...readJson(path.join(state, 'run', 'processes.json'), {}) };
+  const pushRec = readJson(path.join(state, 'run', 'push-gateway.json'), null);
+  if (Object.keys(records).length > 0 && pushRec && Number.isInteger(pushRec.pid)) records['push-gateway'] = pushRec;
   return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow });
 }
 
@@ -998,9 +1027,128 @@ function holdFor({ held = null, ask = null, asked = false, main, served }) {
   return { held, line: null };
 }
 
+async function pushGatewayHealthy(port = DEFAULT_PUSH_GATEWAY_PORT) {
+  const body = await getText(`http://127.0.0.1:${port}/health`);
+  if (!body) return false;
+  try {
+    return JSON.parse(body)?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function stopPushGateway(
+  paths,
+  {
+    readRecord = readJson,
+    readIdentity = readProcessIdentity,
+    kill = (pid, sig) => process.kill(pid, sig),
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  } = {},
+) {
+  if (!paths?.pushPid) return { stopped: false, line: null };
+  const rec = readRecord(paths.pushPid, null);
+  if (rec && Number.isInteger(rec.pid) && processRecordMatches(rec, readIdentity(rec.pid))) {
+    try {
+      kill(rec.pid, 'SIGTERM');
+    } catch {}
+    for (let i = 0; i < 30; i++) {
+      if (!processRecordMatches(rec, readIdentity(rec.pid))) break;
+      await sleep(100);
+    }
+    if (processRecordMatches(rec, readIdentity(rec.pid))) {
+      try {
+        kill(rec.pid, 'SIGKILL');
+      } catch {}
+    }
+    fs.rmSync(paths.pushPid, { force: true });
+    return { stopped: true, line: `push-gateway: stopped pid ${rec.pid}` };
+  }
+  fs.rmSync(paths.pushPid, { force: true });
+  return { stopped: false, line: null };
+}
+
+export async function ensurePushGateway(
+  paths,
+  {
+    port = DEFAULT_PUSH_GATEWAY_PORT,
+    healthy = () => pushGatewayHealthy(port),
+    readRecord = readJson,
+    readIdentity = readProcessIdentity,
+    kill = (pid, sig) => process.kill(pid, sig),
+    spawnGateway = (script, args, logPath) => {
+      fs.mkdirSync(path.dirname(logPath), { recursive: true, mode: 0o700 });
+      const out = fs.openSync(logPath, 'a', 0o600);
+      const gatewayEnv = Object.fromEntries(
+        ['PATH', 'HOME', 'TMPDIR', 'TZ', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR']
+          .map((k) => [k, process.env[k]])
+          .filter(([, v]) => typeof v === 'string' && v.length > 0),
+      );
+      try {
+        const child = spawn(process.execPath, [script, ...args], {
+          cwd: paths.checkout,
+          env: gatewayEnv,
+          detached: true,
+          stdio: ['ignore', out, out],
+        });
+        child.unref();
+        return child;
+      } finally {
+        fs.closeSync(out);
+      }
+    },
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  } = {},
+) {
+  if (!paths?.pushSecrets || !paths?.pushPid || !paths?.pushLog) {
+    return { ok: false, line: 'push-gateway: paths not configured' };
+  }
+  const script = path.join(paths.checkout, 'tooling', 'beta', 'beta-push-gateway.mjs');
+  if (!fs.existsSync(script)) {
+    return { ok: false, line: 'push-gateway: checkout has no tooling/beta/beta-push-gateway.mjs' };
+  }
+  await ensurePushSecrets(paths.pushSecrets);
+  const hash = fileHash(script);
+  const rec = readRecord(paths.pushPid, null);
+  const alive = Boolean(rec && Number.isInteger(rec.pid) && processRecordMatches(rec, readIdentity(rec.pid)));
+  if (alive && rec.hash === hash && rec.port === port && (await healthy())) {
+    return { ok: true, line: `push-gateway: healthy on 127.0.0.1:${port} (pid ${rec.pid})` };
+  }
+  if (alive) await stopPushGateway(paths, { readRecord, readIdentity, kill, sleep });
+  const args = ['--secrets', paths.pushSecrets, '--port', String(port), ...(paths.pushDedup ? ['--dedup', paths.pushDedup] : [])];
+  const argv = [process.execPath, script, ...args];
+  const child = spawnGateway(script, args, paths.pushLog);
+  const identity = child.pid ? readIdentity(child.pid) : null;
+  const record = {
+    pid: child.pid,
+    argv,
+    ...identity,
+    port,
+    hash,
+    startedAt: identity?.startedAt ?? new Date().toISOString(),
+  };
+  fs.mkdirSync(path.dirname(paths.pushPid), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(paths.pushPid, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
+  for (let i = 0; i < 50; i++) {
+    if (child.exitCode !== null && child.exitCode !== undefined) {
+      fs.rmSync(paths.pushPid, { force: true });
+      return { ok: false, line: `push-gateway: exited with code ${child.exitCode} before answering /health` };
+    }
+    if (identity && !processRecordMatches(record, readIdentity(child.pid))) {
+      fs.rmSync(paths.pushPid, { force: true });
+      return { ok: false, line: `push-gateway: pid ${child.pid} exited before answering /health` };
+    }
+    if (await healthy()) return { ok: true, line: `push-gateway: started on 127.0.0.1:${port} (pid ${child.pid})` };
+    await sleep(100);
+  }
+  return { ok: false, line: `push-gateway: did not answer /health on 127.0.0.1:${port} within 5s` };
+}
+
 async function stopStack(paths, runWith = run, reapWith = stopLeftoverAnvils) {
   const stop = [path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs'), 'stop'];
   const code = await runWith(paths, 'node', stop, { cwd: paths.checkout, env: stackEnv(paths) });
+  const pushStopped = await stopPushGateway(paths).catch(() => null);
+  if (pushStopped?.line) log(paths, pushStopped.line);
   const reaped = reapWith(paths);
   if (reaped?.line) log(paths, reaped.line);
   return code;
@@ -1207,6 +1355,7 @@ const roundIo = {
   gate: passedNow,
   anvil: ensureAnvil,
   voice: ensureVoiceAssets,
+  pushGateway: ensurePushGateway,
   reapAnvil: stopLeftoverAnvils,
   takeBuild: takeTestedBuild,
   takeFronts: takeTestedFronts,
@@ -1233,6 +1382,7 @@ export async function round(paths = betaPaths(), io = {}) {
     gate: gateWith,
     anvil,
     voice,
+    pushGateway,
     reapAnvil,
     takeBuild,
     takeFronts,
@@ -1337,7 +1487,7 @@ export async function round(paths = betaPaths(), io = {}) {
     if (status.state === 'up') {
       good = status.sha;
       try {
-        if (rewindOptedIn()) archiveServedBuild(paths, status.sha, { now: now() });
+        if (hostRecords()) archiveServedBuild(paths, status.sha, { now: now() });
       } catch (err) {
         log(paths, `rewind archive: ${err.message}`);
       }
@@ -1364,6 +1514,8 @@ export async function round(paths = betaPaths(), io = {}) {
   log(paths, chain.line);
   let speech = voice(paths);
   log(paths, speech.line);
+  const push = await pushGateway(paths);
+  if (push?.line) log(paths, push.line);
   const settingsNew = settingsChanged(paths, paidCeiling);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
   // Noted as this round starts: a venue chosen while the stack is being launched isn't what it runs on, and the next round has to see that.
@@ -1417,9 +1569,10 @@ export async function round(paths = betaPaths(), io = {}) {
   // Before the first launch on new settings the stack stops whole.
   let settled = !whole;
   const settle = async () => {
-    if (settled) return;
+    if (settled) return false;
     settled = true;
     await stopStack(paths, run, reapAnvil);
+    return true;
   };
   if (beside) {
     const why = `${next.slice(0, 9)} is built beside it, then the beta switches`;
@@ -1439,8 +1592,11 @@ export async function round(paths = betaPaths(), io = {}) {
       if ((await installDeps(paths, env, run)) !== 0) return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
     const [backend, fronts] = await Promise.all([takeBuild(paths, sha), takeFronts(paths, sha)]);
+    const pushNow = await pushGateway(paths);
+    if (pushNow?.line) log(paths, pushNow.line);
     const buildEnv = {
       ...env,
+      ...pushGatewayEnv(paths),
       ...(backend ? { LOCAL_STACK_BACKEND_PREBUILT: '1' } : {}),
       ...(fronts ? { LOCAL_STACK_FRONTS_PREBUILT: fronts } : {}),
     };
@@ -1475,7 +1631,12 @@ export async function round(paths = betaPaths(), io = {}) {
       goingLive(sha);
       front(paths);
     }
-    await settle();
+    const didSettle = await settle();
+    if (didSettle || !switched) {
+      const pushAfterSettle = await pushGateway(paths);
+      if (pushAfterSettle?.line) log(paths, pushAfterSettle.line);
+      Object.assign(buildEnv, pushGatewayEnv(paths));
+    }
     if (!switched && !warm) restartedAt = new Date(now()).toISOString();
     let check;
     if (switched && !doorShut && builtBeside && !whole && switchCheck?.ok) {
@@ -2100,6 +2261,11 @@ async function serve(paths) {
     } catch (err) {
       log(paths, `priority: ${err.message}`);
     }
+    try {
+      syncRooms(paths);
+    } catch (err) {
+      log(paths, `rooms: ${err.message}`);
+    }
     if (SELF.startsWith(paths.checkout + path.sep) && selfHash() !== mine) {
       if (selfRestart() === 'restart') {
         log(paths, 'serve: beta-host.mjs changed on main; systemd starts the new copy now');
@@ -2162,11 +2328,13 @@ WantedBy=default.target
 
 const FRONT_SERVICE = 'intafaced-beta-front.service';
 export const FRONT_FILES = Object.freeze([
+  'beta-film.mjs',
   'beta-front.mjs',
   'beta-rewind-probe.mjs',
   'beta-rewind-scrub.mjs',
   'beta-rewind-store.mjs',
   'beta-rewind-worker.mjs',
+  'beta-rooms-list.mjs',
 ]);
 
 const FRONT_DEP_FILES = Object.freeze([
@@ -2286,7 +2454,8 @@ export function archiveServedBuild(paths, sha, { now = Date.now(), retentionMs =
   return { archived, dir, prunedBuilds, prunedRewind };
 }
 
-function frontUnitText(paths) {
+export function frontUnitText(paths, env = process.env) {
+  const recorder = Object.entries(REWIND_SETTINGS).map(([name, value]) => `${name}=${value}`);
   return `[Unit]
 Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, 127.0.0.1:6221 -> join :6220, for https://beta.intafaced.com and https://join.intafaced.com (cloudflared)
 After=intafaced-beta.service
@@ -2295,12 +2464,63 @@ After=intafaced-beta.service
 Type=simple
 WorkingDirectory=${paths.checkout}
 ExecStart=/bin/bash -lc 'exec node tooling/beta/beta-front.mjs'
-Restart=always
+${hostRecords(env) ? `Environment=${recorder.join(' ')}\n` : ''}Restart=always
 RestartSec=5
 ${PRIORITY_LINES}
 [Install]
 WantedBy=default.target
 `;
+}
+
+const ROOMS_SERVICE = 'intafaced-beta-rooms.service';
+
+/** What stands beside the app, kept far below it: the first to go when memory is short, and never more than this of the box. */
+function roomsUnitText(paths) {
+  return `[Unit]
+Description=INTAFACED beta: the pages beside the app (intafaced tooling/beta/beta-rooms.mjs)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=${paths.checkout}
+ExecStart=/bin/bash -lc 'exec node tooling/beta/beta-rooms.mjs'
+Restart=always
+RestartSec=30
+TimeoutStopSec=30
+CPUWeight=1000
+CPUQuota=150%
+IOWeight=500
+MemoryMax=2G
+OOMScoreAdjust=300
+
+[Install]
+WantedBy=default.target
+`;
+}
+
+/**
+ * Starts the pages beside the app (beta-rooms.mjs) once their unit is new. After that they look after themselves, so this reads one file a
+ * round. The beta's round is over by then and nothing here is waited for: systemd is only told.
+ */
+export function syncRooms(
+  paths,
+  systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', timeout: 10_000 }),
+) {
+  const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+  if (read(paths.unit) === null || !fs.existsSync(path.join(paths.checkout, 'tooling', 'beta', 'beta-rooms.mjs'))) return 'none';
+  const wanted = roomsUnitText(paths);
+  if (read(paths.roomsUnit) === wanted) return 'keep';
+  const steps = [['daemon-reload'], ['enable', ROOMS_SERVICE], ['restart', '--no-block', ROOMS_SERVICE]];
+  const before = read(paths.roomsUnit);
+  fs.writeFileSync(paths.roomsUnit, wanted);
+  const failed = steps.find((step) => systemctl(...step).status !== 0);
+  if (failed) {
+    // The next round tries again.
+    if (before === null) fs.rmSync(paths.roomsUnit, { force: true });
+    else fs.writeFileSync(paths.roomsUnit, before);
+  }
+  log(paths, failed ? `rooms: systemctl ${failed.join(' ')} failed; the next round tries again` : 'rooms: told to start');
+  return failed ? 'failed' : 'started';
 }
 
 function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {

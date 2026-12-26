@@ -318,6 +318,46 @@
     font-size: var(--sm);
     margin-top: 5px;
   }
+  & .inkAnswer > b[data-tone='up'] {
+    color: var(--up);
+  }
+  & .inkAnswer > b[data-tone='down'] {
+    color: var(--down);
+  }
+  & .inkWhy {
+    margin-top: -6px;
+    color: var(--soft);
+    overflow-wrap: anywhere;
+  }
+  & .inkAnswer .ap {
+    --ap-ink: var(--fg);
+    --ap-text: var(--text);
+    --ap-dim: var(--dim);
+    --ap-line: var(--line);
+    --ap-bed: #ffffff0a;
+    --ap-stays: #ffffff24;
+    --ap-cut: var(--glass);
+    --ap-lead: var(--quiet);
+    --ap-up: var(--up);
+    --ap-down: var(--down);
+    --ap-size: var(--body);
+    --ap-small: var(--sm);
+    --ap-round: var(--edge-corner);
+    --ap-bar: 18px;
+    --ap-gap: 13px;
+    --ap-pad: 8px;
+    --ap-row: 7px;
+    --ap-way: 7px;
+    margin-top: 6px;
+  }
+  /* A question that is answered is as high as its answer, so that what Enter does stands right under it. Lists have the whole window. */
+  & .window.ink:has(.inkAnswer) {
+    height: fit-content;
+  }
+  /* The line one types in stays where it is, however high that makes the window. */
+  & .window.ink:not(.besideChart, :has(.commandAsk)) {
+    margin-top: calc(50 * var(--vh, 1vh) - min(250px, calc(42 * var(--vh, 1vh))));
+  }
   & .window.ink:has(.commandAsk) {
     height: fit-content;
   }
@@ -420,6 +460,15 @@
   & .review .facts .pair {
     font-size: var(--body);
     min-height: 23px;
+  }
+  /* A long name takes a second line and leaves the amount its own place. */
+  & .review .facts .pair > span:first-child {
+    white-space: normal;
+    text-wrap: balance;
+  }
+  & .review .facts .pair > span + span {
+    flex: none;
+    text-align: right;
   }
   & .review .address {
     overflow-wrap: anywhere;

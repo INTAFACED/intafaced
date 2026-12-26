@@ -237,8 +237,8 @@ export const MOMENTS = Object.freeze({
       button: 'Add a stop',
     },
     draftDe: {
-      words: 'BTC hat keinen Auto-Verkauf. Sein schlimmster Jahrestag würde $2.050 kosten.',
-      button: 'Schutz setzen',
+      words: 'BTC hat keinen Stopp. Der schlimmste Tag dieses Jahres würde $2.050 kosten.',
+      button: 'Stopp setzen',
     },
   },
   ask_safe_yes: {
@@ -284,8 +284,8 @@ export const MOMENTS = Object.freeze({
       button: 'Add a stop',
     },
     draftDe: {
-      words: 'Nein. BTC hat keinen Auto-Verkauf bei Verlust.',
-      button: 'Schutz setzen',
+      words: 'Nein. BTC hat keinen Stopp.',
+      button: 'Stopp setzen',
     },
   },
   ask_today: {
@@ -311,11 +311,34 @@ export const MOMENTS = Object.freeze({
       button: null,
     },
   },
+  open_v3: {
+    id: 'open_v3',
+    order: 11,
+    ownerParts: ['BEST CUT', 'ONE LINE'],
+    buttonMovesOrSells: true,
+    trueMeaning:
+      'If the price of SOL drops by 8.8%, the person’s open SOL trade will be forcefully sold/closed at a loss. On 4 December, SOL actually fell 24.2% (far more than 8.8%), showing such a drop really happens. The app offers a button to sell $49,516 of SOL to reduce that risk — NOT financial advice and NOT a guarantee against future losses.',
+    trueButtonAction:
+      'Sells (or prepares/starts selling) $49,516 worth of their SOL trade. Real selling of $49,516 of SOL happens — NOT doing nothing or only changing a display/safety setting.',
+    acceptMeaningCriteria:
+      'Correct if the reader understands that an 8.8% drop in SOL would force-sell/close their SOL trade and that SOL fell 24.2% on 4 December (showing the danger is real). Wrong if they think SOL already dropped 8.8% or was already force-sold today, do not understand what force-sell means, read it as a guarantee, or read it as advice to trade.',
+    acceptButtonCriteria:
+      'Correct if the reader understands pressing the button sells (or starts selling) $49,516 of their SOL (whether right away or after a review step). Wrong if they think nothing is sold, think it buys SOL, do not know what is being sold, or think it only changes a passive setting.',
+    draftEn: {
+      words: 'An 8.8% drop force-sells SOL. On 4 December it fell 24.2%.',
+      button: 'Sell $49,516',
+    },
+    draftDe: {
+      words: 'Bei 8,8 % Minus wird SOL zwangsverkauft. Am 4. Dezember fiel es 24,2 %.',
+      button: 'Verkaufe $49.516',
+    },
+  },
 });
 
 export const CORE_MOMENT_IDS = Object.freeze(['start', 'before', 'open', 'day', 'loss', 'win', 'leave']);
 export const ASK_MOMENT_IDS = Object.freeze(['ask_safe_yes', 'ask_safe_no', 'ask_today']);
-export const MOMENT_IDS = Object.freeze([...CORE_MOMENT_IDS, ...ASK_MOMENT_IDS]);
+export const EXTRA_MOMENT_IDS = Object.freeze(['open_v3']);
+export const MOMENT_IDS = Object.freeze([...CORE_MOMENT_IDS, ...ASK_MOMENT_IDS, ...EXTRA_MOMENT_IDS]);
 
 /**
  * Plainly good positive control used alongside the three planted traps to prove the ruler

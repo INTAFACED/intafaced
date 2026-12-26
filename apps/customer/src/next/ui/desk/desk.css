@@ -679,6 +679,12 @@
     inset: 0;
     cursor: crosshair;
   }
+  & .plot > .pending {
+    position: absolute;
+    inset: 0;
+    min-height: 0;
+    pointer-events: none;
+  }
   & .ohlc {
     position: absolute;
     top: 3px;
@@ -1321,6 +1327,24 @@
     text-wrap: pretty;
     font-weight: 500;
     letter-spacing: -0.015em;
+  }
+  & .window .draftImpact {
+    &.unknown {
+      color: var(--dim);
+    }
+    & .impactMark {
+      color: var(--down);
+      font-weight: 560;
+    }
+    & .impactCut {
+      display: inline;
+      margin-inline-start: 4px;
+      padding: 0;
+      color: var(--fg);
+      font-weight: 560;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
   }
   & .window .impact,
   & .facts {
@@ -2215,7 +2239,8 @@
     }
   }
   @container order (max-height:812px) {
-    & .ticket .orderForm:not([data-loss='simple']) .slips {
+    /* A visitor has no figures of their own that would need the room. */
+    & .ticket .orderForm:not([data-loss='simple'], [data-guest]) :is(.slips, .lastWeek) {
       display: none;
     }
   }
@@ -2706,6 +2731,7 @@
     scroll-padding-top: 23px;
   }
   & .ledger > .scroll.remainder {
+    container: study-space / size;
     scrollbar-gutter: auto;
     flex: 1;
     min-height: 0;
@@ -2719,10 +2745,35 @@
     overflow-anchor: none;
   }
   & .ledger > .scroll.remainder > .study {
+    --study-head: 32px;
+    --headings: calc(var(--study-head) + 23px);
     min-height: 0;
     overflow: auto;
+    scroll-padding-top: var(--headings);
     scrollbar-gutter: var(--bar-gutter, auto);
-    height: calc(55px + round(down, 100% - 55px, var(--tr)));
+    height: calc(var(--headings) + round(down, 100% - var(--headings), var(--tr)));
+  }
+  /* Two positions and their stop suggestions can leave less than one row below the headings. */
+  @container study-space (height < 80px) {
+    & .ledger > .scroll.remainder > .study {
+      --study-head: 22px;
+    }
+    & .ledger > .scroll.remainder > .study .studyHead {
+      height: var(--study-head);
+    }
+    & .ledger > .scroll.remainder > .study th {
+      top: var(--study-head);
+    }
+  }
+  /* In a smaller custom panel, let both headings scroll away so every row is reachable. */
+  @container study-space (height < 70px) {
+    & .ledger > .scroll.remainder > .study {
+      height: 100%;
+      scroll-padding-top: 0;
+    }
+    & .ledger > .scroll.remainder > .study :is(.studyHead, th) {
+      position: static;
+    }
   }
 }
 
@@ -2884,6 +2935,12 @@
   }
 }
 
+/* What the order does, or what stands in its way, is a line of its own above the permission. */
+.summit .ticket .orderAction .does {
+  display: block;
+  padding-block-end: 8px;
+}
+
 /* Keep the ordinary ticket mounted so its stop and keyboard controls are the ones used in Details. */
 .summit .ticket .orderForm[data-loss] {
   & .lossDetails {
@@ -2904,10 +2961,6 @@
     color: var(--fg);
     font-size: 12px;
   }
-  & .orderAction .does {
-    display: block;
-    padding-block-end: 8px;
-  }
   & .lossPrice {
     display: inline;
     font: inherit;
@@ -2918,6 +2971,24 @@
   }
   /* Details only folds order fields above Review. The studies and position actions stay visible. */
   &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
+    display: none;
+  }
+}
+@container order (min-height: 1080px) {
+  .summit .ticket .lastWeek .snapshotCurve {
+    max-height: 560px;
+  }
+  .summit .ticket .dailyRange {
+    margin-top: 10px;
+  }
+}
+@container order (max-height: 1079.9px) {
+  /* The days are for a tall window: a lower one is full without them. */
+  .summit .ticket .dailyRange {
+    display: none;
+  }
+  /* Without an amount no level has a result yet: its place would stand blank under the last week. */
+  .summit .ticket .orderForm:has(> .lastWeek) > .ladderStudy:not(.expanded) {
     display: none;
   }
 }

@@ -40,6 +40,8 @@ export interface ImpactWordOptions {
   readonly hasContext?: boolean;
   /** True when a non-zero open draft exists, so a missing `impact` with context still shows an honest unknown notice. */
   readonly sized?: boolean;
+  /** This desk never works it out: a replay has no bills, and nothing there is read again later. */
+  readonly never?: boolean;
   /** Displayed `Available after` on the ticket (in whole cents), so bill shortfalls match the ticket to the cent. */
   readonly availableAfter?: Dec | null;
   /** Exact `preview.after.free` before cent rounding, used to detect whether day-0 withdrawable matches `Available after`. */
@@ -133,6 +135,8 @@ function cutChoice(
 function tradeParts(t: DraftImpact['tradesInDanger'][number], extraTrades: string, joinWithBill: boolean): ImpactPart[] {
   const name = coinName(t.market);
   const label = `${name} ${t.side}`;
+  // Behind a price or a distance, "and 1 more trade" would hang on to that figure instead of on to the trade.
+  const also = extraTrades ? `, and puts${extraTrades.replace(/^ and/, '')} in danger` : '';
   if (t.reasons.includes('liquidated_now')) {
     return [
       { text: 'Liquidates your ' },
@@ -145,31 +149,23 @@ function tradeParts(t: DraftImpact['tradesInDanger'][number], extraTrades: strin
       return [
         { text: `Moves the liquidation of your ${label} to ` },
         { text: priceBare(t.liqAfter), red: true },
-        { text: joinWithBill ? `${extraTrades}` : `, past your stop${extraTrades}.` },
+        { text: joinWithBill ? '' : `, past your stop${also}.` },
       ];
     }
     return [
       { text: `Moves the liquidation of your ${label} ` },
       { text: 'past your stop', red: true },
-      { text: joinWithBill ? extraTrades : `${extraTrades}.` },
+      { text: joinWithBill ? '' : `${also}.` },
     ];
   }
   if (t.reasons.includes('near_liquidation')) {
     const away = t.roomAfter ? `${percent(t.roomAfter, { plus: false, places: 1 })} away` : '';
     if (t.liqAfter) {
       const mark = away && !joinWithBill ? `${priceBare(t.liqAfter)}, ${away}` : priceBare(t.liqAfter);
-      return [
-        { text: `Moves the liquidation of your ${label} to ` },
-        { text: mark, red: true },
-        { text: joinWithBill ? extraTrades : `${extraTrades}.` },
-      ];
+      return [{ text: `Moves the liquidation of your ${label} to ` }, { text: mark, red: true }, { text: joinWithBill ? '' : `${also}.` }];
     }
     if (away) {
-      return [
-        { text: `Moves the liquidation of your ${label} ` },
-        { text: away, red: true },
-        { text: joinWithBill ? extraTrades : `${extraTrades}.` },
-      ];
+      return [{ text: `Moves the liquidation of your ${label} ` }, { text: away, red: true }, { text: joinWithBill ? '' : `${also}.` }];
     }
   }
   if (t.reasons.includes('liquidated_in_crash')) {
@@ -279,7 +275,9 @@ const joinParts = (parts: readonly ImpactPart[]): string => parts.map((p) => p.t
 export function impactLine(impact: DraftImpact | undefined, opts: ImpactWordOptions): ImpactSentence | null {
   if (!impact) {
     if (opts.sized && opts.hasContext) {
-      const sentence = 'Other trades and bills can’t be checked right now.';
+      const sentence = opts.never
+        ? 'What it does to the other trades isn’t worked out in a replay.'
+        : 'Other trades and bills can’t be checked right now.';
       return { sentence, parts: [{ text: sentence }], warn: false, cutLabel: null, safeBase: null, safeQuote: null };
     }
     return null;

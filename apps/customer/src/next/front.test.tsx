@@ -10,7 +10,12 @@ import type { Plug } from './plug';
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 /** `entry`: what the page that stands now gives its desk. A page that loads anew has its own. */
-const born = vi.hoisted(() => ({ desk: 0, seen: '', entry: null as typeof import('./base/desk-entry') | null }));
+const born = vi.hoisted(() => ({
+  desk: 0,
+  seen: '',
+  desks: undefined as string | undefined,
+  entry: null as typeof import('./base/desk-entry') | null,
+}));
 vi.mock('./ui/desk', async () => {
   const { useContext, useLayoutEffect, useState } = await import('react');
   born.entry ??= await import('./base/desk-entry');
@@ -20,7 +25,7 @@ vi.mock('./ui/desk', async () => {
         seat = useContext(born.entry!.DeskSeat),
         entry = useContext(born.entry!.DeskEntry);
       // what a box of the desk finds when it measures itself
-      useLayoutEffect(() => void (born.seen = document.documentElement.style.display || 'shown'), []);
+      useLayoutEffect(() => void (born.seen = document.getElementById('film-held') ? 'held' : 'shown'), []);
       return (
         <main
           data-desk={n}
@@ -32,20 +37,28 @@ vi.mock('./ui/desk', async () => {
           <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
           <button onClick={() => leave?.({ room: 'money' })}>Money</button>
           <button onClick={() => leave?.({ room: 'activity' })}>Activity</button>
+          <button onClick={() => leave?.({ room: 'home' })}>Home</button>
         </main>
       );
     },
   };
 });
-vi.mock('./ui/glass', () => ({
-  default: ({ leave, at }: ProductProps) => (
-    <main data-home={at?.room}>
-      <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
-      <button onClick={() => leave?.({ room: 'money' })}>Money</button>
-      <button onClick={() => leave?.({ room: 'activity' })}>Activity</button>
-    </main>
-  ),
-}));
+vi.mock('./ui/glass', async () => {
+  const { useLayoutEffect } = await import('react');
+  return {
+    default: ({ leave, at }: ProductProps) => {
+      // how the desk stands when Home first measures itself
+      useLayoutEffect(() => void (born.desks = document.querySelector<HTMLElement>('main[data-desk]')?.style.display), []);
+      return (
+        <main data-home={at?.room}>
+          <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
+          <button onClick={() => leave?.({ room: 'money' })}>Money</button>
+          <button onClick={() => leave?.({ room: 'activity' })}>Activity</button>
+        </main>
+      );
+    },
+  };
+});
 vi.mock('./ui/door', () => ({
   default: ({
     goOn,
@@ -182,10 +195,10 @@ const here = () => location.pathname + location.search + location.hash;
 it('whoever comes from the film sits at the desk, and the words are gone from the address', async () => {
   const film = `${DESK}&from=film&place=history&exit=target&layout=2`;
   // The head script hides the page for them. It is shown together with the desk, and before the desk measures itself.
-  document.documentElement.style.display = 'none';
+  document.head.append(Object.assign(document.createElement('link'), { id: 'film-held' }));
   await arrive(film, 'a visitor');
   expect(born.seen).toBe('shown');
-  expect(document.documentElement.style.display).toBe('');
+  expect(document.getElementById('film-held')).toBeNull();
   expect(here()).toBe('/trade/futures');
   expect(stands()?.dataset).toMatchObject({ desk: '1', under: 'false', seat: 'flow history', searches: 'false' });
   expect(stands()?.dataset['market']).toBeUndefined();
@@ -220,4 +233,44 @@ it('"Search" in the film is the search from the press on, and "Me" is the door f
   expect(here()).toBe('/uc/account');
   expect(document.querySelector('[data-door]')).toBeNull();
   expect(document.querySelector<HTMLElement>('[data-home]')?.dataset['home']).toBe('account');
+});
+
+// Catches: whoever started straight on the desk waited a third of a second on their first way Home, with everything standing still, until Home was built.
+it('Home stands ready, hidden, once somebody sits on the desk, and the way there shows that same one', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await open(DESK);
+  expect(document.querySelector('[data-home]')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_600));
+  vi.useRealTimers();
+  await settled();
+  const home = document.querySelector<HTMLElement>('main[data-home]');
+  expect(home?.style.display).toBe('none');
+  expect(stands()?.style.display).toBe('');
+  expect(location.pathname + location.search).toBe(DESK);
+  await press('Home');
+  expect(document.querySelector('main[data-home]')).toBe(home);
+  expect(home?.style.display).toBe('');
+});
+
+// Catches: a desk that is hidden and stood up again around Home's first measuring. The browser then lays all of it out anew, 25 to 40 ms inside the press.
+it('the desk that folds away stands before Home measures anything', async () => {
+  const pen = new Proxy({}, { get: (_, what) => () => (what === 'createLinearGradient' ? { addColorStop: () => undefined } : undefined) });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as CanvasRenderingContext2D);
+  vi.stubGlobal('Path2D', function Path2D() {
+    return pen;
+  });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 300));
+  vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue(Object.assign([new DOMRect(0, 0, 300, 300)], { item: () => null }));
+  try {
+    await arrive(DESK, 'a visitor');
+    const desk = stands()!;
+    desk.className = 'summit';
+    desk.insertAdjacentHTML('beforeend', '<div class="box"><div class="panel"></div></div>'.repeat(3));
+    await press('Home');
+    expect(document.querySelector('[data-home]')).not.toBeNull();
+    expect([born.desks, desk.classList.contains('leaving')]).toEqual(['', true]);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });

@@ -564,7 +564,8 @@ describe('trade journal: the "keeping my rules" line (J-portfolio-19)', () => {
   });
 });
 
-// Catches: daily-aggregated Hyperliquid funding (stamped at 00:00 UTC with samples >= 2) dropped on opening day or misattributed on mixed same-day trades.
+// Catches: daily-aggregated Hyperliquid funding (stamped at 00:00 UTC with samples >= 2) dropped on opening day, misattributed on mixed same-day
+// trades, or left out of a net result that then looks whole.
 describe('trade journal: daily-aggregated funding attribution', () => {
   const owner = '0x1111111111111111111111111111111111111111';
   const venueId = 'hl-test';
@@ -640,7 +641,7 @@ describe('trade journal: daily-aggregated funding attribution', () => {
     expect(journal.trades[0]).toMatchObject({ funding: '-9.6', fundingPayments: 3, netPnl: '10.4' });
   });
 
-  it('does not misattribute a same-day daily row shared by two trades, or a mixed closing-day row with a later open trade', async () => {
+  it('knows no funding and no result where a daily row is shared by two trades, or by a later open one on the closing day', async () => {
     // Two trades on the SAME UTC day (same market/side, combined samples: 20 = 10 + 10)
     const twoSameDay = [
       fill({
@@ -684,9 +685,9 @@ describe('trade journal: daily-aggregated funding attribution', () => {
       since: '2026-11-10T00:00:00.000Z',
       now: '2026-11-25T10:00:00.000Z',
     });
-    expect(sameDay.journal.trades.map((t) => [t.tradeId, t.funding, t.fundingPayments])).toEqual([
-      ['t2-open', '0', 0],
-      ['t1-open', '0', 0],
+    expect(sameDay.journal.trades.map((t) => [t.tradeId, t.realisedPnl, t.funding, t.netPnl])).toEqual([
+      ['t2-open', '5', null, null],
+      ['t1-open', '5', null, null],
     ]);
 
     // Closing day (Day 2, closed 16:10 UTC = 17 marks) mixed with a second STILL-OPEN trade at 17:30 UTC (6 marks, total 23)
@@ -712,9 +713,9 @@ describe('trade journal: daily-aggregated funding attribution', () => {
       since: '2026-11-10T00:00:00.000Z',
       now: '2026-11-25T10:00:00.000Z',
     });
-    // Day 1 (-1.4) attributed; Day 2 mixed row (-4.6) NOT misattributed!
+    // Day 1 (-1.4) is its own; the mixed row of Day 2 (-4.6) isn't, so what it paid in all isn't known.
     expect(mixedClose.journal.trades).toHaveLength(1);
-    expect(mixedClose.journal.trades[0]).toMatchObject({ funding: '-1.4', fundingPayments: 1, netPnl: '8.6' });
+    expect(mixedClose.journal.trades[0]).toMatchObject({ realisedPnl: '10', funding: null, netPnl: null });
   });
 
   it('keeps hourly rows (no samples or samples: 1) on the exact existing periodAt > openedAt && periodAt <= closedAt rule', async () => {

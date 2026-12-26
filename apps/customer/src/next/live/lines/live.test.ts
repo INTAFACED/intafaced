@@ -157,7 +157,7 @@ describe('createLines live engine', () => {
     expect(afterIgnore.is).toBe('known');
     if (afterIgnore.is === 'known') {
       expect(afterIgnore.value?.moment).toBe('day');
-      expect(afterIgnore.value?.button).toBe('OK');
+      expect(afterIgnore.value?.button).toBe('Got it');
       // Dismiss day limit -> calm silence.
       lines.dismiss(afterIgnore.value!);
     }

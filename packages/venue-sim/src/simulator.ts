@@ -15,8 +15,6 @@ import {
 } from '@intafaced/ledger-client/money';
 import {
   ACCOUNT_RATE_TERMS,
-  type AgentPermissionReach,
-  type UserVenueNotOffered,
   VenueRefusalError,
   VenueWireError,
   assertSignatureMatches,
@@ -31,6 +29,14 @@ import {
   isTriggerEntry,
   triggerEntryProblem,
   firesAtOnce,
+  cancelsTakenTogether,
+  VENUE_BOOK_FIGURES,
+  VENUE_CANDLE_INTERVALS,
+  builderFeeOnOrder,
+  builderFeeSharesProblem,
+  splitBuilderFee,
+  type AgentPermissionReach,
+  type UserVenueNotOffered,
   type AsOf,
   type LiquidationPrice,
   type MaybeKnown,
@@ -41,7 +47,6 @@ import {
   type PlaceUserOrdersIntent,
   type ReplaceUserOrderIntent,
   type CancelUserOrdersIntent,
-  cancelsTakenTogether,
   type VenueLegOutcome,
   type PreparedVenueAction,
   type UserVenue,
@@ -135,8 +140,7 @@ import {
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
-  VENUE_BOOK_FIGURES,
-  VENUE_CANDLE_INTERVALS,
+  type OrderBuilderFee,
 } from '@intafaced/venue-contracts';
 import type { ChainAccounts, WithdrawalEnd } from './chain-deposits.js';
 import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenueDomain } from './signing.js';
@@ -472,7 +476,7 @@ interface OrderState {
   readonly account: AccountState;
   readonly seq: number;
   readonly placedAt: Date;
-  readonly builderFee: { readonly builder: string; readonly feeBps: Amount } | null;
+  readonly builderFee: OrderBuilderFee | null;
   readonly leverageBps: number | null;
   readonly marginMode: VenueMarginMode | null;
   lockPerUnit: Amount;
@@ -1482,7 +1486,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const market = this.market(intent.symbol);
     const perp = market.kind === 'perpetual';
     const setting = perp ? state.leverage.get(market.symbol) : undefined;
-    const builderFee = intent.builderFee ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps } : null;
+    const builderFee = intent.builderFee ? builderFeeOnOrder(intent.builderFee) : null;
     const { lockAsset, lockAmount, closing } = this.orderLock(market, intent, setting, builderFee, state);
 
     const crosses = (o: OrderState) =>
@@ -1659,9 +1663,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
               ? venueClientOrderId(this.venue.id, entry.clientOrderKey)
               : null;
     const builderFee: PreparedVenueAction['builderFee'] =
-      intent.kind === 'place_order' && intent.builderFee
-        ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps }
-        : null;
+      intent.kind === 'place_order' && intent.builderFee ? builderFeeOnOrder(intent.builderFee) : null;
 
     this.lastNonce = Math.max(this.lastNonce + 1, this.clock().getTime() * 1000);
     const nonce = String(this.lastNonce);
@@ -1725,6 +1727,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         venueClientOrderId(this.venue.id, intent.clientOrderKey);
         if (intent.builderFee) {
           if (compare(intent.builderFee.feeBps, ZERO) < 0) refuse(this.venue.id, 'venue_rejected', 'a builder fee cannot be negative');
+          const sharesProblem = builderFeeSharesProblem(intent.builderFee);
+          if (sharesProblem) refuse(this.venue.id, 'not_offered', sharesProblem);
           const cap = this.builderFeeCap(intent.symbol);
           if (cap !== null && compare(intent.builderFee.feeBps, cap) > 0) {
             refuse(
@@ -3629,7 +3633,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     const cloid = venueClientOrderId(this.venue.id, exit.clientOrderKey);
     const placed = this.sameId(entry.account, cloid);
     if (placed) return taken(placed.order);
-    const fee = exit.builderFee ? { builder: exit.builderFee.builder.toLowerCase(), feeBps: exit.builderFee.feeBps } : null;
+    const fee = exit.builderFee ? builderFeeOnOrder(exit.builderFee) : null;
     const answered = this.placeTrigger(
       entry.account,
       exit,
@@ -3832,9 +3836,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         const cloid = cloidOf(intent.clientOrderKey);
         const existing = this.sameId(state, cloid);
         if (existing) return accepted(existing.order.venueOrderId, existing.order);
-        const builderFee = intent.builderFee
-          ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps }
-          : null;
+        const builderFee = intent.builderFee ? builderFeeOnOrder(intent.builderFee) : null;
         if (builderFee) {
           if (compare(builderFee.feeBps, ZERO) < 0) return refused('venue_rejected', 'a builder fee cannot be negative');
           const approved = state.builderApprovals.get(builderFee.builder) ?? ZERO;
@@ -4625,12 +4627,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (!o.reduceOnly) this.armChildren(side);
       else if (side.parent) this.cancelLinked(side);
 
-      if (builderFee > ZERO) {
-        const b = side.builderFee!.builder.toLowerCase();
+      if (builderFee > ZERO && side.builderFee) {
         const asset = feeInBase ? market.baseAsset : market.quoteAsset;
-        const byAsset = this.builderEarned.get(b) ?? new Map<string, Amount>();
-        byAsset.set(asset, add(byAsset.get(asset) ?? ZERO, builderFee));
-        this.builderEarned.set(b, byAsset);
+        const { kept, given } = splitBuilderFee(builderFee, side.builderFee.shares);
+        for (const { address, amount } of [{ address: side.builderFee.builder, amount: kept }, ...given]) {
+          const byAsset = this.builderEarned.get(address) ?? new Map<string, Amount>();
+          byAsset.set(asset, add(byAsset.get(asset) ?? ZERO, amount));
+          this.builderEarned.set(address, byAsset);
+        }
       }
       this.fillCounter += 1;
       side.account.fills.push({

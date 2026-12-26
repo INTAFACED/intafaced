@@ -1,4 +1,4 @@
-import { apportion } from './dec.ts';
+import { add, apportion, cmp, isZero, round, sign, sub } from './dec.ts';
 import type { Gap, Place, Where } from '../plug/money.ts';
 import type { Account, Dec, Holding, Known, Position } from '../plug.ts';
 
@@ -54,4 +54,19 @@ export function placeShares(
       100,
     );
   return new Map(shares ? counted.map((p, i) => [p.where, `${shares[i]}%`] as const) : []);
+}
+
+/** The parts of a sum in whole cents that come to it as it is written: the cent that is left over goes where the rounding was closest. Never to a part that is nothing. */
+export function centsTo(parts: readonly Dec[], whole: Dec): Dec[] {
+  const out = parts.map((x) => round(x, 2, 'half-up'));
+  for (let left = sub(whole, add('0', ...out)), n = 0; !isZero(left) && n < parts.length; n++) {
+    const cent = sign(left) > 0 ? '0.01' : '-0.01',
+      /** How far each part stands from what is written for it, on the side where the cent goes. */ off = parts.map((x, i) =>
+        isZero(x) ? '-1' : sign(left) > 0 ? sub(x, out[i]!) : sub(out[i]!, x),
+      ),
+      at = off.reduce((best, x, i) => (cmp(x, off[best]!) > 0 ? i : best), 0);
+    out[at] = add(out[at]!, cent);
+    left = sub(left, cent);
+  }
+  return out;
 }

@@ -18,6 +18,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
     NOTIFY_REQUIRED_CHANNELS: 'none',
     NOTIFY_MAX_DELIVERY_ATTEMPTS: '3',
     NOTIFY_VERIFY_TTL_MINUTES: '15',
+    NOTIFY_VERIFY_CODE_PEPPER: secrets.notifyVerifyCodePepper,
     NOTIFY_ALERT_MAX_ACTIVE_PRICE: '20',
     BANK_PLANS_JSON: testValue('BANK_PLANS_JSON'),
     NOTIFY_ALERT_MAX_EXPIRY_DAYS: '30',
@@ -41,6 +42,13 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
     NOTIFY_TELEGRAM_TEST_OUTBOX: path.join(STATE, 'notify-telegram-outbox.log'),
     NOTIFY_TELEGRAM_WEBHOOK_SECRET: secrets.notifyTelegramWebhook,
     NOTIFY_TELEGRAM_BOT_NAME: '@intafaced_test_bot',
+    ...(process.env.NOTIFY_PUSH_GATEWAY_URL && process.env.NOTIFY_PUSH_GATEWAY_TOKEN && process.env.NOTIFY_PUSH_PUBLIC_KEY
+      ? {
+          NOTIFY_PUSH_GATEWAY_URL: process.env.NOTIFY_PUSH_GATEWAY_URL,
+          NOTIFY_PUSH_GATEWAY_TOKEN: process.env.NOTIFY_PUSH_GATEWAY_TOKEN,
+          NOTIFY_PUSH_PUBLIC_KEY: process.env.NOTIFY_PUSH_PUBLIC_KEY,
+        }
+      : {}),
     TEST_AGE_DOOR: 'on',
   }),
 });

@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { cmp } from '../../base/dec';
 import { still } from '../../base/known';
 import { openVeil } from '../../base/veil';
 import { createReplay } from '../../live/replay';
@@ -23,6 +24,7 @@ import type {
 import Desktop from '../desk';
 import { ReplayRoom } from './index';
 import { MobileTicket } from './mobile-ticket';
+import { AskOf } from '../phone/ten/ask';
 import { OutcomeView } from './outcome';
 import { createReplayPlug } from './replay-plug';
 import { eightHoursAhead } from './ahead.testkit';
@@ -287,6 +289,41 @@ test('the phone accepts the same venue-valid BTC stop in the input, review and r
   expect(sent).toEqual([
     { kind: 'protect', symbol: 'BTC-PERP', stopAction: 'set', stopPrice: '49005', targetAction: 'keep', targetPrice: null },
   ]);
+});
+
+// Catches: a short whose exchange-side end is far away or unknown offered a stop on the wrong side of the price, or a press that sends another decision than it names.
+test('an account’s ten minutes on the phone: each of the four choices sends exactly what it names, and a short’s stop stands above the price', async () => {
+  const sent: ReplayDecision[] = [];
+  const [btc] = SCENARIO.positions;
+  for (const liquidationPrice of [null, '99999']) {
+    const short: ReplayScenarioPublic = { ...SCENARIO, positions: [{ ...btc!, side: 'short', liquidationPrice }] };
+    await act(async () =>
+      root.render(<AskOf key={liquidationPrice} hour={short} market="BTC-PERP" own={false} running={false} onRun={(d) => sent.push(d)} />),
+    );
+    const press = async (label: string) => {
+      const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith(label));
+      if (!button) throw new Error(`Missing ${label}`);
+      await act(async () => button.click());
+    };
+    expect(document.querySelector('h1')?.textContent).toBe('This account was short 2.5 BTC.');
+    expect(document.body.textContent).not.toMatch(/no stop/i);
+    await press('Close');
+    await press('Reverse');
+    await press('Do nothing');
+    expect(sent.splice(0)).toEqual([
+      { kind: 'close', symbol: 'BTC-PERP', share: '1', orderType: 'market', price: null },
+      { kind: 'flip', symbol: 'BTC-PERP' },
+      null,
+    ]);
+    await press('Set a stop');
+    expect(sent).toHaveLength(0);
+    const said = document.querySelector('.tn-pick output')?.textContent?.replace(',', '');
+    await press('Set this stop');
+    const [stop] = sent.splice(0);
+    if (stop?.kind !== 'protect' || !stop.stopPrice) throw new Error('No stop was sent');
+    expect(stop.stopPrice).toBe(said);
+    expect(cmp(stop.stopPrice, btc!.markPrice)).toBe(1);
+  }
 });
 
 test('Desktop renders cleanly on createReplayPlug without infinite re-renders', async () => {

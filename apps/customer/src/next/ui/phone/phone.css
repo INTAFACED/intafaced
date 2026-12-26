@@ -11,7 +11,7 @@
   src: url('../glass/glass.woff2') format('woff2');
   font-weight: 200 900;
   font-stretch: 75% 125%;
-  font-display: block;
+  font-display: swap;
 }
 @property --on {
   syntax: '<number>';
@@ -211,14 +211,15 @@ body {
 .ph .page > :not(.pool) {
   position: relative;
 }
+/* Where the liquid can't be drawn, or stalls in the middle of something, the page and its panes keep the colours it had: nothing turns lighter. */
 .ph .page.bare {
-  background: radial-gradient(120% 60vh at 20% 0, rgb(var(--g3)), rgb(var(--g1)) 70%);
+  background: radial-gradient(120% 60vh at 20% 0, rgb(var(--g1)), rgb(var(--g0)) 70%);
 }
 .ph .page.bare .pool {
   display: none;
 }
 .ph .page.bare .pane {
-  background: rgba(var(--g3), 0.85);
+  background: rgb(var(--g2));
 }
 .ph :is(.home, .markets, .money, .activity) {
   display: flex;
@@ -1824,6 +1825,14 @@ body {
     color: var(--w1);
     text-wrap: balance;
   }
+  /* Beside a sentence about the whole account only a short press has room. A longer one stands under it. */
+  & .ans-top:has(+ .ap) {
+    flex-wrap: wrap;
+    padding-bottom: 4px;
+    & > b {
+      flex-basis: 62%;
+    }
+  }
   & .ans-go {
     flex: none;
     --bh: 36px;
@@ -1880,6 +1889,43 @@ body {
   }
   & .a-words.warn {
     color: var(--warn);
+  }
+}
+/* the account behind the sentence */
+.ph .ans .ap {
+  --ap-ink: var(--w1);
+  --ap-text: var(--w2);
+  --ap-dim: var(--w3);
+  --ap-line: var(--hair);
+  --ap-bed: rgba(var(--t3), 0.08);
+  --ap-stays: rgba(var(--t3), 0.24);
+  --ap-cut: rgba(var(--g0), 0.9);
+  --ap-lead: rgba(var(--t3), 0.06);
+  --ap-up: var(--up);
+  --ap-down: var(--down);
+  --ap-size: 13px;
+  --ap-small: 11px;
+  --ap-round: calc(3px * var(--k));
+  --ap-bar: 20px;
+  --ap-gap: 12px;
+  --ap-pad: 8px;
+  --ap-row: 8px;
+  --ap-way: 5px;
+  margin: 5px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hair);
+  & .ap-row,
+  & .ap-trade {
+    align-items: center;
+  }
+  & .face,
+  & .face .coin {
+    width: 18px;
+    height: 18px;
+  }
+  & .face .coin.letters {
+    line-height: 18px;
+    font-size: 8px;
   }
 }
 .ph .a-told {
@@ -3531,6 +3577,16 @@ body {
   &.two > b.same {
     color: var(--w3);
   }
+  /* a few words where the others have a sum: quieter, and inside the plate */
+  &.two > b.later {
+    width: 96px;
+    margin-inline-start: -4px;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 13px;
+    white-space: normal;
+    color: var(--w3);
+  }
 }
 .ph .f-say {
   padding: 6px var(--pad) 0;
@@ -4078,6 +4134,9 @@ body {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: rgb(var(--g2));
+}
+.ph:has(.page[data-stalled]) .float::before {
+  background: rgb(var(--g1));
 }
 .ph:has(.page[data-stalled]) .lensed {
   display: none;

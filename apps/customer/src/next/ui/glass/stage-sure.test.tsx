@@ -30,7 +30,7 @@ import { useExample, useFirst, type First } from '../first/entry.ts';
 import { openVeil } from '../../base/veil.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Leaving } from '../../plug/waits.ts';
-import type { Activity, Line, Money, Move } from '../../plug/money.ts';
+import type { Activity, Day, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, MadeOf, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
@@ -599,7 +599,7 @@ test('an order that waited tells what filled of it since, and how much of the tr
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'known' })]),
   );
-  expect(box.textContent).toContain('Protected nownothing, it has no stop');
+  expect(box.textContent).toContain('Protected nownothing, it has no auto-sell');
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'unknown' })]),
   );
@@ -1039,6 +1039,32 @@ test('a question about a time nobody shows is read, and then answered', () => {
   plug = { ...plug, fees: () => cell('-7.25') };
   draw(<Ask />);
   expect(box.textContent).toBe('You paid $7.25 in fees in 30 days');
+});
+
+// Catches: "Your past trades are still being read" for good (#18747): the days were asked for, and nobody listened to them, so they were never read.
+test('a question about past trades is read, and then answered', () => {
+  const none = { opened: 0, closed: '0', funding: '0', fees: '0', booked: '0', cents: '0', won: 0, lost: 0 };
+  let tell: (() => void) | null = null,
+    now: Known<readonly Day[]> = { is: 'loading' };
+  const days: Live<readonly Day[]> = { read: () => now, watch: (on) => ((tell = on), () => (tell = null)) },
+    account: Plug['account'] = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  const plug = partial<Plug>({
+    money: partial<Money>({ days: () => days, people: cell([]) }),
+    account,
+    positions: cell([]),
+    holdings: cell([]),
+  });
+  function Ask({ text }: { text: string }): JSX.Element {
+    const heard = useAskedTime(plug, text);
+    return <p>{useKept([text, heard], () => text && asked(plug, text, false)?.title)}</p>;
+  }
+  draw(<Ask text="what is my win rate?" />);
+  expect(box.textContent).toContain('still being read');
+  now = { is: 'known', value: [partial<Day>({ ...none, at: 0, won: 3, lost: 1 })], at: 0 };
+  act(() => tell?.());
+  expect(box.textContent).toContain('You won 3 of 4 trades');
+  draw(<Ask text="" />);
+  expect(tell).toBeNull();
 });
 
 // Catches: the command list keeping the summary forever because both it and the later verdict were already 'known'.

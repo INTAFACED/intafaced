@@ -2513,12 +2513,14 @@ function tradedByOrder(fills: ReadonlyMap<string, { readonly [key: string]: Json
   return new Map([...sums].map(([id, { size, worth, lastMs }]) => [id, { size, price: div(worth, size), lastMs }]));
 }
 
-/** What is left of it stays, so what it was for is what it traded and what is left. */
+/** What is left of it stays, so what it is for is what it traded and what is left. The size it was sent with stays known beside it. */
 function withTraded(order: UserVenueOrder, { size, price }: Traded): UserVenueOrder {
   const live = order.status === 'open' || order.status === 'partially_filled';
+  const amount = add(size, sub(order.amount, order.filled));
   return {
     ...order,
-    amount: add(size, sub(order.amount, order.filled)),
+    amount,
+    ...(amount === order.amount ? {} : { sentAmount: order.amount }),
     filled: size,
     averagePrice: price,
     ...(live ? { status: size === ZERO ? 'open' : 'partially_filled' } : {}),

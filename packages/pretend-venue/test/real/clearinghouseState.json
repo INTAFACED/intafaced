@@ -1,0 +1,88 @@
+{
+  "marginSummary": {
+    "accountValue": "624.795615",
+    "totalNtlPos": "518.41402",
+    "totalRawUsd": "546.467875",
+    "totalMarginUsed": "103.682804"
+  },
+  "crossMarginSummary": {
+    "accountValue": "624.795615",
+    "totalNtlPos": "518.41402",
+    "totalRawUsd": "546.467875",
+    "totalMarginUsed": "103.682804"
+  },
+  "crossMaintenanceMarginUsed": "9.655915",
+  "withdrawable": "515.216767",
+  "assetPositions": [
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "SOL",
+        "szi": "-0.43",
+        "leverage": {
+          "type": "cross",
+          "value": 5
+        },
+        "entryPx": "57.098",
+        "positionValue": "25.01224",
+        "unrealizedPnl": "-0.4601",
+        "returnOnEquity": "-0.0936985534",
+        "liquidationPx": "1420.6036589147",
+        "marginUsed": "5.002448",
+        "maxLeverage": 10,
+        "cumFunding": {
+          "allTime": "-0.383934",
+          "sinceOpen": "0.058456",
+          "sinceChange": "0.058456"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "BTC",
+        "szi": "-0.00417",
+        "leverage": {
+          "type": "cross",
+          "value": 5
+        },
+        "entryPx": "46735.5",
+        "positionValue": "195.0309",
+        "unrealizedPnl": "-0.14361",
+        "returnOnEquity": "-0.0036844373",
+        "liquidationPx": "192464.3363235338",
+        "marginUsed": "39.00618",
+        "maxLeverage": 40,
+        "cumFunding": {
+          "allTime": "-377.888762",
+          "sinceOpen": "0.0",
+          "sinceChange": "0.0"
+        }
+      }
+    },
+    {
+      "type": "oneWay",
+      "position": {
+        "coin": "ETH",
+        "szi": "0.1964",
+        "leverage": {
+          "type": "cross",
+          "value": 5
+        },
+        "entryPx": "1520.05",
+        "positionValue": "298.37088",
+        "unrealizedPnl": "-0.167814",
+        "returnOnEquity": "-0.0028105904",
+        "liquidationPx": null,
+        "marginUsed": "59.674176",
+        "maxLeverage": 25,
+        "cumFunding": {
+          "allTime": "-217.91416",
+          "sinceOpen": "0.0",
+          "sinceChange": "0.0"
+        }
+      }
+    }
+  ],
+  "time": 1797997510798
+}

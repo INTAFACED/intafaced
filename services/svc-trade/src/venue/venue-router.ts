@@ -1,4 +1,5 @@
 import type { Principal } from '@intafaced/auth';
+import type { VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import {
   VenueRefusalError,
   isTestVenue,
@@ -147,6 +148,18 @@ export class UserVenueRouter {
   async doorOfAction(principal: Principal, actionKey: string): Promise<UserVenueDoor> {
     const row = await this.deps.store.find(principal.userId, (actionKey ?? '').trim());
     return row ? this.door(row.prepared.venueId) : this.primary;
+  }
+
+  /** What became of an action without an answer, also of one for a venue that isn't connected here any more. */
+  async settle(principal: Principal, actionKey: string): Promise<VenueActionSettled> {
+    try {
+      return await (await this.doorOfAction(principal, actionKey)).settleUnanswered(principal, actionKey);
+    } catch (err) {
+      if (!(err instanceof UserVenueDoorError) || err.code !== 'trade.venue_unknown') throw err;
+      // A venue that couldn't be reached since we started hasn't told its name: it may be the one.
+      if (this.deps.doors.some((d) => d.connectedVenueId === null)) return { state: 'waiting', detail: null };
+      return this.primary.settleUnanswered(principal, actionKey, true);
+    }
   }
 
   async submit(principal: Principal, actionKey: string, signature: VenueSignature): Promise<SubmitAnswer> {

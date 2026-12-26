@@ -48,6 +48,12 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   They never meet another person, and nothing they do shows in the prices anybody sees.
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and
   only then true, so a stop at any moment loses nothing. `src/adds-up.property.test.ts` replays random days and restarts.
+- **A full hour's funding is owed from the hour on, and comes to the same whenever it is paid** (`src/owed.ts`). What it rests on is written
+  down as the hour strikes: the size, the price, and on isolated margin what the position has. Until the published rate is read, every figure
+  and every decision counts it with the rate the exchange expected. What closed a part of the position meanwhile is worked out again with the
+  payment in it. `src/owed.property.test.ts` plays each random day twice, paid at once and paid late, and both end equal to the last digit.
+- **The rates of nearly all markets come in one read** (`src/rates.ts`), out of the public statement of the exchange's own liquidity vault, which
+  holds nearly every market. The few that aren't in it are read one by one, with a small share of each minute, behind everybody who waits.
 - **The real market's closed candles** lie in a file of their own beside it. It may be deleted at any time.
 - **No price, no fill.** When a market's live prices are away, only cancelling works there. A resting order that the price
   passed meanwhile is worked out from the real trades of that time, or stays open.

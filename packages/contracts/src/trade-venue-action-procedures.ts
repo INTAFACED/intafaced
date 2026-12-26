@@ -4,10 +4,11 @@ import { defineProcedure } from './procedure.js';
 /**
  * What became of an action whose answer never came back. `never_sent`: our service hadn't sent it and has withdrawn it, so
  * it can't go out later. `lapsed`: it went out, the exchange shows no order of it, and its deadline there is over.
- * `waiting`: it may still arrive.
+ * `waiting`: it may still arrive. `elsewhere`: it was signed for an exchange that this service no longer trades on, so nobody
+ * here will ever learn what became of it.
  */
 export const venueActionSettledSchema = z.object({
-  state: z.enum(['accepted', 'refused', 'never_sent', 'lapsed', 'waiting']),
+  state: z.enum(['accepted', 'refused', 'never_sent', 'lapsed', 'waiting', 'elsewhere']),
   detail: z.string().nullable(),
 });
 export type VenueActionSettled = z.infer<typeof venueActionSettledSchema>;

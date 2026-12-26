@@ -2,7 +2,7 @@ import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
 import { atThat } from '../../../base/at-price';
-import { aheadAt, atExit, atStop, atTarget } from '../../../base/exits.ts';
+import { aheadAt, atExit, atStop, atTarget, winsAt } from '../../../base/exits.ts';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
@@ -21,7 +21,6 @@ import {
   Tool,
   useDeskEvents,
   useFeed,
-  useOpening,
   useMarket,
   usePlug,
   useShell,
@@ -453,7 +452,7 @@ function View({
           }}
           onBlur={() => stage?.look(null)}
         />
-        {stage && (
+        {stage ? (
           <>
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
@@ -467,6 +466,10 @@ function View({
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
             {played && <Replay key={played.id} trade={played} stage={stage} m={m} close={() => play(null)} />}
           </>
+        ) : (
+          <div className="pending" role="status">
+            Loading candles…
+          </div>
         )}
       </div>
     </section>
@@ -744,20 +747,11 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
     s = useSlot(stage.state),
     plug = usePlug(),
     q = useFeed(useMemo(() => plug.quote(m.id), [plug, m.id])),
-    opening = useOpening(),
     late = useLate(!c && s.is === 'loading');
   if (!c)
     return (
       <div className="pending" role="status">
-        {s.is === 'loading'
-          ? opening
-            ? null
-            : late
-              ? LATE
-              : 'Loading candles…'
-          : s.is === 'unknown'
-            ? s.why || 'No candles'
-            : 'No candles yet'}
+        {s.is === 'loading' ? (late ? LATE : 'Loading candles…') : s.is === 'unknown' ? s.why || 'No candles' : 'No candles yet'}
       </div>
     );
   const waits = stage.waits && !r.chosen; // only the price is here, its candle is on its way
@@ -1176,7 +1170,7 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
         : end === 'stop'
           ? plan.preview.ifStop
           : end === 'target'
-            ? plan.preview.ifTarget
+            ? winsAt(plan.preview)
             : madeAt(plan, from, at);
   const far = Math.abs(Number(away)),
     way = cmp(at, now) < 0 ? ('down' as const) : ('up' as const),
@@ -1293,7 +1287,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
     refused = no && dollars(no);
   const away = q?.mark ? div(sub(card.price, q.mark), q.mark, 'half-up') : null;
   const stands = card.still && !drafted ? (card.as === 'stop' ? mine?.stop : mine?.target) : null;
-  const result = stands ? atExit(stands) : card.as === 'stop' ? atStop(preview) : card.as === 'target' ? atTarget(preview) : null;
+  const result = stands ? atExit(stands) : card.as === 'stop' ? atStop(preview) : card.as === 'target' ? winsAt(preview) : null;
   const fromNow = card.as !== 'price' && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,

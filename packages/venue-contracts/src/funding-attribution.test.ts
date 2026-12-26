@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyHourlyMarks, fundingMatchesTrade } from './funding-attribution.js';
+import { dailyHourlyMarks, fundingMatchesTrade, fundingUnclear } from './funding-attribution.js';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -42,5 +42,20 @@ describe('daily-aggregated funding attribution', () => {
     expect(fundingMatchesTrade({ periodAtMs: day1, side: 'long', samples: 1 }, trade, [])).toBe(false);
     expect(fundingMatchesTrade({ periodAtMs: day1 + 17 * HOUR, side: 'long' }, trade, [])).toBe(true);
     expect(fundingMatchesTrade({ periodAtMs: day1 + 17 * HOUR, side: 'long', samples: 1 }, trade, [])).toBe(true);
+  });
+
+  // Catches: a trade's total that lacks a part of a day's sum and says nothing about it.
+  it('says that a trade’s funding isn’t known where a day’s sum touches it and isn’t its own', () => {
+    const trade = { side: 'long' as const, openedAt: utc('2026-11-10T16:29:00.000Z'), closedAt: utc('2026-11-14T16:10:00.000Z') };
+    const other = { openedAt: utc('2026-11-14T17:30:00.000Z'), closedAt: Number.POSITIVE_INFINITY };
+    const day = (periodAtMs: number, samples: number, side: 'long' | 'short' = 'long') => ({ periodAtMs, side, samples });
+    expect(fundingUnclear(day(day5, 23), trade, [other])).toBe(true);
+    expect(fundingUnclear(day(day5, 17), trade, [other])).toBe(true);
+    expect(fundingUnclear(day(day1, 6), trade, [])).toBe(true);
+    // Its own whole row, the other side's, a day it never crossed, and an hourly payment leave nothing open.
+    expect(fundingUnclear(day(day5, 17), trade, [])).toBe(false);
+    expect(fundingUnclear(day(day5, 23, 'short'), trade, [other])).toBe(false);
+    expect(fundingUnclear(day(day1 - DAY, 24), trade, [])).toBe(false);
+    expect(fundingUnclear({ periodAtMs: day1, side: 'long' }, trade, [])).toBe(false);
   });
 });

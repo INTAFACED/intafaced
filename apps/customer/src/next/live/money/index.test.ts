@@ -1680,8 +1680,16 @@ describe('whose money it is', () => {
     w.venueStatus.set({ up: null, closed: null });
     expect(fees.read().is).toBe('loading');
     expect(says({ feeBps: 'none' }).is).toBe('unknown');
-    expect(says({ feeBps: '2' })).toMatchObject({ value: { trading: [{ now: { exchange: '0.0007', ours: '0.0002' } }] } });
-    expect(says(null)).toMatchObject({ value: { trading: [{ now: { exchange: '0.0007', ours: '0' } }] } });
+    // Of a coin we take our part when it is sold, and nothing when it is bought.
+    expect(says({ feeBps: '2' })).toMatchObject({
+      value: {
+        trading: [
+          { name: 'Buying a coin', now: { exchange: '0.0007', ours: '0' } },
+          { name: 'Selling a coin', now: { exchange: '0.0007', ours: '0.0002' } },
+        ],
+      },
+    });
+    expect(says(null)).toMatchObject({ value: { trading: [{ name: 'Coins to own', now: { exchange: '0.0007', ours: '0' } }] } });
   });
   it('sends nothing', async () => {
     const { moneyWith } = await import('./rooms');

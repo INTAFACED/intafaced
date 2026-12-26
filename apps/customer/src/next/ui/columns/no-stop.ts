@@ -1,12 +1,14 @@
 /** What stands to be lost without a stop, for the form that sets one. */
 import { max, neg } from '../../base/dec.ts';
-import type { Account, Danger, Dec, MarketId, Position } from '../../plug.ts';
+import { stopNoun } from '../../base/stop-words.ts';
+import type { Account, Danger, Dec, MarketId, Position, Side } from '../../plug.ts';
 import { cash } from './kit.tsx';
 
 interface Open {
   market: MarketId;
   value: Dec | null;
   coin: boolean;
+  side?: Side;
 }
 /**
  * The size of a trade is no loss: with 15,106 dollars of Bitcoin on 2,630 in the account, 2,613 can go. So this says the figure that Home and
@@ -18,12 +20,13 @@ const loss = (dangers: readonly Danger[] | null | undefined, market: MarketId): 
   return one?.cost ? `about ${cash(one.cost)}${one.when ? ` ${one.when.replace(/^at worst, /, '')}` : ''}` : null;
 };
 /** A coin somebody owns has nothing borrowed behind it: all of it can go. */
-export function withoutStop(dangers: readonly Danger[] | null | undefined, { market, value, coin }: Open): string {
-  if (coin) return value ? `Without a stop you can lose all of it: ${cash(value)}.` : 'Without a stop you can lose all of it.';
+export function withoutStop(dangers: readonly Danger[] | null | undefined, { market, value, coin, side }: Open): string {
+  const guard = stopNoun(coin ? 'coin' : side);
+  if (coin) return value ? `Without an ${guard} you can lose all of it: ${cash(value)}.` : `Without an ${guard} you can lose all of it.`;
   const lost = loss(dangers, market);
   return lost
-    ? `Without a stop you can lose ${lost}.`
-    : 'Without a stop only the exchange ends this trade, by force. What that can cost isn’t known right now.';
+    ? `Without an ${guard} you can lose ${lost}.`
+    : `Without an ${guard} only the exchange ends this trade, by force. What that can cost isn’t known right now.`;
 }
 /** The same after the words "Without one". */
 export const withoutOne = (dangers: readonly Danger[] | null | undefined, { market, value, coin }: Open): string => {

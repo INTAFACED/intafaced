@@ -86,6 +86,7 @@ export function DualRaceChart({
   changedLabel,
   identical,
   compact = false,
+  head = null,
 }: {
   readonly baselineFrames: readonly ReplayFrame[];
   readonly changedFrames: readonly ReplayFrame[];
@@ -96,6 +97,11 @@ export function DualRaceChart({
   readonly changedLabel: string;
   readonly identical: boolean;
   readonly compact?: boolean;
+  /** How far both lines are on their way to the next moment. */ readonly head?: {
+    readonly atMs: number;
+    readonly a: Dec;
+    readonly b: Dec;
+  } | null;
 }) {
   const gradId = useId();
   const veiled = useVeiled();
@@ -106,8 +112,13 @@ export function DualRaceChart({
   const count = Math.min(baselineFrames.length, changedFrames.length);
   const clamped = Math.max(0, Math.min(stepIndex, Math.max(0, count - 1)));
   const finished = clamped >= count - 1;
-  const visA = baselineFrames.slice(0, clamped + 1);
-  const visB = changedFrames.slice(0, clamped + 1);
+  const drawn = (frames: readonly ReplayFrame[], at: Dec | undefined): readonly ReplayFrame[] => {
+    const all = frames.slice(0, clamped + 1),
+      last = all.at(-1);
+    return head && at !== undefined && last ? [...all, { ...last, atMs: head.atMs, equity: at, events: [] }] : all;
+  };
+  const visA = drawn(baselineFrames, head?.a);
+  const visB = drawn(changedFrames, head?.b);
   const lastA = visA.at(-1);
   const lastB = visB.at(-1);
   const startEq = toPixel(baselineFrames[0]?.equity ?? '0');
@@ -727,7 +738,6 @@ export function T0CandleChart({
 
   const prices: number[] = [toPixel(markPrice)];
   for (const c of candles) prices.push(toPixel(c.highPrice), toPixel(c.lowPrice));
-  if (position) prices.push(toPixel(position.entryPrice));
   const rawMin = Math.min(...prices);
   const rawMax = Math.max(...prices);
   const padP = Math.max((rawMax - rawMin) * 0.14, Math.max(rawMax * 0.0005, 0.0001));

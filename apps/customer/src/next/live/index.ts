@@ -12,6 +12,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
+import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
@@ -320,7 +321,11 @@ const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get
   let at = posRead.at;
   for (const pos of posRead.value) {
     const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
-    if (!has(past)) continue;
+    if (!has(past)) {
+      // Read and not there is an answer too: whoever waits for the worst day of every trade stops waiting.
+      if (past.missing === 'unread') byMarket[pos.market] = { down: null, up: null };
+      continue;
+    }
     const raw = past.value;
     const cached = worstDayCache.get(raw);
     const move =
@@ -558,6 +563,10 @@ const safeMoney = createSafeMoneyPart({
     return sum ? account.withdrawable(get, sum) : null;
   },
   tradingStays: (get) => stays(get(venueStatus).up),
+  tradingComing: (get) =>
+    [get(account.risked), get(account.ownListing), account.summary(get), account.mode(get)].some(
+      (one) => 'missing' in one && one.missing === 'loading',
+    ),
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   trades,
@@ -667,6 +676,16 @@ const person = createPerson({
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
+const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly NoticeWay[]> => {
+  const telling = person.telling;
+  if (!telling) return { is: 'known', value: [], at: 0 };
+  const state = get(telling);
+  if (!('value' in state)) return state;
+  const push = state.value.ways.find((w) => w.way === 'push');
+  const value: readonly NoticeWay[] =
+    push && push.state === 'on' && push.here === true ? [{ id: 'push', state: 'on', words: push.words }] : [];
+  return { ...state, value };
+});
 const lineKept = keeper(riskScope, { visitor: false });
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
@@ -690,7 +709,7 @@ const oneLine = createLines({
   silence: safeMoneyStore.silence,
   dayOffered: safeMoneyStore.dayOffered,
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
-  noticeWays: alerts.ways,
+  noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
   extraLines: [safeMoney.line],
 });

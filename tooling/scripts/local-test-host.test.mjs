@@ -21,6 +21,18 @@ import {
 import { environEntries, outsideAddresses } from '../beta/beta-host.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * A free port that nobody is given by chance. Linux hands out those from 32768 up to whoever asks for any port, so one that was only looked at could belong to
+ * another test by the time a service opened it (main was red for it on 26 Dec 2026).
+ */
+const freePort = (tries = 50) =>
+  new Promise((resolve, reject) => {
+    const port = 20_000 + Math.floor(Math.random() * 12_000);
+    const s = net.createServer();
+    s.once('error', (error) => (tries > 1 ? resolve(freePort(tries - 1)) : reject(error)));
+    s.listen(port, '127.0.0.1', () => s.close((error) => (error ? reject(error) : resolve(port))));
+  });
 const REPO = path.resolve(HERE, '..', '..');
 
 test('encodeHostSpawnEnv preserves every hosted service URL in OS environ for beta fundsCheck', () => {
@@ -97,17 +109,6 @@ process.once('SIGTERM', () => {
   const entryA = makeService(svcDirA, 'v1');
   const entryB = makeService(svcDirB, 'v1');
 
-  // Grab 2 ephemeral ports cleanly.
-  const freePort = async () => {
-    const net = await import('node:net');
-    return new Promise((resolve, reject) => {
-      const s = net.createServer();
-      s.listen(0, '127.0.0.1', () => {
-        const { port } = s.address();
-        s.close((err) => (err ? reject(err) : resolve(port)));
-      });
-    });
-  };
   const portA = await freePort();
   const portB = await freePort();
 
@@ -405,14 +406,6 @@ test('concurrent cold starts reuse a busy host instead of shutting it down and s
   fs.mkdirSync(path.join(stateDir, 'logs'), { recursive: true });
   fs.mkdirSync(path.join(stateDir, 'run'), { recursive: true });
 
-  const freePort = () =>
-    new Promise((resolve, reject) => {
-      const s = net.createServer();
-      s.listen(0, '127.0.0.1', () => {
-        const { port } = s.address();
-        s.close((err) => (err ? reject(err) : resolve(port)));
-      });
-    });
   const portA = await freePort();
   const portB = await freePort();
   let markEntered;

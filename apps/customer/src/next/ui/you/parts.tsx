@@ -607,9 +607,9 @@ export function Log({ most = 40 }: { most?: number }): JSX.Element {
 
 // ---------------------------------------------------------------- how others see them, and how the app looks to them
 
-/** By which ways it reaches them now, in a word or two. */
+/** By which ways it reaches them now, in a word or two. Push and Telegram carry only their own urgent notices, not general categories. */
 const toldOf = ({ ways, about }: Told): string => {
-  const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.state === 'on').length,
+  const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.way !== 'push' && w.state === 'on').length,
     off = about.filter((a) => !a.on.length).length;
   return `${out ? `in the app and ${out} more` : 'in the app'}${off ? `, ${off} off` : ''}`;
 };

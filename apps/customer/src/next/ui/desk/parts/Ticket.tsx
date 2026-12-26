@@ -2,7 +2,7 @@ import { madeInCents } from '../../../base/total.ts';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
-import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -10,7 +10,7 @@ import { still } from '../../../base/still.ts';
 import { accountWord } from '../../../base/borrowed.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
-import { Snapshot } from './Snapshot';
+import { LastWeek, Snapshot } from './Snapshot';
 import { StopHistory } from './PriceStudy';
 import { asRead, coverage, useNearLiquidation } from '../protection';
 import { useMeant } from '../../columns/meant.ts';
@@ -260,14 +260,17 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
   const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
+  const aim = part && !own ? null : v?.effect === 'opens' || own ? targetOf(v) : null;
   const ifTarget =
     (selected && !coverage(selected, 'target').full) || !stands('target')
       ? null
       : part
         ? own
-          ? (v?.ownIfTarget ?? null)
+          ? v?.ownIfTarget != null
+            ? aim!.makes
+            : null
           : null
-        : atTarget(v);
+        : (aim?.makes ?? atTarget(v));
   const exitLabel = (what: 'stop' | 'target') => {
     const fromNow = !own && aheadAt(v, what) !== null;
     const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
@@ -407,6 +410,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           sizeStep: m.sizeStep,
           hasContext: impactContext,
           sized: Boolean(t.draft?.do === 'open' && v?.size),
+          never: !t.p.previewChanges,
           availableAfter: sums.freeAfter,
           exactAfterFree: v?.after?.free ?? null,
         })
@@ -458,12 +462,12 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       'close ' + t.sizeValue + '%'
     ) : t.ladder ? (
       <>
-        {t.count}-step <span className="direction">{side}</span>
+        {t.count}-step <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>
       </>
     ) : (
       <>
         {pos?.side === side ? 'add to ' : ''}
-        <span className="direction">{side}</span>
+        <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>
       </>
     );
   const { popup, review, go: walk } = useShell(),
@@ -523,21 +527,26 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           : DESK_URGENCY_RANK['safe-money']
         : null;
   /** What the order does, in one sentence. While something is still to be allowed it stands above that: nobody says yes to an order they haven't read. */
-  const does =
-    byLoss && v?.size && loss ? (
-      <LossLine
-        side={side}
-        coin={m.base}
-        size={units(v.size)}
-        at={price(t.stopValue, m)}
-        cost={cash(round(abs(loss), 2, 'ceil'))}
-        edit={changeStop}
-      />
-    ) : null;
+  /** What stands in this order's way whatever is allowed. Said before that: nobody allows trading for an order that can't go. */
+  const refused = t.next && v?.problems.find((x) => x.weight === 'stops' && !x.next && !x.reading);
+  const does = refused ? (
+    dollars(refused.words)
+  ) : byLoss && v?.size && loss ? (
+    <LossLine
+      side={side}
+      coin={m.base}
+      size={units(v.size)}
+      at={price(t.stopValue, m)}
+      cost={cash(round(abs(loss), 2, 'ceil'))}
+      edit={changeStop}
+    />
+  ) : null;
   const showTicketLine = useDeskTicketGate(ticketLineRank);
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
+  // Without an amount and without a trade here there is nothing to work out yet: the column stays as it was before they signed in.
+  const bare = !pos && t.sizeText === '' && t.p.replayUntil === undefined;
   return (
     <section className="panel ticket" data-market={m.id}>
       <Head name={m.open ? 'Order' : 'Market closed'}>
@@ -562,6 +571,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         data-ladder-estimate={t.ladder ? estimate : undefined}
         style={t.ladder ? ({ '--rung-rows': Math.ceil(t.count / rungColumns(t.count)) } as React.CSSProperties) : undefined}
         data-open={t.typed || undefined}
+        data-guest={guest || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
           e.preventDefault();
@@ -941,6 +951,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                     <span>
                       {exitLabel('target')}
                       <b className={tone(ifTarget)}>{makes(ifTarget)}</b>
+                      {aim?.limit && <small>{makes(aim.limit.makes) + ' opened at ' + price(aim.limit.price, m)}</small>}
                     </span>
                   )}
                 </div>
@@ -995,6 +1006,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               dollars(t.warning)
             ) : !t.next && shownImpact ? (
               <>
+                {does && <span className="does">{does}</span>}
                 {shownImpact.parts.map((part, idx) => {
                   const text = hidden ? cover(part.text) : part.text;
                   return part.red ? (
@@ -1082,6 +1094,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         </div>
         {q && t.account.is === 'known' && t.q.is === 'known' && !selected && <Profile m={m} t={t} />}
         {t.p.replayUntil !== undefined ? null : t.online && m.open ? <DepthCost m={m} /> : <Snapshot m={m} />}
+        {(guest || bare) && t.online && m.open && <LastWeek m={m} />}
         {q && t.account.is === 'known' && t.q.is === 'known' && <AtLevels m={m} t={t} />}
         {pos && t.p.mode !== 'watching' && (
           <div className="chips">

@@ -188,6 +188,95 @@ test.each<[string, JSX.Element]>([
   expect(sent).toHaveLength(1);
 });
 
+// Catches: "Hold to long" without a word for an order that was typed or spoken, where the form says that it leaves too little for the rent and
+// moves the liquidation of another trade (seen on the beta). A review is the only page such an order meets.
+test.each<[string, (draft: Draft, source: Plug) => JSX.Element]>([
+  [
+    'the desk',
+    (draft, source) => (
+      <Engine.Provider value={source}>
+        <Shell.Provider value={{ review: () => undefined, tell: () => undefined, market: 'ETH-PERP' } as never}>
+          <DeskReview draft={draft} close={() => undefined} accepted={() => undefined} />
+        </Shell.Provider>
+      </Engine.Provider>
+    ),
+  ],
+  ['the Mac', (draft, source) => inHouse(<MacOrder draft={draft} />, source)],
+  ['the phone', (draft, source) => inHouse(<PhoneSure draft={draft} at={0} />, source)],
+])('%s: the review says what an order endangers, cuts it on a press, and holds nothing up', async (_, page) => {
+  const eth = partial<Market>({
+      id: 'ETH-PERP',
+      base: 'ETH',
+      quote: 'USDC',
+      name: 'Ethereum',
+      kind: 'perp',
+      open: true,
+      sizeStep: '0.01',
+      minValue: '10',
+      priceStep: () => '0.1',
+    }),
+    btc = partial<Position>({ market: 'BTC-PERP', side: 'long', size: '1', mark: '49000', guardsRead: 'known' }),
+    draft: Draft = {
+      do: 'open',
+      market: 'ETH-PERP',
+      side: 'long',
+      size: { in: 'quote', amount: '31000' },
+      kind: 'market',
+      stop: '2900',
+      target: 'none',
+    },
+    whole = (d: Draft) => d.do === 'open' && 'amount' in d.size && d.size.amount === '31000',
+    preview = (d: Draft) => ({
+      ...order,
+      effect: 'opens',
+      size: whole(d) ? '10' : '1.67',
+      impact: !whole(d)
+        ? { status: 'safe' }
+        : {
+            status: 'danger',
+            unknownReasons: [],
+            withdrawableBefore: null,
+            withdrawableAfter: null,
+            tradesInDanger: [{ market: 'BTC-PERP', side: 'long', reasons: ['stop_invalidated'], liqAfter: '48435.3', roomAfter: '0.01' }],
+            billsInDanger: [{ name: 'Rent', amount: '2500', cumulativeNeeded: '2500', availableAfter: '0', shortfallAfter: '2500' }],
+            smallestCut: { is: 'cut', maxSafeSize: '1.67', belowMinOrder: false },
+          },
+    }),
+    gone: Draft[] = [],
+    price = { is: 'known', value: partial<Quote>({ mark: '3000' }), at: Date.now() } as const,
+    quote: Live<Quote> = { read: () => price, watch: () => () => undefined },
+    book = plug.book('ETH-PERP'),
+    source = partial<Plug>({
+      ...plug,
+      markets: live([eth]),
+      positions: live([btc]),
+      quote: () => quote,
+      book: () => book,
+      preview: (d) => preview(d) as never,
+      // The engine's own review doesn't carry it, as on the beta.
+      review: async (d) => review({ draft: d, preview: { ...preview(d), impact: undefined } }) as never,
+      send: ((r: { draft: Draft; id: string }) => (gone.push(r.draft), send(r))) as never,
+    });
+  const danger = 'Moves the liquidation of your BTC long to 48,435.30 and leaves $2,500 too little for Rent';
+  await act(async () => root.render(page(draft, source)));
+  await pass(700);
+  expect(box.textContent).toContain(danger);
+  // It only says it.
+  await press();
+  expect(gone).toMatchObject([draft]);
+  expect(box.textContent).toContain(danger);
+
+  await act(async () => root.render(<div />));
+  await act(async () => root.render(page(draft, source)));
+  await pass(700);
+  await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Cut to'))!.click());
+  await pass(700);
+  expect(box.textContent).not.toContain('too little');
+  await press();
+  expect(gone[1]).toMatchObject({ ...draft, size: { in: 'quote', amount: '4984.95' } });
+  expect(gone).toHaveLength(2);
+});
+
 const stop: Draft = { do: 'protect', market: 'ETH-PERP', stop: '2900', target: 'keep' };
 const PAGES: readonly [string, (draft: Draft, source?: Plug) => JSX.Element][] = [
   ['the Mac', (draft, source) => inHouse(<MacOrder draft={draft} />, source)],

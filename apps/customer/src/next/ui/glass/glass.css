@@ -8,7 +8,7 @@
   src: url('./glass.woff2') format('woff2');
   font-weight: 200 900;
   font-stretch: 75% 125%;
-  font-display: block;
+  font-display: swap;
 }
 @property --on {
   syntax: '<number>';
@@ -297,6 +297,20 @@ body {
 .glass.wide main {
   right: calc(38% + 24px);
 }
+/* Home already gives the dock this room before its chart and stylesheet arrive. */
+.glass .stage.dock,
+.glass .pane.dock-opening {
+  position: absolute !important;
+  right: 14px;
+  top: 64px;
+  bottom: 14px;
+  width: 38%;
+}
+.glass.wide .stage.dock,
+.glass .pane.dock-opening,
+.glass .dock-opening .later p[role='status'] {
+  animation: none;
+}
 /* A room or a box that broke says so in its own place, and everything beside it goes on. */
 .glass .broken {
   display: grid;
@@ -327,6 +341,26 @@ body {
   position: relative !important;
   inset: auto;
   width: auto;
+}
+/* The market list and the chart arrive separately. Reserve both columns before either file arrives. */
+.glass .split.markets {
+  grid-template-columns: minmax(0, 45.6%) minmax(0, 1fr);
+  @media (min-width: 2600px) {
+    grid-template-columns: minmax(0, min(53%, 2100px)) minmax(0, 1fr);
+  }
+  @media (max-width: 1400px) {
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+  }
+  & > .pane,
+  & > .overview > .pane,
+  & .later p[role='status'] {
+    animation: none;
+  }
+}
+.glass .market-wait {
+  margin: auto;
+  color: var(--w2);
+  font-size: 13px;
 }
 .glass .pane {
   position: relative;
@@ -361,23 +395,11 @@ body {
 .home.vast .watch {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-.home .hero {
-  animation-delay: 0.04s;
-}
-.home .aside > :nth-child(1) {
-  animation-delay: 0.1s;
-}
-.home .mid > * {
-  animation-delay: 0.14s;
-}
-.home .coins {
-  animation-delay: 0.18s;
-}
-.home .aside > :nth-child(2) {
-  animation-delay: 0.16s;
-}
-.home .aside > :nth-child(3) {
-  animation-delay: 0.22s;
+/* Keep the frame aligned with Home from the first paint. Only the room inside it changes. */
+.glass > .bar .pane,
+.glass > .rail.pane,
+.glass .home .pane {
+  animation: none;
 }
 
 /* ---- the small pieces */
@@ -1362,6 +1384,18 @@ body {
     opacity: 0;
   }
 }
+.home .tile .chart-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  font-size: 11px;
+  color: var(--w3);
+}
+.home .tile .small[data-drawn] + .chart-wait {
+  display: none;
+}
 .home .tile .item {
   flex: 1;
   flex-direction: column;
@@ -1477,8 +1511,8 @@ body {
 .home .list-empty {
   flex: 1 1 auto;
 }
-/* nothing to offer: one line, and what somebody owns takes the room */
-.home .offer:not(:has(.item)) {
+/* Only shorten an empty offer when holdings can take its place. On a first visit it owns the column. */
+.home .coins + .offer:not(:has(.item)) {
   flex: none;
 }
 .home .own:not(:has(.offer .item)) .coins {

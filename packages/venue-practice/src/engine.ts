@@ -1,9 +1,13 @@
 import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  builderFeeOnOrder,
+  builderFeeSharesProblem,
   isTriggerEntry,
+  splitBuilderFee,
   triggerEntryProblem,
   VenueRefusalError,
   venueClientOrderId,
+  type OrderBuilderFee,
   type PlaceUserOrderIntent,
   type UserVenueFill,
   type UserVenueOrder,
@@ -27,6 +31,7 @@ export class DuplicateClientOrderIdError extends VenueRefusalError {
 }
 import {
   atLeastZero,
+  behind,
   bookFill,
   freeCoin,
   holdsOf,
@@ -42,8 +47,11 @@ import {
   takenKey,
   walkBook,
   type AccountState,
+  type FarBook,
+  type FarBooks,
   type Level,
   type OpenLiquidation,
+  type OwedFunding,
   type PlacedOrder,
   type PositionRisk,
   type Risk,
@@ -52,7 +60,14 @@ import { AccountChange, orderKey } from './change.js';
 import { bookCoin, coinOf, COIN_UNIT, heldOf, tradedAs } from './coins.js';
 import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
 import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
+import { settleOwed, withOwed, type HourTerms } from './owed.js';
+import type { RatesByMarket } from './rates.js';
 import type { PointRow, PracticeStore } from './store.js';
+
+/** A step of ten dollars and one of a hundred, for a coin at 50,000: ten and forty times as deep as the live book. */
+const FAR_FIGURES = [4, 3] as const;
+/** A large order waits no longer than this for what rests behind the nearest steps. */
+const FAR_BOOK_MS = 1_500;
 
 export interface RealLevel {
   readonly px: string;
@@ -104,12 +119,12 @@ interface RealBar {
 
 /** The real market's own history, asked for only when something here needs it. */
 export interface RealHistory {
-  /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
+  /** What rests far from the price, in wide steps. Only the part of a market order that the nearest steps can't hold is filled from it. */
   wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
   candles(want: CandleWant): Promise<readonly RealBar[]>;
-  /** What is known of them after at most `patienceMs`, and until when nothing is missing from it. */
+  /** What is known of them after at most `patienceMs`, and until when nothing is missing from it. At once if that is no more than the last `goodForMs`. */
   candlesSoFar(
-    want: CandleWant & { readonly patienceMs?: number },
+    want: CandleWant & { readonly patienceMs?: number; readonly goodForMs?: number },
   ): Promise<{ readonly rows: readonly RealBar[]; readonly wholeToMs: number }>;
   fundingHistory(want: {
     readonly coin: string;
@@ -118,6 +133,8 @@ export interface RealHistory {
     readonly turn?: ReadTurn;
     readonly signal?: AbortSignal;
   }): Promise<readonly { readonly timeMs: number; readonly rate: string; readonly premium: string | null }[]>;
+  /** The published rates of nearly every market in one read. Null: not for this time. */
+  ratesOfMany?(want: { readonly startMs: number; readonly nowMs: number }): Promise<RatesByMarket | null>;
 }
 
 export interface PracticeOptions {
@@ -171,6 +188,17 @@ const PRICES_SILENT_MS = 60_000;
 const ORACLE_AT_HOUR_MS = 60_000;
 const POINT_EVERY_MS = 300_000;
 const FUNDING_EVERY_MS = 20_000;
+/** So long after an hour the one read of nearly all rates is waited for. Then each market is read by itself. */
+const AT_ONCE_PATIENCE_MS = 120_000;
+/** After a longer time without us each market is read by itself anyway, for its price at those hours. */
+const AT_ONCE_REACH_MS = 6 * HOUR_MS;
+/** What is still owed so long after its hour waits for something that rarely comes, and is asked for less often. */
+const OWED_LONG_MS = 600_000;
+const OWED_LONG_EVERY_MS = 300_000;
+/** One write holds up everybody who asks something meanwhile, so an hour of hundreds of accounts is paid in several. */
+const PAID_AT_ONCE = 50;
+/** So many markets that can't be read say that the exchange isn't there. One alone holds nobody else's hour back. */
+const FAILED_AT_MOST = 3;
 export const MONEY_UNIT = parseAmount('0.000001');
 export const MAX_OPEN_ORDERS = 1_000;
 export const MIN_ORDER_NOTIONAL = parseAmount('10');
@@ -194,6 +222,8 @@ export const crossesTrigger = (side: 'buy' | 'sell', trigger: VenueTrigger, pric
 export const waitingName = ({ reduceOnly }: { readonly reduceOnly: boolean }, { role }: Pick<VenueTrigger, 'role'>): string =>
   reduceOnly ? (role === 'take_profit' ? 'target' : 'stop') : 'order';
 
+/** External: the exchange stamps an hour's funding some milliseconds after it. */
+const hourNear = (ms: number): number => Math.round(ms / HOUR_MS) * HOUR_MS;
 const significantFigures = (price: Amount): number => formatAmount(price).replace('.', '').replace(/^0+/, '').length;
 export const toMoney = (a: Amount): Amount => (a / MONEY_UNIT) * MONEY_UNIT;
 
@@ -253,6 +283,7 @@ export class PracticeEngine {
   private readonly startedAt: number;
   private settling: Promise<void> | null = null;
   private fundingAskedAt = 0;
+  private readonly atOnce = { rates: new Map<string, Map<number, Amount>>(), hours: new Set<number>() };
   private pointsAt = 0;
   /** The midnight (UTC) with which this day began. */
   private day: number;
@@ -316,15 +347,50 @@ export class PracticeEngine {
   protected readonly marketOf = (symbol: string): Market => this.market(symbol);
   protected readonly markOf = (symbol: string): Amount | null => this.traded.get(symbol)?.prices?.mark ?? null;
 
+  /**
+   * What an owed hour counts with until its published rate is read: the rate the exchange expected as it struck, or expects now for one nobody
+   * saw strike.
+   */
+  private readonly expected = ({ symbol, expected, price }: OwedFunding): HourTerms | null => {
+    const now = this.traded.get(symbol)?.prices;
+    const terms = { rate: expected ?? now?.funding ?? null, price: price ?? now?.oracle ?? null };
+    return terms.rate === null || terms.price === null ? null : { rate: terms.rate, price: terms.price };
+  };
+
+  /** The account as every decision and every figure sees it: with the hours it owes counted in. */
+  protected counted(state: AccountState): AccountState {
+    return withOwed(state, this.expected);
+  }
+
   protected risk(state: AccountState): Risk {
-    return (
-      riskOf(state, this.markOf, this.marketOf) ??
-      this.refuse('feed_stale', 'The live price of a position on this account has not arrived yet.')
-    );
+    return this.riskIn(state) ?? this.refuse('feed_stale', 'The live price of a position on this account has not arrived yet.');
   }
 
   /** The same figures, or null while a price they stand on has not arrived. */
   protected riskIn(state: AccountState): Risk | null {
+    return this.riskPaid(this.counted(state));
+  }
+
+  /**
+   * What may leave the account. An hour that costs something counts from the hour on, and one that brings something only once it is paid: what
+   * the exchange expects isn't money yet.
+   */
+  protected leavesOf(state: AccountState, { leaves }: Pick<Risk, 'leaves'>): Amount {
+    return state.owed.length === 0 ? leaves : min(leaves, this.riskSure(state)?.leaves ?? leaves);
+  }
+
+  /** The figures without anything that an owed hour may still bring. */
+  protected riskSure(state: AccountState): Risk | null {
+    return this.riskPaid(
+      withOwed(state, (owed) => {
+        const terms = this.expected(owed);
+        return terms && owed.size > ZERO === terms.rate < ZERO ? { ...terms, rate: ZERO } : terms;
+      }),
+    );
+  }
+
+  /** Without the hours it still owes. The points of an account are kept from this: each owed hour is added to them once it is paid. */
+  protected riskPaid(state: AccountState): Risk | null {
     return riskOf(state, this.markOf, this.marketOf);
   }
 
@@ -420,7 +486,7 @@ export class PracticeEngine {
   }
 
   private writtenNow(tx: AccountChange): ReturnType<AccountChange['written']> {
-    const moved = tx.entries.length > 0 ? riskOf(tx.state, this.markOf, this.marketOf) : null;
+    const moved = tx.entries.length > 0 ? this.riskPaid(tx.state) : null;
     return tx.written(moved ? { value: moved.equity, pnl: madeOf(tx.state, moved.equity) } : null);
   }
 
@@ -470,7 +536,7 @@ export class PracticeEngine {
   }
 
   private writtenWhole(tx: AccountChange): ReturnType<AccountChange['written']> {
-    const moved = riskOf(tx.state, this.markOf, this.marketOf);
+    const moved = this.riskPaid(tx.state);
     return tx.written(moved ? { value: moved.equity, pnl: madeOf(tx.state, moved.equity) } : null);
   }
 
@@ -644,8 +710,58 @@ export class PracticeEngine {
 
   // Orders
 
-  private against(m: Market, side: 'buy' | 'sell'): readonly Level[] {
-    return (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
+  private against(m: Market, side: 'buy' | 'sell', far: FarBooks = new Map()): readonly Level[] {
+    const near = (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
+    return (far.get(m.symbol) ?? []).reduce<readonly Level[]>(
+      (levels, joined) => [...levels, ...behind(levels, side === 'buy' ? joined.asks : joined.bids, side)],
+      near,
+    );
+  }
+
+  /** What an order at the market gets, once `far` is read for it. */
+  protected reach(m: Market, { far, ...want }: Parameters<typeof walkBook>[1] & { readonly far?: FarBooks }): Level[] {
+    return walkBook(this.against(m, want.side, far), want, new Map());
+  }
+
+  /**
+   * The live book shows its twenty nearest steps, and on the real exchange an order at the market also gets what rests behind them. For one that
+   * needs more than half of what is near (the book moves meanwhile) the joined books are read. Without them it gets what is near, as before.
+   */
+  protected async farFor(orders: readonly PlaceUserOrderIntent[]): Promise<FarBooks> {
+    const large = new Set<Market>();
+    for (const { symbol, type, trigger, side, price, amount } of orders) {
+      const m = type === 'market' && !trigger ? this.traded.get(tradedAs(symbol)) : undefined;
+      if (!m?.book || m.away) continue;
+      const last = this.against(m, side).at(-1);
+      if (!last || (side === 'buy' ? compare(last.price, price) >= 0 : compare(last.price, price) <= 0)) continue;
+      const size = add(amount, amount);
+      if (this.reach(m, { side, limit: price, size }).reduce((sum, t) => add(sum, t.size), ZERO) < size) large.add(m);
+    }
+    const far = new Map<string, readonly FarBook[]>();
+    await Promise.all(
+      [...large].map(async (m) => {
+        const joined = await this.joinedBooks(m);
+        if (joined) far.set(m.symbol, joined);
+      }),
+    );
+    return far;
+  }
+
+  /** Null: they didn't come in time. */
+  private async joinedBooks({ coin }: Market): Promise<readonly FarBook[] | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, refuse) => {
+      timer = setTimeout(() => refuse(new Error(`no answer within ${FAR_BOOK_MS} ms`)), FAR_BOOK_MS);
+    });
+    try {
+      const read = FAR_FIGURES.map((figures) => this.options.history.wideBook({ coin, figures }));
+      return (await Promise.race([Promise.all(read), late])).map(({ bids, asks }) => ({ bids: levelsOf(bids), asks: levelsOf(asks) }));
+    } catch (error) {
+      this.warn(`a large order got only the nearest steps of ${coin}: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   protected closable(state: AccountState, o: Pick<UserVenueOrder, 'symbol' | 'side'>): Amount {
@@ -694,7 +810,7 @@ export class PracticeEngine {
     const day = dayOf(tx.now);
     s.volume.set(day, add(s.volume.get(day) ?? ZERO, notional));
     for (const old of [...s.volume.keys()].sort().slice(0, -VOLUME_DAYS)) s.volume.delete(old);
-    if (o.builderFee) tx.builderEarned.set(o.builderFee.builder, add(tx.builderEarned.get(o.builderFee.builder) ?? ZERO, builderFee));
+    this.creditBuilder(tx, o.builderFee, builderFee);
 
     if (this.filledBy(tx, o, deal) === ZERO) {
       this.finish(tx, o);
@@ -766,7 +882,7 @@ export class PracticeEngine {
       if (intent.timeInForce === 'IOC') this.cancel(tx, o, null);
       else tx.joined.set(cloid, this.shownAt(m, side, price));
     }
-    const free = side === 'buy' ? this.riskNow(s).leaves : ZERO;
+    const free = side === 'buy' ? this.leavesOf(s, this.riskNow(s)) : ZERO;
     if (free >= ZERO) return { order: o.order, short: null };
     return { order: o.order, short: this.shortOf(`this needs ${this.missing(free)} ${ASSET} more than the money you have free`) };
   }
@@ -774,7 +890,7 @@ export class PracticeEngine {
   /** What an order gets from the real book at once. Refused: one that may only wait and wouldn't, and one that may only trade now and can't. */
   private takesNow(tx: AccountChange, m: Market, want: Pick<PlaceUserOrderIntent, 'side' | 'price' | 'amount' | 'type' | 'timeInForce'>) {
     const { side, price, amount, timeInForce } = want;
-    const levels = this.against(m, side);
+    const levels = this.against(m, side, want.type === 'market' ? tx.far : undefined);
     const best = levels[0]?.price;
     if (timeInForce === 'ALO') {
       if (best !== undefined && (side === 'buy' ? compare(best, price) <= 0 : compare(best, price) >= 0))
@@ -815,13 +931,16 @@ export class PracticeEngine {
       realisedPnl: null,
       filledAt: tx.now,
     });
-    if (o.builderFee) tx.builderEarned.set(o.builderFee.builder, add(tx.builderEarned.get(o.builderFee.builder) ?? ZERO, builderFee));
+    this.creditBuilder(tx, o.builderFee, builderFee);
     if (this.filledBy(tx, o, { price, size }) === ZERO) this.finish(tx, o);
   }
 
   /** What a decision about dollars rests on: known only while every open position has its live price. */
   protected riskNow(s: AccountState): Risk {
     for (const symbol of s.positions.keys()) this.openFor(this.market(symbol));
+    // Nor before the first price of a market in which only an hour is still owed. Not for longer: one that never gets a price again locks nobody out.
+    if (this.clock().getTime() - this.startedAt < PRICES_SILENT_MS)
+      for (const { symbol } of s.owed) if (this.traded.get(symbol)?.prices === null) this.openFor(this.market(symbol));
     return this.risk(s);
   }
 
@@ -956,7 +1075,7 @@ export class PracticeEngine {
     const o: PlacedOrder = {
       seq,
       placedAt: tx.now,
-      builderFee: intent.builderFee ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps } : null,
+      builderFee: intent.builderFee ? builderFeeOnOrder(intent.builderFee) : null,
       parent: null,
       ...(intent.trigger ? { triggerHistory: [{ atMs: tx.now.getTime(), triggerPrice: intent.trigger.price, price: intent.price }] } : {}),
       order: {
@@ -1024,7 +1143,7 @@ export class PracticeEngine {
     const amount = intent.reduceOnly ? min(intent.amount, closable) : intent.amount;
     const withinPosition = !intent.reduceOnly && compare(amount, closable) <= 0;
     const holdsBefore = withinPosition ? holdsOf(s, this.marketOf) : null;
-    const freeBefore = withinPosition ? (riskOf(s, this.markOf, this.marketOf)?.free ?? null) : null;
+    const freeBefore = withinPosition ? (this.riskIn(s)?.free ?? null) : null;
     const immediate = intent.type === 'market' || intent.timeInForce === 'IOC';
     const takes = this.takesNow(tx, m, { ...intent, amount });
     this.leaveOwn(tx, { ...intent, amount }, takes);
@@ -1047,9 +1166,19 @@ export class PracticeEngine {
     return { order: o.order, short: lacks };
   }
 
+  /** Who gets the fee of one trade: each address the order names its part, and the builder what is left. */
+  private creditBuilder(tx: AccountChange, terms: OrderBuilderFee | null, fee: Amount): void {
+    if (!terms) return;
+    const { kept, given } = splitBuilderFee(fee, terms.shares);
+    for (const { address, amount } of [{ address: terms.builder, amount: kept }, ...given])
+      tx.builderEarned.set(address, add(tx.builderEarned.get(address) ?? ZERO, amount));
+  }
+
   protected checkBuilder(s: AccountState, intent: PlaceUserOrderIntent): void {
     if (!intent.builderFee) return;
     const { builder, feeBps } = intent.builderFee;
+    const problem = builderFeeSharesProblem(intent.builderFee);
+    if (problem) this.refuse('not_offered', problem);
     if (compare(feeBps, ZERO) < 0) this.refuse('venue_rejected', 'a builder fee cannot be below zero');
     if (compare(feeBps, BUILDER_FEE_CAP_BPS) > 0)
       this.refuse('builder_fee_above_cap', `a builder fee is at most ${formatAmount(BUILDER_FEE_CAP_BPS)} bps`);
@@ -1238,7 +1367,7 @@ export class PracticeEngine {
     const opens = !(isForCoin(o) && o.order.side === 'sell') && compare(how.size, this.closable(tx.state, o.order)) > 0;
     const watchHolds = how.checkHolds === true && !opens && !(isForCoin(o) && o.order.side === 'sell');
     const holdsBefore = watchHolds ? holdsOf(tx.state, this.marketOf) : null;
-    const freeBefore = watchHolds ? (riskOf(tx.state, this.markOf, this.marketOf)?.free ?? null) : null;
+    const freeBefore = watchHolds ? (this.riskIn(tx.state)?.free ?? null) : null;
     let short = false;
     try {
       tx.attempt(() => {
@@ -1246,7 +1375,7 @@ export class PracticeEngine {
         if (!mine) throw new Error(`order ${key} left while it was filling`);
         how.deal(mine);
         const holdGrew = holdsBefore !== null && this.addsHold(holdsBefore, tx.state);
-        const after = opens || holdGrew ? riskOf(tx.state, this.markOf, this.marketOf) : null;
+        const after = opens || holdGrew ? this.riskIn(tx.state) : null;
         const improved = !opens && holdGrew && freeBefore !== null && after !== null && compare(after.free, freeBefore) > 0;
         short = after !== null && !how.enough(after) && !improved;
         if (short) this.refuse('insufficient_balance', 'the account can no longer carry this order');
@@ -1268,7 +1397,7 @@ export class PracticeEngine {
       parent?.live !== true &&
       crossesTrigger(order.side, order.trigger, mark) &&
       // Nobody can say yet whether the account carries a new position: one of its markets has no price since the start.
-      (order.reduceOnly || riskOf(state, this.markOf, this.marketOf) !== null);
+      (order.reduceOnly || this.riskIn(state) !== null);
     if (![...state.orders.values()].some(due)) return;
     this.change(state.no, (tx) => {
       const turns = [...tx.state.orders.values()].filter(due).sort((a, b) => a.seq - b.seq);
@@ -1342,7 +1471,7 @@ export class PracticeEngine {
     if (state.positions.size === 0) return;
     // Nothing is closed on an old price: a cross account waits until every price it stands on is live.
     const live = (symbol: string) => this.traded.get(symbol)?.away === null;
-    const now = riskOf(state, this.markOf, this.marketOf);
+    const now = this.riskIn(state);
     if (now === null) return;
     const cross = now.positions.filter((p) => p.mode === 'cross');
     const crossDue = cross.length > 0 && cross.every((p) => live(p.symbol)) && now.crossValue < now.crossMaintenance;
@@ -1373,7 +1502,7 @@ export class PracticeEngine {
     if (now.crossValue * 3n < now.crossMaintenance * 2n) {
       let id = '';
       for (const p of largest) id = this.handOver(tx, p);
-      this.forfeit(tx, id, s.cash);
+      this.empty(tx, id);
       return;
     }
     for (const p of largest) {
@@ -1383,7 +1512,7 @@ export class PracticeEngine {
     }
     if (now.crossValue >= now.crossMaintenance)
       for (const symbol of s.liquidating.keys()) if (isCross(symbol)) this.endLiquidation(tx, symbol);
-    if (s.cash < ZERO && ![...s.positions.keys()].some(isCross)) this.forfeit(tx, `${s.no}:${tx.next()}`, s.cash);
+    if (this.counted(s).cash < ZERO && ![...s.positions.keys()].some(isCross)) this.empty(tx, `${s.no}:${tx.next()}`);
   }
 
   private liquidateAlone(tx: AccountChange, symbol: string): void {
@@ -1392,9 +1521,10 @@ export class PracticeEngine {
     const p = this.risk(s).positions.find((each) => each.symbol === symbol);
     if (!p) return;
     if (add(p.position.margin, p.unrealised) * 3n < p.maintenance * 2n) {
-      const before = s.cash;
+      const [before, steps] = [s.cash, s.sinceOwed.length];
       const id = this.handOver(tx, p);
       this.forfeit(tx, id, sub(s.cash, before));
+      s.sinceOwed = s.sinceOwed.map((step, at) => (at >= steps && step.is === 'closed' ? { ...step, taken: true } : step));
       return;
     }
     this.closeOut(tx, p);
@@ -1507,6 +1637,12 @@ export class PracticeEngine {
     tx.state.cash = sub(tx.state.cash, left);
   }
 
+  /** The same with all the dollars there are. */
+  private empty(tx: AccountChange, id: string): void {
+    this.forfeit(tx, id, tx.state.cash);
+    if (tx.state.owed.length > 0) tx.state.sinceOwed.push({ is: 'emptied', atMs: tx.now.getTime() });
+  }
+
   // Funding
 
   /** Each full hour a position is held is written down as owed before anything else touches the position. */
@@ -1516,9 +1652,18 @@ export class PracticeEngine {
     for (const [symbol, p] of tx.state.positions) {
       if (p.fundedThrough >= hour) continue;
       const m = this.traded.get(symbol);
+      const alone = tx.state.settings.get(symbol)?.mode === 'isolated';
       for (let h = p.fundedThrough + HOUR_MS; h <= hour; h += HOUR_MS) {
-        const seen = h === hour && now - h < ORACLE_AT_HOUR_MS && m && !m.away && m.prices ? m.prices.oracle : null;
-        tx.state.owed.push({ symbol, hour: h, size: p.size, price: seen });
+        const seen = h === hour && now - h < ORACLE_AT_HOUR_MS && m && !m.away ? m.prices : null;
+        tx.state.owed.push({
+          symbol,
+          hour: h,
+          size: p.size,
+          price: seen?.oracle ?? null,
+          expected: seen?.funding ?? null,
+          own: alone ? { size: p.size, margin: p.margin, cost: p.cost, mark: seen?.mark ?? null } : null,
+          after: tx.state.sinceOwed.length,
+        });
       }
       p.fundedThrough = hour;
       tx.dirty = true;
@@ -1535,66 +1680,157 @@ export class PracticeEngine {
 
   private async payOwed(): Promise<void> {
     try {
-      const from = new Map<string, { hour: number; blind: boolean }>();
-      for (const s of this.accounts.values())
-        for (const o of s.owed) {
-          const kept = from.get(o.symbol);
-          from.set(o.symbol, { hour: Math.min(kept?.hour ?? o.hour, o.hour), blind: (kept?.blind ?? false) || o.price === null });
+      const rates = await this.ratesAtOnce();
+      if (rates === 'not yet') return;
+      const known = (symbol: string) => rates.get(this.traded.get(symbol)?.coin ?? '');
+      if (rates.size > 0) await this.payAll((owed) => ({ rate: known(owed.symbol)?.get(owed.hour), price: owed.price }));
+      const hour = hourOf(this.clock().getTime());
+      let failed = 0;
+      for (const [symbol, { from, blind }] of this.owing()) {
+        // These reads take minutes. When the next hour strikes meanwhile, the one read of nearly all of them comes first again.
+        if (hourOf(this.clock().getTime()) > hour) return;
+        try {
+          await this.payMarket(symbol, { from, blind, known: known(symbol) });
+        } catch (error) {
+          failed += 1;
+          if (failed >= FAILED_AT_MOST) throw error;
+          this.warn(`practice funding of ${symbol} waits: ${error instanceof Error ? error.message : String(error)}`);
         }
-      for (const [symbol, { hour, blind }] of from) {
-        const { coin } = this.market(symbol);
-        const [published, opens] = await Promise.all([
-          this.options.history.fundingHistory({ coin, startMs: hour - 1_000, turn: 'first' }),
-          blind ? this.options.history.candles({ coin, interval: '1h', startMs: hour, endMs: this.clock().getTime(), turn: 'first' }) : [],
-        ]);
-        const rates = new Map(published.map((r) => [Math.round(r.timeMs / HOUR_MS) * HOUR_MS, parseAmount(r.rate)]));
-        const prices = new Map(opens.map((c) => [c.openMs, parseAmount(c.open)]));
-        const owing = [...this.accounts.values()].filter((s) => s.owed.some((o) => o.symbol === symbol && rates.has(o.hour)));
-        this.changeEach(
-          owing.map((s) => s.no),
-          (tx) => this.payFunding(tx, symbol, { rates, prices }),
-        );
       }
     } catch (error) {
       this.warn(`practice funding waits: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
+  private async payMarket(
+    symbol: string,
+    {
+      from,
+      blind,
+      known,
+    }: { readonly from: readonly number[]; readonly blind: boolean; readonly known: ReadonlyMap<number, Amount> | undefined },
+  ): Promise<void> {
+    const coin = this.traded.get(symbol)?.coin;
+    if (coin === undefined) return;
+    const startMs = Math.min(...from);
+    const [published, opens] = await Promise.all([
+      from.every((hour) => known?.has(hour)) ? [] : this.options.history.fundingHistory({ coin, startMs: startMs - 1_000, turn: 'owed' }),
+      blind ? this.options.history.candles({ coin, interval: '1h', startMs, endMs: this.clock().getTime(), turn: 'owed' }) : [],
+    ]);
+    const rates = new Map([...published.map((r) => [hourNear(r.timeMs), parseAmount(r.rate)] as const), ...(known ?? [])]);
+    const prices = new Map(opens.map((c) => [c.openMs, parseAmount(c.open)]));
+    await this.payAll(({ hour, price }) => ({ rate: rates.get(hour), price: price ?? prices.get(hour) ?? null }), symbol);
+  }
+
+  /**
+   * The rates of nearly all markets in one read, which is asked once for each hour. A market that isn't in it is read by itself, which takes
+   * minutes for many of them and changes no amount.
+   */
+  private async ratesAtOnce(): Promise<RatesByMarket | 'not yet'> {
+    const { ratesOfMany } = this.options.history;
+    const nowMs = this.clock().getTime();
+    const { rates, hours } = this.atOnce;
+    const wanted = [...this.accounts.values()].flatMap((s) =>
+      s.owed.flatMap(({ hour }) => (nowMs - hour < AT_ONCE_REACH_MS && !hours.has(hour) ? [hour] : [])),
+    );
+    if (!ratesOfMany || wanted.length === 0) return rates;
+    const newest = Math.max(...wanted);
+    const soon = nowMs - newest < AT_ONCE_PATIENCE_MS;
+    let read: RatesByMarket | null;
+    try {
+      read = await ratesOfMany({ startMs: Math.min(...wanted) - 1_000, nowMs });
+    } catch (error) {
+      if (soon) throw error;
+      return rates;
+    }
+    for (const [coin, of] of read ?? [])
+      for (const [hour, rate] of of) rates.set(coin, (rates.get(coin) ?? new Map<number, Amount>()).set(hour, rate));
+    if (read && soon && ![...read.values()].some((of) => of.has(newest))) return 'not yet';
+    for (const hour of wanted) hours.add(hour);
+    for (const hour of hours) {
+      if (nowMs - hour < AT_ONCE_REACH_MS) continue;
+      hours.delete(hour);
+      for (const of of rates.values()) of.delete(hour);
+    }
+    return rates;
+  }
+
+  /** What is still owed, by market: the hours, and whether one of them has no price yet. The market most accounts wait for comes first. */
+  private owing(): [string, { readonly from: number[]; blind: boolean; accounts: number }][] {
+    const all = new Map<string, { from: number[]; blind: boolean; accounts: number }>();
+    for (const s of this.accounts.values())
+      for (const { symbol, hour, price } of s.owed) {
+        const one = all.get(symbol) ?? { from: [], blind: false, accounts: 0 };
+        all.set(symbol, one);
+        if (!one.from.includes(hour)) one.from.push(hour);
+        one.blind ||= price === null;
+        one.accounts += 1;
+      }
+    return [...all].sort(([, a], [, b]) => b.accounts - a.accounts);
+  }
+
+  /** Pays what can be paid now, some accounts at a time: whoever asks meanwhile gets an answer in between. */
+  private async payAll(
+    read: (owed: OwedFunding) => { readonly rate: Amount | undefined; readonly price: Amount | null },
+    symbol?: string,
+  ): Promise<void> {
+    const terms = (owed: OwedFunding): HourTerms | null => {
+      if (symbol !== undefined && owed.symbol !== symbol) return null;
+      const { rate, price } = read(owed);
+      return rate === undefined || price === null ? null : { rate, price };
+    };
+    const owing = [...this.accounts.values()].filter((s) => s.owed.some((owed) => terms(owed) !== null)).map((s) => s.no);
+    // A market read by itself has every hour the exchange ever published since. In the one read of many an earlier hour can still be missing.
+    const how = { terms, inOrder: symbol === undefined };
+    for (let at = 0; at < owing.length; at += PAID_AT_ONCE) {
+      if (at > 0) await new Promise((next) => setImmediate(next));
+      this.changeEach(owing.slice(at, at + PAID_AT_ONCE), (tx) => this.payFunding(tx, how));
+    }
+  }
+
+  /** `inOrder`: an hour waits for the one before it of the same isolated position, which decides what is left for it. */
   private payFunding(
     tx: AccountChange,
-    symbol: string,
-    read: { readonly rates: ReadonlyMap<number, Amount>; readonly prices: ReadonlyMap<number, Amount> },
+    { terms: termsOf, inOrder }: { readonly terms: (owed: OwedFunding) => HourTerms | null; readonly inOrder: boolean },
   ): void {
     const s = tx.state;
-    s.owed = s.owed.filter((owed) => {
-      const rate = read.rates.get(owed.hour);
-      const price = owed.price ?? read.prices.get(owed.hour);
-      if (owed.symbol !== symbol || rate === undefined || price === undefined) return true;
-      const p = s.positions.get(symbol);
-      const alone = p !== undefined && settingOf(s, this.market(symbol)).mode === 'isolated';
-      const due = toMoney(-mul(mul(owed.size, price), rate));
-      // Cap isolated funding at current isolated equity (`margin + unrealised`) so negative posted margin with open profit still pays.
-      const mark = this.markOf(symbol) ?? price;
-      const has = alone ? toMoney(atLeastZero(add(p.margin, sub(mul(p.size, mark), p.cost)))) : s.positions.size === 0 ? s.cash : null;
-      const amount = has === null ? due : max(due, -atLeastZero(has));
-      const ref = `funding:${symbol}:${owed.hour}`;
+    const waits = new Set<string>();
+    let last = '';
+    for (const { symbol, hour } of s.owed) {
+      const owed = s.owed.find((one) => one.symbol === symbol && one.hour === hour);
+      if (!owed || waits.has(symbol)) continue;
+      const terms = termsOf(owed);
+      if (!terms) {
+        if (inOrder && owed.own) waits.add(symbol);
+        continue;
+      }
+      const { amount, rest } = settleOwed(s, owed, terms);
+      const ref = `funding:${symbol}:${hour}`;
+      last = ref;
       tx.book('funding', ref, amount);
-      if (alone) p.margin = add(p.margin, amount);
-      else s.cash = add(s.cash, amount);
+      const unreached = rest.reduce((sum, one) => add(sum, one.amount), ZERO);
+      tx.book(unreached > ZERO ? 'covered' : 'forfeit', `${unreached > ZERO ? 'covered' : 'forfeit'}:${ref}`, unreached);
+      tx.unreached.push(...rest);
       tx.fundings.push({
         paymentId: ref,
         symbol,
         side: owed.size > ZERO ? 'long' : 'short',
         size: abs(owed.size),
-        markPrice: price,
-        rate,
+        markPrice: terms.price,
+        rate: terms.rate,
         amount,
         asset: ASSET,
-        periodAt: new Date(owed.hour),
+        periodAt: new Date(hour),
       });
       tx.dirty = true;
-      return false;
-    });
+    }
+    // A person never owes practice money. Somebody who closed and took out everything meanwhile left with what the published rate is beyond the
+    // expected one. That is known once no hour is owed any more that the dollars still have a part in.
+    const isCross = (symbol: string): boolean => settingOf(s, this.market(symbol)).mode === 'cross';
+    const reaches = ({ own, symbol }: OwedFunding): boolean =>
+      !own || s.sinceOwed.some((step) => step.is === 'closed' && step.symbol === symbol);
+    if (last !== '' && s.cash < ZERO && !s.owed.some(reaches) && ![...s.positions.keys()].some(isCross))
+      this.forfeit(tx, `after:${last}`, s.cash);
   }
 
   // The clock
@@ -1610,7 +1846,7 @@ export class PracticeEngine {
     const points = now - this.pointsAt >= POINT_EVERY_MS;
     if (points) this.pointsAt = now;
     const duePoints: PointRow[] = [];
-    let owing = false;
+    let newestOwed = 0;
     const late = [...this.accounts.values()].filter((s) => [...s.positions.values()].some((p) => p.fundedThrough < hour));
     if (late.length > 0)
       this.changeEach(
@@ -1627,7 +1863,7 @@ export class PracticeEngine {
       } catch (error) {
         this.warn(`practice account ${s.no}: its hourly work waits: ${error instanceof Error ? error.message : String(error)}`);
       }
-      if ((this.accounts.get(s.no)?.owed.length ?? 0) > 0) owing = true;
+      for (const { hour: owed } of this.accounts.get(s.no)?.owed ?? []) newestOwed = Math.max(newestOwed, owed);
     }
     if (duePoints.length > 0) {
       try {
@@ -1636,7 +1872,8 @@ export class PracticeEngine {
         this.warn(`practice account points wait: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    if (owing && now - this.fundingAskedAt >= FUNDING_EVERY_MS) {
+    const every = now - newestOwed < OWED_LONG_MS ? FUNDING_EVERY_MS : OWED_LONG_EVERY_MS;
+    if (newestOwed > 0 && now - this.fundingAskedAt >= every) {
       this.fundingAskedAt = now;
       void this.settleFunding();
     }
@@ -1644,7 +1881,7 @@ export class PracticeEngine {
 
   private worthNow(no: number): { readonly value: Amount; readonly pnl: Amount } | null {
     const s = this.accounts.get(no);
-    const now = s ? riskOf(s, this.markOf, this.marketOf) : null;
+    const now = s ? this.riskPaid(s) : null;
     return s && now ? { value: now.equity, pnl: madeOf(s, now.equity) } : null;
   }
 

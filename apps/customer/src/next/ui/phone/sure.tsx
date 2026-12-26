@@ -28,6 +28,7 @@ import { marginRows } from '../columns/margin.ts';
 import { isOut } from '../columns/can.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
+import { DangerWords, useDanger } from '../columns/danger.tsx';
 import {
   GOING,
   arrives,
@@ -69,12 +70,15 @@ function StepBar({ step }: { step: Step }): JSX.Element {
 }
 /** Under the title, from the press on. */
 const SAYS = {
-  checking: 'Checking the price and your account once more',
+  checking: 'Checking price and account again',
   sending: 'On its way, no second press needed',
   sent: 'Sent',
 } as const;
-export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
+export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
   const plug = usePlug(),
+    /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
+      useState<Draft | null>(null),
+    draft = cut ?? asked,
     first = useStep('wallet'),
     open = useOpens(),
     market = 'market' in draft && draft.market ? draft.market : null,
@@ -92,7 +96,8 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, none ?? undefined),
+    danger = useDanger(plug, draft, m, state !== 'read');
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -103,7 +108,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
       plug,
       r,
       market,
-      said,
+      cut ? undefined : said,
       title,
       () => put('sending'),
       (out, words, d, since) => {
@@ -145,6 +150,13 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
           {plain(p.words)}
         </p>
       ))}
+      {danger ? (
+        <DangerWords
+          of={danger}
+          names={{ line: 'f-say impact', mark: 'f-mark', cut: 'f-cut' }}
+          take={state === 'read' ? cutTo : undefined}
+        />
+      ) : null}
       {v ? (
         <div className="facts">
           {v.size && draft.do !== 'cancel' && (draft.do !== 'protect' || m?.kind === 'spot')
@@ -179,6 +191,12 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
             ? fact(
                 near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`,
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
+              )
+            : null}
+          {target.limit
+            ? fact(
+                STOP_SAYS.limit(priced(m, target.limit.price)),
+                <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>,
               )
             : null}
           {past.target ? fact(STOP_SAYS.since, <span className={tone(past.target)}>{makes(past.target)}</span>) : null}
@@ -237,7 +255,9 @@ function BeforeAfter({ name, a, z }: { name: string; a: Dec | null; z: Dec | nul
     <div className="fct two">
       <span>{name}</span>
       <small>{cash(a)}</small>
-      <b className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{afterwards(a, z)}</b>
+      <b className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : a !== null && z === null ? 'later' : ''}>
+        {afterwards(a, z)}
+      </b>
     </div>
   );
 }
@@ -408,7 +428,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           <div className="ph-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
             <button type="button" className="go ph-leave" onClick={() => open(null, at - 1)}>
-              {safeDip!.line!.button ?? 'Leave it'}
+              {safeDip!.line!.button ?? 'Cancel move'}
             </button>
           </div>
         ) : null}

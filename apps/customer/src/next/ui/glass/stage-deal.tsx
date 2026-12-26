@@ -4,6 +4,7 @@ import { useContext, type JSX } from 'react';
 import { timeWords } from '../columns/locale.ts';
 import { neg } from '../../base/dec.ts';
 import { isWithout } from '../../base/fired.ts';
+import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { booked } from '../columns/cents.ts';
 import { cash, day, Face, HouseIs, long, many, Sign, tone, type Col } from '../columns/kit.tsx';
 import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
@@ -39,7 +40,7 @@ export function DealMain({ market, id }: DealPage): JSX.Element {
         [d.side === 'short' ? 'Sold for it' : 'Bought for it', `${many(d.size, 8)} ${b}`],
         d.closedAt !== null && d.openedAt !== null ? ['Held', long(d.closedAt - d.openedAt)] : ['Open now', `${many(d.open, 8)} ${b}`],
         ['Fees', line('Fees') ?? booked(neg(d.fees), true)],
-        ['Funding', line('Funding') ?? booked(d.funding, true), tone(d.funding, 6)],
+        ['Funding', line('Funding') ?? (d.funding === null ? 'not known' : booked(d.funding, true)), tone(d.funding, 6)],
       ]
     : [];
   return (
@@ -117,7 +118,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           {act('Close half', () => go({ k: 'sure', draft: { do: 'close', market, share: '0.5', kind: 'market' } }))}
           {act('Close', () => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }))}
           {all ? act('Cover all of it', () => go({ k: 'sure', draft: all }), true) : null}
-          {act(p.stop ? 'Move stop' : 'Set stop', () => go({ k: 'exit', id: name, market, what: 'stop' }), isWithout(p))}
+          {act(stopAction(Boolean(p.stop), p.side), () => go({ k: 'exit', id: name, market, what: 'stop' }), isWithout(p))}
           {act('Target', () => go({ k: 'exit', id: name, market, what: 'target' }))}
         </nav>
       ) : null}
@@ -127,7 +128,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           <Group name="Now" more={`${many(p.size, 8)} ${b}, ${cash(p.value)}`}>
             <GuardedNow market={market} as={Tell} />
             {t.bare && p.stop ? (
-              <Tell name="Without a stop">
+              <Tell name={`Without an ${stopNoun(p.side)}`}>
                 <span className="warn">
                   {many(t.bare, 8)} {b}
                 </span>

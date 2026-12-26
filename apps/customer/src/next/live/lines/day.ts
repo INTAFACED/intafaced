@@ -135,7 +135,7 @@ export function day(facts: Facts): Line | null {
         words: limit.hard
           ? `Today’s loss can’t be read right now, so your ${usd(limit.most)} limit holds until it can. Closing still works.`
           : `Today’s loss can’t be read right now.`,
-        button: 'OK',
+        button: 'Got it',
         press: null,
         stake: limit.most,
         until,
@@ -155,19 +155,19 @@ export function day(facts: Facts): Line | null {
     const words = reachedByLoss
       ? cmp(lost, limit.most) === 0
         ? limit.hard
-          ? `You’ve lost ${usd(lost)} ${when}, your own limit. New trades open again tomorrow.`
-          : `You’ve lost ${usd(lost)} ${when}, your own limit. Closing still works.`
+          ? `Lost ${usd(lost)} ${when}, the limit you set. No new trades until tomorrow.`
+          : `Lost ${usd(lost)} ${when}, the limit you set. Closing still works.`
         : limit.hard
-          ? `You’ve lost ${usd(lost)} ${when}, past your ${usd(limit.most)} limit. New trades open again tomorrow.`
-          : `You’ve lost ${usd(lost)} ${when}, past your ${usd(limit.most)} limit. Closing still works.`
-      : `You reached your ${usd(limit.most)} limit today. New trades open again tomorrow.`;
+          ? `Lost ${usd(lost)} ${when}, past the ${usd(limit.most)} limit you set. No new trades until tomorrow.`
+          : `Lost ${usd(lost)} ${when}, past the ${usd(limit.most)} limit you set. Closing still works.`
+      : `Reached the ${usd(limit.most)} limit you set today. No new trades until tomorrow.`;
 
     return {
       id: `day:reached:${dayKey}`,
       moment: 'day',
       urgency: 'day-limit',
       words,
-      button: 'OK',
+      button: 'Got it',
       press: null,
       stake: shownLoss,
       until,

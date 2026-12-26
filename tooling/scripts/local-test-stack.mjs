@@ -76,6 +76,7 @@ import {
   SECOND_GATE_URL,
   TEST_CHAIN_ID,
 } from './local-test-chain.mjs';
+import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChain, putChainBack } from './local-test-chain-kept.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -341,6 +342,7 @@ const SECRET_NAMES = [
   'notifyStatusLink',
   'notifySupportService',
   'notifyTelegramWebhook',
+  'notifyVerifyCodePepper',
   'supportGuestAddress',
   'identityApiKeySigning',
   'identityKycDoc',
@@ -2304,16 +2306,26 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
     runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
   );
   await waitForChain();
-  if (!renewed) await catchUpChainClock();
+  const wentOn = renewed ? await goOnWithKeptChain() : null;
+  if (wentOn) renewed = false;
+  else if (!renewed) await catchUpChainClock();
+  // Its rows are of this chain, unless a crash took the blocks after the last time it was kept.
+  const fromBefore = async () => {
+    if (!wentOn) return [];
+    await afterPostgres;
+    return (await indexerIsOnThisChain(secrets)) ? [] : forgetOldChain(secrets);
+  };
   const hash = chainSeedHash();
   const recordFile = chainRecordPath(STATE);
   if (!renewed && fs.existsSync(recordFile) && fs.existsSync(P.chainSeedHash)) {
     try {
       const stamp = readJson(P.chainSeedHash);
       const record = readJson(recordFile);
-      if (stamp?.hash === hash && Date.now() - Number(stamp.at) < CHAIN_SEED_MAX_AGE_MS && (await chainHasCode(record?.factory))) {
+      // What was seeded after the last time it was kept isn't in it.
+      const isIn = wentOn === null || wentOn.savedAt >= Number(stamp?.at);
+      if (stamp?.hash === hash && isIn && Date.now() - Number(stamp.at) < CHAIN_SEED_MAX_AGE_MS && (await chainHasCode(record?.factory))) {
         say(`  chain: already seeded: factory ${record.factory}`);
-        return [];
+        return await fromBefore();
       }
     } catch {}
   }
@@ -2327,14 +2339,9 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
         Date.now() - Number(cache.savedAt) < CHAIN_SEED_MAX_AGE_MS
       ) {
         await rpcCall('anvil_loadState', [cache.state]);
-        const impersonateAddrs = [...new Set([cache.record.feeRelayer, ...CHAIN_IMPERSONATE].filter(Boolean))];
-        for (const addr of impersonateAddrs) await rpcCall('anvil_impersonateAccount', [addr]);
-        await rpcCall('evm_setAutomine', [false]);
-        // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
-        await rpcCall('evm_setTime', [Math.floor(Date.now() / 1000)]);
-        await rpcCall('evm_setIntervalMining', [chainBlockSeconds()]);
+        await runLoadedChain(cache.record);
         if (await chainHasCode(cache.record.factory)) {
-          fs.writeFileSync(recordFile, `${JSON.stringify({ ...cache.record, rpcUrl: GATE_URL }, null, 2)}\n`);
+          writeChainRecord(cache.record);
           writePrivate(P.chainSeedHash, JSON.stringify({ hash, at: cache.savedAt }));
           say(`  chain: restored seeded snapshot: factory ${cache.record.factory}`);
           await afterPostgres;
@@ -2356,7 +2363,76 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
     } catch {}
   }
   await afterPostgres;
-  return afterSeed({ seeded, renewed, forget: () => forgetOldChain(secrets) });
+  const forgotten = await afterSeed({ seeded, renewed, forget: () => forgetOldChain(secrets) });
+  return [...forgotten, ...(await fromBefore())];
+}
+
+const askChainLong = (method, params) => rpcCall(method, params, CHAIN_KEEP_BUDGET_MS);
+const writeChainRecord = (record) =>
+  fs.writeFileSync(chainRecordPath(STATE), `${JSON.stringify({ ...record, rpcUrl: GATE_URL }, null, 2)}\n`);
+
+/** A chain that was loaded has the accounts and blocks of the saved one, and none of its settings. */
+async function runLoadedChain(record) {
+  const impersonateAddrs = [...new Set([record.feeRelayer, ...CHAIN_IMPERSONATE].filter(Boolean))];
+  for (const addr of impersonateAddrs) await rpcCall('anvil_impersonateAccount', [addr]);
+  await rpcCall('evm_setAutomine', [false]);
+  // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
+  await rpcCall('evm_setTime', [Math.floor(Date.now() / 1000)]);
+  await rpcCall('evm_setIntervalMining', [chainBlockSeconds()]);
+}
+
+/** A new chain goes on as the last one: the wallets, what arrived in them and every block. Null: nothing was kept, or it can't be put back. */
+async function goOnWithKeptChain() {
+  const record = seededRecord();
+  if (record === null) return null;
+  const kept = await putChainBack({ ask: askChainLong, file: chainKeptPath(STATE), say });
+  if (kept === null) return null;
+  await runLoadedChain(record);
+  // Without its contracts it isn't recorded, and is seeded like one that has them no more.
+  if (await chainHasCode(record.factory)) writeChainRecord(record);
+  say(`  chain: goes on at block ${kept.block}, with what every wallet held at ${new Date(kept.savedAt).toISOString()}`);
+  return kept;
+}
+
+/** Where the contracts of the chain that was seeded last stand. */
+function seededRecord() {
+  try {
+    return readJson(P.chainSeedCache).record ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Before a stop. One that can't be kept now is no reason to stay up: the next start goes on from the last time it was. */
+async function keepChainNow(rec) {
+  if (!ownedAlive(rec) || !fs.existsSync(chainRecordPath(STATE))) return;
+  try {
+    const { block } = await keepChain({ ask: askChainLong, file: chainKeptPath(STATE) });
+    say(`  chain: kept at block ${block}`);
+  } catch (err) {
+    say(`  chain: could not be kept now (${err.message}); the next start goes on from the last time it was`);
+  }
+}
+
+/** Whether the newest block the indexer has read stands on this chain too. */
+async function indexerIsOnThisChain(secrets) {
+  const dbMods = await loadDbModules();
+  if (!dbMods) return false;
+  const sql = dbMods.postgres(`postgres://${DB_ADMIN}:${secrets.pgAdmin}@${HOST}:${PORTS.postgres}/${DB_NAME}`, {
+    max: 1,
+    onnotice: () => undefined,
+  });
+  try {
+    const [top] = await sql`SELECT height, hash FROM indexer.blocks
+      WHERE chain_id = ${TEST_CHAIN_ID} AND status = 'canonical' ORDER BY height DESC LIMIT 1`;
+    if (!top) return true;
+    const here = await rpcCall('eth_getBlockByNumber', [`0x${Number(top.height).toString(16)}`, false]);
+    return here?.hash === top.hash;
+  } catch {
+    return false;
+  } finally {
+    await sql.end({ timeout: 2 }).catch(() => {});
+  }
 }
 
 export async function startNewAnvil(
@@ -3978,6 +4054,7 @@ async function cmdStop(names = []) {
   const only = names.length ? (names.includes('admin') ? [...new Set([...names, 'team-tls'])] : names) : null;
   if (!only || HOST_SITES.some((name) => only.includes(name))) fs.rmSync(P.hostReceipt, { force: true });
   if (!only && Object.values(procs).some(isHostedRec)) {
+    if (isHostedRec(procs.chain)) await keepChainNow(procs.chain);
     const count = await shutdownHost();
     say(`  host (${count} services): stopped`);
   }
@@ -3992,6 +4069,7 @@ async function cmdStop(names = []) {
       bad = true;
       continue;
     }
+    if (name === 'chain') await keepChainNow(rec);
     say(`  ${name}: ${await stopProc(name, rec)}`);
   }
   if (only) {

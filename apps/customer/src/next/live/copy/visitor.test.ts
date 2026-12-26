@@ -55,15 +55,24 @@ const BOOKS = [
   { ...book, id: '2', noStop: 1 },
 ];
 const PAST = { lent: false, from: null, closed: [], fills: [] };
-/** `knows`: the reading whose past our service can tell. `looks`: what it answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
-function page(looks: (Reading | null)[], account: (View | null)[] = [empty], as: 'visitor' | 'person' = 'visitor', knows = '') {
+/** `books`: what the list of the lent accounts answers, and when. `knows`: the reading whose past our service can tell. `looks`: what it answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
+function page(
+  looks: (Reading | null)[],
+  account: (View | null)[] = [empty],
+  as: 'visitor' | 'person' = 'visitor',
+  knows = '',
+  books: { come?: Promise<void>; all: typeof BOOKS } = { all: BOOKS },
+) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
     sent.push({ path, input });
     const next = <T>(all: T[]) => (all.length > 1 ? all.shift()! : all[0]!);
     if (path === 'accountLook.read') return { ok: true, data: { reading: next(looks) } };
     if (path.endsWith('.before')) return { ok: true, data: { before: input.reading === knows ? { ...PAST, state: 'here' } : null } };
-    if (path === 'accountLook.books') return { ok: true, data: { books: BOOKS } };
+    if (path === 'accountLook.books') {
+      await books.come;
+      return { ok: true, data: { books: books.all } };
+    }
     const data = next(account);
     return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
   };
@@ -371,4 +380,63 @@ it('reads the account again for somebody signed in too, once, and not in the nam
   const bad = await start([null, { ...going, id: '2-1', state: 'failed', failure: 'no_answer' }]);
   expect(bad.before.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('Leave it and open it again') });
   expect(asked(bad.one.sent, 'accountLook.read')).toHaveLength(2);
+});
+
+// Catches: the first address somebody pasted ended in "Hyperliquid didn't answer", and only a second press read it (the beta, 26 Dec 2026).
+it('asks once more by itself when the exchange was silent, says so meanwhile, and only then gives up', async () => {
+  const silent: Reading = { ...going, state: 'failed', failure: 'no_answer' };
+  const one = page([silent, { ...going, id: '1-2' }, { ...whole, id: '1-2' }]);
+  await pass();
+  void one.part.read({ address: THERE });
+  await pass(0);
+  expect(one.last()).toMatchObject({ at: 'reading', again: true });
+  await pass(2_600);
+  expect(one.last()).toMatchObject({ at: 'reading', again: true });
+  await pass(1_000);
+  expect(one.last()).toMatchObject({ at: 'read' });
+  expect(asked(one.sent, 'accountLook.read').filter((input) => 'address' in input)).toHaveLength(2);
+
+  one.close();
+  tab.clear();
+  const never = page([silent]);
+  await pass();
+  void never.part.read({ address: THERE });
+  await pass(30_000);
+  expect(never.last()).toMatchObject({ at: 'failed', why: 'no answer' });
+  expect(asked(never.sent, 'accountLook.read')).toHaveLength(2);
+});
+
+it('borrows a public account on the second try when the exchange was silent', async () => {
+  const silent: Reading = { ...lentOne, state: 'failed', failure: 'no_answer', found: null };
+  const one = page([silent, lentOne], [copied], 'person');
+  await pass();
+  const answer = one.part.borrow!('/home');
+  await pass();
+  expect(await answer).toHaveProperty('show');
+  expect(asked(one.sent, 'accountLook.read').filter((input) => 'book' in input)).toHaveLength(2);
+});
+
+// Catches: "No public account is offered right now" while three were: the answer came after nine seconds on a slow machine (the beta, 26 Dec 2026).
+it('waits for a list that comes late, and says that none is offered only when the list said so', async () => {
+  let comes = (): void => undefined;
+  const come = new Promise<void>((go) => (comes = go));
+  const late = page([lentOne], [copied], 'person', '', { come, all: BOOKS });
+  await pass();
+  const answer = late.part.borrow!('/home');
+  await pass(12_000);
+  comes();
+  await pass(4_000);
+  expect(await answer).toHaveProperty('show');
+
+  const none = page([lentOne], [copied], 'person', '', { all: [] });
+  await pass();
+  const nothing = none.part.borrow!('/home');
+  await pass(9_000);
+  expect(await nothing).toEqual({ words: 'No public account is offered right now. Try again in a minute.' });
+
+  const silent = page([lentOne], [copied], 'person', '', { come: new Promise(() => undefined), all: BOOKS });
+  await pass();
+  const unheard = silent.part.borrow!('/home');
+  await pass(26_000);
+  expect(await unheard).toEqual({ words: 'Reading it takes longer than usual. Try again in a minute.' });
 });

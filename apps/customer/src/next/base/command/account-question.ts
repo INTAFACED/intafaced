@@ -8,6 +8,7 @@ import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
+import { askNoStopButton } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
@@ -15,6 +16,7 @@ import { sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { lookedAtAnswer } from './looked-at.ts';
+import { stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 
 const current = <T>(source?: Live<T>): T | null => {
@@ -23,6 +25,8 @@ const current = <T>(source?: Live<T>): T | null => {
 };
 /** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
 const coming = (source?: Live<unknown>): boolean => ['loading', 'old'].includes(source?.read().is ?? '');
+/** It has never answered. Where the last answer is good enough, only this is worth waiting for. */
+const first = (source?: Live<unknown>): boolean => source?.read().is === 'loading';
 export function questionsOn(p: Plug): boolean {
   try {
     return p.lines?.on ?? oneLineOn();
@@ -107,7 +111,26 @@ function stopOf(
   { dangers, walk, positions, worstDay }: QuestionFacts,
   markets: readonly Market[] | null,
   sharedStops?: Readonly<Record<MarketId, Dec>> | null,
+  buttonOverride?: string | null,
 ): Line | null {
+  if (
+    walk?.is === 'not yet' &&
+    walk.fix?.do === 'protect' &&
+    walk.fix.market === market &&
+    isDec(walk.fix.stop) &&
+    (walk.tighten?.length || walk.fixLoss)
+  ) {
+    return {
+      id: `ask:${market}:stop`,
+      moment: 'leave',
+      words,
+      button: buttonOverride ?? 'Move stop',
+      press: walk.fix,
+      stake: walk.fixLoss ?? '0',
+      until: null,
+      market,
+    };
+  }
   const danger = dangers?.find((d) => !d.draft && d.market === market && (d.kind === 'no stop' || d.kind === 'late stop'));
   const pos = positions?.find((p) => p.market === market);
   const listed = markets?.find((m) => m.id === market);
@@ -119,7 +142,7 @@ function stopOf(
       ? ({ do: 'protect', market, stop: jointStop, target: 'keep' } as const)
       : (danger?.fix ?? (walk?.is === 'not yet' ? walk.fix : null));
   if (baseFix?.do !== 'protect' || baseFix.market !== market || !isDec(baseFix.stop)) return null;
-  const button = danger?.kind === 'late stop' ? 'Move stop' : 'Add a stop';
+  const button = buttonOverride ?? askNoStopButton(pos?.side, false, danger?.kind === 'late stop');
   let fix = baseFix;
   if (danger?.kind !== 'late stop' && jointStop === null && bareOpen && pos) {
     const tick = listed ? listed.priceStep(pos.mark) : '0.01';
@@ -146,9 +169,9 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
     case 'sleep':
     case 'trouble':
       return [p.positions, p.orders];
-    case 'stops':
+    case 'stops': // a trade can be there before the orders that protect it
+      return [p.positions, p.orders];
     case 'liquidation':
-    case 'result':
       return [p.positions];
     case 'orders':
       return [p.orders];
@@ -174,7 +197,10 @@ function read(s: Seen, q: Question): Row {
   let from: Live<unknown> | undefined,
     line: Line | null = null;
   // Until all of it is here nothing is an answer: neither "I can’t tell" nor anything that sounds like a finding about the account.
-  let reads = coming(p.who);
+  let reads = coming(p.who),
+    /** Something that a finding could still be taken back by has never answered. One that is only being refreshed takes nothing back. */
+    never = false,
+    /** Safe money is set, and nobody can say where it lies. */ unsure = false;
   const privateRead = who?.as === 'person' && !who.next?.wallet && p.mode !== 'watching';
   if (privateRead) {
     const a = current(p.account);
@@ -185,8 +211,11 @@ function read(s: Seen, q: Question): Row {
     facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
     if (q.intent === 'bills' || q.intent === 'runway') {
       from = p.safeMoney?.status;
+      reads ||= current(p.safeMoney?.status)?.coming === true;
       facts.cover = billCover(p, now);
     }
+    // The account can be there before the prices its coins are counted with.
+    if (q.intent === 'balance' && facts.equity === null) reads ||= coming(p.quotes) || coming(p.holdings);
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
       const shared = p.lines?.now.read();
@@ -202,6 +231,18 @@ function read(s: Seen, q: Question): Row {
         facts.orders?.length === 0 &&
         facts.dangers?.length === 0 &&
         current(p.holds)?.length === 0;
+      if (facts.clearBook) {
+        const held = current(p.holdings);
+        const owned = p.owned ? current(p.owned) : [];
+        const gaps = current(p.money?.gaps);
+        facts.allCash =
+          held !== null &&
+          owned !== null &&
+          gaps !== null &&
+          gaps.length === 0 &&
+          held.every((h) => h.asset.toUpperCase() === 'USDC' || (isDec(h.amount) && cmp(h.amount, '0') <= 0)) &&
+          owned.every((o) => isDec(o.size) && cmp(o.size, '0') <= 0);
+      }
       if (!facts.clearBook) {
         const walk = p.walkAway ?? p.leaving;
         from = walk;
@@ -210,7 +251,19 @@ function read(s: Seen, q: Question): Row {
         const found = current(p.walkAway);
         reads ||= found !== null && found.walk === undefined;
       }
-      reads ||= coming(p.dangers) || coming(p.lines?.now);
+      // The line is silent as long as what it would speak from isn't there: the safe money, the trades, or the person's own limits.
+      const safe = p.safeMoney?.status;
+      const worst = current(p.lines?.worstDay);
+      never =
+        [p.positions, p.orders, p.dangers, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
+        current(safe)?.coming === true ||
+        // What a trade could cost is told by its coin's worst day. Said by 10% first, the amount would change under the reader.
+        (worst !== null && facts.positions?.some((one) => !Object.hasOwn(worst, one.market)) === true);
+      reads ||= never || [p.dangers, p.lines?.now, safe].some(coming);
+      const own = current(safe);
+      facts.safe = own;
+      const { target = null, outsideSafe = null } = own ?? {};
+      unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
     }
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
@@ -218,16 +271,26 @@ function read(s: Seen, q: Question): Row {
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
       reads ||= !!value?.coming?.length;
+      // What closed is exact by itself. The trades only say whether something is still open, and for that the last answer is good enough.
+      if (q.intent === 'result') {
+        const open = p.positions.read();
+        if ('value' in open) facts.positions = open.value;
+        reads ||= first(p.positions);
+      }
     }
     reads ||= coming(from) || ownReads(p, q).some(coming);
   }
-  const answer = answerQuestion(q, facts);
+  const found = answerQuestion(q, facts),
+    // The check of the whole account names the same trade as the warnings do, so a finding doesn't wait for it. An all-clear waits for everything.
+    finding = found.is === 'no' || (q.intent === 'trouble' && found.market !== null),
+    waits = finding ? never : reads,
+    answer = q.intent !== 'unknown' && (waits || (unsure && found.is === 'yes')) ? answerQuestion(q, { now }) : found;
   const title =
     who?.as === 'visitor' && q.intent !== 'unknown'
       ? q.de
         ? 'Melde dich an, um dein Konto zu prüfen.'
         : 'Sign in to check your account.'
-      : reads && answer.is === 'cant tell' && q.intent !== 'unknown'
+      : waits && q.intent !== 'unknown'
         ? q.de
           ? 'Dein Konto wird gerade gelesen …'
           : 'Reading your account…'
@@ -235,10 +298,32 @@ function read(s: Seen, q: Question): Row {
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
   const own =
-    answer.is === 'no' && answer.market && line?.market !== answer.market
-      ? stopOf(answer.market, answer.why, facts, current(p.markets), current(p.lines?.stops))
+    answer.is === 'no' && answer.market && line?.market !== answer.market && !answer.large
+      ? stopOf(
+          answer.market,
+          answer.why,
+          facts,
+          current(p.markets),
+          current(p.lines?.stops),
+          facts.walk?.is === 'not yet' && (facts.walk.fixLoss || facts.walk.tighten?.length) ? answer.todo : null,
+        )
       : null;
-  const offered = own ?? line;
+  // Home may be speaking of something else, or was told "Later". Whoever asks still gets Money's own offer, the same one Home would make.
+  const shortBy = answer.safe ? facts.safe : null;
+  const moving: Line | null =
+    shortBy?.moveOffer && shortBy.shortfall
+      ? {
+          id: 'start:safe-shortfall',
+          moment: 'start',
+          urgency: 'safe-money',
+          words: answer.why,
+          button: answer.todo,
+          press: shortBy.moveOffer.draft,
+          stake: shortBy.shortfall,
+          until: null,
+        }
+      : null;
+  const offered = answer.safe ? moving : (own ?? line);
   const press = offered?.press;
   const stop =
     offered &&
@@ -256,12 +341,42 @@ function read(s: Seen, q: Question): Row {
     s.host.prepareStop
       ? offered
       : null;
-  const todo = own ? (q.de ? 'Stopp setzen' : own.button!) : answer.todo!;
+  const posSide = facts.positions?.find((pos) => pos.market === answer.market)?.side;
+  const isTighten = Boolean(facts.walk?.is === 'not yet' && (facts.walk.fixLoss || facts.walk.tighten?.length));
+  const todo = own ? (isTighten ? own.button! : askNoStopButton(posSide, q.de, own.button?.startsWith('Move'))) : answer.todo!;
   const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
+  // When no set of stops can save the pot, offer shrinking the trade that weighs most through the one standard review.
+  // Match the exact draft that `answer.todo` was built from so the review never opens a different share than the button named.
+  const lineAnsweredClose =
+    line !== null &&
+    line.market === answer.market &&
+    line.button === answer.todo &&
+    line.press &&
+    'do' in line.press &&
+    line.press.do === 'close' &&
+    line.press.market === answer.market
+      ? line.press
+      : null;
+  const shrinkDraft =
+    !stop && answer.is === 'no' && answer.todo && answer.market
+      ? (lineAnsweredClose ??
+        (facts.walk?.is === 'not yet' && facts.walk.fix?.do === 'close' && facts.walk.fix.market === answer.market ? facts.walk.fix : null))
+      : null;
+  const canShrink =
+    shrinkDraft !== null &&
+    isDec(shrinkDraft.share) &&
+    cmp(shrinkDraft.share, '0') > 0 &&
+    cmp(shrinkDraft.share, '1') <= 0 &&
+    facts.positions?.some((pos) => pos.market === shrinkDraft.market);
+  if (canShrink && answer.todo) {
+    acts.push({ id: 'close', title: answer.todo, do: { to: 'review', draft: shrinkDraft } });
+  }
+  const large = answer.large ? answer.market : null;
+  if (large && answer.todo) acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => s.host.open(large) } });
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.
   if (
-    line?.moment === 'start' &&
-    urgencyOf(line) === 'safe-money' &&
+    offered?.moment === 'start' &&
+    urgencyOf(offered) === 'safe-money' &&
     answer.is === 'no' &&
     answer.todo &&
     press &&
@@ -277,11 +392,49 @@ function read(s: Seen, q: Question): Row {
     acts.push({ id: 'review', title: answer.todo, do: sendMoney(s, press) });
   }
   const offers = stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined;
-  const offer = offers ? { ...press, stop: null } : press;
+  const offer = offers ? { ...press, stop: null } : canShrink ? shrinkDraft : press;
   // The same stop on the same market is one offer, whichever reader it came from: the walk is often there a moment before the line Home shows.
-  const means = `question|${q.intent}` + (offered && acts.length ? '|' + (stop ? todo : offered.id) + '|' + JSON.stringify(offer) : '');
-  return { id: 'question', title, note: '', means, ...(offers && { offers }), word: null, thing: { is: 'step' }, off: null, acts, from };
+  const means =
+    `question|${q.intent}` +
+    (acts.length && (offered || canShrink)
+      ? '|' + (stop ? todo : canShrink ? answer.todo! : offered!.id) + '|' + JSON.stringify(offer)
+      : '');
+  // The amount the sentence brought along, where Home's own line speaks for that trade. Else both take it from the same place.
+  const spoke = line && !line.unread && line.moment === 'leave' && line.market === answer.market ? line.stake : null;
+  const picture = PICTURED.has(q.intent)
+    ? stopsPicture(
+        facts,
+        { market: answer.market, stake: spoke, leads: stop !== null },
+        answer.is !== 'cant tell' ? 'said' : reads ? 'reading' : 'unknown',
+      )
+    : null;
+  // Every trade has its stop and nothing is left to do about it: the next thing one asks, with the same picture.
+  const asks =
+    !acts.length && picture !== null && !picture.reading && picture.change !== null && picture.rows.every((r) => r.cover === 'whole');
+  if (asks)
+    acts.push({
+      id: 'fall',
+      title: q.de ? 'Was, wenn alles 10 % fällt?' : 'What if everything falls 10%?',
+      do: { to: 'line', text: FALLS },
+    });
+  return {
+    id: 'question',
+    title,
+    note: '',
+    means: asks ? `${means}|fall` : means,
+    ...(offers && { offers }),
+    ...(picture && { picture }),
+    word: null,
+    thing: { is: 'step' },
+    off: null,
+    acts,
+    from,
+  };
 }
+
+const FALLS = 'what if everything falls 10%';
+/** Questions about what stands open: the answer is drawn trade by trade. */
+export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sleep', 'trouble', 'stops', 'liquidation']);
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {

@@ -50,8 +50,10 @@
       opacity: 0.7;
     }
   }
+  /* A double press fills the desk with this box, and marks no word of it. */
   & .boxes :is(.head, .tools, .strip) {
     cursor: grab;
+    user-select: none;
   }
   & .boxes :is(.head, .tools, .strip) :is(button, select, input) {
     cursor: pointer;

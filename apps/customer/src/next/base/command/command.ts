@@ -8,6 +8,7 @@
  *  3. A trade never goes further than the one review. Only ⌘↵ or the button confirms it, once, after it has stood there for a moment.
  *  4. The market in front of the person is read once, when the box opens.
  */
+import { samePicture } from './account-picture.ts';
 import { questionsOn } from './account-question.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
 import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
@@ -307,7 +308,12 @@ export class Command {
       ...(m ? [m.moves] : []),
       ...(m?.mayLeave ? [m.mayLeave] : []),
       ...(questionsOn(plug)
-        ? [...(plug.lines ? [plug.lines.now] : []), ...(plug.bills ? [plug.bills] : []), ...(plug.holds ? [plug.holds] : [])]
+        ? [
+            ...(plug.lines ? [plug.lines.now, ...(plug.lines.worstDay ? [plug.lines.worstDay] : [])] : []),
+            ...(plug.bills ? [plug.bills] : []),
+            ...(plug.holds ? [plug.holds] : []),
+            ...(plug.safeMoney ? [plug.safeMoney.status] : []),
+          ]
         : []),
       plug.account,
       ...(plug.waits ? [plug.waits] : []),
@@ -1078,6 +1084,7 @@ function isSpokenAsk(rows: readonly Row[]): boolean {
 
 // Two different amounts can round to the same displayed cents.
 function sameCopy(a: Row, b: Row): boolean {
+  if (!samePicture(a.picture, b.picture)) return false;
   if (a.id !== 'answer') return true;
   const copy = (r: Row) => r.acts?.find((x) => x.do.to === 'copy')?.do;
   const x = copy(a),

@@ -987,7 +987,7 @@ export async function subscribeNotificationEvents(
             ...(payload.distancePct !== null ? { distancePct: payload.distancePct } : {}),
             ...(payload.coveredShare !== null ? { coveredShare: payload.coveredShare } : {}),
           },
-          href: '/trade/futures',
+          href: `/trade/futures?symbol=${encodeURIComponent(payload.symbol)}&stop=1`,
           severity: 'action',
           sourceSubject: venueUrgentNotice.subject,
           sourceIdempotencyKey: payload.alertKey,

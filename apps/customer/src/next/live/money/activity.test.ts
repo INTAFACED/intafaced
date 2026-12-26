@@ -14,6 +14,7 @@ import {
   sumsOf,
   uncounted,
   understood,
+  yearFile,
   yearsOf,
   type Row,
 } from './activity';
@@ -287,6 +288,15 @@ describe('what was earned', () => {
     ]);
     expect(sent({ status: 'done' })).toMatchObject([{ fee: '1' }]);
     expect(uncounted(sent({ status: 'done' }))).toBeNull();
+  });
+  // Catches: a tax file that leaves a closed trade out without a word, because the exchange lists its funding only as one sum for the day.
+  it('lists a trade in the file of its year also when what it came to isn’t known', () => {
+    const { result: _, ...rest } = { ...trade, id: 'ETH-PERP-2', market: 'ETH-PERP' };
+    const year = yearsOf(rows, [trade], NOW)[0]!;
+    const lines = yearFile(year, [trade], [{ trade: rest }]).split('\r\n');
+    expect(lines.filter((line) => /BTC-PERP|ETH-PERP/.test(line)).map((line) => line.includes('not known'))).toEqual([false, true]);
+    expect(lines.at(-1) || lines.at(-2)).toContain('only as one sum for the day');
+    expect(yearFile(year, [trade])).not.toContain('one sum for the day');
   });
   // Catches: a year that is missing because its only cost was that of a withdrawal.
   it('begins with the first year that cost something, also without a trade', () => {

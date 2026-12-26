@@ -26,7 +26,7 @@ import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { NOTHING } from '../../base/nowhere.ts';
 import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
+import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from '../glass/asked.tsx';
 import { createRoomCommand } from '../room-command.ts';
 import { GoIs } from '../glass/read-told.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -37,7 +37,7 @@ import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
-import { fills, useKeyboard, type Open } from './opens.ts';
+import { asksMuch, fills, useKeyboard, type Open } from './opens.ts';
 import { useKept } from '../columns/kept.ts';
 import { NewDot } from '../you/new-mark.tsx';
 
@@ -155,7 +155,7 @@ export function Dock({
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
     typed.open && !told && move === null && !page && !understood(typed.rows)
-      ? (formsOf(plug, typed.text).find((f) => f.deed === 'margin' || fills(f.page)) ?? null)
+      ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
       : null,
   );
   const stays = usePriceCommand(times.line, move, home, () => leave());
@@ -216,6 +216,8 @@ export function Dock({
             ).slice(0, 8),
     /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
     up = focus || (typed.open && !!typed.text);
+  // Somebody types in a field of the page itself. Pushed up by that keyboard, the dock would cover what stands under the field.
+  const away = under || (keys.types && !up && !!document.activeElement?.matches('input,textarea'));
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) {
@@ -241,11 +243,11 @@ export function Dock({
         onClick={leave}
       />
       <div
-        className={`dock float${under ? ' under' : ''}${up ? ' typing' : ''}`}
-        inert={under}
+        className={`dock float${away ? ' under' : ''}${up ? ' typing' : ''}`}
+        inert={away}
         style={
           {
-            transform: keys.lift ? `translate3d(0,${-keys.lift}px,0)` : undefined,
+            transform: keys.lift && !away ? `translate3d(0,${-keys.lift}px,0)` : undefined,
             '--see': `${keys.see || innerHeight}px`,
             '--high': `${high}px`,
             '--at': now,
@@ -274,7 +276,7 @@ export function Dock({
                   press={() => take(on)}
                   foot="Nothing happens to your money. This is only a look."
                 >
-                  {home || under || covered ? null : <WhatSum move={move.move} />}
+                  {home || under || covered ? null : on?.picture ? <Drawn of={on.picture} /> : <WhatSum move={move.move} />}
                 </Answer>
               ) : page && on ? (
                 <Answer

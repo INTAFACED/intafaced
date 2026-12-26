@@ -4,6 +4,7 @@ import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
 import { stillGoes } from '../../base/fired.ts';
+import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { add, cmp, neg } from '../../base/dec.ts';
 import { dearestFirst, waitingSize } from '../../base/distance.ts';
 import { type JSX } from 'react';
@@ -58,27 +59,27 @@ const stopWord = (p: Position, line = false): string => {
   const c = currentStop(p);
   if (c.is === 'unread' && p.stop && p.guardsRead === 'old') return 'Last stop, not checked';
   if (several(p) && (c.is === 'part' || c.is === 'whole'))
-    return c.is === 'whole' ? 'First stop' : `First stop, ${shareCovered(c, p.size)} in all`;
+    return c.is === 'whole' ? `First ${stopNoun(p.side)}` : `First ${stopNoun(p.side)}, ${shareCovered(c, p.size)} in all`;
   switch (c.is) {
     case 'late':
-      return 'Stop after liquidation';
+      return `${stopCap(p.side)} after liquidation`;
     case 'part':
-      return line ? `Stop, ${shareCovered(c, p.size)} of it` : 'Stop for a part';
+      return line ? `${stopCap(p.side)}, ${shareCovered(c, p.size)} of it` : `${stopCap(p.side)} for a part`;
     case 'fired':
-      return 'Stop fired';
+      return `${stopCap(p.side)} fired`;
     case 'unread':
-      return 'Stop not read';
+      return `${stopCap(p.side)} not read`;
     case 'none':
-      return 'No stop';
+      return noStopStatus(p.side);
     case 'whole':
-      return !line && p.stop?.ahead ? 'Stop, from now' : 'Stop';
+      return !line && p.stop?.ahead ? `${stopCap(p.side)}, from now` : stopCap(p.side);
   }
 };
 function coinStop(coin: Owned): string {
-  if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last stop, not checked' : 'Stop not read';
-  if (!coin.stop) return 'No stop';
+  if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last auto-sell, not checked' : 'Auto-sell not read';
+  if (!coin.stop) return noStopStatus('coin');
   const c = coverOf({ size: coin.size, stop: coin.stop, guardsRead: coin.stopsRead });
-  return c.is === 'part' ? `Stop, ${shareCovered(c, coin.size)} of it` : 'Stop';
+  return c.is === 'part' ? `Auto-sell, ${shareCovered(c, coin.size)} of it` : 'Auto-sell';
 }
 export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();

@@ -11,7 +11,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type React
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
-import { STOP_SAYS, atStop, atTarget, endLabel, onLine, sinceAt } from '../../base/exits.ts';
+import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
+import { stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
@@ -297,7 +298,7 @@ export function TradeForm({
     near = (s: 'long' | 'short'): Dec =>
       mark && m ? toStep(mul(mark, s === 'long' ? '0.98' : '1.02', 'half-up'), m.priceStep(mark), 'half-up') : '',
     brings = atStop(v),
-    wins = targetAt ? atTarget(v) : null,
+    wins = targetAt ? winsAt(v) : null,
     spot = !asked,
     aside = v?.after.marginUsed && v.before.marginUsed ? sub(v.after.marginUsed, v.before.marginUsed) : null;
   // Added to a trade, its own stop and target are the ones that are set here: where they stood is said once, and only when they move.
@@ -1115,7 +1116,7 @@ function One({
         <Lens<'stop' | 'target'>
           label="Which end"
           of={[
-            ['stop', 'Stop'],
+            ['stop', stopFormLabel(p.coin ? 'coin' : p.side)],
             ['target', 'Target'],
           ]}
           on={what}
@@ -1175,14 +1176,18 @@ function One({
         ) : null}
       </div>
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
-      {part ? <Say warn>{`Now ${openPart(part, p.size, a?.symbol ?? id, many)} has no stop. This one is for all of it.`}</Say> : null}
+      {part ? (
+        <Say
+          warn
+        >{`Now ${openPart(part, p.size, a?.symbol ?? id, many)} has no ${stopNoun(p.coin ? 'coin' : p.side)}. This one is for all of it.`}</Say>
+      ) : null}
       {stops && !p.stop ? (
         <Say>
           {p.fired
-            ? `Its stop fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new stop is for what is left by then.`
+            ? `Its ${stopNoun(p.coin ? 'coin' : p.side)} fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new ${stopNoun(p.coin ? 'coin' : p.side)} is for what is left by then.`
             : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read })
-              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin })} ${p.coin ? 'We watch the price for you' : 'A stop stays at the exchange'}, even with this page closed.`
-              : 'Its stop can’t be read right now, so it may have one already.'}
+              ? `${withoutStop(dangers, { market, value: p.value, coin: p.coin, side: p.side })} ${p.coin ? 'We watch the price for you' : `An ${stopNoun(p.side)} stays at the exchange`}, even with this page closed.`
+              : `Its ${stopNoun(p.coin ? 'coin' : p.side)} can’t be read right now, so it may have one already.`}
         </Say>
       ) : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
