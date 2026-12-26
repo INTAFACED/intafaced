@@ -1574,7 +1574,7 @@
   /* The race over the whole width, and under it the two charts beside each other over the list. */
   .rp-race-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(370px, 1fr) auto;
+    grid-template-rows: minmax(410px, 1fr) max-content;
     overflow-y: auto;
     scrollbar-width: none;
   }
