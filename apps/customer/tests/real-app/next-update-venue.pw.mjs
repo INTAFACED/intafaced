@@ -1,4 +1,4 @@
-// World: restart
+// World: restart, stack
 import { appendFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
