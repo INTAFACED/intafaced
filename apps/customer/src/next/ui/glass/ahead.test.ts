@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { Activity, act, createElement as h } from 'react';
+import { Activity, act, createElement as h, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BoxesAhead } from '../../base/boxes-ahead.tsx';
@@ -149,8 +149,8 @@ it('a list of the hidden Home holds all of its lines before anybody sees it', as
   document.body.innerHTML = '<div></div>';
   const root = createRoot(document.body.firstElementChild!),
     home = h('div', { className: 'glass' }, h(List)),
-    show = (mode: 'hidden' | 'visible') =>
-      act(async () => root.render(h(BoxesAhead, { children: h(Activity, { mode }, h('canvas', { className: 'pool' }), home) })));
+    both = h(Fragment, null, h('canvas', { className: 'pool' }), home),
+    show = (mode: 'hidden' | 'visible') => act(async () => root.render(h(BoxesAhead, { children: h(Activity, { mode, children: both }) })));
   alone(true);
   await show('hidden');
   const lines = (): number => document.querySelectorAll('.glass p').length,
