@@ -26,7 +26,7 @@
         background: #080909;
       }
       /* The mark stays in the same place when the Home bar takes over. */
-      #root > .opening {
+      #root + .opening {
         position: fixed;
         top: 18px;
         left: 29px;
@@ -36,14 +36,17 @@
         color: #bbc4c3;
         font: 500 12px/16px system-ui, sans-serif;
       }
+      /* The first render can still be empty while a screen's files arrive. */
+      #root:not(:empty) + .opening {
+        display: none;
+      }
     </style>
   </head>
   <body>
-    <div id="root">
-      <div class="opening" role="status">
-        <img src="/brand/mark-small.svg" width="28" height="28" alt="" />
-        Opening INTAFACED…
-      </div>
+    <div id="root"></div>
+    <div class="opening" role="status">
+      <img src="/brand/mark-small.svg" width="28" height="28" alt="" />
+      Opening INTAFACED…
     </div>
     <script src="/assets/no-eval-v1.js"></script>
     <script type="module" src="/src/main.tsx"></script>
