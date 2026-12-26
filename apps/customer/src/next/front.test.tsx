@@ -18,6 +18,7 @@ vi.mock('./ui/desk', async () => {
       return (
         <main data-desk={n} data-market={at?.market} data-under={String(!!under)}>
           <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
+          <button onClick={() => leave?.({ room: 'home' })}>Home</button>
         </main>
       );
     },
@@ -97,4 +98,19 @@ it('the address of the form says which room stands behind it', async () => {
   await press('Sign in');
   expect(document.querySelector('[data-home]')).not.toBeNull();
   expect(stands()).toBeNull();
+});
+
+// Catches: whoever started straight on the desk waited a third of a second on their first way Home, with everything standing still, until Home was built.
+it('Home stands ready, hidden, once somebody sits on the desk, and the way there shows that same one', async () => {
+  await open(DESK);
+  expect(document.querySelector('[data-home]')).toBeNull();
+  await act(async () => new Promise((soon) => setTimeout(soon, 1_600)));
+  await settled();
+  const home = document.querySelector<HTMLElement>('main[data-home]');
+  expect(home?.style.display).toBe('none');
+  expect(stands()?.style.display).toBe('');
+  expect(location.pathname + location.search).toBe(DESK);
+  await press('Home');
+  expect(document.querySelector('main[data-home]')).toBe(home);
+  expect(home?.style.display).toBe('');
 });
