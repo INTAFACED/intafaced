@@ -3,11 +3,13 @@ import { useState, type JSX } from 'react';
 import { cmp, isDec, round } from '../../base/dec.ts';
 import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
+import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn } from '../../base/total.ts';
-import { usePart } from '../../base/use-live.ts';
-import type { Bill, Dec } from '../../plug.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
+import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
+import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
@@ -33,6 +35,8 @@ const FaceOf = ({ m }: { m: Move }): JSX.Element => (
 );
 
 const DAY_MS = 86_400_000;
+const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
+const NO_SAFE_STATUS: Live<SafeMoneyStatus | null> = still<SafeMoneyStatus | null>({ is: 'known', value: null, at: 0 });
 const billDaysLeft = (b: Bill): number =>
   b.dueAt !== undefined && Number.isFinite(b.dueAt) ? Math.ceil((b.dueAt - Date.now()) / DAY_MS) : Math.trunc(b.dueDays);
 const billDueLabel = (left: number): string =>
@@ -55,10 +59,13 @@ function PhoneBills(): JSX.Element | null {
   const plug = usePlug();
   const open = useOpens();
   const who = useKnown(plug.who);
-  const bills = useKnown(plug.bills);
+  const billsState = useLive(plug.bills ?? NO_BILLS);
+  const bills = billsState.is === 'known' || billsState.is === 'old' ? billsState.value : undefined;
   const safeEnabled = oneLineOn() && Boolean(plug.safeMoney);
-  const safeStatus = useKnown(safeEnabled ? plug.safeMoney?.status : undefined);
+  const safeStatusState = useLive(safeEnabled && plug.safeMoney ? plug.safeMoney.status : NO_SAFE_STATUS);
+  const safeStatus = safeStatusState.is === 'known' || safeStatusState.is === 'old' ? safeStatusState.value : undefined;
   const safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
+  const saveError = useKnown(safeEnabled ? plug.safeMoney?.saveError : undefined);
   const account = useKnown(safeEnabled ? plug.account : undefined);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -70,6 +77,28 @@ function PhoneBills(): JSX.Element | null {
   const [safeErr, setSafeErr] = useState<string | null>(null);
   if (!plug.bills || plug.mode === 'watching') return null;
   const list = bills ?? [];
+  const isUnread = Boolean(billsState.is === 'unknown' || (safeEnabled && safeStatusState.is === 'unknown'));
+  const isLoading = Boolean(!isUnread && (billsState.is === 'loading' || (safeEnabled && safeStatusState.is === 'loading')));
+  const unreadWords =
+    (safeEnabled && safeStatusState.is === 'unknown' ? safeStatusState.why : undefined) ??
+    (billsState.is === 'unknown' ? billsState.why : undefined) ??
+    'Your safe money and bills can’t be read right now.';
+
+  if (isUnread || isLoading) {
+    return (
+      <Pane className={safeEnabled ? 'ph-bills ph-safe' : 'ph-bills'} label={safeEnabled ? 'Safe money' : 'Upcoming bills'}>
+        <Title>{safeEnabled ? 'Safe money' : 'Upcoming bills'}</Title>
+        <p className="ph-s-status" role="status">
+          {isUnread ? unreadWords : safeEnabled ? 'Checking your safe money…' : 'Checking your bills…'}
+        </p>
+        {isUnread && plug.safeMoney?.retry ? (
+          <button type="button" className="ph-b-add" onClick={() => plug.safeMoney?.retry?.()}>
+            Try again
+          </button>
+        ) : null}
+      </Pane>
+    );
+  }
 
   const save = (): void => {
     if (!who || who.as !== 'person') {
@@ -133,7 +162,7 @@ function PhoneBills(): JSX.Element | null {
       return;
     }
     if (!plug.safeMoney!.setTarget(clean)) {
-      setSafeErr('Your account is still loading. Try again in a moment.');
+      setSafeErr('Your safe money can’t be read right now. Try again in a moment.');
       return;
     }
     setSafeErr(null);
@@ -274,20 +303,20 @@ function PhoneBills(): JSX.Element | null {
           }}
         >
           <label className="ph-b-field">
-            <span>How much money must stay safe?</span>
+            <span>Choose how much money to keep separate from trading.</span>
             <span className="ph-s-input">
               <em aria-hidden="true">$</em>
               <input type="text" inputMode="decimal" value={safeInput} placeholder="" onChange={(e) => setSafeInput(e.target.value)} />
             </span>
           </label>
-          {safeErr ? (
+          {safeErr || saveError ? (
             <p className="words ph-b-err" role="status">
-              {safeErr}
+              {safeErr ?? saveError}
             </p>
           ) : null}
           <div className="ph-s-btns">
             <button type="submit" className="ph-b-save" disabled={!canSaveSafe}>
-              Keep safe
+              Keep separate
             </button>
             {editingSafe && safeStatus?.explicitTarget ? (
               <button
@@ -310,6 +339,11 @@ function PhoneBills(): JSX.Element | null {
             <span>Must stay safe</span>
             <PhoneSafeFigure amount={safeStatus!.target!} />
           </div>
+          {saveError ? (
+            <p className="words ph-b-err" role="status">
+              {saveError}
+            </p>
+          ) : null}
           {safeStatus?.outsideSafe === null ? (
             <p className="ph-s-status" role="status">
               {safeStatus.unknownReason ?? 'We can’t check how much of your safe money is outside trading right now.'}

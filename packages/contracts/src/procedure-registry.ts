@@ -595,6 +595,7 @@ const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [
 const part_identity_preferences_procedures: readonly ProcedureRecord[] = [
   m_identity_preferences_procedures.IDENTITY_PREFERENCES_GET,
   m_identity_preferences_procedures.IDENTITY_PREFERENCES_SET,
+  m_identity_preferences_procedures.IDENTITY_PREFERENCES_SAFE_MONEY_FOR,
 ];
 
 const part_identity_profile_procedures: readonly ProcedureRecord[] = [

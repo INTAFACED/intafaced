@@ -10,9 +10,15 @@ import { router, scopedProcedure, serviceProcedureFor, TRPCError } from '@intafa
 import type { Sql } from 'postgres';
 import { SUPPORTED_LOCALES } from '@intafaced/i18n/locales';
 import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
+import { parseStoredSafeMoney, safeMoneyAnswer } from '@intafaced/contracts/identity-safe-money';
+import { SAFE_MONEY_NAMESPACE } from '@intafaced/contracts/safe-money-preferences';
 import { getPreferences, PreferencesError, setPreferences, type PreferenceSettings, type PreferenceView } from './preferences.js';
 import { PREFERENCES_VERSION_CONFLICT } from './preference-codes.js';
-import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
+import {
+  IDENTITY_PREFERENCES_GET,
+  IDENTITY_PREFERENCES_SAFE_MONEY_FOR,
+  IDENTITY_PREFERENCES_SET,
+} from '@intafaced/contracts/identity-preferences-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from '../record-refusal.js';
 
@@ -85,6 +91,21 @@ export function createPreferencesRouter(sql: Sql, settings?: PreferenceSettings)
             throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'identity.watchlists_record_invalid', cause });
           }
         }),
+      safeMoneyFor: mountRecord(
+        IDENTITY_PREFERENCES_SAFE_MONEY_FOR,
+        async ({ input }) => {
+          const [row] = await sql<Array<{ version: string; value: unknown }>>`
+            SELECT version::text AS version, value FROM user_preferences
+            WHERE user_id = ${input.userId.toLowerCase()} AND namespace = ${SAFE_MONEY_NAMESPACE}
+          `;
+          try {
+            return safeMoneyAnswer(row ? Number(row.version) : 0, parseStoredSafeMoney(row?.value ?? null));
+          } catch (cause) {
+            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'identity.safe_money_record_invalid', cause });
+          }
+        },
+        codedRefusal,
+      ),
     }),
   });
 }

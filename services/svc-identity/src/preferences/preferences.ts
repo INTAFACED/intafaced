@@ -11,6 +11,7 @@ import {
   type AddressWatchesValue,
   type TokenWatchlistValue,
 } from './protocol-watches.js';
+import { SAFE_MONEY_NAMESPACE, parseSafeMoney, type SafeMoneyPreferenceValue } from './safe-money.js';
 import type { SavedScreensValue, WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import {
   NO_WATCHLIST_CAPS,
@@ -39,8 +40,10 @@ export type PreferenceNamespace =
   | typeof WATCHLISTS_NAMESPACE
   | typeof SAVED_SCREENS_NAMESPACE
   | typeof TOKEN_WATCHLIST_NAMESPACE
-  | typeof ADDRESS_WATCHES_NAMESPACE;
-export type PreferenceValue = UiViewValue | WatchlistsValue | SavedScreensValue | TokenWatchlistValue | AddressWatchesValue;
+  | typeof ADDRESS_WATCHES_NAMESPACE
+  | typeof SAFE_MONEY_NAMESPACE;
+export type PreferenceValue =
+  UiViewValue | WatchlistsValue | SavedScreensValue | TokenWatchlistValue | AddressWatchesValue | SafeMoneyPreferenceValue;
 
 export type PreferenceSettings = {
   readonly displayCurrencies: readonly string[];
@@ -64,7 +67,8 @@ export type PreferenceView =
   | { readonly namespace: typeof WATCHLISTS_NAMESPACE; readonly version: number; readonly value: WatchlistsValue | null }
   | { readonly namespace: typeof SAVED_SCREENS_NAMESPACE; readonly version: number; readonly value: SavedScreensValue | null }
   | { readonly namespace: typeof TOKEN_WATCHLIST_NAMESPACE; readonly version: number; readonly value: TokenWatchlistValue | null }
-  | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null };
+  | { readonly namespace: typeof ADDRESS_WATCHES_NAMESPACE; readonly version: number; readonly value: AddressWatchesValue | null }
+  | { readonly namespace: typeof SAFE_MONEY_NAMESPACE; readonly version: number; readonly value: SafeMoneyPreferenceValue | null };
 
 type StoredResult = {
   outcome: 'stored' | 'conflict';
@@ -103,6 +107,7 @@ const NAMESPACES: Readonly<Record<PreferenceNamespace, Namespace>> = {
   },
   [TOKEN_WATCHLIST_NAMESPACE]: { shape: (value) => parseTokenWatchlist(value) },
   [ADDRESS_WATCHES_NAMESPACE]: { shape: (value) => parseAddressWatches(value) },
+  [SAFE_MONEY_NAMESPACE]: { shape: (value) => parseSafeMoney(value) },
 };
 
 function requireNamespace(namespace: string): PreferenceNamespace {

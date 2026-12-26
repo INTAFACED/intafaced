@@ -201,7 +201,7 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     const { plug, open } = makePlug({});
     await render(plug, open, <BillsPane />);
     expect(box.textContent).toContain('Upcoming bills');
-    expect(box.textContent).not.toContain('How much money must stay safe?');
+    expect(box.textContent).not.toContain('Choose how much money to keep separate from trading.');
     expect(box.textContent).not.toContain('Safe money');
   });
 
@@ -242,16 +242,33 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(open).toHaveBeenCalledWith('home', 0, 'go', { k: 'suremoney', draft: moveDraft }, true);
   });
 
-  it('shows empty "$" field with dimmed Keep safe when unset, shortfall wording when all in trading, and "All of it" when covered', async () => {
+  it('shows WORDS start copy with dimmed Keep separate when unset, honest unread when offline, shortfall when all in trading, and "All of it" when covered', async () => {
     localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
     const unset = makePlug({});
     await render(unset.plug, unset.open, <BillsPane />);
+    expect(box.textContent).toContain('Choose how much money to keep separate from trading.');
     expect(box.textContent).toContain('Rent or another bill coming up? Add it and it counts as safe money until it’s paid.');
     expect(box.querySelector('.ms-input em')?.textContent).toBe('$');
     const input = box.querySelector<HTMLInputElement>('.ms-input input');
     expect(input?.placeholder).toBe('');
-    const saveBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Keep safe') as HTMLButtonElement | undefined;
+    const saveBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Keep separate') as HTMLButtonElement | undefined;
     expect(saveBtn?.disabled).toBe(true);
+
+    // Offline / unread -> says honestly it can't be read, NEVER shows the empty unset form!
+    const retry = vi.fn();
+    const offline = makePlug({});
+    offline.plug.safeMoney = {
+      ...offline.plug.safeMoney!,
+      status: still({ is: 'unknown', why: 'Your safe money and bills can’t be read right now.' }),
+      retry,
+    };
+    await render(offline.plug, offline.open, <BillsPane />);
+    expect(box.textContent).toContain('Your safe money and bills can’t be read right now.');
+    expect(box.textContent).not.toContain('Choose how much money to keep separate from trading.');
+    const retryBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
+    expect(retryBtn).toBeDefined();
+    await act(async () => retryBtn!.click());
+    expect(retry).toHaveBeenCalledTimes(1);
 
     // All $2,500 still in trading -> "$2,500 of it is still in trading." + [Move $2,501 out]
     const moveDraft: MoneyDraft = { do: 'move', asset: 'USDC', amount: '2501', from: 'trading', to: 'wallet' };

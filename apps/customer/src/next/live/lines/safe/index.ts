@@ -50,4 +50,12 @@ export {
   safeWinSpeaker,
 } from './engine.ts';
 export { EMPTY_SAFE_SETTING, createSafeMoneyStore, normalizeSafeSetting, parseSafeAmount, type SafeMoneyStore } from './store.ts';
+export {
+  createSafeMoneyRemote,
+  readLegacyBrowserSafeMoney,
+  readSafeMoney,
+  type SafeMoneyRecord,
+  type SafeMoneyRemote,
+  type SafeMoneyRemoteDeps,
+} from './remote.ts';
 export { buildSafeFacts, createSafeMoneyPart, type SafeMoneyLiveDeps } from './adapter.ts';

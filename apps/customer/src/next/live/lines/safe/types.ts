@@ -85,6 +85,8 @@ export interface SafeAccountFacts {
   readonly explicitTarget: Dec | null;
   /** Upcoming bills from `live/risk/bills.ts`. */
   readonly bills: readonly Bill[];
+  /** Non-null when safe money or bills could not be read from the account service (offline/failed — never act as if unset). */
+  readonly settingUnreadReason?: string | null;
   /** Whether the full money snapshot is fresh (`known` and not `stands`). */
   readonly haveFresh: boolean;
   /** True when viewing a copied account (`Have.copied`). */

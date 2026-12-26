@@ -726,8 +726,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '77507d7ad326a33e986797dfb6d2f82684992a09b98ac86039262387fb3b43ee';
-const EXPECTED_INPUTS_SHA256 = '992041ffe14a31d73f5f48668846491275e7b345f9c4bccafd565e65b720a5cd';
+const EXPECTED_CALLERS_SHA256 = '21d21160e2f9f34545f7b7c4a6dae639d71e98b6e559ef13bb52a26a6bfce3f1';
+const EXPECTED_INPUTS_SHA256 = 'b8e0c9ea0344b01eef5d5a6193741b29c4eeeb540b00612118c848117a2ed88c';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -960,6 +960,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   panicRevoke: '39ae2ebc0038cf345299c727fef1bf8703f26002ba5d24d000e3a61a299ff09e',
   'preferences.get': 'd031a7f2810172936b79b822cbfa66d362e1d874be474a8794a19f34cadbea2a',
   'preferences.options': 'db45435d2e6a6c214cd71bd98f178d7e59d839b19a3f1e41960bc1cec640cbf0',
+  'preferences.safeMoneyFor': '9b7d6edd119eeba38e12cdcb2fa0e46b6a05f49a8ec3840fdd8691d66eaebc2e',
   'preferences.set': '6f816b6b2430f2a80cf1241fccd77921405ad11bb3ea7397c9b8937e1ba3daaa',
   'preferences.watchlistsFor': 'ac89b39d4249945e00554d08f18c42149022dbd1ebd4fbfd35cb1413cf741467',
   'profile.antiPhishing.get': '5e3798388b2eca2f98e1509c5135ab5381fa2b4397b7c9eeaf1196ef1436bff3',

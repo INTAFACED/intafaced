@@ -65,6 +65,8 @@ export interface RiskDeps {
   readonly bills?: Live<readonly Bill[]>;
   /** Unified safe-money target when the `one-line` switch is on. */
   readonly safeMoneyTarget?: () => string | null;
+  /** True when safe money or upcoming bills could not be read (offline/failed). */
+  readonly safeMoneyUnread?: () => boolean;
   /** Full unrounded money snapshot, used to count fresh exact cash-only outside balances without rounding or volatile coins. */
   readonly have?: Live<Have>;
   /** Places where money lies (fallback when `have` is omitted in tests). */
@@ -74,7 +76,18 @@ export interface RiskDeps {
   readonly platformFeeBps?: () => string | null;
 }
 
-export function createRisk({ holds, preview, setting, bills, safeMoneyTarget, have, places, gaps, platformFeeBps }: RiskDeps) {
+export function createRisk({
+  holds,
+  preview,
+  setting,
+  bills,
+  safeMoneyTarget,
+  safeMoneyUnread,
+  have,
+  places,
+  gaps,
+  platformFeeBps,
+}: RiskDeps) {
   const around = (get: Get, own: Around['account']): Around => {
     const waiting = valueOf(get(holds));
     const all = valueOf(get(markets));
@@ -127,7 +140,9 @@ export function createRisk({ holds, preview, setting, bills, safeMoneyTarget, ha
       readHave && readHave.is === 'known' && !readHave.value.stands
         ? openOrdersMarginHoldOf(readHave.value.places)
         : openOrdersMarginHoldOf(places ? valueOf(places.read()) : null);
-    const activeBills = bills ? (valueOf(bills.read()) ?? []) : [];
+    const billsNow = bills ? bills.read() : null;
+    const activeBills = billsNow ? (valueOf(billsNow) ?? []) : [];
+    const unreadSafe = Boolean(billsNow?.is === 'unknown' || safeMoneyUnread?.());
     const venueMarkets = orNull(ownListing.read());
     return assessLiveDraft(
       {
@@ -139,6 +154,7 @@ export function createRisk({ holds, preview, setting, bills, safeMoneyTarget, ha
         platformFeeBps: platformFeeBps ? platformFeeBps() : null,
         bills: activeBills,
         safeMoneyTarget: safeMoneyTarget ? safeMoneyTarget() : null,
+        safeMoneyUnread: unreadSafe,
         draftBook: depth(draft.market),
         draftMarketId: draft.market,
         now: Date.now(),

@@ -840,6 +840,10 @@
       "sample": "null",
       "sample-nulls": "null"
     },
+    "preferences.safeMoneyFor": {
+      "sample": "{\"userId\":\"placeholder\"}",
+      "sample-nulls": "{\"userId\":null}"
+    },
     "preferences.set": {
       "sample": "{\"namespace\":\"placeholder\",\"value\":null,\"ifVersion\":1,\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"namespace\":null,\"value\":null,\"ifVersion\":null,\"clientRequestId\":null}"

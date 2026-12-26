@@ -50,13 +50,32 @@ const utcDayStart = (now: Time): Time => Math.floor(now / DAY_MS) * DAY_MS;
 // ---------------------------------------------------------------- unified status (for Money UI + lines)
 
 export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: ReturnType<typeof computeMaxSafeWithdrawal>): SafeMoneyStatus {
-  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now);
   const outsideRes = computeSafeOutsideCash(facts.haveFresh, facts.copied, facts.places, facts.holdings, facts.gaps);
   const singleBalanceExchange = facts.accountMode === 'unified' || facts.accountMode === 'portfolio_margin';
   const withdrawBound = precomputedBound ?? computeMaxSafeWithdrawal(facts);
-
-  const effectiveTarget = targetRes.status === 'known' ? targetRes.effectiveTarget : null;
   const outsideSafe = outsideRes.status === 'known' ? outsideRes.amount : null;
+
+  if (facts.settingUnreadReason) {
+    return {
+      configured: false,
+      explicitTarget: null,
+      billsTotal: null,
+      target: null,
+      suggestedFromBills: null,
+      extraCushion: '0',
+      outsideSafe: outsideSafe === null ? null : formatDec(outsideSafe),
+      inTransitToSafe: formatDec(outsideRes.inTransitToSafe),
+      shortfall: null,
+      covered: false,
+      singleBalanceExchange,
+      maxSafeWithdraw: withdrawBound.known && withdrawBound.max !== null ? formatDec(withdrawBound.max) : null,
+      moveOffer: null,
+      unknownReason: facts.settingUnreadReason,
+    };
+  }
+
+  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now);
+  const effectiveTarget = targetRes.status === 'known' ? targetRes.effectiveTarget : null;
 
   let shortfall: bigint | null = null;
   let covered = false;
@@ -156,6 +175,22 @@ export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: Ret
  */
 export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeMoneyStatus): Line | null {
   if (!facts.signedIn || facts.mode === 'watching') return null;
+
+  // Offline or account preference couldn't be read -> say honestly rather than acting as if nothing were set.
+  if (facts.settingUnreadReason) {
+    return {
+      id: lineId('start', 'safe-money-unread'),
+      moment: 'start',
+      urgency: 'safe-money',
+      words: 'Your safe money can’t be checked right now.',
+      button: null,
+      press: null,
+      stake: '0',
+      until: null,
+      unread: true,
+    };
+  }
+
   // Stay completely silent while account balances are still loading.
   if (!facts.haveFresh) return null;
 
@@ -309,10 +344,34 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
   const moveAmt = parseExactDec(draft.amount, true);
   if (moveAmt === null || moveAmt <= 0n) return CLEAR_MOVE;
 
+  const afterLoss = isAfterLoss(facts);
+  if (facts.settingUnreadReason) {
+    const holdMs = afterLoss ? SAFE_DIP_AFTER_LOSS_HOLD_MS : SAFE_DIP_HOLD_MS;
+    return {
+      is: 'unknown',
+      dipAmount: null,
+      outsideBefore: null,
+      outsideAfter: null,
+      afterLoss,
+      holdMs,
+      line: {
+        id: lineId('loss', 'safe-target-unread'),
+        moment: 'loss',
+        urgency: 'safe-money',
+        words: 'Your safe money can’t be checked right now. Still move this to trading?',
+        button: 'Leave it',
+        press: { open: 'dismiss' },
+        stake: formatDec(moveAmt),
+        until: null,
+        unread: true,
+      },
+      why: facts.settingUnreadReason,
+    };
+  }
+
   const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now);
   if (targetRes.status === 'unset') return CLEAR_MOVE;
 
-  const afterLoss = isAfterLoss(facts);
   if (targetRes.status === 'unknown') {
     const holdMs = afterLoss ? SAFE_DIP_AFTER_LOSS_HOLD_MS : SAFE_DIP_HOLD_MS;
     return {

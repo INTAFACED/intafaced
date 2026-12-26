@@ -1,5 +1,5 @@
 /**
- * SAFE MONEY: one figure ("How much money must stay safe?") united with upcoming bills.
+ * SAFE MONEY: one figure ("Choose how much money to keep separate from trading.") united with upcoming bills.
  *
  * Pure types live here in `plug/` so `ui/` (Money room, Move form, Money review, Desk, Phone) and `base/`
  * can read and update safe money through `plug.safeMoney` without importing `live/` (`wall.test.ts`).
@@ -104,7 +104,7 @@ export interface SafeMoneyPart {
   readonly status: Live<SafeMoneyStatus>;
   /** Single highest-priority SAFE MONEY line (`start` or `win`), or `null` when calm. */
   readonly line: Live<Line | null>;
-  /** Set or update "How much money must stay safe?" (canonical exact decimal >= 0, or `null` to clear). Returns false if invalid or account unread. */
+  /** Set or update how much money to keep separate from trading (canonical exact decimal >= 0, or `null` to clear). Returns false if invalid or unread. */
   setTarget(amount: Dec | null): boolean;
   /** Check an in-progress money transfer against safe money. Never blocks; never slows closing or withdrawing. */
   checkMove(draft: MoneyMove | null): SafeMoveCheck;
@@ -112,4 +112,8 @@ export interface SafeMoneyPart {
   dismiss(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void;
   /** Mark wins up to `at` handled (e.g. after opening or sending a win sweep). */
   markWinHandled(at?: Time): void;
+  /** Honest error when the most recent save to the account could not be stored (null when clear). */
+  readonly saveError?: Live<string | null>;
+  /** Ask the account service again when safe money and bills could not be read. */
+  readonly retry?: () => void;
 }
