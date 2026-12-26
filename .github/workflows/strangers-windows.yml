@@ -100,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,7 +124,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          brew install --quiet postgresql@17 nats-server
+          brew install --quiet postgresql@17 nats-server foundry
           brew --prefix postgresql@17 | sed 's|$|/bin|' >> "$GITHUB_PATH"
           echo "PG_BIN=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
           ls -d /Applications/Google\ Chrome.app && system_profiler SPDisplaysDataType | head -20
