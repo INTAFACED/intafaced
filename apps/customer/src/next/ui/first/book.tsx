@@ -404,7 +404,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
               {phone ? 'Open trade' : 'Open desk'} ↗
             </button>
           ) : null}
-          {read ? (
+          {read && !read.looks ? (
             <button type="button" className="ft-link" onClick={first.back}>
               Change
             </button>
@@ -414,9 +414,15 @@ export function Source({ phone = false }: { phone?: boolean }) {
               Clear
             </button>
           ) : null}
-          <button type="button" aria-label="Close reading" className="ft-link ft-close" onClick={first.leave}>
-            ×
-          </button>
+          {read?.looks ? (
+            <button type="button" aria-label="Leave this account" className="ft-link" onClick={first.leave}>
+              Leave
+            </button>
+          ) : (
+            <button type="button" aria-label="Close reading" className="ft-link ft-close" onClick={first.leave}>
+              ×
+            </button>
+          )}
         </div>
       </div>
       {state?.at === 'copied' && state.refused ? <p role="alert">{state.refused}</p> : null}
@@ -483,7 +489,9 @@ function Acceptance() {
       ) : info.line ? (
         <small>{info.line}</small>
       ) : null}
-      {read?.visiting ? (
+      {read?.looks ? (
+        <small>Your own account stays as it is. Leave this one to trade again.</small>
+      ) : read?.visiting ? (
         <Keep />
       ) : read?.refused ? (
         <p role="alert">{read.refused}</p>

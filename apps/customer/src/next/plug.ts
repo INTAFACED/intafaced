@@ -1250,9 +1250,14 @@ export interface Plug {
    * "Paste your address and see your own positions." The product opens again on that public account, read only:
    * `mode` is `watching` and every draft is refused. `null` goes back to your own. Absent where it can't be done.
    */
-  look?(
-    address: string | null,
-  ): Promise<{ address: string; /** Said once: "That was a key that signs orders. …" */ words?: string } | Refused>;
+  look?(address: string | null): Promise<
+    | {
+        address: string;
+        /** Said once: "That was a key that signs orders. …" */ words?: string;
+        /** The address of the page they borrowed it from: that is where they go now. */ back?: string;
+      }
+    | Refused
+  >;
   /** Public accounts for whoever has no address at hand. They open even without a network. */
   examples?: readonly Example[];
   looking?: Live<Looking | null>;

@@ -1,6 +1,6 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { veil } from '../../base/veil.ts';
 import { still } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -8,7 +8,9 @@ import { onFirstLook } from '../../base/first-look.ts';
 import { leaveReading, showReading, useLeftReading } from '../../base/borrowed.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
 import type { Live, Plug } from '../../plug.ts';
-import { useKnown, usePlug } from '../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
+import { pageAt } from '../columns/trail.ts';
+import { visitAt } from '../../places.ts';
 import { useWould } from '../glass/would.ts';
 
 export function riskDollars(total?: string | null) {
@@ -55,6 +57,7 @@ export function showLine(plug: Plug, text: string) {
 
 export function useFirst() {
   const plug = usePlug(),
+    house = useContext(HouseIs),
     who = useKnown(plug.who);
   // The list of markets says whether this is the practice exchange, so once it is there this looks again.
   usePart(plug.markets, (all) => all.length > 0);
@@ -138,6 +141,13 @@ export function useFirst() {
     current.value &&
     refreshed.is === 'known' &&
     refreshed.value;
+  const looks = now?.at === 'read' ? (now.looks ?? null) : null,
+    looked = useRef(false);
+  // It ended here or on the desk: Home is their own again, as it was before.
+  useLayoutEffect(() => {
+    if (looked.current && !looks) set('begin');
+    looked.current = !!looks;
+  }, [looks]);
   // Closed on the desk is closed here too.
   const closed = useLeftReading(copy, now);
   useLayoutEffect(() => {
@@ -151,10 +161,19 @@ export function useFirst() {
   const leave = useCallback(() => {
     // Nobody keeps what a visitor read. Closing it ends it, and the way to the next one stands there again.
     if (visitor) return void copy?.clear();
+    if (looks) {
+      void copy?.clear();
+      const to = visitAt(new URL(looks.back, location.origin)),
+        page = pageAt(to);
+      if (page) house.open('home', 0, '', page);
+      else if (to.room === 'markets' || to.room === 'money' || to.room === 'activity') house.open('home', 0, '', { k: to.room });
+      else if (to.room !== 'home') house.leave?.(to);
+      return;
+    }
     if (copy && now?.at === 'read') leaveReading(copy, now.found);
     set('no');
     saved?.set(now?.at === 'copied' ? now.made.copied : true);
-  }, [saved, visitor, copy, now]);
+  }, [saved, visitor, copy, now, looks, house]);
   const back = useCallback(() => {
     set('edit');
   }, []);

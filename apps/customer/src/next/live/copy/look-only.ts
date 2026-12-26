@@ -5,7 +5,7 @@
  * stand beside the borrowed one, and no order, stop, close or cancel can leave. The desk hides those buttons. This refuses them, whatever a screen does.
  */
 import { abs, cmp } from '../../base/dec.ts';
-import { leaveReading, lookOnlyWords } from '../../base/borrowed.ts';
+import { leaveReading, lookedAt, lookOnlyWords } from '../../base/borrowed.ts';
 import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
 import type { Before, Found } from '../../plug/copy.ts';
 import { cell, type Cell } from '../cell.ts';
@@ -111,10 +111,11 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     async look(address) {
       if (!copy) return refused;
       if (address === null) {
+        const back = lookedAt(copy.now)?.looks.back;
         // What a visitor read ends there. A person's own account was never touched by it, so closing it is all there is to do.
-        if (mayRead()) await copy.clear();
+        if (back !== undefined || mayRead()) await copy.clear();
         else leaveReading(copy, found);
-        return { address: '' };
+        return { address: '', ...(back !== undefined && { back }) };
       }
       if (!mayRead()) return { refused: 'watching.at_home', words: 'Leave this account first. Then read another one on Home.' };
       const next = await copy.read({ address });

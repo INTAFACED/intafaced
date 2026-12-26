@@ -11,7 +11,7 @@ import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
-import { firstLook } from '../first-look.ts';
+import { firstLook, pageNow } from '../first-look.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
@@ -313,11 +313,33 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       now = val(copy.now.read()),
       who = val(plug.who.read()),
       visit = s.host.visit;
-    if (visit && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet)
+    const mayLook = visit && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet;
+    if (mayLook && copy.borrow) {
+      const { borrow } = copy;
+      one(
+        'borrow a public account',
+        'Borrow a public account',
+        'look at see someone else’s somebody elses other people trades positions trader whale lend lent look only',
+        work(async () => {
+          const end = await borrow(pageNow());
+          if ('words' in end) return told(end.words, false);
+          // The page first, and then the account on it: nobody sees the starting screen or an empty Home.
+          return {
+            to: 'go',
+            run() {
+              visit({ room: 'home' });
+              end.show();
+            },
+          };
+        }),
+        'Look only, your own account stays as it is',
+      );
+    }
+    if (mayLook)
       one(
         'first look',
         'First look',
-        'welcome onboarding borrow a public account',
+        'welcome onboarding starting screen',
         {
           to: 'go',
           run: () => firstLook(copy, () => visit({ room: 'home' })),
