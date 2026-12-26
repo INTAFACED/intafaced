@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Receipt } from '@intafaced/payout-desk-contract';
+import { formatAmount, parseAmount } from '@intafaced/money-math';
 import type { Address } from 'viem';
 import { localAccount } from '../support/local-chain.js';
 import { codeOf, usdc, World } from '../support/world.js';
@@ -120,6 +121,11 @@ describe('one person cannot be paid', () => {
     expect(statement.check.matches).toBe(true);
     const spent = people.filter((p) => p !== unlucky).reduce((all, p) => all + usdc(p.amount), 0n);
     expect(await w.balance(firm.wallet)).toBe(usdc(100_000) - spent);
+    // It is only shown, so the service remembers it for two seconds.
+    const left = formatAmount(parseAmount('100000') - parseAmount(statement.paid));
+    await w.until(`${left} in the firm's wallet`, async () => (await w.ok('GET', '/v1/firm', { key: firm.key })).holds === left, {
+      mine: false,
+    });
     const page = async () => (await w.ok<Receipt>('GET', `/v1/receipts/${codeOf(paid.lines[1]!.receiptUrl!)}`)).state;
     expect(await page()).toBe('refused');
 
@@ -140,6 +146,11 @@ describe('one person cannot be paid', () => {
     const second = await w.request(firm, fixed as never);
     await w.approveAll(firm, second);
     await w.untilState(firm, second.id, 'paid');
+    const { payouts } = await w.ok('GET', '/v1/payouts', { key: firm.key });
+    expect(payouts.map((p: { id: string; retryOf: string | null }) => [p.id, p.retryOf])).toEqual([
+      [second.id, asked.id],
+      [asked.id, null],
+    ]);
     const received = await w.received();
     expect(received.get(other.address)).toEqual([usdc(unlucky.amount)]);
     expect(received.get(unlucky.address)).toBeUndefined();

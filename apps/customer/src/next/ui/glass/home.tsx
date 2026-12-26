@@ -8,6 +8,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useMemo, useState, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { heldOnly } from '../../base/if-moved.ts';
+import { leadsAtOnce } from '../../base/press.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
@@ -101,7 +102,7 @@ export const Item = ({
 }): JSX.Element => {
   const open = useOpen();
   return (
-    <button type="button" className={`item ${className}`} title={title} onClick={() => (to ? open('', to) : press?.())}>
+    <button type="button" className={`item ${className}`} title={title} {...(to ? leadsAtOnce(() => open('', to)) : { onClick: press })}>
       {children}
     </button>
   );
@@ -246,7 +247,7 @@ function GlassBody({
               )
                 .filter(([, , p]) => leads(plug, p))
                 .map(([w, s, p]) => (
-                  <button key={w} type="button" onClick={() => open('', p)}>
+                  <button key={w} type="button" {...leadsAtOnce(() => open('', p))}>
                     <Sign of={s} />
                     {w}
                   </button>
@@ -446,7 +447,7 @@ const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean
       </div>
       <div className="keys">
         {big.map((x) => (
-          <button key={x.id} type="button" onClick={() => open('', x.id === 'USDC' ? { k: 'worth' } : { k: 'coin', id: x.id })}>
+          <button key={x.id} type="button" {...leadsAtOnce(() => open('', x.id === 'USDC' ? { k: 'worth' } : { k: 'coin', id: x.id }))}>
             <i style={{ background: shadeOf(x.id, all) }} />
             {x.name}
             <b>

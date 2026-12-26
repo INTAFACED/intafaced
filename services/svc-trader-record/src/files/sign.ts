@@ -12,6 +12,9 @@ export interface Signer {
   readonly privateKey: KeyObject;
 }
 
+/** What it takes to check a file. */
+export type KnownKey = Omit<Signer, 'privateKey'>;
+
 export const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 /** Errors name the variable and what is wrong, never what is in the file. */
@@ -64,7 +67,7 @@ const isOverview = (file: Buffer): boolean =>
   file.subarray(0, 100).toString('utf8').replace(/^"/, '').startsWith(`# ${NOT_SIGNED}. Overview of a trader's figures`) ||
   (file.subarray(0, 5).toString('latin1') === '%PDF-' && file.includes(`/Title (${NOT_SIGNED}) /Producer (INTAFACED trader record)`));
 
-export function checkFile(file: Buffer, signers: readonly Signer[]): Verification {
+export function checkFile(file: Buffer, signers: readonly KnownKey[]): Verification {
   const no = (code: Verification['code'], says: string, keyId: string | null = null): Verification => ({
     genuine: false,
     code,

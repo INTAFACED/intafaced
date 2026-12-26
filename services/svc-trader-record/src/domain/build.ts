@@ -6,20 +6,23 @@ import { pdfOf } from '../files/pdf.js';
 import { seal, sha256 } from '../files/sign.js';
 import { signedBy, type SignedBy } from '../files/signed-by.js';
 import { ticks } from '../clock.js';
-import { StoppedError } from '../errors.js';
+import { StoppedError, VenueError } from '../errors.js';
 import { stopPoint } from '../stop-point.js';
 import { forgottenBy, isUndecided, loadEvents, Stakes, takeBack } from '../store/load.js';
+import { forgetReading, savedReading, saveReading, type Look, type Reading } from '../store/readings.js';
 import { identifyApps, knownApps } from '../venue/apps.js';
-import { ON, readBeginnings, readNewFills, readNewFunding, readNewLedger, type Beginnings, type Reach } from '../venue/read.js';
+import { ON, readBeginnings, readNewFills, readNewFunding, readNewLedger, type Reach } from '../venue/read.js';
 import { takeSnapshot, type Snapshot } from '../venue/snapshot.js';
 import type { Beside, Reader, Together } from '../venue/client.js';
+import { Replay } from '../venue/replay.js';
 import type { Markets } from '../venue/markets.js';
-import { Lookups, WEIGHT, lookUpBridge, readSigned, readStaking, readTwapOrders } from '../venue/proofs.js';
+import { Lookups, lookUpBridge, readSigned, readStaking, readTwapOrders } from '../venue/proofs.js';
 import { endOf } from './end.js';
 import { withSignedApps } from './fees.js';
-import { atTime, type Staked } from './evidence.js';
-import { LOOK, TYPICAL } from './pace.js';
+import { atTime } from './evidence.js';
+import { beginningsOf, LISTS_OF_MARKETS, lookOf, lookupsOf, type Read } from './pace.js';
 import { describe } from './result.js';
+import { heldOf, knownLengths, sizeOf, type Held } from './size.js';
 import { ZERO } from '../money.js';
 import { judgeWith, type Question, type Verdict } from './verdict.js';
 import { sure } from '@intafaced/feature-kit';
@@ -33,6 +36,17 @@ const LOOKS = 7;
  */
 const MORE_LOOKS = 3;
 const CHUNK = 1_000;
+const FIRST_LOOK: Look = {
+  look: 1,
+  looks: LOOKS,
+  restarts: 0,
+  wasOpen: false,
+  reach: ON,
+  first: null,
+  last: null,
+  notBefore: -Infinity,
+  isSecond: false,
+};
 
 /** One reading, for every record that asks for this address from this day on and is not finished. Who asks meanwhile gets the same. */
 export interface Job {
@@ -66,39 +80,100 @@ export async function readAccount(
     until,
     step = async () => undefined,
     reach = ON,
-  }: { venue: Reader; address: string; until: number; step?: (text: string) => Promise<void> | undefined; reach?: Reach | undefined },
+    done = 0,
+    read = async () => undefined,
+  }: {
+    venue: Reader;
+    address: string;
+    until: number;
+    step?: (text: string) => Promise<void> | undefined;
+    reach?: Reach | undefined;
+    /** So many of the lists were read before. */
+    done?: number | undefined;
+    /** Told of each list that has come to its end. */
+    read?: ((lists: number) => Promise<void>) | undefined;
+  },
 ): Promise<void> {
-  await step('reading deposits and transfers');
-  await readNewLedger(app.sql, { venue, address, until, reach });
-  await step('reading funding');
-  await readNewFunding(app.sql, { venue, address, until, reach });
-  await step('reading trades');
-  await readNewFills(app.sql, { venue, address, until, reach });
+  const lists = [
+    ['reading deposits and transfers', readNewLedger],
+    ['reading funding', readNewFunding],
+    ['reading trades', readNewFills],
+  ] as const;
+  for (const [i, [says, readNew]] of lists.entries()) {
+    if (i < done) continue;
+    await step(says);
+    await readNew(app.sql, { venue, address, until, reach });
+    await read(i + 1);
+  }
   await app.sql`UPDATE accounts SET last_read_at = now() WHERE address = ${address}`;
 }
 
+/**
+ * Makes the record, or goes on with it: what a restart or a bad moment of the exchange has interrupted begins where it was. What has come to
+ * its end, or is not wanted any more, leaves nothing to go on from.
+ */
 export async function buildRecord(app: App, job: Job, signal?: AbortSignal): Promise<void> {
+  try {
+    await makeRecord(app, job, signal);
+  } catch (err) {
+    if (!(err instanceof VenueError)) await forgetReading(app.sql, job);
+    throw err;
+  }
+}
+async function makeRecord(app: App, job: Job, signal: AbortSignal | undefined): Promise<void> {
   const { sql } = app;
   const reading = readingOf(job.address, job.askedFrom);
   const venue = app.venue.for(job.caller, (points) => app.pace.paid(reading, points), signal);
-  app.pace.expects(reading, TYPICAL.small);
+  app.pace.begins(reading);
   const step = async (text: string): Promise<void> => {
     await sql`UPDATE records SET step = ${text}
       WHERE state = 'reading' AND address = ${job.address} AND COALESCE(asked_from_ms, -1) = ${job.askedFrom ?? -1}`;
   };
   // Where this first reading ends does not matter: what is missing up to the snapshot is read after it.
   const clock = await app.venue.now(job.caller);
-  await step('reading trades');
-  await takeBack(sql, job.address);
-  const begins = await readBeginnings(sql, venue, job.address);
-  // Once here and once at every look: a file for somebody new needs one look only, and one empty answer must not decide what was staked.
-  const staked = await readStaking(venue, job.address);
-  await readAccount(app, { venue, address: job.address, until: clock, step });
-  await step('looking up apps');
-  await identifyApps(sql, { venue, address: job.address, now: clock, warn: (message) => app.log.warn({ record: job.id }, message) });
-
-  app.pace.expects(reading, LOOK + (await lookupsFor(app, job.address)));
-  const { verdict, readAt, markets, isForgotten } = await check(app, { venue, job, begins, staked, step, signal });
+  const saved = await savedReading(sql, job);
+  let known: Reading | null = saved;
+  const keep = async (now: Reading): Promise<void> => {
+    known = now;
+    await saveReading(sql, job, now);
+    stopPoint('reading.saved');
+  };
+  const isResumed = saved !== null;
+  // Meanwhile the exchange may have forgotten more, and the record would say that it is less. So the first of two answers has to come again too.
+  if (saved?.isOld === true)
+    await keep({
+      ...saved,
+      begins: await readBeginnings(sql, venue, job.address),
+      look: saved.look && { ...saved.look, first: null, isSecond: false },
+    });
+  if (known === null) {
+    await step('reading trades');
+    await takeBack(sql, job.address);
+    const begins = await readBeginnings(sql, venue, job.address);
+    // Once here and once at every look: a file for somebody new needs one look only, and one empty answer must not decide what was staked.
+    const staked = await readStaking(venue, job.address);
+    await keep({ lists: 0, begins, stakes: staked.map((row) => ({ row, lacked: null })), look: null });
+  }
+  if (sure(known).look === null) {
+    const { lists: done } = sure(known);
+    const read = (lists: number): Promise<void> => keep({ ...sure(known), lists });
+    await readAccount(app, { venue, address: job.address, until: clock, step, done, read });
+    await step('looking up apps');
+    await identifyApps(sql, { venue, address: job.address, now: clock, warn: (message) => app.log.warn({ record: job.id }, message) });
+    await keep({ ...sure(known), look: FIRST_LOOK });
+  }
+  const held = await heldOf(app, job.address);
+  if (isResumed) knownLengths(held, job.address, (request, rows) => app.venue.learn(request, rows));
+  const { verdict, readAt, markets, isForgotten } = await check(app, {
+    venue,
+    job,
+    held,
+    reading: sure(known),
+    isResumed,
+    keep,
+    step,
+    signal,
+  });
   const label = (coin: string): string => markets.label(coin);
   await step('writing the record');
   const apps = await knownApps(sql);
@@ -157,20 +232,12 @@ export async function buildRecord(app: App, job: Job, signal?: AbortSignal): Pro
     await tx`UPDATE records SET state = 'ready', step = 'ready', finished_at = now(), from_ms = ${verdict.from}, to_ms = ${verdict.end.t},
       content_hash = ${contentHash}, content_id = ${content}, result = ${tx.json(result)}
       WHERE state = 'reading' AND address = ${job.address} AND COALESCE(asked_from_ms, -1) = ${job.askedFrom ?? -1}`;
+    await forgetReading(tx, job);
     // Whoever wanted it can have deleted it meanwhile. Then none of it is kept.
     const [wanted] = await tx`SELECT id FROM records WHERE content_id = ${content} LIMIT 1`;
     if (wanted === undefined) throw new StoppedError('nobody wants this record any more');
   });
   stopPoint('record.stored');
-}
-
-/** About what the first look will have to look up, by what has been read. */
-async function lookupsFor({ sql }: App, address: string): Promise<number> {
-  const coins = await sql`SELECT DISTINCT coin FROM fills WHERE address = ${address}`;
-  const rates = await sql`SELECT DISTINCT coin, time_ms / ${20 * 24 * HOUR}::bigint AS part FROM funding WHERE address = ${address}`;
-  const transfers =
-    await sql`SELECT DISTINCT hash FROM ledger_updates WHERE address = ${address} AND type <> 'deposit' AND type <> 'withdraw'`;
-  return coins.length * WEIGHT.prices + rates.length * WEIGHT.rates + transfers.length * WEIGHT.counterpart;
 }
 
 /**
@@ -181,51 +248,69 @@ async function lookupsFor({ sql }: App, address: string): Promise<number> {
  * - what the venue lists has a gap or contradicts itself: the person gets the overview, with what is wrong;
  * - its answers still changed at the last look: that says nothing about this address, and asking again later will do;
  * - there was more to look up than one record may cost: asking again goes on where this stopped.
+ *
+ * Before every look everything the ones before it have left behind is stored, and during it every
+ * answer. So an interrupted one goes on where it was, and no other is made again.
  */
 async function check(
   app: App,
   {
-    venue,
+    venue: exchange,
     job,
-    begins,
-    staked,
+    held,
+    reading: { begins, stakes, ...known },
+    isResumed,
+    keep,
     step,
     signal,
   }: {
     venue: Reader & Together & Beside;
     job: Job;
-    begins: Beginnings;
-    staked: readonly Staked[];
+    held: Held;
+    reading: Reading;
+    isResumed: boolean;
+    keep: (reading: Reading) => Promise<void>;
     step: (text: string) => Promise<void>;
     signal: AbortSignal | undefined;
   },
 ) {
   const reading = readingOf(job.address, job.askedFrom);
   const warn = (message: string): void => app.log.warn({ record: job.id }, message);
+  const replay = new Replay(app.sql, job, (points) => app.pace.paid(reading, points));
+  const venue = replay.over(exchange);
   // Two answers count as two only so long apart: two minutes, and the seventh look comes after two and a half.
   const apartMs = 40 * app.settings.recheckMs;
   const lookups = new Lookups(app.sql, venue, { address: job.address, shared: app.prices, apartMs });
-  const pause = async (look: number): Promise<void> => {
-    const ms = Math.min(60_000, app.settings.recheckMs * 2 ** (look - 1));
-    await step(`the answers do not fit together yet, looking again in ${Math.ceil(ms / 1_000)} seconds (${look + 1} of ${looks})`);
-    await patience(ms, signal);
+  const staking = new Stakes(apartMs, ticks, stakes);
+  let { first, last, reach, restarts, looks, wasOpen } = known.look ?? FIRST_LOOK;
+  let { look, notBefore, isSecond } = known.look ?? FIRST_LOOK;
+  let begun = begins;
+  /** What the next look asks, and for how long it waits before. */
+  const ahead = (waitMs: number, more: readonly Read[] = []): void => {
+    const size = sizeOf(held, reach);
+    app.pace.expects(reading, [...(isSecond ? beginningsOf(size, app.pace.room) : []), ...more, ...lookOf(size, app.pace.room)], waitMs);
   };
-  const staking = new Stakes(apartMs, ticks);
-  staking.take(staked);
-  /** What a record rests on that one answer alone cannot show: the first of the two it needs. */
-  let first: { readonly at: number; readonly coins: string | null; readonly begins: Beginnings } | null = null;
-  let last: { readonly key: string; readonly rows: number } | null = null;
-  let reach = ON;
-  let restarts = 0;
-  let looks = LOOKS;
-  let wasOpen = false;
+  /** The next look, and not before `ms` have passed. */
+  const lookAgain = async (ms: number, second = false): Promise<void> => {
+    look++;
+    [notBefore, isSecond] = [ticks() + ms, second];
+    ahead(ms);
+    const next: Look = { look, looks, restarts, wasOpen, reach, first, last, notBefore, isSecond };
+    await keep({ ...known, begins: begun, stakes: staking.seen, look: next });
+    await replay.begin(look, false);
+  };
+  ahead(Math.max(0, notBefore - ticks()), [...LISTS_OF_MARKETS, ...lookupsOf(sizeOf(held, reach))]);
   /** Only the first reason for more looks counts, so there is an end. */
   const lookOn = (look: number): void => void (looks === LOOKS && (looks = Math.max(LOOKS, look + MORE_LOOKS)));
+  await replay.begin(look, isResumed);
   let markets: Markets = await app.markets(venue);
-  let begun = begins;
   let refreshed = 0;
-  for (let look = 1; ; look++) {
-    if (look > 1) app.pace.expects(reading, LOOK);
+  for (;;) {
+    if (ticks() < notBefore) await patience(notBefore - ticks(), signal);
+    if (isSecond) {
+      begun = await readBeginnings(app.sql, venue, job.address);
+      isSecond = false;
+    }
     await step(
       look === 1 ? 'taking the figures from Hyperliquid' : `the answers do not fit together yet, looking again (${look} of ${looks})`,
     );
@@ -241,17 +326,13 @@ async function check(
       const other = await app.markets(venue, markets);
       const better = other.size > markets.size;
       markets = other;
-      if (better) {
-        look--;
-        continue;
-      }
+      if (better) continue;
     }
     const end = endOf(now.at);
     if (job.askedFrom !== null && job.askedFrom >= end) {
       // It was not too late when it was asked for, so this server is behind.
       if (restarts++ < LOOKS) {
         await patience(app.settings.recheckMs, signal);
-        look--;
         continue;
       }
       throw new Failure(
@@ -266,7 +347,7 @@ async function check(
         'Hyperliquid knows nothing about this address. Is it the address you trade with, and not that of an app or a sub-account?',
       );
     if (empty) {
-      await patience(app.settings.recheckMs, signal);
+      await lookAgain(app.settings.recheckMs);
       continue;
     }
     if (stored.length > 0 && stored.every((e) => e.t >= end))
@@ -311,7 +392,10 @@ async function check(
     };
     const verdict: Verdict = await judgeWith(question, async (wants) => {
       await step('looking up prices, rates and the other side of transfers');
-      app.pace.expects(reading, lookups.costOf(wants));
+      app.pace.expects(
+        reading,
+        lookups.costOf(wants).map((cost) => ({ hold: cost, cost })),
+      );
       return lookups.find(wants);
     });
     // What only one answer lacked so far is not decided yet. Then nothing is signed, and nobody is told that something is wrong with them.
@@ -342,9 +426,8 @@ async function check(
       const why =
         verdict.coins === null ? 'Hyperliquid no longer lists some of these trades' : 'This record does not start at the first deposit';
       await step(`it all fits. ${why}, and for that one answer is not enough: asking once more in ${Math.ceil(ms / 1_000)} seconds`);
-      await patience(ms, signal);
-      begun = await readBeginnings(app.sql, venue, job.address);
       reach = { overlap: 26 * HOUR, apartMs };
+      await lookAgain(ms, true);
       continue;
     }
     // For the next look, and for whoever asks next.
@@ -365,7 +448,9 @@ async function check(
     // belongs. So now what the venue lists takes the place of all we hold. After that only the last days, unless it is still about older ones.
     reach = { overlap: look === 1 || undecided || !isNew(verdict, now.at) ? Infinity : 26 * HOUR, apartMs };
     app.log.info({ record: job.id, look, problem: verdict.problem?.says }, 'does not match yet; looking again');
-    await pause(look);
+    const ms = Math.min(60_000, app.settings.recheckMs * 2 ** (look - 1));
+    await step(`the answers do not fit together yet, looking again in ${Math.ceil(ms / 1_000)} seconds (${look + 1} of ${looks})`);
+    await lookAgain(ms);
   }
 }
 const unsettled = (): Failure =>

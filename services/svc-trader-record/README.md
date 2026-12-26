@@ -12,22 +12,24 @@ cd services/svc-trader-record && pnpm local
 
 It needs neither Docker nor a network. It brings a database of its own, a stand-in for the exchange with four made-up people, and a test key. Open `http://localhost:4036` and paste one of the addresses it prints:
 
-| Who                               | What you see                                                                                                                                                                        |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| only perps                        | A signed record from the first deposit on. **Download CSV**, then choose that file under **Is a file genuine?**: it is. Change one digit in it and choose it again: it no longer is |
-| with coins, a payout and two apps | The same, with an account for the coin and the fees of each app                                                                                                                     |
-| the oldest trades are gone        | Signed as well, from a later day on, with what was there at that moment                                                                                                             |
-| a trade is missing                | Not signed. It says what is missing and where. There is only an overview, and that says on every page that it is not signed                                                         |
+| Who                               | What you see                                                                                                                                                                     |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| only perps                        | A signed record from the first deposit on. **CSV** saves the file, then drop it under **Is a file genuine?**: it is. Change one digit in it and choose it again: it no longer is |
+| with coins, a payout and two apps | The same, with an account for the coin and the fees of each app                                                                                                                  |
+| the oldest trades are gone        | Signed as well, from a later day on, with what was there at that moment                                                                                                          |
+| a trade is missing                | Not signed. It says what is missing and where. There is only an overview, and that says on every page that it is not signed                                                      |
 
 `TRADER_RECORD_WEIGHT_PER_MINUTE=400 pnpm local:live` does the same with public data of the real exchange, and any address there. `TRADER_RECORD_WEIGHT_PER_MINUTE=50 pnpm local` stays on this computer and is as slow as a small share makes it.
 
 ## How it works
 
 1. `POST /v1/records` stores the wish and answers at once, with a record and a link that only this person has. Whoever asks for the same address and start while it is being read gets a record of their own too, and the reading is still done once. Nobody has an account here, so the `Idempotency-Key` header tells a request that is sent again from a new one. Up to eight records are built side by side, two for one caller. They share one limit on venue reads, and whoever used the least of it goes first.
-2. Each source (transfers, funding, trades, TWAP trades) is read page by page. Rows and the place reached are stored in one transaction, so a crash costs one page at most.
+2. Each source (transfers, funding, trades, TWAP trades) is read page by page. Rows and the place reached are stored in one transaction, so a crash costs one page at most. What was looked up after that is kept for some hours as well, so a restart goes on where the record was and doesn't begin again.
 3. A snapshot of the venue's own figures is taken. [`verdict.ts`](src/domain/verdict.ts) puts the events in order and runs one check for each kind of figure ([`checks.ts`](src/domain/checks.ts), [`funding.ts`](src/domain/funding.ts)). It says what else it needs to see, [`proofs.ts`](src/venue/proofs.ts) looks that up, and it judges again. The venue has many servers and some are behind, so a difference is looked at again until two looks in a row say the same, up to seven times. [`build.ts`](src/domain/build.ts) tells "does not add up" from "its answers still change".
 4. Only when every check agrees are the files signed. Otherwise there is an unsigned overview.
 5. Rows, totals and both files are stored in one transaction. They never change afterwards.
+
+**Every dollar is cut to whole cents, never rounded up:** a gain of 1.239 is 1.23, a loss of 1.239 is -1.23. What a sum comes to is the exact figure, cut the same way, and what the cutting takes from its lines has the line "Rounding to whole cents". So the result is one amount on the page, in the sum, in the PDF and in the CSV. A record signed before keeps the figures it was signed with.
 
 Run one instance. Two would read the same address twice and count the request limit separately.
 
@@ -74,12 +76,12 @@ That is for one record at a time. People who ask at the same moment share the po
 - **Whoever has a real gap and trades on all the time** is told more often to come back later, instead of what is missing. To say that something is missing, two looks have to find the same, and between two looks lie many minutes.
 - **Following falls behind.** Following one address costs about 85 points each time. Fifty of them every 15 minutes are some 280 points a minute, more than a small share has. Then they are read less often, and records get their turn in between. That is enough as long as an address doesn't trade more than Hyperliquid keeps, 10,000 trades and 2,000 pieces of TWAP orders, between two reads. With 200 points or less, set `TRADER_RECORD_MAX_FOLLOWED` lower.
 
-Nobody has to wait with an open page. The page says how long it takes before anybody asks, how long is left while it reads, and its address leads back to the record. The calls answer at once.
+Nobody has to wait with an open page. The page says how long it takes before anybody asks. While the lists are read it says how far back it has come, because nobody knows yet how long they are. Once they are there it says how long is left, from what is really left to look up at the share as it is now. Its address leads back to the record. The calls answer at once.
 
 ## What happens with an address
 
 - **The server sees it and keeps it,** with everything it has read about it and the finished records. Who asked is kept as a mark that leads back to nobody once the service has been restarted. A followed address is read on and on, until the last record that wants it is deleted.
-- **Whoever has the link of a record can delete it** (`POST /v1/records/:id/delete`, the button "Delete this"). There are no accounts, so the link is the only key. What is being read only for it stops at once. With the last record of an address goes everything read about it, in one transaction: a server that is killed meanwhile has deleted all of it or nothing. If another record of the same address is left, or the record of somebody who had a transfer with it still names it, the answer says so. A signed file that somebody has saved stays genuine, because the check goes by its bytes and our key.
+- **Only the browser that made a record can delete it** (`POST /v1/records/:id/delete`, the button "Delete this"). The answer to making it carries a `deleteKey`, the browser keeps it, and the service has only its hash. It follows from the `Idempotency-Key` of that request, which is random and known to that browser alone, so the same request sent again gets the same key again, and somebody else who asks for the same address gets a record and a key of their own. Whoever has only the link can read. A record from before there were keys is still deleted by its link. What is being read only for it stops at once. With the last record of an address goes everything read about it, in one transaction: a server that is killed meanwhile has deleted all of it or nothing. If another record of the same address is left, or the record of somebody who had a transfer with it still names it, the answer says so. A signed file that somebody has saved stays genuine, because the check goes by its bytes and our key.
 - **What nobody asks for goes by itself** after `TRADER_RECORD_KEEP_DAYS`. Asked for means: made, opened, or a file of it taken. Being followed alone doesn't count. It is looked through once an hour when nothing is being read, after a busy day all the same, and never touches what is being read.
 - **Copies of the database still have it** until they are thrown away themselves.
 - **Four places are asked:** Hyperliquid, its explorer and its daily files of apps, and Arbitrum's public node. Their addresses stand in `src/exchange.ts` and nowhere else. Hyperliquid and its explorer see the address. The files are asked for by app and day, Arbitrum by transaction. Without a share none of the four is asked.
@@ -88,7 +90,15 @@ Nobody has to wait with an open page. The page says how long it takes before any
 
 ## Tests
 
-`pnpm test` takes some ten minutes on a busy computer: the judge against made-up worlds, and the main flow with a real server and a real Postgres. `pnpm test:long` runs everything against the real server and 2,000 worlds, about an hour. All 158 tests against the real server last passed on 24 December 2026.
+`pnpm test` takes some ten minutes on a busy computer: the judge against made-up worlds, and the main flow with a real server and a real Postgres. `pnpm test:long` runs everything against the real server and 2,000 worlds, about an hour.
+
+## The page
+
+`page/` is the page in INTAFACED's look. `page/make.mjs` puts it together into `dist/page`, with the glass, the letters and the coins taken from `apps/customer` and `packages/ui` as they are in this checkout; `pnpm build` runs it after the service itself. Its list "On this device" lives in the browser alone and asks the service nothing, because opening a record begins its days anew.
+
+The example on the first page, and the files for trying the check, stand in `example/` and are no record, so nobody can delete them. The service's own code writes them from a person who doesn't exist: `node --import tsx scripts/example.ts`, whenever `test/judge/example.test.ts` says that they are out of date. They are signed with a TEST key whose private half is never kept. The check knows its public half, and it is not among the keys we sign with.
+
+What the owner wants of it: project-state decision PR #5741.
 
 ## App names
 

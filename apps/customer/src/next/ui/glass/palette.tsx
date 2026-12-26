@@ -1102,7 +1102,7 @@ export function Palette({
                         role="option"
                         aria-selected={i === at}
                         aria-disabled={!!e.off || undefined}
-                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}${e.group === 'Answer' ? ' says' : ''}`}
+                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}${alike && e.row?.thing.is === 'more' ? '' : ' says'}`}
                         data-on={i === at || undefined}
                         tabIndex={-1}
                         onPointerMove={() => {

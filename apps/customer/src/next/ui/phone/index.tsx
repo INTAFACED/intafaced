@@ -15,6 +15,7 @@ import {
   type JSX,
 } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
+import { askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { FIRST, mayTurn, recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
@@ -293,6 +294,13 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     },
     [shut, elsewhere, leave],
   );
+  const near = useCallback(
+    (r: PhoneRoom): void => {
+      nearRoom(r);
+      if (r === 'money' && now.current !== r) askMoney(plug);
+    },
+    [plug],
+  );
   const home = useCallback(() => visit('home'), [visit]);
   /** Opens a page from the sheet at `at` (−1 is the room), identified by stable `fromId` when opened from a sheet. */
   const open = useCallback<Open>(
@@ -478,7 +486,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                     here={hereOf(live.at(-1)?.page, plug)}
                     room={room}
                     visit={visit}
-                    near={nearRoom}
+                    near={near}
                     box={box}
                   />
                 </>

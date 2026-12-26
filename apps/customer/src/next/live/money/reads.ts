@@ -22,7 +22,7 @@ import {
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Coin, Network, Spending } from './have';
-import { answered, api, madeWallet, owner, read, userId, venueSays, walletNow } from '../services';
+import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
@@ -78,22 +78,47 @@ const pools = mine<Pools | null>(
 );
 
 type Node = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', params: unknown[]) => Promise<unknown>;
-/** Who can read this wallet on this network: the connected one while it is there itself, or the one we made for the person. */
+/**
+ * Who can read this wallet on this network: the one we made for the person, or else the connected one while it is there itself. Ours is read by the same
+ * line whether it is connected already or not, so that a page that opens doesn't begin again when it connects.
+ */
 function nodeOf(get: Get, address: string, chainId: number): { via: string; node: Node } | 'loading' | null {
+  const user = get(userId);
+  const { data, failure } = user === null ? { data: null, failure: null } : get(madeWallet(user));
+  const { wallet, provider } = data?.value ?? {};
+  if (wallet && wallet.address.toLowerCase() === address && provider?.id === wallet.provider) {
+    const client = embeddedWalletClient(provider, wallet, (...asked) => createEmbeddedWalletApi(api.read()).read(...asked));
+    if (client) return { via: 'made', node: (method, params) => client.read(method, params, chainId) };
+  }
   const now = get(walletNow);
   if (now.connected && now.address?.toLowerCase() === address && now.chainId === chainId) {
-    const { provider } = now.connected;
-    return { via: 'connected', node: (method, params) => provider.request({ method, params }) };
+    const { provider: theirs } = now.connected;
+    return { via: 'connected', node: (method, params) => theirs.request({ method, params }) };
   }
-  const user = get(userId);
-  if (user === null) return null;
-  const { data, failure } = get(madeWallet(user));
-  if (!data) return failure ? null : 'loading';
-  const { wallet, provider } = data.value;
-  if (!wallet || wallet.address.toLowerCase() !== address || provider?.id !== wallet.provider) return null;
-  const client = embeddedWalletClient(provider, wallet, (...asked) => createEmbeddedWalletApi(api.read()).read(...asked));
-  return client && { via: 'made', node: (method, params) => client.read(method, params, chainId) };
+  return user !== null && !data && !failure ? 'loading' : null;
 }
+
+/** So long the newest block that was asked for ahead counts as the newest. */
+const HEAD_MS = 3_000;
+const heads = new Map<string, { readonly at: number; block: Promise<unknown> | null }>();
+/**
+ * A wallet is read at one block, so that no coin counts twice, and that block has to be asked for first. While the list of its coins is still on its way,
+ * the block already is too. Once for each line to a network, for the first read of a page.
+ */
+export function headAhead(line: string, node: Node): void {
+  if (heads.has(line)) return;
+  const asked = async () => node('eth_getBlockByNumber', ['latest', false]);
+  heads.set(line, { at: Date.now(), block: asked().catch(() => null) });
+}
+/** The same line, which has that block at hand once. One that didn't come, or is of a while ago, is asked for as always. */
+export const withHead =
+  (line: string, node: Node): Node =>
+  async (method, params) => {
+    const head = method === 'eth_getBlockByNumber' ? heads.get(line) : undefined;
+    const block = head?.block && Date.now() - head.at < HEAD_MS ? head.block : null;
+    if (head) head.block = null;
+    return (await block) ?? node(method, params);
+  };
 
 type Seen = Extract<WalletRead, { ok: true }> & {
   /** The amount of a coin in here is the last one that could be read. */
@@ -121,6 +146,7 @@ export function withLast(now: Seen, last: Seen | null, tokens: readonly Pick<Wal
     kept: true,
   };
 }
+const lineOf = (user: string, address: string, chainId: number, via: string) => `${user}:${address}:${chainId}:${via}`;
 const kept = new Map<string, ReturnType<typeof read<{ value: Seen; asOf: string }>>>();
 /** The balances of one address on one network. The key says who asked, whose address, where, through what and for which coins. */
 function balancesOn(user: string, address: string, chainId: number, via: string, tokens: WalletToken[], everyMs: number) {
@@ -135,7 +161,10 @@ function balancesOn(user: string, address: string, chainId: number, via: string,
     async () => {
       // whoever can read it now: a wallet that was closed and opened again is another line to the network
       const by = nodeOf((one) => one.read(), address, chainId);
-      const now = by === null || by === 'loading' ? { ok: false as const } : await readWallet(by.node, chainId, address, tokens);
+      const now =
+        by === null || by === 'loading'
+          ? { ok: false as const }
+          : await readWallet(withHead(lineOf(user, address, chainId, by.via), by.node), chainId, address, tokens);
       if (now.ok) {
         const next = withLast(now, last, tokens);
         if (!next.kept) whole = Date.now();
@@ -168,17 +197,24 @@ export function walletReads(
   get: Get,
 ): { readonly up: Extract<ReturnType<typeof venueSays.read>, { value: unknown }>['value']; readonly chains: WalletChainState[] } | null {
   const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
-  if (user === null || address === null) return null;
+  if (user === null || address === null) {
+    // whose wallet it is, is on its way: the list of coins to look for in it is the same for everybody
+    if (get(probably)) pools(get);
+    return null;
+  }
   const up = has(says) ? says.value : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
+  // Asked for beside what the exchange says of itself, and not after it: neither needs the other.
+  const onOurs = pools(get);
   const chains = [...new Set([here, APP_CHAIN_ID])].map((chainId): WalletChainState => {
+    const by = nodeOf(get, address, chainId);
+    const listed = chainId === APP_CHAIN_ID ? onOurs : null;
+    const waits = !has(says) || (listed !== null && !has(listed) && listed.missing === 'loading');
+    if (waits && by !== null && by !== 'loading') headAhead(lineOf(user, address, chainId, by.via), by.node);
     // before the exchange has said which coin it takes, the dollars here would stand as a coin without a price, and be missing from the total
     if (!has(says)) return { chainId, state: says, sure: null, listed: null };
-    const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
-    if (listed && !has(listed) && listed.missing === 'loading') return { chainId, state: LOADING, sure: null, listed: null };
-    const by = nodeOf(get, address, chainId);
-    if (by === 'loading') return { chainId, state: LOADING, sure: null, listed: null };
+    if (waits || by === 'loading') return { chainId, state: LOADING, sure: null, listed: null };
     if (by === null)
       return { chainId, state: { missing: 'unread', why: 'Nothing here can read your wallet on this network.' }, sure: null, listed: null };
     const gas = nativeCurrency(chainId);

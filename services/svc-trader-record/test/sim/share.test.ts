@@ -1,6 +1,7 @@
 /* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
 import { expect, it, vi } from 'vitest';
 import { weightOf } from '../../src/venue/client.js';
+import { readingOf } from '../../src/domain/build.js';
 import { TYPICAL } from '../../src/domain/pace.js';
 import { DAY, HOUR, SPOT, Trader, type Account } from '../support/trader.js';
 import type { Market, Person } from './people.js';
@@ -74,7 +75,13 @@ function person(name: string, days: number, live: Life, market: Market, now: num
 interface Spent {
   readonly at: number;
   readonly points: number;
+  /** What the page says at this moment. */
+  readonly left: number | null;
 }
+const leftIn = (world: World): number | null => {
+  const [reading] = world.db.all('records').filter((r) => r.state === 'reading');
+  return reading === undefined ? null : world.app.pace.minutesLeft(readingOf(String(reading.address), null));
+};
 /** What `work` costs at the exchange, by its own price list. Every request counts at the moment its answer is there. */
 async function costOf(world: World, work: () => Promise<unknown>): Promise<Spent[]> {
   const spent: Spent[] = [];
@@ -85,7 +92,11 @@ async function costOf(world: World, work: () => Promise<unknown>): Promise<Spent
       const { type } = JSON.parse(init?.body ?? '{}') as { type?: string };
       if (type === undefined) return response;
       const rows: unknown = await response.json();
-      spent.push({ at: world.now, points: type === 'userDetails' ? 40 : weightOf(type, Array.isArray(rows) ? rows.length : 0) });
+      spent.push({
+        at: world.now,
+        points: type === 'userDetails' ? 40 : weightOf(type, Array.isArray(rows) ? rows.length : 0),
+        left: leftIn(world),
+      });
       return { ok: response.ok, status: response.status, headers: response.headers, json: async () => rows };
     }) as never;
     await work();
@@ -114,23 +125,27 @@ it.each([150, 400])(
 );
 
 const took: string[] = [];
+/** Somebody of this size, and the exchange with as many venues for perps as the real one has. Each of them is one question at every look. */
+function worldOf(name: string, share: number): World {
+  const { days, live } = LIVES[name]!;
+  const world = new World(7, new Map(), { share, people: (market, now) => [person('5a', days, live, market, now)] });
+  const answer = world.venue.answer.bind(world.venue);
+  world.venue.answer = (request) => {
+    const whole = answer(request);
+    const more = [...Array(8)].map((_, i) => `more${i}`);
+    if (request.type === 'perpDexs') return [...whole, ...more.map((dex) => ({ name: dex }))];
+    if (request.type === 'allPerpMetas')
+      return [...whole, ...more.map((dex) => ({ universe: [{ name: `${dex}:X`, szDecimals: 2 }], collateralToken: 0 }))];
+    return whole;
+  };
+  return world;
+}
 it.each([50, 100, 150, 200, 400].flatMap((share) => Object.keys(LIVES).map((name) => [share, name] as const)))(
   '%i points a minute, %s',
   { timeout: 600_000 },
   async (share, name) => {
-    const { days, live } = LIVES[name]!;
-    const world = new World(7, new Map(), { share, people: (market, now) => [person('5a', days, live, market, now)] });
+    const world = worldOf(name, share);
     const [who] = world.people;
-    // The real exchange has eight venues more for perps of others, and each is one question at every look.
-    const answer = world.venue.answer.bind(world.venue);
-    world.venue.answer = (request) => {
-      const whole = answer(request);
-      const more = [...Array(8)].map((_, i) => `more${i}`);
-      if (request.type === 'perpDexs') return [...whole, ...more.map((dex) => ({ name: dex }))];
-      if (request.type === 'allPerpMetas')
-        return [...whole, ...more.map((dex) => ({ universe: [{ name: `${dex}:X`, szDecimals: 2 }], collateralToken: 0 }))];
-      return whole;
-    };
     const begin = world.now;
     const said = world.app.pace.minutesFor(name === 'small' ? TYPICAL.small : TYPICAL.middle)!;
     let outcome: unknown;
@@ -142,6 +157,12 @@ it.each([50, 100, 150, 200, 400].flatMap((share) => Object.keys(LIVES).map((name
     took.push(
       `${String(share).padStart(4)}  ${name.padEnd(11)} ${minutes.toFixed(1).padStart(6)} min  ${String(all).padStart(5)} points in ${String(spent.length).padStart(3)} requests, ${most} in the fullest minute, said before: ${said} min`,
     );
+    // Nobody knows how many pages there are before all are read. From then on what is said is what it takes, give or take.
+    const told = spent.flatMap(({ at, left }) => (left === null ? [] : [[left, (world.now - at) / MINUTE] as const]));
+    if (process.env.SHOW) process.stderr.write(`${share} ${name}: ${told.map(([left, is]) => `${left}/${is.toFixed(1)}`).join(' ')}\n`);
+    expect(spent[0]!.left).toBeNull();
+    for (const [left, is] of told) expect([left, is, left >= is * 0.7 - 1 && left <= is * 1.4 + 2]).toEqual([left, is, true]);
+    expect([said, minutes, said >= minutes * 0.75 && said <= minutes * 1.35 + 2]).toEqual([said, minutes, true]);
     expect(outcome).toEqual({ kind: 'signed', wrong: [] });
     expect(most).toBeLessThanOrEqual(Math.max(share, 122));
     // Never more than twice what the points alone would take, and some minutes.
@@ -149,3 +170,24 @@ it.each([50, 100, 150, 200, 400].flatMap((share) => Object.keys(LIVES).map((name
     if (share === 400 && name === 'with coins') process.stderr.write(`\n${took.join('\n')}\n`);
   },
 );
+
+/** A new version of the service, or the power. What is read stays read, so it costs the reads of one look at most and the first minute. */
+it.each(['small', 'with coins'])('100 points a minute, %s: a record goes on where a restart has interrupted it', async (name) => {
+  const whole = worldOf(name, 100);
+  const alone = await costOf(whole, () => whole.record(whole.people[0]!, null));
+  const sum = (spent: readonly Spent[]): number => spent.reduce((all, s) => all + s.points, 0);
+  const lost: string[] = [];
+  for (let at = 3; at < alone.length; at += 4) {
+    const world = worldOf(name, 100);
+    let outcome: unknown;
+    const begin = world.now;
+    const spent = await costOf(world, async () => {
+      world.interruptAfter = [at];
+      outcome = await world.record(world.people[0]!, null);
+    });
+    expect(outcome).toEqual({ kind: 'signed', wrong: [] });
+    expect(fullestMinute(spent)).toBeLessThanOrEqual(122);
+    lost.push(`${at}: ${sum(spent) - sum(alone)} points, ${((world.now - begin - (whole.now - begin)) / MINUTE).toFixed(1)} min`);
+  }
+  process.stderr.write(`${name}, ${alone.length} requests, lost by a restart after\n  ${lost.join('\n  ')}\n`);
+});

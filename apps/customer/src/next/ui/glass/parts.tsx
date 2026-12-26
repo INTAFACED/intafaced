@@ -3,6 +3,7 @@ import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { afterNextPicture } from '../../base/free.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, MarketId, Position } from '../../plug.ts';
 import { Sign, priced, useMarket, usePlug } from '../columns/kit.tsx';
@@ -77,15 +78,17 @@ export function Fits({
 /** One of a few. The plate under it slides to what is chosen, to a fraction of a pixel. The mouse chooses as it goes down; a thumb, which may be scrolling, as it lifts. */
 export function Lens<T extends string>({
   of,
-  on,
-  set,
+  on: stands,
+  set: choose,
   near,
   label,
   tall,
+  heavy,
 }: {
   of: readonly (readonly [T, ReactNode])[];
   on: T | null;
   set(v: T): void;
+  /** What it chooses takes a moment to be drawn, like a whole room: the plate goes first, so that the press is answered at once. */ heavy?: boolean;
   near?(v: T): void;
   label: string;
   tall?: boolean;
@@ -93,7 +96,23 @@ export function Lens<T extends string>({
   const box = useRef<HTMLDivElement>(null),
     [at, put] = useState<{ x: number; y: number; w: number; h: number } | null>(null),
     was = useRef<number | null>(null),
-    took = useRef<T | null>(null);
+    took = useRef<T | null>(null),
+    [soon, say] = useState<T | null>(null),
+    on = soon ?? stands,
+    last = useRef(choose),
+    turn = useRef(0);
+  last.current = choose;
+  const set = (k: T): void => {
+    if (!heavy) return choose(k);
+    const mine = ++turn.current;
+    say(k);
+    afterNextPicture(() => {
+      // somebody was quicker and is already on their way to the next one
+      if (turn.current !== mine) return;
+      say(null);
+      last.current(k);
+    });
+  };
   useLayoutEffect(() => {
     const read = (): void => {
       const b = box.current!,

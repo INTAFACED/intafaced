@@ -1,6 +1,7 @@
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** What stands beside the chart before anything is pressed: what you can do, what of it is yours, what waits, what it made you, and what is usual for it. */
 import { several, shareCovered } from '../../base/cover.ts';
+import { leadsAtOnce } from '../../base/press.ts';
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { gainOf } from '../../base/made.ts';
@@ -81,7 +82,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     future = p?.market ?? a.future,
     both = future ? 'trade its price in both directions' : null,
     act = (w: string, page: Page, t = ''): JSX.Element => (
-      <button key={w} type="button" className={t} onClick={() => go(page)}>
+      <button key={w} type="button" className={t} {...leadsAtOnce(() => go(page))}>
         {w}
       </button>
     );
@@ -97,7 +98,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
           className="bell"
           aria-label="Tell me at a price"
           title="Tell me at a price"
-          onClick={() => go({ k: 'alert', id, market })}
+          {...leadsAtOnce(() => go({ k: 'alert', id, market }))}
         >
           <Sign of="bell" />
         </button>
