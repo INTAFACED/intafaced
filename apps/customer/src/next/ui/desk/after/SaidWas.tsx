@@ -1,7 +1,8 @@
 /** What we said, what it was. The parts come from the plug and add up to the cent; what the plug doesn't know isn't said. */
 import type { SaidAndWas, Trade } from '../../../plug';
 import { add, abs, cmp, isZero, round, sub } from '../../../base/dec';
-import { cash, makes, tone, useShell } from '../core';
+import { AGAIN, useAgainWith } from '../../../base/again';
+import { cash, makes, tone, usePlug, useShell } from '../core';
 import { replay } from '../chart';
 import { Picture } from './Picture';
 
@@ -74,13 +75,26 @@ export function usePlayed() {
 }
 /** In the receipt. */
 export function TradeReceipt({ trade }: { trade: Trade }) {
-  const play = usePlayed();
+  const play = usePlayed(),
+    p = usePlug(),
+    { popup, go } = useShell(),
+    again = useAgainWith(p, trade, () => {
+      popup(null);
+      go('replay');
+    });
   return (
-    <div className="tradeEnd">
-      <button className="tradeReceipt" onClick={() => play(trade)}>
-        <SaidWas trade={trade} />
-      </button>
-      <Picture trade={trade} />
-    </div>
+    <>
+      <div className="tradeEnd">
+        <button className="tradeReceipt" onClick={() => play(trade)}>
+          <SaidWas trade={trade} />
+        </button>
+        <Picture trade={trade} />
+      </div>
+      {again && (
+        <button type="button" className="tradeAgain" onClick={again}>
+          {AGAIN}
+        </button>
+      )}
+    </>
   );
 }

@@ -589,6 +589,38 @@
 .glass .home.ft-reading .aside > .ft-focus {
   flex: none;
 }
+.glass .home.ft-reading .aside > .ft-ways {
+  flex: none;
+}
+.ph .pane.ft-ways {
+  padding: 0;
+}
+/* where a read account leads: the pane is the frame, each way is one line in it */
+.ft-ways .ft-query {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 16px;
+  text-align: start;
+  font-size: 13px;
+  color: var(--w1);
+  text-decoration: none;
+  & + .ft-query {
+    border-top: var(--hl) solid var(--fill);
+  }
+  & span {
+    overflow-wrap: anywhere;
+  }
+  & b {
+    color: var(--w3);
+  }
+  &:hover b {
+    color: var(--w1);
+  }
+}
 .glass .home.ft-reading .aside > .movers {
   min-height: 142px;
 }

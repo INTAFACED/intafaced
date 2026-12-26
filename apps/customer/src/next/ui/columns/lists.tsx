@@ -5,6 +5,7 @@ import { Why, Did } from './state.tsx';
 import { useState, type JSX } from 'react';
 import type { Draft } from '../../plug.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
+import { AGAIN, useAgain } from './again.ts';
 import { booked, listed } from './cents.ts';
 import {
   Away as Far,
@@ -149,6 +150,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     during = x?.market
       ? (t ?? trades.find((y) => y.market === x.market && y.openedAt - 1000 <= x.at && x.at <= y.closedAt + 1000))
       : undefined,
+    again = useAgain(during),
     running = !!useKnown(plug.positions)?.some((p) => p.market === x?.market && p.openedAt && x.at >= p.openedAt - 1000),
     made = useRecordOf(id),
     m = useMarket(x?.market),
@@ -237,6 +239,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           </>
         ) : null}
         <Part name="From here" />
+        {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && x.market && (during || running) ? (
           <Row
             id="deal"

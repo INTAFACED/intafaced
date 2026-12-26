@@ -6,6 +6,7 @@ import { neg } from '../../base/dec.ts';
 import { isWithout } from '../../base/fired.ts';
 import { booked } from '../columns/cents.ts';
 import { cash, day, Face, HouseIs, long, many, Sign, tone, type Col } from '../columns/kit.tsx';
+import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
 import { at as priceAt, nameOf, type Said } from '../columns/deal-words.ts';
 import type { DealPage } from '../columns/landed.ts';
@@ -100,7 +101,8 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
     house = useContext(HouseIs),
     coin = coinOf(house.plug, market),
     all = p ? coverAll(p) : null,
-    name = coin.k === 'coin' ? coin.id : b;
+    name = coin.k === 'coin' ? coin.id : b,
+    again = useAgain(lostOf(d));
   if (!d) return <Why what="This trade" of={[t.live]} />;
   /** `leads`: the one thing to do about this trade, bright only when it is certain that it lacks something. */
   const act = (w: string, press: () => void, leads = false): JSX.Element => (
@@ -160,6 +162,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           ))}
         </Group>
         <div className="from-here">
+          {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
           <Line to={coin} face={<Face of={b} />} name={`Look at ${t.m?.name ?? b}`} />
         </div>
       </div>

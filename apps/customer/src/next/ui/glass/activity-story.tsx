@@ -4,6 +4,7 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
+import { AGAIN, useAgain } from '../columns/again.ts';
 import { booked, listed } from '../columns/cents.ts';
 import { paidOn } from '../columns/happened.ts';
 import { Did, summed, useMove, Why } from '../columns/state.tsx';
@@ -310,6 +311,7 @@ const Told = ({ name, children }: { name: ReactNode; children: ReactNode }): JSX
 function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Element {
   const m = useMarket(t.market),
     s = t.said,
+    again = useAgain(t),
     parts: string[] = [];
   if (s) {
     if (!isZero(s.price))
@@ -333,6 +335,12 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
         <p className="s-said">It had no stop.</p>
       ) : null}
       {children}
+      {again ? (
+        <button type="button" className="s-again" onClick={again}>
+          {AGAIN}
+          <Sign of="go" />
+        </button>
+      ) : null}
       <Foot
         market={t.market}
         id={t.id}

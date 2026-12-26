@@ -212,6 +212,16 @@
     flex: 1;
     min-width: 0;
   }
+  & .tradeAgain {
+    width: 100%;
+    justify-content: flex-start;
+    min-height: 34px;
+    padding: 8px 0;
+    color: var(--fg);
+    font-size: var(--body);
+    border-top: 1px solid var(--line);
+    border-radius: var(--square);
+  }
   & .pictureWord {
     height: auto;
     min-height: 22px;
