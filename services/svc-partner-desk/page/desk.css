@@ -874,7 +874,7 @@
 }
 .way-row {
   display: grid;
-  grid-template-columns: 32px 94px minmax(40px, 1fr) 208px 108px;
+  grid-template-columns: 32px 94px minmax(28px, 1fr) minmax(120px, 208px) 108px;
   align-items: center;
   gap: 0 10px;
   min-height: 29px;
@@ -1842,6 +1842,9 @@
 @media (max-height: 900px) and (min-width: 1181px) {
   .cost :is(td, th) {
     height: 30px;
+  }
+  .members .small .item {
+    min-height: 34px;
   }
   .make .see {
     display: none;
