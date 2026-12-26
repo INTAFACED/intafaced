@@ -1,7 +1,19 @@
 /** The few pieces every page is made of: a head, a section, a row, a field, a button. All stand on the same lines, 25 px apart. */
 import { dateWords } from './locale.ts';
-import { createContext, memo, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
+import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, waitingSize } from '../../base/distance.ts';
 import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
@@ -628,18 +640,29 @@ export function amountSaid(t: string, symbol: string | undefined): { n: Dec | nu
   if (word && !coins && !/^(\$|usdc?|dollars?)$/.test(word)) return { n: null, in: null };
   return { n, in: m?.[1] || (word && !coins) ? 'dollars' : coins ? 'coins' : null };
 }
-export function useSize<E extends HTMLElement>(): [React.RefObject<E | null>, { w: number; h: number }] {
+export function useSize<E extends HTMLElement>(
+  first: 'observed' | 'before paint' = 'observed',
+  /** Its `data-ahead`, where the room is built ahead. */ name?: string,
+): [React.RefObject<E | null>, Box] {
   const ref = useRef<E>(null),
-    [s, set] = useState({ w: 0, h: 0 });
+    ahead = useBoxAhead(name),
+    [seen, set] = useState<Box>(),
+    is = seen ?? ahead ?? NO_BOX;
+  const look = useEffectEvent((w: number, h: number) => (w === is.w && h === is.h ? undefined : set({ w, h })));
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (first === 'before paint' && el) look(el.clientWidth, el.clientHeight);
+  }, [first]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const o = new ResizeObserver(() => set({ w: el.clientWidth, h: el.clientHeight }));
+    const o = new ResizeObserver(() => look(el.clientWidth, el.clientHeight));
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  return [ref, s];
+  return [ref, is];
 }
+const NO_BOX: Box = { w: 0, h: 0 };
 /** What is left of a column below its last line, in lines. Whoever stands there gets the number, and is not drawn when it is too small. */
 export function Rest({ least = 4, children }: { least?: number; children: (rows: number) => ReactNode }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null),

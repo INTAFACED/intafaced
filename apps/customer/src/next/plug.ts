@@ -1072,6 +1072,11 @@ export interface Said {
   problems: readonly Problem[];
   /** Ways to go on typing. Each is the whole line, so a screen puts it in place of what is there. */
   next: readonly string[];
+  /**
+   * The sentence as it was meant, where that isn't what was typed: "buy 500, no wait, 300 of eth" is "buy 300 of eth". Whoever reads the words once more
+   * reads these. Null: it was taken back, or a correction in it wasn't understood, so nothing may be made of the words at all.
+   */
+  meant?: string | null;
 }
 
 // ---------------------------------------------------------------- the plug

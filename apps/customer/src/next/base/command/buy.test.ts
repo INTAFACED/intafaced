@@ -211,3 +211,21 @@ it('puts a market that begins with the letters above what they led to before, an
   // What is typed whole is still what opens.
   expect(found('borrow a public account')[0]!.title).toBe('Borrow a public account');
 });
+
+// Catches: "buy me bitcoin" standing there as $1,000 and "buy 500 of bitcoin, …" as another amount, because a suggestion was taken for the line.
+it('never puts an amount into the line that nobody said', () => {
+  expect(typed('buy me bitcoin', true)).toMatchObject({ draft: null, off: 'How much?' });
+  expect(typed('buy one bitcoin', true).draft).toBeNull();
+  for (const line of ['Buy 500, no wait, 300 of bitcoin', "buy 500 of btc, let's say 300", 'get me 300 of btc'])
+    expect([line, typed(line, true).draft]).toMatchObject([line, { market: 'BTC-USDC', size: { in: 'quote', amount: '300' } }]);
+  // A stop that was said is never dropped: a coin can't take one, and the line says so.
+  expect(typed('buy btc $500 no wait $300 stop 2%', true)).toMatchObject({
+    draft: null,
+    off: 'A coin gets its stop once it is yours. Buy it without, or go long with it?',
+  });
+  // The desk asks which of the two, and keeps the amount that was meant.
+  expect(typed('buy 500 of btc, no wait, 300', false)).toMatchObject({
+    draft: null,
+    off: expect.stringMatching(/BTC futures or BTC the coin\?$/),
+  });
+});

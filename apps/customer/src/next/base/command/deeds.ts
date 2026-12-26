@@ -533,13 +533,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       );
     }
     for (const w of val(d.alerts.ways.read()) ?? [])
-      if (w.id !== 'here') {
+      if (w.id !== 'here' && w.id !== 'push') {
         const on = w.state === 'on',
-          by = w.id === 'push' ? 'on this device' : 'by mail';
+          by = 'by mail';
         one(
           `way:${w.id}`,
           `Price alerts ${by}`,
-          'notifications push email bell',
+          'notifications email bell',
           work(() => done(d.alerts.turn(w.id, !on), `Alerts ${by} are ${on ? 'off' : 'on'}.`)),
           w.state === 'on' ? 'on' : w.state === 'off' ? 'off' : w.words,
         );
@@ -991,6 +991,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           here ? 'Turn off alerts on this device' : 'Allow alerts on this device',
           'notifications push alerts tell me device warnings',
           person(s, { do: 'tell me by', way: 'push', to: here ? null : 'this-device' }, 'Alerts on this device'),
+          'Urgent trade warnings only',
         );
       }
     for (const a of tell?.about ?? [])

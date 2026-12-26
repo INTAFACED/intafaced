@@ -341,6 +341,7 @@ const SECRET_NAMES = [
   'notifyStatusLink',
   'notifySupportService',
   'notifyTelegramWebhook',
+  'notifyVerifyCodePepper',
   'supportGuestAddress',
   'identityApiKeySigning',
   'identityKycDoc',

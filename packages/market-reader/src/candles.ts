@@ -11,6 +11,8 @@ const LONGEST_LIVE_MS = 7 * DAY_MS;
 /** The trade service waits five seconds for an answer. A read goes on after that, so whoever asks again gets it. */
 const PERSON_WAITS_MS = 4_000;
 const MONEY_WAITS_MS = 15_000;
+/** An owed hour has a small share of each minute, and waits for it. */
+const OWED_WAITS_MS = 120_000;
 /** Replay lookups run on their own low-priority budget (60s window rollover) and cancel cooperatively via signal instead of cutting off early. */
 const REPLAY_WAITS_MS = 75_000;
 /** Keep recently fetched historical replay slices in memory briefly so repeated lookups across accounts reuse closed bars at zero weight. */
@@ -171,7 +173,8 @@ export class Candles {
 
   /** Oldest first. */
   rows(ask: CandleAsk): Promise<readonly RealCandle[]> {
-    const budgetMs = ask.turn === 'first' ? MONEY_WAITS_MS : ask.turn === 'replay' ? REPLAY_WAITS_MS : PERSON_WAITS_MS;
+    const waits: Partial<Record<ReadTurn, number>> = { first: MONEY_WAITS_MS, owed: OWED_WAITS_MS, replay: REPLAY_WAITS_MS };
+    const budgetMs = waits[ask.turn] ?? PERSON_WAITS_MS;
     return this.until(ask, this.clock() + budgetMs);
   }
 

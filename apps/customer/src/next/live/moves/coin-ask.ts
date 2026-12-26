@@ -210,6 +210,8 @@ function sell({ give, amount, pair, best, limit }: Typed, facts: AskFacts): Swap
   if (coin <= ZERO) return stopped('size', nothingWords(base));
   const problems: Problem[] = [];
   const all = downTo(coin, lotSize);
+  // Less than one step can't be sold at all, so there is nothing to say about what it would bring.
+  if (all === ZERO) return stopped('size', `Your ${shown(str(coin))} ${base} stays: ${base} sells in steps of ${shown(lotSize)}.`);
   const least = leastOf(pair, limit);
   const bps = [facts.around.venueBps, facts.around.ownBps].map((one) => dec(one) ?? ZERO).reduce(add);
   const kept = sub(ONE, div(bps, dec('10000')!, 'ceil'));
@@ -255,7 +257,12 @@ export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: As
       ? { side: 'sell', size }
       : refusal('next.too_small', `That is less than one step of ${shown(pair.lotSize)} ${pair.base}.`);
   }
-  if (draft.side !== 'long') return cant('You can only sell a coin you own. A bet on a falling price goes through its futures market.');
+  if (draft.side !== 'long')
+    return cant(
+      have.coin > ZERO
+        ? `Set a limit price to sell ${pair.base} here. To sell it at the price of now, open ${pair.base} on Home and press Sell.`
+        : 'You can only sell a coin you own. A bet on a falling price goes through its futures market.',
+    );
   if (draft.stop !== 'none' || draft.target !== 'none') return cant(NO_EXITS);
   if (draft.when !== undefined || (draft.lasts !== undefined && draft.lasts !== 'now or never')) return cant(ONLY_AT);
   if (draft.closesOnly || (draft.leverage !== undefined && dec(draft.leverage) !== ONE))

@@ -25,10 +25,26 @@
       body {
         background: #080909;
       }
+      /* The mark stays in the same place when the Home bar takes over. */
+      #root > .opening {
+        position: fixed;
+        top: 18px;
+        left: 29px;
+        display: flex;
+        align-items: center;
+        gap: 27px;
+        color: #bbc4c3;
+        font: 500 12px/16px system-ui, sans-serif;
+      }
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="opening" role="status">
+        <img src="/brand/mark-small.svg" width="28" height="28" alt="" />
+        Opening INTAFACED…
+      </div>
+    </div>
     <script src="/assets/no-eval-v1.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

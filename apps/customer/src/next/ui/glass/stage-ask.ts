@@ -5,6 +5,7 @@
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
+import { ordinaryIn } from '../../base/command/everyday.ts';
 import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
@@ -96,16 +97,17 @@ export const sense = (text: string): string[] =>
   bare(text)
     .split(' ')
     .filter((w) => w.length > 2 && !SPEECH.has(w));
-let last: { text: string; deed: boolean; list: unknown; found: Asset[] } | null = null;
-/** The coins, companies, indices and metals a sentence names, in its order. A slip of one letter counts when nothing else is named. */
-export function namedIn(plug: Plug, text: string, deed = false): readonly Asset[] {
+let last: { text: string; deed: boolean; list: unknown; only: ReadonlySet<string>; found: Asset[] } | null = null;
+const NONE: ReadonlySet<string> = new Set();
+/** The coins, companies, indices and metals a sentence names, in its order. A slip of one letter counts when nothing else is named. `only`: words that are no coin here. */
+export function namedIn(plug: Plug, text: string, deed = false, only = NONE): readonly Asset[] {
   const shelf = marketsOf(plug);
-  if (last && last.text === text && last.deed === deed && last.list === shelf) return last.found;
+  if (last && last.text === text && last.deed === deed && last.list === shelf && last.only === only) return last.found;
   const loud = new Set((text.match(/\b[A-Z][A-Z0-9]{1,9}\b/g) ?? []).map((w) => w.toLowerCase())),
     all = bare(text).split(' ').filter(Boolean),
     out = new Map<string, Asset>(),
     skip = deed ? AROUND : SPEECH,
-    over = (w: string): boolean => (skip.has(w) && !(loud.has(w) && text !== text.toUpperCase())) || /^\d+[kmx]?$/.test(w);
+    over = (w: string): boolean => only.has(w) || (skip.has(w) && !(loud.has(w) && text !== text.toUpperCase())) || /^\d+[kmx]?$/.test(w);
   for (let i = 0; i < all.length;) {
     let n = Math.min(4, all.length - i);
     for (; n > 0; n--) {
@@ -148,7 +150,7 @@ export function namedIn(plug: Plug, text: string, deed = false): readonly Asset[
       }
     }
   }
-  last = { text, deed, list: shelf, found: [...out.values()] };
+  last = { text, deed, list: shelf, only, found: [...out.values()] };
   return last.found;
 }
 
@@ -196,9 +198,16 @@ const BESIDE =
  * Its form, and what else could be meant. An empty list: the sentence isn't one of these. A name that only begins several ("pen"), or that two things
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
-export function formsOf(plug: Plug, text: string): readonly Opens[] {
+export function formsOf(plug: Plug, typed: string): readonly Opens[] {
+  // The line reads a sentence first, so that "buy 500, no wait, 300 of eth" is 300 here as well. What was taken back, or can mean two things, opens nothing.
+  const line = plug.say?.(typed, null, { owns: true }),
+    meant = line?.meant;
+  if (meant === null) return [];
   // As it was typed: its capitals are what tells a typing mistake.
-  const to = ADDRESS_IN.exec(text)?.[0] ?? null,
+  const text = meant ?? typed,
+    shelf = marketsOf(plug),
+    only = ordinaryIn(text, (w) => shelf.calls.has(w) || shelf.said.has(w)),
+    to = ADDRESS_IN.exec(text)?.[0] ?? null,
     low = numbersIn(to ? text.replace(to, ' ') : text)
       .trim()
       .toLowerCase()
@@ -218,15 +227,31 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
     rest = later
       .reduce((left, one) => left.replace(one.text, ' '), t)
       .replace(re, '')
+      // "A few hundred" is no amount: the form asks for it.
+      .replace(/\b(?:an? )?(?:few|couple|several)(?: of)? \$?(?:\d+(?:\.\d+)?k?|hundred|thousand|grand)\b/g, ' ')
+      // "Buy eth near 1400" says a price, where NEAR isn't the coin that is meant.
+      .replace(/\bnear (?=\$?\d)/g, only.has('near') && /^(?:buy|sell|long|short)$/.test(deed) ? 'at ' : '$&')
       .replace(/\s+/g, ' ')
       .trim(),
-    first = namedIn(plug, rest, true)[0] ?? null,
+    [first = null, second] = namedIn(plug, rest, true, only),
     lost = first
       ? ''
       : rest
           .split(' ')
-          .filter((w) => w && !AROUND.has(w) && !BESIDE.test(w))
+          .filter((w) => w && !AROUND.has(w) && !BESIDE.test(w) && !only.has(w))
           .join(' ');
+  // "Buy 500, 300 of eth", "buy btc and eth 500": a form that took the first of the two would be a guess. And "but not now" is no order for now.
+  if (
+    /^(?:buy|sell|long|short)$/.test(deed) &&
+    line?.problems.some(
+      ({ words }) =>
+        /^(?:Two leverages:|A line with “)/.test(words) ||
+        // "Ape into eth" names one coin, though APE is one too.
+        (words.startsWith('Two markets:') && !!second) ||
+        (words.startsWith('Two sizes:') && !TO_PRICE.test(rest)),
+    )
+  )
+    return [];
   // "Get" alone is said of many things; "get me out of everything" only of his trades.
   if (later.length && (first || deed !== 'buy' || !t.startsWith('get'))) {
     const ends = /^(?:sell|close|stop|target)$/.test(deed);
@@ -533,6 +558,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       chases = !secondPrice && said.meets && !!mark && !!said.at && cmp(mark, '0') > 0 && cmp(said.at, mark) === (way === 'buy' ? 1 : -1),
       price = secondPrice || chases ? null : said.at,
       dollars = !counts && (way === 'buy' || !!first?.[1] || /^(?:\$|usdc?|dollars?|bucks)$/.test(first?.[4] ?? '')),
+      exits = [...(rest.match(STOP_SAID) ? ['stop'] : []), ...(rest.match(TARGET_SAID) ? ['target'] : [])].join(' and the '),
       lies = holdings.filter((h) => h.asset === x.symbol && h.where === 'trading').reduce<Dec>((all, h) => add(all, h.amount), '0'),
       part = way === 'sell' && price && !/\d/.test(cleanLeft) ? (half ? '0.5' : /\ball\b/.test(cleanLeft) ? '1' : null) : null,
       amount =
@@ -550,6 +576,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         `${way === 'buy' ? 'Buy' : 'Sell'} ${nameOf(x)}`,
         ...(amount ? [dollars && much ? inSum(much) : `${exactWords(much ?? amount)} ${x.symbol}`] : []),
         ...(price ? [`at ${exactWords(price)}`] : []),
+        // Never left out without a word: the title is what everybody reads.
+        ...(way === 'buy' && exits ? [`without the ${exits}`] : []),
       ].join(', '),
       secondPrice
         ? 'I can’t read all of that. Check every field before you go on.'
@@ -655,7 +683,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                 .slice(0, 1),
         buys = (x: Asset, note: string): Opens => swap(x, 'buy', note);
       return a.own && a.group === 'crypto'
-        ? [buys(a, 'It is yours, and it stays in trading.')]
+        ? [
+            buys(a, 'It is yours, and it stays in trading.'),
+            // The one kind of buying that takes a stop with it.
+            ...(EXIT_IN.test(rest) && futureOf(plug, a) ? [trade(a, 'long', 'A long takes its stop with it. The coin isn’t yours.')] : []),
+          ]
         : [
             trade(a, 'long', 'You can’t buy it here to own. A long earns when its price rises.'),
             ...own.map((x) => buys(x, `A coin that follows ${nameOf(a).toLowerCase()}. It is yours.`)),
@@ -726,7 +758,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
             .slice(0, 5)
             .flatMap((s) => {
               const x = thing(s);
-              return x ? [trade(x, deed, note)] : [];
+              return x ? [{ ...trade(x, deed, note), which: true as const }] : [];
             });
     }
     case 'close': {

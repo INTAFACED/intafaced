@@ -152,6 +152,17 @@ export function useHad(): string | null {
 }
 export const hadWords = (at: number, what = 'What you had'): string =>
   `${what} ${new Date(at).toDateString() === new Date().toDateString() ? `at ${hour(at)}` : `on ${day(at)}`}`;
+/**
+ * From when the amounts are that stand in the list of what somebody owns while a place couldn't be read: "as it was at 14:30". Null: all of them are of
+ * now. Where the list itself is of now, only what lies in the place that fell silent is from before.
+ */
+export function useListedThen(): string | null {
+  const seen = seenOf(usePlug()),
+    list = usePart(seen.holdings, () => true),
+    sum = usePart(seen.account, () => true);
+  if (useLeftOut() === null) return null;
+  return list.is === 'old' ? hadWords(list.at, 'as it was') : sum.is === 'old' ? hadWords(sum.at, 'some of it as it was') : null;
+}
 /** The total's name while a part of it couldn't be read. */
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';

@@ -64,10 +64,11 @@ export interface MarketReaderEvents {
 
 /**
  * Whose turn a read is. `first` is money and the list of markets, `person` is somebody who looks at it now, `past` is what happened on
- * the account somebody just copied, which they see arrive, `replay` is a ten-minute public lookup on its own budget behind everything live,
+ * the account somebody just copied, which they see arrive, `owed` is a full hour's funding, which is worked out exactly however late it is
+ * read, so it takes a small share of each minute and nobody waits behind it, `replay` is a ten-minute public lookup on its own budget behind everything live,
  * and `later` is what nobody waits for.
  */
-export type ReadTurn = 'first' | 'person' | 'past' | 'replay' | 'later';
+export type ReadTurn = 'first' | 'person' | 'past' | 'owed' | 'replay' | 'later';
 
 export interface KeptChart {
   readonly coin: string;

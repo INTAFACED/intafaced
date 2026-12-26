@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion, questionsOn } from './account-question.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
@@ -128,6 +129,8 @@ export interface Row {
   from?: Live<unknown>;
   /** Quiet teen/ten sound-alike offer (e.g. "or $15?") for spoken inputs only; never blocks and never set for typed text. */
   soundAlike?: SoundAlike;
+  /** For an answer about the whole account: what a screen draws under the sentence. */
+  picture?: AccountPicture;
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];
@@ -540,13 +543,17 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
   if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
     const asked = line.trimEnd(),
       // "Get" is said of many things; before an amount it is a purchase.
-      buys = line.replace(/^\s*(?:get|purchase)\s+(?=\$?\d)/i, 'buy ');
+      buys = line.replace(/^\s*(?:get(?:\s+me)?|purchase)\s+(?=\$?\d)/i, 'buy ');
     if (buys !== line) {
       const rewritten = buys;
       said = readLine((line = buys));
       said = { ...said, next: said.next.map((n) => (n.startsWith(rewritten) ? asked + n.slice(rewritten.length) : n)) };
     }
-    const own = said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)));
+    // Only its question which of the markets is meant is answered here. "How much?" and "500 or 300?" stay questions: an amount nobody said is never taken.
+    const asksWhich = said.problems.some((p) => p.field === 'market' && p.weight === 'stops') && said.next.length > 1,
+      own = asksWhich
+        ? said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)))
+        : undefined;
     if (own) {
       line = own;
       said = readLine(line);

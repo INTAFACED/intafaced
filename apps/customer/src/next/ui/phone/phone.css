@@ -1882,6 +1882,42 @@ body {
     color: var(--warn);
   }
 }
+/* the account behind the sentence */
+.ph .ans .ap {
+  --ap-ink: var(--w1);
+  --ap-text: var(--w2);
+  --ap-dim: var(--w3);
+  --ap-line: var(--hair);
+  --ap-bed: rgba(var(--t3), 0.08);
+  --ap-stays: rgba(var(--t3), 0.24);
+  --ap-cut: rgba(var(--g0), 0.9);
+  --ap-lead: rgba(var(--t3), 0.06);
+  --ap-up: var(--up);
+  --ap-down: var(--down);
+  --ap-size: 13px;
+  --ap-small: 11px;
+  --ap-round: calc(3px * var(--k));
+  --ap-bar: 20px;
+  --ap-gap: 12px;
+  --ap-pad: 8px;
+  --ap-row: 8px;
+  --ap-way: 5px;
+  margin: 5px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hair);
+  & .ap-trade {
+    align-items: center;
+  }
+  & .face,
+  & .face .coin {
+    width: 18px;
+    height: 18px;
+  }
+  & .face .coin.letters {
+    line-height: 18px;
+    font-size: 8px;
+  }
+}
 .ph .a-told {
   margin-top: 4px;
   padding-top: 6px;

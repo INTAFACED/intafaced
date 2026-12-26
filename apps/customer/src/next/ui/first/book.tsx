@@ -988,13 +988,16 @@ export function CostliestTenMinutes({ past = false }: { past?: boolean }) {
   );
 }
 
-/** The night watch reads a real public account by itself, in a tab that can stay open. It knows nothing of a copy, so it is offered only where the address is theirs. */
+/**
+ * The night watch reads a real public account by itself, in a tab that can stay open. It speaks about the account on the screen, whoever's it is. It knows
+ * nothing of a copy: beside stops that were just set on one it would say that they are missing, so it isn't offered there.
+ */
 export function Tonight() {
-  const { info, borrowed } = useReading()!;
-  if (borrowed || !info?.address) return null;
+  const { info, borrowed, made } = useReading()!;
+  if (borrowed || made || !info?.address) return null;
   return (
     <a className="ft-query" href={`/walk-away#${info.address}`} target="_blank" rel="noreferrer">
-      <span>Can I walk away from my real account tonight?</span>
+      <span>Can this account be left alone tonight?</span>
       <b>↗</b>
     </a>
   );

@@ -12,6 +12,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
+import type { Way as NoticeWay } from '../plug/markets';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
@@ -667,6 +668,16 @@ const person = createPerson({
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
+const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly NoticeWay[]> => {
+  const telling = person.telling;
+  if (!telling) return { is: 'known', value: [], at: 0 };
+  const state = get(telling);
+  if (!('value' in state)) return state;
+  const push = state.value.ways.find((w) => w.way === 'push');
+  const value: readonly NoticeWay[] =
+    push && push.state === 'on' && push.here === true ? [{ id: 'push', state: 'on', words: push.words }] : [];
+  return { ...state, value };
+});
 const lineKept = keeper(riskScope, { visitor: false });
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
@@ -690,7 +701,7 @@ const oneLine = createLines({
   silence: safeMoneyStore.silence,
   dayOffered: safeMoneyStore.dayOffered,
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
-  noticeWays: alerts.ways,
+  noticeWays: devicePushWays,
   permission: () => readPermission(browserHost()),
   extraLines: [safeMoney.line],
 });

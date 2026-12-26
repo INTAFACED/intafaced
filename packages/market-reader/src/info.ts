@@ -8,12 +8,25 @@ import { MarketReaderError, type ReadTurn } from './types.js';
  * person's chart comes next, then the past of a copied account, then replay lookups on a small budget of their own, and what nobody waits for
  * uses only what they leave. Whoever comes in the next minute finds room for their first page and a whole account.
  */
-const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 950, past: 600, replay: 880, later: 400 };
+const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = {
+  first: 1_000,
+  person: 950,
+  past: 600,
+  owed: 1_000,
+  replay: 880,
+  later: 400,
+};
 /**
  * Replay lookups have a strict ceiling of their own so ten people looking up large accounts never slow live prices, charts, or orders. One search of a
  * busy account asks 300 to 720 (weighed for twelve accounts, 26 Dec 2026): with less it stood still for up to a minute in the middle.
  */
 const REPLAY_WEIGHT = 720;
+/**
+ * What a full hour's funding may ask in a minute: six markets. On 26 Dec 2026 it went before everything with 180 of them, and no chart came
+ * for four minutes. It may use the room above the charts, so a busy minute never stops it, and what it asks doesn't count among what makes
+ * charts go out one by one.
+ */
+const OWED_WEIGHT = 126;
 /** While people open charts or copy an account, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 200;
 const PEOPLE_LEFT_MS = 120_000;
@@ -42,7 +55,7 @@ const BESIDE_WEIGHT = 560;
 const BESIDE_PAST_WEIGHT = 120;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
-const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'replay', 'later'];
+const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'owed', 'replay', 'later'];
 
 /** External: the exchange answers at most this many rows to one read. */
 export const CANDLES_PER_READ = 5_000;
@@ -88,6 +101,7 @@ const nothingYet = (): Record<ReadTurn, Went> => ({
   first: nothing(),
   person: nothing(),
   past: nothing(),
+  owed: nothing(),
   replay: nothing(),
   later: nothing(),
 });
@@ -97,6 +111,7 @@ export class InfoLine {
   private readonly budget: MinuteBudget;
   private readonly liveBudget: MinuteBudget;
   private readonly beside: MinuteBudget;
+  private readonly owedBudget: MinuteBudget;
   private readonly replayBudget: MinuteBudget;
   private readonly bookBudget: MinuteBudget;
   private readonly waiting = new Set<Waiting>();
@@ -117,6 +132,7 @@ export class InfoLine {
     this.budget = new MinuteBudget(clock);
     this.liveBudget = new MinuteBudget(clock);
     this.beside = new MinuteBudget(clock);
+    this.owedBudget = new MinuteBudget(clock);
     this.replayBudget = new MinuteBudget(clock);
     this.bookBudget = new MinuteBudget(clock);
   }
@@ -221,6 +237,7 @@ export class InfoLine {
     const held = Math.max(0, this.heldUntilMs - now);
     if (this.unpaced) return held;
     const lineWait = Math.max(held, this.budget.waitMs(weight, turn === 'later' ? this.mostLater(now) : MOST_WEIGHT[turn]));
+    if (turn === 'owed') return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
   }
@@ -238,7 +255,9 @@ export class InfoLine {
   /** The best of each turn, the first turn first. */
   private next(): Waiting[] {
     const before = (a: Waiting, b: Waiting): boolean =>
-      a.turn === 'later' || a.turn === 'past' || a.turn === 'replay' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
+      a.turn === 'later' || a.turn === 'past' || a.turn === 'owed' || a.turn === 'replay'
+        ? a.wantedMs < b.wantedMs
+        : a.wantedMs > b.wantedMs;
     const best = new Map<ReadTurn, Waiting>();
     for (const one of this.waiting) {
       const other = best.get(one.turn);
@@ -249,7 +268,7 @@ export class InfoLine {
 
   /**
    * What goes out now, or how long until something does. Whoever has to wait for room or for the pace of the charts holds up only their own
-   * turn: every later one has a lower ceiling, so it takes nothing that the one before it waits for. A chart that waits a moment for its pace
+   * turn: every later one has a lower ceiling, or like `owed` a small share of its own, so it takes nothing that the one before it waits for. A chart that waits a moment for its pace
    * used to hold up all of them, and on a busy beta a search somebody was looking at never began, with half of the minute unused.
    */
   private pick(): { readonly one: Waiting } | { readonly waitMs: number } | null {
@@ -302,6 +321,7 @@ export class InfoLine {
       return;
     }
     if (one.turn === 'replay') this.replayBudget.spend(one.weight);
+    else if (one.turn === 'owed') this.owedBudget.spend(one.weight);
     else this.liveBudget.spend(one.weight);
     this.budget.spend(one.weight);
     const went = this.went[one.turn];

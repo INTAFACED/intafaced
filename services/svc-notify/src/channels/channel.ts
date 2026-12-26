@@ -64,9 +64,24 @@ export interface DeliveryReceipt {
   readonly reference: string | null;
 }
 
+/** Push only delivers verification codes and urgent closed-app trade warnings. */
+export const PUSH_ALLOWED_KINDS: ReadonlySet<string> = new Set([
+  'notify.channel.verify',
+  'trade.urgent.forced_close',
+  'trade.urgent.no_stop',
+  'trade.urgent.part_stop',
+  'trade.urgent.late_stop',
+]);
+
+export function isPushAllowedKind(kind: string): boolean {
+  return PUSH_ALLOWED_KINDS.has(kind);
+}
+
 export interface NotificationChannel {
   readonly channel: ChannelId;
   readonly unavailableReason: RefusalCode | null;
+  readonly probed?: boolean;
+  probe?(): Promise<boolean>;
   deliver(message: OutboundMessage): Promise<DeliveryReceipt>;
 }
 export { CHANNEL_IDS, type ChannelId, OUT_OF_APP_CHANNELS };

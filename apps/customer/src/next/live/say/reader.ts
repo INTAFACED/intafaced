@@ -31,7 +31,9 @@ import {
   type Mine,
 } from './seen';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
-import { normalizeSpoken } from './spoken';
+import { ordinaryIn } from '../../base/command/everyday';
+import { corrects, eitherIn } from './restate';
+import { normalizeSpoken, type SpokenOutcome } from './spoken';
 
 export interface SayOptions {
   readonly pasted?: boolean;
@@ -347,7 +349,7 @@ function altConflictQuestion(a: Draft, b: Draft): { field: Problem['field']; wor
 
 /** Fast heuristic: returns true when the raw line contains spoken-language features that must pass through the spoken pipeline. */
 const SPOKEN_TRIGGER =
-  /(?<![a-zäöüß])(?:wait|actually|sorry|meant|scratch|never\s*mind|forget|vergiss|warte|nee|nein|lieber|stattdessen|correction|korrektur|halt\s+stopp?|gar\s+nichts|lass\s+alles\s+offen|leave\s+.*\s+(?:alone|untouched|open)|yesterday|yesterdays|gestern|same\s+as|repeat|run\s+(?:it\s+)?back|red|green|losers?|winners?|underwater|under\s+water|biggest|largest|smallest|worst|best|bleeding|(?<!take[- ])profit|(?<!stop[- ])loss|book|minus|plus|buchgewinn|buchverlust|rot|rote|roten|grün|gruen|grüne|verlierer|gewinner|größte|kleinste|schlechteste|beste|sole|soul|etherium|suey|dodge|peppy|silber|rohöl|öl|euro?s?|eur|gbp|pounds?|chf|francs?|franken|yen|jpy|maybe|perhaps|might|dunno|should\s+(?:i|we)|reckon|what\s+if|soll\w*\s+ich|vielleicht|eventuell|überlege|ueberlege|dca|weekly|daily|monthly|morgen|später|monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|weekend|wochenende|after|before|during|following|upon|until|till|nach|vor|während|waehrend|eod|moc|moo|at\s+(?:the\s+)?(?:open|close|bell)|on\s+(?:the\s+)?(?:open|close)|market\s+(?:open|close)|daily\s+close|weekly\s+close|candle\s+close|hundred|thousand|grand|point|komma|percent|prozent|bucks|dollars?|cents?|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|zero|one|two|three|four|five|six|seven|eight|nine|ten|zwanzig|dreißig|dreissig|vierzig|fünfzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|hälfte|haelfte|halb|viertel|drittel|fünftel|fuenftel|achtel|zehntel|quarters?|fifths?|eighths?|tenths?|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|risikier\w*|riskier\w*|shorten|shorte|longen|longe|dreh\w*|hebel|isoliert|ohne|einstand|einstieg|raus|weg|drunter|drüber|drueber|flatten|halve|dump|cut|chop|wipe|scrap|bail|coins|pull|switch|pare|clear|(?:buy|get|put|give|sell|pull|take|close|pick|bail)\s+me|bit\s+coin|chain\s+link|polka\s+dot|uni\s+swap|card\s+an|a\s+vax|hyper\s+liquid|doge\s+coin|s\s+and\s+p|b\s+t\s+c|e\s+t\s+h|s\s+o\s+l)(?![a-zäöüß])|[€£¥]|^\s*by\s+|\ball\s+of\s+it\b|\btake\s+(?:the\s+|my\s+)?(?:stop|target)\s+off\b|,\s*limit\b|\b(?:reduce|trim|scale|bring|size|knock|shave|drop|lower|shrink)\b[^,.!?]{0,40}\bto\b|\b(?:half|quarter|third)\s+(?:of\s+)?(?:a\s+)?(?:half|quarter|third)\b/i;
+  /(?<![a-zäöüß])(?:wait|actually|sorry|meant|scratch|never\s*mind|forget|vergiss|warte|nee|nein|lieber|stattdessen|correction|korrektur|halt\s+stopp?|gar\s+nichts|lass\s+alles\s+offen|leave\s+.*\s+(?:alone|untouched|open)|yesterday|yesterdays|gestern|same\s+as|repeat|run\s+(?:it\s+)?back|red|green|losers?|winners?|underwater|under\s+water|biggest|largest|smallest|worst|best|bleeding|(?<!take[- ])profit|(?<!stop[- ])loss|book|minus|plus|buchgewinn|buchverlust|rot|rote|roten|grün|gruen|grüne|verlierer|gewinner|größte|kleinste|schlechteste|beste|sole|soul|etherium|suey|dodge|peppy|silber|rohöl|öl|euro?s?|eur|gbp|pounds?|chf|francs?|franken|yen|jpy|maybe|perhaps|might|dunno|should\s+(?:i|we)|reckon|what\s+if|soll\w*\s+ich|vielleicht|eventuell|überlege|ueberlege|dca|weekly|daily|monthly|morgen|später|monday|tuesday|wednesday|thursday|friday|saturday|sunday|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|weekend|wochenende|after|before|during|following|upon|until|till|nach|vor|während|waehrend|eod|moc|moo|at\s+(?:the\s+)?(?:open|close|bell)|on\s+(?:the\s+)?(?:open|close)|market\s+(?:open|close)|daily\s+close|weekly\s+close|candle\s+close|hundred|thousand|grand|point|komma|percent|prozent|bucks|dollars?|cents?|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|zero|one|two|three|four|five|six|seven|eight|nine|ten|zwanzig|dreißig|dreissig|vierzig|fünfzig|fuenfzig|sechzig|siebzig|achtzig|neunzig|hundert|tausend|zwei|drei|vier|fünf|fuenf|sechs|sieben|acht|neun|zehn|elf|zwölf|zwoelf|hälfte|haelfte|halb|viertel|drittel|fünftel|fuenftel|achtel|zehntel|quarters?|fifths?|eighths?|tenths?|kauf\w*|verkauf\w*|schließ\w*|schliess\w*|stornier\w*|risikier\w*|riskier\w*|shorten|shorte|longen|longe|dreh\w*|hebel|isoliert|ohne|einstand|einstieg|raus|weg|drunter|drüber|drueber|flatten|halve|dump|cut|chop|wipe|scrap|bail|coins|pull|switch|pare|clear|(?:buy|get|put|give|sell|pull|take|close|pick|bail)\s+me|bit\s+coin|chain\s+link|polka\s+dot|uni\s+swap|card\s+an|a\s+vax|hyper\s+liquid|doge\s+coin|s\s+and\s+p|b\s+t\s+c|e\s+t\s+h|s\s+o\s+l)(?![a-zäöüß])|[€£¥]|^\s*by\s+|\ball\s+of\s+it\b|\btake\s+(?:the\s+|my\s+)?(?:stop|target)\s+off\b|,\s*limit\b|\b(?:reduce|trim|scale|bring|size|knock|shave|drop|lower|shrink)\b[^,.!?]{0,40}\bto\b|\b(?:half|quarter|third)\s+(?:of\s+)?(?:a\s+)?(?:half|quarter|third)\b|\b(?:buy|long)\s+(?:an?\s+)?half\b|…/i;
 
 /** Estimate the referenced market's mark price for 100x-separated spoken price pairs ("fifty five fifty" -> 55.50 vs 5550).
  *  Uses the LAST mentioned market when multiple coins appear in rambling ("silver lags gold... long silver stop thirty nine fifty" -> Silver!). */
@@ -381,7 +383,22 @@ function markHint(line: string, all: readonly Market[], look: Look, here: Market
   };
 }
 
-function saySingle(s: Mine, look: Look, all: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+const without = new WeakMap<readonly Market[], Map<string, readonly Market[]>>();
+/** The markets this sentence can name: "buy me 500 of eth" names no ME. One list for the same words, so that its names are looked up once. */
+function meantIn(all: readonly Market[], line: string): readonly Market[] {
+  const book = names(all),
+    gone = ordinaryIn(line, (w) => book.exact.has(w));
+  if (!gone.size) return all;
+  let by = without.get(all);
+  if (!by) without.set(all, (by = new Map()));
+  const key = [...gone].sort().join();
+  let left = by.get(key);
+  if (!left) by.set(key, (left = all.filter((m) => !gone.has(m.base.toLowerCase()) && !gone.has(m.name?.toLowerCase() ?? ''))));
+  return left;
+}
+
+function saySingle(s: Mine, look: Look, every: readonly Market[], line: string, here0: MarketId | null, how0: SayOptions = {}): Said {
+  const all = meantIn(every, line);
   const trimmed = line.trim();
   if (!trimmed) return sayCore(s, look, all, line, here0, how0);
 
@@ -390,7 +407,8 @@ function saySingle(s: Mine, look: Look, all: readonly Market[], line: string, he
   if (!SPOKEN_TRIGGER.test(trimmed)) {
     const direct = sayCore(s, look, all, line, here0, how0);
     const hasUnknown = direct.parts.some((p) => p.means === null);
-    if (direct.draft !== null || !hasUnknown) return direct;
+    // "Buy 500, no wait, 300 of eth" is never read as it was typed, also where it seems to make sense.
+    if ((direct.draft !== null || !hasUnknown) && !corrects(trimmed) && !/\bnot\b/i.test(trimmed) && !eitherIn(trimmed)) return direct;
     directTyped = direct;
   }
 
@@ -399,7 +417,7 @@ function saySingle(s: Mine, look: Look, all: readonly Market[], line: string, he
   const norm = normalizeSpoken(line, all, Boolean(how0.owns), near);
   if (norm.kind === 'veto') {
     // Preserve exact typed refusal messages for non-spoken typed commands (e.g. "trailing stop on half of sol at 55").
-    if (directTyped && directTyped.draft === null && directTyped.problems.some((p) => p.weight === 'stops')) {
+    if (norm.meant !== null && directTyped && directTyped.draft === null && directTyped.problems.some((p) => p.weight === 'stops')) {
       return directTyped;
     }
     // Preserve `laterIn` exact refusal & cut suggestion for typed over-time lines (e.g. "close half sol twap 30m").
@@ -450,9 +468,31 @@ function saySingle(s: Mine, look: Look, all: readonly Market[], line: string, he
         }
       }
     }
-    return { draft: null, parts: [], problems: [{ field: norm.field, words: norm.words, weight: 'stops' }], next: choices };
+    return {
+      draft: null,
+      parts: [],
+      problems: [{ field: norm.field, words: norm.words, weight: 'stops' }],
+      next: choices,
+      ...(norm.meant === trimmed ? {} : { meant: norm.meant }),
+    };
   }
+  const said = sayMeant(s, look, all, line, here0, how0, norm, directTyped);
+  return norm.meant === trimmed || said === directTyped ? said : { ...said, meant: norm.meant };
+}
 
+function sayMeant(
+  s: Mine,
+  look: Look,
+  all: readonly Market[],
+  line: string,
+  here0: MarketId | null,
+  how0: SayOptions,
+  norm: Extract<SpokenOutcome, { kind: 'ok' }>,
+  typed: Said | null,
+): Said {
+  const trimmed = line.trim();
+  // A plain "not" that corrects nothing keeps the answer it had.
+  if (typed && !norm.turned && !typed.parts.some((p) => p.means === null) && !corrects(trimmed)) return typed;
   const nextHow: SayOptions = norm.ownsSpot ? { ...how0, owns: true } : how0;
 
   // 1. History-relative ("same as yesterday", "same as yesterday but half", "same as yesterday but smaller")
@@ -1892,8 +1932,25 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   if (spot) {
     if (lev !== null) return no('leverage', 'Spot coins don’t use leverage. Buy the coin without leverage, or use futures.');
     if (risk) return no('size', 'Spot coins don’t size by stop risk. Say how much in dollars or coins.');
-    if ((stopAim !== undefined && stopAim !== 'none') || (targetAim !== undefined && targetAim !== 'none'))
-      return no('stop', 'Remove attached exits from this spot order, or use futures for a stop or target.');
+    if ((stopAim !== undefined && stopAim !== 'none') || (targetAim !== undefined && targetAim !== 'none')) {
+      const exit = (word: string, a: Aim | undefined): string =>
+          !a || a === 'none' ? '' : ` ${word} ${typeof a === 'string' ? a : `${num(a.n).replace(/,/g, '')}${a.unit}`}`,
+        amount =
+          how.in === 'quote' ? `$${num(parse(how.amount)).replace(/,/g, '')}` : `exactly ${num(parse(how.amount)).replace(/,/g, '')}`,
+        what = stopAim && stopAim !== 'none' ? (targetAim && targetAim !== 'none' ? 'stop or target' : 'stop') : 'target',
+        future = all.find((x) => x.kind === 'perp' && x.base === m.base && !x.id.includes(':')),
+        at = limit !== null ? ` at ${num(limit).replace(/,/g, '')}` : '';
+      return no(
+        'stop',
+        side === 'long'
+          ? `A coin gets its ${what} once it is yours. Buy it without${future ? ', or go long with it' : ''}?`
+          : `A coin you sell takes no ${what} with it.`,
+        ...(side === 'long'
+          ? [`buy ${m.id} ${amount}${at}`, future && `long ${future.id} ${amount}${at}${exit('stop', stopAim)}${exit('target', targetAim)}`]
+          : []
+        ).filter((x): x is string => !!x),
+      );
+    }
     stopAim ??= 'none';
     targetAim ??= 'none';
   }

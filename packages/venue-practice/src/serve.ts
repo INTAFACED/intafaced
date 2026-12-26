@@ -7,6 +7,7 @@ import { userVenueHandler } from '@intafaced/venue-hyperliquid';
 import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
 import type { ListedCoin } from './market.js';
+import { ratesOfMany } from './rates.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue } from './venue.js';
 
@@ -82,7 +83,13 @@ export async function startPracticeServer(
     clock: () => new Date(),
     store,
     markets: store.listing(),
-    history: reader,
+    history: {
+      wideBook: (want) => reader.wideBook(want),
+      candles: (want) => reader.candles(want),
+      candlesSoFar: (want) => reader.candlesSoFar(want),
+      fundingHistory: (want) => reader.fundingHistory(want),
+      ...(addresses ? { ratesOfMany: (want) => ratesOfMany(addresses, want) } : {}),
+    },
     start: parseAmount(options.start),
     noStart: options.noStart ?? [],
     addresses,

@@ -30,6 +30,7 @@ import {
 } from './core';
 import { asMeant } from './parts/plan';
 import { Answer } from './Answer';
+import { Picture, type Ink } from '../safe/picture.tsx';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
 import { Window } from './look';
 import { parts, useBench, useDesk } from './boxes/Boxes';
@@ -188,6 +189,14 @@ function Ask({ box }: { box: Box }) {
     </div>
   );
 }
+/** The figures of an answer in the desk's own writing. */
+function useInk(): Ink {
+  const markets = val(useFeed(usePlug().markets));
+  return useMemo(() => {
+    const by = new Map(markets?.map((m) => [m.id, m]));
+    return { cash, price: (id, of) => price(of, by.get(id)), far: (of) => pct(of, 1, false) };
+  }, [markets]);
+}
 function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; voice: VoiceHook }) {
   const p = usePlug(),
     s = box.state,
@@ -203,7 +212,10 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
       [r.thing.market.id, r.thing.market.base, r.thing.market.name].some((n) => n?.toLowerCase() === s.text.trim().toLowerCase()),
   )?.thing;
   const first = s.rows[s.at],
-    waits = s.rows.find((r) => r.wait)?.wait;
+    waits = s.rows.find((r) => r.wait)?.wait,
+    /** An answer has the panel to itself. Whatever else the words could mean comes with the next key or the arrow down. */
+    alone = first && s.at === 0 && (first.id === 'question' || first.picture) ? first : null,
+    ink = useInk();
   let i = -1;
   return (
     <>
@@ -318,9 +330,21 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             }}
           />
         )}
-        {first?.id === 'question' ? (
-          <div className="inkAnswer" id={box.row(first, 0).id} role="option" aria-selected="true" aria-live="polite">
-            <b>{first.title}</b>
+        {alone ? (
+          <div className="inkAnswer" id={box.row(alone, 0).id} role="option" aria-selected="true" aria-live="polite">
+            <b data-tone={alone.tone}>{dollars(alone.title)}</b>
+            {alone.note ? <span className="inkWhy">{dollars(alone.note)}</span> : null}
+            {alone.picture ? (
+              <Picture
+                of={alone.picture}
+                ink={ink}
+                act={alone.acts?.[0]?.title ?? null}
+                press={() => {
+                  voice.abort();
+                  c.run(alone);
+                }}
+              />
+            ) : null}
           </div>
         ) : (
           s.groups.map((g, n) => (
@@ -371,6 +395,19 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
         <span key={s.refused} role="status">
           {dollars(s.hint ?? voiceStatus ?? s.missing[0] ?? (p.mode === 'watching' ? 'View only' : ''))}
         </span>
+        {alone && s.rows.length > 1 && (
+          <button
+            type="button"
+            tabIndex={-1}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              voice.abort();
+              c.choose(1);
+            }}
+          >
+            {s.rows.length - 1} more <Shortcut keys="down" />
+          </button>
+        )}
         {[...s.acts.slice(0, 2), ...s.acts.slice(2).filter((a) => a.id === 'save' && !!s.text)].map((a) => (
           <button
             type="button"
