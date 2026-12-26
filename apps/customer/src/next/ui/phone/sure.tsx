@@ -1,6 +1,6 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
-import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -117,7 +117,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
     sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
@@ -167,7 +167,9 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
-          {stop.near ? fact(STOP_SAYS.opened(priced(m, v.price)), <span className={tone(stop.near)}>{makes(stop.near)}</span>) : null}
+          {stop.other
+            ? fact(stop.other.label(priced(m, stop.other.price)), <span className={tone(stop.other.makes)}>{makes(stop.other.makes)}</span>)
+            : null}
           {stop.reach
             ? fact(
                 STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price)),

@@ -2,7 +2,7 @@
 import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, stopOf, targetOf, wholeAhead } from '../../base/exits.ts';
+import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { cmp } from '../../base/dec.ts';
@@ -384,7 +384,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
-    stop = stopOf(v),
+    stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
@@ -445,9 +445,9 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                     <span className={tone(past.stop)}>{makes(past.stop)}</span>
                   </Fact>
                 ) : null}
-                {stop.near ? (
-                  <Fact name={STOP_SAYS.opened(priced(m, v.price))}>
-                    <span className={tone(stop.near)}>{makes(stop.near)}</span>
+                {stop.other ? (
+                  <Fact name={stop.other.label(priced(m, stop.other.price))}>
+                    <span className={tone(stop.other.makes)}>{makes(stop.other.makes)}</span>
                   </Fact>
                 ) : null}
                 {stop.reach ? (

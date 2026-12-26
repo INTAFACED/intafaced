@@ -341,7 +341,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
           ? `If the price jumps past ${shown(stop!)}, you could lose more, about ${cents(jump.makes).replace('-', '')} ${market.quoteAsset} at ${shown(jump.price)}.`
           : `If the price jumps past ${shown(stop!)}, you could lose more.`;
       if (order.lossEntry && different)
-        return `Stop at ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${market.quoteAsset} including fees, or ${lost} ${market.quoteAsset} if you enter at ${shown(order.price)}. ${more}`;
+        return `Stop at ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${market.quoteAsset} including fees. You could lose more if you enter at the limit or the price jumps past your stop.`;
       return `Stop at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. ${more}`;
     }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
