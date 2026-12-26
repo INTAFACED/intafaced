@@ -192,7 +192,7 @@ test('longs that can fall to zero without a forced close need no stop, and a sho
   expect(y.ask()).toMatchObject({
     is: 'go',
     covered: 1,
-    line: expect.stringMatching(/^1 of 3 positions has an auto-close in time\. The other 2/),
+    line: expect.stringMatching(/^1 of 3 positions has a stop in time\. The other 2/),
   });
   expect(attack(y, 60)).toBeNull();
   // The stops of the longs come back as soon as their fall and the short's stop are too much together.
@@ -271,8 +271,8 @@ test('no advice to set a stop comes without its price, whatever keeps the page f
   x.cash = { '': 6_000 };
   const said = (ask = x.ask()): (string | null)[] => ask.why.map(({ todo }) => todo);
   expect(said()).toEqual([
-    'Close your BTC long, or stay with it. The market takes too little of it, so I can’t say at which price an auto-sell on your BTC long fills.',
-    'I can’t say at which price an auto-sell on your ETH long holds while you hold BTC. Close that first, or stay with it.',
+    'Close your BTC long, or stay with it. The market takes too little of it, so I can’t say at which price a stop on your BTC long fills.',
+    'I can’t say at which price a stop on your ETH long holds while you hold BTC. Close that first, or stay with it.',
   ]);
   const { book, ...reading } = x.reading();
   const facts = factsOf({ ...reading, book: (id) => (id === 'ETH' ? null : book(id)), until: NOW + 8 * HOUR, known: new Set() });
@@ -286,7 +286,7 @@ test('one stop that is more than the exchange sells at once names how many it ta
   x.held = [btc({ size: 700, book: deep(50_000) })];
   x.stops = [stop(47_500, 0, { id: 'BTC', whole: true, worst: 42_750 })];
   x.cash = { '': 10_000_000 };
-  expect(x.ask()).toMatchObject({ is: 'cant tell', doubts: [{ todo: 'Split it into 2 auto-sells of 350 BTC.' }] });
+  expect(x.ask()).toMatchObject({ is: 'cant tell', doubts: [{ todo: 'Split it into 2 stops of 350 BTC.' }] });
 });
 
 // Catches: "I can't tell" above "Nothing is open", for an account that programs may trade or whose markets were never read.

@@ -80,9 +80,9 @@ function inSearch(x: Exchange, days: Days): { market: MarketId; stop: string } |
   const press = prepareStop.mock.calls[0]?.[0]?.press;
   return press ? { market: press.market, stop: press.stop } : null;
 }
-/** The price in "set an auto-sell (stop loss) for the whole position at 1,234.5". */
+/** The price in "set a stop loss for the whole position at 1,234.5". */
 const priceIn = (todo: string | null): string | null =>
-  /set (?:a stop loss|an auto-(?:sell|close) \(stop loss\)) for .+? at ([\d,.]*\d)/.exec(todo ?? '')?.[1]?.replace(/,/g, '') ?? null;
+  /set a stop loss for .+? at ([\d,.]*\d)/.exec(todo ?? '')?.[1]?.replace(/,/g, '') ?? null;
 /** Each stop the public page names, until 07:00, by market. */
 function onPage(x: Exchange, days: Days): ReadonlyMap<MarketId, string | null> {
   const night = openNight(

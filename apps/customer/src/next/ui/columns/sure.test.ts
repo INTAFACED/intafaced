@@ -128,7 +128,7 @@ it('Home omits just the repair its main sentence already names', () => {
   const stop = { orderId: '1', trigger: '50', result: null, open: null, covers: '0.05', bare: '1.9' },
     part = { market: 'BTC-PERP', side: 'long', size: '2', stop, guards: [], guardsRead: 'known' } as Partial<Position> as Position;
   expect(needs({ ...plug, positions: is([part]) }).flatMap((x) => (x.market && /stop/.test(x.id) ? [[x.act, x.page.k]] : []))).toEqual([
-    ['Set auto-sell', 'exit'],
+    ['Set stop', 'exit'],
     ['Cover it', 'sure'],
   ]);
   // A remembered row still has an amount and a price, but cannot certify today's stop.
