@@ -270,6 +270,8 @@ test('a switch and the start after it agree on when the shared host has to go, s
   const asks = (url) => [{ name: 'identity', env: { TRADE_URL: url, HTTP_PORT: '2' } }];
   const why = (over = {}, url = 'http://127.0.0.1:1', mark = 'now') => whyNewHost({ ...health, ...over }, procs, asks(url), mark);
   assert.equal(why(), null);
+  assert.equal(why({}, '{"84532":"http://127.0.0.1:1"}'), null, 'an address it knows, now in a list: the TEST chain came up');
+  assert.match(why({}, '{"84532":"http://127.0.0.1:1","1":"https://elsewhere.invalid"}'), /new settings/);
   assert.match(why({}, undefined, 'next'), /new build/);
   assert.match(why({}, 'http://127.0.0.1:3'), /new settings/);
   assert.match(why({ units: ['identity', 'ops'] }), /broke off \(ops\)/);

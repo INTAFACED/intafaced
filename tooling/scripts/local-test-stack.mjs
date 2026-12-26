@@ -136,7 +136,15 @@ import {
   serveCustomer,
   SITES,
 } from './local-test-site.mjs';
-import { encodeHostSpawnEnv, extractUrlValues, hostArgv, hostRequest, hostSocketPath, isHostArgv } from './local-test-host.mjs';
+import {
+  addressesIn,
+  encodeHostSpawnEnv,
+  extractUrlValues,
+  hostArgv,
+  hostRequest,
+  hostSocketPath,
+  isHostArgv,
+} from './local-test-host.mjs';
 import bank from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
@@ -623,10 +631,14 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   return units;
 }
 
-/** Whether the host was started with every address these units use (`fundsCheck` reads them from its environment). */
+/**
+ * Whether the host was started with every address these units use (`fundsCheck` reads them from its environment). The addresses
+ * count, not the text around them: the TEST chain's own came again inside a list once the chain was up, was taken for a new one,
+ * and the host went down with every part that had already started. So a start on a new chain failed on its first try.
+ */
 function hostCovers(health, units) {
-  const known = new Set(health.bootUrlValues ?? []);
-  return units.every((unit) => [...extractUrlValues(unit.env)].every((url) => known.has(url)));
+  const known = new Set(addressesIn(health.bootUrlValues ?? []));
+  return units.every((unit) => addressesIn(extractUrlValues(unit.env)).every((url) => known.has(url)));
 }
 
 /**

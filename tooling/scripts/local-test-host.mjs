@@ -61,6 +61,9 @@ export function extractUrlValues(env) {
   return urls;
 }
 
+/** The addresses inside such values: one can stand alone, or in a longer text beside others. */
+export const addressesIn = (values) => [...values].flatMap((text) => String(text).match(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'\\]+/gi) ?? []);
+
 /**
  * Encodes all planned hosted service environments into the host's OS `execve()` environment
  * so `/proc/<hostPid>/environ` retains every address for `beta-host.mjs`'s `fundsCheck`.
