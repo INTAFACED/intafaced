@@ -31,6 +31,7 @@ import {
   priced,
   tone,
   useAsset,
+  useDoor,
   useHeld,
   useKnown,
   useMarket,
@@ -327,9 +328,10 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
         cash(v.value)
       )
     ) : null;
-  const coin = market ? coinOf(plug, market) : null;
+  const coin = market ? coinOf(plug, market) : null,
+    /** Whoever isn't signed in reads one sentence here and no figures: the sheet needs no room for them. */ asksIn = !!useDoor() && !v;
   return (
-    <div className={`form review${draft.do === 'cancel' ? ' brief' : ''}`} key="review">
+    <div className={`form review${draft.do === 'cancel' || asksIn ? ' brief' : ''}`} key="review">
       {!back && v && coin?.k === 'coin' ? <Laid draft={draft} v={v} id={coin.id} market={market!} side={stopSide} /> : null}
       <Lead
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
