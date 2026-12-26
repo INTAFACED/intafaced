@@ -34,13 +34,14 @@ export function useBars(id: MarketId, step: Step) {
 const NONE_KEPT = { is: 'known', value: {}, at: 0 } as const;
 /** Where nobody keeps the last day of every market. */
 export const NO_DAYS: Live<Readonly<Record<MarketId, readonly Candle[]>>> = { read: () => NONE_KEPT, watch: () => () => {} };
-/** One market's last day for a small line in a list: from the one read for every market. Only one that is missing there asks for its own. */
-export function useLastDay(id: MarketId, kept: readonly Candle[] | undefined, live: boolean): readonly Candle[] | undefined {
+/** The replay has only the minutes leading up to the decision. An hourly bucket would collapse them into one point. */
+export function useTrendBars(id: MarketId, kept: readonly Candle[] | undefined, live: boolean): readonly Candle[] | undefined {
   const plug = usePlug(),
-    source = useMemo(() => plug.candles(id, '1h'), [plug, id]),
+    replay = plug.replayAt !== undefined,
+    source = useMemo(() => plug.candles(id, replay ? '1m' : '1h'), [plug, id, replay]),
     quiet = useMemo(() => ({ read: source.read, watch: () => () => {} }), [source]);
   const own = val(useFeed(live ? source : quiet));
-  return (kept?.length ? kept : own)?.slice(-24);
+  return (!replay && kept?.length ? kept : own)?.slice(-24);
 }
 
 /** A small line beside a day's change wears that change's colour: green next to a red figure reads as a mistake. */

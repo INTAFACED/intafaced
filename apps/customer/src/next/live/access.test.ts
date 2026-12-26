@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiClient } from '../../shared/api';
 import { accountChanged, accountHeard } from '../../shared/account-stands';
 import { approveAgent, approveFee, endAgent } from '../../features/trade/venue/approvals.testkit';
-import { createAccess } from './access';
+import { askedNext, createAccess } from './access';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const BUILDER = '0x00000000000000000000000000000000000000bb';
@@ -468,4 +468,17 @@ it('knows about our fee before anybody asks, and asks again as soon as another a
   } finally {
     stop();
   }
+});
+
+// Catches: the text above the button turning into another question about the fee, while the one press that gave both is still on its way.
+it('keeps both on the screen until the press that gave both is done, and asks for the half that is missing after it', () => {
+  const both = [{ what: 'trading' }, { what: 'fee' }, { what: 'stops' }] as const;
+  const fee = [{ what: 'fee' }, { what: 'stops' }] as const;
+  expect(askedNext(both, null)).toBe('trading and fee');
+  expect(askedNext(both, 'trading and fee')).toBe('trading and fee');
+  expect(askedNext(fee, 'trading and fee')).toBe('trading and fee');
+  expect(askedNext(fee, null)).toBe('fee');
+  expect(askedNext(fee, 'fee')).toBe('fee');
+  expect(askedNext([{ what: 'trading' }], 'trading and fee')).toBe('trading');
+  expect(askedNext([{ what: 'stops' }], null)).toBeNull();
 });

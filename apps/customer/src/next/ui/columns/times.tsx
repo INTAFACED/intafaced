@@ -58,6 +58,18 @@ const total = (all: readonly { value: number | null }[]): number | null =>
 export const sampleShare = (sample: number, piece: Dec, whole: Dec): number | null =>
   isZero(whole) ? (sample === 0 ? 0 : null) : (sample * toPixel(piece)) / toPixel(whole);
 
+/**
+ * The dollars in trading at a moment of the past: what is left of the total of that moment once everything else is taken out, so that the rows add up to
+ * it. The exchange records the trading account at other moments than the total, and for a new account later (#18908). Where its own record says something
+ * else by more than those moments explain, the record stands: then a piece is missing, and it isn't hidden in the dollars.
+ */
+export function leftFor(whole: number | null, beside: number | null, recorded: number | null): number | null {
+  if (whole === null || beside === null) return recorded;
+  const left = whole - beside;
+  if (left < -0.01) return recorded;
+  return recorded !== null && Math.abs(left - recorded) > Math.max(1, whole / 100) ? recorded : Math.max(0, left);
+}
+
 export class Times {
   readonly line = new Line();
   readonly engine: Engine;
@@ -342,7 +354,8 @@ export class Times {
       if (value === null || this.engine.now.places.get(where)?.read === 'unknown') return null;
       const v = toPixel(value ?? '0');
       if (m.is === 'then') {
-        const was = this.engine.dollarsAt(where, v, m.t);
+        const recorded = this.engine.dollarsAt(where, v, m.t),
+          was = where === 'trading' ? leftFor(this.whole(), this.beside(), recorded) : recorded;
         if (was === null || where !== 'wallet') return was;
         return Math.max(
           0,
@@ -351,6 +364,24 @@ export class Times {
       }
       return v + (where === 'trading' ? (this.ahead?.trades ?? 0) + (this.ahead?.own ?? []).reduce((n, x) => n + toPixel(x.cash), 0) : 0);
     });
+  }
+  /** Everything they had then beside the dollars in trading. Null: a piece isn't known, or a coin was there that they have no more and no row names. */
+  private beside(): number | null {
+    const { at } = this,
+      { coins, holdings } = this.engine.now;
+    if (at.is !== 'then') return null;
+    const gone = new Map<string, number>();
+    for (const x of this.lots) if (!coins.has(x.asset) && x.at > at.t) gone.set(x.asset, (gone.get(x.asset) ?? 0) - x.many);
+    if ([...gone.values()].some((many) => many > 1e-9)) return null;
+    let sum = 0;
+    for (const v of [
+      ...[...coins.keys()].map((asset) => this.coin(asset)),
+      ...[...holdings.values()].filter((h) => h.asset === 'USDC' && h.where !== 'trading').map((h) => this.cash(h.where)),
+    ]) {
+      if (v === null) return null;
+      sum += v;
+    }
+    return sum;
   }
   private there(move: number): ReturnType<typeof coinsThere> {
     return coinsThere(this.engine.now.each, this.ahead?.own ?? [], move);

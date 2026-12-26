@@ -77,7 +77,7 @@ export function askReview<R extends object>(
   /** What is missing is given right here, and then the same is asked again at once: whoever just agreed doesn't wait for the next look. */
   const give = async (words: string, next: NonNullable<Refused['next']>): Promise<void> => {
     clearTimeout(t);
-    if (on) heard.not(words, { words: 'Waiting for your wallet', start: async () => {} });
+    if (on) heard.not(words, { words: next.waits ?? 'Waiting for your wallet', start: async () => {} });
     await next.start().catch(() => {});
     if (on) heard.again();
   };

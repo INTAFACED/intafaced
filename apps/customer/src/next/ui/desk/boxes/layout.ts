@@ -524,11 +524,11 @@ function squeeze(n: Node, w: number, h: number, know: Know, kind: (id: Id) => st
   return bars.length ? { dir: 'col', parts: [...bars, one], sizes: [...bars.map((b) => know(b.tabs[0]!).tall!), 1000] } : one;
 }
 
-/** `n` charts in even rows. `cols` is how many stand beside each other; the last row shares its width. */
+/** `n` charts in even rows. `cols` is how many stand beside each other; when they don't fill every row, the first ones stand wider. */
 export function grid(all: readonly Id[], cols: number, name: (i: number) => string): Node {
   const rows: Node[] = [];
-  for (let i = 0; i < all.length; i += cols) {
-    const line = all.slice(i, i + cols).map((id, k): Group => ({ g: name(i + k), tabs: [id], on: id }));
+  for (let i = 0, end = all.length % cols || cols; i < all.length; i = end, end += cols) {
+    const line = all.slice(i, end).map((id, k): Group => ({ g: name(i + k), tabs: [id], on: id }));
     rows.push(line.length === 1 ? line[0]! : { dir: 'row', parts: line, sizes: line.map(() => 100) });
   }
   return rows.length === 1 ? rows[0]! : { dir: 'col', parts: rows, sizes: rows.map(() => 100) };

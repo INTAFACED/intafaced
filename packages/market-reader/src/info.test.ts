@@ -100,10 +100,25 @@ it('while accounts are copied, what nobody waits for holds back, so the next one
   await vi.advanceTimersByTimeAsync(100);
   for (let i = 0; i < 100; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.then(ahead, () => undefined);
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(ahead).toHaveBeenCalledTimes(14);
+  expect(ahead).toHaveBeenCalledTimes(5);
   for (let i = 0; i < 27; i += 1) void line.room(20, 'person').then(second);
   await vi.advanceTimersByTimeAsync(100);
   expect(second).toHaveBeenCalledTimes(27);
+  line.close();
+});
+
+// Catches: the ten minutes of a pasted account standing still for up to a minute, because our own charts went on beside it and a search had less room
+// than one busy account needs (two of twelve accounts on the beta, 26 Dec 2026).
+it('an account and the search for its ten minutes find their room in one minute, and our own charts wait', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [charts, account, search] = [vi.fn(), vi.fn(), vi.fn()];
+  for (let i = 0; i < 12; i += 1) void line.room(20, 'person').then(account);
+  for (let i = 0; i < 32; i += 1) void line.room(20, 'replay').then(search);
+  for (let i = 0; i < 20; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer.then(charts, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([account.mock.calls.length, search.mock.calls.length, charts.mock.calls.length]).toEqual([12, 32, 0]);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(charts).toHaveBeenCalledTimes(20);
   line.close();
 });
 
@@ -135,8 +150,8 @@ it('keeps replay lookups on their own small budget behind live traffic and drops
     );
   }
   await vi.advanceTimersByTimeAsync(100);
-  // Dedicated replay ceiling (480 weight/min = 24 reads of weight 20) leaves 60% of the 1,200/min exchange cap free.
-  expect(replaySent).toBe(24);
+  // Dedicated replay ceiling (720 weight/min = 36 reads of weight 20) leaves two fifths of the 1,200/min exchange cap free.
+  expect(replaySent).toBe(36);
 
   // Live listings (first), live wide books and charts (person), and account copies (room/person) all go through with zero wait.
   const [liveBook, liveChart, liveCopy] = [vi.fn(), vi.fn(), vi.fn()];
@@ -148,12 +163,12 @@ it('keeps replay lookups on their own small budget behind live traffic and drops
   const report = line.report();
   expect(report.person.waitedMs).toBe(0);
   expect(report.first.waitedMs).toBe(0);
-  expect(report.replay.weight).toBe(480);
+  expect(report.replay.weight).toBe(720);
 
   // Cancelling all remaining queued replay requests removes them immediately so they spend zero weight in the next minute.
-  for (const c of controllers.slice(24)) c.abort();
+  for (const c of controllers.slice(36)) c.abort();
   await vi.advanceTimersByTimeAsync(65_000);
-  expect(replaySent).toBe(24);
+  expect(replaySent).toBe(36);
   expect(line.report()).toMatchObject({ replay: { asked: 0, weight: 0 }, waiting: 0 });
   line.close();
 });

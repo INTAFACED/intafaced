@@ -1,145 +1,623 @@
 /* The boxes of the desk. The look is Summit's; here is only where things stand and what a hand sees while it moves them. */
 .summit {
-  & .desk.boxes{display:block;position:relative;flex:1;min-height:0;margin:0 4px}
-  & .box{position:absolute;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);contain:layout style;border-radius:var(--corner)}
-  & .box[hidden]{display:none}
-  & .box.fills{z-index:4}
-  & .boxHost{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);min-height:0}
-  & .box>.boxHost>.panel{min-height:0}
+  & .desk.boxes {
+    display: block;
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    margin: 0 4px;
+  }
+  & .box {
+    position: absolute;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    contain: layout style;
+    border-radius: var(--corner);
+  }
+  & .box[hidden] {
+    display: none;
+  }
+  & .box.fills {
+    z-index: 4;
+  }
+  & .boxHost {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+  }
+  & .box > .boxHost > .panel {
+    min-height: 0;
+  }
   /* The way in to a box: there when a hand is near, never in the picture. */
-  & .boxMore{opacity:0;width:20px;height:20px;margin-inline:-6px;transition:opacity .12s}
-  & .box:hover .boxMore,& .boxMore:focus-visible,& .boxMore[aria-expanded=true],& .box[data-here] .boxMore{opacity:1}
-  & .strip .boxMore{margin-inline:-14px}
-  @media(hover:none){& .boxMore{opacity:.7}}
-  & .boxes :is(.head,.tools,.strip){cursor:grab}
-  & .boxes :is(.head,.tools,.strip) :is(button,select,input){cursor:pointer}
-  & .boxes.full :is(.head,.tools,.strip){cursor:default}
-  & .box[data-here]::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--active-box);pointer-events:none;z-index:3}
+  & .boxMore {
+    opacity: 0;
+    width: 20px;
+    height: 20px;
+    margin-inline: -6px;
+    transition: opacity 0.12s;
+  }
+  & .box:hover .boxMore,
+  & .boxMore:focus-visible,
+  & .boxMore[aria-expanded='true'],
+  & .box[data-here] .boxMore {
+    opacity: 1;
+  }
+  & .strip .boxMore {
+    margin-inline: -14px;
+  }
+  @media (hover: none) {
+    & .boxMore {
+      opacity: 0.7;
+    }
+  }
+  & .boxes :is(.head, .tools, .strip) {
+    cursor: grab;
+  }
+  & .boxes :is(.head, .tools, .strip) :is(button, select, input) {
+    cursor: pointer;
+  }
+  & .boxes.full :is(.head, .tools, .strip) {
+    cursor: default;
+  }
+  & .box[data-here]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: var(--active-box);
+    pointer-events: none;
+    z-index: 3;
+  }
 
-  & .boxTabs{display:flex;gap:11px;align-items:center;overflow-x:auto;scrollbar-width:none;flex:0 1 auto;min-width:46px;touch-action:none}
-  & .boxTabs button{height:24px;flex:none;color:var(--soft);gap:5px;touch-action:none}
-  & .boxTabs button small{font-weight:440}
-  & .head .boxTabs .active{font-weight:580;color:var(--fg)}
-  & .tools .boxTabs{gap:4px}
-  & .tools .boxTabs button{padding:0 5px}
-  & .ledger .head>.boxTabs{flex-shrink:1}
-  /* The last tab fades only while there is more to the right of it. */
-  & .boxTabs{animation:moreTabs linear both;animation-timeline:scroll(self inline)}
-  & .tally{margin-left:-6px}
+  & .boxTabs {
+    display: flex;
+    gap: 11px;
+    align-items: center;
+    overflow: clip;
+    flex: 0 1 auto;
+    min-width: 46px;
+    touch-action: none;
+  }
+  & .tabList {
+    display: contents;
+  }
+  & .boxTabs [hidden] {
+    display: none;
+  }
+  & .boxTabs > [data-rest] {
+    padding: 0 4px;
+    font-size: var(--sm);
+  }
+  & .floating.tabRest {
+    width: 150px;
+  }
+  & .tabRest > button small {
+    margin-left: auto;
+  }
+  & .boxTabs button {
+    height: 24px;
+    flex: none;
+    color: var(--soft);
+    gap: 5px;
+    touch-action: none;
+  }
+  & .boxTabs button small {
+    font-weight: 440;
+  }
+  & .head .boxTabs .active {
+    font-weight: 580;
+    color: var(--fg);
+  }
+  & .tools .boxTabs {
+    gap: 4px;
+  }
+  & .tools .boxTabs button {
+    padding: 0 5px;
+  }
+  & .ledger .head > .boxTabs {
+    flex-shrink: 1;
+  }
+  & .tally {
+    margin-left: -6px;
+  }
   /* The order never gives up its leverage for a tab. */
-  & .ticket>.head .boxTabs{max-width:calc(100% - 182px)}
-  & .deskName{overflow:hidden;text-overflow:ellipsis;max-width:150px}
-  & nav .backTo{color:var(--accent)}
-  & .book .head{padding-right:62px}
+  & .ticket > .head .boxTabs {
+    max-width: calc(100% - 140px);
+  }
+  & .deskName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 150px;
+  }
+  & nav .backTo {
+    color: var(--accent);
+  }
+  & .book .head {
+    padding-right: 62px;
+  }
 
   /* Same number and same colour change market together. */
-  & .ring{font-style:normal;font-size:var(--link-size);font-weight:650;line-height:12px;width:13px;height:13px;border-radius:var(--round);display:inline-grid;place-items:center;flex:none;color:var(--link);box-shadow:var(--link-edge);background:color-mix(in srgb,var(--link) 11%,transparent);--link:var(--control)}
-  & .ring[data-link="1"]{--link:var(--link-1)}
-  & .ring[data-link="2"]{--link:var(--link-2)}
-  & .ring[data-link="3"]{--link:var(--link-3)}
-  & .ring[data-link="4"]{--link:var(--link-4)}
-  & .ring[data-link="5"]{--link:var(--link-5)}
-  & .ring[data-link="6"]{--link:var(--link-6)}
-  & .ring[data-link="0"]{display:none}
-  & .strip .boxMark b{display:none}
-  & .strip .boxMark{margin:0 -8px 0 -12px;padding:0 3px}
-  & .boxMark{height:22px;padding:0 5px;margin-left:-5px;gap:5px;flex:none}
-  & .tools .boxMark{padding:0 4px;margin-left:0}
-  & .box[data-kin]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;--kin:var(--link-1);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--kin) 60%,transparent)}
-  & .box[data-kin="2"]::after{--kin:var(--link-2)}
-  & .box[data-kin="3"]::after{--kin:var(--link-3)}
-  & .box[data-kin="4"]::after{--kin:var(--link-4)}
-  & .box[data-kin="5"]::after{--kin:var(--link-5)}
-  & .box[data-kin="6"]::after{--kin:var(--link-6)}
+  & .ring {
+    font-style: normal;
+    font-size: var(--link-size);
+    font-weight: 650;
+    line-height: 12px;
+    width: 13px;
+    height: 13px;
+    border-radius: var(--round);
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    color: var(--link);
+    box-shadow: var(--link-edge);
+    background: color-mix(in srgb, var(--link) 11%, transparent);
+    --link: var(--control);
+  }
+  & .ring[data-link='1'] {
+    --link: var(--link-1);
+  }
+  & .ring[data-link='2'] {
+    --link: var(--link-2);
+  }
+  & .ring[data-link='3'] {
+    --link: var(--link-3);
+  }
+  & .ring[data-link='4'] {
+    --link: var(--link-4);
+  }
+  & .ring[data-link='5'] {
+    --link: var(--link-5);
+  }
+  & .ring[data-link='6'] {
+    --link: var(--link-6);
+  }
+  & .ring[data-link='0'] {
+    display: none;
+  }
+  & .strip .boxMark b {
+    display: none;
+  }
+  & .strip .boxMark {
+    margin: 0 -8px 0 -12px;
+    padding: 0 3px;
+  }
+  & .boxMark {
+    height: 22px;
+    padding: 0 5px;
+    margin-left: -5px;
+    gap: 5px;
+    flex: none;
+  }
+  & .tools .boxMark {
+    padding: 0 4px;
+    margin-left: 0;
+  }
+  & .box[data-kin]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 3;
+    --kin: var(--link-1);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kin) 60%, transparent);
+  }
+  & .box[data-kin='2']::after {
+    --kin: var(--link-2);
+  }
+  & .box[data-kin='3']::after {
+    --kin: var(--link-3);
+  }
+  & .box[data-kin='4']::after {
+    --kin: var(--link-4);
+  }
+  & .box[data-kin='5']::after {
+    --kin: var(--link-5);
+  }
+  & .box[data-kin='6']::after {
+    --kin: var(--link-6);
+  }
 
   /* Edges between boxes: nothing to see until a hand is there. */
-  & .edge{position:absolute;z-index:2;touch-action:none}
-  & .edge.row{cursor:col-resize}
-  & .edge.col{cursor:row-resize}
-  & .edge::before{content:"";position:absolute;inset:0 -3px}
-  & .edge.col::before{inset:-3px 0}
-  & .edge::after{content:"";position:absolute;inset:0 1px;border-radius:var(--edge-corner);background:var(--accent);opacity:0;transition:opacity .12s .06s}
-  & .edge.col::after{inset:1px 0}
-  & .edge:hover::after{opacity:.38}
-  & .edge[data-held]::after{opacity:.8;transition:none}
-  & [data-pull] .box,& [data-drag] .box{pointer-events:none;user-select:none}
+  & .edge {
+    position: absolute;
+    z-index: 2;
+    touch-action: none;
+  }
+  & .edge.row {
+    cursor: col-resize;
+  }
+  & .edge.col {
+    cursor: row-resize;
+  }
+  & .edge::before {
+    content: '';
+    position: absolute;
+    inset: 0 -3px;
+  }
+  & .edge.col::before {
+    inset: -3px 0;
+  }
+  & .edge::after {
+    content: '';
+    position: absolute;
+    inset: 0 1px;
+    border-radius: var(--edge-corner);
+    background: var(--accent);
+    opacity: 0;
+    transition: opacity 0.12s 0.06s;
+  }
+  & .edge.col::after {
+    inset: 1px 0;
+  }
+  & .edge:hover::after {
+    opacity: 0.38;
+  }
+  & .edge[data-held]::after {
+    opacity: 0.8;
+    transition: none;
+  }
+  & [data-pull] .box,
+  & [data-drag] .box {
+    pointer-events: none;
+    user-select: none;
+  }
 
   /* Where it will land, and how the rest will stand. */
-  & .handLayer{position:absolute;inset:0;pointer-events:none;z-index:8}
-  & .box[data-lifted]{opacity:.42}
-  & [data-drag] .box{transition:opacity .12s}
-  & .landing{position:absolute;display:grid;place-items:center;font-size:var(--sm);color:var(--fg);border-radius:var(--corner);background:color-mix(in srgb,var(--accent) 13%,var(--drag-base));box-shadow:var(--focus);backdrop-filter:blur(3px);transition:left .09s ease-out,top .09s ease-out,width .09s ease-out,height .09s ease-out}
-  & .landing[hidden]{display:none}
-  & .landing[data-onto=true]{background:color-mix(in srgb,var(--accent) 8%,var(--drag-tab))}
-  & .landingLines i{position:absolute;border-radius:var(--corner);box-shadow:var(--hair)}
-  & .dragChip{position:absolute;left:0;top:0;padding:5px 10px;border-radius:var(--corner);background:var(--glass);border:1px solid var(--edge);box-shadow:var(--shadow);color:var(--fg);font-weight:560;white-space:nowrap}
-  & .dragChip[data-no=no]{color:var(--dim)}
+  & .handLayer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 8;
+  }
+  & .box[data-lifted] {
+    opacity: 0.42;
+  }
+  & [data-drag] .box {
+    transition: opacity 0.12s;
+  }
+  & .landing {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    font-size: var(--sm);
+    color: var(--fg);
+    border-radius: var(--corner);
+    background: color-mix(in srgb, var(--accent) 13%, var(--drag-base));
+    box-shadow: var(--focus);
+    backdrop-filter: blur(3px);
+    transition:
+      left 0.09s ease-out,
+      top 0.09s ease-out,
+      width 0.09s ease-out,
+      height 0.09s ease-out;
+  }
+  & .landing[hidden] {
+    display: none;
+  }
+  & .landing[data-onto='true'] {
+    background: color-mix(in srgb, var(--accent) 8%, var(--drag-tab));
+  }
+  & .landingLines i {
+    position: absolute;
+    border-radius: var(--corner);
+    box-shadow: var(--hair);
+  }
+  & .dragChip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 5px 10px;
+    border-radius: var(--corner);
+    background: var(--glass);
+    border: 1px solid var(--edge);
+    box-shadow: var(--shadow);
+    color: var(--fg);
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  & .dragChip[data-no='no'] {
+    color: var(--dim);
+  }
 
-  & .deskSaid{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:9}
-  & .deskSaid>div{display:flex;align-items:center;gap:12px;padding:5px 7px 5px 13px;background:var(--glass);backdrop-filter:var(--blur);border:1px solid var(--edge);border-radius:var(--corner);box-shadow:var(--shadow);animation:one-arrive .16s ease-out;white-space:nowrap}
-  & .deskSaid button:not(.tool){color:var(--accent);height:22px;padding:0 6px}
+  & .deskSaid {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    z-index: 9;
+  }
+  & .deskSaid > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 7px 5px 13px;
+    background: var(--glass);
+    backdrop-filter: var(--blur);
+    border: 1px solid var(--edge);
+    border-radius: var(--corner);
+    box-shadow: var(--shadow);
+    animation: one-arrive 0.16s ease-out;
+    white-space: nowrap;
+  }
+  & .deskSaid button:not(.tool) {
+    color: var(--accent);
+    height: 22px;
+    padding: 0 6px;
+  }
 
   /* A table ends on a whole row, also under the line that says what happened while you were away. */
   /* What has no room in that one line steps out whole. */
-  & .boxHost .ledger>.after{height:26px}
-  & .boxHost .ledger .afterWords{height:22px;overflow:hidden}
-  & .boxHost .ledger:has(>.after):has(>.scroll>table)>.scroll{max-height:calc(23px + round(down,100% - var(--head) - 49px,var(--tr)))}
+  & .boxHost .ledger > .after {
+    height: 26px;
+  }
+  & .boxHost .ledger .afterWords {
+    height: 22px;
+    overflow: hidden;
+  }
+  & .boxHost .ledger:has(> .after):has(> .scroll > table) > .scroll {
+    max-height: calc(23px + round(down, 100% - var(--head) - 49px, var(--tr)));
+  }
 
-  & .boxBroken .pending{flex:1;text-align:center;gap:10px;align-content:center;padding:10px}
-  & .boxHost:has(>.boxBroken){container-type:size}
-  @container room (max-height:90px){
-    & .panel.boxBroken{flex-direction:row;align-items:center}
-    & .boxBroken .pending{display:flex;justify-content:flex-start;align-items:center;min-height:0;padding:0}
-    & .boxBroken .head{flex:none}
+  & .boxBroken .pending {
+    flex: 1;
+    text-align: center;
+    gap: 10px;
+    align-content: center;
+    padding: 10px;
+  }
+  & .boxHost:has(> .boxBroken) {
+    container-type: size;
+  }
+  @container room (max-height:90px) {
+    & .panel.boxBroken {
+      flex-direction: row;
+      align-items: center;
+    }
+    & .boxBroken .pending {
+      display: flex;
+      justify-content: flex-start;
+      align-items: center;
+      min-height: 0;
+      padding: 0;
+    }
+    & .boxBroken .head {
+      flex: none;
+    }
   }
 
   /* What opens from a head or from the bar above. */
-  & .floating.deskPop{width:214px;max-height:calc(calc(100*var(--vh,1vh)) - 52px);padding-bottom:7px;backdrop-filter:var(--blur)}
-  & .deskPop button{height:27px}
-  & .deskPop>button{display:flex;width:100%;justify-content:flex-start;gap:9px;padding:0 8px;color:var(--text)}
-  & .deskPop>button>svg{color:var(--soft)}
-  & .deskPop button>kbd{margin-left:auto}
-  & .popName{display:block;padding:7px 8px 4px}
-  & .kindGrid{display:grid;grid-template-columns:1fr 1fr}
-  & .kindGrid button{justify-content:flex-start;padding:0 8px;color:var(--soft)}
-  & .linkRow{display:flex;align-items:center;padding:0 4px 4px}
-  & .linkRow button{width:25px;flex:none}
-  & .linkRow .alone{width:auto;margin-left:auto;padding:0 7px;font-size:var(--sm);color:var(--soft)}
-  & .linkRow [aria-pressed=true]{background:var(--hover);color:var(--fg)}
-  & .deskPop .field{height:28px;margin:2px 2px 4px}
-  & .deskPop .field input{text-align:left;min-width:0;font-weight:470}
-  & .pickRow{width:100%;display:grid;grid-template-columns:1fr auto 56px;gap:8px;text-align:right;padding:0 8px}
-  & .pickRow b{text-align:left;overflow:hidden;text-overflow:ellipsis}
-  & .floating.deskList{width:342px}
-  & .deskRow{display:flex;align-items:center}
-  & .deskRow>button:first-child{flex:1;height:38px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;text-align:left;justify-items:start;padding:0 8px;align-content:center}
-  & .deskRow>button:first-child kbd{grid-area:1/2/3/3;align-self:center;margin:0}
-  & .deskRow>button:first-child small{grid-column:1;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-  & .deskRow [aria-pressed=true]{background:var(--lift)}
-  & .deskRow form,& form.deskRow .field{flex:1}
-  & .saveAs{border-top:1px solid var(--line);margin-top:5px;padding-top:4px}
-  & .undoRow{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding-top:2px}
-  & .undoRow button{padding:0 8px;justify-content:flex-start}
-  & .floating.deskCharts{width:206px}
-  & .countGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:0 3px 3px}
-  & .countGrid button{height:46px;flex-direction:column;gap:3px;color:var(--soft)}
-  & .countGrid [aria-pressed=true]{background:var(--hover);color:var(--accent)}
-  & .floating.deskAdd{width:416px;max-width:calc(calc(100*var(--vw,1vw)) - 8px)}
-  & .addGrid{display:grid;grid-template-columns:1fr 1fr;gap:2px}
-  & .addGrid button{height:44px;display:flex;justify-content:space-between;gap:8px;padding:0 9px;text-align:left;touch-action:none;color:var(--text);cursor:grab}
-  & .addGrid span{display:grid;gap:1px}
-  & .addGrid span b{color:var(--fg);font-weight:540}
-  & .glimpse{font-style:normal;width:74px;height:26px;display:flex;align-items:center;justify-content:flex-end;font-size:var(--sm);overflow:hidden}
-  & .glimpse .spark{width:62px;height:22px}
-  & .glimpse b{font-weight:540}
+  & .floating.deskPop {
+    width: 214px;
+    max-height: calc(calc(100 * var(--vh, 1vh)) - 52px);
+    padding-bottom: 7px;
+    backdrop-filter: var(--blur);
+  }
+  & .deskPop button {
+    height: 27px;
+  }
+  & .deskPop > button {
+    display: flex;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 9px;
+    padding: 0 8px;
+    color: var(--text);
+  }
+  & .deskPop > button > svg {
+    color: var(--soft);
+  }
+  & .deskPop button > kbd {
+    margin-left: auto;
+  }
+  & .popName {
+    display: block;
+    padding: 7px 8px 4px;
+  }
+  & .kindGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  & .kindGrid button {
+    justify-content: flex-start;
+    padding: 0 8px;
+    color: var(--soft);
+  }
+  & .linkRow {
+    display: flex;
+    align-items: center;
+    padding: 0 4px 4px;
+  }
+  & .linkRow button {
+    width: 25px;
+    flex: none;
+  }
+  & .linkRow .alone {
+    width: auto;
+    margin-left: auto;
+    padding: 0 7px;
+    font-size: var(--sm);
+    color: var(--soft);
+  }
+  & .linkRow [aria-pressed='true'] {
+    background: var(--hover);
+    color: var(--fg);
+  }
+  & .deskPop .field {
+    height: 28px;
+    margin: 2px 2px 4px;
+  }
+  & .deskPop .field input {
+    text-align: left;
+    min-width: 0;
+    font-weight: 470;
+  }
+  & .pickRow {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto 56px;
+    gap: 8px;
+    text-align: right;
+    padding: 0 8px;
+  }
+  & .pickRow b {
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .floating.deskList {
+    width: 342px;
+  }
+  & .deskRow {
+    display: flex;
+    align-items: center;
+  }
+  & .deskRow > button:first-child {
+    flex: 1;
+    height: 38px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 8px;
+    text-align: left;
+    justify-items: start;
+    padding: 0 8px;
+    align-content: center;
+  }
+  & .deskRow > button:first-child kbd {
+    grid-area: 1/2/3/3;
+    align-self: center;
+    margin: 0;
+  }
+  & .deskRow > button:first-child small {
+    grid-column: 1;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .deskRow [aria-pressed='true'] {
+    background: var(--lift);
+  }
+  & .deskRow form,
+  & form.deskRow .field {
+    flex: 1;
+  }
+  & .saveAs {
+    border-top: 1px solid var(--line);
+    margin-top: 5px;
+    padding-top: 4px;
+  }
+  & .undoRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding-top: 2px;
+  }
+  & .undoRow button {
+    padding: 0 8px;
+    justify-content: flex-start;
+  }
+  & .floating.deskCharts {
+    width: 206px;
+  }
+  & .countGrid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 0 3px 3px;
+  }
+  & .countGrid button {
+    height: 46px;
+    flex-direction: column;
+    gap: 3px;
+    color: var(--soft);
+  }
+  & .countGrid [aria-pressed='true'] {
+    background: var(--hover);
+    color: var(--accent);
+  }
+  & .floating.deskAdd {
+    width: 416px;
+    max-width: calc(calc(100 * var(--vw, 1vw)) - 8px);
+  }
+  & .addGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+  }
+  & .addGrid button {
+    height: 44px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 9px;
+    text-align: left;
+    touch-action: none;
+    color: var(--text);
+    cursor: grab;
+  }
+  & .addGrid span {
+    display: grid;
+    gap: 1px;
+  }
+  & .addGrid span b {
+    color: var(--fg);
+    font-weight: 540;
+  }
+  & .glimpse {
+    font-style: normal;
+    width: 74px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    font-size: var(--sm);
+    overflow: hidden;
+  }
+  & .glimpse .spark {
+    width: 62px;
+    height: 22px;
+  }
+  & .glimpse b {
+    font-weight: 540;
+  }
   /* A chart that shares its place: the tabs say its name, and its tools keep to what fits beside them. */
-  & .tools.tabbed{& >:not(.boxTabs){flex-shrink:0}& .boxMark b,& .intervals>button:not(.active),& >.tool:not(.boxMore){display:none}& .boxTabs{flex:0 1 auto;max-width:52%}}
+  & .tools.tabbed {
+    & > :not(.boxTabs) {
+      flex-shrink: 0;
+    }
+    & .boxMark b,
+    & .intervals > button:not(.active),
+    & > .tool:not(.boxMore) {
+      display: none;
+    }
+    & .boxTabs {
+      flex: 0 1 auto;
+      max-width: 52%;
+    }
+  }
 
-  & .deskWindow{flex:1;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);min-height:0;margin:4px}
-  & .deskWindow:has(>.roomBar){grid-template-rows:32px minmax(0,1fr);margin:0 0 4px}
-  & .roomBar{display:flex;align-items:center;padding:0 9px}
+  & .deskWindow {
+    flex: 1;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+    margin: 4px;
+  }
+  & .deskWindow:has(> .roomBar) {
+    grid-template-rows: 32px minmax(0, 1fr);
+    margin: 0 0 4px;
+  }
+  & .roomBar {
+    display: flex;
+    align-items: center;
+    padding: 0 9px;
+  }
 }
-@keyframes moreTabs{0%,96%{mask-image:linear-gradient(90deg,#000 calc(100% - 14px),#0009)}100%{mask-image:none}}
 /* A smaller chart beside the main one shows its name and its timeframe; its tools come with the pointer or the keyboard. */
-.summit .boxes>.box:not([data-box=chart1]) .chart .tools>:is(button,span,div):not(.boxMark,.boxTabs,.intervals,.boxMore){opacity:0;transition:opacity .12s}
-.summit .boxes>.box:not([data-box=chart1]) .chart:is(:hover,:focus-within) .tools>:is(button,span,div){opacity:1}
+.summit .boxes > .box:not([data-box='chart1']) .chart .tools > :is(button, span, div):not(.boxMark, .boxTabs, .intervals, .boxMore) {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.summit .boxes > .box:not([data-box='chart1']) .chart:is(:hover, :focus-within) .tools > :is(button, span, div) {
+  opacity: 1;
+}

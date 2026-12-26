@@ -233,6 +233,8 @@ class Chart {
       if (el.width !== W) el.width = W;
       if (el.height !== H) el.height = H;
       ink((this.g ??= el.getContext('2d')!), a, l, on);
+      // The path can arrive several frames before this canvas gets its turn to draw.
+      if (s.kind === 'tile') el.toggleAttribute('data-drawn', !!l);
       this.drawn = key;
     }
     if (!on) {

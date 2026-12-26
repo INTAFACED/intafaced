@@ -24,5 +24,3 @@ const hex = (bytes: number) => z.string().regex(new RegExp(`^[0-9a-f]{${bytes * 
 export const keyAskSchema = z.object({ type: z.literal('ask'), ask: hex(16), userId: z.string().min(1), address, proof: hex(32) });
 export const keyGiveSchema = z.object({ type: z.literal('give'), ask: hex(16), iv: hex(12), sealed: z.string().regex(/^[0-9a-f]+$/) });
 export const keyGivenSchema = z.object({ privateKey, lane });
-
-export const uncertainOrderSchema = z.object({ key: z.string().min(1), owner: address });

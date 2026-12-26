@@ -32,6 +32,7 @@ import {
   piece,
   pulled,
   pushed,
+  readable,
   rounds,
   spacing,
   stack,
@@ -1581,25 +1582,40 @@ export class Stage implements Drawn {
     c.fillStyle = line;
     c.fillRect(far, y, this.X - far, this.hair);
   }
+  /** How many round prices the scale was last cut into. */
+  private finer = { key: '', at: 0 };
   /** Today's high and low as a fine bracket, the time the candle has left, and the round prices that nothing covers. */
   private rest(c: CanvasRenderingContext2D): void {
     c.font = ink.axis;
     c.textAlign = 'right';
     const most = Math.max(2, Math.floor((this.bottom - this.top) / (this.h > 700 ? 110 : 62)));
     const r = this.range as Range;
-    const put = (y: number, text: string) => {
-      if (y < this.top - 12 || y > this.bottom + 6 || this.labels.some((l) => Math.abs(l.at - y) < 18)) return;
+    // On a small chart the tags can cover every round price. Then it takes finer ones, and stays with them while they are readable.
+    const key = `${this.setup.iv}|${this.setup.scale}|${this.h}`;
+    if (this.finer.key !== key) this.finer = { key, at: most };
+    const put = (make: (most: number) => { y: number; text: string }[]) => {
+      const { list, at } = readable(
+        make,
+        ({ y }) => y >= this.top - 12 && y <= this.bottom + 6 && !this.labels.some((l) => Math.abs(l.at - y) < 18),
+        Math.max(most, this.finer.at),
+        Math.floor((this.bottom - this.top) / 20),
+      );
+      this.finer.at = at;
       c.fillStyle = ink.dim;
-      c.fillText(text, this.w - 15, y + 0.5);
+      for (const { y, text } of list) c.fillText(text, this.w - 15, y + 0.5);
     };
     if (this.setup.scale === 'percent') {
       const n = this.shown.length,
         base = this.base(Math.max(0, Math.floor(this.placeOfX(PAD))), n - 1)?.c ?? 1;
-      for (const v of rounds('linear', { lo: (r.lo / base - 1) * 100, hi: (r.hi / base - 1) * 100 }, most))
-        put(this.yAt(base * (1 + v / 100)), `${v > 0 ? '+' : ''}${this.loose(v)}%`);
+      put((most) =>
+        rounds('linear', { lo: (r.lo / base - 1) * 100, hi: (r.hi / base - 1) * 100 }, most).map((v) => ({
+          y: this.yAt(base * (1 + v / 100)),
+          text: `${v > 0 ? '+' : ''}${this.loose(v)}%`,
+        })),
+      );
     } else {
       const finest = Number(this.market.priceStep(this.exact(r.hi)));
-      for (const v of rounds(this.setup.scale, r, most, finest)) put(this.yAt(v), this.words(v));
+      put((most) => rounds(this.setup.scale, r, most, finest).map((v) => ({ y: this.yAt(v), text: this.words(v) })));
     }
     const last = this.feed.list.at(-1);
     if (last && this.fresh && this.w > 300 && !this.ghost) {

@@ -12,7 +12,6 @@ import { notePractice } from '../../shared/practice';
 import { ofStandingAccount } from '../../shared/account-stands';
 import type { TypedDataDocument, WithdrawalRoute } from '../protocol/plain';
 import {
-  type MaybeKnown,
   asOf,
   venueStatusSchema,
   type VenueStatus,
@@ -201,19 +200,6 @@ export const keys = {
   accountMode: (owner: string, mode: VenueAccountMode, draft: string) => `account-mode:${part(owner)}:${part(mode)}:${draft}`,
 };
 
-export function canonicalDecimal(value: string): string {
-  return formatAmount(parseAmount(value.trim()));
-}
-
-export function sumKnown(values: ReadonlyArray<MaybeKnown<string>>): string | null {
-  let total = 0n;
-  for (const v of values) {
-    if (!v.known) return null;
-    total += parseAmount(v.value);
-  }
-  return formatAmount(total);
-}
-
 export function sumDecimals(values: readonly string[]): string {
   return formatAmount(values.reduce((total, v) => total + parseAmount(v), 0n));
 }
@@ -226,13 +212,6 @@ export function onStep(value: string, step: string): boolean {
   } catch {
     return false;
   }
-}
-
-export function partOf(size: string, percent: number, lot: string): string {
-  const s = parseAmount(size);
-  const l = parseAmount(lot);
-  const raw = (s * BigInt(percent)) / 100n;
-  return formatAmount(l > 0n ? (raw / l) * l : raw);
 }
 
 /** External: The venue's payload leaves `EIP712Domain` implicit; a wallet request declares it, field for field in EIP-712 hash order. */

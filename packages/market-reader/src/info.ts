@@ -10,14 +10,17 @@ import { MarketReaderError, type ReadTurn } from './types.js';
  */
 const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = {
   first: 1_000,
-  person: 900,
+  person: 950,
   past: 600,
   owed: 1_000,
-  replay: 780,
+  replay: 880,
   later: 400,
 };
-/** Replay lookups have a strict ceiling of their own so ten people looking up large accounts never slow live prices, charts, or orders. */
-const REPLAY_WEIGHT = 480;
+/**
+ * Replay lookups have a strict ceiling of their own so ten people looking up large accounts never slow live prices, charts, or orders. One search of a
+ * busy account asks 300 to 720 (weighed for twelve accounts, 26 Dec 2026): with less it stood still for up to a minute in the middle.
+ */
+const REPLAY_WEIGHT = 720;
 /**
  * What a full hour's funding may ask in a minute: six markets. On 26 Dec 2026 it went before everything with 180 of them, and no chart came
  * for four minutes. It may use the room above the charts, so a busy minute never stops it, and what it asks doesn't count among what makes
@@ -25,8 +28,14 @@ const REPLAY_WEIGHT = 480;
  */
 const OWED_WEIGHT = 126;
 /** While people open charts or copy an account, what nobody waits for leaves them this much more. */
-const LATER_BESIDE_PEOPLE = 300;
+const LATER_BESIDE_PEOPLE = 200;
 const PEOPLE_LEFT_MS = 120_000;
+/**
+ * Somebody who pastes an account waits for the account and then for its ten minutes, and the two ask 600 to 1,000 together. So what nobody waits for
+ * goes on only in a minute that is almost empty, until this long after the last of them.
+ */
+const LATER_BESIDE_ACCOUNT = 120;
+const ACCOUNT_LEFT_MS = 60_000;
 /** Above this live weight (or TOTAL_PACE_WEIGHT across all turns), charts go out one by one so late arrivals still get the next one. */
 const AT_ONCE_WEIGHT = 600;
 const TOTAL_PACE_WEIGHT = 800;
@@ -109,6 +118,8 @@ export class InfoLine {
   private heldUntilMs = 0;
   private nextPacedMs = 0;
   private personMs = Number.NEGATIVE_INFINITY;
+  /** When somebody's account, or the search in one, last asked for something. */
+  private accountMs = Number.NEGATIVE_INFINITY;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
   private went = nothingYet();
@@ -135,6 +146,7 @@ export class InfoLine {
   async room(weight: number, turn: ReadTurn, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const askedMs = this.clock();
+    if (turn === 'replay' || turn === 'person') this.accountMs = askedMs;
     if (turn === 'replay') {
       await this.queue({ request: null, weight, askedMs, signal }, 'replay').answer;
       return;
@@ -147,7 +159,7 @@ export class InfoLine {
     }
     if (signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     this.beside.spend(weight);
-    if (turn === 'person') this.personMs = this.clock();
+    if (turn === 'person') this.accountMs = this.personMs = this.clock();
     await this.queue({ request: null, weight, askedMs, signal }, turn === 'person' ? 'first' : turn).answer;
   }
 
@@ -224,11 +236,15 @@ export class InfoLine {
     const now = this.clock();
     const held = Math.max(0, this.heldUntilMs - now);
     if (this.unpaced) return held;
-    const besidePeople = turn === 'later' && now - this.personMs < PEOPLE_LEFT_MS;
-    const lineWait = Math.max(held, this.budget.waitMs(weight, besidePeople ? LATER_BESIDE_PEOPLE : MOST_WEIGHT[turn]));
+    const lineWait = Math.max(held, this.budget.waitMs(weight, turn === 'later' ? this.mostLater(now) : MOST_WEIGHT[turn]));
     if (turn === 'owed') return Math.max(lineWait, this.owedBudget.waitMs(weight, OWED_WEIGHT));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
+  }
+
+  private mostLater(now: number): number {
+    if (now - this.accountMs < ACCOUNT_LEFT_MS) return LATER_BESIDE_ACCOUNT;
+    return now - this.personMs < PEOPLE_LEFT_MS ? LATER_BESIDE_PEOPLE : MOST_WEIGHT.later;
   }
 
   private bookGoes({ request, weight }: Waiting): boolean {

@@ -13,13 +13,7 @@ import {
   type RealPosition,
   type RealRecord,
 } from '@intafaced/address-reader';
-import type {
-  ReplayAddressFailure,
-  ReplayCandle,
-  ReplayEvent,
-  ReplayMarketCandles,
-  ReplayTradeScope,
-} from '@intafaced/venue-contracts';
+import type { ReplayAddressFailure, ReplayCandle, ReplayEvent, ReplayMarketCandles, ReplayTradeScope } from '@intafaced/venue-contracts';
 import type { RealHistory } from '../engine.js';
 import { hourOf, HOUR_MS } from '../account.js';
 import { coinOf } from '../coins.js';
@@ -33,19 +27,10 @@ import {
   type ReplayInitialPosition,
   type ReplayScenarioInternal,
 } from './types.js';
-import {
-  bookedNowOf,
-  dexOfCoin,
-  formatDollarShort,
-  marginMovesFromRealMoves,
-  rebuildMarginAtT0,
-  snapshotsAgree,
-} from './equity.js';
+import { bookedNowOf, dexOfCoin, formatDollarShort, marginMovesFromRealMoves, rebuildMarginAtT0, snapshotsAgree } from './equity.js';
 
 export type ReplayAddressReads = Pick<AddressReader, 'account' | 'fills' | 'record' | 'role' | 'volume'> &
-  Partial<
-    Pick<AddressReader, 'positions' | 'states' | 'money' | 'spot' | 'fillsByTime' | 'funding' | 'marginMoves' | 'moves' | 'coins'>
-  >;
+  Partial<Pick<AddressReader, 'positions' | 'states' | 'money' | 'spot' | 'fillsByTime' | 'funding' | 'marginMoves' | 'moves' | 'coins'>>;
 
 const LEAD_MINUTES = 60;
 const DAY_MS = 24 * HOUR_MS;
@@ -126,9 +111,7 @@ export function formatReadyUtc(readyAtMs: number, nowMs: number): string {
   const ready = new Date(readyAtMs);
   const now = new Date(nowMs);
   const sameDay =
-    ready.getUTCFullYear() === now.getUTCFullYear() &&
-    ready.getUTCMonth() === now.getUTCMonth() &&
-    ready.getUTCDate() === now.getUTCDate();
+    ready.getUTCFullYear() === now.getUTCFullYear() && ready.getUTCMonth() === now.getUTCMonth() && ready.getUTCDate() === now.getUTCDate();
   if (!sameDay) return formatUtcMoment(readyAtMs);
   const hh = String(ready.getUTCHours()).padStart(2, '0');
   const mm = String(ready.getUTCMinutes()).padStart(2, '0');
@@ -652,6 +635,19 @@ function reconstructPositionAtT0(args: {
   return null;
 }
 
+/** Why no ten minutes can be shown, for somebody who never saw how they are worked out. The exact place stays in the notes of a replay that is shown. */
+const WHY_NOT = {
+  trades: 'It trades so often that Hyperliquid shows only its newest 2,000 trades.',
+  prices: 'Some prices didn’t arrive. Try again in a moment.',
+  entry: 'Hyperliquid no longer shows at what price it got in.',
+  money: 'What it started with can’t be worked out from what Hyperliquid shows.',
+} as const;
+const NOTHING_THERE = 'Hyperliquid shows no futures trades for this address.';
+const NOT_LATELY = 'It had no futures trade open in the last three days, and minute prices go back no further.';
+const tooMany = (minutes: number): string =>
+  `This account made more than 2,000 trades in the last ${minutes === 1 ? 'minute' : `${minutes} minutes`}. Hyperliquid shows no more, so there are no ten whole minutes to replay.`;
+const notExactly = (why: string): string => `We can’t rebuild ten minutes of this account exactly. ${why}`;
+
 export type BuiltAddressScenario =
   | { readonly ok: true; readonly scenario: ReplayScenarioInternal }
   | { readonly ok: false; readonly failure: ReplayAddressFailure; readonly words: string; readonly cancelled?: true };
@@ -748,11 +744,7 @@ export function exhaustiveActiveSpan(args: {
     }
   }
 
-  const spanFrom = heldAtStart
-    ? fromMs
-    : Number.isFinite(earliestFillMs)
-      ? Math.max(fromMs, floorMinute(earliestFillMs))
-      : fromMs;
+  const spanFrom = heldAtStart ? fromMs : Number.isFinite(earliestFillMs) ? Math.max(fromMs, floorMinute(earliestFillMs)) : fromMs;
   const spanUntil = heldAtEnd
     ? maxEndMs
     : Number.isFinite(latestFillMs)
@@ -790,8 +782,7 @@ export async function buildScenarioFromAddress(args: {
   const listedSet = new Set(listedByCoin.keys());
   const unavailable = (words: string): BuiltAddressScenario => ({ ok: false, failure: 'no_window', words });
 
-  const PORTFOLIO_MARGIN_WORDS =
-    'This account uses Hyperliquid portfolio margin (borrowing against spot coins), whose historical collateral and interest cannot be rebuilt exactly from public history.';
+  const PORTFOLIO_MARGIN_WORDS = notExactly('It trades on portfolio margin, and what it had borrowed isn’t public.');
 
   type SnapshotResult =
     | {
@@ -1154,10 +1145,10 @@ export async function buildScenarioFromAddress(args: {
       const fillErr = await loadAllRecentFills();
       if (fillErr) return fillErr;
       if (fillState.lines.length === 0) {
-        return { ok: false, failure: 'nothing_there', words: 'Hyperliquid shows no public perp fills or open positions for this address.' };
+        return { ok: false, failure: 'nothing_there', words: NOTHING_THERE };
       }
     }
-    return unavailable('Not enough complete minute history is available yet to replay ten minutes.');
+    return unavailable('This account is only minutes old. There are no ten whole minutes to replay yet.');
   }
 
   let tradeBounds: TradeScopeBounds | null = null;
@@ -1170,6 +1161,12 @@ export async function buildScenarioFromAddress(args: {
   report(tradeBounds ? `Finding ten minutes of your ${tradeBounds.tradeCoin} trade…` : 'Finding the steepest drop…');
   const candidates: SearchInterval[] = [];
   const skippedNotes: string[] = [];
+  /** The same in plain words, the steepest drop first. */
+  const whyNot: string[] = [];
+  const skip = (note: string, why: string) => {
+    skippedNotes.push(note);
+    whyNot.push(why);
+  };
   let notedTruncationCutoff = false;
   let scannedFullReach = false;
 
@@ -1204,21 +1201,22 @@ export async function buildScenarioFromAddress(args: {
   if (!tradeBounds && firstCand) {
     // Small accounts fetch fills once across the full candle reach (cheap windowed call) so 1–2 coin accounts can scan
     // every minute exhaustively without depending on coarse rolling portfolio ticks.
-    const initialFillFrom = isSmallAccount ? baseFrom : firstCand.fromMs;
+    // Others take the oldest drop that is more than half the steepest one: it is looked at too, and a second reading of all trades costs 140.
+    const steep = candidates.filter((c) => add(c.estDrop, c.estDrop) < firstCand.estDrop);
+    const initialFillFrom = isSmallAccount ? baseFrom : steep.reduce((from, c) => Math.min(from, c.fromMs), firstCand.fromMs);
     const fillErr = await loadFillsCovering(initialFillFrom);
     if (fillErr) return fillErr;
     const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (fillState.truncatedSince !== null) {
       if (verifiedFrom + TEN_MINUTES_MS > maxEndMs) {
         const spanMins = Math.max(1, Math.round((maxEndMs - fillState.truncatedSince) / MINUTE_MS));
-        return unavailable(
-          `This account made more than 2,000 trades in the last ${spanMins} minutes, so Hyperliquid’s public fill history does not cover ten complete minutes.`,
-        );
+        return unavailable(tooMany(spanMins));
       }
       if (!notedTruncationCutoff && verifiedFrom > baseFrom) {
         notedTruncationCutoff = true;
-        skippedNotes.push(
+        skip(
           `more than 2,000 trades occurred since ${formatUtcMoment(verifiedFrom)}, so earlier drops before then cannot be verified completely`,
+          WHY_NOT.trades,
         );
       }
       // Add verified-horizon candidates so we still offer the best certain window!
@@ -1253,29 +1251,20 @@ export async function buildScenarioFromAddress(args: {
     const fillErr = await loadFillsCovering(baseFrom);
     if (fillErr) return fillErr;
     if (fillState.lines.length === 0 && currentPositions.size === 0) {
+      // Its worth over time already says that there is a past. Reading all its trades (weight 140) would only find out the same.
+      if (record.points.length > 0) return { ok: false, failure: 'too_old', words: NOT_LATELY };
       // Never claim `nothing_there` without checking older fills first so quiet accounts with older history get `too_old` / `no_window`.
       const olderErr = await loadAllRecentFills();
       if (olderErr) return olderErr;
       if (fillState.lines.length === 0) {
-        return { ok: false, failure: 'nothing_there', words: 'Hyperliquid shows no public perp fills or open positions for this address.' };
+        return { ok: false, failure: 'nothing_there', words: NOTHING_THERE };
       }
-      const old = fillState.lines.some(
-        (f) => f.atMs < reachStartMs && listedSet.has(f.coin) && f.made !== null && sub(f.made, f.fee) <= -MIN_LOSS_USDC,
-      );
-      return {
-        ok: false,
-        failure: old ? 'too_old' : 'no_window',
-        words: old
-          ? 'The losses visible in public history are older than the available minute candles.'
-          : 'No losing perpetual trades were found in the last three days of public history.',
-      };
+      return { ok: false, failure: 'too_old', words: NOT_LATELY };
     }
     const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (verifiedFrom + TEN_MINUTES_MS > maxEndMs) {
       const spanMins = Math.max(1, Math.round((maxEndMs - (fillState.truncatedSince ?? verifiedFrom)) / MINUTE_MS));
-      return unavailable(
-        `This account made more than 2,000 trades in the last ${spanMins} minutes, so Hyperliquid’s public fill history does not cover ten complete minutes.`,
-      );
+      return unavailable(tooMany(spanMins));
     }
 
     const fullSpan =
@@ -1365,7 +1354,10 @@ export async function buildScenarioFromAddress(args: {
   }
 
   // Per-coin 1-minute candle cache shared across candidates in this lookup so the same bars are never fetched twice.
-  const candleCache = new Map<string, { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }>();
+  const candleCache = new Map<
+    string,
+    { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }
+  >();
 
   const uncachedCoins = (names: readonly string[], wantStartMs: number, wantEndMs: number): readonly string[] =>
     names.filter((coin) => {
@@ -1377,7 +1369,9 @@ export async function buildScenarioFromAddress(args: {
     names: readonly string[],
     wantStartMs: number,
     wantEndMs: number,
-  ): Promise<{ readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }> => {
+  ): Promise<
+    { readonly ok: true; readonly pricedUntil: number } | { readonly ok: false; readonly cancelled?: true; readonly reason: string }
+  > => {
     let pricedUntil = wantEndMs;
     const total = names.length;
     const need = uncachedCoins(names, wantStartMs, wantEndMs);
@@ -1465,13 +1459,15 @@ export async function buildScenarioFromAddress(args: {
         if (fillState.truncatedSince !== null) {
           if (!notedTruncationCutoff) {
             notedTruncationCutoff = true;
-            skippedNotes.push(
+            skip(
               `more than 2,000 trades occurred since ${formatUtcMoment(verifiedFrom)}, so earlier drops before then cannot be verified completely`,
+              WHY_NOT.trades,
             );
           }
         } else {
-          skippedNotes.push(
+          skip(
             `earlier drop at ${formatUtcMoment(cand.fromMs)} lies before verified trade history (${formatUtcMoment(verifiedFrom)})`,
+            WHY_NOT.trades,
           );
         }
         continue;
@@ -1492,11 +1488,17 @@ export async function buildScenarioFromAddress(args: {
 
     const unsupported = [...activeCoins].filter((c) => !listedSet.has(c)).sort();
     if (unsupported.length > 0) {
-      skippedNotes.push(`${formatUtcMoment(effectiveFrom)} held unpriced market ${unsupported.join(', ')}`);
+      skip(
+        `${formatUtcMoment(effectiveFrom)} held unpriced market ${unsupported.join(', ')}`,
+        `It held ${unsupported.slice(0, 3).join(', ')}${unsupported.length > 3 ? ' and more' : ''}, and we have no minute prices for that.`,
+      );
       continue;
     }
     if (activeCoins.size > MAX_MARKETS) {
-      skippedNotes.push(`${formatUtcMoment(effectiveFrom)} had ${activeCoins.size} open markets together (limit ${MAX_MARKETS})`);
+      skip(
+        `${formatUtcMoment(effectiveFrom)} had ${activeCoins.size} open markets together (limit ${MAX_MARKETS})`,
+        `It traded ${activeCoins.size} markets at once. We can replay up to ${MAX_MARKETS}.`,
+      );
       continue;
     }
 
@@ -1513,7 +1515,7 @@ export async function buildScenarioFromAddress(args: {
     candleFetchesUsed += needCount;
     if (!candleRes.ok) {
       if (candleRes.cancelled) return CANCELLED;
-      skippedNotes.push(`${candleRes.reason} near ${formatUtcMoment(effectiveFrom)}`);
+      skip(`${candleRes.reason} near ${formatUtcMoment(effectiveFrom)}`, WHY_NOT.prices);
       continue;
     }
 
@@ -1685,13 +1687,12 @@ export async function buildScenarioFromAddress(args: {
       t0OpenByCoin.set(spec.coin, start.openPrice);
     }
     if (missingOpen) {
-      skippedNotes.push(`opening prices at ${formatUtcMoment(startMs)} were incomplete`);
+      skip(`opening prices at ${formatUtcMoment(startMs)} were incomplete`, WHY_NOT.prices);
       continue;
     }
 
     const targetDexForSnap = money === 'by list' ? dexOfCoin(validCoins[0]?.coin ?? '') : null;
-    const targetSnapAtMs =
-      targetDexForSnap !== null ? (lists.find((l) => l.list === targetDexForSnap)?.atMs ?? snapAtMs) : snapAtMs;
+    const targetSnapAtMs = targetDexForSnap !== null ? (lists.find((l) => l.list === targetDexForSnap)?.atMs ?? snapAtMs) : snapAtMs;
     const fillsUpToSnap = fillState.lines.filter((f) => f.atMs <= targetSnapAtMs);
 
     // Reconstruct every open position at T0 first (pure in-memory math) before fetching ledger / funding data.
@@ -1737,7 +1738,7 @@ export async function buildScenarioFromAddress(args: {
     }
 
     if (missingCoinEntry !== null) {
-      skippedNotes.push(`${missingCoinEntry} entry price at ${formatUtcMoment(startMs)} is unknown in public fills`);
+      skip(`${missingCoinEntry} entry price at ${formatUtcMoment(startMs)} is unknown in public fills`, WHY_NOT.entry);
       continue;
     }
     if (initialPositions.length === 0) continue;
@@ -1752,12 +1753,12 @@ export async function buildScenarioFromAddress(args: {
     if (signal?.aborted) return CANCELLED;
     if (!acctFundingRes.ok) {
       if (acctFundingRes.cancelled) return CANCELLED;
-      skippedNotes.push(acctFundingRes.reason);
+      skip(acctFundingRes.reason, WHY_NOT.prices);
       continue;
     }
     if (!marginMovesRes.ok) {
       if (marginMovesRes.cancelled) return CANCELLED;
-      skippedNotes.push(marginMovesRes.reason);
+      skip(marginMovesRes.reason, WHY_NOT.prices);
       continue;
     }
     if (!spotPairsRes.ok) return CANCELLED;
@@ -1777,14 +1778,14 @@ export async function buildScenarioFromAddress(args: {
       isPerpCoin: (coin) => isPerpFillCoin(coin, listedSet),
     });
     if (!rebuilt.ok) {
-      skippedNotes.push(rebuilt.reason);
+      skip(rebuilt.reason, WHY_NOT.money);
       continue;
     }
 
     const isolatedSum = initialPositions.reduce((sum, pos) => add(sum, pos.margin), ZERO);
     const targetEquity = downToStep(rebuilt.equityAtT0, parseAmount('0.000001'));
     if (targetEquity <= ZERO || targetEquity < totalMinMarginNeeded) {
-      skippedNotes.push(`rebuilt trading equity at ${formatUtcMoment(startMs)} did not cover reconstructed margin`);
+      skip(`rebuilt trading equity at ${formatUtcMoment(startMs)} did not cover reconstructed margin`, WHY_NOT.money);
       continue;
     }
 
@@ -1795,6 +1796,11 @@ export async function buildScenarioFromAddress(args: {
       report('Checking hourly funding…');
       const rateReads = await Promise.allSettled(
         validCoins.map(async (coinSpec) => {
+          // The account's own rows carry the rate of each hour it held the market: the same number, already here. Older days come added up.
+          const paid = (acctFundingRes.rows ?? []).filter(
+            (r) => r.coin === coinSpec.coin && r.samples === undefined && r.atMs > startMs && r.atMs < endMs,
+          );
+          if (paid.length > 0) return paid.map((r) => ({ coin: coinSpec.coin, timeMs: r.atMs, rate: r.rate }));
           const rows = await history.fundingHistory({
             coin: coinSpec.coin,
             startMs: hourOf(startMs),
@@ -1816,7 +1822,7 @@ export async function buildScenarioFromAddress(args: {
         fundingRates.push(...r.value);
       }
       if (fundingMissing) {
-        skippedNotes.push(`the window at ${formatUtcMoment(startMs)} crossed an hour with no public funding rate`);
+        skip(`the window at ${formatUtcMoment(startMs)} crossed an hour with no public funding rate`, WHY_NOT.prices);
         continue;
       }
     }
@@ -1957,23 +1963,12 @@ export async function buildScenarioFromAddress(args: {
   }
 
   if (skippedNotes.length > 0) {
-    return unavailable(`Could not verify a complete ten-minute window: ${[...new Set(skippedNotes)].slice(0, 3).join('; ')}.`);
+    // Prices that didn't arrive may arrive the next time, so that isn't kept as an answer about the account.
+    if (whyNot.includes(WHY_NOT.prices)) return { ok: false, failure: 'no_answer', words: notExactly(WHY_NOT.prices) };
+    return unavailable(notExactly(whyNot.find((why) => why !== WHY_NOT.trades) ?? WHY_NOT.trades));
   }
   if (tradeBounds) {
     return unavailable(`No complete ten minutes were found while your ${tradeBounds.tradeCoin} trade was open.`);
   }
-  if (!fillState.loadedAllRecent) {
-    const olderErr = await loadAllRecentFills();
-    if (olderErr) return olderErr;
-  }
-  const old = fillState.lines.some(
-    (f) => f.atMs < reachStartMs && listedSet.has(f.coin) && f.made !== null && sub(f.made, f.fee) <= -MIN_LOSS_USDC,
-  );
-  return {
-    ok: false,
-    failure: old ? 'too_old' : 'no_window',
-    words: old
-      ? 'The losses visible in public history are older than the available minute candles.'
-      : 'No complete losing ten minutes with an open position and enough public history were found.',
-  };
+  return unavailable('In the last three days it had no ten minutes with a loss in an open trade.');
 }

@@ -271,6 +271,50 @@ test('a press beside the window puts only a finished receipt away', async () => 
   }
 });
 
+// Catches: a receipt that says the order, its stop and the leverage once more as three answers, or that folds away the one that failed.
+test.each(['done', 'unanswered'] as const)(
+  'a filled order says once what it came to, and a part that failed stays open (%s)',
+  async (state) => {
+    quote = { is: 'known', value: {} as never, at: Date.now() };
+    const buy = {
+      do: 'open',
+      kind: 'market',
+      market: 'ETH-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.25' },
+      stop: 'none',
+    } as never;
+    answers = async () => ({
+      result: 'accepted',
+      filled: '0.25',
+      price: '3000',
+      orders: ['a'],
+      protected: state === 'done',
+      parts: [
+        { market: 'ETH-PERP', words: 'TEST the order', state: 'done' },
+        { market: 'ETH-PERP', words: 'TEST the stop', state },
+      ],
+    });
+    await act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ review: () => {}, popup: () => {}, tell, market: 'ETH-PERP' } as never}>
+            <Review draft={buy} close={() => {}} accepted={() => {}} />
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+    await pass(1_000);
+    await act(async () => button('Confirm').click());
+    await pass(500);
+    const receipt = document.querySelector('.receipt')!,
+      folded = receipt.querySelector('details');
+    if (state === 'done') expect(folded!.outerHTML).toMatch(/^<details><summary>What was sent<.*TEST the order.*TEST the stop/);
+    else expect(folded).toBeNull();
+    expect(receipt.textContent).toContain('TEST the stop');
+  },
+);
+
 // Catches: a first trade that ends at a sentence, with nothing to press but the way back.
 test('what is still to be allowed is one press in the review, and then the same order stands there', async () => {
   let signs = () => {};

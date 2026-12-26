@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Known } from '../../../plug.ts';
-import { first, type Kinds, READY } from './desks.ts';
-import { groups } from './layout.ts';
+import { charts as chartsOf, first, type Kinds, READY } from './desks.ts';
+import { groups, ids } from './layout.ts';
 import { Store } from './store.ts';
 
 // Which desk stands when somebody opens the page: "Open charts" for whoever kept nothing, for everybody else the one they left.
@@ -95,10 +95,11 @@ test('the small charts show the other open trades, the largest first, and never 
   const store = charts();
   store.face('ANT');
   expect(small(store)).toEqual(['HYPE', 'BTC']);
+  // Only the chart whose coin went to the front takes another one. What somebody is looking at doesn't change its place.
   store.face('BTC');
-  expect(small(store)).toEqual(['ANT', 'HYPE']);
+  expect(small(store)).toEqual(['HYPE', 'ANT']);
   store.face('SOL');
-  expect(small(store)).toEqual(['ANT', 'HYPE']);
+  expect(small(store)).toEqual(['HYPE', 'ANT']);
 });
 
 test('a chart somebody chose keeps its market, also after a reload, and the other one goes on by itself', () => {
@@ -149,4 +150,105 @@ test('on a borrowed account every small chart shows its trades, and nothing pick
   const back = charts(kept);
   back.face('ANT');
   expect(small(back)).toEqual(['ETH', 'HYPE']);
+});
+
+// ---- how many charts
+const twenty = ['ETH', 'BTC', 'ZEC', 'SOL', ...Array.from({ length: 16 }, (_, i) => `M${i}`)];
+const fresh = () => ({ kind: 'chart', link: 0, market: null, chosen: undefined }) as const;
+const shown = (store: Store) => {
+  const { desk } = store.read();
+  return chartsOf(desk).map((id) => (desk.boxes[id]!.link === 1 ? 'front' : desk.boxes[id]!.market));
+};
+
+// Catches (#18916): BTC twice on "Four markets", and no chart for the only open trade.
+test('four markets are four, and the open trade is one of them, whichever stands in front', () => {
+  const store = charts(account(null), () => twenty);
+  store.face('BTC');
+  store.open('majors');
+  expect(shown(store)).toEqual(['front', 'ETH', 'ZEC', 'SOL']);
+  store.face('ETH');
+  expect(shown(store)).toEqual(['front', 'BTC', 'ZEC', 'SOL']);
+});
+
+test('one to sixteen charts never show a market twice, and a press on one changes no other', () => {
+  const store = charts(account(null), () => twenty);
+  store.face('BTC');
+  store.open('trading');
+  for (const n of [5, 7, 8, 10, 16, 3, 9]) {
+    store.count(n, fresh);
+    const all = shown(store);
+    expect(all).toHaveLength(n);
+    expect(new Set([...all, 'BTC']).size).toBe(n + 1);
+  }
+  const before = shown(store);
+  store.face('SOL');
+  expect(shown(store)).toEqual(before.map((m) => (m === 'SOL' ? 'BTC' : m)));
+});
+
+// Catches (#18914): the arrangement somebody built is gone after 8 charts, a reload and back.
+test('a desk of your own comes back from eight charts as it was, also after a reload and after another desk', () => {
+  const kept = account(null),
+    store = charts(kept, () => twenty);
+  store.measure(1432, 838);
+  store.face('BTC');
+  store.open('trading');
+  store.count(2, fresh);
+  store.move(['book1'], { by: groups(store.read().desk.tree).find((g) => g.tabs.includes('watchlist1'))!.g, side: 'below' });
+  const built = JSON.stringify(store.read().desk);
+  store.count(8, fresh);
+  store.show('orders1');
+  store.open('focus');
+  store.count(4, fresh);
+  store.open('trading');
+
+  const again = charts(kept, () => twenty);
+  again.measure(1432, 838);
+  again.face('BTC');
+  expect(shown(again)).toHaveLength(8);
+  again.count(2, fresh);
+  expect(JSON.stringify(again.read().desk)).toBe(built);
+});
+
+test('a box that was moved while eight charts stand is not thrown away', () => {
+  const store = charts(account(null), () => twenty);
+  store.measure(2400, 1300);
+  store.face('BTC');
+  store.open('trading');
+  store.count(8, fresh);
+  const lists = groups(store.read().desk.tree).find((g) => g.tabs.includes('positions1'))!;
+  expect(store.move(['positions1'], { by: lists.g, side: 'left' })).toBe(true);
+  store.count(2, fresh);
+  expect(groups(store.read().desk.tree).find((g) => g.tabs.includes('positions1'))!.tabs).toEqual(['positions1']);
+  expect(ids(store.read().desk.tree)).toContain('orders1');
+});
+
+// Catches: the version before this one, opened after it, showed the coin of the big chart in all three charts.
+test('what is saved shows different markets in a version that does not look for them itself', () => {
+  const kept = account(null),
+    store = charts(kept);
+  store.face('ANT');
+  store.show('orders1');
+  const saved = JSON.parse(JSON.stringify(kept.read())).value.all.find((s: { id: string }) => s.id === 'open').at.laptop.boxes;
+  expect([saved.chart2.market, saved.chart3.market]).toEqual(['HYPE', 'BTC']);
+});
+
+test('a desk of your own from an older version never shows the coin of the big chart twice', () => {
+  const kept = account(null),
+    store = charts(kept);
+  store.face('ANT');
+  store.show('orders1');
+  const old = JSON.parse(JSON.stringify(kept.read())).value;
+  const was = old.all.find((s: { id: string }) => s.id === 'open');
+  const boxes = {
+    ...was.at.laptop.boxes,
+    chart2: { kind: 'chart', link: 0, market: 'ANT' },
+    chart3: { kind: 'chart', link: 0, market: 'ETH' },
+  };
+  old.all.push({ id: 'own-1', name: 'Mine', made: null, at: { laptop: { ...was.at.laptop, boxes } } });
+  old.on = 'own-1';
+  const again = charts(account(old));
+  again.face('ANT');
+  expect(small(again)).toEqual(['HYPE', 'ETH']);
+  again.face('SOL');
+  expect(small(again)).toEqual(['ANT', 'ETH']);
 });
