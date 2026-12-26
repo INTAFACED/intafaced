@@ -16,7 +16,7 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
-import { RETENTION_MS, REWIND_SETTINGS, hostRecords, pruneExpired } from './beta-rewind-store.mjs';
+import { RETENTION_MS, REWIND_SETTINGS, hostRecords, keptBuilds, pruneExpired } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -2442,31 +2442,14 @@ export function archiveServedBuild(paths, sha, { now = Date.now(), retentionMs =
   }
 
   const prunedBuilds = [];
-  if (fs.existsSync(buildsDir)) {
-    for (const entry of fs.readdirSync(buildsDir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
-      if (cleanSha && entry.name === cleanSha) continue;
-      const full = path.join(buildsDir, entry.name);
-      let ts = NaN;
-      try {
-        const meta = JSON.parse(fs.readFileSync(path.join(full, 'meta.json'), 'utf8'));
-        ts = Date.parse(meta?.archivedAt ?? '');
-      } catch {}
-      if (!Number.isFinite(ts)) {
-        try {
-          ts = fs.statSync(full).mtimeMs;
-        } catch {
-          continue;
-        }
-      }
-      if (ts + retentionMs <= now) {
-        fs.rmSync(full, { recursive: true, force: true });
-        prunedBuilds.push(entry.name);
-      }
-    }
+  for (const { name, full, servedMs } of keptBuilds(rewindDir)) {
+    if (name === cleanSha || servedMs + retentionMs > now) continue;
+    fs.rmSync(full, { recursive: true, force: true });
+    prunedBuilds.push(name);
   }
 
   const prunedRewind = fs.existsSync(rewindDir) ? pruneExpired(rewindDir, { now, retentionMs }) : null;
+  prunedBuilds.push(...(prunedRewind?.deletedBuilds ?? []));
   return { archived, dir, prunedBuilds, prunedRewind };
 }
 

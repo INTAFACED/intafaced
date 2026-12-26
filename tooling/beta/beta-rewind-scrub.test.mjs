@@ -1017,6 +1017,47 @@ test('pruneExpired deletes hourly folders and artifacts older than 7 days while 
   assert.ok(capped.deletedHours.includes(hourKeyOf(surviveTs)));
 });
 
+// Catches: every recorded visit gone within minutes, because the size rule counted the files the kept builds share once per
+// build and could only delete recordings (#19191).
+test('kept builds count their shared files once, and an unused one goes before any recording', (t) => {
+  const dir = makeTempDir(t);
+  const store = new RewindStore({ dir });
+  const now = Date.UTC(2026, 11, 27, 1);
+  const shared = path.join(makeTempDir(t), 'app.js');
+  fs.writeFileSync(shared, 'x'.repeat(50_000));
+  const build = (sha, minutesAgo) => {
+    const at = path.join(dir, 'builds', sha);
+    fs.mkdirSync(at, { recursive: true });
+    fs.linkSync(shared, path.join(at, 'app.js'));
+    fs.writeFileSync(path.join(at, 'own.js'), 'y'.repeat(1_000));
+    fs.writeFileSync(path.join(at, 'meta.json'), JSON.stringify({ sha, archivedAt: new Date(now - minutesAgo * 60_000).toISOString() }));
+  };
+  const [recorded, unused, justLeft, served] = ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc', 'dddddddddddd'];
+  build(recorded, 300);
+  build(unused, 200);
+  build(justLeft, 20);
+  build(served, 10);
+  const ts = now - 3 * 60 * 60 * 1000;
+  store.appendEvents({
+    sessionId: 'sess_kept',
+    actor: actorHash(store.getSalt(), 'tester-kept'),
+    ts,
+    header: { servedCommit: recorded, route: '/desk' },
+    events: [{ kind: 'ui.press', ts }],
+  });
+  const builds = () => fs.readdirSync(path.join(dir, 'builds')).sort();
+
+  const roomy = pruneExpired(dir, { now, maxBytes: 60_000 });
+  assert.deepEqual([roomy.deletedHours, roomy.deletedBuilds], [[], []], 'four builds share one file of 50 kB');
+  const tight = pruneExpired(dir, { now, maxBytes: roomy.totalBytes - 1 });
+  assert.deepEqual([tight.deletedHours, tight.deletedBuilds], [[], [unused]]);
+  assert.deepEqual(builds(), [recorded, justLeft, served]);
+  // The recording goes last, and the build it needed goes with it.
+  const least = pruneExpired(dir, { now, maxBytes: tight.totalBytes - 1_100 });
+  assert.deepEqual([least.deletedHours, least.deletedBuilds], [[hourKeyOf(ts)], [recorded]]);
+  assert.deepEqual(builds(), [justLeft, served]);
+});
+
 // Catches: viewer revocation leaving behind a revoked viewer's tapes/blobs or deleting another viewer's tapes (project-state#5648).
 test('deleteActorTapes purges a revoked viewer completely while keeping another viewer intact', (t) => {
   const dir = makeTempDir(t);

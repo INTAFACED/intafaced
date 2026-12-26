@@ -1430,6 +1430,7 @@ function verdictLine({ verdict }) {
     return `${verdict.reproduced ? 'REPRODUCED' : 'NOT REPRODUCED'} (${verdict.matchedReason}) — ${verdict.summary}`;
   }
   const last = Math.min(verdict.recordedBeliefCount, verdict.replayedBeliefCount) - 1;
+  if (last < 0) return 'no error was recorded here, so judge the picture (there is nothing to compare it with)';
   const fields = (verdict.divergences ?? []).filter((d) => d.field && d.index === last).map((d) => d.field);
   const known = fields.length > 0 ? `what the page knew last differs in: ${fields.join(', ')}` : 'what the page knew last is the same';
   return `no error was recorded here, so judge the picture (${known})`;
@@ -1444,6 +1445,9 @@ export function formatReport(result) {
     `  Faults:   ${result.faults.length} replayed / ${result.verdict.recordedFaultCount} recorded`,
     `  Beliefs:  ${result.beliefs.length} replayed / ${result.verdict.recordedBeliefCount} recorded`,
   ];
+  if (result.verdict.recordedBeliefCount > 0 && result.beliefs.length === 0) {
+    lines.push('  NOT THE MOMENT: the page never opened in the replay, though it had for the person.');
+  }
   const elsewhere = result.divergences.find((d) => d.kind === 'other_page');
   if (elsewhere) {
     lines.push(
