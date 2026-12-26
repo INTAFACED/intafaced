@@ -3,7 +3,7 @@ import { Activity, act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Known, Live } from '../plug.ts';
-import { useAskAhead } from './ask-ahead.ts';
+import { askNow, useAskAhead } from './ask-ahead.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -74,4 +74,15 @@ it('leaves a chart alone that somebody sees, and gives up on one that never answ
   expect([seen.times(), silent.hears()]).toEqual([0, 1]);
   await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
   expect(silent.hears()).toBe(0);
+});
+// Catches: a press that waits for its page to be drawn before the chart asks, and a second question for what is here already.
+it('asks at the press, once, and not for what is known', () => {
+  const one = asked();
+  askNow(one.feed);
+  expect([one.hears(), one.times()]).toEqual([1, 1]);
+  one.answer();
+  expect(one.hears()).toBe(0);
+  askNow(one.feed);
+  askNow(undefined);
+  expect(one.times()).toBe(1);
 });
