@@ -3,6 +3,7 @@
  * often loads the page anew when they come back: without this they would have to paste it again.
  */
 import { z } from 'zod';
+import type { Asked } from '../../plug/copy';
 
 const KEY = 'intafaced.copy.visitor';
 /** As long as our service keeps the reading itself. */
@@ -25,6 +26,31 @@ export function keptOne(): Kept | null {
   try {
     const read = keptIs.safeParse(JSON.parse(sessionStorage.getItem(KEY) ?? 'null'));
     return read.success && read.data.until > Date.now() ? read.data : null;
+  } catch {
+    return null;
+  }
+}
+
+const ASKED = 'intafaced.copy.asked';
+/** `of`: the moment of the reading, so that nothing here says whose account it is. */
+const askedIs = z.object({
+  of: z.number(),
+  market: z.string().max(80).nullable(),
+  move: z.number().min(-100).max(1_000).nullable(),
+  all: z.boolean(),
+});
+/** What they ask about the account they look at. It outlasts a page that is loaded anew, and never answers for another reading. */
+export function keepAsked(of: number, { market, move, all }: Asked): void {
+  try {
+    sessionStorage.setItem(ASKED, JSON.stringify({ of, market, move, all }));
+  } catch {}
+}
+export function askedOf(of: number): Asked | null {
+  try {
+    const read = askedIs.safeParse(JSON.parse(sessionStorage.getItem(ASKED) ?? 'null'));
+    if (!read.success || read.data.of !== of) return null;
+    const { market, move, all } = read.data;
+    return { market, move, all };
   } catch {
     return null;
   }

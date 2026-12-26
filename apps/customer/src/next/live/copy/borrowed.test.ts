@@ -291,6 +291,27 @@ it('keeps the question for both rooms, and for this reading alone', () => {
   expect(value(next.borrowed!.asked.read())).toEqual({ market: null, move: null, all: false });
 });
 
+// Catches: the page loaded anew and asking 5% of another trade again, what was asked of one account put to the next, and an address left in the tab.
+it('keeps the question over a reload, for the same reading, without a word on whose it is', () => {
+  const tab = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => tab.get(key) ?? null,
+    setItem: (key: string, said: string) => tab.set(key, said),
+  });
+  // every `person()` is a page of its own
+  const asked = (of: Found) => lookOnly(person().plug, of, SIGNED_IN).borrowed!.asked;
+  const address = `0x${'c0'.repeat(20)}`,
+    question = { market: 'ETH-PERP', move: -7.5, all: false },
+    nothing = { market: null, move: null, all: false };
+  asked({ ...found, address }).set(question);
+  expect(value(asked({ ...found, address }).read())).toEqual(question);
+  expect(value(asked({ ...found, address, at: AT + 60_000 }).read())).toEqual(nothing);
+  expect([...tab.values()].join()).not.toContain('c0c0');
+  for (const key of tab.keys()) tab.set(key, '{"of":');
+  expect(value(asked({ ...found, address }).read())).toEqual(nothing);
+  vi.unstubAllGlobals();
+});
+
 // Catches: the second at which an order was placed on the account that we lend. The exchange's public record names whoever placed one then.
 it('tells the time of an order only for an address that somebody pasted themselves', async () => {
   const orders = (of: Found) => value(lookOnly(person().plug, of, SIGNED_IN).orders.read());
