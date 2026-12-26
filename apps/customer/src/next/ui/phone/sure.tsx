@@ -411,7 +411,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         {isDip && state === 'read' ? (
           <div className="ph-safe-dip" role="status">
             <p>{safeDip!.line!.words}</p>
-            <button type="button" className="ph-leave" onClick={() => open(null, at - 1)}>
+            <button type="button" className="go ph-leave" onClick={() => open(null, at - 1)}>
               {safeDip!.line!.button ?? 'Leave it'}
             </button>
           </div>

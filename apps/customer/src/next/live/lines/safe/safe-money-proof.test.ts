@@ -224,7 +224,7 @@ function oraclePoolLiquidatedInCrash(
 
   if (evalOut(SCALE)) return true;
 
-  // Apply multi-day funding carry at end of crash
+  // Apply multi-day path-dependent funding carry (worst of mark or final price, paid before/after the crash)
   if (horizonDays > 0) {
     let eq = equity;
     let mm = 0n;
@@ -237,7 +237,10 @@ function oraclePoolLiquidatedInCrash(
         eq += divFloor(l.left * (l.to - l.mark), SCALE);
         const absL = l.left < 0n ? -l.left : l.left;
         mm += mmOf(l.tiers, mulCeil(absL, l.to));
-        dailyCarry += divFloor(-l.left * l.to * l.hourlyFunding * 24n, SCALE * SCALE);
+        // Path-dependent worst carry: if paying funding, price could stay near `mark` (or `to` if higher) before crashing.
+        const payingCarry = (l.left > 0n && l.hourlyFunding > 0n) || (l.left < 0n && l.hourlyFunding < 0n);
+        const carryPx = payingCarry && l.mark > l.to ? l.mark : l.to;
+        dailyCarry += divFloor(-l.left * carryPx * l.hourlyFunding * 24n, SCALE * SCALE);
       }
     }
     if (open && eq + dailyCarry * BigInt(horizonDays) <= mm) return true;
@@ -701,10 +704,18 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
         if (l && !isValidLine(l, BASE_NOW)) centViolations += 1;
       }
 
-      // Coverage tracking
-      if (startL?.id === 'start:safe-money') startSetCount += 1;
+      // Coverage tracking & silence invariants (silent while loading, silent when unset, no buttonless shortfall lines!)
+      if (!haveFresh) {
+        if (startL !== null) centViolations += 1;
+      } else if (!status.configured && !status.unknownReason) {
+        if (startL !== null) centViolations += 1;
+        startSetCount += 1;
+      }
       if (startL?.id === 'start:safe-shortfall') shortfallMoveOffered += 1;
-      if (startL?.id === 'start:safe-shortfall-held') shortfallHeld += 1;
+      if (status.configured && !status.covered && status.outsideSafe !== null && !status.moveOffer) {
+        if (startL !== null) centViolations += 1;
+        shortfallHeld += 1;
+      }
       if (winL) winOffered += 1;
       else if (tradeRoll < 45) winSuppressed += 1;
 

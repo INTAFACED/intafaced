@@ -4,7 +4,7 @@
  */
 import { carried } from '../../base/carried.ts';
 import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
-import { plain as bare } from '../../base/dec.ts';
+import { isDec, plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Room, Visit } from '../../base/house.ts';
@@ -227,6 +227,12 @@ export function pageAt(at: Visit | undefined): Page | null {
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
   if (at?.room === 'deal' && at.market) return { k: 'deal', market: at.market, id: at.part ?? null };
   if (at?.room !== 'money') return null;
+  if (at.part?.startsWith('safe:')) {
+    const [, dest, amount] = at.part.split(':');
+    if ((dest === 'wallet' || dest === 'spending') && amount && isDec(amount)) {
+      return { k: 'suremoney', draft: { do: 'move', asset: 'USDC', amount, from: 'trading', to: dest } };
+    }
+  }
   return at.part === 'add'
     ? { k: 'add' }
     : at.part === 'send'

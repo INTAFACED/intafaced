@@ -3585,6 +3585,9 @@ body {
     font-size: 13px;
     font-weight: 560;
   }
+  & .ph-b-save:disabled {
+    opacity: 0.38;
+  }
   & .ph-b-list {
     display: grid;
     gap: 6px;
@@ -3641,6 +3644,39 @@ body {
   }
 }
 .ph .ph-safe {
+  & .ph-s-input {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding-inline: 10px;
+    border-radius: 8px;
+    background: rgba(var(--t1), 0.05);
+    border: 1px solid rgba(var(--t1), 0.1);
+    & em {
+      flex: none;
+      font-style: normal;
+      font-size: 13px;
+      color: var(--w3);
+    }
+    & input {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--w1);
+      font-size: 13px;
+    }
+    & input:focus {
+      outline: 0;
+    }
+  }
+  & .ph-s-input:focus-within {
+    border-color: rgba(var(--t1), 0.45);
+  }
   & .ph-b-save {
     text-align: center;
   }
@@ -3712,39 +3748,36 @@ body {
 }
 .ph .ph-safe-dip {
   display: grid;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(var(--t1), 0.05);
-  border: 1px solid rgba(var(--t1), 0.1);
-  margin-bottom: 8px;
+  gap: 10px;
+  margin: 9px 12px 8px;
+  padding: 12px 14px;
+  border-radius: var(--r);
+  background: rgba(var(--t3), 0.04);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.15);
   & p {
     margin: 0;
     font-size: 13px;
     line-height: 18px;
     color: var(--w1);
+    text-wrap: pretty;
   }
-  & .ph-leave {
-    height: 44px;
+  & .ph-safe-acts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  & .go {
     width: 100%;
-    text-align: center;
-    border-radius: 10px;
-    background: var(--w1);
-    color: var(--ink, #0b0c10);
-    font-size: 14px;
-    font-weight: 580;
+    --bh: 44px;
+    --bf: 13.5px;
+    &.quiet {
+      --bh: 44px;
+      --bf: 13px;
+    }
   }
-  & .ph-still {
-    height: 38px;
-    width: 100%;
-    text-align: center;
-    border-radius: 10px;
-    background: transparent;
-    border: 1px solid rgba(var(--t1), 0.14);
-    color: var(--w2);
-    font-size: 13px;
-    font-weight: 540;
-  }
+}
+.ph .hold-box .ph-safe-dip {
+  margin: 0 0 10px;
 }
 .ph .f-say.old {
   color: var(--w3);

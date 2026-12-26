@@ -160,6 +160,10 @@ export function runDeskLinePress(
     return;
   }
   if (isMoneyMove(press)) {
+    if (press.do === 'move' && press.from === 'trading' && (press.to === 'wallet' || press.to === 'spending') && press.amount !== 'all') {
+      shell.go('money', undefined, `safe:${press.to}:${press.amount}`);
+      return;
+    }
     shell.go('money', undefined, press.do === 'send' ? 'send' : press.from === 'trading' && press.to === 'wallet' ? 'withdraw' : 'move');
     return;
   }

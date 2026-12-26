@@ -24,12 +24,10 @@ import {
 } from '../../../plug/safe-money.ts';
 import { chooseLine, EMPTY_SILENCE, lineId } from '../index.ts';
 import {
-  CENT,
   computeMaxSafeWithdrawal,
   computeSafeOutsideCash,
   formatDec,
   formatUsd,
-  maxBig,
   minBig,
   parseExactDec,
   roundCentsCeil,
@@ -48,8 +46,6 @@ const MIN_WIN_OFFER = 50n * SCALE;
 const MIN_WIN_MOVE = 10n * SCALE;
 
 const utcDayStart = (now: Time): Time => Math.floor(now / DAY_MS) * DAY_MS;
-
-const destinationWords = (to: 'wallet' | 'spending'): string => (to === 'spending' ? 'Spending' : 'your wallet');
 
 // ---------------------------------------------------------------- unified status (for Money UI + lines)
 
@@ -123,7 +119,12 @@ export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: Ret
     }
   }
 
-  const unknownReason = targetRes.status === 'unknown' ? targetRes.reason : outsideRes.status === 'unknown' ? outsideRes.reason : null;
+  const unknownReason =
+    targetRes.status === 'unknown'
+      ? targetRes.reason
+      : targetRes.status === 'known' && outsideRes.status === 'unknown'
+        ? outsideRes.reason
+        : null;
 
   return {
     configured: targetRes.status === 'known',
@@ -155,11 +156,13 @@ export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: Ret
  */
 export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeMoneyStatus): Line | null {
   if (!facts.signedIn || facts.mode === 'watching') return null;
+  // Stay completely silent while account balances are still loading.
+  if (!facts.haveFresh) return null;
 
-  const status = precomputedStatus ?? assessSafeStatus(facts);
+  const targetRes = resolveSafeTarget(facts.explicitTarget, facts.bills, facts.now);
 
-  // Malformed bill or unreadable target -> honest unknown.
-  if (!status.configured && status.unknownReason) {
+  // Malformed saved bill or corrupted saved target -> honest unknown.
+  if (targetRes.status === 'unknown') {
     return {
       id: lineId('start', 'safe-money-unread'),
       moment: 'start',
@@ -173,25 +176,11 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
     };
   }
 
-  // Unset: ask the person once they have money at stake.
-  if (!status.configured) {
-    const inTrading = parseExactDec(facts.inTradingValue, true) ?? 0n;
-    const outside = parseExactDec(status.outsideSafe, true) ?? 0n;
-    const stakeVal = maxBig(inTrading, outside);
-    if (stakeVal <= 0n) return null;
-    return {
-      id: lineId('start', 'safe-money'),
-      moment: 'start',
-      urgency: 'safe-money',
-      words: 'How much money must stay safe?',
-      button: 'Keep safe',
-      press: { open: 'safe-money' },
-      stake: formatDec(stakeVal),
-      until: null,
-      figures: [{ name: 'at stake', amount: formatDec(stakeVal), unit: 'USDC' }],
-    };
-  }
+  // Everybody who has set no safe money (and no active bills) sees silence on Home/Desk/Phone/ASK.
+  // Money's Safe money pane always offers "How much money must stay safe?" when unset.
+  if (targetRes.status === 'unset') return null;
 
+  const status = precomputedStatus ?? assessSafeStatus(facts);
   const target = parseExactDec(status.target, true);
   if (target === null || target === 0n) return null;
 
@@ -216,8 +205,8 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
   const outside = parseExactDec(status.outsideSafe, true)!;
   const shortfall = parseExactDec(status.shortfall, true)!;
   const inTransit = parseExactDec(status.inTransitToSafe, true) ?? 0n;
+  const inTrading = parseExactDec(facts.inTradingValue, true);
   const targetStr = formatUsd(target, 'ceil');
-  const outsideStr = formatUsd(outside, 'floor');
   const shortStr = formatUsd(shortfall, 'ceil');
 
   const figures: LineFigure[] = [
@@ -226,83 +215,47 @@ export function safeStartLine(facts: SafeAccountFacts, precomputedStatus?: SafeM
     { name: 'shortfall', amount: formatDec(shortfall), unit: 'USDC' },
   ];
 
-  // Already a withdrawal in flight covering the full shortfall -> report honestly without offering a duplicate move.
-  if (inTransit >= shortfall) {
-    const transitStr = formatUsd(inTransit, 'floor');
-    const where = status.singleBalanceExchange ? 'has left the exchange' : 'is outside trading';
-    const lead =
-      outside === 0n
-        ? `None of your ${targetStr} safe money ${where} yet (${transitStr} is on its way out).`
-        : outside < CENT
-          ? `Less than $0.01 ${where}, ${shortStr} short of ${targetStr} (${transitStr} is on its way out).`
-          : `${outsideStr} ${where}, ${shortStr} short of ${targetStr} (${transitStr} is on its way out).`;
-    return {
-      id: lineId('start', 'safe-shortfall-transit'),
-      moment: 'start',
-      urgency: 'safe-money',
-      words: lead,
-      button: null,
-      press: null,
-      stake: formatDec(shortfall),
-      until: null,
-      figures: [...figures, { name: 'on its way', amount: formatDec(inTransit), unit: 'USDC' }],
-    };
-  }
-
-  // Can we safely offer a withdrawal right now without moving any forced close nearer?
+  // When a shortfall cannot be safely moved right now (or is already on its way out), stay silent
+  // rather than showing a dead-end sentence without a way out. Money's pane still reports status honestly.
   const offer = status.moveOffer;
-  if (offer) {
-    const offerAmt = parseExactDec(offer.amount, true)!;
-    const feeAmt = parseExactDec(offer.fee, true)!;
-    const arrivesAmt = parseExactDec(offer.arrives, true)!;
-    const offerStr = formatUsd(offerAmt, 'floor');
-    const arrivesStr = formatUsd(arrivesAmt, 'floor');
-    const dest = destinationWords(offer.draft.to as 'wallet' | 'spending');
-    const feeTail = feeAmt > 0n ? ` (${arrivesStr} arrives)` : '';
-    const where = status.singleBalanceExchange ? 'has left the exchange' : 'is outside trading';
+  if (!offer) return null;
+
+  const offerAmt = parseExactDec(offer.amount, true)!;
+  const offerStr = formatUsd(offerAmt, 'floor');
+  const remainingShortfall = shortfall > inTransit ? shortfall - inTransit : 0n;
+  const tradingHoldsShortfall = inTransit === 0n && inTrading !== null && inTrading >= shortfall;
+
+  let words: string;
+  if (tradingHoldsShortfall) {
     const lead =
-      outside === 0n
-        ? `None of your ${targetStr} safe money ${where} yet.`
-        : outside < CENT
-          ? `Less than $0.01 ${where}, ${shortStr} short of ${targetStr}.`
-          : `${outsideStr} ${where}, ${shortStr} short of ${targetStr}.`;
-    const ask = offer.coversAll ? `Move ${offerStr} to ${dest}${feeTail}?` : `Move ${offerStr} to ${dest} now${feeTail}?`;
-    return {
-      id: lineId('start', 'safe-shortfall'),
-      moment: 'start',
-      urgency: 'safe-money',
-      words: `${lead} ${ask}`,
-      button: `Move ${offerStr}`,
-      press: offer.draft,
-      stake: formatDec(shortfall),
-      until: null,
-      figures: [
-        ...figures,
-        { name: 'move', amount: offer.amount, unit: 'USDC' },
-        { name: 'fee', amount: offer.fee, unit: 'USDC' },
-        { name: 'arrives', amount: offer.arrives, unit: 'USDC' },
-      ],
-    };
+      outside === 0n ? `Your ${targetStr} safe money is still in trading.` : `${shortStr} of your safe money is still in trading.`;
+    const ask = offer.coversAll ? 'Move it out?' : `Move ${offerStr} out now?`;
+    words = `${lead} ${ask}`;
+  } else if (inTransit > 0n) {
+    const transitStr = formatUsd(inTransit, 'floor');
+    const remStr = formatUsd(remainingShortfall, 'ceil');
+    const ask = offer.coversAll ? 'Move the rest out?' : `Move ${offerStr} out now?`;
+    words = `${remStr} of your safe money is still short (${transitStr} is on its way out). ${ask}`;
+  } else {
+    words = `Your safe money is ${shortStr} short. Move ${offerStr} out of trading?`;
   }
 
-  // Shortfall exists, but no safe withdrawal can be proven/offered right now -> honest status, no unsafe button.
-  const where = status.singleBalanceExchange ? 'has left the exchange' : 'is outside trading';
-  const words =
-    outside === 0n
-      ? `None of your ${targetStr} safe money ${where} yet.`
-      : outside < CENT
-        ? `Less than $0.01 ${where} — ${shortStr} short of your ${targetStr} safe money.`
-        : `${outsideStr} ${where} — ${shortStr} short of your ${targetStr} safe money.`;
   return {
-    id: lineId('start', 'safe-shortfall-held'),
+    id: lineId('start', 'safe-shortfall'),
     moment: 'start',
     urgency: 'safe-money',
     words,
-    button: null,
-    press: null,
+    button: `Move ${offerStr}`,
+    press: offer.draft,
     stake: formatDec(shortfall),
     until: null,
-    figures,
+    figures: [
+      ...figures,
+      ...(inTransit > 0n ? [{ name: 'on its way', amount: formatDec(inTransit), unit: 'USDC' as const }] : []),
+      { name: 'move', amount: offer.amount, unit: 'USDC' },
+      { name: 'fee', amount: offer.fee, unit: 'USDC' },
+      { name: 'arrives', amount: offer.arrives, unit: 'USDC' },
+    ],
   };
 }
 
@@ -558,11 +511,12 @@ export function assessSafeWin(facts: SafeAccountFacts, precomputedBound?: Return
     to: facts.withdrawWay.to,
   };
   const dayKey = utcDay(dayStart);
+  const shareWords = moveAmount === thirdOfWin ? 'A third of it can stay safe.' : 'Some of it can stay safe.';
   const line: Line = {
     id: lineId('win', dayKey),
     moment: 'win',
     urgency: 'win',
-    words: `You made ${winStr}. Move ${moveStr} to your safe money?`,
+    words: `You made ${winStr}. ${shareWords}`,
     button: `Move ${moveStr}`,
     press,
     stake: formatDec(moveAmount),

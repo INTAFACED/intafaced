@@ -25,7 +25,11 @@ import type {
 export const CENT = 10n ** 16n; // $0.01
 export const VENUE_USDC_STEP = 10n ** 12n; // $0.000001 (6 decimals)
 const HOURS_PER_DAY = 24n;
-const MIN_CROSS_BUFFER = CENT; // Keep strictly > sum(cross long notionals) by at least $0.01
+/** 90-day carry horizon (double the 45-day bill/crash horizon) with a 2x rally safety factor for path-dependent positive funding. */
+const FUNDING_CARRY_HORIZON_HOURS = 90n * HOURS_PER_DAY;
+const FUNDING_RALLY_MULTIPLIER = 2n;
+const MAX_CARRY_PLUS_MM_RATE = (9n * SCALE) / 10n;
+const MIN_CROSS_BUFFER = CENT; // Keep strictly > sum(cross long notionals + funding reserves) by at least $0.01
 
 // ---------------------------------------------------------------- exact BigInt helpers
 
@@ -311,9 +315,32 @@ function validTiers(tiers: readonly MarginTier[] | null): tiers is readonly Marg
   return true;
 }
 
-function dailyCarryOf(signedSize: bigint, mark: bigint, hourlyRate: bigint): bigint {
-  if (signedSize === 0n || hourlyRate === 0n) return 0n;
-  return divFloor(-signedSize * mark * hourlyRate * HOURS_PER_DAY, SCALE * SCALE);
+function maxTierMaintenanceRate(tiers: readonly MarginTier[]): bigint {
+  let maxRate = 0n;
+  for (const t of tiers) {
+    const r = parseExactDec(t.maintenanceRate, true);
+    if (r !== null && r > maxRate) maxRate = r;
+  }
+  return maxRate;
+}
+
+/**
+ * True when an unliquidatable cross long paying positive hourly funding has a bounded 90-day carry rate
+ * (including a 2x rally factor for path-dependent funding paid before a crash). Extreme rates are refused.
+ */
+function crossLongFundingBounded(hourlyFunding: bigint, tiers: readonly MarginTier[]): boolean {
+  if (hourlyFunding <= 0n) return true;
+  return hourlyFunding * FUNDING_CARRY_HORIZON_HOURS * FUNDING_RALLY_MULTIPLIER + maxTierMaintenanceRate(tiers) <= MAX_CARRY_PLUS_MM_RATE;
+}
+
+/**
+ * Conservative path-dependent funding reserve for a cross long paying positive hourly funding:
+ * `ceil(notional * hourlyFunding * 90d * 2)` so equity stays above 100% of notional even after
+ * 90 days of funding paid at up to 2x current notional followed by a 100% crash.
+ */
+function crossLongFundingReserve(notional: bigint, hourlyFunding: bigint): bigint {
+  if (hourlyFunding <= 0n || notional <= 0n) return 0n;
+  return mulCeil(notional, hourlyFunding * FUNDING_CARRY_HORIZON_HOURS * FUNDING_RALLY_MULTIPLIER);
 }
 
 /**
@@ -414,8 +441,8 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     if (hourlyFunding === null) {
       return { known: false, max: null, why: `Funding rate for ${p.symbol} couldn’t be read.` };
     }
-    // Positive funding on a long means the long pays funding, bleeding equity over time -> cannot prove permanent non-liquidation.
-    if (hourlyFunding > 0n) {
+    // Extreme positive funding that could breach 90-day carry solvency -> refuse withdrawal.
+    if (!crossLongFundingBounded(hourlyFunding, m.tiers)) {
       return { known: true, max: 0n, why: `Funding on ${p.symbol} drains shared margin over time.` };
     }
     // If exchange reports a finite liquidation price (not 'none'), withdrawing reduces equity and brings it nearer.
@@ -504,23 +531,26 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     return { known: true, max: 0n, why: null };
   }
 
-  // If unliquidatable cross longs exist in shared:USDC, cap strictly below (E_pool - sum(q_i * mark_i) - $0.01).
+  // If unliquidatable cross longs exist in shared:USDC, cap strictly below
+  // (E_pool - sum(q_i * mark_i) - sum(fundingReserve_i) - $0.01) so even path-dependent funding cannot create a forced-close price.
   if (mainCross.length > 0) {
     const poolEq = parseExactDec(facts.mainCrossPoolEquity, false);
     if (poolEq === null) {
       return { known: false, max: null, why: 'Shared margin equity couldn’t be read.' };
     }
     let totalLongNotional = 0n;
+    let totalFundingReserve = 0n;
     let totalMM = 0n;
     for (const p of mainCross) {
       const ntl = mulCeil(p.absSize, p.mark);
       totalLongNotional += ntl;
       totalMM += mmOf(p.tiers, ntl);
-      if (dailyCarryOf(p.signedSize, p.mark, p.hourlyFundingRate) < 0n) {
+      if (!crossLongFundingBounded(p.hourlyFundingRate, p.tiers)) {
         return { known: true, max: 0n, why: `Funding on ${p.pos.symbol} drains shared margin.` };
       }
+      totalFundingReserve += crossLongFundingReserve(ntl, p.hourlyFundingRate);
     }
-    const excess = poolEq - totalLongNotional - MIN_CROSS_BUFFER;
+    const excess = poolEq - totalLongNotional - totalFundingReserve - MIN_CROSS_BUFFER;
     if (excess <= 0n) {
       return { known: true, max: 0n, why: 'Withdrawing would move your cross positions closer to a forced close.' };
     }
@@ -528,10 +558,10 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     const floored = roundDecimalsFloor(cap, 6);
     if (floored <= 0n) return { known: true, max: 0n, why: null };
 
-    // Explicit formal verification with `singleMarketLiqPrice` before AND after withdrawing `floored`.
+    // Explicit formal verification with `singleMarketLiqPrice` before AND after withdrawing `floored` + full funding reserve.
     for (const p of mainCross) {
       const before = singleMarketLiqPrice(p.tiers, p.signedSize, p.mark, p.tickSize, poolEq, totalMM);
-      const after = singleMarketLiqPrice(p.tiers, p.signedSize, p.mark, p.tickSize, poolEq - floored, totalMM);
+      const after = singleMarketLiqPrice(p.tiers, p.signedSize, p.mark, p.tickSize, poolEq - floored - totalFundingReserve, totalMM);
       if (before.is !== 'none' || after.is !== 'none') {
         return { known: true, max: 0n, why: `Withdrawing would create a forced-close price for ${p.pos.symbol}.` };
       }
@@ -574,17 +604,21 @@ export function verifyWithdrawalPreservesLiquidation(
   if (poolEq === null) return false;
   let totalMM = 0n;
   let totalNotional = 0n;
+  let totalFundingReserve = 0n;
   for (const p of mainCross) {
     if (p.side !== 'long') return false;
     const m = marketsBySymbol.get(p.symbol)!;
     const sz = parseExactDec(p.size, true)!;
     const mark = parseExactDec(p.markPrice ?? m.mark, true);
-    if (mark === null || mark <= 0n || !validTiers(m.tiers)) return false;
+    const hourlyFunding = parseExactDec(m.hourlyFundingRate, false);
+    if (mark === null || mark <= 0n || !validTiers(m.tiers) || hourlyFunding === null) return false;
+    if (!crossLongFundingBounded(hourlyFunding, m.tiers)) return false;
     const ntl = mulCeil(sz, mark);
     totalNotional += ntl;
+    totalFundingReserve += crossLongFundingReserve(ntl, hourlyFunding);
     totalMM += mmOf(m.tiers, ntl);
   }
-  if (poolEq - withdrawAmount <= totalNotional) return false;
+  if (poolEq - withdrawAmount - totalFundingReserve <= totalNotional) return false;
 
   for (const p of mainCross) {
     const m = marketsBySymbol.get(p.symbol)!;
@@ -593,7 +627,7 @@ export function verifyWithdrawalPreservesLiquidation(
     const tick = parseExactDec(m.tickSize, true);
     if (tick === null || tick <= 0n || !validTiers(m.tiers)) return false;
     const before = singleMarketLiqPrice(m.tiers, sz, mark, tick, poolEq, totalMM);
-    const after = singleMarketLiqPrice(m.tiers, sz, mark, tick, poolEq - withdrawAmount, totalMM);
+    const after = singleMarketLiqPrice(m.tiers, sz, mark, tick, poolEq - withdrawAmount - totalFundingReserve, totalMM);
     if (before.is !== 'none' || after.is !== 'none') return false;
   }
   return true;

@@ -279,8 +279,21 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
   });
 
   const line: Live<Line | null> = derive((get): Known<Line | null> => {
+    const whoNow = get(deps.who);
+    const billsNow = get(deps.bills);
+    const settingNow = get(deps.store);
     const haveNow = get(deps.have);
     const at = haveNow.is === 'known' || haveNow.is === 'old' ? haveNow.at : 0;
+    // Stay completely silent while the account, bills, safe-money setting, or balances are still loading.
+    if (
+      whoNow.is === 'loading' ||
+      billsNow.is === 'loading' ||
+      settingNow.is === 'loading' ||
+      haveNow.is === 'loading' ||
+      (haveNow.is === 'known' && haveNow.value.stands)
+    ) {
+      return { is: 'known', value: null, at };
+    }
     const facts = buildSafeFacts(get, deps);
     const silKnown = get(deps.store.silence);
     const silence = silKnown.is === 'known' || silKnown.is === 'old' ? silKnown.value : { ignored: {} };
