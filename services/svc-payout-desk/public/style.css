@@ -1,0 +1,317 @@
+:root {
+  color-scheme: light dark;
+  --back: #f6f6f3;
+  --card: #fff;
+  --ink: #1c1d1a;
+  --soft: #62645c;
+  --line: #dcdcd4;
+  --act: #1f5c46;
+  --act-ink: #fff;
+  --good: #1f6b45;
+  --warn: #8a4b00;
+  --warn-back: #fdf1dd;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #161714;
+    --card: #1f211d;
+    --ink: #ecece6;
+    --soft: #a3a69b;
+    --line: #373a33;
+    --act: #8fd1b2;
+    --act-ink: #10231b;
+    --good: #8fd1b2;
+    --warn: #f0be78;
+    --warn-back: #33281a;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--back);
+  color: var(--ink);
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+.banner,
+.test-wallet {
+  margin: 0;
+  padding: 6px 16px;
+  background: var(--warn-back);
+  color: var(--warn);
+  text-align: center;
+  font-size: 14px;
+}
+main {
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+main.pay {
+  max-width: 860px;
+}
+main.desk {
+  max-width: 1100px;
+}
+main.pay article,
+.receipt,
+form {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 24px;
+}
+h1 {
+  font-size: 22px;
+  margin: 0;
+}
+h2 {
+  font-size: 18px;
+  margin: 32px 0 8px;
+}
+h3 {
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+.receipt {
+  margin-top: 16px;
+}
+.receipt h2 {
+  margin-top: 0;
+}
+.shop {
+  margin: 0;
+}
+p.shop {
+  color: var(--soft);
+}
+.amount {
+  font-size: 40px;
+  font-weight: 650;
+  line-height: 1.2;
+  margin: 8px 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+.amount span {
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--soft);
+}
+dl {
+  margin: 0 0 16px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+dt {
+  color: var(--soft);
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mono {
+  font:
+    14px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.direct {
+  color: var(--good);
+}
+.big {
+  font-weight: 600;
+}
+.small {
+  color: var(--soft);
+  font-size: 14px;
+}
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 20px;
+  border: 1px solid var(--act);
+  border-radius: 8px;
+  background: var(--act);
+  color: var(--act-ink);
+  cursor: pointer;
+}
+main.pay article > section > button:not(.quiet) {
+  width: 100%;
+}
+button.quiet {
+  background: transparent;
+  color: var(--act);
+  padding: 6px 14px;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+:focus-visible {
+  outline: 3px solid var(--act);
+  outline-offset: 2px;
+}
+a {
+  color: var(--act);
+}
+.problem,
+.attention {
+  background: var(--warn-back);
+  color: var(--warn);
+  border-radius: 8px;
+  padding: 12px 16px;
+}
+/* A refused list shows its line, and below it what is wrong. */
+.problem {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.attention {
+  margin-top: 24px;
+}
+.attention h2 {
+  margin-top: 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 16px;
+  font-size: 15px;
+}
+th,
+td {
+  text-align: left;
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+th {
+  color: var(--soft);
+  font-weight: 500;
+  border-top: 0;
+}
+.number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.scroll {
+  overflow-x: auto;
+}
+.tag.paid {
+  color: var(--good);
+}
+.tag.returned,
+.tag.expired,
+.tag.withdrawn,
+.tag.error {
+  color: var(--warn);
+}
+.inline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+div.inline > h1 {
+  flex: 1;
+}
+.forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+  margin-top: 32px;
+}
+label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--soft);
+}
+.test-wallet label {
+  margin: 0;
+  color: inherit;
+}
+input,
+select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--back);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.test-wallet select {
+  display: inline-block;
+  width: auto;
+}
+input.short {
+  width: 100px;
+  margin: 0;
+}
+#secret {
+  margin-top: 16px;
+}
+@media print {
+  .banner,
+  .test-wallet,
+  article,
+  button {
+    display: none;
+  }
+}
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 130px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  font:
+    14px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  color: var(--ink);
+  background: var(--back);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink);
+}
+.check input {
+  width: auto;
+  margin: 0;
+}
+.tag.new,
+.tag.changed {
+  color: var(--warn);
+  font-size: 13px;
+}
+/* Below the list, and always in view: whoever approves has the list above it. */
+#action {
+  position: sticky;
+  bottom: 0;
+  background: var(--back);
+}
+#action .actions {
+  margin: 0;
+  padding: 16px 0;
+}

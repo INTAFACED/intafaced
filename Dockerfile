@@ -97,6 +97,9 @@ COPY services/svc-trade/package.json         services/svc-trade/
 COPY services/svc-edge/package.json          services/svc-edge/
 COPY services/svc-indexer/package.json       services/svc-indexer/
 COPY services/svc-ws/package.json            services/svc-ws/
+COPY services/svc-payout-desk/package.json services/svc-payout-desk/
+COPY packages/payout-desk-contract/package.json packages/payout-desk-contract/
+COPY packages/pretend-chain/package.json packages/pretend-chain/
 COPY services/svc-trader-record/package.json services/svc-trader-record/
 COPY packages/trader-record-contract/package.json packages/trader-record-contract/
 COPY packages/feature-kit/package.json packages/feature-kit/
