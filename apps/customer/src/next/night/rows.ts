@@ -300,6 +300,8 @@ function had({ pos, mark, open, outs, what }: Row): Amount | null {
 }
 /** Each step is a fifth nearer than the one before, and the nearest is half a percent away. */
 const STEPS = 14;
+/** Wide stops leave an eighth of the money free. If they took all of it, the next small trade would turn the answer from yes to no. */
+const LEFT_FREE = 8n;
 function priceAt(r: Row, step: number): Amount | null {
   const { market, pos, mark } = r;
   const dir = BigInt(pos.dir);
@@ -314,7 +316,8 @@ function priceAt(r: Row, step: number): Amount | null {
 /**
  * The stops that repair everything on the same money, all of them set together: next to the ones that are there, else in place of them.
  * When coin `worstDay` history is provided, starts bare trades from `min(0.5 × worst day, 0.85 × room)` and shrinks all missing stops
- * together by one common factor until the whole pot holds in a crash; if no such set holds, falls back to today's proposal.
+ * together by one common factor until the whole pot holds in a crash with a part of its money left free, else with all of it; if no such
+ * set holds, falls back to today's proposal.
  * `first`: stops that were worked out for a longer time. They are the ones here too, and only the money that is missing is worked out again.
  */
 export function repairsOf(
@@ -329,7 +332,7 @@ export function repairsOf(
     rows.filter(({ what }) => what === null),
     takesAtWorst,
   );
-  const inDanger = (all: readonly Leg[]): Amount => kept + sum(all.map((l) => takes(l))) - money;
+  const inDanger = (all: readonly Leg[], most = money): Amount => kept + sum(all.map((l) => takes(l))) - most;
   const legOf = (r: Row, price: Amount, loose: readonly Loose[]): Leg => {
     // The exchange rounds the last price of a stop, and may round it away from the person.
     const worst = toStep(r.market, mul(price, ONE - BigInt(r.pos.dir) * MOST), r.pos.dir === 1 ? 'down' : 'up');
@@ -368,13 +371,17 @@ export function repairsOf(
           if (r.forced !== null && dir * (nearer - r.forced) <= 0n) return null;
           return nearer;
         };
-        for (const instead of insteadModes) {
+        for (const [instead, most] of insteadModes.flatMap((mode) => [
+          [mode, money - money / LEFT_FREE] as const,
+          [mode, money] as const,
+        ])) {
           if (!instead && missing.some(many)) continue;
           const holdsAt = (factor: Amount): Amount[] | null => {
             const prices = missing.map((r, i) => priceAtFactor(r, i, factor));
             if (prices.includes(null)) return null;
             const valid = prices as Amount[];
-            return inDanger(missing.map((r, i) => legOf(r, valid[i]!, instead ? [] : old(r)))) <= 0n ? valid : null;
+            const legs = missing.map((r, i) => legOf(r, valid[i]!, instead ? [] : old(r)));
+            return inDanger(legs, most) <= 0n ? valid : null;
           };
           const full = holdsAt(ONE);
           if (full !== null) {
