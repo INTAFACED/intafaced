@@ -758,6 +758,11 @@ export interface UserVenueAccountSummary {
    * A list that is missing here isn't known.
    */
   readonly freeOn?: readonly { readonly dex: string; readonly free: Amount | null }[];
+  /**
+   * Markets where the venue holds more for a new order than the figures above say, or less where that is below zero: those with an open
+   * trade and own orders that rest against it. Null: it isn't known. A market that isn't named has nothing apart.
+   */
+  readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null }[];
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;

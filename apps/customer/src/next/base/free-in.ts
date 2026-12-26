@@ -1,14 +1,25 @@
 import type { Account, Dec, Market, MarketId, Setting } from '../plug';
+import { max, sign, sub } from './dec';
 
-type Free = Pick<Account, 'free' | 'freeIsolated' | 'freeOn'>;
+type Free = Pick<Account, 'free' | 'freeIsolated' | 'freeOn' | 'heldAt'>;
 export type Spendable = Free & Partial<Pick<Account, 'forCoins' | 'withdrawable' | 'unread'>>;
 type Mode = Setting['marginMode'];
 
 /**
- * What a new trade in this market may use. The exchange lets some use less of the same account: one with margin of its own, and one in a list
- * of markets beside its own ("xyz:TSLA-PERP"). Null: it isn't known, also while the two differ and nobody knows which margin the trade gets.
+ * What a new trade in this market may use. The exchange lets some use less of the same account: one with margin of its own, one in a list of
+ * markets beside its own ("xyz:TSLA-PERP"), and one where own orders already wait against an open trade. Null: it isn't known, also while the
+ * first two differ and nobody knows which margin the trade gets.
  */
 export function freeIn(now: Free, market: MarketId, mode: Mode | null | undefined): Dec | null {
+  const free = beforeOwnOrders(now, market, mode);
+  const here = now.heldAt?.find((one) => one.symbol === market);
+  if (!here || free === null) return free;
+  // Where nothing is free the exchange no longer says how much is held back too much.
+  if (here.heldMore === null || (sign(free) === 0 && sign(here.heldMore) < 0)) return null;
+  return max(sub(free, here.heldMore), '0');
+}
+
+function beforeOwnOrders(now: Free, market: MarketId, mode: Mode | null | undefined): Dec | null {
   const list = /^([^:]+):/.exec(market)?.[1];
   if (list && now.freeOn) return now.freeOn.find((one) => one.dex === list)?.free ?? null;
   if (now.freeIsolated === undefined || mode === 'cross') return now.free;

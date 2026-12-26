@@ -115,7 +115,7 @@ import {
 } from './fast-withdrawal.js';
 import { accountFeeRates } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
-import { freeOfSeparate, freeOfUnified, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
+import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
 import {
   BUILDER_FEE_CAP_BPS,
@@ -221,6 +221,20 @@ const HL_CANDLE_INTERVALS: ReadonlySet<VenueCandleInterval> = new Set([
   '1d',
   '1w',
 ]);
+
+type OrdersIn = (list: string) => Promise<readonly { [key: string]: Json }[] | null>;
+/** Orders that couldn't be read count as resting. */
+function restingOf(orders: Awaited<ReturnType<OrdersIn>>): Resting {
+  if (!orders) return { futures: true, any: true };
+  const opens = orders.filter((one) => one.reduceOnly !== true);
+  // External: a coin's market reads "@107", or "PURR/USDC".
+  return { futures: opens.some((one) => !/^@|\//.test(String(one.coin))), any: opens.length > 0 };
+}
+
+/** What an account whose lists each have money of their own keeps beside the main one, and what the venue said of each. */
+interface SeparateMoney extends Pick<UserVenueAccountSummary, 'dexEquity' | 'freeOn'> {
+  readonly states: readonly (readonly [dex: string, state: { [key: string]: Json }])[];
+}
 
 function openInterestOf(m: HlMarket, openInterests: ReadonlyMap<string, Amount>): UserVenueMarket['openInterest'] {
   const size = m.kind === 'perpetual' ? openInterests.get(m.coin) : undefined;
@@ -1005,7 +1019,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /** Standard accounts keep a signed balance on each DEX, even without a position. A partial set can't be used as a total. */
-  private async separateMoney(user: string): Promise<Pick<UserVenueAccountSummary, 'dexEquity' | 'freeOn'>> {
+  private async separateMoney(user: string): Promise<SeparateMoney> {
     try {
       const listing = this.loadMarkets();
       const value = await Promise.all(
@@ -1015,16 +1029,17 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           if (!asset) throw new Error(`unverified collateral on ${dex}`);
           const state = obj(raw, 'clearinghouseState');
           const equity = amt(obj(state.marginSummary, 'marginSummary').accountValue, 'accountValue');
-          return { dex, asset, equity, free: amt(state.withdrawable, 'withdrawable') };
+          return { dex, asset, equity, free: amt(state.withdrawable, 'withdrawable'), state };
         }),
       );
       return {
         dexEquity: { known: true, value: value.map(({ dex, asset, equity }) => ({ dex, asset, equity })) },
         freeOn: value.map(({ dex, free }) => ({ dex, free })),
+        states: value.map(({ dex, state }) => [dex, state]),
       };
     } catch (error) {
       this.warn(`venue account: separate futures equity left unknown: ${messageOf(error)}`);
-      return { dexEquity: { known: false }, freeOn: [] };
+      return { dexEquity: { known: false }, freeOn: [], states: [] };
     }
   }
 
@@ -1039,7 +1054,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           readonly mode: VenueAccountMode | null;
           readonly spot: { [key: string]: Json } | null;
           readonly extraStates: readonly (readonly [dex: string, state: { [key: string]: Json }])[];
-          readonly separate?: Pick<UserVenueAccountSummary, 'dexEquity' | 'freeOn'>;
+          readonly separate?: SeparateMoney;
         }> => {
           if (reported === 'standard' && this.perpDexs.length > 0)
             return { mode: reported, spot: null, extraStates: [], separate: await this.separateMoney(user) };
@@ -1066,43 +1081,60 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const wholeUnknown = mode !== 'standard' && one === null;
     const leaves = one ? one.leaves : amt(p.withdrawable, 'withdrawable');
     // An account whose coins stand behind its futures too: the futures state says nothing of what it may still use or take out.
-    const rests = this.restingIn(user);
+    const orders = this.restingIn(user);
+    const rests = async (list: string) => restingOf(await orders(list));
     const free = one
       ? await freeOfUnified({ state: p, others: extraStates, one, rests })
       : wholeUnknown
         ? { free: null }
         : await freeOfSeparate(p, rests);
+    const { states = [], ...apart } = separate ?? {};
+    const heldAt = wholeUnknown ? [] : await this.heldAt([[MAIN_LIST, p], ...extraStates, ...states], orders);
     return this.asOf(
       {
         asset: mode === 'unified' || mode === 'portfolio_margin' ? PERP_QUOTE : PERP_COLLATERAL_ASSET,
         equity,
         ...free,
+        ...(heldAt.length === 0 ? {} : { heldAt }),
         ...(wholeUnknown ? {} : { withdrawable: leaves }),
         usedMargin,
         maintenanceMargin: maintenance,
         marginRatio:
           !wholeUnknown && compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
         crossAvailable: this.crossAvailableOf(p, mode, spot),
-        ...separate,
+        ...apart,
         ...(mode === 'standard' ? {} : { whole: one ? { known: true, value: one.total } : { known: false } }),
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
   }
 
-  /** What rests in one list, asked once and only where the account's own figures don't tell. Orders that couldn't be read count as resting. */
-  private restingIn(user: string): (list: string) => Promise<Resting> {
-    const asked = new Map<string, Promise<Resting>>();
-    const ask = async (list: string): Promise<Resting> => {
+  /** The markets of these lists where a new order holds more, or less, than the account's own figures say. */
+  private async heldAt(
+    lists: readonly (readonly [list: string, state: { [key: string]: Json }])[],
+    orders: OrdersIn,
+  ): Promise<NonNullable<UserVenueAccountSummary['heldAt']>> {
+    const found = await Promise.all(
+      lists.map(async ([list, state]) => {
+        const open = arr(state.assetPositions ?? [], 'assetPositions');
+        return open.length === 0 ? [] : heldApart(list, state, await orders(list));
+      }),
+    );
+    return Promise.all(
+      found.flat().map(async ([coin, heldMore]) => ({ symbol: (await this.marketOfCoin(coin))?.symbol ?? coin, heldMore })),
+    );
+  }
+
+  /** What rests in one list, asked once and only where the account's own figures don't tell. Null: it couldn't be read. */
+  private restingIn(user: string): OrdersIn {
+    const asked = new Map<string, ReturnType<OrdersIn>>();
+    const ask: OrdersIn = async (list) => {
       try {
         const of: Record<string, Json> = list === MAIN_LIST ? {} : { dex: list };
-        const rows = arr(await this.info({ type: 'frontendOpenOrders', user, ...of }), 'open orders').map((one) => obj(one, 'open order'));
-        const opens = rows.filter((one) => one.reduceOnly !== true);
-        // External: a coin's market reads "@107", or "PURR/USDC".
-        return { futures: opens.some((one) => !/^@|\//.test(String(one.coin))), any: opens.length > 0 };
+        return arr(await this.info({ type: 'frontendOpenOrders', user, ...of }), 'open orders').map((one) => obj(one, 'open order'));
       } catch (error) {
         this.warn(`venue account: free margin left not known: ${messageOf(error)}`);
-        return { futures: true, any: true };
+        return null;
       }
     };
     return (list) => {

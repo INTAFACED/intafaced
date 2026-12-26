@@ -248,6 +248,7 @@ export const account: Live<Account> = live(whose, (get) =>
       free: now.free,
       ...(now.freeIsolated === undefined ? {} : { freeIsolated: now.freeIsolated }),
       ...(now.freeOn ? { freeOn: now.freeOn } : {}),
+      ...(now.heldAt ? { heldAt: now.heldAt } : {}),
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
