@@ -1,0 +1,48 @@
+name: Verify BEST CUT v2 (30k brute-force + real-candle rarity)
+
+on:
+  push:
+    branches:
+      - verify/best-cut-v2-proof
+
+jobs:
+  brute-force-30k:
+    name: Brute-force shard ${{ matrix.shard }} (3k small + large/recorded)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter='@intafaced/customer^...'
+      - name: Run shard ${{ matrix.shard }}
+        working-directory: apps/customer
+        env:
+          BEST_CUT_SHARD: ${{ matrix.shard }}
+          BEST_CUT_PER_SHARD: '3000'
+        run: ../../node_modules/.bin/vitest run src/next/live/lines/cut/__tests__/verify-30k.test.ts
+
+  real-candles-rarity:
+    name: Real Hyperliquid past-year 1d OHLC rarity & 3-way audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter='@intafaced/customer^...'
+      - name: Measure rarity across real Hyperliquid 1d OHLC candles
+        working-directory: apps/customer
+        run: ../../node_modules/.bin/vitest run src/next/live/lines/cut/__tests__/measure-rarity.test.ts
