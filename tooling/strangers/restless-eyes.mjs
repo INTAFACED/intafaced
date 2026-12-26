@@ -348,6 +348,11 @@ export function look() {
         },
         pathOf(b.el),
       );
+      // Styles don't always tell whether something stands between the two. `restless.mjs` takes the lower one away and looks at the picture.
+      const one = found.at(-1);
+      const [left, top] = [Math.max(a.u.left, b.u.left, 0), Math.max(a.u.top, b.u.top, 0)];
+      one.cross = [left, top, Math.min(a.u.right, b.u.right, vw) - left, Math.min(a.u.bottom, b.u.bottom, vh) - top].map(Math.round);
+      (window.restlessUnder ??= new Map()).set(`${one.where}|${one.same}`, stack[lo]);
     }
     open.remove();
   }
@@ -505,6 +510,12 @@ export function look() {
     parts: document.getElementById('root')?.childElementCount ?? 0,
     dialogs: document.querySelectorAll('dialog[open], [role="dialog"]').length,
   };
+}
+
+/** Takes the lower one of two texts away, or gives it back. */
+export function lower([key, away]) {
+  const el = window.restlessUnder?.get(key);
+  if (el) el.style.visibility = away ? 'hidden' : '';
 }
 
 /** Draws a frame round a finding for its picture. Taken away again by `unframe`. */

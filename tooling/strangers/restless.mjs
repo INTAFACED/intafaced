@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { frame, handles, look, signature, unframe } from './restless-eyes.mjs';
+import { frame, handles, look, lower, signature, unframe } from './restless-eyes.mjs';
 import { accountOf } from './restless-books.mjs';
 import { livelyMarket } from './restless-market.mjs';
 import { PLANTS } from './restless-plants.mjs';
@@ -60,6 +60,9 @@ const WINDOWS = [
   [1180, 720],
   [1280, 593],
   [2560, 1300],
+  [960, 913],
+  [855, 980],
+  [768, 730],
 ];
 const PHRASES = [
   'btc',
@@ -349,6 +352,22 @@ export async function play(
       await wait(1500);
     }
   })();
+  /** Two texts in one place are a fault only when the lower one can be seen: without it, the picture has to change. */
+  async function shinesThrough(f) {
+    const [x, y, width, height] = f.cross;
+    if (width < 2 || height < 2) return false;
+    const key = `${f.where}|${f.same}`;
+    const shot = () => page.screenshot({ clip: { x, y, width, height }, type: 'png', timeout: 8000 }).catch(() => Buffer.alloc(0));
+    for (let i = 0; i < 4; i++) {
+      const whole = await shot();
+      await ask(lower, [key, true]);
+      const without = await shot();
+      await ask(lower, [key, false]);
+      if (whole.equals(await shot())) return !whole.equals(without);
+    }
+    return true;
+  }
+
   const waiting = new Map();
   let lastPath = '';
   /** One look, and a second one for whatever is new: only what both saw is a fault. */
@@ -361,8 +380,10 @@ export async function play(
       const two = await ask(look);
       if (two) {
         const again = new Set(two.found.map((f) => `${f.kind}|${f.where}|${f.same}`));
-        for (const f of fresh.filter((x) => again.has(`${x.kind}|${x.where}|${x.same}`)).slice(0, 6))
+        for (const f of fresh.filter((x) => again.has(`${x.kind}|${x.where}|${x.same}`)).slice(0, 6)) {
+          if (f.cross && !(await shinesThrough(f))) continue;
           await fault(f.kind, { where: f.where, words: f.words, same: f.same, more: f.more ?? '', rects: f.rect ? [f.rect] : [] });
+        }
       }
     }
     if (one.stopped) await fault('a page stopped', { words: one.stopped, where: one.path });
