@@ -954,6 +954,32 @@ describe('LocalVoice in-page fallback (Brave out-of-the-box)', () => {
     expect(fake.captures[1]!.lang).toBe('de-DE');
   });
 
+  it('drops a late in-page transcript when aborted during "Understanding…" (e.g. manual typing or paste)', async () => {
+    const { Ctor } = makeFakeRecognition({ avail: 'unavailable' });
+    const fake = makeFakeInPage({ cached: true });
+    const heard: string[] = [];
+    const v = new LocalVoice(
+      { onHear: (text) => heard.push(text), onChange: () => undefined },
+      { lang: 'en-US', env: { Recognition: Ctor, inPage: fake.backend } },
+    );
+    expect(await v.start(MARKETS)).toBe(true);
+    expect(v.read().status).toBe('listening');
+
+    // User finishes speaking -> enters Understanding… ('checking') while Whisper transcribes.
+    fake.captures[0]!.emitUnderstanding();
+    expect(v.read().status).toBe('checking');
+    expect(v.read().notice).toBe('Understanding…');
+
+    // User types/pastes a different command -> aborts pending transcription.
+    v.abort();
+    expect(v.read().status).toBe('ready');
+    expect(v.read().notice).toBeNull();
+
+    // Late Whisper result arrives after user took over typing -> must be dropped completely.
+    fake.captures[0]!.emitResult('Long Bitcoin $500, stop 3%.');
+    expect(heard).toEqual([]);
+  });
+
   it('refuses cleanly without offering a 190 MB download when the server does not serve /voice/* assets', async () => {
     const { Ctor } = makeFakeRecognition({ avail: 'unavailable' });
     const fake = makeFakeInPage({ cached: false });

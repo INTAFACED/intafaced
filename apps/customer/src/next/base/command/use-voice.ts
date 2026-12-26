@@ -72,7 +72,8 @@ export function useVoice(opts: {
 
   const abort = useCallback(() => {
     loadGenRef.current += 1;
-    voiceRef.current?.abort();
+    if (voiceRef.current) voiceRef.current.abort();
+    else setState((prev) => (prev.status === 'checking' ? { ...prev, status: 'idle', notice: null, downloadPrompt: null } : prev));
   }, []);
 
   // Never call SpeechRecognition.available() on mount: Chromium builds without a speech service
@@ -102,6 +103,7 @@ export function useVoice(opts: {
       return;
     }
     const gen = ++loadGenRef.current;
+    setState((prev) => ({ ...prev, status: 'checking', notice: null, downloadPrompt: null }));
     void ensureVoice().then((v) => {
       if (gen !== loadGenRef.current) return;
       void v.start(marketsRef.current);

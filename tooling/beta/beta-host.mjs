@@ -2169,6 +2169,11 @@ export const FRONT_FILES = Object.freeze([
   'beta-rewind-worker.mjs',
 ]);
 
+const FRONT_DEP_FILES = Object.freeze([
+  'apps/customer/deployment/render-security-headers.mjs',
+  'apps/customer/security-headers-voice.conf',
+]);
+
 export function frontFingerprint(checkout) {
   const betaDir = path.join(checkout, 'tooling', 'beta');
   if (!fs.existsSync(path.join(betaDir, 'beta-front.mjs'))) return null;
@@ -2181,6 +2186,15 @@ export function frontFingerprint(checkout) {
       continue;
     }
     hash.update(name).update('\0').update(bytes).update('\0');
+  }
+  for (const rel of FRONT_DEP_FILES) {
+    let bytes;
+    try {
+      bytes = fs.readFileSync(path.join(checkout, rel));
+    } catch {
+      continue;
+    }
+    hash.update(rel).update('\0').update(bytes).update('\0');
   }
   return hash.digest('hex');
 }

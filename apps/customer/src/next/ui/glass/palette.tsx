@@ -822,7 +822,7 @@ export function Palette({
         voice.dismissDownload();
         return;
       }
-      if (voice.state.status === 'listening') voice.abort();
+      if (voice.state.status === 'listening' || voice.state.status === 'checking') voice.abort();
       if (st.text) cmd.c.type('');
       else shut();
     } else if (e.key === 'Enter') {
@@ -878,11 +878,15 @@ export function Palette({
                   }
                 }}
                 onPaste={() => {
-                  if (voice.state.status === 'listening') voice.abort();
+                  if (voice.state.status === 'listening' || voice.state.status === 'checking') voice.abort();
+                  voice.clearNotice();
+                }}
+                onDropCapture={() => {
+                  if (voice.state.status === 'listening' || voice.state.status === 'checking') voice.abort();
                   voice.clearNotice();
                 }}
                 onChange={(e) => {
-                  if (voice.state.status === 'listening') voice.abort();
+                  if (voice.state.status === 'listening' || voice.state.status === 'checking') voice.abort();
                   voice.clearNotice();
                   if (!cmd.c.read().open) cmd.c.open();
                   cmd.c.type(e.target.value);
