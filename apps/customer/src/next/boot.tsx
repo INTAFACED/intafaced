@@ -42,6 +42,8 @@ export function standBy(askNow: () => void): () => void {
 export function open(visitor = false): void {
   const root = emptyPage();
   document.documentElement.toggleAttribute('data-bars', !isApple());
+  // The colour of what is selected is worked out for every element, so the sheets say it only once there is a selection (`ui/glass/glass.css`).
+  addEventListener('selectstart', () => document.documentElement.toggleAttribute('data-selects', true), { capture: true, once: true });
   const leave = (to: string): void => history.replaceState(null, '', to),
     link = takeMailLink(location, leave, createApiClient),
     letter = link ? null : takeGuestLetter(location, leave, createApiClient);

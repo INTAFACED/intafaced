@@ -16,6 +16,7 @@ export type PushHost = {
       register(url: string, options?: { scope?: string }): Promise<PushRegistration>;
       getRegistration?(scope?: string): Promise<PushRegistration | undefined>;
       ready?: Promise<PushRegistration>;
+      startMessages?(): void;
       addEventListener?(type: 'message', listener: (event: { data?: unknown }) => void): void;
       removeEventListener?(type: 'message', listener: (event: { data?: unknown }) => void): void;
     };
@@ -181,7 +182,16 @@ export async function deviceAddress(host: PushHost, publicKey: string): Promise<
       await subscription.unsubscribe?.();
       subscription = null;
     }
-    subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
+    if (!subscription) {
+      try {
+        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
+      } catch (firstErr) {
+        // Cold browser profiles often fail the very first GCM subscribe while initializing; retry once in non-Brave browsers.
+        if (!isPushServiceError(firstErr) || (await isBraveBrowser(host))) throw firstErr;
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
+      }
+    }
     const { endpoint, keys } = subscription.toJSON();
     if (!endpoint) {
       return { ok: false, code: 'push_subscribe_failed', words: 'Could not turn on device alerts in this browser. Try again.' };
@@ -232,10 +242,14 @@ export function extractVerifyCode(body: unknown): string | null {
 }
 
 /** Listens for the verification push posted back by `push-sw.js` during one-click setup. */
-export function waitForVerifyCode(host: PushHost, timeoutMs = 12_000): { readonly promise: Promise<string | null>; cancel(): void } {
+export function waitForVerifyCode(
+  host: PushHost,
+  timeoutMs = 15_000,
+  { autoStart = true }: { readonly autoStart?: boolean } = {},
+): { readonly promise: Promise<string | null>; arm(ms?: number): void; cancel(): void } {
   const worker = host.navigator.serviceWorker;
   if (!worker?.addEventListener || !worker.removeEventListener) {
-    return { promise: Promise.resolve(null), cancel: () => {} };
+    return { promise: Promise.resolve(null), arm: () => {}, cancel: () => {} };
   }
   let settled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -247,6 +261,11 @@ export function waitForVerifyCode(host: PushHost, timeoutMs = 12_000): { readonl
     worker.removeEventListener?.('message', onMessage);
     done(code);
   };
+  const arm = (ms = timeoutMs): void => {
+    if (settled) return;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => finish(null), ms);
+  };
   const onMessage = (event: { data?: unknown }): void => {
     const data = event.data as { type?: unknown; body?: unknown } | null | undefined;
     if (!data || data.type !== VERIFY_MESSAGE_TYPE) return;
@@ -256,9 +275,10 @@ export function waitForVerifyCode(host: PushHost, timeoutMs = 12_000): { readonl
   const promise = new Promise<string | null>((resolve) => {
     done = resolve;
     worker.addEventListener?.('message', onMessage);
-    timer = setTimeout(() => finish(null), timeoutMs);
+    worker.startMessages?.();
+    if (autoStart) arm(timeoutMs);
   });
-  return { promise, cancel: () => finish(null) };
+  return { promise, arm, cancel: () => finish(null) };
 }
 
 export function readPushOwner(): string | null {

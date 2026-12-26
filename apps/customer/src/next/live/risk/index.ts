@@ -54,6 +54,8 @@ function walkCheck(
   worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>,
 ): Live<Leaving> {
   const listeners = new Set<() => void>();
+  /** What was offered last, and to whom. It stays the offer while it does what it was for. */
+  let offered: { readonly to: string; readonly fix: Draft | null } | null = null;
   const checked = derive<Known<Leaving>>((get) => {
     const mod = get(loader.loaded);
     if (mod.is === 'unknown') return mod;
@@ -62,7 +64,9 @@ function walkCheck(
     const own = get(risked);
     if (!has(own)) return summary;
     const wd = worstDay ? valueOf(get(worstDay)) : null;
-    const walk = mod.value.check(get, around(get, own.value), wd);
+    const to = whose(get);
+    const walk = mod.value.check(get, around(get, own.value), wd, offered?.to === to ? offered.fix : null);
+    if (walk) offered = { to, fix: walk.fix };
     return walk ? { ...summary, value: { ...summary.value, walk } } : summary;
   });
   return {

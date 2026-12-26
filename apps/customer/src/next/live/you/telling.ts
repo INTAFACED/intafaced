@@ -220,7 +220,7 @@ export async function enablePushDevice(
   api: ApiClient,
   userId: string,
   host: PushHost = browserHost(),
-  { verifyWaitMs = 12_000 }: { verifyWaitMs?: number } = {},
+  { verifyWaitMs = 15_000 }: { verifyWaitMs?: number } = {},
 ): Promise<EnablePushResult> {
   if (isIosNonStandalone(host)) {
     return { kind: 'answer', answer: refused('iphone_home_screen', pushDeviceGuidance('iphone')) };
@@ -243,15 +243,18 @@ export async function enablePushDevice(
   }
 
   enablingForUser = userId;
-  const waiting = waitForVerifyCode(host, verifyWaitMs);
+  // Subscribe first so slow cold-profile GCM/SW registration never eats into the verification wait window.
+  let waiting: ReturnType<typeof waitForVerifyCode> | null = null;
   try {
     const sub = await deviceAddress(host, keyRes.data.publicKey);
     if (!sub.ok) {
-      waiting.cancel();
       return { kind: 'answer', answer: refused(sub.code, sub.words) };
     }
     writePushOwner(userId);
     setLocalPushEndpoint(sub.endpoint);
+    // Start listening before registerTarget so a fast verification push cannot race ahead of the listener,
+    // and arm the timeout only once the server confirms the verification push was sent.
+    waiting = waitForVerifyCode(host, verifyWaitMs, { autoStart: false });
     const reg = await registerTarget(api, { channel: 'push', address: sub.address });
     if (!reg.ok) {
       waiting.cancel();
@@ -259,11 +262,16 @@ export async function enablePushDevice(
     }
     if (reg.data.status !== 'sent') {
       waiting.cancel();
+      const words =
+        reg.data.code === 'channel.register_rate_limited'
+          ? 'Too many tries. Wait a few minutes, then try again.'
+          : 'Could not reach this device yet. Try again.';
       return {
         kind: 'answer',
-        answer: refused(reg.data.code ?? 'push_not_sent', 'Could not reach this device yet. Try again.'),
+        answer: refused(reg.data.code ?? 'push_not_sent', words),
       };
     }
+    waiting.arm(verifyWaitMs);
     const code = await waiting.promise;
     if (code) {
       const confirmed = await verifyPushCode(api, code, await isBraveBrowser(host));
@@ -274,7 +282,7 @@ export async function enablePushDevice(
       words: 'Type the 6-digit code from the notification we just sent to this device.',
     };
   } finally {
-    waiting.cancel();
+    waiting?.cancel();
     if (enablingForUser === userId) enablingForUser = null;
   }
 }

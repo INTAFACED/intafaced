@@ -15,12 +15,13 @@ import {
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, waitingSize } from '../../base/distance.ts';
+import { freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import type { Order, Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote } from '../../plug.ts';
+import type { Account, Order, Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote, Setting } from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
@@ -85,6 +86,19 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
   return (id, page, walk) => h.open(c.lane, c.at, id, page, walk);
 }
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+/** What a new trade in this market may use. Only where its margin decides that is the margin set there asked for. Undefined: still being read. */
+export function useFreeIn(
+  account: Account | null,
+  market: Market | null | undefined,
+  open: Setting['marginMode'] | undefined,
+): Dec | null | undefined {
+  const plug = usePlug(),
+    sure = modeIn(market, open, undefined),
+    asked = account?.freeIsolated !== undefined && !sure && market ? plug.setting?.(market.id) : undefined,
+    set = useLive<Setting>(asked ?? NEVER);
+  if (!account || !market || (asked && set.is === 'loading')) return undefined;
+  return freeIn(account, market.id, sure ?? ('value' in set ? set.value.marginMode : null));
+}
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
 /** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */
 export function useSaleBalance(plug: Plug, asset: string | undefined): { amount: Dec | null; words: string } {

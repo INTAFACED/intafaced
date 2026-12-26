@@ -35,6 +35,7 @@ import {
 import { Head, More, Named } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
+import { useBusiest } from './busiest';
 import type { MarketsPart } from '../../../plug/markets';
 import { useNearLiquidation } from '../protection';
 import { useLook } from '../look-up';
@@ -370,17 +371,9 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   const selectMarket = useCallback((id: MarketId) => go('desk', id), [go]);
   const watch = useFeed(p.watchlist),
     positions = useFeed(mode === 'Held markets' ? p.positions : NO_POSITIONS),
-    markets = useFeed(p.markets);
-  const popular = useMemo(() => {
-    const quotes = val(p.quotes.read());
-    return (val(markets) ?? [])
-      .filter((m) => m.open && m.kind === 'perp' && m.base.length <= 8 && quotes?.[m.id]?.volume24h)
-      .sort((a, b) => Number(quotes?.[b.id]?.volume24h) - Number(quotes?.[a.id]?.volume24h))
-      .slice(0, 64)
-      .filter((m, i, all) => all.findIndex((x) => x.base === m.base) === i) // the same share on two exchanges: the busier one
-      .map((m) => m.id)
-      .filter((id) => !val(watch)?.includes(id));
-  }, [markets, watch, p]);
+    markets = useFeed(p.markets),
+    busiest = useBusiest();
+  const popular = useMemo(() => busiest.filter((id) => !val(watch)?.includes(id)), [busiest, watch]);
   const tabs = useFrame()?.tabs;
   // Render the visible viewport slice on Frame 1 (sized to fill even tall monitors) and expand below-fold rows on the next frame.
   const [visible, more] = useState(() => Math.max(24, Math.ceil((typeof window !== 'undefined' ? window.innerHeight : 900) / 34)));

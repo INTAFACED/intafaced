@@ -7,7 +7,7 @@ import { cmp, sub, toPixel, add, div, mul, isZero } from '../../base/dec.ts';
 import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import type { Change, Dec, Holding, MarketId, Plug } from '../../plug.ts';
 import { Engine, type HeadParts, type Shape } from '../sheet/engine.ts';
-import { dollars, pct, tone as toneOf } from '../sheet/figures.ts';
+import { dollars, gained, pct, tone as toneOf } from '../sheet/figures.ts';
 import { Line, momentAt, moveWord, placeOf, rangeOf, spanOf, stamp, type Moment } from '../sheet/moment.ts';
 import { markOf, type If, type Row } from '../sheet/rows.ts';
 import { HouseIs, useSize } from './kit.tsx';
@@ -532,7 +532,7 @@ export function useHead(): { word: string; figure: string; tone: string; more: s
       t.word(),
       v === null ? 'Not known' : dollars(v, 0),
       tone(c),
-      c === null ? '' : then ? `${dollars(c, 0, true)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
+      c === null ? '' : then ? `${gained(c)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
       then ? '1' : '',
     ].join('|');
   });

@@ -20,7 +20,8 @@ import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
 import { mostLost, withoutStop } from '../columns/no-stop.ts';
-import { buysWith, sells, youCanUse } from '../columns/can.ts';
+import { buysWith } from '../../base/free-in.ts';
+import { sells, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -46,6 +47,7 @@ import {
   usePlug,
   useSaleBalance,
   when,
+  useFreeIn,
 } from '../columns/kit.tsx';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
@@ -234,7 +236,8 @@ export function TradeForm({
       pick(null);
       write(v);
     },
-    lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5);
+    lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
+    free = useFreeIn(account, m, same?.marginMode);
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
     weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },
@@ -410,7 +413,7 @@ export function TradeForm({
         under={
           <>
             <span>{v?.size ? `${many(v.size)} ${a?.symbol ?? ''}` : ' '}</span>
-            <span>{youCanUse(account, account?.free)}</span>
+            <span>{youCanUse(account, free)}</span>
           </>
         }
       />

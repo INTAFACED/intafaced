@@ -92,6 +92,10 @@ export interface OrderRow {
   positions_seen: [number, number, string][];
   /** How often somebody was told that nothing of it was sent: see `submitOrder`. */
   told_unsent: number;
+  /** It went out from INTAFACED's own desk. Nothing of it is ever sent from here. */
+  placed_elsewhere: boolean;
+  /** The fee that was signed, where it is not the one of the split. */
+  fee_tenths_bp: number | null;
 }
 
 /** Sends under way in this process. Anyone else who wants to send the same order waits for that one. */
@@ -925,7 +929,7 @@ async function storePage(
       const split = await splitOf(tx, order.desk_id, order.split_version);
       // A trade without the fee that was agreed: what we believe about the approval or the fee account is wrong. Both are read again
       // before the next order.
-      if (builderFee + FEE_SHORT < (mul(f.price, f.size) * BigInt(split.feeTenthsBp)) / 100_000n) {
+      if (builderFee + FEE_SHORT < (mul(f.price, f.size) * BigInt(order.fee_tenths_bp ?? split.feeTenthsBp)) / 100_000n) {
         await tx`UPDATE partner_desk.members SET venue_max_read_ms = NULL WHERE account = ${account} AND left_at IS NULL`;
         ctx.venue.forgetBuilder(split.builder);
       }

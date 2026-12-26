@@ -343,7 +343,10 @@ it('Liquid skips redrawing while held unless !fresh, and still samples late fram
   expect(gl.draws).toBe(0);
 
   canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+  // Chrome paints it white until the graphics are back.
+  expect(canvas.style.visibility).toBe('hidden');
   canvas.dispatchEvent(new Event('webglcontextrestored'));
+  expect(canvas.style.visibility).toBe('');
   frames.runNext(16);
   expect(gl.draws).toBeGreaterThan(0);
   expect(frames.pending).toBe(0);

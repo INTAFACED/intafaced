@@ -8,7 +8,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { inCents } from '../../base/total.ts';
 import { pressedEnter } from '../columns/meant.ts';
-import { buysWith } from '../columns/can.ts';
+import { buysWith } from '../../base/free-in.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';

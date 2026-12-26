@@ -22,6 +22,7 @@
     "@intafaced/events": "workspace:*",
     "@intafaced/exchange-contract": "workspace:*",
     "@intafaced/ledger-client": "workspace:*",
+    "@intafaced/partner-desk-contract": "workspace:*",
     "@intafaced/service-kit": "workspace:*",
     "@intafaced/telemetry": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",

@@ -29,6 +29,20 @@ A call that names a wallet (`owner`) is answered only to the person whose wallet
 
 Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice. Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide; unknown totals read `totals_unknown`. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).
 
+### A leader's part (`src/partner-desk/`)
+
+Off unless `TRADE_PARTNER_DESK_URL` is set, and never on a live venue. With it, an order on a perpetual asks svc-partner-desk which desk its owner is in: the fee is the lower of ours and what the owner agreed to, and the leader's part is signed into it, so the exchange pays the leader itself and our books hold what is left. The order gives that question 400 ms. Without an answer it carries the last known part, or none.
+
+Each such order keeps what it knew (`trade.user_venue_actions.leader_part`), and `venue.leader_parts` finishes it within seconds of the exchange's answer:
+
+- `to_report`: the part was signed. The desk's service is told of the order, so that its statement adds up. Practice orders are not told: that service doesn't read practice.
+- `to_check`: nobody could say. The desk's service is asked who was a member at that moment. Nobody: `done`. A member: `missed`, the alert `trade.leader_part_missed`, and the amount stands under "Owed to leaders of partner desks" in the console's treasury page until a person pays it.
+- `report_refused` with the alert `trade.leader_part_not_reported`: the desk's service doesn't know these terms.
+
+When the exchange refuses an order for the split itself (`trade.leader_part_refused_by_venue`), that desk's orders go out without the part for an hour, noted as `to_check`: a member can always trade and close.
+
+An order asked for again keeps the part it was first prepared with. An amended order pays nobody at Hyperliquid, neither the leader nor us: its `modify` has no builder. Sales of coins carry no part.
+
 ## Events
 
 Publishes the notices of a person's own venue account, wallet and bots (`packages/events/src/catalog.ts`). Consumes only the freeze and restriction events of svc-identity (`src/self-freeze-events.ts`).
