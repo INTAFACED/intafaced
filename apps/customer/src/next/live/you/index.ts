@@ -9,7 +9,7 @@ import { createLetters } from './letters';
 import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
 import { createSettings } from './settings';
-import { tellingOf } from './telling';
+import { localPushEndpoint, tellingOf } from './telling';
 import { createTraders, type Trading } from './traders';
 import { createWallets, type MadeBefore } from './wallets';
 
@@ -106,7 +106,11 @@ export function createPerson(deps: {
         permissions: [],
       })),
     ),
-    telling: mine((get) => map(get(reads.told.now), tellingOf)),
+    telling: mine((get) => {
+      const local = get(localPushEndpoint);
+      const endpoint = 'value' in local ? local.value : null;
+      return map(get(reads.told.now), (t) => tellingOf(t, endpoint));
+    }),
     letters: createLetters({ api, userId, own }),
     settings: settings.now,
     ...orders,

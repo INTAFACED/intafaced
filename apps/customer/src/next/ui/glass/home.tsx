@@ -9,7 +9,7 @@ import { memo, useContext, useMemo, useState, useRef, type CSSProperties, type J
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
@@ -152,6 +152,7 @@ function GlassBody({
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
+    pushOffer = usePushOffer(plug),
     oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id ? rawOneLine : null,
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
@@ -234,11 +235,19 @@ function GlassBody({
             {oneLineMode ? (
               <>
                 {oneLine ? (
-                  <OneLineNeed line={oneLine} onLater={setLaterId} />
+                  <OneLineNeed
+                    line={oneLine}
+                    onLater={(line) => {
+                      setLaterId(line.id);
+                      pushOffer.afterLater(line);
+                    }}
+                  />
+                ) : pushOffer.open ? (
+                  <PushOfferNeed offer={pushOffer} />
                 ) : need.length || (!first.visible && calm) ? (
                   <Needs all={need} />
                 ) : null}
-                {first.visible && !trades.length && !need.length && !oneLine ? (
+                {first.visible && !trades.length && !need.length && !oneLine && !pushOffer.open ? (
                   <Pane label="Your money">
                     <Balance />
                   </Pane>
@@ -469,7 +478,7 @@ function CalmLeaving({ why }: { why: string | null }): JSX.Element {
     leaving = useKnown(why ? undefined : plug.leaving);
   return <p className="words">{why ?? leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
 }
-function OneLineNeed({ line, onLater }: { line: Line; onLater: (id: string) => void }): JSX.Element {
+function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => void }): JSX.Element {
   const plug = usePlug();
   const open = useOpen();
   const house = useContext(HouseIs);
@@ -496,7 +505,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (id: string) => v
               type="button"
               className="dim"
               onClick={() => {
-                onLater(line.id);
+                onLater(line);
                 plug.lines?.ignore(line);
               }}
             >
@@ -514,6 +523,54 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (id: string) => v
             {line.button}
           </button>
         ) : null}
+      </div>
+    </Pane>
+  );
+}
+function PushOfferNeed({ offer }: { offer: PushOfferState }): JSX.Element {
+  const [code, setCode] = useState('');
+  return (
+    <Pane className="needs warm one-line-pane" needs label="Needs you">
+      <Title
+        more={
+          <button type="button" className="dim" onClick={offer.dismiss}>
+            Not now
+          </button>
+        }
+      >
+        Needs you
+      </Title>
+      <div className="one-line-body">
+        <p className="one-line-copy">{offer.words}</p>
+        {offer.note ? <p className="words">{offer.note}</p> : null}
+        {offer.needsCode ? (
+          <form
+            className="one-line-body"
+            onSubmit={(e) => {
+              e.preventDefault();
+              offer.confirm(code);
+            }}
+          >
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="6-digit code"
+              aria-label="6-digit verification code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              disabled={offer.busy}
+            />
+            <button type="submit" className="press one-line-cta" disabled={offer.busy || code.trim().length < 6}>
+              {offer.busy ? 'Confirming…' : 'Confirm'}
+            </button>
+          </form>
+        ) : (
+          <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
+            {offer.busy ? 'Turning on…' : 'Allow alerts'}
+          </button>
+        )}
       </div>
     </Pane>
   );

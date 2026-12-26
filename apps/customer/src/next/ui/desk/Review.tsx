@@ -1768,7 +1768,11 @@ function EditPosition({ r }: { r: Position }) {
     p = usePlug();
   const positions = useFeed(p.positions);
   const current = currentPosition(positions, r.market);
-  const changedPosition = !!current && (current.side !== r.side || current.openedAt !== r.openedAt || cmp(current.size, r.size) !== 0);
+  const changedPosition =
+    !!current &&
+    (current.side !== r.side ||
+      (r.openedAt !== null && current.openedAt !== null && current.openedAt !== r.openedAt) ||
+      cmp(current.size, r.size) !== 0);
   const [lev, setLev] = useState(r.leverage),
     [mode, setMode] = useState(r.marginMode);
   const active = coverage(r),

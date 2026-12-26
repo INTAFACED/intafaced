@@ -300,7 +300,7 @@ export class Command {
       m = plug.money;
     for (const l of [
       ...(d ? [d.alerts, d.lists, d.inbox] : []),
-      ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : [])] : []),
+      ...(p ? [p.standing, p.devices, p.security, ...(p.settings ? [p.settings] : []), ...(p.telling ? [p.telling] : [])] : []),
       ...(r?.agents ? [r.agents] : []),
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
