@@ -376,13 +376,13 @@ export class Engine {
         p.words,
         !n.positions.size
           ? n.all
-            ? `${n.coins.size ? 'You can leave it alone. ' : ''}No trade is open.`
+            ? 'No trade is open.'
             : ''
           : bare.length
             ? l!.bare.some((id) => n.positions.get(id)?.fired || n.positions.get(id)?.stop)
               ? `Don’t leave it alone yet. ${l!.words}`
               : `Don’t leave it alone yet: ${bare.join(' and ')} ha${bare.length > 1 ? 've' : 's'} no stop.`
-            : 'You can leave it alone. Every trade has its stop.',
+            : 'Every trade has its stop.',
         bare.length ? 'warn' : '',
       );
     }

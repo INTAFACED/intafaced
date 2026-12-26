@@ -26,6 +26,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
@@ -650,10 +651,10 @@ function Received(): JSX.Element | null {
     </Pane>
   ) : null;
 }
-function CalmLeaving(): JSX.Element {
+function CalmLeaving({ but }: { but: string }): JSX.Element {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving);
-  return <p className="words">{leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
+  return <p className="words">{(leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')) + but}</p>;
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
@@ -802,7 +803,8 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
+    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
+    walk = useAlone(plug, trades && !all.length && !why);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
@@ -812,16 +814,6 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         {all.map((n) => (
           <NeedLine key={n.id} n={n} />
         ))}
-      </Pane>
-    );
-  if (why && (!who?.next || trades || !todo.length || /^Reading|right now\.$/.test(why)))
-    return (
-      <Pane className="needs" label="Your account">
-        <Title>Your account</Title>
-        <p className="words">
-          {why}
-          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
-        </p>
       </Pane>
     );
   // What an order needs besides the wallet is asked in its review.
@@ -834,11 +826,22 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
       mid={<em className="press">Go on</em>}
     />
   ) : null;
+  if (why && (!who?.next || trades || !todo.length || /^Reading|right now\.$/.test(why)))
+    return (
+      <Pane className="needs" label="Your account">
+        <Title>Your account</Title>
+        <p className="words">
+          {why}
+          {why.endsWith('right now.') ? ' Until it can, nobody knows whether something needs you.' : ''}
+        </p>
+        {signIn}
+      </Pane>
+    );
   if (trades || !todo.length)
     return (
-      <Pane className="needs calm" label="Nothing needs you">
-        <Title to={{ k: 'next' }}>{trades ? 'You can leave it alone' : 'Nothing needs you'}</Title>
-        <CalmLeaving />
+      <Pane className="needs calm" label="What needs you">
+        <Title to={{ k: 'next' }}>{aloneTitle(trades, walk)}</Title>
+        <CalmLeaving but={aloneBut(walk)} />
         {signIn}
       </Pane>
     );
