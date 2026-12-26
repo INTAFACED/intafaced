@@ -93,7 +93,7 @@ export function LastWeek({ m }: { m: Market }) {
   const hours = Math.min(168, val(useBars(m.id, '1h')[0])?.length ?? 0);
   if (!hours) return null;
   return (
-    <div className="marketSnapshot">
+    <div className="marketSnapshot lastWeek">
       <Pair name={<b>{m.base}</b>}>{hours === 168 ? 'Last 7 days' : `Last ${hours} hours`}</Pair>
       <Ranges m={m} />
     </div>
