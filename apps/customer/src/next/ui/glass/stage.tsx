@@ -131,7 +131,13 @@ export function Dock({ wait, ...p }: Props & { wait?: boolean }): JSX.Element {
     still = useStill(p.trail);
   return (
     <Pane className={`stage dock${id ? ' two' : ''}${still}`} edge={20}>
-      {wait ? null : <Inside {...p} id={id} />}
+      {wait ? (
+        <span className="market-wait" role="status">
+          Opening chart…
+        </span>
+      ) : (
+        <Inside {...p} id={id} />
+      )}
     </Pane>
   );
 }

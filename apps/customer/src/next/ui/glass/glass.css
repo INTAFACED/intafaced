@@ -342,6 +342,26 @@ body {
   inset: auto;
   width: auto;
 }
+/* The market list and the chart arrive separately. Reserve both columns before either file arrives. */
+.glass .split.markets {
+  grid-template-columns: minmax(0, 45.6%) minmax(0, 1fr);
+  @media (min-width: 2600px) {
+    grid-template-columns: minmax(0, min(53%, 2100px)) minmax(0, 1fr);
+  }
+  @media (max-width: 1400px) {
+    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+  }
+  & > .pane,
+  & > .overview > .pane,
+  & .later p[role='status'] {
+    animation: none;
+  }
+}
+.glass .market-wait {
+  margin: auto;
+  color: var(--w2);
+  font-size: 13px;
+}
 .glass .pane {
   position: relative;
   display: flex;

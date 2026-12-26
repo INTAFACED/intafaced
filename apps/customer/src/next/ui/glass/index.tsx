@@ -10,7 +10,7 @@ import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
 import { What } from '../first/what.tsx';
 import { Guard } from '../columns/guard.tsx';
-import { later, useIntent } from '../columns/later.tsx';
+import { later, useIntent, Waits } from '../columns/later.tsx';
 import { HouseIs, seenOf, useOpen, type House } from '../columns/kit.tsx';
 import { sharesOf } from '../columns/home.tsx';
 import { useArrives } from '../columns/taken.ts';
@@ -32,6 +32,24 @@ import './glass.css';
 import './press.css';
 
 const MarketsRoom = later<RoomProps>(() => import('./markets.tsx').then((m) => m.MarketsRoom));
+function Markets(props: RoomProps): JSX.Element {
+  const part = MarketsRoom.useWay(true),
+    Room = part.is;
+  if (Room) return <Room {...props} />;
+  if (part.failed) return <Waits way={part} />;
+  return (
+    <div className="split markets">
+      <Pane edge={20}>
+        <Waits way={part} />
+      </Pane>
+      <Pane edge={20}>
+        <span className="market-wait" aria-hidden="true">
+          Opening chart…
+        </span>
+      </Pane>
+    </div>
+  );
+}
 const MoneyRoom = later<RoomProps>(() => import('./money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<RoomProps>(() => import('./activity.tsx').then((m) => m.ActivityRoom));
 const AccountRoom = later<RoomProps>(() => import('../you/room.tsx').then((m) => m.AccountRoom));
@@ -307,7 +325,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                     {r === 'home' ? (
                       <GlassHome under={under} dock={wide && shown ? way : null} />
                     ) : r === 'markets' ? (
-                      <MarketsRoom {...props} />
+                      <Markets {...props} />
                     ) : r === 'money' ? (
                       <MoneyRoom {...props} />
                     ) : r === 'account' ? (

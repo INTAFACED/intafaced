@@ -1,25 +1,14 @@
 /* Markets: one picture of everything that moves, the list with every figure, and the one you picked beside them. */
-.glass .split.markets {
-  grid-template-columns: minmax(0, 45.6%) minmax(0, 1fr);
-}
 .glass .overview {
   display: grid;
   grid-template-rows: minmax(300px, 39%) minmax(0, 1fr);
   gap: 11px;
   min-width: 0;
 }
-@media (min-width: 2600px) {
-  .glass .split.markets {
-    grid-template-columns: minmax(0, min(53%, 2100px)) minmax(0, 1fr);
-  }
-}
 /* On a small window the list drops columns by itself, and the chart can't: so it is the chart that gets the room. */
 @media (max-width: 1400px) {
-  .glass .split.markets {
-    grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
-    & > .stage.two > .side {
-      width: 360px;
-    }
+  .glass .split.markets > .stage.two > .side {
+    width: 360px;
   }
 }
 @media (max-width: 1240px) {
