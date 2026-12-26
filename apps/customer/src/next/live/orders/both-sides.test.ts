@@ -189,6 +189,15 @@ describe('what the sums rest on', () => {
     ]);
   });
 
+  // Catches: "Set aside" without the 0.60 that the test exchange keeps for the fee of a stop, and that stop gone from "Behind orders" (#19256).
+  it('what is listed for an order that only closes is held beside the larger side', () => {
+    const exit = order('sell', '10', '80', { reduceOnly: true, locked: '0.6' });
+    const all = held([buy, sell, exit]);
+    expect([said(held([buy, exit])), said(all), said(held([exit], [long]))]).toEqual(['180.6', '180.6', '0.6']);
+    expect(keepers(all).map(({ keeps }) => str(keeps))).toEqual(['180', '0.6']);
+    expect([str(freed([exit], all)!), str(freed([buy], all)!)]).toEqual(['0.6', '92']);
+  });
+
   it('against an open trade: known where that side can’t be the larger one, and never guessed where it can', () => {
     // 4 only close a part of the 5. 8 go past it, but by themselves they need no more than the purchases.
     expect([said(held([buy, sell], [long])), said(held([buy, order('sell', '8', '110')], [long]))]).toEqual(['180', '180']);

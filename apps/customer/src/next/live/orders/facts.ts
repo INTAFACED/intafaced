@@ -19,7 +19,7 @@ import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
 import { metIn } from '../rest/met';
-import { keptBy, opposes, reckoned, spareFor } from './aside';
+import { keptBy, opens, opposes, reckoned, spareFor } from './aside';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
 import { tradesOf } from '../trades-of';
@@ -112,7 +112,8 @@ type Set = Pick<VenueLeverage, 'leverageBps'>;
 /** Own orders that wait in this market and keep dollars, and what each of them, or all together, keep more once it is set to another leverage. */
 function waitingAt(f: Facts, to: Set) {
   const [trade, from] = [positionIn(f), positionIn(f) ?? f.leverage];
-  const waits = from?.leverageBps === to.leverageBps ? [] : f.orders.filter((o) => o.symbol === f.market.symbol && keptBy(o, f) !== ZERO);
+  const waits =
+    from?.leverageBps === to.leverageBps ? [] : f.orders.filter((o) => o.symbol === f.market.symbol && opens(o) && keptBy(o, f) !== ZERO);
   // Those against an open trade close a part of it first, so what they keep only the exchange knows.
   const known = from !== null && waits.every((o) => keptBy(o, f) !== null && !(trade && opposes(o, trade.side)));
   const at = ({ leverageBps }: Set) => str((dec(String(leverageBps)) ?? ZERO) / 10_000n);
