@@ -23,8 +23,8 @@ export const Race = memo(function Race({
     b = seen(other),
     all = [start, ...a.map((p) => p.v), ...b.map((p) => p.v)],
     top = Math.max(...all),
-    // The first cents of a move don't fill the whole box.
-    low = Math.min(...all, top - start * 0.04),
+    // The first cents of a move don't fill the whole box, and at the end it does.
+    low = Math.min(...all, top - start * 0.01),
     x = (t: number): number => ((t - s.startMs) / (s.endMs - s.startMs)) * W,
     y = (v: number): number => AIR + ((top - v) / (top - low)) * (H - AIR * 2),
     line = (all: typeof a): string => all.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join('');

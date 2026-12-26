@@ -30,15 +30,28 @@ export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its d
       reads={now?.at === 'reading'}
       says={said(now)}
       failed={now?.at === 'failed'}
-      read={(address) => void copy.read({ address })}
-      borrow={book && (() => void copy.read({ book: book.id }))}
+      read={(address) => {
+        bringAccount(true);
+        void copy.read({ address });
+      }}
+      or={
+        book && {
+          asks: 'No address at hand?',
+          says: 'Borrow a public account',
+          take: () => {
+            bringAccount(true);
+            void copy.read({ book: book.id });
+          },
+        }
+      }
     />
   );
 }
 /** The same from the desk of an account that the app lent: that one ends, and theirs comes. */
 export function OwnNext({ live, opens }: { live: Plug; opens: boolean }) {
   const [reads, wait] = useState(false),
-    [fault, tell] = useState('');
+    [fault, tell] = useState(''),
+    { go } = useShell();
   return (
     <Ask
       title="Now with your own trades"
@@ -46,7 +59,9 @@ export function OwnNext({ live, opens }: { live: Plug; opens: boolean }) {
       reads={reads}
       says={reads ? 'Reading the account…' : fault}
       failed={!!fault}
+      or={{ asks: 'No address at hand?', says: 'Create an account', take: () => go('door', undefined, 'new') }}
       read={(address) => {
+        bringAccount(true);
         wait(true);
         tell('');
         void (live.look?.(address) ?? Promise.reject())
@@ -84,7 +99,7 @@ function Ask({
   says,
   failed,
   read,
-  borrow,
+  or,
 }: {
   title: string;
   opens: boolean;
@@ -92,7 +107,8 @@ function Ask({
   says: string;
   failed: boolean;
   read: (address: string) => void;
-  borrow?: (() => void) | undefined;
+  /** For whoever has none at hand. */
+  or?: { readonly asks: string; readonly says: string; take(): void } | undefined;
 }) {
   const field = useRef<HTMLInputElement>(null),
     [why, warn] = useState(''),
@@ -110,7 +126,6 @@ function Ask({
     if (!isPublicAddress(v)) return take(v);
     if (busy) return;
     warn('');
-    bringAccount(true);
     read(v);
   };
   return (
@@ -150,18 +165,17 @@ function Ask({
           {opens ? 'Opening…' : busy ? 'Reading…' : 'Show my trades'}
         </button>
       </div>
-      {borrow && (
+      {or && (
         <button
           type="button"
           className="borrow"
           disabled={busy}
           onClick={() => {
             warn('');
-            bringAccount(true);
-            borrow();
+            or.take();
           }}
         >
-          <span>No address at hand?</span> <b>Borrow a public account</b>
+          <span>{or.asks}</span> <b>{or.says}</b>
         </button>
       )}
       <p role="status" className={why || failed ? 'warn' : undefined}>

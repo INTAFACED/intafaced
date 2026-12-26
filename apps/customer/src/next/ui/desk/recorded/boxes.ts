@@ -3,6 +3,7 @@
  * place to what was: the prices of the position stand where the order book is. The hour itself is the picture, so where a window is no wider than a
  * laptop its chart takes the place of the small ones, with the curtain of the hidden minutes in the middle of the desk. A wide desk keeps both.
  */
+import { cmp, mul } from '../../../base/dec.ts';
 import type { MarketId } from '../../../plug.ts';
 import type { ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { type Box, type Desk, type Kinds, knows, ready, type Width, widthOf } from '../boxes/desks.ts';
@@ -55,8 +56,16 @@ export function recordedDesk(w: number, h: number, kinds: Kinds, main: MarketId,
 }
 /** For the window as it is, and for the others it can become. */
 const USUAL: Record<Width, readonly [number, number]> = { half: [1000, 700], laptop: [1432, 838], wide: [2400, 1300], ultra: [4400, 1500] };
-export function recordedDesks(w: number, h: number, kinds: Kinds, { primaryMarket: main, markets }: ReplayScenarioPublic): unknown {
-  const second = markets.find((m) => m.symbol !== main)?.symbol ?? null,
+export function recordedDesks(
+  w: number,
+  h: number,
+  kinds: Kinds,
+  { primaryMarket: main, markets, positions }: ReplayScenarioPublic,
+): unknown {
+  // Beside the trade in front stands the largest of the others, and where there is only one trade, the other market of the hour.
+  const others = positions.filter((p) => p.symbol !== main).map((p) => ({ id: p.symbol, value: mul(p.size, p.markPrice, 'half-up') })),
+    largest = others.reduce<(typeof others)[number] | null>((most, p) => (most && cmp(most.value, p.value) >= 0 ? most : p), null),
+    second = largest?.id ?? markets.find((m) => m.symbol !== main)?.symbol ?? null,
     at = Object.fromEntries(
       (Object.keys(USUAL) as Width[]).map((width) => {
         const [a, b] = widthOf(w) === width ? [w, h] : USUAL[width];

@@ -1,11 +1,11 @@
 /**
  * Beside the chart of a recorded hour: the markets it has, and what each of the last minutes meant for the trade in front. Where a price ends it, that
- * is how near the price came; a short is ended from above, so there it is the highest one of each minute. Where nobody knows such a price, it is what
+ * is how near the price came; a short is ended from above, so there it is the highest one of each minute. Where that price is far away or unknown, it is what
  * the trade was worth at the end of the minute.
  */
 import { useMemo, useRef } from 'react';
 import { moved } from '../../../base/at-price';
-import { abs, add, cmp, div, sub, toPixel } from '../../../base/dec';
+import { abs, add, cmp, div, mul, sub, toPixel } from '../../../base/dec';
 import { clockTime } from '../../../base/shared';
 import type { Dec } from '../../../plug';
 import { snapped, useBars, useBox } from '../chart';
@@ -13,7 +13,10 @@ import { base, cash, pct, price, tone, useFeed, useMarket, usePlug, useQuote, us
 import { Head } from '../look';
 import type { RecordedDesk } from './now';
 
-const ROW = 22;
+const ROW = 22,
+  /** Its own name, and the names of its columns. */
+  HEADS = 54,
+  FAR = '0.05';
 function MarketRow({ id, change }: { id: string; /** Since the first of the recorded minutes. */ change: Dec | null }) {
   const { market, go } = useShell(),
     m = useMarket(id),
@@ -51,11 +54,14 @@ function Minutes({ now }: { now: RecordedDesk }) {
     [bars] = useBars(main, '1m'),
     r = val(useFeed(usePlug().positions))?.find((x) => x.market === main) ?? null,
     first = s.positions.find((x) => x.symbol === main),
-    ends = r?.liquidation ?? first?.liquidationPrice ?? null,
+    last = r?.liquidation ?? first?.liquidationPrice ?? null,
+    // Farther away than this no minute brings it nearer to the eye, and what the trade made says more.
+    ends = first && last && cmp(abs(sub(first.markPrice, last)), mul(first.markPrice, FAR, 'floor')) <= 0 ? last : null,
     long = (r?.side ?? first?.side) === 'long',
     ref = useRef<HTMLDivElement>(null),
     { h } = useBox(ref, undefined, 'laid out'),
-    rows = useMemo(() => [...(val(bars) ?? [])].reverse().slice(0, Math.max(0, Math.floor(h / ROW))), [bars, h]);
+    seats = Math.floor((h - HEADS) / ROW),
+    rows = useMemo(() => [...(val(bars) ?? [])].reverse().slice(0, Math.max(0, seats)), [bars, seats]);
   if (!m || !first) return null;
   const list = rows.map((c) => {
       const at = snapped(m, ends ? (long ? c.l : c.h) : c.c);
@@ -68,26 +74,28 @@ function Minutes({ now }: { now: RecordedDesk }) {
     }),
     most = Math.max(...list.map((x) => Math.abs(toPixel(x.is))), 1e-9);
   return (
-    <>
-      <Head name={ends ? `Room to ${price(ends, m)}` : `${base(main)} ${first.side}, held`} />
-      <div className="minute labels">
-        <span>Minute</span>
-        <span>{!ends ? 'Price' : long ? 'Low' : 'High'}</span>
-        <span>{ends ? 'Left' : 'P&L'}</span>
-      </div>
-      <div className="minutes" ref={ref}>
-        {list.map((x) => {
-          const over = !!ends && cmp(x.is, '0') <= 0;
-          return (
-            <div className="minute" key={x.t} data-over={over || undefined}>
-              <i style={{ width: `${Math.max(0, Math.min(100, (Math.abs(toPixel(x.is)) / most) * 100))}%` }} />
-              <span>{clockTime(x.t, 'device', { bare: true })}</span>
-              <span>{price(x.at, m)}</span>
-              {ends ? <span>{over ? 'Reached' : price(abs(x.is), m)}</span> : <span className={tone(x.is)}>{cash(x.is, true)}</span>}
-            </div>
-          );
-        })}
-      </div>
-    </>
+    <div className="minutes" ref={ref}>
+      {seats >= 3 && (
+        <>
+          <Head name={ends ? `Room to ${price(ends, m)}` : `${base(main)} ${first.side}, held`} />
+          <div className="minute labels">
+            <span>Minute</span>
+            <span>{!ends ? 'Price' : long ? 'Low' : 'High'}</span>
+            <span>{ends ? 'Left' : 'P&L'}</span>
+          </div>
+          {list.map((x) => {
+            const over = !!ends && cmp(x.is, '0') <= 0;
+            return (
+              <div className="minute" key={x.t} data-over={over || undefined}>
+                <i style={{ width: `${Math.max(0, Math.min(100, (Math.abs(toPixel(x.is)) / most) * 100))}%` }} />
+                <span>{clockTime(x.t, 'device', { bare: true })}</span>
+                <span>{price(x.at, m)}</span>
+                {ends ? <span>{over ? 'Reached' : price(abs(x.is), m)}</span> : <span className={tone(x.is)}>{cash(x.is, true)}</span>}
+              </div>
+            );
+          })}
+        </>
+      )}
+    </div>
   );
 }

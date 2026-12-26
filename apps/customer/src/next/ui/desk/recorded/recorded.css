@@ -142,6 +142,7 @@
     margin-top: 16px;
   }
   & .choice {
+    --pick: calc(1ch * var(--figures) + 62px);
     position: relative;
     display: grid;
   }
@@ -213,7 +214,6 @@
     white-space: normal;
   }
   & .stopPick {
-    --pick: 118px;
     position: absolute;
     inset-inline-end: 8px;
     bottom: 7px;
@@ -221,6 +221,7 @@
     align-items: center;
     width: var(--pick);
     height: 24px;
+    font-variant-numeric: tabular-nums;
     border-radius: var(--corner);
     background: var(--glass);
     box-shadow: var(--hair);
@@ -650,11 +651,12 @@
   }
   & .runway ul {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
     gap: 4px 20px;
   }
   & .runway li {
     display: flex;
+    white-space: nowrap;
     gap: 12px;
     color: var(--text);
   }
@@ -702,7 +704,6 @@
       font-size: 17px;
     }
     & .stopPick {
-      --pick: 156px;
       inset-inline-end: 11px;
       bottom: 10px;
       height: 32px;
@@ -778,7 +779,6 @@
       display: none;
     }
     & .stopPick {
-      --pick: 104px;
       bottom: 5px;
       height: 21px;
     }
@@ -860,12 +860,16 @@
       padding-inline-start: 15px;
       text-align: start;
     }
-    & .stopPick {
-      --pick: 92px;
-      font-size: 12px;
+    /* Here the price stands on a line of its own, and the middle of the row is still the button. */
+    & .choice:has(> .stopPick) > button {
+      padding-bottom: 34px;
     }
-    & .stopPick button {
-      width: 20px;
+    & .choice:has(> .stopPick) > button > span > span:first-child {
+      padding-inline-end: 0;
+    }
+    & .ownTrades > :is(.primary, .minor) {
+      width: 100%;
+      padding-inline: 6px;
     }
   }
   @container curtain ((max-width: 270px) and (min-height: 500px)) or ((min-width: 270px) and (max-width: 380px) and (min-height: 430px)) {

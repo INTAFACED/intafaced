@@ -1,5 +1,5 @@
 /** The question of the recorded hour. Four choices under each other, none of them advised, and each one's whole row is the button. */
-import { useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { moved } from '../../../base/at-price';
 import { add, cmp, div, isDec, mul, sub } from '../../../base/dec';
 import { holds } from '../../../base/recorded-words';
@@ -25,6 +25,7 @@ export function Choice({
   sum,
   near,
   wrong = false,
+  figures,
   children,
 }: {
   name: string;
@@ -39,6 +40,8 @@ export function Choice({
   near?: (on: boolean) => void;
   /** What stands there says why it can’t be taken. */
   wrong?: boolean;
+  /** So long is the price in its field. */
+  figures?: number;
   children?: ReactNode;
 }) {
   const said = useId();
@@ -47,6 +50,7 @@ export function Choice({
       className="choice"
       data-chosen={chosen || undefined}
       data-wrong={wrong || undefined}
+      style={figures ? ({ '--figures': Math.max(6, figures) } as CSSProperties) : undefined}
       onPointerEnter={() => near?.(true)}
       onPointerLeave={(e) => near?.(e.currentTarget.contains(document.activeElement))}
       onFocus={() => near?.(true)}
@@ -149,7 +153,8 @@ export function Decide({
     each = all.length === 2 ? 'both' : `all ${all.length}`,
     whole = `${units(r.size)} ${m.base}`,
     brings = everything?.closes?.every((x) => x.brings !== null) ? add('0', ...everything.closes.map((x) => x.brings!)) : null;
-  const step = roundUp(mul(room, '0.1', 'ceil'), m.priceStep(r.mark));
+  const shown = valid && !typing ? price(stop, m) : stop,
+    step = roundUp(mul(room, '0.1', 'ceil'), m.priceStep(r.mark));
   const decisions: Record<Kind, ReplayDecision> = {
     close: many ? { kind: 'close_all' } : { kind: 'close', symbol: r.market, share: '1', orderType: 'market', price: null },
     stop: { kind: 'protect', symbol: r.market, stopAction: 'set', stopPrice: stop, targetAction: 'keep', targetPrice: null },
@@ -242,10 +247,11 @@ export function Decide({
           take={() => take('stop')}
           does={wrong ?? `${long ? 'Sells' : 'Buys back'} all of it at`}
           wrong={!!wrong}
+          figures={shown.length}
           sum={wrong ? null : <Sum of={guards?.ifStop ?? null} />}
         >
           <StopPick
-            value={valid && !typing ? price(stop, m) : stop}
+            value={shown}
             off={now.running}
             fits={valid}
             nudge={nudge}

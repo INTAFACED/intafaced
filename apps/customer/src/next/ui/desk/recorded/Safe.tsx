@@ -118,7 +118,8 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
     if (wrong) return;
     p.borrowed?.tried?.set(here === null ? { market: r.market, stop } : null);
   };
-  const move = `5% ${long ? 'fall' : 'rise'}`,
+  const shown = valid && !typing ? price(stop, m) : stop,
+    move = `5% ${long ? 'fall' : 'rise'}`,
     less = before !== null && after !== null && cmp(after, before) > 0;
   return (
     <>
@@ -147,10 +148,11 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
           take={take}
           does={wrong ?? `${long ? 'Sells' : 'Buys back'} all of it at`}
           wrong={!!wrong}
+          figures={shown.length}
           sum={wrong ? null : <i className="neg">{cash(there(withIt, stop), true)}</i>}
         >
           <StopPick
-            value={typing ? stop : valid ? price(stop, m) : stop}
+            value={shown}
             fits={valid}
             nudge={nudge}
             type={named}
