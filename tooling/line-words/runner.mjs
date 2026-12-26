@@ -96,14 +96,14 @@ export async function evaluateSentence({
   let completed = 0;
 
   const readerResponses = await runWithConcurrency(personas, concurrency, async (persona) => {
+    const prompt = buildReaderPrompt({ persona, sentence, button, question, language });
     const cacheFile = join(readersDir, `${persona.id}.json`);
     const cached = readJsonIfExists(cacheFile);
-    const cacheKey = sha256({ question, sentence, button, personaId: persona.id, model: provider.readerModel });
+    const cacheKey = sha256({ prompt, model: provider.readerModel });
     if (cached && cached.cacheKey === cacheKey) {
       completed += 1;
       return cached;
     }
-    const prompt = buildReaderPrompt({ persona, sentence, button, question, language });
     const answer = await provider.runReader(prompt, READER_SCHEMA);
     const record = {
       cacheKey,
@@ -140,18 +140,14 @@ export async function evaluateSentence({
   log(`[${slug}] Judging ${readerResponses.length} answers in ${batches.length} blind batches (model=${provider.judgeModel})`);
 
   const batchVerdicts = await runWithConcurrency(batches, concurrency, async (batch) => {
-    const cacheKey = sha256({
-      momentId,
-      judgeModel: provider.judgeModel,
-      items: batch.items.map((x) => [x.item_id, x.what_it_means, x.what_button_does, x.frightened]),
-    });
+    const prompt = buildBlindJudgePrompt({ spec, items: batch.items });
+    const cacheKey = sha256({ prompt, judgeModel: provider.judgeModel });
     const cacheFile = join(judgeDir, `batch-${String(batch.batchIndex).padStart(2, '0')}.json`);
     const cached = readJsonIfExists(cacheFile);
     if (cached && cached.cacheKey === cacheKey) {
       return cached.verdicts;
     }
 
-    const prompt = buildBlindJudgePrompt({ spec, items: batch.items });
     const judged = await provider.runJudge(prompt, JUDGE_BATCH_SCHEMA);
     const byId = new Map((judged.verdicts ?? []).map((v) => [v.item_id, v]));
     const ordered = batch.items.map((item) => {
@@ -164,7 +160,7 @@ export async function evaluateSentence({
         button_correct: Boolean(v.button_correct),
         promise_misread: Boolean(v.promise_misread),
         advice_misread: Boolean(v.advice_misread),
-        no_action_misread: Boolean(v.no_action_misread),
+        no_action_misread: spec.buttonMovesOrSells ? Boolean(v.no_action_misread) : false,
         frightened: Boolean(v.frightened),
         failure_note: String(v.failure_note ?? '').trim(),
       };

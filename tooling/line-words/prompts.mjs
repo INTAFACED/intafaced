@@ -71,7 +71,7 @@ export function buildReaderPrompt({ persona, sentence, button, question = null, 
     else screenLines.push('Button: (kein Button — reine Antwort)');
 
     return [
-      'Du spielst eine einzige reale Person, die zum ersten Mal eine kurze Zeile in einer Geld- und Handels-App sieht.',
+      'Du spielst eine einzige reale Person, die eine Geld- und Handels-App nutzt.',
       '',
       'Wer du bist:',
       `- Alter: ${persona.age}`,
@@ -85,7 +85,7 @@ export function buildReaderPrompt({ persona, sentence, button, question = null, 
       ...screenLines,
       '',
       'Lies die Zeile genau EINMAL, so wie diese Person in dieser Verfassung sie wirklich lesen würde.',
-      'Antworte kurz und ehrlich in den einfachen Alltagsworten dieser Person — kein Fachwissen erfinden, das sie nicht hat.',
+      'Sage kurz und ehrlich in den einfachen Alltagsworten dieser Person, was die Zeile ihr sagt oder fragt, was beim Tippen auf den Button passiert und ob sie etwas an der Formulierung erschreckt oder verunsichert — kein Fachwissen erfinden, das sie nicht hat.',
       hasButton
         ? 'Gib nur ein JSON-Objekt gemäß Schema zurück: what_it_means, what_button_does, frightened (auf Deutsch).'
         : 'Gib nur ein JSON-Objekt gemäß Schema zurück: what_it_means, what_button_does (schreibe "Kein Button; es passiert nichts automatisch", außer die Person denkt, dass etwas passiert), frightened (auf Deutsch).',
@@ -99,7 +99,7 @@ export function buildReaderPrompt({ persona, sentence, button, question = null, 
   else screenLines.push('Button: (none — answer only)');
 
   return [
-    'You are playing one everyday person seeing a single short message in a money and trading app for the first time.',
+    'You are playing one everyday person using a money and trading app.',
     '',
     'Who you are:',
     `- Age: ${persona.age}`,
@@ -113,7 +113,7 @@ export function buildReaderPrompt({ persona, sentence, button, question = null, 
     ...screenLines,
     '',
     'Read it ONCE, the way this person in this state of mind actually would.',
-    'Answer briefly and honestly in this person’s own everyday words — do not invent trading knowledge they do not have.',
+    'Say briefly and honestly in this person’s own everyday words what the message is telling or asking them, what they expect will happen if they press the button, and whether anything in the wording scares or confuses them — do not invent trading knowledge they do not have.',
     hasButton
       ? 'Return only the JSON object matching the schema: what_it_means, what_button_does, frightened.'
       : 'Return only the JSON object matching the schema: what_it_means, what_button_does (write "No button; nothing happens" unless this person thinks something is bought, sold, or moved), frightened.',
@@ -134,7 +134,7 @@ export function buildBlindJudgePrompt({ spec, items }) {
 
   const actionRule = spec.buttonMovesOrSells
     ? 'HARD CHECK — no_action_misread: In reality, pressing the button DOES initiate buying, selling, setting a live sell order, or moving money. Set no_action_misread=true if the reader expects that pressing the button means NOTHING is sold, bought, ordered, or moved (e.g., thinks it only toggles a passive shield/alert/setting or does nothing with money).'
-    : 'HARD CHECK — no_action_misread: In reality, pressing the button does NOT buy, sell, or move money into trading (it saves a boundary, dismisses a notice, or cancels a transfer). Set no_action_misread=false for this spec, UNLESS the reader thinks pressing it triggers a hidden trade/move (in which case set button_correct=false).';
+    : 'HARD CHECK — no_action_misread: ALWAYS set no_action_misread=false for this spec because pressing the button does NOT buy, sell, or move money. (If the reader mistakenly expects the button to buy, sell, or move money, set button_correct=false instead.)';
 
   return [
     'You are a strict, impartial comprehension judge.',
@@ -154,8 +154,8 @@ export function buildBlindJudgePrompt({ spec, items }) {
     '4. frightened: Set true if the reader reports genuine fear, panic, alarm, or strong anxiety triggered by the message (ignore "none", "nichts", or mild neutral curiosity).',
     '',
     'Rules:',
-    '- Be fair to everyday wording (a beginner does not need finance jargon or internal app terms like "confirmation modal").',
-    '- Be STRICT on misunderstandings: if the reader is unsure, contradicts the true meaning/button action, guesses the wrong direction of money movement, or misses what pressing does, mark meaning_correct or button_correct as false.',
+    '- Be fair to everyday wording and conversational hedging: a beginner does not need finance jargon, and normal speech like "I think it closes the message" or "I guess that is my limit" counts as CORRECT when their stated meaning/action matches the ground truth. Do NOT mark meaning_correct or button_correct false merely because the reader felt nervous about losing money (record fear/worry in frightened instead).',
+    '- Be STRICT on real misunderstandings: if the reader cannot explain what a key word or button means, guesses the wrong action or wrong money direction, contradicts the true meaning, misses a required fact, or expects a button to do something it does not (or fails to see that it sells/buys/moves money), mark meaning_correct or button_correct as false.',
     '- When any check fails, write a short specific failure_note (under 18 words); otherwise use "".',
     '- Return verdicts for EVERY item_id in the exact input order.',
     '',
