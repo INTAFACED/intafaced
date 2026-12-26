@@ -759,7 +759,7 @@ const plug: Plug = {
     ...day.part,
   }),
   person,
-  replay: createReplay(() => api.read()),
+  replay: createReplay(() => api.read(), owner),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review(draft, along) {
     if (topUps.isMine(draft)) return topUps.review(draft);
