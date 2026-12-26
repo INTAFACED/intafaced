@@ -1,6 +1,6 @@
 /**
  * Bridges INTAFACED's live stores (`have`, `risked`, `ownListing`, `summary`, `ways`, `moves`, `trades`, `bills`,
- * `topUps`, `who`, `SafeMoneyStore`) to the pure SAFE MONEY engine, producing `Plug.safeMoney`.
+ * `who`, `SafeMoneyStore`) to the pure SAFE MONEY engine, producing `Plug.safeMoney`.
  *
  * Reuses existing live calculations (`withdrawable`, `have`, `risked`, `bills`, `trades`, `ways`, `moves`)
  * with zero second sums and zero network requests of its own.
@@ -9,7 +9,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import type { HurtAccount } from '../../../../features/trade/risk/hurt.ts';
 import type { VenueMarket } from '../../../../features/trade/venue-api.ts';
-import type { Bill, Dec, Known, Live, MarketId, TopUp, Trade, Who } from '../../../plug.ts';
+import type { Bill, Dec, Known, Live, MarketId, Trade, Who } from '../../../plug.ts';
 import type { Line, MoneyMove } from '../../../plug/lines.ts';
 import type { Move, Way } from '../../../plug/money.ts';
 import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plug/safe-money.ts';
@@ -149,7 +149,6 @@ export interface SafeMoneyLiveDeps {
   readonly ways: Live<readonly Way[]>;
   readonly moves: Live<readonly Move[]>;
   readonly trades: Live<readonly Trade[]>;
-  readonly topUp?: (market: MarketId) => Live<TopUp | null>;
   readonly platformFeeBps: () => string | null;
   readonly moneyPreview: (draft: MoneyMove) => { readonly amount: Dec | null };
   readonly saveError?: Live<string | null>;
@@ -219,31 +218,6 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
           })
       : null;
 
-  // Sum remaining auto-top-up dollar reserve across isolated positions (null if unread while isolated open).
-  let activeTopUpReserve: Dec | null = '0';
-  if (positions && deps.topUp) {
-    let reserveSum = 0n;
-    for (const p of positions) {
-      if (p.marginMode !== 'isolated') continue;
-      const topUpKnown = get(deps.topUp(p.symbol));
-      if (topUpKnown.is !== 'known' && topUpKnown.is !== 'old') {
-        activeTopUpReserve = null;
-        break;
-      }
-      const tu = topUpKnown.value;
-      if (tu && tu.is !== 'spent') {
-        const most = parseExactDec(tu.most, true);
-        const added = parseExactDec(tu.added, true);
-        if (most === null || added === null) {
-          activeTopUpReserve = null;
-          break;
-        }
-        if (most > added) reserveSum += most - added;
-      }
-    }
-    if (activeTopUpReserve !== null) activeTopUpReserve = formatDec(reserveSum);
-  }
-
   const ways = valueOf(get(deps.ways));
   const moves = valueOf(get(deps.moves));
   const tradesKnown = get(deps.trades);
@@ -270,7 +244,6 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
     positions,
     orders,
     markets,
-    activeTopUpReserve,
     withdrawWay: pickWithdrawWay(ways),
     recentTrades,
     winHandledAt: setting.winHandledAt,

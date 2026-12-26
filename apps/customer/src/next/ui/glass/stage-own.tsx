@@ -36,7 +36,6 @@ import {
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
 import { leave, mayLeave, useLeft } from '../columns/left.ts';
-import { topUpWords, useTopUp } from '../columns/top-up.ts';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
@@ -419,17 +418,9 @@ export function TradeCard({
   );
 }
 
-/** The money behind a trade that has its own, and whether more goes in by itself. */
+/** The money behind a trade that has its own. */
 function OwnMargin({ id, market, margin }: { id: string; market: MarketId; margin: Dec }): JSX.Element {
-  const top = useTopUp(market);
-  return (
-    <Line
-      to={{ k: 'margin', id, market, ...(top ? { way: 'self' as const } : {}) }}
-      name="Its own margin"
-      more={top ? topUpWords(top) : 'put more in, take some out, or let it top itself up'}
-      a={cash(margin)}
-    />
-  );
+  return <Line to={{ k: 'margin', id, market }} name="Its own margin" more="put more in, or take some out" a={cash(margin)} />;
 }
 /** Orders and alerts, from the highest price to the lowest, with the price of now between them: the same ladder as on the chart. */
 function Waits({ a }: { a: Asset }): JSX.Element | null {

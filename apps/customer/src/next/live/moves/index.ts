@@ -13,7 +13,6 @@ import { compare, dec, ZERO } from '../../../data/decimal';
 import { api, listing, read, userId, type Reading } from '../services';
 import { derive, has, type Answer, type Get, type Store } from '../store';
 import { createCoinStops, type CoinNow } from './coin-stops';
-import { joinTopUps } from './top-ups-read';
 import { createCoins } from './coins';
 import { sidesOf, type Around, type CoinSide, type Have } from './coin-figures';
 import { coinFee, coinRead, costOf, createOwned, nowOf, tier, totalOf } from './owned';
@@ -178,8 +177,6 @@ export function createMoves({
       isCoin,
     },
   });
-  /** Whether our service may sell for this person when a stop is reached: the permission for stops. */
-  const mayStop = (get: Get): boolean | null => may(get, 'stops');
   const may = (get: Get, what: 'stops' | 'fee'): boolean | null => {
     const now = get(access.now);
     if (!('value' in now) || now.value.wallet !== access.acting().owner) return null;
@@ -244,17 +241,9 @@ export function createMoves({
       });
     },
   });
-  const topUps = joinTopUps({
-    acting: access.acting,
-    standing,
-    whileAsked,
-    mayStop,
-    allow: () => ({ words: turnedDown('stops'), next: offer('stops') }),
-  });
   return {
     coins,
     stops,
-    topUps,
     owned: createOwned(holdings),
     sending: joinSending({ acting: access.acting, status: access.status, whileAsked }),
   };

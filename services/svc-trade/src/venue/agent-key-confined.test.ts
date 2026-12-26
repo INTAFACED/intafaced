@@ -17,7 +17,6 @@ import {
   installAgentKeyConfinement,
   isConfinedAgentKey,
 } from './agent-key-confinement.js';
-import { autoTopUpRouter } from './auto-top-up-router.js';
 import { dailyLossRouter } from './daily-loss-router.js';
 import { attachOwnAgentTradingRoutes } from './own-agent-trading-rest.js';
 import { profitLockRouter } from './profit-lock-router.js';
@@ -143,7 +142,6 @@ async function mount(confined: (p: Principal) => Promise<boolean>) {
     bots: router({
       recurring: recurringRouter(recorder('trpc.recurring', calls) as never),
     }),
-    autoTopUp: autoTopUpRouter(recorder('trpc.autoTopUp', calls) as never),
     dailyLoss: dailyLossRouter(recorder('trpc.dailyLoss', calls) as never),
     profitLock: profitLockRouter(recorder('trpc.profitLock', calls) as never),
   });
@@ -226,7 +224,6 @@ const REFUSED_REQUESTS = [
     },
   },
   { method: 'GET' as const, url: '/trpc/bots.recurring.list' },
-  { method: 'POST' as const, url: '/trpc/autoTopUp.set', payload: { owner: OWNER, symbol: 'BTC-PERP' } },
   { method: 'POST' as const, url: '/trpc/dailyLoss.set', payload: { owner: OWNER, amount: '50' } },
   { method: 'POST' as const, url: '/trpc/profitLock.set', payload: { owner: OWNER, address: OWNER } },
   { method: 'GET' as const, url: '/trpc/bots.recurring.list,bots.recurring.list?batch=1' },

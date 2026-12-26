@@ -110,8 +110,6 @@ export interface SafeAccountFacts {
   readonly orders: readonly SafeOrderFact[] | null;
   /** Market metadata for positions & orders. */
   readonly markets: readonly SafeMarketFact[];
-  /** Remaining auto-top-up dollar capacity promised to isolated positions (`'0'` if none, `null` if unread while isolated open). */
-  readonly activeTopUpReserve: Dec | null;
   /** Available withdrawal route from trading to wallet/spending (`null` if unavailable/unread). */
   readonly withdrawWay: SafeWithdrawWayFact | null;
   /** Closed trades (newest first or any order, with exact net `result` and `closedAt`), or `null` when unread. */

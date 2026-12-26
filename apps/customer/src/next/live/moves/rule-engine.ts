@@ -1,5 +1,5 @@
 /**
- * Shared review-and-send engine for service-watched rules (coin stops and auto top-ups):
+ * Shared review-and-send engine for service-watched rules (coin stops):
  * fresh review with a 30s lifetime, WeakMap single-send deduplication, per-market WebLock,
  * wallet/expiry re-checks, and idempotent retry across lost answers.
  */

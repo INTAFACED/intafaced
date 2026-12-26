@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, resolveTestDatabaseUrl, type TestDatabase } from '@intafaced/db';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import { SqlRecurringStore } from '../recurring/store.js';
-import { SqlAutoTopUpStore } from './auto-top-up-store.js';
 import { SqlCoolDownStore } from './cool-down-store.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { SqlEntryExitStore } from './entry-exit-store.js';
@@ -228,23 +227,6 @@ const cases: readonly Case[] = [
         coldWallet: COLD,
         withdrawalKey: 'withdrawal',
         createdAt: NOW,
-      }),
-  ],
-  [
-    'an automatic margin top-up',
-    (sql) => {
-      const store = new SqlAutoTopUpStore(sql);
-      return () => store.enabled();
-    },
-    (sql) =>
-      new SqlAutoTopUpStore(sql).save({
-        ...WHO,
-        id: randomUUID(),
-        symbol: 'BTC-PERP',
-        triggerLevel: a('10'),
-        amountEach: a('5'),
-        cap: a('20'),
-        at: NOW,
       }),
   ],
   [

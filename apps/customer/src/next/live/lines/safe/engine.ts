@@ -692,7 +692,6 @@ export function factsToSafeFacts(facts: Facts): SafeAccountFacts {
         }))
       : null,
     markets: [],
-    activeTopUpReserve: null,
     withdrawWay: null,
     recentTrades: trades,
     winHandledAt: null,

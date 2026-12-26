@@ -218,6 +218,11 @@ export const en = {
   'notify.trade.exit_failed.take_profit.title': 'Take profit not working: {symbol}',
   'notify.trade.exit_failed.take_profit.body':
     'Your take profit at {price} did not go through, so {amount} of your {symbol} position has no take profit from that order. Open the desk to see why, then close the position or set a new take profit.',
+  'notify.trade.auto_top_up.ended.title': 'Automatic top-up has ended for {coin}',
+  'notify.trade.auto_top_up.ended.body':
+    'Nothing goes into your {coin} trade by itself any more. What was added stays in it, and you can still add margin yourself.',
+  'notify.trade.auto_top_up.ended.body_unanswered':
+    'Nothing goes into your {coin} trade by itself any more. The exchange never confirmed the last top-up, so look at the margin of that trade. You can still add margin yourself.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. That would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',

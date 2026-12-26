@@ -219,6 +219,12 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
       'One inbox row for the person when a stop or target typed with an entry could not be set or could not close, once per exit key, sent out of app',
   },
   {
+    event: 'venueAutoTopUpEnded',
+    durable: 'notify-venue-auto-top-up-ended',
+    subject: 'intafaced.trade.venue_auto_top_up.closed',
+    effect: 'One inbox row for the person when an automatic top-up they had switched on has ended, once per end key (in the app only)',
+  },
+  {
     event: 'venueUrgentNotice',
     durable: 'notify-venue-urgent-notice',
     subject: 'intafaced.trade.venue_urgent_notice.triggered',

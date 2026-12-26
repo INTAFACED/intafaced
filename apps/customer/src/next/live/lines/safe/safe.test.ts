@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Bill, Dec, Holding, Live, TopUp, Trade, Who } from '../../../plug.ts';
+import type { Bill, Dec, Holding, Live, Trade, Who } from '../../../plug.ts';
 import type { Gap, Move, Place, Way } from '../../../plug/money.ts';
 import { cell } from '../../cell.ts';
 import type { Scope } from '../../kept.ts';
@@ -118,7 +118,6 @@ function baseFacts(over: Partial<SafeAccountFacts> = {}): SafeAccountFacts {
     positions: [],
     orders: [],
     markets: [BTC_MARKET, SOL_MARKET, HIP3_MARKET],
-    activeTopUpReserve: '0',
     withdrawWay: { to: 'wallet', fee: '1', least: '1.01', most: '5000', off: false },
     recentTrades: [],
     winHandledAt: null,
@@ -678,7 +677,7 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     expect(store.read()).toMatchObject({ is: 'known', value: { target: null } });
   });
 
-  it('bridges live stores cleanly through createSafeMoneyPart (including amount:"all", silence, and topUp reserve)', () => {
+  it('bridges live stores cleanly through createSafeMoneyPart (including amount:"all", and silence)', () => {
     const scope = fakeScope('user-live:0xabc:hl:own');
     const store = createSafeMoneyStore(scope);
     const who = cell<Who>({ is: 'known', value: { as: 'person', name: null, blocked: null }, at: NOW });
@@ -735,7 +734,6 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       ],
       at: NOW,
     });
-    const topUpCell: Live<TopUp | null> = cell<TopUp | null>({ is: 'known', value: null, at: NOW });
 
     const part = createSafeMoneyPart({
       mode: () => 'test',
@@ -757,7 +755,6 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       ways,
       moves,
       trades,
-      topUp: () => topUpCell,
       platformFeeBps: () => '0',
       moneyPreview: (d) => ({ amount: d.amount === 'all' ? '2500' : d.amount }),
       now: () => NOW,

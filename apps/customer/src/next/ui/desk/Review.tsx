@@ -78,7 +78,6 @@ const names: Record<Draft['do'], string> = {
   cancel: 'Cancel order',
   leverage: 'Change leverage',
   margin: 'Change margin',
-  'top up': 'Automatic top-up',
   withdraw: 'Withdraw',
 };
 /** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */

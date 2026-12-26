@@ -25,6 +25,7 @@ import {
   venueProfitLockReady,
   venueExitFailed,
   venueUrgentNotice,
+  venueAutoTopUpEnded,
   venueBalanceChanged,
   orderUpdated,
   p2pEscrowLocked,
@@ -880,6 +881,7 @@ export async function subscribeNotificationEvents(
           venueRiskAlerted,
           venueExitFailed,
           venueUrgentNotice,
+          venueAutoTopUpEnded,
           venueProfitLockReady,
           venueBalanceChanged,
         ].map((event) => event.subject),
@@ -944,6 +946,24 @@ export async function subscribeNotificationEvents(
           sourceSubject: venueExitFailed.subject,
           sourceIdempotencyKey: payload.exitKey,
           outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  pendingAttachments.push(
+    attach(bus, 'venueAutoTopUpEnded', venueAutoTopUpEnded.subject, 'notify-venue-auto-top-up-ended', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.auto_top_up.ended',
+          titleKey: 'notify.trade.auto_top_up.ended.title',
+          bodyKey: payload.unanswered ? 'notify.trade.auto_top_up.ended.body_unanswered' : 'notify.trade.auto_top_up.ended.body',
+          params: { symbol: payload.symbol, coin: payload.symbol.replace(/^.*:/, '').replace(/-PERP$/, '') },
+          href: '/trade/futures',
+          severity: 'action',
+          sourceSubject: venueAutoTopUpEnded.subject,
+          sourceIdempotencyKey: payload.endKey,
         }),
       );
     }),

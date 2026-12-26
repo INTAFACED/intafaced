@@ -4,7 +4,6 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { HyperliquidTestnetUserVenue } from '@intafaced/venue-hyperliquid';
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
 import { VenueRiskAlerts } from './risk-alerts.js';
-import { VenueAutoTopUp } from './auto-top-up.js';
 
 interface RecordedPosition {
   coin: string;
@@ -57,45 +56,5 @@ describe('an isolated Hyperliquid position’s margin with its result is counted
     });
     const view = await engine.get({ userId: 'u1' } as never, OWNER, SYMBOL);
     expect(view.position?.marginWithResult).toBe(formatAmount(a(MARGIN_WITH_RESULT)));
-  });
-
-  it('auto top-up: a margin of 7.2 with a trigger level of 5 arms (above the level), it does not read as 4.51 and stay disarmed', async () => {
-    const venue = hyperliquid();
-    const armedCalls: boolean[] = [];
-    const engine = new VenueAutoTopUp({
-      door: { venue: async () => venue } as never,
-      store: {
-        enabled: async () => [
-          {
-            id: 's1',
-            userId: 'u1',
-            venueId: venue.venue.id,
-            owner: OWNER,
-            symbol: SYMBOL,
-            triggerLevel: a('5'),
-            amountEach: a('10'),
-            cap: a('100'),
-            enabled: true,
-            run: 1,
-            armed: false,
-            stopped: null,
-            nextSequence: 1,
-            createdAt: new Date(0),
-            updatedAt: new Date(0),
-          },
-        ],
-        adds: async () => [],
-        permission: async () => ({ agentAddress: `0x${'c1'.repeat(20)}`, cap: a('100') }),
-        setArmed: async (_id: string, armed: boolean) => {
-          armedCalls.push(armed);
-        },
-      } as never,
-      keySeed: 'TEST-seed',
-      freeze: null,
-      now: () => new Date('2026-12-05T00:00:00Z'),
-    });
-    await engine.tick();
-    expect(unanswered).toEqual([]);
-    expect(armedCalls).toEqual([true]);
   });
 });
