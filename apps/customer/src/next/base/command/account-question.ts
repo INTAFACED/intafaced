@@ -401,14 +401,17 @@ function read(s: Seen, q: Question): Row {
   const { visit } = s.host;
   if (answer.safe && !moves && answer.todo && visit)
     acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => visit({ room: 'money', part: 'safe' }) } });
-  const offers = stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined;
-  const offer = offers ? { ...press, stop: null } : canShrink ? shrinkDraft : press;
+  const share = canShrink ? shrinkDraft.share : null;
+  const offers = share ?? (stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined);
+  const offer = share !== null ? { ...shrinkDraft, share: null } : offers ? { ...press, stop: null } : press;
+  // A button that names what the stop would cost names it anew with every price. That alone is no other offer.
+  const closer = stop && facts.walk?.is === 'not yet' && facts.walk.fix?.do === 'protect' && facts.walk.fix.market === answer.market;
+  const costs = closer ? facts.walk?.fixLoss : undefined;
+  const says = costs ? `closer|${facts.walk?.tighten?.length ?? 1}` : todo;
   // The same stop on the same market is one offer, whichever reader it came from: the walk is often there a moment before the line Home shows.
   const means =
     `question|${q.intent}` +
-    (acts.length && (offered || canShrink)
-      ? '|' + (stop ? todo : canShrink ? answer.todo! : offered!.id) + '|' + JSON.stringify(offer)
-      : '');
+    (acts.length && (offered || canShrink) ? '|' + (stop ? says : canShrink ? 'cut' : offered!.id) + '|' + JSON.stringify(offer) : '');
   // The amount the sentence brought along, where Home's own line speaks for that trade. Else both take it from the same place.
   const spoke = line && !line.unread && line.moment === 'leave' && line.market === answer.market ? line.stake : null;
   const picture = PICTURED.has(q.intent)
@@ -433,6 +436,7 @@ function read(s: Seen, q: Question): Row {
     note: '',
     means: asks ? `${means}|fall` : means,
     ...(offers && { offers }),
+    ...(costs && { costs }),
     ...(picture && { picture }),
     word: null,
     thing: { is: 'step' },
