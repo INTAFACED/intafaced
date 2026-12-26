@@ -468,6 +468,23 @@
   box-shadow: 0 0 0 3px rgba(var(--t2), 0.17);
 }
 
+/* What the hand takes hold of: as wide as the line and tall enough for a finger. */
+.rp-scrub-hand {
+  position: absolute;
+  inset: -14px -8px;
+  width: calc(100% + 16px);
+  height: 31px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.rp-scrub-track:has(.rp-scrub-hand:hover) .rp-scrub-bead {
+  box-shadow: 0 0 0 4px rgba(var(--t2), 0.28);
+}
+.rp-scrub-track:has(.rp-scrub-hand:focus-visible) .rp-scrub-bead {
+  box-shadow: 0 0 0 4px rgba(var(--t1), 0.6);
+}
 .rp-scrub-now {
   color: var(--w1);
   white-space: nowrap;
