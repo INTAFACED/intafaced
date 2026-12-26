@@ -13,7 +13,7 @@ import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
-import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug, whole } from '../columns/kit.tsx';
 import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
@@ -644,7 +644,7 @@ function Gains({ span }: { span: Span }): JSX.Element {
       </span>
       {more ? (
         <span className="t-gain more">
-          <b>{cash(more.did, true).split('.')[0]}</b>
+          <b>{whole(more.did, true)}</b>
           {more.word}
         </span>
       ) : null}

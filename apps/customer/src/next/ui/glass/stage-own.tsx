@@ -32,6 +32,7 @@ import {
   useMarket,
   usePlug,
   when,
+  whole,
   rough,
 } from '../columns/kit.tsx';
 import { inWallet, isUnread, sells } from '../columns/can.ts';
@@ -354,7 +355,7 @@ export function TradeCard({
           {borrowed ? 'Account ·' : 'Your'} <span className={p.side}>{p.side}</span> {p.leverage}×
         </>
       }
-      more={`${many(p.size)} ${a.symbol}, ${cash(p.value).split('.')[0]}`}
+      more={`${many(p.size)} ${a.symbol}, ${whole(p.value)}`}
       className="t-card"
     >
       <div className="g-lead">

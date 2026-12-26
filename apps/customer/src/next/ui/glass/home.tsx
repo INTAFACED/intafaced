@@ -44,6 +44,7 @@ import {
   usePlug,
   useSize,
   when,
+  whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
 import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
@@ -402,8 +403,8 @@ const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean
     open = useOpen();
   useLook();
   const parts = useShares(),
-    whole = known(usePart(seenOf(plug).account, () => true)) === true,
-    all = whole && parts.every((x) => x.tenths !== null) ? parts : [],
+    isRead = known(usePart(seenOf(plug).account, () => true)) === true,
+    all = isRead && parts.every((x) => x.tenths !== null) ? parts : [],
     width = (x: (typeof all)[number]) => Number(x.tenths),
     big = all.filter((x) => width(x) > 28),
     rest = all.filter((x) => width(x) <= 28),
@@ -823,7 +824,7 @@ function Sum(): JSX.Element {
   );
 }
 /** How many characters stand under a trade's name, and one more for when it grows: the longest makes the column, so no amount is cut off. */
-const lengthOf = (p: Position): number => `${p.side} ${p.leverage}×, ${cash(p.value).split('.')[0]}`.length + 1;
+const lengthOf = (p: Position): number => `${p.side} ${p.leverage}×, ${whole(p.value)}`.length + 1;
 /** A row hears every price and draws only when one of its own words changed. */
 const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
@@ -842,7 +843,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         ? [
             p.side,
             p.leverage,
-            cash(p.value).split('.')[0],
+            whole(p.value),
             cash(madeInCents(p), true),
             tone(madeInCents(p)),
             p.share ? pct(p.share, 1) : '',
@@ -922,7 +923,7 @@ function LastTrade({ p }: { p: Position }): JSX.Element {
       <span className="name">
         <b>{b}</b>
         <small>
-          <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}×, {cash(p.value).split('.')[0]}
+          <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}×, {whole(p.value)}
         </small>
       </span>
       <span className="track" />
@@ -949,14 +950,14 @@ function Then({ id, t, was, lever }: { id: MarketId; t: TradeThen; was: Dec | nu
           <span className={t.side}>{t.side === 'long' ? 'Long' : 'Short'}</span> {lever}×
           {was ? (
             <>
-              , <i>{cash(was).split('.')[0]}</i>
+              , <i>{whole(was)}</i>
             </>
           ) : null}
         </small>
       </span>
       {gone ? <span className="gone">closed</span> : <Track id={id} would={t} />}
       <span className="two">
-        <b>{gone ? '' : cash(t.value).split('.')[0]}</b>
+        <b>{gone ? '' : whole(t.value)}</b>
         <small>{t.brings ? <span className={tone(t.brings)}>{cash(t.brings, true)}</span> : 'worth then'}</small>
       </span>
     </Item>
