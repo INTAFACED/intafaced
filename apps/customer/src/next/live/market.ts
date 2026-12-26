@@ -198,7 +198,7 @@ export const prices = derive((get): 'real' | 'test' => {
 });
 
 /** A list from before may name a funding that was long ago, and its rate is not the coming one. The list of now is read every half minute. */
-const comingFunding = (state: VenueMarketState | undefined): VenueMarketState['funding'] =>
+const comingFunding = (state: VenueMarketState | undefined): NonNullable<VenueMarketState['funding']> | null =>
   state?.funding && Date.parse(state.funding.nextFundingAt) > Date.now() - 60_000 ? state.funding : null;
 
 const everywhere = () => '';
