@@ -98,13 +98,13 @@ describe('one order is one notice', () => {
     await bus.publish('venueOrderFilled', {
       ...filled('long-sl', [fill(1, '0')]),
       side: 'sell',
-      exitRole: 'stop_loss',
+      exit: { as: 'stop_loss', trigger: '2.9' },
       test: false,
     });
     await bus.publish('venueOrderFilled', {
       ...filled('short-sl', [fill(2, '0')]),
       side: 'buy',
-      exitRole: 'stop_loss',
+      exit: { as: 'stop_loss', trigger: '3.2' },
       test: false,
     });
     const map = await byOrder();

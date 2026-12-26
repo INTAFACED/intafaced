@@ -87,7 +87,7 @@ describe('what can hurt', () => {
     expect(whole('-120700.24')).toMatchObject({
       cost: '190209',
       when: 'from now, if it rises 223.4%',
-      words: 'NEAR 223.4% higher: ≈−$190,209, 20% of equity from now if it fills at the stop. From its entry it then lost ≈$120,701.',
+      words: 'NEAR 223.4% higher: ≈−$190,209, 20% of equity from now if it fills at the auto-close. From its entry it then lost ≈$120,701.',
     });
     expect(whole('500')?.words).toMatch(/ From its entry it then made ≈\$500\.00\.$/);
   });
@@ -98,9 +98,9 @@ describe('what can hurt', () => {
       {
         kind: 'no stop',
         market: 'BTC-PERP',
-        words: 'BTC has no stop. What that can cost can’t be worked out right now. Its liquidation price isn’t known right now.',
+        words: 'BTC has no auto-sell. What that can cost can’t be worked out right now. Its liquidation price isn’t known right now.',
         cost: null,
-        title: 'BTC has no stop',
+        title: 'BTC has no auto-sell',
         when: 'if it falls 10%',
         move: '-0.1',
         fix: null,
@@ -116,7 +116,7 @@ describe('what can hurt', () => {
     });
     // an equity that wasn't read is no share of anything
     expect(said(own([position()]), { equity: null })[0]?.words).toBe(
-      'BTC has no stop. 9% lower · Liquidation: ≈−$9.00 by its price, at worst ≈−$10.00.',
+      'BTC has no auto-sell. 9% lower · Liquidation: ≈−$9.00 by its price, at worst ≈−$10.00.',
     );
   });
 
@@ -124,14 +124,14 @@ describe('what can hurt', () => {
   it('names the move behind each figure, and the part that no stop covers', () => {
     const short = (one: ReturnType<typeof said>[number] | undefined) => [one?.title, one?.cost, one?.when];
     const far = { liquidationPrice: { known: false, none: true } } as const;
-    expect(short(said(own([position(far)]))[0])).toEqual(['BTC has no stop', '50', 'if it falls 50%']);
-    expect(short(said(own([position({ ...far, side: 'short' })]))[0])).toEqual(['BTC has no stop', '50', 'if it rises 50%']);
+    expect(short(said(own([position(far)]))[0])).toEqual(['BTC has no auto-sell', '50', 'if it falls 50%']);
+    expect(short(said(own([position({ ...far, side: 'short' })]))[0])).toEqual(['BTC has no auto-close', '50', 'if it rises 50%']);
     // Catches: the 10 that a liquidation can take at worst under the same words as the 9 that the trade's own page says for that price.
-    expect(short(said(own([position()]))[0])).toEqual(['BTC has no stop', '10', 'at worst, if it falls 9%']);
+    expect(short(said(own([position()]))[0])).toEqual(['BTC has no auto-sell', '10', 'at worst, if it falls 9%']);
     // of 1, 0.4 is sold at 95 and makes −2; the 0.6 that is left goes on to 50 and makes −30
     const inPart = said(own([position(far)], { orders: [stop('95', '0.4')] }))[0];
-    expect(short(inPart)).toEqual(['BTC: 0.6 of 1 has no stop', '32', 'if it falls 50%']);
-    expect(inPart?.words).toBe('The stop on BTC covers 0.4 of 1. 50% lower: ≈−$32.00, 3.2% of equity, if that stop fills.');
+    expect(short(inPart)).toEqual(['BTC: 0.6 of 1 has no auto-sell', '32', 'if it falls 50%']);
+    expect(inPart?.words).toBe('The auto-sell on BTC covers 0.4 of 1. 50% lower: ≈−$32.00, 3.2% of equity, if that auto-sell fills.');
     // Catches: a repair of a part that asks for another price, or for a second stop beside the first.
     expect(inPart?.fix).toEqual({ do: 'protect', market: 'BTC-PERP', stop: '95', target: 'keep' });
     // its stops stand at two prices: neither of them is the one for all of it
@@ -139,14 +139,14 @@ describe('what can hurt', () => {
     expect(said(own([position(far)], { orders: two }))[0]?.fix).toMatchObject({ stop: '97' });
     // it is there, and it is the exchange that is met first
     expect(short(said(own([position()], { orders: [stop('90')] }))[0])).toEqual([
-      'BTC: the stop comes too late',
+      'BTC: the auto-sell comes too late',
       '10',
       'at worst, if it falls 9%',
     ]);
     expect(short(said(own([position()], { orders: [stop('95')] }))[0])).toEqual([
       'BTC is 9% from liquidation',
       '10',
-      'at worst there, without its stop',
+      'at worst there, without its auto-sell',
     ]);
   });
 
@@ -164,7 +164,7 @@ describe('what can hurt', () => {
     const first = (orders: VenueOrder[], one = half) => said(own([one], { orders }))[0];
     expect(first([fired()])).toMatchObject({
       kind: 'stop fired',
-      title: 'BTC stop fired, still selling 0.0094',
+      title: 'BTC auto-sell fired, still selling 0.0094',
       words: expect.stringMatching(
         /^Your BTC stop at 98,000 fired\. 0\.0094 is sold, and 0\.0094 is still being sold, at no guaranteed price\. 9% lower · Liquidation: ≈−\$/,
       ),
@@ -173,16 +173,16 @@ describe('what can hurt', () => {
     // nothing of it filled yet; and a short buys back
     expect(first([fired({ filled: '0', remaining: '0.0188' })])?.words).toMatch(/fired\. 0\.0094 is still being sold, at no/);
     const back = { ...half, side: 'short', liquidationPrice: { known: true, value: '109' } } as const;
-    expect(first([fired({ side: 'buy' })], back)?.title).toBe('BTC stop fired, still buying back 0.0094');
+    expect(first([fired({ side: 'buy' })], back)?.title).toBe('BTC auto-close fired, still buying back 0.0094');
     expect(
       leavingOf({ account: own([half], { orders: [fired()] }), equity: dec('1000'), fills: [], closed: () => null, silent: () => false }),
     ).toMatchObject({
-      words: 'Nothing of yours waits at the exchange. The stop on BTC fired, and 0.0094 is still being sold.',
+      words: 'Nothing of yours waits at the exchange. The auto-sell on BTC fired, and 0.0094 is still being sold.',
       fix: null,
     });
     // the rest expired or was cancelled: now it has none
     for (const orders of [[], [fired({ status: 'cancelled' })], [fired({ status: 'expired' })]])
-      expect(first(orders)).toMatchObject({ kind: 'no stop', title: 'BTC has no stop' });
+      expect(first(orders)).toMatchObject({ kind: 'no stop', title: 'BTC has no auto-sell' });
   });
 
   // Catches: "BTC: a large loss at its stop" about the very stop the app had proposed a minute earlier (seen by a trader on 24 Dec 2026).
@@ -203,11 +203,11 @@ describe('what can hurt', () => {
         expect(fix).toEqual({ do: 'protect', market: 'BTC-PERP', stop: step, target: 'keep' });
         const taken = stopOrder('BTC-PERP', side === 'long' ? 'sell' : 'buy', step, size);
         const then = said(own([one], { orders: [taken] })).find((x) => x.kind === 'stop');
-        expect(then).toMatchObject({ title: 'BTC: what its stop costs', fix: null });
+        expect(then).toMatchObject({ title: 'BTC: what its auto-sell costs', fix: null });
       }
     // and a stop that he put farther away himself is still told
     const wide = said(own([position({ ...far, size: '50' })], { orders: [stop('97', '50')] })).find((x) => x.kind === 'stop');
-    expect(wide).toMatchObject({ title: 'BTC: a large loss at its stop', fix: { do: 'close', share: '0.5' } });
+    expect(wide).toMatchObject({ title: 'BTC: a large loss at its auto-sell', fix: { do: 'close', share: '0.5' } });
   });
 
   it('proposes nothing while the last order has no answer or the market takes none', () => {
@@ -265,9 +265,9 @@ describe('with the trade that is being drafted', () => {
     expect(after.positions[0]).toMatchObject({ size: '2', entryPrice: '100', margin: '20' });
     const [first] = dangersAfter(around(now), after, 'BTC-PERP');
     // the part with the stop loses 5 there, and the other one all of its 10
-    expect(first).toMatchObject({ kind: 'no stop', draft: true, cost: '15', title: 'BTC: 1 of 2 has no stop', fix: null });
+    expect(first).toMatchObject({ kind: 'no stop', draft: true, cost: '15', title: 'BTC: 1 of 2 has no auto-sell', fix: null });
     expect(first?.words).toBe(
-      'With this trade: The stop on BTC covers 1 of 2. 9% lower · Liquidation: ≈−$14.00 by its price, at worst ≈−$15.00, 1.5% of equity, if that stop fills.',
+      'With this trade: The auto-sell on BTC covers 1 of 2. 9% lower · Liquidation: ≈−$14.00 by its price, at worst ≈−$15.00, 1.5% of equity, if that auto-sell fills.',
     );
   });
 
@@ -917,7 +917,7 @@ describe('what stays when the last page closes', () => {
       protections: [followedStop({ symbol: 'ETH-PERP', side: 'sell', triggerPrice: '95', quantity: '1' })],
     });
     expect(leavingOf(around(now))).toEqual({
-      words: '1 stop and 1 order stay at the exchange. ETH has no stop you can count on.',
+      words: '1 auto-sell and 1 order stay at the exchange. ETH has no auto-sell you can count on.',
       stays: { stops: 1, targets: 0, orders: 1 },
       ends: 0,
       bare: ['ETH-PERP'],
@@ -927,7 +927,7 @@ describe('what stays when the last page closes', () => {
 
   it('says how much of a trade its stop leaves open, and offers the same stop for all of it', () => {
     expect(leavingOf(around(own([position()], { orders: [stop('95', '0.06')] })))).toMatchObject({
-      words: '1 stop stays at the exchange. The stop on BTC covers only 0.06 of 1.',
+      words: '1 auto-sell stays at the exchange. The auto-sell on BTC covers only 0.06 of 1.',
       bare: ['BTC-PERP'],
       fix: { do: 'protect', market: 'BTC-PERP', stop: '95', target: 'keep' },
     });

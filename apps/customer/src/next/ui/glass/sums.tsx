@@ -60,7 +60,20 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
-    near = aheadAt(v, 'target');
+    near = aheadAt(v, 'target'),
+    openPos = (known(positions) ?? []).find((p) => p.market === market),
+    stopSide =
+      m?.kind === 'spot'
+        ? ('coin' as const)
+        : 'side' in draft
+          ? draft.side
+          : draft.do === 'flip'
+            ? openPos?.side === 'long'
+              ? ('short' as const)
+              : openPos?.side === 'short'
+                ? ('long' as const)
+                : undefined
+            : openPos?.side;
   useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions, holdings], v);
   return (
     <>
@@ -82,7 +95,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ) : null}
         {stop.at ? (
           <Pair
-            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
+            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide)}
             t={tone(stop.makes ?? v.bare?.stop)}
           >
             <Makes of={stop.makes} bare={v.bare?.stop} />
@@ -94,7 +107,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide)} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}

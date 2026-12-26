@@ -73,7 +73,7 @@ describe('can I walk away', () => {
     const x = long();
     x.closes = [{ id: 'BTC', kind: 'limit', at: 110, size: 1, worst: 110, opens: true }];
     const first = walkOf(ownOf(x));
-    expect(first).toMatchObject({ line: 'BTC has no stop. One more thing is missing.', fix: { do: 'protect' } });
+    expect(first).toMatchObject({ line: 'BTC has no auto-sell. One more thing is missing.', fix: { do: 'protect' } });
     const next = walkOf(ownOf(pressed(x, first.fix!)));
     expect(next).toEqual({
       is: 'not yet',
@@ -92,7 +92,7 @@ describe('can I walk away', () => {
     const wide = worstDayStopPrice(bare)!;
     expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: wide, target: 'keep' })))).toMatchObject({
       is: 'not yet',
-      line: expect.stringMatching(/^The BTC stop holds until/),
+      line: expect.stringMatching(/^The BTC auto-sell holds until/),
     });
     const stopOffered = offeredStop({ ...bare, alone: true, tested: fix?.do === 'protect' ? fix.stop : null })!;
     expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: stopOffered, target: 'keep' }))).is).toBe('go');
@@ -104,7 +104,7 @@ describe('can I walk away', () => {
     x.cash[''] = 50_000_000;
     x.held = [held({ size: 700_000, book: Array.from({ length: 20 }, (_, i) => [99.99 - i * 0.01, 100_000] as const) })];
     const walk = walkOf(ownOf(x));
-    expect(walk).toMatchObject({ is: 'not yet', line: 'BTC has no stop.', fix: null, split: { market: 'BTC-PERP' } });
+    expect(walk).toMatchObject({ is: 'not yet', line: 'BTC has no auto-sell.', fix: null, split: { market: 'BTC-PERP' } });
     const { parts, each } = walk.split!;
     expect(parts).toBe(3);
     expect(Number(each) * 100).toBeLessThanOrEqual(30_000_000);
@@ -289,7 +289,7 @@ describe('can I walk away', () => {
     const togetherFirst = walkOf(ownOf(togetherX));
     expect(togetherFirst.is).toBe('not yet');
     expect(togetherFirst.line).toMatch(/^If BTC and ETH leap against you together/);
-    expect(togetherFirst.line).toContain('Moving the stops closer isn’t enough.');
+    expect(togetherFirst.line).toContain('Moving the auto-sells closer isn’t enough.');
     expect(togetherFirst.fix).toMatchObject({ do: 'close', market: 'ETH-PERP', kind: 'market' });
     const togetherShare = Number((togetherFirst.fix as Extract<typeof togetherFirst.fix, { do: 'close' }>).share);
     expect(togetherShare).toBeGreaterThan(0);
@@ -306,7 +306,7 @@ describe('can I walk away', () => {
 
     const lateFirst = walkOf(ownOf(lateX));
     expect(lateFirst.is).toBe('not yet');
-    expect(lateFirst.line).toContain('Moving the stops closer isn’t enough.');
+    expect(lateFirst.line).toContain('Moving the auto-sells closer isn’t enough.');
     expect(lateFirst.fix).toMatchObject({ do: 'close', market: 'ETH-PERP', kind: 'market' });
     expect(walkOf(ownOf(pressed(lateX, lateFirst.fix!))).is).toBe('go');
   });
@@ -331,12 +331,12 @@ describe('can I walk away', () => {
     x.stops = [stop(1528.9, { id: 'ETH' })];
     expect(walkOf(ownOf(x))).toMatchObject({
       is: 'not yet',
-      line: 'The ETH stop is only just ahead of the forced close, and a day of fees can put the forced close first. At worst you lose the $9.94 set aside for it.',
+      line: 'The ETH auto-sell is only just ahead of the forced close, and a day of fees can put the forced close first. At worst you lose the $9.94 set aside for it.',
       fix: { do: 'close', market: 'ETH-PERP' },
     });
     // The exchange closes this one at about 1,520: a stop below that really is too late.
     x.stops = [stop(1510, { id: 'ETH' })];
-    expect(walkOf(ownOf(x)).line).toContain('The ETH stop comes too late. The exchange closes you first.');
+    expect(walkOf(ownOf(x)).line).toContain('The ETH auto-sell comes too late. The exchange closes you first.');
   });
 
   // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.
@@ -345,7 +345,7 @@ describe('can I walk away', () => {
     const first = walkOf(ownOf(x));
     expect(first).toMatchObject({
       is: 'not yet',
-      line: 'The BTC stop covers only 0.06 of 1.',
+      line: 'The BTC auto-sell covers only 0.06 of 1.',
       fix: { do: 'protect', market: 'BTC-PERP', stop: '95' },
     });
     expect(walkOf(ownOf(pressed(x, first.fix!))).is).toBe('go');
@@ -460,7 +460,7 @@ describe('can I walk away', () => {
   it('a stop that belongs to an entry which hasn’t filled protects nothing', () => {
     const own = ownOf(long([stop(95)]));
     const waits = { ...own, orders: own.orders.map((one) => ({ ...one, waitsForEntry: true })) };
-    expect(walkOf(waits)).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
+    expect(walkOf(waits)).toMatchObject({ is: 'not yet', line: 'BTC has no auto-sell.' });
   });
 
   // Catches: "BTC has no stop" with an offer to set another one, while the exchange still sells the rest of the one that fired.
@@ -478,11 +478,11 @@ describe('can I walk away', () => {
     });
     expect(walkOf({ ...own, orders: half })).toMatchObject({
       is: 'not yet',
-      line: expect.stringMatching(/^The stop on BTC fired, and \S+ is still being sold\. Nothing guarantees its price\.$/),
+      line: expect.stringMatching(/^The auto-sell on BTC fired, and \S+ is still being sold\. Nothing guarantees its price\.$/),
       fix: null,
     });
     const gone = half.map((one) => ({ ...one, status: 'cancelled' }) as const);
-    expect(walkOf({ ...own, orders: gone })).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
+    expect(walkOf({ ...own, orders: gone })).toMatchObject({ is: 'not yet', line: 'BTC has no auto-sell.' });
   });
 
   it('a stop without a time counts as hanging on the smaller target beside it', () => {

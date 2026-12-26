@@ -92,7 +92,7 @@ it('says the money to the cent and rounded down, the time, and what it can’t s
   if (shown.is !== 'told') throw new Error('no answer');
   expect(haveText(shown.told)).toContain('# $20.01\n');
   expect(safeText(shown.told)).toMatch(
-    /^# If your stop is hit, your account drops by about \$5\.\d\d from here\.\n\n\*\*A sudden jump can cost more\.\*\*\n\nYou have \$20\.01 there now\./,
+    /^# If your auto-sell is hit, your account drops by about \$5\.\d\d from here\.\n\n\*\*A sudden jump can cost more\.\*\*\n\nYou have \$20\.01 there now\./,
   );
   for (const text of [safeText, hurtText, haveText].map((say) => say(shown.told)))
     expect(text).toMatch(/Checked at \d.*Beta accounts can’t be shown here\.$/);
@@ -117,12 +117,12 @@ it('says each danger in one plain sentence, in dollars alone', async () => {
   const shown = await ask(true, look);
   if (shown.is !== 'told') throw new Error('no answer');
   expect(shown.told.hurt.lines).toEqual([
-    'If ETH halves, you can lose about $2,250 of your $2,380, because it has no stop.',
+    'If ETH halves, you can lose about $2,250 of your $2,380, because it has no auto-sell.',
     'If every price falls 20%, you can lose about $1,050 of your $2,380.',
-    'If BTC falls 3.4%, its stop closes it and your account drops by about $152 from here.',
+    'If BTC falls 3.4%, its auto-sell closes it and your account drops by about $152 from here.',
   ]);
   expect(safeText(shown.told)).toMatch(
-    /^# No\n\n\*\*Your ETH trade has no auto-sell; a 10% drop would cost \$450\. Want one\?\*\*\n\nOn your ETH long, set a stop loss for the whole position at /,
+    /^# No\n\n\*\*Your ETH trade has no auto-sell; a 10% drop would cost \$450\. Want one\?\*\*\n\nOn your ETH long, set an auto-sell \(stop loss\) for the whole position at /,
   );
 });
 

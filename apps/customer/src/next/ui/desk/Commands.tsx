@@ -93,8 +93,10 @@ function Effect({ draft }: { draft: Draft }) {
   const p = usePlug(),
     s = useFeed(p.account),
     who = useFeed(p.who),
+    positions = useFeed(p.positions),
     { market } = useShell(),
-    q = useQuote(('market' in draft && draft.market) || market);
+    draftMarket = ('market' in draft && draft.market) || market,
+    q = useQuote(draftMarket);
   // Nobody is signed in, so no balance will come. The foot says what to do.
   if (s.is !== 'known' && who.is === 'known' && who.value.as !== 'person') return null;
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
@@ -103,7 +105,17 @@ function Effect({ draft }: { draft: Draft }) {
     stop = stopOf(v),
     ahead = aheadAt(v, 'stop') !== null,
     since = sinceAt(v, 'stop'),
-    draftSide = 'side' in draft ? draft.side : undefined;
+    openPos = val(positions)?.find((pos) => pos.market === draftMarket),
+    draftSide =
+      'side' in draft
+        ? draft.side
+        : draft.do === 'flip'
+          ? openPos?.side === 'long'
+            ? ('short' as const)
+            : openPos?.side === 'short'
+              ? ('long' as const)
+              : undefined
+          : openPos?.side;
   return (
     <div className="effect" data-open>
       {v.size && 'market' in draft && draft.market && (

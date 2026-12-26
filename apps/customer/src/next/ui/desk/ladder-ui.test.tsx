@@ -562,8 +562,8 @@ describe('the review and its receipt', () => {
   const stopSaid = () =>
     [...document.querySelectorAll('.receipt .pair')]
       .map((one) => one.textContent!)
-      .find((one) => one.startsWith('Stop'))!
-      .slice(4);
+      .find((one) => /^Auto-(?:sell|close)/.test(one))!
+      .replace(/^Auto-(?:sell|close)/, '');
   const receipt = () => ({
     title: text('.receipt h2'),
     role: document.querySelector('.receipt')!.getAttribute('role'),
@@ -579,7 +579,7 @@ describe('the review and its receipt', () => {
       expect.arrayContaining(['Average if all fill49,008', 'Order value$2,989.50', 'Set aside$20,000.00 → $22,989.50']),
     );
     // 2,989.50 less 0.061 at 47,530 is 90.17. Coming in costs 2.5 in ten thousand (0.75), going out at the stop 5.5 (1.59).
-    expect(facts().find((one) => one!.startsWith('Stop 47,530'))).toMatch(/−\$92\.5[12]$/);
+    expect(facts().find((one) => one!.startsWith('Auto-sell 47,530'))).toMatch(/−\$92\.5[12]$/);
     expect(facts().some((one) => one!.startsWith('Liquidation'))).toBe(true);
     expect(all('Confirm')).toHaveLength(1);
     expect(all('Confirm')[0]!.textContent).toContain('Confirm buy BTC with 3 orders');
@@ -661,10 +661,10 @@ describe('the review and its receipt', () => {
     await pass(1_000);
     const read = rungs('dialog');
     expect(new Set(read.map((one) => one!.slice(7))).size).toBeGreaterThan(1);
-    expect(facts()).toContain('StopNo stop');
+    expect(facts()).toContain('Auto-sellNo auto-sell');
     await press('Stop', document.querySelector<HTMLButtonElement>('dialog .offer')!);
     await pass(1_000);
-    expect(facts().find((one) => one!.startsWith('Stop 46,075'))).toMatch(/−\$/);
+    expect(facts().find((one) => one!.startsWith('Auto-sell 46,075'))).toMatch(/−\$/);
     expect(rungs('dialog')).toEqual(read);
   });
 
@@ -693,7 +693,7 @@ describe('the review and its receipt', () => {
       expect(read.map((one) => one!.match(/(0\.\d+) BTC$/)![1])).toEqual(sizes);
       await press('Stop', document.querySelector<HTMLButtonElement>('dialog .offer')!);
       await pass(1_000);
-      expect(facts().some((one) => /^Stop \d/.test(one!))).toBe(true);
+      expect(facts().some((one) => /^Auto-(?:sell|close) \d/.test(one!))).toBe(true);
       expect(rungs('dialog')).toEqual(read);
       // And these are what goes out.
       await confirm();
@@ -790,6 +790,6 @@ describe('the review and its receipt', () => {
       ];
     const out = { result: 'accepted', filled: '0', price: null, orders: ['entry', 'target'], protected: false, parts } as const;
     await act(async () => root.render(<Laddered out={out} sealed={partial<Reviewed>({ draft, preview: {} as never })} close={() => {}} />));
-    expect(stopSaid()).toBe('A stop or a target is missing · Check open orders');
+    expect(stopSaid()).toBe('An auto-sell or a target is missing · Check open orders');
   });
 });

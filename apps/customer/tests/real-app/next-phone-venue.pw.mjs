@@ -42,7 +42,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   const hold = button(page, /^Hold to short BTC$/i);
   await allow(page.getByRole('dialog', { name: 'Short BTC', exact: true }), hold, asked, browserWallet);
   const sheet = page.getByRole('dialog').filter({ has: hold });
-  await expect(sheet.getByText(/^Stop at 62,000/)).toBeVisible();
+  await expect(sheet.getByText(/^Auto-close at 62,000/)).toBeVisible();
   await expect(sheet.getByText(/^Target at 57,000/)).toBeVisible();
   const size = (await sheet.getByText('Size', { exact: true }).locator('..').locator('b').innerText()).split(' ')[0];
   expect(toUnits(size)).toBeGreaterThan(0n);
