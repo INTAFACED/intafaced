@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { abs, add, cmp, mul, places, round, sub } from '../../base/dec';
+import type { Dec } from '../../plug';
 import { against } from '../../base/recorded';
 import { way } from '../../base/way';
 import type { ReplayDecision, ReplayEvent, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
