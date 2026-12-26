@@ -498,6 +498,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
       if (!validAuthSession(session)) return false;
       deps.arrive(session);
       const wallet = deps.wallet();
+      if (opened) stand({ at: 'outside', invite: null, said: 'Your account is open. Its wallet is being made.' });
       if (opened) await Promise.race([wallet, pause(NEW_WALLET_MS)]);
       await isIn({ new: opened });
       return true;

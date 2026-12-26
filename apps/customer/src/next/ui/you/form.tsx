@@ -293,7 +293,7 @@ const WITH: Readonly<Record<Proof, string>> = {
 const FIELD: Partial<Record<Proof, Field>> = {
   'mailed code': { id: 'proof', label: 'The code from the mail' },
   password: { id: 'proof', label: 'Your password', kind: 'password now' },
-  'new password': { id: 'proof', label: 'Another new one', kind: 'password new', hint: '12 letters or more' },
+  'new password': { id: 'proof', label: 'Another new one', kind: 'password new', hint: '12 characters or more' },
   'recovery code': { id: 'proof', label: 'One of your recovery codes' },
 };
 function Prove({

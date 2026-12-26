@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Door } from '../../plug/person.ts';
 import { Head, Main, Refusal, Secret, submit, useOrder, type Enter } from './parts.tsx';
+import { typed } from './typed.ts';
 
 type At = Extract<Door, { at: 'about you' }>;
 /** "24121990" reads "24 12 1990" while it is typed. A date somebody writes in another way stays as it is. */
@@ -66,17 +67,21 @@ function Choose({
 }
 
 export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
-  const [legalName, setName] = useState(''),
-    [born, setBorn] = useState(''),
-    [nationality, setNationality] = useState(''),
-    [country, setCountry] = useState(at.here ?? ''),
-    [province, setProvince] = useState(''),
-    [usPerson, setUs] = useState<boolean | null>(null),
+  const was = typed.about?.email === at.email ? typed.about : null;
+  const [legalName, setName] = useState(was?.legalName ?? ''),
+    [born, setBorn] = useState(was?.born ?? ''),
+    [nationality, setNationality] = useState(was?.nationality ?? ''),
+    [country, setCountry] = useState(was?.country ?? at.here ?? ''),
+    [province, setProvince] = useState(was?.province ?? ''),
+    [usPerson, setUs] = useState<boolean | null>(was?.usPerson ?? null),
     [password, setPassword] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null,
     form = useRef<HTMLFormElement>(null),
     provinces = at.countries.find((one) => one.code === country)?.provinces;
+  useEffect(() => {
+    typed.about = { email: at.email, legalName, born, nationality, country, province, usPerson };
+  }, [at.email, legalName, born, nationality, country, province, usPerson]);
   const wrong = (field: string): boolean => no?.field === field;
   const type =
     <T,>(set: (v: T) => void) =>

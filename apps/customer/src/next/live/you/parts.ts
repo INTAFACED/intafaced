@@ -56,7 +56,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'portal.passkey_unreadable': 'The browser couldn’t read your passkey. Nothing changed.',
   'auth.invalid_credentials': 'That isn’t your password.',
   'auth.too_many_attempts': 'Too many tries. Wait a little, then try again.',
-  'auth.password_policy': 'That password is too easy. Take 12 letters or more.',
+  'auth.password_policy': 'That password is too easy. Take 12 characters or more.',
   'auth.password_breached': 'That password is in a list of stolen ones. Take another.',
   'auth.password_unchanged': 'That is the password you have already.',
   'auth.account_frozen': 'This account is closed or frozen by us. Support can say why.',

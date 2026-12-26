@@ -78,7 +78,7 @@ test('J-identity-03 #4 a new password gets back in and every device with the old
     try {
       await code.fill(decodeURIComponent(proof()));
       await save('short');
-      await expect(page.getByRole('alert')).toContainText('12 letters');
+      await expect(page.getByRole('alert')).toContainText('12 characters');
       await save('TEST-breached-password-0001');
       await expect(page.getByRole('alert')).toContainText('stolen', wait);
       await save(fresh);
