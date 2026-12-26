@@ -24,7 +24,16 @@ const live = <T,>(value: T): Live<T> => {
   const known: Known<T> = { is: 'known', value, at: 0 };
   return { read: () => known, watch: () => () => {} };
 };
-const eth = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true });
+const eth = partial<Market>({
+  id: 'ETH-PERP',
+  base: 'ETH',
+  quote: 'USDC',
+  name: 'Ethereum',
+  kind: 'perp',
+  group: 'crypto',
+  open: true,
+  priceStep: () => '0.1',
+});
 const asset = partial<Asset>({
   id: 'ETH',
   symbol: 'ETH',
@@ -167,13 +176,12 @@ test('"Am I safe?" gets the same answer as on Home', async () => {
 // Catches: the empty line showing a question that no key and no press asks, so that Enter opens a chart instead (seen on the beta on 26 Dec 2026).
 test('the question in the empty line is asked with Tab, and with a press', async () => {
   asksItself = true;
-  await import('../glass/stage-told');
   const field = () => document.querySelector<HTMLInputElement>('input[role=combobox]')!;
   await type('');
   expect(field().placeholder).toBe('Am I safe?');
   await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })));
   expect(field().value).toBe('Am I safe?');
-  await vi.waitFor(() => expect(says()).toContain('Nothing of yours needs you now'));
+  await vi.waitFor(() => expect(says()).toContain('You have no open trades or orders right now'));
   await act(async () => root.unmount());
   root = createRoot(document.getElementById('root')!);
   await type('');
