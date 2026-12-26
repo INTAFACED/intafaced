@@ -163,11 +163,11 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
   const whoNow = valueOf(get(deps.who));
   const signedIn = whoNow?.as === 'person';
   const settingKnown = get(deps.store);
-  const setting = settingKnown.is === 'known' || settingKnown.is === 'old' ? settingKnown.value : EMPTY_SAFE_SETTING;
+  const setting = settingKnown.is === 'known' ? settingKnown.value : EMPTY_SAFE_SETTING;
   const billsKnown = get(deps.bills);
-  const billsList = valueOf(billsKnown) ?? [];
+  const billsList = billsKnown.is === 'known' ? billsKnown.value : [];
   const settingUnreadReason =
-    signedIn && (settingKnown.is === 'unknown' || billsKnown.is === 'unknown')
+    signedIn && (settingKnown.is === 'unknown' || settingKnown.is === 'old' || billsKnown.is === 'unknown' || billsKnown.is === 'old')
       ? ((settingKnown.is === 'unknown' ? settingKnown.why : undefined) ??
         (billsKnown.is === 'unknown' ? billsKnown.why : undefined) ??
         'Your safe money and bills can’t be read right now.')
@@ -292,7 +292,7 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
     if (isPerson && (settingNow.is === 'loading' || billsNow.is === 'loading')) {
       return { is: 'loading' };
     }
-    if (isPerson && (settingNow.is === 'unknown' || billsNow.is === 'unknown')) {
+    if (isPerson && (settingNow.is === 'unknown' || settingNow.is === 'old' || billsNow.is === 'unknown' || billsNow.is === 'old')) {
       const why =
         (settingNow.is === 'unknown' ? settingNow.why : undefined) ??
         (billsNow.is === 'unknown' ? billsNow.why : undefined) ??

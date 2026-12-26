@@ -141,8 +141,8 @@ export function createRisk({
         ? openOrdersMarginHoldOf(readHave.value.places)
         : openOrdersMarginHoldOf(places ? valueOf(places.read()) : null);
     const billsNow = bills ? bills.read() : null;
-    const activeBills = billsNow ? (valueOf(billsNow) ?? []) : [];
-    const unreadSafe = Boolean(billsNow?.is === 'unknown' || safeMoneyUnread?.());
+    const activeBills = billsNow && billsNow.is === 'known' ? billsNow.value : [];
+    const unreadSafe = Boolean((billsNow && billsNow.is !== 'known') || safeMoneyUnread?.());
     const venueMarkets = orNull(ownListing.read());
     return assessLiveDraft(
       {

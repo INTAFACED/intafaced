@@ -56,16 +56,19 @@ function cleanStep(raw: Dec): Dec {
   return cmp(floored, '1') >= 0 ? floored : '1';
 }
 
-/** Safe money already reserved (explicit `safeMoney` or unlocked `bills`), in exact `Dec`. */
-function safeMoneyOf(facts: Facts): Dec {
-  if (facts.safeMoney && isDec(facts.safeMoney) && sign(facts.safeMoney) > 0) return facts.safeMoney;
-  const bills = val(facts.bills);
-  if (!bills || bills.length === 0) return '0';
-  let sum: Dec = '0';
-  for (const bill of bills) {
-    if (!bill.locked && isDec(bill.amount) && sign(bill.amount) > 0) sum = add(sum, bill.amount);
+/** Safe money already reserved (explicit `safeMoney` or unlocked `bills`), in exact `Dec`, or `null` when bills are unread. */
+function safeMoneyOf(facts: Facts): Dec | null {
+  if (facts.bills && facts.bills.is !== 'known') return null;
+  let billsSum: Dec = '0';
+  if (facts.bills && facts.bills.is === 'known') {
+    for (const bill of facts.bills.value) {
+      if (!bill.locked && isDec(bill.amount) && sign(bill.amount) > 0) billsSum = add(billsSum, bill.amount);
+    }
   }
-  return sum;
+  if (facts.safeMoney && isDec(facts.safeMoney) && sign(facts.safeMoney) > 0) {
+    return cmp(facts.safeMoney, billsSum) >= 0 ? facts.safeMoney : billsSum;
+  }
+  return billsSum;
 }
 
 /** Sensible daily loss limit pre-filled from equity and safe money (exact `Dec`, never a float). */
@@ -185,7 +188,10 @@ export function day(facts: Facts): Line | null {
   const lostToday = todayLossOf(facts, rules.today.lost);
   if (lostToday === null || !isBadDay(lostToday, account.equity)) return null;
 
-  const suggested = suggestDayLimit(account.equity, safeMoneyOf(facts));
+  const safeReserved = safeMoneyOf(facts);
+  if (safeReserved === null) return null;
+
+  const suggested = suggestDayLimit(account.equity, safeReserved);
   if (suggested === null) return null;
 
   const until = Number.isFinite(rules.today.until) && rules.today.until > facts.now ? rules.today.until : nextUtcDay(facts.now);

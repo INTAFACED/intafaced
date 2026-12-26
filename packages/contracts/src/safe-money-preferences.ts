@@ -15,6 +15,7 @@ const DAY_MS = 86_400_000;
 const TOMBSTONE_RETENTION_MS = 60 * DAY_MS;
 
 const NON_NEG_DEC_RE = /^(?:0|[1-9]\d{0,17})(?:\.\d{1,18})?$/;
+const ANY_NON_NEG_DEC_RE = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
 const POS_DEC_RE = /^(?:[1-9]\d{0,17}(?:\.\d{1,18})?|0\.0*[1-9]\d*)$/;
 
 /** Exact non-negative canonical decimal string (up to 18 integer and 18 fractional digits, never a JS number). */
@@ -91,7 +92,7 @@ export const EMPTY_SAFE_MONEY_PREFERENCE: SafeMoneyPreferenceValue = {
 };
 
 function splitDec(raw: string | null | undefined): readonly [string, string] | null {
-  if (typeof raw !== 'string' || !NON_NEG_DEC_RE.test(raw)) return null;
+  if (typeof raw !== 'string' || !ANY_NON_NEG_DEC_RE.test(raw)) return null;
   const dot = raw.indexOf('.');
   return dot === -1 ? [raw, ''] : [raw.slice(0, dot), raw.slice(dot + 1).replace(/0+$/, '')];
 }
@@ -139,8 +140,8 @@ export function effectiveSafeMoneyTarget(
   now: number = Date.now(),
 ): string | null {
   if (!value) return null;
+  if (value.target !== null && !NON_NEG_DEC_RE.test(value.target)) return null;
   const explicitParts = value.target === null ? null : splitDec(value.target);
-  if (value.target !== null && explicitParts === null) return null;
   const explicit = explicitParts ? (explicitParts[1] ? `${explicitParts[0]}.${explicitParts[1]}` : explicitParts[0]) : null;
 
   let billsSum = '0';
@@ -149,7 +150,7 @@ export function effectiveSafeMoneyTarget(
     if (bill.locked) continue;
     const dueDays = Math.ceil((bill.dueAt - now) / DAY_MS);
     if (!Number.isFinite(dueDays) || dueDays > SAFE_MONEY_BILL_WINDOW_DAYS) continue;
-    if (!splitDec(bill.amount) || compareExactDec(bill.amount, '0') <= 0) return null;
+    if (!NON_NEG_DEC_RE.test(bill.amount) || compareExactDec(bill.amount, '0') <= 0) return null;
     billsSum = addExactDec(billsSum, bill.amount);
     hasActiveBill = true;
   }

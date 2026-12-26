@@ -65,7 +65,7 @@ function PhoneBills(): JSX.Element | null {
   const safeStatusState = useLive(safeEnabled && plug.safeMoney ? plug.safeMoney.status : NO_SAFE_STATUS);
   const safeStatus = safeStatusState.is === 'known' || safeStatusState.is === 'old' ? safeStatusState.value : undefined;
   const safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
-  const saveError = useKnown(safeEnabled ? plug.safeMoney?.saveError : undefined);
+  const saveError = useKnown(plug.safeMoney?.saveError);
   const account = useKnown(safeEnabled ? plug.account : undefined);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -247,6 +247,11 @@ function PhoneBills(): JSX.Element | null {
         >
           Upcoming bills
         </Title>
+        {saveError && !adding ? (
+          <p className="words ph-b-err" role="status">
+            {saveError}
+          </p>
+        ) : null}
         {billsBlock}
       </Pane>
     );
@@ -428,6 +433,11 @@ function PhoneBills(): JSX.Element | null {
             {adding ? 'Cancel' : '+ Add bill'}
           </button>
         </div>
+        {saveError && !adding ? (
+          <p className="words ph-b-err" role="status">
+            {saveError}
+          </p>
+        ) : null}
         {billsBlock}
       </div>
     </Pane>

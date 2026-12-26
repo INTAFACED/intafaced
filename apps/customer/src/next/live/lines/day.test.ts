@@ -177,4 +177,20 @@ describe('day ("On a bad day")', () => {
     expect(unread?.words).toContain('Closing still works');
     expect(isValidLine(unread!, NOW)).toBe(true);
   });
+
+  it('skips the daily limit offer instead of treating unread bills as $0', () => {
+    const losing = {
+      rules: { is: 'known' as const, at: NOW, value: makeRules({ today: { lost: '250', trades: null, until: TOMORROW } }) },
+    };
+    expect(day(baseFacts({ ...losing, bills: { is: 'unknown', why: 'offline' } }))).toBeNull();
+    expect(day(baseFacts({ ...losing, bills: { is: 'loading' } }))).toBeNull();
+    // Known bills are respected in the suggested daily limit (10k equity - 9k rent = 1k riskable -> $250 cap).
+    const withKnownBill = day(
+      baseFacts({
+        ...losing,
+        bills: { is: 'known', at: NOW, value: [{ id: 'rent', name: 'Rent', amount: '9000', dueDays: 3 }] },
+      }),
+    );
+    expect(withKnownBill?.press).toEqual({ open: 'day-limit', most: '250' });
+  });
 });

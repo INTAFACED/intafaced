@@ -58,7 +58,7 @@ export function BillsPane(): JSX.Element | null {
   const safeStatusState = useLive(safeEnabled && plug.safeMoney ? plug.safeMoney.status : NO_SAFE_STATUS);
   const safeStatus = safeStatusState.is === 'known' || safeStatusState.is === 'old' ? safeStatusState.value : undefined;
   const safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
-  const saveError = useKnown(safeEnabled ? plug.safeMoney?.saveError : undefined);
+  const saveError = useKnown(plug.safeMoney?.saveError);
   const account = useKnown(safeEnabled ? plug.account : undefined);
 
   const [adding, setAdding] = useState(false);
@@ -256,7 +256,14 @@ export function BillsPane(): JSX.Element | null {
         >
           Upcoming bills
         </Title>
-        <div className="mb-body">{billsContent}</div>
+        <div className="mb-body">
+          {saveError && !adding ? (
+            <p className="mb-err" role="status">
+              {saveError}
+            </p>
+          ) : null}
+          {billsContent}
+        </div>
       </Pane>
     );
   }

@@ -314,9 +314,9 @@ const risk = createRisk({
   safeMoneyTarget: () => {
     if (!oneLineOn()) return null;
     const now = safeMoneyStore.read();
-    return now.is === 'known' || now.is === 'old' ? now.value.target : null;
+    return now.is === 'known' ? now.value.target : null;
   },
-  safeMoneyUnread: () => bills.read().is === 'unknown' || (oneLineOn() && safeMoneyStore.read().is === 'unknown'),
+  safeMoneyUnread: () => bills.read().is !== 'known' || (oneLineOn() && safeMoneyStore.read().is !== 'known'),
   have: money.have,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
 });

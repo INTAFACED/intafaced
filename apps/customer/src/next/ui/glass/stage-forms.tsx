@@ -4,6 +4,7 @@ import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../base/one-line.ts';
+import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
@@ -13,7 +14,8 @@ import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, atTarget, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
+import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
+import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
 import { mostLost, withoutStop } from '../columns/no-stop.ts';
@@ -144,6 +146,13 @@ const WHEN = [
   ['at', 'At a price'],
 ] as const;
 type When = (typeof WHEN)[number][0];
+const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
+const NO_SAFE_SETTING: Live<SafeMoneySetting> = still<SafeMoneySetting>({
+  is: 'known',
+  value: { target: null, updatedAt: null, winHandledAt: null },
+  at: 0,
+});
+
 export function TradeForm({
   id,
   market,
@@ -168,11 +177,15 @@ export function TradeForm({
     m = useMarket(market),
     account = useKnown(plug.account),
     positions = useKnown(plug.positions),
-    bills = useKnown(plug.bills),
+    billsFeed = useLive(plug.bills ?? NO_BILLS),
+    bills = billsFeed.is === 'known' ? billsFeed.value : undefined,
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
-    safeSetting = useKnown(safeOn ? plug.safeMoney?.setting : undefined),
+    safeSettingFeed = useLive(safeOn && plug.safeMoney ? plug.safeMoney.setting : NO_SAFE_SETTING),
+    safeSetting = safeSettingFeed.is === 'known' ? safeSettingFeed.value : undefined,
     hasBills = bills?.some((b) => !b.locked) ?? false,
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
+    safeOrBillsUnread =
+      (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   useKnown(plug.previewChanges);
@@ -263,7 +276,7 @@ export function TradeForm({
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
-    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget,
+    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
     impactNotice =
       !less && !blocked && !unread && trouble?.weight !== 'stops'
@@ -638,11 +651,15 @@ function Exchange({
     m = useMarket(a?.own),
     account = useKnown(plug.account),
     positions = useKnown(plug.positions),
-    bills = useKnown(plug.bills),
+    billsFeed = useLive(plug.bills ?? NO_BILLS),
+    bills = billsFeed.is === 'known' ? billsFeed.value : undefined,
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
-    safeSetting = useKnown(safeOn ? plug.safeMoney?.setting : undefined),
+    safeSettingFeed = useLive(safeOn && plug.safeMoney ? plug.safeMoney.setting : NO_SAFE_SETTING),
+    safeSetting = safeSettingFeed.is === 'known' ? safeSettingFeed.value : undefined,
     hasBills = bills?.some((b) => !b.locked) ?? false,
     hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
+    safeOrBillsUnread =
+      (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
     { amount: here, words: balance } = useSaleBalance(plug, a?.symbol),
     all = useMarks(a),
     quote = known(useLive(a?.own ? plug.quote(a.own) : NO_QUOTE));
@@ -676,7 +693,7 @@ function Exchange({
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
     ready = !!s?.draft && !(kind === 'at' && !good(at)),
-    hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget,
+    hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     inCoinMode = inCoins || Boolean(word),
     swapSizingPx =
       (kind === 'at' ? good(at) : null) ??

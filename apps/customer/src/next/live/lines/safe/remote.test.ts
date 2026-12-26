@@ -7,6 +7,7 @@ import {
 } from '@intafaced/contracts/safe-money-preferences';
 import type { ApiClient, ApiResult } from '../../../../shared/api.ts';
 import { CONFLICT } from '../../../../features/watchlists/rebase.ts';
+import { impactLine } from '../../../base/draft-impact-words.ts';
 import type { Bill, Dec, Holding, Known, Live, Who } from '../../../plug.ts';
 import type { Line } from '../../../plug/lines.ts';
 import type { Place, Way } from '../../../plug/money.ts';
@@ -65,6 +66,7 @@ function makeMemoryStorage(seed: Record<string, string> = {}): LegacyStorageLike
 function makeFakeIdentityServer() {
   const rows = new Map<string, { version: number; value: SafeMoneyPreferenceValue }>();
   let offline = false;
+  let failSets = false;
   let setCalls = 0;
   let beforeSet: (() => Promise<void> | void) | null = null;
 
@@ -91,7 +93,7 @@ function makeFakeIdentityServer() {
             beforeSet = null;
             await hook();
           }
-          if (offline) return { ok: false, reason: 'unreachable', status: 0, message: 'network offline' };
+          if (offline || failSets) return { ok: false, reason: 'error', status: 500, message: 'server error' };
           const parsed = safeMoneyPreferenceValueSchema.safeParse(input.value);
           if (!parsed.success) return { ok: false, reason: 'error', status: 412, message: 'identity.preferences_value_invalid' };
           const cur = rows.get(key);
@@ -119,6 +121,9 @@ function makeFakeIdentityServer() {
     },
     setOffline(next: boolean) {
       offline = next;
+    },
+    setFailSets(next: boolean) {
+      failSets = next;
     },
     onNextSet(fn: () => Promise<void> | void) {
       beforeSet = fn;
@@ -503,5 +508,285 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
     await device.remote.flush();
     expect(server.getRow(ALICE).value?.dayOffered).toBe(true);
     expect(server.getRow(ALICE).value?.silence.until?.['day:offer']).toBe(NOW + DAY_MS);
+  });
+
+  it('guards all six audit regressions: dropped-connection deposit check, deleted-bill tombstones, corrupt legacy targets, throwing storage, concurrent ignore increments, and unread silence suppression', async () => {
+    // 1. After an empty read succeeds and then connection drops, a $500 deposit MUST NOT return clear and saves MUST be refused!
+    const server = makeFakeIdentityServer();
+    const clock = { now: NOW };
+    const desk = makeDevice(server, ALICE, makeMemoryStorage(), clock);
+    await desk.refresh();
+    expect(desk.remote.store.read()).toMatchObject({ is: 'known', value: { target: null } });
+
+    const who = makeStore<Known<Who>>({ is: 'known', value: partial<Who>({ as: 'person' }), at: NOW });
+    const have = makeStore<Known<Have>>({
+      is: 'known',
+      value: {
+        everything: '7500',
+        places: [
+          partial<Place>({ where: 'trading', name: 'Trading', keptBy: 'HL', value: '5000', mayLeave: '5000', stuck: [], read: 'known' }),
+          partial<Place>({
+            where: 'wallet',
+            name: 'Your wallet',
+            keptBy: 'Only you',
+            value: '2500',
+            mayLeave: '2500',
+            stuck: [],
+            read: 'known',
+          }),
+        ],
+        holdings: [
+          { asset: 'USDC', name: 'USD Coin', where: 'trading', amount: '5000', value: '5000', change24h: '0' } as Holding,
+          { asset: 'USDC', name: 'USD Coin', where: 'wallet', amount: '2500', value: '2500', change24h: '0' } as Holding,
+        ],
+        gaps: [],
+        flying: [],
+        copied: false,
+      },
+      at: NOW,
+    });
+    const part = createSafeMoneyPart({
+      mode: () => 'test',
+      who,
+      store: desk.remote.store,
+      bills: desk.remote.bills,
+      have,
+      risked: () => null,
+      venueMarkets: () => [],
+      tradingWithdrawable: () => '5000',
+      tradingStays: () => false,
+      ways: makeStore<Known<readonly Way[]>>({ is: 'known', value: [], at: NOW }),
+      moves: makeStore({ is: 'known', value: [], at: NOW }),
+      trades: makeStore({ is: 'known', value: [], at: NOW }),
+      platformFeeBps: () => '0',
+      moneyPreview: (d) => ({ amount: d.amount === 'all' ? '500' : (d.amount as Dec) }),
+      now: () => clock.now,
+    });
+
+    server.setOffline(true);
+    await desk.refresh();
+    expect(desk.remote.store.read().is).toBe('unknown');
+    expect(part.status.read().is).toBe('unknown');
+    expect(part.setTarget('1000')).toBe(false);
+    const depositAfterDrop = part.checkMove({ do: 'move', asset: 'USDC', amount: '500', from: 'wallet', to: 'trading' });
+    expect(depositAfterDrop.is).toBe('unknown');
+    expect(depositAfterDrop.holdMs).toBe(SAFE_DIP_HOLD_MS);
+    expect(depositAfterDrop.line?.button).toBe('Leave it');
+
+    // 2 & 3a. Legacy migration MUST NOT resurrect server-deleted bills and corrupt legacy target MUST NOT wipe valid $8,000 server target!
+    server.setOffline(false);
+    server.rows.set(ALICE, {
+      version: 2,
+      value: {
+        ...EMPTY_SAFE_MONEY_PREFERENCE,
+        target: '8000',
+        targetUpdatedAt: NOW - 10_000,
+        removedBills: { 'bill:rent': NOW - 5_000 },
+      },
+    });
+    const oldBrowser = makeMemoryStorage({
+      [`intafaced.next.${ALICE}:0xabc:hl:own.safe-money`]: JSON.stringify({
+        target: 'corrupt-junk',
+        updatedAt: NOW + 99_999,
+        winHandledAt: null,
+      }),
+      [`intafaced.next.${ALICE}:0xabc:hl:own.upcoming-bills`]: JSON.stringify([
+        { id: 'bill:rent', name: 'Rent', amount: '200', dueAt: NOW + 4 * DAY_MS, dueDays: 4 },
+      ]),
+    });
+    const legacyDevice = makeDevice(server, ALICE, oldBrowser, clock);
+    await legacyDevice.refresh();
+    legacyDevice.remote.store.read();
+    await legacyDevice.remote.flush();
+    expect(server.getRow(ALICE).value?.target).toBe('8000');
+    expect(server.getRow(ALICE).value?.bills).toEqual([]);
+
+    // 3b. Failing storage scan MUST NOT mark migrated permanently -> migrates once storage recovers!
+    server.rows.delete(BOB);
+    let throwStorage = true;
+    const realBobStorage = makeMemoryStorage({
+      [`intafaced.next.${BOB}:0xabc:hl:own.safe-money`]: JSON.stringify({ target: '3500', updatedAt: NOW - 1000, winHandledAt: null }),
+    });
+    const flakyStorage: LegacyStorageLike = {
+      get length() {
+        if (throwStorage) throw new Error('storage busy');
+        return realBobStorage.length;
+      },
+      key: (i) => realBobStorage.key(i),
+      getItem: (k) => realBobStorage.getItem(k),
+      setItem: (k, v) => realBobStorage.setItem(k, v),
+    };
+    const bobDevice = makeDevice(server, BOB, flakyStorage, clock);
+    await bobDevice.refresh();
+    bobDevice.remote.store.read();
+    await bobDevice.remote.flush();
+    expect(server.getRow(BOB).version).toBe(0);
+    throwStorage = false;
+    await bobDevice.refresh();
+    bobDevice.remote.store.read();
+    await bobDevice.remote.flush();
+    expect(server.getRow(BOB).value?.target).toBe('3500');
+
+    // 4a. Two devices starting at ignored=1 concurrently calling ignore MUST converge to 3 (silenced)!
+    server.rows.set(ALICE, {
+      version: 5,
+      value: { ...EMPTY_SAFE_MONEY_PREFERENCE, silence: { ignored: { 'leave:BTC-PERP:no-stop': 1 } } },
+    });
+    const devA = makeDevice(server, ALICE, makeMemoryStorage(), clock);
+    const devB = makeDevice(server, ALICE, makeMemoryStorage(), clock);
+    await devA.refresh();
+    await devB.refresh();
+    server.onNextSet(async () => {
+      devB.remote.store.silence.set({ ignored: { 'leave:BTC-PERP:no-stop': 2 } });
+      await devB.remote.flush();
+    });
+    devA.remote.store.silence.set({ ignored: { 'leave:BTC-PERP:no-stop': 2 } });
+    await devA.remote.flush();
+    expect(server.getRow(ALICE).value?.silence.ignored['leave:BTC-PERP:no-stop']).toBe(3);
+
+    // 4b. When silence is unread/offline, createLines suppresses non-forced non-unread lines while still allowing forced/unread!
+    server.setOffline(true);
+    await devA.refresh();
+    const linesOffline = createLines({
+      mode: () => 'test',
+      account: makeStore({
+        is: 'known',
+        value: { equity: '5000', free: '5000', withdrawable: '5000', marginUsed: '0', openProfit: '0' },
+        at: NOW,
+      }),
+      positions: makeStore({ is: 'known', value: [], at: NOW }),
+      orders: makeStore({ is: 'known', value: [], at: NOW }),
+      markets: makeStore({ is: 'known', value: [], at: NOW }),
+      quotes: makeStore({ is: 'known', value: {}, at: NOW }),
+      dangers: makeStore({ is: 'known', value: [], at: NOW }),
+      silence: devA.remote.store.silence,
+      dayOffered: devA.remote.store.dayOffered,
+      speakers: [
+        () => ({
+          id: 'leave:BTC-PERP:no-stop',
+          moment: 'leave',
+          urgency: 'unprotected',
+          words: 'BTC has no stop.',
+          button: 'Add a stop',
+          press: { open: 'stop', market: 'BTC-PERP' },
+          stake: '500',
+          until: null,
+        }),
+      ],
+      on: true,
+      now: () => NOW,
+    });
+    expect(linesOffline.lines.now.read()).toMatchObject({ is: 'known', value: null });
+
+    // B2: Failed legacy migration SET while GET succeeds MUST back off and cap retries — never hammer svc-identity!
+    server.setOffline(false);
+    server.setFailSets(true);
+    const migClock = { now: NOW };
+    const migStorage = makeMemoryStorage({
+      [`intafaced.next.${BOB}:0xabc:hl:own.safe-money`]: JSON.stringify({ target: '4500', updatedAt: NOW - 1000, winHandledAt: null }),
+    });
+    server.rows.delete(BOB);
+    const bobMig = makeDevice(server, BOB, migStorage, migClock);
+    const setsBeforeMig = server.setCalls;
+    await bobMig.refresh();
+    // Repeated reads immediately after failure must NOT trigger another SET inside the 60s backoff window.
+    for (let i = 0; i < 10; i += 1) {
+      bobMig.remote.store.read();
+      await bobMig.remote.flush();
+    }
+    expect(server.setCalls - setsBeforeMig).toBe(1);
+    // Even after advancing time past 3 backoff intervals with fresh server reads, migration caps at 3 attempts and never loops forever.
+    for (let step = 0; step < 6; step += 1) {
+      migClock.now += 5 * 60_000;
+      await bobMig.refresh();
+      bobMig.remote.store.read();
+      await bobMig.remote.flush();
+    }
+    expect(server.setCalls - setsBeforeMig).toBe(3);
+    server.setFailSets(false);
+
+    // B4/B5: Order impact with unread safe money/bills and 0 other open positions produces honest unknown notice (not safe / not null)!
+    const unreadImpactAcc = buildImpactAccount({
+      account: { mode: 'standard', equity: '5000', crossAvailable: '5000', positions: [], orders: [], markets: [] } as never,
+      venueMarkets: [
+        {
+          symbol: 'BTC-PERP',
+          kind: 'perp',
+          tickSize: '1',
+          mark: { known: true, value: '100000' },
+          takerFeeBps: { known: true, value: '5' },
+          makerFeeBps: { known: true, value: '2' },
+          funding: { known: true, value: { rate: '0', intervalSeconds: 3600 } },
+          listedBy: { known: true, value: { kind: 'native' } },
+          marginTiers: {
+            known: true,
+            value: [{ fromNotional: '0', maxLeverageBps: 200_000, maintenanceRate: '0.025', maintenanceDeduction: '0' }],
+          },
+        } as never,
+      ],
+      tradingWithdrawable: '5000',
+      safeOutsideCash: '2500',
+      bills: [],
+      safeMoneyTarget: null,
+      safeMoneyUnread: true,
+      draftBook: null,
+      draftMarketId: 'BTC-PERP',
+      now: NOW,
+    });
+    const rawImpact = assessDraftImpact(unreadImpactAcc, {
+      symbol: 'BTC-PERP',
+      side: 'long',
+      kind: 'market',
+      size: '0.01',
+      leverage: 5,
+      marginMode: 'cross',
+    });
+    expect(rawImpact.status).toBe('unknown');
+    const notice = impactLine(
+      {
+        status: rawImpact.status,
+        unknownReasons: rawImpact.unknownReasons,
+        withdrawableAfter: rawImpact.withdrawableAfter,
+        outsideCash: '2500',
+        tradesInDanger: [],
+        billsInDanger: [],
+        smallestCut: rawImpact.smallestCut,
+      },
+      { base: 'BTC', hasContext: true, sized: true },
+    );
+    expect(notice).not.toBeNull();
+    expect(notice?.sentence).toContain('your safe money and bills aren’t loaded yet');
+
+    // B6: Unread/loading dayOffered suppresses the one-time daily limit offer so it never resurrects offline!
+    const unreadDayLines = createLines({
+      mode: () => 'test',
+      account: makeStore({
+        is: 'known',
+        value: { equity: '10000', free: '10000', withdrawable: '10000', marginUsed: '0', openProfit: '0' },
+        at: NOW,
+      }),
+      positions: makeStore({ is: 'known', value: [], at: NOW }),
+      orders: makeStore({ is: 'known', value: [], at: NOW }),
+      markets: makeStore({ is: 'known', value: [], at: NOW }),
+      quotes: makeStore({ is: 'known', value: {}, at: NOW }),
+      dangers: makeStore({ is: 'known', value: [], at: NOW }),
+      rules: makeStore({
+        is: 'known',
+        at: NOW,
+        value: {
+          dayLoss: { now: null, coming: null },
+          pause: { now: null, coming: null },
+          count: { now: null, coming: null },
+          done: null,
+          today: { lost: '300', trades: null, until: NOW + DAY_MS },
+          met: null,
+        },
+      }),
+      silence: makeStore({ is: 'known', value: { ignored: {} }, at: NOW }),
+      dayOffered: makeStore({ is: 'loading' }),
+      on: true,
+      now: () => NOW,
+    });
+    expect(unreadDayLines.lines.now.read()).toMatchObject({ is: 'known', value: null });
   });
 });

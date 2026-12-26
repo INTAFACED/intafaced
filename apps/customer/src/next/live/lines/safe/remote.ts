@@ -31,9 +31,9 @@ import type { Bill, Dec, Known, Live, Time } from '../../../plug.ts';
 import type { Line, Silence } from '../../../plug/lines.ts';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { normalizeBills } from '../../risk/bills.ts';
-import { has, live, map, type Answer, type Get, type Store } from '../../store.ts';
+import { derive, has, map, type Answer, type Get, type Store } from '../../store.ts';
 import { formatDec } from './math.ts';
-import { normalizeSafeSetting, parseSafeAmount, type SafeMoneyStore } from './store.ts';
+import { parseSafeAmount, type SafeMoneyStore } from './store.ts';
 
 export type SafeMoneyRecord = Pick<SafeMoneyPreference, 'version' | 'value'>;
 
@@ -87,7 +87,12 @@ type SafeMoneyOp =
   | { readonly kind: 'setTarget'; readonly target: Dec | null; readonly at: Time }
   | { readonly kind: 'winHandled'; readonly at: Time }
   | { readonly kind: 'billsDiff'; readonly upserts: readonly SafeMoneyBill[]; readonly removedIds: readonly string[]; readonly now: Time }
-  | { readonly kind: 'silenceDelta'; readonly delta: Silence; readonly now: Time }
+  | {
+      readonly kind: 'silenceDelta';
+      readonly ignoreIncrements: Readonly<Record<string, number>>;
+      readonly until: Readonly<Record<string, Time>>;
+      readonly now: Time;
+    }
   | { readonly kind: 'dayOffered' }
   | {
       readonly kind: 'dismiss';
@@ -96,7 +101,11 @@ type SafeMoneyOp =
     }
   | { readonly kind: 'migrate'; readonly legacy: SafeMoneyPreferenceValue; readonly now: Time };
 
-function toPreferenceBills(list: readonly Bill[], now: Time): readonly SafeMoneyBill[] {
+function toPreferenceBills(
+  list: readonly Bill[],
+  now: Time,
+  stampUpdatedAt: number = Math.max(0, Math.trunc(now)),
+): readonly SafeMoneyBill[] {
   const clean = normalizeBills(list, now);
   return clean.slice(0, SAFE_MONEY_MAX_BILLS).map((b): SafeMoneyBill => ({
     id: b.id.slice(0, SAFE_MONEY_BILL_ID_MAX),
@@ -104,7 +113,7 @@ function toPreferenceBills(list: readonly Bill[], now: Time): readonly SafeMoney
     amount: b.amount,
     dueAt: Math.max(0, Math.trunc(b.dueAt ?? now + b.dueDays * DAY_MS)),
     ...(b.locked ? { locked: true } : {}),
-    updatedAt: Math.max(0, Math.trunc(now)),
+    updatedAt: Math.max(0, Math.trunc(stampUpdatedAt)),
   }));
 }
 
@@ -182,9 +191,17 @@ function applySafeMoneyOp(latest: SafeMoneyPreferenceValue, op: SafeMoneyOp): Sa
       };
     }
     case 'silenceDelta': {
+      const ignored: Record<string, number> = { ...latest.silence.ignored };
+      for (const [k, inc] of Object.entries(op.ignoreIncrements)) {
+        if (inc > 0) ignored[k] = Math.min(1_000_000, (ignored[k] ?? 0) + inc);
+      }
+      const until: Record<string, number> = { ...latest.silence.until };
+      for (const [k, ts] of Object.entries(op.until)) {
+        if (ts > op.now) until[k] = Math.max(until[k] ?? 0, ts);
+      }
       const patch: SafeMoneyPreferenceValue = {
         ...EMPTY_SAFE_MONEY_PREFERENCE,
-        silence: op.delta,
+        silence: Object.keys(until).length > 0 ? { ignored, until } : { ignored },
       };
       const merged = mergeSafeMoneyPreferences(latest, patch, op.now);
       return { ...latest, silence: merged.silence };
@@ -245,16 +262,17 @@ function sanitizeLegacySilence(raw: unknown): Silence {
   return Object.keys(until).length > 0 ? { ignored, until } : { ignored };
 }
 
+export type LegacyReadResult = { readonly ok: true; readonly value: SafeMoneyPreferenceValue | null } | { readonly ok: false };
+
 /**
  * Scan legacy browser `localStorage` keys belonging strictly to THIS authenticated `userId`
  * (`intafaced.next.<userId>:...`). Never reads keys belonging to another user or to visitors.
+ *
+ * Legacy bills carry `updatedAt: 0` so they can never resurrect a bill already deleted on the server.
+ * Malformed or null legacy targets are skipped so corrupt browser data can never clear a valid server target.
  */
-export function readLegacyBrowserSafeMoney(
-  userId: string,
-  box: LegacyStorageLike | null | undefined,
-  now: Time,
-): SafeMoneyPreferenceValue | null {
-  if (!box) return null;
+export function readLegacyBrowserSafeMoney(userId: string, box: LegacyStorageLike | null | undefined, now: Time): LegacyReadResult {
+  if (!box) return { ok: true, value: null };
   const userPrefix = `intafaced.next.${userId}:`.toLowerCase();
   let acc: SafeMoneyPreferenceValue = EMPTY_SAFE_MONEY_PREFERENCE;
   let foundAny = false;
@@ -271,23 +289,34 @@ export function readLegacyBrowserSafeMoney(
       } catch {
         continue;
       }
-      if (key.endsWith('.safe-money')) {
-        const setting = normalizeSafeSetting(parsed as Partial<SafeMoneySetting>);
-        if (setting.target !== null || setting.updatedAt !== null || setting.winHandledAt !== null) {
+      if (key.endsWith('.safe-money') && parsed && typeof parsed === 'object') {
+        const obj = parsed as { target?: unknown; updatedAt?: unknown; winHandledAt?: unknown };
+        const parsedTarget = typeof obj.target === 'string' ? parseSafeAmount(obj.target) : null;
+        const target = parsedTarget !== null ? formatDec(parsedTarget) : null;
+        const targetUpdatedAt =
+          target !== null
+            ? typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt)
+              ? Math.max(0, Math.trunc(obj.updatedAt))
+              : 0
+            : null;
+        const winHandledAt =
+          typeof obj.winHandledAt === 'number' && Number.isFinite(obj.winHandledAt) ? Math.max(0, Math.trunc(obj.winHandledAt)) : null;
+        if (target !== null || winHandledAt !== null) {
           foundAny = true;
           acc = mergeSafeMoneyPreferences(
             acc,
             {
               ...EMPTY_SAFE_MONEY_PREFERENCE,
-              target: setting.target,
-              targetUpdatedAt: setting.updatedAt !== null ? Math.max(0, Math.trunc(setting.updatedAt)) : setting.target !== null ? 0 : null,
-              winHandledAt: setting.winHandledAt !== null ? Math.max(0, Math.trunc(setting.winHandledAt)) : null,
+              target,
+              targetUpdatedAt,
+              winHandledAt,
             },
             now,
           );
         }
       } else if (key.endsWith('.upcoming-bills') && Array.isArray(parsed)) {
-        const bills = toPreferenceBills(parsed as Bill[], now);
+        // Legacy bills had no per-bill updatedAt: stamp 0 so any server deletion tombstone (> 0) wins.
+        const bills = toPreferenceBills(parsed as Bill[], now, 0);
         if (bills.length > 0) {
           foundAny = true;
           acc = mergeSafeMoneyPreferences(acc, { ...EMPTY_SAFE_MONEY_PREFERENCE, bills: [...bills] }, now);
@@ -304,9 +333,9 @@ export function readLegacyBrowserSafeMoney(
       }
     }
   } catch {
-    return null;
+    return { ok: false };
   }
-  return foundAny && !isEmptyPreference(acc) ? acc : null;
+  return { ok: true, value: foundAny && !isEmptyPreference(acc) ? acc : null };
 }
 
 export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemote {
@@ -323,6 +352,10 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
   let lastSaveError: { user: string; words: string } | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   const migratingUsers = new Set<string>();
+  const migrationBackoffUntil = new Map<string, number>();
+  const migrationFailures = new Map<string, number>();
+  const MIGRATION_MAX_RETRIES = 3;
+  const MIGRATION_BACKOFF_MS = 60_000;
 
   const watchers = new Set<() => void>();
   let stamp = {};
@@ -359,7 +392,12 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
   function maybeMigrate(user: string, serverVersion: number, serverValue: SafeMoneyPreferenceValue | null): void {
     if (migratingUsers.has(user) || isMigrated(user)) return;
     const now = clock();
-    const legacy = readLegacyBrowserSafeMoney(user, legacyBox, now);
+    const retryAfter = migrationBackoffUntil.get(user) ?? 0;
+    const failures = migrationFailures.get(user) ?? 0;
+    if (failures >= MIGRATION_MAX_RETRIES || now < retryAfter) return;
+    const scan = readLegacyBrowserSafeMoney(user, legacyBox, now);
+    if (!scan.ok) return;
+    const legacy = scan.value;
     if (!legacy) {
       markMigrated(user);
       return;
@@ -378,9 +416,21 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
       .then(async () => {
         if (deps.userId.read() !== user) return;
         const ok = await writeWithRebase(user, entry.op, start);
-        if (ok) markMigrated(user);
+        if (ok) {
+          migrationFailures.delete(user);
+          migrationBackoffUntil.delete(user);
+          markMigrated(user);
+        } else {
+          const nextFailures = (migrationFailures.get(user) ?? 0) + 1;
+          migrationFailures.set(user, nextFailures);
+          migrationBackoffUntil.set(user, clock() + MIGRATION_BACKOFF_MS * nextFailures);
+        }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        const nextFailures = (migrationFailures.get(user) ?? 0) + 1;
+        migrationFailures.set(user, nextFailures);
+        migrationBackoffUntil.set(user, clock() + MIGRATION_BACKOFF_MS * nextFailures);
+      })
       .finally(() => {
         migratingUsers.delete(user);
         unsaved = unsaved.filter((one) => one !== entry);
@@ -393,19 +443,15 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
     get(local);
     const now = get(deps.read(user));
     if (newest?.user !== user) newest = null;
-    if (has(now)) {
-      const serverVal = now.value.value ?? EMPTY_SAFE_MONEY_PREFERENCE;
-      if (now.value.version >= (newest?.version ?? 0)) {
-        newest = { user, version: now.value.version, value: serverVal, at: now.at };
-      }
-      if (!now.late) {
-        maybeMigrate(user, now.value.version, now.value.value);
-      }
+    if (!has(now)) return now;
+    // If the latest refresh failed (offline / unreachable), NEVER keep serving a stale/empty figure as usable!
+    if (now.late) return { missing: 'unread', why: UNREAD_WORDS };
+    const serverVal = now.value.value ?? EMPTY_SAFE_MONEY_PREFERENCE;
+    if (now.value.version >= (newest?.version ?? 0)) {
+      newest = { user, version: now.value.version, value: serverVal, at: now.at };
     }
-    if (!newest) {
-      return map(now, ({ version, value }) => ({ version, value: value ?? EMPTY_SAFE_MONEY_PREFERENCE }));
-    }
-    return { value: newest, at: newest.at, ...(!has(now) || now.late ? { late: true } : {}) };
+    maybeMigrate(user, now.value.version, now.value.value);
+    return { value: newest!, at: newest!.at };
   }
 
   function effectivePref(get: Get): Answer<SafeMoneyPreferenceValue> {
@@ -579,44 +625,38 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
     },
   });
 
-  const settingLive = withSync(
-    live<SafeMoneySetting>(
-      (get) => get(deps.userId) ?? 'visitor',
-      (get) =>
-        map(effectivePref(get), (pref): SafeMoneySetting => ({
-          target: pref.target,
-          updatedAt: pref.targetUpdatedAt,
-          winHandledAt: pref.winHandledAt,
-        })),
-    ),
+  /** Strict live view: never downgrades an offline/unread failure to stale `old` data. */
+  const strictLive = <T>(work: (get: Get) => Answer<T>): Live<T> =>
+    withSync(
+      derive<Known<T>>((get) => {
+        const now = work(get);
+        if (has(now)) return now.late ? { is: 'unknown', why: UNREAD_WORDS } : { is: 'known', value: now.value, at: now.at };
+        return now.missing === 'loading' ? { is: 'loading' } : { is: 'unknown', why: now.why };
+      }),
+    );
+
+  const settingLive = strictLive<SafeMoneySetting>((get) =>
+    map(effectivePref(get), (pref): SafeMoneySetting => ({
+      target: pref.target,
+      updatedAt: pref.targetUpdatedAt,
+      winHandledAt: pref.winHandledAt,
+    })),
   );
 
-  const billsLive = withSync(
-    live<readonly Bill[]>(
-      (get) => get(deps.userId) ?? 'visitor',
-      (get) => map(effectivePref(get), (pref) => fromPreferenceBills(pref.bills, clock())),
-    ),
-  );
+  const billsLive = strictLive<readonly Bill[]>((get) => map(effectivePref(get), (pref) => fromPreferenceBills(pref.bills, clock())));
 
-  const silenceLive = withSync(
-    live<Silence>(
-      (get) => get(deps.userId) ?? 'visitor',
-      (get) => map(effectivePref(get), (pref): Silence => pref.silence),
-    ),
-  );
+  const silenceLive = strictLive<Silence>((get) => map(effectivePref(get), (pref): Silence => pref.silence));
 
-  const dayOfferedLive = withSync(
-    live<boolean>(
-      (get) => get(deps.userId) ?? 'visitor',
-      (get) => map(effectivePref(get), (pref) => pref.dayOffered),
-    ),
-  );
+  const dayOfferedLive = strictLive<boolean>((get) => map(effectivePref(get), (pref) => pref.dayOffered));
 
+  let cachedSaveError: Known<string | null> = { is: 'known', value: null, at: 0 };
   const saveError: Live<string | null> = {
     read(): Known<string | null> {
       const user = deps.userId.read();
       const words = user !== null && lastSaveError?.user === user ? lastSaveError.words : null;
-      return { is: 'known', value: words, at: 0 };
+      if (cachedSaveError.is === 'known' && cachedSaveError.value === words) return cachedSaveError;
+      cachedSaveError = { is: 'known', value: words, at: 0 };
+      return cachedSaveError;
     },
     watch(onChange) {
       const a = local.watch(onChange);
@@ -637,17 +677,17 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
       const curAns = effectivePref(peek);
       if (!has(curAns)) return;
       const cur = curAns.value.silence;
-      const ignoredDelta: Record<string, number> = {};
+      const ignoreIncrements: Record<string, number> = {};
       for (const [k, v] of Object.entries(next.ignored)) {
-        if (v > (cur.ignored[k] ?? 0)) ignoredDelta[k] = v;
+        const diff = v - (cur.ignored[k] ?? 0);
+        if (diff > 0) ignoreIncrements[k] = diff;
       }
-      const untilDelta: Record<string, number> = {};
+      const until: Record<string, number> = {};
       for (const [k, v] of Object.entries(next.until ?? {})) {
-        if (v > (cur.until?.[k] ?? 0)) untilDelta[k] = v;
+        if (v > (cur.until?.[k] ?? 0)) until[k] = v;
       }
-      if (Object.keys(ignoredDelta).length === 0 && Object.keys(untilDelta).length === 0) return;
-      const delta: Silence = Object.keys(untilDelta).length > 0 ? { ignored: ignoredDelta, until: untilDelta } : { ignored: ignoredDelta };
-      enqueue(user, { kind: 'silenceDelta', delta, now: clock() });
+      if (Object.keys(ignoreIncrements).length === 0 && Object.keys(until).length === 0) return;
+      enqueue(user, { kind: 'silenceDelta', ignoreIncrements, until, now: clock() });
     },
   };
 

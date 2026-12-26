@@ -85,6 +85,20 @@ describe('safe-money-preferences contract', () => {
         NOW,
       ),
     ).toBe('8000.123456789012345678');
+
+    // Sum exceeding 18 integer digits must still compare cleanly against an explicit target
+    expect(
+      effectiveSafeMoneyTarget(
+        {
+          target: '1',
+          bills: [
+            { id: 'b1', name: 'Big1', amount: '999999999999999999', dueAt: NOW + 4 * DAY_MS },
+            { id: 'b2', name: 'Big2', amount: '1', dueAt: NOW + 5 * DAY_MS },
+          ],
+        },
+        NOW,
+      ),
+    ).toBe('1000000000000000000');
   });
 
   it('mergeSafeMoneyPreferences is commutative, idempotent, preserves newer server values, and respects bill tombstones', () => {

@@ -82,6 +82,7 @@ function plainUnknownReason(raw: string | undefined): string {
   if (low.includes('margin mode')) return 'the margin mode for this market hasn’t loaded yet';
   if (low.includes('open orders')) return 'your open orders haven’t loaded yet';
   if (low.includes('funding')) return 'funding rates aren’t loaded yet';
+  if (low.includes('cash reserve')) return 'your safe money and bills aren’t loaded yet';
   if (low.includes('withdrawable') || low.includes('outside cash') || low.includes('cash'))
     return 'your available cash isn’t fully loaded yet';
   if (low.includes('order book') || low.includes('book') || low.includes('depth')) return 'the order book isn’t loaded yet';
@@ -217,8 +218,7 @@ function billDetail(
     const rawUsable = sub(add(ticketNonNeg, outsideCents), fundingCents);
     const usableCents = cmp(rawUsable, '0') > 0 ? rawUsable : '0';
     const rawShort = sub(needCents, usableCents);
-    const shortfall =
-      cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
+    const shortfall = cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
     if (earlierBills) {
       return { shortfall, note: ` (${usd(needCents)} due, ${usd(usableCents)} left)` };
     }
@@ -239,8 +239,7 @@ function billDetail(
   const availFloor = round(b.availableAfter, 2, 'floor');
   const usableCents = cmp(availFloor, '0') > 0 ? availFloor : '0';
   const rawShort = sub(needCents, usableCents);
-  const shortfall =
-    cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
+  const shortfall = cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
   if (earlierBills) {
     return { shortfall, note: ` (${usd(needCents)} due, ${usd(usableCents)} left)` };
   }
@@ -290,7 +289,9 @@ export function impactLine(impact: DraftImpact | undefined, opts: ImpactWordOpti
   if (impact.status === 'unknown') {
     if (opts.hasContext === false) return null;
     const why = plainUnknownReason(impact.unknownReasons[0]);
-    const sentence = why ? `Other trades and bills can’t be checked right now: ${why}.` : 'Other trades and bills can’t be checked right now.';
+    const sentence = why
+      ? `Other trades and bills can’t be checked right now: ${why}.`
+      : 'Other trades and bills can’t be checked right now.';
     return { sentence, parts: [{ text: sentence }], warn: false, cutLabel: null, safeBase: null, safeQuote: null };
   }
 
