@@ -1002,6 +1002,27 @@
     color: var(--w1);
   }
 }
+/* its own line: beside the other two it would leave the words under the trade no room */
+.activity .s-again {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 32px;
+  margin-top: 5px;
+  border-top: var(--hl) solid var(--fill);
+  color: var(--w1);
+  font-size: 12.5px;
+  font-weight: 540;
+  & svg {
+    width: 14px;
+    height: 14px;
+    color: var(--w3);
+  }
+  &:hover svg {
+    color: var(--w1);
+  }
+}
 .activity .a-story footer {
   display: flex;
   align-items: center;

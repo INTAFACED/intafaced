@@ -311,6 +311,7 @@ const Told = ({ name, children }: { name: ReactNode; children: ReactNode }): JSX
 function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Element {
   const m = useMarket(t.market),
     s = t.said,
+    again = useAgain(t),
     parts: string[] = [];
   if (s) {
     if (!isZero(s.price))
@@ -334,10 +335,15 @@ function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Elemen
         <p className="s-said">It had no stop.</p>
       ) : null}
       {children}
+      {again ? (
+        <button type="button" className="s-again" onClick={again}>
+          {AGAIN}
+          <Sign of="go" />
+        </button>
+      ) : null}
       <Foot
         market={t.market}
         id={t.id}
-        trade={t}
         more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
       />
     </>
@@ -371,26 +377,17 @@ function Foot({
   market,
   more,
   id,
-  trade,
 }: {
   market: MarketId;
   more: string;
   /** A trade by its own id. Null: the one that is open. */ id: string | null;
-  trade?: Trade | undefined;
 }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    again = useAgain(trade),
     b = baseOf(plug, market);
   return (
     <footer>
       <span>{more}</span>
-      {again ? (
-        <button type="button" onClick={again}>
-          <Sign of="clock" />
-          {AGAIN}
-        </button>
-      ) : null}
       {plug.deal ? (
         <button type="button" onClick={() => open('', { k: 'deal', market, id })}>
           <Sign of="chart" />

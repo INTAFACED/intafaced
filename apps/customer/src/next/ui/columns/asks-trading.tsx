@@ -6,7 +6,7 @@ import { everyTrade, useKnown, usePlug } from './kit.tsx';
 import { known } from './trail.ts';
 
 export const TRADING_ASK = 'What do my trades say about me?';
-/** Below this many closed trades the answer has nothing to say about how somebody trades. */
+/** With fewer closed trades the answer is hardly more than a list of them. From twenty on it also says how they trade, and it says so itself. */
 const ENOUGH = 5;
 export const tellsTrading = (plug: Plug): boolean => !!plug.reading && (known(everyTrade(plug)?.read() ?? { is: 'loading' })?.length ?? 0) >= ENOUGH;
 export function useAsksTrading(): boolean {
