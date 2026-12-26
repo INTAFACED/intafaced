@@ -169,7 +169,8 @@ it('an account that is only read still leads to its costliest ten minutes', () =
       visitor: true,
       copied: false,
       waits: false,
-      now: { at: 'read', found, asks: null, refused: null, visiting: true },
+      now: { at: 'read', found, asks: null, refused: null, made: null, visiting: true },
+      copy: partial<CopyPart>({ view: () => partial<Plug>({ ...plug, replay: undefined }) }),
     }),
     box = document.createElement('div'),
     root = createRoot(box);
