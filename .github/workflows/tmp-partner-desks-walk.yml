@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ["wish.mjs", "line.mjs phone", "generated", "tests test/e2e/break.test.ts", "tests test/e2e/crash.test.ts test/e2e/door.test.ts", "tests test/e2e/elsewhere.test.ts test/e2e/two-copies.test.ts", "tests test/e2e/practice.test.ts test/e2e/close-today.test.ts", "tests test/e2e/refusals.test.ts src page", "tests test/e2e/leader.test.ts test/e2e/flow.test.ts"]
+        run: ["plant.mjs 1","plant.mjs 2","plant.mjs 3","plant.mjs 4","tests test/e2e/refusals.test.ts src page","tests test/e2e/elsewhere.test.ts test/e2e/two-copies.test.ts","wish.mjs"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

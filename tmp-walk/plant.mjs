@@ -16,9 +16,13 @@ const ALL = [
   ['4 the exchange’s own text reaches the screen', `${S}/page/said.js`, "  if (!text) return null;", "  if (!text) return null;\n  if (text) return text;", [], S, 'npx vitest run page/said.test.ts'],
 ];
 let bad = 0;
+const green = new Map();
+/** A test that fails without the mistake proves nothing about it. */
+const greenWithout = (cwd, test) => { if (!green.has(test)) { const r = run(cwd, test); green.set(test, r.ok); if (!r.ok) console.log('FAIL without any mistake:', test, r.out.slice(-600)); } return green.get(test); };
 for (const [what, file, from, to, build, cwd, test] of ALL.filter((x) => !process.argv[2] || x[0].startsWith(process.argv[2]))) {
   const was = readFileSync(file, 'utf8');
   if (was.split(from).length !== 2) { console.log('FAIL', what, '— the place to plant it was not found'); bad++; continue; }
+  if (!greenWithout(cwd, test)) { bad++; continue; }
   writeFileSync(file, was.replace(from, () => to));
   const built = build.map(([d, c]) => run(d, c)).find((x) => !x.ok), r = built ?? run(cwd, test);
   const names = [...r.out.matchAll(/(?:×|FAIL)\s+(.{10,150})/g)].map((m) => m[1].trim()).slice(0, 3);

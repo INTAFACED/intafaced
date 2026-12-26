@@ -48,7 +48,7 @@ export async function ensureReadings(ctx: Context, recipients: readonly string[]
   const known = new Set(have.map((r) => r.recipient));
   const missing = recipients.filter((r) => !known.has(r));
   if ((await takeReadings(ctx, missing)).length > 0)
-    throw new Refusal('venue.unavailable', 'The exchange didn’t answer just now. Try again in a few seconds.');
+    throw new Refusal('venue.unavailable', 'The starting total of a payout address could not be read. Try again.');
 }
 
 /**

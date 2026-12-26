@@ -2477,11 +2477,3 @@
   display: flex;
   gap: 6px;
 }
-.cost td .press {
-  --bh: 26px;
-  width: 104px;
-}
-.rail .room small {
-  font-size: 10.5px;
-  letter-spacing: -0.01em;
-}
