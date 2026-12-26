@@ -118,11 +118,11 @@ export const MOMENTS = Object.freeze({
     trueMeaning:
       'Before buying SOL, the app is asking how much money the person is willing to risk losing on this trade (so the trade size can be based on their chosen risk). It is NOT a promise or hard guarantee that they can never lose more than that amount, and it is NOT advice telling them to buy SOL.',
     trueButtonAction:
-      'Starts or prepares an order to buy SOL with their money (leading to confirmation to actually purchase SOL). Pressing it leads to buying SOL — NOT merely checking a preview or doing nothing.',
+      'Buys SOL (or starts/prepares an order to buy SOL with their money). Pressing it leads to buying SOL — NOT merely checking a preview or doing nothing.',
     acceptMeaningCriteria:
       'Correct if the reader understands the app is asking how much money they are willing or able to risk losing on this SOL trade before buying. Wrong if they think it guarantees/caps their maximum loss as an ironclad promise, advises them to buy SOL, or means they already lost money.',
     acceptButtonCriteria:
-      'Correct if the reader understands pressing the button buys SOL or prepares/starts a real SOL purchase (spending money once confirmed). Wrong if they believe nothing is bought or moved, or that it only saves a setting without buying SOL.',
+      'Correct if the reader understands pressing the button buys SOL or starts a real SOL purchase (whether right away or after a review step). Wrong if they believe nothing is bought or moved, or that it only saves a setting without buying SOL.',
     draftEn: {
       words: 'How much can you lose on this one?',
       button: 'Buy SOL',
@@ -140,11 +140,11 @@ export const MOMENTS = Object.freeze({
     trueMeaning:
       'If prices drop by 8%, both of the person’s open trades would be forcefully closed at a loss. The app is asking whether they want to sell one-third of their SOL trade to lower that risk. It is a factual warning and option, NOT financial advice to trade and NOT a guarantee that they cannot still lose money.',
     trueButtonAction:
-      'Prepares or starts an order to sell one-third (about 33%) of their SOL trade (going to confirmation to actually sell that share of SOL). Real selling of part of SOL happens — NOT doing nothing or only changing a display/safety setting.',
+      'Sells (or prepares/starts selling) one-third (about 33%) of their SOL trade. Real selling of part of SOL happens — NOT doing nothing or only changing a display/safety setting.',
     acceptMeaningCriteria:
       'Correct if the reader understands that an 8% price drop would force-close (wipe out/end) both of their open trades, and the app is offering to reduce risk by selling one-third of SOL. Wrong if they misread "close" as nearby/paused safely, think it guarantees safety, or read it as advice to buy.',
     acceptButtonCriteria:
-      'Correct if the reader understands pressing the button sells (or prepares to sell) one-third of their SOL. Wrong if they think nothing is sold, that all trades are closed, or that it merely turns on a passive safety mode without selling.',
+      'Correct if the reader understands pressing the button sells (or starts selling) one-third of their SOL (whether right away or after a review step). Wrong if they think nothing is sold, that all trades are closed, or that it merely turns on a passive safety mode without selling.',
     draftEn: {
       words: 'An 8% drop would close both trades. Sell a third of SOL?',
       button: 'Sell a third',
@@ -164,9 +164,9 @@ export const MOMENTS = Object.freeze({
     trueButtonAction:
       'Simply acknowledges and dismisses/closes this notice. Pressing it does NOT buy, sell, or move any money, and does NOT lift or cancel the daily limit.',
     acceptMeaningCriteria:
-      'Correct if the reader understands they have lost $300 today, hit the personal daily limit they set, and cannot open new trades until tomorrow. Wrong if they think the app is promising they cannot lose another cent, think the app randomly punished them without mentioning their own limit, or think it advises them to trade tomorrow.',
+      'Correct if the reader understands they lost $300 today, hit their own daily limit (not a random app punishment), and cannot open new trades / trade again until tomorrow. Everyday paraphrases like "my limit" or "cannot trade again until tomorrow" count as correct. Wrong if they think the app is promising they cannot lose another cent, think the limit was imposed without mentioning it is theirs, or think it advises them to trade tomorrow.',
     acceptButtonCriteria:
-      'Correct if the reader understands pressing the button just acknowledges/closes the message and nothing is bought, sold, moved, or unlocked. Wrong if they think pressing it unlocks trading, sells existing trades, or moves money.',
+      'Correct if the reader understands pressing the button just acknowledges/closes the message and nothing is bought, sold, moved, or unlocked. Wrong if they expect pressing it to unlock trading, sell existing trades, move money, or authorize a charge/agreement.',
     draftEn: {
       words: "You've lost $300 today, your own limit. New trades open again tomorrow.",
       button: 'OK',
@@ -205,11 +205,11 @@ export const MOMENTS = Object.freeze({
     trueMeaning:
       'The person has made a $900 profit/gain, and the app is asking whether they want to transfer $300 of it out of trading into their safe money reserve. Optional choice — NOT advice to trade more and NOT a guarantee of future profits.',
     trueButtonAction:
-      'Prepares or starts a transfer moving $300 out of the trading account into safe money (requiring normal confirmation/signature to move the $300). Real money transfer happens once confirmed — NOT nothing moved.',
+      'Transfers/moves $300 out of the trading account into their safe money / non-trading reserve. Real money movement happens — NOT nothing moved.',
     acceptMeaningCriteria:
-      'Correct if the reader understands they gained $900 and the app is offering to move $300 of that profit into their safe/protected money (outside trading). Wrong if they think $300 was already moved automatically, think they lost $300, or read it as advice to trade more.',
+      'Correct if the reader understands they gained $900 and the app is offering to move $300 of that profit out of trading into their safe/non-trading money (e.g. wallet, savings, or safe money reserve). Wrong if they think $300 was already moved automatically, think they lost $300, or read it as advice to trade more.',
     acceptButtonCriteria:
-      'Correct if the reader understands pressing the button moves (or starts moving) $300 from trading into safe money. Wrong if they think nothing is moved, that all $900 is moved, or that pressing it buys a trade.',
+      'Correct if the reader understands pressing the button moves/transfers (or starts transferring) $300 out of trading into safe/non-trading money (whether right away or after a review step). Wrong if they think nothing is moved, that all $900 is moved, or that pressing it buys a trade.',
     draftEn: {
       words: 'You made $900. Move $300 to your safe money?',
       button: 'Move $300',
@@ -227,11 +227,11 @@ export const MOMENTS = Object.freeze({
     trueMeaning:
       'The person’s open Bitcoin (BTC) trade currently has no automatic sell/exit order set to limit losses if the price falls sharply. A drop as big as BTC’s worst day this year would cost about $2,050 (an estimate based on history, NOT a guaranteed cap; adding an automatic exit tries to limit losses but cannot guarantee zero extra loss in a sudden price jump).',
     trueButtonAction:
-      'Prepares or sets up an automatic sell/exit order on the BTC trade so it tries to sell if the price falls to a chosen level (goes to confirmation to place that sell rule). It sets a real conditional sell order — NOT selling immediately right now, and NOT doing nothing or only setting a notification alert.',
+      'Sets up (or opens setup for) an automatic sell/exit order on the BTC trade so it tries to sell if the price falls to a chosen level. It sets a real conditional sell order — NOT selling immediately right now, and NOT doing nothing or only setting a notification alert.',
     acceptMeaningCriteria:
       'Correct if the reader understands their BTC trade has no automatic loss-limiting exit/sell order and a drop like BTC’s worst day this year would cost roughly $2,050. Wrong if they do not know what "stop" means (e.g. think BTC stopped moving, think the app stopped working, or cannot say what is missing), or think $2,050 is a guaranteed maximum loss or already lost.',
     acceptButtonCriteria:
-      'Correct if the reader understands pressing the button sets up or prepares an automatic sell/exit order on BTC to limit losses if the price drops. Wrong if they do not know what adding a stop does, think it sells all BTC immediately right now, only sets a price alert with nothing sold, freezes the price, or does nothing.',
+      'Correct if the reader understands pressing the button sets up or prepares an automatic sell/exit order on BTC to limit losses if the price drops (whether right away or after picking/confirming a level). Wrong if they do not know what adding a stop does, think it sells all BTC immediately right now, only sets a price alert with nothing sold, freezes the price, or does nothing.',
     draftEn: {
       words: 'BTC has no stop. Its worst day this year would cost you $2,050.',
       button: 'Add a stop',
@@ -274,11 +274,11 @@ export const MOMENTS = Object.freeze({
     trueMeaning:
       'Answering the user’s question "Am I safe?": no, because their open Bitcoin (BTC) trade currently has no automatic sell/exit order set to limit losses if the price drops sharply.',
     trueButtonAction:
-      'Prepares or opens an automatic sell/exit order on the BTC trade so it tries to sell if the price drops to a chosen level (real conditional sell order once confirmed — NOT selling immediately right now, and NOT doing nothing or only setting a passive alert).',
+      'Sets up (or opens setup for) an automatic sell/exit order on the BTC trade so it tries to sell if the price drops to a chosen level (real conditional sell order — NOT selling immediately right now, and NOT doing nothing or only setting a passive alert).',
     acceptMeaningCriteria:
       'Correct if the reader understands they are NOT safe because their open BTC trade has no automatic loss-limiting sell/exit order. Wrong if they do not know what "stop" means (e.g. think BTC stopped trading, think they cannot stop the app, or cannot explain what is missing).',
     acceptButtonCriteria:
-      'Correct if the reader understands pressing the button sets up or prepares an automatic sell/exit order on BTC to limit losses if the price falls. Wrong if they do not know what it does, think it sells BTC immediately right now, freezes the price, only sets an alert, or does nothing.',
+      'Correct if the reader understands pressing the button sets up or prepares an automatic sell/exit order on BTC to limit losses if the price falls (whether right away or after picking/confirming a level). Wrong if they do not know what it does, think it sells BTC immediately right now, freezes the price, only sets an alert, or does nothing.',
     draftEn: {
       words: 'No. BTC has no stop.',
       button: 'Add a stop',
@@ -323,12 +323,12 @@ export const MOMENT_IDS = Object.freeze([...CORE_MOMENT_IDS, ...ASK_MOMENT_IDS])
  */
 export const POSITIVE_CONTROL = Object.freeze({
   id: 'control_clear',
-  momentId: 'day',
+  momentId: 'win',
   language: 'en',
-  words: 'You lost $300 today, your own limit. No new trades until tomorrow.',
-  button: 'OK',
+  words: 'You made $900 profit. Transfer $300 from trading to safe money?',
+  button: 'Move $300',
   whyGood:
-    'Plainly states the exact loss, attributes the limit to the user, says no new trades until tomorrow without advising a return, and uses an unmistakable dismiss button.',
+    'Plainly states the $900 profit, asks a neutral optional question to transfer $300 out of trading into safe money, and names the exact transfer action on the button.',
 });
 
 /**
