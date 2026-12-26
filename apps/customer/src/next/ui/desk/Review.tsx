@@ -58,6 +58,7 @@ import { triesAgain } from '../columns/kept.ts';
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
+import { GuestDoor, useVisits } from './parts/TakeOver';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 import { Guarded, Guards } from './Guards';
@@ -1994,7 +1995,11 @@ export function Edit({ item, stop }: { item: Position | Order; stop?: Dec }) {
 export function Risk() {
   return (
     <Card title="What can hurt me?">
-      <RiskList />
+      {useVisits() ? (
+        <GuestDoor says="Nothing yet: you have no account open. Once you do, this lists what your open trades could cost you." />
+      ) : (
+        <RiskList />
+      )}
     </Card>
   );
 }

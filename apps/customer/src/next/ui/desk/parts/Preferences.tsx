@@ -29,22 +29,24 @@ export function TicketOptions() {
         choices={[1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50]}
       />
       <small>Open positions keep their leverage.</small>
-      <div className="spread">
-        Size buttons
-        {options.sizes.map((value, i) => (
-          <select
-            key={i}
-            value={value}
-            aria-label={'Size button ' + (i + 1)}
-            onChange={(e) => set({ ...options, sizes: options.sizes.map((n, j) => (j === i ? Number(e.target.value) : n)) })}
-          >
-            {[1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100].map((n) => (
-              <option key={n} value={n} disabled={n !== value && options.sizes.includes(n)}>
-                {n}%
-              </option>
-            ))}
-          </select>
-        ))}
+      <div className="spread sizeButtons">
+        Sizes
+        <span>
+          {options.sizes.map((value, i) => (
+            <select
+              key={i}
+              value={value}
+              aria-label={'Size button ' + (i + 1)}
+              onChange={(e) => set({ ...options, sizes: options.sizes.map((n, j) => (j === i ? Number(e.target.value) : n)) })}
+            >
+              {[1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100].map((n) => (
+                <option key={n} value={n} disabled={n !== value && options.sizes.includes(n)}>
+                  {n}%
+                </option>
+              ))}
+            </select>
+          ))}
+        </span>
       </div>
       <Switch
         label="Fill and refusal sounds"
