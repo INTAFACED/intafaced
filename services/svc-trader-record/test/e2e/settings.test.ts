@@ -61,9 +61,10 @@ it('with a small share it says how long it takes, and nobody waits with an open 
   // What the tests before have asked.
   await w.reads();
   await w.asked();
-  expect((await w.call('/v1/pace')).body).toEqual({ pointsPerMinute: 50, small: 15, middle: 48, keepDays: null });
+  expect((await w.call('/v1/pace')).body).toEqual({ pointsPerMinute: 50, small: 20, middle: 48, keepDays: null });
   const begun = (await w.call('/v1/records', { address: first!.address })).body;
-  expect(begun.progress.minutesLeft).toBe(15);
+  // Nobody knows how many pages there are before every list is read.
+  expect(begun.progress).toMatchObject({ minutesLeft: null, readTo: null });
   // By now the share of this minute is used up: a list nobody knows the length of counts as a full page.
   await w.until(async () => (await w.asked()).some((line) => line.startsWith('delegatorHistory')), 'the first one is being read');
   const late = await w.call('/v1/records', { address: second!.address, from: new Date(today - 2 * DAY).toISOString() });
@@ -71,7 +72,7 @@ it('with a small share it says how long it takes, and nobody waits with an open 
   // Whatever the first one needs next has to wait for the next minute. The answer didn't.
   expect((await w.reads()).filter((type) => type.startsWith('userFills'))).toEqual([]);
   // Two share the points now, so for both it takes longer.
-  expect(late.body.progress.minutesLeft).toBeGreaterThan(20);
+  expect(late.body.progress).toMatchObject({ minutesLeft: null, isBesideOthers: true });
   await w.service.kill();
   await w.sql`UPDATE records SET state = 'failed', failure = '{"code":"trader_record.internal","says":"over"}' WHERE state = 'reading'`;
 });
