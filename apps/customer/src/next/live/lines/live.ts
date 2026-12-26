@@ -82,6 +82,8 @@ export interface LinesDeps {
   /** Exact venue risk inputs for BEST CUT (`moment: 'open'`, `urgency: 'forced'`), subscribed only when `one-line` is on. */
   readonly risked?: Store<Answer<HurtAccount>>;
   readonly venueMarkets?: Store<Answer<readonly ImpactVenueMarket[]>>;
+  /** True while supporting fee-tier / venue-status / account-mode / summary reads are still in flight (never blocks on permanent unread). */
+  readonly cutLoading?: Store<boolean>;
   /** Past-year daily OHLC candles (`market.pastPrices("SYMBOL 1d")`), subscribed only when `one-line` is on. */
   readonly pastDaily?: (market: MarketId) => Store<Answer<PastDailyPrices | readonly VenueDailyCandle[]>>;
   /** Close-only daily history fallback when `pastDaily` is absent. */
@@ -201,6 +203,7 @@ export function createLines(deps: LinesDeps): {
    */
   const readCutInputs = (facts?: Pick<Facts, 'now' | 'holds' | 'markets'>): LiveCutInputs | null => {
     if (!deps.risked) return null;
+    if (deps.cutLoading?.read()) return null;
     const riskedAns = deps.risked.read();
     if (!has(riskedAns)) return null;
 
@@ -310,6 +313,7 @@ export function createLines(deps: LinesDeps): {
     const silence = readVal(get(deps.silence), EMPTY_SILENCE);
     const riskedAns = deps.risked ? get(deps.risked) : null;
     const venueAns = deps.venueMarkets ? get(deps.venueMarkets) : null;
+    const auxCutLoading = deps.cutLoading ? get(deps.cutLoading) : false;
     let historyLoading = false;
     if (deps.pastDaily && riskedAns && has(riskedAns)) {
       for (const sym of symbolsForCut(riskedAns.value)) {
@@ -326,7 +330,8 @@ export function createLines(deps: LinesDeps): {
       Boolean(deps.risked) &&
       ((riskedAns !== null && 'missing' in riskedAns && riskedAns.missing === 'loading') ||
         (openCount > 0 &&
-          (historyLoading ||
+          (auxCutLoading ||
+            historyLoading ||
             (venueAns !== null && 'missing' in venueAns && venueAns.missing === 'loading') ||
             facts.account.is === 'loading')));
     if (cutInputsLoading) {

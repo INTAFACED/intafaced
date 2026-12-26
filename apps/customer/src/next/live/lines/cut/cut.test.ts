@@ -1170,6 +1170,15 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
     const whileLoading = createLines({ ...sharedDeps, positions: unprotectedPositions, pastDaily: partialPastDaily, on: true });
     expect(whileLoading.lines.now.read()).toEqual({ is: 'known', value: null, at: 0 });
 
+    // 2b. While fee tier / venue status / account mode are still loading, stay silent (NEVER flash "Trading fees aren't loaded yet")
+    const whileFeesLoading = createLines({
+      ...sharedDeps,
+      positions: unprotectedPositions,
+      cutLoading: { read: () => true, watch: () => () => {} },
+      on: true,
+    });
+    expect(whileFeesLoading.lines.now.read()).toEqual({ is: 'known', value: null, at: 0 });
+
     // 3. Switch ON with all pastDaily loaded: BEST CUT fires once with final worst-day figure, leads with 7.6% cliff + date,
     // and reviewNote stays accurate even if draft.share shifts slightly from a live price tick during review!
     const on = createLines({ ...sharedDeps, on: true });
