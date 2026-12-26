@@ -644,7 +644,7 @@ const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get
 const lineKept = keeper(riskScope, { visitor: false });
 const pastDaily = perKey((sym: MarketId) => derive((get) => answered(get(market.pastPrices(`${sym} 1d`)))));
 const isLoadingAnswer = <T>(ans: Answer<T>): boolean => 'missing' in ans && ans.missing === 'loading';
-const cutLoading: Store<boolean> = derive((get) => {
+const cutLoading = derive((get): boolean => {
   const user = get(userId);
   if (user !== null && isLoadingAnswer(answered(get(statusRead(user))))) return true;
   return isLoadingAnswer(account.tier(get)) || isLoadingAnswer(account.mode(get)) || isLoadingAnswer(account.summary(get));
