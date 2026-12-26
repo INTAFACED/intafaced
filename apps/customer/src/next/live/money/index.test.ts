@@ -291,8 +291,19 @@ describe('whose money it is', () => {
     account('0xann', 'ann', '1000');
     w.answers.set('perps-account-summary:0xann', ok({ asset: 'USDC', equity: '1000', free: '700', usedMargin: '0', withdrawable: '700' }));
     const order = (venueOrderId: string, side: string, remaining: string, price: string, locked: string) => ({
-      ...{ venueOrderId, venueClientOrderId: null, symbol: 'SOL-PERP', side, type: 'limit', status: 'open', amount: remaining, remaining },
-      ...{ price, locked, lockedAsset: 'USDC', reduceOnly: false, trigger: null },
+      venueOrderId,
+      venueClientOrderId: null,
+      symbol: 'SOL-PERP',
+      side,
+      type: 'limit',
+      status: 'open',
+      amount: remaining,
+      remaining,
+      price,
+      locked,
+      lockedAsset: 'USDC',
+      reduceOnly: false,
+      trigger: null,
     });
     w.answers.set('o:0xann', ok([order('1', 'buy', '10', '90', '180'), order('2', 'sell', '4', '110', '88')]));
     const money = await import('./index');
