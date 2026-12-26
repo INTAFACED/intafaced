@@ -332,7 +332,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   // An account that has just been read, or left again, begins at its top, wherever the button stood that was pressed.
   const page = useRef<HTMLDivElement>(null),
     isRead = !!reading,
-    wasRead = useRef(isRead);
+    wasRead = useRef<boolean | null>(null);
   useLayoutEffect(() => {
     if (wasRead.current === isRead) return;
     wasRead.current = isRead;
