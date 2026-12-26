@@ -20,6 +20,9 @@ import { short } from '../columns/outcome.ts';
 import { SOME, leftOut } from '../columns/state.tsx';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
+/** "Am I safe?", "What can hurt me?": what of one's own needs one now. */
+export const asksSafe = (text: string): boolean =>
+  /\bwhat (can|could|might|would) hurt me\b|\bwhat needs me\b|\bam i (safe|in danger)\b|\b(biggest|worst) (risk|danger)\b/i.test(text);
 const exactWords = (x: Dec): string => (isDec(x) ? cash(x, false, places(x)).replace('$', '') : x);
 /** The dollars that were typed, to the last digit of them: "$0.001" is no "$0". */
 const inSum = (much: Dec): string => (/\.\d\d\d*[1-9]/.test(much) ? `$${exactWords(much)}` : cash(much).replace(/\.00$/, ''));

@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug';
+import type { Account, Danger, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
 import type { Paid, Rest, Told } from '../../plug/rest';
 import { Commands, useDeskReader } from './Commands';
@@ -35,6 +35,7 @@ const asset = partial<Asset>({
   own: null,
 });
 let paid: Known<readonly Paid[]>;
+let dangers: Known<readonly Danger[]>;
 const watching = new Set<() => void>();
 const told = vi.fn((words: string): Told | null =>
   paid.is === 'known' && /pay in (fees|funding)/.test(words)
@@ -52,6 +53,7 @@ const told = vi.fn((words: string): Told | null =>
 );
 const plug = partial<Plug>({
   mode: 'test',
+  lines: { on: false } as never,
   who: live(partial<Who>({ as: 'person', name: null, blocked: null })),
   rest: partial<Rest>({
     told,
@@ -63,8 +65,9 @@ const plug = partial<Plug>({
   events: live<readonly Event[]>([]),
   markets: live([eth]),
   positions: live([]),
+  holds: live([]),
   orders: live([]),
-  dangers: live([]),
+  dangers: { read: () => dangers, watch: () => () => {} },
   holdings: live([]),
   watchlist: { ...live([]), set: () => undefined },
   quotes: live({}),
@@ -103,6 +106,7 @@ beforeEach(() => {
     throw e;
   });
   paid = { is: 'known', value: [], at: 0 };
+  dangers = { is: 'known', value: [], at: 0 };
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
@@ -132,4 +136,20 @@ test('the answer comes by itself when the account has been read', async () => {
     for (const tell of watching) tell();
   });
   expect(says()).toContain('−$7.25 in fees this week');
+});
+
+// Catches: "No matches" for "Am I safe?" on the desk while Home answers it, with the switch for the one line off.
+test('"Am I safe?" gets the same answer as on Home', async () => {
+  await import('../glass/stage-told');
+  await type('Am I safe?');
+  await vi.waitFor(() => expect(says()).toContain('Nothing of yours needs you now'));
+  dangers = {
+    is: 'known',
+    value: [{ kind: 'closed market', words: 'Apple is closed until Monday', cost: null, fix: null, market: 'AAPL-PERP' }],
+    at: 0,
+  };
+  await type('am I in danger?');
+  await vi.waitFor(() => expect(says()).toContain('One thing to know'));
+  expect(says()).toContain('Apple is closed until Monday');
+  expect(says()).not.toContain('No matches');
 });
