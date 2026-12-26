@@ -17,7 +17,7 @@ import { dateTime } from '../../replay/format';
 import { lostInThem, theTrades } from '../../replay/receipt';
 import { Choice, StopPick } from './Decide';
 import { useKeysHere } from './keys';
-import { TakeAlong } from './Own';
+import { OwnNext, TakeAlong } from './Own';
 import { firstStop, liveRoom, roundUp } from './steps';
 import { HoursContext } from './now';
 import { firstTrade, isBare, useTheirs, type Theirs } from './theirs';
@@ -66,6 +66,16 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
         </button>
       ) : null}
     </div>
+  );
+}
+/** After the ten minutes nobody is asked into them again. What comes then is their own trades, and where these are theirs, to take them along. */
+function Then() {
+  const p = usePlug(),
+    hours = useContext(HoursContext);
+  return p.borrowed?.address === null && p.look ? (
+    <OwnNext live={p} opens={false} ahead={(from) => void hours?.ahead?.(from)} />
+  ) : (
+    <TakeAlong look="minor" />
   );
 }
 /** So long after the panel has opened the ten minutes may still take its head. Later somebody is reading what stands there. */
@@ -294,7 +304,7 @@ function Bare({
           />
         </Choice>
       </div>
-      {!under && <Costliest theirs={theirs} first={here !== null && !theirs.been} />}
+      {theirs.been ? <Then /> : !under && <Costliest theirs={theirs} first={here !== null} />}
       <Worth
         r={r}
         m={m}
@@ -380,7 +390,7 @@ export function Safe({ m }: { m: Market }) {
                     : 'Every trade here has a stop.'}
             </Today>
             {bare.length > 0 && <NextBare r={bare[0]!} />}
-            {!leads && <Costliest theirs={theirs} first={!bare.length} />}
+            {theirs.been ? <Then /> : !leads && <Costliest theirs={theirs} first={!bare.length} />}
           </>
         )}
         <div className="curtainFoot">
