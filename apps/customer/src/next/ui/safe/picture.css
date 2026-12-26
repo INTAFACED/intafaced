@@ -228,6 +228,31 @@
     inset-block: 0;
   }
 }
+/* What the marks of a trade are, each under its own, for as long as somebody points at it. */
+.ap .ap-scale .ap-tag {
+  display: flex;
+  gap: 10px;
+  white-space: nowrap;
+  & b {
+    font-weight: 560;
+    color: var(--ap-ink);
+  }
+  &:not([data-end]) {
+    translate: -50% 0;
+  }
+  &[data-end] {
+    translate: none;
+  }
+  &[data-end='start'] {
+    inset-inline: 0 auto !important;
+  }
+  &[data-end='end'] {
+    inset-inline: auto 0 !important;
+  }
+}
+.ap .ap-row[data-on] {
+  background: var(--ap-lead);
+}
 .ap .ap-row:is([data-cover='none'], [data-cover='late'], [data-cover='part']) .ap-open {
   background: repeating-linear-gradient(-45deg, var(--ap-down) 0 1px, color-mix(in srgb, var(--ap-down) 30%, transparent) 1px 4px);
 }
