@@ -98,7 +98,7 @@ test('a key, a press or a wheel says that the desk is theirs, and then nothing t
   for (const [type, after] of [
     ['keydown', 1_000],
     ['pointerdown', 1_000],
-    ['wheel', 2_000],
+    ['wheel', 2_200],
   ] as const) {
     await draw(plugOf('visitor'));
     await passes(after);
@@ -115,7 +115,7 @@ test('a key, a press or a wheel says that the desk is theirs, and then nothing t
 test('a wheel that only comes to rest on the desk isn’t theirs yet, and one that is turned again is', async () => {
   const coast = async (): Promise<void> => {
     await draw(plugOf('visitor'));
-    for (const rest of [200, 400, 400, 400, 400]) {
+    for (const rest of [200, 400, 500, 600, 600]) {
       await passes(rest);
       await does('wheel');
     }
@@ -130,7 +130,7 @@ test('a wheel that only comes to rest on the desk isn’t theirs yet, and one th
   askAgain();
   root = createRoot(host);
   await coast();
-  await passes(600);
+  await passes(900);
   await does('wheel');
   await passes(12_000);
   expect(recordedAt()).toBe(null);

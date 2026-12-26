@@ -71,9 +71,9 @@ const JUST_CAME = 250;
 const STANDS_MS = 2_700,
   RESTS_MS = 700;
 /** A wheel that somebody turned on the page before goes on for a moment here, and slows down notch by notch. So early it isn't meant for this desk. */
-const COASTS_MS = 1_500,
-  NOTCH_MS = 450,
-  AT_MOST_MS = 3_500;
+const COASTS_MS = 2_000,
+  NOTCH_MS = 700,
+  AT_MOST_MS = 5_000;
 const isSeen = (): boolean => !(document as Document & { prerendering?: boolean }).prerendering && document.visibilityState === 'visible';
 /** Their own trade is the first thing they see of their desk, so its chart gets this long to come. */
 const THEIRS_MS = 2_800;
