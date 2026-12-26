@@ -1,3 +1,4 @@
+import { opensAhead } from '../data/page-away';
 import { changedHands, pageSession } from '../features/session/page-session';
 import { pageAt } from './next-paths';
 import { stopped } from './stopped';
@@ -34,8 +35,7 @@ const SOMEBODYS = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
  * The question is asked as always, and a sign-in that turns up after all changes that desk as one at the door does.
  */
 function standsAhead(): boolean {
-  if (!('prerendering' in document) || document.prerendering !== true) return false;
-  if (new URLSearchParams(location.search).get('from') !== 'film') return false;
+  if (!opensAhead() || new URLSearchParams(location.search).get('from') !== 'film') return false;
   try {
     return !Object.keys(localStorage).some((key) => SOMEBODYS.test(key));
   } catch {

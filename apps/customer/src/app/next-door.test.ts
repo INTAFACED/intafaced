@@ -103,7 +103,7 @@ it.each<[string, { film?: boolean; hidden?: boolean; kept?: string }, () => Resp
   Object.assign(document, { prerendering: hidden });
   const done = openTheApp();
   await vi.waitFor(() => expect(calls).toEqual(['auth.refresh']));
-  await new Promise((go) => setTimeout(go, 30));
+  await vi.dynamicImportSettled();
   expect(opened).toHaveBeenCalledTimes(ahead ? 1 : 0);
   answer(says());
   await done;
