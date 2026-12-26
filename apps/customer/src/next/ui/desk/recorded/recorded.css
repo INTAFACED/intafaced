@@ -79,6 +79,10 @@
     text-align: right;
   }
   /* Four choices beside each other. All of them look the same, because none is advised. */
+  /* The row of the trade gets its height first, and both share only what is left. In a window 730 high it stood behind the choices. */
+  & .ledger:has(> .decide) > .scroll {
+    flex: 1 1 auto;
+  }
   & .decide {
     display: grid;
     flex: 1 0 auto;
