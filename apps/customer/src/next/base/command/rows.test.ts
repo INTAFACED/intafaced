@@ -1024,18 +1024,42 @@ it('offers the tested stop on "Am I safe?" while another trade shares the money,
 
 // Catches: "Am I safe?" falling back to tight shield stops when the walk judge proved a wider joint stop set across shared-money trades.
 it('offers the judge-verified shared-money stop on "Am I safe?" when walk.stops or lines.stops provides it', () => {
-  const tight = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;
-  const bare: Position = { ...ethPos, marginMode: 'cross', mark: '1500', entry: '1500', liquidation: '1000', room: '0.3333', stop: null };
-  const both = [bare, { ...bare, market: 'BTC-PERP' }].map((one) => ({ ...one, guardsRead: 'known' as const }));
+  const tightEth = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;
+  const tightBtc = { do: 'protect', market: 'BTC-PERP', stop: '48500', target: 'keep' } as const;
+  const bareEth: Position = {
+    ...ethPos,
+    marginMode: 'cross',
+    size: '1',
+    mark: '1500',
+    entry: '1500',
+    value: '1500',
+    liquidation: '1000',
+    room: '0.3333',
+    stop: null,
+  };
+  const bareBtc: Position = {
+    ...bareEth,
+    market: 'BTC-PERP',
+    size: '0.02',
+    mark: '50000',
+    entry: '50000',
+    value: '1000',
+    liquidation: '40000',
+    room: '0.2',
+  };
+  const both = [bareEth, bareBtc].map((one) => ({ ...one, guardsRead: 'known' as const }));
   const runAsk = (more: Partial<Plug>) => {
     const prepareStop = vi.fn();
     const plug = basePlug({
       positions: live(both),
-      dangers: live([{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: tight }]),
+      dangers: live([
+        { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '200', fix: tightBtc },
+        { kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: tightEth },
+      ]),
       lines: partial<NonNullable<Plug['lines']>>({
         on: true,
         now: live(null),
-        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' } }),
+        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' }, 'BTC-PERP': { down: '0.20', up: '0.20' } }),
       }),
       ...more,
     });
@@ -1045,6 +1069,7 @@ it('offers the judge-verified shared-money stop on "Am I safe?" when walk.stops 
     box.close();
     return prepareStop.mock.calls[0]?.[0].press;
   };
+  // Even when walk.fix names BTC first, dearest picks ETH ($300 > $200) and stopOf offers walk.stops[ETH] (not tight 1480).
   expect(
     runAsk({
       walkAway: live(
@@ -1066,7 +1091,7 @@ it('offers the judge-verified shared-money stop on "Am I safe?" when walk.stops 
       lines: partial<NonNullable<Plug['lines']>>({
         on: true,
         now: live(null),
-        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' } }),
+        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' }, 'BTC-PERP': { down: '0.20', up: '0.20' } }),
         stops: live({ [ETH.id]: '1368.5' }),
       }),
     }),
