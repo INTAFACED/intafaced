@@ -92,6 +92,8 @@ const madeIn = (plug: Plug, t: string): keyof typeof SPANS | null =>
   namedIn(plug, t).length
     ? null
     : spanIn(t);
+/** What is told from the trades that ended, also when nobody says "my". */
+const PAST = /\b(trades?|traded|win ?rate|won|lost|(?:best|worst|biggest|greatest) (?:\w+ )?(?:day|week|month)|what happened)\b/i;
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 /**
  * Listens to that time for as long as the question stands there, and says how far its reading is. What nobody listens to is never read: asked for the
@@ -131,7 +133,14 @@ export function useAskedTime(plug: Plug, text: string): object {
   const pays = !!plug.rest && (paidAsk(t) !== null || (/\b(fees?|funding)\b/i.test(t) && /\b(i|my|we|our)\b/i.test(t))),
     paidFor = useLive<unknown>((pays && plug.rest?.paid) || NEVER),
     events = useLive<unknown>(pays ? plug.events : NEVER);
-  return useKept([time, trade, stops, holdings, risks, gaps, markets, unread, paidFor, events], () => (risk || mine || pays ? {} : time));
+  // What they made is told from everything booked so far, and only Activity reads that otherwise: "how much did I make on BTC" waited for good.
+  const past = mine || PAST.test(t),
+    by = past ? /\b(?:best|worst|biggest|greatest)\b.*\b(week|month)\b/i.exec(t)?.[1]?.toLowerCase() : undefined,
+    booked = useLive<unknown>((past && plug.money?.days?.('ALL')) || NEVER),
+    whole = useLive<unknown>((by && plug.money?.days?.('ALL', by as 'week' | 'month')) || NEVER);
+  return useKept([time, trade, stops, holdings, risks, gaps, markets, unread, paidFor, events, booked, whole], () =>
+    risk || mine || pays || past ? {} : time,
+  );
 }
 /** "Fees this week", without a word of asking: the account's own answer, or why there is none now. */
 function shortly(plug: Plug, t: string): Asked | null {
