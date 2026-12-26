@@ -51,6 +51,7 @@ async function seen(what, ms) {
   return null;
 }
 let bad = 0,
+  row = 0,
   n = 0;
 async function step(name, does, what, ms = 15_000) {
   const mark = faults.length,
@@ -75,6 +76,13 @@ async function step(name, does, what, ms = 15_000) {
     faults.slice(mark).join(' ; ') || '',
     ok ? '' : `| ${(await words()).slice(-900)}`,
   );
+  // Three in a row that didn't come: the rest would only wait.
+  row = ok ? 0 : row + 1;
+  if (row === 3) {
+    say('STOPPED after', name);
+    await browser.close();
+    process.exit(1);
+  }
   return ok;
 }
 const press = (what, last = false) => {
