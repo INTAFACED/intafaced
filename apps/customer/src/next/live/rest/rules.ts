@@ -112,7 +112,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
       );
     }
     return later
-      ? yes('That is looser than now, so it counts in 24 hours.', 'Until then your rule of now holds.')
+      ? yes('That is looser than now, so it counts in 24 hours.', 'Until then your rule stays as it is.')
       : yes('It counts at once.', 'Making it looser later takes 24 hours.', 'You can always close.');
   }
 
@@ -188,7 +188,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
       to === null ? terms === null : terms !== null && terms.mode === mode && compare(dec(terms.limit) ?? ZERO, dec(to.most) ?? ZERO) === 0;
     if (!now.ok) return failed(now);
     const { active, pending, today } = now.data;
-    if (pending && same(pending.terms)) return answered('It counts in 24 hours. Until then your limit of now holds.');
+    if (pending && same(pending.terms)) return answered('It counts in 24 hours. Until then your limit stays as it is.');
     if (!same(active)) return { result: 'unanswered', words: SILENT };
     if (!to?.hard) return answered(to ? 'It counts from now.' : 'There is no limit on a day any more.');
     const at = Date.now();

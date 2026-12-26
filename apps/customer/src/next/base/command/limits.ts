@@ -82,7 +82,7 @@ export function doneLine(s: Seen, names: Shelf, text: string): Row | null {
           do: {
             to: 'late',
             make: () => {
-              const d = rest(s, order(), 'Done', 'Done');
+              const d = rest(s, order(), 'Done for now', 'Stop new trades');
               return d.to === 'late' ? d.make() : d;
             },
           },

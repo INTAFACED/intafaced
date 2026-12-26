@@ -462,7 +462,7 @@ export function Told({ words, good, title }: { words: string; good: boolean; tit
         <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
       )}
       <div className="body">
-        {good ? <p className="lead">{words}</p> : <Words warn>{words}</Words>}
+        {good ? <p className="lead">{plain(words)}</p> : <Words warn>{plain(words)}</Words>}
         {title ? null : <Soonest most={12} />}
       </div>
     </>
