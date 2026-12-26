@@ -372,7 +372,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       one(
         'clear the copy',
         asked ? 'Clear the copy, and what you did on it' : 'Clear the copied account',
-        'undo copy copied account trades hyperliquid back',
+        // Not "trades" or "hyperliquid": who types those looks for something, and nothing that takes away stands first for them.
+        'undo copy copied account back',
         takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked),
         asked?.asks ?? '',
         { means: `clear|${now.made.copied}|${asked?.revision ?? ''}|${asked?.asks ?? ''}` },
@@ -1309,8 +1310,12 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   }
 
   function door(): void {
-    if (visitor && !plug.who.read().is.startsWith('unk') && !val(plug.who.read())?.next)
-      one('in', 'Sign in or make an account', 'log in sign up register password code passkey door', room(s, 'door'), '', { first: true });
+    if (visitor && !plug.who.read().is.startsWith('unk') && !val(plug.who.read())?.next) {
+      one('in', 'Sign in or make an account', 'log in sign up register password code passkey door out logout', room(s, 'door'), '', {
+        first: true,
+      });
+      one('write', 'Write to Support', 'support help contact customer service message', room(s, 'door', 'write'));
+    }
   }
 }
 

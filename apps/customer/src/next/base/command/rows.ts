@@ -33,6 +33,8 @@ export interface Place {
   id: string;
   title: string;
   kind: 'room' | 'setting' | 'help';
+  /** What people call it besides its title. Typed whole, any of these is this place, before whatever else has the word in it. */
+  called?: readonly string[];
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -919,7 +921,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
         hits.push({ part: 'word', row: wordRow(s, w), tier: w.word.startsWith(typed) ? -2 : f, weight: 0 });
     }
   for (const p of s.places()) {
-    const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`));
+    const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
     if (f !== null || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.

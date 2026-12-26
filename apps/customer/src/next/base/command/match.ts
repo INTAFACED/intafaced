@@ -44,12 +44,12 @@ export function namesOf(names: readonly (string | null | undefined)[], also = ''
 }
 /** The same, remembered, for what is asked for on every key press. */
 const made = new Map<string, Names>();
-export function namedOnce(title: string, also = ''): Names {
-  const k = `${title}|${also}`;
+export function namedOnce(title: string, also = '', called: readonly string[] = []): Names {
+  const k = `${title}|${also}|${called.join('|')}`;
   let n = made.get(k);
   if (!n) {
     if (made.size > 4000) made.clear();
-    made.set(k, (n = namesOf([title], also)));
+    made.set(k, (n = namesOf([title, ...called], also)));
   }
   return n;
 }
