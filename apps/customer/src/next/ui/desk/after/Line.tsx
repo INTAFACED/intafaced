@@ -98,9 +98,9 @@ export function AfterLine({ kind, head }: { kind: string; head?: boolean }) {
     [store],
   );
   if (p.mode === 'watching' || !place || of(place.on) !== kind) return null;
-  const away = gap?.to ? <WhileAway key={gap.to} from={gap.from} to={gap.to} open={open} head={head} /> : null;
   const win = oneLine?.moment === 'win' ? oneLine : null;
   const otherLine = oneLine && !win ? oneLine : null;
+  const away = gap?.to ? <WhileAway key={gap.to} from={gap.from} to={gap.to} open={open} head={head} win={win} /> : null;
   if (head) return otherLine ? null : away;
   if (bare) return <NoStop {...bare} />;
   if (otherLine && (urgencyOf(otherLine) === 'forced' || urgencyOf(otherLine) === 'unprotected')) return <OneLineAfter line={otherLine} />;
@@ -197,14 +197,26 @@ export function useMissed(from: number, to: number): readonly Missed[] {
   spoke.current = list.find((x) => x.id === 'move')?.words ?? spoke.current;
   return list;
 }
-function WhileAway({ from, to, open, head }: { from: number; to: number; open: (kind: string) => void; head?: boolean | undefined }) {
+function WhileAway({
+  from,
+  to,
+  open,
+  head,
+  win = null,
+}: {
+  from: number;
+  to: number;
+  open: (kind: string) => void;
+  head?: boolean | undefined;
+  win?: Line | null;
+}) {
   const p = usePlug(),
     m = useMemory(),
     { go } = useShell(),
     play = usePlayed();
   const made = m.made(to, useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from])));
   const list = useMissed(from, to);
-  if (!list.length) return head ? null : <LastTrade open={open} />;
+  if (!list.length) return head ? null : <LastTrade open={open} win={win} />;
   return (
     <Strip head={head} done={m.forget} label="While you were away">
       <b>{age(from, to)} away</b>
@@ -274,6 +286,8 @@ function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: L
           </button>
         )}
       </Strip>
+    ) : win ? (
+      <OneLineAfter line={win} />
     ) : null;
   // Closed with one press: they belong together.
   const also = trades.filter((t) => t !== last && last.closedAt - t.closedAt < 3_000 && t.closedAt >= since).length;
