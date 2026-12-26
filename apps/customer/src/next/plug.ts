@@ -681,7 +681,10 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'flip'; market: MarketId }
   /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
-  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
+  /** `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
+  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true }
+  /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
+  | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
   /**
    * Every order that waits at its price in one market, or one side of them, moved by the same step: `by` above zero is up, "0.001" of
@@ -824,6 +827,11 @@ export interface Preview {
   stopReach?: { price: Dec; makes: Dec | null; forced?: true; whole?: true };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
+  /**
+   * For `protect all`: each trade that gets its stop, the one that stood for all of it until then, and what the trade makes from the price of now to the new
+   * one, the fee of leaving paid. `was` null: none did. Null there: it can't be told. A trade that isn't in it stays as it is, and `problems` says why.
+   */
+  guards?: readonly { market: MarketId; side: Side; stop: Dec; was: Dec | null; makes: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
   earns?: { amount: Dec; whole: boolean };
   /** The size being exited, from entry, net of its entry fees, funding and actual exit order fee. */

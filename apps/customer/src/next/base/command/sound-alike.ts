@@ -225,6 +225,8 @@ function labelFromDiff(draft: Draft, alt: Draft, cand: Candidate, markets: Reado
     return null;
   }
 
+  if (draft.do === 'protect all' && alt.do === 'protect all') return cand.isPercent ? `or ${cand.altDigits}%?` : null;
+
   if (draft.do === 'protect' && alt.do === 'protect') {
     if (draft.stop !== alt.stop && alt.stop !== 'keep' && alt.stop !== 'none' && alt.stop !== 'entry') {
       return cand.isPercent ? `or ${cand.altDigits}%?` : `or ${fmtPlain(alt.stop)}?`;
