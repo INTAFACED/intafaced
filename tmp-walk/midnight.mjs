@@ -9,7 +9,7 @@ const pay = (w, want) => w.until('the exact pay', async () => (await w.text('.he
 try {
   // One buys before midnight.
   await wait(500); await a.lead('Before eight'); const join = await a.btn('Join it as a member').isVisible(); await a.btn(join ? 'Join it as a member' : 'Member').click(); await a.p.locator('.invite h1').waitFor(); const first = await buy(a);
-  await a.btn('Leader').click(); await a.btn('Close today now').waitFor(); await a.shot('bought');
+  await a.main().click(); await a.btn('Close today now').waitFor(); await a.shot('bought');
   // Another only makes the link before midnight.
   b = await open(size, 'midnight-after', more); await wait(500); await b.lead('After eight'); await b.shot('link-made');
   const at = new Date(); a.ok('all of it before midnight', at.getUTCHours() === 23, at.toISOString());
@@ -18,6 +18,7 @@ try {
   const pressA = a.p.locator('.close-now button').filter({ visible: true }).first();
   a.say('its press says:', await pressA.innerText()); a.ok('who bought before midnight closes that day', !/today/.test(await pressA.innerText()), await a.text('.hero'));
   b.ok('who only made the link still reads the next step', (!join || (await b.btn('Join it as a member').isVisible())) && (await b.btn('Close today now').isVisible()), await b.text('.hero'));
+  if (/the day began/.test(await b.text('.hero')) || !/link made/.test(await b.text('.hero'))) b.ok('the line shows the day that is counted next', !/link made/.test(await b.text('.hero'))); else b.say('the line still shows the day of the link');
   await pressA.click(); await pay(a, first); await wait(500); a.ok(`the exact pay ${first} of the day before`, /Matched/.test(await a.text('.really')), await a.text('.really')); await a.shot('closed');
   a.say('hero:', await a.text('.hero')); a.say('really:', await a.text('.really'));
   a.ok('and today can still be closed', await a.btn('Close today now').isVisible(), await a.text('.hero'));
