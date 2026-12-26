@@ -936,6 +936,9 @@
   text-wrap: balance;
   line-height: 15px;
 }
+.rp-when {
+  white-space: nowrap;
+}
 .rp-ph-top .back-to {
   --bh: 32px;
   --bp: 11px;
