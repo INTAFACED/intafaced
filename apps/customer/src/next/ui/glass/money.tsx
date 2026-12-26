@@ -206,12 +206,15 @@ interface Slice {
 }
 /** The same name where seven parts stand beside each other on a small screen; the whole name stays in the title. */
 const SHORT: Readonly<Record<string, string>> = {
+  'Free in trading': 'Free',
   'Dollars in trading': 'Dollars',
   'Coins in trading': 'Coins',
   'Behind your trades': 'Trades',
   'Behind your orders': 'Orders',
 };
-const FREE: Record<Where, string> = { trading: 'Dollars in trading', wallet: 'Your wallet', spending: 'Spending' },
+/** What can leave. "Dollars in trading" is the name of all that lies there, on Home too, with what is behind the open trades. */
+const FREE: Record<Where, string> = { trading: 'Free in trading', wallet: 'Your wallet', spending: 'Spending' },
+  ALL: Record<Where, string> = { ...FREE, trading: 'Dollars in trading' },
   STUCK: Partial<Record<Place['stuck'][number]['why'], string>> = {
     coins: 'Coins in trading',
     positions: 'Behind your trades',
@@ -240,7 +243,7 @@ function useSlices(): readonly Slice[] {
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
         // a place of which nothing can leave is one part, under its own name
-        name: STUCK[x.why] ?? (Number(p.mayLeave) ? 'Kept back' : FREE[p.where]),
+        name: STUCK[x.why] ?? (Number(p.mayLeave) ? 'Kept back' : ALL[p.where]),
         amount: x.amount,
         is: 'held',
         ...(p.aside ? { aside: p.aside } : {}),
