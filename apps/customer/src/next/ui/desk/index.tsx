@@ -575,8 +575,9 @@ function WorkspaceApp({
   useEffect(() => {
     if (came) show((now) => now ?? { trade: came });
   }, [came]);
-  // A push notification deep-link (`/trade/futures?symbol=BTC-PERP&stop=1`) opens the stop editor for that position once loaded.
-  const positions = val(useFeed(p.positions));
+  // A push notification deep-link (`/trade/futures?symbol=BTC-PERP&stop=1`) opens the stop editor once live position and stops load.
+  const positionsFeed = useFeed(p.positions);
+  const positions = positionsFeed.is === 'known' ? positionsFeed.value : undefined;
   const stopLink = at?.room === 'desk' && at.part === 'stop' ? (at.market ?? place.market) : null;
   const openedStop = useRef<string | null>(null);
   useEffect(() => {
@@ -586,7 +587,7 @@ function WorkspaceApp({
     }
     if (openedStop.current === stopLink || modal || p.mode === 'watching' || !positions?.length) return;
     const match = positions.find((pos) => pos.market === stopLink || base(pos.market) === base(stopLink));
-    if (!match) return;
+    if (!match || match.guardsRead !== 'known') return;
     openedStop.current = stopLink;
     show({ edit: match });
     here?.({ room: 'desk', market: match.market });

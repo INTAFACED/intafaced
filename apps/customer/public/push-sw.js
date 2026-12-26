@@ -9,19 +9,23 @@ function sameSite(href) {
   }
 }
 
+self.addEventListener('activate', (event) => {
+  if (typeof self.clients?.claim === 'function') event.waitUntil(self.clients.claim());
+});
+
 async function openTarget(target) {
   if (typeof self.clients?.matchAll === 'function') {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const win of windows) {
-      if (!win || typeof win.url !== 'string') continue;
+      if (!win || typeof win.url !== 'string' || typeof win.navigate !== 'function') continue;
       try {
         if (new URL(win.url).origin !== self.location.origin) continue;
+        await win.navigate(target);
+        if (typeof win.focus === 'function') await win.focus().catch(() => {});
+        return;
       } catch {
-        continue;
+        // Uncontrolled or unnavigable tab: try another tab or fall back to openWindow(target).
       }
-      if (typeof win.navigate === 'function') await win.navigate(target).catch(() => {});
-      if (typeof win.focus === 'function') await win.focus().catch(() => {});
-      return;
     }
   }
   await self.clients.openWindow(target);

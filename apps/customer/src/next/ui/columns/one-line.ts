@@ -55,8 +55,15 @@ export function usePushOffer(plug: Plug): PushOfferState {
   const alreadyOffered = 'value' in offeredState && offeredState.value === true;
   const tellingState = useLive(plug.person?.telling ?? NO_TELLING);
   const pushWay = 'value' in tellingState ? tellingState.value.ways.find((w) => w.way === 'push') : undefined;
+  const pushHere = pushWay?.state === 'on' && pushWay.here === true;
   const canOffer = Boolean(
-    plug.mode !== 'watching' && plug.person?.can('tell me by') && pushWay && pushWay.state === 'not set up' && !alreadyOffered,
+    plug.mode !== 'watching' &&
+    plug.person?.can('tell me by') &&
+    pushWay &&
+    pushWay.state !== 'off' &&
+    pushWay.state !== 'asked' &&
+    !pushHere &&
+    !alreadyOffered,
   );
 
   const [open, setOpen] = useState(false);
@@ -126,7 +133,7 @@ export function usePushOffer(plug: Plug): PushOfferState {
   }, []);
 
   return {
-    open: open && pushWay?.state !== 'on',
+    open: open && !pushHere,
     busy,
     words,
     needsCode,

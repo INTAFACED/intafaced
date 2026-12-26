@@ -53,7 +53,9 @@ export function Telling(): JSX.Element {
   if (!t) return <Why what="What we tell you" of={[p?.telling]} />;
   const pushWay = t.ways.find((w) => w.way === 'push');
   const canPush = Boolean(p?.can('tell me by') && pushWay && pushWay.state !== 'off');
-  const pushOn = pushWay?.state === 'on';
+  // Show ON only when this very browser holds the verified subscription; another device's registration offers to switch here instead of deleting it.
+  const pushHere = pushWay?.state === 'on' && pushWay.here === true;
+  const pushElsewhere = pushWay?.state === 'on' && !pushHere;
 
   const turn = (id: string, way: Way, on: boolean): void => {
     const key = `${id}:${way}`;
@@ -69,7 +71,7 @@ export function Telling(): JSX.Element {
     setPushBusy(true);
     setPushNote(null);
     void p
-      .do({ do: 'tell me by', way: 'push', to: pushOn ? null : 'this-device' })
+      .do({ do: 'tell me by', way: 'push', to: pushHere ? null : 'this-device' })
       .then((answer) => {
         if (answer.result === 'done') {
           setPushNeedsCode(false);
@@ -123,15 +125,17 @@ export function Telling(): JSX.Element {
               name="Alerts on this device"
               more={
                 pushBusy
-                  ? pushOn
+                  ? pushHere
                     ? 'Turning off…'
                     : 'Turning on…'
                   : (pushNote ??
-                    (pushOn
-                      ? 'Urgent warnings reach you even when the app is closed.'
-                      : 'Get urgent warnings about a bare trade or a near forced close when the app is closed.'))
+                    (pushHere
+                      ? 'Urgent warnings reach you on this device even when the app is closed.'
+                      : pushElsewhere
+                        ? 'Alerts currently go to another device. Turn on here to receive them on this browser instead.'
+                        : 'Get urgent warnings about a bare trade or a near forced close when the app is closed.'))
               }
-              end={<Switch on={pushOn} />}
+              end={<Switch on={pushHere} />}
               press={togglePush}
             />
           </div>

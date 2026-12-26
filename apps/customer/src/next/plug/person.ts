@@ -411,8 +411,8 @@ export interface KeyUse {
 export type Way = 'app' | 'email' | 'push' | 'sms' | 'telegram';
 /** How we may reach this person. What we told them is `plug.daily.inbox`, and `daily.alerts.ways` is the part of this that price alerts use. */
 export interface Telling {
-  /** `off`: we can't send this way now, and `words` says so. */
-  ways: readonly { way: Way; state: 'on' | 'not set up' | 'asked' | 'off'; to: string | null; words: string }[];
+  /** `off`: we can't send this way now, and `words` says so. `here`: for `push`, true only when this browser holds the active subscription. */
+  ways: readonly { way: Way; state: 'on' | 'not set up' | 'asked' | 'off'; to: string | null; words: string; here?: boolean }[];
   /** `always`: security. It can't be switched off. */
   about: readonly { id: string; words: string; on: readonly Way[]; can: readonly Way[]; always: boolean }[];
 }

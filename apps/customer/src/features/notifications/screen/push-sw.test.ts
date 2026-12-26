@@ -96,4 +96,50 @@ describe('the push worker opens only this site', () => {
     expect(navigated).toEqual([`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`]);
     expect(focused).toBe(true);
   });
+
+  it('claims clients on activate and falls back to openWindow when navigate rejects on an uncontrolled tab', async () => {
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const pending: Promise<unknown>[] = [];
+    const opened: string[] = [];
+    let claimed = false;
+    const self = {
+      location: { origin: ORIGIN },
+      addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
+      registration: { showNotification: async () => {} },
+      clients: {
+        claim: async () => {
+          claimed = true;
+        },
+        matchAll: async () => [
+          {
+            url: `${ORIGIN}/home`,
+            navigate: async () => {
+              throw new TypeError('Cannot navigate uncontrolled client');
+            },
+            focus: async () => {
+              throw new Error('must not focus a tab that failed to navigate');
+            },
+          },
+        ],
+        openWindow: async (url: string) => {
+          opened.push(url);
+        },
+      },
+    };
+    runInNewContext(source, { self, URL });
+    const waitUntil = (p: Promise<unknown>) => {
+      pending.push(p);
+    };
+
+    handlers.activate!({ waitUntil });
+    await Promise.all(pending.splice(0));
+    expect(claimed).toBe(true);
+
+    handlers.notificationclick!({
+      notification: { close: () => {}, data: { href: `${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1` } },
+      waitUntil,
+    });
+    await Promise.all(pending.splice(0));
+    expect(opened).toEqual([`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`]);
+  });
 });

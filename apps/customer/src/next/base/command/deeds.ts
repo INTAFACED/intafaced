@@ -943,15 +943,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       );
     const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
     for (const w of tell?.ways ?? [])
-      if (w.way !== 'app' && w.state !== 'off') {
-        const way = w.way;
-        type(
-          'tell me by',
-          `reach ${way}`,
-          `Reach me ${by2[way]}`,
-          'notifications tell',
-          [{ ...field('to', 'Where'), hint: w.to ?? 'empty turns it off', free: true }],
-          (v) => ({ do: 'tell me by', way, to: v['to'] || null }),
+      if (w.way === 'push' && w.state !== 'off' && p.can('tell me by')) {
+        const here = w.state === 'on' && w.here === true;
+        one(
+          'reach push',
+          here ? 'Turn off alerts on this device' : 'Allow alerts on this device',
+          'notifications push alerts tell me device warnings',
+          person(s, { do: 'tell me by', way: 'push', to: here ? null : 'this-device' }, 'Alerts on this device'),
         );
       }
     for (const a of tell?.about ?? [])

@@ -144,9 +144,15 @@ describe('device push setup and cross-user isolation', () => {
     await reconcilePushOwner('user-b', { state: 'not set up', to: null }, host);
     expect(unsub).toHaveBeenCalledTimes(3);
 
-    // Explicit disable cleans both server and device.
+    // Temporary platform 'off' or muted state with matching endpoint keeps the valid browser subscription intact!
     hasSub = true;
     writePushOwner('user-b');
+    await reconcilePushOwner('user-b', { state: 'off', to: SUB_ADDRESS }, host);
+    await reconcilePushOwner('user-b', { state: 'not set up', to: SUB_ADDRESS }, host);
+    expect(unsub).toHaveBeenCalledTimes(3);
+    expect(readPushOwner()).toBe('user-b');
+
+    // Explicit disable cleans both server and device.
     const off = await disablePushDevice(api, host);
     expect(off).toEqual({ result: 'done', words: 'Alerts are off for this device.' });
     expect(unsub).toHaveBeenCalledTimes(4);

@@ -24,7 +24,11 @@ const UNPROTECTED_LINE: Line = {
   market: 'BTC-PERP',
 };
 
-function makePlug(pushState: TellingData['ways'][number]['state'], onOrder: (o: PersonOrder) => Promise<Answer>): Plug {
+function makePlug(
+  pushState: TellingData['ways'][number]['state'],
+  onOrder: (o: PersonOrder) => Promise<Answer>,
+  here = pushState === 'on',
+): Plug {
   const offered = cell({ is: 'known' as const, value: false, at: 0 });
   const telling: Live<TellingData> = cell({
     is: 'known' as const,
@@ -33,7 +37,7 @@ function makePlug(pushState: TellingData['ways'][number]['state'], onOrder: (o: 
       ways: [
         { way: 'app', state: 'on', to: null, words: 'Always.' },
         { way: 'email', state: 'off', to: null, words: 'Off.' },
-        { way: 'push', state: pushState, to: null, words: pushState === 'off' ? 'Off.' : 'Not set up.' },
+        { way: 'push', state: pushState, to: null, words: pushState === 'off' ? 'Off.' : 'Not set up.', here },
         { way: 'sms', state: 'off', to: null, words: 'Off.' },
         { way: 'telegram', state: 'off', to: null, words: 'Off.' },
       ],
@@ -145,5 +149,29 @@ describe('one-time post-Later push offer and account push toggle', () => {
     // A second Later never re-offers.
     await act(async () => buttonByText('Later').click());
     expect(host.querySelector('[data-testid="offer-words"]')).toBeNull();
+  });
+
+  it('shows switch off on a second browser when push is verified on another device and switches here instead of deleting it', async () => {
+    const orders: PersonOrder[] = [];
+    const plug = makePlug(
+      'on',
+      async (order) => {
+        orders.push(order);
+        return { result: 'done', words: 'Alerts are on for this device.' };
+      },
+      false,
+    );
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <Telling />
+        </HouseIs.Provider>,
+      ),
+    );
+    expect(host.textContent).toContain('Alerts currently go to another device.');
+    const rowBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Alerts on this device'));
+    expect(rowBtn).toBeTruthy();
+    await act(async () => rowBtn!.click());
+    expect(orders).toEqual([{ do: 'tell me by', way: 'push', to: 'this-device' }]);
   });
 });
