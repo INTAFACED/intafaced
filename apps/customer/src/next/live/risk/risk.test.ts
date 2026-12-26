@@ -101,6 +101,7 @@ describe('what can hurt', () => {
         cost: null,
         title: 'BTC has no stop',
         when: 'if it falls 10%',
+        move: '-0.1',
         fix: null,
       },
     ]);
