@@ -2432,3 +2432,151 @@
     color: var(--w1);
   }
 }
+/* Unified Safe money + Upcoming bills section inside .m-bills (behind one-line). */
+.money .m-safe {
+  & .ms-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    & .mb-save {
+      flex: 1 1 0;
+    }
+  }
+  & .ms-summary {
+    display: grid;
+    gap: 6px;
+  }
+  & .ms-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--w3);
+    & strong {
+      font-size: 15px;
+      font-weight: 560;
+      color: var(--w1);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & .ms-status {
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--w2);
+    text-wrap: pretty;
+    & strong {
+      font-weight: 560;
+      color: var(--w1);
+      font-variant-numeric: tabular-nums;
+    }
+    &.warn strong {
+      color: var(--down);
+    }
+  }
+  & .ms-note {
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+    text-wrap: pretty;
+  }
+  & .ms-offer,
+  & .ms-win {
+    display: grid;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  & .mb-save {
+    text-align: center;
+  }
+  & .ms-move {
+    width: 100%;
+    text-align: center;
+    cursor: pointer;
+  }
+  & .ms-sub {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--hair);
+    display: grid;
+    gap: 6px;
+  }
+  & .ms-sub-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 540;
+    color: var(--w2);
+  }
+}
+/* Keep Safe money above What trading costs you and scrollable so neither pane ever collides at 730px height. */
+.money .m-rest:has(.m-safe) {
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  & .m-safe {
+    order: -1;
+  }
+  & .costs {
+    flex: none;
+  }
+}
+@media (max-height: 820px) {
+  .money .hand:has(.m-safe) {
+    overflow-y: auto;
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+    & .m-hand {
+      flex: none;
+    }
+    & .m-rest:has(.m-safe) {
+      flex: none;
+      overflow: visible;
+    }
+  }
+}
+.money .m-safe-dip {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: calc(8px * var(--k));
+  background: var(--fill);
+  border: 1px solid var(--hair);
+  & p {
+    font-size: 12.5px;
+    line-height: 17px;
+    color: var(--w1);
+    text-wrap: pretty;
+  }
+}
+.money .m-safe-acts {
+  display: grid;
+  gap: 6px;
+}
+.money .m-leave {
+  height: 40px;
+  width: 100%;
+  text-align: center;
+  border-radius: calc(8px * var(--k));
+  background: var(--w1);
+  color: var(--ink, #0b0c10);
+  font-size: 13.5px;
+  font-weight: 580;
+  cursor: pointer;
+}
+.money .m-still {
+  height: 36px;
+  width: 100%;
+  text-align: center;
+  border-radius: calc(8px * var(--k));
+  background: transparent;
+  border: 1px solid var(--hair);
+  color: var(--w2);
+  font-size: 12.5px;
+  font-weight: 540;
+  cursor: pointer;
+}
+.money .m-still:hover {
+  background: var(--wash);
+  color: var(--w1);
+}

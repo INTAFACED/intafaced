@@ -1,12 +1,15 @@
 /**
- * Quiet Night-look upcoming bills pane on Money (next 45 days).
- * Empty by default for every account: a person enters only the real bills they want kept free while trading.
+ * Quiet Night-look Safe money & upcoming bills pane on Money (next 45 days).
+ * Behind the off-by-default `one-line` switch, "Money that must stay safe" and "Upcoming bills" live in one place
+ * with one calculation. When `one-line` is off, renders the unchanged Upcoming bills pane.
  */
 import { useState, type JSX } from 'react';
-import { cmp, isDec } from '../../base/dec.ts';
+import { cmp, isDec, round } from '../../base/dec.ts';
+import { money as fmtMoney } from '../../base/format.ts';
+import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { useCovered } from '../../base/veil.ts';
-import type { Bill } from '../../plug.ts';
-import { cash, useKnown, usePlug } from '../columns/kit.tsx';
+import type { Bill, Dec } from '../../plug.ts';
+import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
@@ -27,24 +30,43 @@ function dueLabel(left: number): string {
   return `in ${left}d`;
 }
 
+function shortUsd(amount: Dec): string {
+  const whole = round(amount, 0, 'floor') === round(amount, 0, 'ceil');
+  return `$${fmtMoney(amount, { places: whole ? 0 : 2 })}`;
+}
+
 function BillAmount({ amount }: { amount: string }): JSX.Element {
   return <span className="mb-amt">{useCovered(cash(amount))}</span>;
 }
 
+function SafeFigure({ amount }: { amount: Dec }): JSX.Element {
+  return <strong>{useCovered(shortUsd(amount))}</strong>;
+}
+
 export function BillsPane(): JSX.Element | null {
   const plug = usePlug();
+  const open = useOpen();
   const who = useKnown(plug.who);
   const bills = useKnown(plug.bills);
+  const safeEnabled = oneLineOn() && Boolean(plug.safeMoney);
+  const safeStatus = useKnown(safeEnabled ? plug.safeMoney?.status : undefined);
+  const safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
+  const account = useKnown(safeEnabled ? plug.account : undefined);
+
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [days, setDays] = useState('7');
   const [error, setError] = useState<string | null>(null);
 
+  const [editingSafe, setEditingSafe] = useState(false);
+  const [safeInput, setSafeInput] = useState('');
+  const [safeErr, setSafeErr] = useState<string | null>(null);
+
   if (!plug.bills || plug.mode === 'watching') return null;
   const list = bills ?? [];
 
-  const save = (): void => {
+  const saveBill = (): void => {
     if (!who || who.as !== 'person') {
       setError('Sign in before saving a bill.');
       return;
@@ -91,81 +113,278 @@ export function BillsPane(): JSX.Element | null {
     setAdding(false);
   };
 
-  const remove = (id: string): void => {
+  const removeBill = (id: string): void => {
     plug.bills!.set(list.filter((b) => b.id !== id));
   };
 
+  const openSafeEdit = (): void => {
+    setSafeInput(safeStatus?.target ?? safeStatus?.suggestedFromBills ?? '');
+    setSafeErr(null);
+    setEditingSafe(true);
+  };
+
+  const saveSafe = (): void => {
+    if (!who || who.as !== 'person') {
+      setSafeErr('Sign in before setting safe money.');
+      return;
+    }
+    const trimmed = safeInput.trim();
+    if (!trimmed) {
+      plug.safeMoney!.setTarget(null);
+      setSafeErr(null);
+      setEditingSafe(false);
+      return;
+    }
+    const clean = plainly(trimmed.replace(/^\$\s*/, ''));
+    if (!isDec(clean) || cmp(clean, '0') < 0) {
+      setSafeErr('Enter a dollar amount of zero or more.');
+      return;
+    }
+    if (!plug.safeMoney!.setTarget(clean)) {
+      setSafeErr('Your account is still loading. Try again in a moment.');
+      return;
+    }
+    setSafeErr(null);
+    setEditingSafe(false);
+  };
+
+  const billsContent = adding ? (
+    <form
+      className="mb-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        saveBill();
+      }}
+    >
+      <label className="mb-field">
+        <span>Bill</span>
+        <input type="text" value={name} placeholder="Rent on the 1st" maxLength={40} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="mb-pair">
+        <label className="mb-field">
+          <span>Amount ($)</span>
+          <input type="text" inputMode="decimal" value={amount} placeholder="2500" onChange={(e) => setAmount(e.target.value)} />
+        </label>
+        <label className="mb-field">
+          <span>Due in (days)</span>
+          <input type="number" min={0} max={45} value={days} onChange={(e) => setDays(e.target.value)} />
+        </label>
+      </div>
+      {error ? (
+        <p className="mb-err" role="status">
+          {error}
+        </p>
+      ) : null}
+      <button type="submit" className="mb-save">
+        Save bill
+      </button>
+    </form>
+  ) : list.length === 0 ? (
+    <p className="mb-empty">
+      {safeEnabled
+        ? 'Add upcoming bills (next 45 days) to fold them into the same safe-money figure.'
+        : 'Add bills due in the next 45 days so orders warn before putting them short.'}
+    </p>
+  ) : (
+    <ul className="mb-list">
+      {list.map((b) => {
+        const left = daysLeft(b);
+        return (
+          <li key={b.id} className="mb-row">
+            <span className="mb-name">
+              <b>{b.name}</b>
+              <small>{dueLabel(left)}</small>
+            </span>
+            <BillAmount amount={b.amount} />
+            <button type="button" className="mb-del" aria-label={`Remove ${b.name}`} onClick={() => removeBill(b.id)}>
+              ×
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  if (!safeEnabled) {
+    return (
+      <Pane className="m-bills" label="Upcoming bills">
+        <Title
+          more={
+            <button
+              type="button"
+              className="mb-add"
+              onClick={() => {
+                setAdding((v) => !v);
+                setError(null);
+              }}
+            >
+              {adding ? 'Cancel' : '+ Add bill'}
+            </button>
+          }
+        >
+          Upcoming bills
+        </Title>
+        <div className="mb-body">{billsContent}</div>
+      </Pane>
+    );
+  }
+
+  const configured = Boolean(safeStatus?.configured && safeStatus.target && cmp(safeStatus.target, '0') > 0);
+  const showSafeForm = editingSafe || !configured;
+  const placeWord = safeStatus?.singleBalanceExchange ? 'has left the exchange' : 'is outside trading';
+  const tradingDollars = account?.inTrading ?? account?.equity ?? null;
+  const showTradingNote = Boolean(
+    configured &&
+    safeStatus &&
+    !safeStatus.covered &&
+    safeStatus.outsideSafe !== null &&
+    tradingDollars !== null &&
+    cmp(tradingDollars, '0') > 0,
+  );
+  const winLine = safeLine?.moment === 'win' && isMoneyMove(safeLine.press) ? safeLine : null;
+
   return (
-    <Pane className="m-bills" label="Upcoming bills">
+    <Pane className="m-bills m-safe" label="Safe money">
       <Title
         more={
-          <button
-            type="button"
-            className="mb-add"
-            onClick={() => {
-              setAdding((v) => !v);
-              setError(null);
-            }}
-          >
-            {adding ? 'Cancel' : '+ Add bill'}
-          </button>
+          configured ? (
+            <button type="button" className="mb-add" onClick={() => (editingSafe ? setEditingSafe(false) : openSafeEdit())}>
+              {editingSafe ? 'Cancel' : 'Change'}
+            </button>
+          ) : null
         }
       >
-        Upcoming bills
+        Safe money
       </Title>
       <div className="mb-body">
-        {adding ? (
+        {showSafeForm ? (
           <form
-            className="mb-form"
+            className="mb-form ms-form"
             onSubmit={(e) => {
               e.preventDefault();
-              save();
+              saveSafe();
             }}
           >
             <label className="mb-field">
-              <span>Bill</span>
-              <input type="text" value={name} placeholder="Rent on the 1st" maxLength={40} onChange={(e) => setName(e.target.value)} />
+              <span>How much money must stay safe?</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={safeInput}
+                placeholder={safeStatus?.suggestedFromBills ? shortUsd(safeStatus.suggestedFromBills) : '2,500'}
+                onChange={(e) => setSafeInput(e.target.value)}
+              />
             </label>
-            <div className="mb-pair">
-              <label className="mb-field">
-                <span>Amount ($)</span>
-                <input type="text" inputMode="decimal" value={amount} placeholder="2500" onChange={(e) => setAmount(e.target.value)} />
-              </label>
-              <label className="mb-field">
-                <span>Due in (days)</span>
-                <input type="number" min={0} max={45} value={days} onChange={(e) => setDays(e.target.value)} />
-              </label>
-            </div>
-            {error ? (
+            {safeErr ? (
               <p className="mb-err" role="status">
-                {error}
+                {safeErr}
               </p>
             ) : null}
-            <button type="submit" className="mb-save">
-              Save bill
-            </button>
+            <div className="ms-btns">
+              <button type="submit" className="mb-save">
+                Keep safe
+              </button>
+              {editingSafe && safeStatus?.explicitTarget ? (
+                <button
+                  type="button"
+                  className="mb-add"
+                  onClick={() => {
+                    plug.safeMoney!.setTarget(null);
+                    setEditingSafe(false);
+                    setSafeErr(null);
+                  }}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
           </form>
-        ) : list.length === 0 ? (
-          <p className="mb-empty">Add bills due in the next 45 days so orders warn before putting them short.</p>
         ) : (
-          <ul className="mb-list">
-            {list.map((b) => {
-              const left = daysLeft(b);
-              return (
-                <li key={b.id} className="mb-row">
-                  <span className="mb-name">
-                    <b>{b.name}</b>
-                    <small>{dueLabel(left)}</small>
-                  </span>
-                  <BillAmount amount={b.amount} />
-                  <button type="button" className="mb-del" aria-label={`Remove ${b.name}`} onClick={() => remove(b.id)}>
-                    ×
+          <div className="ms-summary">
+            <div className="ms-head">
+              <span>Must stay safe</span>
+              <SafeFigure amount={safeStatus!.target!} />
+            </div>
+            {safeStatus?.outsideSafe === null ? (
+              <p className="ms-status" role="status">
+                {safeStatus.unknownReason ?? 'We can’t check how much of your safe money is outside trading right now.'}
+              </p>
+            ) : safeStatus?.covered ? (
+              <p className="ms-status ok" role="status">
+                <SafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}.
+              </p>
+            ) : safeStatus ? (
+              <>
+                <p className="ms-status warn" role="status">
+                  <SafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
+                  {safeStatus.shortfall ? (
+                    <>
+                      {' '}
+                      — <SafeFigure amount={safeStatus.shortfall} /> short.
+                    </>
+                  ) : (
+                    '.'
+                  )}
+                </p>
+                {showTradingNote ? <p className="ms-note">Money in trading can be lost, so it never counts as safe.</p> : null}
+                {safeStatus.inTransitToSafe && cmp(safeStatus.inTransitToSafe, '0') > 0 ? (
+                  <p className="ms-note">
+                    <SafeFigure amount={safeStatus.inTransitToSafe} /> is already on its way out.
+                  </p>
+                ) : null}
+                {safeStatus.moveOffer ? (
+                  <div className="ms-offer">
+                    <button
+                      type="button"
+                      className="mb-save ms-move"
+                      onClick={() => open('go', { k: 'suremoney', draft: safeStatus.moveOffer!.draft }, true)}
+                    >
+                      Move {shortUsd(safeStatus.moveOffer.amount)}
+                    </button>
+                    <small className="ms-note">
+                      {cmp(safeStatus.moveOffer.fee, '0') > 0
+                        ? `${shortUsd(safeStatus.moveOffer.arrives)} arrives (${safeStatus.moveOffer.fee} USDC fee). `
+                        : ''}
+                      Needs your wallet signature.
+                    </small>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+            {winLine && safeStatus?.covered ? (
+              <div className="ms-win" role="status">
+                <p className="ms-status">{winLine.words}</p>
+                {winLine.button ? (
+                  <button
+                    type="button"
+                    className="mb-save ms-move"
+                    onClick={() =>
+                      open('go', { k: 'suremoney', draft: winLine.press as Extract<typeof winLine.press, { do: 'move' }> }, true)
+                    }
+                  >
+                    {winLine.button}
                   </button>
-                </li>
-              );
-            })}
-          </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         )}
+        <div className="ms-sub">
+          <div className="ms-sub-head">
+            <span>Upcoming bills</span>
+            <button
+              type="button"
+              className="mb-add"
+              onClick={() => {
+                setAdding((v) => !v);
+                setError(null);
+              }}
+            >
+              {adding ? 'Cancel' : '+ Add bill'}
+            </button>
+          </div>
+          {billsContent}
+        </div>
       </div>
     </Pane>
   );

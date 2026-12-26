@@ -175,3 +175,22 @@ test.each(['Enter', ' '])('holding %s to choose a character does not confirm a t
   await pass(1000);
   expect(go).toHaveBeenCalledOnce();
 });
+
+test('a longer duration requires holding the full slower time and never shortens below HOLD', async () => {
+  await act(async () =>
+    root.render(
+      <Hold off={false} duration={2_500} go={go}>
+        Hold to move
+      </Hold>,
+    ),
+  );
+  await hand('pointerdown');
+  await pass(1_000);
+  await hand('pointerup');
+  await pass(3_000);
+  expect(go).not.toHaveBeenCalled();
+
+  await hand('pointerdown');
+  await pass(2_600);
+  expect(go).toHaveBeenCalledTimes(1);
+});

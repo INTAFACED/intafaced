@@ -6,7 +6,7 @@
  */
 import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { HurtAccount } from '../../../features/trade/risk/hurt.ts';
-import { EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore } from '../../base/one-line.ts';
+import { chooseLine, EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import type {
   Account,
@@ -88,6 +88,8 @@ export interface LinesDeps {
   readonly isHidden?: () => boolean;
   readonly deliver?: (notice: UrgentNoticePayload) => boolean;
   readonly speakers?: readonly Speaker[];
+  /** Additional live line feeds (such as `safeMoney.line`) arbitrated through the same single `chooseLine` priority order. */
+  readonly extraLines?: readonly Live<Line | null>[];
   readonly on?: boolean;
   readonly now?: () => Time;
 }
@@ -211,7 +213,9 @@ export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly 
     if (deps.venueMarkets) get(deps.venueMarkets);
     if (deps.marketDays) get(deps.marketDays);
     const facts = snapshot(get);
-    const next = pick(facts, speakers, silence);
+    const picked = pick(facts, speakers, silence);
+    const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
+    const next = extras.length > 0 ? chooseLine([picked, ...extras], facts.now, silence) : picked;
     if ('value' in lastKnown && sameLine(lastKnown.value, next)) return lastKnown;
     lastKnown = { is: 'known', value: next, at: facts.now };
     return lastKnown;
@@ -226,7 +230,9 @@ export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly 
       ...(draft && isMoneyMove(draft) ? { moneyDraft: draft } : {}),
       ...(preview !== undefined ? { preview } : {}),
     });
-    return pick(facts, speakers, silence);
+    const picked = pick(facts, speakers, silence);
+    const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(peek(feed), null)) : [];
+    return extras.length > 0 ? chooseLine([picked, ...extras], facts.now, silence) : picked;
   }
 
   function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
