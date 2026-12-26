@@ -5,6 +5,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
+import { foldDesk, RESULT } from '../../base/fold-desk';
 import { still } from '../../base/known';
 import {
   doneRecorded,
@@ -498,8 +499,10 @@ export function ReplayRoom({
         });
       }
       if (scenario.source === 'recorded') doneRecorded();
-      setLastDecision(decisionB);
-      setResult(res.value);
+      foldDesk(() => {
+        setLastDecision(decisionB);
+        setResult(res.value);
+      }, RESULT);
       return { ok: true as const };
     },
     [replay, scenario, loading, lookingUp],

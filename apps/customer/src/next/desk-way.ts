@@ -12,10 +12,16 @@ const MOST = { in: { first: 840, again: 90 }, out: { first: 420, again: 85 } },
   LEAST = { in: { first: 600, again: 70 }, out: { first: 400, again: 45 } };
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
 const PATIENCE = 600;
+/** How long the desk stays for what `go` is told to wait for. */
+const HOLDS = 900;
 
 export interface Way {
-  /** `whole`: as long as the first time. False: nothing moves (`to` is null, or this person asked for less movement), and `change` was not called. What still moved has ended. */
-  go(to: 'in' | 'out' | null, change: () => void, whole?: boolean): boolean;
+  /**
+   * `there`: what has to stand below the desk before it goes, such as the result of a decision. Such a moment is seen once, so it is as long as the first
+   * time. False: nothing moves (`to` is null, or this person asked for less movement), and `change` was not called. What still
+   * moved has ended.
+   */
+  go(to: 'in' | 'out' | null, change: () => void, there?: string): boolean;
   close(): void;
 }
 interface Run {
@@ -37,6 +43,8 @@ interface Run {
   size: { w: number; h: number };
   /** Only on the way back: the desk that is left. */
   desk: Stays | null;
+  /** The desk stands still until this is there, and no longer than `HOLDS`. */
+  holds: { there: string; since: number } | null;
 }
 
 /** The second half of a double press belongs to the first: it never leads straight back. Counted from when the hand came down, however late the page hears of it. */
@@ -100,11 +108,24 @@ export function openWay(): Way {
     over.style.pointerEvents =
       one.change || one.waits || one.shown < 2 || !one.take.shows(one.at, one.stage, hand.x, hand.y) ? 'auto' : 'none';
   };
+  /** Home stands behind the desk already: what comes in when it is first opened doesn't come in once more. */
+  const homeRests = (): void => {
+    for (const one of document.querySelector('.glass')?.getAnimations?.({ subtree: true }) ?? [])
+      // One that never ends goes on, and so does one that follows a list as it is scrolled.
+      if (one instanceof CSSAnimation && one.timeline === document.timeline && one.effect?.getComputedTiming().endTime !== Infinity)
+        one.finish();
+  };
   const step = (now: number): void => {
     raf = 0;
     const one = run;
     if (!one) return;
-    if (one.waits) {
+    if (one.holds) {
+      if (document.querySelector(one.holds.there) || now - one.holds.since > HOLDS) {
+        one.holds = null;
+        one.until = now + one.least;
+        homeRests();
+      }
+    } else if (one.waits) {
       const late = now - one.waits > PATIENCE;
       if (stands() || late) {
         const { x, y, w, h } = one.stage.door,
@@ -136,7 +157,7 @@ export function openWay(): Way {
     raf = requestAnimationFrame(step);
   };
   const key = (e: KeyboardEvent): void => {
-    if (!run || e.repeat || /^(Shift|Meta|Control|Alt)$/.test(e.key)) return;
+    if (!run || run.holds || e.repeat || /^(Shift|Meta|Control|Alt)$/.test(e.key)) return;
     // Any key ends the reveal immediately and passes straight through to the mounted desk (never swallowed).
     end();
   };
@@ -144,7 +165,7 @@ export function openWay(): Way {
     // A press on a still-covered spot reveals the desk immediately without clicking unseen controls underneath.
     e.preventDefault();
     e.stopPropagation();
-    end();
+    if (!run?.holds) end();
   };
   const press = (e: PointerEvent): void => {
     Object.assign(hand, { x: e.clientX, y: e.clientY });
@@ -171,12 +192,12 @@ export function openWay(): Way {
   window.addEventListener('resize', resized);
 
   return {
-    go(to, change, whole = false) {
+    go(to, change, there) {
       end();
       if (!to || !pen || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
       fit();
       const now = performance.now(),
-        time = been[to] && !whole ? 'again' : 'first',
+        time = been[to] && !there ? 'again' : 'first',
         may = MOST[to][time],
         least = LEAST[to][time],
         k = devicePixelRatio;
@@ -199,6 +220,7 @@ export function openWay(): Way {
         shown: 0,
         size: { w: innerWidth, h: innerHeight },
         desk: null,
+        holds: null,
       };
       way.runs = true;
       over.hidden = false;
@@ -216,11 +238,7 @@ export function openWay(): Way {
       fit();
       run.size = { w: innerWidth, h: innerHeight };
       if (to === 'out') {
-        // Home stands behind the desk already: what came in when it was first opened doesn't come in once more.
-        for (const one of document.querySelector('.glass')?.getAnimations?.({ subtree: true }) ?? [])
-          // One that never ends goes on, and so does one that follows a list as it is scrolled.
-          if (one instanceof CSSAnimation && one.timeline === document.timeline && one.effect?.getComputedTiming().endTime !== Infinity)
-            one.finish();
+        homeRests();
         const desk = stay?.() ?? null,
           at = door(),
           home = bare(at).door;
@@ -230,6 +248,7 @@ export function openWay(): Way {
           return true;
         }
         Object.assign(run, { desk, stage: { ...left, door: home } });
+        if (there) run.holds = { there, since: performance.now() };
       }
       paintedAt = performance.now();
       run.last = paintedAt;

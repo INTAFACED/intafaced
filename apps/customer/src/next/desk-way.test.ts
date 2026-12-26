@@ -260,6 +260,41 @@ describe('openWay (instant Desk entry)', () => {
     }
   });
 
+  // Catches: the desk of a recorded trade was gone before its result had come, and for a moment nobody saw anything but an empty Home.
+  it.each([
+    ['as soon as the result is there', 20],
+    ['after 900 ms, if it never comes', 90],
+  ])('keeps the desk until what it is told to wait for stands, and lets it go %s', (_, comes) => {
+    const way = openWay();
+    try {
+      const desk = mountFakeDesk(),
+        change = vi.fn(() => {
+          desk.style.setProperty('display', 'none', 'important');
+          document.body.insertAdjacentHTML('beforeend', '<main class="glass"><button class="door"></button></main>');
+        });
+      expect(way.go('out', change, '.glass .result')).toBe(true);
+      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!,
+        gone = () => desk.style.clipPath;
+      tick();
+      const whole = gone();
+      for (let i = 1; i < Math.min(comes, 50); i += 1) tick();
+      // Neither a key nor a press lets anybody look below it yet.
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      over.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      expect([over.hidden, desk.style.display, gone(), runs.runs]).toEqual([false, '', whole, true]);
+      if (comes < 50) document.querySelector('.glass')!.insertAdjacentHTML('beforeend', '<div class="result"></div>');
+      let painted = 0;
+      while (!over.hidden && painted < 90 && tick()) painted += 1;
+      const wait = comes < 50 ? 0 : (900 - 50 * 16) / 16;
+      expect(painted).toBeGreaterThanOrEqual(20 + Math.floor(wait));
+      expect(painted).toBeLessThanOrEqual(32 + Math.ceil(wait));
+      expect([over.hidden, desk.style.display, runs.runs]).toEqual([true, 'none', false]);
+      expect(change).toHaveBeenCalledTimes(1);
+    } finally {
+      way.close();
+    }
+  });
+
   // Catches: the second half of a double press landed on whatever stands there after the first one led away.
   it('takes a double press for one, and a press somewhere else or later for a press', () => {
     const way = openWay();
