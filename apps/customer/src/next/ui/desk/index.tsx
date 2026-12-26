@@ -226,7 +226,7 @@ function AccountBox() {
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
-    <Card title="Trading account">
+    <Card title={p.borrowed ? 'Public account' : 'Trading account'}>
       <Buffered of={s}>
         {a && (
           <>
@@ -386,9 +386,10 @@ function Top() {
       </button>
       <div className="status">
         {p.borrowed ? <LookOnly /> : <Mode />}
-        <button aria-label="Trading account" onClick={() => popup('account')}>
+        {/* The words beside it say whose account this is. */}
+        <button aria-label={p.borrowed ? 'Account details' : 'Trading account'} onClick={() => popup('account')}>
           <Icon name="money" size={13} />
-          <span className="accountName">Trading account</span>
+          <span className="accountName">{p.borrowed ? 'Details' : 'Trading account'}</span>
           <Icon name="down" size={12} />
         </button>
         <Tool name="settings" label="Desk settings" click={() => popup('settings')} />

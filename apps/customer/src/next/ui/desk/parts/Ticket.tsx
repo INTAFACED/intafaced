@@ -80,7 +80,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const recent = val(fills)?.filter((f) => f.market === m.id);
   return (
     <section className="panel ticket">
-      <Head name={m.base + (p.borrowed ? ' · Public account' : ' · Public view')}>
+      <Head name={p.borrowed ? 'Public account' : m.base + ' · Public view'}>
         <i className="grow" />
         <small>{p.borrowed ? 'Look only' : 'View only'}</small>
       </Head>
