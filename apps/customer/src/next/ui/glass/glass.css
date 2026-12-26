@@ -1362,6 +1362,18 @@ body {
     opacity: 0;
   }
 }
+.home .tile .chart-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  font-size: 11px;
+  color: var(--w3);
+}
+.home .tile .small[data-drawn] + .chart-wait {
+  display: none;
+}
 .home .tile .item {
   flex: 1;
   flex-direction: column;

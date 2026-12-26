@@ -5,10 +5,10 @@ import { useReading } from '../first/book.tsx';
  */
 import { toPixel } from '../../base/dec.ts';
 import { useMemo, useState, type JSX } from 'react';
-import { useNow, usePart } from '../../base/use-live.ts';
+import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Plug } from '../../plug.ts';
-import type { Board, PathPoint } from '../../plug/markets.ts';
-import { Away, Face, Moved, Price, cash, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import type { Board, PathPoint, Paths } from '../../plug/markets.ts';
+import { Away, Face, Moved, Price, cash, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
 import { idOf, known } from '../columns/trail.ts';
 import { Item } from './home.tsx';
@@ -135,7 +135,8 @@ export function Tiles({
   const reading = useReading();
   const plug = usePlug(),
     open = useOpen(),
-    paths = useKnown(plug.daily?.paths?.('1D')),
+    history = useLive(plug.daily?.paths?.('1D') ?? NO_HISTORY),
+    paths = known(history),
     b = usePart(plug.daily?.board ?? NEVER, (x) => Object.keys(x.rows).length),
     assets = usePart(plug.daily?.assets ?? (NEVER as never), (x: readonly unknown[]) => x.length),
     listed = 'value' in assets ? assets.value : 0,
@@ -179,7 +180,9 @@ export function Tiles({
     return (
       <div className="watch">
         {Array.from({ length: n }, (_, i) => (
-          <Pane as="div" key={i} className="tile" r={8} edge={13} lift={14} />
+          <Pane as="div" key={i} className="tile" r={8} edge={13} lift={14}>
+            <span className="chart-wait">Loading…</span>
+          </Pane>
         ))}
       </div>
     );
@@ -199,14 +202,24 @@ export function Tiles({
   return (
     <div className="watch">
       {list.map((x) => (
-        <One key={x.id} tile={x} path={paths?.[x.id]} />
+        <One key={x.id} tile={x} path={paths?.[x.id]} unavailable={history.is === 'unknown'} />
       ))}
     </div>
   );
 }
 const NEVER: Live<Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+const MISSING = { is: 'unknown', why: 'No chart history' } as const;
+const NO_HISTORY: Live<Paths> = { read: () => MISSING, watch: () => () => {} };
 /** While the mouse is on its chart, its own figures say what was then: the price, how far that was from a day ago, and when. */
-function One({ tile: { id, why }, path }: { tile: Tile; path: readonly PathPoint[] | undefined }): JSX.Element | null {
+function One({
+  tile: { id, why },
+  path,
+  unavailable,
+}: {
+  tile: Tile;
+  path: readonly PathPoint[] | undefined;
+  unavailable: boolean;
+}): JSX.Element | null {
   const plug = usePlug(),
     a = known(plug.daily?.asset(id).read()),
     m = useMarket(a?.main),
@@ -223,6 +236,7 @@ function One({ tile: { id, why }, path }: { tile: Tile; path: readonly PathPoint
           {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
         </span>
         <Small path={path} m={m} kind="tile" waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
+        <span className="chart-wait">{unavailable ? 'Chart unavailable' : 'Waiting for history'}</span>
         <span className="t-foot">
           {then ? (
             <>
