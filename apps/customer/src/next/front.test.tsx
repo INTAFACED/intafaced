@@ -260,7 +260,7 @@ it('the desk that folds away stands before Home measures anything', async () => 
     return pen;
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 300));
-  vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 300, 300)] as unknown as DOMRectList);
+  vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue(Object.assign([new DOMRect(0, 0, 300, 300)], { item: () => null }));
   try {
     await arrive(DESK, 'a visitor');
     const desk = stands()!;
