@@ -6,14 +6,20 @@ import { accountWord, lookedAt } from '../../base/borrowed.ts';
 import type { Plug } from '../../plug.ts';
 import type { CopyPart } from '../../plug/copy.ts';
 
-type Orders = Pick<Plug, 'review' | 'send'>;
+type Orders = Pick<Plug, 'preview' | 'review' | 'send'>;
 
-export function whileLooking(now: CopyPart['now'], { review, send }: Orders): Orders {
+export function whileLooking(now: CopyPart['now'], { preview, review, send }: Orders): Orders {
   const words = (): string | null => {
     const one = lookedAt(now);
     return one && `You are looking at a ${accountWord(one.found.address).toLowerCase()}. Leave it first, then your own orders can be sent.`;
   };
   return {
+    // Said before they press: "You have no open position" about their own account would be read as the answer for the one on screen, with its trades.
+    preview(draft) {
+      const why = words(),
+        own = preview(draft);
+      return why === null ? own : { ...own, problems: [{ field: 'account', words: why, weight: 'stops' }] };
+    },
     async review(draft, along) {
       const why = words();
       return why === null ? review(draft, along) : { refused: 'watching.look_only', words: why };
