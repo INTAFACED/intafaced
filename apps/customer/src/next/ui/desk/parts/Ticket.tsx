@@ -407,6 +407,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           sizeStep: m.sizeStep,
           hasContext: impactContext,
           sized: Boolean(t.draft?.do === 'open' && v?.size),
+          never: !t.p.previewChanges,
           availableAfter: sums.freeAfter,
           exactAfterFree: v?.after?.free ?? null,
         })
