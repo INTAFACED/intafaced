@@ -83,6 +83,7 @@ import { missingSays } from '../../base/aside';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
+import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
 import { usePrices, useUnsure } from '../../base/prices';
@@ -359,7 +360,8 @@ function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
   return <i id="desk-new" className={urgent ? 'newHere urgent' : 'newHere'} role="img" aria-label={words} title={words} />;
 }
 function Top() {
-  const { go, popup } = useShell();
+  const { go, popup, connected } = useShell(),
+    { drop, ...presses } = usePress(() => go('home'));
   const p = usePlug(),
     who = val(useFeed(p.who)),
     own = p.person ? 'Account' : 'Home',
@@ -367,9 +369,16 @@ function Top() {
     /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null;
   return (
     <header className="topbar">
-      <button className="brand tip" aria-label="Home" onClick={() => go('home')}>
+      <button
+        className={connected ? 'brand named' : 'brand tip'}
+        aria-label="Home"
+        {...presses}
+        onPointerLeave={drop}
+        onPointerCancel={drop}
+      >
         <img src={mark} alt="" />
-        <span role="tooltip">Home</span>
+        {/* The desk of a replay has its way Home above it. */}
+        {connected ? 'Home' : <span role="tooltip">Home</span>}
       </button>
       <nav>
         <DeskBar />

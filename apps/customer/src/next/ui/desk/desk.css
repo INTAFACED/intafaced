@@ -323,6 +323,21 @@
     position: absolute;
     left: 13px;
   }
+  /* The way Home. It answers as far as the corner of the window. */
+  & .brand.named {
+    left: 0;
+    height: 100%;
+    padding: 0 10px 0 13px;
+    gap: 9px;
+    font-weight: 470;
+    color: var(--soft);
+    &:hover {
+      color: var(--fg);
+    }
+    & + nav {
+      margin-left: 82px;
+    }
+  }
   & .brand img {
     display: block;
     width: 24px;
@@ -2859,5 +2874,16 @@
   /* Details only folds order fields above Review. The studies and position actions stay visible. */
   &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
     display: none;
+  }
+}
+/* The desk stands still while it leaves (enter/stays.ts). */
+.leaving:is(.summit, .rp-desk-screen) {
+  will-change: opacity;
+  z-index: 99;
+  pointer-events: none;
+  &,
+  & * {
+    animation: none !important;
+    transition: none !important;
   }
 }

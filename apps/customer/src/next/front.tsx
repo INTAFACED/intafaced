@@ -27,6 +27,7 @@ import { openAgainAt } from './base/open-again';
 import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
+import { lendFold } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
@@ -268,9 +269,13 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [readies]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
-    const it = openWay();
+    const it = openWay(),
+      lent = lendFold((change, whole) => it.go('out', change, whole));
     between.current = it;
-    return () => it.close();
+    return () => {
+      lent();
+      it.close();
+    };
   }, []);
   const ahead = useCallback((room: Visit['room']): void => {
     void bring(room === 'desk' ? 'desk' : 'home').catch(() => undefined);
@@ -315,7 +320,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [],
   );
-  const go = useCallback((at: Visit, step: () => void, back?: string) => {
+  /** `back`: where the door they go to leads back to. `shown`: the browser itself already drew this step. */
+  const go = useCallback((at: Visit, step: () => void, { back, shown = false }: { back?: string; shown?: boolean } = {}) => {
     const turn = ++nav.current,
       is = productOf(at, back),
       door = at.room === 'door',
@@ -335,8 +341,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         };
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
-      // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
-      if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
+      // A key normally ends the reveal. If it arrived during the import, or the browser itself already showed the way there, nothing is left to animate.
+      if (!between.current?.go(shown || entry?.hasSide() ? null : way, change)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
     if (here[target]) {
@@ -379,8 +385,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     (to: Visit) => {
       // It leads back to where they are now.
       const from = location.pathname + location.search + location.hash;
-      if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)), from);
-      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)), from);
+      if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)), { back: from });
+      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)), { back: from });
       const at = whereIs(to);
       go(at, () => history.pushState(null, '', hrefOf(at)));
     },
@@ -425,9 +431,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, []);
   useEffect(() => {
     // Home and the phone walk their own steps; this hears a step from one product to another, and one between the pages of the door.
-    const back = (): void => {
+    const back = (e?: PopStateEvent): void => {
       const at = visitAt(location);
-      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current) go(at, () => undefined);
+      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current)
+        go(at, () => undefined, { shown: e?.hasUAVisualTransition });
     };
     let wide = innerWidth;
     const resized = (): void => {
