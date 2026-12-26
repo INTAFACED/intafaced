@@ -474,4 +474,90 @@ describe('leave ("Before you go")', () => {
     expect(line!.button).toBe('Cancel waiting');
     expect(line!.press).toEqual({ do: 'cancel', market: 'BTC-PERP', orders: ['o1'] });
   });
+
+  it('offers pulling stops closer with the new loss, or trimming the heaviest trade when no stop set can hold', () => {
+    const btc = makePosition({
+      market: 'BTC-PERP',
+      mark: '100',
+      entry: '100',
+      size: '1',
+      value: '100',
+      stop: { orderId: 's1', trigger: '90', result: '-10', open: '-10', ahead: '-10' },
+    });
+    const eth = makePosition({
+      market: 'ETH-PERP',
+      mark: '100',
+      entry: '100',
+      size: '1',
+      value: '100',
+      stop: { orderId: 's2', trigger: '89', result: '-11', open: '-11', ahead: '-11' },
+    });
+
+    const pulled = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btc, eth] },
+        walk: {
+          is: 'known',
+          at: MORNING,
+          value: {
+            is: 'not yet',
+            words: 'Not yet',
+            line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do.',
+            fix: { do: 'protect', market: 'ETH-PERP', stop: '94.5', target: 'keep' },
+            fixLoss: '11.45',
+            tighten: [
+              { market: 'ETH-PERP', stop: '94.5', loss: '5.6' },
+              { market: 'BTC-PERP', stop: '94.5', loss: '5.85' },
+            ],
+          },
+        },
+      }),
+    );
+    expect(pulled).not.toBeNull();
+    expect(isValidLine(pulled!, MORNING)).toBe(true);
+    expect(pulled!.button).toBe('Move ETH stop (1 of 2; $11.45 total after both)');
+    expect(pulled!.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '94.5', target: 'keep' });
+
+    // Even when only one stop moves on the second step, fixLoss covers both trades so the button still says "total".
+    const pulledSecond = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btc, eth] },
+        walk: {
+          is: 'known',
+          at: MORNING,
+          value: {
+            is: 'not yet',
+            words: 'Not yet',
+            line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do.',
+            fix: { do: 'protect', market: 'BTC-PERP', stop: '94.5', target: 'keep' },
+            fixLoss: '11.45',
+            fixLossCount: 2,
+            tighten: [{ market: 'BTC-PERP', stop: '94.5', loss: '5.85' }],
+          },
+        },
+      }),
+    );
+    expect(pulledSecond?.button).toBe('Move BTC stop (new loss $11.45 total)');
+
+    const shrunk = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btc, eth] },
+        walk: {
+          is: 'known',
+          at: MORNING,
+          value: {
+            is: 'not yet',
+            words: 'Not yet',
+            line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do. Moving the stops closer isn’t enough.',
+            fix: { do: 'close', market: 'ETH-PERP', share: '0.4', kind: 'market' },
+          },
+        },
+      }),
+    );
+    expect(shrunk).not.toBeNull();
+    expect(isValidLine(shrunk!, MORNING)).toBe(true);
+    expect(shrunk!.words).toContain('Moving the stops closer isn’t enough.');
+    expect(shrunk!.button).toBe('Cut ETH by 40%');
+    expect(shrunk!.press).toEqual({ do: 'close', market: 'ETH-PERP', share: '0.4', kind: 'market' });
+  });
 });

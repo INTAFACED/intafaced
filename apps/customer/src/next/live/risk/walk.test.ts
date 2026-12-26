@@ -55,6 +55,14 @@ function pressed(x: Exchange, fix: NonNullable<ReturnType<typeof walkOf>['fix']>
     const at = Number(fix.stop);
     y.stops = [...y.stops.filter((one) => one.id !== id), stop(at, { id, worst: at * (down ? 0.9 : 1.1) })];
   }
+  if (fix.do === 'close') {
+    const id = fix.market.replace(/-PERP$/, '');
+    const p = y.held.find((one) => one.id === id)!;
+    const share = Number(fix.share);
+    const sold = share >= 1 ? Math.abs(p.size) : Math.abs(p.size) * share;
+    y.close(p, sold, p.mark);
+    if (share >= 1) y.stops = y.stops.filter((one) => one.id !== id);
+  }
   if (fix.do === 'cancel') y.closes = y.closes.filter((_, i) => !fix.orders.includes(String(5000 + i)));
   return y;
 }
@@ -178,6 +186,82 @@ describe('can I walk away', () => {
     const maxed = pair(18);
     expect(walkOf(ownOf(maxed), worstDay).stops).toBeUndefined();
     expect(testedStopsOf(ownOf(maxed), worstDay)).toEqual({});
+  });
+
+  // Catches: "Am I safe?" saying "No" when every trade has a stop and offering nothing to press.
+  it('pulls shared-money stops closer with the new loss until the judge says yes, leaving tighter stops alone', () => {
+    // BTC (stop 10% away), ETH (stop 11% away), and a small DOGE trade (tight 2% stop) on shared money ($38):
+    // each stop holds alone, yet together BTC + ETH + DOGE exceed the pot.
+    const x = new Exchange('person');
+    x.hours = 24;
+    x.cash[''] = 38;
+    x.held = [
+      held({ id: 'BTC', size: 1, mark: 100, entry: 100 }),
+      held({ id: 'ETH', size: 1, mark: 100, entry: 100 }),
+      held({ id: 'DOGE', size: 0.2, mark: 100, entry: 100 }),
+    ];
+    x.stops = [stop(90, { id: 'BTC' }), stop(89, { id: 'ETH' }), stop(98, { id: 'DOGE' })];
+
+    const first = walkOf(ownOf(x));
+    expect(first.is).toBe('not yet');
+    expect(first.line).toMatch(/^If BTC, ETH and DOGE leap against you together/);
+    expect(first.fix).toMatchObject({ do: 'protect', target: 'keep' });
+    expect(first.fixLoss).toBeDefined();
+    expect(Number(first.fixLoss)).toBeGreaterThan(0);
+    expect(first.fixLossCount).toBe(3);
+    // Water-filling pulls BTC & ETH closer and leaves DOGE's already-tight 2% stop untouched.
+    expect(first.tighten?.map((s) => s.market).sort()).toEqual(['BTC-PERP', 'ETH-PERP']);
+
+    // Applying the offered stops one by one never moves the first trade twice, keeps the second stop at or within 1 tick of its promised price, and ends in 'go'.
+    const firstFix = first.fix as Extract<typeof first.fix, { do: 'protect' }>;
+    const afterOne = pressed(x, firstFix);
+    const second = walkOf(ownOf(afterOne));
+    expect(second.is).toBe('not yet');
+    expect(second.fix?.do).toBe('protect');
+    const promisedSecond = first.tighten!.find((s) => s.market !== firstFix.market)!;
+    expect(second.tighten?.map((s) => s.market)).toEqual([promisedSecond.market]);
+    expect(second.fixLossCount).toBe(3);
+    expect(second.fix).toMatchObject({ do: 'protect', market: promisedSecond.market, target: 'keep' });
+    const secondStop = Number((second.fix as Extract<typeof second.fix, { do: 'protect' }>).stop);
+    expect(Math.abs(secondStop - Number(promisedSecond.stop))).toBeLessThanOrEqual(0.002);
+
+    const afterBoth = pressed(afterOne, second.fix!);
+    expect(walkOf(ownOf(afterBoth)).is).toBe('go');
+  });
+
+  // Catches: all stops set, no set of stops (even 0.5%) can hold in a crash, leaving the person with nothing to press.
+  it('says moving stops closer is not enough and offers shrinking the heaviest trade when no stop set can hold', () => {
+    // 1. Together-unfixable: $19 cash backing BTC (size 1, $100) and ETH (size 1.2, $120 — heaviest), both with 1% stops.
+    // Each holds alone (~$11 and ~$13 < $19), yet even at 0.5% stops together (~$23 > $19) they cannot hold.
+    const togetherX = new Exchange('person');
+    togetherX.hours = 24;
+    togetherX.cash[''] = 19;
+    togetherX.held = [held({ id: 'BTC', size: 1, mark: 100, entry: 100 }), held({ id: 'ETH', size: 1.2, mark: 100, entry: 100 })];
+    togetherX.stops = [stop(99, { id: 'BTC' }), stop(99, { id: 'ETH' })];
+
+    const togetherFirst = walkOf(ownOf(togetherX));
+    expect(togetherFirst.is).toBe('not yet');
+    expect(togetherFirst.line).toMatch(/^If BTC and ETH leap against you together/);
+    expect(togetherFirst.line).toContain('Moving the stops closer isn’t enough.');
+    expect(togetherFirst.fix).toMatchObject({ do: 'close', market: 'ETH-PERP', kind: 'market' });
+    const togetherShare = Number((togetherFirst.fix as Extract<typeof togetherFirst.fix, { do: 'close' }>).share);
+    expect(togetherShare).toBeGreaterThan(0);
+    expect(togetherShare).toBeLessThanOrEqual(1);
+    expect(walkOf(ownOf(pressed(togetherX, togetherFirst.fix!))).is).toBe('go');
+
+    // 2. Late-stop unfixable: $16 cash backing ETH (size 1.5, $150 — heaviest) and BTC (size 0.5, $50), both with 1% stops.
+    // ETH alone fails in a 10% crash and no stop price can hold -> says so and offers shrinking ETH to 'go'.
+    const lateX = new Exchange('person');
+    lateX.hours = 24;
+    lateX.cash[''] = 16;
+    lateX.held = [held({ id: 'BTC', size: 0.5, mark: 100, entry: 100 }), held({ id: 'ETH', size: 1.5, mark: 100, entry: 100 })];
+    lateX.stops = [stop(99, { id: 'BTC' }), stop(99, { id: 'ETH' })];
+
+    const lateFirst = walkOf(ownOf(lateX));
+    expect(lateFirst.is).toBe('not yet');
+    expect(lateFirst.line).toContain('Moving the stops closer isn’t enough.');
+    expect(lateFirst.fix).toMatchObject({ do: 'close', market: 'ETH-PERP', kind: 'market' });
+    expect(walkOf(ownOf(pressed(lateX, lateFirst.fix!))).is).toBe('go');
   });
 
   // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.

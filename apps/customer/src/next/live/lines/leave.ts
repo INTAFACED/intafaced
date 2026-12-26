@@ -5,6 +5,7 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
+import { shrinkButton, tightenButton } from '../../base/command/questions.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { waitingSize } from '../../base/distance.ts';
@@ -372,12 +373,29 @@ export function leave(facts: Facts): Line | null {
       const matched = orders.filter((o) => (targetIds ? targetIds.has(o.id) : !fix.market || o.market === fix.market));
       stake = waitingEntryStake(matched, facts);
     }
+    if (stake === null && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0) {
+      stake = walk.fixLoss;
+    }
     if (stake === null) {
       const posStake = positions.reduce<Dec>((acc, p) => (isDec(p.value) && sign(p.value) > 0 ? sub(acc, `-${p.value}`) : acc), '0');
       if (sign(posStake) > 0) stake = posStake;
     }
     const targetPos = market ? positions.find((p) => p.market === market) : undefined;
-    const button = fix?.do === 'cancel' ? 'Cancel waiting' : fix?.do === 'protect' ? stopAction(false, targetPos?.side) : 'Check trades';
+    const button =
+      fix?.do === 'cancel'
+        ? 'Cancel waiting'
+        : fix?.do === 'close'
+          ? shrinkButton(coinOf(fix.market, markets), fix.share)
+          : fix?.do === 'protect' && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0
+            ? tightenButton(
+                coinOf(fix.market, markets),
+                walk.fixLoss,
+                walk.fixLossCount ?? Math.max(walk.tighten?.length ?? 1, positions.length),
+                walk.tighten?.length ?? 1,
+              )
+            : fix?.do === 'protect'
+              ? stopAction(false, targetPos?.side)
+              : 'Check trades';
     const press: LinePress = fix ?? { open: 'walk', ...(market ? { market } : {}) };
     if (stake === null || sign(stake) <= 0) {
       return {

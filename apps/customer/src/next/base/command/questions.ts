@@ -90,6 +90,33 @@ const sideOf = (market: MarketId | null, f: QuestionFacts): Position['side'] | u
   return (f.positions.find((p) => sameMarket(p.market, market)) ?? f.positions.find((p) => coin(p.market) === targetCoin))?.side;
 };
 
+/** Whole dollars from $100 up, rounded up so a loss never sounds smaller than it is. */
+function lossLabel(x: Dec, de: boolean): string {
+  const magnitude = abs(x);
+  const places = cmp(magnitude, '100') >= 0 ? 0 : 2;
+  const rounded = round(magnitude, places, 'ceil');
+  const [full = '0', cents = ''] = rounded.split('.');
+  const groupedNum = full.replace(/\B(?=(\d{3})+(?!\d))/g, de ? '.' : ',');
+  const formatted = places === 0 ? groupedNum : `${groupedNum}${de ? ',' : '.'}${cents.padEnd(2, '0')}`;
+  return de ? `${formatted} USD` : `$${formatted}`;
+}
+
+export function tightenButton(name: string, loss: Dec, covered: number, steps = 1, de = false): string {
+  const shown = lossLabel(loss, de);
+  if (steps > 1) {
+    if (de) return `${name}-Stopp näher setzen (1 von ${steps}; ${shown} gesamt nach allen ${steps})`;
+    return `Move ${name} stop (1 of ${steps}; ${shown} total after ${steps === 2 ? 'both' : `all ${steps}`})`;
+  }
+  if (de) return `${name}-Stopp näher setzen (neuer Verlust ${shown}${covered > 1 ? ' gesamt' : ''})`;
+  return `Move ${name} stop (new loss ${shown}${covered > 1 ? ' total' : ''})`;
+}
+
+export function shrinkButton(name: string, share: Dec, de = false): string {
+  if (cmp(share, '1') >= 0) return de ? `${name} schließen` : `Close ${name}`;
+  const pct = round(mul(share, '100', 'ceil'), 0, 'ceil');
+  return de ? `${name} um ${pct} % kürzen` : `Cut ${name} by ${pct}%`;
+}
+
 /** Shared unprotected-position sentence (same function as Home, desk, and Raycast) when `facts.line` was not passed in. */
 const unprotectedReason = (market: MarketId | null, f: QuestionFacts): string | null => {
   const said = unprotected(market, f);
@@ -208,6 +235,14 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   if (walk?.is === 'not yet') {
     const fix = walk.fix;
     const named = fix && 'market' in fix ? (fix.market ?? null) : null;
+    if (fix?.do === 'close' && named) {
+      return reply(no, 'no', trimEnd(walk.line), shrinkButton(coin(named), fix.share, de), named);
+    }
+    if (fix?.do === 'protect' && named && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0) {
+      const covered = walk.fixLossCount ?? Math.max(walk.tighten?.length ?? 1, f.positions?.length ?? 1);
+      const steps = walk.tighten?.length ?? 1;
+      return reply(no, 'no', first(walk.line), tightenButton(coin(named), walk.fixLoss, covered, steps, de), named);
+    }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const side = sideOf(market, f);
     const action =
@@ -232,6 +267,20 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   }
   if (night?.is === 'not yet' && night.why[0]) {
     const named = night.why[0];
+    if (named.what === 'together' && named.tighten?.stops.length) {
+      const firstStop = named.tighten.stops[0]!;
+      const covered = named.tighten.covered ?? Math.max(named.tighten.stops.length, night.rows.length);
+      return reply(
+        no,
+        'no',
+        first(named.words),
+        tightenButton(coin(firstStop.market), named.tighten.loss, covered, named.tighten.stops.length, de),
+        firstStop.market,
+      );
+    }
+    if ((named.what === 'together' || named.what === 'late stop') && named.shrink) {
+      return reply(no, 'no', trimEnd(named.words), shrinkButton(coin(named.shrink.market), named.shrink.share, de), named.shrink.market);
+    }
     const most = named.what === 'no stop' ? dearest(named.market, f) : null;
     const why = night.why.find((one) => one.what === 'no stop' && sameMarket(one.market, most)) ?? named;
     const shared =
