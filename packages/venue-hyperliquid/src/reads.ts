@@ -1117,7 +1117,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const found = await Promise.all(
       lists.map(async ([list, state]) => {
         const open = arr(state.assetPositions ?? [], 'assetPositions');
-        return open.length === 0 ? [] : heldApart(state, await orders(list));
+        return open.length === 0 ? [] : heldApart(list, state, await orders(list));
       }),
     );
     return Promise.all(

@@ -140,30 +140,39 @@ export async function freeOfUnified({ state, others, one, rests }: Unified): Pro
 
 /**
  * External: what an order in a market holds more than `hold` and `withdrawable` say, by coin, for each open position of one list with own orders
- * against it. Those figures take the position off such orders twice at the orders' average limit. For a new order the venue takes it off once at
- * the mark and once as the margin it uses: so on 15 accounts read at one moment, 27 December 2026, to one lot, and up to $1,212 apart.
+ * against it. For a new order the venue takes the position off such orders once at the mark and once as the margin it uses. In those figures it
+ * takes it off twice at one price: the orders' average limit above a long, and under a short the mark of when they last changed, which it never
+ * names. Held to 15 accounts at one moment, 27 December 2026: the plain figure was up to $1,212 off.
  * `orders`: what rests in that list. Null: it couldn't be read, and then no open position's market is known.
  */
-export function heldApart(state: State, orders: readonly State[] | null): (readonly [coin: string, more: Amount | null])[] {
+export function heldApart(list: string, state: State, orders: readonly State[] | null): (readonly [coin: string, more: Amount | null])[] {
   if (!Array.isArray(state.assetPositions)) return [];
+  // External: a coin's market reads "@107", or "PURR/USDC". An order that waits for its trigger holds nothing.
+  const resting = orders?.filter((one) => one.reduceOnly !== true && one.isTrigger !== true && !/^@|\//.test(String(one.coin)));
+  const kept = keptIn(list, state);
+  // Where one market alone has orders, what the list holds for orders is held there.
+  const alone = kept.exact && new Set(resting?.map((one) => one.coin)).size === 1 ? kept.least : null;
   return state.assetPositions.flatMap((ap): (readonly [string, Amount | null])[] => {
     const p = obj(obj(ap, 'assetPosition').position, 'position');
     const size = amt(p.szi, 'szi');
     if (size === ZERO || typeof p.coin !== 'string') return [];
-    if (!orders) return [[p.coin, null]];
-    // External: one that waits for its trigger holds nothing.
-    const own = orders.filter((one) => one.coin === p.coin && one.reduceOnly !== true && one.isTrigger !== true);
-    const against = own.filter((one) => (one.side === 'A') === compare(size, ZERO) > 0);
+    if (!resting) return [[p.coin, null]];
+    const long = compare(size, ZERO) > 0;
+    const own = resting.filter((one) => one.coin === p.coin);
+    const against = own.filter((one) => (one.side === 'A') === long);
     if (against.length === 0) return [];
     const worth = (rows: readonly State[]) =>
       rows.reduce((sum, one) => add(sum, mul(amt(one.sz, 'order size'), amt(one.limitPx, 'order limit'), 'ceil')), ZERO);
     const times = parseAmount(String(int(obj(p.leverage, 'position leverage').value, 'leverage value')));
     const amount = against.reduce((sum, one) => add(sum, amt(one.sz, 'order size')), ZERO);
     const [beside, all] = [div(worth(own.filter((one) => !against.includes(one))), times, 'ceil'), worth(against)];
-    const twice = div(mul(all, add(abs(size), abs(size)), 'floor'), amount, 'floor');
-    const said = max(beside, div(sub(all, twice), times, 'floor'));
+    const byAverage = div(sub(all, div(mul(all, add(abs(size), abs(size)), 'floor'), amount, 'floor')), times, 'floor');
     const taken = add(div(abs(amt(p.positionValue, 'positionValue')), times, 'floor'), amt(p.marginUsed, 'marginUsed'));
-    const more = sub(max(beside, sub(div(all, times, 'ceil'), taken)), said);
+    const anew = sub(div(all, times, 'ceil'), taken);
+    if (max(byAverage, anew) <= beside) return [];
+    const said = alone ?? (long ? max(beside, byAverage) : null);
+    if (said === null) return [[p.coin, null]];
+    const more = sub(max(beside, anew), said);
     return more === ZERO ? [] : [[p.coin, more]];
   });
 }

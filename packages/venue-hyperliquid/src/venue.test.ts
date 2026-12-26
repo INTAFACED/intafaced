@@ -4037,7 +4037,7 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       marginSummary: { accountValue: '1000', totalMarginUsed: '10' },
       crossMarginSummary: { accountValue: '1000', totalMarginUsed: '10', totalNtlPos: '100' },
       crossMaintenanceMarginUsed: '1',
-      withdrawable: '900',
+      withdrawable: '957',
       assetPositions: [{ position: { coin, szi: '1', positionValue: '100', marginUsed: '10', leverage: { type: 'cross', value: 10 } } }],
       time: NOW,
     });
@@ -4057,7 +4057,7 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
       const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, perpDexs: ['xyz'], warn: () => undefined });
       return venueAccountSummarySchema.parse(encodeVenueWire((await venue.accountSummary(account)).value)).heldAt;
     };
-    // 55 less 22 is held now. With a new order: 55 less 10 and less 10.
+    // 33 is held now: 55 less 22. With a new order it is 35: 55 less 10 and less 10.
     expect(await heldAt()).toEqual([
       { symbol: 'BTC-PERP', heldMore: '2' },
       { symbol: 'xyz:TSLA-PERP', heldMore: '2' },
