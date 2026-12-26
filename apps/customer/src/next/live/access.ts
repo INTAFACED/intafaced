@@ -31,7 +31,7 @@ import {
 import type { Refused } from '../plug';
 import { feeFirst, notSent, refusedAs } from './orders/words';
 import { cell } from './cell';
-import type { ApiClient, ApiResult } from '../../shared/api';
+import { wentNowhere, type ApiClient, type ApiResult } from '../../shared/api';
 import { accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import { inCompany, untilBeat } from '../../shared/together';
 import type { SignRequest, SignResult } from '../../features/protocol/plain';
@@ -131,6 +131,11 @@ const usesOf = (one: { activeUses?: number; otherUses?: number; waitingExits?: n
     : one.activeUses + one.otherUses + one.waitingExits;
 const signedOn = ({ venue, test }: VenueUp): SignedOn => ({ venueId: venue.id, test });
 const LOOK_MS = 4_000;
+/** What the wallet is to sign is only asked for here, nothing is signed or sent yet. The same key gets the same answer, however often it is asked. */
+const START_AGAIN_MS = [1_000, 2_000, 4_000] as const;
+/** After that long nobody waits for another try. */
+const START_MOST_MS = 12_000;
+const NOT_STARTED = 'Our own service didn’t answer, so trading isn’t allowed yet and nothing was sent. Try again in a moment.';
 const ALLOWED_MS = 60_000;
 const ALL = ['trading', 'fee', 'stops'] as const;
 
@@ -459,8 +464,22 @@ export function createAccess(person: Person, wallet: Wallet) {
     };
     try {
       if (what === 'trading') {
+        const sessions = createTradingSessionApi(person.api());
+        const silent = (answer: Awaited<ReturnType<typeof sessions.start>>) =>
+          !answer.ok && (answer.reason === 'uncertain' || wentNowhere(answer));
+        const start: typeof sessions.start = async (address, agent) => {
+          const began = Date.now();
+          let answer = await sessions.start(address, agent);
+          for (const wait of START_AGAIN_MS) {
+            if (!silent(answer) || Date.now() - began > START_MOST_MS) break;
+            await new Promise((go) => setTimeout(go, wait));
+            if (person.userId() !== userId || owner() !== mine) break;
+            answer = await sessions.start(address, agent);
+          }
+          return !answer.ok && silent(answer) ? { ...answer, message: NOT_STARTED } : answer;
+        };
         const result = await startSession({
-          sessions: createTradingSessionApi(person.api()),
+          sessions: { start },
           submit: venue.submit,
           sign: (typedData) => wallet.sign({ kind: 'typedData', typedData }, chain()),
           connect,
