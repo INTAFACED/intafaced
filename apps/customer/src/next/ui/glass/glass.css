@@ -361,23 +361,9 @@ body {
 .home.vast .watch {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-.home .hero {
-  animation-delay: 0.04s;
-}
-.home .aside > :nth-child(1) {
-  animation-delay: 0.1s;
-}
-.home .mid > * {
-  animation-delay: 0.14s;
-}
-.home .coins {
-  animation-delay: 0.18s;
-}
-.home .aside > :nth-child(2) {
-  animation-delay: 0.16s;
-}
-.home .aside > :nth-child(3) {
-  animation-delay: 0.22s;
+/* Home fills in as quotes arrive. Its panes and the charts inside them stay at their final coordinates from the first frame. */
+.glass .home .pane {
+  animation: none;
 }
 
 /* ---- the small pieces */
