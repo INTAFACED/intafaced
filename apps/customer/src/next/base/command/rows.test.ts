@@ -888,7 +888,7 @@ it('answers for the account on screen while somebody only looks at it, says whos
       box.close();
       // No order and no stop: at most the next question.
       expect(
-        row.acts.filter((a) => a.do.to !== 'line'),
+        row.acts?.filter((a) => a.do.to !== 'line'),
         question,
       ).toEqual([]);
       return row.title;
