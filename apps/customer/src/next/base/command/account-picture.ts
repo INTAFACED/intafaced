@@ -90,13 +90,16 @@ const rowOf = (p: Position): Omit<PictureRow, 'makes' | 'at' | 'move' | 'there' 
 /**
  * "Am I safe?", and what is asked like it. `led`: the trade that the sentence names, with the amount that the sentence says where it brought its own.
  * Where every trade has a stop the account ends at all of them. Else it ends where the sentence does: after what the named trade can cost.
+ * `told`: a sentence that is still being read, or can't tell, has no amount, and then neither has the picture. What one trade's own stop costs stays.
  */
 export function stopsPicture(
   f: QuestionFacts,
   led: { readonly market: MarketId | null; readonly stake: Dec | null; readonly leads: boolean },
-  reading: boolean,
+  told: 'said' | 'reading' | 'unknown',
 ): AccountPicture | null {
-  const open = f.positions;
+  const open = f.positions,
+    said = told === 'said',
+    reading = told === 'reading';
   if (!open?.length) return null;
   const costs = new Map<MarketId, Dec>();
   const all = open.map((p): PictureRow => {
@@ -111,12 +114,12 @@ export function stopsPicture(
         ahead = f.dangers ? null : p.stop?.ahead;
       cost = known(told) ? told : known(ahead) && sign(ahead) <= 0 ? abs(ahead) : null;
       at = cost === null ? null : 'stop';
-    } else if (!reading && (row.cover === 'none' || row.cover === 'late' || row.cover === 'part')) {
-      const said = unprotected(p.market, f);
-      cost = said?.cost ?? null;
+    } else if (said && (row.cover === 'none' || row.cover === 'late' || row.cover === 'part')) {
+      const bare = unprotected(p.market, f);
+      cost = bare?.cost ?? null;
       if (mine && cost !== null && led.stake !== null) cost = led.stake;
-      at = cost === null ? null : said?.source === 'worst-day' ? 'worst day' : 'ten';
-      move = said?.move ?? null;
+      at = cost === null ? null : bare?.source === 'worst-day' ? 'worst day' : 'ten';
+      move = bare?.move ?? null;
     }
     if (cost !== null) costs.set(p.market, cost);
     return {
@@ -131,7 +134,7 @@ export function stopsPicture(
   });
   const now = known(f.equity) ? cents(f.equity) : null,
     covered = all.every((r) => r.cover === 'whole'),
-    counted = covered && costs.size === all.length;
+    counted = said && covered && costs.size === all.length;
   let rows = all;
   if (counted) {
     // Up to the next cent, as the sentence goes up to the next dollar.
@@ -154,7 +157,7 @@ export function stopsPicture(
     after: left !== null && sign(left) >= 0 ? left : null,
     unsaid: reading
       ? 'Reading…'
-      : bare.some((r) => r.cover === 'none' || r.cover === 'late' || r.cover === 'part')
+      : said && bare.some((r) => r.cover === 'none' || r.cover === 'late' || r.cover === 'part')
         ? 'No limit'
         : 'Not known',
     says: reading

@@ -42,7 +42,7 @@ it('every stop: the rows, the parts and the drop are one amount, to the cent', (
       dangers: [hit('BTC', '74959.494'), hit('ETH', '79660.854'), hit('SOL', '399.244')],
     }),
     nobody,
-    false,
+    'said',
   );
   expect(x).toMatchObject({ change: '-155019.6', after: '1082828.74', says: 'If all 3 stops are hit' });
   expect(sum(x)).toBe('-155019.6');
@@ -57,7 +57,7 @@ it('without a stop: only what the sentence names is taken off, and its trade lea
       dangers: [hit('ETH', '79660.86')],
     }),
     { market: 'BTC-PERP', stake: '515148.66', leads: true },
-    false,
+    'said',
   );
   expect(x).toMatchObject({ change: '-515148.66', after: '722699.68' });
   expect(x!.rows.map((r) => [r.name, r.cover, r.leads, r.at])).toEqual([
@@ -76,10 +76,18 @@ it('while something is being read there is no sum, and no figure for that trade'
       dangers: [hit('ETH', '79660.86')],
     }),
     nobody,
-    true,
+    'reading',
   );
   expect(x).toMatchObject({ change: null, after: null, unsaid: 'Reading…', parts: [] });
   expect(x!.rows.find((r) => r.name === 'BTC')?.makes).toBeNull();
+});
+
+// Catches: "Reading your account…", or that nobody can tell, over a strip that already shows what is left (seen on the beta).
+it('the picture has no sum while its sentence has none, also when every stop is known', () => {
+  const held = facts({ positions: [trade('ETH', '2500', '1557.8', '0', '1526.3')], dangers: [hit('ETH', '79660.86')] });
+  expect(stopsPicture(held, nobody, 'said')).toMatchObject({ change: '-79660.86' });
+  expect(stopsPicture(held, nobody, 'reading')).toMatchObject({ change: null, after: null, unsaid: 'Reading…', parts: [] });
+  expect(stopsPicture(held, nobody, 'unknown')).toMatchObject({ change: null, after: null, unsaid: 'Not known', parts: [] });
 });
 
 // Catches: "what if" drawing each trade's whole profit instead of what the move changes, or rows that miss the change by a cent.
