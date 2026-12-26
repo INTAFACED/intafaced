@@ -10,7 +10,7 @@ import type { Dec, Market } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { coinOf, pastOf, usd, verdictOf } from '../../replay/format';
 import { displayedChange, tradedInThem } from '../../replay/receipt';
-import { cash, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
+import { cash, day, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import { Decide } from './Decide';
 import { useKeysHere } from './keys';
 import { endedOf } from './moments';
@@ -168,19 +168,14 @@ function Next({ now }: { now: RecordedDesk }) {
     // The past has cost it that much, and the same is open today. Whoever has set a stop there already isn't sent back for one.
     [bare] = useState(() => {
       const r = lent && live.borrowed?.tried && !val(live.borrowed.tried.read()) ? firstTrade(live) : undefined;
-      return r && isBare(r) ? r : null;
+      if (!r || !isBare(r)) return null;
+      const it = lacks(r, coinOf(r.market)),
+        when = day(now.scenario.endMs) === day(Date.now()) ? 'Now' : 'Today';
+      return { asks: `${when} ${it.charAt(0).toLowerCase()}${it.slice(1)}.`, says: it.endsWith(' no stop') ? 'Try one' : 'Try another' };
     }),
     { today } = now;
   if (visits && live.copy) return <Own copy={live.copy} opens={now.opens} ahead={now.ahead} />;
-  if (visits && lent)
-    return (
-      <OwnNext
-        live={live}
-        opens={now.opens}
-        ahead={now.ahead}
-        today={bare && today && { asks: 'And now?', says: lacks(bare, coinOf(bare.market)), take: today }}
-      />
-    );
+  if (visits && lent) return <OwnNext live={live} opens={now.opens} ahead={now.ahead} today={bare && today && { ...bare, take: today }} />;
   if (visits && live.borrowed) return <TakeAlong />;
   const back = (look: string) => (
     <button type="button" className={look} onClick={now.back}>
