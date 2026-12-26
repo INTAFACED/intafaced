@@ -338,8 +338,10 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
             : s.y(total),
     side = m.is === 'if' ? (m.move > 0 ? 'left' : 'right') : x > then - 250 ? 'left' : 'right';
   const put = (e: React.PointerEvent, held?: boolean): void => {
-      const r = box.current!.getBoundingClientRect(),
-        z = r.width / (w || 1);
+      // A drag can outlast the page it began on.
+      const r = box.current?.getBoundingClientRect();
+      if (!r) return;
+      const z = r.width / (w || 1);
       times.put(momentAt((e.clientX - r.left) / z), held);
     },
     drag = useRef(false);

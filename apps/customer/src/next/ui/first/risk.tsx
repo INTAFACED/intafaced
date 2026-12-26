@@ -132,6 +132,10 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
     risk = own ?? start ?? '';
   const good = amount(risk);
   const query = side + ' ' + coin + ' risk $' + risk + ' stop ' + dist + '%';
+  const typed = query.replace(
+    risk,
+    risk.replace(/^\d+/, (whole) => whole.replace(/\B(?=(\d{3})+$)/g, ',')),
+  );
   const input = good && m && quote.is === 'known' ? plug.say(query, market) : null;
   const draft = input?.draft;
   const can = draft?.do === 'open' && draft.market === market && draft.side === side && draft.size.in === 'risk' && draft.stop !== 'none';
@@ -206,7 +210,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
         </p>
         <small role="status">{!good ? (own === null ? 'Reading your balance…' : 'Enter your risk in dollars.') : issue?.words}</small>
         <button type="button" className="ft-query" disabled={!good} onClick={() => showLine(plug, query)}>
-          <span>{good ? query : own === null ? 'Reading your balance…' : 'Enter an amount'}</span>
+          <span>{good ? typed : own === null ? 'Reading your balance…' : 'Enter an amount'}</span>
           <b>See it ↗</b>
         </button>
       </div>

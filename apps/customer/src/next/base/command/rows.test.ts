@@ -522,6 +522,24 @@ it('does not certify an unread exit even when another position can be read', () 
   box.close();
 });
 
+// Catches: "XRP is closest to a forced close at $4.841833, 130.5634761904761905% away."
+it('says how far the nearest liquidation is in a figure somebody can read, and never farther than it is', () => {
+  const says = (room: string): string => {
+    const plug = basePlug({
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      positions: live([{ ...ethPos, room, liquidation: '1350' }]),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+    box.open('How far am I from liquidation?');
+    const { title } = box.read().rows[0]!;
+    box.close();
+    return title;
+  };
+  expect(says('1.305634761904761905')).toBe('ETH is closest to a forced close at $1,350, 130.5% away.');
+  expect(says('0.0999')).toContain('9.9% away');
+  expect(says('0.00456')).toContain('0.45% away');
+});
+
 // Catches: an old Add a stop button using a different live price by the time it is pressed.
 it('rejects a changed stop and never repeats a question as a trade', () => {
   const line = (stop: string): import('../../plug/lines.ts').Line => ({
