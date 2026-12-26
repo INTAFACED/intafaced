@@ -1,7 +1,7 @@
 import { formatAmount, parseAmount, sum } from '@intafaced/money-math';
 import { expect, it } from 'vitest';
 // @ts-expect-error the page is plain JavaScript
-import { readAs, readings } from '../../page/amounts.js';
+import { headingFor, readAs, readings } from '../../page/amounts.js';
 import { checkList, readList } from '../../src/domain/list.js';
 import { addressOf } from '../support/sim-chain.js';
 
@@ -85,6 +85,14 @@ it('whatever is offered, the service then reads every amount exactly like that, 
       expect(formatAmount(sum(again.map((l) => l.amount!)))).toBe(way.total);
     }
   }
+});
+it('a list without a first row gets one only when a single one is possible', () => {
+  const [a, b] = [addressOf(1), addressOf(2)];
+  expect(headingFor(`Ada,${a},12\nBram,${b},7.50\n`)).toBe('name,address,amount');
+  expect(headingFor(`${a}\t12,50\r\n${b}\t1.250,00`)).toBe('address\tamount');
+  expect(headingFor(`12;${a};Ada\n7;${b};Bram`)).toBe('amount;address;name');
+  for (const text of [`${a},1,250`, `7,${a},12`, `Ada,${a},12\nBram,${b}`, `Ada,x,${a},12`, `Ada,${a},"12"`, `${a}`, '', `Ada,${a},twelve`])
+    expect(headingFor(text), text).toBeNull();
 });
 it('without a doubt left: three decimals get a fourth', () => {
   expect(readAs('comma', '1,125')).toBe('1.1250');

@@ -171,7 +171,11 @@ function Commas(p, err) {
     Said(
       ways.length > 1
         ? `${some(n, 'amount')} can be read in two ways. Which one is meant?`
-        : `${some(n, 'amount')} ${n === 1 ? 'is' : 'are'} written ${ways[0].way === 'comma' ? 'with a comma for the cents' : 'in another way than we read them'}. The total isn’t known yet.`,
+        : `${some(n, 'amount')} ${n === 1 ? 'is' : 'are'} written ${
+            ways[0].way === 'comma' && [...ways[0].cells.keys()].some((n) => p.lines.find((l) => l.line === n).amount.includes(','))
+              ? 'with a comma for the cents'
+              : 'in another way than we read them'
+          }. The total isn’t known yet.`,
     ),
     ways.map(({ cells, from, to, total }) =>
       Act(

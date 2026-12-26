@@ -2511,3 +2511,8 @@ details.ck {
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
+
+.new .err .press {
+  max-width: 100%;
+  margin-bottom: 8px;
+}

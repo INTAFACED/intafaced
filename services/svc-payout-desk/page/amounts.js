@@ -52,3 +52,20 @@ export function readings(p) {
   }));
 }
 const weight = (t) => (/\./.test(t) && /,/.test(t) ? 200 : /[.,]/.test(t) ? 100 : 1) - t.length / 100;
+
+/**
+ * The first row for a list that has none, when only one is possible: one column of nothing but addresses, one of nothing but amounts, and at most
+ * one more, the names. Null in every other case, because then a person has to say which number is the amount.
+ */
+export function headingFor(text) {
+  if (text.includes('"')) return null;
+  const rows = text.split(/\r\n|\r|\n/).filter((r) => /[^\s,;]/.test(r)),
+    by = ['\t', ';', ','].find((c) => rows[0]?.includes(c)),
+    cells = rows.map((r) => r.split(by).map((c) => c.trim())),
+    width = cells[0]?.length ?? 0;
+  if (!by || width < 2 || width > 3 || cells.some((r) => r.length !== width)) return null;
+  const all = (is) => Array.from({ length: width }, (_, i) => i).filter((i) => cells.every((r) => is.test(r[i]))),
+    [addresses, amounts] = [all(/^0x[0-9a-f]{40}$/i), all(/^\d[\d.,'’\s]*$/)];
+  if (addresses.length !== 1 || amounts.length !== 1) return null;
+  return Array.from({ length: width }, (_, i) => (i === addresses[0] ? 'address' : i === amounts[0] ? 'amount' : 'name')).join(by);
+}

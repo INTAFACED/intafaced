@@ -1,10 +1,11 @@
 import { ListBox } from './change.js';
+import { headingFor } from './amounts.js';
 import { Side } from './firm.js';
 import { h, Mark, put } from './kit.js';
 import { go, takesFiles } from './page.js';
 import { D } from './money.js';
 import { isAgainFor } from './now.js';
-import { Act, call, KV, least, monthOf, Pane, plain, S, Small, some, usdc } from './shared.js';
+import { Act, call, KV, least, monthOf, Pane, plain, Press, S, Small, some, usdc } from './shared.js';
 
 /**
  * What this payout is: the one that follows the firm's newest. The key stays until it is made, so pressing twice, again after a lost answer, or in a
@@ -79,6 +80,20 @@ export function payAgain(p) {
   l.box.setSelectionRange(0, 0);
   l.box.scrollTop = 0;
 }
+/** A list that was pasted without a first row: it is put there by a press, and stands in the box to be read. */
+function offerHeading(l, check) {
+  const row = headingFor(l.box.value);
+  if (!row) return;
+  put(
+    l.said,
+    Press(`Put “${row.replace(/\t/g, ' ')}” above it`, () => {
+      l.box.value = `${row}\n${l.box.value.trim()}`;
+      l.count();
+      put(l.said);
+      check();
+    }),
+  );
+}
 function NewPayout() {
   form ??= newForm();
   const { l, err } = form;
@@ -104,6 +119,7 @@ function NewPayout() {
         try {
           made = await call('POST', '/v1/payouts', body, { 'idempotency-key': nextKey() });
         } catch (e) {
+          if (e.code === 'payout_desk.list_not_readable') offerHeading(l, () => make.click());
           if (e.code !== 'payout_desk.idempotency_key_reused' || tab === TABS) throw e;
           next.another += 1;
         }
