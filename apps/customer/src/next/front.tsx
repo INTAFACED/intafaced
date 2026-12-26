@@ -76,7 +76,7 @@ const bring = <K extends NextPage>(is: K): Promise<void> => {
     }));
 };
 /** The desk's own first reads and drawing go before it. */
-const DOOR_AFTER_MS = 1_500;
+const REST_AFTER_MS = 1_500;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -264,14 +264,16 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       gone = true;
     };
   }, [first, missing]);
-  // Whoever isn't signed in may press "Sign in" next: the form's files come once the desk stands, and never before it.
+  // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it.
   const visits = usePart(plug.who, (who) => who.as === 'visitor'),
-    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known' && visits.value;
+    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known',
+    visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
-    const soon = setTimeout(() => void bring('door').catch(() => undefined), DOOR_AFTER_MS);
+    const home = (): Promise<void> => bring('home').catch(() => undefined),
+      soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()), REST_AFTER_MS);
     return () => clearTimeout(soon);
-  }, [readies]);
+  }, [readies, visitor]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay(),
