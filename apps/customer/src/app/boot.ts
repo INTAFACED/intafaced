@@ -20,7 +20,7 @@ const LOST_MS = 17_500;
 export const SEAT = `function (search) {
   var said = new URLSearchParams(search), place = said.get('place');
   if (/^(home|markets|me)$/.test(place)) return null;
-  return place === 'trading' || place === 'focus' ? place : place !== 'charts' && said.get('layout') === '2' ? 'flow' : 'open';
+  return place === 'trading' || place === 'focus' ? place : said.get('layout') === '2' ? 'flow' : 'open';
 }`;
 
 /**
