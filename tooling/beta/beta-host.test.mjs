@@ -1105,7 +1105,7 @@ test('beta push gateway injects loopback URL, token, and public key into stackEn
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-push-env-'));
   try {
     const paths = betaPaths(home);
-    const created = ensurePushSecrets(paths.pushSecrets);
+    const created = await ensurePushSecrets(paths.pushSecrets);
     const env = stackEnv(paths, {});
     assert.equal(env.NOTIFY_PUSH_GATEWAY_URL, `http://127.0.0.1:${DEFAULT_PUSH_GATEWAY_PORT}/push`);
     assert.equal(env.NOTIFY_PUSH_GATEWAY_TOKEN, created.token);

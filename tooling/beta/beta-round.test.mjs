@@ -1468,9 +1468,27 @@ test('a no-op switch skips redundant verify launch and unchanged deps skip pnpm 
   fs.writeFileSync(changedSettings.settings, 'LOCAL_STACK_USER_VENUE=practice\n');
   fs.writeFileSync(changedSettings.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
   const full = fakes(changedSettings, { doorShuts: false });
+  const pushOrder = [];
+  const origRun = full.io.run;
+  full.io.run = async (p, cmd, args) => {
+    const step = cmd === 'pnpm' ? 'install' : (['launch', 'build', 'switch'].find((name) => args.includes(name)) ?? 'stop');
+    pushOrder.push(step);
+    return origRun(p, cmd, args);
+  };
+  full.io.pushGateway = async () => {
+    pushOrder.push('pushGateway');
+    return { ok: true, line: 'push-gateway: fake' };
+  };
   const restarted = await round(changedSettings, full.io);
   assert.equal(restarted.state, 'up');
   assert.ok(steps(full.seen).includes('stop') && steps(full.seen).includes('launch'), 'changed settings still stop and verify launch');
+  const stopIdx = pushOrder.lastIndexOf('stop');
+  const launchIdx = pushOrder.indexOf('launch');
+  const postStopPushIdx = pushOrder.indexOf('pushGateway', stopIdx + 1);
+  assert.ok(
+    stopIdx >= 0 && postStopPushIdx > stopIdx && postStopPushIdx < launchIdx,
+    `pushGateway must restart after settle() stops the stack and before launch (got ${pushOrder.join(' -> ')})`,
+  );
 });
 
 test('ensureVoiceAssets runs asynchronously without blocking, deduplicates in-flight work, and backs off on failure', () => {

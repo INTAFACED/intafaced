@@ -495,7 +495,9 @@ function getText(url, { refusals = false } = {}) {
 }
 
 async function checkStack(state, link, allow = NO_HOSTS) {
-  const records = readJson(path.join(state, 'run', 'processes.json'), {});
+  const records = { ...readJson(path.join(state, 'run', 'processes.json'), {}) };
+  const pushRec = readJson(path.join(state, 'run', 'push-gateway.json'), null);
+  if (pushRec && Number.isInteger(pushRec.pid)) records['push-gateway'] = pushRec;
   return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow });
 }
 
@@ -1075,9 +1077,15 @@ export async function ensurePushGateway(
     spawnGateway = (script, args, logPath) => {
       fs.mkdirSync(path.dirname(logPath), { recursive: true, mode: 0o700 });
       const out = fs.openSync(logPath, 'a', 0o600);
+      const gatewayEnv = Object.fromEntries(
+        ['PATH', 'HOME', 'TMPDIR', 'TZ', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR']
+          .map((k) => [k, process.env[k]])
+          .filter(([, v]) => typeof v === 'string' && v.length > 0),
+      );
       try {
         const child = spawn(process.execPath, [script, ...args], {
           cwd: paths.checkout,
+          env: gatewayEnv,
           detached: true,
           stdio: ['ignore', out, out],
         });
@@ -1097,7 +1105,7 @@ export async function ensurePushGateway(
   if (!fs.existsSync(script)) {
     return { ok: false, line: 'push-gateway: checkout has no tooling/beta/beta-push-gateway.mjs' };
   }
-  ensurePushSecrets(paths.pushSecrets);
+  await ensurePushSecrets(paths.pushSecrets);
   const hash = fileHash(script);
   const rec = readRecord(paths.pushPid, null);
   const alive = Boolean(rec && Number.isInteger(rec.pid) && processRecordMatches(rec, readIdentity(rec.pid)));
@@ -1111,7 +1119,7 @@ export async function ensurePushGateway(
   fs.mkdirSync(path.dirname(paths.pushPid), { recursive: true, mode: 0o700 });
   fs.writeFileSync(
     paths.pushPid,
-    `${JSON.stringify({ pid: child.pid, ...(identity ?? {}), port, hash, startedAt: new Date().toISOString() }, null, 2)}\n`,
+    `${JSON.stringify({ pid: child.pid, ...identity, port, hash, startedAt: new Date().toISOString() }, null, 2)}\n`,
     { mode: 0o600 },
   );
   for (let i = 0; i < 50; i++) {
@@ -1546,9 +1554,10 @@ export async function round(paths = betaPaths(), io = {}) {
   // Before the first launch on new settings the stack stops whole.
   let settled = !whole;
   const settle = async () => {
-    if (settled) return;
+    if (settled) return false;
     settled = true;
     await stopStack(paths, run, reapAnvil);
+    return true;
   };
   if (beside) {
     const why = `${next.slice(0, 9)} is built beside it, then the beta switches`;
@@ -1607,7 +1616,12 @@ export async function round(paths = betaPaths(), io = {}) {
       goingLive(sha);
       front(paths);
     }
-    await settle();
+    const didSettle = await settle();
+    if (didSettle || !switched) {
+      const pushAfterSettle = await pushGateway(paths);
+      if (pushAfterSettle?.line) log(paths, pushAfterSettle.line);
+      Object.assign(buildEnv, pushGatewayEnv(paths));
+    }
     if (!switched && !warm) restartedAt = new Date(now()).toISOString();
     let check;
     if (switched && !doorShut && builtBeside && !whole && switchCheck?.ok) {

@@ -155,17 +155,17 @@ test('buildWirePayload carries only screen sentence and safe same-site href, nev
   assert.deepEqual(verify, { title: 'Confirm notifications', body: 'Code 123456', kind: 'notify.channel.verify' });
 });
 
-test('ensurePushSecrets creates VAPID keypair and token once with mode 0600 and reuses them', () => {
+test('ensurePushSecrets creates VAPID keypair and token once with mode 0600 and reuses them', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-push-secrets-'));
   try {
     const file = path.join(dir, 'push-gateway.json');
-    const first = ensurePushSecrets(file);
+    const first = await ensurePushSecrets(file);
     assert.ok(first.publicKey.length >= 60);
     assert.ok(first.privateKey.length >= 30);
     assert.ok(first.token.length >= 32);
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 
-    const second = ensurePushSecrets(file);
+    const second = await ensurePushSecrets(file);
     assert.deepEqual(second, first);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -236,10 +236,10 @@ test('sendEncryptedWebPush uses maintained web-push RFC 8291/8292 encryption, pi
   assert.equal(capturedBody.toString('utf8').includes('BTC has no stop'), false);
 });
 
-test('gateway enforces auth, closed host list, idempotency across retries/restarts, 404/410 mapping, and secret-free logs', async () => {
+test('gateway enforces auth, closed host list, idempotency across retries/restarts/crashes, 404/410 mapping, and secret-free logs', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-push-gw-'));
   const dedupFile = path.join(dir, 'dedup.jsonl');
-  const secrets = ensurePushSecrets(path.join(dir, 'secrets.json'));
+  const secrets = await ensurePushSecrets(path.join(dir, 'secrets.json'));
   const logs = [];
   const calls = [];
   let mode = 'ok';
@@ -256,8 +256,9 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     log: (line) => logs.push(line),
     sendPush: async (args) => {
       calls.push(args);
-      if (mode === '404') return { ok: false, gone: true, status: 410, upstreamStatus: 404 };
-      if (mode === '410') return { ok: false, gone: true, status: 410, upstreamStatus: 410 };
+      if (mode === '404') return { ok: false, gone: true, status: 410, upstreamStatus: 404, definitelyUnsent: true };
+      if (mode === '410') return { ok: false, gone: true, status: 410, upstreamStatus: 410, definitelyUnsent: true };
+      if (mode === 'timeout') return { ok: false, retryable: true, status: 504, code: 'upstream_timeout' };
       if (calls.length === 1) {
         firstStarted?.();
         await new Promise((resolve) => {
@@ -327,9 +328,29 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     assert.equal(r3.json.deduplicated, true);
     assert.equal(calls.length, 1);
 
-    // Restart with fresh PushIdempotencyStore loaded from disk still dedupes k-once
-    const reloaded = new PushIdempotencyStore(dedupFile);
+    // Restart with fresh PushIdempotencyStore loaded from disk still dedupes k-once even weeks later (no expiry)
+    const reloaded = new PushIdempotencyStore(dedupFile, { now: () => Date.now() + 30 * 24 * 60 * 60_000 });
     assert.equal(reloaded.getAccepted('k-once'), 'msg-1');
+
+    // Crash/timeout after send started: pending reservation stays durable on disk so retry never duplicates
+    mode = 'timeout';
+    const beforeTimeoutCalls = calls.length;
+    const rTimeout = await postJson(`${baseUrl}/push`, {
+      headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-crash-mid-send' },
+      body: reqBody,
+    });
+    assert.equal(rTimeout.status, 504);
+    assert.equal(calls.length, beforeTimeoutCalls + 1);
+    const reloadedAfterCrash = new PushIdempotencyStore(dedupFile);
+    assert.ok(reloadedAfterCrash.getAccepted('k-crash-mid-send'));
+    mode = 'ok';
+    const rAfterTimeout = await postJson(`${baseUrl}/push`, {
+      headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-crash-mid-send' },
+      body: reqBody,
+    });
+    assert.equal(rAfterTimeout.status, 200);
+    assert.equal(rAfterTimeout.json.deduplicated, true);
+    assert.equal(calls.length, beforeTimeoutCalls + 1);
 
     // Upstream 404 and 410 both return HTTP 410 so svc-notify deletes the dead subscription
     mode = '404';
