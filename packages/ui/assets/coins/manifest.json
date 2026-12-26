@@ -1297,6 +1297,12 @@
       "licence": "CC0-1.0",
       "kind": "equity"
     },
+    "SP500": {
+      "file": "sp500.svg",
+      "source": "INTAFACED original vector emblem",
+      "licence": "INTAFACED-original",
+      "kind": "index"
+    },
     "SPH": {
       "file": "sph.svg",
       "source": "0xa3k5/web3icons:raw-svgs/tokens/branded/SPH.svg",
