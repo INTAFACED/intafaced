@@ -55,13 +55,13 @@ const BOOKS = [
   { ...book, id: '2', noStop: 1 },
 ];
 const PAST = { lent: false, from: null, closed: [], fills: [] };
-/** `books`: what the list of the lent accounts answers, and after how long. `knows`: the reading whose past our service can tell. `looks`: what it answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
+/** `books`: what the list of the lent accounts answers, and when. `knows`: the reading whose past our service can tell. `looks`: what it answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
 function page(
   looks: (Reading | null)[],
   account: (View | null)[] = [empty],
   as: 'visitor' | 'person' = 'visitor',
   knows = '',
-  books = { late: 0, all: BOOKS },
+  books: { come?: Promise<void>; all: typeof BOOKS } = { all: BOOKS },
 ) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
@@ -70,7 +70,7 @@ function page(
     if (path === 'accountLook.read') return { ok: true, data: { reading: next(looks) } };
     if (path.endsWith('.before')) return { ok: true, data: { before: input.reading === knows ? { ...PAST, state: 'here' } : null } };
     if (path === 'accountLook.books') {
-      if (books.late) await new Promise((come) => setTimeout(come, books.late));
+      await books.come;
       return { ok: true, data: { books: books.all } };
     }
     const data = next(account);
@@ -384,19 +384,23 @@ it('reads the account again for somebody signed in too, once, and not in the nam
 
 // Catches: "No public account is offered right now" while three were: the answer came after nine seconds on a slow machine (the beta, 26 Dec 2026).
 it('waits for a list that comes late, and says that none is offered only when the list said so', async () => {
-  const late = page([lentOne], [copied], 'person', '', { late: 12_000, all: BOOKS });
+  let comes = (): void => undefined;
+  const come = new Promise<void>((go) => (comes = go));
+  const late = page([lentOne], [copied], 'person', '', { come, all: BOOKS });
   await pass();
   const answer = late.part.borrow!('/home');
-  await pass(16_000);
+  await pass(12_000);
+  comes();
+  await pass(4_000);
   expect(await answer).toHaveProperty('show');
 
-  const none = page([lentOne], [copied], 'person', '', { late: 0, all: [] });
+  const none = page([lentOne], [copied], 'person', '', { all: [] });
   await pass();
   const nothing = none.part.borrow!('/home');
   await pass(9_000);
   expect(await nothing).toEqual({ words: 'No public account is offered right now. Try again in a minute.' });
 
-  const silent = page([lentOne], [copied], 'person', '', { late: 600_000, all: BOOKS });
+  const silent = page([lentOne], [copied], 'person', '', { come: new Promise(() => undefined), all: BOOKS });
   await pass();
   const unheard = silent.part.borrow!('/home');
   await pass(26_000);
