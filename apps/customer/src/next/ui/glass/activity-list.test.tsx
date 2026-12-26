@@ -183,6 +183,8 @@ test('the blocks of what ended come to the figure above them, coins that were so
     expect(stands(9, [day('-6.17', '-6.165')]).at(-1)).toBe('open trades, fees−$0.10');
     expect(stands(3, [day('-6.17', '-6.165')])).toEqual(['−$3.00', '−$2.67', 'and 5 more, fees−$0.50']);
     expect(stands(3, [day('-0.68', '-0.677')], [])).toEqual(['−$0.68']);
+    // No room for a block: "and 7 more" beside nothing would only say the figure above again.
+    expect(stands(1, [day('-6.07', '-6.065')])).toEqual([]);
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

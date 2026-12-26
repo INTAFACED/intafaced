@@ -72,6 +72,8 @@ export const REST_AGAIN_MS = 60 * 60_000;
 /** Per-symbol 1d worst-day cache TTL (shared across all accounts). */
 export const WORST_DAY_TTL_MS = 6 * 60 * 60_000;
 const WORST_DAY_RETRY_MS = 10 * 60_000;
+/** Short retry window after a transient candle read failure (startup warmup / queue timeout) so one hiccup cannot suppress bare trades for 10 min. */
+export const WORST_DAY_ERROR_RETRY_MS = 30_000;
 const DAILY_BARS_COUNT = 372;
 /** Stop a pass if so many consecutive accounts fail — venue is degraded, not individual accounts. */
 const DOWN_AFTER = 3;
@@ -112,6 +114,7 @@ interface PassStats {
 
 interface CachedWorstDay {
   readonly move: WorstDayMove;
+  readonly transientError: boolean;
   readonly expiresAtMs: number;
 }
 
@@ -266,21 +269,31 @@ export class UrgentNoticeWatch {
     }
   }
 
-  private async worstDayOf(venue: UserVenue, symbol: string, nowMs: number): Promise<WorstDayMove> {
+  private async worstDayOf(
+    venue: UserVenue,
+    symbol: string,
+    nowMs: number,
+  ): Promise<{ readonly move: WorstDayMove; readonly transientError: boolean }> {
     const cacheKey = `${venue.venue.id}:${symbol}`;
     const hit = this.worstDayCache.get(cacheKey);
-    if (hit && nowMs < hit.expiresAtMs) return hit.move;
+    if (hit && nowMs < hit.expiresAtMs) return { move: hit.move, transientError: hit.transientError };
 
-    if (!venue.candles) return UNKNOWN_WORST_DAY;
+    const readCandles = venue.candles;
+    if (!readCandles) return { move: UNKNOWN_WORST_DAY, transientError: false };
     try {
-      const read = await venue.candles(symbol, '1d', DAILY_BARS_COUNT);
+      // Shared 6h cache (1 read per unique coin): always use the reserved watch lane so idle-lane discovery
+      // never falls into the low-priority background queue, times out, and poisons worst-day checks for active accounts.
+      const read = await inWatchLane(() => readCandles.call(venue, symbol, '1d', DAILY_BARS_COUNT));
       const move = worstDayFromCandles(read.value, nowMs);
       const ttl = move.down !== null || move.up !== null ? WORST_DAY_TTL_MS : WORST_DAY_RETRY_MS;
-      this.worstDayCache.set(cacheKey, { move, expiresAtMs: nowMs + ttl });
-      return move;
-    } catch {
-      this.worstDayCache.set(cacheKey, { move: UNKNOWN_WORST_DAY, expiresAtMs: nowMs + WORST_DAY_RETRY_MS });
-      return UNKNOWN_WORST_DAY;
+      this.worstDayCache.set(cacheKey, { move, transientError: false, expiresAtMs: nowMs + ttl });
+      return { move, transientError: false };
+    } catch (err) {
+      process.stderr.write(
+        `${JSON.stringify({ level: 'warn', msg: 'trade.urgent_notice_watch.worst_day_failed', symbol, message: String(err) })}\n`,
+      );
+      this.worstDayCache.set(cacheKey, { move: UNKNOWN_WORST_DAY, transientError: true, expiresAtMs: nowMs + WORST_DAY_ERROR_RETRY_MS });
+      return { move: UNKNOWN_WORST_DAY, transientError: true };
     }
   }
 
@@ -342,6 +355,7 @@ export class UrgentNoticeWatch {
     const findings = new Map<string, { readonly forced: UrgentFinding | null; readonly unprotected: UrgentFinding | null }>();
     const safeForcedSymbols = new Set<string>();
     const coveredSymbols = new Set<string>();
+    let hadTransientWorstDayMiss = false;
 
     for (const pos of openPositions) {
       const dist = liquidationDistanceRatio(pos);
@@ -368,7 +382,10 @@ export class UrgentNoticeWatch {
             needsCrossEquity ? loadMainEquity() : Promise.resolve(null),
             this.worstDayOf(venue, pos.symbol, nowMs),
           ]);
-          unprotected = evaluateUnprotected({ position: pos, cover, mainEquity: eq, worstDay: wd });
+          unprotected = evaluateUnprotected({ position: pos, cover, mainEquity: eq, worstDay: wd.move });
+          if (cover.kind === 'none' && wd.transientError && unprotected === null) {
+            hadTransientWorstDayMiss = true;
+          }
         }
       }
 
@@ -440,8 +457,8 @@ export class UrgentNoticeWatch {
       subAccount: account.subAccount,
       open: true,
       positionsReadAt: readAt,
-      ordersReadAt: needsOrders ? readAt : (last?.ordersReadAt ?? null),
-      fingerprint,
+      ordersReadAt: needsOrders && !hadTransientWorstDayMiss ? readAt : (last?.ordersReadAt ?? null),
+      fingerprint: hadTransientWorstDayMiss ? '' : fingerprint,
     };
     await this.deps.store.setRead(account.venueId, nextRead);
     reads.set(tag, nextRead);
