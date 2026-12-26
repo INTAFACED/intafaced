@@ -179,6 +179,7 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
       };
     });
     holdings.push({ asset: 'USDC', amount: equity, price: '1', value: equity, name: 'Dollars', where: 'trading', change24h: null });
+    const everything = add(found.here, sub(openProfit, openThen), coinsMoved);
     return {
       rows,
       trades,
@@ -195,7 +196,9 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
         free: max('0', sub(equity, marginUsed)),
         withdrawable: '0',
         unread: ['withdrawable'],
-        everything: add(found.here, sub(openProfit, openThen), coinsMoved),
+        everything,
+        // Its coins lie beside its dollars: without them the desk would name a smaller sum than Home for the same account.
+        ...(found.coins.length > 0 ? { inTrading: everything } : {}),
       },
     };
   }

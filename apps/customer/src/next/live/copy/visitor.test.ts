@@ -49,13 +49,15 @@ afterEach(() => {
 });
 const pass = (ms = 4_000) => vi.advanceTimersByTimeAsync(ms);
 
-/** `looks`: what our service answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
-function page(looks: (Reading | null)[], account: (View | null)[] = [empty], as: 'visitor' | 'person' = 'visitor') {
+const PAST = { lent: false, from: null, closed: [], fills: [] };
+/** `knows`: the reading whose past our service can tell. `looks`: what it answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
+function page(looks: (Reading | null)[], account: (View | null)[] = [empty], as: 'visitor' | 'person' = 'visitor', knows = '') {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
     sent.push({ path, input });
     const next = <T>(all: T[]) => (all.length > 1 ? all.shift()! : all[0]!);
     if (path === 'accountLook.read') return { ok: true, data: { reading: next(looks) } };
+    if (path.endsWith('.before')) return { ok: true, data: { before: input.reading === knows ? { ...PAST, state: 'here' } : null } };
     const data = next(account);
     return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
   };
@@ -236,4 +238,44 @@ it('says why nothing was read', async () => {
   void one.part.read({ address: THERE });
   await pass();
   expect(one.last()).toMatchObject({ at: 'failed', why: 'too often', words: expect.stringContaining('Wait a minute') });
+});
+
+// Catches: a visitor's past asked for as if it were somebody's own, or a person's under the name a tab made up for a visitor.
+it('asks what the account did before in the name of whoever read it', async () => {
+  const plug = { copy: null } as never;
+  const visitor = page([whole]);
+  void visitor.part.read({ address: THERE });
+  await pass(1_000);
+  const read = visitor.last();
+  if (read?.at !== 'read') throw new Error('not read');
+  visitor.part.desk!(plug, read.found).borrowed!.before!.watch(() => undefined);
+  await pass(100);
+  const [{ visitor: name }] = asked(visitor.sent, 'accountLook.read') as [{ visitor: string }];
+  expect(asked(visitor.sent, 'accountLook.before')).toEqual([{ visitor: name, reading: '1-1' }]);
+
+  const person = page([], [{ ...empty, reading: whole }], 'person');
+  await pass(1_000);
+  person.part.desk!({ copy: null, own: true } as never, read.found).borrowed!.before!.watch(() => undefined);
+  await pass(100);
+  expect(asked(person.sent, 'accountCopy.before')).toEqual([{ owner: ME, reading: '1-1' }]);
+  expect(asked(person.sent, 'accountLook.before')).toEqual([]);
+});
+
+// Catches: "read too long ago" a minute after somebody borrowed an account, because our service took a new version in between (the beta, 26 Dec 2026).
+it('the past of an account that our service forgot comes from a new reading of the same one, and what they look at stays', async () => {
+  const one = page([whole, null, { ...going, id: '2-1' }, { ...whole, id: '2-1' }], [empty], 'visitor', '2-1');
+  void one.part.read({ address: THERE });
+  await pass(1_000);
+  const read = one.last();
+  if (read?.at !== 'read') throw new Error('not read');
+  const past = one.part.desk!({ copy: null } as never, read.found).borrowed!.before!;
+  past.watch(() => undefined);
+  await pass(5_000);
+  expect(past.read()).toMatchObject({ is: 'known', value: { closed: [] } });
+  expect(asked(one.sent, 'accountLook.before').map(({ reading }) => reading)).toEqual(['1-1', '2-1']);
+  expect(asked(one.sent, 'accountLook.read').slice(1)).toEqual([
+    { visitor: expect.any(String) },
+    { visitor: expect.any(String), address: THERE },
+  ]);
+  expect(one.last()).toBe(read);
 });

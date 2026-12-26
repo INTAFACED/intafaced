@@ -2229,6 +2229,17 @@
     padding: 0 12px;
     flex: none;
     overflow: auto;
+    display: flex;
+    align-items: center;
+  }
+  & .historyNav > .tabs {
+    flex: 1 0 auto;
+  }
+  & .historyNav > small {
+    flex: none;
+    line-height: 27px;
+    padding-left: 12px;
+    box-shadow: var(--underline);
   }
   & .ledger .historyTable {
     max-height: none;

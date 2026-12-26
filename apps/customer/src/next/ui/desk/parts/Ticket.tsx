@@ -44,7 +44,7 @@ import {
   usePlug,
   useShell,
   val,
-  time,
+  doneAt,
   pct,
   Buffered,
 } from '../core';
@@ -133,13 +133,13 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
         </div>
         {pos && t.q.is === 'known' && <Profile m={m} t={t} />}
         {q && t.q.is === 'known' && <AtLevels m={m} t={t} />}
-        {/* What a borrowed account did before isn't read, and nobody needs a box that says so. */}
+        {/* The account we lend tells no exact trade, and nobody needs a box that says so. */}
         <div className="levels" hidden={!!p.borrowed && fills.is === 'unknown'}>
           <b>Recent fills</b>
           <Buffered of={fills}>
             {recent?.length ? (
               recent.slice(0, 10).map((f) => (
-                <Pair key={f.id} name={time(f.at)}>
+                <Pair key={f.id} name={doneAt(f.at, true)}>
                   <span className={f.side === 'buy' ? 'pos' : 'neg'}>
                     {f.side === 'buy' ? 'Buy' : 'Sell'} {units(f.size)} at {price(f.price, m)}
                   </span>

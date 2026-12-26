@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Dec, Live, MarketId } from '../../../plug';
+import type { Dec, Fill, Live, MarketId } from '../../../plug';
+import type { Before } from '../../../plug/copy';
 import type { Results } from '../../../plug/money';
 import { NOT_YET, still } from '../../../base/known';
 import { show } from '../../../base/format';
@@ -25,6 +26,7 @@ import {
 } from '../core';
 import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
+import { dayDate } from '../../../base/shared';
 import { booked, listed } from '../../columns/cents.ts';
 import { later } from '../../columns/later.tsx';
 import { usePlayed, Picture, Why } from '../after';
@@ -41,9 +43,11 @@ function formatFee(value: Dec | null | undefined): string | null {
 
 function formatFunding(value: Dec | null | undefined): string | null {
   if (value == null || !isDec(value)) return null;
-  return !isZero(value) && cmp(abs(value), '0.005') < 0 ? booked(value, true) : cash(value, true);
+  return small(value) ? booked(value, true) : cash(value, true);
 }
 
+/** Under a cent, and not nothing: the fee of a small buy. */
+const small = (value: Dec): boolean => !isZero(value) && cmp(abs(value), '0.005') < 0;
 const feeOf = (r: Results) => formatFee(r.fees);
 const fundingOf = (r: Results) => formatFunding(r.funding);
 
@@ -87,7 +91,15 @@ function MarketLink({ id }: { id: MarketId }) {
 }
 const HISTORY_PAGE = 50;
 const EMPTY = { is: 'known', value: true, at: 0 } as const;
-function Table<T>({ source, cols, empty, row }: { source: Live<readonly T[]>; cols: string[]; empty: string; row: (x: T) => ReactNode }) {
+interface TableOf<T> {
+  source: Live<readonly T[]>;
+  cols: string[];
+  empty: string;
+  row: (x: T) => ReactNode;
+  /** An account that somebody only looks at: no first steps for them in it. */
+  bare?: boolean;
+}
+function Table<T>({ source, cols, empty, row, bare = false }: TableOf<T>) {
   const live = useFeed(source),
     items = val(live),
     guest = useGuest(),
@@ -124,7 +136,7 @@ function Table<T>({ source, cols, empty, row }: { source: Live<readonly T[]>; co
         ) : live.is === 'known' ? (
           <div className="historyEmpty">
             <small>{empty}</small>
-            <FirstSteps orders />
+            {bare ? null : <FirstSteps orders />}
           </div>
         ) : null}
       </Buffered>
@@ -140,7 +152,8 @@ function Funding() {
   const p = usePlug(),
     s = useFeed(p.events),
     items = val(s)?.filter((e) => e.what === 'funding'),
-    guest = useGuest(),
+    // What a borrowed account paid isn't read. The rates of the market are anybody's.
+    guest = useGuest() || !!p.borrowed,
     [limit, extend] = useState(HISTORY_PAGE);
   const total = items?.length ?? 0;
   return (
@@ -228,11 +241,86 @@ function Rate({ id }: { id: MarketId }) {
     </tr>
   ) : null;
 }
+/** `why`: these are of an account that somebody only looks at, and why it has none. */
+function Fills({ why }: { why?: string }) {
+  const looks = why !== undefined;
+  // What a coin brought when it was sold there isn't told, and it is no entry.
+  const made = ({ side, market, profit }: Fill) =>
+    profit == null && !(looks && side === 'sell' && !market.endsWith('-PERP')) ? 'Entry' : cash(profit, true);
+  return (
+    <Table<Fill>
+      source={usePlug().fills}
+      empty={why ?? 'No fills yet'}
+      bare={looks}
+      cols={['Market', 'Side', 'Size', 'Price', 'Fee', 'Realised', 'Time']}
+      row={(r) => (
+        <tr key={r.id}>
+          <td>
+            <MarketLink id={r.market} />
+          </td>
+          <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
+          <td data-own>{units(r.size)}</td>
+          <td>{price(r.price)}</td>
+          <td>{r.fee === null ? cash(null) : booked(r.fee)}</td>
+          <td className={tone(r.profit)}>{made(r)}</td>
+          <td>
+            {day(r.at)} · {clock(r.at)}
+          </td>
+        </tr>
+      )}
+    />
+  );
+}
+const NOT_READ: Live<Before> = still({ is: 'loading' });
+const utcDay = (at: number): string => dayDate(at, 'UTC');
+/**
+ * What a looked-at account did before. Of the one we lend it is only market, side, result and day: the exchange's public list of trades names both
+ * sides of each, so anything exact would tell whose account it is.
+ */
+function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
+  const [tab, choose] = useState('Closed trades'),
+    known = useFeed(of),
+    before = val(known),
+    // Of one answer always the same list, or the page would begin at its top with every price.
+    closed = useMemo(() => still<Before['closed']>('value' in known ? { ...known, value: known.value.closed } : known), [known]);
+  const since = before?.from == null ? '' : ` since ${lent ? utcDay(before.from) : day(before.from)}`;
+  return (
+    <>
+      <div className="historyNav">
+        <Tabs items={['Closed trades', ...(lent ? [] : ['Fills'])]} value={tab} onChange={choose} kind="under" />
+        {before && tab === 'Closed trades' ? (
+          <small className="muted">After fees, before funding{since ? ` ·${since}` : null}</small>
+        ) : null}
+      </div>
+      {tab === 'Fills' ? (
+        <Fills why={`No fills${since}`} />
+      ) : (
+        <Table
+          source={closed}
+          empty={`No trade closed${since}`}
+          bare
+          cols={['Market', 'Side', 'Result', lent ? 'Day (UTC)' : 'Closed']}
+          row={(r) => (
+            <tr key={r.id}>
+              <td>
+                <MarketLink id={r.market} />
+              </td>
+              <td>{r.side}</td>
+              <td className={tone(r.result)}>{small(r.result) ? booked(r.result, true) : cash(r.result, true)}</td>
+              <td>{lent ? utcDay(r.at) : `${day(r.at)} · ${clock(r.at)}`}</td>
+            </tr>
+          )}
+        />
+      )}
+    </>
+  );
+}
 export function Activity({ funding = false, orders = false }: { funding?: boolean; orders?: boolean }) {
   const p = usePlug(),
     play = usePlayed(),
     [tab, choose] = useState(orders && p.past ? 'Orders' : 'Fills');
   if (funding) return <Funding />;
+  if (p.borrowed) return <BorrowedPast of={p.borrowed.before ?? NOT_READ} lent={p.borrowed.address === null} />;
   return (
     <>
       <div className="historyNav">
@@ -302,13 +390,13 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
           empty="No activity"
           cols={['Activity', 'Amount', 'Status', 'Time']}
           row={(e) => {
-            const shown = e.effect ?? e.amount,
-              // the fee of a small buy is under a cent, and is not nothing
-              small = shown !== null && !isZero(shown) && cmp(abs(shown), '0.005') < 0;
+            const shown = e.effect ?? e.amount;
             return (
               <tr key={e.id}>
                 <td>{dollars(e.words)}</td>
-                <td className={tone(shown)}>{shown === null ? cash(null) : small ? booked(shown, true) : listed(e.what, shown, true)}</td>
+                <td className={tone(shown)}>
+                  {shown === null ? cash(null) : small(shown) ? booked(shown, true) : listed(e.what, shown, true)}
+                </td>
                 <td>{e.state}</td>
                 <td>
                   {day(e.at)} · {clock(e.at)}
@@ -318,26 +406,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
           }}
         />
       ) : (
-        <Table
-          source={p.fills}
-          empty="No fills yet"
-          cols={['Market', 'Side', 'Size', 'Price', 'Fee', 'Realised', 'Time']}
-          row={(r) => (
-            <tr key={r.id}>
-              <td>
-                <MarketLink id={r.market} />
-              </td>
-              <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
-              <td data-own>{units(r.size)}</td>
-              <td>{price(r.price)}</td>
-              <td>{r.fee === null ? cash(null) : booked(r.fee)}</td>
-              <td className={tone(r.profit)}>{r.profit == null ? 'Entry' : cash(r.profit, true)}</td>
-              <td>
-                {day(r.at)} · {clock(r.at)}
-              </td>
-            </tr>
-          )}
-        />
+        <Fills />
       )}
     </>
   );
