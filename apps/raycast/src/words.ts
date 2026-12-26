@@ -57,3 +57,4 @@ export function haveText(told: Told): string {
 }
 
 export const failedText = (words: string): string => `# I can’t tell\n\n**${plain(words)}**\n\nTry again in a moment, or open the app.`;
+export const waitText = (words: string): string => `# One moment\n\n${plain(words)}`;

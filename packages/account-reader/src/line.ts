@@ -31,9 +31,20 @@ const BACK_MS = [500, 2_000, 5_000, 15_000, 30_000];
 const TOO_OFTEN_MS = [10_000, 30_000, 60_000];
 const MOST_TRIES = 3;
 
+/** For somebody who looks once and closes again, and looks often: what is known already, and how much may still be asked. */
+export interface LineThrift {
+  /** An answer from before that still counts. Undefined: ask. */
+  known(question: Question): Json | undefined;
+  answered(question: Question, answer: Json): void;
+  /** Counts what a question costs. False: it isn't asked now, and nobody waits for it. */
+  spend(weight: number): boolean;
+  /** The exchange itself said that too much was asked. Nothing is asked again on this line. */
+  busy(): void;
+}
 export interface LineOptions {
   readonly connect?: (url: string) => LineSocket;
   readonly clock?: () => number;
+  readonly thrift?: LineThrift;
 }
 
 interface Waiting {
@@ -64,6 +75,8 @@ const longer = (waits: readonly number[], place: number): number => waits[Math.m
 export class Line {
   private readonly connect: (url: string) => LineSocket;
   private readonly clock: () => number;
+  private readonly thrift: LineThrift | undefined;
+  private stopped = false;
   private socket: LineSocket | null = null;
   private up = false;
   private shut = false;
@@ -88,6 +101,7 @@ export class Line {
   constructor(options: LineOptions = {}) {
     this.connect = options.connect ?? platformSocket;
     this.clock = options.clock ?? Date.now;
+    this.thrift = options.thrift;
     this.beat = setInterval(() => this.listen(), BEAT_MS);
     this.open();
   }
@@ -102,6 +116,8 @@ export class Line {
     return new Promise<Json>((done, fail) => {
       // Refuses a wrong address or market here, before anything is sent.
       questionMessage(0, question);
+      const known = this.thrift?.known(question);
+      if (known !== undefined) return done(known);
       this.queue.push({ question, later, turn: ++this.turns, done, fail, tries: 0 });
       this.pump();
     });
@@ -244,7 +260,11 @@ export class Line {
         if (message.is === 'answer') {
           this.careful = false;
           if (Array.isArray(message.data)) asked.cost.weight = weightOf(asked.waiting.question, message.data.length);
+          this.thrift?.answered(asked.waiting.question, message.data);
           asked.waiting.done(message.data);
+        } else if (message.tooOften && this.thrift !== undefined) {
+          this.stop();
+          asked.waiting.fail(new AccountReaderError('busy', 'the exchange is busy'));
         } else if (message.tooOften) {
           this.careful = true;
           this.pausedUntilMs = this.clock() + longer(TOO_OFTEN_MS, asked.waiting.tries);
@@ -254,6 +274,7 @@ export class Line {
         return;
       }
       case 'dropped':
+        if (this.thrift !== undefined) return this.stop();
         this.pausedUntilMs = Math.max(this.pausedUntilMs, this.clock() + DROPPED_MS);
         this.resending ??= setTimeout(() => {
           this.resending = undefined;
@@ -277,6 +298,13 @@ export class Line {
     }
   }
 
+  /** After its first refusal a thrifty line asks nothing more. */
+  private stop(): void {
+    this.stopped = true;
+    this.thrift?.busy();
+    for (const waiting of this.queue.splice(0)) waiting.fail(new AccountReaderError('busy', 'the exchange is busy'));
+  }
+
   private pump(): void {
     clearTimeout(this.pumping);
     while (!this.shut && this.up) {
@@ -293,6 +321,10 @@ export class Line {
       if (used > 0 && used + cost.weight > (next.later ? LATER_PER_MINUTE : PER_MINUTE))
         return this.pumpIn(Math.min(Math.max(250, MINUTE_MS - (now - (this.spent[0]?.atMs ?? now))), 5_000));
       this.queue.shift();
+      if (this.stopped || this.thrift?.spend(cost.weight) === false) {
+        next.fail(new AccountReaderError('busy', 'enough was asked for now'));
+        continue;
+      }
       this.spent.push(cost);
       const id = ++this.lastId;
       const timeout = setTimeout(() => {

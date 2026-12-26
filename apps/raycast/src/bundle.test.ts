@@ -1,14 +1,18 @@
-/** What the extension is made of. It only reads, so nothing that could sign, trade, hold a session or open a connection may come along. */
+/** What the extension is made of. It only reads, so nothing that could sign, trade or hold a session may come along, and one file alone may connect. */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { resolve } from 'node:path';
+import { build, type Plugin } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 const HERE = fileURLToPath(new URL('..', import.meta.url));
 const { commands, widgets } = JSON.parse(readFileSync(`${HERE}package.json`, 'utf8')) as Record<'commands' | 'widgets', { name: string }[]>;
 
 /** Only sums and the way a date is written. Of the ledger's package that is its arithmetic, and nothing that posts. */
-const PACKAGES = /node_modules\/|packages\/(?!money-math\/|venue-contracts\/|i18n\/|ledger-client\/dist\/money\.js$)/;
+const PACKAGES =
+  /node_modules\/|packages\/(?!money-math\/|venue-contracts\/|i18n\/|ledger-client\/dist\/money\.js$|account-reader\/dist\/|venue-hyperliquid\/dist\/wire-json\.js$)/;
+/** The one file that connects. What it says and to whom is held by `tooling/ci/boundary-scan.mjs`, so the rest is looked at without it. */
+const DOOR = /packages\/account-reader\/dist\/door\.js$/;
 const NEVER: readonly [string, RegExp][] = [
   ['signs', /secp256k1|keccak|signTypedData|signMessage|personal_sign|eth_send|approveAgent|privateKey|mnemonic/i],
   ['has a session', /document\.cookie|sessionStorage|localStorage\b|Authorization|Bearer /],
@@ -22,6 +26,15 @@ function wrongWith(text: string, inputs: readonly string[]): string[] {
     ...NEVER.filter(([, words]) => words.test(text)).map(([what, words]) => `${what}: ${words.exec(text)![0]}`),
   ];
 }
+const withoutDoor: Plugin = {
+  name: 'without the door',
+  setup({ onResolve }) {
+    onResolve({ filter: /^\.\/door\.js$/ }, ({ path, resolveDir }) => {
+      const file = resolve(resolveDir, path);
+      return DOOR.test(file) ? { path: file, external: true } : undefined;
+    });
+  },
+};
 async function built(entry: { contents: string } | { file: string }) {
   const { outputFiles, metafile } = await build({
     ...('file' in entry ? { entryPoints: [entry.file] } : { stdin: { contents: entry.contents, resolveDir: `${HERE}src`, loader: 'ts' } }),
@@ -35,6 +48,7 @@ async function built(entry: { contents: string } | { file: string }) {
     jsx: 'automatic',
     external: ['@raycast/api', 'react', 'react/*'],
     logLevel: 'silent',
+    plugins: [withoutDoor],
   });
   const [out] = Object.values(metafile.outputs);
   const inputs = Object.entries(out!.inputs)
