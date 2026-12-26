@@ -1,3 +1,18 @@
+import fs from 'node:fs';
+
+/**
+ * The beta's own test fee account. It is written down in one place, where svc-trade reads it too. Should that be gone, it is blank and the room
+ * says so: the front of the whole beta reads this list as well, and it has to start.
+ */
+const testValue = (name) => {
+  try {
+    const file = new URL('../profiles/test-owner-values/trade.json', import.meta.url);
+    return JSON.parse(fs.readFileSync(file, 'utf8')).values[name].value;
+  } catch {
+    return '';
+  }
+};
+
 /**
  * The pages that stand beside the app on the beta, each a service of its own under a name of its own. The front (beta-front.mjs) and what
  * starts them (beta-rooms.mjs) both read this list, so a room is added here and nowhere else.
@@ -65,5 +80,39 @@ export const ROOMS = Object.freeze([
       PAYOUT_DESK_ACCOUNTS_ONLY: 'off',
     },
     files: { PAYOUT_DESK_SECRET_FILE: 'serverSecret' },
+  },
+  {
+    name: 'desks',
+    is: 'Partner desks',
+    host: 'desks.intafaced.com',
+    listen: 6251,
+    port: 6250,
+    service: 'svc-partner-desk',
+    schema: 'partner_desk',
+    connections: 4,
+    heapMb: 512,
+    door: 'PARTNER_DESK_FRONT_DOOR',
+    // Its exchange is the test network, and the service refuses any other.
+    reaches: ['desks.intafaced.com'],
+    settings: {
+      VENUE_WEIGHT_PER_MINUTE: '700',
+      PARTNER_DESK_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
+      // 0.025%, in tenths of a basis point.
+      PARTNER_DESK_APP_FEE_TENTHS_BP: '25',
+      PARTNER_DESK_LEADER_SHARE_MAX: '60000',
+      PARTNER_DESK_EARLY_SHARE: '70000',
+      PARTNER_DESK_EARLY_DAYS: '365',
+      PARTNER_DESK_EARLY_MOST: '8',
+      // Blank: nobody is named yet, so nobody is one.
+      PARTNER_DESK_EARLY_LEADERS: '',
+      PUBLIC_ORIGIN: 'https://desks.intafaced.com',
+    },
+    off: ({ venue }) =>
+      venue === 'practice'
+        ? {}
+        : {
+            VENUE_WEIGHT_PER_MINUTE:
+              "the beta's own desk trades on the exchange's test network, or is on its way there or back, and may take 1,150 of the 1,200 points a minute that one address gets there. Partner desks need 700, so they ask nothing until it trades on practice",
+          },
   },
 ]);

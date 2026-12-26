@@ -86,6 +86,7 @@ const SERVICE_ROLE_NAMES = [
   'quant',
   'tax',
   'campaigns',
+  'partner_desk',
   'payout_desk',
   'trader_record',
   'chain',

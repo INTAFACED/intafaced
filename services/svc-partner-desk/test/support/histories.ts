@@ -1,0 +1,347 @@
+import { parseAmount, SCALE, type Amount } from '@intafaced/money-math';
+import { VenueClock } from '../../src/venue/clock.js';
+import { ROUNDINGS, judge, roundedShares, type Question, type Reading, type Verdict } from '../../src/domain/judge.js';
+
+/** The same numbers for the same seed, on every machine. */
+export function randomFrom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+export const DAY = 86_400_000;
+export const LAG = 300_000;
+const MINUTE = 60_000;
+const CLOSE_AFTER = 60 * MINUTE;
+
+export interface Told {
+  readonly verdict: Verdict;
+  readonly from: number;
+  readonly to: number;
+  readonly now: number;
+  /** The answer that would be stored for this day. */
+  readonly closed: boolean;
+}
+export interface Story {
+  readonly verdicts: Told[];
+  readonly trades: { happened: number; filled: number; owed: Amount; paid: Amount; seenAt: number; shares: Amount[] }[];
+  readonly outside: { at: number; amount: Amount }[];
+  readonly totalAt: (t: number) => Amount;
+  /** When a reading really was asked and over, by the time that it carries. */
+  readonly reallyAt: (at: number) => { begun: number; over: number };
+  /** The first day of the desk. A trade that is stamped before it belongs to it all the same. */
+  readonly firstDay: number;
+  /** Some of the venue's servers lag behind or stand still. */
+  readonly servers: boolean;
+  /** Every trade that is never listed is one that the venue names, so the service knows that something is missing. */
+  readonly allNamed: boolean;
+  /** Every trade is paid and shown sooner or later, and nobody else pays the address. */
+  readonly honest: boolean;
+}
+
+/**
+ * Three days of one address: what really happened at the venue, and what a service that asks every few seconds saw of it, from lists
+ * that show trades late and in the wrong order, and from totals that can be minutes old. A test can `twist` what the judge is asked, to
+ * see whether these histories would notice a fault.
+ */
+export function story(seed: number, twist: (q: Question) => Question = (q) => q): Story {
+  const r = randomFrom(seed);
+  const between = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+  const chance = (p: number) => r() < p;
+  const rule = between(0, ROUNDINGS.length - 1);
+  const trouble = {
+    late: chance(0.4),
+    never: chance(0.1),
+    under: chance(0.35),
+    outside: chance(0.35),
+    /** Nobody makes up for what is not paid. */
+    alone: chance(0.4),
+    skew: chance(0.5),
+    lost: chance(0.25),
+    before: chance(0.05),
+    /** Again and again exactly what fooled the service before: see `trap` below. */
+    traps: chance(0.1),
+    /** Some of the venue's servers lag behind or stand still, for up to almost five minutes. */
+    servers: chance(0.4),
+    /** Our service is started again now and then, and knows nothing of the venue's clock at first. */
+    restarts: chance(0.4),
+    /** All questions about the time go to the same server, and that one is behind. */
+    pinned: chance(0.2),
+    /** This computer's own clock is wrong, in either direction. */
+    wall: chance(0.3),
+    /** The desk begins in the first minute of a day, and trades at once. */
+    dawn: chance(0.1),
+    /** Many orders in the minute after a midnight. */
+    midnights: chance(0.3),
+    /** The venue says of its hidden orders that they traded. So the service knows of them, and only their trades are missing. */
+    noted: chance(0.5),
+    /** An order around a midnight is never listed, and one of the same size right after it is not paid. Nothing else is wrong. */
+    hides: chance(0.08),
+    /** Our service stands still from a trade that is not paid until the day is closed, and just then an order of the same size trades. */
+    lags: chance(0.08),
+  };
+  if (trouble.lags) trouble.hides = false;
+  if (trouble.hides || trouble.lags)
+    Object.assign(trouble, { traps: false, under: false, outside: false, never: false, lost: false, before: false, noted: true });
+  // Then nothing else is wrong that day, or it would never have ended as "matched".
+  if (trouble.traps) Object.assign(trouble, { under: true, outside: false, never: false, lost: false, before: false });
+  const honest =
+    !trouble.hides && !trouble.lags && !trouble.under && !trouble.outside && !trouble.never && !trouble.lost && !trouble.before;
+  const start = 1_800_000_000_000 - (1_800_000_000_000 % DAY) + (trouble.dawn ? between(0, 40_000) : between(0, DAY - 1));
+  const firstMidnight = start - (start % DAY) + DAY;
+  const end = start + 3 * DAY;
+  const skewOf = () => (trouble.skew ? -between(0, 59_000) : between(-50, 50));
+
+  const trades: {
+    happened: number;
+    filled: number;
+    owed: Amount;
+    paid: Amount;
+    seenAt: number;
+    shares: Amount[];
+    order: number;
+    /** When the venue's lists show it. */
+    shownAt: number;
+  }[] = [];
+  const outside: { at: number; amount: Amount }[] = trouble.before ? [{ at: start - 1, amount: parseAmount('0.25') }] : [];
+  const orders: { prepared: number; last: number; hidden: boolean; notedAt: number }[] = [];
+  let follows: { at: number; soon: boolean } | null = null;
+  let previous = 0n;
+  for (let n = between(1, 25); n > 0; n -= 1) {
+    // Often the next one comes right after it.
+    const prepared: number = follows
+      ? Math.min(follows.at + between(200, follows.soon ? 5_000 : 60_000), end - 1)
+      : trouble.dawn && orders.length === 0
+        ? start + between(1_000, 15_000)
+        : trouble.midnights && chance(0.3)
+          ? firstMidnight + between(0, 1) * DAY + between(-20_000, 40_000)
+          : between(start + 1_000, end - 1);
+    // An order that waits in the book, trades and is not paid. The lists hide that for up to a minute, while the next trade is
+    // shown at once. As soon as it is shown, the same amount comes from elsewhere.
+    const trap = trouble.traps && chance(0.4);
+    const rests = trap || chance(0.3);
+    // Many who trade often only close what they opened a moment ago, or do the same again.
+    const same = follows !== null && previous > 0n && chance(0.4) ? previous : null;
+    const pieces = trap || same ? 1 : between(1, 4);
+    let whole = 0n;
+    // Lost and never shown by any list. What it was paid is all there is to see of it.
+    const hidden = !trap && trouble.lost && chance(0.2);
+    // A member can take almost a minute to sign.
+    const sent = prepared + (chance(0.5) ? between(0, 1_000) : between(0, 55_000));
+    let at = sent + between(300, 4_000);
+    for (let i = 0; i < pieces; i += 1) {
+      if (i > 0 || rests) at += trap ? between(60_000, 600_000) : rests ? between(1_000, DAY / 2) : between(0, 2);
+      const price = parseAmount(String(between(100, 60_000)));
+      const size = same ?? parseAmount(`0.${String(between(1, 99_999)).padStart(5, '0')}`);
+      const nominal = (price * size) / SCALE / 2_000n;
+      const fee = nominal - (nominal % 10n ** 12n);
+      const share = chance(0.5) ? 50_000 : between(1, 80_000);
+      const amount = (fee * BigInt(share)) / 100_000n;
+      if (amount === 0n) continue;
+      whole += size;
+      const shares = roundedShares({ price, size, feeTenthsBp: 50, fee, share, amount });
+      const owed = shares[rule]!;
+      const cut = trap ? 100n : trouble.under && !trouble.traps && chance(0.3) ? [1n, 10n, 50n, 100n][between(0, 3)]! : 0n;
+      const never = trouble.never && chance(0.2);
+      const slow = trouble.late && chance(0.3);
+      const shownAt = trap
+        ? at + between(5_000, 59_000)
+        : hidden || never
+          ? Number.POSITIVE_INFINITY
+          : at + (slow ? between(0, chance(0.5) ? 90_000 : 30 * 60_000) : 0);
+      trades.push({
+        happened: at,
+        filled: at + skewOf(),
+        owed,
+        paid: owed - (owed * cut) / 100n,
+        seenAt: Number.POSITIVE_INFINITY,
+        shares,
+        order: orders.length,
+        shownAt,
+      });
+      // Outside income that is just what was held back: long before, just before, between the parts, or after. The hardest case.
+      if (trap) outside.push({ at: shownAt + between(200, 6_000), amount: owed });
+      else if (cut > 0n && !trouble.alone && chance(0.6)) {
+        // The last two: while the lists still hide it, and shortly after they show it.
+        const shown = Number.isFinite(shownAt) ? shownAt : at;
+        const when = [
+          between(-DAY / 2, 0),
+          between(-58_000, 0),
+          between(0, 5_000),
+          between(0, DAY),
+          between(0, shown - at),
+          shown - at + between(0, 120_000),
+        ][between(0, 5)]!;
+        outside.push({ at: Math.max(start, at + when), amount: (owed * cut) / 100n });
+      }
+    }
+    previous = whole;
+    orders.push({ prepared, last: at, hidden, notedAt: hidden && trouble.noted ? at + between(200, 6_000) : Number.POSITIVE_INFINITY });
+    follows = trap || chance(0.45) ? { at, soon: trap } : null;
+  }
+  if (trouble.outside && !(trouble.under && trouble.alone))
+    for (let n = between(1, 3); n > 0; n -= 1)
+      outside.push({ at: between(start, end), amount: parseAmount(chance(0.5) ? '0.25' : `0.${between(1, 999)}`) });
+
+  /** Between these two nothing is read. */
+  let still: { from: number; to: number } | null = null;
+  if (trouble.hides || trouble.lags) {
+    const midnight = firstMidnight + between(0, 1) * DAY;
+    // With `lags` the first one is the trade that is not paid, and the second one waits in the book until the closing reading is near.
+    const lost = midnight + (trouble.lags ? between(-6 * 3_600_000, -MINUTE) : between(-9 * MINUTE, chance(0.3) ? 3 * MINUTE : 0));
+    const closes = midnight + CLOSE_AFTER;
+    if (trouble.lags) still = { from: Math.max(start + 1_000, lost - 5 * MINUTE), to: closes };
+    const price = parseAmount(String(between(100, 60_000)));
+    const size = parseAmount(`0.${String(between(1_000, 99_999)).padStart(5, '0')}`);
+    const nominal = (price * size) / SCALE / 2_000n;
+    const fee = nominal - (nominal % 10n ** 12n);
+    const shares = roundedShares({ price, size, feeTenthsBp: 50, fee, share: 50_000, amount: (fee * 50_000n) / 100_000n });
+    const owed = shares[rule]!;
+    if (lost > start + 2_000)
+      for (const [prepared, hidden] of [
+        [lost, true],
+        [Math.max(lost, midnight) + between(5_000, 9 * MINUTE), false],
+      ] as const) {
+        const late = trouble.lags && !hidden;
+        const happened = late ? closes + between(-60_000, 9_000) : prepared + between(300, 2_000);
+        trades.push({
+          happened,
+          filled: happened + skewOf(),
+          owed,
+          paid: hidden !== trouble.lags ? owed : 0n,
+          seenAt: Number.POSITIVE_INFINITY,
+          shares,
+          order: orders.length,
+          shownAt: trouble.lags ? happened + (late ? between(60_000, LAG - 10_000) : 0) : hidden ? Number.POSITIVE_INFINITY : happened,
+        });
+        const notedAt = hidden && !trouble.lags ? happened + between(200, 6_000) : Number.POSITIVE_INFINITY;
+        orders.push({ prepared, last: happened, hidden: hidden && !trouble.lags, notedAt });
+      }
+  }
+
+  const totalAt = (t: number): Amount =>
+    trades.filter((x) => x.happened <= t).reduce((s, x) => s + x.paid, 0n) +
+    outside.filter((x) => x.at <= t).reduce((s, x) => s + x.amount, 0n);
+  const lagNow = () => (trouble.servers && chance(0.3) ? between(500, LAG - 10_000) : 0);
+  // The lists are asked every few seconds while an order waits. From a server that lags they are older ones.
+  for (const t of trades) if (Number.isFinite(t.shownAt)) t.seenAt = t.shownAt + lagNow() + between(200, 6_000);
+  const seenLast = orders.map((_, n) => Math.max(0, ...trades.filter((t) => t.order === n).map((t) => t.seenAt)));
+
+  // The total is read as in `recipientsToRead`: every ten minutes while there is a reason to, every minute while money is missing, and
+  // after the end of each day. Now and then somebody opens the page.
+  const readings: Reading[] = [];
+  const real = new Map<number, { begun: number; over: number }>();
+  const pinnedTo = between(1_000, LAG - 10_000);
+  // Both clocks behind at once is more than we allow for: then nobody can know.
+  const wallOff = trouble.wall ? between(trouble.pinned ? 0 : -600_000, 600_000) : 0;
+  let clock = new VenueClock(LAG);
+  /** One question about the time, asked at `t`. */
+  const askTime = (t: number) => clock.note(t - (trouble.pinned ? pinnedTo : lagNow()), t);
+  const read = (t: number) => {
+    const over = t + between(0, 900);
+    askTime(t);
+    const started = clock.least(t)!;
+    let at = clock.most(started + over - t, over + wallOff);
+    while (real.has(at)) at += 1;
+    real.set(at, { begun: t, over });
+    readings.push({ started, at, begunNo: t, endedNo: over, total: totalAt(between(t, over) - lagNow()) });
+  };
+  read(start);
+  const moments = Array.from({ length: between(0, 40) }, () => between(start, end));
+  // Somebody also happens to look shortly before a trade.
+  for (const t of trades) if (chance(0.3)) moments.push(Math.max(start, t.happened - between(1, 55_000)));
+  for (let midnight = firstMidnight; midnight < end + DAY; midnight += DAY)
+    // Every attempt to close reads the total again, ten minutes apart at most: see `finishClosing`.
+    for (let n = 0; n < 13; n += 1) moments.push(midnight + CLOSE_AFTER + n * 10 * MINUTE + between(0, 9_000));
+  moments.sort((a, b) => a - b);
+  const shown = trades.filter((t) => Number.isFinite(t.seenAt)).sort((a, b) => a.seenAt - b.seenAt);
+  let owed = 0n;
+  let count = 0;
+  let newest = 0;
+  for (let t = start; t < end + 2 * 3_600_000; t += MINUTE + between(0, 5_000)) {
+    if (trouble.restarts && chance(0.002)) clock = new VenueClock(LAG, readings.at(-1)!.started);
+    for (const later of [0, 15_000, 30_000, 45_000]) askTime(t - MINUTE + later);
+    while (moments.length > 0 && moments[0]! <= t) read(moments.shift()!);
+    for (; count < shown.length && shown[count]!.seenAt <= t; count += 1) {
+      owed += shown[count]!.owed;
+      newest = Math.max(newest, shown[count]!.filled);
+    }
+    const last = readings.at(-1)!;
+    const short = last.total < owed && newest > t - 6 * LAG;
+    if (real.get(last.at)!.over > t - (short ? MINUTE : 10 * MINUTE)) continue;
+    const waits = orders.some((o, n) => o.prepared <= t && (o.last > t || (!o.hidden && seenLast[n]! > t)));
+    if (short || waits || (count > 0 && shown[count - 1]!.seenAt > last.begunNo!)) read(t);
+  }
+  readings.sort((a, b) => a.begunNo! - b.begunNo!);
+  if (still) readings.splice(0, readings.length, ...readings.filter((x) => x.begunNo! < still.from || x.begunNo! >= still.to));
+
+  const askedAt = (now: number, from: number, to: number, closed: boolean): Told => {
+    const since = orders
+      .filter((o, n) => {
+        if (o.prepared > now) return false;
+        // As in `verdictOn`: after a day it only holds up the time in which its trades were.
+        if (Number.isFinite(o.notedAt)) return !(now >= o.notedAt + DAY && (o.notedAt < from || o.prepared >= to));
+        // Its answer was lost, and it is searched for until it is certain that it is gone.
+        if (o.hidden) return now <= o.prepared + 700_000;
+        // The status says that more of it traded than is listed. One from a server that lags says so a little later.
+        return trades.some((t) => t.order === n && t.happened <= now - (trouble.servers ? LAG : 0) && t.seenAt > now);
+      })
+      .map((o) => o.prepared);
+    const verdict = judge(
+      twist({
+        readings: readings.filter((x) => x.endedNo! <= now),
+        trades: trades
+          .filter((t) => t.seenAt <= now)
+          .map((t) => ({
+            id: String(trades.indexOf(t)),
+            filled: t.filled,
+            seenNo: t.seenAt,
+            sent: orders[t.order]!.prepared,
+            sentNo: orders[t.order]!.prepared,
+            shares: t.shares,
+            here: true,
+          })),
+        from,
+        to,
+        now,
+        closesAt: to + CLOSE_AFTER,
+        confirmMs: 2 * LAG,
+        // As in `completeUpTo`: orders that wait in the book hold it back by as much as an answer can be old, the others from their start.
+        knownUpTo: Math.min(now - LAG, ...since.map((prepared) => prepared - 1)),
+        underWay: since.length > 0 ? Math.min(...since) : null,
+        neverListed: orders.filter((o) => now >= o.notedAt + DAY).map((o) => ({ from: o.prepared, to: o.notedAt })),
+      }),
+    );
+    return { verdict, from, to, now, closed };
+  };
+  const verdicts: Told[] = [];
+  const first = firstMidnight - DAY;
+  for (let day = first; day + DAY < end; day += DAY) {
+    // Somebody looks at the day between its end and its closing.
+    for (let n = 0; n < 2; n += 1) verdicts.push(askedAt(day + DAY + between(0, CLOSE_AFTER), day, day + DAY, false));
+    // Asked again and again until the answer is final. That one is stored.
+    let told = askedAt(day + DAY + CLOSE_AFTER + between(1_000, 60_000), day, day + DAY, true);
+    for (let n = 0; n < 24 && !told.verdict.final; n += 1) told = askedAt(told.now + 5 * MINUTE, day, day + DAY, true);
+    verdicts.push(told);
+  }
+  for (let n = 0; n < 6; n += 1) {
+    const now = between(start + 1, end);
+    verdicts.push(askedAt(now, first, now + 1, false));
+  }
+  verdicts.push(askedAt(end + 7_200_000, first, end + 7_200_001, false));
+  return {
+    verdicts,
+    trades,
+    outside,
+    totalAt,
+    reallyAt: (at) => real.get(at) ?? real.get(readings.find((x) => x.started + 900 === at)!.at)!,
+    firstDay: first,
+    servers: trouble.servers,
+    allNamed: trades.every((t) => Number.isFinite(t.shownAt) || Number.isFinite(orders[t.order]!.notedAt)),
+    honest,
+  };
+}
