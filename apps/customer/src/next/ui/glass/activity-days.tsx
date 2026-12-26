@@ -146,7 +146,7 @@ export function inRoom(of: Dec, letters: number): string {
   return tenth!.length <= letters ? tenth! : none!;
 }
 /** To the cent as long as that has room, and always for whoever comes to it. */
-const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} least={inRoom(of, 0)} />;
+const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} least={inRoom(of, 7)} />;
 export interface Shown {
   from: number;
   rows: number;
