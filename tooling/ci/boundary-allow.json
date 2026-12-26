@@ -1,6 +1,12 @@
 {
   "allow": [
     {
+      "rule": "R-host",
+      "file": "services/svc-trader-record/src/exchange.ts",
+      "detail": "names the real exchange",
+      "reason": "reads public accounts for a signed record, on the owner's decision of 24 December 2026: no orders, no keys, no money, and nothing leaves until TRADER_RECORD_WEIGHT_PER_MINUTE is set"
+    },
+    {
       "rule": "B-deps",
       "file": "services/svc-indexer/package.json",
       "detail": "@intafaced/svc-protocol",

@@ -26,7 +26,8 @@ export const SERVICE_NAMES = [
 ] as const;
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
-export const UNSIGNED_SERVICE_NAMES = ['svc-indexer'] as const;
+/** They answer, and call no other service, so they have no key. */
+export const UNSIGNED_SERVICE_NAMES = ['svc-indexer', 'svc-trader-record'] as const;
 export type ServingServiceName = ServiceName | (typeof UNSIGNED_SERVICE_NAMES)[number];
 
 export type KeyUse = 's2s' | 'principal';

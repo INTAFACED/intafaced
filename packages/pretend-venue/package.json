@@ -1,0 +1,36 @@
+{
+  "name": "@intafaced/pretend-venue",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "test": "vitest run",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@intafaced/contracts": "workspace:*",
+    "@intafaced/feature-kit": "workspace:*",
+    "@intafaced/money-math": "workspace:*",
+    "@nktkas/hyperliquid": "0.33.3",
+    "viem": "^2.58.14",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@intafaced/feature-test-kit": "workspace:*",
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.1",
+    "rimraf": "^6.1.5",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

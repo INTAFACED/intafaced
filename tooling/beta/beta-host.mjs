@@ -53,6 +53,7 @@ export function betaPaths(home = os.homedir()) {
     screening: path.join(root, 'state', 'screening.local.json'),
     ...invitedPaths(root),
     unit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta.service'),
+    roomsUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-rooms.service'),
     frontUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-front.service'),
     tunnelUnit: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service'),
     tunnelDropIn: path.join(home, '.config', 'systemd', 'user', 'intafaced-beta-tunnel.service.d', '50-beta-priority.conf'),
@@ -2260,6 +2261,11 @@ async function serve(paths) {
     } catch (err) {
       log(paths, `priority: ${err.message}`);
     }
+    try {
+      syncRooms(paths);
+    } catch (err) {
+      log(paths, `rooms: ${err.message}`);
+    }
     if (SELF.startsWith(paths.checkout + path.sep) && selfHash() !== mine) {
       if (selfRestart() === 'restart') {
         log(paths, 'serve: beta-host.mjs changed on main; systemd starts the new copy now');
@@ -2327,6 +2333,7 @@ export const FRONT_FILES = Object.freeze([
   'beta-rewind-scrub.mjs',
   'beta-rewind-store.mjs',
   'beta-rewind-worker.mjs',
+  'beta-rooms-list.mjs',
 ]);
 
 const FRONT_DEP_FILES = Object.freeze([
@@ -2461,6 +2468,57 @@ ${PRIORITY_LINES}
 [Install]
 WantedBy=default.target
 `;
+}
+
+const ROOMS_SERVICE = 'intafaced-beta-rooms.service';
+
+/** What stands beside the app, kept far below it: the first to go when memory is short, and never more than this of the box. */
+function roomsUnitText(paths) {
+  return `[Unit]
+Description=INTAFACED beta: the pages beside the app (intafaced tooling/beta/beta-rooms.mjs)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=${paths.checkout}
+ExecStart=/bin/bash -lc 'exec node tooling/beta/beta-rooms.mjs'
+Restart=always
+RestartSec=30
+TimeoutStopSec=30
+CPUWeight=1000
+CPUQuota=150%
+IOWeight=500
+MemoryMax=2G
+OOMScoreAdjust=300
+
+[Install]
+WantedBy=default.target
+`;
+}
+
+/**
+ * Starts the pages beside the app (beta-rooms.mjs) once their unit is new. After that they look after themselves, so this reads one file a
+ * round. The beta's round is over by then and nothing here is waited for: systemd is only told.
+ */
+export function syncRooms(
+  paths,
+  systemctl = (...args) => spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', timeout: 10_000 }),
+) {
+  const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
+  if (read(paths.unit) === null || !fs.existsSync(path.join(paths.checkout, 'tooling', 'beta', 'beta-rooms.mjs'))) return 'none';
+  const wanted = roomsUnitText(paths);
+  if (read(paths.roomsUnit) === wanted) return 'keep';
+  const steps = [['daemon-reload'], ['enable', ROOMS_SERVICE], ['restart', '--no-block', ROOMS_SERVICE]];
+  const before = read(paths.roomsUnit);
+  fs.writeFileSync(paths.roomsUnit, wanted);
+  const failed = steps.find((step) => systemctl(...step).status !== 0);
+  if (failed) {
+    // The next round tries again.
+    if (before === null) fs.rmSync(paths.roomsUnit, { force: true });
+    else fs.writeFileSync(paths.roomsUnit, before);
+  }
+  log(paths, failed ? `rooms: systemctl ${failed.join(' ')} failed; the next round tries again` : 'rooms: told to start');
+  return failed ? 'failed' : 'started';
 }
 
 function frontAction({ unitOnDisk, unitWanted, startedOn, fileHash: now }) {

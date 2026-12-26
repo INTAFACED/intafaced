@@ -27,6 +27,41 @@ const declaration = (left, value) => `${left} = ${JSON.stringify(value)};\n`;
 /** @type {Mutant[]} */
 const MUTANTS = [
   {
+    id: 'recorded-answer-token-field-holding-a-coin',
+    file: 'packages/pretend-venue/test/real/answer.json',
+    content: '{\n  "token": "USDC",\n  "amount": "1.0"\n}\n',
+    catch: false,
+    why: "the exchange calls a coin `token`: in its recorded answers a coin's short name is public",
+  },
+  {
+    id: 'recorded-answer-token-field-holding-a-token',
+    file: 'packages/pretend-venue/test/real/answer.json',
+    content: `{\n  "token": "${V}"\n}\n`,
+    catch: true,
+    why: 'only the two coin names are let through there: anything else under `token` is still a finding',
+  },
+  {
+    id: 'recorded-answer-secret-beside-a-coin',
+    file: 'packages/pretend-venue/test/real/answer.json',
+    content: `{\n  "token": "HYPE",\n  "secret": "${V}"\n}\n`,
+    catch: true,
+    why: 'a coin on one line lets nothing through on the next one',
+  },
+  {
+    id: 'recorded-answer-password-holding-a-coin',
+    file: 'packages/pretend-venue/test/real/answer.json',
+    content: '{\n  "password": "USDC"\n}\n',
+    catch: true,
+    why: 'only the key `token` is a coin: a password with the same word is still a finding',
+  },
+  {
+    id: 'other-json-token-field-holding-a-coin',
+    file: 'services/svc-trader-record/settings.json',
+    content: '{\n  "token": "HYPE"\n}\n',
+    catch: true,
+    why: 'and only in that one folder',
+  },
+  {
     id: 'properties-literal',
     file: 'svc/application.properties',
     content: `server.port=8080\nspring.redis.password=${V}\n`,

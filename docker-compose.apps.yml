@@ -180,6 +180,7 @@ services:
       SVC_SUPPORT_DB_PASSWORD: ${SVC_SUPPORT_DB_PASSWORD:-}
       SVC_OPS_DB_PASSWORD: ${SVC_OPS_DB_PASSWORD:-}
       SVC_QUANT_DB_PASSWORD: ${SVC_QUANT_DB_PASSWORD:-}
+      SVC_TRADER_RECORD_DB_PASSWORD: ${SVC_TRADER_RECORD_DB_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -936,6 +937,32 @@ services:
 
   # The invitation page's enquiries, Home's owner values and the staff desks: holds, reversals, restore, reconciliation
   # alerts, compliance cases and the console mode. Non-custodial.
+  # A signed record of a public trading account. It reads, and has no key, order or money. Its share of the exchange's limit, our fees and
+  # its web address are in .env.d/svc-trader-record.env. Without that file it starts and asks nothing of anybody.
+  # ONE instance: two would count the exchange's limit apart from each other.
+  svc-trader-record:
+    <<: *app
+    container_name: intafaced-svc-trader-record
+    command: ['node', 'services/svc-trader-record/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-trader-record.env', required: false }]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: svc-trader-record
+      HTTP_PORT: '4036'
+      DATABASE_URL: postgres://svc_trader_record:${SVC_TRADER_RECORD_DB_PASSWORD:-svc_trader_record}@postgres:5432/intafaced
+      # Who asks, for the limit per caller: the web front says it, and whatever else svc-edge believes.
+      TRADER_RECORD_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
+    # The signing key: key.json in .env.d/svc-trader-record/, made by services/svc-trader-record/scripts/new-key.mjs.
+    volumes:
+      - ${SETTINGS_DIR:-./.env.d}/svc-trader-record:/run/trader-record:ro
+    expose: ['4036']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+    networks:
+      default:
+      front: { ipv4_address: 172.30.0.14 }
+
   svc-ops:
     <<: *app
     container_name: intafaced-svc-ops

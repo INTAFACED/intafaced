@@ -1,0 +1,219 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { betaPaths, syncRooms } from './beta-host.mjs';
+import { frontRoom, viewerToken } from './beta-front.mjs';
+import { revokeInvited } from './beta-invited.mjs';
+import { envOf, keep, nextWait, roleSql, roomPaths, settingsOf } from './beta-rooms.mjs';
+import { ROOMS } from './beta-rooms-list.mjs';
+
+const folder = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beta-rooms-${name}-`));
+/** Lets everything else that is ready run first. */
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+const until = async (what, ms = 20_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await turn()) if (what()) return;
+  assert.fail(`never happened: ${what}`);
+};
+const child = () => Object.assign(new EventEmitter(), { exitCode: null, signalCode: null, kill() {} });
+const room = (name, more = {}) => ({ ...ROOMS[0], name, settings: {}, files: {}, ...more });
+
+test('a room that crashes, hangs or lacks a setting is tried again by itself, and the ones beside it run on', async () => {
+  const paths = roomPaths(folder('planted'));
+  const started = { good: 0, crashes: 0 };
+  const waits = { crashes: [], lacks: [] };
+  const beside = (one, more) =>
+    keep(one, { paths, say: () => undefined, version: () => 'v1', prepare: async () => undefined, sleep: () => turn(), ...more });
+  const running = child();
+  const good = beside(room('good'), { start: () => ((started.good += 1), running) });
+  const crashes = beside(room('crashes'), {
+    start: () => {
+      started.crashes += 1;
+      const dies = child();
+      setImmediate(() => dies.emit('exit', 1, null));
+      return dies;
+    },
+    sleep: (ms) => (waits.crashes.push(ms), turn()),
+  });
+  const lacks = beside(room('lacks'), {
+    prepare: async () => {
+      throw new Error('payout_desk.node_unset');
+    },
+    sleep: (ms) => (waits.lacks.push(ms), turn()),
+  });
+  const hangs = beside(room('hangs'), { prepare: () => new Promise(() => undefined) });
+  await until(() => started.crashes > 9 && waits.lacks.length > 9);
+  assert.equal(started.good, 1);
+  assert.match(good.state.last, /^runs on/);
+  assert.match(lacks.state.last, /node_unset/);
+  assert.equal(hangs.state.last, 'not started yet');
+  // Each time later, and never more than five minutes: a room that can't start is no load.
+  assert.deepEqual(waits.crashes.slice(0, 3), [4_000, 8_000, 16_000]);
+  assert.equal(waits.crashes[8], 5 * 60_000);
+  assert.equal(nextWait(5 * 60_000, 6 * 60_000), 2_000);
+  running.kill = () => setImmediate(() => running.emit('exit', 0, null));
+  await Promise.all([good.stop(), crashes.stop(), lacks.stop()]);
+});
+
+test('a room starts again on its own new version or setting, and stays up for anybody else', async () => {
+  const paths = roomPaths(folder('again'));
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: 'a' }));
+  let version = 'v1';
+  let started = 0;
+  const one = keep(room('one', { settings: { SHARE: '150' } }), {
+    paths,
+    say: () => undefined,
+    version: () => version,
+    prepare: async () => undefined,
+    start: (env) => {
+      started += 1;
+      const runs = Object.assign(child(), { share: env.SHARE });
+      runs.kill = () => setImmediate(() => runs.emit('exit', 0, null));
+      last = runs;
+      return runs;
+    },
+  });
+  let last;
+  await until(() => started === 1);
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: 'b' }));
+  one.look();
+  await turn();
+  assert.equal(started, 1, "another version of the beta that doesn't change this room leaves it running");
+  version = 'v2';
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'updating', sha: 'c' }));
+  one.look();
+  await turn();
+  assert.equal(started, 1, 'nothing starts on files that are half old and half new');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: 'c' }));
+  one.look();
+  await until(() => started === 2);
+  fs.writeFileSync(path.join(paths.rooms, 'one.env'), 'SHARE=\n');
+  one.look();
+  await until(() => started === 3);
+  assert.equal(last.share, '', 'blank on the box turns it off');
+  await one.stop();
+});
+
+test("a room gets nothing of the beta's own, and nobody can point it anywhere else", () => {
+  const paths = roomPaths(folder('env'));
+  const env = { PATH: '/bin', HOME: '/home/x', TURNKEY_API_PRIVATE_KEY: 'k', DATABASE_URL: 'postgres://admin:p@127.0.0.1/x' };
+  const passwords = ROOMS.map((one) => {
+    const own = envOf(one, { paths, dbPort: 18460, env });
+    assert.equal(own.TURNKEY_API_PRIVATE_KEY, undefined);
+    assert.equal(own.HTTP_HOST, '127.0.0.1');
+    assert.equal(own.APP_ENV, 'staging');
+    assert.equal(own[one.door], '127.0.0.1');
+    const url = new URL(own.DATABASE_URL);
+    assert.equal(url.username, `svc_${one.schema}`);
+    assert.deepEqual(envOf(one, { paths, dbPort: 18460, env }), own, 'the second start finds the same password and keys');
+    assert.match(roleSql(one, url.password), new RegExp(`CONNECTION LIMIT ${one.connections + 2}`));
+    return url.password;
+  });
+  assert.equal(new Set(passwords).size, ROOMS.length);
+  for (const file of fs.readdirSync(paths.rooms, { recursive: true })) {
+    const stat = fs.statSync(path.join(paths.rooms, file));
+    assert.equal(stat.mode & 0o077, 0, `${file} is this user's alone`);
+  }
+  assert.throws(() => settingsOf(ROOMS[0], 'DATABASE_URL=postgres://127.0.0.1/ledger'), /is not a setting of record/);
+  assert.throws(() => settingsOf(ROOMS[0], 'TRADER_RECORD_VENUE_URL=http://127.0.0.1:1'), /is not a setting of record/);
+  fs.writeFileSync(path.join(paths.rooms, 'record.env'), 'TRADER_RECORD_PUBLIC_URL=https://elsewhere.net\n');
+  assert.throws(() => envOf(ROOMS[0], { paths, dbPort: 18460, env }), /names elsewhere\.net/);
+});
+
+test('the names, ports and roles of the rooms are their own', () => {
+  for (const of of [(r) => r.host, (r) => r.schema, (r) => r.service, (r) => r.name])
+    assert.equal(new Set(ROOMS.map(of)).size, ROOMS.length);
+  const ports = [6210, 6211, 6220, 6221, 6290, 6291, 6295, ...ROOMS.flatMap((r) => [r.port, r.listen])];
+  assert.equal(new Set(ports).size, ports.length);
+  // The database has 60 connections, and the beta's own services and tools need most of them.
+  assert.ok(ROOMS.reduce((sum, r) => sum + r.connections + 2, 0) <= 18);
+});
+
+test('beta-host tells systemd once, waits for nothing, and a refusal is only a line in the log', () => {
+  const paths = { ...betaPaths(folder('unit')), checkout: path.resolve(import.meta.dirname, '..', '..') };
+  const told = [];
+  let status = 1;
+  const systemctl = (...args) => (told.push(args.join(' ')), { status });
+  assert.equal(syncRooms(paths, systemctl), 'none', 'where the beta is no service, neither are its rooms');
+  fs.mkdirSync(path.dirname(paths.unit), { recursive: true });
+  fs.mkdirSync(paths.root, { recursive: true });
+  fs.writeFileSync(paths.unit, '');
+  assert.equal(syncRooms(paths, systemctl), 'failed');
+  assert.equal(fs.existsSync(paths.roomsUnit), false, 'so the next round tries again');
+  status = 0;
+  told.length = 0;
+  assert.equal(syncRooms(paths, systemctl), 'started');
+  assert.deepEqual(told, ['daemon-reload', 'enable intafaced-beta-rooms.service', 'restart --no-block intafaced-beta-rooms.service']);
+  assert.equal(syncRooms(paths, systemctl), 'keep');
+  assert.equal(told.length, 3);
+});
+
+test("a room is open to the beta's guests alone, and says so when it is away", async () => {
+  const dir = folder('front');
+  const invitedFile = path.join(dir, 'invited.json');
+  const tunnelFile = path.join(dir, 'tunnel.yml');
+  revokeInvited(invitedFile, viewerToken('gone@example.com'));
+  const seen = [];
+  const service = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      seen.push({ url: req.url, headers: req.headers, body });
+      res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': 's=1; HttpOnly' }).end('here');
+    });
+  });
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const [one] = ROOMS;
+  const front = frontRoom(one, { upstream: await listen(service), invitedFile, tunnelFile, cacheMs: 0 });
+  const port = await listen(front);
+  const guest = (email) => `h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s`;
+  const ask = (headers, { url = '/', body = '' } = {}) =>
+    new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, path: url, method: body ? 'POST' : 'GET', headers }, (res) => {
+        let text = '';
+        res.on('data', (c) => (text += c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }));
+      });
+      req.on('error', reject);
+      req.end(body);
+    });
+  const alice = { host: one.host, 'cf-access-jwt-assertion': guest('alice@example.com') };
+  try {
+    assert.equal((await ask(alice)).status, 503, 'a name the tunnel ties to no login is open to nobody');
+    fs.writeFileSync(
+      tunnelFile,
+      `ingress:\n  - hostname: ${one.host}\n    service: http://127.0.0.1:${one.listen}\n    originRequest:\n      access:\n        required: true\n        teamName: team\n        audTag:\n          - ${'a'.repeat(64)}\n  - service: http_status:404\n`,
+    );
+    assert.equal((await ask({ host: one.host })).status, 403);
+    assert.equal((await ask({ ...alice, host: 'beta.intafaced.com' })).status, 403);
+    assert.equal((await ask({ ...alice, host: `localhost:${one.listen}` })).status, 403);
+    assert.equal((await ask({ ...alice, 'cf-access-jwt-assertion': guest('gone@example.com') })).status, 403);
+    assert.equal(seen.length, 0, 'none of them reached the service');
+    const sent = { ...alice, 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1', cookie: 'CF_Authorization=x; s=1' };
+    sent['X-Intafaced-Service'] = 'svc-trade';
+    const got = await ask({ ...sent, origin: `https://${one.host}` }, { url: '/v1/x?y=1', body: 'hello' });
+    assert.deepEqual([got.status, got.text], [200, 'here']);
+    assert.match(got.headers['set-cookie'][0], /; Secure$/);
+    const [{ url, headers, body }] = seen;
+    assert.deepEqual([url, body, headers.host, headers.origin], ['/v1/x?y=1', 'hello', one.host, `https://${one.host}`]);
+    assert.equal(headers['x-forwarded-for'], '203.0.113.7', 'the caller as the tunnel names it, never as they name themselves');
+    assert.equal(headers.cookie, 's=1');
+    assert.equal(headers['cf-access-jwt-assertion'], undefined);
+    assert.deepEqual(
+      Object.keys(headers).filter((name) => name.startsWith('x-intafaced-')),
+      [],
+      'nobody outside speaks as one of our services',
+    );
+    service.closeAllConnections();
+    await new Promise((resolve) => service.close(resolve));
+    const away = await ask(alice);
+    assert.equal(away.status, 502);
+    assert.match(away.text, /isn't up right now/);
+  } finally {
+    front.closeAllConnections();
+    front.close();
+  }
+});

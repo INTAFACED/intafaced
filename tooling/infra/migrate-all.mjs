@@ -11,6 +11,7 @@ const SERVICES = [
   ['svc-notify', 'notify'],
   ['svc-support', 'support'],
   ['svc-ops', 'ops', 'src/db/migrate.ts'],
+  ['svc-trader-record', 'trader_record'],
 ];
 
 const host = process.env.POSTGRES_HOST ?? 'postgres';

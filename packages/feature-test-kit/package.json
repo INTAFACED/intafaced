@@ -1,0 +1,32 @@
+{
+  "name": "@intafaced/feature-test-kit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What only the tests of a feature need.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "test": "vitest run",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@intafaced/contracts": "workspace:*",
+    "embedded-postgres": "16.16.0-beta.19"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "postgres": "^3.4.11",
+    "rimraf": "^6.1.5",
+    "tsx": "^4.23.15",
+    "vitest": "^4.1.12"
+  }
+}

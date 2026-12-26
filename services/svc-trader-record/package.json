@@ -1,0 +1,39 @@
+{
+  "name": "@intafaced/svc-trader-record",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit && node ../../tooling/ci/test-typecheck.mjs",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "test:judge": "vitest run --project judge",
+    "test:long": "vitest run --config vitest.long.config.ts",
+    "local": "tsx scripts/local.ts",
+    "local:live": "tsx scripts/local.ts --live",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@intafaced/config": "workspace:*",
+    "@intafaced/contracts": "workspace:*",
+    "@intafaced/db": "workspace:*",
+    "@intafaced/feature-kit": "workspace:*",
+    "@intafaced/money-math": "workspace:*",
+    "@intafaced/trader-record-contract": "workspace:*",
+    "fastify": "^5.12.10",
+    "postgres": "^3.4.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@intafaced/feature-test-kit": "workspace:*",
+    "@intafaced/pretend-venue": "workspace:*",
+    "@types/node": "^22.20.8",
+    "rimraf": "^6.1.5",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}
