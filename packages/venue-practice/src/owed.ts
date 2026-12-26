@@ -10,6 +10,9 @@ export interface HourTerms {
   readonly price: Amount;
 }
 
+/** What of an account an owed hour touches. */
+type Owing = Pick<AccountState, 'cash' | 'positions' | 'owed' | 'sinceOwed'>;
+
 export interface SettledHour {
   /** What the hour came to. It depends on the hour alone, never on the moment it is paid. */
   readonly amount: Amount;
@@ -20,19 +23,21 @@ export interface SettledHour {
   readonly rest: readonly { readonly fromMs: number; readonly amount: Amount }[];
 }
 
+function comesTo({ size, own }: OwedFunding, { rate, price }: HourTerms): Amount {
+  const due = toMoney(-mul(mul(size, price), rate));
+  // External: funding on isolated margin takes no more than the position has (`margin + unrealised`).
+  return own ? max(due, -toMoney(atLeastZero(add(own.margin, sub(mul(size, own.mark ?? price), own.cost))))) : due;
+}
+
 /**
  * Pays one owed hour as if it had been paid the moment the hour struck, whatever has happened since. The hour's own amount rests on what was
  * written down then. Adding and taking money are the same before and after it, so only what has a floor is worked out again: each part of an
  * isolated position that was closed meanwhile, with and without the payment, and each time the account was emptied. What a later owed hour of
  * this position wrote down then gets the payment too, so it doesn't matter which of them is paid first unless a floor is met by both.
  */
-export function settleOwed(s: AccountState, owed: OwedFunding, { rate, price }: HourTerms): SettledHour {
-  const { symbol, hour } = owed;
-  const due = toMoney(-mul(mul(owed.size, price), rate));
-  const { own } = owed;
-  const has = own && toMoney(atLeastZero(add(own.margin, sub(mul(owed.size, own.mark ?? price), own.cost))));
-  // External: funding on isolated margin takes no more than the position has (`margin + unrealised`).
-  const amount = has === null ? due : max(due, -has);
+export function settleOwed(s: Owing, owed: OwedFunding, terms: HourTerms): SettledHour {
+  const { symbol, hour, own } = owed;
+  const amount = comesTo(owed, terms);
 
   let inMargin = own ? amount : ZERO;
   let inCash = own ? ZERO : amount;
@@ -80,17 +85,33 @@ export function settleOwed(s: AccountState, owed: OwedFunding, { rate, price }: 
  */
 export function withOwed(s: AccountState, termsOf: (owed: OwedFunding) => HourTerms | null): AccountState {
   if (s.owed.length === 0) return s;
-  const known = s.owed.flatMap((owed) => termsOf(owed) ?? []).length;
-  if (known === 0) return s;
-  const counted = { ...s, positions: new Map([...s.positions].map(([symbol, p]) => [symbol, { ...p }])) };
-  let left = s.owed.length;
-  let at = 0;
-  while (left > 0) {
-    const owed = counted.owed[at];
-    const terms = owed && termsOf(owed);
-    if (owed && terms) settleOwed(counted, owed, terms);
-    else at += 1;
-    left -= 1;
+  const byMarket = new Map<string, { readonly owed: OwedFunding[]; readonly terms: HourTerms[] }>();
+  const left: OwedFunding[] = [];
+  for (const owed of s.owed) {
+    const terms = termsOf(owed);
+    if (terms === null) {
+      left.push(owed);
+      continue;
+    }
+    const hours = byMarket.get(owed.symbol) ?? { owed: [], terms: [] };
+    byMarket.set(owed.symbol, hours);
+    hours.owed.push(owed);
+    hours.terms.push(terms);
   }
-  return counted;
+  if (byMarket.size === 0) return s;
+  let { cash } = s;
+  const positions = new Map(s.positions);
+  // The hours of one market change nothing that those of another rest on. An account with 175 positions is asked for this at every price.
+  for (const [symbol, { owed, terms }] of byMarket) {
+    const p = s.positions.get(symbol);
+    const own = p && { ...p };
+    const one: Owing = { cash: ZERO, positions: new Map(own && [[symbol, own]]), owed, sinceOwed: s.sinceOwed };
+    for (const each of terms) {
+      const [next] = one.owed;
+      if (next) settleOwed(one, next, each);
+    }
+    cash = add(cash, one.cash);
+    if (own) positions.set(symbol, own);
+  }
+  return { ...s, cash, positions, owed: left };
 }

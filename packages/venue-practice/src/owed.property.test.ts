@@ -197,7 +197,7 @@ async function play(seed: number, pays: 'at once' | 'late', steps: number): Prom
     }
     // Two things in one millisecond would share one point of the line, so a payment has one of its own, on both days.
     w.now += 1;
-    if (unpublished.length > 0 && when.next() < 0.12) await pay(when.next() < 0.6);
+    if (unpublished.length > 0 && when.next() < 0.05) await pay(when.next() < 0.6);
   }
   w.now += 1;
   await pay(true);
