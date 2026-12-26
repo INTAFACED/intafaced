@@ -612,6 +612,24 @@ describe('an order', () => {
     expect((await fillsOf(w, ann)).filter((x) => x.side === 'sell').reduce((sum, x) => sum + x.amount, 0n)).toBe(a('0.1'));
   });
 
+  // Catches: an order that was cut to what is open and doesn't say what it was sent for, so the app told all of that as waiting.
+  it('that only closes says what it was sent for once the exchange made it smaller', async () => {
+    const w = btc();
+    const sizes = async () =>
+      (await openOf(w, ann)).map((o) => [f(o.amount), f(o.filled), f(o.remaining), o.sentAmount === undefined ? null : f(o.sentAmount)]);
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, order('sell', { amount: '0.1', price: '101000', reduceOnly: true }));
+    expect(await sizes()).toEqual([['0.1', '0', '0.1', null]]);
+    await send(w, ann, market('sell', { amount: '0.05', price: '99000', reduceOnly: true }));
+    expect(await sizes()).toEqual([['0.05', '0', '0.05', '0.1']]);
+    // cut once more, it still says what it was sent for first
+    await send(w, ann, market('sell', { amount: '0.02', price: '99000', reduceOnly: true }));
+    expect(await sizes()).toEqual([['0.03', '0', '0.03', '0.1']]);
+    // and so does one that was too large from its first moment
+    await send(w, ann, order('sell', { amount: '0.07', price: '101100', reduceOnly: true }));
+    expect(await sizes()).toEqual([['0.03', '0', '0.03', '0.07']]);
+  });
+
   // Catches: a position larger than the money behind it.
   it('is refused, and changes nothing, when the free money does not cover it', async () => {
     const w = btc();

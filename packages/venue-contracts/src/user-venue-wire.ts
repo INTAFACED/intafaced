@@ -9,6 +9,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'locked',
   'total',
   'settled',
+  'sentAmount',
   'filled',
   'remaining',
   'averagePrice',

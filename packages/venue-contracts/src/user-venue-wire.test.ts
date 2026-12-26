@@ -274,6 +274,7 @@ describe('user-venue wire', () => {
     expect(() => decodeVenueWire({ price: { value: '1' } })).toThrow(VenueWireError);
     expect(() => decodeVenueWire({ balances: [{ free: false }] })).toThrow(/free must be a decimal string/);
     expect(decodeVenueWire({ averagePrice: null, realisedPnl: null })).toEqual({ averagePrice: null, realisedPnl: null });
+    expect(decodeVenueWire({ amount: '0.05', sentAmount: '0.1' })).toEqual({ amount: parseAmount('0.05'), sentAmount: parseAmount('0.1') });
     expect(decodeVenueWire({ maxOrderQty: '5', maxOrderNotional: null })).toEqual({
       maxOrderQty: parseAmount('5'),
       maxOrderNotional: null,
