@@ -4,14 +4,13 @@
  * for the first time, and the liquid was drawn for the first time. Here it is all done once before, in small steps, whenever the desk leaves a moment free
  * and the hand rests. Nothing of it is seen, and Home stays as hidden as it was.
  */
-import { drawAhead } from './liquid.ts';
+import { drawAhead, stands } from './liquid.ts';
 import { look } from './tone.ts';
 
 /** For so long the hand has to rest before a step. Whoever never rests waits no longer than `AT_MOST` for the next one. */
 const RESTS_MS = 200,
   AT_MOST = 3_000;
 const HAND = ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const;
-const done = new WeakSet<Element>();
 
 const idle = (): Promise<unknown> =>
   new Promise((go) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(go) : setTimeout(go, 60)));
@@ -65,7 +64,8 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
     ink = document.querySelector<HTMLCanvasElement>('canvas.pool');
   }
   const root = ink?.parentElement?.querySelector<HTMLElement>(':scope > .glass');
-  if (!ink || !root || done.has(ink)) return;
+  // Whoever has been there once has all of it.
+  if (!ink || !root || stands(ink)) return;
   await document.fonts?.load('500 14px Glass').catch(() => undefined);
   for (const part of partsOf(root)) {
     await free();
@@ -74,6 +74,5 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
   }
   await free();
   if (gone() || !ink.isConnected) return;
-  done.add(ink);
   await drawAhead(ink, { tone: look.read(), w: Math.round(innerWidth / size), h: Math.round(innerHeight / size), free, gone });
 }
