@@ -460,7 +460,7 @@
   /* On a very wide screen somebody sits farther away, and the question grows with it. */
   @container curtain (min-width: 620px) and (min-height: 760px) {
     & .curtainIn {
-      padding: max(18px, calc((100cqh - 760px) * 0.4)) 34px 56px;
+      padding: max(18px, calc((100cqh - 820px) * 0.4)) 34px 56px;
     }
     & .curtain h2 {
       font-size: 30px;
@@ -514,7 +514,7 @@
       font-size: 17px;
     }
     & .race {
-      flex-basis: 300px;
+      flex-basis: 360px;
       margin-top: 20px;
     }
     & .ownTrades {
@@ -569,16 +569,24 @@
     }
     & .two > div {
       grid-template-columns: minmax(0, 1fr) auto auto;
-      gap: 8px;
-      font-size: 12px;
+      gap: 7px;
+      font-size: 11.5px;
+    }
+    & .two dt {
+      white-space: nowrap;
     }
     & .two dt::before {
-      margin-inline-end: 7px;
+      width: 9px;
+      margin-inline-end: 6px;
     }
   }
 }
 .hourAt {
   display: contents;
+}
+/* What ends the trade is red here, also while it is only near. */
+.hourAt .summit {
+  --warn: var(--risk);
 }
 .hourAt[data-at='asks'] {
   & .box:not([data-box='chart1'], :hover, :focus-within) > .boxHost,

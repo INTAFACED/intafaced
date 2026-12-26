@@ -537,6 +537,13 @@ export class Stage implements Drawn {
     this.takeHeld();
   }
   private pickedStop: Dec | null = null;
+  private quiet = false;
+  /** While a decision runs through the recorded hour, the order that the ticket still holds isn't drawn: nothing can be placed there. */
+  hush(on: boolean): void {
+    if (this.quiet === on) return;
+    this.quiet = on;
+    this.remark();
+  }
   moveStop(value: Dec | null): void {
     this.pickedStop = value;
     this.remark();
@@ -561,6 +568,9 @@ export class Stage implements Drawn {
       : [];
     // On an account that somebody only looks at, a line stands where it stands: nothing moves it and nothing takes it away.
     if (this.plug.mode === 'watching') this.marks = this.marks.map((one) => ({ ...one, gone: undefined, drag: false }));
+    if (this.quiet) this.marks = this.marks.filter((x) => !x.kind.startsWith('draft'));
+    // In the recorded hour the price that ends the trade is the one thing with a colour of its own.
+    if (this.plug.replayAsks) this.marks = this.marks.map((x) => (x.ink === 'warn' ? { ...x, ink: 'text' } : x));
     if (this.pickedStop) {
       this.marks = this.marks.filter((x) => x.kind !== 'stop' && x.kind !== 'draft stop');
       this.marks.push({
@@ -568,7 +578,7 @@ export class Stage implements Drawn {
         kind: 'stop',
         value: this.pickedStop,
         name: 'Stop · if hit',
-        ink: 'warn',
+        ink: this.plug.replayAsks ? 'text' : 'warn',
         firm: false,
         drag: false,
       });

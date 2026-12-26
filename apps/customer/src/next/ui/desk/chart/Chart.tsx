@@ -309,6 +309,10 @@ function View({
   useLayoutEffect(() => {
     stage?.moveStop(proposed);
   }, [stage, proposed]);
+  const runs = !!recorded?.run;
+  useLayoutEffect(() => {
+    stage?.hush(runs);
+  }, [stage, runs]);
   const look = useFinish();
   useLayoutEffect(() => {
     stage?.repaint();
@@ -1154,6 +1158,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
 }
 /** Without a position the price still answers: what the order in the ticket would make of it, and how often the market goes that far. */
 function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec }) {
+  const hours = usePlug().replayAt !== undefined;
   const held = val(useFeed(useHands().held)),
     [within] = useHorizon(),
     daily = useDaily(m, within);
@@ -1180,7 +1185,7 @@ function Untaken({ m, at, now, away }: { m: Market; at: Dec; now: Dec; away: Dec
             : madeAt(plan, from, at);
   const far = Math.abs(Number(away)),
     way = cmp(at, now) < 0 ? ('down' as const) : ('up' as const),
-    n = daily && far >= 0.002 ? reached(daily, within, way, far, Date.now()) : null;
+    n = daily && !hours && far >= 0.002 ? reached(daily, within, way, far, Date.now()) : null;
   return (
     <>
       {result && size && (
@@ -1306,7 +1311,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
   const from = (plan && entryOf(plan)) ?? q?.mark;
   const way = side === 'short' ? 'up' : 'down';
   const far = from && card.as === 'stop' ? Math.abs(toPixel(card.price) / Number(from) - 1) : 0;
-  const n = card.as === 'stop' && daily && far > 0 ? reached(daily, within, way, far, Date.now()) : null;
+  const n = card.as === 'stop' && daily && plug.replayAt === undefined && far > 0 ? reached(daily, within, way, far, Date.now()) : null;
   const name = card.mark.kind === 'entry' ? (card.as === 'stop' ? 'New stop' : 'New target') : card.mark.name;
   return (
     <div className="atPointer wide" ref={at} role="status">
