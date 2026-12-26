@@ -687,12 +687,12 @@ function More({ a }: { a: Asset }): JSX.Element | null {
         </Tell>
       ) : null}
       {facts?.best ? (
-        <Tell name="Best day" was={on(facts.best.at)}>
+        <Tell name="Best day, to its high" was={on(facts.best.at)}>
           <span className="up">{pct(facts.best.change, 1)}</span>
         </Tell>
       ) : null}
       {facts?.worst ? (
-        <Tell name="Worst day" was={on(facts.worst.at)}>
+        <Tell name="Worst day, to its low" was={on(facts.worst.at)}>
           <span className="down">{pct(facts.worst.change, 1)}</span>
         </Tell>
       ) : null}
