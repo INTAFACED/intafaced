@@ -120,14 +120,15 @@ it('counts an order that opens a trade before that price, and only once it fills
     account: live(partial<Account>({ everything: '1000' })),
     orders: live([partial<Order>({ id: 'x1', market, side: 'buy', kind: 'limit', size: '657', filled: '0', price: '0.76' })]),
     whatIf: (prices) => {
-      const fills = Number(prices[market]) <= 0.76;
+      const fills = Number(prices[market]) <= 0.76,
+        ends = Number(prices[market]) < 0.7 ? 'liquidation' : 'stop';
       return {
         change: fills ? '-14.98' : '0',
         equity: null,
         openProfit: '0',
         free: null,
         positions: [],
-        opened: fills ? [{ market, profit: '-14.98', met: [], ends: 'stop' }] : [],
+        opened: fills ? [{ market, profit: '-14.98', met: [{ what: ends, price: '0.7405' }], ends }] : [],
       };
     },
     preview: () => partial<ReturnType<Plug['preview']>>({ problems: [], fromEntry: '-10' }),
@@ -147,6 +148,7 @@ it('counts an order that opens a trade before that price, and only once it fills
   );
   expect(at('0.72')).toContain('$985.02');
   expect(at('0.72')).toContain('Your order that waits fills on the way, and its stop closes it.');
+  expect(at('0.69')).toContain('fills on the way, and the exchange closes it by force at 0.7405.');
   expect(at('0.78')).not.toContain('Everything you’d have');
   act(() => root.unmount());
 });

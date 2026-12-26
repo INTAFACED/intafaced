@@ -1108,6 +1108,8 @@ test('emitRegressionTest produces zero-leak private test that FAILS on buggy bui
     ['ui_action_failed'],
   );
   assert.ok(fs.existsSync(covered.screenshots.end));
+  assert.match(formatReport(covered), /A PRESS WAS LOST \(1\): this picture may not be the moment/);
+  assert.doesNotMatch(formatReport(cmp.recorded), /A PRESS WAS LOST/);
   assert.match(incomplete.summary, /incomplete/i);
 
   // 1) Default private output under <rewindDir>/tests/ (mode 0o600)

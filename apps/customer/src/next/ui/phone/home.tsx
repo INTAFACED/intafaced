@@ -1498,14 +1498,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
             />
           ) : null}
           {moved(is.trades) ? (
-            <Line
-              className="thin"
-              to={{ k: 'activity' }}
-              face={<Sign of="chart" />}
-              name="Your trades and other fees"
-              mid={<span className="lm">{sum(is.trades)}</span>}
-              b=""
-            />
+            <Line className="thin" to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" b={sum(is.trades)} />
           ) : null}
           {did.map((e) => (
             <Line

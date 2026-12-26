@@ -631,6 +631,8 @@ export function Palette({
     cmd.c.type(text);
     field.current?.focus();
   });
+  // A limit that was asked for: what it does is read here, and one more press sets it.
+  const asking = s.open ? cmd.reads() : null;
   const query = s.open && s.rows[0]?.id !== 'question' ? s.text : '';
   const time = useAskedTime(plug, query);
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
@@ -765,6 +767,13 @@ export function Palette({
       }
       return;
     }
+    // On a button Enter presses that button, so "Back" goes back.
+    if (asking && (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !(el instanceof HTMLButtonElement))))) {
+      e.preventDefault();
+      e.stopPropagation();
+      cmd.c.key(e);
+      return;
+    }
     if (mine && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
@@ -807,8 +816,8 @@ export function Palette({
             : entries.length - 1
           : Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))),
       );
-    } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
-      // the sentences of an answer are pressed too, so Tab goes on to them
+    } else if (e.key === 'Tab' && !e.shiftKey && (asking || document.querySelector('.palette .a-read button'))) {
+      // the sentences of an answer and the two buttons of a question are pressed too, so Tab goes on to them
       return;
     } else if (e.key === 'Tab' && !entries.length) {
       // Nothing to choose from: Tab goes on to what stands there, and out of the line.
@@ -960,12 +969,40 @@ export function Palette({
         </Pane>
         {s.open && (move === null || !home) ? (
           <div
-            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
+            className={`found sheet${asking || answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
             ref={lens.ref}
             style={ends === null ? lens.style : { ...lens.style, right: `max(0px, calc(50% - ${ends}px))` }}
           >
             {lens.filter}
-            {answer ? (
+            {asking ? (
+              <>
+                <div className="a-top">
+                  <Sign of="check" />
+                  <h4 aria-live="polite">{plain(asking.title)}</h4>
+                  <button
+                    type="button"
+                    className="main-do"
+                    disabled={s.working}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => cmd.c.submit()}
+                  >
+                    {plain(asking.go ?? 'Set it')}
+                    <kbd>{asking.grave ? keys('mod+enter') : ENTER}</kbd>
+                  </button>
+                </div>
+                <div className="a-says">
+                  {asking.note?.split('\n').map((x) => (
+                    <p key={x}>{plain(x)}</p>
+                  ))}
+                </div>
+                <div className="a-more">
+                  <span>Nothing changes before you confirm it.</span>
+                  <button type="button" disabled={s.working} onPointerDown={(e) => e.preventDefault()} onClick={() => cmd.c.back()}>
+                    Back
+                  </button>
+                </div>
+              </>
+            ) : answer ? (
               <>
                 <div className="a-top" data-question={s.rows[0]?.id === 'question' || undefined}>
                   {move === null ? on!.face : <Sign of="line" />}
@@ -1154,6 +1191,12 @@ const firstOf = (all: readonly Entry[], i: number, text: string): number => {
   const next = all[i]?.off && !/\s/.test(text.trim()) ? all.findIndex((e) => !e.off && e.row?.thing.is === 'market') : -1;
   return next >= 0 ? next : i;
 };
+/** What the press really does: it opens something to be read first, or it does it at once. Working it out only reads. */
+const lands = (r: Found | undefined): string => {
+  const d = r?.do ?? r?.acts?.[0]?.do,
+    now = d?.to === 'late' ? d.make() : d;
+  return now?.to === 'ask' ? 'Review' : now?.to === 'work' || now?.to === 'stay' ? 'Do it' : 'Open';
+};
 const verb = (e: Entry, plug: Plug): string => {
   const p = e.page;
   return e.say
@@ -1170,7 +1213,9 @@ const verb = (e: Entry, plug: Plug): string => {
               ? 'Review'
               : p?.k === 'people'
                 ? 'Choose who'
-                : 'Open';
+                : p
+                  ? 'Open'
+                  : lands(e.row);
 };
 // ---- what the chosen one is, or would do
 const Plain = ({ sign, title, words }: { sign: string; title: string; words: string }): JSX.Element => (

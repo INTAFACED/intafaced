@@ -244,6 +244,12 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
               Coins <b className={tone(result.parts.coins)}>{cash(result.parts.coins, true)}</b>
             </span>
             <Opened result={result} />
+            {/* With a trade open it stands in the note under "Change by trade". */}
+            {result.answer.worst != null && !result.answer.ends.length ? (
+              <span>
+                At worst <b className={tone(result.answer.worst)}>{cash(result.answer.worst, true)}</b>
+              </span>
+            ) : null}
             {asOf(result.at) ? <span>{asOf(result.at)}</span> : null}
           </>
         ) : (
