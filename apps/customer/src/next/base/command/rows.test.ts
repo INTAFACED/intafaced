@@ -786,6 +786,53 @@ it('gives no all-clear before the safe money, the held orders and the own limits
   box.close();
 });
 
+// Catches: three answers in one second ("A 10% fall would cost you $29.82", "Its worst day would cost you $72.84", "Your safe money is still in
+// trading"), and then the last of them held back for a quarter of a minute by a check that could not change it. Both seen on the beta.
+it('waits with a finding for what can change it, and for nothing else', () => {
+  type Days = NonNullable<NonNullable<Plug['lines']>['worstDay']>;
+  let days: ReturnType<Days['read']> = { is: 'known', value: {}, at: 0 },
+    trades: Known<readonly Position[]> = { is: 'known', value: [{ ...ethPos, stop: null }], at: 0 },
+    heard = (): void => undefined;
+  const line = {
+    moment: 'start',
+    words: 'Your $2,500 safe money is still in trading. Move it out?',
+    button: null,
+    press: null,
+    until: null,
+  };
+  const plug = basePlug({
+    positions: { ...live([]), read: () => trades },
+    orders: live([]),
+    dangers: live([partial<Danger>({ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: null, fix: null })]),
+    // The check of the whole account has only its summary, and stays there.
+    walkAway: live(partial<Leaving>({ stays: partial<Leaving['stays']>({}) })),
+    lines: partial<NonNullable<Plug['lines']>>({
+      on: true,
+      now: live(line as never),
+      worstDay: {
+        read: () => days,
+        watch: (tell) => {
+          heard = tell;
+          return () => undefined;
+        },
+      },
+    }),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+  box.open('Am I safe?');
+  const says = () => box.read().rows[0]!.title;
+  expect(says()).toBe('Reading your account…');
+  // Nobody could read that coin's history: this is an answer too.
+  days = { is: 'known', value: { [ETH.id]: { down: null, up: null } }, at: 0 };
+  heard();
+  expect(says()).toBe('No. Your $2,500 safe money is still in trading.');
+  // It is only being refreshed.
+  trades = { is: 'old', value: [{ ...ethPos, stop: null }], at: 0 };
+  heard();
+  expect(says()).toBe('No. Your $2,500 safe money is still in trading.');
+  box.close();
+});
+
 // Catches: "Sign in to check your account." over a borrowed account whose trades without a stop stand right there, or an order offered for it.
 it('answers for the account on screen while somebody only looks at it, says whose answer it is, and offers nothing', () => {
   const trade = (market: string, value: string, more: Partial<Position> = {}): Position => ({
@@ -1082,7 +1129,7 @@ it('offers the tested stop on "Am I safe?" while another trade shares the money,
       lines: partial<NonNullable<Plug['lines']>>({
         on: true,
         now: live(null),
-        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' } }),
+        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' }, 'BTC-PERP': { down: null, up: null } }),
       }),
     });
     const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });

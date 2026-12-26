@@ -178,6 +178,8 @@ function read(s: Seen, q: Question): Row {
     line: Line | null = null;
   // Until all of it is here nothing is an answer: neither "I can’t tell" nor anything that sounds like a finding about the account.
   let reads = coming(p.who),
+    /** Something that a finding could still be taken back by has never answered. One that is only being refreshed takes nothing back. */
+    never = false,
     /** Safe money is set, and nobody can say where it lies. */ unsure = false;
   const privateRead = who?.as === 'person' && !who.next?.wallet && p.mode !== 'watching';
   if (privateRead) {
@@ -219,7 +221,13 @@ function read(s: Seen, q: Question): Row {
       }
       // The line is silent as long as what it would speak from isn't there: the safe money, the trades, or the person's own limits.
       const safe = p.safeMoney?.status;
-      reads ||= [p.dangers, p.lines?.now, safe].some(coming) || [p.holds, p.rest?.rules].some(first) || current(safe)?.coming === true;
+      const worst = current(p.lines?.worstDay);
+      never =
+        [p.positions, p.orders, p.dangers, p.lines?.now, p.holds, p.rest?.rules, safe].some(first) ||
+        current(safe)?.coming === true ||
+        // What a trade could cost is told by its coin's worst day. Said by 10% first, the amount would change under the reader.
+        (worst !== null && facts.positions?.some((one) => !Object.hasOwn(worst, one.market)) === true);
+      reads ||= never || [p.dangers, p.lines?.now, safe].some(coming);
       const { target = null, outsideSafe = null } = current(safe) ?? {};
       unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
     }
@@ -239,9 +247,9 @@ function read(s: Seen, q: Question): Row {
     reads ||= coming(from) || ownReads(p, q).some(coming);
   }
   const found = answerQuestion(q, facts),
-    // A trade it names is worth saying at once. Whatever else it says could be taken back by what is still on its way.
-    named = found.market !== null && (found.is === 'no' || q.intent === 'trouble'),
-    waits = reads && !named,
+    // The check of the whole account names the same trade as the warnings do, so a finding doesn't wait for it. An all-clear waits for everything.
+    finding = found.is === 'no' || (q.intent === 'trouble' && found.market !== null),
+    waits = finding ? never : reads,
     answer = q.intent !== 'unknown' && (waits || (unsure && found.is === 'yes')) ? answerQuestion(q, { now }) : found;
   const title =
     who?.as === 'visitor' && q.intent !== 'unknown'
