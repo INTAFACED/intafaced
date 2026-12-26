@@ -919,6 +919,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   );
 }
 
+/** An amount never leaves its sign on the line before: a word joiner stands between them. */
+const together = (amount: string): string => amount.replace(/^[+−-]/, '$&\u2060');
+
 /** Under a read or copied account whose trades are already known: enter Both futures for that exact account. */
 export function CostliestTenMinutes() {
   const { info, borrowed, replay } = useReading()!;
@@ -926,7 +929,7 @@ export function CostliestTenMinutes() {
   if (!replay) return null;
   // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
   const line = seen
-    ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${signedUsd(seen.traderChangeBeforeFunding)}` : ''}`
+    ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
     : borrowed
       ? 'This account had ten costly minutes. What would you have done?'
       : 'You had ten costly minutes. What would you do differently?';

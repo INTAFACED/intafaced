@@ -289,7 +289,7 @@ function GlassBody({
           <Pane className="trades" label="Open trades">
             <Title more={last ? <span className="dim">{last.from}</span> : null}>Open trades</Title>
             {last ? (
-              <div className="list">
+              <div className="list" style={{ '--said': Math.max(...last.all.map(lengthOf)) } as CSSProperties}>
                 {last.all.map((p) => (
                   <LastTrade key={p.market} p={p} />
                 ))}
@@ -303,7 +303,7 @@ function GlassBody({
         {trades.length ? (
           <Pane className="trades" label="Open trades">
             <Title more={<Sum />}>Open trades</Title>
-            <div className="list">
+            <div className="list" style={{ '--said': Math.max(...trades.map(lengthOf)) } as CSSProperties}>
               {trades.map((p) => (
                 <Trade key={p.market} id={p.market} />
               ))}
@@ -749,6 +749,8 @@ function Sum(): JSX.Element {
     </At>
   );
 }
+/** How many characters stand under a trade's name, and one more for when it grows: the longest makes the column, so no amount is cut off. */
+const lengthOf = (p: Position): number => `${p.side} ${p.leverage}×, ${cash(p.value).split('.')[0]}`.length + 1;
 /** A row hears every price and draws only when one of its own words changed. */
 const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {

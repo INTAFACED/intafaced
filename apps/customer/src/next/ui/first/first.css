@@ -129,6 +129,8 @@
     border-radius: var(--r);
     width: 100%;
     text-align: start;
+    color: var(--w1);
+    text-decoration: none;
   }
   & .ft-query:hover {
     border-color: var(--w4);

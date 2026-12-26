@@ -30,6 +30,8 @@ export const failed = ({ failure, others }: Reading): { readonly why: CopyFailed
   return { ...said, words: `${said.words} It has ${counted(others.length, 'other account')}: choose one.` };
 };
 export const NOT_SENT = 'We couldn’t ask our own server. Nothing has changed here. Try again.';
+/** A public account that was offered to them a while ago. */
+export const NOT_LENT = 'That public account isn’t offered any more. Borrow another one.';
 /** While a press goes on by itself. */
 export const TRYING = 'Our own server doesn’t answer right now. We keep trying by ourselves.';
 /** It never answered in all that time, so nobody can say that nothing has changed. */
