@@ -8,7 +8,7 @@ import { abs, cmp } from '../../base/dec.ts';
 import { leaveReading, lookedAt, lookOnlyWords } from '../../base/borrowed.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
-import type { Before, Found } from '../../plug/copy.ts';
+import { onlyTried, type Before, type Found } from '../../plug/copy.ts';
 import { cell, type Cell } from '../cell.ts';
 import { coinOf } from '../orders/words.ts';
 import { derive } from '../store.ts';
@@ -54,10 +54,12 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
         guard = stopNoun(p.side),
         near = p.room !== null && cmp(abs(p.room), '0.10') <= 0,
         about = { market: p.market, cost: null, fix: null };
-      if (near && !p.stop) return { rank: 0, one: { ...about, kind: 'near liquidation', words: `${coin} is close to its liquidation.` } };
+      if (near && (!p.stop || onlyTried(p)))
+        return { rank: 0, one: { ...about, kind: 'near liquidation', words: `${coin} is close to its liquidation.` } };
       if (p.guardsRead !== 'known')
         return { rank: 2, one: { ...about, kind: 'no stop', words: `${coin}: its ${guard} couldn’t be read.` } };
       if (!p.stop) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no ${guard}.` } };
+      if (onlyTried(p)) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no ${guard}. One is only tried here.` } };
       return {
         rank: 3,
         one: { ...about, kind: 'stop', words: p.stop.covers ? `An ${guard} covers a part of ${coin}.` : `${coin} has an ${guard}.` },

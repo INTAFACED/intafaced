@@ -25,6 +25,7 @@ import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncEx
 import { IfItMoves } from './Borrowed';
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
 import { urgencyOf } from '../../../base/one-line';
+import { onlyTried } from '../../../plug/copy';
 import type { Bill, Live, Market } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
@@ -113,7 +114,11 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
               </Pair>
               {pos.room != null && <Pair name="Distance">{farOff(pos.room)}</Pair>}
               <Pair name={stopCap(pos.side)}>
-                {stop?.full ? price(stop.trigger, m) : stop?.none ? noStopStatus(pos.side) : stop?.status}
+                {stop?.full
+                  ? price(stop.trigger, m) + (onlyTried(pos) ? ' tried' : '')
+                  : stop?.none
+                    ? noStopStatus(pos.side)
+                    : stop?.status}
               </Pair>
               <Pair name="Target">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
             </div>

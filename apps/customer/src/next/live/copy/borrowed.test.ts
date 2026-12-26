@@ -286,6 +286,20 @@ it('says whether its ten minutes can be looked for, and never offers them where 
   expect(lookOnly(there, found, SIGNED_IN).borrowed!.replays).toBe(true);
 });
 
+// Catches: "BTC has a stop." and a second open order while somebody had only tried one, on an account that isn't even theirs (a stranger on the beta).
+it('never says that a stop stands which was only tried', () => {
+  const { plug } = person();
+  const desk = lookOnly(plug, found, SIGNED_IN);
+  const bare = value(desk.positions.read()).find((p) => !p.stop && p.guardsRead === 'known')!;
+  const said = () => value(desk.dangers.read()).find((d) => d.market === bare.market)!;
+  const [before, orders] = [said(), value(desk.orders.read()).length];
+  desk.borrowed!.tried!.set({ market: bare.market, stop: bare.side === 'long' ? '1' : '999999' });
+  expect(value(desk.positions.read()).find((p) => p.market === bare.market)!.stop).not.toBeNull();
+  expect(said()).toMatchObject({ kind: 'no stop', words: expect.stringContaining(before.words) });
+  expect(said().words).toContain('only tried here');
+  expect(value(desk.orders.read())).toHaveLength(orders);
+});
+
 // Catches: a trade or a percent of one account asked about the next one, and an address told of an account that was only lent.
 it('keeps the question for both rooms, and for this reading alone', () => {
   const { plug } = person();

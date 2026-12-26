@@ -59,7 +59,8 @@ export function trying(plug: Plug, found: Found, shared: SharedAccount): Trying 
       whatIf: (of) => (prices) => standing(of).whatIf(prices),
     },
     positions: derive((get) => get(now(get(tried)).positions)),
-    orders: derive((get) => get(now(get(tried)).orders)),
+    // Nothing was sent, so no list of open orders has it.
+    orders: shared.orders,
     whatIf: (prices) => now(tried.read()).whatIf(prices),
   };
 }

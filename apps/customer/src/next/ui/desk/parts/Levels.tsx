@@ -1,11 +1,12 @@
 import { waitingSize } from '../../../base/distance.ts';
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type { Dec, Market, Order, Position } from '../../../plug';
+import { onlyTried } from '../../../plug/copy';
 import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
 import { cash, makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
 import { winsAt } from '../../../base/exits';
-import { stopCap } from '../../../base/stop-words';
+import { stopCap, stopNoun } from '../../../base/stop-words';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
@@ -88,7 +89,7 @@ export function AtLevels({ m, t }: { m: Market; t: Plan }) {
       const stop = coverage(pos),
         target = coverage(pos, 'target');
       if (target.full) point('Target', target.trigger);
-      if (stop.full) point(stopCap(pos.side), stop.trigger);
+      if (stop.full) point(onlyTried(pos) ? `Tried ${stopNoun(pos.side)}` : stopCap(pos.side), stop.trigger);
       point('Entry', pos.entry);
       point('Break-even', pos.breakEven);
       point('24h high', t.quote?.high24h);
@@ -312,7 +313,7 @@ export function Profile({ m, t }: { m: Market; t: Plan }) {
         </button>
       </Pair>
       {current && (
-        <Pair name="Current exits">
+        <Pair name={t.pos && onlyTried(t.pos) ? `With the tried ${stopNoun(t.pos.side)}` : 'Current exits'}>
           <span className={tone(chosen[0])}>{makes(chosen[0])}</span>
         </Pair>
       )}

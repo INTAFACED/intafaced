@@ -8,7 +8,7 @@ import { RowExit } from './RowExit';
 import { watchRows } from './steady';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Account, Live, Position, Order } from '../../../plug';
-import { TRIED } from '../../../plug/copy';
+import { onlyTried } from '../../../plug/copy';
 import { useAgainst } from './Borrowed';
 import { KeepContext, SizeCell, useKeep } from './Keep';
 import { LastOrders, LastPositions, LastVisit } from './LastVisit';
@@ -160,7 +160,7 @@ const PositionRow = memo(function PositionRow({
             onClick={() => popup({ edit: r })}
           >
             {stop.full
-              ? price(stop.trigger, m) + (r.stop?.orderId.startsWith(TRIED) ? ' tried' : '')
+              ? price(stop.trigger, m) + (onlyTried(r) ? ' tried' : '')
               : stop.status === 'After liquidation'
                 ? 'Late ' + price(stop.trigger, m)
                 : // On a desk that asks about a stop it is called one in the row as well.

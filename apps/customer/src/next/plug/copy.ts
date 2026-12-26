@@ -236,6 +236,8 @@ export interface Tried {
 }
 /** The order that a tried stop would be. Its id begins with this, so no room says that it stands at the exchange. */
 export const TRIED = 'tried:';
+/** The stop of this trade is only tried. Nothing here may say that it has one. */
+export const onlyTried = (p: { readonly stop: { readonly orderId: string } | null }): boolean => !!p.stop?.orderId.startsWith(TRIED);
 
 /** What a looked-at account did before it was read. Every list begins with the newest. */
 export interface Before {
