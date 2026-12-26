@@ -88,6 +88,7 @@ import { pathToFileURL } from 'node:url';
 import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
 import { voiceSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
+import { FILM_PATH, filmFile, sendFilm } from './beta-film.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
 import { isRewindAllowed, loadOrCreateSalt, rewindOptedIn } from './beta-rewind-store.mjs';
@@ -864,6 +865,14 @@ function tryFile({ site }, pathname) {
 
 const VOICE_HEADERS = Object.fromEntries(Object.entries(voiceSecurityHeaders()).map(([k, v]) => [k.toLowerCase(), v]));
 
+/** What says something about the policy of a page, without what says something about this one page. */
+const strip = (headers) =>
+  Object.fromEntries(
+    Object.entries(headers).filter(
+      ([k]) => !/^(?:content-(?:length|type|encoding)|cache-control|date|etag|last-modified|set-cookie|vary)$/.test(k),
+    ),
+  );
+
 function sendTryFile(req, res, { file, type, cacheControl, voice }, upstream) {
   const up = http.request({ host: '127.0.0.1', port: upstream, method: 'HEAD', path: '/', headers: { host: APP.upstreamHost } }, (ur) => {
     ur.resume();
@@ -1203,6 +1212,25 @@ export function frontApp({
     const passed = await passedBy(req);
     return Buffer.from(JSON.stringify({ ...asked, ...(passed ? { passed: passed.ticket } : {}) }));
   };
+  let lastPageHeaders = null;
+  /** The headers of the app's own page, as they are now. While the app changes to a new version, those it had a moment ago. */
+  const appPageHeaders = () =>
+    new Promise((take, fail) => {
+      const up = http.request(
+        { host: '127.0.0.1', port: upstream, method: 'HEAD', path: '/', headers: { host: APP.upstreamHost }, timeout: 1_000 },
+        (ur) => {
+          ur.resume();
+          const own = responseHeaders(ur);
+          if (ur.statusCode === 200 && own['content-security-policy']) lastPageHeaders = own;
+          up.emit('told');
+        },
+      );
+      const tell = () => (lastPageHeaders ? take(strip(lastPageHeaders)) : fail(new Error('the app has told no headers yet')));
+      up.on('told', tell)
+        .on('error', tell)
+        .on('timeout', () => up.destroy(new Error('late')));
+      up.end();
+    });
   const server = http.createServer(async (req, res) => {
     if (!APP_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const refused = refusalOf(req);
@@ -1226,6 +1254,12 @@ export function frontApp({
       req.resume();
       res.writeHead(204, { 'cache-control': 'no-store' });
       return res.end();
+    }
+    const film = ['GET', 'HEAD'].includes(req.method) ? filmFile(dir, pathname) : null;
+    if (film) {
+      req.resume();
+      if (pathname === FILM_PATH.slice(0, -1)) return send(res, 302, 'text/plain; charset=utf-8', '', { location: FILM_PATH });
+      return void sendFilm(req, res, film, appPageHeaders).catch(() => refuse(res, 502, 'beta app unreachable'));
     }
     if (pathname === HOLD_SHEET_PATH) {
       req.resume();

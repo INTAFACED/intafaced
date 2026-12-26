@@ -2322,6 +2322,7 @@ WantedBy=default.target
 
 const FRONT_SERVICE = 'intafaced-beta-front.service';
 export const FRONT_FILES = Object.freeze([
+  'beta-film.mjs',
   'beta-front.mjs',
   'beta-rewind-probe.mjs',
   'beta-rewind-scrub.mjs',
