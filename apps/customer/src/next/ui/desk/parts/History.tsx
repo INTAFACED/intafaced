@@ -203,22 +203,27 @@ function Funding() {
     </div>
   );
 }
+/** The watchlist, then the busiest markets: as many as such a list has room for on a large screen. */
+function useShown() {
+  const own = useFeed(usePlug().watchlist),
+    busiest = useBusiest();
+  return { own, ids: [...new Set([...(val(own) ?? []), ...busiest])].slice(0, 12) };
+}
 function FundingRates() {
-  const p = usePlug(),
-    s = useFeed(p.watchlist);
+  const { own, ids } = useShown();
   return (
-    <Buffered of={s}>
+    <Buffered of={own}>
       <table>
         <thead>
           <tr>
-            <th>Watchlist</th>
+            <th>Market</th>
             <th>Rate</th>
             <th>Interval</th>
             <th>Next funding</th>
           </tr>
         </thead>
         <tbody>
-          {val(s)?.map((id) => (
+          {ids.map((id) => (
             <Rate key={id} id={id} />
           ))}
         </tbody>
@@ -228,11 +233,8 @@ function FundingRates() {
 }
 /** The last day of the watchlist and of the busiest markets, for whoever has no trades here yet. Their funding stands in its own list. */
 function Today() {
-  const p = usePlug(),
-    own = useFeed(p.watchlist),
-    busiest = useBusiest(),
-    days = val(useFeed(p.lately ?? NOT_YET)),
-    ids = [...new Set([...(val(own) ?? []), ...busiest])].slice(0, 12);
+  const { own, ids } = useShown(),
+    days = val(useFeed(usePlug().lately ?? NOT_YET));
   return (
     <Buffered of={own}>
       <table>
