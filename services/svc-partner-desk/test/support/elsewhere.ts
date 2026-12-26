@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { PARTNER_DESK_PLACED_ELSEWHERE, type DeskView, type OrdersPlacedElsewhere } from '@intafaced/partner-desk-contract';
 import { actionHash, l1TypedData, splitSignature, type MsgpackValue } from '@intafaced/venue-hyperliquid';
 import { call, signTyped, type Person } from './client.js';
@@ -8,14 +8,22 @@ import type { World } from './world.js';
 /** What the service is started with, so that svc-trade can speak to it. A new one for each run. */
 export const SECRET = randomBytes(32).toString('hex');
 
-/** As svc-trade asks, or whoever else says that they are a service. */
+/** Signed by the same function as svc-trade's own call, or by whoever else says that they are a service. */
 export function asService<T>(
   world: World,
   path: string,
   body: unknown,
   { service = 'svc-trade', secret = SECRET }: { service?: 'svc-trade' | 'svc-pay'; secret?: string } = {},
 ): Promise<T> {
-  return call<T>(world.serviceUrl, 'POST', path, body, serviceAuthHeadersForBody(service, secret, JSON.stringify(body)));
+  const sign = serviceCallSigner({ service, audience: 'svc-partner-desk', legacySecret: secret, s2s: undefined });
+  const url = new URL(path, world.serviceUrl);
+  return call<T>(
+    world.serviceUrl,
+    'POST',
+    path,
+    body,
+    sign(JSON.stringify(body), { method: 'POST', url, contentType: 'application/json' }),
+  );
 }
 
 export const tell = (world: World, orders: OrdersPlacedElsewhere) =>
