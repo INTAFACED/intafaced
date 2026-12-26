@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -92,6 +93,15 @@ const alive = (pid) => {
   }
 };
 
+/**
+ * Whether the beta runs from this checkout. On 25 December a type check there built what it missed, under the services that were
+ * running, and the beta restarted without a new version.
+ */
+export const runsTheBeta = (repo, home = homedir()) => {
+  const beta = join(home, '.intafaced', 'beta', 'checkout');
+  return existsSync(beta) && existsSync(repo) && realpathSync(repo) === realpathSync(beta);
+};
+
 /** One build at a time in a checkout: a test and a typecheck often start together, and neither may read half a build. */
 async function locked(work, lockPath = LOCK) {
   mkdirSync(dirname(lockPath), { recursive: true });
@@ -159,12 +169,15 @@ export async function withBuildCache(repo, targets, env, build, waitMs = 15_000)
   }
 }
 
-export async function ensureBuilt(dir, tasksFor = ['test', 'typecheck'], { env = process.env, repo = REPO } = {}) {
+export async function ensureBuilt(dir, tasksFor = ['test', 'typecheck'], { env = process.env, repo = REPO, home = homedir() } = {}) {
   if (env[ENSURE_BUILT_DONE_ENV] === '1') return;
   // An image holds only a part of the repository, without turbo.json, and builds it in its own order.
   if (![join(dir, 'package.json'), join(repo, 'turbo.json')].every((file) => existsSync(file))) return;
   const lockPath = repo === REPO ? LOCK : join(repo, 'node_modules', '.cache', 'ensure-built');
-  if (!missingBuilds(dir, tasksFor, repo).length && !existsSync(lockPath)) return;
+  const absent = missingBuilds(dir, tasksFor, repo);
+  if (!absent.length && !existsSync(lockPath)) return;
+  if (absent.length && runsTheBeta(repo, home))
+    throw new Error(`The beta runs from this checkout, so ${absent.join(', ')} can't be built here. Run this in a worktree of your own.`);
   await locked(() => {
     const missing = missingBuilds(dir, tasksFor, repo);
     if (!missing.length) return;

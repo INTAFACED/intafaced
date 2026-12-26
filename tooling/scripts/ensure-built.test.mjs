@@ -11,6 +11,7 @@ import ensureBuiltDefault, {
   ensureBuilt,
   isBuildMissing,
   localTurboOptions,
+  runsTheBeta,
   withBuildCache,
 } from './ensure-built.mjs';
 
@@ -209,4 +210,34 @@ test('ensureBuilt short-circuits immediately when INTAFACED_ENSURE_BUILT_DONE=1'
     }),
     /the build of @intafaced\/lib failed/,
   );
+});
+
+// Catches: a type check in the beta's own folder that builds packages under the running services, so that the beta restarts.
+test('nothing is built in the checkout the beta runs from', async (t) => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'ensure-built-beta-')));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const checkout = (at) => {
+    const own = join(at, 'packages', 'own');
+    const needed = join(at, 'packages', 'needed');
+    mkdirSync(join(own, 'node_modules', '@intafaced'), { recursive: true });
+    mkdirSync(needed, { recursive: true });
+    writeFileSync(join(at, 'turbo.json'), '{}');
+    writeFileSync(join(own, 'package.json'), JSON.stringify({ name: '@intafaced/own', dependencies: { '@intafaced/needed': '*' } }));
+    writeFileSync(join(needed, 'package.json'), JSON.stringify({ name: '@intafaced/needed', main: 'dist/index.js' }));
+    symlinkSync(needed, join(own, 'node_modules', '@intafaced', 'needed'));
+    return { repo: at, own, needed };
+  };
+  const beta = checkout(join(home, '.intafaced', 'beta', 'checkout'));
+  const mine = checkout(join(home, 'worktree'));
+
+  await assert.rejects(ensureBuilt(beta.own, undefined, { env: {}, repo: beta.repo, home }), /The beta runs from this checkout/);
+  assert.deepEqual(readdirSync(beta.repo).sort(), ['packages', 'turbo.json'], 'no lock and no build is left there');
+  assert.equal(runsTheBeta(mine.repo, home), false);
+  // There is no Turbo in this made-up worktree: the build starts and fails, it isn't refused.
+  await assert.rejects(ensureBuilt(mine.own, undefined, { env: {}, repo: mine.repo, home }), /the build of @intafaced\/needed failed/);
+
+  // What the check needs is there: it runs in the beta's folder as anywhere.
+  mkdirSync(join(beta.needed, 'dist'));
+  writeFileSync(join(beta.needed, 'dist', 'index.js'), '');
+  await ensureBuilt(beta.own, undefined, { env: {}, repo: beta.repo, home });
 });
