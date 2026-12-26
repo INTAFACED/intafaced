@@ -656,3 +656,56 @@ it('offers nothing to press beside an answer that leads nowhere', () => {
   expect(of('question')).toEqual([]);
   expect(of('do:other')).toContain('forget');
 });
+
+// Catches: proactive silence on a non-liquidating bare trade (no_stop_prod_wd_liq) reading as "protected" when somebody asks "Am I safe?".
+it('still reports a bare trade and its worst-day cost to "Am I safe?" when proactive one-line is silent', () => {
+  const safe = questionOf('Am I safe?')!;
+  const safeDe = questionOf('Bin ich sicher?')!;
+  const bare = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'long',
+    size: '0.2',
+    entry: '90000',
+    mark: '90000',
+    value: '18000',
+    margin: '5000',
+    marginMode: 'cross',
+    liquidation: '66600',
+    room: '0.26',
+    stop: null,
+    target: null,
+    guardsRead: 'known',
+  });
+  const reply = answerQuestion(safe, {
+    now: 1,
+    line: null,
+    positions: [bare],
+    orders: [],
+    dangers: [partial<Danger>({ kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '4189.41' })],
+    walk: partial<Walk>({
+      is: 'not yet',
+      line: 'BTC has no stop.',
+      fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
+    }),
+    equity: '10000',
+    worstDay: { 'BTC-PERP': { down: '0.14', up: '0.12' } },
+  });
+  expect(reply.is).toBe('no');
+  expect(sentence(reply)).toBe('No. BTC has no stop. Its worst day this year would cost you $2,520.');
+
+  const speakingReply = answerQuestion(safeDe, {
+    now: 1,
+    line: {
+      moment: 'leave',
+      market: 'BTC-PERP',
+      words: 'BTC’s worst day this year would close your trade, costing $2,520.',
+      button: 'Add a stop',
+      until: null,
+    },
+    positions: [bare],
+    orders: [],
+    dangers: [],
+  });
+  expect(speakingReply.is).toBe('no');
+  expect(sentence(speakingReply)).toBe('Nein. BTC hat keinen Stopp.');
+});
