@@ -243,6 +243,39 @@ describe('can I walk away', () => {
     expect(walkOf(ownOf(afterBoth)).is).toBe('go');
   });
 
+  // Catches: a button whose stop and loss jump by a whole step ("new loss $2,691", then "$2,533") while the price moved by next to nothing.
+  it('keeps the stop it offered while that one still does its job, and only then', () => {
+    const at = (cash: number): Exchange => {
+      const x = long([stop(82)]);
+      x.cash[''] = cash;
+      return x;
+    };
+    const closer = (x: Exchange, was?: Parameters<typeof walkOf>[2]) => {
+      const walk = walkOf(ownOf(x), null, was);
+      if (walk.fix?.do !== 'protect') throw new Error('no closer stop');
+      return { fix: walk.fix, stop: Number(walk.fix.stop), loss: Number(walk.fixLoss) };
+    };
+    // Two amounts a cent apart, with a whole step between their stops.
+    const steps = Array.from({ length: 400 }, (_, i) => Math.round((16 - i * 0.01) * 100) / 100);
+    const edge = steps.findIndex((cash, i) => i > 0 && closer(at(cash)).stop - closer(at(steps[i - 1]!)).stop > 0.5);
+    expect(edge).toBeGreaterThan(0);
+    const [more, less] = [at(steps[edge - 1]!), at(steps[edge]!)];
+    const [wide, near] = [closer(more), closer(less)];
+    expect(wide.loss - near.loss).toBeGreaterThan(0.5);
+
+    // The nearer one holds on both sides, so it stays. Its loss is counted for the stop that is offered.
+    expect(closer(more, near.fix)).toEqual(near);
+    // The wider one doesn't hold any more: what repairs nothing isn't offered.
+    expect(closer(less, wide.fix)).toEqual(near);
+    // One from another market, from far away or from the other side of the price is no offer for this trade.
+    for (const was of [
+      { ...near.fix, market: 'ETH-PERP' },
+      { ...near.fix, stop: '99.4' },
+      { ...near.fix, stop: '104' },
+    ])
+      expect(closer(more, was)).toEqual(wide);
+  });
+
   // Catches: all stops set, no set of stops (even 0.5%) can hold in a crash, leaving the person with nothing to press.
   it('says moving stops closer is not enough and offers shrinking the heaviest trade when no stop set can hold', () => {
     // 1. Together-unfixable: $19 cash backing BTC (size 1, $100) and ETH (size 1.2, $120 — heaviest), both with 1% stops.

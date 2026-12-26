@@ -1661,6 +1661,70 @@ it('offers pulling stops closer with the new loss, or shrinking the heaviest tra
   box2.close();
 });
 
+// Catches: Enter refused with "This just changed" because the loss on the button had moved by a dollar, which it does every few seconds.
+it('opens the closer stop with one Enter while only its loss moves with the price, and not when the loss made a real step', () => {
+  const prepareStop = vi.fn();
+  const safer = (fix: Extract<Draft, { do: 'protect' | 'close' }>, fixLoss?: string): Leaving => ({
+    words: 'Not yet',
+    stays: { stops: 1, targets: 0, orders: 0 },
+    ends: 0,
+    bare: [],
+    fix,
+    walk: {
+      is: 'not yet',
+      words: 'Not yet',
+      line: 'The ETH stop holds until 6.4% past its price.',
+      fix,
+      ...(fixLoss ? { fixLoss, fixLossCount: 2 } : {}),
+    },
+  });
+  const stopAt = (stop: string, loss: string) => safer({ do: 'protect', market: ETH.id, stop, target: 'keep' }, loss);
+  const covered = {
+    ...ethPos,
+    stop: { orderId: 's', trigger: '1400', result: '-100', open: '-100', ahead: '-100' },
+    guardsRead: 'known',
+  } as Position;
+  const pressed = (before: Leaving, after: Leaving) => {
+    const review = vi.fn();
+    let now = before;
+    const tell = new Set<() => void>();
+    const plug = basePlug({
+      positions: live([covered]),
+      dangers: live([]),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      walkAway: { read: () => ({ is: 'known', value: now, at: 0 }), watch: (f) => (tell.add(f), () => tell.delete(f)) },
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop, review });
+    prepareStop.mockClear();
+    box.open('Am I safe?');
+    now = after;
+    for (const f of tell) f();
+    const row = box.read().rows[0]!;
+    box.run(row);
+    const { hint } = box.read();
+    box.close();
+    return { button: row.acts?.[0]?.title, stop: prepareStop.mock.calls[0]?.[0]?.press, cut: review.mock.calls[0]?.[0], hint };
+  };
+  expect(pressed(stopAt('1500', '2553.4'), stopAt('1500.2', '2551.2'))).toMatchObject({
+    button: 'Move ETH stop (new loss $2,552 total)',
+    stop: { stop: '1500.2' },
+  });
+  const jumped = pressed(stopAt('1500', '2691'), stopAt('1504', '2533'));
+  expect(jumped).toMatchObject({
+    button: 'Move ETH stop (new loss $2,533 total)',
+    stop: undefined,
+    hint: expect.stringContaining('just changed'),
+  });
+  // The same for the trade that has to be made smaller.
+  const cut = (share: string) => safer({ do: 'close', market: ETH.id, share, kind: 'market' });
+  expect(pressed(cut('0.4012'), cut('0.4009'))).toMatchObject({ button: 'Cut ETH by 41%', cut: { share: '0.4009' } });
+  expect(pressed(cut('0.40'), cut('0.46'))).toMatchObject({
+    button: 'Cut ETH by 46%',
+    cut: undefined,
+    hint: expect.stringContaining('just changed'),
+  });
+});
+
 // Catches: "day limit 500" as the one proposal for an account of $1.3 million, and a proposal that today has already lost, which stops every new trade at once.
 it('offers day limits that fit the account and leave something of today', () => {
   const says = (line: string, lost: string | null, more: Partial<Plug> = {}) => {
