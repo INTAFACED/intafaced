@@ -272,11 +272,17 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
       const haveNow = get(deps.have);
       const value = valueOf(haveNow);
       const settled = get(deps.trades);
-      return [
-        ...[deps.who, deps.bills, deps.store, deps.store.silence, deps.ways, deps.moves].map((one) => get<unknown>(one)),
-        ...[haveNow.is, value?.stands, value?.copied, settled.is, valueOf(settled)?.length, deps.risked(get)?.orders],
-        ...[deps.tradingStays(get), deps.tradingComing?.(get)],
+      const told = [deps.who, deps.bills, deps.store, deps.store.silence, deps.ways, deps.moves].map((one) => get<unknown>(one));
+      const read = [
+        haveNow.is,
+        value?.stands,
+        value?.copied,
+        settled.is,
+        valueOf(settled)?.length,
+        deps.tradingStays(get),
+        deps.tradingComing?.(get),
       ];
+      return [told, read, deps.risked(get)?.orders];
     }),
   };
 
