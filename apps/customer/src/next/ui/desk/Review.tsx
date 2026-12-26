@@ -1862,8 +1862,8 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           {wider.less ? cash(wider.less) + ' more at risk.' : 'This moves your stop further away.'}
         </p>
       )}
-      <button className="primary" disabled={!canEdit} onClick={() => review(exits)}>
-        Review exits
+      <button className="primary" data-start={initialStop && canEdit ? '' : undefined} disabled={!canEdit} onClick={() => review(exits)}>
+        Review exits{initialStop ? <kbd>{ENTER}</kbd> : null}
       </button>
       {(recordOf(p) || p.mode === 'practice') && positions.is === 'known' && (
         <button className="minor" onClick={() => popup({ share: current! })}>

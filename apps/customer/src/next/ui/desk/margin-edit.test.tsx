@@ -66,7 +66,7 @@ function Desk() {
     <Shell.Provider value={{ market, popup, review } as never}>
       <Ledger type="Positions" />
       {modal && typeof modal === 'object' && 'margin' in modal && <EditMargin r={modal.margin} />}
-      {modal && typeof modal === 'object' && 'edit' in modal && <Edit item={modal.edit} />}
+      {modal && typeof modal === 'object' && 'edit' in modal && <Edit item={modal.edit} {...(modal.stop ? { stop: modal.stop } : {})} />}
     </Shell.Provider>
   );
 }
@@ -235,4 +235,41 @@ test('losing the isolated position takes the form away', async () => {
   expect(dialog()).toContain('closed');
   expect(field()).toBeNull();
   expect(review).not.toHaveBeenCalled();
+});
+
+// Catches: "Am I safe?", Enter, Enter closing the window again without a stop, because its cross had the focus.
+test('a stop that was offered stands ready: the next Enter reviews it, and the sheet opened by hand starts nowhere special', async () => {
+  let popup!: (what: Popup) => void;
+  function Offered() {
+    const [modal, set] = useState<Popup | null>(null);
+    popup = set;
+    return (
+      <Shell.Provider value={{ market, popup: set, review } as never}>
+        {modal && typeof modal === 'object' && 'edit' in modal && <Edit item={modal.edit} {...(modal.stop ? { stop: modal.stop } : {})} />}
+      </Shell.Provider>
+    );
+  }
+  const plug = partial<Plug>({
+    mode: 'test',
+    positions: live([row]),
+    markets: live([partial<Market>({ id: market, base: 'ETH', kind: 'perp', priceStep: () => '0.01' })]),
+    who: live<Who>({ as: 'person', name: 'TEST', blocked: null }),
+    preview,
+    send,
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Offered />
+      </Engine.Provider>,
+    ),
+  );
+  await act(async () => popup({ edit: row, stop: '1950' }));
+  expect(document.activeElement?.textContent).toContain('Review exits');
+  await act(async () => (document.activeElement as HTMLButtonElement).click());
+  expect(review).toHaveBeenCalledWith({ do: 'protect', market, stop: '1950', target: 'keep' });
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => popup(null as never));
+  await act(async () => popup({ edit: row }));
+  expect(document.querySelector('[data-start]')).toBeNull();
 });
