@@ -45,7 +45,12 @@ function Strip({
   useEffect(() => {
     if (!done) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || document.querySelector('.summit dialog[open], .summit :popover-open'))
+      if (
+        e.key !== 'Escape' ||
+        e.defaultPrevented ||
+        e.repeat ||
+        document.querySelector('.summit dialog[open], .summit .workArea[inert], .summit :popover-open')
+      )
         return;
       if (e.target instanceof Element && e.target.closest('input,select,textarea,canvas')) return;
       e.preventDefault();

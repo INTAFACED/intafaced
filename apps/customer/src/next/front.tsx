@@ -21,7 +21,7 @@ import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
-import { DeskEntry, listenForSide } from './base/desk-entry';
+import { DeskEntry, listenForSearch, listenForSide, searchLine, type Entry } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { openSize, pageSize } from './base/size';
@@ -98,6 +98,8 @@ export function comeAlong(): void {
 /** On Home a digit belongs to the amount that is open, never to the size of the page. Ignore hidden Activity subtrees. */
 const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some((el) => el.getClientRects().length > 0);
 let standing: { is: Product; end(): void } | null = null;
+/** Whoever opens the desk by its address may ask for its search before it stands. */
+let early: Entry | null = null;
 /** Sets the page up for a product before its first draw, so that nothing jumps. */
 function setUp(is: Product): void {
   if (standing?.is === is) return;
@@ -111,7 +113,7 @@ function setUp(is: Product): void {
 // ---------------------------------------------------------------- the page
 
 interface Now {
-  entry?: ReturnType<typeof listenForSide>;
+  entry?: Entry;
   /** Where they are, as the address says it. */ at: Visit;
   is: Product;
   /** The room that stands. Under the door it is another one than the address says. */ room: Visit;
@@ -177,7 +179,7 @@ const leaveAccount = (): void =>
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const size = useSyncExternalStore(pageSize.watch, pageSize.read);
-  const [now, stand] = useState(() => next(visitAt(location), null)),
+  const [now, stand] = useState(() => ({ ...next(visitAt(location), null), ...(early ? { entry: early } : {}) })),
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
   doorIs.current = atDoor;
@@ -301,7 +303,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       for (const stop of stops) stop();
     };
   }, [atDoor, plug]);
-  const opening = useRef<ReturnType<typeof listenForSide> | null>(null);
+  const opening = useRef<Entry | null>(early);
   const nav = useRef(0);
   /** Ends the wait for the files of the step before: only the newest one may start the page again. */
   const hangs = useRef<(() => void) | null>(null);
@@ -320,8 +322,12 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       target = door ? 'door' : is;
     opening.current?.cancel();
     hangs.current?.();
-    const run = (entry: ReturnType<typeof listenForSide> | null): void => {
-      const through = door || doorIs.current,
+    const run = (came: Entry | null): void => {
+      // They went on to the search while the desk was on its way: what they write goes along with them.
+      const line = came ? searchLine() : null;
+      if (line !== null) came?.cancel();
+      const entry = line === null ? came : (opening.current = listenForSearch(line)),
+        through = door || doorIs.current,
         change = (): void => {
           step();
           setUp(is);
@@ -500,6 +506,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 export function begin(): void {
   const door = doorBefore(location, pageSession.getState().session !== null);
   if (door) history.replaceState(null, '', door);
-  setUp(productOf(visitAt(location)));
+  const at = visitAt(location),
+    is = productOf(at);
+  setUp(is);
+  if (is === 'desk' && at.room !== 'door') early = listenForSearch();
   comeAlong();
 }

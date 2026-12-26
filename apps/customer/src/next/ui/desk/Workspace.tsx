@@ -23,12 +23,14 @@ function shortcut(e: KeyboardEvent) {
   if (e.isComposing || ['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) return '';
   return (e.metaKey || e.ctrlKey ? HELD : '') + (e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key.toUpperCase();
 }
+/** Something lies over the desk, also while its files are still on their way: then no key belongs to the desk. */
+const OVER = '.summit dialog[open], .summit .workArea[inert], .summit :popover-open, .summit [role=menu]';
 function editing(e: KeyboardEvent) {
   return (
     e.repeat ||
     e.defaultPrevented ||
     e.isComposing ||
-    !!document.querySelector('.summit dialog[open], .summit :popover-open, .summit [role=menu], .summit .workArea[inert]') ||
+    !!document.querySelector(OVER) ||
     (e.target instanceof Element && !!e.target.closest('input,textarea,select,[contenteditable=true],[role=listbox]'))
   );
 }
@@ -110,17 +112,11 @@ export function DeskKeys() {
   const start = useCallback(
     (id: string) => {
       const has = val(p.positions.read())?.some((r) => r.market === id);
-      if (
-        p.mode === 'watching' ||
-        !has ||
-        timer.current != null ||
-        document.querySelector('.summit dialog[open], .summit :popover-open, .summit [role=menu]')
-      )
-        return;
+      if (p.mode === 'watching' || !has || timer.current != null || document.querySelector(OVER)) return;
       set(id);
       timer.current = window.setTimeout(() => {
         stop();
-        if (!document.hidden && !document.querySelector('.summit dialog[open], .summit :popover-open, .summit [role=menu]'))
+        if (!document.hidden && !document.querySelector(OVER))
           review({ do: 'close', market: id, share: '1', kind: 'market', orders: 'cancel' });
       }, 650);
     },
