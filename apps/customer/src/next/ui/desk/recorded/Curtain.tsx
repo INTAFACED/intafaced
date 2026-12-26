@@ -31,14 +31,14 @@ const nameOf = (d: ReplayDecision, many: boolean): string =>
         : d.kind === 'protect' && d.stopPrice
           ? `Your stop at ${figure(d.stopPrice)}`
           : 'Your decision';
+/** What it has made since the decision. Of the sums that stand there, so that whoever subtracts them finds the same. */
+const madeOf = (one: Run['mine'], at: number): Dec => displayedChange(one.frames[at]!.equity, one.startEquity);
 /** The two accounts beside each other, at the moment the desk stands at. The question counted from the entry; from here on it counts from the decision. */
 function Two({ run, time, many }: { run: Run; /** What the desk's own clock says. */ time: number; many: boolean }) {
-  // Of the sums that stand there, so that whoever subtracts them finds the same.
-  const madeOf = (one: Run['mine']): Dec => displayedChange(one.frames[run.at]!.equity, one.startEquity),
-    apart = sub(madeOf(run.mine), madeOf(run.other));
+  const apart = sub(madeOf(run.mine, run.at), madeOf(run.other, run.at));
   const row = (one: Run['mine'], name: string, kind: 'mine' | 'other') => {
     const f = one.frames[run.at]!,
-      made = madeOf(one);
+      made = madeOf(one, run.at);
     return (
       <div className={kind}>
         <dt>{name}</dt>
@@ -136,7 +136,8 @@ function Verdict({ run, theirs, many }: { run: Run; /** The hour of a real accou
           : without
             ? `Without it the exchange would have closed ${many ? `the ${coinOf(without.symbol)} trade` : 'the position'} at ${clockTime(without.atMs, 'device', { bare: true })}.`
             : theirs
-              ? `Against ${d ? 'holding everything' : 'closing'} from ${clockTime(run.mine.frames[0]!.atMs, 'device', { bare: true })} to ${clockTime(run.result.endMs, 'device', { bare: true })}.`
+              ? // Both sums of the difference, because one of them is what brought them here.
+                `${names} came to ${cash(madeOf(run.mine, run.at), true)}, ${d ? 'doing nothing' : many ? 'closing everything' : 'closing'} to ${cash(madeOf(run.other, run.at), true)}.`
               : 'The position was never liquidated.'}
       </p>
     </div>

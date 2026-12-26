@@ -308,11 +308,13 @@ export function Decide({
           near={weighs('none')}
           take={() => take('none')}
           does={
-            many
-              ? `Keeps ${each} trades`
-              : r.liquidation === null
-                ? `Keeps ${whole}`
-                : `Liquidation at ${price(r.liquidation, m)}, ${farOff(r.room)} away`
+            lost
+              ? `Keeps ${many ? `${each} trades` : whole}, loses ${cash(lost)}`
+              : many
+                ? `Keeps ${each} trades`
+                : r.liquidation === null
+                  ? `Keeps ${whole}`
+                  : `Liquidation at ${price(r.liquidation, m)}, ${farOff(r.room)} away`
           }
           sum={<Sum of={open} />}
         />

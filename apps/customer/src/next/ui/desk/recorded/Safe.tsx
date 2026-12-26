@@ -281,7 +281,7 @@ function Bare({
       </Today>
       <div className="picks">
         <Choice
-          name={here === null ? 'Set a stop' : 'Take the stop off'}
+          name={here === null ? 'Try a stop' : 'Take the stop off'}
           busy={false}
           off={!!wrong}
           chosen={here !== null}
