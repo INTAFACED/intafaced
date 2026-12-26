@@ -193,4 +193,76 @@ describe('createLines live engine', () => {
       })?.moment,
     ).toBe('day');
   });
+
+  // Catches: safe money still in trading hidden behind today's daily-limit offer, and pressing "Later" once leaving Home stuck/blank instead of revealing the next waiting line.
+  it('speaks safe money before the daily-limit offer and advances immediately on Later while keeping forced lines undeferred', () => {
+    const safeShortfall = cell({
+      is: 'known' as const,
+      at: NOW,
+      value: {
+        id: 'start:safe-shortfall',
+        moment: 'start' as const,
+        urgency: 'safe-money' as const,
+        words: 'Your $2,000 safe money is still in trading. Move it out?',
+        button: 'Move $2,000',
+        press: { do: 'move' as const, asset: 'USDC', amount: '2000', from: 'trading' as const, to: 'wallet' as const },
+        stake: '2000',
+        until: null,
+      },
+    });
+    const { deps } = makeDeps({
+      on: true,
+      rules: {
+        dayLoss: { now: null, coming: null },
+        pause: { now: null, coming: null },
+        count: { now: null, coming: null },
+        done: null,
+        today: { lost: '250', trades: null, until: TOMORROW },
+        met: null,
+      },
+    });
+    const { lines } = createLines({ ...deps, extraLines: [safeShortfall] });
+
+    // Safe money still in trading speaks BEFORE the optional daily-limit setup offer.
+    const first = lines.now.read();
+    expect(first.is === 'known' ? first.value?.id : null).toBe('start:safe-shortfall');
+
+    // One press of "Later" (ignore) defers safe-shortfall for this session and reveals day:offer immediately,
+    // while persistent silence only records 1 ignore (requiring 3 across reloads to go permanently quiet).
+    lines.ignore(first.is === 'known' ? first.value! : { id: 'start:safe-shortfall', moment: 'start', until: null });
+    const silenceAfterOne = deps.silence.read();
+    expect(silenceAfterOne.is === 'known' ? silenceAfterOne.value.ignored['start:safe-shortfall'] : null).toBe(1);
+
+    const second = lines.now.read();
+    expect(second.is === 'known' ? second.value?.id : null).toBe('day:offer');
+
+    // Second "Later" defers day:offer cleanly to calm silence.
+    lines.ignore(second.is === 'known' ? second.value! : { id: 'day:offer', moment: 'day', until: null });
+    const afterBoth = lines.now.read();
+    expect(afterBoth.is === 'known' ? afterBoth.value : 'unexpected').toBeNull();
+
+    // Forced-close lines are never deferred even if ignore() is called.
+    const forcedFeed = cell({
+      is: 'known' as const,
+      at: NOW,
+      value: {
+        id: 'open:near-liq:BTC-PERP',
+        moment: 'open' as const,
+        urgency: 'forced' as const,
+        words: 'BTC is 4% from forced close.',
+        button: 'Check BTC',
+        press: { open: 'desk' as const, market: 'BTC-PERP' },
+        stake: '500',
+        until: null,
+      },
+    });
+    const forcedLines = createLines({ ...deps, extraLines: [forcedFeed] }).lines;
+    const forcedNow = forcedLines.now.read();
+    expect(forcedNow.is === 'known' ? forcedNow.value?.id : null).toBe('open:near-liq:BTC-PERP');
+    forcedLines.ignore(
+      forcedNow.is === 'known' ? forcedNow.value! : { id: 'open:near-liq:BTC-PERP', moment: 'open', urgency: 'forced', until: null },
+    );
+    const forcedStill = forcedLines.now.read();
+    expect(forcedStill.is === 'known' ? forcedStill.value?.id : null).toBe('open:near-liq:BTC-PERP');
+  });
 });

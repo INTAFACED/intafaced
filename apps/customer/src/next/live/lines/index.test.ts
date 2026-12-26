@@ -159,6 +159,22 @@ describe('one-line contract and arbitrator', () => {
         expect(chooseLine([a, b], NOW)).toEqual(a);
       }
     }
+
+    // Active safe money in trading outranks the optional one-time daily-limit setup offer (`day:offer`),
+    // while a reached daily loss limit (`press: null`) still outranks safe money.
+    const dayOffer = makeLine({
+      id: 'day:offer',
+      moment: 'day',
+      urgency: 'day-limit',
+      words: 'You’ve lost $250 today with no daily limit.',
+      button: 'Set $500 limit',
+      press: { open: 'day-limit', most: '500' },
+      stake: '250',
+    });
+    expect(chooseLine([dayOffer, safeStart], NOW)).toEqual(safeStart);
+    expect(chooseLine([safeStart, dayOffer], NOW)).toEqual(safeStart);
+    expect(chooseLine([dayOffer, win], NOW)).toEqual(dayOffer);
+    expect(chooseLine([dayLimit, safeStart], NOW)).toEqual(dayLimit);
   });
 
   it('respects explicit urgency overrides (e.g. a before-trade draft causing a forced close)', () => {

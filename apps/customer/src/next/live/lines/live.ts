@@ -30,6 +30,7 @@ import type { Way } from '../../plug/markets.ts';
 import type { Gap, Place } from '../../plug/money.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
+import { cell } from '../cell.ts';
 import { derive, type Get } from '../store.ts';
 import { SPEAKERS } from './speakers.ts';
 import {
@@ -132,6 +133,15 @@ export function createLines(deps: LinesDeps): {
   }
 
   const speakers = deps.speakers ?? SPEAKERS;
+  /** Non-forced line IDs deferred via "Later" during this session so the next waiting line speaks immediately. */
+  const deferred = cell<ReadonlySet<string>>({ is: 'known', value: new Set(), at: 0 });
+  const addDeferred = (id: string): void => {
+    const cur = readVal(deferred.read(), new Set<string>());
+    if (cur.has(id)) return;
+    const next = new Set(cur);
+    next.add(id);
+    deferred.set({ is: 'known', value: next, at: now() });
+  };
 
   function snapshot(get: Get, extra: Partial<Facts> = {}): Facts {
     const dayOfferedKnown = get(deps.dayOffered);
@@ -172,14 +182,25 @@ export function createLines(deps: LinesDeps): {
     return urgencyOf(candidate) === 'forced' || candidate.unread === true ? candidate : null;
   };
 
-  const pickAllowed = (facts: Facts, extras: readonly (Line | null)[], silenceKnown: Known<Silence>): Line | null => {
+  const pickAllowed = (
+    facts: Facts,
+    extras: readonly (Line | null)[],
+    silenceKnown: Known<Silence>,
+    deferredSet: ReadonlySet<string>,
+  ): Line | null => {
     const silence = readVal(silenceKnown, EMPTY_SILENCE);
+    const keep = (candidate: Line | null): Line | null => {
+      const allowed = allowWhenSilenceUnread(candidate, silenceKnown);
+      if (!allowed) return null;
+      if (urgencyOf(allowed) !== 'forced' && deferredSet.has(allowed.id)) return null;
+      return allowed;
+    };
     const candidates: (Line | null)[] = [];
     for (const speak of speakers) {
-      candidates.push(allowWhenSilenceUnread(speak(facts), silenceKnown));
+      candidates.push(keep(speak(facts)));
     }
     for (const extra of extras) {
-      candidates.push(allowWhenSilenceUnread(extra, silenceKnown));
+      candidates.push(keep(extra));
     }
     return chooseLine(candidates, facts.now, silence);
   };
@@ -187,9 +208,10 @@ export function createLines(deps: LinesDeps): {
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveNow: Live<Line | null> = derive((get) => {
     const silenceKnown = get(deps.silence);
+    const deferredSet = readVal(get(deferred), new Set<string>());
     const facts = snapshot(get);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
-    const next = pickAllowed(facts, extras, silenceKnown);
+    const next = pickAllowed(facts, extras, silenceKnown, deferredSet);
     if ('value' in lastKnown && sameLine(lastKnown.value, next)) return lastKnown;
     lastKnown = { is: 'known', value: next, at: facts.now };
     return lastKnown;
@@ -199,16 +221,19 @@ export function createLines(deps: LinesDeps): {
 
   function withDraft(draft: Draft | MoneyMove | null, preview?: Preview | null): Line | null {
     const silenceKnown = deps.silence.read();
+    const deferredSet = readVal(deferred.read(), new Set<string>());
     const facts = snapshot(peek, {
       ...(draft && isDraft(draft) ? { draft } : {}),
       ...(draft && isMoneyMove(draft) ? { moneyDraft: draft } : {}),
       ...(preview !== undefined ? { preview } : {}),
     });
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(peek(feed), null)) : [];
-    return pickAllowed(facts, extras, silenceKnown);
+    return pickAllowed(facts, extras, silenceKnown, deferredSet);
   }
 
   function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
+    if (urgencyOf(line) === 'forced') return;
+    addDeferred(line.id);
     const currentKnown = deps.silence.read();
     if (currentKnown.is !== 'known') return;
     const next = recordIgnore(currentKnown.value, line);
@@ -216,6 +241,8 @@ export function createLines(deps: LinesDeps): {
   }
 
   function dismiss(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
+    if (urgencyOf(line) === 'forced') return;
+    addDeferred(line.id);
     const currentKnown = deps.silence.read();
     if (currentKnown.is !== 'known') return;
     const next = recordDismiss(currentKnown.value, line, now());
