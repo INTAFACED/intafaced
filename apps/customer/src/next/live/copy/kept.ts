@@ -13,6 +13,8 @@ const keptIs = z.object({
   from: z.union([z.strictObject({ address: z.string().max(200) }), z.strictObject({ book: z.string().max(40) })]),
   /** They pressed for the copy, and the account they sign in to may be one that has traded: it is asked there. */
   wants: z.boolean(),
+  /** Somebody signed in only looks at it. It is never carried into their account. */
+  looks: z.object({ back: z.string().max(400) }).optional(),
   until: z.number(),
 });
 export type Kept = z.infer<typeof keptIs>;

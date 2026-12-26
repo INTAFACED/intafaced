@@ -24,6 +24,7 @@ import { createReplay } from './replay';
 import { copyHistory } from './copy/line';
 import { standingOf } from './copy/standing';
 import { forVisitors } from './copy/visitor';
+import { whileLooking } from './copy/while-looking';
 import { createDaily } from './daily';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
@@ -776,32 +777,34 @@ const plug: Plug = {
   person,
   replay: createReplay(() => api.read(), owner),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
-  review(draft, along) {
-    if (topUps.isMine(draft)) return topUps.review(draft);
-    if (coinStops.isMine(draft)) return coinStops.review(draft);
-    if (coins.isMine(draft)) return coins.review(draft);
-    return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
-  },
-  send(reviewed, underway) {
-    if (topUps.made(reviewed)) return topUps.send(reviewed, underway);
-    if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
-    const coin = coins.made(reviewed);
-    // A coin's own way out can't be stopped from here.
-    if (coin) underway?.left();
-    const sentFor = riskScope.read();
-    return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
-      const { draft } = reviewed;
-      if (
-        answer.result === 'accepted' &&
-        draft.do === 'open' &&
-        draft.size.in === 'risk' &&
-        sentFor !== null &&
-        riskScope.read() === sentFor
-      )
-        lastRisk.set(draft.size.amount);
-      return answer;
-    });
-  },
+  ...whileLooking(withVisitors.now, {
+    review(draft, along) {
+      if (topUps.isMine(draft)) return topUps.review(draft);
+      if (coinStops.isMine(draft)) return coinStops.review(draft);
+      if (coins.isMine(draft)) return coins.review(draft);
+      return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
+    },
+    send(reviewed, underway) {
+      if (topUps.made(reviewed)) return topUps.send(reviewed, underway);
+      if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
+      const coin = coins.made(reviewed);
+      // A coin's own way out can't be stopped from here.
+      if (coin) underway?.left();
+      const sentFor = riskScope.read();
+      return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
+        const { draft } = reviewed;
+        if (
+          answer.result === 'accepted' &&
+          draft.do === 'open' &&
+          draft.size.in === 'risk' &&
+          sentFor !== null &&
+          riskScope.read() === sentFor
+        )
+          lastRisk.set(draft.size.amount);
+        return answer;
+      });
+    },
+  }),
 };
 
 const door = createDoor({

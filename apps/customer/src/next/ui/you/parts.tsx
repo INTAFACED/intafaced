@@ -1,8 +1,9 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
+import type { CopyPart } from '../../plug/copy.ts';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
-import { firstLook } from '../../base/first-look.ts';
+import { firstLook, pageNow } from '../../base/first-look.ts';
 import { useNow } from '../../base/use-live.ts';
 import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -612,6 +613,34 @@ const toldOf = ({ ways, about }: Told): string => {
     off = about.filter((a) => !a.on.length).length;
   return `${out ? `in the app and ${out} more` : 'in the app'}${off ? `, ${off} off` : ''}`;
 };
+/** A real public account to look at. They stay here until it is read, and why it can't be is said here. */
+function Borrow({ borrow, home }: { borrow: NonNullable<CopyPart['borrow']>; home: () => void }): JSX.Element {
+  const [says, say] = useState<string | null>(null),
+    [busy, wait] = useState(false);
+  const press = async (): Promise<void> => {
+    if (busy) return;
+    wait(true);
+    say(null);
+    try {
+      const end = await borrow(pageNow());
+      if ('words' in end) return say(end.words);
+      home();
+      end.show();
+    } catch {
+      say('That account can’t be read right now. Try again.');
+    } finally {
+      wait(false);
+    }
+  };
+  return (
+    <Row
+      face="find"
+      name="Borrow a public account"
+      more={<span role="status">{busy ? 'Reading it…' : (says ?? 'Look only, your own account stays as it is')}</span>}
+      press={() => void press()}
+    />
+  );
+}
 /** `apart`: who may act for them stands in a card of its own beside this one. */
 export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Element {
   const { plug, home } = useContext(HouseIs),
@@ -627,7 +656,10 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       <Name go={go} />
       <Wallet />
       {home && copy && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet ? (
-        <Row face="eye" name="First look" more="Open the starting screen on Home" press={() => firstLook(copy, home)} />
+        <>
+          {copy.borrow ? <Borrow borrow={copy.borrow} home={home} /> : null}
+          <Row face="eye" name="First look" more="Open the starting screen on Home" press={() => firstLook(copy, home)} />
+        </>
       ) : null}
       {p?.keys && !apart ? (
         <Row

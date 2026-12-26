@@ -1,5 +1,6 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
 import { useRef, useState, type ReactNode } from 'react';
+import { offeredOf } from '../../base/first-look.ts';
 import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
@@ -15,7 +16,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
   const input = useRef<HTMLInputElement>(null);
   const { copy, now } = first;
   const books = useKnown(copy?.books),
-    book = books?.find((b) => b.noStop > 0) ?? books?.[0],
+    book = offeredOf(books),
     looking = copy?.books?.read().is === 'loading',
     reading = now?.at === 'reading';
   const busy = reading;

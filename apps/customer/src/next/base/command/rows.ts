@@ -922,7 +922,8 @@ export function find(s: Seen, raw: string): readonly Group[] {
     const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`));
     if (f !== null || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), f);
   }
-  for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)));
+  // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
+  for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
   for (const x of offers) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   // A line that only waits for a reading is understood: nothing else takes its place, or Enter would write other words than were typed.

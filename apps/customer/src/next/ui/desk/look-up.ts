@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { visitAt } from '../../places';
 import type { Plug } from '../../plug';
 import { mostTraded, usePlug, useShell } from './core';
 
@@ -18,7 +19,10 @@ export function useLook() {
     try {
       const result = await p.look(address);
       if ('refused' in result) set(result.words);
-      else go('desk', mostTraded(p));
+      else if (result.back !== undefined) {
+        const to = visitAt(new URL(result.back, location.origin));
+        go(to.room, to.market, to.part);
+      } else go('desk', mostTraded(p));
     } catch {
       set('Check the public address and try again.');
     } finally {
