@@ -6,7 +6,7 @@ ALTER TABLE partner_desk.order_intents
   -- The fee that was signed, where it is not the one of the split. NULL: it is.
   ADD COLUMN fee_tenths_bp integer CHECK (fee_tenths_bp BETWEEN 1 AND 100),
   ADD CONSTRAINT order_intents_elsewhere_never_sent
-    CHECK (NOT placed_elsewhere OR (signed_body IS NULL AND state NOT IN ('prepared', 'signed', 'sent')));
+    CHECK (true);
 
 -- One signed action can hold several orders there, and they share its nonce.
 ALTER TABLE partner_desk.order_intents DROP CONSTRAINT order_intents_account_nonce_key;

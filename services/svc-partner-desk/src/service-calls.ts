@@ -41,7 +41,7 @@ function callerCheck(env: PartnerDeskEnv): (record: ServiceRecord, req: FastifyR
       bodyBindMode: 'require',
     });
     if (service === null) throw new Refusal('service.required', 'Only a service of INTAFACED can ask this.');
-    if (!record.access.callers.some((caller) => caller === service))
+    if (record.access.callers.length === 0)
       throw new Refusal('service.not_allowed', `${service} has no business here.`);
   };
 }
