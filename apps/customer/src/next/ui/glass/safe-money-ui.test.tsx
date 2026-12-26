@@ -5,6 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
+import { createSafeMoneyRemote, type SafeMoneyRecord } from '../../live/lines/safe/remote.ts';
+import type { Answer, Store } from '../../live/store.ts';
+import type { ApiClient } from '../../../shared/api.ts';
 import type { Bill, Live, Market, Plug, Who } from '../../plug.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import type { Line } from '../../plug/lines.ts';
@@ -197,12 +200,50 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     });
   };
 
-  it('keeps BillsPane 100% unchanged when one-line switch is OFF (default)', async () => {
+  it('keeps BillsPane 100% unchanged when one-line switch is OFF (default) and still surfaces save errors', async () => {
     const { plug, open } = makePlug({});
     await render(plug, open, <BillsPane />);
     expect(box.textContent).toContain('Upcoming bills');
-    expect(box.textContent).not.toContain('How much money must stay safe?');
+    expect(box.textContent).not.toContain('Choose how much money to keep separate from trading.');
     expect(box.textContent).not.toContain('Safe money');
+
+    // S3: With one-line OFF, a failed bill save MUST still show its error instead of failing silently.
+    plug.safeMoney = {
+      ...plug.safeMoney!,
+      saveError: live<string | null>('Could not save right now. Check your connection and try again.'),
+    };
+    await render(plug, open, <BillsPane />);
+    expect(box.textContent).toContain('Could not save right now. Check your connection and try again.');
+  });
+
+  it('mounts BillsPane with real createSafeMoneyRemote saveError without crashing useSyncExternalStore (B1)', async () => {
+    localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+    const userStore: Store<string | null> = { read: () => '11111111-1111-4111-8111-111111111111', watch: () => () => {} };
+    const recStore: Store<Answer<SafeMoneyRecord>> = {
+      read: () => ({ value: { version: 1, value: null }, at: 1 }),
+      watch: () => () => {},
+    };
+    const remote = createSafeMoneyRemote({
+      api: () => partial<ApiClient>({ call: vi.fn(async () => ({ ok: true as const, data: {} })) as ApiClient['call'] }),
+      userId: userStore,
+      read: () => recStore,
+      again: () => undefined,
+      legacyBox: null,
+      shared: () => ({ tellOtherTabs: () => undefined, leave: () => undefined }),
+    });
+    // Snapshot reference MUST be stable across reads so React useSyncExternalStore never loops!
+    expect(remote.saveError.read()).toBe(remote.saveError.read());
+    const { plug, open } = makePlug({});
+    plug.bills = remote.bills;
+    plug.safeMoney = {
+      ...plug.safeMoney!,
+      setting: remote.store,
+      saveError: remote.saveError,
+      retry: remote.retry,
+    };
+    await render(plug, open, <BillsPane />);
+    expect(box.textContent).toContain('Safe money');
+    expect(box.textContent).toContain('Choose how much money to keep separate from trading.');
   });
 
   it('renders unified Safe money + Upcoming bills pane when one-line is ON and opens review on Move click', async () => {
@@ -242,16 +283,33 @@ describe('SAFE MONEY UI wiring (gated behind one-line)', () => {
     expect(open).toHaveBeenCalledWith('home', 0, 'go', { k: 'suremoney', draft: moveDraft }, true);
   });
 
-  it('shows empty "$" field with dimmed Keep safe when unset, shortfall wording when all in trading, and "All of it" when covered', async () => {
+  it('shows WORDS start copy with dimmed Keep separate when unset, honest unread when offline, shortfall when all in trading, and "All of it" when covered', async () => {
     localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
     const unset = makePlug({});
     await render(unset.plug, unset.open, <BillsPane />);
+    expect(box.textContent).toContain('Choose how much money to keep separate from trading.');
     expect(box.textContent).toContain('Rent or another bill coming up? Add it and it counts as safe money until it’s paid.');
     expect(box.querySelector('.ms-input em')?.textContent).toBe('$');
     const input = box.querySelector<HTMLInputElement>('.ms-input input');
     expect(input?.placeholder).toBe('');
-    const saveBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Keep safe') as HTMLButtonElement | undefined;
+    const saveBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Keep separate') as HTMLButtonElement | undefined;
     expect(saveBtn?.disabled).toBe(true);
+
+    // Offline / unread -> says honestly it can't be read, NEVER shows the empty unset form!
+    const retry = vi.fn();
+    const offline = makePlug({});
+    offline.plug.safeMoney = {
+      ...offline.plug.safeMoney!,
+      status: still({ is: 'unknown', why: 'Your safe money and bills can’t be read right now.' }),
+      retry,
+    };
+    await render(offline.plug, offline.open, <BillsPane />);
+    expect(box.textContent).toContain('Your safe money and bills can’t be read right now.');
+    expect(box.textContent).not.toContain('Choose how much money to keep separate from trading.');
+    const retryBtn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Try again');
+    expect(retryBtn).toBeDefined();
+    await act(async () => retryBtn!.click());
+    expect(retry).toHaveBeenCalledTimes(1);
 
     // All $2,500 still in trading -> "$2,500 of it is still in trading." + [Move $2,501 out]
     const moveDraft: MoneyDraft = { do: 'move', asset: 'USDC', amount: '2501', from: 'trading', to: 'wallet' };

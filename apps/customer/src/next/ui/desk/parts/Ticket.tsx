@@ -379,7 +379,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     hasBills = val(allBills)?.some((b) => !b.locked) ?? false,
     safeTargetVal = val(safeSetting)?.target ?? null,
     hasSafeTarget = Boolean(safeOn && safeTargetVal && cmp(safeTargetVal, '0') > 0),
-    impactContext = (val(allPositions)?.some((p) => p.market !== m.id) ?? false) || hasBills || hasSafeTarget;
+    safeOrBillsUnread = (Boolean(t.p.bills) && allBills.is !== 'known') || (safeOn && Boolean(t.p.safeMoney) && safeSetting.is !== 'known'),
+    impactContext = (val(allPositions)?.some((p) => p.market !== m.id) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread;
   useFeed(!selected && impactContext && t.p.previewChanges ? t.p.previewChanges : STILL_ZERO);
   useFeed((hasBills || hasSafeTarget) && t.p.money?.places ? t.p.money.places : NO_PLACES);
   useFeed((hasBills || hasSafeTarget) && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);

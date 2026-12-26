@@ -152,6 +152,8 @@ export interface SafeMoneyLiveDeps {
   readonly topUp?: (market: MarketId) => Live<TopUp | null>;
   readonly platformFeeBps: () => string | null;
   readonly moneyPreview: (draft: MoneyMove) => { readonly amount: Dec | null };
+  readonly saveError?: Live<string | null>;
+  readonly retry?: () => void;
   readonly now?: () => number;
 }
 
@@ -159,9 +161,17 @@ export interface SafeMoneyLiveDeps {
 export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFacts {
   const now = (deps.now ?? Date.now)();
   const whoNow = valueOf(get(deps.who));
+  const signedIn = whoNow?.as === 'person';
   const settingKnown = get(deps.store);
-  const setting = settingKnown.is === 'known' || settingKnown.is === 'old' ? settingKnown.value : EMPTY_SAFE_SETTING;
-  const billsList = valueOf(get(deps.bills)) ?? [];
+  const setting = settingKnown.is === 'known' ? settingKnown.value : EMPTY_SAFE_SETTING;
+  const billsKnown = get(deps.bills);
+  const billsList = billsKnown.is === 'known' ? billsKnown.value : [];
+  const settingUnreadReason =
+    signedIn && (settingKnown.is === 'unknown' || settingKnown.is === 'old' || billsKnown.is === 'unknown' || billsKnown.is === 'old')
+      ? ((settingKnown.is === 'unknown' ? settingKnown.why : undefined) ??
+        (billsKnown.is === 'unknown' ? billsKnown.why : undefined) ??
+        'Your safe money and bills can’t be read right now.')
+      : null;
   const haveKnown = get(deps.have);
   const haveVal = haveKnown.is === 'known' || haveKnown.is === 'old' ? haveKnown.value : null;
   const haveFresh = haveKnown.is === 'known' && !haveKnown.value.stands;
@@ -242,10 +252,11 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
 
   return {
     now,
-    signedIn: whoNow?.as === 'person',
+    signedIn,
     mode: deps.mode(),
     explicitTarget: setting.target,
     bills: billsList,
+    settingUnreadReason,
     haveFresh,
     copied: haveVal?.copied === true,
     places: haveVal?.places ?? null,
@@ -272,8 +283,22 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
   const reading: Get = (store) => store.read();
 
   const status: Live<SafeMoneyStatus> = derive((get): Known<SafeMoneyStatus> => {
+    const whoNow = get(deps.who);
+    const billsNow = get(deps.bills);
+    const settingNow = get(deps.store);
     const haveNow = get(deps.have);
     const at = haveNow.is === 'known' || haveNow.is === 'old' ? haveNow.at : 0;
+    const isPerson = (whoNow.is === 'known' || whoNow.is === 'old') && whoNow.value.as === 'person';
+    if (isPerson && (settingNow.is === 'loading' || billsNow.is === 'loading')) {
+      return { is: 'loading' };
+    }
+    if (isPerson && (settingNow.is === 'unknown' || settingNow.is === 'old' || billsNow.is === 'unknown' || billsNow.is === 'old')) {
+      const why =
+        (settingNow.is === 'unknown' ? settingNow.why : undefined) ??
+        (billsNow.is === 'unknown' ? billsNow.why : undefined) ??
+        'Your safe money and bills can’t be read right now.';
+      return { is: 'unknown', why };
+    }
     const facts = buildSafeFacts(get, deps);
     return { is: 'known', value: assessSafeStatus(facts), at };
   });
@@ -308,8 +333,15 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
     checkMove(draft: MoneyMove | null): SafeMoveCheck {
       const facts = buildSafeFacts(reading, deps);
       if (!draft) return checkSafeMove(facts, null);
+      const settingNow = deps.store.read();
+      const billsNow = deps.bills.read();
+      const loadingUnread =
+        facts.signedIn && !facts.settingUnreadReason && (settingNow.is === 'loading' || billsNow.is === 'loading')
+          ? 'Your safe money and bills are still loading.'
+          : facts.settingUnreadReason;
+      const checkedFacts = loadingUnread === facts.settingUnreadReason ? facts : { ...facts, settingUnreadReason: loadingUnread };
       const resolvedAmount = draft.amount === 'all' ? deps.moneyPreview(draft).amount : draft.amount;
-      return checkSafeMove(facts, {
+      return checkSafeMove(checkedFacts, {
         do: draft.do,
         asset: draft.asset,
         amount: resolvedAmount,
@@ -319,5 +351,7 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
     },
     dismiss: (l) => deps.store.dismiss(l, (deps.now ?? Date.now)()),
     markWinHandled: (at) => deps.store.markWinHandled(at ?? (deps.now ?? Date.now)()),
+    ...(deps.saveError ? { saveError: deps.saveError } : {}),
+    ...(deps.retry ? { retry: deps.retry } : {}),
   };
 }

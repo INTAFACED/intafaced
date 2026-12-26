@@ -28,7 +28,7 @@ import { createDaily } from './daily';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper } from './kept';
 import { createLists, readLists } from './lists';
-import { createSafeMoneyPart, createSafeMoneyStore } from './lines/safe';
+import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
 import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
@@ -39,7 +39,7 @@ import { everyFundingKey } from './money/lists';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
-import { createLines, EMPTY_NOTICE_MEMORY, EMPTY_SILENCE, type NoticeMemory, type Silence } from './lines';
+import { createLines, EMPTY_NOTICE_MEMORY, type NoticeMemory } from './lines';
 import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
@@ -58,7 +58,6 @@ import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
-import { createBills } from './risk/bills';
 import { createSay, seenNow, type SayDeps } from './say';
 import {
   answered,
@@ -315,8 +314,9 @@ const risk = createRisk({
   safeMoneyTarget: () => {
     if (!oneLineOn()) return null;
     const now = safeMoneyStore.read();
-    return now.is === 'known' || now.is === 'old' ? now.value.target : null;
+    return now.is === 'known' ? now.value.target : null;
   },
+  safeMoneyUnread: () => bills.read().is !== 'known' || (oneLineOn() && safeMoneyStore.read().is !== 'known'),
   have: money.have,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
 });
@@ -487,13 +487,30 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
-const billsScope = derive((get): string | null => {
+const SAFE_MONEY_MS = 15_000;
+const safeMoneyKey = (user: string) => `next-safe-money:${user}`;
+const safeMoneyUser = derive((get): string | null => {
+  const id = get(userId);
+  if (id === null) return null;
   const w = get(account.who);
-  if (!(w.is === 'known' || w.is === 'old') || w.value.as !== 'person') return null;
-  return get(riskScope);
+  if (w.is === 'known' && w.value.as !== 'person') return null;
+  return id;
 });
-const bills = createBills(billsScope);
-const safeMoneyStore = createSafeMoneyStore(billsScope);
+const safeMoneyRemote = createSafeMoneyRemote({
+  api: () => api.read(),
+  userId: safeMoneyUser,
+  read: perKey((user) =>
+    derive((get) =>
+      told(
+        get(read(safeMoneyKey(user), (signal) => readSafeMoney(api.read(), signal), SAFE_MONEY_MS)),
+        'Your safe money and bills can’t be read right now.',
+      ),
+    ),
+  ),
+  again: (user) => reloadVenueReads(safeMoneyKey(user)),
+});
+const bills = safeMoneyRemote.bills;
+const safeMoneyStore = safeMoneyRemote.store;
 const liveMoney = withMoves(moneyWith(sending.money), sending);
 const safeMoney = createSafeMoneyPart({
   mode: () => (practice() ? 'practice' : 'test'),
@@ -514,6 +531,8 @@ const safeMoney = createSafeMoneyPart({
   topUp: topUps.of,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
+  saveError: safeMoneyRemote.saveError,
+  retry: safeMoneyRemote.retry,
 });
 const withVisitors = forVisitors({
   api: () => api.read(),
@@ -669,8 +688,8 @@ const oneLine = createLines({
   marketDays: everyDay,
   depth: market.depth,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
-  silence: lineKept<Silence>('one-line-silence', EMPTY_SILENCE),
-  dayOffered: lineKept<boolean>('one-line-day-offered', false),
+  silence: safeMoneyStore.silence,
+  dayOffered: safeMoneyStore.dayOffered,
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: alerts.ways,
   permission: () => readPermission(browserHost()),

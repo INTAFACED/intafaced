@@ -985,6 +985,11 @@
       "caller": "scope"
     },
     {
+      "path": "preferences.safeMoneyFor",
+      "type": "mutation",
+      "caller": "service"
+    },
+    {
       "path": "preferences.set",
       "type": "mutation",
       "caller": "scope"

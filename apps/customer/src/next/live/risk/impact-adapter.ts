@@ -354,6 +354,8 @@ export interface LiveImpactInputs {
   readonly bills: readonly Bill[];
   /** Unified safe-money target (active when `one-line` is on). Protects safe money and upcoming bills in one calculation. */
   readonly safeMoneyTarget?: string | null;
+  /** True when safe money or upcoming bills could not be read from the account service (never act as if unset). */
+  readonly safeMoneyUnread?: boolean;
   readonly draftBook: Depth | null;
   readonly draftMarketId: string;
   /** Optional per-market L2 books for multi-position checks (e.g. BEST CUT). When provided, overrides `draftBook`. */
@@ -370,6 +372,7 @@ interface MemoEntry {
   readonly platformFeeBps: string | null;
   readonly bills: readonly Bill[];
   readonly safeMoneyTarget: string | null;
+  readonly safeMoneyUnread: boolean;
   readonly draftBook: Depth | null;
   readonly draftMarketId: string;
   readonly dayBucket: number;
@@ -384,6 +387,7 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
   const aggHold = inputs.openOrdersMarginHold ?? null;
   const platBps = inputs.platformFeeBps ?? null;
   const safeTarget = inputs.safeMoneyTarget ?? null;
+  const safeUnread = inputs.safeMoneyUnread === true;
   if (
     !inputs.booksBySymbol &&
     lastMemo &&
@@ -395,6 +399,7 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
     lastMemo.platformFeeBps === platBps &&
     lastMemo.bills === inputs.bills &&
     lastMemo.safeMoneyTarget === safeTarget &&
+    lastMemo.safeMoneyUnread === safeUnread &&
     lastMemo.draftMarketId === inputs.draftMarketId &&
     lastMemo.dayBucket === dayBucket &&
     sameBook(lastMemo.draftBook, inputs.draftBook)
@@ -425,7 +430,9 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
 
   let impactBills = toImpactBills(inputs.bills, inputs.now);
   let cashReserve = '0';
-  if (safeTarget !== null) {
+  if (safeUnread) {
+    cashReserve = 'invalid';
+  } else if (safeTarget !== null) {
     const resolved = resolveSafeTarget(safeTarget, inputs.bills, inputs.now);
     if (resolved.status === 'unknown') {
       cashReserve = 'invalid';
@@ -452,7 +459,15 @@ export function buildImpactAccount(inputs: LiveImpactInputs): ImpactAccount {
     bills: impactBills,
   };
   if (!inputs.booksBySymbol) {
-    lastMemo = { ...inputs, openOrdersMarginHold: aggHold, platformFeeBps: platBps, safeMoneyTarget: safeTarget, dayBucket, built };
+    lastMemo = {
+      ...inputs,
+      openOrdersMarginHold: aggHold,
+      platformFeeBps: platBps,
+      safeMoneyTarget: safeTarget,
+      safeMoneyUnread: safeUnread,
+      dayBucket,
+      built,
+    };
   }
   return built;
 }

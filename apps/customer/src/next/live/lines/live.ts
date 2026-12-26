@@ -6,7 +6,17 @@
  */
 import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { HurtAccount } from '../../../features/trade/risk/hurt.ts';
-import { bestCutOn, chooseLine, EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore } from '../../base/one-line.ts';
+import {
+  bestCutOn,
+  chooseLine,
+  EMPTY_SILENCE,
+  isDraft,
+  isMoneyMove,
+  oneLineOn,
+  recordDismiss,
+  recordIgnore,
+  urgencyOf,
+} from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import type {
   Account,
@@ -44,7 +54,7 @@ import {
   type PastDailyPrices,
   type VenueDailyCandle,
 } from './cut/ordinary-fall.ts';
-import { pick, SPEAKERS } from './speakers.ts';
+import { SPEAKERS } from './speakers.ts';
 import {
   deliverBrowserNotice,
   EMPTY_NOTICE_MEMORY,
@@ -262,7 +272,9 @@ export function createLines(deps: LinesDeps): {
   const speakers = deps.speakers ?? (cutSpeaker ? [cutSpeaker, ...SPEAKERS] : SPEAKERS);
 
   function snapshot(get: Get, extra: Partial<Facts> = {}): Facts {
-    const dayLimitOffered = readVal(get(deps.dayOffered), false);
+    const dayOfferedKnown = get(deps.dayOffered);
+    // When dayOffered is loading or offline/unread, treat the one-time offer as already offered so it never resurrects across devices.
+    const dayLimitOffered = dayOfferedKnown.is === 'known' ? dayOfferedKnown.value : true;
     return {
       now: now(),
       mode: deps.mode(),
@@ -290,9 +302,29 @@ export function createLines(deps: LinesDeps): {
     };
   }
 
+  const allowWhenSilenceUnread = (candidate: Line | null, silenceKnown: Known<Silence>): Line | null => {
+    if (!candidate) return null;
+    if (silenceKnown.is === 'known') return candidate;
+    // When dismissal state is loading or offline/unread, never resurrect non-forced lines the user may have put away on another device.
+    // Forced-close warnings (never silenced) and honest unread notices still speak.
+    return urgencyOf(candidate) === 'forced' || candidate.unread === true ? candidate : null;
+  };
+
+  const pickAllowed = (facts: Facts, extras: readonly (Line | null)[], silenceKnown: Known<Silence>): Line | null => {
+    const silence = readVal(silenceKnown, EMPTY_SILENCE);
+    const candidates: (Line | null)[] = [];
+    for (const speak of speakers) {
+      candidates.push(allowWhenSilenceUnread(speak(facts), silenceKnown));
+    }
+    for (const extra of extras) {
+      candidates.push(allowWhenSilenceUnread(extra, silenceKnown));
+    }
+    return chooseLine(candidates, facts.now, silence);
+  };
+
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveNow: Live<Line | null> = derive((get) => {
-    const silence = readVal(get(deps.silence), EMPTY_SILENCE);
+    const silenceKnown = get(deps.silence);
     const riskedAns = cutOn && deps.risked ? get(deps.risked) : null;
     if (cutOn && deps.venueMarkets) get(deps.venueMarkets);
     if (cutOn && deps.pastDaily && riskedAns && has(riskedAns)) {
@@ -300,9 +332,8 @@ export function createLines(deps: LinesDeps): {
     }
     if (cutOn && deps.marketDays) get(deps.marketDays);
     const facts = snapshot(get);
-    const picked = pick(facts, speakers, silence);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
-    const next = extras.length > 0 ? chooseLine([picked, ...extras], facts.now, silence) : picked;
+    const next = pickAllowed(facts, extras, silenceKnown);
     if ('value' in lastKnown && sameLine(lastKnown.value, next)) return lastKnown;
     lastKnown = { is: 'known', value: next, at: facts.now };
     return lastKnown;
@@ -311,34 +342,38 @@ export function createLines(deps: LinesDeps): {
   const peek: Get = (store) => store.read();
 
   function withDraft(draft: Draft | MoneyMove | null, preview?: Preview | null): Line | null {
-    const silence = readVal(deps.silence.read(), EMPTY_SILENCE);
+    const silenceKnown = deps.silence.read();
     const facts = snapshot(peek, {
       ...(draft && isDraft(draft) ? { draft } : {}),
       ...(draft && isMoneyMove(draft) ? { moneyDraft: draft } : {}),
       ...(preview !== undefined ? { preview } : {}),
     });
-    const picked = pick(facts, speakers, silence);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(peek(feed), null)) : [];
-    return extras.length > 0 ? chooseLine([picked, ...extras], facts.now, silence) : picked;
+    return pickAllowed(facts, extras, silenceKnown);
   }
 
   function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
-    const current = readVal(deps.silence.read(), EMPTY_SILENCE);
-    const next = recordIgnore(current, line);
-    if (next !== current) deps.silence.set(next);
+    const currentKnown = deps.silence.read();
+    if (currentKnown.is !== 'known') return;
+    const next = recordIgnore(currentKnown.value, line);
+    if (next !== currentKnown.value) deps.silence.set(next);
   }
 
   function dismiss(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
-    const current = readVal(deps.silence.read(), EMPTY_SILENCE);
-    const next = recordDismiss(current, line, now());
-    if (next !== current) deps.silence.set(next);
+    const currentKnown = deps.silence.read();
+    if (currentKnown.is !== 'known') return;
+    const next = recordDismiss(currentKnown.value, line, now());
+    if (next !== currentKnown.value) deps.silence.set(next);
     if (line.id === 'day:offer') deps.dayOffered.set(true);
   }
 
   function start(): () => void {
     const checkUrgent = (): void => {
+      const silenceKnown = deps.silence.read();
       const current = liveNow.read();
       const line = 'value' in current ? current.value : null;
+      // While dismissal state is loading or unread, skip resetting notice memory on a suppressed null so reconnects never re-send pushes.
+      if (silenceKnown.is !== 'known' && !(line && urgencyOf(line) === 'forced')) return;
       const ways = deps.noticeWays ? readVal(deps.noticeWays.read(), [] as readonly Way[]) : [];
       const perm = deps.permission
         ? deps.permission()
