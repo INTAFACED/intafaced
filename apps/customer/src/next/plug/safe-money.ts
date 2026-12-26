@@ -66,6 +66,8 @@ export interface SafeMoneyStatus {
   } | null;
   /** Honest plain-English reason when part of the status cannot be read. */
   readonly unknownReason: string | null;
+  /** Part of the figure isn't outside trading yet, or nobody knows, and what that is told from is still being read. No line about it means nothing then. */
+  readonly coming?: true;
 }
 
 /** Result of checking an in-progress money transfer against the safe-money figure. Never blocks; never slows withdrawals. */

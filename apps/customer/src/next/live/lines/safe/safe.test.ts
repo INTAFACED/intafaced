@@ -735,7 +735,9 @@ describe('SAFE MONEY — store isolation & parsing', () => {
       at: NOW,
     });
 
+    const rulesOfTrading = cell<null>({ is: 'known', value: null, at: NOW });
     const part = createSafeMoneyPart({
+      tradingComing: (get) => get(rulesOfTrading).is === 'loading',
       mode: () => 'test',
       who,
       store,
@@ -807,6 +809,38 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     // Mark win handled also suppresses even on fresh silence.
     part.markWinHandled(NOW);
     expect(part.setting.read()).toMatchObject({ is: 'known', value: { winHandledAt: NOW } });
+
+    // Catches: silence about safe money that lies in trading, only because what tells it was still being read (project-state#5692).
+    const said = () => {
+      const [status, line] = [part.status.read(), part.line.read()];
+      return [status.is === 'known' && status.value.coming === true, line.is === 'known' && line.value !== null];
+    };
+    expect(said()).toEqual([false, false]);
+    const waysNow = ways.read();
+    have.set({ is: 'loading' });
+    expect(said()).toEqual([true, false]);
+    have.set({
+      is: 'known',
+      value: {
+        everything: '7500',
+        places: [place('trading', '7500'), place('wallet', '0')],
+        holdings: [holding('trading', 'USDC', '7500')],
+        gaps: [],
+        flying: [],
+        copied: false,
+      },
+      at: NOW,
+    });
+    ways.set({ is: 'loading' });
+    expect(said()).toEqual([true, false]);
+    ways.set({ is: 'known', value: [], at: NOW });
+    rulesOfTrading.set({ is: 'loading' });
+    expect(said()).toEqual([true, false]);
+    // Everything has answered and nothing can be moved: that is no waiting any more.
+    rulesOfTrading.set({ is: 'known', value: null, at: NOW });
+    expect(said()).toEqual([false, false]);
+    ways.set(waysNow);
+    expect(said()).toEqual([false, true]);
   });
 
   it('unifies safe-money target and upcoming bills inside buildImpactAccount (one calculation)', () => {
