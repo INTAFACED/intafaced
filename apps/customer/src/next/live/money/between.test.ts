@@ -3,7 +3,7 @@ import { str, ZERO } from '../../../data/decimal';
 import { between, stands, type BetweenIn, type BetweenKept, type Still } from './between';
 import { closeAt, near, ofCandles, ofPast } from './closes';
 import { ago, d, DAY, input, iso, moved, NOW, past } from './month.testkit';
-import { changeOf, holed, madeOf, unread, within } from './past';
+import { changeOf, holed, joinedUntil, madeOf, unread, within } from './past';
 
 /** What a BTC cost at the end of each day. The month's one futures trade ran from 15 to 10 days ago. */
 const ENDS: Record<number, string> = { 15: '90000', 14: '90500', 13: '90600', 12: '90700', 11: '90800' };
@@ -199,6 +199,24 @@ describe('a time that nobody knows', () => {
     const hour = 3_600_000;
     const line = [0, 1, 3, 3.5].map((t) => ({ t: t * hour, v: 1 }));
     expect(holed(line, 1.1 * hour).map((one) => one.gap ?? false)).toEqual([false, false, true, false]);
+  });
+
+  // Catches: the past of a copied account as a handful of lonely dots, because the exchange it comes from keeps one point a week of it.
+  it('joins what was recorded before an account was copied, and names nothing in between', () => {
+    const line = holed(
+      [0, 7, 14, 40, 41, 48].map((t) => ({ t: t * DAY, v: t })),
+      1.25 * DAY,
+    );
+    expect(joinedUntil(line, 41 * DAY)).toEqual([
+      { t: 0, v: 0 },
+      { t: 7 * DAY, v: 7, thin: true },
+      { t: 14 * DAY, v: 14, thin: true },
+      // nobody recorded anything for longer than that exchange ever leaves open
+      { t: 40 * DAY, v: 40, gap: true },
+      { t: 41 * DAY, v: 41 },
+      // after the copy it is our own record, and a hole in that is one
+      { t: 48 * DAY, v: 48, gap: true },
+    ]);
   });
 
   // Catches: the sum of nine days called a week, or that of three days called a month, because nothing nearer was known.

@@ -453,6 +453,8 @@ export interface Point {
   v: number; // for drawing only
   /** Some prices since the point before are missing, so nobody knows the way from there to here. Leave it open: a line across would be a guess. */
   gap?: true;
+  /** Both ends of the way to here are recorded and nothing between them: draw the line, and never say what it was worth on the way. */
+  thin?: true;
 }
 /** One coin in one of the person's places. */
 export interface CoinChange {
@@ -588,7 +590,8 @@ export interface Example {
  * For one entry with Loss, `atReach` selects the sizing price (true for the exchange bound, false for the stop).
  * Omitted for the original Risk unit, including ladders and waiting orders.
  */
-export type Size = { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec; atReach?: boolean } | { in: 'free'; amount: Dec };
+export type Size =
+  { in: 'base'; amount: Dec } | { in: 'quote'; amount: Dec } | { in: 'risk'; amount: Dec; atReach?: boolean } | { in: 'free'; amount: Dec };
 
 /** What a person is about to do. A new trade always says something about its stop: a price, or 'none' in so many words. */
 export type Draft = /** `wait`: the waiting order it carries out. Once it went out, that one is over. */ { wait?: string } & (

@@ -219,7 +219,7 @@ export class Engine {
       if (i === 0) return w[0]!.v;
       const a = w[i - 1]!,
         b = w[i]!;
-      if (b.gap) return null;
+      if (b.gap || b.thin) return null;
       return a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t || 1);
     }
     return null;
