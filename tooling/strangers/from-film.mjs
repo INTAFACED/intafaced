@@ -62,6 +62,7 @@ const door = http2.createSecureServer({ key, cert, allowHTTP1: true }, (q, r) =>
       `<!doctype html><title>film</title><style>html,body{margin:0;height:100%;background:#0a5a2a}i{position:fixed;inset:0 auto auto 0;width:60px;height:60px;background:#000}</style><i id=k></i><script>addEventListener('click',(e)=>{k.style.background='#fff';pressed(performance.timeOrigin+e.timeStamp);location.href=${JSON.stringify(goal)}})</script>`,
     );
   }
+  if (q.url === '/hold.css') return void setTimeout(() => (r.writeHead(200, { 'content-type': 'text/css' }), r.end()), 3000);
   const ask = http.request(
     {
       host: front.hostname,
