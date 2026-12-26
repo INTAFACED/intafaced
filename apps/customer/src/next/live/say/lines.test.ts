@@ -177,15 +177,11 @@ describe('must not act on a misreading', () => {
   refuses('long eth 1500 stop 1400', /short/i, [{ do: 'flip', market: 'ETH-PERP' }]);
   refuses('btc flip, stop 46000', /flip/i, [{ do: 'flip', market: 'BTC-PERP' }]);
   refuses('flip btc risk 200 stop 46000', /flip/i, [{ do: 'flip', market: 'BTC-PERP' }]);
-  reads('long 500 btc stop 44100', {
-    do: 'open',
-    market: 'BTC-PERP',
-    side: 'long',
-    size: { in: 'base', amount: '500' },
-    kind: 'market',
-    stop: '44100',
-    target: 'none',
-  });
+  // 22 million dollars, on an account with 29,000: it asks, and both answers are one press.
+  refuses('long 500 btc stop 44100', /^Dollars or coins\? \$500, or 500 BTC/, [
+    { do: 'open', market: 'BTC-PERP', side: 'long', size: { in: 'quote', amount: '500' }, stop: '44100' },
+    { do: 'open', market: 'BTC-PERP', side: 'long', size: { in: 'base', amount: '500' }, stop: '44100' },
+  ]);
   reads('long btc 0,500 stop 44100', {
     do: 'open',
     market: 'BTC-PERP',
@@ -1213,6 +1209,26 @@ describe('read against the account the exchange gives', () => {
     ['long btc 0.5 stop 44100', { in: 'base', amount: '0.5' }],
   ])('asks nothing about “%s”', (line, size) => {
     expect(createSay({ ...deps, positions: now([]) })(line, null).draft).toMatchObject({ size });
+  });
+
+  // Catches: "buy 100 btc" taken for 100 bitcoin, millions of dollars, from somebody with a few thousand who meant $100.
+  it.each([
+    ['long 100 btc stop 44100', '$100, or 100 BTC for 4,504,800.00 USDC.', '100'],
+    ['short 50000 sol stop 60', '$50,000, or 50,000 SOL for 2,875,100.00 USDC.', '50000'],
+  ])('asks about “%s”, which nothing they have could pay for, and either answer goes on once', (line, words, amount) => {
+    const type = (typed: string) => createSay({ ...deps, positions: now([]) })(typed, null);
+    const { draft, problems, next } = type(line);
+    expect(draft).toBeNull();
+    expect(problems.map((one) => one.words)).toEqual([`Dollars or coins? ${words}`]);
+    expect(next.map((one) => type(one).draft)).toMatchObject([{ size: { in: 'quote', amount } }, { size: { in: 'base', amount } }]);
+  });
+
+  it.each([
+    ['long 2 btc stop 44100', '2'],
+    ['short 13 doge stop 0.05205', '13'],
+    ['long 0.5 btc stop 44100', '0.5'],
+  ])('goes on without a question where they could pay: “%s”', (line, amount) => {
+    expect(createSay({ ...deps, positions: now([]) })(line, null).draft).toMatchObject({ size: { in: 'base', amount } });
   });
 
   // Catches: an entry above the price on a long, meant as “once it gets there”, that buys at once without a word about it.

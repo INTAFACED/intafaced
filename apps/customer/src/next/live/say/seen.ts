@@ -49,6 +49,8 @@ export interface Mine {
   readonly lastRisk: Amount | null;
   /** Null: the account can't be read, so no share of it can be worked out. */
   readonly money: { readonly equity: Amount; readonly free: Amount } | null;
+  /** Dollars of theirs outside trading, as far as they were read. */
+  readonly beside?: Amount;
   /** Recent closed trades, newest first. Absent when unread or unavailable. */
   readonly trades?: readonly PastTrade[];
   /** Why trade history couldn't be read, when a read failed rather than still loading. */
