@@ -212,6 +212,15 @@ export function parseCheckArgs(argv = process.argv.slice(2)) {
   return { proveOnMain: argv.includes(PROVE_ON_MAIN_FLAG) };
 }
 
+const PARTS = ['lint', 'typecheck', 'test'];
+/** `--only test`: one part of the check, for `pnpm test`, `pnpm typecheck` and `pnpm lint` (scripts/whole-repo.mjs). It formats nothing. */
+export function onlyPart(argv = process.argv.slice(2)) {
+  const at = argv.indexOf('--only');
+  if (at < 0) return null;
+  if (!PARTS.includes(argv[at + 1])) throw new Error(`--only takes one of ${PARTS.join(', ')}`);
+  return argv[at + 1];
+}
+
 export function packageConcurrency(env = process.env) {
   return localJobs(env) ?? DEFAULT_PACKAGE_CONCURRENCY;
 }
@@ -252,6 +261,8 @@ class OutOfTime extends Error {}
 
 async function main(argv = process.argv.slice(2)) {
   const { proveOnMain } = parseCheckArgs(argv);
+  const only = onlyPart(argv);
+  const wants = (part) => !only || only === part;
   const started = Date.now();
   const git = (args, env = {}) =>
     execFileSync('git', args, {
@@ -339,7 +350,7 @@ async function main(argv = process.argv.slice(2)) {
 
   const pretty = files.filter((f) => /\.(?:tsx?|mjs|js|md|json|ya?ml)$/.test(f));
   const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))].flatMap((c) => ['-p', c]);
-  if (pretty.length || crates.length)
+  if (!only && (pretty.length || crates.length))
     await step('format', async () => {
       // A second check revisits every file since main. The commit hook has its own cache.
       const cache = '--cache-location=node_modules/.cache/prettier-write';
@@ -353,7 +364,7 @@ async function main(argv = process.argv.slice(2)) {
         .join('\n');
     });
 
-  const { chosen, left } = testsFor(files, git);
+  const { chosen, left } = wants('test') ? testsFor(files, git) : { chosen: [], left: 0 };
   const usesVitest = (dir) => /\bvitest\b/.test(manifest(dir).scripts?.test ?? '');
   const isNodeTest = (f) => !packageOf(f) || !usesVitest(packageOf(f)) || /from 'node:test'/.test(readFileSync(join(ROOT, f), 'utf8'));
   const nodeTests = chosen.filter(isNodeTest);
@@ -362,7 +373,7 @@ async function main(argv = process.argv.slice(2)) {
     packageOf,
   );
 
-  const needs = neededBuilds({ packages, touched, root: ROOT });
+  const needs = only === 'lint' ? [] : neededBuilds({ packages: only === 'test' ? [...vitests.keys()] : packages, touched, root: ROOT });
 
   const oldCode = [];
   let skippedOldCode = false;
@@ -431,21 +442,22 @@ async function main(argv = process.argv.slice(2)) {
   });
 
   await Promise.all([
-    step('lint', async () => {
-      const { code, out } = await run(process.execPath, [
-        'tooling/ci/lint-ratchet.mjs',
-        '--rules-ref',
-        'origin/main',
-        '--head',
-        snapshot(),
-      ]);
-      return (
-        code &&
-        lines(out.slice(Math.max(0, out.indexOf('✖'))))
-          .slice(0, 40)
-          .join('\n')
-      );
-    }),
+    wants('lint') &&
+      step('lint', async () => {
+        const { code, out } = await run(process.execPath, [
+          'tooling/ci/lint-ratchet.mjs',
+          '--rules-ref',
+          'origin/main',
+          '--head',
+          snapshot(),
+        ]);
+        return (
+          code &&
+          lines(out.slice(Math.max(0, out.indexOf('✖'))))
+            .slice(0, 40)
+            .join('\n')
+        );
+      }),
     (async () => {
       if (needs.length) {
         await step('build of what it depends on', async () => {
@@ -461,7 +473,7 @@ async function main(argv = process.argv.slice(2)) {
       }
       const builtEnv = { [ENSURE_BUILT_DONE_ENV]: '1' };
       const typecheckTasks = packages
-        .filter((dir) => manifest(dir).scripts?.typecheck)
+        .filter((dir) => wants('typecheck') && manifest(dir).scripts?.typecheck)
         .map(
           (dir) => () =>
             step(`types ${dir.split('/')[1]}`, async () => {
@@ -518,7 +530,8 @@ async function main(argv = process.argv.slice(2)) {
         const { code, out } = await run(process.execPath, ['--test', '--test-reporter=dot', ...nodeTests]);
         return code && tail(out, 60);
       }),
-    crates.length &&
+    !only &&
+      crates.length &&
       step(`rust ${crates.filter((c) => c !== '-p').join(' ')}`, async () => {
         const { code, out } = await run('cargo', ['clippy', ...crates, '--all-targets', '--locked', '--quiet', '--', '-D', 'warnings']);
         return code && tail(out, 50);

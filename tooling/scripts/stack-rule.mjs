@@ -24,6 +24,12 @@ const visibleFiles = (files) => files.filter((f) => VISIBLE.some((re) => re.test
 
 export const agentStart = (env) => env.CLAUDECODE === '1' || Boolean(env.T3CODE_THREAD_ID);
 
+/** Puts the branch on GitHub and then runs `then` with its name, ready to paste. */
+export function pushThen(branch, then) {
+  const name = branch && branch !== 'main' && /^\w[\w./-]*$/.test(branch) ? branch : null;
+  return `${name ? '' : 'git switch -c <branch> && '}git push -u origin HEAD && ${then(name ?? '<branch>')}`;
+}
+
 export function startGate({ env, platform, files, holdsClaim }) {
   if (!agentStart(env) || env.CI === 'true' || holdsClaim) return null;
   const ci = 'CI proves it: the critical journeys on your PR, every journey on main after the merge (owner decision A, project-state#4160)';
