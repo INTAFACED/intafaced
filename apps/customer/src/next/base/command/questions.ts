@@ -347,14 +347,18 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       const v = cost(value, de),
         when = periods[q.when][de ? 1 : 0];
       if (intent === 'result') {
+        // Only what is closed is in this sum, while the day's limit and the account's worth also move with what is still open.
+        const open = f.positions?.length ? say(', open trades not counted', ', offene Trades nicht mitgezählt') : '';
         if (!sign(value))
-          return reply(say(`You broke even ${when}, costs included`, `Du hast ${when} nach Kosten weder Gewinn noch Verlust gemacht`));
+          return reply(
+            say(`You broke even ${when}, costs included`, `Du hast ${when} nach Kosten weder Gewinn noch Verlust gemacht`) + open,
+          );
         const loss = sign(value) < 0;
         return reply(
           say(
             `You ${loss ? 'lost' : 'made'} ${v} ${when}, costs included`,
             `Du hast ${when} nach Kosten ${v} ${loss ? 'verloren' : 'verdient'}`,
-          ),
+          ) + open,
         );
       }
       const what = intent === 'fees' ? say('fees', 'Gebühren') : say('holding payments', 'Haltekosten');

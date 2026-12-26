@@ -393,6 +393,9 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
       }),
     );
   });
+  // With a trade open the account itself may be down by far more than what was closed today, so the answer says what it leaves out.
+  type('how much did I lose today?');
+  expect(says()).toContain('You lost $1.03 today, costs included, open trades not counted.');
   type('Am I safe?');
   expect(says()).toContain('No. ETH has no stop.');
   const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.includes('Add a stop'));
