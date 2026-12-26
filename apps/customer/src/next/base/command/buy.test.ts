@@ -229,3 +229,19 @@ it('never puts an amount into the line that nobody said', () => {
     off: expect.stringMatching(/BTC futures or BTC the coin\?$/),
   });
 });
+
+// Catches: "give me 500 dollars of btc" shown as a sum, and "actually no" leaving a coin, a form or an amount standing there.
+it('offers what somebody wants to have, answers a question about it, and says when it is taken back', () => {
+  const rows = (text: string) => {
+    const box = new Command(plug, { here: () => null, open: () => undefined, owns: true });
+    box.open();
+    box.type(text);
+    return box.read().rows;
+  };
+  for (const line of ['give me 500 dollars of btc', 'i want 500 of bitcoin'])
+    expect([line, typed(line, true).draft]).toMatchObject([line, { market: 'BTC-USDC', size: { in: 'quote', amount: '500' } }]);
+  for (const line of ['how much is 500 dollars of btc?', '500 dollars of btc', 'i want 0.5 btc in usd'])
+    expect([line, rows(line)[0]?.id, rows(line).some((r) => r.id === 'line')]).toEqual([line, 'answer', false]);
+  for (const line of ['buy 500 of btc, actually no', 'long btc 500 stop 2%, forget it', 'give me 500 of btc, never mind'])
+    expect([line, rows(line).map((r) => [r.title, r.off])]).toEqual([line, [['Cancelled', 'Nothing was prepared.']]]);
+});

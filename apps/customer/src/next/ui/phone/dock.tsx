@@ -37,7 +37,7 @@ import { turn } from '../glass/tuner-state.ts';
 import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
-import { fills, useKeyboard, type Open } from './opens.ts';
+import { asksMuch, fills, useKeyboard, type Open } from './opens.ts';
 import { useKept } from '../columns/kept.ts';
 import { NewDot } from '../you/new-mark.tsx';
 
@@ -155,7 +155,7 @@ export function Dock({
   /** The margin of a trade, and a coin bought or sold in words the line alone can't make an order of ("sell all my sol at 70"): the form opens with what was said in it. */
   const form = useKept([typed.open, typed.text, typed.rows, told, move, page], () =>
     typed.open && !told && move === null && !page && !understood(typed.rows)
-      ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page))) ?? null)
+      ? (formsOf(plug, typed.text).find((f) => !f.which && (f.deed === 'margin' || fills(f.page) || asksMuch(f, typed.text))) ?? null)
       : null,
   );
   const stays = usePriceCommand(times.line, move, home, () => leave());

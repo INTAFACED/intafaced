@@ -6,6 +6,7 @@ import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
 import { understood } from './asked.tsx';
+import { asksMuch } from '../phone/opens.ts';
 import { formsOf } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -587,6 +588,18 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
   ]);
   expect(titles('Buy 500, no wait, 300 of eth')).toEqual(['Buy Ethereum, $300']);
   expect(titles('buy me some bitcoin')).toEqual(['Buy Bitcoin']);
+  expect(titles('i want some bitcoin')).toEqual(['Buy Bitcoin']);
+  // The phone opens that form and asks how much. A number the form can't hold is never left out in silence.
+  const phone = (line: string) => formsOf(mine, line).some((one) => asksMuch(one, line));
+  expect(['buy me some bitcoin', 'buy bitcoin', 'buy 2 eth', 'buy eth stop 1400', 'buy ME'].map(phone)).toEqual([
+    true,
+    true,
+    false,
+    false,
+    false,
+  ]);
+  // A stop's price is no price to buy at.
+  expect(titles('buy 500 of eth with a stop at 1400')[0]).toBe('Buy Ethereum, $500, without the stop');
   expect(titles('buy ME')).toEqual(['Long Magic Eden']);
   expect(titles('buy me 50')).toEqual(['Buy a coin']);
   expect(titles('alert me when bitcoin is near 90000')).toEqual(['Tell me when Bitcoin reaches 90,000']);

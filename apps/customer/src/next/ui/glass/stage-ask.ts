@@ -545,7 +545,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
   };
   /** A coin of his own, or one he wants to own: how much, and the price it waits for. */
   const swap = (x: Asset, way: 'buy' | 'sell', note: string): Opens => {
-    const said = priceIn(rest),
+    // The price of a stop is no price to buy at: "500 of eth with a stop at 1400".
+    const said = priceIn(rest.replace(STOP_SAID, ' ').replace(TARGET_SAID, ' ')),
       secondPrice = TO_PRICE.test(said.left),
       cleanLeft = (secondPrice ? said.left.replace(TO_PRICES, ' ') : said.left)
         .replace(STOP_SAID, ' ')
