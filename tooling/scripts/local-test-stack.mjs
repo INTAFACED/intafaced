@@ -561,14 +561,12 @@ const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO,
 
 let cachedHostMark;
 function currentHostMark() {
-  if (!cachedHostMark) {
-    const pkgsDir = path.join(REPO, 'packages');
-    const pkgs = fs
-      .readdirSync(pkgsDir)
-      .filter((d) => fs.existsSync(path.join(pkgsDir, d, 'package.json')))
-      .map((d) => `packages/${d}`);
-    cachedHostMark = scriptMark(pkgs);
-  }
+  cachedHostMark ??= (marks ??= buildMarks(REPO)).host(
+    serviceDefs(PLAN_SECRETS)
+      .filter((d) => !d.rust && runsInHost(d.name))
+      .map((d) => d.name),
+    userVenueOn() && runsInHost('test-venue') ? venuePackages(startedVenueKind(process.env.LOCAL_STACK_USER_VENUE)) : [],
+  );
   return cachedHostMark;
 }
 
@@ -643,6 +641,15 @@ async function answeringHost(knownRec = activeHost) {
 const unrecordedUnits = (health, procs) =>
   (health.units ?? []).filter((name) => !isHostedRec(procs[name]) || procs[name].pid !== health.pid);
 
+/** Why the running host can't go on for these units: other code, a unit without a record, an address it was never told. */
+export function whyNewHost(health, procs, units, wantMark = currentHostMark()) {
+  const hosted = Object.values(procs).filter(isHostedRec);
+  if (hosted.some((rec) => rec.hostMark && rec.hostMark !== wantMark)) return 'onto the new build';
+  const left = unrecordedUnits(health, procs);
+  if (left.length) return `after a start that broke off (${left.join(', ')})`;
+  return hostCovers(health, units) ? null : 'onto new settings';
+}
+
 /**
  * Stops a host that can't run this start's settings, before any service is counted as ready: replaced halfway, it would take
  * down services this start had already passed. Returns the names that ran in it, which all have to start again.
@@ -652,12 +659,10 @@ export async function settleHost(secrets) {
   const health = await answeringHost();
   if (!health) return [];
   const procs = readProcs();
-  const hosted = Object.entries(procs).filter(([, rec]) => isHostedRec(rec));
-  const sameCode = hosted.every(([, rec]) => !rec.hostMark || rec.hostMark === currentHostMark());
-  const left = unrecordedUnits(health, procs);
-  if (sameCode && !left.length && hostCovers(health, collectPlannedHostUnits(secrets))) return [];
-  const names = [...new Set([...hosted.map(([name]) => name), ...left])];
-  const why = !sameCode ? 'onto the new build' : left.length ? `after a start that broke off (${left.join(', ')})` : 'onto new settings';
+  const why = whyNewHost(health, procs, collectPlannedHostUnits(secrets));
+  if (!why) return [];
+  const hosted = Object.keys(procs).filter((name) => isHostedRec(procs[name]));
+  const names = [...new Set([...hosted, ...unrecordedUnits(health, procs)])];
   say(`  host: restarting ${why}, with the ${names.length} parts it runs`);
   await shutdownHost();
   return names;
@@ -3298,23 +3303,16 @@ async function cmdSwitch(flags) {
         (isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
     )
     .map(([name]) => ({ name }));
-  if (!moved.length && !gone.length) return say('  switch: nothing that runs has changed, so nothing restarts');
+  // The host's own reasons to start again count here too: left to the start after the switch, it took the sign-in and eight other
+  // parts down with the door open.
+  const health = hostedSwitch ? await answeringHost() : null;
+  const hostWhy = health ? whyNewHost(health, procs, collectPlannedHostUnits(secrets)) : null;
+  if (!moved.length && !gone.length && !hostWhy) return say('  switch: nothing that runs has changed, so nothing restarts');
   // Edge stops first, and only once everything it passed on is answered.
   let parts = partsToSwitch(all, moved);
-  const hostedParts = parts.filter(isHostedPart);
-  let recycleHost = false;
-  if (hostedSwitch && hostedParts.length > 0) {
-    const wantMark = currentHostMark();
-    const health = await hostHealth();
-    const allHosted = all.filter(isHostedPart);
-    const urlsCovered = Boolean(health && hostCovers(health, allHosted));
-    const existingHosted = allHosted.find((p) => isHostedRec(procs[p.name]) && ownedAlive(procs[p.name]));
-    const markMatches = Boolean(health && existingHosted && existingHosted.hostMark === wantMark);
-    if (!health || !markMatches || !urlsCovered || unrecordedUnits(health, procs).length) {
-      recycleHost = true;
-      parts = partsToSwitch(all, [...moved, ...allHosted]);
-    }
-  }
+  const knownHost = health && Object.values(procs).some(isHostedRec);
+  const recycleHost = Boolean(hostWhy) || (!knownHost && parts.some(isHostedPart));
+  if (recycleHost) parts = partsToSwitch(all, [...moved, ...all.filter(isHostedPart)]);
   say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map((p) => p.name).join(', ')}` : ''}`);
   await Promise.all([ensurePostgres(secrets), ensureStreams()]);
   const schemas = SCHEMAS.filter((s) => parts.some((p) => p.name === s));

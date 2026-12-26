@@ -45,7 +45,7 @@ import { edgeS2sFromEnv } from './s2s.js';
 import { isS2sPath, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 import { withEdgeSpan } from './tracing.js';
 import { userCopy } from './user-copy.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -414,7 +414,7 @@ app.log.info({ port: env.HTTP_PORT, routes: UPSTREAMS.length }, 'svc-edge ready'
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
-      await app.close();
+      await closeWhenAnswered(app);
       process.exit(0);
     })();
   });

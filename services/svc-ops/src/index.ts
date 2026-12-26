@@ -23,7 +23,7 @@ import { createWatermarkReader } from './restore/watermark-reader.js';
 import { reapplyCompletedErasures } from './outreach/restore-privacy.js';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { buildEdgeContext } from './edge-context.js';
-import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { DEFAULT_RECON_POLL_MS, DEFAULT_RELAY_POLL_MS, env } from './env.js';
 import { createOpsRouter, type OpsRouter } from './router.js';
@@ -312,7 +312,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(reconciliationTimer);
       clearInterval(reversalTimer);
       clearInterval(relayTimer);
-      await app.close();
+      await closeWhenAnswered(app);
       await notificationRun;
       await retentionRun;
       await reconciliationRun;

@@ -45,7 +45,7 @@ import {
   SqlReadGrantBook,
 } from './read-grants.js';
 import { createTicketKbLoopObserver } from './ticket-kb-loop-observation.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageGuestLink } from './test-age-door.js';
 
@@ -346,7 +346,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(sweepTimer);
       clearInterval(guestTimer);
       if (rescanTimer) clearInterval(rescanTimer);
-      await app.close();
+      await closeWhenAnswered(app);
       await bus?.close();
       await sql.end({ timeout: 5 });
       process.exit(0);

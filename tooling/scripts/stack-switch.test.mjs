@@ -137,6 +137,16 @@ test('a service restarts when what it runs on changed, and a new table is never 
   put('packages/b/dist/index.js', '3');
   assert.notEqual(venue(), five, 'it goes along when its adapter changed, or a package under that (#16826)');
   assert.equal(buildMarks(dir).script(), site, 'and the sites beside it stay');
+  const host = () => buildMarks(dir).host(['two'], []);
+  const shared = host();
+  put('packages/a/dist/index.js', '4');
+  put('services/svc-two/dist/index.js', '4');
+  assert.equal(host(), shared, 'the shared process stays when no package its services load changed');
+  put('services/svc-two/package.json', JSON.stringify({ dependencies: { '@x/a': '1' } }));
+  const loadsA = host();
+  assert.notEqual(loadsA, shared);
+  put('packages/b/dist/index.js', '5');
+  assert.notEqual(host(), loadsA, 'it goes along with a package under a package one of them loads');
   const all = ['test-venue', 'trade', 'pay', 'edge'].map((name) => ({ name }));
   const goes = (...moved) => partsToSwitch(all, moved.map((name) => ({ name }))).map((p) => p.name); // prettier-ignore
   assert.deepEqual(goes('test-venue'), ['test-venue', 'trade', 'edge'], 'svc-trade asks a new venue again what it pays out on (#16523)');

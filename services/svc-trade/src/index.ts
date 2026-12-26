@@ -107,7 +107,7 @@ import { presentPairRisk } from './spot/pair-rules.js';
 import { writeOperatorAudit } from './admin/common.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { RecurringBuys } from './recurring/recurring-buys.js';
 import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
@@ -898,7 +898,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       feeTierJobs.stop();
       feedWatch.stopAll();
       planJobs.stopAll();
-      await app.close();
+      await closeWhenAnswered(app);
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();
       await sql.end({ timeout: 5 });
