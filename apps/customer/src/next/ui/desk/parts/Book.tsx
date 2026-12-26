@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Market, Level, Print } from '../../../plug';
+import type { Dec, Market, Level, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
 import { short } from '../../../base/format';
 import {
@@ -40,12 +40,33 @@ function depthRows(levels: readonly Level[]) {
 type Depth = ReturnType<typeof depthRows>;
 /** Of a coin that costs a fraction of a cent the sums are nine figures long and run into the sizes beside them. Then they are said short. */
 const LONG_SUM = 10_000_000;
-const Ladder = memo(function Ladder({ rows, max, ask = false, m }: { rows: Depth; max: number; ask?: boolean; m: Market }) {
+/** In a book narrower than this the sizes and sums of a coin such as Ether have no room for all of their figures. */
+const NARROW = 240,
+  LONG_SUM_NARROW = 1_000_000;
+/** How many decimals a size or a sum shows, so that it has at most so many figures. The point after a thousand takes the room of one. */
+function decimals(v: Dec, figures: number, most: number): number {
+  const whole = v.split('.')[0]!.length;
+  return Math.min(most, Math.max(0, figures - whole - (whole > 3 ? 1 : 0)));
+}
+const Ladder = memo(function Ladder({
+  rows,
+  max,
+  narrow,
+  ask = false,
+  m,
+}: {
+  rows: Depth;
+  max: number;
+  narrow: boolean;
+  ask?: boolean;
+  m: Market;
+}) {
   const { at } = useShell(),
     p = usePlug(),
     orders = useFeed(p.orders),
     fine = places(m.sizeStep),
-    long = max >= LONG_SUM;
+    long = max >= (narrow ? LONG_SUM_NARROW : LONG_SUM),
+    sized = (l: Level) => (narrow ? decimals(l.size, 7, fine) : fine);
   const own = new Set(
     val(orders)
       ?.filter((o) => o.market === m.id && o.kind === 'limit' && o.price)
@@ -63,13 +84,18 @@ const Ladder = memo(function Ladder({ rows, max, ask = false, m }: { rows: Depth
           title={
             p.mode === 'watching'
               ? 'View only'
-              : (own.has(l.price) ? 'Your order · ' : '') + (ask ? 'Ask' : 'Bid') + ' · Limit at ' + l.price
+              : (own.has(l.price) ? 'Your order · ' : '') +
+                (ask ? 'Ask' : 'Bid') +
+                ' · Limit at ' +
+                l.price +
+                // Where the row has no room for all of it.
+                (sized(l) < fine ? ` · ${number(l.size, fine)} ${m.base}` : '')
           }
         >
           <i style={{ width: Math.min(100, (toPixel(l.total) / Math.max(max, 1e-12)) * 100) + '%' }} />
           <span className={ask ? 'neg' : 'pos'}>{price(l.price, m)}</span>
-          <span>{number(l.size, fine)}</span>
-          <span>{long ? short(l.total) : number(l.total, Math.min(3, fine))}</span>
+          <span>{number(l.size, sized(l))}</span>
+          <span>{long ? short(l.total) : number(l.total, narrow ? decimals(l.total, 6, Math.min(3, fine)) : Math.min(3, fine))}</span>
         </button>
       ))}
     </div>
@@ -160,7 +186,8 @@ export function Book({ m }: { m: Market }) {
   const step = group || tick || undefined;
   const book = useFeed(useMemo(() => p.book(m.id, step), [p, m.id, step]));
   const ref = useRef<HTMLDivElement>(null),
-    { h } = useBox(ref, undefined, 'laid out');
+    { w, h } = useBox(ref, undefined, 'laid out'),
+    narrow = w > 0 && w < NARROW;
   const study = usePricePoint();
   const opening = useOpening();
   const source = useDisplay(frozen ?? book),
@@ -221,7 +248,7 @@ export function Book({ m }: { m: Market }) {
                 if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(':hover')) freeze(null);
               }}
             >
-              <Ladder rows={asks} max={max} ask m={m} />
+              <Ladder rows={asks} max={max} narrow={narrow} ask m={m} />
               <div className="mid">
                 <b className={way}>
                   {shownQuote.is === 'loading' ? '…' : q?.last ? price(q.last, m) : q ? 'Mark ' + price(q.mark, m) : m.base}
@@ -247,7 +274,7 @@ export function Book({ m }: { m: Market }) {
                   )}
                 </small>
               </div>
-              <Ladder rows={bids} max={max} m={m} />
+              <Ladder rows={bids} max={max} narrow={narrow} m={m} />
             </div>
             {extra > 0 && (
               <div className="bookRest">
