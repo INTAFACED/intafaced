@@ -128,6 +128,8 @@ export interface Who {
 }
 
 export interface Account {
+  /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
+  hasPlacedOrder?: boolean;
   equity: Dec;
   /** What a new trade may use. */
   free: Dec;

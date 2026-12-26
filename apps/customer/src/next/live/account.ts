@@ -240,6 +240,7 @@ export const account: Live<Account> = live(whose, (get) =>
     const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
     const unread = [...(worth === null ? (['equity'] as const) : []), ...(leaves === null ? (['withdrawable'] as const) : [])];
     return {
+      ...(now.hasPlacedOrder === undefined ? {} : { hasPlacedOrder: now.hasPlacedOrder }),
       equity: worth ?? now.equity,
       free: now.free,
       withdrawable: leaves ?? '0',
