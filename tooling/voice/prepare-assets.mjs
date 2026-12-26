@@ -151,6 +151,10 @@ function buildRuntimes(dir) {
   }
 }
 
+export function voiceAssetsReady(dir = defaultVoiceAssetsDir()) {
+  return runtimesReady(dir) && modelReady(dir);
+}
+
 export async function prepareVoiceAssets({ dir = defaultVoiceAssetsDir(), skipWasm = false, skipModel = false } = {}) {
   if (!skipWasm) buildRuntimes(dir);
   if (!skipModel) await ensureModel(dir);

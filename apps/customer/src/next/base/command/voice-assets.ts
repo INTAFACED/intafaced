@@ -1,11 +1,12 @@
 /**
- * Pinned metadata for the self-hosted on-device speech fallback (MIT-licensed OpenAI Whisper small + whisper.cpp v1.9.6).
+ * Pinned metadata for the self-hosted on-device speech fallback (MIT-licensed Whisper small + whisper.cpp v1.9.6).
  * Loaded lazily ONLY when the user presses the microphone in a browser without native local speech recognition.
  */
 import type { VoiceLang } from './voice-support.ts';
 
 export const VOICE_WORKER_URL = '/voice/worker.js';
 export const VOICE_WORKLET_URL = '/voice/capture-worklet.js';
+export const VOICE_CPU_WASM_URL = '/voice/whisper-cpu.wasm';
 export const VOICE_CACHE_NAME = 'intafaced-voice-v1';
 
 export const VOICE_MODEL = Object.freeze({

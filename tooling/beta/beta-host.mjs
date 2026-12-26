@@ -20,6 +20,7 @@ import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
+import { voiceAssetsReady } from '../voice/prepare-assets.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -65,6 +66,7 @@ export function betaPaths(home = os.homedir()) {
     hold: path.join(root, 'hold.json'),
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
+    voiceAssets: path.join(home, '.intafaced', 'voice-assets'),
   };
 }
 
@@ -155,6 +157,7 @@ const settingsLine = (paths, ceiling) =>
 export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(paths.anvil), ceiling = BETA_PAID_SIGNATURES_PER_MONTH) => ({
   ...env,
   ...(hasAnvil && !env.LOCAL_STACK_ANVIL_BIN ? { LOCAL_STACK_ANVIL_BIN: paths.anvil } : {}),
+  ...(paths.voiceAssets && !env.INTAFACED_VOICE_ASSETS_DIR ? { INTAFACED_VOICE_ASSETS_DIR: paths.voiceAssets } : {}),
   LOCAL_STACK_SLOT: String(BETA_SLOT),
   LOCAL_STACK_STATE: paths.state,
   LOCAL_STACK_RESTART_ON_SETTINGS: 'on',
@@ -199,6 +202,31 @@ export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { en
   if (fresh) fs.writeFileSync(paths.anvil, text);
   fs.chmodSync(paths.anvil, 0o755);
   return { line: `anvil: ${ANVIL_IMAGE} ${have ? 'on the box' : 'pulled'}; the stack runs its TEST chain with ${paths.anvil}`, fresh };
+}
+
+export function ensureVoiceAssets(
+  paths,
+  sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 25 * 60_000 }),
+  ready = voiceAssetsReady,
+) {
+  if (!paths.voiceAssets) return { ready: false, line: 'voice: no voice-assets directory configured' };
+  if (ready(paths.voiceAssets)) {
+    return { ready: true, line: `voice: self-hosted speech assets verified in ${paths.voiceAssets}` };
+  }
+  const script = path.join(paths.checkout, 'tooling', 'voice', 'prepare-assets.mjs');
+  if (!fs.existsSync(script)) {
+    return { ready: false, line: 'voice: checkout has no tooling/voice/prepare-assets.mjs; browser falls back to native speech' };
+  }
+  const built = sh(process.execPath, [script, '--out', paths.voiceAssets]);
+  if (built.status === 0 && ready(paths.voiceAssets)) {
+    return { ready: true, line: `voice: prepared and verified self-hosted speech assets in ${paths.voiceAssets}` };
+  }
+  const why =
+    String(built.stderr ?? '')
+      .trim()
+      .split('\n')
+      .slice(-1)[0] || `exit ${built.status ?? 'null'}`;
+  return { ready: false, line: `voice: prepare-assets failed (${why}); in-page speech stays off until assets are present` };
 }
 
 function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
@@ -1126,6 +1154,7 @@ const roundIo = {
   proven: provenNow,
   gate: passedNow,
   anvil: ensureAnvil,
+  voice: ensureVoiceAssets,
   reapAnvil: stopLeftoverAnvils,
   takeBuild: takeTestedBuild,
   takeFronts: takeTestedFronts,
@@ -1151,6 +1180,7 @@ export async function round(paths = betaPaths(), io = {}) {
     proven: provenWith,
     gate: gateWith,
     anvil,
+    voice,
     reapAnvil,
     takeBuild,
     takeFronts,
@@ -1280,6 +1310,8 @@ export async function round(paths = betaPaths(), io = {}) {
   };
   const chain = anvil(paths);
   log(paths, chain.line);
+  let speech = voice(paths);
+  log(paths, speech.line);
   const settingsNew = settingsChanged(paths, paidCeiling);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
   // Noted as this round starts: a venue chosen while the stack is being launched isn't what it runs on, and the next round has to see that.
@@ -1348,6 +1380,10 @@ export async function round(paths = betaPaths(), io = {}) {
     if (move) {
       const co = git(paths.checkout, 'checkout', '--quiet', '--detach', sha);
       if (co.status !== 0) return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, ...base };
+      if (!speech.ready) {
+        speech = voice(paths);
+        log(paths, speech.line);
+      }
       if ((await installDeps(paths, env, run)) !== 0) return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
     const [backend, fronts] = await Promise.all([takeBuild(paths, sha), takeFronts(paths, sha)]);

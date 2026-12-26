@@ -954,6 +954,21 @@ describe('LocalVoice in-page fallback (Brave out-of-the-box)', () => {
     expect(fake.captures[1]!.lang).toBe('de-DE');
   });
 
+  it('refuses cleanly without offering a 190 MB download when the server does not serve /voice/* assets', async () => {
+    const { Ctor } = makeFakeRecognition({ avail: 'unavailable' });
+    const fake = makeFakeInPage({ cached: false });
+    const backend: InPageVoiceBackend = { ...fake.backend, isServed: async () => false };
+    const v = new LocalVoice(
+      { onHear: () => undefined, onChange: () => undefined },
+      { lang: 'en-US', env: { Recognition: Ctor, inPage: backend } },
+    );
+    expect(await v.start(MARKETS)).toBe(false);
+    expect(v.read().status).toBe('unavailable');
+    expect(v.read().downloadPrompt).toBeNull();
+    expect(v.read().notice).toBe(UNAVAILABLE_NOTICE);
+    expect(fake.prepareCalls).toBe(0);
+  });
+
   it('keeps native Chrome SODA active when native available() returns available/downloadable and never loads in-page fallback', async () => {
     const loaderSpy = vi.fn(async () => makeFakeInPage().backend);
     const { Ctor, instances } = makeFakeRecognition({ avail: 'available' });

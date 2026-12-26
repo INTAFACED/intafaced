@@ -395,6 +395,21 @@ export class LocalVoice {
       this.set({ status: 'unavailable', langs: [], downloadPrompt: null });
       return 'unavailable';
     }
+    if (typeof backend.isServed === 'function') {
+      let served = false;
+      try {
+        served = await backend.isServed();
+      } catch {
+        served = false;
+      }
+      if (token !== this.gen) return this.state.status;
+      if (!served) {
+        this.engine = 'none';
+        this.probed = true;
+        this.set({ status: 'unavailable', langs: [], downloadPrompt: null });
+        return 'unavailable';
+      }
+    }
     let cached = false;
     try {
       cached = await backend.isCached();

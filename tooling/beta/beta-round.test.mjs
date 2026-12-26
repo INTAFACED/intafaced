@@ -16,6 +16,7 @@ import {
   askMove,
   betaPaths,
   ensureAnvil,
+  ensureVoiceAssets,
   provenHead,
   readHold,
   round,
@@ -1469,4 +1470,45 @@ test('a no-op switch skips redundant verify launch and unchanged deps skip pnpm 
   const restarted = await round(changedSettings, full.io);
   assert.equal(restarted.state, 'up');
   assert.ok(steps(full.seen).includes('stop') && steps(full.seen).includes('launch'), 'changed settings still stop and verify launch');
+});
+
+test('ensureVoiceAssets skips when verified, invokes prepare-assets when missing, and degrades cleanly on failure', () => {
+  const paths = home();
+  const calls = [];
+  const verified = ensureVoiceAssets(
+    paths,
+    (...a) => {
+      calls.push(a);
+      return { status: 0, stderr: '' };
+    },
+    () => true,
+  );
+  assert.equal(verified.ready, true);
+  assert.equal(calls.length, 0);
+
+  const script = path.join(paths.checkout, 'tooling', 'voice', 'prepare-assets.mjs');
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  fs.writeFileSync(script, '// stub\n');
+
+  let prepared = false;
+  const built = ensureVoiceAssets(
+    paths,
+    (cmd, args) => {
+      calls.push([cmd, args]);
+      prepared = true;
+      return { status: 0, stderr: '' };
+    },
+    () => prepared,
+  );
+  assert.equal(built.ready, true);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0][1], [script, '--out', paths.voiceAssets]);
+
+  const failed = ensureVoiceAssets(
+    paths,
+    () => ({ status: 1, stderr: 'docker unavailable\n' }),
+    () => false,
+  );
+  assert.equal(failed.ready, false);
+  assert.match(failed.line, /docker unavailable/);
 });

@@ -5,7 +5,7 @@
  * Audio is captured locally via getUserMedia, downsampled to 16 kHz mono PCM, and transcribed inside
  * a dedicated same-origin Worker (/voice/worker.js). Audio never leaves the computer.
  */
-import { VOICE_CACHE_NAME, VOICE_MODEL, VOICE_PROMPTS, VOICE_WORKER_URL, VOICE_WORKLET_URL } from './voice-assets.ts';
+import { VOICE_CACHE_NAME, VOICE_CPU_WASM_URL, VOICE_MODEL, VOICE_PROMPTS, VOICE_WORKER_URL, VOICE_WORKLET_URL } from './voice-assets.ts';
 import type { VoiceLang } from './voice-support.ts';
 
 export interface InPageCaptureSession {
@@ -15,6 +15,7 @@ export interface InPageCaptureSession {
 
 export interface InPageVoiceBackend {
   readonly modelLabelMb: number;
+  isServed?(): Promise<boolean>;
   isCached(): Promise<boolean>;
   prepare(onProgress?: (pct: number | null) => void): Promise<void>;
   cancelPrepare(): void;
@@ -221,6 +222,18 @@ function getSharedEngine(): SharedWorkerEngine {
 export function createBrowserInPageVoice(): InPageVoiceBackend {
   return {
     modelLabelMb: VOICE_MODEL.labelMb,
+
+    async isServed(): Promise<boolean> {
+      try {
+        const [modelRes, wasmRes] = await Promise.all([
+          fetch(VOICE_MODEL.url, { method: 'HEAD', credentials: 'same-origin' }),
+          fetch(VOICE_CPU_WASM_URL, { method: 'HEAD', credentials: 'same-origin' }),
+        ]);
+        return modelRes.ok && wasmRes.ok;
+      } catch {
+        return false;
+      }
+    },
 
     async isCached(): Promise<boolean> {
       try {
