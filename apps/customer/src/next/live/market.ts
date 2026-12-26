@@ -80,9 +80,11 @@ const movingPrices = read(
   true,
 );
 function dayPrices(get: Get): Answer<VenueTickersRead> {
-  if (get(firstStep) === null) return get(tickers);
+  // Read for everybody, so that whoever signs in goes on from the prices of now and not from those of when they came.
+  const listed = get(tickers);
+  if (get(firstStep) === null) return listed;
   const { data, failure, at } = get(movingPrices);
-  return data && !failure ? { value: data, at } : get(tickers);
+  return data && !failure ? { value: data, at } : listed;
 }
 
 /** The person's own listing, or an answer that says it isn't theirs to read yet. */
