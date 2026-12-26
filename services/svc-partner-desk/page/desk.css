@@ -1836,7 +1836,7 @@
     grid-template-rows: minmax(360px, 1fr) auto;
   }
   .member.for-real-money {
-    grid-template-rows: auto minmax(300px, 1fr) auto;
+    grid-template-rows: min-content minmax(300px, 1fr) min-content;
   }
 }
 /* A lower laptop: the letters stay, the room between them goes. */

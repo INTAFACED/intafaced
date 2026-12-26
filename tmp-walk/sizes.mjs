@@ -15,7 +15,7 @@ const look = async (room) => {
         if (b.right > innerWidth + 1 || b.left < -1) out.push(`outside: “${e.textContent.trim().slice(0, 50)}” ${Math.round(b.left)}–${Math.round(b.right)}`);
         else if (e.scrollWidth > e.clientWidth + 2 && css.overflowX !== 'visible' && css.display !== 'inline' && css.textOverflow !== 'ellipsis' && !/^(INPUT|TEXTAREA)$/.test(e.tagName)) out.push(`cut: “${e.textContent.trim().slice(0, 50)}” ${e.scrollWidth}>${e.clientWidth}`);
         const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), pane = e.closest('.pane, .dock, .sheet, .bar');
-        if (pane && pane !== e && css.overflow === 'visible') { const q = pane.getBoundingClientRect(); if (t.right > q.right + 1.5) out.push(`over the pane's edge: “${e.textContent.trim().slice(0, 50)}” by ${Math.round(t.right - q.right)}`); }
+        if (pane && pane !== e && css.overflow === 'visible') { const q = pane.getBoundingClientRect(); let up = e.parentElement; while (up && up !== pane && !/auto|scroll/.test(getComputedStyle(up).overflowY)) up = up.parentElement; if (up === pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY) && t.bottom > q.bottom + 2) out.push(`below the pane: “${e.textContent.trim().slice(0, 50)}” by ${Math.round(t.bottom - q.bottom)}`); if (t.right > q.right + 1.5) out.push(`over the pane's edge: “${e.textContent.trim().slice(0, 50)}” by ${Math.round(t.right - q.right)}`); }
       }
       return [...new Set(out)].slice(0, 12);
     });
