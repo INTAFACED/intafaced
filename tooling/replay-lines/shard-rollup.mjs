@@ -191,6 +191,7 @@ export function createShardRollup({ shardIndex = 1, shardTotal = 1 } = {}) {
     shardIndex,
     shardTotal,
     totalAccounts: 0,
+    zeroTriggerDriftCount: 0,
     cohort: {
       byBucket: {},
       byFate: {},
@@ -211,13 +212,17 @@ function addDecStr(aStr, bBig) {
   return formatDec(add(parseDec(aStr), bBig));
 }
 
-function foldVariant(acc, row, totalOrders) {
+function foldVariant(acc, row, totalOrders, rollup = null) {
   if (!row) return;
   acc.accounts += 1;
-  acc.totalSpoken += Number(row.spokenCount ?? row.triggers ?? 0);
+  const spoken = Number(row.spokenCount ?? row.triggers ?? 0);
+  acc.totalSpoken += spoken;
   acc.totalOrders += Number(totalOrders ?? 0);
   const c = row.cautiousDeltaBig !== undefined ? row.cautiousDeltaBig : parseDec(row.cautiousDelta ?? '0');
   const g = row.generousDeltaBig !== undefined ? row.generousDeltaBig : parseDec(row.generousDelta ?? '0');
+  if (rollup && spoken === 0 && row.outcome !== 'unknown' && (c !== ZERO || g !== ZERO)) {
+    rollup.zeroTriggerDriftCount += 1;
+  }
   acc.cautiousSum = addDecStr(acc.cautiousSum, c);
   acc.generousSum = addDecStr(acc.generousSum, g);
 
@@ -361,7 +366,7 @@ export function foldAccountIntoRollup(rollup, item, { maxExamplesPerShard = 3 } 
   for (const [sId, list] of Object.entries(SENTENCE_GRIDS)) {
     for (let i = 0; i < list.length; i += 1) {
       const vId = list[i].variantId;
-      foldVariant(split.sentences[sId][vId], sentences?.[sId]?.[vId], totalOrders);
+      foldVariant(split.sentences[sId][vId], sentences?.[sId]?.[vId], totalOrders, rollup);
     }
   }
 
@@ -369,9 +374,9 @@ export function foldAccountIntoRollup(rollup, item, { maxExamplesPerShard = 3 } 
   for (let i = 0; i < GUARDIAN_GRID.length; i += 1) {
     const gId = GUARDIAN_GRID[i].id;
     const gRow = guardian?.guardians?.[gId];
-    foldVariant(split.guardiansAll[gId], gRow, totalOrders);
-    if (isLiq) foldVariant(split.guardiansLiq[gId], gRow, totalOrders);
-    else foldVariant(split.guardiansSurv[gId], gRow, totalOrders);
+    foldVariant(split.guardiansAll[gId], gRow, totalOrders, rollup);
+    if (isLiq) foldVariant(split.guardiansLiq[gId], gRow, totalOrders, null);
+    else foldVariant(split.guardiansSurv[gId], gRow, totalOrders, null);
 
     const preRow = guardian?.plainStops?.[matchingPreLiqIdFor(gId)];
     const e5Row = guardian?.plainStops?.entry_stop_5pct;
@@ -383,7 +388,7 @@ export function foldAccountIntoRollup(rollup, item, { maxExamplesPerShard = 3 } 
   }
   for (let i = 0; i < PLAIN_STOP_GRID.length; i += 1) {
     const pId = PLAIN_STOP_GRID[i].id;
-    foldVariant(split.plainStopsAll[pId], guardian?.plainStops?.[pId], totalOrders);
+    foldVariant(split.plainStopsAll[pId], guardian?.plainStops?.[pId], totalOrders, rollup);
   }
 
   // Measurable non-plan 100 ideas
@@ -619,6 +624,7 @@ export function buildReportFromRollups(rollups, { roundNumber = 1, previousVerdi
   for (let i = 0; i < rollups.length; i += 1) {
     const r = rollups[i];
     merged.totalAccounts += r.totalAccounts ?? 0;
+    merged.zeroTriggerDriftCount += r.zeroTriggerDriftCount ?? 0;
     for (const [k, v] of Object.entries(r.cohort?.byBucket ?? {})) {
       merged.cohort.byBucket[k] = (merged.cohort.byBucket[k] ?? 0) + v;
     }
@@ -823,6 +829,7 @@ export function buildReportFromRollups(rollups, { roundNumber = 1, previousVerdi
   const report = {
     roundNumber,
     totalAccounts: merged.totalAccounts,
+    zeroTriggerDriftCount: merged.zeroTriggerDriftCount,
     trainCount: merged.train.accounts,
     holdoutCount: evalSplit.accounts,
     cohortBreakdown: {
