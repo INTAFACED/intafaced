@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AFTER_ALL, ROUNDING, showCents, toCents } from '../../src/domain/tables.js';
 import { EXAMPLE_FILES, EXAMPLE_KEY } from '../../src/files/example.js';
@@ -9,7 +8,8 @@ import { finished, Page, serving } from '../support/page.js';
 import { readCsv, readPdf, type Printed } from '../support/read-back.js';
 import { DAY, Trader } from '../support/trader.js';
 
-const file = (name: string): Buffer => readFileSync(new URL(`../../example/${name}`, import.meta.url));
+/** As everybody gets it. */
+const file = (name: string): Buffer => Buffer.from(EXAMPLE_FILES.find(({ path }) => path === `/example/${name}`)!.bytes);
 /** Without the line that signs it. */
 const body = (signed: Buffer): Buffer => signed.subarray(0, signed.lastIndexOf(0x0a, signed.length - 2) + 1);
 const HOW = 'the example is an older one: node --import tsx scripts/example.ts';

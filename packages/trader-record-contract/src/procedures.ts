@@ -116,7 +116,7 @@ export const RECORD_DELETE = defineProcedure({
   output: deletedSchema,
   samples: [
     { verdict: 'accept', input: {} },
-    { verdict: 'accept', input: { deleteKey: '0123456789abcdef'.repeat(4) } },
+    { verdict: 'accept', input: { deleteKey: '0a'.repeat(32) } },
     { verdict: 'refuse', input: { deleteKey: 'the link' } },
     { verdict: 'refuse', input: { address: ADDRESS } },
   ],

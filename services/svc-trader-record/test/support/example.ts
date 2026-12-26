@@ -1,5 +1,6 @@
 import type { RecordEvent, RecordResult } from '@intafaced/trader-record-contract';
 import { csvOf } from '../../src/files/csv.js';
+import { EXAMPLE_URL } from '../../src/files/example.js';
 import { pdfOf } from '../../src/files/pdf.js';
 import { seal, sha256, type Signer } from '../../src/files/sign.js';
 import { signedBy } from '../../src/files/signed-by.js';
@@ -170,7 +171,7 @@ export function bodiesOf(
   key: Pick<Signer, 'label' | 'test' | 'keyId'> | null,
   csvSha256: string | null,
 ) {
-  const by = key && signedBy(key, 'https://record.intafaced.com');
+  const by = key && signedBy(key, EXAMPLE_URL);
   return { by, csv: csvOf(address, { result, rows, by }), pdf: () => pdfOf(address, { result, rows, csvSha256, by }) };
 }
 /** What stands in `example/`. */
@@ -178,8 +179,9 @@ export async function exampleFiles(signer: Signer): Promise<Record<string, Buffe
   const [signed, unsigned] = [await signedExample(), await unsignedExample()];
   if (!signed.result.signable || unsigned.result.signable) throw new Error('the example has another end than it should');
   const csv = seal(bodiesOf(signed, signer, null).csv, 'csv', signer);
-  const { by, pdf: body } = bodiesOf(signed, signer, sha256(csv));
-  const pdf = seal(body(), 'pdf', signer);
+  const { by, pdf: made } = bodiesOf(signed, signer, sha256(csv));
+  const body = made();
+  const pdf = seal(body, 'pdf', signer);
   const files = Object.entries({ csv, pdf } as const).map(([format, bytes]) => ({
     format,
     sha256: sha256(bytes),
@@ -201,7 +203,7 @@ export async function exampleFiles(signer: Signer): Promise<Record<string, Buffe
   return {
     'record.json': Buffer.from(`${JSON.stringify({ record, events: signed.rows })}\n`),
     'signed.csv': csv,
-    'signed.pdf': pdf,
+    'signed.pdf.signature': pdf.subarray(body.length),
     'overview.csv': bodiesOf(unsigned, null, null).csv,
     'key.json': Buffer.from(`${JSON.stringify(key)}\n`),
   };

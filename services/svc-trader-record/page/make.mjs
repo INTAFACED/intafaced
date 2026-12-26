@@ -50,6 +50,10 @@ const {
       setup(b) {
         b.onResolve({ filter: /^made:look$/ }, ({ path }) => ({ path, namespace: 'made' }));
         b.onLoad({ filter: /.*/, namespace: 'made' }, () => ({ loader: 'js', contents: look }));
+        // As it is written, so that a page can be made before anything was built.
+        b.onResolve({ filter: /^@intafaced\/trader-record-contract\/address$/ }, () => ({
+          path: join(here, '../../../packages/trader-record-contract/src/address.ts'),
+        }));
         b.onResolve({ filter: /^app:/ }, ({ path }) => ({ path: join(app, path.slice(4)) }));
       },
     },
