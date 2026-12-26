@@ -292,4 +292,16 @@ test('the number of charts goes with the window to every width, and the ready de
   tried.count(5, fresh);
   tried.measure(847, 918);
   expect(shown(tried)).toHaveLength(5);
+
+  // Whoever closes every chart of a changed number still has a desk at every other width.
+  const none = charts(account(null), () => twenty);
+  none.measure(1432, 838);
+  none.face('BTC');
+  none.open('trading');
+  none.count(2, fresh);
+  const chart = (id: string): boolean => none.read().desk.boxes[id]?.kind === 'chart';
+  none.close(Object.keys(none.read().desk.boxes).filter(chart), 'Charts');
+  expect(Object.keys(none.read().desk.boxes).filter(chart)).toEqual([]);
+  none.measure(2552, 1378);
+  expect(groups(none.read().desk.tree).map((g) => g.tabs.join())).toEqual(groups(plain.read().desk.tree).map((g) => g.tabs.join()));
 });

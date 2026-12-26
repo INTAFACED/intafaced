@@ -531,7 +531,8 @@ export function deskAt(s: SetUp, w: number, h: number, kinds: Kinds): Desk {
     // On another screen only the number of charts was changed: here it is the same number, and everything else stands as it comes.
     const as = ready(s.made, w, h, kinds),
       other = nearest(width, (x) => s.before?.[x] && s.at[x]),
-      n = other ? charts(other).length : charts(as).length,
+      // Whoever closed the last chart there chose no number: here the ready desk stands.
+      n = (other && charts(other).length) || charts(as).length,
       chosen = as.boxes[charts(as)[0] ?? '']?.chosen;
     if (n === charts(as).length) return as;
     // Found once for this width. While the window is pulled it only follows, like a desk that was kept.
