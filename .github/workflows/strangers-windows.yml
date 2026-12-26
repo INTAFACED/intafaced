@@ -197,7 +197,7 @@ jobs:
         run: |
           export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
           mkdir -p "$RUNNER_TEMP/win-out"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/stands-ahead.mjs "$RUNNER_TEMP/win-out"
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/both.mjs "$RUNNER_TEMP/win-out"
       - name: Upload Real Windows Chrome results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
