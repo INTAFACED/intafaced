@@ -21,7 +21,7 @@ const LOST_MS = 17_500;
  * because this runs when no file of the app has come. On a phone it is the one sheet they arrive on.
  */
 export const STILL = `function (narrow, W, H) {
-  if (narrow) return [[0, 12, W, H + 12]];
+  if (narrow) return [[0, 12, W, H + 12, '56 32 Bitcoin']];
   var fit = function (a, v, b) { return Math.max(a, Math.min(v, b)); };
   var w = W - 8, wide = w >= 1850, ultra = w >= 3000, seen = w >= 1800;
   var rail = !seen ? 0 : wide ? fit(244, W * 0.1145, 330) : fit(214, W * 0.157, 246);
@@ -31,18 +31,20 @@ export const STILL = `function (narrow, W, H) {
   var bar = wide ? 47 : 46, top = 43 + bar, low = H - 23, left = rail ? rail + 8 : 4, room = W - 4 - left;
   var foot = wide ? fit(226, H * 0.19, 320) : fit(160, low - top - 502, 192);
   var high = low - foot - 4 - top, charts = room - middle - (share ? 16 : 12), main = charts * (1 - share), side = charts * share;
-  var first = seen ? (high - 4) * 0.61 : high, x = left, out = [[left, top, main, first], [4, 39, w, bar]];
-  var row = function (y, h, sizes, from) {
-    sizes.forEach(function (size) { out.push([from, y, size, h]); from += size + 4; });
+  var first = seen ? (high - 4) * 0.61 : high, x = left, out = [[left, top, main, first, '27 17 BTC'], [4, 39, w, bar, '32 23 BTC-PERP']];
+  var row = function (y, h, sizes, from, names) {
+    sizes.forEach(function (size, i) { out.push([from, y, size, h, names[i]]); from += size + 4; });
   };
-  if (rail) out.push([4, top, rail, 183], [4, top + 187, rail, low - top - 187]);
-  if (seen) row(top + first + 4, high - first - 4, ultra ? [(main - 4) / 2, (main - 4) / 2] : [main], left);
-  row(top, high, three, (x += main + 4));
+  var none = [], one = ['12 16 Positions', '12 16 Open orders'];
+  if (rail) out.push([4, top, rail, 183, '12 16 Trading'], [4, top + 187, rail, low - top - 187, '12 17 Watchlist']);
+  if (seen) row(top + first + 4, high - first - 4, ultra ? [(main - 4) / 2, (main - 4) / 2] : [main], left, none);
+  row(top, high, three, (x += main + 4), ['30 16 BTC|69 16 Order book', '30 16 BTC|68 16 Trades', '30 17 BTC|69 17 Order']);
   x += middle + 12;
   [0, 1].forEach(function (i) {
-    if (share) row(top + (i * (high + 4)) / 2, (high - 4) / 2, ultra ? [(side - 4) / 2, (side - 4) / 2] : [side], x);
+    if (share) row(top + (i * (high + 4)) / 2, (high - 4) / 2, ultra ? [(side - 4) / 2, (side - 4) / 2] : [side], x, none);
   });
-  row(low - foot, foot, ultra ? [main, middle, (side + 4) * 0.64, (side + 4) * 0.36] : seen ? [(room - 4) * 0.58, (room - 4) * 0.42] : [room], left);
+  if (ultra) row(low - foot, foot, [main, middle, (side + 4) * 0.64, (side + 4) * 0.36], left, [one[0], '12 16 History', one[1], '12 16 Funding']);
+  else row(low - foot, foot, seen ? [(room - 4) * 0.58, (room - 4) * 0.42] : [room], left, one);
   return out;
 }`;
 
@@ -70,39 +72,49 @@ export const bootScript = (files: PageFiles) => `(function () {
     }, ${HELD_MS});
   }
   function still() {
-    var z = narrow ? 1 : devicePixelRatio < 1.5 ? 0.84 : 0.76, boxes = (${STILL})(narrow, innerWidth / z, innerHeight / z), main = boxes[0];
-    var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var under = document.createElement('div'), line = document.querySelector('.opening');
+    var z = narrow ? 1 : devicePixelRatio < 1.5 ? 0.84 : 0.76, W = innerWidth / z, H = innerHeight / z;
+    var boxes = (${STILL})(narrow, W, H), main = boxes[0], calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var under = document.createElement('div'), line = document.querySelector('.opening'), size = 'calc(' + 1200 / innerWidth + ' * var(--vw, 1vw))';
     var rects = function (some, look) {
       return some.map(function (b) {
-        return '<rect x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" rx="6" pathLength="1" ' + look + '/>';
+        return '<rect x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" rx="' + (narrow ? 11 : 5) + '" pathLength="1" ' + look + '/>';
       }).join('');
     };
+    var names = boxes.map(function (b) {
+      return !b[4] ? '' : b[4].split('|').map(function (one) {
+        var at = one.split(' ');
+        return '<text x="' + (b[0] + +at[0]) + '" y="' + (b[1] + +at[1]) + '">' + at.slice(2).join(' ') + '</text>';
+      }).join('');
+    }).join('');
     under.id = 'film-still';
     under.setAttribute('aria-hidden', 'true');
-    under.style.cssText = 'position:fixed;inset:0;z-index:0;background:#030504';
-    under.innerHTML = '<svg width="100%" height="100%" fill="none" stroke-width="1"><g transform="scale(' + z + ')">' +
-      rects(boxes, 'fill="#fff" fill-opacity="0.024" stroke="#e9efed" stroke-opacity="0.09"') +
+    under.style.cssText = 'position:fixed;inset:0;z-index:0;background:#070808';
+    // Drawn in the desk's own pixels and stretched to the window, so it stands still when the app sets the page's size.
+    under.innerHTML = '<svg width="100%" height="100%" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" fill="none">' +
+      '<linearGradient id="film-tone" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="' + H + '"><stop stop-color="#1f2123"/><stop offset="0.12" stop-color="#1b1d1f"/><stop offset="0.36" stop-color="#131415"/><stop offset="0.72" stop-color="#0c0c0d"/></linearGradient>' +
+      (narrow ? '' : '<rect width="' + W + '" height="39" fill="url(#film-tone)"/>') +
+      rects(boxes, 'fill="url(#film-tone)" stroke="#e9efed" stroke-opacity="0.07"') +
       rects(boxes, 'class="way" stroke="#e9efed" stroke-opacity="0.5" stroke-dasharray="1 1" stroke-dashoffset="1"') +
-      rects([main], 'class="on" stroke="#e9efed" stroke-opacity="0.45" opacity="' + (calm ? 0.6 : 0) + '"') + '</g></svg>';
+      rects([main], 'class="on" stroke="#e9efed" stroke-opacity="0.5" opacity="' + (calm ? 0.6 : 0) + '"') +
+      '<g fill="#f3f4f4" fill-opacity="0.72" font-family="Inter,system-ui,sans-serif" font-size="' + (narrow ? 17 : 13) + '" font-weight="580" dominant-baseline="central">' + names + '</g></svg>';
     document.body.prepend(under);
     if (!calm && under.animate) {
       under.querySelectorAll('.way').forEach(function (one, i) {
-        var far = Math.hypot(boxes[i][0] - main[0], boxes[i][1] - main[1]) / Math.hypot(innerWidth / z, innerHeight / z);
+        var far = Math.hypot(boxes[i][0] - main[0], boxes[i][1] - main[1]) / Math.hypot(W, H);
         one.animate([{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.7 }, { strokeDashoffset: 0, opacity: 0 }], { duration: 1500, delay: far * 700, easing: 'ease-out' });
       });
       under.querySelector('.on').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1500, delay: 1400, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
     }
     if (!line) return;
-    line.style.cssText = 'z-index:1;gap:10px;transform:translate(-50%,-50%);left:' + (main[0] + main[2] / 2) * z + 'px;top:' + (main[1] + main[3] / 2) * z + 'px';
-    if (line.firstElementChild) line.firstElementChild.style.width = '18px';
+    line.style.cssText = 'z-index:1;gap:0.8em;transform:translate(-50%,-50%);white-space:nowrap;font-size:' + size + ';left:' + ((main[0] + main[2] / 2) / W) * 100 + '%;top:' + ((main[1] + main[3] / 2) / H) * 100 + '%';
+    if (line.firstElementChild) line.firstElementChild.style.cssText = 'width:1.5em;height:1.5em';
     line.lastChild.textContent = narrow ? 'Opening Bitcoin…' : 'Opening the desk…';
     setTimeout(function () {
       if (!under.isConnected) return;
       var again = document.createElement('button');
       again.type = 'button';
       again.textContent = 'Try again';
-      again.style.cssText = 'height:' + (narrow ? 44 : 32) + 'px;padding:0 14px;border:1px solid rgb(247 251 249 / 0.3);border-radius:5px;background:rgb(247 251 249 / 0.05);color:#f7fbf9;font:inherit;cursor:pointer';
+      again.style.cssText = 'height:' + (narrow ? 44 : 32) + 'px;padding:0 1.2em;border:1px solid rgb(247 251 249 / 0.3);border-radius:5px;background:rgb(247 251 249 / 0.05);color:#f7fbf9;font:inherit;cursor:pointer';
       again.addEventListener('click', function () { location.reload(); });
       line.lastChild.textContent = narrow ? 'Bitcoin isn’t opening.' : 'The desk isn’t opening.';
       line.append(again);

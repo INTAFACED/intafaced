@@ -73,8 +73,8 @@ it.each([
   expect(waits()).toEqual([]);
   // Then the desk's empty boxes stand there with a word, never a figure, and in the end a way on.
   const still = document.getElementById('film-still');
-  expect(still?.querySelectorAll('rect:not([class])').length ?? 0).toBe(held ? 12 : 0);
-  expect(still?.textContent ?? '').toBe('');
+  expect(still?.querySelectorAll('rect.way').length ?? 0).toBe(held ? 12 : 0);
+  expect(still?.textContent ?? '').not.toMatch(/[\d$%]/);
   expect(document.querySelector('.opening')!.textContent).toBe(held ? 'Opening the desk…' : 'Opening');
   vi.advanceTimersByTime(17_500);
   expect(document.querySelector('.opening')!.textContent).toBe(held ? 'The desk isn’t opening.Try again' : 'Opening');
