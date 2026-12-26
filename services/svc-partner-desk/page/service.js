@@ -53,6 +53,8 @@ export async function api(method, path, body, headers = {}) {
 let config = null;
 /** What the service runs with. Asked again until it answered once. */
 export const settings = async () => (config ??= await api('GET', '/v1/config'));
+/** Whether the exchange is one of our own that plays Hyperliquid, with money that isn't real. The frame asks for the settings before it draws a room. */
+export const isPractice = () => config?.practice === true;
 
 /** What the page asks Hyperliquid itself: prices, the markets, what an address pays there, and to allow a trading key. */
 export async function venue(path, body) {

@@ -2,7 +2,7 @@
 import { h, put, s, short, utc } from './kit.js';
 import { go, root } from './page.js';
 import { browserWallet, hasBrowserWallet, madeWallet, person, signIn, signOut } from './person.js';
-import { D, now } from './service.js';
+import { D, isPractice, now } from './service.js';
 
 export const HOST = location.host,
   DAY = 86_400_000,
@@ -117,7 +117,8 @@ function asks({ title, address, raw, rows = [], yes = 'Sign' }) {
 const made = (side) => madeWallet(side, asks);
 /** The press that signs in and then does something, and beside it the way for somebody without a wallet. `side`: leader or member. */
 export function Enter(words, side, run, box) {
-  if (person.wallet)
+  // A wallet made here leads or trades, never both: with the other one signed in, this press changes over.
+  if (person.wallet && (person.wallet.own || person.wallet.side === side))
     return [
       Act(words, run, box),
       box,
@@ -157,6 +158,41 @@ export function Enter(words, side, run, box) {
       if (e?.message) put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
     }
   };
+  if (isPractice())
+    return [
+      Act(
+        words,
+        async () => {
+          await signIn(made(side));
+          await run();
+        },
+        box,
+      ),
+      box,
+      h(
+        'p.small',
+        { style: 'margin-top:11px' },
+        'The page makes you a wallet, with $5,000 in it that isn’t real. It lies in this browser only, so never send money to it.',
+        hasBrowserWallet()
+          ? [
+              ' Or ',
+              h(
+                'button.text',
+                {
+                  type: 'button',
+                  onclick: () =>
+                    browserWallet()
+                      .then(signIn)
+                      .then(run)
+                      .catch((e) => e?.message && put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message))),
+                },
+                'use your own',
+              ),
+              '.',
+            ]
+          : null,
+      ),
+    ];
   return [
     own,
     box,

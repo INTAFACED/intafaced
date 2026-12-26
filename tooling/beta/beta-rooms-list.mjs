@@ -23,6 +23,9 @@ const testValue = (name) => {
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
  * `off`, if a room has it, names settings that have to stay blank for now, and why. Then nothing can fill them, the box's own file neither.
+ * `practice`, if a room has it, is a program of ours beside it that plays the network it would trade or pay on, with money that isn't real, so
+ * that a guest without a wallet can do all of it. While its `setting` says `on`, the room starts with it, on `settings`, and on a database of
+ * its own: what people really did on a test network stays where it is, and comes back when the box's own file leaves that setting blank.
  */
 export const ROOMS = Object.freeze([
   {
@@ -98,6 +101,7 @@ export const ROOMS = Object.freeze([
     // Its exchange is the test network, and the service refuses any other.
     reaches: ['desks.intafaced.com'],
     settings: {
+      PARTNER_DESK_PRACTICE: 'on',
       VENUE_WEIGHT_PER_MINUTE: '700',
       PARTNER_DESK_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
       // 0.025%, in tenths of a basis point.
@@ -109,6 +113,14 @@ export const ROOMS = Object.freeze([
       // Blank: nobody is named yet, so nobody is one.
       PARTNER_DESK_EARLY_LEADERS: '',
       PUBLIC_ORIGIN: 'https://desks.intafaced.com',
+    },
+    practice: {
+      setting: 'PARTNER_DESK_PRACTICE',
+      port: 6252,
+      run: ['--import', 'tsx', 'test/fake-venue/server.ts'],
+      told: ({ port, keep }) => ({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
+      // Nobody counts requests there.
+      settings: { HL_API_URL: 'http://127.0.0.1:6252', VENUE_WEIGHT_PER_MINUTE: '100000' },
     },
     off: ({ venue }) =>
       venue === 'practice'

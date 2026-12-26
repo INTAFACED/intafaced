@@ -28,6 +28,22 @@ fee and TEST shares. Open `http://127.0.0.1:4030`:
 **Whoever builds a screen for it** calls the same things: a session from `POST /v1/session` goes into `x-partner-desk-key`. What a person has to
 sign comes complete from the server. Never offer an order again before the service calls the first one "not placed".
 
+## Practice
+
+The beta's guests have no wallet and no test money. With `PARTNER_DESK_PRACTICE=on` they need neither: the page makes the wallet, and the exchange
+is the stand-in from `test/fake-venue`, run beside the service by `tooling/beta/beta-rooms.mjs`. Everybody starts there with 5,000 that aren't
+real, prices move, and what happened is kept over restarts, so a leader sees their days close
+(project-state decision PR #5741, trying it with test money).
+
+- It starts only on the beta, in dev and in tests, and only with an exchange on this machine. Beside a real network it refuses to start
+  (`src/env.test.ts`).
+- From outside the page can ask that exchange for prices and for a trading key, and nothing else (`src/practice.ts`,
+  `test/e2e/practice.test.ts`). The switches that the tests use are shut there.
+- It has a database of its own. A line `PARTNER_DESK_PRACTICE=` in `~/.intafaced/beta/rooms/desks.env` brings Hyperliquid's test network back,
+  with everything that was done on it.
+
+`pnpm local --practice` shows it on this computer.
+
 ## Where things are
 
 | Path                                            | What                                                                                                                                                               |

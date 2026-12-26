@@ -5,7 +5,7 @@ import { makeGroup } from './group.js';
 import { LOGO, Mark, clock, h, put, short } from './kit.js';
 import { makeMember } from './member.js';
 import { person, signOut } from './person.js';
-import { now, onEnd } from './service.js';
+import { isPractice, now, onEnd, settings } from './service.js';
 import { HOST, Press, copy, linkFor, state } from './shared.js';
 
 export const root = document.getElementById('app'),
@@ -141,7 +141,8 @@ export async function go(want, opt) {
   watchPanes();
   thumbs();
 }
-const liveIs = h('span.live', null, h('i'), 'Live'),
+const live = () => (isPractice() ? 'Live, not real money' : 'Live'),
+  liveIs = h('span.live', null, h('i'), 'Live'),
   body = h('div', { style: 'display:contents' }),
   dock = h('div.dock', null, dockLine, thumb, dockNav);
 new MutationObserver(thumbs).observe(body, {
@@ -158,7 +159,7 @@ export const reach = (yes) => {
   if (yes) knownAt = now();
   if (liveIs.classList.contains('off') === !yes) return;
   liveIs.classList.toggle('off', !yes);
-  put(liveIs, h('i'), yes ? 'Live' : `Can’t be reached, as of ${clock(knownAt)} UTC`);
+  put(liveIs, h('i'), yes ? live() : `Can’t be reached, as of ${clock(knownAt)} UTC`);
 };
 export const watchPanes = () => window.__panes?.();
 
@@ -187,6 +188,10 @@ addEventListener('hashchange', () => {
     room = opened();
   if (room !== (state.room === 'door' ? 'group' : state.room) || state.invite !== code) go(room);
 });
+// What it runs on decides words in every room. Without an answer the rooms say themselves that nothing can be reached.
+await settings().catch(() => null);
+put(liveIs, h('i'), live());
+if (isPractice()) liveIs.title = 'An exchange on our own computer plays Hyperliquid here.';
 go(opened());
 setInterval(() => {
   if (state.room === 'group' && !document.hidden) rooms.group.update();

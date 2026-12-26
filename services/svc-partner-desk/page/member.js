@@ -3,7 +3,7 @@ import { Coin, Lens, T, candles, cash, clock, cost, day, dollars, draws, exact, 
 import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, placesOf, priceOf } from './market.js';
 import { lines, watchPanes } from './page.js';
 import { forgetTradingKey, hasTradingKey, last, makeTradingKey, person, showing, signApproval, signOut } from './person.js';
-import { D, api } from './service.js';
+import { D, api, isPractice } from './service.js';
 import { Act, AllOf, AsSeen, Can, Enter, KV, Pane, Press, Told, state, toast } from './shared.js';
 
 const STATE_WORDS = {
@@ -239,7 +239,13 @@ export function makeMember() {
           },
           err,
         ),
-        h('p.small', { style: 'margin-top:11px' }, 'As long as this is a beta, the money isn’t real. You can join before you have any.'),
+        h(
+          'p.small',
+          { style: 'margin-top:11px' },
+          isPractice()
+            ? 'An exchange on our own computer plays Hyperliquid here, so you can try all of it.'
+            : 'As long as this is a beta, the money isn’t real. You can join before you have any.',
+        ),
       );
     if (stage === 'fund') {
       say(
