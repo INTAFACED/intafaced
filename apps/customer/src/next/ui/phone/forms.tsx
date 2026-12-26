@@ -546,7 +546,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
     byRisk = (by === 'risk' || byLoss) && !against,
     free = useFreeIn(account, m, same?.marginMode);
-  useLive(byLoss && kind === 'now' ? plug.book(market) : NOT_YET);
+  // Its book, for what an order now would pay. It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
+  useLive(byLoss ? plug.book(market) : NOT_YET);
   // A close ending elsewhere must not put the default risk back on the button.
   useEffect(() => {
     if (less) count('worth');

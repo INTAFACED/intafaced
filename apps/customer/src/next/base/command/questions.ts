@@ -423,7 +423,9 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         );
       const name = coin(closest.market),
         price = amount(closest.liquidation!, de),
-        distance = mul(closest.room!, '100', 'half-up').replace('.', de ? ',' : '.');
+        // Never farther than it is.
+        room = mul(closest.room!, '100', 'floor'),
+        distance = grouped(round(room, cmp(room, '1') < 0 ? 2 : 1, 'floor'), de ? '.' : ',', de ? ',' : '.');
       return reply(
         say(
           `${name} is closest to a forced close at ${price}, ${distance}% away`,
