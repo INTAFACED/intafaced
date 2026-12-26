@@ -1,5 +1,6 @@
 // Which desk, how many charts, one more box: the three things a hand wants from above.
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { DeskSeat } from '../../../base/desk-entry';
 import { base, Icon, useShell } from '../core';
 import { parts, useBench, useDesk } from './Boxes';
 import { asItCame, charts, COUNTS, drop, keepAs, READY, rename, TOLD, touched, type Box, type SetUp } from './desks';
@@ -264,8 +265,10 @@ export function DeskBar({ alone = false }: { alone?: boolean }) {
     { go } = useShell(),
     now = useDesk(),
     on = now.setUp,
-    n = charts(now.desk).length;
-  const shown = now.desks.all.filter((s) => s.id === on.id || (!alone && (s.made === 'trading' || s.made === 'focus')));
+    n = charts(now.desk).length,
+    // Whoever came from the film finds its desk again beside the others, also after they looked at another one.
+    film = useContext(DeskSeat)?.desk ?? null;
+  const shown = now.desks.all.filter((s) => s.id === on.id || (!alone && (s.made === 'trading' || s.made === 'focus' || s.id === film)));
   return (
     <>
       {shown.map((s) => (
