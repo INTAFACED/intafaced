@@ -171,6 +171,7 @@ export function leveragePreview(f: Facts, to: NonNullable<Facts['leverage']>, di
   return {
     ...now,
     margin,
+    ...waitsAt(f, to),
     after: { ...now.before, free: less(then.free, change), marginUsed: more(then.marginUsed, change) },
   };
 }
@@ -249,11 +250,15 @@ export function onceItsLeverage(draft: Parameters<typeof leverageFor>[0], f: Fac
   return changes && leverage ? atLeverage(f, leverage) : f;
 }
 
-/** `waits` of a preview: what own orders there keep more once the leverage it brings is set. */
+/** `waits` of a preview: what own orders there keep more once that leverage is set. */
+function waitsAt(f: Facts, to: NonNullable<Facts['leverage']>): Pick<Preview, 'waits'> {
+  const { more } = keepMore(f, to);
+  return more === null || more === ZERO ? {} : { waits: str(more) };
+}
+/** The same for the leverage that an order brings. */
 export function waitsOnce(draft: Parameters<typeof leverageFor>[0], f: Facts): Pick<Preview, 'waits'> {
   const { leverage, changes } = leverageFor(draft, f);
-  const more = changes && leverage ? keepMore(f, leverage).more : ZERO;
-  return more === null || more === ZERO ? {} : { waits: str(more) };
+  return changes && leverage ? waitsAt(f, leverage) : {};
 }
 
 /**
@@ -264,7 +269,7 @@ export function heldTooMuch(f: Facts, to: NonNullable<Facts['leverage']>): [code
   const [now, then] = [dec(freeFor(f, to.marginMode)), dec(freeFor(atLeverage(f, to), to.marginMode))];
   if (now === null || then === null || then >= ZERO || then >= now) return null;
   const coin = coinOf(f.market.symbol);
-  const lacks = `${shown(centsUp(str(sub(now, then))))} ${f.market.quoteAsset} more, and you have ${cents(str(now))} free`;
+  const lacks = `${shown(centsUp(str(-then)))} ${f.market.quoteAsset} more than you have free`;
   return [
     'next.leverage_short',
     `At ${to.leverageBps / 10_000}x what already waits in ${coin} needs ${lacks}. Cancel some of it first, or pick a higher leverage.`,

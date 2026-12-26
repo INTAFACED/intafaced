@@ -7,6 +7,7 @@ import { assessLiveDraft } from './impact-adapter';
 
 const market = {
   symbol: 'BTC-PERP',
+  session: { known: false as const },
   kind: 'perpetual' as const,
   quoteAsset: 'USDC',
   mark: { known: true as const, value: '90000' },
@@ -42,14 +43,8 @@ const waiting: VenueOrder = {
   lockedAsset: 'USDC',
   reduceOnly: false,
 };
-const account = {
-  mode: 'standard',
-  crossAvailable: '10000',
-  equity: '10000',
-  positions: [],
-  orders: [waiting],
-  markets: [market],
-} as unknown as HurtAccount;
+const some: Partial<HurtAccount> = { mode: 'standard', crossAvailable: '10000', positions: [], orders: [waiting], markets: [market] };
+const account = some as HurtAccount;
 
 const assessed = (leverage: string, free: string, waits: string | undefined, rent: string) => {
   const draft: Extract<Draft, { do: 'open' }> = {

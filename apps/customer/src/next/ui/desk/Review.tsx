@@ -659,7 +659,7 @@ function Confirm({
             </span>
           </Pair>
         )}
-        {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin, true)}</Pair>}
+        {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
