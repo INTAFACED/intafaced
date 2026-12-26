@@ -26,19 +26,30 @@ const FACE: Readonly<Record<string, MarkOf>> = {
   status: 'cold',
 };
 const listed = (all: readonly string[]): string => (all.length < 2 ? (all[0] ?? '') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
-/** The sentence at the top: where it stands, and what doesn't reach them. Telegram sends three things of its own and none of the kinds below, so it never counts as a way for them. */
+/** The sentence at the top: where it stands, and what doesn't reach them. Push and Telegram send only their own warnings and none of the kinds below, so neither counts as a general way for them. */
 export function reachOf(ways: Told['ways']): string {
-  const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram'),
+  const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.way !== 'push'),
     telegram = ways.some((w) => w.way === 'telegram' && w.state === 'on'),
+    pushWay = ways.find((w) => w.way === 'push'),
+    push = pushWay?.state === 'on',
     on = out.filter((w) => w.state === 'on').map((w) => BY[w.way]),
     off = out.filter((w) => w.state !== 'on').map((w) => BY[w.way]),
+    device =
+      pushWay?.here === false
+        ? ' On your chosen device you hear only of a bare trade or a near forced close, and of nothing else.'
+        : ' On this device you hear only of a bare trade or a near forced close, and of nothing else.',
     chat =
       ' On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.';
   if (on.length)
-    return `It stands in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${telegram ? chat : ''}`;
-  const why = out.some((w) => w.state !== 'off') ? 'no way is set up' : 'we can’t send mail, text messages or anything to your phone';
+    return `It stands in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${push ? device : ''}${telegram ? chat : ''}`;
+  const why = out.some((w) => w.state !== 'off')
+    ? 'no way is set up'
+    : pushWay && pushWay.state !== 'off'
+      ? 'we can’t send mail or text messages'
+      : 'we can’t send mail, text messages or anything to your phone';
+  const extra = `${push ? device : ''}${telegram ? chat : ''}`;
   return `It stands in What happened, with a sign at your name.${
-    telegram ? `${chat} Look in here for the rest.` : ` Outside the app nothing reaches you: ${why}. So look in here when a trade is open.`
+    extra ? `${extra} Look in here for the rest.` : ` Outside the app nothing reaches you: ${why}. So look in here when a trade is open.`
   }`;
 }
 

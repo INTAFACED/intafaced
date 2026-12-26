@@ -10,6 +10,7 @@ import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import { AGENTS_INVITE_PREFIX, TOKEN_RE, invitedPaths, readInvited, readRevoked, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
+import { DEFAULT_PUSH_GATEWAY_PORT, ensurePushSecrets } from './beta-push-gateway.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
@@ -67,6 +68,10 @@ export function betaPaths(home = os.homedir()) {
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
     voiceAssets: path.join(home, '.intafaced', 'voice-assets'),
+    pushSecrets: path.join(root, 'state', 'push-gateway.json'),
+    pushPid: path.join(root, 'state', 'run', 'push-gateway.json'),
+    pushLog: path.join(root, 'state', 'logs', 'push-gateway.log'),
+    pushDedup: path.join(root, 'state', 'push-gateway-sent.jsonl'),
   };
 }
 
@@ -125,6 +130,7 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: BETA_VENUE_CONNECTION_TTL_SECONDS,
     LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS: BETA_REFRESH_RECOVERY_SECONDS,
     LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
+    BETA_PUSH_GATEWAY: 'on',
   });
 export function ownerWalkEmail(paths) {
   let raw;
@@ -154,6 +160,25 @@ const settingsLine = (paths, ceiling) =>
     .map(([k, v]) => `${k}=${v}`)
     .join(' ');
 
+function pushGatewayEnv(paths) {
+  if (!paths?.pushSecrets) return {};
+  const secret = readJson(paths.pushSecrets, null);
+  if (
+    !secret ||
+    typeof secret.publicKey !== 'string' ||
+    typeof secret.token !== 'string' ||
+    secret.publicKey.length < 16 ||
+    secret.token.length < 32
+  ) {
+    return {};
+  }
+  return {
+    NOTIFY_PUSH_GATEWAY_URL: `http://127.0.0.1:${DEFAULT_PUSH_GATEWAY_PORT}/push`,
+    NOTIFY_PUSH_GATEWAY_TOKEN: secret.token,
+    NOTIFY_PUSH_PUBLIC_KEY: secret.publicKey,
+  };
+}
+
 export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(paths.anvil), ceiling = BETA_PAID_SIGNATURES_PER_MONTH) => ({
   ...env,
   ...(hasAnvil && !env.LOCAL_STACK_ANVIL_BIN ? { LOCAL_STACK_ANVIL_BIN: paths.anvil } : {}),
@@ -166,6 +191,7 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   LOCAL_STACK_QUANT_LAKE_CAPTURE_SECONDS: String(BETA_CADENCE_SECONDS),
   LOCAL_STACK_BUILD_SCOPE: 'low',
   ...stackSettings(paths, ceiling),
+  ...pushGatewayEnv(paths),
 });
 
 function settingsChanged(paths, ceiling) {
@@ -469,7 +495,9 @@ function getText(url, { refusals = false } = {}) {
 }
 
 async function checkStack(state, link, allow = NO_HOSTS) {
-  const records = readJson(path.join(state, 'run', 'processes.json'), {});
+  const records = { ...readJson(path.join(state, 'run', 'processes.json'), {}) };
+  const pushRec = readJson(path.join(state, 'run', 'push-gateway.json'), null);
+  if (Object.keys(records).length > 0 && pushRec && Number.isInteger(pushRec.pid)) records['push-gateway'] = pushRec;
   return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow });
 }
 
@@ -998,9 +1026,128 @@ function holdFor({ held = null, ask = null, asked = false, main, served }) {
   return { held, line: null };
 }
 
+async function pushGatewayHealthy(port = DEFAULT_PUSH_GATEWAY_PORT) {
+  const body = await getText(`http://127.0.0.1:${port}/health`);
+  if (!body) return false;
+  try {
+    return JSON.parse(body)?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function stopPushGateway(
+  paths,
+  {
+    readRecord = readJson,
+    readIdentity = readProcessIdentity,
+    kill = (pid, sig) => process.kill(pid, sig),
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  } = {},
+) {
+  if (!paths?.pushPid) return { stopped: false, line: null };
+  const rec = readRecord(paths.pushPid, null);
+  if (rec && Number.isInteger(rec.pid) && processRecordMatches(rec, readIdentity(rec.pid))) {
+    try {
+      kill(rec.pid, 'SIGTERM');
+    } catch {}
+    for (let i = 0; i < 30; i++) {
+      if (!processRecordMatches(rec, readIdentity(rec.pid))) break;
+      await sleep(100);
+    }
+    if (processRecordMatches(rec, readIdentity(rec.pid))) {
+      try {
+        kill(rec.pid, 'SIGKILL');
+      } catch {}
+    }
+    fs.rmSync(paths.pushPid, { force: true });
+    return { stopped: true, line: `push-gateway: stopped pid ${rec.pid}` };
+  }
+  fs.rmSync(paths.pushPid, { force: true });
+  return { stopped: false, line: null };
+}
+
+export async function ensurePushGateway(
+  paths,
+  {
+    port = DEFAULT_PUSH_GATEWAY_PORT,
+    healthy = () => pushGatewayHealthy(port),
+    readRecord = readJson,
+    readIdentity = readProcessIdentity,
+    kill = (pid, sig) => process.kill(pid, sig),
+    spawnGateway = (script, args, logPath) => {
+      fs.mkdirSync(path.dirname(logPath), { recursive: true, mode: 0o700 });
+      const out = fs.openSync(logPath, 'a', 0o600);
+      const gatewayEnv = Object.fromEntries(
+        ['PATH', 'HOME', 'TMPDIR', 'TZ', 'NODE_ENV', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR']
+          .map((k) => [k, process.env[k]])
+          .filter(([, v]) => typeof v === 'string' && v.length > 0),
+      );
+      try {
+        const child = spawn(process.execPath, [script, ...args], {
+          cwd: paths.checkout,
+          env: gatewayEnv,
+          detached: true,
+          stdio: ['ignore', out, out],
+        });
+        child.unref();
+        return child;
+      } finally {
+        fs.closeSync(out);
+      }
+    },
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  } = {},
+) {
+  if (!paths?.pushSecrets || !paths?.pushPid || !paths?.pushLog) {
+    return { ok: false, line: 'push-gateway: paths not configured' };
+  }
+  const script = path.join(paths.checkout, 'tooling', 'beta', 'beta-push-gateway.mjs');
+  if (!fs.existsSync(script)) {
+    return { ok: false, line: 'push-gateway: checkout has no tooling/beta/beta-push-gateway.mjs' };
+  }
+  await ensurePushSecrets(paths.pushSecrets);
+  const hash = fileHash(script);
+  const rec = readRecord(paths.pushPid, null);
+  const alive = Boolean(rec && Number.isInteger(rec.pid) && processRecordMatches(rec, readIdentity(rec.pid)));
+  if (alive && rec.hash === hash && rec.port === port && (await healthy())) {
+    return { ok: true, line: `push-gateway: healthy on 127.0.0.1:${port} (pid ${rec.pid})` };
+  }
+  if (alive) await stopPushGateway(paths, { readRecord, readIdentity, kill, sleep });
+  const args = ['--secrets', paths.pushSecrets, '--port', String(port), ...(paths.pushDedup ? ['--dedup', paths.pushDedup] : [])];
+  const argv = [process.execPath, script, ...args];
+  const child = spawnGateway(script, args, paths.pushLog);
+  const identity = child.pid ? readIdentity(child.pid) : null;
+  const record = {
+    pid: child.pid,
+    argv,
+    ...identity,
+    port,
+    hash,
+    startedAt: identity?.startedAt ?? new Date().toISOString(),
+  };
+  fs.mkdirSync(path.dirname(paths.pushPid), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(paths.pushPid, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
+  for (let i = 0; i < 50; i++) {
+    if (child.exitCode !== null && child.exitCode !== undefined) {
+      fs.rmSync(paths.pushPid, { force: true });
+      return { ok: false, line: `push-gateway: exited with code ${child.exitCode} before answering /health` };
+    }
+    if (identity && !processRecordMatches(record, readIdentity(child.pid))) {
+      fs.rmSync(paths.pushPid, { force: true });
+      return { ok: false, line: `push-gateway: pid ${child.pid} exited before answering /health` };
+    }
+    if (await healthy()) return { ok: true, line: `push-gateway: started on 127.0.0.1:${port} (pid ${child.pid})` };
+    await sleep(100);
+  }
+  return { ok: false, line: `push-gateway: did not answer /health on 127.0.0.1:${port} within 5s` };
+}
+
 async function stopStack(paths, runWith = run, reapWith = stopLeftoverAnvils) {
   const stop = [path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs'), 'stop'];
   const code = await runWith(paths, 'node', stop, { cwd: paths.checkout, env: stackEnv(paths) });
+  const pushStopped = await stopPushGateway(paths).catch(() => null);
+  if (pushStopped?.line) log(paths, pushStopped.line);
   const reaped = reapWith(paths);
   if (reaped?.line) log(paths, reaped.line);
   return code;
@@ -1207,6 +1354,7 @@ const roundIo = {
   gate: passedNow,
   anvil: ensureAnvil,
   voice: ensureVoiceAssets,
+  pushGateway: ensurePushGateway,
   reapAnvil: stopLeftoverAnvils,
   takeBuild: takeTestedBuild,
   takeFronts: takeTestedFronts,
@@ -1233,6 +1381,7 @@ export async function round(paths = betaPaths(), io = {}) {
     gate: gateWith,
     anvil,
     voice,
+    pushGateway,
     reapAnvil,
     takeBuild,
     takeFronts,
@@ -1364,6 +1513,8 @@ export async function round(paths = betaPaths(), io = {}) {
   log(paths, chain.line);
   let speech = voice(paths);
   log(paths, speech.line);
+  const push = await pushGateway(paths);
+  if (push?.line) log(paths, push.line);
   const settingsNew = settingsChanged(paths, paidCeiling);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
   // Noted as this round starts: a venue chosen while the stack is being launched isn't what it runs on, and the next round has to see that.
@@ -1417,9 +1568,10 @@ export async function round(paths = betaPaths(), io = {}) {
   // Before the first launch on new settings the stack stops whole.
   let settled = !whole;
   const settle = async () => {
-    if (settled) return;
+    if (settled) return false;
     settled = true;
     await stopStack(paths, run, reapAnvil);
+    return true;
   };
   if (beside) {
     const why = `${next.slice(0, 9)} is built beside it, then the beta switches`;
@@ -1439,8 +1591,11 @@ export async function round(paths = betaPaths(), io = {}) {
       if ((await installDeps(paths, env, run)) !== 0) return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
     const [backend, fronts] = await Promise.all([takeBuild(paths, sha), takeFronts(paths, sha)]);
+    const pushNow = await pushGateway(paths);
+    if (pushNow?.line) log(paths, pushNow.line);
     const buildEnv = {
       ...env,
+      ...pushGatewayEnv(paths),
       ...(backend ? { LOCAL_STACK_BACKEND_PREBUILT: '1' } : {}),
       ...(fronts ? { LOCAL_STACK_FRONTS_PREBUILT: fronts } : {}),
     };
@@ -1475,7 +1630,12 @@ export async function round(paths = betaPaths(), io = {}) {
       goingLive(sha);
       front(paths);
     }
-    await settle();
+    const didSettle = await settle();
+    if (didSettle || !switched) {
+      const pushAfterSettle = await pushGateway(paths);
+      if (pushAfterSettle?.line) log(paths, pushAfterSettle.line);
+      Object.assign(buildEnv, pushGatewayEnv(paths));
+    }
     if (!switched && !warm) restartedAt = new Date(now()).toISOString();
     let check;
     if (switched && !doorShut && builtBeside && !whole && switchCheck?.ok) {

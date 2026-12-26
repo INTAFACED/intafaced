@@ -31,7 +31,7 @@ import { holdOf } from './beta-front.mjs';
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test BETA_PUSH_GATEWAY=on`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -116,6 +116,7 @@ function fakes(
       return step === 'launch' ? (launches.length > 1 ? launches.shift() : launches[0]) : 0;
     },
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
+    pushGateway: async () => ({ ok: true, line: 'push-gateway: fake' }),
     reapAnvil: () => ({ stopped: [], line: null }),
     takeBuild: async () => false,
     takeFronts: async () => null,
@@ -1467,9 +1468,27 @@ test('a no-op switch skips redundant verify launch and unchanged deps skip pnpm 
   fs.writeFileSync(changedSettings.settings, 'LOCAL_STACK_USER_VENUE=practice\n');
   fs.writeFileSync(changedSettings.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-23T06:00:00Z' }));
   const full = fakes(changedSettings, { doorShuts: false });
+  const pushOrder = [];
+  const origRun = full.io.run;
+  full.io.run = async (p, cmd, args) => {
+    const step = cmd === 'pnpm' ? 'install' : (['launch', 'build', 'switch'].find((name) => args.includes(name)) ?? 'stop');
+    pushOrder.push(step);
+    return origRun(p, cmd, args);
+  };
+  full.io.pushGateway = async () => {
+    pushOrder.push('pushGateway');
+    return { ok: true, line: 'push-gateway: fake' };
+  };
   const restarted = await round(changedSettings, full.io);
   assert.equal(restarted.state, 'up');
   assert.ok(steps(full.seen).includes('stop') && steps(full.seen).includes('launch'), 'changed settings still stop and verify launch');
+  const stopIdx = pushOrder.lastIndexOf('stop');
+  const launchIdx = pushOrder.indexOf('launch');
+  const postStopPushIdx = pushOrder.indexOf('pushGateway', stopIdx + 1);
+  assert.ok(
+    stopIdx >= 0 && postStopPushIdx > stopIdx && postStopPushIdx < launchIdx,
+    `pushGateway must restart after settle() stops the stack and before launch (got ${pushOrder.join(' -> ')})`,
+  );
 });
 
 test('ensureVoiceAssets runs asynchronously without blocking, deduplicates in-flight work, and backs off on failure', () => {

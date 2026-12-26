@@ -132,7 +132,8 @@ export function tellingOf(t: Told, thisDeviceEndpoint: string | null = readLocal
     about: (Object.keys(ABOUT) as CategoryId[]).flatMap((id) => {
       const mine = t.rows.filter((r) => r.category === id);
       if (!mine.length) return [];
-      const can = (['app', ...WAYS] as const).filter(
+      // Push carries only urgent closed-app trade warnings (controlled by "Alerts on this device"), never per-category notices.
+      const can = (['app', 'email', 'sms'] as const).filter(
         (way) => reach.has(way) && mine.some((r) => r.channel === cellOf(way) && r.configured),
       );
       return [

@@ -95,7 +95,7 @@ const conditionFor = (way: Alert['way'], again: boolean): AlertCondition =>
   again ? (way === 'up' ? 'crossing_up' : 'crossing_down') : way === 'up' ? 'greater_than' : 'less_than';
 const noteOf = (note: string | null | undefined): string | null => note?.trim() || null;
 
-export function createAlerts({ api, userId, kept, rang, quota, ways, again, markets, quote, permission }: AlertsDeps) {
+export function createAlerts({ api, userId, kept, rang, quota, ways, again, markets, quote }: AlertsDeps) {
   const peek: Get = (one) => one.read();
 
   /** The way it rings from here. One that rings whichever way the price crosses it follows the price of now. */
@@ -366,25 +366,13 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, again, mark
 
   const HERE: Way = { id: 'here', state: 'on', words: 'In the app, on every page.' };
   function stateOf({ channel, facts, wanted }: AlertWay): Way | null {
-    if (channel === 'sms') return null;
-    const mail = channel === 'email';
+    // Push carries only urgent closed-app trade warnings, never price alerts.
+    if (channel === 'sms' || channel === 'push') return null;
     const is = (state: Way['state'], words: string): Way => ({ id: channel, state, words });
-    const may = mail ? 'granted' : permission();
     const now = channelState(channel, facts);
-    if (now === 'platformOff') return is('down', mail ? 'We can’t send mail right now.' : 'We can’t send messages to a device right now.');
-    if (may === 'unsupported') return is('down', 'This browser can’t show messages.');
-    if (may === 'denied') return is('ask', 'This browser blocks our messages. Allow them in its own settings.');
-    if (now === 'noTarget' || now === 'unverified')
-      return is(
-        'ask',
-        mail
-          ? 'Confirm your email address in your settings first.'
-          : 'Switch messages on for this device in your settings first: it asks for a code.',
-      );
-    if (may !== 'granted') return is('ask', 'Allow messages for this device in your settings first.');
-    return now === 'on' && wanted
-      ? is('on', mail ? 'By mail.' : 'On your devices.')
-      : is('off', mail ? 'Not by mail.' : 'Not on your devices.');
+    if (now === 'platformOff') return is('down', 'We can’t send mail right now.');
+    if (now === 'noTarget' || now === 'unverified') return is('ask', 'Confirm your email address in your settings first.');
+    return now === 'on' && wanted ? is('on', 'By mail.') : is('off', 'Not by mail.');
   }
   const waysOut = live<readonly Way[]>(
     (get) => get(userId) ?? 'visitor',
@@ -396,6 +384,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, again, mark
   async function turn(id: Way['id'], on: boolean): Promise<Done> {
     if (userId.read() === null) return SIGN_IN;
     if (id === 'here') return on ? { done: true } : no('here', 'The app itself always tells you.');
+    if (id === 'push') return no('way', 'Price alerts don’t go to devices.');
     const now = valueOf(waysOut.read())?.find((one) => one.id === id);
     if (!now) return no('unread', 'We can’t read how alerts reach you right now.');
     if (now.state === 'down' || (now.state === 'ask' && on)) return no('way', now.words);

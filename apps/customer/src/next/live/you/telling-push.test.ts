@@ -8,8 +8,12 @@ import {
 } from '@intafaced/contracts/notify-procedures';
 import { NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
 import type { ApiClient } from '../../../shared/api';
+import { buildChannels } from '../../../features/notifications/screen/channels';
+import { channelState } from '../../../features/notifications/screen/prefs';
 import { clearPushOwner, readPushOwner, writePushOwner, type PushHost } from '../../../features/notifications/screen/push-device';
-import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, reconcilePushOwner } from './telling';
+import { createAlerts } from '../alerts';
+import { cell } from '../cell';
+import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, reconcilePushOwner, tellingOf, type Told } from './telling';
 
 const VAPID_KEY = Buffer.alloc(65, 9).toString('base64url');
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/device-abc';
@@ -157,5 +161,88 @@ describe('device push setup and cross-user isolation', () => {
     expect(off).toEqual({ result: 'done', words: 'Alerts are off for this device.' });
     expect(unsub).toHaveBeenCalledTimes(4);
     expect(readPushOwner()).toBeNull();
+  });
+
+  it('unlocks device push setup only when svc-notify reports push configured and available, and hides non-urgent category toggles for push', async () => {
+    const rows: Told['rows'] = (['security', 'orders', 'price_alerts', 'promotions'] as const).flatMap((category) =>
+      (['in_app', 'email', 'push', 'sms'] as const).map((channel) => ({
+        category,
+        channel,
+        enabled: true,
+        locked: category === 'security',
+        configured: channel === 'in_app' || channel === 'push',
+        notConnected: null,
+      })),
+    );
+    const telegram: Told['telegram'] = { state: 'off', reason: 'notify.telegram_token_unset' };
+
+    // Unprobed gateway (configured: true, available: false) -> channelState is platformOff and UI push state is 'off'.
+    const unprobed = buildChannels(
+      [
+        { channel: 'email', configured: false, available: false },
+        { channel: 'push', configured: true, available: false },
+        { channel: 'sms', configured: false, available: false },
+      ],
+      [{ channel: 'push', muted: false }],
+      [],
+    );
+    expect(channelState('push', unprobed.push.facts)).toBe('platformOff');
+    expect(tellingOf({ channels: unprobed, rows, telegram }, null).ways.find((w) => w.way === 'push')?.state).toBe('off');
+
+    // Probed gateway (configured: true, available: true) -> noTarget ('not set up') so the device switch is visible.
+    const probed = buildChannels(
+      [
+        { channel: 'email', configured: false, available: false },
+        { channel: 'push', configured: true, available: true },
+        { channel: 'sms', configured: false, available: false },
+      ],
+      [{ channel: 'push', muted: false }],
+      [],
+    );
+    expect(channelState('push', probed.push.facts)).toBe('noTarget');
+    expect(tellingOf({ channels: probed, rows, telegram }, null).ways.find((w) => w.way === 'push')?.state).toBe('not set up');
+
+    // Once verified on this browser -> channelState is 'on', push.here is true, and per-category toggles never list 'push'.
+    const verified = buildChannels(
+      [
+        { channel: 'email', configured: false, available: false },
+        { channel: 'push', configured: true, available: true },
+        { channel: 'sms', configured: false, available: false },
+      ],
+      [{ channel: 'push', muted: false }],
+      [{ channel: 'push', address: SUB_ADDRESS, locale: 'en', verifiedAt: '2026-12-26T00:00:00.000Z' }],
+    );
+    expect(channelState('push', verified.push.facts)).toBe('on');
+    const told = tellingOf({ channels: verified, rows, telegram }, ENDPOINT);
+    expect(told.ways.find((w) => w.way === 'push')).toMatchObject({ state: 'on', here: true });
+    for (const item of told.about) {
+      expect(item.can).not.toContain('push');
+    }
+
+    // Price alerts never claim push delivery and refuse turning push on, even when device push is verified and available.
+    const storeOf = <T>(value: T) => ({ read: () => value, watch: () => () => {} });
+    const loading = storeOf({ missing: 'loading' as const });
+    const alerts = createAlerts({
+      api: () => fakeApi({}),
+      userId: storeOf<string | null>('user-a'),
+      kept: loading,
+      rang: loading,
+      quota: loading,
+      ways: storeOf({
+        value: [
+          { channel: 'email' as const, facts: verified.email.facts, wanted: true },
+          { channel: 'push' as const, facts: verified.push.facts, wanted: true },
+          { channel: 'sms' as const, facts: verified.sms.facts, wanted: false },
+        ],
+        at: 1,
+      }),
+      again: () => {},
+      markets: cell({ is: 'known' as const, value: [], at: 1 }),
+      quote: () => cell({ is: 'loading' as const }),
+      permission: () => 'granted',
+    });
+    const alertWays = alerts.ways.read();
+    expect('value' in alertWays ? alertWays.value.map((w) => w.id) : []).toEqual(['here', 'email']);
+    expect(await alerts.turn('push', true)).toMatchObject({ refused: 'next.alert_way' });
   });
 });

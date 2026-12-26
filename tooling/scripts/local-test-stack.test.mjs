@@ -101,13 +101,23 @@ console.log('local-test-stack: 6 refusal checks passed');
   const publicSeed = loadProfile().values.TRADE_AGENT_KEY_SEED.value;
   assert.ok(LOCAL_TEST_SECRET_SLOTS.includes('tradeAgentKeySeed'), 'tradeAgentKeySeed is a minted per-host secret slot');
   assert.match(mintLocalTestSecret('tradeAgentKeySeed'), /^[0-9a-f]{64}$/, 'minted agent key seed is 32 random bytes as hex');
+  assert.ok(LOCAL_TEST_SECRET_SLOTS.includes('notifyVerifyCodePepper'), 'notifyVerifyCodePepper is a minted per-host secret slot');
+  assert.match(mintLocalTestSecret('notifyVerifyCodePepper'), /^[0-9a-f]{64}$/, 'minted verify code pepper is 32 random bytes as hex');
   const priorVenue = process.env.LOCAL_STACK_USER_VENUE;
   try {
     for (const venue of [undefined, 'on', 'hl-testnet', 'practice']) {
       if (venue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
       else process.env.LOCAL_STACK_USER_VENUE = venue;
-      const minted = { ...PLAN_SECRETS, tradeAgentKeySeed: mintLocalTestSecret('tradeAgentKeySeed') };
-      const trade = localTestServiceEnvs(minted).find((d) => d.name === 'trade').env;
+      const minted = {
+        ...PLAN_SECRETS,
+        tradeAgentKeySeed: mintLocalTestSecret('tradeAgentKeySeed'),
+        notifyVerifyCodePepper: mintLocalTestSecret('notifyVerifyCodePepper'),
+      };
+      const envs = localTestServiceEnvs(minted);
+      const trade = envs.find((d) => d.name === 'trade').env;
+      const notify = envs.find((d) => d.name === 'notify').env;
+      assert.equal(notify.NOTIFY_VERIFY_CODE_PEPPER, minted.notifyVerifyCodePepper, `notify gets minted pepper (venue=${venue ?? 'off'})`);
+      assert.equal(notify.NOTIFY_VERIFY_TTL_MINUTES, '15', `notify gets verify TTL (venue=${venue ?? 'off'})`);
       assert.equal(trade.TRADE_AGENT_KEY_SEED, minted.tradeAgentKeySeed, `trade gets the minted seed (venue=${venue ?? 'off'})`);
       assert.notEqual(trade.TRADE_AGENT_KEY_SEED, publicSeed, `trade never gets the public TEST seed (venue=${venue ?? 'off'})`);
       if (venue)
@@ -403,8 +413,7 @@ console.log('local-test-stack: 6 refusal checks passed');
   const { betaPaths, stackEnv } = await import('../beta/beta-host.mjs');
   const keys = ['LOCAL_STACK_LIVE_TEST_NETWORK', 'LOCAL_STACK_DESK_OUTSIDE_SOURCES'];
   const before = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
-  const outside = (env) =>
-    Object.fromEntries(['TRADE_COIN_FACTS_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
+  const outside = (env) => Object.fromEntries(['TRADE_COIN_FACTS_SOURCE'].filter((k) => k in env).map((k) => [k, env[k]]));
   const tradeEnvWith = (switches) => {
     for (const k of keys) delete process.env[k];
     Object.assign(process.env, switches);

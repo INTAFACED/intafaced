@@ -120,9 +120,24 @@ export class ChannelRegistry {
   private doorReason(channel: NotificationChannel): RefusalCode | null {
     const blocked = this.blockedReason(channel);
     if (blocked !== null) return blocked;
-    if (channel.channel !== 'inapp' && !(channel instanceof TestOutboxEmailChannel) && !(channel instanceof TestOutboxPushChannel))
+    if (
+      channel.channel !== 'inapp' &&
+      !(channel instanceof TestOutboxEmailChannel) &&
+      !(channel instanceof TestOutboxPushChannel) &&
+      channel.probed !== true
+    )
       return 'channel.unprobed';
     return null;
+  }
+
+  async probeAll(): Promise<void> {
+    await Promise.all(
+      CHANNEL_IDS.map(async (id) => {
+        const channel = this.raw(id);
+        if (this.blockedReason(channel) !== null) return;
+        if (typeof channel.probe === 'function') await channel.probe();
+      }),
+    );
   }
 
   availableChannels(): readonly ChannelId[] {

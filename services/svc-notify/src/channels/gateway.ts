@@ -24,7 +24,7 @@ export abstract class GatewayChannel implements NotificationChannel {
   constructor(
     readonly channel: ChannelId,
     protected readonly config: GatewayConfig,
-    private readonly fetchImpl: typeof fetch = fetch,
+    protected readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
   protected abstract routeAddress(address: string): string | null;
