@@ -44,6 +44,8 @@ export interface Reason<What extends string = Missing> {
   price?: Dec | null;
   /** Where one stop would be more than the exchange sells in one order: how much each of them closes. */
   each?: Dec | null;
+  /** True when `price` came from a judge-verified wide-stop set (`short === 0`) built from coin worst-day history. */
+  wide?: true;
 }
 
 export interface NightRow {

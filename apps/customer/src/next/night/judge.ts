@@ -20,6 +20,7 @@ import {
   total,
   type Pot,
   type Row,
+  type WorstDay,
 } from './rows';
 import {
   lateRingWords,
@@ -225,7 +226,11 @@ function weighAlone(pots: Pot[]): void {
 }
 
 /** `rings: false`: where nobody can be rung, no reason speaks of a ring. What is missing stays the same. */
-export function judge(f: Facts, calls: Calls, how: { ears: boolean; rings?: false } & Partial<Past>): Judged {
+export function judge(
+  f: Facts,
+  calls: Calls,
+  how: { ears: boolean; rings?: false; worstDay?: Readonly<Record<MarketId, WorstDay>> | null } & Partial<Past>,
+): Judged {
   const { look } = f;
   const sureOf = (pos: Pos): readonly Sure[] => {
     const open = f.positions.find(({ market }) => market === pos.market);
@@ -336,7 +341,7 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; rings?: fals
       dear.add(r.open.market);
     }
     const block = blockOf(f, pile);
-    const repairs = pot === undefined || missing.length === 0 || block !== null ? null : repairsOf(pot, f.fits);
+    const repairs = pot === undefined || missing.length === 0 || block !== null ? null : repairsOf(pot, f.fits, how.worstDay);
     for (const r of missing) {
       const fix = repairs?.by.get(r.open.market) ?? null;
       const fit = f.fits.get(r.open.market) ?? null;
@@ -363,6 +368,7 @@ export function judge(f: Facts, calls: Calls, how: { ears: boolean; rings?: fals
         // Where it has to be made smaller first, this is no price to copy yet.
         price: fix === null || fit !== null ? null : text(fix.price),
         each: parts === null || fit !== null ? null : text(parts.each),
+        ...(repairs?.wide && repairs.short === 0n && fix !== null && fit === null && parts === null ? { wide: true as const } : {}),
         weight: valueAt(r.pos, r.mark),
         stands: agreed(r) !== null && quick(r) === 0,
       });

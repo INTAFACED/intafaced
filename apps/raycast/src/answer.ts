@@ -1,4 +1,5 @@
 /** What a command, the card and the sign in the menu bar show. All of them ask here, so they can't differ. */
+import type { WorstDayMove } from '../../customer/src/next/base/worst-day';
 import { openIn, symbolOf } from './engine/account';
 import { tell, type Told } from './engine/tell';
 import { kept } from './keep';
@@ -34,14 +35,31 @@ export async function ask(byPerson: boolean, by: Look = look): Promise<Shown> {
   const once = async (): Promise<Shown> => {
     const notes = await Notes.open();
     try {
-      let coin: string | null = null;
-      const { reading, worstDay } = await by(address, notes, (reading) => {
+      let primaryCoin: string | null = null;
+      const { reading, worstDay, worstDays } = await by(address, notes, (reading) => {
         const { safe } = tell(reading, known);
         if (!NO_HISTORY.test(safe.why)) return null;
-        coin = openIn(reading.account).find((one) => [one.coin, symbolOf(one.coin)].includes(safe.market ?? ''))?.coin ?? null;
-        return coin;
+        const open = openIn(reading.account);
+        const primary = open.find((one) => [one.coin, symbolOf(one.coin)].includes(safe.market ?? '')) ?? null;
+        if (!primary) return null;
+        primaryCoin = primary.coin;
+        if (primary.marginOwn) return primary.coin;
+        const listOf = (c: string) => (c.includes(':') ? c.slice(0, c.indexOf(':')) : '');
+        const unified = reading.account.terms.marginMode === 'one for all';
+        const hasStop = (c: string) =>
+          reading.account.orders.some((o) => o.coin === c && o.closesOnly && o.kind === 'stop' && !o.triggersLimit);
+        const bareSiblings = open
+          .filter((one) => !one.marginOwn && (unified || listOf(one.coin) === listOf(primary.coin)) && !hasStop(one.coin))
+          .map((one) => one.coin);
+        return [primary.coin, ...bareSiblings.filter((c) => c !== primary.coin)];
       });
-      return { is: 'told', address, told: tell(reading, known, coin && worstDay ? { [symbolOf(coin)]: worstDay } : null) };
+      const wdMap: Record<string, WorstDayMove> = {};
+      if (worstDays) {
+        for (const [c, move] of Object.entries(worstDays)) wdMap[symbolOf(c)] = move;
+      } else if (primaryCoin && worstDay) {
+        wdMap[symbolOf(primaryCoin)] = worstDay;
+      }
+      return { is: 'told', address, told: tell(reading, known, Object.keys(wdMap).length > 0 ? wdMap : null) };
     } catch {
       if (notes.short === 'minute') return { is: 'wait', words: ENOUGH, until: notes.freeAt() };
       return { is: 'no answer', words: notes.short === 'busy' ? BUSY : SILENT };

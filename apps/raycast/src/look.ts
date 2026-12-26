@@ -13,11 +13,13 @@ import type { Notes } from './notes';
 
 export interface Seen {
   readonly reading: Reading;
-  /** The worst day of the coin that was asked for, in the past year. Null: nobody asked, or it couldn't be read. */
+  /** The worst day of the primary coin that was asked for, in the past year. Null: nobody asked, or it couldn't be read. */
   readonly worstDay: WorstDayMove | null;
+  /** Worst day for every bare coin that shares the same money, when requested. */
+  readonly worstDays?: Readonly<Record<string, WorstDayMove>>;
 }
 /** It refuses when a part of the account never came, and never fills a gap. */
-export type Look = (address: string, notes: Notes, coinOf: (reading: Reading) => string | null) => Promise<Seen>;
+export type Look = (address: string, notes: Notes, coinOf: (reading: Reading) => string | readonly string[] | null) => Promise<Seen>;
 
 const AGAIN = 300_000;
 const YEAR = 365 * 86_400_000;
@@ -47,10 +49,16 @@ export const look: Look = async (address, notes, coinOf) => {
         clearInterval(every);
       };
     });
-    const coin = coinOf(reading);
-    const worstDay = coin === null ? null : await worstDayOf(exchange, notes, reading, coin);
+    const wanted = coinOf(reading);
+    const coins = wanted === null ? [] : typeof wanted === 'string' ? [wanted] : [...new Set(wanted)];
+    const worstDays: Record<string, WorstDayMove> = {};
+    for (const coin of coins) {
+      const move = await worstDayOf(exchange, notes, reading, coin);
+      if (move !== null) worstDays[coin] = move;
+    }
+    const worstDay = coins.length > 0 ? (worstDays[coins[0]!] ?? null) : null;
     if (notes.short === 'busy') throw new Error('busy');
-    return { reading, worstDay };
+    return { reading, worstDay, ...(Object.keys(worstDays).length > 0 ? { worstDays } : {}) };
   } finally {
     done();
     source.close();

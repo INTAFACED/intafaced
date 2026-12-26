@@ -132,6 +132,8 @@ export interface Facts {
    * Absent or missing a market -> unprotected trade sentences fall back explicitly to a 10% move.
    */
   readonly worstDay?: Readonly<Record<MarketId, WorstDayMove>>;
+  /** Judge-verified wide stop prices for bare markets that hold jointly on their money (shared with walk-away and Raycast). */
+  readonly stops?: Readonly<Record<MarketId, Dec>>;
   /** In-progress order draft and its preview (for `before`). */
   readonly draft?: Draft | null;
   readonly preview?: Preview | null;
@@ -171,6 +173,8 @@ export interface Lines {
   readonly now: Live<Line | null>;
   /** Each open market's worst 24-hour adverse move over the past year from daily prices, shared with search answers. */
   readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
+  /** Judge-verified wide stop prices for bare markets that hold jointly on their money, shared with search answers. */
+  readonly stops?: Live<Readonly<Record<MarketId, Dec>>>;
   /** Single winning line with an in-progress order or money draft included, or `null` when calm or off. */
   withDraft?(draft: Draft | MoneyMove | null, preview?: Preview | null): Line | null;
   /** Record that the person ignored or closed this line without acting (3 ignores silence non-forced lines). */

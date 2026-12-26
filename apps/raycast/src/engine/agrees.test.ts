@@ -191,6 +191,50 @@ describe('am I safe', () => {
     expect(withoutHistory.safe.why).toBe('BTC has no stop. A 10% fall would cost you $1,462');
   });
 
+  // Catches: Raycast offering a different stop price than the app on shared money with BTC and ETH longs, or still saying "No" once both are set.
+  it('offers the exact same shared-money stop prices as the app for BTC and ETH longs, and says yes once both are set', () => {
+    const x = new Exchange('person');
+    x.hours = 24;
+    x.cash[''] = 38;
+    x.held = [
+      { id: 'BTC', size: 1, mark: 100, entry: 100, leverage: 10, shared: true, own: 0, funding: 0, book: [[99.99, 20]] },
+      { id: 'ETH', size: 1, mark: 100, entry: 100, leverage: 10, shared: true, own: 0, funding: 0, book: [[99.99, 20]] },
+    ];
+    const worstDay = { 'BTC-PERP': { down: '0.21', up: '0.20' }, 'ETH-PERP': { down: '0.22', up: '0.20' } };
+
+    const appBefore = walkOf(ownOf(x), worstDay);
+    const rayBefore = tell(x.reading(), [], worstDay);
+    const btcStop = appBefore.stops?.['BTC-PERP'];
+    expect(btcStop).toBeDefined();
+    expect(rayBefore.safe.is).toBe('no');
+    expect(rayBefore.safe.todo).toContain(`at ${btcStop}.`);
+
+    // Set BTC stop -> Raycast offers the exact same updated ETH stop as the app.
+    x.stops = [
+      { id: 'BTC', at: Number(btcStop), size: 0, whole: true, worst: Number(btcStop) * 0.9, type: 'market', time: 1, target: null },
+    ];
+    const appMid = walkOf(ownOf(x), worstDay);
+    const rayMid = tell(x.reading(), [], worstDay);
+    const ethStop = appMid.stops?.['ETH-PERP'];
+    expect(ethStop).toBeDefined();
+    expect(rayMid.safe.is).toBe('no');
+    expect(rayMid.safe.todo).toContain(`at ${ethStop}.`);
+
+    // Set ETH stop -> both the app and Raycast say yes.
+    x.stops.push({
+      id: 'ETH',
+      at: Number(ethStop),
+      size: 0,
+      whole: true,
+      worst: Number(ethStop) * 0.9,
+      type: 'market',
+      time: 2,
+      target: null,
+    });
+    expect(walkOf(ownOf(x), worstDay).is).toBe('go');
+    expect(tell(x.reading(), [], worstDay).safe.is).toBe('yes');
+  });
+
   // Catches: main-list equity ($100) capping a cross position backed by a second list's own $5,000 margin pool.
   it('caps a second-list cross position by its own list equity, never by the main list', () => {
     const x = new Exchange('person');
