@@ -1022,6 +1022,15 @@ body {
 .ph .coins .have .lb {
   min-width: 106px;
 }
+/* "DOGE auto-close 0.20812": the price it happens at is read whole, under the words where it has no room beside them. */
+.ph .coming .thin .ln b {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 7px;
+  & em {
+    margin-left: 0;
+  }
+}
 .ph .coins .thin .lb b {
   color: var(--w1);
 }
