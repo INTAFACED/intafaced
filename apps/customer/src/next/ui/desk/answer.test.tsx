@@ -238,7 +238,7 @@ test('"What happened while I was away?" tells what became of it, and what closed
       for (const run of tell) run();
     });
     await vi.waitFor(() => expect(says()).toContain('since you left, 3 h ago'));
-    expect(says()).toContain('ETH long stopped−$12.40');
+    expect(says()).toContain('In the meantime, each trade since it openedETH long stopped−$12.40');
     expect(says()).not.toContain('99');
     own.mode = 'watching';
     await type('what did I miss?');

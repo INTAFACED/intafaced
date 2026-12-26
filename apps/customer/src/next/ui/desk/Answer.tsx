@@ -96,7 +96,11 @@ function Missed({ asked, clear }: { asked: string; clear: () => void }) {
     <Said told={told}>
       {told.page?.[1].k === 'away' && happened.length > 0 && (
         <>
-          <small>{left === null ? 'In these 24 hours' : 'In the meantime'}</small>
+          <small>
+            {left === null ? 'In these 24 hours' : 'In the meantime'}
+            {/* a trade can have made more than the account did since then, or less: it began before */}
+            {happened.some((x) => x.trade) && ', each trade since it opened'}
+          </small>
           {happened.slice(0, SHOWN).map((x) => (
             <Pair key={x.id} name={x.words}>
               {x.figure && <span className={tone(x.figure.sign)}>{x.figure.text}</span>}
