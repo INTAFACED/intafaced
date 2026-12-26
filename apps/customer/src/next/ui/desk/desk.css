@@ -1236,14 +1236,18 @@
   & .window .spread {
     white-space: nowrap;
   }
-  & .window .primary:is(.long, .short) {
-    color: #07120a;
-    background: color-mix(in srgb, var(--act) 86%, #000);
-    box-shadow: none;
-  }
-  & .window .primary:is(.long, .short):enabled:hover {
-    color: #07120a;
-    background: var(--act);
+  /* The last press before an order goes out: which way it goes is read in its word, and seen all along its edge. */
+  & .window .primary:is(.long, .short):enabled {
+    --main-rim: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--act) 95%, transparent),
+      color-mix(in srgb, var(--act) 58%, transparent) 26%,
+      color-mix(in srgb, var(--act) 48%, transparent) 62%,
+      color-mix(in srgb, var(--act) 85%, transparent)
+    );
+    & .direction {
+      color: var(--act);
+    }
   }
   & ::selection {
     background: color-mix(in srgb, var(--accent) 30%, transparent);
@@ -1291,7 +1295,7 @@
     border-radius: var(--corner);
     font-weight: 610;
   }
-  & .primary:not(.long, .short),
+  & .primary,
   & .orderAction .cta {
     position: relative;
     --lip: 0px;
