@@ -469,11 +469,11 @@ async function computeFrom(
   // External: the venue rounds an app fee down to 6 decimals. Anything further off is not the fee that was agreed.
   const without = await tx<{ id: string; account: string; volume: string; agreed: string; charged: string }[]>`
     SELECT o.id, o.account, trim_scale(sum(f.price * f.size))::text AS volume,
-           trim_scale(round(sum(f.price * f.size * coalesce(o.fee_tenths_bp, s.fee_tenths_bp) / 100000), 6))::text AS agreed, trim_scale(sum(f.builder_fee))::text AS charged
+           trim_scale(round(sum(f.price * f.size * s.fee_tenths_bp / 100000), 6))::text AS agreed, trim_scale(sum(f.builder_fee))::text AS charged
     FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id
     JOIN partner_desk.desk_splits s ON s.desk_id = o.desk_id AND s.version = o.split_version
     WHERE o.desk_id = ${deskId} AND f.filled_ms >= ${fromMs} AND f.filled_ms < ${toMs}
-    GROUP BY o.id HAVING bool_or(abs(f.price * f.size * coalesce(o.fee_tenths_bp, s.fee_tenths_bp) / 100000 - f.builder_fee) > ${FEE_ROUNDING}::numeric) ORDER BY o.prepared_ms`;
+    GROUP BY o.id HAVING bool_or(abs(f.price * f.size * s.fee_tenths_bp / 100000 - f.builder_fee) > ${FEE_ROUNDING}::numeric) ORDER BY o.prepared_ms`;
   const results: StatementResult[] = recipients.map((r) => r.check.result);
   if (without.length > 0) results.push('fee_missing');
   const complete = (await completeUpTo(ctx, { tx, of: { deskId }, now })).carried;

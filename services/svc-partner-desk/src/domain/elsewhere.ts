@@ -60,7 +60,7 @@ export async function placedElsewhere(ctx: Context, told: OrdersPlacedElsewhere)
                 ${told.nonce}, ${preparedMs}, ${Date.parse(told.expiresAt)}, ${action}, 'placed elsewhere', true, ${told.feeTenthsBp},
                 ${order.outcome === 'accepted' ? 'open' : 'unconfirmed'}, ${order.venueOrderId})
         ON CONFLICT DO NOTHING RETURNING id`;
-      recorded += inserted.length;
+      recorded += 1;
       // It was told as unknown before, and the exchange has it after all.
       if (inserted.length === 0 && order.outcome === 'accepted')
         await tx`
