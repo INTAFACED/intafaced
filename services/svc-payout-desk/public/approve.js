@@ -3,6 +3,8 @@ import { h, show, ApiError, api, memory, wallet, when, money, heading, short, tx
 /** What an approver sees before signing. The wallet itself shows only the total and the contract, so the list has to be read here. */
 const code = /^\/approve\/([A-Za-z0-9_-]{6,40})$/.exec(location.pathname)?.[1] ?? null;
 let view = null;
+// Says who sends the payouts here, and so who pays the network's fee. Null while it could not be read: then the page doesn't say who pays.
+let config = null;
 let drawn = '';
 
 /**
@@ -222,7 +224,15 @@ function draw() {
       p.networkCost &&
         row(
           'Network fee',
-          `${p.networkCost.eth}${network.practice ? '' : ' test'} ETH${p.networkCost.estimated ? ', about. We pay it when we send the payout.' : ''}`,
+          `${p.networkCost.eth}${network.practice ? '' : ' test'} ETH${
+            !p.networkCost.estimated
+              ? ''
+              : config === null
+                ? ', about.'
+                : config.relayer === 'off'
+                  ? ", about. The firm's own wallet pays it, because the firm sends the payout itself."
+                  : ', about. We pay it when we send the payout.'
+          }`,
         ),
       p.approval &&
         row(
@@ -343,8 +353,9 @@ function draw() {
 
 async function load() {
   if (code === null) return show('view', h('p', {}, 'This is not an approval link.'));
-  const fresh = await api('GET', `/v1/approvals/${code}`);
+  const [fresh, known] = await Promise.all([api('GET', `/v1/approvals/${code}`), config ?? api('GET', '/v1/config').catch(() => null)]);
   view = fresh;
+  config = known;
   const p = fresh.payout;
   if (['withdrawn', 'closed', 'paid'].includes(p.state)) for (const key of [place, `${place}:approved`]) store?.removeItem(key);
   // The first list that is seen here, or the same one asked for again.
@@ -357,6 +368,7 @@ async function load() {
     fresh.payout.transaction,
     fresh.payout.note,
     fresh.newer,
+    known?.relayer,
   ]);
   if (now === drawn) return;
   drawn = now;
