@@ -124,7 +124,7 @@ export interface Who {
   /** Why this person can't trade right now, in plain words; null when they can. */
   blocked: string | null;
   /** The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be read or sent. */
-  next?: { words: string; wallet?: true; start(): Promise<void> };
+  next?: { words: string; wallet?: true; waits?: string; start(): Promise<void> };
 }
 
 export interface Account {
@@ -722,8 +722,11 @@ export interface Problem {
   reading?: true;
   /** The size is too big: this much, in the quote currency, fits now. One press may take it. */
   fits?: Dec;
-  /** What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. */
-  next?: { words: string; start(): Promise<void> };
+  /**
+   * What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. `waits`: what the button
+   * says while it is under way, where that isn't their own wallet asking them.
+   */
+  next?: { words: string; waits?: string; start(): Promise<void> };
 }
 /** Each is null while the account couldn't be read: a screen then says so, and never shows zero. */
 export interface Short {

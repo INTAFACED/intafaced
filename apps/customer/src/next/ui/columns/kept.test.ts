@@ -61,7 +61,7 @@ it('asks again at once when what was missing was given, and not while the wallet
     stop = askReview<{ id: string }>(
       async () => (
         asked++,
-        allowed ? { id: 'review' } : { refused: 'next.fee', words: 'Our fee is 0.05%', next: { words: 'Agree', start } }
+        allowed ? { id: 'review' } : { refused: 'next.fee', words: 'Our fee is 0.05%', next: { words: 'Agree', waits: 'Agreeing…', start } }
       ),
       60,
       {
@@ -76,7 +76,7 @@ it('asks again at once when what was missing was given, and not while the wallet
   expect(step?.words).toBe('Agree');
   void step!.start();
   await vi.advanceTimersByTimeAsync(20_000);
-  expect([asked, shown, step?.words]).toEqual([1, 'Our fee is 0.05%', 'Waiting for your wallet']);
+  expect([asked, shown, step?.words]).toEqual([1, 'Our fee is 0.05%', 'Agreeing…']);
   signed();
   await vi.advanceTimersByTimeAsync(100);
   expect([asked, shown]).toEqual([2, 'review']);

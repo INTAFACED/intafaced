@@ -2,13 +2,13 @@
 import { useMemo } from 'react';
 import type { Dec, MarketId, Side } from '../../plug.ts';
 import { toPixel } from '../../base/dec.ts';
-import { useKnown, usePlug } from '../columns/kit.tsx';
+import { pct, useKnown, usePlug } from '../columns/kit.tsx';
 import { noiseWords, reached } from '../desk/chart/noise.ts';
 
 export interface Often {
   hits: number;
   of: number;
-  /** "Ethereum fell this far within a day on 16 of the last 90 days." */
+  /** "Ethereum fell 2.3% or more within a day on 40 of the last 90 days." */
   words: string;
 }
 /** Null: too near to say anything, or its past isn't known. */
@@ -25,5 +25,5 @@ export function useOften(
     far = from && stop ? (toPixel(stop) / toPixel(from) - 1) * (way === 'down' ? -1 : 1) : 0;
   if (!days || !(far >= 0.002)) return null;
   const n = reached(days, '1d', way, far, Date.now());
-  return n.of ? { ...n, words: `${noiseWords(name, '1d', way, n)}.` } : null;
+  return n.of ? { ...n, words: `${noiseWords(name, '1d', way, n, `${pct(String(far), 1, false)} or more`)}.` } : null;
 }
