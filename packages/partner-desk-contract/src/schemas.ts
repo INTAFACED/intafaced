@@ -148,7 +148,7 @@ export const deskSchema = z.strictObject({
   /** Null when the owner's settings are not complete. */
   leaderPart: leaderPartSchema.nullable().default(null),
   /**
-   * In practice alone, where the money isn't real: how the leader's own close of today stands. Whether anybody has traded is not in it.
+   * In practice alone, where the money isn't real: how the leader's own close of today stands. Whether anybody has traded today is not in it.
    * Null everywhere else: there a day closes by itself.
    */
   closeToday: z
@@ -156,6 +156,8 @@ export const deskSchema = z.strictObject({
       state: z.enum(['ready', 'closing', 'closed']),
       /** Up to when today was counted. Null while it is `ready`. */
       upTo: instantString.nullable(),
+      /** The UTC day that a press closes: the one before, if it has trades and still waits for its hour. Else today. */
+      next: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     })
     .nullable()
     .default(null),

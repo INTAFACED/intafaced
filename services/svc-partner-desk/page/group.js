@@ -117,11 +117,12 @@ export function makeGroup() {
   };
   /** Up to when a day was counted that was closed by hand. Null: the whole day is counted. */
   const upTo = (view) => (Date.parse(view.to) % DAY ? view.to : null);
-  /** Just after midnight the day before is still open. The service closes it first, and the press says so. */
-  const which = () => {
-    const before = utc(Date.parse(today()) - DAY).slice(0, 10);
-    return desk.openedAt.slice(0, 10) <= before && !days.some((d) => d.date === before) ? 'yesterday' : 'today';
-  };
+  /**
+   * Just after midnight UTC the day before can still be open. The service says which day a press closes, and the press says the same: not
+   * "yesterday", because for most readers that day ended this morning.
+   */
+  const isToday = () => desk.closeToday.next === today();
+  const which = () => (isToday() ? 'today' : `the day that ended at ${clock(Date.parse(today()))}`);
 
   /**
    * Where the money isn't real, nobody waits for the night: the day so far is closed by hand, by the same count. It works once a day for each
@@ -130,7 +131,7 @@ export function makeGroup() {
   async function closeNow() {
     const id = desk.id,
       day_ = which();
-    if (day_ === 'today' && !hasBought()) {
+    if (isToday() && !hasBought()) {
       const answer = await Sheet({
         title: 'Has anybody bought yet?',
         raw: 'You can close a day by hand once. Whatever is traded later is counted when the day is over. So let a member buy something first.',
@@ -207,10 +208,10 @@ export function makeGroup() {
     if (is === null || busy) return;
     nowPress.hidden = is.state !== 'ready';
     // Nothing to count yet, as far as this browser knows: then the next step is the member's, and closing stands behind it.
-    const isNext = is.state === 'ready' && which() === 'today' && !hasBought();
+    const isNext = is.state === 'ready' && isToday() && !hasBought();
     tryIt.hidden = !isNext;
     nowPress.className = isNext ? 'press quiet' : 'main-do slim';
-    put(nowPress, `Close ${which()} now`);
+    put(nowPress, isToday() ? 'Close today now' : `Close ${which()}`);
     put(
       r.nowNote,
       is.state === 'closed'
@@ -223,9 +224,11 @@ export function makeGroup() {
           ? WAITS
           : isNext
             ? ['Try it all here: join and buy something, then come back, close the day and read your pay.', Fill()]
-            : store.get(`crew.${desk.id}`)
-              ? 'Six made-up people are in, and five of them traded. Close the day to read what they brought you.'
-              : ['The money isn’t real here, so you don’t have to wait until the day is over.', which() === 'today' ? Fill() : null],
+            : !isToday()
+              ? `Whatever was traded before ${clock(Date.parse(today()))} is in it. A new day has begun, and it can be closed after this one.`
+              : store.get(`crew.${desk.id}`)
+                ? 'Six made-up people are in, and five of them traded. Close the day to read what they brought you.'
+                : ['The money isn’t real here, so you don’t have to wait until the day is over.', Fill()],
     );
   }
 

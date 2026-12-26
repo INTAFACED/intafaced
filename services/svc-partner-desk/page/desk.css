@@ -454,7 +454,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.42fr) minmax(330px, 1fr);
+  grid-template-columns: minmax(0, 1.42fr) minmax(338px, 1fr);
   gap: 26px;
   padding: 8px 20px 0 22px;
 }
@@ -874,7 +874,7 @@
 }
 .way-row {
   display: grid;
-  grid-template-columns: 32px 94px minmax(40px, 1fr) 208px 108px;
+  grid-template-columns: 32px 94px minmax(28px, 1fr) minmax(120px, 208px) 108px;
   align-items: center;
   gap: 0 10px;
   min-height: 29px;
@@ -1843,6 +1843,9 @@
   .cost :is(td, th) {
     height: 30px;
   }
+  .members .small .item {
+    min-height: 34px;
+  }
   .make .see {
     display: none;
   }
@@ -1859,7 +1862,7 @@
     gap: 20px;
   }
   .cost .c-two {
-    grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(338px, 1fr);
   }
   .cost .c-head strong {
     font-size: 19px;
