@@ -20,6 +20,10 @@ describe('draft-impact-words', () => {
     expect(impactLine(undefined, { base: 'BTC', sized: true, hasContext: false })).toBeNull();
     // Non-open drafts (e.g. a coin sale with do: 'close') pass sized: false and stay quiet even with open positions/bills
     expect(impactLine(undefined, { base: 'BTC', sized: false, hasContext: true })).toBeNull();
+    // A replay never works it out, so it doesn't promise a later answer.
+    expect(impactLine(undefined, { base: 'BTC', sized: true, hasContext: true, never: true })?.sentence).toBe(
+      'What it does to the other trades isn’t worked out in a replay.',
+    );
     expect(impactLine(undefined, { base: 'BTC', sized: true, hasContext: true })).toEqual({
       sentence: 'Other trades and bills can’t be checked right now.',
       parts: [{ text: 'Other trades and bills can’t be checked right now.' }],
