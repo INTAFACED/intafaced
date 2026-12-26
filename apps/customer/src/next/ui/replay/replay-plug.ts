@@ -3,7 +3,7 @@
  * with strictly pre-T0 candles (ending hidden) and intercepts the confirmed decision without ever
  * touching the user's real Plug or real account.
  */
-import { abs, add, cmp, div, isZero, max, mul, sub, toPixel, toStep } from '../../base/dec';
+import { abs, add, cmp, div, isZero, max, min, mul, sub, toPixel, toStep } from '../../base/dec';
 import { moved } from '../../base/at-price';
 import type {
   Account,
@@ -356,6 +356,15 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     at: scenario.startMs,
   }));
 
+  const isClosingTrigger = (pos: ReplayPosition, o: ReplayScenarioPublic['orders'][number], kind: 'stop' | 'target'): boolean => {
+    const closeSide: 'buy' | 'sell' = pos.side === 'long' ? 'sell' : 'buy';
+    return o.symbol === pos.symbol && o.kind === kind && o.reduceOnly && o.side === closeSide && o.triggerPrice !== null;
+  };
+  const closingTriggerCover = (pos: ReplayPosition, kind: 'stop' | 'target'): Dec => {
+    const total = scenario.orders.filter((o) => isClosingTrigger(pos, o, kind)).reduce<Dec>((sum, o) => add(sum, o.size), '0');
+    return min(pos.size, total);
+  };
+
   const positions: readonly Position[] = [...scenario.positions]
     .sort((a, b) => {
       if (a.symbol === scenario.primaryMarket && b.symbol !== scenario.primaryMarket) return -1;
@@ -366,13 +375,12 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const value = mul(p.size, p.markPrice, 'half-up');
       const room =
         p.liquidationPrice && cmp(p.markPrice, '0') > 0 ? div(abs(sub(p.markPrice, p.liquidationPrice)), p.markPrice, 'half-up') : null;
-      const closeSide: 'buy' | 'sell' = p.side === 'long' ? 'sell' : 'buy';
-      const isClosingTrigger = (o: ReplayScenarioPublic['orders'][number], kind: 'stop' | 'target') =>
-        o.symbol === p.symbol && o.kind === kind && o.reduceOnly && o.side === closeSide && o.triggerPrice !== null;
-      const stopOrd = scenario.orders.find((o) => isClosingTrigger(o, 'stop'));
-      const targetOrd = scenario.orders.find((o) => isClosingTrigger(o, 'target'));
+      const stopOrd = scenario.orders.find((o) => isClosingTrigger(p, o, 'stop'));
+      const targetOrd = scenario.orders.find((o) => isClosingTrigger(p, o, 'target'));
+      const stopCover = closingTriggerCover(p, 'stop');
+      const targetCover = closingTriggerCover(p, 'target');
       const guards = scenario.orders.flatMap((o) =>
-        (isClosingTrigger(o, 'stop') || isClosingTrigger(o, 'target')) && o.triggerPrice !== null
+        (isClosingTrigger(p, o, 'stop') || isClosingTrigger(p, o, 'target')) && o.triggerPrice !== null
           ? [
               {
                 orderId: o.id,
@@ -385,8 +393,12 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
             ]
           : [],
       );
-      const coverShare = (ordSize: Dec): Dec | undefined =>
-        cmp(p.size, '0') > 0 && cmp(ordSize, p.size) < 0 ? div(ordSize, p.size, 'floor') : undefined;
+      const coverShare = (covered: Dec): { readonly covers: Dec; readonly bare: Dec } | undefined => {
+        if (cmp(p.size, '0') <= 0 || cmp(covered, p.size) >= 0) return undefined;
+        return { covers: div(covered, p.size, 'floor'), bare: sub(p.size, covered) };
+      };
+      const stopPart = coverShare(stopCover);
+      const targetPart = coverShare(targetCover);
       return {
         market: p.symbol,
         side: p.side,
@@ -405,14 +417,14 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
           ? {
               ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps),
               orderId: stopOrd.id,
-              ...(coverShare(stopOrd.size) !== undefined ? { covers: coverShare(stopOrd.size) } : {}),
+              ...(stopPart ?? {}),
             }
           : null,
         target: targetOrd?.triggerPrice
           ? {
               ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps),
               orderId: targetOrd.id,
-              ...(coverShare(targetOrd.size) !== undefined ? { covers: coverShare(targetOrd.size) } : {}),
+              ...(targetPart ?? {}),
             }
           : null,
         guards,
@@ -777,10 +789,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
               ownIfTarget: ifTarget,
               ownAt: { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target },
               stops: {
-                covers: add(
-                  scenario.orders.some((o) => o.symbol === pos.symbol && o.kind === 'stop') ? pos.size : '0',
-                  draft.stop === 'none' ? '0' : size,
-                ),
+                covers: add(closingTriggerCover(pos, 'stop'), draft.stop === 'none' ? '0' : size),
                 of: add(pos.size, size),
               },
             }

@@ -353,4 +353,151 @@ describe('createReplayPlug', () => {
     const laptop = deskAt(trading, 1700, 880, boxKinds);
     expect(laptop.boxes['chart1']?.chosen).toEqual({ step: '1m' });
   });
+
+  // Catches: add-to-position preview counting a partial stop or non-reduceOnly entry trigger as covering the whole existing position.
+  it('sums only closing stops capped at position size when previewing an add-to-position', () => {
+    const basePos = SAMPLE.positions[0];
+    if (!basePos) throw new Error('Missing BTC position');
+    const oneBtc = { ...basePos, size: '1' };
+
+    // 1. Single partial stop of 0.1 BTC on a 1 BTC long: adding 0.5 covers 0.1 (no new stop) or 0.6 (with new stop).
+    const partialPlug = createReplayPlug({
+      scenario: {
+        ...SAMPLE,
+        source: 'practice',
+        positions: [oneBtc],
+        orders: [
+          {
+            id: 'stop-partial',
+            symbol: 'BTC-PERP',
+            side: 'sell',
+            kind: 'stop',
+            price: '44000',
+            triggerPrice: '49000',
+            size: '0.1',
+            reduceOnly: true,
+          },
+        ],
+      },
+      onDecision: async () => ({ ok: true }),
+    });
+    const partialPos = partialPlug.positions.read();
+    expect(partialPos.is).toBe('known');
+    if (partialPos.is === 'known') {
+      expect(partialPos.value[0]?.stop?.covers).toBe('0.1');
+      expect(partialPos.value[0]?.stop?.bare).toBe('0.9');
+    }
+    const addWithoutStop = partialPlug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.5' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    });
+    expect(addWithoutStop.stops).toEqual({ covers: '0.1', of: '1.5' });
+    const addWithStop = partialPlug.preview({
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.5' },
+      kind: 'market',
+      stop: '49050',
+      target: 'none',
+    });
+    expect(addWithStop.stops).toEqual({ covers: '0.6', of: '1.5' });
+
+    // 2. Multiple partial closing stops sum cleanly and cap at existing pos.size before adding the new stop.
+    const multiPlug = createReplayPlug({
+      scenario: {
+        ...SAMPLE,
+        source: 'practice',
+        positions: [oneBtc],
+        orders: [
+          {
+            id: 'stop-a',
+            symbol: 'BTC-PERP',
+            side: 'sell',
+            kind: 'stop',
+            price: '44000',
+            triggerPrice: '49000',
+            size: '0.7',
+            reduceOnly: true,
+          },
+          {
+            id: 'stop-b',
+            symbol: 'BTC-PERP',
+            side: 'sell',
+            kind: 'stop',
+            price: '44000',
+            triggerPrice: '48950',
+            size: '0.6',
+            reduceOnly: true,
+          },
+        ],
+      },
+      onDecision: async () => ({ ok: true }),
+    });
+    const multiPos = multiPlug.positions.read();
+    expect(multiPos.is).toBe('known');
+    if (multiPos.is === 'known') {
+      expect(multiPos.value[0]?.stop?.covers).toBeUndefined();
+    }
+    expect(
+      multiPlug.preview({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '0.5' },
+        kind: 'market',
+        stop: 'none',
+        target: 'none',
+      }).stops,
+    ).toEqual({ covers: '1', of: '1.5' });
+
+    // 3. A reduceOnly: false entry trigger stop must not count toward existing position protection.
+    const entryTriggerPlug = createReplayPlug({
+      scenario: {
+        ...SAMPLE,
+        source: 'practice',
+        positions: [oneBtc],
+        orders: [
+          {
+            id: 'entry-buy-stop',
+            symbol: 'BTC-PERP',
+            side: 'buy',
+            kind: 'stop',
+            price: '51000',
+            triggerPrice: '50500',
+            size: '1',
+            reduceOnly: false,
+          },
+        ],
+      },
+      onDecision: async () => ({ ok: true }),
+    });
+    expect(
+      entryTriggerPlug.preview({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '0.5' },
+        kind: 'market',
+        stop: 'none',
+        target: 'none',
+      }).stops,
+    ).toEqual({ covers: '0', of: '1.5' });
+    expect(
+      entryTriggerPlug.preview({
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        size: { in: 'base', amount: '0.5' },
+        kind: 'market',
+        stop: '49050',
+        target: 'none',
+      }).stops,
+    ).toEqual({ covers: '0.5', of: '1.5' });
+  });
 });
