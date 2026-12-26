@@ -339,6 +339,23 @@ it('never answers something to do with a figure', () => {
     for (const known of [true, false]) expect(asked(plug, does, known)?.title ?? null, does).toBeNull();
 });
 
+// Catches: a trade of $3,599.89 called $3,599 in the search and $3,600 on Home beside it, and its profit one cent away from the row on the page.
+it('tells a trade in the same dollars and cents as Home and the desk', () => {
+  const held = {
+    ...plugWith('5000', {}),
+    holdings: live([]),
+    positions: live([
+      partial<Position>({ market: 'BTC-PERP', side: 'long', size: '1', leverage: '5', value: '3599.89', profit: '10.015', cents: '10.01' }),
+    ]),
+  };
+  expect(asked(held, 'my btc', false)?.lines.map((l) => [l.words, l.text])).toContainEqual(['Your long 5×, worth $3,600', '+$10.01']);
+  expect(title(held, 'my trades')).toBe('1 open trade, +$10.01 together');
+  const note = formsOf(held, 'close my btc')
+    .map((o) => o.note)
+    .join(' ');
+  expect(note).toContain('It is worth $3,600, and it makes +$10.01 now.');
+});
+
 // Catches: "use my trades" answered with "You have no open trade", so that nothing ever asks for the account it should bring.
 it('leaves bringing an account to the line that does it', () => {
   const here = { ...plugWith('5000', {}), positions: live<readonly Position[]>([]), copy: partial<NonNullable<Plug['copy']>>({}) };
