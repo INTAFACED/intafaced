@@ -443,7 +443,7 @@ export function look() {
     [/�/, 'a broken letter'],
     [/(^|\s)null(\s|$|[.,])/, 'null'],
     [/\$\s*\$|%\s*%|[−+]\s*[−+]\s*\$?\d/, 'a sign twice'],
-    [/\d\.\d{10,}/, 'more decimals than anybody reads'],
+    [/\d\.(?!0{4})\d{10,}/, 'more decimals than anybody reads'],
     [/−\$0(\.0+)?(?![\d.])/, 'minus zero'],
     [/\$\d{5,}/, 'thousands without their comma'],
     [

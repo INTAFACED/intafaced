@@ -409,10 +409,22 @@ export async function play(
     const fresh = one.found.filter((f) => !known.has(`${f.kind}|${f.where}|${f.same}`));
     if (fresh.length) {
       await wait(1100);
-      const two = await ask(look);
+      let two = await ask(look);
+      // After the window changed its size, a slow engine needs longer until everything has found its place.
+      if (two && rec.steps.at(-1)?.act === 'window') {
+        await wait(3000);
+        two = await ask(look);
+      }
       if (two) {
         const again = new Set(two.found.map((f) => `${f.kind}|${f.where}|${f.same}`));
         for (const f of fresh.filter((x) => again.has(`${x.kind}|${x.where}|${x.same}`)).slice(0, 6)) {
+          // Their own words, shown back as they typed them.
+          if (f.kind === 'odd words') {
+            const typed = await ask(() =>
+              [...document.querySelectorAll('input, textarea')].map((x) => x.value).filter((x) => x.length > 5),
+            );
+            if (typed?.some((t) => f.words.includes(t))) continue;
+          }
           if (f.cross && !(await shinesThrough(f))) continue;
           await fault(f.kind, { where: f.where, words: f.words, same: f.same, more: f.more ?? '', rects: f.rect ? [f.rect] : [] });
         }
@@ -551,6 +563,8 @@ export async function play(
       await wait(250);
       return void led.set(says, await ask(signature));
     }
+    // The move whose own page is open leads to itself.
+    if (/arrived/i.test(h.name) && /arrived/i.test(h.place)) return;
     // What this one opens, or the refusal it gives, stands there already.
     if (led.get(says) === before) return;
     if (new URL(page.url()).pathname === `/coin/${h.name.split(' ')[0]}`) return;
