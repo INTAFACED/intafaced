@@ -359,7 +359,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           cloidOf: (no, id) => this.copiedOrder(no, id),
           madeNow: (no) => {
             const s = this.loaded(no);
-            const now = s.used ? null : this.riskIn(s);
+            const now = s.used ? null : this.riskPaid(s);
             return now && madeOf(s, now.equity);
           },
           took: options.took,
@@ -1448,7 +1448,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { m, x } = this.checkLeverage(intent.symbol, intent.leverageBps, intent.marginMode);
     const s = tx.state;
     const before = settingOf(s, m);
-    const p = s.positions.get(m.symbol);
+    const p = this.counted(s).positions.get(m.symbol);
     if (p && before.mode !== intent.marginMode)
       this.refuse('venue_rejected', 'cross and isolated margin are changed while no position is open in this market');
     if (p) {
@@ -1498,7 +1498,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>> {
     const s = this.of(account);
     const total = moneyIn(s);
-    const now = s.positions.size === 0 ? null : this.risk(s);
+    const now = s.positions.size === 0 && s.owed.length === 0 ? null : this.risk(s);
     const inOrders = now?.held ?? [...holdsOf(s, this.marketOf).values()].reduce(add, ZERO);
     const free = min(atLeastZero(now?.leaves ?? sub(total, inOrders)), atLeastZero(total));
     const locked = sub(total, free);

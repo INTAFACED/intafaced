@@ -266,3 +266,32 @@ it('a wide book comes at once in the fullest minute, and however many are asked,
   expect(first.weight + person.weight).toBeLessThanOrEqual(1_100);
   line.close();
 });
+
+// Catches: no chart for four minutes after a full hour, because the funding of 180 held markets was read before it (seen on the beta, 26 Dec 2026).
+it('at a full hour a chart comes at once however many markets are owed, and those get a small share of each minute, also in a full one', async () => {
+  const hour = async (markets: number) => {
+    const line = new InfoLine(fetchImpl, Date.now);
+    const [owed, charts] = [vi.fn(), vi.fn()];
+    const now = Date.now();
+    for (let i = 0; i < markets; i += 1)
+      void line.ask({ type: 'fundingHistory', coin: `C${i}`, startMs: now - 1_000, endMs: now }, 'owed').answer.then(owed, () => undefined);
+    const draw = () => line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(charts, () => undefined);
+    for (let i = 0; i < 25; i += 1) void draw();
+    await vi.advanceTimersByTimeAsync(0);
+    const atOnce = [owed.mock.calls.length, charts.mock.calls.length];
+    // More charts are wanted than a minute holds.
+    for (let second = 0; second < 180; second += 1) {
+      void draw();
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    line.close();
+    return { atOnce, owed: owed.mock.calls.length, charts: charts.mock.calls.length };
+  };
+  const [full, quiet] = [await hour(180), await hour(0)];
+  expect(full.atOnce).toEqual([6, 25]);
+  expect(quiet.atOnce).toEqual([0, 25]);
+  // Six a minute, also while the charts take all they may have.
+  expect(full.owed).toBeGreaterThanOrEqual(18);
+  expect(full.owed).toBeLessThanOrEqual(24);
+  expect(quiet.charts - full.charts).toBeLessThanOrEqual(full.owed);
+});

@@ -18,7 +18,7 @@ import {
   type UserVenueWithdrawal,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
-import { moneyIn, newAccount, type AccountState, type PlacedOrder } from './account.js';
+import { moneyIn, newAccount, type AccountState, type OwedFunding, type PlacedOrder } from './account.js';
 import type { LentBook } from './books.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
@@ -77,6 +77,12 @@ export interface CoinEntry {
 
 export type Withdrawn = UserVenueWithdrawal & { readonly requestedAt: Date; readonly destination: string };
 
+/** What of a late payment no longer reached the account, from which moment on. */
+export interface Unreached {
+  readonly fromMs: number;
+  readonly amount: Amount;
+}
+
 export interface Change {
   readonly state: AccountState;
   readonly entries: readonly Entry[];
@@ -86,6 +92,7 @@ export interface Change {
   readonly orders: readonly PlacedOrder[];
   readonly fills: readonly UserVenueFill[];
   readonly fundings: readonly UserVenueFundingPayment[];
+  readonly unreached: readonly Unreached[];
   readonly liquidations: readonly UserVenueLiquidation[];
   readonly marginChanges: readonly UserVenueMarginChange[];
   readonly builderEarned: ReadonlyMap<string, Amount>;
@@ -107,12 +114,24 @@ function coinSums(
 const sameCoins = (a: ReadonlyMap<string, Amount>, b: ReadonlyMap<string, Amount>): boolean =>
   a.size === b.size && [...a].every(([coin, amount]) => b.get(coin) === amount);
 /** An account written before a person could own coins here has none, and nothing was put into it. */
-const stateOf = (body: string): Omit<AccountState, 'orders'> => ({
-  coins: new Map(),
-  putIn: ZERO,
-  used: false,
-  ...thaw<Omit<AccountState, 'orders' | 'coins' | 'putIn' | 'used'>>(body),
-});
+type KeptOwed = Pick<OwedFunding, 'symbol' | 'hour' | 'size' | 'price'> & Partial<OwedFunding>;
+type KeptState = Omit<AccountState, 'orders' | 'owed'> & { readonly owed: readonly KeptOwed[] };
+function stateOf(body: string): Omit<AccountState, 'orders'> {
+  const kept: KeptState = {
+    coins: new Map(),
+    putIn: ZERO,
+    used: false,
+    sinceOwed: [],
+    ...thaw<Omit<KeptState, 'coins' | 'putIn' | 'used' | 'sinceOwed'>>(body),
+  };
+  // An hour that was written down before its terms were kept with it gets those of now, which is what it was paid by then.
+  const own = (symbol: string): OwedFunding['own'] => {
+    const p = kept.settings.get(symbol)?.mode === 'isolated' ? kept.positions.get(symbol) : undefined;
+    return p ? { margin: p.margin, cost: p.cost, mark: null } : null;
+  };
+  const owed = kept.owed.map((o): OwedFunding => ({ expected: null, own: own(o.symbol), after: 0, ...o }));
+  return { ...kept, owed };
+}
 
 const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
 
@@ -717,16 +736,9 @@ export class PracticeStore {
         this.run('INSERT INTO fundings (account, ref, at, body) VALUES (?, ?, ?, ?)', no, f.paymentId, f.periodAt.getTime(), body);
         fundingBodies.push(body);
         // it is of that hour, and was paid a little later: what was kept in between didn't have it yet
-        for (const r of this.rows(
-          'SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? AND at < ?',
-          no,
-          f.periodAt.getTime(),
-          at,
-        )) {
-          const p = pointOf(r);
-          this.point(no, p.at.getTime(), { value: add(p.value, f.amount), pnl: add(p.pnl, f.amount) });
-        }
+        this.addToPoints(no, { fromMs: f.periodAt.getTime(), amount: f.amount }, at);
       }
+      for (const gone of change.unreached) this.addToPoints(no, gone, at);
     }
     for (const l of change.liquidations)
       this.run(
@@ -954,6 +966,13 @@ export class PracticeStore {
 
   point(no: number, at: number, p: { readonly value: Amount; readonly pnl: Amount }): void {
     this.run('INSERT OR REPLACE INTO points (account, at, value, pnl) VALUES (?, ?, ?, ?)', no, at, p.value.toString(), p.pnl.toString());
+  }
+
+  private addToPoints(no: number, { fromMs, amount }: Unreached, untilMs: number): void {
+    for (const r of this.rows('SELECT at, value, pnl FROM points WHERE account = ? AND at >= ? AND at < ?', no, fromMs, untilMs)) {
+      const p = pointOf(r);
+      this.point(no, p.at.getTime(), { value: add(p.value, amount), pnl: add(p.pnl, amount) });
+    }
   }
 
   /** Writes every due point in one transaction so the five-minute tick costs a single fsync. */
