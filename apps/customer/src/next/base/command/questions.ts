@@ -3,12 +3,13 @@ import type { Answer } from '../../night/answer.ts';
 import type { Danger, Dec, MarketId, Order, Position } from '../../plug.ts';
 import type { Move, Sums } from '../../plug/money.ts';
 import type { Line, WorstDayMove } from '../../plug/lines.ts';
+import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
 import { atStake } from '../at-stake.ts';
 import { money } from '../format.ts';
 import { coverOf, shareCovered } from '../cover.ts';
-import { abs, cmp, isDec, mul, plain, sign } from '../dec.ts';
+import { abs, cmp, isDec, mul, plain, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
@@ -31,6 +32,8 @@ export interface QuestionFacts {
   sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind'> | null;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: { short: Dec; through: string | null } | null;
+  /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
+  safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer'> | null;
   /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
   /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
@@ -43,6 +46,8 @@ export interface Reply {
   why: string;
   todo: string | null;
   market: MarketId | null;
+  /** It is about safe money that is short, so Money's own offer goes with it. */
+  safe?: true;
 }
 const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string | null = null, market: MarketId | null = null): Reply => ({
   is,
@@ -67,6 +72,11 @@ const cost = (x: Dec, de: boolean): string => {
   const cents = money(magnitude);
   if (sign(magnitude) && cents === '0.00') return de ? 'weniger als 0,01 USD' : 'less than $0.01';
   return de ? cents.replace(/[,.]/g, (c) => (c === '.' ? ',' : '.')) + ' USD' : '$' + cents;
+};
+/** As Money writes it: no cents where there are none. What is missing is rounded up, what moves is rounded down. */
+const cents = (x: Dec, de: boolean, way: 'ceil' | 'floor') => {
+  const [whole, part] = plain(round(x, 2, way)).split('.');
+  return amount(part ? `${whole}.${part.padEnd(2, '0')}` : whole!, de);
 };
 const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
@@ -146,6 +156,19 @@ function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
   return bare[most]!.market;
 }
 
+/** Safe money that Money calls short, and how much of it Money offers to move. */
+function shortSafe(f: QuestionFacts, no: string, de: boolean): Reply | null {
+  const { shortfall = null, inTransitToSafe = null, moveOffer = null } = f.safe ?? {};
+  if (!valid(shortfall) || sign(shortfall) <= 0) return null;
+  const short = cents(shortfall, de, 'ceil');
+  const leaving = valid(inTransitToSafe) && sign(inTransitToSafe) > 0 ? cents(inTransitToSafe, de, 'floor') : null;
+  const why = de
+    ? `Deinem sicheren Geld fehlen ${short}` + (leaving ? `, ${leaving} sind schon unterwegs` : '')
+    : `Your safe money is ${short} short` + (leaving ? `, with ${leaving} already on its way` : '');
+  const move = moveOffer && valid(moveOffer.amount) ? cents(moveOffer.amount, de, 'floor') : null;
+  return { ...reply(no, 'no', why, move && (de ? `${move} verschieben` : `Move ${move}`)), safe: true };
+}
+
 function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
   const no = direct ? (de ? 'Nein' : 'No') : de ? 'Handlungsbedarf' : 'Needs attention';
   const { line, walk, night } = f;
@@ -153,7 +176,10 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   const setup = line?.moment === 'start' && line.press && 'open' in line.press && line.press.open === 'safe-money';
   // Nor does the offer of a day limit: today's loss is over, and what stands open is what can still hurt. A limit that was reached does speak.
   const offer = line?.moment === 'day' && line.press && 'open' in line.press && line.press.open === 'day-limit';
-  if (line && line.moment !== 'win' && !setup && !offer) {
+  const short = shortSafe(f, no, de);
+  // What is known to be missing beats a line that could not be read or has run out. In German it is said from Money's figures: Home's is English.
+  const passed = short !== null && line && (line.unread || (line.until !== null && line.until <= f.now) || (de && line.moment === 'start'));
+  if (line && line.moment !== 'win' && !setup && !offer && !passed) {
     if (line.until !== null && line.until <= f.now) return unknown;
     const uncertain = line.unread;
     // The start line's second question is already answered by its button. Keep the loss estimate for a trade.
@@ -208,6 +234,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
         : (shared ?? (market !== null && market !== urgent.market ? `${coin(market)} has no stop` : first(urgent.words)));
     return reply(no, 'no', reason, de ? 'Position prüfen' : 'Check this trade', market);
   }
+  // After every danger to an open trade, and before anything that sounds like an all-clear.
+  if (short) return short;
   if (walk?.is === 'cant tell' || night?.doubts.length)
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
   if (f.positions?.length === 0 && f.orders?.length === 0 && f.clearBook)
