@@ -79,7 +79,7 @@ export function remove(record) {
                 says = 'This record is already deleted.';
               }
               mine.drop(record.id);
-              answered();
+              answered(record.id);
               over.remove();
               go('record');
               toast(says);

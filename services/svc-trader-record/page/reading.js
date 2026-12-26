@@ -153,8 +153,15 @@ export async function reading(record) {
     if (opened !== here.turn) return;
     if (record.state !== 'reading') {
       mine.note(record);
-      answered();
-      return void render(record, true);
+      answered(id);
+      try {
+        return void (await render(record, true));
+      } catch (e) {
+        if (opened !== here.turn) return;
+        if (!(e instanceof TypeError)) return void start({ words: say(e) });
+        reached(false);
+        continue;
+      }
     }
     draw(record);
   }

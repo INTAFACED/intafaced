@@ -188,6 +188,30 @@ describe('asking for a record', () => {
     expect(again.hash).toBe(at(done));
   });
 
+  it('once a record is over, also while nobody watched it, the same wish makes a new one; another record’s end changes nothing', async () => {
+    let state = 'reading';
+    const reading = { ...done.record, state, result: null, progress: { ...done.record.progress, step: 'reading trades' } };
+    const other = '22222222-2222-4222-8222-222222222222';
+    const answer = serving([], (asked) => {
+      if (asked.path === `/v1/records/${other}`) return { ...reading, id: other, state: 'failed', failure: { code: 'x', says: 'No.' } };
+      if (asked.path === `/v1/records/${reading.id}` || asked.path === '/v1/records')
+        return { ...reading, state, failure: state === 'failed' ? { code: 'x', says: 'Ask again in ten minutes.' } : null };
+      throw new Error('away');
+    });
+    const first = await Page.open(answer);
+    await first.ask(ADDRESS);
+    const elsewhere = await Page.open(answer, { reloaded: first, hash: `#${other}` });
+    const still = await Page.open(answer, { reloaded: elsewhere });
+    await still.ask(ADDRESS);
+    expect(posts(still)[0]!.key).toBe(posts(first)[0]!.key);
+    state = 'failed';
+    const back = await Page.open(answer, { reloaded: still, hash: `#${reading.id}` });
+    expect(back.text).toContain('Ask again in ten minutes.');
+    const later = await Page.open(answer, { reloaded: back });
+    await later.ask(ADDRESS);
+    expect(posts(later)[0]!.key).not.toBe(posts(first)[0]!.key);
+  });
+
   it('while it is read the page says how far back it has come, and how long it still takes only when that is known', async () => {
     const steps = [
       { step: 'reading trades', readTo: '2026-11-03', minutesLeft: null, isBesideOthers: true },

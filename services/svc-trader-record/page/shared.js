@@ -157,8 +157,24 @@ export const keyFor = (body) => {
   }
   return asked.key;
 };
-/** From now on the same wish is a new request. */
-export const answered = () => {
+/** Which record came of it. */
+export const became = (id) => {
+  if (asked === null) return;
+  asked.id = id;
+  try {
+    sessionStorage.setItem(REQUEST, JSON.stringify(asked));
+  } catch {
+    /* the same */
+  }
+};
+/** This record is over, whoever sees that and wherever: from now on the same wish is a new request. Another record's end says nothing about it. */
+export const answered = (id) => {
+  try {
+    asked ??= JSON.parse(sessionStorage.getItem(REQUEST));
+  } catch {
+    /* a browser that keeps nothing */
+  }
+  if (asked?.id !== id) return;
   asked = null;
   try {
     sessionStorage.removeItem(REQUEST);

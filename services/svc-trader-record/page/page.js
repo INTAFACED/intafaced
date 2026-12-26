@@ -4,7 +4,7 @@ import { reading } from './reading.js';
 import { render } from './record.js';
 import { GONE } from './remove.js';
 import { api } from './service.js';
-import { copy, EXAMPLE, example, here, mine, pace, Press, root, say } from './shared.js';
+import { answered, copy, EXAMPLE, example, here, mine, pace, Press, root, say } from './shared.js';
 import { start } from './start.js';
 
 /** The frame around every room, and the way from one to the other. */
@@ -85,6 +85,7 @@ export async function open(id, known) {
     if (t !== here.turn) return;
     reached(true);
     if (id !== EXAMPLE) mine.note(r);
+    if (r.state !== 'reading') answered(id);
     await (r.state === 'reading' ? reading(r) : render(r));
   } catch (e) {
     if (t !== here.turn) return;

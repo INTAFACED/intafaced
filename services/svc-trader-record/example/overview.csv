@@ -43,7 +43,7 @@
 # Note: Everything is read from the public data of Hyperliquid. Other exchanges and other addresses of the same person are not in it.
 "# Note: The record ends at the last midnight (UTC) that was at least an hour past when it was read, because the newest entries can come late. Rows and sums both end there."
 # Note: Moves between the balances of the address itself change nothing and are not listed.
-"# Note: The rows have every digit. In the tables a line in dollars is rounded to whole cents, and what they come to is the exact figure, cut to cents. The difference has a line of its own."
+"# Note: The rows have every digit. In the tables a line in dollars is cut to whole cents, and what they come to is the exact figure, cut to cents. The difference has a line of its own."
 "# Note: What was there at the end is worked out from what is there now, less what Hyperliquid lists after the end. If entries are missing there, it is wrong. Hyperliquid itself counted $4,247.08 on 26 December 2026, 00:04 (UTC), with coins, vaults and staking."
 # Note: Hyperliquid gives older funding as one sum per day and market.
 "# Note: NOT SIGNED. This is an overview, and not for a bank or a tax office."

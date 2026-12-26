@@ -6,7 +6,7 @@ import { h, put, cash, short, day, Mark } from './kit.js';
 import { go as goTo, lines, open, show, title } from './page.js';
 import { forget } from './remove.js';
 import { api, now } from './service.js';
-import { Act, AGAINST, DAY, EXAMPLE, example, here, keyFor, kept, long, mine, pace, Pane, Press, Sheet } from './shared.js';
+import { Act, AGAINST, became, DAY, EXAMPLE, example, here, keyFor, kept, long, mine, pace, Pane, Press, Sheet } from './shared.js';
 
 /** The way in. */
 function Ask({ value = '', words = '' } = {}) {
@@ -56,6 +56,7 @@ function Ask({ value = '', words = '' } = {}) {
         if (follow.checked) body.follow = true;
         const record = await api('POST', '/v1/records', body, keyFor(body));
         mine.note(record);
+        became(record.id);
         open(record.id, record);
       } catch (e) {
         field.classList.add('wrong');

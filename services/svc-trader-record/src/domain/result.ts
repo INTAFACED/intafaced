@@ -314,7 +314,7 @@ export function describe({
     'Everything is read from the public data of Hyperliquid. Other exchanges and other addresses of the same person are not in it.',
     `The record ends at the last midnight (UTC) that was at least an hour past when it was read, because the newest entries can come late. Rows and sums both end there.`,
     'Moves between the balances of the address itself change nothing and are not listed.',
-    'The rows have every digit. In the tables a line in dollars is rounded to whole cents, and what they come to is the exact figure, cut to cents. The difference has a line of its own.',
+    'The rows have every digit. In the tables a line in dollars is cut to whole cents, and what they come to is the exact figure, cut to cents. The difference has a line of its own.',
   ];
   if (verdict.signable) {
     notes.push(
