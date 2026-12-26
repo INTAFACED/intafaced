@@ -196,3 +196,30 @@ it('bypasses the per-minute weight throttle only when unpaced is enabled for off
   expect(unpaced.report().later).toEqual({ asked: 30, weight: 600, waitedMs: 0 });
   unpaced.close();
 });
+
+// Catches: the order book in wide steps timing out behind charts, or behind the funding rates of a full hour (seen on the beta, 26 Dec 2026); and many
+// such books taking the room that money needs, or going past what the exchange allows one address.
+it('a wide book comes at once in the fullest minute, and however many are asked, money keeps nine tenths of its room', async () => {
+  const line = new InfoLine(fetchImpl, Date.now);
+  const [money, charts, books] = [vi.fn(), vi.fn(), vi.fn()];
+  const book = (coin: string) => line.ask({ type: 'l2Book', coin, figures: 3 }, 'person').answer;
+  for (let i = 0; i < 300; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'first').answer.then(money, () => undefined);
+  for (let i = 0; i < 100; i += 1) void line.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'person').answer.then(charts, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([money.mock.calls.length, charts.mock.calls.length]).toEqual([50, 0]);
+
+  void book('BTC').then(books);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(books).toHaveBeenCalledTimes(1);
+
+  for (let i = 0; i < 400; i += 1) void book(`COIN${i}`).then(books, () => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(books).toHaveBeenCalledTimes(50);
+
+  line.report();
+  await vi.advanceTimersByTimeAsync(60_000);
+  const { first, person } = line.report();
+  expect(first.weight).toBeGreaterThanOrEqual(900);
+  expect(first.weight + person.weight).toBeLessThanOrEqual(1_100);
+  line.close();
+});
