@@ -245,6 +245,15 @@ export interface ReplayOwnLookupOptions extends ReplayLookupOptions {
   readonly trade?: ReplayTrade;
 }
 
+/** What an account was worth when its ten minutes began and when they ended, had it simply held on to everything. Whoever shows the loss rounds both, as the result does. */
+export interface ReplayHeld {
+  readonly from: Dec;
+  readonly to: Dec;
+  readonly trades: number;
+  readonly startMs: Time;
+  readonly endMs: Time;
+}
+
 export interface ReplayPart {
   scenarios(): Promise<ReplayCallResult<readonly ReplayScenarioSummary[]>>;
   scenario(scenarioId: string): Promise<ReplayCallResult<ReplayScenarioPublic>>;
@@ -253,7 +262,11 @@ export interface ReplayPart {
    * Looks for the ten minutes of the account that stands on screen before anybody asks for them, and says when they began, or null: it has none to
    * show. The room takes over what was begun or found here. Unknown: nobody could say, so they are looked for again when somebody asks.
    */
-  ahead?(from: ReplayFrom): Live<Time | null> & { /** What it does meanwhile, in the exchange's words. */ readonly phase?: Live<string> };
+  ahead?(from: ReplayFrom): Live<Time | null> & {
+    /** What it does meanwhile, in the exchange's words. */ readonly phase?: Live<string>;
+    /** What holding on came to in them. It stands there when they do, and stays unknown where the exchange could not work it out. */
+    readonly held?: Live<ReplayHeld>;
+  };
   ownAccount?(opts?: ReplayOwnLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
   readonly ownOwner?: Live<ReplayOwnOwner>;
   run(args: {

@@ -14,6 +14,7 @@ import { still } from '../../../base/known';
 import { clockTime } from '../../../base/shared';
 import { cash, price, useFeed, usePlug, useShell, val } from '../core';
 import { dateTime } from '../../replay/format';
+import { costOfHolding } from '../../replay/receipt';
 import { Choice, StopPick } from './Decide';
 import { useKeysHere } from './keys';
 import { TakeAlong } from './Own';
@@ -26,25 +27,34 @@ export const NOTHING_TRIED: Live<Tried | null> = still<Tried | null>({ is: 'know
 
 /** The ten minutes of this account, once they were found. Where it has none, what comes after them. Nobody stands before a wall here. */
 function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step, and not only the one after. */ first: boolean }) {
-  const { began, phase, again, why, turn, turns, fault } = theirs,
+  const { began, held, phase, again, why, turn, turns, fault } = theirs,
+    cost = costOfHolding(held),
     look = first ? 'primary' : 'minor';
   if (began === null && !again && !fault) return <NoneFound look={look} />;
   return (
     <div className="ownTrades">
       <h3 role="status">
-        {began
-          ? `Its worst ten minutes: ${dateTime(began)}`
-          : again
-            ? 'Its worst ten minutes weren’t found.'
-            : 'Looking for its worst ten minutes…'}
+        {began && cost ? (
+          <>
+            Ten minutes of holding on: <span className="neg">{cash(cost, true)}</span>
+          </>
+        ) : began ? (
+          `Its worst ten minutes: ${dateTime(began)}`
+        ) : again ? (
+          'Its worst ten minutes weren’t found.'
+        ) : (
+          'Looking for its worst ten minutes…'
+        )}
       </h3>
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
         {fault ||
-          (began
-            ? 'This desk goes back to that moment. What would you have done?'
-            : again
-              ? why || 'Hyperliquid didn’t answer in time.'
-              : phase || 'This can take a minute. The desk is yours meanwhile.')}
+          (began && cost
+            ? `${dateTime(began)}. This desk goes back to that moment. What would you have done?`
+            : began
+              ? 'This desk goes back to that moment. What would you have done?'
+              : again
+                ? why || 'Hyperliquid didn’t answer in time.'
+                : phase || 'This can take a minute. The desk is yours meanwhile.')}
       </p>
       {began ? (
         <button type="button" className={look} disabled={turns} onClick={turn}>

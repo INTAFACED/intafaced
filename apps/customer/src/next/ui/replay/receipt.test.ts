@@ -8,12 +8,21 @@ import type {
   ReplayScenarioPublic,
   ReplayStepMarks,
 } from '../../plug/replay';
-import { cents, displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
+import { cents, costOfHolding, displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
 
 // A one-cent chart mismatch and a one-cent public rebate mismatch both appeared on the recorded walkthrough.
 it('subtracts the same displayed balances on the chart and labels the cent left by a rebate', () => {
   expect(displayedChange('41542.5154', '41575.693')).toBe('-33.17');
   expect(fillTotals('-565.386', '-1.874')).toEqual({ gross: '-565.39', paid: '-1.87', net: '-563.51', adjustment: '0.01' });
+});
+
+// Catches: an offer that names another sum than the result it leads to, by a cent of rounding, and a gain that is offered as a loss.
+it('says of holding on the very sum that the result says of doing nothing', () => {
+  const held = { trades: 9, startMs: 0, endMs: 600_000 };
+  expect(costOfHolding({ ...held, from: '41575.693', to: '41542.5154' })).toBe('-33.17');
+  expect(costOfHolding({ ...held, from: '100', to: '100.004' })).toBeNull();
+  expect(costOfHolding({ ...held, from: '100', to: '101' })).toBeNull();
+  expect(costOfHolding(null)).toBeNull();
 });
 
 // Catches: the receipt passing a wrong row or column just because the net difference matches.

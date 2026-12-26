@@ -27,6 +27,7 @@ import {
   turnTo,
   watchRecordedAt,
 } from '../../../base/recorded';
+import { cmp } from '../../../base/dec';
 import { offeredOf } from '../../../base/first-look';
 import { roomOf } from '../../../base/size';
 import type { ProductProps } from '../../../base/house';
@@ -150,6 +151,7 @@ function Hour({
   settled,
   opens,
   renew,
+  held,
   children,
 }: {
   plug: Plug;
@@ -161,6 +163,7 @@ function Hour({
   settled: boolean;
   opens: boolean;
   renew: Theirs['renew'] | undefined;
+  held: Theirs['held'] | undefined;
   children: (plug: Plug, market: string) => ReactNode;
 }) {
   const [running, works] = useState(false),
@@ -263,6 +266,11 @@ function Hour({
   const now = useMemo<RecordedDesk>(
     () => ({
       scenario,
+      // Of this hour and no other: another account may have been read behind it.
+      held:
+        held && scenario.source !== 'recorded' && held.startMs === scenario.startMs && cmp(held.from, scenario.startEquity) === 0
+          ? held
+          : null,
       time: !run ? scenario.startMs : run.over && run.at === last ? scenario.endMs : run.result.stepMarks[run.at]!.atMs,
       decide,
       running,
@@ -279,7 +287,7 @@ function Hour({
       ahead: (from) => void all.current.hours.ahead?.(from),
       live: plug,
     }),
-    [scenario, decide, running, run, last, skip, again, opens, dollars, stop, weighs, plug],
+    [scenario, held, decide, running, run, last, skip, again, opens, dollars, stop, weighs, plug],
   );
   return (
     <RecordedContext.Provider value={now}>
@@ -498,6 +506,7 @@ export function Times({
                 settled={stands === 'then' || opens}
                 opens={opens}
                 renew={theirs?.renew}
+                held={theirs?.held}
               >
                 {recorded}
               </Hour>

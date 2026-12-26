@@ -1,4 +1,4 @@
-import { REPLAY_LOOKUP, REPLAY_SCENARIOS } from '@intafaced/contracts/trade-replay-procedures';
+import { REPLAY_LOOKUP, REPLAY_RUN, REPLAY_SCENARIOS } from '@intafaced/contracts/trade-replay-procedures';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReplayAddressResult, ReplayScenarioPublic } from '../plug/replay';
 import { createReplay } from './replay';
@@ -6,14 +6,18 @@ import { createReplay } from './replay';
 const A = `0x${'a'.repeat(40)}`,
   B = `0x${'b'.repeat(40)}`;
 const partial = <T>(some: Partial<T>): T => some as T;
-const found = (startMs: number): ReplayAddressResult => ({ ok: true, scenario: partial<ReplayScenarioPublic>({ startMs }) });
+const found = (startMs: number): ReplayAddressResult => ({
+  ok: true,
+  scenario: partial<ReplayScenarioPublic>({ id: `hour-${startMs}`, startMs, endMs: startMs + 600_000, positions: [] }),
+});
 
 /** The exchange's side: one search for each visitor, which ends when the test says so. */
-function exchange() {
+function exchange(run: () => Promise<unknown> = async () => ({ ok: false, message: 'Not today.' })) {
   const starts: string[] = [];
   let now: { id: string; state: string; ahead: number; phase: string; outcome: ReplayAddressResult | null } | null = null;
   const call = async (record: unknown, input: { address?: string; cancel?: boolean }) => {
     if (record === REPLAY_SCENARIOS) return { ok: true, data: { scenarios: [] } };
+    if (record === REPLAY_RUN) return run();
     if (record !== REPLAY_LOOKUP) throw new Error('nobody asks for that here');
     if (input.address) {
       starts.push(input.address);
@@ -86,4 +90,31 @@ it('somebody who leaves the room while it searches doesn’t end the search that
   await vi.advanceTimersByTimeAsync(600);
   expect(began.read()).toMatchObject({ is: 'known', value: 2_000 });
   expect(starts).toEqual([A]);
+});
+
+// Catches: an offer without its price ("ten costly minutes"), which three of three strangers passed by (27 Dec 2026), and a run that never answers keeping
+// the ten minutes away from whoever wants them.
+it('says with them what holding on came to, and offers them without it when nobody could work it out', async () => {
+  const baseline = { refused: null, startEquity: '720634.617157', endEquity: '716759.511556084498114223' },
+    one = exchange(async () => ({ ok: true, data: { baseline } })),
+    began = one.part.ahead!({ address: A });
+  await vi.advanceTimersByTimeAsync(1);
+  one.ends(found(3_000));
+  await vi.advanceTimersByTimeAsync(600);
+  expect(began.read()).toMatchObject({ is: 'known', value: 3_000 });
+  expect(began.held!.read()).toMatchObject({
+    is: 'known',
+    value: { from: baseline.startEquity, to: baseline.endEquity, startMs: 3_000, endMs: 603_000 },
+  });
+
+  const silent = exchange(() => new Promise(() => undefined)),
+    alone = silent.part.ahead!({ address: B }),
+    asked = silent.part.fromAddress({ address: B });
+  await vi.advanceTimersByTimeAsync(1);
+  silent.ends(found(4_000));
+  await vi.advanceTimersByTimeAsync(600);
+  expect(await asked).toEqual({ ok: true, value: found(4_000) });
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(alone.read()).toMatchObject({ is: 'known', value: 4_000 });
+  expect(alone.held!.read()).toMatchObject({ is: 'unknown' });
 });

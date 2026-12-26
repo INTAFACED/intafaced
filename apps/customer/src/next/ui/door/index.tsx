@@ -12,6 +12,7 @@ import { Mark } from '../columns/mark.tsx';
 import { known } from '../columns/trail.ts';
 import { Over } from '../over/index.tsx';
 import type { Turn } from './back-in.tsx';
+import { LookOn, type Onward } from './look-on.tsx';
 import { SAFE } from './parts.tsx';
 import { Step } from './steps.tsx';
 import { forgetTyped } from './typed.ts';
@@ -32,6 +33,7 @@ export default function DoorSheet({
   leave,
   alone,
   brings,
+  onward,
 }: {
   door: AtDoor;
   /** The page they came for. None: signing in. */ part?: DoorPart | undefined;
@@ -42,6 +44,7 @@ export default function DoorSheet({
   /** Looks around without signing in. */ leave(): void;
   /** The room behind it isn't there yet. */ alone: boolean;
   /** They have read an account before they had one here, and it becomes theirs once they are in. */ brings: boolean;
+  /** For whoever wants no account yet: the way on without one. */ onward?: Onward | null;
 }): JSX.Element {
   const at = known(useLive(door.door)),
     fresh = part === 'new',
@@ -113,7 +116,18 @@ export default function DoorSheet({
             <Sign of="shut" />
           </button>
         ) : null}
-        {at ? <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} brings={brings} /> : null}
+        {at ? (
+          <Step
+            at={at}
+            door={door}
+            part={part}
+            turn={turn}
+            gotIn={back === SAFE.gotIn}
+            goOn={goOn}
+            brings={brings}
+            onward={onward ? <LookOn {...onward} /> : null}
+          />
+        ) : null}
       </Over>
     </div>
   );

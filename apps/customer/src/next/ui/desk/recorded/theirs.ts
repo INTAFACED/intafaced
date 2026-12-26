@@ -20,7 +20,7 @@ import { cmp } from '../../../base/dec';
 import { still } from '../../../base/known';
 import { byLoss, DEFAULT_MOVE } from '../../../base/trade-risk';
 import type { Dec, Live, MarketId, Plug, Position, Time } from '../../../plug';
-import type { ReplayFrom, ReplayPart, ReplayScenarioPublic } from '../../../plug/replay';
+import type { ReplayFrom, ReplayHeld, ReplayPart, ReplayScenarioPublic } from '../../../plug/replay';
 import { useFeed, val } from '../core';
 
 export interface Theirs {
@@ -32,6 +32,8 @@ export interface Theirs {
   weigh(next: { readonly market: MarketId; readonly stop: Dec } | null): void;
   /** When the ten minutes began that cost it most. Undefined: they are being looked for. Null: it has none. */
   readonly began: Time | null | undefined;
+  /** What holding on came to in them, where the exchange worked it out. */
+  readonly held: ReplayHeld | null;
   /** What the search does meanwhile. */
   readonly phase: string;
   /** Nobody could look for them, and why. This looks again. */
@@ -49,7 +51,8 @@ export const useTheirs = (): Theirs | null => useContext(TheirsContext);
 
 const NOBODY_LOOKED: Live<Time | null> = still<Time | null>({ is: 'unknown', why: '' });
 const LOOKING: Live<Time | null> = still<Time | null>({ is: 'loading' }),
-  SILENT: Live<string> = still<string>({ is: 'loading' });
+  SILENT: Live<string> = still<string>({ is: 'loading' }),
+  UNHELD: Live<ReplayHeld> = still<ReplayHeld>({ is: 'loading' });
 /** One word for each reading, for this tab only. */
 export const readingAt = (plug: Plug): string | null =>
   plug.mode === 'watching' ? readingAs(plug.borrowed?.at ?? 0, plug.borrowed?.address ?? plug.borrowed?.book) : null;
@@ -85,7 +88,8 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
   // They have it before them now. A reload in the middle doesn't ask again what they have answered.
   const [looking, look] = useState<ReturnType<NonNullable<ReplayPart['ahead']>>>(LOOKING),
     phase = val(useFeed(looking.phase ?? SILENT)) ?? '',
-    found = useFeed(looking);
+    found = useFeed(looking),
+    held = val(useFeed(looking.held ?? UNHELD)) ?? null;
   useEffect(() => look((from && hours.ahead?.(from)) || NOBODY_LOOKED), [from, hours]);
   const began = found.is === 'loading' ? undefined : (val(found) ?? null),
     failed = found.is === 'unknown' && looking !== NOBODY_LOOKED,
@@ -146,7 +150,7 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
       });
   }, [from, hours, key, set, turns]);
   return useMemo(
-    () => (key === null ? null : { open, show: set, weighs, weigh, began, phase, again, why, renew, turn, turns, fault }),
-    [key, open, set, weighs, began, phase, again, why, renew, turn, turns, fault],
+    () => (key === null ? null : { open, show: set, weighs, weigh, began, held, phase, again, why, renew, turn, turns, fault }),
+    [key, open, set, weighs, began, held, phase, again, why, renew, turn, turns, fault],
   );
 }

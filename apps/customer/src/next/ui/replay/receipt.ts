@@ -1,9 +1,15 @@
 import { abs, add, cmp, div, min, mul, round, sub } from '../../base/dec';
 import type { Dec } from '../../plug';
-import type { ReplayFutureOutcome, ReplayPosition, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
+import type { ReplayFutureOutcome, ReplayHeld, ReplayPosition, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
 
 export const cents = (value: string) => round(value, 2, 'half-up');
 export const displayedChange = (end: string, start: string) => sub(cents(end), cents(start));
+
+/** What holding on cost in the ten minutes, to the cent as the result will say it. Null: it cost nothing, or nobody knows. */
+export function costOfHolding(held: ReplayHeld | null | undefined): Dec | null {
+  const by = held ? displayedChange(held.to, held.from) : null;
+  return by !== null && cmp(by, '0') < 0 ? by : null;
+}
 
 /** A negative fee is a rebate. Keep the rounded net and expose any cent left by the two displayed inputs. */
 export function fillTotals(gross: string, fee: string) {

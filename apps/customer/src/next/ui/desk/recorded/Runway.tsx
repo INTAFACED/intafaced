@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react';
 import { abs, cmp, sub, toPixel } from '../../../base/dec';
 import { clockTime } from '../../../base/shared';
 import type { ReplayEvent } from '../../../plug/replay';
-import { base, cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
+import { base, cash, costs, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { useRecorded } from './now';
 
 const DID = { fill: '', stop: 'Stop · ', target: 'Target · ', liquidation: 'Liquidation · ' } as const;
@@ -43,7 +43,7 @@ export function Runway() {
         did: `${DID[e.what as keyof typeof DID]}${e.side === 'sell' ? 'Sold' : 'Bought'} ${units(e.size)} ${base(e.symbol)} at ${price(
           e.price,
           list?.find((x) => x.id === e.symbol),
-        )}${e.fee && cmp(e.fee, '0') !== 0 ? ` · fee ${cash(e.fee)}` : ''}`,
+        )}${e.fee && cmp(e.fee, '0') !== 0 ? ` · fee ${costs(e.fee)}` : ''}`,
         // What it brought once its fee is paid: the same as the row that offered it says, and as the account counts it.
         made: cash(madeOf(e), true),
         tone: tone(madeOf(e)),

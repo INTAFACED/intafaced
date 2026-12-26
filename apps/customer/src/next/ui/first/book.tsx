@@ -21,7 +21,7 @@ import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-mov
 import { still } from '../../base/known.ts';
 import type { Known, Live, MarketId, Plug, Time } from '../../plug.ts';
 import type { Asked, Found } from '../../plug/copy.ts';
-import type { ReplayFrom } from '../../plug/replay.ts';
+import type { ReplayFrom, ReplayHeld, ReplayPart } from '../../plug/replay.ts';
 import { askAccount, bringTheirs, FIRST, readingAs, recordedOn, THEIRS } from '../../base/recorded.ts';
 import { Before } from './before.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
@@ -38,6 +38,7 @@ import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
 import { signedUsd, dateTime } from '../replay/format.ts';
+import { costOfHolding } from '../replay/receipt.ts';
 import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 
 const ANY = () => true;
@@ -980,18 +981,20 @@ const together = (amount: string): string => amount.replace(/^[+−-]/, '$&\u206
 
 /** How the exchange is asked about its past. Null: nobody knows any more whose account it is. */
 const fromOf = ({ address, book }: Pick<Found, 'address' | 'book'>): ReplayFrom | null => (address ? { address } : book ? { book } : null);
-const NOBODY_LOOKED: Live<Time | null> = still<Time | null>({ is: 'unknown', why: '' });
+type Ahead = ReturnType<NonNullable<ReplayPart['ahead']>>;
+const NOBODY_LOOKED: Ahead = still<Time | null>({ is: 'unknown', why: '' }),
+  UNHELD: Live<ReplayHeld> = still<ReplayHeld>({ is: 'unknown', why: '' });
 /** The ten minutes of an account that was only read are looked for as soon as it stands here: whoever asks for them has them at once. */
-function useAhead(): Known<Time | null> {
+function useAhead(): { began: Known<Time | null>; held: ReplayHeld | null } {
   const { original, state } = useReading()!;
   const found = state?.at === 'read' ? state.found : null,
     [address, book, replay] = [found?.address ?? null, found?.book ?? null, original.replay];
-  const [looking, look] = useState<Live<Time | null>>(NOBODY_LOOKED);
+  const [looking, look] = useState<Ahead>(NOBODY_LOOKED);
   useEffect(() => {
     const from = fromOf({ address, book });
     look((from && replay?.ahead?.(from)) || NOBODY_LOOKED);
   }, [address, book, replay]);
-  return useLive(looking);
+  return { began: useLive(looking), held: useKnown(looking.held ?? UNHELD) };
 }
 
 /** Under a read or copied account whose trades are already known: enter Both futures for that exact account. `past`: nothing is open there any more, so this stands here only once such minutes were found. */
@@ -1023,23 +1026,33 @@ export function CostliestTenMinutes({ past = false, phone = false }: { past?: bo
     };
   }, [opening]);
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
-  const ahead = useAhead();
+  const { began: ahead, held } = useAhead();
   const began = ahead.is === 'known' ? ahead.value : null,
     none = ahead.is === 'known' && ahead.value === null;
   if (!replay || (past && !began && !seen)) return null;
-  const when = began ? `: ${dateTime(began)}` : '';
+  const when = began ? `: ${dateTime(began)}` : '',
+    cost = began ? costOfHolding(held) : null;
   // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
-  const line = seen
-    ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${dateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
-    : ahead.is === 'loading'
-      ? opening
-        ? 'They open here once they are found. This can take a minute.'
-        : `Looking for the ten minutes that cost ${borrowed ? 'this account' : 'you'} most…`
-      : none
-        ? 'No costly ten minutes to show here. Try a recorded trade.'
-        : borrowed
-          ? `This account had ten costly minutes${when}. What would you have done?`
-          : `You had ten costly minutes${when}. What would you do differently?`;
+  const line = seen ? (
+    `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${dateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
+  ) : ahead.is === 'loading' ? (
+    opening ? (
+      'They open here once they are found. This can take a minute.'
+    ) : (
+      `Looking for the ten minutes that cost ${borrowed ? 'this account' : 'you'} most…`
+    )
+  ) : none ? (
+    'No costly ten minutes to show here. Try a recorded trade.'
+  ) : cost && began ? (
+    <>
+      Ten minutes of holding on: <b className={tone(cost)}>{cash(cost, true)}</b> · {dateTime(began)}. What would you{' '}
+      {borrowed ? 'have done' : 'do differently'}?
+    </>
+  ) : borrowed ? (
+    `This account had ten costly minutes${when}. What would you have done?`
+  ) : (
+    `You had ten costly minutes${when}. What would you do differently?`
+  );
   // The desk of an account that was only read turns to that very moment, on the place in the chart where the next ten minutes would stand.
   const hour = async (): Promise<void> => {
     if (!theirs || !desk || opening) return;

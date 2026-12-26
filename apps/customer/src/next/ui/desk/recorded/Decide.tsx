@@ -7,7 +7,7 @@ import type { Dec, Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { cash, costs, farOff, price, tone, units, usePlug } from '../core';
 import type { RecordedDesk } from './now';
-import { displayedChange } from '../../replay/receipt';
+import { costOfHolding, displayedChange } from '../../replay/receipt';
 import { roomOf, roundUp, type Rung } from './steps';
 import { Worth, type Way } from './Worth';
 
@@ -143,6 +143,8 @@ export function Decide({
     long = r.side === 'long',
     many = all.length > 1,
     theirs = now.scenario.source !== 'recorded',
+    /** Of a real account it isn't hidden: they came for this very sum. */
+    cost = costOfHolding(now.held),
     room = useMemo(() => roomOf(now.scenario, r), [now.scenario, r]),
     closes = p.preview({ do: 'close', market: r.market, share: '1', kind: 'market' }),
     everything = many ? p.preview({ do: 'close all' }) : null,
@@ -225,10 +227,22 @@ export function Decide({
   return (
     <>
       <small className="kicker">Only replayed. No order is sent.</small>
-      <h2>{holds(now.scenario)}</h2>
+      <h2>
+        {cost ? (
+          <>
+            The next ten minutes: <span className="neg">{cash(cost, true)}</span> for holding on.
+          </>
+        ) : (
+          holds(now.scenario)
+        )}
+      </h2>
       <p className="asked">
         <span>
-          {theirs ? 'Its costliest ten minutes come next. What would you have done?' : 'The next ten minutes are hidden. What do you do?'}
+          {cost
+            ? `${holds(now.scenario)} What would you have done?`
+            : theirs
+              ? 'Its costliest ten minutes come next. What would you have done?'
+              : 'The next ten minutes are hidden. What do you do?'}
         </span>
         {/* Over the amounts it is about. The run counts from the decision on, and says so in the same place. */}
         <small>P&amp;L since entry</small>
@@ -319,7 +333,7 @@ export function Decide({
         </span>
         {/* Whoever would rather not decide about somebody's trades sees them run. The way out stands above the desk, with its key. */}
         <button type="button" className="leave" disabled={now.running} onClick={() => take('none')}>
-          Just show me what happened
+          Just show me the ten minutes
         </button>
       </div>
     </>

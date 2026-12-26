@@ -12,9 +12,11 @@ import type {
   ReplayCallResult,
   ReplayDecision,
   ReplayFrom,
+  ReplayHeld,
   ReplayLookupOptions,
   ReplayOwnOwner,
   ReplayPart,
+  ReplayScenarioPublic,
 } from '../plug/replay';
 import { cell, type Cell } from './cell';
 import { derive, type Store } from './store';
@@ -108,6 +110,8 @@ async function pollLookup(
 
 /** The exchange keeps what it found for this visitor for fifteen minutes. After this long it is asked for again. */
 const BEGUN_KEPT_MS = 10 * 60_000;
+/** So long the ten minutes wait for what holding on came to in them. After that they are offered without the sum. */
+const HELD_MS = 2_500;
 /** These say something about the account, so asking again a moment later finds the same. Everything else says that nobody could look. */
 const NONE: ReadonlySet<string> = new Set(['nothing_there', 'no_window', 'too_old']);
 
@@ -115,7 +119,7 @@ const NONE: ReadonlySet<string> = new Set(['nothing_there', 'no_window', 'too_ol
 interface Begun {
   readonly key: string;
   readonly job: Promise<ReplayCallResult<ReplayAddressResult>>;
-  readonly began: Cell<Time | null> & { readonly phase: Cell<string> };
+  readonly began: Cell<Time | null> & { readonly phase: Cell<string>; readonly held: Cell<ReplayHeld> };
   readonly tell: Set<(phase: string) => void>;
   phase: string;
   /** When it ended with something to show, or to say about the account. */
@@ -169,6 +173,13 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
       opts,
     );
   };
+  /** The same run that "Do nothing" gets. Null: it didn't come, and nothing is said about it. */
+  const heldThrough = async (of: ReplayScenarioPublic): Promise<ReplayHeld | null> => {
+    const it = await part.run({ scenarioId: of.id, decisionB: null }).catch(() => null);
+    if (!it?.ok || it.value.baseline.refused !== null) return null;
+    const { startEquity: from, endEquity: to } = it.value.baseline;
+    return { from, to, trades: of.positions.length, startMs: of.startMs, endMs: of.endMs };
+  };
   const part: ReplayPart = {
     ...(ownOwner ? { ownOwner } : {}),
     async scenarios() {
@@ -189,7 +200,7 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
       if (same) return same.began;
       const one: Begun = {
         key: keyOf(from),
-        began: Object.assign(cell<Time | null>(), { phase: cell<string>() }),
+        began: Object.assign(cell<Time | null>(), { phase: cell<string>(), held: cell<ReplayHeld>() }),
         tell: new Set(),
         phase: '',
         endedAt: null,
@@ -211,11 +222,18 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
           .then((found) => {
             one.endedAt = Date.now();
             one.failed = !found.ok || (!found.value.ok && !NONE.has(found.value.failure));
-            one.began.set(
-              found.ok && !one.failed
-                ? { is: 'known', value: found.value.ok ? found.value.scenario.startMs : null, at: one.endedAt }
-                : { is: 'unknown', why: found.ok && !found.value.ok ? found.value.words : found.ok ? '' : found.words },
-            );
+            const at = one.endedAt;
+            if (!found.ok || one.failed)
+              one.began.set({ is: 'unknown', why: found.ok && !found.value.ok ? found.value.words : found.ok ? '' : found.words });
+            else if (!found.value.ok) one.began.set({ is: 'known', value: null, at });
+            else {
+              const { startMs } = found.value.scenario;
+              // Whoever asked for them has them already. Only the sentence that offers them waits, so that it doesn't change under somebody's eyes.
+              void Promise.race([heldThrough(found.value.scenario), pauseUntilPoll(HELD_MS)]).then((held) => {
+                one.began.held.set(held ? { is: 'known', value: held, at } : { is: 'unknown', why: '' });
+                one.began.set({ is: 'known', value: startMs, at });
+              });
+            }
             return found;
           }),
       };

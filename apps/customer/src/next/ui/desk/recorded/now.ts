@@ -5,6 +5,7 @@ import type {
   ReplayDecision,
   ReplayFrom,
   ReplayFutureOutcome,
+  ReplayHeld,
   ReplayPart,
   ReplayRunResult,
   ReplayScenarioPublic,
@@ -23,6 +24,8 @@ export interface Run {
 }
 export interface RecordedDesk {
   readonly scenario: ReplayScenarioPublic;
+  /** What holding on came to in this very hour. Null: nobody may know it before they decide, or nobody worked it out. */
+  readonly held: ReplayHeld | null;
   /** The recorded time the desk shows now. */
   readonly time: Time;
   /** Runs the ten minutes with this decision. Null is a decision too: doing nothing. */

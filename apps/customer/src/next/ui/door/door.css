@@ -489,6 +489,34 @@
     }
   }
 }
+/* Whoever has no account and wants none yet goes on here. */
+.dr .dr-on {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 38px;
+  margin-top: 14px;
+  padding: 9px 12px;
+  border: 0.7px solid var(--hair);
+  border-radius: 4px;
+  color: var(--w2);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: start;
+  & b {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  & i {
+    font-style: normal;
+  }
+  &:hover {
+    color: var(--w1);
+    border-color: var(--w4);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .dr form {
     animation: none !important;

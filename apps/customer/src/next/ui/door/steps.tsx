@@ -1,5 +1,5 @@
 /** What stands at the door, one step at a time. Each step has one thing to do, in white; the other ways stand beside it, and a refusal stands at the field it is about. */
-import { useLayoutEffect, useRef, useState, type JSX } from 'react';
+import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Door, Proof } from '../../plug/person.ts';
 import { hour } from '../columns/kit.tsx';
 import { About } from './about.tsx';
@@ -60,7 +60,11 @@ function Name({
   enter,
   turn,
   gotIn,
-}: AtName & { /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean }): JSX.Element {
+  onward,
+}: AtName & {
+  onward?: ReactNode;
+  /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean;
+}): JSX.Element {
   const [name, setName] = useState(() => typed.name),
     [password, setPassword] = useState(''),
     [by, choose] = useState<'code' | 'password'>('code'),
@@ -150,12 +154,13 @@ function Name({
           Create an account
         </button>
       </footer>
+      {gotIn || secret ? null : onward}
     </form>
   );
 }
 
 /** Making an account begins like signing in, with an address and a code: only the right code says whether the address is new. */
-function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.Element {
+function Fresh({ at, enter, turn, brings, onward }: AtName & { brings: boolean; onward?: ReactNode }): JSX.Element {
   const [email, setEmail] = useState(
       // Typed under "Sign in" a moment ago, it doesn't have to be typed again. A handle or a number makes no account.
       () => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? (typed.name.includes('@') ? typed.name : ''),
@@ -202,6 +207,7 @@ function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.E
           Sign in
         </button>
       </footer>
+      {onward}
     </form>
   );
 }
@@ -435,6 +441,7 @@ export function Step({
   gotIn,
   goOn,
   brings,
+  onward,
 }: {
   at: Door;
   door: AtDoor;
@@ -443,6 +450,7 @@ export function Step({
   gotIn: boolean;
   goOn(at: In): void;
   brings: boolean;
+  onward?: ReactNode;
 }): JSX.Element | null {
   const { enter } = door,
     back = backIn(at, part, door, turn);
@@ -455,9 +463,9 @@ export function Step({
   switch (at.at) {
     case 'name':
       return part === 'new' ? (
-        <Fresh at={at} enter={enter} turn={turn} brings={brings} />
+        <Fresh at={at} enter={enter} turn={turn} brings={brings} onward={onward} />
       ) : (
-        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} />
+        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} onward={onward} />
       );
     case 'code':
       return <Code key={at.sentTo} at={at} enter={enter} fresh={part === 'new'} />;

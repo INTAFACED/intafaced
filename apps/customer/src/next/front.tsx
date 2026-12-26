@@ -488,6 +488,12 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         to = from?.room === 'desk' ? from : room;
       go(to, () => history.replaceState(null, '', hrefOf(to)));
     }, [go, room]);
+  /** Without an account: on to a room that is open to everybody. The door leaves no step of the browser's back behind. */
+  const onward = useMemo(
+    () =>
+      visitor ? { plug, phone: now.is === 'phone', go: (to: Visit) => go(to, () => history.replaceState(null, '', hrefOf(to))) } : null,
+    [visitor, plug, now.is, go],
+  );
   /** Signed in: to the room they pressed, or back to where they were. `new` in what they come with says that the account was just made: whatever stands between that and a first room, stands here. */
   const goOn = useCallback(
     ({ back }: In) => {
@@ -595,6 +601,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             leave={lookAround}
             alone={!stands}
             brings={brings.is === 'known' && brings.value}
+            onward={onward}
           />
         </Suspense>
       </Leaves>
