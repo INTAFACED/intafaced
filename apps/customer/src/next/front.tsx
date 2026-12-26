@@ -284,10 +284,13 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [atDoor, plug]);
   const opening = useRef<ReturnType<typeof listenForSide> | null>(null);
   const nav = useRef(0);
+  /** Ends the wait for the files of the step before: only the newest one may start the page again. */
+  const hangs = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
       nav.current += 1;
       opening.current?.cancel();
+      hangs.current?.();
     },
     [],
   );
@@ -297,6 +300,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       door = at.room === 'door',
       target = door ? 'door' : is;
     opening.current?.cancel();
+    hangs.current?.();
     const run = (entry: ReturnType<typeof listenForSide> | null): void => {
       const through = door || doorIs.current,
         change = (): void => {
@@ -318,24 +322,22 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     const entry = standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null;
     opening.current = entry;
     // Its files hang: the page starts again where they were going, as when they are gone.
-    const calm = whenStuck(() => {
-      if (nav.current === turn) void stopped(new Error('A file of the app did not come'), step);
-    });
+    hangs.current = whenStuck(step);
     // The next product is there before the page changes, so nobody looks at an empty one.
     void bring(target).then(
       () => {
-        calm();
         if (nav.current !== turn) {
           entry?.cancel();
           return;
         }
+        hangs.current?.();
         run(entry);
       },
       // Its files are gone, as after a new version: the page starts again where they were going.
       (why: unknown) => {
-        calm();
         entry?.cancel();
         if (nav.current !== turn) return;
+        hangs.current?.();
         void stopped(why, step);
       },
     );

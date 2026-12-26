@@ -2,38 +2,64 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { whenStuck } from './late';
 
-const files: { name: string; startTime: number; duration: number }[] = [];
+const reload = vi.fn();
+let comes: (name: string) => void = () => undefined;
+let answer: () => void = () => undefined;
 beforeEach(() => {
   vi.useFakeTimers();
-  files.length = 0;
-  vi.spyOn(performance, 'getEntriesByType').mockImplementation(() => files as never);
+  sessionStorage.clear();
+  vi.stubGlobal('location', { pathname: '/trade/futures', reload });
+  vi.stubGlobal('fetch', () => new Promise((good) => (answer = () => good(new Response('')))));
+  vi.stubGlobal(
+    'PerformanceObserver',
+    class {
+      constructor(heard: (list: { getEntries(): { name: string }[] }) => void) {
+        comes = (name) => heard({ getEntries: () => [{ name }] });
+      }
+      observe() {}
+      disconnect() {
+        comes = () => undefined;
+      }
+    },
+  );
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
+const later = async (ms: number) => {
+  await vi.advanceTimersByTimeAsync(ms);
+  answer();
+  await vi.advanceTimersByTimeAsync(0);
+};
 
 // Catches: the desk black for good, because one of its files never came and nothing failed.
-it('says once that a file hangs, though the prices go on coming', () => {
-  const stuck = vi.fn();
-  whenStuck(stuck);
-  vi.advanceTimersByTime(9_000);
-  files.push({ name: 'https://x.test/api/v1/together', startTime: performance.now(), duration: 0 });
-  expect(stuck).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(60_000);
-  expect(stuck).toHaveBeenCalledOnce();
+it('starts the page again once when a file hangs, though the prices go on coming, and never in a circle', async () => {
+  const step = vi.fn();
+  whenStuck(step);
+  await later(15_000);
+  comes('https://x.test/api/v1/together');
+  expect(reload).not.toHaveBeenCalled();
+  await later(5_000);
+  expect([step.mock.calls.length, reload.mock.calls.length]).toEqual([1, 1]);
+  whenStuck(step);
+  await later(30_000);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(document.getElementById('stopped')).toBeNull();
 });
 
-// Catches: a thin line on which the page starts again while its files are still arriving, or after they came.
-it('waits while files still come, and is silent once the page stands', () => {
-  const stuck = vi.fn();
-  const end = whenStuck(stuck);
+// Catches: a thin line on which the page starts again while its files still arrive, or in the moment after the last one came.
+it('waits while files still come, and does nothing once the page stands', async () => {
+  const end = whenStuck();
   for (let i = 0; i < 6; i++) {
-    vi.advanceTimersByTime(8_000);
-    files.push({ name: `https://x.test/assets/${i}.js`, startTime: performance.now() - 5_000, duration: 5_000 });
+    await later(18_000);
+    comes(`https://x.test/assets/${i}.js`);
   }
-  expect(stuck).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(20_000);
   end();
-  vi.advanceTimersByTime(60_000);
-  expect(stuck).not.toHaveBeenCalled();
+  answer();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(reload).not.toHaveBeenCalled();
 });

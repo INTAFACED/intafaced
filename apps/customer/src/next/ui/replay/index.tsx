@@ -62,7 +62,8 @@ export function ReplayRoom({
   const walletsState = useLive(plug.person?.wallets ?? NO_WALLETS);
   const ownOwnerState = useLive(replay?.ownOwner ?? NO_OWN_OWNER);
   const ownOwner: ReplayOwnOwner = 'value' in ownOwnerState ? ownOwnerState.value : { address: null, unknown: false };
-  const walletUsed = 'value' in walletsState && walletsState.value.used && ADDRESS_RE.test(walletsState.value.used) ? walletsState.value.used : null;
+  const walletUsed =
+    'value' in walletsState && walletsState.value.used && ADDRESS_RE.test(walletsState.value.used) ? walletsState.value.used : null;
   const ownAddress = ownOwner.address ?? walletUsed;
   const ownAddressRef = useRef(ownAddress);
   ownAddressRef.current = ownAddress;

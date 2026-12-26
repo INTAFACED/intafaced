@@ -3,42 +3,44 @@
  * behind it stayed black without a word: seen on the beta, more than 19 seconds for the desk's own file, while every other one took half a second.
  */
 import { useEffect, useState } from 'react';
-import { stopped } from '../../app/stopped';
+import { startAgain } from '../../app/stopped';
 
 const WORDS_MS = 4_000;
-/** So long without any file of the app coming: on a thin line they come slowly, but one after the other. */
-const STUCK_MS = 10_000;
+/** So long without any file of the app. The largest is about 120 KB, so even a line of 6 KB a second has brought one by then. */
+const STUCK_MS = 20_000;
 
-/** When the last file of the app came, on the page's own clock. */
-const lastFile = (): number =>
-  performance
-    .getEntriesByType('resource')
-    .reduce((last, one) => (one.name.includes('/assets/') ? Math.max(last, one.startTime + one.duration) : last), 0);
-
-/** Calls `then` once, when nothing has come for too long. What it returns ends the wait. */
-export function whenStuck(then: () => void): () => void {
-  const since = performance.now();
-  const look = setInterval(() => {
-    if (performance.now() - Math.max(since, lastFile()) < STUCK_MS) return;
-    clearInterval(look);
-    then();
-  }, 1_000);
-  return () => clearInterval(look);
+/** Starts the page again, once a minute at most, when no file has come for too long. What it returns ends the wait: then nothing happens any more. */
+export function whenStuck(step?: () => void): () => void {
+  let wanted = true,
+    timer: ReturnType<typeof setTimeout>;
+  const wait = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void startAgain(() => wanted, step), STUCK_MS);
+  };
+  // Every file that comes begins the wait anew. The page's own list of them is full after 250 and takes no more, so this listens.
+  const files = new PerformanceObserver((list) => {
+    if (list.getEntries().some(({ name }) => name.includes('/assets/'))) wait();
+  });
+  files.observe({ type: 'resource' });
+  wait();
+  return () => {
+    wanted = false;
+    clearTimeout(timer);
+    files.disconnect();
+  };
 }
 
-/** Whether to say that the page is still coming. When its files hang, it starts again once by itself. */
+/** Whether to say that the page is still coming. */
 export function useLate(missing: boolean): boolean {
   const [late, say] = useState(false);
   useEffect(() => {
     if (!missing) return;
-    const words = setTimeout(() => say(true), WORDS_MS);
-    const end = whenStuck(() => void stopped(new Error('A file of the app did not come')));
+    const words = setTimeout(() => say(true), WORDS_MS),
+      end = whenStuck();
     return () => {
       clearTimeout(words);
       end();
       say(false);
-      // It came after all: what said that the page stopped goes.
-      document.getElementById('stopped')?.remove();
     };
   }, [missing]);
   return late && missing;
