@@ -79,7 +79,7 @@ export function isEmpty(places: readonly Place[] | null, gaps: readonly Gap[] | 
  * What stands in the form. A page that was opened from anywhere (a route, a person, the line at the top) fills it in.
  * Nothing can be moved out of an empty wallet, so the form then begins with bringing money in, but never under the hand of somebody who began already.
  */
-export function useTill(page: Page | undefined, empty: boolean | null = null): [t: Till, set: Set, unsure: boolean] {
+export function useTill(page: Page | undefined, empty: boolean | null = null): [t: Till, set: Set, fresh: boolean] {
   const [t, put] = useState(START),
     was = useRef<Page | undefined>(undefined),
     begun = useRef(false),
@@ -104,8 +104,8 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
     begun.current = true;
     if (empty) set({ mode: 'add', from: 'trading', to: 'wallet' });
   });
-  // Nobody chose anything yet and the wallet isn't read: which form comes first is still open.
-  return [t, set, !page && t === START && empty !== false];
+  // Nobody chose anything yet, so which form comes first is still open until the wallet is read.
+  return [t, set, !page && t === START];
 }
 /** What the form says, as the engine takes it. */
 export function draftOf(plug: Plug, t: Till): MoneyDraft | null {

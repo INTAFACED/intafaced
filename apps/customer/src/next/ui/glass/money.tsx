@@ -6,15 +6,16 @@ import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { add, apportion, div, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
-import type { Dec } from '../../plug.ts';
-import type { Place, Where } from '../../plug/money.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Dec, Live } from '../../plug.ts';
+import type { Gap, Place, Where } from '../../plug/money.ts';
 import { inCents, placesRead, pricesRead } from '../../base/total.ts';
 import { Guard } from '../columns/guard.tsx';
 import { leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, pct, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
-import { keyOf, type Page } from '../columns/trail.ts';
+import { keyOf, known, type Page } from '../columns/trail.ts';
 import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, planOf, useTill } from './money-form.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
@@ -24,6 +25,7 @@ import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
 import './money.css';
 
+const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What opens beside the picture. Anything else (a coin, a trade) rises over the room as it does at Home. */
 const BESIDE: ReadonlySet<string> = new Set([
     'add',
@@ -58,7 +60,10 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     last = trail.at(-1),
     over = !!last && !BESIDE.has(last.k),
     side = over ? undefined : last,
-    [t, set, unsure] = useTill(side, isEmpty(useKnown(plug.money?.places), useKnown(plug.money?.gaps)));
+    places = useLive<readonly Place[]>(plug.money?.places ?? NEVER),
+    gaps = useLive<readonly Gap[]>(plug.money?.gaps ?? NEVER),
+    empty = isEmpty(known(places), known(gaps)),
+    [t, set, fresh] = useTill(side, empty);
   useKnown(plug.money?.ways);
   useKnown(plug.holdings);
   // From a page beside the picture the next one opens after it; whatever rises over the room starts anew.
@@ -135,7 +140,13 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
             <div className="m-scroll" ref={hand} key={form ? 'form' : keyOf(side!)}>
               <Guard>
                 {form ? (
-                  <ColIs.Provider value={HOME}>{away ? <Doors /> : <Form t={t} set={set} unsure={unsure} />}</ColIs.Provider>
+                  <ColIs.Provider value={HOME}>
+                    {away ? (
+                      <Doors />
+                    ) : (
+                      <Form t={t} set={set} unsure={fresh && (empty === true || places.is === 'loading' || gaps.is === 'loading')} />
+                    )}
+                  </ColIs.Provider>
                 ) : (
                   <Beside page={side!} col={col} leave={() => (trail.length > 1 ? back(trail.length - 2) : shut())} />
                 )}
