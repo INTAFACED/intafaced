@@ -1719,6 +1719,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           size: abs(szi),
           entryPrice: amt(p.entryPx, 'entryPx'),
           markPrice: markOfPosition(positionValue, abs(szi)),
+          value: abs(positionValue),
           unrealisedPnl,
           marginMode: isolated ? 'isolated' : 'cross',
           margin: marginPosted(isolated, marginUsed, unrealisedPnl),

@@ -562,6 +562,8 @@ export const venuePositionSchema = z.object({
   size: decimalSchema,
   entryPrice: decimalSchema,
   markPrice: decimalSchema,
+  /** What it is worth, where the venue says so itself. It belongs to this `markPrice`, which is rounded, and to no other price. */
+  value: decimalSchema.optional(),
   unrealisedPnl: signedDecimalSchema,
   marginMode,
   /** What was put in. Below zero on an isolated position whose winnings were taken out while it stayed open. */
