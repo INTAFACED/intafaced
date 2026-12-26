@@ -35,12 +35,19 @@ export interface Told {
 const APART = 10,
   /** So far from the mark they belong to. */ BESIDE = 6;
 /**
- * Beside their mark and in the same order, never over `taken` (the lowest value) or over each other: what has no place of its own is one sum with its neighbour (#19044).
- * `gut` and `end`: where the line begins and ends. `wide`: how wide the words are drawn.
+ * Beside their mark and in the same order, never over `taken` (the lowest value) or over each other: what has no place of its own is one sum with its
+ * neighbour (#19044). Where the line ends there may be no room on either side: then the words reach past now, or stand before the lowest value.
+ * `gut` and `end`: where the line begins and ends. `most`: how far words may reach. `wide`: how wide they are drawn.
  */
 export function movedWords(
   moved: readonly Moved[],
-  { gut, end, taken, wide }: { gut: number; end: number; taken: (from: number, to: number) => boolean; wide: (said: string) => number },
+  {
+    gut,
+    end,
+    most,
+    taken,
+    wide,
+  }: { gut: number; end: number; most: number; taken: readonly { from: number; to: number }[]; wide: (said: string) => number },
 ): readonly Told[] {
   const groups = moved.toSorted((a, b) => a.x - b.x).map((one) => [one]);
   again: for (;;) {
@@ -50,10 +57,10 @@ export function movedWords(
         w = wide(said),
         first = of[0]!.x,
         last = of.at(-1)!.x,
+        free = (to: number) => (from: number) => from >= gut && from + w < to && !taken.some((t) => from < t.to && from + w > t.from),
         // Beside all of its marks, or between them when there is no room outside.
-        fits = [last + BESIDE, first - BESIDE - w, first + BESIDE, last - BESIDE - w].filter(
-          (from) => from >= gut && from + w < end && !taken(from, from + w),
-        ),
+        near = [last + BESIDE, first - BESIDE - w, first + BESIDE, last - BESIDE - w],
+        fits = [...near.filter(free(end)), ...near.filter(free(most)), ...taken.map((t) => t.from - APART - w).filter(free(end))],
         clear = fits.find((from) => from >= (out.at(-1)?.to ?? -Infinity) + APART);
       if (clear !== undefined) out.push({ said, from: clear, to: clear + w, i });
       else if (fits.length) {

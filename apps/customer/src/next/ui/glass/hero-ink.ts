@@ -310,7 +310,6 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
   const ends = top.v - low.v > 0.5 ? [extreme(top, true), extreme(low, false)] : [];
   // money that came or went is not a win, and it is written where it happened, beside the lowest value and never over it
   const taken = ends.filter(({ y }) => Math.abs(y - (bottom - 4)) < 13);
-  const over = (from: number, to: number): boolean => taken.some((e) => from < e.to && to > e.from);
   const moved: { x: number; amount: Dec }[] = [];
   for (const m of l.marks) {
     if (m.is !== 'money' || m.t < l.from) continue;
@@ -323,7 +322,13 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
   }
   g.textAlign = 'left';
   g.fillStyle = tint('t3', 0.55);
-  for (const { said, from } of movedWords(moved, { gut, end: then, taken: over, wide: (word) => g.measureText(word).width }))
+  for (const { said, from } of movedWords(moved, {
+    gut,
+    end: then,
+    most: then + GAP - 12,
+    taken,
+    wide: (word) => g.measureText(word).width,
+  }))
     g.fillText(said, from, bottom - 4);
   // trades that ended: the ones that made or cost the most, as long as they have room
   const beads: number[] = [];
