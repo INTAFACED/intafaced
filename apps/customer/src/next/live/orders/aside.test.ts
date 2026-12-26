@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { VenuePosition } from '../../../features/trade/venue-api';
 import { dec } from './amounts';
-import { bareMargin, type Held } from './aside';
+import { bareMargin, belowZero, type Held } from './aside';
 import type { Orders } from './engine';
 import { exchange, type Exchange } from './exchange.testkit';
 
@@ -143,6 +143,127 @@ describe('what a review says is set aside is what the exchange has set aside', (
     await agrees(x, tab, coin('long', '2', '90'), ['960', '1140']);
     await agrees(x, tab, { do: 'close', market: COIN, share: '0.5', kind: 'limit', price: '110' }, ['1140', '1140']);
     await agrees(x, tab, { do: 'cancel', orders: 'all', market: COIN }, ['1140', '960']);
+  });
+});
+
+// Catches: money added to the zero that an exchange says while more margin is kept than there is, so a review promises what never comes (seen on the
+// beta, 27 Dec 2026). Each figure is an exact string either way, and every other test here has something free.
+describe('what a review says is free after it is what the exchange then says is free', () => {
+  /** Nearly all of the account stands behind one long, and its price fell: more is kept than the account is worth. */
+  async function short(over: Partial<Exchange['state']> = {}, beside?: Draft) {
+    const { x, tab } = counting();
+    Object.assign(x.state, { follows: true }, over);
+    await press(tab, waits(SOL, '10', '95', '90'));
+    await press(tab, waits(ETH, '1', '2900', '2800'));
+    await press(tab, open(BTC, 'long', '9.6', '40000'));
+    if (beside) await press(tab, beside);
+    x.priceTo(BTC, '49000');
+    return { x, tab };
+  }
+  const freeNow = (x: Exchange) => (x.free().startsWith('-') ? '0' : x.free());
+  async function tells(x: Exchange, tab: Orders, draft: Draft): Promise<string | null> {
+    const made = await reviewed(tab, draft);
+    expect(made.preview.before.free, 'before').toBe(freeNow(x));
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(made.preview.after.free, 'after').toBe(freeNow(x));
+    return made.preview.after.free;
+  }
+  const close = { do: 'close', market: BTC, kind: 'market' } as const;
+
+  it.each([{ practice: true }, { practice: false }])('when a losing trade closes that needed more than there was: %o', async (over) => {
+    const { x, tab } = await short(over);
+    expect(Number(x.free())).toBeLessThan(-1000);
+    // What a small part sets free only fills what was short.
+    expect(await tells(x, tab, { ...close, share: '0.05' })).toBe('0');
+    expect(Number(await tells(x, tab, { ...close, share: '0.5' }))).toBeGreaterThan(40_000);
+  });
+
+  it('when all of it closes, and its waiting orders go with it', async () => {
+    const { x, tab } = await short();
+    await tells(x, tab, { ...close, share: '1', orders: 'cancel' });
+  });
+
+  it.each(['1', '0.5', '0.02'])('when everything closes, or a share of each: %s', async (share) => {
+    const { x, tab } = await short({}, open(ETH, 'long', '0.5', '2000'));
+    x.priceTo(ETH, '2950');
+    expect(Number(x.free())).toBeLessThan(-1000);
+    await tells(x, tab, { do: 'close all', share });
+  });
+
+  it('when orders are cancelled, one, or all of them in two markets', async () => {
+    const { x, tab } = await short();
+    expect(await tells(x, tab, { do: 'cancel', orders: 'all', market: SOL })).toBe('0');
+    // Little is short now, and what the other order kept is more than that.
+    x.priceTo(BTC, '49900');
+    x.state.late = '0';
+    await tells(x, tab, { do: 'cancel', orders: 'all' });
+    const again = await short();
+    expect(await tells(again.x, again.tab, { do: 'cancel', orders: 'all' })).toBe('0');
+  });
+
+  it('when a trade is turned around: the new one never counts on what isn’t there', async () => {
+    const { x, tab } = await short();
+    const made = await running(tab.review({ do: 'flip', market: BTC }));
+    if (!('refused' in made)) throw new Error('it was let through');
+    // Closing sets its margin free, and what was short comes off that. The same size again needs at least that much more.
+    expect(made.refused).toBe('next.margin_short');
+    expect(Number(/You need ([\d,.]+) USDC more/.exec(made.words)![1]!.replaceAll(',', ''))).toBeGreaterThan(-Number(x.free()));
+  });
+
+  it('when an order would move while more is kept than there is: nothing is cancelled for a new one that the exchange refuses', async () => {
+    const { x, tab } = await short();
+    const id = x.resting(SOL).find((o) => !o.trigger)!.venueClientOrderId!;
+    expect(await running(tab.review({ do: 'change order', orderId: id, price: '94' }))).toMatchObject({ refused: 'next.margin_short' });
+  });
+
+  it('when a trade has its own margin', async () => {
+    const { x, tab } = await short({ practice: true }, open(ETH, 'long', '1', '2000'));
+    x.alone(ETH, '700');
+    x.priceTo(ETH, '2950');
+    expect(Number(x.free())).toBeLessThan(-1000);
+    const taken = await reviewed(tab, { do: 'margin', market: ETH, change: 'take', amount: '100' });
+    expect([taken.preview.after.free, taken.preview.ownMargin!.after!.free]).toEqual(['0', '0']);
+    expect(await tells(x, tab, { do: 'close', market: ETH, share: '1', kind: 'market', orders: 'cancel' })).toBe('0');
+    await tells(x, tab, { ...close, share: '1' });
+  });
+});
+
+describe('how far below zero it is where an exchange says that nothing is free', () => {
+  const trade = (over: Partial<VenuePosition>) =>
+    ({
+      symbol: BTC,
+      side: 'long',
+      size: '1',
+      margin: '1200',
+      unrealisedPnl: '-300',
+      marginMode: 'cross',
+      leverageBps: 50_000,
+      ...over,
+    }) as VenuePosition;
+  const account = (positions: readonly VenuePosition[], over: object = {}, practice?: true): Held => {
+    const summary = { asset: 'USDC', equity: '1000', free: '0', usedMargin: '1200', ...over } as Held['summary'];
+    return { summary, orders: [], positions, status: { venue: practice ? { practice } : {} } };
+  };
+  it('is said only where the account’s own figures tell it', () => {
+    const shared = [trade({})];
+    expect(belowZero(account(shared), BTC, true)).toBe(dec('-200'));
+    expect(belowZero(account(shared, {}, true), BTC, false)).toBe(dec('-200'));
+    // A trade with its own margin: the practice exchange counts its loss beside that margin, the other one in it.
+    const alone = [trade({ marginMode: 'isolated' })];
+    expect(belowZero(account(alone, { equity: '800' }, true), BTC, false)).toBe(dec('-100'));
+    expect(belowZero(account(alone), BTC, false)).toBe(dec('-200'));
+    // Above ten times something more is kept back, and only an order that shares the margin gets it back.
+    const high = [trade({ leverageBps: 200_000 })];
+    expect([belowZero(account(high), BTC, true), belowZero(account(high), BTC, false)]).toEqual([dec('-200'), null]);
+    // The exchange keeps more, or less, in one market than its figures say.
+    expect(belowZero(account(shared, { heldAt: [{ symbol: ETH, heldMore: '5' }] }), BTC, true)).toBeNull();
+    // Another list of markets has money of its own, unless all of it is one balance.
+    expect(belowZero(account(shared), 'xyz:X-PERP', true)).toBeNull();
+    expect(belowZero(account(shared, { whole: { known: true, value: '1000' } }), 'xyz:X-PERP', true)).toBe(dec('-200'));
+    // By these figures something is free, and the exchange says nothing is: it keeps what they don't show.
+    expect(belowZero(account(shared, { usedMargin: '900' }), BTC, true)).toBeNull();
+    expect(belowZero(account(shared, { usedMargin: '1000' }), BTC, true)).toBe(0n);
   });
 });
 

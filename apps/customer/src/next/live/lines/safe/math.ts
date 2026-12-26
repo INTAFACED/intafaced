@@ -43,6 +43,17 @@ export function divFloor(a: bigint, b: bigint): bigint {
   return -((-a + b - 1n) / b);
 }
 
+export function divHalfUp(a: bigint, b: bigint): bigint {
+  if (b === 0n) throw new Error('Division by zero');
+  const negative = a < 0n !== b < 0n;
+  const n = a < 0n ? -a : a;
+  const d = b < 0n ? -b : b;
+  const q = n / d;
+  const r = n % d;
+  const rounded = r * 2n >= d ? q + 1n : q;
+  return negative ? -rounded : rounded;
+}
+
 export function mulCeil(a: bigint, b: bigint): bigint {
   return divCeil(a * b, SCALE);
 }
@@ -59,8 +70,13 @@ export function roundStepCeil(v: bigint, step: bigint): bigint {
   return divCeil(v, step) * step;
 }
 
+export function roundStepHalfUp(v: bigint, step: bigint): bigint {
+  return divHalfUp(v, step) * step;
+}
+
 export const roundCentsFloor = (v: bigint): bigint => roundStepFloor(v, CENT);
 export const roundCentsCeil = (v: bigint): bigint => roundStepCeil(v, CENT);
+export const roundCentsHalfUp = (v: bigint): bigint => roundStepHalfUp(v, CENT);
 
 export function roundDecimalsFloor(v: bigint, decimals: number): bigint {
   const step = 10n ** BigInt(18 - Math.max(0, Math.min(18, decimals)));
@@ -90,10 +106,10 @@ export function parseExactDec(raw: Dec | null | undefined, nonNeg = false): bigi
   return val;
 }
 
-/** Format a non-negative scaled bigint as a dollar string with explicit rounding direction (`floor` or `ceil`). */
-export function formatUsd(v: bigint, rounding: 'floor' | 'ceil'): string {
+/** Format a non-negative scaled bigint as a dollar string with explicit rounding direction (`floor`, `ceil`, or `half-up`). */
+export function formatUsd(v: bigint, rounding: 'floor' | 'ceil' | 'half-up'): string {
   const safe = v < 0n ? 0n : v;
-  const rounded = rounding === 'ceil' ? roundCentsCeil(safe) : roundCentsFloor(safe);
+  const rounded = rounding === 'ceil' ? roundCentsCeil(safe) : rounding === 'half-up' ? roundCentsHalfUp(safe) : roundCentsFloor(safe);
   const whole = rounded / SCALE;
   const cents = (rounded % SCALE) / CENT;
   const grouped = whole.toString().replace(/\B(?=(\d{3})+$)/g, ',');

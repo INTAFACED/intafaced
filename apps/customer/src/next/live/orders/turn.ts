@@ -52,7 +52,7 @@ function onceClosed(f: Facts, { position, brings, result }: CloseOrder): Facts {
     summary:
       summary &&
       ({
-        ...withMoreFree(summary, back),
+        ...withMoreFree(f, back),
         equity: moved(summary.equity, more),
         usedMargin: moved(summary.usedMargin, -margin),
         ...(cross?.known ? { crossAvailable: { known: true, value: moved(cross.value, isolated ? back : add(more, kept)) } } : {}),

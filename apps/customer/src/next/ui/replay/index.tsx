@@ -831,7 +831,9 @@ export function ReplayRoom({
             <span className="rp-quiet-crumb">
               {showingTrade || scenario.partialSearch ? (
                 <>
-                  <b>{titleLead}</b> · {windowLabel}
+                  <b>{titleLead}</b>
+                  {'\u00a0· '}
+                  <span className="rp-when">{windowLabel}</span>
                 </>
               ) : (
                 windowLabel
