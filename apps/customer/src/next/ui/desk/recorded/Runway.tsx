@@ -2,6 +2,7 @@
  * Stands under the position of the recorded hour: how much room is left between the price and the one that ends it. It goes with the price while the ten
  * minutes run, and below it stands what the exchange did, each at its own second.
  */
+import type { CSSProperties } from 'react';
 import { abs, cmp, sub, toPixel } from '../../../base/dec';
 import { clockTime } from '../../../base/shared';
 import { base, cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
@@ -30,6 +31,21 @@ export function Runway() {
     at = (value: string): number => (end ? Math.max(0, Math.min(100, (toPixel(abs(sub(value, end))) / (span || 1)) * 100)) : 0),
     over = r && end ? cmp(r.mark, end) * (r.side === 'long' ? 1 : -1) <= 0 : false,
     left = r && end ? abs(sub(r.mark, end)) : null;
+  const rows = events
+      .slice(many ? -12 : -3)
+      .reverse()
+      .map((e, i) => ({
+        key: `${e.atMs}:${i}`,
+        time: clockTime(e.atMs, 'device', { seconds: true, bare: true }),
+        did: `${DID[e.what as keyof typeof DID]}${e.side === 'sell' ? 'Sold' : 'Bought'} ${units(e.size)} ${base(e.symbol)} at ${price(
+          e.price,
+          list?.find((x) => x.id === e.symbol),
+        )}`,
+        made: cash(e.realisedPnl, true),
+        tone: tone(e.realisedPnl),
+      })),
+    // Every column is as wide as the longest of them, so that no sum stands on another one.
+    long = Math.max(0, ...rows.map((x) => x.time.length + x.did.length + x.made.length));
   return (
     <div className="runway" data-many={(many && held > 0) || undefined}>
       {/* With several trades their rows need the place, and the room to that price stands beside the chart as well. */}
@@ -57,24 +73,15 @@ export function Runway() {
           </span>
         </div>
       )}
-      {events.length > 0 && (
-        <ul>
-          {events
-            .slice(many ? -12 : -3)
-            .reverse()
-            .map((e, i) => {
-              const its = list?.find((x) => x.id === e.symbol);
-              return (
-                <li key={`${e.atMs}:${i}`}>
-                  <time>{clockTime(e.atMs, 'device', { seconds: true, bare: true })}</time>
-                  <span>
-                    {DID[e.what as keyof typeof DID]}
-                    {e.side === 'sell' ? 'Sold' : 'Bought'} {units(e.size)} {base(e.symbol)} at {price(e.price, its)}
-                  </span>
-                  <span className={tone(e.realisedPnl)}>{cash(e.realisedPnl, true)}</span>
-                </li>
-              );
-            })}
+      {rows.length > 0 && (
+        <ul style={{ '--long': long } as CSSProperties}>
+          {rows.map((x) => (
+            <li key={x.key}>
+              <time>{x.time}</time>
+              <span>{x.did}</span>
+              <span className={x.tone}>{x.made}</span>
+            </li>
+          ))}
         </ul>
       )}
     </div>

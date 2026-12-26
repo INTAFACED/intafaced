@@ -30,6 +30,15 @@ function turned(n: Node, other: boolean): Node | null {
       // Its place goes to its neighbour, and everything else stays where it is.
     } else if (sizes.length) sizes[sizes.length - 1]! += size + GAP;
   });
+  // No order waits in these minutes, and the rows of the trades say more there than here. So the trades get a part of that box.
+  const is = (g: string): number => parts.findIndex((p) => isGroup(p) && p.g === g),
+    trades = is('foot'),
+    orders = is('orders');
+  if (trades >= 0 && orders >= 0) {
+    const part = sizes[orders]! * 0.3;
+    sizes[orders]! -= part;
+    sizes[trades]! += part;
+  }
   return parts.length ? { ...n, parts, sizes } : null;
 }
 /** So wide is a chart that keeps enough of the hour beside the question. A narrower one gets the place of the small charts too. */

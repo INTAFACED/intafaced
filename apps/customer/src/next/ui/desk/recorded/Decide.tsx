@@ -200,7 +200,7 @@ export function Decide({
   const closed = closes.earns?.amount ?? null,
     turned = turns?.price && turns.fee !== null ? sub(add(r.profit, moved(r.side, r.size, r.mark, turns.price)), turns.fee) : null,
     ways: readonly Way[] = [
-      { name: many ? 'Close all' : 'Close', on: near === 'close', at: () => (many ? brings : closed) },
+      { name: many ? 'Close all' : 'Close', on: near === 'close', at: () => (many ? brings : closed), spare: 1 },
       {
         name: many ? `${m.base} stop` : 'Stop',
         on: near === 'stop',
@@ -210,9 +210,10 @@ export function Decide({
             : add((long ? cmp(x.price, stop) <= 0 : cmp(x.price, stop) >= 0) ? guards.ifStop : x.profit, beside(x)),
       },
       many
-        ? { name: `Close ${m.base}`, on: near === 'third', at: (x) => closed && add(closed, beside(x)) }
+        ? { name: `Close ${m.base}`, on: near === 'third', spare: 2, at: (x) => closed && add(closed, beside(x)) }
         : {
             name: 'Reverse',
+            spare: 2,
             on: near === 'third',
             at: (x) => (turned && turns?.price ? add(turned, moved(long ? 'short' : 'long', r.size, turns.price, x.price)) : null),
           },
