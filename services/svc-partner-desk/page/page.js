@@ -5,7 +5,7 @@ import { makeGroup } from './group.js';
 import { LOGO, Mark, clock, h, put, short } from './kit.js';
 import { makeMember } from './member.js';
 import { onOver, person, signOut, store } from './person.js';
-import { api, isPractice, now, settings } from './service.js';
+import { api, isPractice, isShut, now, settings } from './service.js';
 import { HOST, Press, back, closeSheet, copy, linkFor, state, toast } from './shared.js';
 
 export const root = document.getElementById('app'),
@@ -196,7 +196,7 @@ export const reach = (yes) => {
   if (yes) knownAt = now();
   if (liveIs.classList.contains('off') === !yes) return;
   liveIs.classList.toggle('off', !yes);
-  put(liveIs, h('i'), yes ? live() : `Can’t be reached, as of ${clock(knownAt)}`);
+  put(liveIs, h('i'), yes ? live() : isShut() ? 'Load the page again to sign in' : `Can’t be reached, as of ${clock(knownAt)}`);
 };
 export const watchPanes = () => window.__panes?.();
 
