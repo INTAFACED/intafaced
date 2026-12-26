@@ -14,6 +14,7 @@ import { Over } from '../over/index.tsx';
 import type { Turn } from './back-in.tsx';
 import { SAFE } from './parts.tsx';
 import { Step } from './steps.tsx';
+import { forgetTyped } from './typed.ts';
 import './door.css';
 
 export type AtDoor = Pick<Person, 'door' | 'enter' | 'removal'>;
@@ -55,6 +56,10 @@ export default function DoorSheet({
     const now = known(door.door.read());
     if (told && now?.at === 'name' && now.said !== undefined) turn();
   }, [told, turn, door]);
+  const isIn = at?.at === 'in';
+  useEffect(() => {
+    if (isIn) forgetTyped();
+  }, [isIn]);
   // Whoever has nothing to read is on their way at once.
   const through = at?.at === 'in' && at.codesLeft === undefined && !at.limits?.length ? at : null;
   useEffect(() => {

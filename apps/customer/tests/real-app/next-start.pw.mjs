@@ -100,10 +100,10 @@ test('J-identity-01 #2 a missing list is visible and a short or listed password 
   const who = await begin(page);
   await yes(page, 'No').check();
   const password = field(page, 'Choose a password');
-  await expect(page.getByText('Take 12 letters or more.', { exact: true })).toBeVisible(wait);
+  await expect(page.getByText('Take 12 characters or more.', { exact: true })).toBeVisible(wait);
   await password.fill('short');
   await open(page);
-  await expect(alert(page)).toContainText('12 letters');
+  await expect(alert(page)).toContainText('12 characters');
   await password.fill('TEST-breached-password-0001');
   await refused(page, 'auth.password_breached', /stolen/);
   await password.fill(who.password);

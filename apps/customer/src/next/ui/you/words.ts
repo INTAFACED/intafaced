@@ -154,7 +154,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
     case 'renew password':
       return one('Take a new password', 'Send me a code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
         lead: 'We send a code to your mail. Only a password set that way opens your account again, so that nobody can do it who knows the old one.',
-        fields: [{ id: 'password', label: 'The new one', kind: 'password new', hint: '12 letters or more' }],
+        fields: [{ id: 'password', label: 'The new one', kind: 'password new', hint: '12 characters or more' }],
         leaves: 'sign in',
       });
     case 'add passkey':
@@ -211,7 +211,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       return one('Take a new password', 'Change it', (v) => ({ do: 'change password', now: v['now'] ?? '', next: v['password'] ?? '' }), {
         fields: [
           { id: 'now', label: 'The one you have', kind: 'password now' },
-          { id: 'password', label: 'The new one', kind: 'password new', hint: '12 letters or more' },
+          { id: 'password', label: 'The new one', kind: 'password new', hint: '12 characters or more' },
         ],
       });
     case 'set idle sign-out':
