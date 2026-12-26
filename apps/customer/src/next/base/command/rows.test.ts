@@ -629,6 +629,9 @@ it('runs Allow alerts on this device directly from command line and handles 6-di
   const hostPerson = vi.fn();
   const plug = basePlug({
     person: partial<NonNullable<Plug['person']>>({
+      standing: live(partial<import('../../plug/person.ts').Standing>({ tier: '1' })),
+      devices: live([]),
+      security: live(partial<import('../../plug/person.ts').Security>({ methods: [], keys: [], devices: [] })),
       can: (what) => what === 'tell me by',
       before: () => ({ takes: [], refused: null }),
       do: async (order) => {
