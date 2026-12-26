@@ -47,6 +47,19 @@ export function useAskAhead(feed: Live<unknown>): void {
   }, [feed]);
 }
 
+let atHand: { plug: Plug; wants(): readonly Live<unknown>[] } | null = null;
+/**
+ * What the hidden desk shows beside its first things, such as its small charts: too much to ask for everybody who only sits on Home, so it waits for a hand
+ * on the way there. `wants` is worked out only then, because a hidden room doesn't hear of prices that came after it was built. Only what anybody may read.
+ */
+export function useAskAtHand(plug: Plug, wants: () => readonly Live<unknown>[]): void {
+  atHand = { plug, wants };
+}
+/** A hand rests on the way to the desk, or presses it. A desk that was built for somebody else is not asked. */
+export function askDesk(plug: Plug): void {
+  if (atHand?.plug === plug) for (const feed of atHand.wants()) askNow(feed);
+}
+
 /** For a press that opens a chart: its question leaves with the press, and the page is drawn while the answer is on its way. */
 export function askNow(feed: Live<unknown> | undefined): void {
   if (feed?.read().is === 'loading') ask(feed);

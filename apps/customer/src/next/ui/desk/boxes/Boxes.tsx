@@ -24,7 +24,7 @@ import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
 import { Strip } from '../parts/Markets';
-import { useBox } from '../chart';
+import { madeOf, useBox } from '../chart';
 import { metaOf, type Box, type Link } from './desks';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { glide, Hand, place } from './hand';
@@ -39,6 +39,7 @@ import './narrow.css';
 import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
+import { useAskAtHand } from '../../../base/ask-ahead';
 
 function MarketBar({ market }: { market: string }) {
   const preview = usePreviewMarket(),
@@ -144,6 +145,13 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       ),
     );
   }, [p, seat]);
+  // The small charts are drawn one picture after the rest and would ask for their candles only then. They stood last, in a wide window half a second.
+  const { market } = useShell();
+  useAskAtHand(p, () =>
+    bench.store
+      .soon(market)
+      .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step))),
+  );
   useEffect(() => bench.store.listen(), [bench]);
   useEffect(() => {
     const meet = () => bench.store.meet(!!val(p.markets.read()) && !!val(p.quotes.read()) && !!val(p.positions.read()));
