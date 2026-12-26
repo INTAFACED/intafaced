@@ -1014,8 +1014,9 @@ body {
     line-height: 26px;
     font-size: 10px;
   }
+  /* as wide as the longest line under a name (`lengthOf`) */
   & .trade > .name {
-    flex: 0 0 118px;
+    flex: 0 0 max(118px, calc(var(--said, 0) * 5.5px));
   }
   & b {
     display: block;
@@ -1205,7 +1206,7 @@ body {
     display: none;
   }
   .home .trades .trade > .name {
-    flex-basis: 104px;
+    flex-basis: max(104px, calc(var(--said, 0) * 5.5px));
   }
 }
 /* In a narrow card a name stays whole: first what a coin made today steps back (the card of the last 24 hours says it), and of a trade the way to its ends. */

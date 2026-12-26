@@ -914,9 +914,15 @@ export function CostliestTenMinutes() {
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
   if (!house?.plug.replay || !house.leave) return null;
   const label = borrowed ? 'Costliest ten minutes' : 'Your costliest ten minutes';
-  const meta = seen
-    ? `${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${signedUsd(seen.traderChangeBeforeFunding)}` : ''}`
-    : 'Live them twice';
+  const meta = !seen ? (
+    'Live them twice'
+  ) : seen.traderChangeBeforeFunding === undefined ? (
+    utcDateTime(seen.startMs)
+  ) : (
+    <>
+      {utcDateTime(seen.startMs)} · <span className="ft-whole">{signedUsd(seen.traderChangeBeforeFunding)}</span>
+    </>
+  );
   return (
     <button type="button" className="ft-query" onClick={() => house.leave?.({ room: 'replay' })}>
       <span>

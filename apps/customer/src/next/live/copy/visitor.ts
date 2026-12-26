@@ -10,7 +10,7 @@ import { cell } from '../cell';
 import { derive, type Store } from '../store';
 import { foundOf } from './index';
 import { keep, KEPT_MS, keptOne, type Kept } from './kept';
-import { failed, NOT_SENT, type Reading } from './words';
+import { failed, NOT_LENT, NOT_SENT, type Reading } from './words';
 
 export interface VisitorDeps {
   api(): ApiClient;
@@ -81,6 +81,9 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
         answer = await ask(of.from);
         continue;
       }
+      // What is lent changes with the day, and the number of one from before names nothing then. They typed no address, so none is called wrong.
+      if (answer.ok && 'book' in of.from && answer.data.reading?.failure === 'not_an_address')
+        return anew ? no('no answer', NOT_LENT) : drop();
       if (answer.ok && answer.data.reading) {
         lost = 0;
         const now = say(told(answer.data.reading));

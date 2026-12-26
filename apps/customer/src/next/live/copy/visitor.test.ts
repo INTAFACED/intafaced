@@ -157,6 +157,26 @@ it('a borrowed history queued behind a busy minute can still arrive without aski
   expect(requests.filter((input) => 'book' in input)).toHaveLength(1);
 });
 
+// Catches: "That is not an address. One begins with 0x and has 42 characters." for somebody who typed none: they had borrowed a public account, and
+// after an update it was no longer among those offered (seen on the beta).
+it('a borrowed account that is no longer offered leads back to the start, and never speaks of an address', async () => {
+  const lent = { ...whole, found: { ...found, address: null, history: past } };
+  const first = page([lent]);
+  void first.part.read({ book: '7' });
+  await pass();
+  first.close();
+  const gone: Reading = { ...going, state: 'failed', failure: 'not_an_address' };
+  const again = page([null, gone]);
+  await pass();
+  expect(asked(again.sent, 'accountLook.read').at(-1)).toMatchObject({ book: '7' });
+  expect(again.last()).toEqual({ at: 'none' });
+  expect(tab.size).toBe(0);
+  const pressed = page([gone]);
+  const answer = pressed.part.read({ book: '7' });
+  await pass();
+  expect(await answer).toMatchObject({ at: 'failed', words: expect.stringContaining('Borrow another one') });
+});
+
 // Catches: a phone that loads the page anew on the way back from the mail with the code, and has forgotten the account they were about to keep.
 it('a page that begins anew shows it again, and reads it again when our service has forgotten it', async () => {
   const first = page([whole]);
