@@ -236,7 +236,7 @@ test('a review leads somebody who is not signed in to the sign-in', async () => 
   );
   await act(async () => {});
   expect(box.textContent).toContain('This needs your account.');
-  expect(box.textContent).not.toMatch(/Connect the wallet|Hold to/);
+  expect(box.textContent).not.toMatch(/Connect the wallet|Hold to|Your trading account/);
   const button = [...box.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes('Sign in'))!;
   await act(async () => button.click());
   expect(left).toEqual(['door']);

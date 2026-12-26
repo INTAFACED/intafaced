@@ -194,7 +194,8 @@ export function useFigures(
   { r, no, step, retired }: { r: Reviewed | null; no: string | null; step: Step | undefined; retired: boolean },
 ): Preview | undefined {
   const plug = usePlug(),
-    counts = !r && !retired && draft.do !== 'cancel',
+    // Without an account there is no "now" and no "after": the table would be a column of dashes over the sign-in.
+    counts = !useDoor() && !r && !retired && draft.do !== 'cancel',
     waits = counts && !no,
     key = JSON.stringify(draft),
     asWritten = useMemo(() => (waits ? plug.preview(JSON.parse(key) as Draft) : undefined), [plug, waits, key]);
