@@ -229,7 +229,12 @@ export function createBrowserInPageVoice(): InPageVoiceBackend {
           fetch(VOICE_MODEL.url, { method: 'HEAD', credentials: 'same-origin' }),
           fetch(VOICE_CPU_WASM_URL, { method: 'HEAD', credentials: 'same-origin' }),
         ]);
-        return modelRes.ok && wasmRes.ok;
+        if (!modelRes.ok || !wasmRes.ok) return false;
+        const modelType = modelRes.headers.get('content-type')?.toLowerCase() ?? '';
+        const modelLen = Number(modelRes.headers.get('content-length'));
+        const wasmType = wasmRes.headers.get('content-type')?.toLowerCase() ?? '';
+        if (modelType.includes('text/html') || wasmType.includes('text/html')) return false;
+        return modelLen === VOICE_MODEL.bytes && wasmType.includes('wasm');
       } catch {
         return false;
       }

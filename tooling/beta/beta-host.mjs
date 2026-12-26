@@ -20,7 +20,7 @@ import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
-import { voiceAssetsReady } from '../voice/prepare-assets.mjs';
+import { voiceAssetsFastReady } from '../voice/prepare-assets.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -204,29 +204,81 @@ export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { en
   return { line: `anvil: ${ANVIL_IMAGE} ${have ? 'on the box' : 'pulled'}; the stack runs its TEST chain with ${paths.anvil}`, fresh };
 }
 
+const VOICE_RETRY_BACKOFF_MS = 60 * 60_000;
+const voiceAssetTasks = new Map();
+
 export function ensureVoiceAssets(
   paths,
-  sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 25 * 60_000 }),
-  ready = voiceAssetsReady,
+  {
+    spawnChild = (cmd, args) => {
+      const child = spawn(cmd, args, { stdio: 'ignore' });
+      child.unref();
+      return child;
+    },
+    ready = voiceAssetsFastReady,
+    now = () => Date.now(),
+    backoffMs = VOICE_RETRY_BACKOFF_MS,
+    tasks = voiceAssetTasks,
+  } = {},
 ) {
-  if (!paths.voiceAssets) return { ready: false, line: 'voice: no voice-assets directory configured' };
+  if (!paths.voiceAssets) return { ready: false, pending: false, line: 'voice: no voice-assets directory configured' };
+  const key = path.resolve(paths.voiceAssets);
+  const state = tasks.get(key) ?? { inFlight: false, failedAt: null, lastError: null };
+  tasks.set(key, state);
+
   if (ready(paths.voiceAssets)) {
-    return { ready: true, line: `voice: self-hosted speech assets verified in ${paths.voiceAssets}` };
+    state.failedAt = null;
+    state.lastError = null;
+    return { ready: true, pending: false, line: `voice: self-hosted speech assets ready in ${paths.voiceAssets}` };
+  }
+  if (state.inFlight) {
+    return { ready: false, pending: true, line: `voice: preparing self-hosted speech assets in background (${paths.voiceAssets})` };
+  }
+  if (state.failedAt !== null && now() - state.failedAt < backoffMs) {
+    return {
+      ready: false,
+      pending: false,
+      line: `voice: prepare-assets backed off after failure (${state.lastError ?? 'unknown'}); retrying later`,
+    };
   }
   const script = path.join(paths.checkout, 'tooling', 'voice', 'prepare-assets.mjs');
   if (!fs.existsSync(script)) {
-    return { ready: false, line: 'voice: checkout has no tooling/voice/prepare-assets.mjs; browser falls back to native speech' };
+    return {
+      ready: false,
+      pending: false,
+      line: 'voice: checkout has no tooling/voice/prepare-assets.mjs; browser falls back to native speech',
+    };
   }
-  const built = sh(process.execPath, [script, '--out', paths.voiceAssets]);
-  if (built.status === 0 && ready(paths.voiceAssets)) {
-    return { ready: true, line: `voice: prepared and verified self-hosted speech assets in ${paths.voiceAssets}` };
+
+  let child;
+  try {
+    child = spawnChild(process.execPath, [script, '--out', paths.voiceAssets]);
+  } catch (err) {
+    state.failedAt = now();
+    state.lastError = err instanceof Error ? err.message : String(err);
+    return { ready: false, pending: false, line: `voice: could not start prepare-assets (${state.lastError})` };
   }
-  const why =
-    String(built.stderr ?? '')
-      .trim()
-      .split('\n')
-      .slice(-1)[0] || `exit ${built.status ?? 'null'}`;
-  return { ready: false, line: `voice: prepare-assets failed (${why}); in-page speech stays off until assets are present` };
+  state.inFlight = true;
+  const finish = (ok, why) => {
+    if (!state.inFlight) return;
+    state.inFlight = false;
+    if (ok && ready(paths.voiceAssets)) {
+      state.failedAt = null;
+      state.lastError = null;
+      log(paths, `voice: prepared and verified self-hosted speech assets in ${paths.voiceAssets}`);
+    } else {
+      state.failedAt = now();
+      state.lastError = why;
+      log(paths, `voice: prepare-assets failed (${why}); backing off before retry`);
+    }
+  };
+  child.once('error', (err) => finish(false, err instanceof Error ? err.message : String(err)));
+  child.once('exit', (code, signal) => finish(code === 0, signal ? `signal ${signal}` : `exit ${code ?? 'null'}`));
+  return {
+    ready: false,
+    pending: true,
+    line: `voice: started background preparation of self-hosted speech assets into ${paths.voiceAssets}`,
+  };
 }
 
 function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
@@ -1380,7 +1432,7 @@ export async function round(paths = betaPaths(), io = {}) {
     if (move) {
       const co = git(paths.checkout, 'checkout', '--quiet', '--detach', sha);
       if (co.status !== 0) return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, ...base };
-      if (!speech.ready) {
+      if (!speech.ready && !speech.pending) {
         speech = voice(paths);
         log(paths, speech.line);
       }

@@ -151,6 +151,23 @@ function buildRuntimes(dir) {
   }
 }
 
+export function voiceAssetsFastReady(dir = defaultVoiceAssetsDir()) {
+  const modelStat = fs.statSync(path.join(dir, VOICE_MODEL.file), { throwIfNoEntry: false });
+  if (!modelStat || !modelStat.isFile() || modelStat.size !== VOICE_MODEL.bytes) return false;
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(dir, 'runtime-manifest.json'), 'utf8'));
+  } catch {
+    return false;
+  }
+  if (manifest?.emsdkImage !== EMSDK_IMAGE) return false;
+  for (const name of VOICE_RUNTIME_FILES) {
+    const st = fs.statSync(path.join(dir, name), { throwIfNoEntry: false });
+    if (!st || !st.isFile() || st.size === 0 || manifest?.files?.[name]?.bytes !== st.size) return false;
+  }
+  return true;
+}
+
 export function voiceAssetsReady(dir = defaultVoiceAssetsDir()) {
   return runtimesReady(dir) && modelReady(dir);
 }

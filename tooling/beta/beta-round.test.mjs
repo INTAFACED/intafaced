@@ -1472,43 +1472,73 @@ test('a no-op switch skips redundant verify launch and unchanged deps skip pnpm 
   assert.ok(steps(full.seen).includes('stop') && steps(full.seen).includes('launch'), 'changed settings still stop and verify launch');
 });
 
-test('ensureVoiceAssets skips when verified, invokes prepare-assets when missing, and degrades cleanly on failure', () => {
+test('ensureVoiceAssets runs asynchronously without blocking, deduplicates in-flight work, and backs off on failure', () => {
   const paths = home();
+  const tasks = new Map();
   const calls = [];
-  const verified = ensureVoiceAssets(
-    paths,
-    (...a) => {
-      calls.push(a);
-      return { status: 0, stderr: '' };
-    },
-    () => true,
-  );
-  assert.equal(verified.ready, true);
+  let clock = 1_000;
+  let prepared = false;
+  const listeners = [];
+  const fakeSpawn = (cmd, args) => {
+    const handlers = {};
+    calls.push([cmd, args]);
+    const child = {
+      once(ev, fn) {
+        handlers[ev] = fn;
+      },
+    };
+    listeners.push(handlers);
+    return child;
+  };
+
+  const already = ensureVoiceAssets(paths, { spawnChild: fakeSpawn, ready: () => true, now: () => clock, tasks });
+  assert.equal(already.ready, true);
   assert.equal(calls.length, 0);
 
   const script = path.join(paths.checkout, 'tooling', 'voice', 'prepare-assets.mjs');
   fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.writeFileSync(script, '// stub\n');
 
-  let prepared = false;
-  const built = ensureVoiceAssets(
-    paths,
-    (cmd, args) => {
-      calls.push([cmd, args]);
-      prepared = true;
-      return { status: 0, stderr: '' };
-    },
-    () => prepared,
-  );
-  assert.equal(built.ready, true);
+  const first = ensureVoiceAssets(paths, { spawnChild: fakeSpawn, ready: () => prepared, now: () => clock, tasks });
+  assert.equal(first.ready, false);
+  assert.equal(first.pending, true);
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0][1], [script, '--out', paths.voiceAssets]);
 
-  const failed = ensureVoiceAssets(
-    paths,
-    () => ({ status: 1, stderr: 'docker unavailable\n' }),
-    () => false,
-  );
-  assert.equal(failed.ready, false);
-  assert.match(failed.line, /docker unavailable/);
+  // Second call while still running does not spawn another child.
+  const dup = ensureVoiceAssets(paths, { spawnChild: fakeSpawn, ready: () => prepared, now: () => clock, tasks });
+  assert.equal(dup.pending, true);
+  assert.equal(calls.length, 1);
+
+  // Failure triggers backoff so subsequent rounds do not retry immediately.
+  listeners[0].exit(1, null);
+  clock += 10_000;
+  const backedOff = ensureVoiceAssets(paths, {
+    spawnChild: fakeSpawn,
+    ready: () => prepared,
+    now: () => clock,
+    backoffMs: 60_000,
+    tasks,
+  });
+  assert.equal(backedOff.ready, false);
+  assert.equal(backedOff.pending, false);
+  assert.match(backedOff.line, /backed off/);
+  assert.equal(calls.length, 1);
+
+  // Once backoff elapses, a retry starts and completes cleanly.
+  clock += 60_000;
+  const retry = ensureVoiceAssets(paths, {
+    spawnChild: fakeSpawn,
+    ready: () => prepared,
+    now: () => clock,
+    backoffMs: 60_000,
+    tasks,
+  });
+  assert.equal(retry.pending, true);
+  assert.equal(calls.length, 2);
+  prepared = true;
+  listeners[1].exit(0, null);
+  const done = ensureVoiceAssets(paths, { spawnChild: fakeSpawn, ready: () => prepared, now: () => clock, tasks });
+  assert.equal(done.ready, true);
+  assert.equal(calls.length, 2);
 });

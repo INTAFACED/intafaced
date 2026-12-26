@@ -101,28 +101,10 @@ async function loadVerifiedModel({ modelUrl, modelSha256, modelBytes, cacheName 
   return { buf, cached: false };
 }
 
-async function loadWasmBytes(url, cacheName) {
-  const cache = await openCache(cacheName);
-  if (cache) {
-    try {
-      const hit = await cache.match(url);
-      if (hit) return await hit.arrayBuffer();
-    } catch {}
-  }
+async function loadWasmBytes(url) {
   const res = await fetch(url, { credentials: 'same-origin' });
   if (!res.ok) throw new Error(`Voice runtime fetch failed (${res.status})`);
-  const buf = await res.arrayBuffer();
-  if (cache) {
-    try {
-      await cache.put(
-        url,
-        new Response(new Blob([buf], { type: 'application/wasm' }), {
-          headers: { 'content-type': 'application/wasm' },
-        }),
-      );
-    } catch {}
-  }
-  return buf;
+  return res.arrayBuffer();
 }
 
 async function supportsWebGpuF16Jspi() {
@@ -136,11 +118,8 @@ async function supportsWebGpuF16Jspi() {
   }
 }
 
-async function initEngine(engine, useGpu, modelBuf, cacheName) {
-  const [{ default: createWhisper }, wasmBuf] = await Promise.all([
-    import(`/voice/${engine}.js`),
-    loadWasmBytes(`/voice/${engine}.wasm`, cacheName),
-  ]);
+async function initEngine(engine, useGpu, modelBuf) {
+  const [{ default: createWhisper }, wasmBuf] = await Promise.all([import(`/voice/${engine}.js`), loadWasmBytes(`/voice/${engine}.wasm`)]);
   const instance = await createWhisper({ wasmBinary: new Uint8Array(wasmBuf) });
   const modelU8 = new Uint8Array(modelBuf);
   const ptr = instance._malloc(modelU8.length);
@@ -225,7 +204,7 @@ async function ensureInitialized(cfg) {
       const wantGpu = await supportsWebGpuF16Jspi();
       if (wantGpu) {
         try {
-          mod = await initEngine('whisper-webgpu', true, buf, cfg.cacheName);
+          mod = await initEngine('whisper-webgpu', true, buf);
           engineName = 'whisper-webgpu';
           isGpu = true;
           return { engine: engineName, cached };
@@ -233,7 +212,7 @@ async function ensureInitialized(cfg) {
           // Fall back cleanly to pure WASM SIMD128 if WebGPU device creation fails on this GPU.
         }
       }
-      mod = await initEngine('whisper-cpu', false, buf, cfg.cacheName);
+      mod = await initEngine('whisper-cpu', false, buf);
       engineName = 'whisper-cpu';
       isGpu = false;
       return { engine: engineName, cached };
