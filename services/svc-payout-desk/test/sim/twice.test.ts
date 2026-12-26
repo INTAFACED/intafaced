@@ -47,12 +47,13 @@ it('the same people in a second list, with other amounts and no references: said
   // One that waits for its approval counts as well, and a draft that nobody was asked to approve does not.
   await make('Draft', [line(4, '1')]);
   expect(await about(await make('Third', [line(3, '1'), line(4, '1')]))).toEqual(['1 in_open_payout']);
-  // Once the first is paid it is another warning, and only for the same amount.
+  // Once the first is paid it is another warning: for the same amount, and for the others when nobody in the list is new.
   chain.stranger(first.call, 'paid');
   await readChain(app);
   expect(await about(await make('Later', [line(1, '900'), line(2, '1')]))).toEqual([
     '1 paid_before',
     '1 in_open_payout',
+    '2 paid_before',
     '2 in_open_payout',
   ]);
 });
@@ -194,10 +195,10 @@ it('the same title with every amount a little different: asked about, with what 
     [line(1, '5.25'), line(1, '5.25'), line(2, '40.01')],
     [line(1, '1'), line(3, '7')],
   ];
-  for (const title of ['January 2027', ' january  2027!', 'January 2027 wages', 'Payout'])
+  for (const title of ['January 2027', ' january  2027!', 'January 2027 wages', 'Jan 2027', 'Payout'])
     for (const [n, slip] of slips.entries()) {
-      // Under another title only what is exactly the same is asked about. A person's lines count together.
-      const about = title === 'Payout' ? (n === 1 ? [[2, 'January 2027', '10.5']] : []) : null;
+      // Other words are asked about when everybody in the list was paid in the last days. A person's lines count together.
+      const isOther = ['Jan 2027', 'Payout'].includes(title);
       const id = await make(title, slip);
       const seen = await earlierOf(id);
       const expected =
@@ -207,7 +208,7 @@ it('the same title with every amount a little different: asked about, with what 
               [1, 'January 2027', '10.5'],
               [n === 1 ? 3 : 2, 'January 2027', '20'],
             ];
-      expect(seen, `${title} ${n}`).toEqual(about === null ? expected : about.map(([, ...rest]) => [1, ...rest]));
+      expect(seen, `${title} ${n}`).toEqual(isOther && n === 2 ? [] : expected);
       if (seen.length === 0) continue;
       for (const said of [undefined, 'January 2027', 'january'])
         await expect(ask(app, holder, id, said), `${title} ${n} ${said}`).rejects.toEqual(refusedAgain);
@@ -220,9 +221,33 @@ it('the same title with every amount a little different: asked about, with what 
   const third = await make('January 2027 bonus', [line(1, '4')]);
   expect(await earlierOf(third)).toEqual([[1, 'January 2027', '13.5']]);
   await expect(ask(app, holder, third, 'bonus')).rejects.toEqual(refusedAgain);
-  // Another month, or somebody who was not in it, is asked about nothing.
-  expect(await earlierOf(await make('February 2027', [line(1, '10.51')]))).toEqual([]);
+  // Somebody who was not in it is asked about nothing.
   expect(await earlierOf(await make('January 2027', [line(3, '10.51')]))).toEqual([]);
+});
+
+it('everybody of a list was paid in the last seven days, under any title and with any amount: asked once, and not after that', async () => {
+  await pay(await make('January 2027', [line(1, '10.50'), line(2, '20')]));
+  await pay(await make('Taxi', [line(1, '2'), line(3, '1')]));
+  const id = await make('Jan 2027', [line(1, '10.51'), line(2, '20.01')]);
+  const { problems } = await payoutView(app, { id });
+  expect(problems.map((p) => [p.line, p.code, p.earlier?.amount, p.message])).toEqual([
+    [
+      1,
+      'paid_before',
+      '12.5',
+      'This address was paid in the last seven days: "Taxi" (Person 1, 2 USDC, paid) and "January 2027" (Person 1, 10.5 USDC, paid). With this list it gets 23.01 USDC in all.',
+    ],
+    [2, 'paid_before', '20', expect.stringContaining('With this list it gets 40.01 USDC in all.')],
+  ]);
+  await expect(ask(app, holder, id)).rejects.toEqual(refusedAgain);
+  await ask(app, holder, id, 'Jan 2027');
+  // One new person among them, and it is a list like any other.
+  expect(await earlierOf(await make('Lunch', [line(1, '3'), line(4, '4')]))).toEqual([]);
+  chain.time(7 * 86_400);
+  chain.pass(FINAL_AFTER + 5);
+  await readChain(app);
+  await readChain(app);
+  expect(await earlierOf(await make('February', [line(1, '10.51'), line(2, '20.01')]))).toEqual([]);
 });
 
 it('one that is not paid yet, with the same title and other amounts: asked about as well', async () => {
@@ -234,7 +259,7 @@ it('one that is not paid yet, with the same title and other amounts: asked about
 
 it('what somebody got in the last days stands beside their line, and stops nothing', async () => {
   await pay(await make('Trip', [line(1, '10.50'), line(1, '0.000001'), line(2, '20')]));
-  await pay(await make('Taxi', [line(1, '2')]));
+  await pay(await make('Taxi', [line(1, '2')]), 'Taxi');
   const id = await make('Lunch', [line(1, '7'), line(3, '8')]);
   const { problems, lines } = await payoutView(app, { id });
   expect(problems).toEqual([]);
@@ -243,9 +268,9 @@ it('what somebody got in the last days stands beside their line, and stops nothi
     null,
   ]);
   await ask(app, holder, id);
-  // The approver's link leads to this list and not to what others were paid for.
+  // Whoever approves sees the same.
   const { payout } = await approvalView(app, (await payoutOf(sql, id)).approval_code);
-  expect(payout.lines.map((l) => l.lately)).toEqual([null, null]);
+  expect(payout.lines.map((l) => l.lately)).toEqual(lines.map((l) => l.lately));
 });
 
 it('a withdrawn payout: its words are free once nobody can pay it any more, and until then it can be taken up again', async () => {

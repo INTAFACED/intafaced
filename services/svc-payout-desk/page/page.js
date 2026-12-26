@@ -6,7 +6,7 @@ import { Making } from './new.js';
 import { showReceipt } from './receipt.js';
 import { api } from './service.js';
 import { Server, Settings } from './settings.js';
-import { call, copy, HOME, HOST, memory, Pane, Press, root, S } from './shared.js';
+import { call, copy, HOME, HOST, memory, Pane, Press, root, S, untoast } from './shared.js';
 
 // ---------- the frame
 export const title = (t) => {
@@ -128,6 +128,8 @@ export function show(el, is = '') {
 }
 /** `#…` is a room of the desk, and `/approve/…` or `/r/…` the page that somebody else opens from their link. */
 export function go(to) {
+  // What the desk said would stand over the question that the approval page asks.
+  if (to.startsWith('/')) untoast();
   history.pushState(null, '', to.startsWith('/') ? to : `/desk${to === '#' ? '' : to}`);
   return route();
 }
@@ -150,7 +152,17 @@ async function link([, kind, code], t) {
   see(code, fresh);
   const { payout: p } = fresh;
   // What it costs is only a guess until it is paid, and no reason to draw the page again.
-  const is = JSON.stringify([p.state, p.version, p.approval, fresh.walletHolds, p.transaction, p.note, p.final, fresh.newer]);
+  const is = JSON.stringify([
+    p.state,
+    p.version,
+    p.approval,
+    fresh.walletHolds,
+    p.transaction,
+    p.note,
+    p.final,
+    fresh.newer,
+    p.lines.map((l) => l.lately),
+  ]);
   if (is === drawn) return;
   drawn = is;
   lines('approve', code);

@@ -1,5 +1,6 @@
 import { h, Lens, Mark, put, short } from './kit.js';
 import { csvOf } from './csv.js';
+import { D } from './money.js';
 import { go, load } from './page.js';
 import { isBack, light } from './picture.js';
 import { Act, Address, call, codeOf, coins, dayWord, FREE, LINES, Pane, plain, read_, S, some } from './shared.js';
@@ -71,7 +72,13 @@ export function List(p, { mine = false, before = null, marks = new Map(), sort =
   /** The first line of each person: with two lines somebody reads their last payment once. */
   const firstOf = new Map([...p.lines].reverse().map((l) => [l.address.toLowerCase(), l.line]));
   /** The warning below it names the same payment already. */
-  const saysSo = (l, has) => l.lately.payouts === 1 && has.some((x) => x.code === 'paid_before' && x.earlier?.title === l.lately.title);
+  const saysSo = (l, has) =>
+    has.some(
+      (x) =>
+        x.code === 'paid_before' &&
+        x.earlier?.title === l.lately.title &&
+        (l.lately.payouts === 1 || (x.earlier.amount !== undefined && D.of(x.earlier.amount) === D.of(l.lately.amount))),
+    );
   const rowOf = (l) => {
     const has = problems.get(l.line) ?? [],
       wrong = new Set(has.filter((x) => x.level === 'error').map((x) => FIELD(x.code))),

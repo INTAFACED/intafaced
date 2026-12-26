@@ -21,7 +21,7 @@ import { readCursor } from '../chain/cursor.js';
 import { CHAIN, TOKEN } from '../chain/network.js';
 import { approversOf, toSign, type ApprovalRow } from '../domain/approvals.js';
 import { firmById, type FirmRow } from '../domain/firms.js';
-import { alsoInNewer, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
+import { alsoInNewer, latelySince, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
 import { chainUnavailable, Refusal } from '../errors.js';
 import { fromTokenUnits, wire } from '../money.js';
 import { sealOf } from '../practice.js';
@@ -264,21 +264,19 @@ const lineView = (
 
 /** What the firm paid each of these addresses in the last days, by the chain's own time. Nothing once this payout is paid itself: then it is history. */
 async function paidLately(tx: Db, p: PayoutRow, version: number): Promise<Map<string | null, NonNullable<Line['lately']>>> {
-  const now = (await readCursor(tx))?.head.time;
-  if (now === undefined || p.state === 'paid' || p.state === 'closed') return new Map();
+  if (p.state === 'paid' || p.state === 'closed') return new Map();
   const rows = await tx<{ address: string; amount: string; payouts: number; title: string; at: bigint }[]>`
     SELECT l.address, sum(l.amount) AS amount, count(DISTINCT q.id)::int AS payouts, max(g.block_time) AS at,
       (array_agg(q.title ORDER BY g.block_time DESC, q.created_at DESC))[1] AS title
     FROM payouts q JOIN landings g ON g.payout_id = q.id JOIN landing_lines o ON o.payout_id = q.id AND o.outcome = 'paid'
     JOIN payout_lines l ON l.payout_id = q.id AND l.version = g.version AND l.idx = o.idx
-    WHERE q.firm_id = ${p.firm_id} AND q.id <> ${p.id} AND g.block_time > ${now - LATELY_SECONDS}
+    WHERE q.firm_id = ${p.firm_id} AND q.id <> ${p.id} AND g.block_time > ${await latelySince(tx)}
       AND l.address IN (SELECT address FROM payout_lines WHERE payout_id = ${p.id} AND version = ${version})
     GROUP BY l.address`;
   return new Map(
     rows.map(({ address, amount, payouts, title, at }) => [address, { amount: wire(amount), payouts, title, paidAt: iso(at) }]),
   );
 }
-const LATELY_SECONDS = 7n * 86_400n;
 
 /** Everything about one payout: the list that was paid, or else the newest one. */
 export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promise<Payout> {
@@ -410,7 +408,7 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
     }));
   }
   return {
-    payout: { ...payout, lines: payout.lines.map((l) => ({ ...l, receiptUrl: null, lately: null })) },
+    payout: { ...payout, lines: payout.lines.map((l) => ({ ...l, receiptUrl: null })) },
     firm: { name: firm.name, wallet: getAddress(firm.wallet), walletKind: firm.wallet_kind },
     network: {
       chainId: CHAIN.id,
