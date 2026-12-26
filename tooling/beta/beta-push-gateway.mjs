@@ -20,7 +20,7 @@ import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import webPush from 'web-push';
+import { generateRequestDetails, generateVAPIDKeys } from 'web-push';
 
 export const DEFAULT_PUSH_GATEWAY_PORT = 6295;
 const LOOPBACK_HOST = '127.0.0.1';
@@ -193,7 +193,7 @@ function writeFile0600(filePath, content) {
 export function ensurePushSecrets(
   filePath,
   {
-    generateKeys = () => webPush.generateVAPIDKeys(),
+    generateKeys = () => generateVAPIDKeys(),
     mintToken = () => crypto.randomBytes(32).toString('base64url'),
     subject = VAPID_SUBJECT,
   } = {},
@@ -365,7 +365,7 @@ export async function sendEncryptedWebPush({
 
   let details;
   try {
-    details = webPush.generateRequestDetails({ endpoint: parsed.endpoint, keys: parsed.keys }, JSON.stringify(wirePayload), {
+    details = generateRequestDetails({ endpoint: parsed.endpoint, keys: parsed.keys }, JSON.stringify(wirePayload), {
       vapidDetails: {
         subject: vapid.subject,
         publicKey: vapid.publicKey,

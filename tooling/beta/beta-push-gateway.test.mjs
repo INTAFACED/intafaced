@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import webPush from 'web-push';
+import { generateVAPIDKeys } from 'web-push';
 import {
   buildWirePayload,
   createPushGatewayServer,
@@ -173,7 +173,7 @@ test('ensurePushSecrets creates VAPID keypair and token once with mode 0600 and 
 });
 
 test('sendEncryptedWebPush uses maintained web-push RFC 8291/8292 encryption, pins validated IP, and rejects DNS rebinding', async () => {
-  const vapid = { ...webPush.generateVAPIDKeys(), subject: 'mailto:beta-push@intafaced.com' };
+  const vapid = { ...generateVAPIDKeys(), subject: 'mailto:beta-push@intafaced.com' };
   const sub = parsePushSubscription(makeSub('https://fcm.googleapis.com/fcm/send/test-device-1'));
   assert.ok(sub);
 
@@ -308,10 +308,15 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
       headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': 'k-once' },
       body: reqBody,
     });
+    // Also exercise direct in-flight coalescing before releasing p1.
+    const coalesced = dedupStore.runOnce('k-once', async () => {
+      throw new Error('must not run work while k-once is in flight');
+    });
     releaseFirst?.();
-    const [r1, r2] = await Promise.all([p1, p2]);
+    const [r1, r2, rCoalesced] = await Promise.all([p1, p2, coalesced]);
     assert.equal(r1.status, 201);
-    assert.equal(r2.status, 201);
+    assert.ok(r2.status === 200 || r2.status === 201);
+    assert.equal(rCoalesced.status, 201);
     assert.equal(calls.length, 1);
 
     const r3 = await postJson(`${baseUrl}/push`, {

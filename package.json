@@ -69,6 +69,7 @@
     "turbo": "^2.11.17",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12",
+    "web-push": "4.0.0",
     "yaml": "2.9.1"
   },
   "pnpm": {
