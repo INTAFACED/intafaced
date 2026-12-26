@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Draft, Plug, Position } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import { pageForLine } from '../columns/one-line.ts';
-import { runDeskLinePress } from './one-line.tsx';
+import {
+  DESK_URGENCY_RANK,
+  deskStripYieldsToTicket,
+  deskTicketWaitsForStrip,
+  readDeskTicketClaim,
+  runDeskLinePress,
+  setDeskTicketClaim,
+} from './one-line.tsx';
 
 const NOW = Date.UTC(2026, 11, 26, 14, 0, 0);
 
@@ -104,5 +111,35 @@ describe('desk & home one-line press routing', () => {
         until: NOW + 3_600_000,
       }),
     ).toBeNull();
+  });
+
+  it('keeps at most one sentence on the desk at a time: ticket silences strip unless strip is strictly more urgent', () => {
+    const plug = makePlug();
+    const unprotectedStrip: Line = {
+      id: 'leave:BTC-PERP:no-stop',
+      moment: 'leave',
+      urgency: 'unprotected',
+      words: 'BTC has no stop. Its worst day this year would cost you $2,050.',
+      button: 'Add a stop',
+      press: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
+      stake: '2050',
+      until: null,
+      market: 'BTC-PERP',
+    };
+
+    // Order form shows safe-money notice while strip shows unprotected (more urgent) -> order form waits, strip speaks.
+    expect(deskTicketWaitsForStrip(unprotectedStrip, DESK_URGENCY_RANK['safe-money'])).toBe(true);
+    expect(deskStripYieldsToTicket(unprotectedStrip, Infinity)).toBe(false);
+
+    // Order form shows a forced-close draft warning (more urgent than unprotected strip) -> order form speaks, strip stays silent.
+    expect(deskTicketWaitsForStrip(unprotectedStrip, DESK_URGENCY_RANK.forced)).toBe(false);
+    setDeskTicketClaim(plug, 'ticket-1', DESK_URGENCY_RANK.forced);
+    expect(readDeskTicketClaim(plug)).toBe(DESK_URGENCY_RANK.forced);
+    expect(deskStripYieldsToTicket(unprotectedStrip, readDeskTicketClaim(plug))).toBe(true);
+
+    // Clearing the order form claim restores the strip cleanly.
+    setDeskTicketClaim(plug, 'ticket-1', null);
+    expect(readDeskTicketClaim(plug)).toBe(Infinity);
+    expect(deskStripYieldsToTicket(unprotectedStrip, readDeskTicketClaim(plug))).toBe(false);
   });
 });

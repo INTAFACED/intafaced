@@ -398,3 +398,49 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
     screen === 'desk' ? draft : { k: 'exit', market: draft.market, what: 'stop', at: draft.stop },
   );
 });
+
+// Catches: treating a known shortfall as missing data, moving the whole target instead of the offer, or skipping review.
+test.each(['Home', 'desk', 'phone'])('on %s the safe-money answer opens only the offered move for review', async (screen) => {
+  const draft = { do: 'move', asset: 'USDC', amount: '375.27', from: 'trading', to: 'wallet' } as const;
+  const line: import('../plug/lines.ts').Line = {
+    id: 'safe-shortfall',
+    moment: 'start',
+    urgency: 'safe-money',
+    stake: '8000',
+    until: null,
+    words: 'Your $8,000 safe money is still in trading. Move it out?',
+    button: 'Move $375.27',
+    press: draft,
+  };
+  plug.lines = partial<NonNullable<Plug['lines']>>({ on: true, now: cell(known(line)) });
+  const review = vi.fn(async () =>
+    partial<import('../plug/money.ts').MoneyReviewed>({
+      draft,
+      words: 'Move $375.27 to your wallet.',
+      must: [],
+      steps: [],
+      until: Date.now() + 60_000,
+    }),
+  );
+  const send = vi.fn();
+  plug.money!.review = review;
+  plug.money!.send = send;
+  const type = on(screen);
+  type('Am I safe?');
+  expect(says()).toContain('No. Your $8,000 safe money is still in trading.');
+  expect(says()).not.toContain('Move it out?');
+  const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.includes('Move $375.27'));
+  expect(buttons).toHaveLength(1);
+  expect(opened).not.toHaveBeenCalled();
+  expect(review).not.toHaveBeenCalled();
+  await act(async () => {
+    buttons[0]!.click();
+  });
+  if (screen === 'desk') {
+    expect(review).toHaveBeenCalledExactlyOnceWith(draft);
+    expect(document.body.textContent).toContain('Move $375.27 to your wallet.');
+  } else {
+    expect(opened).toHaveBeenCalledExactlyOnceWith({ k: 'suremoney', draft }, ...(screen === 'phone' ? [99] : []));
+  }
+  expect(send).not.toHaveBeenCalled();
+});

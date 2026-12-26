@@ -3,9 +3,14 @@
  * Replays two identical markets side-by-side (do nothing vs one changed decision) on isolated in-memory engines
  * that never touch any user's real account.
  */
-import type { Dec, MarketId, Side, Time } from '../plug.ts';
+import type { Dec, Live, MarketId, Side, Time } from '../plug.ts';
 
-export type ReplaySourceKind = 'recorded' | 'address' | 'borrowed';
+export type ReplaySourceKind = 'recorded' | 'address' | 'borrowed' | 'practice';
+
+export interface ReplayOwnOwner {
+  readonly address: string | null;
+  readonly unknown: boolean;
+}
 
 export interface ReplayCandle {
   readonly openMs: Time;
@@ -230,6 +235,8 @@ export interface ReplayPart {
   scenarios(): Promise<ReplayCallResult<readonly ReplayScenarioSummary[]>>;
   scenario(scenarioId: string): Promise<ReplayCallResult<ReplayScenarioPublic>>;
   fromAddress(from: ReplayFrom, opts?: ReplayLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
+  ownAccount?(opts?: ReplayLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
+  readonly ownOwner?: Live<ReplayOwnOwner>;
   run(args: {
     readonly scenarioId: string;
     readonly decisionB: ReplayDecision;

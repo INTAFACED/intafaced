@@ -1,0 +1,280 @@
+/**
+ * Shared pure unprotected-trade cost & wording for Home, Desk, Search line (⌘K / ASK), Raycast, and REPLAY.
+ *
+ * Uses the coin's own worst 24-hour adverse move over the past year from the daily prices the app already reads,
+ * strictly capped so the figure is never above what the person can really lose. When daily history cannot be read,
+ * names the 10% move explicitly instead of inventing "a bad night".
+ *
+ * Pure exact decimal math (`base/dec.ts`, zero floats, zero DOM/network/wallet code).
+ */
+import type { Dec, Position, Time } from '../plug.ts';
+import type { WorstDayMove } from '../plug/lines.ts';
+import { add, cmp, div, isDec, min, mul, round, sign, sub } from './dec.ts';
+import { money } from './format.ts';
+
+export type { WorstDayMove };
+
+const DAY_MS = 86_400_000;
+const TWO_DAYS_MS = 2 * DAY_MS;
+const YEAR_MS = 365 * DAY_MS;
+/** Require at least a week of daily history so a fresh listing never understates a bad day. */
+const MIN_DAYS = 7;
+/** Explicit 10% fallback divisor when daily history cannot be read. */
+const TEN = '10';
+const TEN_SHARE = '0.1';
+const HUNDRED = '100';
+
+/** One daily OHLC price bar in exact decimals. */
+export interface DailyPriceBar {
+  readonly t: Time;
+  readonly open: Dec;
+  readonly high: Dec;
+  readonly low: Dec;
+  readonly close: Dec;
+}
+
+/** Compact `facts.pastPrices` shape (`@intafaced/contracts/trade-past-prices-procedures`). */
+export interface PastDailyPrices {
+  readonly from: string;
+  readonly at: string;
+  readonly open: string;
+  readonly high: string;
+  readonly low: string;
+  readonly close: string;
+}
+
+/** Raw venue daily candle shape (`VenueCandle`). */
+export interface VenueDailyCandle {
+  readonly openAt: string;
+  readonly openPrice: string;
+  readonly highPrice: string;
+  readonly lowPrice: string;
+  readonly closePrice: string;
+}
+
+export const UNKNOWN_WORST_DAY: WorstDayMove = { down: null, up: null };
+
+const posDec = (value: Dec | null | undefined): value is Dec => value !== null && value !== undefined && isDec(value) && sign(value) > 0;
+
+/**
+ * Compute a coin's worst 24-hour drop (`down`) and rise (`up`) over the past year from daily OHLC bars.
+ * Includes overnight gaps between consecutive days (`prevClose` vs `open`) so stocks and commodities are covered too.
+ */
+export function worstDayFromBars(bars: readonly DailyPriceBar[], now: Time): WorstDayMove {
+  const cutoff = now - YEAR_MS;
+  const valid: DailyPriceBar[] = [];
+  for (const bar of bars) {
+    if (!Number.isFinite(bar.t) || bar.t < cutoff || bar.t > now) continue;
+    if (!posDec(bar.open) || !posDec(bar.high) || !posDec(bar.low) || !posDec(bar.close)) continue;
+    if (cmp(bar.high, bar.low) < 0) continue;
+    valid.push(bar);
+  }
+  if (valid.length < MIN_DAYS) return UNKNOWN_WORST_DAY;
+
+  valid.sort((a, b) => a.t - b.t);
+
+  let maxDown: Dec = '0';
+  let maxUp: Dec = '0';
+
+  for (let i = 0; i < valid.length; i++) {
+    const bar = valid[i]!;
+    const prev = i > 0 ? valid[i - 1]! : null;
+    const consecutive = prev !== null && bar.t - prev.t > 0 && bar.t - prev.t <= TWO_DAYS_MS;
+
+    const refDown = consecutive && cmp(prev.close, bar.open) > 0 ? prev.close : bar.open;
+    if (cmp(refDown, bar.low) > 0) {
+      const drop = div(sub(refDown, bar.low), refDown, 'ceil');
+      if (cmp(drop, maxDown) > 0) maxDown = drop;
+    }
+
+    const refUp = consecutive && cmp(prev.close, bar.open) < 0 ? prev.close : bar.open;
+    if (cmp(bar.high, refUp) > 0) {
+      const rise = div(sub(bar.high, refUp), refUp, 'ceil');
+      if (cmp(rise, maxUp) > 0) maxUp = rise;
+    }
+  }
+
+  return {
+    down: sign(maxDown) > 0 ? maxDown : null,
+    up: sign(maxUp) > 0 ? maxUp : null,
+  };
+}
+
+const splitList = (text: string): readonly string[] => (text === '' ? [] : text.split(' '));
+
+/** Parse `facts.pastPrices` (`every: '1d'`) into the coin's worst 24-hour moves over the past year. */
+export function worstDayFromPastPrices(past: PastDailyPrices, now: Time): WorstDayMove {
+  const from = Date.parse(past.from);
+  if (!Number.isFinite(from)) return UNKNOWN_WORST_DAY;
+  const at = splitList(past.at);
+  const open = splitList(past.open);
+  const high = splitList(past.high);
+  const low = splitList(past.low);
+  const close = splitList(past.close);
+  if (open.length !== at.length || high.length !== at.length || low.length !== at.length || close.length !== at.length) {
+    return UNKNOWN_WORST_DAY;
+  }
+  const bars: DailyPriceBar[] = [];
+  for (let i = 0; i < at.length; i++) {
+    const step = Number(at[i]);
+    if (!Number.isFinite(step)) continue;
+    bars.push({
+      t: from + step * DAY_MS,
+      open: open[i]!,
+      high: high[i]!,
+      low: low[i]!,
+      close: close[i]!,
+    });
+  }
+  return worstDayFromBars(bars, now);
+}
+
+/** Parse raw `VenueCandle[]` (`1d`) into the coin's worst 24-hour moves over the past year. */
+export function worstDayFromVenueCandles(candles: readonly VenueDailyCandle[], now: Time): WorstDayMove {
+  const bars: DailyPriceBar[] = [];
+  for (const c of candles) {
+    const t = Date.parse(c.openAt);
+    if (!Number.isFinite(t)) continue;
+    bars.push({ t, open: c.openPrice, high: c.highPrice, low: c.lowPrice, close: c.closePrice });
+  }
+  return worstDayFromBars(bars, now);
+}
+
+/**
+ * Maximum dollar amount the person can really lose from right now on `bareSize` of `pos`.
+ * - Isolated margin: at most current isolated backing (`margin + profit`, or `margin` if profit unread).
+ * - Cross margin: at most current trading account `equity`.
+ * - Longs: price cannot drop below 0, so also never above `bareSize * mark`.
+ * - Liquidation cap: when the exchange risk model already computed a tighter liquidation ceiling (`liqCap`), respect it.
+ */
+export function maxRealLossForPosition(
+  pos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'>,
+  bareSize: Dec,
+  equity: Dec | null,
+  liqCap: Dec | null = null,
+  equityCoversMarket = !pos.market.includes(':'),
+): Dec | null {
+  if (!posDec(bareSize) || !posDec(pos.mark)) return null;
+  const bareValue = mul(bareSize, pos.mark, 'ceil');
+  let cap: Dec | null = pos.side === 'long' ? bareValue : null;
+  const tighten = (limit: Dec | null | undefined) => {
+    if (!posDec(limit)) return;
+    cap = cap === null ? limit : min(cap, limit);
+  };
+
+  if (pos.marginMode === 'isolated') {
+    if (isDec(pos.margin)) {
+      const isoBacking = isDec(pos.profit) ? add(pos.margin, pos.profit) : pos.margin;
+      if (sign(isoBacking) > 0) tighten(isoBacking);
+      else if (sign(pos.margin) > 0) tighten(pos.margin);
+    }
+  } else if (equityCoversMarket) {
+    tighten(equity);
+  }
+
+  tighten(liqCap);
+  return cap;
+}
+
+/**
+ * Format an exact positive dollar cost for plain sentences without ever rounding UP past `cap`.
+ * Amounts >= $100 display as whole dollars ("$2,050") unless exact capping requires cents ("$4,189.41").
+ */
+function formatCappedUsd(raw: Dec, cap: Dec | null): { readonly shown: string; readonly cost: Dec } {
+  const capped = cap !== null && cmp(raw, cap) > 0;
+  if (capped) {
+    // Strictly never exceed what the person can really lose.
+    const floored = round(cap, 2, 'floor');
+    const exact = sign(floored) > 0 ? floored : cap;
+    const isWhole = round(exact, 0, 'floor') === round(exact, 0, 'ceil');
+    return {
+      cost: exact,
+      shown: `$${money(exact, { places: isWhole ? 0 : 2 })}`,
+    };
+  }
+
+  const wholeCandidate = cmp(raw, HUNDRED) >= 0 ? round(raw, 0, 'ceil') : null;
+  if (wholeCandidate !== null && (cap === null || cmp(wholeCandidate, cap) <= 0)) {
+    return { cost: wholeCandidate, shown: `$${money(wholeCandidate, { places: 0 })}` };
+  }
+
+  const centCandidate = cmp(raw, '0.01') < 0 ? '0.01' : round(raw, 2, 'ceil');
+  const safe = cap !== null && cmp(centCandidate, cap) > 0 ? round(cap, 2, 'floor') : centCandidate;
+  const finalCost = sign(safe) > 0 ? safe : cap !== null ? cap : centCandidate;
+  const isWhole = round(finalCost, 0, 'floor') === round(finalCost, 0, 'ceil');
+  return { cost: finalCost, shown: `$${money(finalCost, { places: isWhole ? 0 : 2 })}` };
+}
+
+export interface UnprotectedLineInput {
+  readonly coin: string;
+  readonly side: 'long' | 'short';
+  /** Uncovered size in base units. */
+  readonly bareSize: Dec;
+  readonly mark: Dec;
+  readonly kind: 'no-stop' | 'late-stop' | 'part-stop';
+  /** For `part-stop`, human-readable covered share (e.g. "half" or "40%"). */
+  readonly coveredShare?: string;
+  /** Maximum dollar loss the person can really suffer on this position (`maxRealLossForPosition`). */
+  readonly maxLoss: Dec | null;
+  /** Coin's worst 24-hour adverse move over the past year, when daily history could be read. */
+  readonly worstDay?: WorstDayMove | null;
+}
+
+export interface UnprotectedLineResult {
+  readonly words: string;
+  /** Exact capped dollar figure (never above `maxLoss`), or `null` when mark/size could not be read. */
+  readonly cost: Dec | null;
+  /** Move share used: real worst 24-hour share or `'0.1'` (10% fallback), or `null` when unread. */
+  readonly move: Dec | null;
+  readonly source: 'worst-day' | 'fallback-10pct' | 'unread';
+}
+
+/**
+ * Build the single honest sentence + capped dollar cost for an unprotected trade.
+ * Shared verbatim by Home, Desk, Search line (⌘K / ASK), Raycast, and REPLAY.
+ */
+export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineResult {
+  const { coin, side, bareSize, mark, kind, coveredShare, maxLoss, worstDay } = input;
+  const lead =
+    kind === 'late-stop'
+      ? `${coin} stop comes after liquidation.`
+      : kind === 'part-stop'
+        ? `${coin} stop only covers ${coveredShare ?? 'part of it'}.`
+        : `${coin} has no stop.`;
+
+  if (!posDec(bareSize) || !posDec(mark) || (maxLoss !== null && (!isDec(maxLoss) || sign(maxLoss) <= 0))) {
+    const unreadTail =
+      kind === 'part-stop' ? 'What the rest would cost can’t be read right now.' : 'What a bad move would cost can’t be read right now.';
+    return { words: `${lead} ${unreadTail}`, cost: null, move: null, source: 'unread' };
+  }
+
+  const bareValue = mul(bareSize, mark, 'ceil');
+  const historyMove = side === 'long' ? worstDay?.down : worstDay?.up;
+  const hasHistory = posDec(historyMove);
+  const raw = hasHistory ? mul(bareValue, historyMove, 'ceil') : div(bareValue, TEN, 'ceil');
+  const move = hasHistory ? historyMove : TEN_SHARE;
+  const source: 'worst-day' | 'fallback-10pct' = hasHistory ? 'worst-day' : 'fallback-10pct';
+
+  const cap =
+    maxLoss !== null && posDec(maxLoss)
+      ? side === 'long' && cmp(bareValue, maxLoss) < 0
+        ? bareValue
+        : maxLoss
+      : side === 'long'
+        ? bareValue
+        : null;
+
+  const { cost, shown } = formatCappedUsd(raw, cap);
+  const restSuffix = kind === 'part-stop' ? ' on the rest' : '';
+  const tail =
+    source === 'worst-day'
+      ? `Its worst day this year would cost you ${shown}${restSuffix}.`
+      : `A 10% ${side === 'long' ? 'fall' : 'rise'} would cost you ${shown}${restSuffix}.`;
+
+  return {
+    words: `${lead} ${tail}`,
+    cost,
+    move,
+    source,
+  };
+}

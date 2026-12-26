@@ -1,14 +1,16 @@
 /** One look at a public account, and the three answers it gives. The same look in, the same answers out. */
 import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
+import type { WorstDayMove } from '../../../customer/src/next/base/worst-day';
 import type { Reading } from '../../../customer/src/next/night';
 import { RUN_BY_OTHERS, SUB_ACCOUNTS, factsOf } from '../../../customer/src/next/night/facts';
 import { NONE, judge } from '../../../customer/src/next/night/judge';
 import { answerQuestion, type Reply } from '../../../customer/src/next/base/command/questions';
 import { plainly } from '../../../customer/src/next/base/at-stake';
+import { cmp, isDec, mul, sub } from '../../../customer/src/next/base/dec';
 import { coinOf } from '../../../customer/src/next/live/orders/names';
-import { DAY } from '../../../customer/src/next/night/sums';
-import type { Danger } from '../../../customer/src/next/plug';
-import { aroundOf } from './account';
+import { DAY, div, shortName, text } from '../../../customer/src/next/night/sums';
+import type { Danger, MarketId, Position } from '../../../customer/src/next/plug';
+import { aroundOf, equityOf, openIn, symbolOf } from './account';
 import { haveOf, type Have } from './have';
 
 export interface Hurt {
@@ -35,16 +37,86 @@ export interface Told {
 /** What nobody but the person can clear up. */
 const TO_KNOW: ReadonlySet<string> = new Set(['keys', 'keys:run', 'other account']);
 
-export function tell(reading: Reading, known: readonly string[] = []): Told {
+export function tell(reading: Reading, known: readonly string[] = [], worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null): Told {
   const facts = factsOf({ ...reading, until: reading.look.now + DAY, known: new Set(known) });
   // Nobody can be rung from here, so nothing stands in for a stop, as in the app's own check (`live/risk/walk.ts`).
   const { answer } = judge(facts, NONE, { ears: false, rings: false });
   const dangers = facts.positions.length > 0 ? dangersOf(aroundOf(reading, facts)) : [];
   const have = haveOf(reading);
+
+  // Map public positions so `answerQuestion` uses the exact same `unprotectedLine` helper as Home, desk, and search.
+  const rowsByCoin = new Map(answer.rows.map((r) => [shortName(r.market), r]));
+  const positions: Position[] = openIn(reading.account).map((p) => {
+    const row = rowsByCoin.get(shortName(p.coin));
+    const mark = reading.look.mark(p.coin) ?? (p.size > 0n ? div(p.value, p.size) : 0n);
+    const size = text(p.size);
+    const covers = row?.covers ?? '0';
+    const hasStop = row?.stop !== null && row?.stop !== undefined;
+    const stop =
+      row?.missing === 'late stop'
+        ? { orderId: 'late', trigger: row.stop ?? '0', result: null, open: null, covers: '0', bare: size }
+        : row?.missing === 'small stop' && isDec(covers) && cmp(covers, '0') > 0 && cmp(covers, '1') < 0
+          ? {
+              orderId: 'part',
+              trigger: row.stop ?? '0',
+              result: null,
+              open: null,
+              covers,
+              bare: mul(size, sub('1', covers), 'ceil'),
+            }
+          : hasStop && row?.missing !== 'no stop'
+            ? { orderId: 'stop', trigger: row.stop!, result: null, open: null }
+            : null;
+    return {
+      market: symbolOf(p.coin),
+      side: p.side,
+      size,
+      entry: row?.entry ?? text(mark),
+      mark: text(mark),
+      value: text(p.value),
+      // PublicPosition.margin already includes open profit on isolated positions; pass '0' so maxRealLoss never double-counts.
+      profit: p.marginOwn ? '0' : text(p.profit),
+      share: '0',
+      margin: text(p.margin),
+      leverage: String(p.leverage),
+      marginMode: p.marginOwn ? 'isolated' : 'cross',
+      liquidation: p.forcedClose === null ? null : text(p.forcedClose),
+      room: row?.room ?? null,
+      stop,
+      target: null,
+      guardsRead: 'known',
+      paid: null,
+      openedAt: null,
+    };
+  });
+  const equityRaw = equityOf(reading.account);
+  const { marginMode } = reading.account.terms;
+  const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
+  const backingEquity: Record<MarketId, string | null> = {};
+  for (const p of openIn(reading.account)) {
+    const market = symbolOf(p.coin);
+    if (marginMode === 'one for all') {
+      backingEquity[market] = equityRaw === null ? null : text(equityRaw);
+    } else if (marginMode === 'by list') {
+      const place = reading.account.places.find((x) => x.list === listOf(p.coin));
+      backingEquity[market] = place ? text(place.equity) : null;
+    } else {
+      backingEquity[market] = null;
+    }
+  }
+
   // The same words as in the app's own search, and the same order: what is wrong, then what can't be seen, then the good answer.
   const said = answerQuestion(
     { intent: 'safety', de: false, direct: true, when: 'today' },
-    { now: reading.look.now, night: answer, dangers },
+    {
+      now: reading.look.now,
+      night: answer,
+      dangers,
+      positions,
+      equity: equityRaw === null ? null : text(equityRaw),
+      backingEquity,
+      worstDay: worstDay ?? null,
+    },
   );
   const safe: Safe =
     said.is === 'yes' || said.is === 'no'

@@ -29,7 +29,7 @@ export type ReplayAddressReads = Pick<AddressReader, 'account' | 'fills' | 'reco
 const LEAD_MINUTES = 60;
 const DAY_MS = 24 * HOUR_MS;
 /** Hyperliquid keeps up to 5,000 1-minute candles (~83.3h). Stay safely inside with lead bars. */
-const CANDLE_REACH_MS = 4_800 * MINUTE_MS;
+export const CANDLE_REACH_MS = 4_800 * MINUTE_MS;
 const MIN_LOSS_USDC = parseAmount('1');
 /** Bound upstream requests per candidate window, never drop an open position to fit the cap. */
 const MAX_MARKETS = 24;
@@ -45,8 +45,8 @@ function isPerpFillCoin(coin: string, listedSet: ReadonlySet<string>): boolean {
   return listedSet.has(coin) || (!AddressReader.isPrediction(coin) && PERP_COIN.test(coin) && !/^0x/i.test(coin));
 }
 
-type Tape = { spec: ListedCoin; bars: Map<number, ReplayCandle>; fills: readonly RealFill[]; current: Amount };
-type CandidateWindow = { startMs: number; endMs: number; loss: Amount; primaryCoin: string; held: Tape[] };
+export type Tape = { spec: ListedCoin; bars: Map<number, ReplayCandle>; fills: readonly RealFill[]; current: Amount };
+export type CandidateWindow = { startMs: number; endMs: number; loss: Amount; primaryCoin: string; held: Tape[] };
 export interface SearchInterval {
   readonly fromMs: number;
   readonly untilMs: number;
@@ -62,7 +62,7 @@ export function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
-function formatUtcMoment(ms: number): string {
+export function formatUtcMoment(ms: number): string {
   const d = new Date(ms);
   const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
   const hh = String(d.getUTCHours()).padStart(2, '0');
@@ -137,18 +137,19 @@ export function rankPortfolioDrops(record: RealRecord, fromMs: number, maxEndMs:
 }
 
 /** Ranks candidate windows around the steepest realised losing fills inside `[fromMs, maxEndMs]`. */
-function rankLosingFills(args: {
+export function rankLosingFills(args: {
   readonly fills: readonly RealFill[];
   readonly listedSet: ReadonlySet<string>;
   readonly fromMs: number;
   readonly maxEndMs: number;
+  readonly minLoss?: Amount;
 }): readonly SearchInterval[] {
-  const { fills, listedSet, fromMs, maxEndMs } = args;
+  const { fills, listedSet, fromMs, maxEndMs, minLoss = MIN_LOSS_USDC } = args;
   const losing = fills
     .flatMap((f) => {
       if (f.atMs < fromMs || f.atMs >= maxEndMs || !listedSet.has(f.coin) || f.made === null) return [];
       const net = sub(f.made, f.fee);
-      return net <= -MIN_LOSS_USDC ? [{ atMs: f.atMs, net }] : [];
+      return net <= -minLoss ? [{ atMs: f.atMs, net }] : [];
     })
     .sort((a, b) => (a.net < b.net ? -1 : a.net > b.net ? 1 : b.atMs - a.atMs));
 
@@ -168,7 +169,11 @@ function rankLosingFills(args: {
  * buying changes exposure by +size and cash by -size*price (selling reverses both).
  * This includes every fill in [start,end) and excludes all P&L from before the first mark.
  */
-export function worstWindow(tapes: Tape[], from: number, until: number) {
+export function worstWindowWithMin(
+  tapes: Tape[],
+  range: { readonly from: number; readonly until: number; readonly minLoss?: Amount },
+) {
+  const { from, until, minLoss = MIN_LOSS_USDC } = range;
   let best: CandidateWindow | null = null;
   let compared = 0;
   const states = tapes.map((tape) => ({ tape, index: 0 }));
@@ -210,9 +215,13 @@ export function worstWindow(tapes: Tape[], from: number, until: number) {
     }
     if (!primaryCoin) continue;
     compared++;
-    if (loss <= -MIN_LOSS_USDC && (!best || loss < best.loss)) best = { startMs, endMs, primaryCoin, held, loss };
+    if (loss <= -minLoss && (!best || loss < best.loss)) best = { startMs, endMs, primaryCoin, held, loss };
   }
   return { best, compared };
+}
+
+export function worstWindow(tapes: Tape[], from: number, until: number) {
+  return worstWindowWithMin(tapes, { from, until });
 }
 
 /**
@@ -318,7 +327,7 @@ const isCancelledError = (error: unknown, signal?: AbortSignal): boolean =>
   (error instanceof AddressReaderError && error.code === 'aborted') ||
   (error instanceof MarketReaderError && error.code === 'aborted');
 
-function parseValidCandles(
+export function parseValidCandles(
   rows: readonly { openMs: number; open: string; high: string; low: string; close: string; volume: string }[],
   into: Map<number, ReplayCandle>,
 ): void {
@@ -342,9 +351,9 @@ function parseValidCandles(
 }
 
 /** Coins that held a non-zero position at `fromMs` or had a fill inside `[fromMs, untilMs)`. Flat coins are excluded cleanly. */
-function activeCoinsInWindow(args: {
+export function activeCoinsInWindow(args: {
   readonly fills: readonly RealFill[];
-  readonly currentPositions: ReadonlyMap<string, RealPosition>;
+  readonly currentPositions: ReadonlyMap<string, Pick<RealPosition, 'size'>>;
   readonly fromMs: number;
   readonly untilMs: number;
 }): Set<string> {

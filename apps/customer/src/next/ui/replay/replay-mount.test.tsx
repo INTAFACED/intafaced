@@ -2,10 +2,13 @@
 /** Guards real faults met on beta preview and layout/accessibility invariants for Both futures. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { still } from '../../base/known';
 import { openVeil } from '../../base/veil';
-import type { ReplayDecision, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
+import type { Plug } from '../../plug';
+import type { ReplayDecision, ReplayPart, ReplayRunResult, ReplayScenarioPublic, ReplayScenarioSummary } from '../../plug/replay';
 import Desktop from '../desk';
+import { ReplayRoom } from './index';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
 import { createReplayPlug } from './replay-plug';
@@ -430,4 +433,58 @@ test('phone market strip switches selected market cleanly without losing the rec
   });
   expect(chips[1]?.getAttribute('aria-selected')).toBe('true');
   expect(document.querySelector('.rp-ph-selected-mkt')?.textContent).toContain('ETH');
+});
+
+test('signed-in play account uses ownAccount, shows one-sentence guidance when too short, and opens a recorded session in one press', async () => {
+  const summary: ReplayScenarioSummary = {
+    id: SCENARIO.id,
+    title: SCENARIO.title,
+    subtitle: SCENARIO.subtitle,
+    source: 'recorded',
+    startMs: SCENARIO.startMs,
+    endMs: SCENARIO.endMs,
+    markets: ['BTC-PERP', 'ETH-PERP'],
+    startEquity: SCENARIO.startEquity,
+  };
+  const fromAddress = vi.fn(async () => ({ ok: false as const, words: 'should not be called' }));
+  const ownAccount = vi.fn(async () => ({
+    ok: true as const,
+    value: {
+      ok: false as const,
+      failure: 'no_window' as const,
+      words: 'Your play account needs ten complete minutes with an open position and will work from 08:13 UTC.',
+    },
+  }));
+  const scenario = vi.fn(async () => ({ ok: true as const, value: SCENARIO }));
+  const replay: ReplayPart = {
+    ownOwner: still({ is: 'known', value: { address: '0x1111111111111111111111111111111111111111', unknown: false }, at: 0 }),
+    scenarios: async () => ({ ok: true, value: [summary] }),
+    scenario,
+    fromAddress,
+    ownAccount,
+    run: async () => ({ ok: false, words: 'unused' }),
+  };
+  const plug: Plug = {
+    ...createReplayPlug({ scenario: SCENARIO, onDecision: async () => ({ ok: true }) }),
+    replay,
+  };
+
+  await act(async () => {
+    root.render(<ReplayRoom plug={plug} back={() => {}} phone={true} />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  expect(ownAccount).toHaveBeenCalledTimes(1);
+  expect(fromAddress).not.toHaveBeenCalled();
+  expect(document.body.textContent ?? '').toContain('will work from 08:13 UTC.');
+
+  const recordedBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Try a recorded session'));
+  expect(recordedBtn).toBeDefined();
+  await act(async () => {
+    recordedBtn?.click();
+  });
+  expect(scenario).toHaveBeenCalledWith(SCENARIO.id);
+  expect(document.body.textContent ?? '').toContain(SCENARIO.title);
 });

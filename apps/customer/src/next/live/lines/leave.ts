@@ -6,16 +6,15 @@
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
-import { abs, cmp, div, isDec, mul, round, sign, sub } from '../../base/dec.ts';
+import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
 import { usualStop } from '../../base/usual-stop.ts';
+import { maxRealLossForPosition, unprotectedLine } from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
 import type { Facts, Line, LineFigure, LinePress } from '../../plug/lines.ts';
 
-const HALF = '0.5';
-const TENTH = '0.1';
 const USUAL_FALLBACK = '0.03';
 
 const val = <T>(k: Known<T> | undefined): T | null => (k && (k.is === 'known' || k.is === 'old') ? k.value : null);
@@ -55,29 +54,6 @@ function proposeStop(pos: Position, market: Market | undefined, equity: Dec | nu
   const tick = market ? market.priceStep(pos.mark) : '0.01';
   const stop = usualStop(pos.mark, pos.side, away, tick);
   return stopIsSafe(pos, stop) ? { do: 'protect', market: pos.market, stop, target: 'keep' } : null;
-}
-
-/**
- * Exact dollar loss estimate for an uncovered quantity when `facts.dangers` did not already supply one.
- * Uses exact distance to liquidation when liquidation is known and within 50%; otherwise a 10% adverse move.
- */
-function fallbackCost(pos: Position, bareSize: Dec): Dec | null {
-  if (!isDec(bareSize) || sign(bareSize) <= 0 || !isDec(pos.mark) || sign(pos.mark) <= 0) return null;
-  const bareValue = mul(bareSize, pos.mark, 'ceil');
-  if (pos.liquidation !== null && isDec(pos.liquidation) && sign(pos.liquidation) > 0) {
-    const gap = pos.side === 'long' ? sub(pos.mark, pos.liquidation) : sub(pos.liquidation, pos.mark);
-    if (sign(gap) > 0) {
-      const share = div(gap, pos.mark, 'ceil');
-      if (cmp(share, HALF) <= 0) {
-        const liqLoss = mul(gap, bareSize, 'ceil');
-        if (pos.marginMode === 'isolated' && isDec(pos.margin) && sign(pos.margin) > 0) {
-          return cmp(liqLoss, pos.margin) > 0 ? pos.margin : liqLoss;
-        }
-        return liqLoss;
-      }
-    }
-  }
-  return mul(bareValue, TENTH, 'ceil');
 }
 
 interface UnprotectedCandidate {
@@ -205,24 +181,27 @@ function positionCandidate(
 
   const press = fixForPosition(pos, cover, danger, facts, market, equity, usual);
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
-
-  // Reuse `danger.cost` first. If `danger` explicitly reports `cost: null`, stay honest instead of inventing one.
-  const cost: Dec | null = danger
-    ? danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
-      ? danger.cost
-      : null
-    : fallbackCost(pos, bareSize);
-
   const kindTag = cover.is === 'late' || danger?.kind === 'late stop' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   const button = kindTag === 'late-stop' ? 'Move stop' : kindTag === 'part-stop' ? 'Cover it' : 'Add a stop';
 
-  if (cost === null) {
-    const words =
-      kindTag === 'late-stop'
-        ? `${coin} stop comes after liquidation. What that could cost can’t be read right now.`
-        : kindTag === 'part-stop' && cover.is === 'part'
-          ? `${coin} stop only covers ${shareCovered(cover, pos.size)}. What the rest could cost can’t be read right now.`
-          : `${coin} has no stop. What a bad night could cost can’t be read right now.`;
+  // Cap at the true liquidation ceiling when `dangers` computed one, and at account equity / isolated margin.
+  const liqCap =
+    danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
+      ? danger.cost
+      : null;
+  const maxLoss = maxRealLossForPosition(pos, bareSize, equity, liqCap);
+  const estimate = unprotectedLine({
+    coin,
+    side: pos.side,
+    bareSize,
+    mark: pos.mark,
+    kind: kindTag,
+    ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
+    maxLoss,
+    worstDay: facts.worstDay?.[pos.market] ?? null,
+  });
+
+  if (estimate.cost === null) {
     return {
       rank: 0,
       stake: '0',
@@ -231,7 +210,7 @@ function positionCandidate(
         id: `leave:${pos.market}:${kindTag}`,
         moment: 'leave',
         urgency: 'unprotected',
-        words,
+        words: estimate.words,
         button,
         press,
         stake: '0',
@@ -242,27 +221,21 @@ function positionCandidate(
     };
   }
 
-  const words =
-    kindTag === 'late-stop'
-      ? `${coin} stop comes after liquidation. A bad move could cost you ${usd(cost)}.`
-      : kindTag === 'part-stop' && cover.is === 'part'
-        ? `${coin} stop only covers ${shareCovered(cover, pos.size)}. The rest could cost you ${usd(cost)}.`
-        : `${coin} has no stop. A bad night could cost you ${usd(cost)}.`;
-
+  const figureName = estimate.source === 'worst-day' ? 'worst_day_cost' : 'ten_pct_move_cost';
   return {
     rank: 0,
-    stake: cost,
+    stake: estimate.cost,
     market: pos.market,
     line: {
       id: `leave:${pos.market}:${kindTag}`,
       moment: 'leave',
       urgency: 'unprotected',
-      words,
+      words: estimate.words,
       button,
       press,
-      stake: cost,
+      stake: estimate.cost,
       until: null,
-      figures: [{ name: 'bad_night_cost', amount: cost, unit: 'USDC' }],
+      figures: [{ name: figureName, amount: estimate.cost, unit: 'USDC' }],
       market: pos.market,
     },
   };
