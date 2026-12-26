@@ -28,7 +28,7 @@ import { letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { outcomeWaits } from './base/recorded';
-import { openSize, pageSize } from './base/size';
+import { openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { lendFold, RESULT } from './base/fold-desk';
@@ -280,16 +280,31 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       gone = true;
     };
   }, [first, missing]);
-  // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it.
+  // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it. Then Home is
+  // built, hidden and at rest, in the moments the desk leaves free: the first way there doesn't stand still to build it.
   const visits = usePart(plug.who, (who) => who.as === 'visitor'),
     readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known',
     visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
-    const home = (): Promise<void> => bring('home').catch(() => undefined),
+    let gone = false;
+    const build = (): void => {
+        if (!gone) startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
+      },
+      home = (): Promise<void> => bring('home').then(build, () => undefined),
       soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()), REST_AFTER_MS);
-    return () => clearTimeout(soon);
+    return () => {
+      gone = true;
+      clearTimeout(soon);
+    };
   }, [readies, visitor]);
+  const waitsBelow = readies && nextHome;
+  useEffect(() => {
+    if (!waitsBelow) return;
+    const gone = new AbortController();
+    void import('./ui/glass/ahead').then(({ getReady }) => getReady(sizeThen('home', FIRST.home), gone.signal)).catch(() => undefined);
+    return () => gone.abort();
+  }, [waitsBelow]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay(),
