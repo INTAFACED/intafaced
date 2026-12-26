@@ -943,6 +943,12 @@
     font-size: 11.5px;
   }
 }
+/* The form is vertically centered. Give its status the same space as the two-line offer it becomes. */
+.glass .home .ft-visitor .ft-alt {
+  display: grid;
+  align-items: center;
+  min-block-size: 65px;
+}
 .ph .ft-first.ft-start .ft-alt {
   & button {
     gap: 10px;
