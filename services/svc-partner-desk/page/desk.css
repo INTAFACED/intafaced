@@ -2475,6 +2475,12 @@
   max-width: 330px;
   text-wrap: pretty;
 }
+@media (max-width: 820px) {
+  .group-room .close-now > p {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
 .member .steps .acts {
   display: flex;
   align-items: center;

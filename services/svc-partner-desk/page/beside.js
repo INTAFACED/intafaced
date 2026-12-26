@@ -572,7 +572,6 @@ export function makeBeside() {
       placeholder: 'Night Shift',
       maxlength: '60',
       'aria-label': 'Name of your group',
-      onkeydown: (e) => e.key === 'Enter' && make.querySelector('.main-do')?.click(),
     }),
     nameField = h('div.field.tall', null, name),
     known = h('input', { placeholder: '@nightshift', maxlength: '40', 'aria-label': 'Your name or handle, as your members know it' }),
@@ -667,6 +666,8 @@ export function makeBeside() {
       make,
     ),
   );
+  // Enter in any of its fields is the press.
+  makePane.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.tagName === 'INPUT' && make.querySelector('.main-do')?.click());
   const needPane = Pane(
     '.need',
     'What it takes them',
