@@ -56,6 +56,7 @@ export function waitsWords(slow: boolean, none = NOT_SENT): string {
 /** The refusal of something that couldn't be read. It is asked again by itself, so nobody is told to do that. */
 export const triesAgain = (no: string, none = NOT_SENT): string =>
   `${no
+    .replace(/, so nothing was sent\./i, '.')
     .replace(/ ?Nothing (?:left|was sent)\.(?= ?(?:Please )?try again|$)/i, '')
     .replace(/ ?(?:Please )?try again(?: in a (?:moment|minute)| when the connection returns)?\.$/i, '')
     .trim()} ${none} Trying again…`;
