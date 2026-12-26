@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import { faultsOf, sweep } from './look.mjs';
+
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)),
   out = process.argv[2],
   mac = process.platform === 'darwin',
@@ -67,6 +69,8 @@ async function step(name, does, what, ms = 15_000) {
   await wait(900);
   await page.screenshot({ path: path.join(out, `route-${String(++n).padStart(2, '0')}-${name}.png`) }).catch(() => {});
   const ok = came !== null && !why;
+  const cut = await faultsOf(page).catch(() => []);
+  if (cut.length) say(`look at ${name}\n   ${cut.join('\n   ')}`);
   if (!ok) bad++;
   say(
     ok ? 'ok  ' : 'FAIL',
@@ -86,7 +90,10 @@ async function step(name, does, what, ms = 15_000) {
   return ok;
 }
 const press = (what, last = false) => {
-  const all = page.getByRole('button', { name: what }).or(page.getByRole('link', { name: what })).locator('visible=true');
+  const all = page
+    .getByRole('button', { name: what })
+    .or(page.getByRole('link', { name: what }))
+    .locator('visible=true');
   return (last ? all.last() : all.first()).click({ timeout: 9000 });
 };
 const search = async (what) => {
@@ -105,7 +112,9 @@ const desk = () =>
     const q = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length);
     return JSON.stringify({
       at: location.pathname,
-      charts: q('.summit [data-box^=chart]').map((e) => /\b\d+[mhd]\b/i.exec(e.innerText)?.[0] ?? '-').join(' '),
+      charts: q('.summit [data-box^=chart]')
+        .map((e) => /\b\d+[mhd]\b/i.exec(e.innerText)?.[0] ?? '-')
+        .join(' '),
       boxes: q('.summit [data-box]').length,
       sits: sessionStorage.getItem('intafaced.next.film.sits'),
       wide: document.documentElement.scrollWidth > innerWidth,
@@ -130,7 +139,11 @@ const code = async (to) => {
   throw new Error('no code came');
 };
 
-await step('desk', () => page.goto(`${front}/trade/futures?from=film&place=charts&exit=target&layout=2`), /have no stop[\s\S]*Take over this trade/);
+await step(
+  'desk',
+  () => page.goto(`${front}/trade/futures?from=film&place=charts&exit=target&layout=2`),
+  /have no stop[\s\S]*Take over this trade/,
+);
 say('    ', await desk());
 await step('reload', () => page.reload(), /have no stop[\s\S]*Take over this trade/);
 say('    ', await desk());
@@ -183,6 +196,14 @@ await step('position', async () => {}, /Long \d+×/, 20_000);
 await step('am-i-safe', () => search('Am I safe?'), /If (the|both|all|your)[^|]{0,60}stop|You (would|can) lose|No\.|Yes\./, 15_000);
 say('    ', (await words()).slice(-500));
 await escape();
+const size = page.viewportSize();
+say(
+  'look found',
+  await sweep({ page, cdp, front, out, mac, say, until: Date.now() + 420_000 }).catch((e) => String(e.message).slice(0, 200)),
+);
+await page.setViewportSize(size);
+await cdp.send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: scale, mobile: false });
+await step('back-to-the-desk', () => page.goto(`${front}/trade/futures?symbol=BTC-PERP`), /Long \d+×/, 20_000);
 await step('close-review', () => press(/^Close$/, true), /Confirm|Valid for|Close (BTC|long)/, 15_000);
 await step('closed', () => page.keyboard.press('Enter'), /Receipt|accepted|closed/i, 30_000);
 await escape();
