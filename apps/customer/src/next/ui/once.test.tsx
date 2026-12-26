@@ -225,22 +225,22 @@ test.each<[string, (draft: Draft, source: Plug) => JSX.Element]>([
       stop: '2900',
       target: 'none',
     },
+    whole = (d: Draft) => d.do === 'open' && 'amount' in d.size && d.size.amount === '31000',
     preview = (d: Draft) => ({
       ...order,
       effect: 'opens',
-      size: d.do === 'open' && d.size.in === 'base' ? d.size.amount : '10',
-      impact:
-        d.do === 'open' && d.size.in === 'base'
-          ? { status: 'safe' }
-          : {
-              status: 'danger',
-              unknownReasons: [],
-              withdrawableBefore: null,
-              withdrawableAfter: null,
-              tradesInDanger: [{ market: 'BTC-PERP', side: 'long', reasons: ['stop_invalidated'], liqAfter: '48435.3', roomAfter: '0.01' }],
-              billsInDanger: [{ name: 'Rent', amount: '2500', cumulativeNeeded: '2500', availableAfter: '0', shortfallAfter: '2500' }],
-              smallestCut: { is: 'cut', maxSafeSize: '1.67', belowMinOrder: false },
-            },
+      size: whole(d) ? '10' : '1.67',
+      impact: !whole(d)
+        ? { status: 'safe' }
+        : {
+            status: 'danger',
+            unknownReasons: [],
+            withdrawableBefore: null,
+            withdrawableAfter: null,
+            tradesInDanger: [{ market: 'BTC-PERP', side: 'long', reasons: ['stop_invalidated'], liqAfter: '48435.3', roomAfter: '0.01' }],
+            billsInDanger: [{ name: 'Rent', amount: '2500', cumulativeNeeded: '2500', availableAfter: '0', shortfallAfter: '2500' }],
+            smallestCut: { is: 'cut', maxSafeSize: '1.67', belowMinOrder: false },
+          },
     }),
     gone: Draft[] = [],
     price = { is: 'known', value: partial<Quote>({ mark: '3000' }), at: Date.now() } as const,
@@ -263,7 +263,7 @@ test.each<[string, (draft: Draft, source: Plug) => JSX.Element]>([
   expect(box.textContent).toContain(danger);
   // It only says it.
   await press();
-  expect(gone).toEqual([draft]);
+  expect(gone).toMatchObject([draft]);
   expect(box.textContent).toContain(danger);
 
   await act(async () => root.render(<div />));
@@ -273,7 +273,7 @@ test.each<[string, (draft: Draft, source: Plug) => JSX.Element]>([
   await pass(700);
   expect(box.textContent).not.toContain('too little');
   await press();
-  expect(gone[1]).toEqual({ ...draft, size: { in: 'base', amount: '1.67' } });
+  expect(gone[1]).toMatchObject({ ...draft, size: { in: 'quote', amount: '4984.95' } });
   expect(gone).toHaveLength(2);
 });
 

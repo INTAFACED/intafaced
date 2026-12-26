@@ -6,7 +6,7 @@ import { impactLine, type ImpactSentence } from '../../base/draft-impact-words.t
 import { oneLineOn } from '../../base/one-line.ts';
 import { useLive } from '../../base/use-live.ts';
 import { cover, veil } from '../../base/veil.ts';
-import type { Draft, Live, Market, Plug } from '../../plug.ts';
+import type { Dec, Draft, Live, Market, Plug } from '../../plug.ts';
 import { useStill } from './kept.ts';
 
 type Opening = Extract<Draft, { do: 'open' }>;
@@ -49,8 +49,14 @@ export function useDanger(plug: Plug, draft: Draft, m: Market | null | undefined
       exactAfterFree: v.after?.free ?? null,
     });
     if (!line) return null;
-    const cut = line.cutLabel !== null && line.safeBase !== null && cmp(line.safeBase, '0') > 0 ? line.safeBase : null;
-    return { line, cut: cut === null ? null : { ...opens, size: { in: 'base', amount: cut } } };
+    const over = (x: Dec | null): x is Dec => x !== null && cmp(x, '0') > 0;
+    // In the dollars it is called by, as the form writes it: a size in coins would be too big again with the next price.
+    const size = over(line.safeQuote)
+      ? ({ in: 'quote', amount: line.safeQuote } as const)
+      : over(line.safeBase)
+        ? ({ in: 'base', amount: line.safeBase } as const)
+        : null;
+    return { line, cut: line.cutLabel !== null && size ? { ...opens, size } : null };
   };
   return useStill(still ? null : read(), still);
 }
