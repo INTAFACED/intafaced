@@ -15,7 +15,7 @@ import {
   type JSX,
 } from 'react';
 import type { ProductProps, Visit } from '../../base/house.ts';
-import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
+import { FIRST, mayTurn, recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
@@ -84,6 +84,8 @@ const stepAt = (state: unknown): Step | null => {
   const s = state as Step | null;
   return typeof s?.phone === 'number' && s.first ? s : null;
 };
+/** The recorded trade that the address asks for. There is no desk here to turn, so whoever asks for the first minute stands in it at once. */
+const hourAsked = (): string | null => (recordedOnPhone() ? (recordedAt() ?? (mayTurn(location) === 'asked' ? FIRST : null)) : null);
 /** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
 function begin(
   at: Visit | undefined,
@@ -97,7 +99,7 @@ function begin(
     return { room: kept.room, page: pressed && !there ? pressed : over, first: kept.first, have: kept.phone, part: kept.part };
   }
   // The address of a recorded trade is the desk's own, so a link opens the same one on both.
-  if (at?.room === 'desk' && recordedOnPhone() && recordedAt()) return { room: 'ten', page: null, first: 'ten', have: 0 };
+  if (at?.room === 'desk' && hourAsked()) return { room: 'ten', page: null, first: 'ten', have: 0 };
   const room: PhoneRoom =
     at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' ? at.room : 'home';
   // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here, or its stop sheet when `stop=1`.
@@ -115,7 +117,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<PhoneRoom>(begun.room),
     [part, turn] = useState<TenPart>(begun.part ?? ''),
-    /** Which recorded trade. */ hour = useRef(recordedOnPhone() ? recordedAt() : null),
+    /** Which recorded trade. */ hour = useRef(hourAsked()),
     box = useRef<HTMLDivElement>(null),
     scene = useRef<HTMLDivElement>(null);
   const live = stack.filter((x) => !x.out);

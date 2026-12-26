@@ -428,7 +428,6 @@
     position: absolute;
     bottom: 13px;
     left: 0;
-    transform: translateX(-12%);
     color: var(--fg);
     font-size: 13px;
     font-weight: 570;
