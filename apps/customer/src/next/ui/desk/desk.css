@@ -1211,6 +1211,10 @@
 }
 .summit {
   & .window {
+    /* Nothing shows through a window, so a button in it is a solid tone: the blur behind it stuck out by a pixel on one side. */
+    --main-blur: none;
+    --main-base: #1c1e1f;
+    --main-danger: #342228;
     position: fixed;
     inset: 0;
     margin: auto;

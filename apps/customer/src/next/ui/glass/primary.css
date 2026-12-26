@@ -65,7 +65,7 @@
   &:is(.red, .danger) {
     --light: 255, 143, 160;
     --main-down: rgba(var(--light), 0.29);
-    --main-base: rgba(34, 8, 14, 0.82);
+    --main-base: var(--main-danger, rgba(34, 8, 14, 0.82));
   }
   &::before,
   &::after {
