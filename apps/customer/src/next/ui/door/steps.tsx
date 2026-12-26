@@ -465,10 +465,8 @@ export function Step({
     default:
       return (
         <form className="dr-soon" onSubmit={submit(() => void enter({ do: 'step back' }))}>
-          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>
-            <span className="dr-late">Looking whether you are known here already.</span>
-          </Head>
-          <button type="submit" className="press quiet dr-late">
+          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>Looking whether you are known here already.</Head>
+          <button type="submit" className="press quiet">
             {part === 'new' ? 'Use your email' : 'Sign in another way'}
           </button>
         </form>
