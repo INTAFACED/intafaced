@@ -28,8 +28,7 @@ const nameOf = (d: ReplayDecision): string =>
           ? `Your stop at ${figure(d.stopPrice)}`
           : 'Your decision';
 /** The two accounts beside each other, at the moment the desk stands at. The question counted from the entry; from here on it counts from the decision. */
-function Two({ run }: { run: Run }) {
-  const at = (i: number): string => clockTime(run.mine.frames[i]!.atMs, 'device', { bare: true });
+function Two({ run, time }: { run: Run; /** What the desk's own clock says. */ time: number }) {
   const row = (one: Run['mine'], name: string, kind: 'mine' | 'other') => {
     const f = one.frames[run.at]!,
       made: Dec = sub(f.equity, one.startEquity);
@@ -44,9 +43,9 @@ function Two({ run }: { run: Run }) {
   return (
     <dl className="two">
       <div className="heads">
-        <dt>At {at(run.at)}</dt>
+        <dt>At {clockTime(time, 'device', { bare: true })}</dt>
         <dd>Account</dd>
-        <dd>Since {at(0)}</dd>
+        <dd>Since {clockTime(run.mine.frames[0]!.atMs, 'device', { bare: true })}</dd>
       </div>
       {row(run.mine, nameOf(run.decision), 'mine')}
       {row(run.other, run.decision ? 'Had you done nothing' : 'Had you closed', 'other')}
@@ -177,7 +176,7 @@ export function Curtain() {
         {run ? (
           <>
             {run.over ? <Verdict run={run} /> : <Runs now={now} run={run} m={m} />}
-            <Two run={run} />
+            <Two run={run} time={now.time} />
             <Race of={now.scenario} mine={run.mine} other={run.other} at={run.at} />
             {run.over && <Next now={now} />}
           </>
