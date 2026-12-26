@@ -310,8 +310,11 @@ export function Times({
   useEffect(() => {
     if (looks && !looked.current && recordedAt() !== null) backToNow();
     looked.current = looks;
-    bringAccount(false);
   }, [looks]);
+  // A hidden desk is built after the effects of its own commit. So the wish holds until their desk stands, and never for a later account.
+  useEffect(() => {
+    if (stands === 'now') bringAccount(false);
+  }, [stands, looks]);
   const outer = useRef<HTMLDivElement>(null),
     inner = useRef<HTMLDivElement>(null),
     way = useRef<Sweep | null>(null),

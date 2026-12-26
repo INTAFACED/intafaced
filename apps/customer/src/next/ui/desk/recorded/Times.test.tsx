@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../../base/known';
 import { askAgain, FIRST, recordedAt } from '../../../base/recorded';
 import type { Plug, Who } from '../../../plug';
 import type { ReplayPart, ReplayPosition, ReplayScenarioPublic, ReplayScenarioSummary } from '../../../plug/replay';
+import { bringAccount, bringsAccount } from './now';
 import { Times } from './Times';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,14 +37,19 @@ const plugOf = (as: Who['as'], mode: Plug['mode'] = 'practice'): Plug =>
   partial<Plug>({ mode, who: still({ is: 'known', value: partial<Who>({ as }), at: 0 }) });
 
 let root: Root, host: HTMLElement;
-const draw = (plug: Plug) =>
+const draw = (plug: Plug, desk: ReactNode = <p>now</p>) =>
   act(async () =>
     root.render(
       <Times plug={plug} hours={hours} leave={undefined} ahead={undefined} recorded={() => <p>then</p>}>
-        <p>now</p>
+        {desk}
       </Times>,
     ),
   );
+/** As the real desk does: what it opens on is settled once, when it is built. */
+function Opens() {
+  const [theirs] = useState(bringsAccount);
+  return <p>{theirs ? 'opens on their trade' : 'opens where it stood'}</p>;
+}
 /** In small steps: what comes after an answer or a drawn page has to be heard in between. */
 const passes = async (ms: number): Promise<void> => {
   for (let t = 0; t < ms; t += 100) await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
@@ -124,4 +130,18 @@ test('once their own account is read, the desk goes back to now with it', async 
   await passes(1_500);
   expect(recordedAt()).toBe(null);
   expect(host.textContent).toContain('now');
+});
+
+// Catches: an account that is read here and opens on a market where it holds nothing (seen on the beta, 26 Dec 2026).
+test('the desk of the account they read opens on their own trade, and a later one where they are', async () => {
+  history.replaceState(null, '', `/trade/futures?recorded=${FIRST}`);
+  await draw(plugOf('visitor'), <Opens key="own" />);
+  await passes(1_000);
+  bringAccount(true);
+  await draw(plugOf('visitor', 'watching'), <Opens key="read" />);
+  await passes(1_500);
+  expect(recordedAt()).toBe(null);
+  expect(host.textContent).toContain('opens on their trade');
+  await draw(plugOf('visitor', 'watching'), <Opens key="another" />);
+  expect(host.textContent).toContain('opens where it stood');
 });
