@@ -408,20 +408,24 @@
   min-height: var(--y-row);
   height: auto;
   margin: 0;
-  padding: 0 10px;
+  padding: 4px 10px;
   border-radius: calc(5px * var(--k, 1));
   white-space: nowrap;
   text-align: start;
+  /* What a row says is read whole: without room beside the name, the rest of it stands under the name. */
   & .name {
     flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    white-space: normal;
     color: var(--w1);
     font-weight: 500;
   }
   & .name small {
-    margin-inline-start: 8px;
     font-size: 11.5px;
     font-weight: 460;
     color: var(--w3);
@@ -443,9 +447,11 @@
   }
   &.two {
     padding-block: 6px;
+    & .name {
+      display: block;
+    }
     & .name small {
       display: block;
-      margin: 0;
       line-height: 16px;
       white-space: normal;
     }
@@ -472,11 +478,12 @@
 .you.phone .y-row {
   padding: 4px var(--y-pad);
   border-radius: 0;
+  & .name {
+    display: block;
+  }
   & .name small {
     display: block;
-    margin: 0;
     line-height: 15px;
-    white-space: normal;
   }
 }
 /* On a page of its own a line stands under the sentence above it, and a long one takes two lines. */
