@@ -15,9 +15,15 @@ const MONEY_WAITS_MS = 15_000;
 const OWED_WAITS_MS = 120_000;
 /** Replay lookups run on their own low-priority budget (60s window rollover) and cancel cooperatively via signal instead of cutting off early. */
 const REPLAY_WAITS_MS = 75_000;
-/** Keep recently fetched historical replay slices in memory briefly so repeated lookups across accounts reuse closed bars at zero weight. */
-const REPLAY_SLICE_TTL_MS = 15 * MINUTE_MS;
-const REPLAY_SLICE_KEYS = 60;
+/**
+ * What a lookup read of the past stays in memory, so the next one asks only for what came since. It is read whole again after a day. Only what the
+ * exchange itself answered is kept here: in our own charts a minute without a trade is missing, and a lookup would leave out its ten minutes.
+ */
+const REPLAY_SLICE_TTL_MS = DAY_MS;
+/** External: for a few minutes the exchange may still list a minute as empty that had trades (seen on 26 Dec 2026). Those are asked for again. */
+const SETTLED_MS = 15 * MINUTE_MS;
+/** At most about 120 MB. */
+const REPLAY_SLICE_KEYS = 120;
 const REPLAY_SLICE_PER_KEY = 8;
 /** Without live trades a chart is read again this often. */
 const UNHEARD_FRESH_MS = 15_000;
@@ -37,10 +43,10 @@ const MOST_BARS = 1_000;
 const KEPT_BARS = 500;
 const PAGED_BACK_MS = 600_000;
 /**
- * About 250 MB. With less than all of the charts together (800,000 rows on 26 Dec 2026) markets were let go of and read again without end, and that
+ * About 200 MB. With less than all of the charts together (800,000 rows on 26 Dec 2026) markets were let go of and read again without end, and that
  * took all of what nobody waits for.
  */
-const MOST_ROWS = 1_200_000;
+const MOST_ROWS = 1_000_000;
 const SAVE_EVERY_MS = 5_000;
 const SAVE_CHARTS_PER_TICK = 12;
 const SAVE_BARS_PER_TICK = 2_000;
@@ -54,14 +60,13 @@ const AHEAD_AGAIN_MS = 600_000;
 
 /**
  * The search for the costliest ten minutes of an account goes through 4,800 minutes of each of its markets. Read anew for every account they weigh 100
- * a market, and six markets had somebody wait for the next minute's room. So the most traded markets keep them, and live trades carry them on: of
- * these many they are read before anybody asks, of the others of `AHEAD_MARKETS` by the first search that needs them.
+ * a market, and six markets had somebody wait for the next minute's room. So those of the most traded markets are read before anybody searches.
  */
-const SEARCH_MARKETS = 60;
-const SEARCH_INTERVAL = '1m';
-const SEARCH_BARS = 4_850;
-const SEARCH_KEPT_BARS = 4_900;
-const SEARCH_MOST_BARS = 6_000;
+const SEARCH_MARKETS = 40;
+const SEARCH_BARS = 4_800;
+const SEARCH_SPARE_BARS = 30;
+const SEARCH_READS_AT_ONCE = 4;
+const SEARCH_STALE_MS = 6 * 60 * MINUTE_MS;
 
 interface Chart {
   readonly interval: string;
@@ -157,7 +162,6 @@ type Read = (want: CandleWindow) => Promise<RealCandle[]>;
 const dayOf = (timeMs: number): number => Math.floor(timeMs / DAY_MS) * DAY_MS;
 const minuteOf = (timeMs: number): number => Math.floor(timeMs / MINUTE_MS) * MINUTE_MS;
 const before = (rows: readonly RealCandle[], openMs: number): RealCandle[] => rows.filter((row) => row.openMs < openMs);
-const backKey = (coin: string, interval: string): string => `${coin} ${interval} back`;
 const isBusy = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'busy';
 const isAborted = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'aborted';
 const openOf = (chart: Chart) => openOfBars(chart.barMs, chart.rows[0]?.openMs);
@@ -178,9 +182,7 @@ export class Candles {
   private readonly replaySlices = new Map<string, ReplaySliceEntry[]>();
   private readonly failed = new Map<string, { readonly atMs: number; readonly error: unknown }>();
   private readingAhead = false;
-  private ranked: readonly string[] = [];
-  /** The markets that keep the minutes a search goes through. */
-  private searched: ReadonlySet<string> = new Set();
+  private readonly searchReads = new Set<string>();
   private savedAtMs = Number.NEGATIVE_INFINITY;
 
   constructor(
@@ -266,10 +268,6 @@ export class Candles {
 
   /** Once a second. `coins` are the markets the reader follows, the most traded first. */
   tick(coins: readonly string[]): void {
-    if (coins !== this.ranked) {
-      this.ranked = coins;
-      this.searched = new Set(coins.slice(0, AHEAD_MARKETS));
-    }
     if (this.clock() - this.savedAtMs >= SAVE_EVERY_MS) {
       this.flush({ charts: SAVE_CHARTS_PER_TICK, bars: SAVE_BARS_PER_TICK });
     }
@@ -304,9 +302,8 @@ export class Candles {
     for (const { coin, charts } of this.markets.values()) {
       for (const chart of charts.values()) {
         if (chart.live) chart.wholeToMs = Math.max(chart.wholeToMs, now - HEARD_LATE_MS);
-        const long = this.isSearched(coin, chart.interval);
-        if (chart.rows.length > (long ? SEARCH_MOST_BARS : MOST_BARS) && now - chart.pagedMs >= PAGED_BACK_MS) {
-          chart.rows = chart.rows.slice(long ? -SEARCH_KEPT_BARS : -KEPT_BARS);
+        if (chart.rows.length > MOST_BARS && now - chart.pagedMs >= PAGED_BACK_MS) {
+          chart.rows = chart.rows.slice(-KEPT_BARS);
           chart.fromMs = chart.rows[0]?.openMs ?? chart.fromMs;
         }
         all.push({ coin, chart });
@@ -439,9 +436,7 @@ export class Candles {
   }
 
   private async until(ask: CandleAsk, giveUpMs: number): Promise<readonly RealCandle[]> {
-    // A long piece of a much traded market is read for whoever searches next, too.
-    const staysHere = this.isSearched(ask.coin, ask.interval) && ask.endMs - ask.startMs >= DAY_MS;
-    if (ask.turn === 'replay' && !staysHere) return this.replaySlice(ask, giveUpMs);
+    if (ask.turn === 'replay') return this.replaySlice(ask, giveUpMs);
     const market = this.market(ask.coin);
     const { startMs } = ask;
     for (;;) {
@@ -473,6 +468,13 @@ export class Candles {
     const now = this.clock();
     const endMs = Math.min(ask.endMs, now);
     if (endMs < ask.startMs) return [];
+    const barMs = intervalMsOf(ask.interval);
+    const oldestMs = now - barMs * OLDEST_BARS;
+    const sliceStart = Math.max(ask.startMs, oldestMs);
+    const sliceKey = `${ask.coin} ${ask.interval}`;
+    const inAsk = (row: RealCandle): boolean => row.openMs >= ask.startMs && row.openMs <= endMs;
+    const held = this.cachedReplaySlice(sliceKey, sliceStart, now);
+    if (held && held.toMs >= endMs) return held.rows.filter(inAsk);
     const market = this.market(ask.coin);
     const chart = this.chart(market, ask.interval);
     if (
@@ -482,31 +484,27 @@ export class Candles {
         (chart.live && market.heardSinceMs !== null && chart.barMs <= LONGEST_LIVE_MS) ||
         ((market.heardSinceMs === null || chart.barMs > LONGEST_LIVE_MS) && now - chart.readAtMs < UNHEARD_FRESH_MS))
     ) {
-      return chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
+      return chart.rows.filter(inAsk);
     }
-    const barMs = intervalMsOf(ask.interval);
-    const oldestMs = now - barMs * OLDEST_BARS;
-    const sliceStart = Math.max(ask.startMs, oldestMs);
     if (endMs < sliceStart) return [];
-    const sliceKey = `${ask.coin} ${ask.interval}`;
-    const cached = this.cachedReplaySlice(sliceKey, { fromMs: sliceStart, toMs: endMs, now });
-    if (cached !== null) return cached.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
+    const startMs = held ? held.toMs + 1 : sliceStart;
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     ask.signal?.addEventListener('abort', onAbort, { once: true });
-    const asked = this.source.ask({ coin: ask.coin, interval: ask.interval, startMs: sliceStart, endMs }, 'replay', controller.signal);
+    const asked = this.source.ask({ coin: ask.coin, interval: ask.interval, startMs, endMs }, ask.turn, controller.signal);
     asked.answer.catch(() => {});
     const done = asked.answer.then(() => undefined);
     done.catch(() => {});
     try {
       await this.within(done, giveUpMs - now, ask.signal);
-      const rows = await asked.answer;
-      const doneNow = this.clock();
+      const rows = [...(held?.rows ?? []), ...(await asked.answer).filter((row) => row.openMs >= startMs)];
       // Cache strictly completed past bars only (never an in-progress current bar) without touching disk persistence.
-      if (endMs < Math.floor(doneNow / barMs) * barMs) {
-        this.rememberReplaySlice(sliceKey, { fetchedAtMs: doneNow, fromMs: sliceStart, toMs: endMs, rows });
+      const toMs = Math.min(endMs, Math.floor((now - SETTLED_MS) / barMs) * barMs - 1);
+      if (toMs >= startMs) {
+        const past = { fetchedAtMs: held?.fetchedAtMs ?? now, fromMs: held?.fromMs ?? sliceStart, toMs };
+        this.rememberReplaySlice(sliceKey, { ...past, rows: rows.filter((row) => row.openMs <= toMs) });
       }
-      return rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
+      return rows.filter(inAsk);
     } catch (error) {
       controller.abort();
       throw error;
@@ -515,23 +513,17 @@ export class Candles {
     }
   }
 
-  private cachedReplaySlice(
-    key: string,
-    span: { readonly fromMs: number; readonly toMs: number; readonly now: number },
-  ): readonly RealCandle[] | null {
+  /** What is kept from `fromMs` on, as far as it goes. */
+  private cachedReplaySlice(key: string, fromMs: number, now: number): ReplaySliceEntry | null {
     const entries = this.replaySlices.get(key);
     if (!entries) return null;
-    const fresh = entries.filter((entry) => span.now - entry.fetchedAtMs < REPLAY_SLICE_TTL_MS);
-    if (fresh.length === 0) {
-      this.replaySlices.delete(key);
-      return null;
-    }
-    if (fresh.length !== entries.length) this.replaySlices.set(key, fresh);
-    for (let i = fresh.length - 1; i >= 0; i -= 1) {
-      const entry = fresh[i];
-      if (entry && entry.fromMs <= span.fromMs && entry.toMs >= span.toMs) return entry.rows;
-    }
-    return null;
+    const fresh = entries.filter((entry) => now - entry.fetchedAtMs < REPLAY_SLICE_TTL_MS);
+    // Whatever was used last is let go of last.
+    this.replaySlices.delete(key);
+    if (fresh.length === 0) return null;
+    this.replaySlices.set(key, fresh);
+    const reaching = fresh.filter((entry) => entry.fromMs <= fromMs && entry.toMs >= fromMs);
+    return reaching.reduce<ReplaySliceEntry | null>((best, entry) => (best && best.toMs >= entry.toMs ? best : entry), null);
   }
 
   private rememberReplaySlice(key: string, entry: ReplaySliceEntry): void {
@@ -562,7 +554,7 @@ export class Candles {
         this.put(market, this.hold(charts, interval, nothing), { rows, askedMs });
       });
     if (startMs < chart.fromMs)
-      return this.job(backKey(coin, interval), async (read) => {
+      return this.job(`${key} back`, async (read) => {
         const older =
           chart.fromMs <= oldestMs ? [] : await read({ coin, interval, startMs: Math.max(startMs, oldestMs), endMs: chart.fromMs - 1 });
         const prevFromMs = chart.fromMs;
@@ -723,24 +715,23 @@ export class Candles {
     }
   }
 
-  private isSearched(coin: string, interval: string): boolean {
-    return interval === SEARCH_INTERVAL && this.searched.has(coin);
-  }
-
-  /** Whatever a search would still have to read of the most traded markets stands in line behind everything somebody waits for. */
+  /** Behind everything somebody waits for. */
   private readForSearches(coins: readonly string[]): void {
     const now = this.clock();
-    const startMs = minuteOf(now) - SEARCH_BARS * MINUTE_MS;
+    const thisMinute = minuteOf(now);
     for (const coin of coins.slice(0, SEARCH_MARKETS)) {
-      const market = this.markets.get(coin);
-      const chart = market?.charts.get(SEARCH_INTERVAL);
-      if (!market || !chart?.live || chart.fromMs <= startMs || now < market.aheadAgainMs) continue;
-      if (this.jobs.has(backKey(coin, SEARCH_INTERVAL))) continue;
-      const job = this.missing(market, chart, { coin, interval: SEARCH_INTERVAL, startMs, endMs: now });
-      job?.want('later');
-      job?.done.catch((error: unknown) => {
-        if (!isBusy(error)) market.aheadAgainMs = this.clock() + AHEAD_AGAIN_MS;
-      });
+      if (this.searchReads.size >= SEARCH_READS_AT_ONCE) return;
+      const market = this.market(coin);
+      if (market.heardSinceMs === null || now < market.aheadAgainMs || this.searchReads.has(coin)) continue;
+      const held = this.cachedReplaySlice(`${coin} 1m`, thisMinute - SEARCH_BARS * MINUTE_MS, now);
+      if (held && now - held.toMs < SEARCH_STALE_MS) continue;
+      const startMs = thisMinute - (SEARCH_BARS + SEARCH_SPARE_BARS) * MINUTE_MS;
+      this.searchReads.add(coin);
+      void this.replaySlice({ coin, interval: '1m', startMs, endMs: thisMinute - 1, turn: 'later' }, Number.POSITIVE_INFINITY)
+        .catch(() => {
+          market.aheadAgainMs = this.clock() + AHEAD_AGAIN_MS;
+        })
+        .finally(() => this.searchReads.delete(coin));
     }
   }
 
