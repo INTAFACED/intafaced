@@ -14,7 +14,7 @@ import {
 } from 'react';
 import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
-import { stopCap, stopNoun } from '../../base/stop-words.ts';
+import { ANY_STOP, aStop, startA, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
@@ -907,18 +907,18 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <h2>
             {focus && !every ? (
               cover?.is === 'part' ? (
-                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have an ${stopNoun(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
+                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have ${aStop(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
               ) : (
                 <>
                   {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
                   {exposed
                     ? ` has no ${stopNoun(focus.side)}. `
                     : cover?.is === 'whole'
-                      ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
+                      ? ` has ${aStop(focus.side)} at ` + priced(m, cover.at) + '. '
                       : cover?.is === 'late'
-                        ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
+                        ? ` has ${aStop(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
                         : cover?.is === 'fired'
-                          ? ` has an ${stopNoun(focus.side)} still filling. `
+                          ? ` has ${aStop(focus.side)} still filling. `
                           : ' is open. '}
                 </>
               )
@@ -968,7 +968,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             desk!({ market: focus!.market });
           }}
         >
-          Try a stop on {symbol}
+          Try {aStop(focus!.side)} on {symbol}
         </button>
       ) : null}
       {there ? <CostliestTenMinutes past={empty || dust} phone={phone} /> : null}
@@ -1125,7 +1125,7 @@ function Follow({ phone }: { phone: boolean }) {
             edit(!editing);
           }}
         >
-          <span>{editing ? `An ${stopNoun(focus.side)} on ` + symbol : `Try an ${stopNoun(focus.side)} on ` + symbol}</span>
+          <span>{editing ? `${startA(stopNoun(focus.side))} on ` + symbol : `Try ${aStop(focus.side)} on ` + symbol}</span>
           <b>{editing ? 'Hide' : '↗'}</b>
         </button>
         {editing ? <Stop key={focus.market} source={original} trade={focus} updating={!ready} phone={phone} /> : null}
@@ -1178,7 +1178,7 @@ function Follow({ phone }: { phone: boolean }) {
         {walk
           ? bare.length === 1
             ? `One open trade has no ${stopNoun(bare[0]?.side)}.`
-            : `${bare.length} open trades have no ${bare.every((p) => p.side === 'long') ? 'auto-sell' : bare.every((p) => p.side === 'short') ? 'auto-close' : 'auto-sell or auto-close'}.`
+            : `${bare.length} open trades have no ${bare.every((p) => p.side === 'long') ? stopNoun('long') : bare.every((p) => p.side === 'short') ? stopNoun('short') : ANY_STOP}.`
           : (detail?.words ?? (
               <>
                 You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}

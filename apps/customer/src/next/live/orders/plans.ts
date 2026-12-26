@@ -4,6 +4,7 @@
  */
 import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
+import { stopFor, stopsFor, withA } from '../../base/stop-words';
 import { roundScaled } from '../../../data/decimal';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
 import { kept, once } from './aside';
@@ -179,16 +180,9 @@ export function together(
       });
   const atStops = guards && total(guards.map((one) => one.makes));
   const groupWords = (sides: readonly ('long' | 'short')[]): { a: string; each: string; plural: string; withTargets: string } => {
-    if (sides.length > 0 && sides.every((s) => s === 'long'))
-      return { a: 'an auto-sell', each: 'auto-sell', plural: 'auto-sells', withTargets: 'auto-sells and targets' };
-    if (sides.length > 0 && sides.every((s) => s === 'short'))
-      return { a: 'an auto-close', each: 'auto-close', plural: 'auto-closes', withTargets: 'auto-closes and targets' };
-    return {
-      a: 'an auto-sell or auto-close',
-      each: 'auto-sell or auto-close',
-      plural: 'auto-sells and auto-closes',
-      withTargets: 'auto-sells, auto-closes and targets',
-    };
+    const of = sides.length ? sides : (['long', 'short'] as const),
+      plural = stopsFor(of);
+    return { a: withA(stopFor(of)), each: stopFor(of), plural, withTargets: `${plural.replace(' and ', ', ')} and targets` };
   };
   const closingGroup = groupWords(held.filter((one) => going.includes(one.symbol)).map((one) => one.side));
   const heldGroup = groupWords(held.map((one) => one.side));

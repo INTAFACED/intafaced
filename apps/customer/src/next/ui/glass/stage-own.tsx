@@ -6,7 +6,7 @@ import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { gainOf } from '../../base/made.ts';
 import { atExit } from '../../base/exits.ts';
-import { stopAction, stopCap } from '../../base/stop-words.ts';
+import { stopAction, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -249,7 +249,9 @@ function Has({ a }: { a: Asset }): JSX.Element | null {
         </div>
       ) : null}
       {coin?.failed ? (
-        <Say warn>{`Your auto-sell at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
+        <Say
+          warn
+        >{`Your ${stopNoun('long')} at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
       ) : null}
     </Group>
   );

@@ -3,7 +3,7 @@ import { toPixel } from '../../../base/dec.ts';
 import { shrinkButton, tightenButton } from '../../../base/command/questions.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
-import { draftExitSide, stopAction, stopNoun, type ExitSide } from '../../../base/stop-words.ts';
+import { draftExitSide, type ExitSide, stopAction, stopNoun } from '../../../base/stop-words.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';

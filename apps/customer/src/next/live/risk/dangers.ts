@@ -26,7 +26,7 @@ import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api
 import { owedTo } from '../../base/draft-impact-words';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
-import { stopNoun } from '../../base/stop-words';
+import { ANY_STOP, MIXED_STOP, stopNoun, withA } from '../../base/stop-words';
 import type { Danger, Draft, DraftImpact, Fired, MarketId, Quote, Time } from '../../plug';
 import type { Leaving } from '../../plug/waits';
 import { firedOf } from '../orders/fired-of';
@@ -301,7 +301,7 @@ function ranked(around: Around): Ranked[] {
       put(1, cost ?? value / 20n, {
         kind: 'weekend',
         market,
-        words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past an ${guard}`}.`,
+        words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past ${withA(guard)}`}.`,
         cost: cost === null ? null : str(cost),
         when: `if it jumps ${pct(GAP)} ${one.side === 'long' ? 'down' : 'up'}`,
         ...moved(against(one, GAP)),
@@ -347,9 +347,9 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
   const groupWord = (list: readonly VenuePosition[], plural: boolean): string => {
     const allLong = list.length > 0 && list.every((p) => p.side === 'long');
     const allShort = list.length > 0 && list.every((p) => p.side === 'short');
-    if (allLong) return plural ? 'auto-sells' : 'auto-sell';
-    if (allShort) return plural ? 'auto-closes' : 'auto-close';
-    return plural ? 'auto-exits' : 'auto-exit';
+    if (allLong) return plural ? `${stopNoun('long')}s` : stopNoun('long');
+    if (allShort) return plural ? `${stopNoun('short')}s` : stopNoun('short');
+    return plural ? `${MIXED_STOP}s` : MIXED_STOP;
   };
   if (worst && worst.lost > ZERO && (worst.fell || worst.ran.unknown.length > 0 || worst.lost * 5n > equity)) {
     const blind = worst.ran.unknown.length > 0;
@@ -475,16 +475,16 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   );
   const stopWord =
     stopEntries.length > 0 && stopEntries.every((s) => s === 'long')
-      ? 'auto-sell'
+      ? stopNoun('long')
       : stopEntries.length > 0 && stopEntries.every((s) => s === 'short')
-        ? 'auto-close'
-        : 'auto-exit';
+        ? stopNoun('short')
+        : MIXED_STOP;
   const noneWord =
     none.length > 0 && none.every(({ one }) => one.side === 'long')
-      ? 'auto-sell'
+      ? stopNoun('long')
       : none.length > 0 && none.every(({ one }) => one.side === 'short')
-        ? 'auto-close'
-        : 'auto-sell or auto-close';
+        ? stopNoun('short')
+        : ANY_STOP;
   const there = [stops && some(stops, stopWord), targets && some(targets, 'target'), orders && some(orders, 'order')].filter(
     (one): one is string => Boolean(one),
   );

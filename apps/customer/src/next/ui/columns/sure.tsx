@@ -3,7 +3,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
-import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, MIXED_STOP, MIXED_STOP_CAP, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { cmp } from '../../base/dec.ts';
@@ -484,13 +484,13 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
                 {stop.whole ? (
-                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`}>
+                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : `${MIXED_STOP}s`}`}>
                     <span className={tone(stop.whole)}>{makes(stop.whole)}</span>
                   </Fact>
                 ) : null}
               </>
             ) : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
-              <Fact name={stopSide ? stopCap(stopSide) : 'Auto-exit'}>
+              <Fact name={stopSide ? stopCap(stopSide) : MIXED_STOP_CAP}>
                 <span className="warn">none</span>
               </Fact>
             ) : null}

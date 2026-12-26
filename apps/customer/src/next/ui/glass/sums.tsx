@@ -3,7 +3,7 @@ import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
-import { draftExitSide } from '../../base/stop-words.ts';
+import { draftExitSide, stopFor, stopsFor } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -217,16 +217,8 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     ...ends.filter((q) => q.ends === 'stop').map((q) => openPosList.find((p) => p.market === q.market)?.side),
     ...ownAt(own, 'stop').map(() => 'coin' as const),
   ].filter((s): s is 'long' | 'short' | 'coin' => Boolean(s));
-  const stopEndName =
-    stopSides.length > 0 && stopSides.every((s) => s === 'long' || s === 'coin')
-      ? stopSides.length === 1
-        ? 'Ends at its auto-sell'
-        : 'End at their auto-sells'
-      : stopSides.length > 0 && stopSides.every((s) => s === 'short')
-        ? stopSides.length === 1
-          ? 'Ends at its auto-close'
-          : 'End at their auto-closes'
-        : 'End at their auto-sell or auto-close';
+  const ended = stopSides.length ? stopSides : (['long', 'short'] as const),
+    stopEndName = stopSides.length === 1 ? `Ends at its ${stopFor(ended)}` : `End at their ${stopsFor(ended)}`;
   return (
     <dl className="a-sum">
       <Pair name="Everything, before fees" t={tone(all)}>

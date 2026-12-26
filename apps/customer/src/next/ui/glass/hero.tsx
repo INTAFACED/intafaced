@@ -5,7 +5,7 @@
 import { useCopiedAt } from '../first/book.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { ANY_STOP, stopNoun } from '../../base/stop-words.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
 import { abs, add, neg, sign, toPixel } from '../../base/dec.ts';
@@ -489,10 +489,10 @@ function Told({
         ),
         bare = bareRows.map((q) => name(q.market)),
         bareWord = bareRows.every((q) => q.side === 'long')
-          ? 'auto-sell'
+          ? stopNoun('long')
           : bareRows.every((q) => q.side === 'short')
-            ? 'auto-close'
-            : 'auto-sell or auto-close';
+            ? stopNoun('short')
+            : ANY_STOP;
       return [
         [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
         ...hit.slice(0, 5).map((e) => {
@@ -513,8 +513,10 @@ function Told({
           const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
             last = c.met.at(-1)!;
           return c.ends
-            ? [line(`${c.asset} you own, ${c.ends === 'stop' ? 'auto-sell' : c.ends} ${priced(m, last.price)}`, c.change)]
-            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what === 'stop' ? 'auto-sell' : x.what} ${priced(m, x.price)} fills~~~`);
+            ? [line(`${c.asset} you own, ${c.ends === 'stop' ? stopNoun('long') : c.ends} ${priced(m, last.price)}`, c.change)]
+            : c.met
+                .slice(0, 2)
+                .map((x) => `${c.asset} coin, ${x.what === 'stop' ? stopNoun('long') : x.what} ${priced(m, x.price)} fills~~~`);
         }),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
         ...(i.unsure ? [['A forced close can’t be ruled out', '', '', ''].join('~')] : []),

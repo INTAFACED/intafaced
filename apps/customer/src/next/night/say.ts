@@ -1,13 +1,14 @@
 /** What the judgement says, in whole sentences. */
+import { ANY_STOP, startA, stopNoun, withA, type StopWord } from '../base/stop-words';
 import type { PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Reason } from './answer';
 import type { Repair, Row, ShrinkOffer, TightenedStop } from './rows';
 import { ONE, shortName, type Amount, type MarketId, min, sum } from './sums';
 import { names, num, pct, some } from './words';
 
-export const guardWord = (dir: 1 | -1): 'auto-sell' | 'auto-close' => (dir === 1 ? 'auto-sell' : 'auto-close');
-export const groupGuard = (rows: readonly { pos: { dir: 1 | -1 } }[]): 'auto-sell' | 'auto-close' =>
-  rows.length > 0 && rows.every((r) => r.pos.dir === 1) ? 'auto-sell' : 'auto-close';
+export const guardWord = (dir: 1 | -1): StopWord => (dir === 1 ? stopNoun('long') : stopNoun('short'));
+export const groupGuard = (rows: readonly { pos: { dir: 1 | -1 } }[]): StopWord =>
+  rows.length > 0 && rows.every((r) => r.pos.dir === 1) ? stopNoun('long') : stopNoun('short');
 
 export const WORDS = {
   answer: {
@@ -17,8 +18,7 @@ export const WORDS = {
     'cant tell': 'I can’t tell.',
   } satisfies Record<Answer['is'], string>,
   nothing: 'Nothing is open.',
-  market:
-    'An auto-sell or auto-close fills at the market, at most 10% past its price. When a price leaps further than that at once, it may not fill.',
+  market: `${startA(ANY_STOP)} fills at the market, at most 10% past its price. When a price leaps further than that at once, it may not fill.`,
   works: { todo: 'Stop it, or wait until it is done.' },
 };
 
@@ -81,7 +81,7 @@ function called(id: MarketId, among: readonly MarketId[]): string {
 const about = (a: Amount, { market }: Row): string => `${num((a / ONE + 1n) * ONE, 0)} ${market.money}`;
 function cantSay(r: Row, which: string, block: Block | null): string {
   const guard = guardWord(r.pos.dir);
-  const can = `I can’t say at which price an ${guard} on ${which}`;
+  const can = `I can’t say at which price ${withA(guard)} on ${which}`;
   if (block === null) return `${can} holds. Check it at the exchange.`;
   const all = names(block.who);
   if (block.why === 'margin') return `${can} holds, because I can’t judge its margin. Check it at the exchange.`;
@@ -103,9 +103,9 @@ function whatToDo(r: Row, { among, repair, short, block, fit, alone, crowded, pa
     const name = shortName(r.open.market);
     const each = parts === null ? '' : `${split} of ${num(parts.each)} ${name}`;
     const cancel = `${crowded ? 'cancel some of the 1,000 waiting orders, and ' : ''}`;
-    return `First make ${which} smaller, to ${num(fit)} ${name} at the most, because the market takes no more at once. Then ${cancel}set an ${guard} (stop loss) for all of it at ${num(repair.price)}${each}${repair.instead ? `, and cancel ${old}` : ''}.${holds ? '' : ` Also add ${more}.`} For more than that I can’t say at which price an ${guard} fills.`;
+    return `First make ${which} smaller, to ${num(fit)} ${name} at the most, because the market takes no more at once. Then ${cancel}set ${withA(guard)} (stop loss) for all of it at ${num(repair.price)}${each}${repair.instead ? `, and cancel ${old}` : ''}.${holds ? '' : ` Also add ${more}.`} For more than that I can’t say at which price ${withA(guard)} fills.`;
   }
-  const set = `${which}, set an ${guard} (stop loss) for the whole position at ${num(repair.price)}${split}${repair.instead ? `, and cancel ${old}` : ''}.`;
+  const set = `${which}, set ${withA(guard)} (stop loss) for the whole position at ${num(repair.price)}${split}${repair.instead ? `, and cancel ${old}` : ''}.`;
   if (holds) return `${first} ${set}`;
   // Without the money the exchange would close it before this stop.
   if (r.forced !== null && BigInt(r.pos.dir) * (repair.price - r.forced) <= 0n)
@@ -190,8 +190,8 @@ export function lineOf({ is, why, doubts, open, covered, safe, waits, rows = [] 
     case 'go':
       if (safe > 0) return safeLine(open, covered, safe, g);
       return open === 1
-        ? `Your position has an ${g} in time, even if it fills at the worst price the exchange allows.`
-        : `All ${open} positions have an ${g} in time, even if each fills at the worst price the exchange allows.`;
+        ? `Your position has ${withA(g)} in time, even if it fills at the worst price the exchange allows.`
+        : `All ${open} positions have ${withA(g)} in time, even if each fills at the worst price the exchange allows.`;
     default:
       return emptyLine(waits);
   }
@@ -203,23 +203,23 @@ function missingLine(why: readonly Reason[], rows: readonly Row[]): string {
   const bareRows = bare.map(({ market }) => rows.find((r) => r.open.market === market)).filter((r): r is Row => Boolean(r));
   const bareNoun =
     bareRows.length === 0
-      ? 'auto-close'
+      ? stopNoun('short')
       : bareRows.every((r) => r.pos.dir === 1)
-        ? 'auto-sell'
+        ? stopNoun('long')
         : bareRows.every((r) => r.pos.dir === -1)
-          ? 'auto-close'
-          : 'auto-sell or auto-close';
+          ? stopNoun('short')
+          : ANY_STOP;
   const said = several ? `${names(bare.map(({ market }) => market!))} have no ${bareNoun}` : first!.words.replace(/\.$/, '');
   const more = why.length - (several ? bare.length : 1);
   return more === 0 ? `${said}.` : `${said}, and ${some(more, 'more thing')} ${more === 1 ? 'is' : 'are'} missing.`;
 }
 /** What a yes without a stop has to say: that no price can force a close, and that all of it can still be lost. */
-function safeLine(open: number, covered: number, safe: number, g: 'auto-sell' | 'auto-close'): string {
+function safeLine(open: number, covered: number, safe: number, g: StopWord): string {
   if (open === 1)
-    return `Your position can’t be closed by force, even if its price falls to zero. Without an ${g} you can still lose all it’s worth.`;
+    return `Your position can’t be closed by force, even if its price falls to zero. Without ${withA(g)} you can still lose all it’s worth.`;
   if (covered === 0)
-    return `None of your ${open} positions can be closed by force, even if every price falls to zero. Without an ${g} you can still lose all they’re worth.`;
-  return `${covered} of ${open} positions ${covered === 1 ? 'has' : 'have'} an ${g} in time. The other ${safe === 1 ? 'one' : safe} can’t be closed by force, even at a price of zero. Without an ${g} you can still lose all ${safe === 1 ? 'it’s' : 'they’re'} worth.`;
+    return `None of your ${open} positions can be closed by force, even if every price falls to zero. Without ${withA(g)} you can still lose all they’re worth.`;
+  return `${covered} of ${open} positions ${covered === 1 ? 'has' : 'have'} ${withA(g)} in time. The other ${safe === 1 ? 'one' : safe} can’t be closed by force, even at a price of zero. Without ${withA(g)} you can still lose all ${safe === 1 ? 'it’s' : 'they’re'} worth.`;
 }
 function emptyLine(waits: readonly PublicOrder[]): string {
   if (waits.length === 0) return 'No position and no order that could open one.';

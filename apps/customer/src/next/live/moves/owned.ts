@@ -1,4 +1,5 @@
 /** The coins in the trading account that can be sold there, each with the stop our service watches and the sale that waits nearest above. */
+import { stopNoun } from '../../base/stop-words';
 import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, decOrNull, str, ZERO, type Scaled } from '../../../data/decimal';
 import { canonical, priceStepOf, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/plain';
@@ -210,9 +211,9 @@ const failedOf = ({ asset, market, failed }: Owned): Danger[] =>
         {
           kind: 'stop',
           market,
-          title: `${asset} you own: its auto-sell didn’t sell`,
+          title: `${asset} you own: its ${stopNoun('long')} didn’t sell`,
           words:
-            `Your auto-sell on ${asset} at ${shown(failed.stop)} was reached and didn’t sell, so you still have it. ${failed.words}`.trim(),
+            `Your ${stopNoun('long')} on ${asset} at ${shown(failed.stop)} was reached and didn’t sell, so you still have it. ${failed.words}`.trim(),
           cost: null,
           fix: { do: 'close', market, share: '1', kind: 'market' },
         },

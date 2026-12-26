@@ -11,7 +11,7 @@ import { money } from '../format.ts';
 import { coverOf, shareCovered } from '../cover.ts';
 import { abs, cmp, isDec, mul, plain, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
-import { askNoStopButton, askNoStopReason, stopNoun } from '../stop-words.ts';
+import { askNoStopButton, askNoStopReason, stopDe, stopNoun, stopsDe } from '../stop-words.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
 
@@ -261,7 +261,7 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
       // Without its question: there is no single one to want.
       const bare = first((!de && unprotectedReason(market, f)) || askNoStopReason(name, side, de));
       const many = de
-        ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${side === 'short' ? 'Auto-Ausstiege' : 'Auto-Verkäufe'} über je ${grouped(each, '.', ',')} ${name}`
+        ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${stopsDe(side)} über je ${grouped(each, '.', ',')} ${name}`
         : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}s of ${grouped(each, ',', '.')} ${name} each`;
       return { ...reply(no, 'no', `${bare}. ${many}`, de ? `${name} zeigen` : `Show ${name}`, market), large: true };
     }
@@ -397,7 +397,7 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           : unknown;
       const name = coin(missing.market);
       const guard = stopNoun(missing.side);
-      const deGuard = missing.side === 'short' ? 'Auto-Ausstieg' : 'Auto-Verkauf';
+      const deGuard = stopDe(missing.side);
       const fired = coverOf(missing).is === 'fired';
       return reply(
         fired

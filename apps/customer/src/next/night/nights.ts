@@ -2,6 +2,7 @@
  * The last thirty nights: the positions of now, taken through the same hours of each of the last thirty days, with stops, targets, funding
  * at today's rate and forced closes (`walk.ts`). A look back and never a forecast.
  */
+import { stopNoun, withA } from '../base/stop-words';
 import type { PublicCandle } from '@intafaced/account-reader';
 import { chartValue } from '../../shared/chart-value';
 import type { NightEvent, Nights, OneNight } from './answer';
@@ -154,9 +155,9 @@ function wordsOf(nights: readonly OneNight[], noun: Nights['noun'], hasShort: bo
   const of = some(nights.length, noun);
   const having = (what: NightEvent['what']): OneNight[] => nights.filter(({ events }) => events.some((e) => e.what === what));
   const [stopped, forced] = [having('stop').length, having('forced')];
-  const g = hasShort ? 'auto-close' : 'auto-sell';
+  const g = hasShort ? stopNoun('short') : stopNoun('long');
   const stop =
-    stopped > 0 ? `In ${of} an ${g} would have fired on ${stopped === 1 ? 'one' : stopped}.` : `In ${of} no ${g} would have fired.`;
+    stopped > 0 ? `In ${of} ${withA(g)} would have fired on ${stopped === 1 ? 'one' : stopped}.` : `In ${of} no ${g} would have fired.`;
   const words = [stop];
   const first = forced[0]?.events.find(({ what }) => what === 'forced');
   if (first === undefined) return words;

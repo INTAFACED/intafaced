@@ -7,7 +7,7 @@ import type { Dec, MarketId, Position, WhatIf } from '../../plug.ts';
 import { coverOf, type Cover } from '../cover.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sign, sub } from '../dec.ts';
 import { noLess } from '../dollars.ts';
-import { stopNoun } from '../stop-words.ts';
+import { MIXED_STOP, stopNoun } from '../stop-words.ts';
 import { centsTo } from '../total.ts';
 import { unprotected, type QuestionFacts } from './questions.ts';
 
@@ -164,8 +164,8 @@ export function stopsPicture(
     left = now !== null && change !== null ? add(now, change) : null;
   const allShort = rows.length > 0 && rows.every((r) => r.side === 'short'),
     hasShort = rows.some((r) => r.side === 'short'),
-    sg = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell',
-    pl = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
+    sg = allShort ? stopNoun('short') : hasShort ? MIXED_STOP : stopNoun('long'),
+    pl = allShort ? `${stopNoun('short')}s` : hasShort ? `${MIXED_STOP}s` : `${stopNoun('long')}s`;
   return {
     of: 'stops',
     now,

@@ -1,4 +1,5 @@
 /** Keeps the figures beside the timeline current and draws the account history when a header is mounted. */
+import { stopNoun } from '../../base/stop-words.ts';
 import { isWithout } from '../../base/fired.ts';
 import { toPixel } from '../../base/dec.ts';
 import { exactGain } from '../../base/made.ts';
@@ -354,7 +355,7 @@ export class Engine {
           .map((q) => n.markets.get(q.market)?.base ?? q.market);
       const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
       const hasShort = [...n.positions.values()].some((q) => q.side === 'short');
-      const guard = hasShort ? 'auto-close' : 'auto-sell';
+      const guard = hasShort ? stopNoun('short') : stopNoun('long');
       put(
         p.words,
         [
@@ -377,7 +378,7 @@ export class Engine {
       const l = held(this.plug.leaving?.read()),
         bare = l?.bare.map((id) => n.markets.get(id)?.base ?? id) ?? [],
         hasShort = [...n.positions.values()].some((q) => q.side === 'short'),
-        guard = hasShort ? 'auto-close' : 'auto-sell';
+        guard = hasShort ? stopNoun('short') : stopNoun('long');
       put(
         p.words,
         !n.positions.size
