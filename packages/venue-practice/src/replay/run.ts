@@ -392,7 +392,7 @@ class ReplayEngine extends PracticeEngine {
 
   private cancelTriggers(tx: AccountChange, symbol: string, role: 'stop_loss' | 'take_profit'): void {
     const matching = [...tx.state.orders.values()].filter(
-      (o) => o.order.symbol === symbol && o.order.reduceOnly && o.order.trigger?.role === role,
+      (o) => o.order.symbol === symbol && o.order.reduceOnly && o.order.trigger?.role === role && o.parent?.live !== true,
     );
     for (const o of matching) this.cancel(tx, o, null);
   }
@@ -624,7 +624,10 @@ class ReplayEngine extends PracticeEngine {
       return id !== null && orderIds.includes(id);
     });
     if (targets.length === 0) this.refuse('unknown_order', 'there is no matching open order to cancel');
-    for (const o of targets) this.cancel(tx, o, null);
+    for (const o of targets) {
+      const key = o.order.venueClientOrderId ?? o.order.venueOrderId;
+      if (key !== null && tx.state.orders.has(key)) this.cancel(tx, o, null);
+    }
   }
 
   /** Whether any open position has crossed an uncounted hour boundary. */

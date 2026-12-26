@@ -689,5 +689,28 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     expect(run.baseline.events.some((e) => e.what === 'stop' && e.side === 'sell' && e.size === a('0.4'))).toBe(true);
     // Only the original unprotected 0.1 BTC remains open at the end (not 0.5 BTC!).
     expect(run.baseline.endPositions[0]?.size).toBe(a('0.1'));
+
+    // Protecting the existing 0.1 BTC position with a stop at 49,700 must NOT cancel the resting 0.4 entry's attached 49,100 stop!
+    const protectedRun = (
+      await w.venue.replayRun('own:u8:parent', {
+        scenarioId: sc.id,
+        decisionB: {
+          kind: 'protect',
+          symbol: 'BTC-PERP',
+          stopAction: 'set',
+          stopPrice: a('49700'),
+          targetAction: 'keep',
+          targetPrice: null,
+        },
+      })
+    ).value;
+    expect(protectedRun).not.toBeNull();
+    if (!protectedRun) return;
+    expect(protectedRun.changed.events.some((e) => e.what === 'stop' && e.side === 'sell' && e.size === a('0.1'))).toBe(true);
+    expect(protectedRun.changed.events.some((e) => e.what === 'fill' && e.side === 'buy' && e.size === a('0.4'))).toBe(true);
+    expect(protectedRun.changed.events.some((e) => e.what === 'stop' && e.side === 'sell' && e.size === a('0.4'))).toBe(true);
+    expect(protectedRun.changed.endPositions).toHaveLength(0);
+    const sumCents = protectedRun.receipt.reduce((sum, line) => add(sum, line.cents), ZERO);
+    expect(sumCents).toBe(protectedRun.differenceCents);
   });
 });
