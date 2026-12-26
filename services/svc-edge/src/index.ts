@@ -45,7 +45,7 @@ import { edgeS2sFromEnv } from './s2s.js';
 import { isS2sPath, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 import { withEdgeSpan } from './tracing.js';
 import { userCopy } from './user-copy.js';
-import { closeWhenAnswered, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -67,6 +67,11 @@ const app = Fastify({
   ...REQUEST_ID_OPTIONS,
   ...(trustProxy.enabled ? { trustProxy: trustProxy.fastifyTrustProxy } : {}),
 });
+
+/** An update waits for every order that is under way, and not for a read that takes long, such as a public account being looked up. */
+const READS_MS = 1_500;
+const writes = openWrites();
+app.addHook('onRequest', async (req, reply) => writes.heard(req.method, reply.raw));
 
 const screening = assertScreeningConfigured();
 logScreeningAtBoot(app.log, env.APP_ENV, screening);
@@ -414,7 +419,7 @@ app.log.info({ port: env.HTTP_PORT, routes: UPSTREAMS.length }, 'svc-edge ready'
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
-      await closeWhenAnswered(app);
+      await closeWhenAnswered(app, 50, { waitMs: READS_MS, writes: writes.count });
       process.exit(0);
     })();
   });
