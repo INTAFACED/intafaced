@@ -13,7 +13,7 @@ import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
-import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug, whole } from '../columns/kit.tsx';
+import { HouseIs, cash, pct, rough, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
@@ -642,9 +642,9 @@ function Gains({ span }: { span: Span }): JSX.Element {
         {today.share && Number(t) ? <b className={tone(today.share, 4)}>{pct(today.share)}</b> : null}
         {today.word}
       </span>
-      {more ? (
+      {more?.did ? (
         <span className="t-gain more">
-          <b>{whole(more.did, true)}</b>
+          <b>{rough(more.did)}</b>
           {more.word}
         </span>
       ) : null}
@@ -654,17 +654,20 @@ function Gains({ span }: { span: Span }): JSX.Element {
 function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const n = readNow(plug),
     base = (id: string): string => n.markets.get(id)?.base ?? id,
-    of = (e: string): string[] => i.ends.filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
+    of = (e: string): string[] =>
+      [...i.ends, ...i.opened].filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
   const met = (what: 'stop' | 'sell' | 'buy'): string[] => i.own.flatMap((c) => c.met.flatMap((x) => (x.what === what ? [c.asset] : [])));
   const stops = [...of('stop'), ...met('stop')],
     targets = [...of('target'), ...met('sell')],
     buys = met('buy'),
+    opens = i.opened.filter((q) => q.met.length > 0),
+    unsaid = i.opened.filter((q) => q.profit === null).map((q) => base(q.market)),
     gone = of('liquidation'),
     bare = [...n.positions.values()].filter((q) => isWithout(q) && (q.side === 'long') === move < 0).map((q) => base(q.market));
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !bare.length)
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
     return 'No stop and no target is reached';
   return [
     gone.length ? `${list(gone)} closed by force` : '',
@@ -672,6 +675,8 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
     stops.length ? `${count(stops.length, 'stop')} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
+    opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
+    unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',
     bare.length ? `${list(bare)} without a stop` : '',
   ]
     .filter(Boolean)

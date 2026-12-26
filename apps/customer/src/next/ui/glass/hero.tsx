@@ -494,6 +494,14 @@ function Told({
             ifClosed(e),
           );
         }),
+        ...i.opened.map((o) =>
+          o.profit === null
+            ? `${name(o.market)}, the waiting order isn’t counted~~~dim`
+            : line(
+                `${name(o.market)} ${o.met.map((x) => `${x.what} ${priced(marketsBy(plug).get(o.market) ?? null, x.price)}`).join(', ')}`,
+                o.profit,
+              ),
+        ),
         ...i.own.flatMap((c) => {
           const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
             last = c.met.at(-1)!;

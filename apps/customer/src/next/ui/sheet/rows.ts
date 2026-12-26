@@ -113,6 +113,7 @@ export interface If {
   change: number;
   /** Of that, in the open trades. */ trades: number;
   ends: WhatIf['positions'];
+  /** Where a waiting order opens a trade on the way. */ opened: NonNullable<WhatIf['opened']>;
   /** The coins of which something is sold or bought on the way. */ own: readonly CoinThere[];
   /** It can't be ruled out that some of them are closed by force. */ unsure: boolean;
   /** Where some are: all of it when the exchange keeps what was left behind them too. Null: not known. */ worst?: number | null;
@@ -163,6 +164,7 @@ export function ifAll(plug: Plug, n: Now, move: number, only?: One): If {
     change: toPixel(x.change ?? x.coins),
     trades,
     ends: x.ends,
+    opened: x.opened,
     own: x.own,
     unsure: x.unsure,
     ...(x.worst === undefined ? {} : { worst: x.worst === null ? null : toPixel(x.worst) }),
