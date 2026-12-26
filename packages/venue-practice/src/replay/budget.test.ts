@@ -473,6 +473,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     expect(candles).toHaveBeenCalledTimes(10);
     if (res.ok) {
       expect(res.scenario.gaps.join(' ')).toContain('Stopped scanning smaller multi-market candidate drops');
+      expect(res.scenario.partialSearch).toBe(true);
     }
 
     // Internal MarketReaderError('aborted') without user signal.aborted must NOT falsely say "Lookup was cancelled.".
@@ -547,8 +548,8 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     }
   });
 
-  // Catches: small retail accounts downloading 2,000 lifetime fills via userFills or fetching all 6 candidate slices sequentially and exceeding the replay budget.
-  it('uses one windowed fillsByTime call and bounds follow-up candle slices for small accounts without weakening whale or live checks', async () => {
+  // Catches: 1–2 coin retail accounts missing a steeper drop between coarse portfolio ticks, OR 3-coin small accounts scanning unbounded candidate slices without marking partialSearch.
+  it('scans 1–2 coin accounts exhaustively in one call and marks partialSearch on budget-capped wider accounts', async () => {
     const bars = sampleCandles();
     const hour = 3_600_000;
     const nowMs = START_MS + 65 * hour;
@@ -586,22 +587,30 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       isolated: false,
       leverage: 10,
     };
+    // Hidden steeper dip at +30h (strictly between the +24h and +36h portfolio drop intervals, simulating a rebounded coarse perpWeek tick).
+    const hiddenWorstStart = dropAt(30);
+    const hiddenWorstBars = Array.from({ length: 70 }, (_, i) => {
+      const openMs = hiddenWorstStart - 60 * 60_000 + i * 60_000;
+      const step = Math.max(0, i - 60);
+      const o = 49_200 - step * 150;
+      const c = i < 60 ? 49_200 : 49_200 - (step + 1) * 150;
+      return { openMs, open: String(o), high: String(o + 5), low: String(c - 5), close: String(c), volume: '10' };
+    });
+    const fullBtcBars = [...shifted(0), ...hiddenWorstBars, ...shifted(48)];
+
     const fillsByTime = vi.fn(async (_addr: string, opts: { readonly fromMs: number }) => ({
       fromMs: opts.fromMs,
       lines: [],
       truncated: false,
     }));
     const fills = vi.fn(async () => ({ fromMs: null, lines: [] }));
-    const candles = vi.fn(async ({ startMs }: { readonly startMs: number }) => {
-      const bestMatch = drops.reduce((closest, d) =>
-        Math.abs(dropAt(d.offset) - startMs) < Math.abs(dropAt(closest.offset) - startMs) ? d : closest,
-      );
-      return shifted(bestMatch.offset);
-    });
-    const res = await buildScenarioFromAddress({
+    const candles = vi.fn(async () => fullBtcBars);
+
+    // 1. Single-coin account: 1 fillsByTime + 1 exhaustive full-span candle call recovers the hidden +30h crash with partialSearch absent.
+    const single = await buildScenarioFromAddress({
       rawAddress: addressOf(99),
       shown: true,
-      id: 'small-retail-fast',
+      id: 'small-single-exhaustive',
       nowMs,
       listedCoins: BTC_ETH_COINS,
       reads: {
@@ -615,6 +624,47 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       },
       history: {
         candles,
+        candlesSoFar: vi.fn(async () => ({ rows: fullBtcBars, wholeToMs: nowMs })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+    expect(single.ok).toBe(true);
+    expect(fillsByTime).toHaveBeenCalledTimes(1);
+    expect(fills).not.toHaveBeenCalled();
+    expect(candles).toHaveBeenCalledTimes(1);
+    if (single.ok) {
+      expect(single.scenario.startMs).toBe(hiddenWorstStart);
+      expect(single.scenario.partialSearch).toBeUndefined();
+    }
+
+    // 2. Small account with 3 active coins across candidate slices hits the 3-slice budget and honestly flags partialSearch: true.
+    const threeOpen = ['BTC', 'ETH', 'SOL'].map((coin) => ({ ...btcOpen, coin }));
+    const candlesThree = vi.fn(async ({ startMs }: { readonly startMs: number }) => {
+      const bestMatch = drops.reduce((closest, d) =>
+        Math.abs(dropAt(d.offset) - startMs) < Math.abs(dropAt(closest.offset) - startMs) ? d : closest,
+      );
+      return shifted(bestMatch.offset);
+    });
+    const three = await buildScenarioFromAddress({
+      rawAddress: addressOf(100),
+      shown: true,
+      id: 'small-three-partial',
+      nowMs,
+      listedCoins: COINS,
+      reads: {
+        account: vi.fn(async () => EMPTY_ACCOUNT),
+        positions: vi.fn(async () => [{ list: '', token: 0, worth: a('8000'), positions: threeOpen }]),
+        fills,
+        fillsByTime,
+        record: vi.fn(async () => smallRecord),
+        role: vi.fn(async () => ({ is: 'account' as const })),
+        volume: vi.fn(async () => new Map()),
+      },
+      history: {
+        candles: candlesThree,
         candlesSoFar: vi.fn(async () => ({ rows: bars, wholeToMs: nowMs })),
         wideBook: vi.fn(async () => {
           throw new Error('unused');
@@ -622,14 +672,11 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
         fundingHistory: vi.fn(async () => []),
       },
     });
-    expect(res.ok).toBe(true);
-    // Single cheap fillsByTime covering all candidate drops (never called 2,000-row reads.fills, never called fillsByTime twice).
-    expect(fillsByTime).toHaveBeenCalledTimes(1);
-    expect(fills).not.toHaveBeenCalled();
-    // Follow-up candle slices capped at 3 once verified, with honest disclosure in gaps.
-    expect(candles).toHaveBeenCalledTimes(3);
-    if (res.ok) {
-      expect(res.scenario.gaps.join(' ')).toContain('Stopped scanning smaller candidate drops after checking 3');
+    expect(three.ok).toBe(true);
+    expect(candlesThree).toHaveBeenCalledTimes(3);
+    if (three.ok) {
+      expect(three.scenario.gaps.join(' ')).toContain('Stopped scanning smaller candidate drops after checking 3');
+      expect(three.scenario.partialSearch).toBe(true);
     }
   });
 });

@@ -86,6 +86,8 @@ export interface ReplayScenarioPublic {
   readonly address: string | null;
   /** True only when the service honored a caller-supplied single-trade scope. */
   readonly tradeScoped?: boolean;
+  /** True when the search skipped part of the candle reach (candidate drops, budget cap, or >2,000-fill truncation). */
+  readonly partialSearch?: boolean;
   readonly startMs: number;
   readonly endMs: number;
   readonly primaryMarket: string;

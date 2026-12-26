@@ -50,6 +50,8 @@ const MAX_REPLAY_CANDLE_CALLS = 14;
 const SMALL_ACCOUNT_WORTH = parseAmount('100000');
 const SMALL_ACCOUNT_MAX_POSITIONS = 3;
 const MAX_SMALL_CANDLE_CALLS = 3;
+/** Accounts with at most 2 active listed coins scan their entire active span in 1–2 1-minute candle calls (~101w/coin) for exact results. */
+const MAX_EXHAUSTIVE_COINS = 2;
 const CANDLE_WAVE_SIZE = 6;
 /** Use `fillsByTime` for recent slices (<= 12h) or small retail accounts across candle reach; older active whale spans skip it to avoid truncating at 2,000 fills. */
 const RECENT_FILLS_WINDOW_MS = 12 * HOUR_MS;
@@ -662,6 +664,57 @@ export function activeCoinsInWindow(args: {
 }
 
 /**
+ * When an account traded at most two listed perpetual markets across `[fromMs, maxEndMs]`, returns the exact active
+ * span `[spanFrom, spanUntil]` so one 1-minute candle call per coin (<= 4,860 bars) scans every eligible minute
+ * without relying on coarse rolling portfolio ticks.
+ */
+export function exhaustiveActiveSpan(args: {
+  readonly fills: readonly RealFill[];
+  readonly currentPositions: ReadonlyMap<string, Pick<RealPosition, 'size'>>;
+  readonly listedSet: ReadonlySet<string>;
+  readonly fromMs: number;
+  readonly maxEndMs: number;
+}): SearchInterval | null {
+  const { fills, currentPositions, listedSet, fromMs, maxEndMs } = args;
+  const activeAll = activeCoinsInWindow({ fills, currentPositions, fromMs, untilMs: maxEndMs });
+  if (activeAll.size === 0 || activeAll.size > MAX_EXHAUSTIVE_COINS) return null;
+  if (![...activeAll].every((c) => listedSet.has(c))) return null;
+
+  let heldAtStart = false;
+  let heldAtEnd = false;
+  let earliestFillMs = Number.POSITIVE_INFINITY;
+  let latestFillMs = Number.NEGATIVE_INFINITY;
+  for (const coin of activeAll) {
+    const coinFills = fills.filter((f) => f.coin === coin && f.atMs >= fromMs);
+    const first = coinFills[0];
+    const sizeAtStart = first ? first.before : (currentPositions.get(coin)?.size ?? ZERO);
+    if (sizeAtStart !== ZERO) heldAtStart = true;
+    const firstAtOrAfterEnd = coinFills.find((f) => f.atMs >= maxEndMs);
+    const sizeAtEnd = firstAtOrAfterEnd ? firstAtOrAfterEnd.before : (currentPositions.get(coin)?.size ?? ZERO);
+    if (sizeAtEnd !== ZERO) heldAtEnd = true;
+    for (const f of coinFills) {
+      if (f.atMs < maxEndMs) {
+        if (f.atMs < earliestFillMs) earliestFillMs = f.atMs;
+        if (f.atMs > latestFillMs) latestFillMs = f.atMs;
+      }
+    }
+  }
+
+  const spanFrom = heldAtStart
+    ? fromMs
+    : Number.isFinite(earliestFillMs)
+      ? Math.max(fromMs, floorMinute(earliestFillMs))
+      : fromMs;
+  const spanUntil = heldAtEnd
+    ? maxEndMs
+    : Number.isFinite(latestFillMs)
+      ? Math.min(maxEndMs, ceilMinute(latestFillMs) + TEN_MINUTES_MS)
+      : maxEndMs;
+  if (spanUntil - spanFrom < TEN_MINUTES_MS) return null;
+  return { fromMs: spanFrom, untilMs: spanUntil, estDrop: ZERO, reason: 'full verified history' };
+}
+
+/**
  * Builds a complete isolated 10-minute replay scenario from any public Hyperliquid address (or borrowed active trader).
  * Portfolio-first: finds candidate drops from `portfolio` + lightweight `clearinghouseState`, then fetches only the fills
  * and 1-minute candles needed around each candidate window. If a larger drop has missing data, states what is missing
@@ -928,6 +981,7 @@ export async function buildScenarioFromAddress(args: {
   const candidates: SearchInterval[] = [];
   const skippedNotes: string[] = [];
   let notedTruncationCutoff = false;
+  let scannedFullReach = false;
 
   if (tradeBounds) {
     const fillErr = await loadFillsCovering(Math.max(reachStartMs, tradeBounds.openedAtMinuteMs));
@@ -958,14 +1012,9 @@ export async function buildScenarioFromAddress(args: {
 
   const firstCand = tradeBounds ? undefined : candidates[0];
   if (!tradeBounds && firstCand) {
-    // Small retail accounts fetch fills ONCE across all candidate drops (cheap 20–30w windowed call vs 140w lifetime userFills);
-    // larger/high-activity accounts fetch from the steepest drop first to avoid pulling older fills for minor dips.
-    const initialFillFrom = isSmallAccount
-      ? Math.max(
-          baseFrom,
-          candidates.reduce((earliestFrom, c) => Math.min(earliestFrom, c.fromMs), firstCand.fromMs),
-        )
-      : firstCand.fromMs;
+    // Small accounts fetch fills once across the full candle reach (cheap windowed call) so 1–2 coin accounts can scan
+    // every minute exhaustively without depending on coarse rolling portfolio ticks.
+    const initialFillFrom = isSmallAccount ? baseFrom : firstCand.fromMs;
     const fillErr = await loadFillsCovering(initialFillFrom);
     if (fillErr) return fillErr;
     const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
@@ -974,6 +1023,12 @@ export async function buildScenarioFromAddress(args: {
         const spanMins = Math.max(1, Math.round((maxEndMs - fillState.truncatedSince) / MINUTE_MS));
         return unavailable(
           `This account made more than 2,000 trades in the last ${spanMins} minutes, so Hyperliquid’s public fill history does not cover ten complete minutes.`,
+        );
+      }
+      if (!notedTruncationCutoff && verifiedFrom > baseFrom) {
+        notedTruncationCutoff = true;
+        skippedNotes.push(
+          `more than 2,000 trades occurred since ${formatUtcMoment(verifiedFrom)}, so earlier drops before then cannot be verified completely`,
         );
       }
       // Add verified-horizon candidates so we still offer the best certain window!
@@ -986,12 +1041,22 @@ export async function buildScenarioFromAddress(args: {
         candidates.push({ fromMs: tailFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'verified recent history' });
       }
     }
-    // Merge sharp realised losing fills inside verified history (counting only verifiable candidates against MAX_CANDIDATES).
-    const verifiedCount = () => candidates.filter((k) => k.untilMs - Math.max(k.fromMs, verifiedFrom) >= TEN_MINUTES_MS).length;
-    const realisedDrops = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
-    for (const c of realisedDrops) {
-      const covered = candidates.some((k) => k.fromMs <= c.fromMs && k.untilMs >= c.untilMs);
-      if (!covered && verifiedCount() < MAX_CANDIDATES) candidates.push(c);
+    const fullSpan =
+      fillState.loadedFromMs <= verifiedFrom
+        ? exhaustiveActiveSpan({ fills: fillState.lines, currentPositions, listedSet, fromMs: verifiedFrom, maxEndMs })
+        : null;
+    if (fullSpan) {
+      candidates.length = 0;
+      candidates.push(fullSpan);
+      scannedFullReach = true;
+    } else {
+      // Merge sharp realised losing fills inside verified history (counting only verifiable candidates against MAX_CANDIDATES).
+      const verifiedCount = () => candidates.filter((k) => k.untilMs - Math.max(k.fromMs, verifiedFrom) >= TEN_MINUTES_MS).length;
+      const realisedDrops = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
+      for (const c of realisedDrops) {
+        const covered = candidates.some((k) => k.fromMs <= c.fromMs && k.untilMs >= c.untilMs);
+        if (!covered && verifiedCount() < MAX_CANDIDATES) candidates.push(c);
+      }
     }
   } else if (!tradeBounds) {
     // No clear drawdown in portfolio ticks (e.g. intraday rebound or sparse points): inspect fills across the full candle reach.
@@ -1023,8 +1088,17 @@ export async function buildScenarioFromAddress(args: {
       );
     }
 
-    const fillCandidates = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
-    candidates.push(...fillCandidates);
+    const fullSpan =
+      fillState.loadedFromMs <= verifiedFrom
+        ? exhaustiveActiveSpan({ fills: fillState.lines, currentPositions, listedSet, fromMs: verifiedFrom, maxEndMs })
+        : null;
+    if (fullSpan) {
+      candidates.push(fullSpan);
+      scannedFullReach = true;
+    } else {
+      const fillCandidates = rankLosingFills({ fills: fillState.lines, listedSet, fromMs: verifiedFrom, maxEndMs });
+      candidates.push(...fillCandidates);
+    }
 
     if (candidates.length === 0) {
       if (reads.fillsByTime && currentPositions.size > 0 && currentPositions.size <= MAX_MARKETS) {
@@ -1427,13 +1501,22 @@ export async function buildScenarioFromAddress(args: {
     });
     if (signal?.aborted) return CANCELLED;
 
+    const partialSearch =
+      !tradeBounds &&
+      (!scannedFullReach ||
+        fillState.truncatedSince !== null ||
+        skippedForBudget ||
+        unsearchedMiddles.length > 0 ||
+        skippedNotes.length > 0 ||
+        pricedUntil < cand.untilMs);
+
     const gaps: string[] = [
       'Historical order book depth and tick-by-tick trades aren’t published by Hyperliquid. Both futures step through Hyperliquid’s real 1-minute candles (open, high, low and close).',
       'Unfilled stops and limit orders that stood at that minute aren’t in Hyperliquid’s public history.',
     ];
     if (skippedNotes.length > 0) {
       gaps.push(
-        `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing the costliest ten minutes with complete, verified prices and positions.`,
+        `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing a verified ten minutes with complete, verified prices and positions.`,
       );
     }
     if (skippedForBudget) {
@@ -1450,7 +1533,9 @@ export async function buildScenarioFromAddress(args: {
     const searchedFrom = searchedRanges.reduce((m, r) => Math.min(m, r.fromMs), effectiveFrom);
     const searchedUntil = searchedRanges.reduce((m, r) => Math.max(m, r.untilMs), pricedUntil);
     gaps.push(
-      `Compared ${totalCompared} complete ten-minute windows across candidate drops between ${formatUtcMoment(searchedFrom)} and ${formatUtcMoment(searchedUntil)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`,
+      scannedFullReach && fillState.truncatedSince === null
+        ? `Compared all ${totalCompared} complete ten-minute windows across active history between ${formatUtcMoment(searchedFrom)} and ${formatUtcMoment(searchedUntil)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`
+        : `Compared ${totalCompared} complete ten-minute windows across candidate drops between ${formatUtcMoment(searchedFrom)} and ${formatUtcMoment(searchedUntil)}. Ranked by opening to closing price changes with all listed perp fills and USDC fees, before funding.`,
       `Starting equity uses the preceding portfolio point at ${formatUtcMoment(snapshot.atMs)}. Free cash, leverage, liquidation and margin are modeled. The replay uses current settings where available.`,
       'Unfilled orders, other collateral and transfers are excluded. Simulated fills assume unlimited depth at the bid or ask. Candle extremes are ordered low then high for up minutes and high then low for down minutes.',
     );
@@ -1494,6 +1579,7 @@ export async function buildScenarioFromAddress(args: {
         source: shown ? 'address' : 'borrowed',
         address: shown ? address : null,
         ...(tradeBounds ? { tradeScoped: true } : {}),
+        ...(partialSearch ? { partialSearch: true } : {}),
         startMs,
         endMs,
         primaryMarket: tradeBounds ? tradeBounds.tradeSymbol : symbolOf(primaryCoin),
@@ -1509,7 +1595,9 @@ export async function buildScenarioFromAddress(args: {
         actualEvents,
         selectionNote: tradeBounds
           ? `This was the costliest ten-minute window starting while your ${tradeBounds.tradeCoin} trade was open (across ${totalCompared} eligible windows). A and B start from those holdings and make their own decisions.`
-          : `This was the largest ten-minute drop across ${totalCompared} eligible windows, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
+          : partialSearch
+            ? `This was the largest ten-minute drop across the ${totalCompared} candidate windows checked (part of the three-day history was not scanned), including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`
+            : `This was the largest ten-minute drop across all ${totalCompared} eligible windows in the verified history, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
         traderChangeBeforeFunding: loss,
         gaps,
       },

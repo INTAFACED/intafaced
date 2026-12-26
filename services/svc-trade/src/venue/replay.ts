@@ -125,6 +125,7 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
   source: s.source,
   address: s.address,
   ...(s.tradeScoped ? { tradeScoped: true } : {}),
+  ...(s.partialSearch ? { partialSearch: true } : {}),
   startMs: s.startMs,
   endMs: s.endMs,
   primaryMarket: s.primaryMarket,

@@ -95,6 +95,7 @@ export const replayScenarioPublicSchema = z.object({
   source: z.enum(['recorded', 'address', 'borrowed', 'practice']),
   address: z.string().nullable(),
   tradeScoped: z.boolean().optional(),
+  partialSearch: z.boolean().optional(),
   startMs: z.number().int(),
   endMs: z.number().int(),
   primaryMarket: z.string(),

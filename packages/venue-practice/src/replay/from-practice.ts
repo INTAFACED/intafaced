@@ -17,6 +17,7 @@ import {
   activeCoinsInWindow,
   buildTradeCandidates,
   CANDLE_REACH_MS,
+  exhaustiveActiveSpan,
   formatReadyUtc,
   formatUtcMoment,
   parseValidCandles,
@@ -370,8 +371,9 @@ export async function buildScenarioFromPractice(args: {
       : null;
 
   // Build candidate search intervals: strictly inside [searchStartFrom, windowEndLimit] when scoped to one trade,
-  // otherwise across local equity drops, realised losing fills, and recent active stretches.
+  // otherwise full active-span scan for 1–2 coins or candidate drops/recent stretches for wider play accounts.
   const candidates: SearchInterval[] = [];
+  let scannedFullReach = false;
   if (tradeBounds) {
     const builtTradeCands = await buildTradeCandidates({
       bounds: tradeBounds,
@@ -388,30 +390,43 @@ export async function buildScenarioFromPractice(args: {
     if (!builtTradeCands.ok) return CANCELLED;
     candidates.push(...builtTradeCands.candidates);
   } else {
-    const addCandidate = (cand: SearchInterval) => {
-      if (cand.untilMs - cand.fromMs < TEN_MINUTES_MS || candidates.length >= MAX_CANDIDATES) return;
-      if (candidates.some((c) => c.fromMs <= cand.fromMs && c.untilMs >= cand.untilMs)) return;
-      candidates.push(cand);
-    };
+    const fullSpan = exhaustiveActiveSpan({
+      fills: realFills,
+      currentPositions: currentByCoin,
+      listedSet,
+      fromMs: baseFrom,
+      maxEndMs,
+    });
+    if (fullSpan) {
+      candidates.push(fullSpan);
+      scannedFullReach = true;
+    } else {
+      const addCandidate = (cand: SearchInterval) => {
+        if (cand.untilMs - cand.fromMs < TEN_MINUTES_MS || candidates.length >= MAX_CANDIDATES) return;
+        if (candidates.some((c) => c.fromMs <= cand.fromMs && c.untilMs >= cand.untilMs)) return;
+        candidates.push(cand);
+      };
 
-    if (syntheticRecord) {
-      for (const drop of rankPortfolioDrops(syntheticRecord, baseFrom, maxEndMs)) addCandidate(drop);
-    }
-    for (const loss of rankLosingFills({ fills: realFills, listedSet, fromMs: baseFrom, maxEndMs, minLoss: MIN_PLAY_LOSS_USDC })) {
-      addCandidate(loss);
-    }
-    // Always inspect the most recent active stretch (up to 4h) so fresh play trades with few 5-minute points are found immediately.
-    const recentFrom = Math.max(baseFrom, maxEndMs - MAX_CANDIDATE_SPAN_MS);
-    if (maxEndMs - recentFrom >= TEN_MINUTES_MS) {
-      addCandidate({ fromMs: recentFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'recent play trading' });
-    }
-    // Also cover any older active fill cluster inside [baseFrom, recentFrom) not yet searched.
-    for (let i = realFills.length - 1; i >= 0 && candidates.length < MAX_CANDIDATES; i -= 1) {
-      const f = realFills[i];
-      if (!f || f.atMs < baseFrom || f.atMs >= recentFrom) continue;
-      const fromMs = Math.max(baseFrom, floorMinute(f.atMs) - 15 * MINUTE_MS);
-      const untilMs = Math.min(maxEndMs, ceilMinute(f.atMs) + 45 * MINUTE_MS);
-      addCandidate({ fromMs, untilMs, estDrop: ZERO, reason: `play activity near ${formatUtcMoment(f.atMs)}` });
+      if (syntheticRecord) {
+        for (const drop of rankPortfolioDrops(syntheticRecord, baseFrom, maxEndMs)) addCandidate(drop);
+      }
+      for (const loss of rankLosingFills({ fills: realFills, listedSet, fromMs: baseFrom, maxEndMs, minLoss: MIN_PLAY_LOSS_USDC })) {
+        addCandidate(loss);
+      }
+      // Always inspect the most recent active stretch (up to 4h) so fresh play trades with few 5-minute points are found immediately.
+      const recentFrom = Math.max(baseFrom, maxEndMs - MAX_CANDIDATE_SPAN_MS);
+      if (maxEndMs - recentFrom >= TEN_MINUTES_MS) {
+        addCandidate({ fromMs: recentFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'recent play trading' });
+        if (recentFrom <= baseFrom) scannedFullReach = true;
+      }
+      // Also cover any older active fill cluster inside [baseFrom, recentFrom) not yet searched.
+      for (let i = realFills.length - 1; i >= 0 && candidates.length < MAX_CANDIDATES; i -= 1) {
+        const f = realFills[i];
+        if (!f || f.atMs < baseFrom || f.atMs >= recentFrom) continue;
+        const fromMs = Math.max(baseFrom, floorMinute(f.atMs) - 15 * MINUTE_MS);
+        const untilMs = Math.min(maxEndMs, ceilMinute(f.atMs) + 45 * MINUTE_MS);
+        addCandidate({ fromMs, untilMs, estDrop: ZERO, reason: `play activity near ${formatUtcMoment(f.atMs)}` });
+      }
     }
   }
 
@@ -679,6 +694,7 @@ export async function buildScenarioFromPractice(args: {
       continue;
     }
 
+    const partialSearch = !tradeBounds && (!scannedFullReach || skippedNotes.length > 0 || pricedUntil < cand.untilMs);
     const searchedFrom = searchedRanges.reduce((m, r) => Math.min(m, r.fromMs), effectiveFrom);
     const searchedUntil = searchedRanges.reduce((m, r) => Math.max(m, r.untilMs), pricedUntil);
     const gaps: string[] = [
@@ -687,7 +703,7 @@ export async function buildScenarioFromPractice(args: {
     ];
     if (skippedNotes.length > 0) {
       gaps.push(
-        `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing the costliest ten minutes with complete, verified prices and positions.`,
+        `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing a verified ten minutes with complete, verified prices and positions.`,
       );
     }
     gaps.push(
@@ -726,6 +742,7 @@ export async function buildScenarioFromPractice(args: {
         source: 'practice',
         address: null,
         ...(tradeBounds ? { tradeScoped: true } : {}),
+        ...(partialSearch ? { partialSearch: true } : {}),
         startMs,
         endMs,
         primaryMarket: tradeBounds ? tradeBounds.tradeSymbol : symbolOf(primaryCoin),
