@@ -8,10 +8,17 @@ import type {
   ReplayRunResult,
   ReplayScenarioPublic,
   ReplayScenarioSummary,
+  ReplayTradeScope,
 } from '@intafaced/venue-contracts';
 import type { RealHistory } from '../engine.js';
 import type { ListedCoin } from '../market.js';
-import { buildScenarioFromAddress, shortAddress, type BuiltAddressScenario, type ReplayAddressReads } from './from-address.js';
+import {
+  buildScenarioFromAddress,
+  resolveTradeScope,
+  shortAddress,
+  type BuiltAddressScenario,
+  type ReplayAddressReads,
+} from './from-address.js';
 import { buildScenarioFromPractice, checkPracticeEligibility, type PracticeReplaySnapshot } from './from-practice.js';
 import { buildPublicScenario, runTwinFutures } from './run.js';
 import { buildRecordedScenarios } from './scenarios.js';
@@ -62,9 +69,10 @@ interface ScopeLookup {
 
 interface SharedLookup {
   readonly key: string;
-  readonly kind: 'address' | 'practice';
+  readonly kind: 'address' | 'practice' | 'address_trade';
   readonly targetAddress: string | null;
   readonly practiceSnapshot: PracticeReplaySnapshot | null;
+  readonly trade?: ReplayTradeScope;
   state: 'waiting' | 'running' | 'done';
   phase: string;
   readonly abort: AbortController;
@@ -302,10 +310,10 @@ export class ReplayManager {
   }
 
   /**
-   * Non-blocking start for a caller's own play-money practice account.
+   * Non-blocking start for a caller's own play-money practice account (whole account or one closed trade).
    * Never shares results in the public address cache; scenarios remain strictly isolated to `scope`.
    */
-  lookupPractice(scope: string, snapshot: PracticeReplaySnapshot): ReplayLookupState {
+  lookupPractice(scope: string, snapshot: PracticeReplaySnapshot, trade?: ReplayTradeScope): ReplayLookupState {
     this.pruneLookups();
     const id = `own-${this.deps.now()}-${++this.seq}`;
     const failNow = (outcome: ReplayAddressResult): ReplayLookupState => {
@@ -324,7 +332,7 @@ export class ReplayManager {
       return this.viewOfLookup(record);
     };
 
-    const eligible = checkPracticeEligibility(snapshot, this.deps.now());
+    const eligible = checkPracticeEligibility(snapshot, this.deps.now(), trade);
     if (!eligible.ok) {
       return failNow({ ok: false, failure: eligible.outcome.failure, words: eligible.outcome.words });
     }
@@ -340,6 +348,7 @@ export class ReplayManager {
       kind: 'practice',
       targetAddress: null,
       practiceSnapshot: snapshot,
+      ...(trade ? { trade } : {}),
       state: 'waiting',
       phase: 'Waiting in line…',
       abort: new AbortController(),
@@ -363,6 +372,99 @@ export class ReplayManager {
       scope,
       jobKey,
       shown: false,
+      settled: false,
+      finish: (outcome, forcedState) => {
+        if (waiter.settled) return;
+        waiter.settled = true;
+        if (this.activeByScope.get(scope) === waiter) this.activeByScope.delete(scope);
+        record.outcome = outcome;
+        record.waiter = null;
+        record.state = forcedState ?? (outcome.ok ? 'done' : 'failed');
+        record.phase = outcome.ok ? 'Ready' : record.state === 'cancelled' ? 'Cancelled' : '';
+      },
+    };
+    record.waiter = waiter;
+    job.waiters.add(waiter);
+    this.activeByScope.set(scope, waiter);
+    this.keepLookup(scope, record);
+    this.drain();
+    return this.viewOfLookup(record);
+  }
+
+  /**
+   * Non-blocking single-trade lookup against a copied account's public Hyperliquid source address.
+   * Never reads from or writes into the shared whole-account public cache; strictly isolated to `scope`.
+   */
+  lookupAddressTrade(scope: string, rawAddress: string, trade: ReplayTradeScope): ReplayLookupState {
+    this.pruneLookups();
+    const id = `trade-${this.deps.now()}-${++this.seq}`;
+    const failNow = (outcome: ReplayAddressResult): ReplayLookupState => {
+      this.cancel(scope);
+      const record: ScopeLookup = {
+        id,
+        jobKey: '',
+        shown: true,
+        createdAt: this.deps.now(),
+        state: 'failed',
+        phase: '',
+        outcome,
+        waiter: null,
+      };
+      this.keepLookup(scope, record);
+      return this.viewOfLookup(record);
+    };
+
+    if (!this.deps.reads) {
+      return failNow({ ok: false, failure: 'no_answer', words: 'Reading public Hyperliquid addresses is not available on this exchange.' });
+    }
+    const clean = AddressReader.address(rawAddress);
+    if (clean === null) {
+      return failNow({ ok: false, failure: 'not_an_address', words: 'The copied public address is no longer valid.' });
+    }
+    const resolved = resolveTradeScope({
+      trade,
+      nowMs: this.deps.now(),
+      listedSet: new Set(this.deps.listedCoins().map((c) => c.coin)),
+    });
+    if (!resolved.ok) {
+      return failNow({ ok: false, failure: resolved.outcome.failure, words: resolved.outcome.words });
+    }
+
+    this.cancel(scope);
+    if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
+      return failNow(QUEUE_FULL_REPLY);
+    }
+
+    const jobKey = `address_trade:${id}`;
+    const job: SharedLookup = {
+      key: jobKey,
+      kind: 'address_trade',
+      targetAddress: clean.toLowerCase(),
+      practiceSnapshot: null,
+      trade,
+      state: 'waiting',
+      phase: 'Waiting in line…',
+      abort: new AbortController(),
+      waiters: new Set(),
+    };
+    this.inFlight.set(jobKey, job);
+    this.queue.push(job);
+
+    const record: ScopeLookup = {
+      id,
+      jobKey,
+      shown: true,
+      createdAt: this.deps.now(),
+      state: 'waiting',
+      phase: job.phase,
+      outcome: null,
+      waiter: null,
+    };
+    const waiter: ScopeWaiter = {
+      id,
+      scope,
+      jobKey,
+      shown: true,
       settled: false,
       finish: (outcome, forcedState) => {
         if (waiter.settled) return;
@@ -565,6 +667,7 @@ export class ReplayManager {
           snapshot: job.practiceSnapshot,
           listedCoins: this.deps.listedCoins(),
           history: this.deps.history,
+          ...(job.trade ? { trade: job.trade } : {}),
           signal: job.abort.signal,
           onProgress: (phase) => {
             job.phase = phase;
@@ -581,6 +684,7 @@ export class ReplayManager {
           listedCoins: this.deps.listedCoins(),
           reads,
           history: this.deps.history,
+          ...(job.trade ? { trade: job.trade } : {}),
           signal: job.abort.signal,
           onProgress: (phase) => {
             job.phase = phase;
@@ -601,7 +705,7 @@ export class ReplayManager {
     job.waiters.clear();
 
     if (built.ok) {
-      if (job.kind === 'practice') {
+      if (job.kind === 'practice' || job.kind === 'address_trade') {
         this.drain();
         for (const waiter of waiters) {
           if (waiter.settled) continue;

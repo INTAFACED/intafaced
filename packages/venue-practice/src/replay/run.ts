@@ -695,6 +695,7 @@ export function buildPublicScenario(scenario: ReplayScenarioInternal): ReplaySce
       subtitle: scenario.subtitle,
       source: scenario.source,
       address: scenario.address,
+      ...(scenario.tradeScoped ? { tradeScoped: true } : {}),
       startMs: scenario.startMs,
       endMs: scenario.endMs,
       primaryMarket: scenario.primaryMarket,

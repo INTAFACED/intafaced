@@ -188,4 +188,78 @@ describe('svc-trade replayRouter', () => {
       close();
     }
   });
+
+  // Catches: trade accepted without start:true, invalid openedAt/closedAt accepted, or an older venue ignoring `trade` and returning another window (project-state#5704).
+  it('validates trade on replay.own and refuses an older venue that answers without tradeScoped', async () => {
+    const { venue, close } = makePracticeVenue();
+    try {
+      const door = makeDoor(venue);
+      const user = makeCaller(door, { callerIp: '203.0.113.13', principal: makePrincipal('user-trade') });
+      const sampleTrade = { symbol: 'ETH-PERP', openedAt: 1_766_599_200_000, closedAt: 1_766_599_800_000 };
+
+      await expect(user.own({ visitor: VISITOR_A, owner: OWNER_A, trade: sampleTrade })).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      } satisfies Partial<TRPCError>);
+
+      await expect(
+        user.own({
+          visitor: VISITOR_A,
+          owner: OWNER_A,
+          start: true,
+          trade: { symbol: 'ETH-PERP', openedAt: 1_766_599_800_000, closedAt: 1_766_599_200_000 },
+        }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' } satisfies Partial<TRPCError>);
+
+      // Simulate an older test-venue that ignores `req.trade` and returns an unscoped whole-account scenario asynchronously
+      const builtIn = (await venue.replayScenarios()).value[0];
+      expect(builtIn).toBeDefined();
+      if (!builtIn) return;
+      const sampleScenario = (await venue.replayScenario('visitor:init', builtIn.id)).value;
+      expect(sampleScenario).not.toBeNull();
+      if (!sampleScenario) return;
+
+      let pollCount = 0;
+      const legacyVenue = partial<Venue>({
+        venue: venue.venue,
+        replayOwnAccount: async (_scope, _account, req) => {
+          if (req.kind === 'start') {
+            return {
+              venueId: venue.venue.id,
+              asOf: new Date(),
+              reportedAt: null,
+              value: { id: 'legacy-job-1', state: 'reading', ahead: 0, phase: 'Reading…', outcome: null },
+            };
+          }
+          pollCount += 1;
+          return {
+            venueId: venue.venue.id,
+            asOf: new Date(),
+            reportedAt: null,
+            value: {
+              id: 'legacy-job-1',
+              state: 'done',
+              ahead: 0,
+              phase: 'Ready',
+              // Older venue omits `tradeScoped: true`!
+              outcome: { ok: true, scenario: sampleScenario },
+            },
+          };
+        },
+      });
+      const legacyDoor = partial<ReplayDoor>({
+        venue: async () => legacyVenue,
+        account: async (owner) => ({ venueId: venue.venue.id, owner: owner.toLowerCase(), subAccount: null }),
+      });
+      const legacyUser = makeCaller(legacyDoor, { callerIp: '203.0.113.14', principal: makePrincipal('user-legacy') });
+
+      const started = await legacyUser.own({ visitor: VISITOR_A, owner: OWNER_A, start: true, trade: sampleTrade });
+      expect(started.lookup?.state).toBe('reading');
+      await expect(legacyUser.own({ visitor: VISITOR_A, owner: OWNER_A })).rejects.toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+      } satisfies Partial<TRPCError>);
+      expect(pollCount).toBe(1);
+    } finally {
+      close();
+    }
+  });
 });

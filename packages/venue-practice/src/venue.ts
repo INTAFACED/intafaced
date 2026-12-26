@@ -1976,11 +1976,22 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const s = this.of(account);
     if (req.kind !== 'start') return this.asOf(this.replays.lookup(scope, req));
     const copy = this.store.copyOf<KeptCopy>(s.no);
+    const trade = req.trade;
+    const no = s.no;
+    const localFills = this.store.fills(no, 0);
     if (copy !== null && copy.body.address !== null) {
-      return this.asOf(this.replays.lookup(scope, { kind: 'start', from: { address: copy.body.address } }));
+      if (!trade) {
+        return this.asOf(this.replays.lookup(scope, { kind: 'start', from: { address: copy.body.address } }));
+      }
+      const copiedAtMs = copy.body.copiedAt.getTime();
+      const hasLocalFill = localFills.some(
+        (f) => f.symbol === trade.symbol && f.filledAt.getTime() >= trade.openedAt && f.filledAt.getTime() <= trade.closedAt + 60_000,
+      );
+      if (trade.closedAt <= copiedAtMs && !hasLocalFill) {
+        return this.asOf(this.replays.lookupAddressTrade(scope, copy.body.address, trade));
+      }
     }
     const nowMs = this.clock().getTime();
-    const no = s.no;
     const positions = new Map([...s.positions.entries()].map(([symbol, p]) => [symbol, { size: p.size, cost: p.cost, margin: p.margin }]));
     const settings = new Map([...s.settings.entries()].map(([symbol, cfg]) => [symbol, { x: cfg.x, mode: cfg.mode }]));
     const liqFillIds = new Set(this.store.liquidations(no, 0).flatMap((l) => l.parts.map((p) => p.partId)));
@@ -1988,17 +1999,21 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       .line(no, nowMs - CANDLE_REACH_MS, 1_500)
       .map((pt) => ({ atMs: pt.at.getTime(), value: pt.value, pnl: pt.pnl }));
     return this.asOf(
-      this.replays.lookupPractice(scope, {
-        accountStartMs: copy ? copy.body.copiedAt.getTime() : s.createdAt.getTime(),
-        isCopy: copy !== null,
-        fills: this.store.fills(no, 0),
-        liqFillIds,
-        positions,
-        settings,
-        volume14d: volumeOf(s.volume, new Date(nowMs)),
-        points,
-        bookedBefore: (beforeMs) => this.store.bookedBefore(no, beforeMs),
-      }),
+      this.replays.lookupPractice(
+        scope,
+        {
+          accountStartMs: copy ? copy.body.copiedAt.getTime() : s.createdAt.getTime(),
+          isCopy: copy !== null,
+          fills: localFills,
+          liqFillIds,
+          positions,
+          settings,
+          volume14d: volumeOf(s.volume, new Date(nowMs)),
+          points,
+          bookedBefore: (beforeMs) => this.store.bookedBefore(no, beforeMs),
+        },
+        trade,
+      ),
     );
   }
 
