@@ -267,7 +267,8 @@
   flex: 1;
   min-height: 240px;
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, auto);
+  place-content: center;
   padding: 28px 24px;
 }
 
@@ -292,8 +293,9 @@
 
 .rp-state-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   margin-top: 6px;
 }
 

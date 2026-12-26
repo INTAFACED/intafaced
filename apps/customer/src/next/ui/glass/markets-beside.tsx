@@ -6,7 +6,7 @@ import { Moved, hour, pct, tone, useSize } from '../columns/kit.tsx';
 const LEFT = 22,
   /** The figures of the scale stand before the lines begin. */ BEGIN = LEFT + 54,
   /** The names stand here, behind the end of their lines. */ RIGHT = 148,
-  HEAD = 34,
+  /** The highest line of the scale carries its figure above it, and that stands clear of the heading. */ HEAD = 46,
   FOOT = 24,
   /** So high is a name. */ TALL = 16,
   DAY = 86_400_000;

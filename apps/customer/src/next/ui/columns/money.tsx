@@ -222,7 +222,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     return (
       <>
         <Head face={<Sign of={SIGN[where]} />} name={NAME[where]} />
-        <div className="empty">Reading…</div>
+        <Why className="empty" what={NAME[where]} of={[plug.money?.places]} none="Nothing of yours is kept here." />
       </>
     );
   const others = (['trading', 'wallet', 'spending'] as const).filter((x) => x !== where);
