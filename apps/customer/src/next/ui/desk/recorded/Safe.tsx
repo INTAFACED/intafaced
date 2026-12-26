@@ -59,13 +59,16 @@ function Costliest({
       </h3>
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
         {fault ||
-          (began && lost
-            ? `${dateTime(began)}. This desk goes back to that moment. What would you have done?`
-            : began
-              ? 'This desk goes back to that moment. What would you have done?'
-              : again
-                ? why || 'Hyperliquid didn’t answer in time.'
-                : phase || 'This can take a minute. The desk is yours meanwhile.')}
+          (began ? (
+            <>
+              {lost && `${dateTime(began)}. `}This desk goes back to that moment.
+              <span className="aside"> What would you have done?</span>
+            </>
+          ) : again ? (
+            why || 'Hyperliquid didn’t answer in time.'
+          ) : (
+            phase || 'This can take a minute. The desk is yours meanwhile.'
+          ))}
       </p>
       {drawn && lost && held && <Fall of={held} />}
       {began ? (
@@ -358,7 +361,7 @@ function Bare({
               {before === null ? '' : `If ${m.base} ${long ? 'falls' : 'rises'} 5%, it loses ${cash(abs(before))}.`}
               {before !== null && joins ? ` ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way.` : ''}
               {more > 0 ? ` ${more} more ${more === 1 ? 'trade isn’t covered' : 'trades aren’t covered'} either.` : ''}
-              {' Trying one sends nothing.'}
+              <span className="aside"> Trying one sends nothing.</span>
             </p>
           )
         }

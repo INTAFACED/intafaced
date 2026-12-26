@@ -1062,15 +1062,29 @@
       & > button > span > span:last-child {
         position: absolute;
         bottom: 9px;
-        inset-inline-start: 13px;
+        inset-inline-start: 12px;
+        font-size: 12px;
       }
       & .fromNow {
         display: none;
+      }
+      & .stopPick {
+        inset-inline-end: 6px;
+        width: calc(var(--pick) - 12px);
+      }
+      & .stopPick button {
+        width: 21px;
       }
     }
     & .ownTrades > :is(.primary, .minor) {
       width: 100%;
       padding-inline: 6px;
+    }
+  }
+  /* And where it is low too, what can be pressed goes before what is only said along the way. */
+  @container curtain (max-width: 270px) and (max-height: 560px) {
+    & .aside {
+      display: none;
     }
   }
   @container curtain ((max-width: 270px) and (min-height: 500px)) or ((min-width: 270px) and (max-width: 380px) and (min-height: 430px)) {
