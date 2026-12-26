@@ -49,7 +49,7 @@ import { AllEnds } from '../columns/all-ends.tsx';
 import { aloneBut, aloneTitle, useAlone } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
-import { WhatChanged, Why, useLeftOut, useWhy } from '../columns/state.tsx';
+import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
@@ -177,6 +177,7 @@ function GlassBody({
   const waits = comesIn.current;
   const ways = useLive(plug.money?.ways ?? (NONE as never)),
     out = useLeftOut(),
+    listedThen = useListedThen(),
     tall = size.h > 1200,
     vast = size.w > 2900,
     few = waits || (holdings !== null && coins.length < 5),
@@ -353,11 +354,8 @@ function GlassBody({
                     ? reading?.borrowed
                       ? 'Reading holdings…'
                       : 'Reading what you own now…'
-                    : coins.length === 1
-                      ? 'one coin and dollars'
-                      : coins.length
-                        ? `${coins.length} coins and dollars`
-                        : ''}
+                    : (listedThen ??
+                      (coins.length === 1 ? 'one coin and dollars' : coins.length ? `${coins.length} coins and dollars` : ''))}
                 </span>
               }
               press={() => open('', { k: 'worth' })}
