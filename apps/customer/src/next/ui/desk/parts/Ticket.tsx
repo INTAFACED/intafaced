@@ -458,12 +458,12 @@ function OrderTicket({ m, orderLine }: TicketProps) {
       'close ' + t.sizeValue + '%'
     ) : t.ladder ? (
       <>
-        {t.count}-step <span className="direction">{side}</span>
+        {t.count}-step <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>
       </>
     ) : (
       <>
         {pos?.side === side ? 'add to ' : ''}
-        <span className="direction">{side}</span>
+        <span className="direction">{m.kind !== 'spot' ? side : side === 'long' ? 'buy' : 'sell'}</span>
       </>
     );
   const { popup, review, go: walk } = useShell(),
