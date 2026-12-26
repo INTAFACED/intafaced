@@ -696,6 +696,13 @@ body {
     flex: 1;
     text-align: center;
   }
+  /* Too narrow for "No auto-close" and "No target" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
+  container-type: inline-size;
+  @container (max-width: 134px) {
+    & small.warn + small.none {
+      display: none;
+    }
+  }
   & small.warn {
     color: var(--warn);
   }
