@@ -529,7 +529,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop, a price"]');
+      const input = body.current?.querySelector<HTMLInputElement>(
+        '[aria-label="Auto-sell, a price"], [aria-label="Auto-close, a price"], [aria-label="Stop, a price"]',
+      );
       input?.focus();
       input?.select();
     });
@@ -654,7 +656,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     () => [
       ...marks.filter((x) => x.kind !== 'stop' && x.kind !== 'target'),
       ...(stopAt && stopAt !== 'none'
-        ? [{ price: stopAt, word: 'Stop', kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
+        ? [{ price: stopAt, word: stopCap(side), kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
         : []),
       ...(targetAt ? [{ price: targetAt, word: 'Target', kind: edit === 'target' ? ('new' as const) : ('target' as const) }] : []),
       // Only the price that is being set has a handle: the finger moves that one, wherever it is put.
@@ -668,7 +670,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ]
         : []),
     ],
-    [marks, stopAt, targetAt, edit, limit, up],
+    [marks, stopAt, targetAt, edit, limit, up, side],
   );
   const s = atStop(v),
     t = winsAt(v),
@@ -769,7 +771,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             </div>
             <div className="f-ends">
               <End
-                name="Stop"
+                name={stopCap(side)}
                 on={edit === 'stop'}
                 pick={() => turn('stop')}
                 text={stop}
@@ -1323,9 +1325,11 @@ export function ExitForm({
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...all.filter((x) => x.kind !== what || x.of !== market),
-      ...(price ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false), kind: 'new' as const }] : []),
+      ...(price
+        ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p.coin ? 'coin' : p.side), kind: 'new' as const }]
+        : []),
     ],
-    [all, price, what, market, changed, now],
+    [all, price, what, market, changed, now, p.coin, p.side],
   );
   if (!p)
     return m?.kind === 'spot' ? (

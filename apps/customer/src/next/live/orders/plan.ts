@@ -370,7 +370,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       return `${Guard} at ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.`;
     if (!cover || !stops) return `${Guard} at ${shown(stop!)}${costs(made)}.`;
     const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
-    return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests)}`;
+    return `The added ${shown(cover.adds)} ${coin} gets your ${guard} at ${shown(stop!)} too${costs(made)}. ${coverWords(both, coin, order.rests, 'it fills', draft.side)}`;
   };
   const say = (made: Preview) => ({
     preview: made,
@@ -424,7 +424,7 @@ function bareWords({ stops, ifStop }: Preview, coin: string, rests: boolean, quo
         `If they fire, ${what} ${ifStop.startsWith('-') ? 'loses' : 'makes'} about ${cents(ifStop).replace('-', '')} ${quote}, fees included.`,
       ]
     : [];
-  return [`It brings no ${guard} of its own.`, coverWords({ closes, of }, coin, rests), ...makes].join(' ');
+  return [`It brings no ${guard} of its own.`, coverWords({ closes, of }, coin, rests, 'it fills', side), ...makes].join(' ');
 }
 
 export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Planned {

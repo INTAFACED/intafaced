@@ -45,7 +45,7 @@ import { useLines as macLines } from './home.tsx';
 import { EndsFoot, WhatSum } from './sums.tsx';
 import { Everything } from './stage-lists.tsx';
 import { Big, Press } from './stage-parts.tsx';
-import { LostIs, Receipt, Review } from './stage-sure.tsx';
+import { Ends, LostIs, Receipt, Review } from './stage-sure.tsx';
 import { ENTER } from '../../base/keys.ts';
 import { still } from '../../base/known.ts';
 import { AGAIN } from '../../base/again.ts';
@@ -1318,4 +1318,25 @@ test('what can be lost follows the live risk and position independently', () => 
   act(() => positions.set([{ ...pos, guardsRead: 'old' }]));
   expect(box.textContent).toContain('can’t be read');
   expect(box.textContent).not.toContain('$12.20');
+});
+
+// Catches: Home review card showing "Stop" and "If the auto-exit only fills at …" instead of side-aware auto-sell/auto-close (#19242).
+test.each([
+  ['long', 'Auto-sell', 'If the auto-sell only fills at 2,900'],
+  ['short', 'Auto-close', 'If the auto-close only fills at 52,000'],
+] as const)('Home review Ends card names %s exits as %s, never Stop or auto-exit', (side, heading, reachText) => {
+  const stopPrice = side === 'long' ? '2940' : '51000';
+  const reachPrice = side === 'long' ? '2900' : '52000';
+  const v = partial<Preview>({
+    effect: 'opens',
+    exits: { stop: stopPrice, target: null },
+    ifStop: '-100',
+    stopReach: { price: reachPrice, makes: '-160', forced: false, whole: false },
+  });
+  const m = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', kind: 'perp', priceStep: () => '1' });
+  draw(<Ends v={v} m={m} side={side} />);
+  expect(box.querySelector('.end span')?.textContent).toBe(heading);
+  expect(box.textContent).toContain(reachText);
+  expect(box.textContent).not.toContain('auto-exit');
+  expect(box.textContent).not.toContain('Auto-exit');
 });

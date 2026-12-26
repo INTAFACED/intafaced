@@ -33,7 +33,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await button(page, 'Short').tap({ timeout: 30_000 });
   const field = (name) => page.getByRole('textbox', { name });
   await field(/^Worth/).fill('600');
-  await field('Stop, a price').fill('62000');
+  await field('Auto-close, a price').fill('62000');
   await field('Target, a price').fill('57000');
   await field('Target, a price').blur();
   const asked = new Set();

@@ -766,7 +766,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
           <Pair name="Open position">
             {units(pos.size)} {base(pos.market)} {pos.side}
           </Pair>
-          <Pair name="Stop">
+          <Pair name={stopCap(pos.side)}>
             {status.full && status.trigger ? (
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : (
@@ -1005,7 +1005,7 @@ function Receipt({
       )}
       {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
-          <Pair name="Stop">
+          <Pair name={stopCap(draftExitSide(d, pos?.side, Boolean(coinStop)))}>
             {waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
@@ -1124,7 +1124,7 @@ function Rest({
         </Pair>
       ) : null}
       <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
-      <Pair name="Stop">{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
+      <Pair name={stopCap(left?.side ?? now?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
       <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
       {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
