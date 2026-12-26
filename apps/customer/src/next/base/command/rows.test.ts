@@ -1,6 +1,7 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Danger, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { CopyNow, Found } from '../../plug/copy.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
@@ -710,6 +711,50 @@ it('says that it reads the account until all of it is here, and only then that i
   expect(says('Am I safe?')).toBe('I can’t tell from the current account data.');
   reads.positions = loading;
   expect(says('How far am I from liquidation?')).toBe('Reading your account…');
+});
+
+// Catches: "Sign in to check your account." over a borrowed account whose trades without a stop stand right there, or an order offered for it.
+it('answers for the account on screen while somebody only looks at it, says whose answer it is, and offers nothing', () => {
+  const trade = (market: string, value: string, more: Partial<Position> = {}): Position => ({
+    ...ethPos,
+    market,
+    value,
+    stop: null,
+    ...more,
+  });
+  const looked = (all: readonly Position[]) => partial<Plug>({ mode: 'watching', positions: live(all) });
+  const found = partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] });
+  const says = (question: string, all: readonly Position[], who: 'visitor' | 'person' = 'visitor') => {
+    // On Home the page's own data stands beside it: a visitor has none, and a person's own trade must not answer for this account.
+    const plug = basePlug({
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      who: live(partial<import('../../plug.ts').Who>({ as: who })),
+      copy: partial<NonNullable<Plug['copy']>>({
+        now: live<CopyNow>({ at: 'read', found, asks: null, refused: null, made: null, visiting: true }),
+        desk: () => looked(all),
+      }),
+    });
+    return [plug, { ...plug, ...looked(all) }].map((one) => {
+      const box = new Command(one, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+      box.open(question);
+      const row = box.read().rows[0]!;
+      box.close();
+      expect(row.acts, question).toEqual([]);
+      return row.title;
+    });
+  };
+  const both = (words: string) => [words, words];
+  const ant = trade('ANT-PERP', '20000');
+  const covered = { stop: ethPos.stop };
+  expect(says('Am I safe?', [trade('HYPE-PERP', '3400'), ant])).toEqual(both('This account: no. ANT and HYPE have no stop.'));
+  expect(says('Am I safe?', [trade('HYPE-PERP', '3400', covered), ant], 'person')).toEqual(both('This account: no. ANT has no stop.'));
+  expect(says('Bin ich sicher?', [ant])).toEqual(both('Dieses Konto: nein. ANT hat keinen Stopp.'));
+  expect(says('Am I safe?', [ant, trade('A-PERP', '3'), trade('B-PERP', '2'), trade('C-PERP', '1')])).toEqual(
+    both('This account: no. 4 trades have no stop.'),
+  );
+  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has a stop for all of it.'));
+  expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stops couldn’t be read.'));
+  expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
 });
 
 // Catches: an expired, unread or changed safe-money offer opening a different move under an old button.
