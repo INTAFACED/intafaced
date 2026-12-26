@@ -65,7 +65,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const bitcoin = (tab) => tab.getByRole('dialog').filter({ has: tab.getByText('Bitcoin', { exact: true }) });
   const show = async (tab, stop, target, expectedSize = size) => {
     const panel = bitcoin(tab);
-    await expect(button(panel, stop ? 'Move auto-sell' : 'Set auto-sell')).toBeVisible(wait);
+    await expect(panel.getByLabel(stop ? 'Move auto-sell' : 'Set auto-sell', { exact: true })).toBeVisible(wait);
     await expect(panel.getByText('Long', { exact: true })).toBeVisible(wait);
     await expect(panel.getByText('Size and worth', { exact: true }).locator('..')).toContainText(fromUnits(expectedSize) + ' BTC', wait);
     for (const [kind, price] of [
