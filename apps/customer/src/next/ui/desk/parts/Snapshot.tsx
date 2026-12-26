@@ -49,9 +49,57 @@ function Hours({ m, orders }: { m: Market; orders: boolean }) {
     </div>
   );
 }
-export function Snapshot({ m }: { m: Market }) {
+/** The last week of a market and how far it went in each part of it: from its own hours, so it needs nobody's account. */
+function Ranges({ m }: { m: Market }) {
   const [feed] = useBars(m.id, '1h'),
     bars = val(feed)?.slice(-168);
+  if (!bars?.length) return null;
+  return (
+    <>
+      <div className="snapshotCurve">
+        <Spark points={bars} fill />
+      </div>
+      <Pair name={<b>Hourly range</b>}>
+        <State of={feed} />
+      </Pair>
+      <table>
+        <thead>
+          <tr>
+            <th>Hours</th>
+            <th>Low</th>
+            <th>High</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[1, 4, 8, 12, 24, 48, 72, 168]
+            .filter((n) => n <= bars.length)
+            .map((n) => {
+              const slice = bars.slice(-n);
+              return (
+                <tr key={n}>
+                  <td>{n}</td>
+                  <td>{price(snapped(m, Math.min(...slice.map((b) => b.l))), m)}</td>
+                  <td>{price(snapped(m, Math.max(...slice.map((b) => b.h))), m)}</td>
+                </tr>
+              );
+            })}
+        </tbody>
+      </table>
+    </>
+  );
+}
+/** Under the ticket of somebody who isn't signed in: their own figures would stand there. */
+export function LastWeek({ m }: { m: Market }) {
+  const hours = Math.min(168, val(useBars(m.id, '1h')[0])?.length ?? 0);
+  if (!hours) return null;
+  return (
+    <div className="marketSnapshot">
+      <Pair name={<b>{m.base}</b>}>{hours === 168 ? 'Last 7 days' : `Last ${hours} hours`}</Pair>
+      <Ranges m={m} />
+    </div>
+  );
+}
+export function Snapshot({ m }: { m: Market }) {
   const s = useQuote(m.id),
     q = val(s);
   const bell = useSinceBell(m, q);
@@ -82,39 +130,7 @@ export function Snapshot({ m }: { m: Market }) {
           </Pair>
         </>
       )}
-      {!!bars?.length && (
-        <>
-          <div className="snapshotCurve">
-            <Spark points={bars} fill />
-          </div>
-          <Pair name={<b>Hourly range</b>}>
-            <State of={feed} />
-          </Pair>
-          <table>
-            <thead>
-              <tr>
-                <th>Hours</th>
-                <th>Low</th>
-                <th>High</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[1, 4, 8, 12, 24, 48, 72, 168]
-                .filter((n) => n <= bars.length)
-                .map((n) => {
-                  const slice = bars.slice(-n);
-                  return (
-                    <tr key={n}>
-                      <td>{n}</td>
-                      <td>{price(snapped(m, Math.min(...slice.map((b) => b.l))), m)}</td>
-                      <td>{price(snapped(m, Math.max(...slice.map((b) => b.h))), m)}</td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
-        </>
-      )}
+      <Ranges m={m} />
     </div>
   );
 }
