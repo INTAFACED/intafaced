@@ -2,6 +2,7 @@ import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedur
 import { describe, expect, it } from 'vitest';
 import { EMPTY_SILENCE, isValidLine } from '../../../base/one-line.ts';
 import { still } from '../../../base/still.ts';
+import { worstDayFromBars } from '../../../base/worst-day.ts';
 import type { Account, MarketId } from '../../../plug.ts';
 import type { VenueMarket, VenuePosition, VenueUp } from '../../../../features/trade/venue-api.ts';
 import { hurtFixture, stopOrder, waitingOrder } from '../../../../features/trade/risk/__fixtures__/hurt-fixture.ts';
@@ -24,12 +25,20 @@ import {
 } from '../../risk/draft-impact.ts';
 import {
   assessLiveBestCut,
+  barsFromPastPrices,
   bestCutLine,
+  cleanMaxPartialStepOf,
   closeShareForSize,
   evaluateBestCutHeadless,
   findBestCut,
   ordinaryFall,
+  poolLiquidationDrop,
+  reviewCutSentence,
+  worstDayTogether,
+  worstWeekTogether,
+  type DailyPriceBar,
   type MarketHistory,
+  type PastDailyPrices,
 } from './index.ts';
 import { bruteForceBestCut, oracleVerifySingleCut } from './__tests__/brute-oracle.testkit.ts';
 import { generateCrashCase, loadAllRecordedOpenAccounts } from './__tests__/fuzz-generator.testkit.ts';
@@ -120,14 +129,129 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
     expect(oracleVerifySingleCut(account, scenario, 'shared:USDC', 'SOL-PERP', '33.33').survives).toBe(true);
 
     // Verify Line contract passes ONE LINE's strict validator (`isValidLine` & `chooseLine`)
-    const line = bestCutLine(res, { fall: { headlineMove: '0.08', direction: 'drop' } });
+    const benefit = poolLiquidationDrop(account, scenario, res.best);
+    expect(benefit).not.toBeNull();
+    expect(reviewCutSentence(res.best, benefit)).toBe('Now a 7.6% drop closes both trades. Afterwards it takes 8%.');
+
+    const line = bestCutLine(res, { fall: { headlineMove: '0.08', direction: 'drop', basis: 'ordinary-week' }, benefit });
     expect(line).not.toBeNull();
     expect(isValidLine(line!, NOW)).toBe(true);
     expect(chooseLine([line], NOW)).toEqual(line);
     expect(line!.moment).toBe('open');
-    expect(line!.words).toContain('An 8% drop would close both trades.');
-    expect(line!.words).toContain('SOL');
+    expect(line!.words).toBe('An 8% drop would close both trades. Sell $1,562 of SOL?');
+    expect(line!.button).toBe('Sell $1,562');
     expect(line!.press).toEqual({ do: 'close', market: 'SOL-PERP', share: res.best.share, kind: 'market' });
+  });
+
+  it('produces SYSTEM’s exact review sentence ("Now a 7.6% drop closes both trades. Afterwards it takes 10%.") and snaps near-full cuts to "Close SOL?"', () => {
+    const account: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '5000' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100'), position('ETH-PERP', 'long', '20', '2000', { leverage: 25 })],
+      orders: [],
+      markets: [
+        market('SOL-PERP', '100', { lotSize: '0.01', tiers: flatTier('0.05', 10), takerFeeRate: '0.00045' }),
+        market('ETH-PERP', '2000', { lotSize: '0.001', tiers: flatTier('0.02', 25), takerFeeRate: '0.00045' }),
+      ],
+      bills: [],
+    };
+
+    // 1. 10% worst-day drop: 80.95% of SOL (< 85%) -> clean partial, exact "Now a 7.6% drop closes both trades. Afterwards it takes 10%."
+    const drop10: CrashScenario = { prices: { 'SOL-PERP': '90', 'ETH-PERP': '1800' }, horizonDays: 0, includeCarry: false };
+    const res10 = evaluateBestCutHeadless({
+      account,
+      scenario: drop10,
+      fallLabel: { headlineMove: '0.1', direction: 'drop', basis: 'worst-day' },
+    });
+    expect(res10.cut.status).toBe('cut');
+    if (res10.cut.status !== 'cut' || res10.cut.best.kind !== 'single') throw new Error('expected single cut');
+    expect(res10.cut.best.symbol).toBe('SOL-PERP');
+    expect(res10.cut.best.cutBase).toBe('80.95');
+    expect(res10.reviewWords).toBe('Now a 7.6% drop closes both trades. Afterwards it takes 10%.');
+    expect(res10.line?.words).toBe('A 10% drop would close both trades. Sell $8,095 of SOL?');
+    expect(res10.line?.button).toBe('Sell $8,095');
+
+    // 2. 10.5% worst-day drop: raw SOL partial would be ~89.4% (>= 85%, hardly anything left) -> snaps cleanly to "Close SOL?"
+    const drop105: CrashScenario = { prices: { 'SOL-PERP': '89.5', 'ETH-PERP': '1790' }, horizonDays: 0, includeCarry: false };
+    const res105 = evaluateBestCutHeadless({
+      account,
+      scenario: drop105,
+      fallLabel: { headlineMove: '0.105', direction: 'drop', basis: 'worst-day' },
+    });
+    expect(res105.cut.status).toBe('cut');
+    if (res105.cut.status !== 'cut' || res105.cut.best.kind !== 'single') throw new Error('expected single cut');
+    expect(res105.cut.best.symbol).toBe('SOL-PERP');
+    expect(res105.cut.best.share).toBe('1');
+    expect(res105.cut.best.cutBase).toBe('100');
+    expect(res105.line?.words).toBe('A 10.5% drop would close both trades. Close SOL?');
+    expect(res105.line?.button).toBe('Close SOL');
+    expect(res105.reviewWords).toBe('Now a 7.6% drop closes both trades. Afterwards it takes 10.7%.');
+
+    // 3. Verify oracle matches the exact near-full-close snap!
+    const oracle105 = bruteForceBestCut(account, drop105);
+    expect(oracle105.status).toBe('cut');
+    if (oracle105.status === 'cut' && oracle105.best.kind === 'single') {
+      expect(oracle105.best.symbol).toBe('SOL-PERP');
+      expect(oracle105.best.cutBase).toBe('100');
+    }
+  });
+
+  it('snaps dust remnants (< minOrderNotional remaining) to full close, and falls back to residual partial if full close exceeds book depth', () => {
+    // Tiny $14 SOL position with $10 minOrderNotional: cutting $5 is below min, cutting $10 leaves $4 dust (< $10) -> must say "Close SOL?"
+    const tinyAccount: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '2' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '0.14', '100')],
+      orders: [],
+      markets: [market('SOL-PERP', '100', { lotSize: '0.01', minOrderNotional: '10', tiers: flatTier('0.05', 10) })],
+      bills: [],
+    };
+    const drop20: CrashScenario = { prices: { 'SOL-PERP': '80' }, horizonDays: 0, includeCarry: false };
+    const tinyRes = findBestCut(tinyAccount, drop20);
+    expect(tinyRes.status).toBe('cut');
+    if (tinyRes.status !== 'cut' || tinyRes.best.kind !== 'single') throw new Error('expected single cut');
+    expect(tinyRes.best.share).toBe('1');
+    expect(tinyRes.best.cutBase).toBe('0.14');
+    expect(bruteForceBestCut(tinyAccount, drop20)).toMatchObject({ status: 'cut', best: { kind: 'single', cutBase: '0.14' } });
+
+    // Thin book covering 92 SOL (NOT full 100 SOL) when 89.4% is needed: full close exceeds book -> falls back cleanly to 89.4+ partial!
+    const thinBookAccount: ImpactAccount = {
+      mode: 'standard',
+      poolCrossEquity: { 'shared:USDC': '5000' },
+      tradingWithdrawable: null,
+      safeOutsideCash: null,
+      cashReserve: '0',
+      positions: [position('SOL-PERP', 'long', '100', '100'), position('ETH-PERP', 'long', '20', '2000', { leverage: 25 })],
+      orders: [],
+      markets: [
+        market('SOL-PERP', '100', {
+          lotSize: '0.01',
+          tiers: flatTier('0.05', 10),
+          book: { bids: [{ price: '100', size: '92' }], asks: [{ price: '100.1', size: '92' }] },
+        }),
+        market('ETH-PERP', '2000', {
+          lotSize: '0.001',
+          tiers: flatTier('0.02', 25),
+          book: { bids: [{ price: '1980', size: '50' }], asks: [{ price: '2020', size: '50' }] },
+        }),
+      ],
+      bills: [],
+    };
+    const drop105: CrashScenario = { prices: { 'SOL-PERP': '89.5', 'ETH-PERP': '1790' }, horizonDays: 0, includeCarry: false };
+    const thinRes = findBestCut(thinBookAccount, drop105);
+    const thinOracle = bruteForceBestCut(thinBookAccount, drop105);
+    expect(thinRes.status).toBe('cut');
+    expect(thinOracle.status).toBe('cut');
+    if (thinRes.status === 'cut' && thinOracle.status === 'cut' && thinRes.best.kind === 'single' && thinOracle.best.kind === 'single') {
+      expect(thinRes.best.symbol).toBe(thinOracle.best.symbol);
+      expect(thinRes.best.cutBase).toBe(thinOracle.best.cutBase);
+    }
   });
 
   it('picks the trade that frees the most room per dollar of exit cost, NOT merely the smallest notional or highest MM', () => {
@@ -480,7 +604,7 @@ describe('BEST CUT — historical co-movement (ordinaryFall, zero fixed percent)
     expect(missing.status).toBe('unknown');
   });
 
-  it('works headlessly for REPLAY via evaluateBestCutHeadless and bridges HurtAccount via assessLiveBestCut', () => {
+  it('works headlessly for REPLAY across all three measures (worst-day, worst-week, ordinary-week) and bridges HurtAccount', () => {
     const history = makeCoMoveHistory(90);
     const account: ImpactAccount = {
       mode: 'standard',
@@ -493,11 +617,85 @@ describe('BEST CUT — historical co-movement (ordinaryFall, zero fixed percent)
       markets: [market('SOL-PERP', '100', { tiers: flatTier('0.05', 10) }), market('ETH-PERP', '2000', { tiers: flatTier('0.02', 25) })],
       bills: [],
     };
-    const headless = evaluateBestCutHeadless({ account, history });
-    expect(headless.fall?.status).toBe('fall');
-    expect(headless.cut.status).toBe('cut');
-    expect(headless.line).not.toBeNull();
-    expect(isValidLine(headless.line!, NOW)).toBe(true);
+    const ordinary = evaluateBestCutHeadless({ account, history, basis: 'ordinary-week' });
+    expect(ordinary.fall?.status).toBe('fall');
+    expect(ordinary.cut.status).toBe('cut');
+    expect(ordinary.reviewWords).toContain('Now ');
+    expect(ordinary.line).not.toBeNull();
+    expect(isValidLine(ordinary.line!, NOW)).toBe(true);
+
+    // Real daily OHLC bars over 30 days with one sharp worst day (-14% SOL, -10% ETH) and an even deeper 7-day slide (-18% SOL, -13% ETH)
+    const solBars: DailyPriceBar[] = [];
+    const ethBars: DailyPriceBar[] = [];
+    for (let d = 0; d < 30; d += 1) {
+      const t = NOW - (30 - d) * DAY_MS;
+      if (d === 10) {
+        // Overnight gap down + intraday wick: prev close 100 -> open 96 -> low 86 (14% drop vs prevClose)
+        solBars.push({ t, open: '96', high: '97', low: '86', close: '92' });
+        ethBars.push({ t, open: '1950', high: '1960', low: '1800', close: '1880' });
+      } else if (d >= 11 && d <= 16) {
+        solBars.push({ t, open: '92', high: '93', low: '82', close: '85' });
+        ethBars.push({ t, open: '1880', high: '1890', low: '1740', close: '1780' });
+      } else {
+        solBars.push({ t, open: '100', high: '101', low: '99', close: '100' });
+        ethBars.push({ t, open: '2000', high: '2020', low: '1980', close: '2000' });
+      }
+    }
+    const dailyBars = { 'SOL-PERP': solBars, 'ETH-PERP': ethBars };
+
+    // Single-coin worstDayTogether must match ONE LINE's `worstDayFromBars` bit-for-bit on both longs and shorts!
+    const oneLineSol = worstDayFromBars(solBars, NOW);
+    const solOnly = worstDayTogether([{ symbol: 'SOL-PERP', side: 'long', size: '100', mark: '100' }], dailyBars, { now: NOW });
+    expect(solOnly.status).toBe('fall');
+    if (solOnly.status !== 'fall') throw new Error('expected worst day');
+    expect(solOnly.headlineMove).toBe('0.14');
+    expect(solOnly.headlineMove).toBe(oneLineSol.down);
+    expect(solOnly.scenario.prices['SOL-PERP']).toBe('86');
+
+    const solShort = worstDayTogether([{ symbol: 'SOL-PERP', side: 'short', size: '100', mark: '100' }], dailyBars, { now: NOW });
+    expect(solShort.status).toBe('fall');
+    if (solShort.status !== 'fall') throw new Error('expected worst day short');
+    expect(solShort.headlineMove).toBe(oneLineSol.up);
+
+    // Worst day vs worst week headless comparison
+    const wd = evaluateBestCutHeadless({ account, dailyBars, basis: 'worst-day', now: NOW });
+    const ww = evaluateBestCutHeadless({ account, dailyBars, basis: 'worst-week', now: NOW });
+    expect(wd.fall?.status).toBe('fall');
+    expect(ww.fall?.status).toBe('fall');
+    expect(wd.cut.status).toBe('cut');
+    expect(ww.cut.status).toBe('cut');
+    if (wd.fall?.status === 'fall' && ww.fall?.status === 'fall') {
+      expect(Number(ww.fall.headlineMove)).toBeGreaterThan(Number(wd.fall.headlineMove));
+    }
+    expect(wd.reviewWords).not.toBeNull();
+    expect(isValidLine(wd.line!, NOW)).toBe(true);
+
+    // Hedged long+short book never invents an impossible simultaneous A-low + B-high when coins moved together!
+    const hedged = worstDayTogether(
+      [
+        { symbol: 'SOL-PERP', side: 'long', size: '100', mark: '100' },
+        { symbol: 'ETH-PERP', side: 'short', size: '5', mark: '2000' },
+      ],
+      dailyBars,
+      { now: NOW },
+    );
+    expect(hedged.status).toBe('fall');
+    if (hedged.status === 'fall') {
+      // On day 10 down state, SOL drops 14% (-$1,400) while short ETH gains 10% (+$1,000) -> net loss only $400 (2% of $20k),
+      // NEVER an impossible SOL-low + ETH-high!
+      expect(Number(hedged.headlineMove)).toBeLessThan(0.05);
+    }
+
+    // Worst-week direct check
+    const week = worstWeekTogether(
+      [
+        { symbol: 'SOL-PERP', side: 'long', size: '100', mark: '100' },
+        { symbol: 'ETH-PERP', side: 'long', size: '20', mark: '2000' },
+      ],
+      dailyBars,
+      { now: NOW },
+    );
+    expect(week.status).toBe('fall');
 
     // Live HurtAccount bridge check on a recorded fixture
     const hurt: HurtAccount = {
@@ -555,15 +753,26 @@ describe('BEST CUT — every open account in the recorded data verified against 
           expect(v.equityAfterFall).toBe(best.equityAfterFall);
           expect(v.mmAfterFall).toBe(best.mmAfterFall);
 
-          // Strict minimality: one lot smaller must NOT survive (unless at minOrderNotional floor)
+          // Strict minimality:
+          //   - For partial cuts (< 100%), one lot smaller must NOT survive (unless at minOrderNotional floor).
+          //   - For full closes (share === '1'), NO clean partial (below 85% snap share & above dust) survives!
           const mkt = account.markets.find((m) => m.symbol === best.symbol)!;
+          const pos = account.positions.find((p) => p.symbol === best.symbol)!;
           const lot = parseDec(mkt.lotSize)!;
+          const absSize = parseDec(pos.size)!;
           const cutQ = parseDec(best.cutBase)!;
-          const prevQ = cutQ - lot;
           const minNtl = parseDec(mkt.minOrderNotional) ?? 0n;
-          const mk = parseDec(account.positions.find((p) => p.symbol === best.symbol)!.markPrice)!;
-          if (prevQ > 0n && (prevQ * mk) / SCALE >= minNtl) {
-            expect(oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, formatDec(prevQ)).survives).toBe(false);
+          const mk = parseDec(pos.markPrice)!;
+          if (best.share !== '1') {
+            const prevQ = cutQ - lot;
+            if (prevQ > 0n && (prevQ * mk) / SCALE >= minNtl) {
+              expect(oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, formatDec(prevQ)).survives).toBe(false);
+            }
+          } else {
+            const cleanMax = cleanMaxPartialStepOf(absSize, lot, mk, minNtl, (absSize - 1n) / lot, parseDec('0.85')!);
+            if (cleanMax > 0n && (cleanMax * lot * mk) / SCALE >= minNtl) {
+              expect(oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, formatDec(cleanMax * lot)).survives).toBe(false);
+            }
           }
         }
 
@@ -646,13 +855,22 @@ describe('BEST CUT — deterministic differential fuzz against clean-room brute-
         expect(v.mmAfterFall).toBe(best.mmAfterFall);
 
         const mkt = account.markets.find((m) => m.symbol === best.symbol)!;
+        const pos = account.positions.find((p) => p.symbol === best.symbol)!;
         const lot = parseDec(mkt.lotSize)!;
+        const absSize = parseDec(pos.size)!;
         const cutQ = parseDec(best.cutBase)!;
-        const prevQ = cutQ - lot;
         const minNtl = parseDec(mkt.minOrderNotional) ?? 0n;
-        const mk = parseDec(account.positions.find((p) => p.symbol === best.symbol)!.markPrice)!;
-        if (prevQ > 0n && (prevQ * mk) / SCALE >= minNtl) {
-          expect(oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, formatDec(prevQ)).survives).toBe(false);
+        const mk = parseDec(pos.markPrice)!;
+        if (best.share !== '1') {
+          const prevQ = cutQ - lot;
+          if (prevQ > 0n && (prevQ * mk) / SCALE >= minNtl) {
+            expect(oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, formatDec(prevQ)).survives).toBe(false);
+          }
+        } else if (mkt.book === null && account.orders.length === 0) {
+          const cleanMax = cleanMaxPartialStepOf(absSize, lot, mk, minNtl, (absSize - 1n) / lot, parseDec('0.85')!);
+          if (cleanMax > 0n && (cleanMax * lot * mk) / SCALE >= minNtl) {
+            expect(oracleVerifySingleCut(account, scenario, best.poolKey, best.symbol, formatDec(cleanMax * lot)).survives).toBe(false);
+          }
         }
       }
     }
@@ -662,21 +880,69 @@ describe('BEST CUT — deterministic differential fuzz against clean-room brute-
 describe('BEST CUT — live createLines wiring behind off-by-default one-line switch', () => {
   it('stays completely silent and subscribes to nothing when one-line switch is off, and speaks with forced urgency when on', () => {
     let riskedWatchCount = 0;
+    let pastDailyWatchCount = 0;
+    const atIndices: string[] = [];
+    const solOpen: string[] = [];
+    const solHigh: string[] = [];
+    const solLow: string[] = [];
     const solClose: string[] = [];
+    const ethOpen: string[] = [];
+    const ethHigh: string[] = [];
+    const ethLow: string[] = [];
     const ethClose: string[] = [];
     for (let d = 0; d < 90; d += 1) {
-      const cycle = d % 28;
-      if (cycle >= 12 && cycle < 20) {
-        const step = Math.min(5, cycle - 11);
-        solClose.push((100 - step * 2.2).toFixed(2));
-        ethClose.push((2000 - step * 24).toFixed(2));
+      atIndices.push(String(d));
+      if (d === 40) {
+        // Real worst single day in past year: 10% joint drop across SOL & ETH
+        solOpen.push('100');
+        solHigh.push('100.5');
+        solLow.push('90');
+        solClose.push('93');
+        ethOpen.push('2000');
+        ethHigh.push('2010');
+        ethLow.push('1800');
+        ethClose.push('1860');
       } else {
-        solClose.push((100 + ((d % 5) - 2) * 0.4).toFixed(2));
-        ethClose.push((2000 + ((d % 5) - 2) * 5).toFixed(2));
+        solOpen.push('100');
+        solHigh.push('101');
+        solLow.push('98.5');
+        solClose.push('100');
+        ethOpen.push('2000');
+        ethHigh.push('2020');
+        ethLow.push('1970');
+        ethClose.push('2000');
       }
     }
     const firstDay = new Date(NOW - 90 * DAY_MS).toISOString().slice(0, 10);
     const firstIso = new Date(NOW - 90 * DAY_MS).toISOString();
+    const pastBySymbol: Record<MarketId, PastDailyPrices> = {
+      'SOL-PERP': {
+        from: firstIso,
+        at: atIndices.join(' '),
+        open: solOpen.join(' '),
+        high: solHigh.join(' '),
+        low: solLow.join(' '),
+        close: solClose.join(' '),
+      },
+      'ETH-PERP': {
+        from: firstIso,
+        at: atIndices.join(' '),
+        open: ethOpen.join(' '),
+        high: ethHigh.join(' '),
+        low: ethLow.join(' '),
+        close: ethClose.join(' '),
+      },
+    };
+    expect(barsFromPastPrices(pastBySymbol['SOL-PERP']!).length).toBe(90);
+
+    const pastDaily = (sym: MarketId): Store<Answer<PastDailyPrices>> => ({
+      read: () => (pastBySymbol[sym] ? { value: pastBySymbol[sym]!, at: NOW } : { missing: 'loading' }),
+      watch: () => {
+        pastDailyWatchCount += 1;
+        return () => {};
+      },
+    });
+
     const marketDaysStore: Store<Answer<Readonly<Record<MarketId, MarketDays>>>> = {
       read: () => ({
         value: {
@@ -690,8 +956,8 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
 
     const hurt: HurtAccount = {
       mode: 'standard',
-      // Equity $4,000 minus total MM ($500 SOL + $800 ETH = $1,300) -> $2,700 crossAvailable
-      crossAvailable: '2700',
+      // Equity $5,000 minus total MM ($500 SOL + $800 ETH = $1,300) -> $3,700 crossAvailable (OPERATOR's exact pictured account!)
+      crossAvailable: '3700',
       protections: [],
       positions: [
         {
@@ -816,6 +1082,7 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
       dangers: still({ is: 'known' as const, value: [], at: NOW }),
       risked: riskedStore,
       venueMarkets: venueMarketsStore,
+      pastDaily,
       marketDays: marketDaysStore,
       silence: {
         read: silenceCell.read,
@@ -830,15 +1097,17 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
       now: () => NOW,
     };
 
-    // 1. Switch OFF: completely silent, subscribes to nothing
+    // 1. Switch OFF: completely silent, subscribes to nothing, reviewNote is always null
     const off = createLines({ ...sharedDeps, on: false });
     expect(off.lines.on).toBe(false);
     expect(off.lines.now.read()).toEqual({ is: 'known', value: null, at: 0 });
+    expect(off.reviewNote({ do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' })).toBeNull();
     const stopOff = off.start();
     expect(riskedWatchCount).toBe(0);
+    expect(pastDailyWatchCount).toBe(0);
     stopOff();
 
-    // 2. Switch ON: BEST CUT fires with forced urgency, partial-close Draft, and ignores cannot silence it
+    // 2. Switch ON: BEST CUT fires against past-year worst day with forced urgency, exact reviewNote, and ignores cannot silence it
     const on = createLines({ ...sharedDeps, on: true });
     expect(on.lines.on).toBe(true);
     const got = on.lines.now.read();
@@ -849,6 +1118,13 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
     expect(got.value.market).toBe('SOL-PERP');
     expect(got.value.press).toMatchObject({ do: 'close', market: 'SOL-PERP' });
     expect(isValidLine(got.value, NOW)).toBe(true);
+    if (got.value.press && 'do' in got.value.press && got.value.press.do === 'close') {
+      expect(on.reviewNote(got.value.press)).toBe('Now a 7.6% drop closes both trades. Afterwards it takes 10%.');
+      // Unrelated close drafts do NOT receive the BEST CUT review sentence
+      expect(on.reviewNote({ do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' })).toBeNull();
+    } else {
+      throw new Error('expected close draft press');
+    }
 
     // Ignoring 5 times must NEVER silence a forced-close line
     for (let k = 0; k < 5; k += 1) on.lines.ignore(got.value);

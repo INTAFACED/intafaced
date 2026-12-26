@@ -581,13 +581,23 @@ function oracleSingleLiq(
   return ticks * tick;
 }
 
+export interface BruteOracleOptions {
+  /** Near-full-close snap share (defaults to `'0.85'`, matching solver default). Pass `null` or `'1'` to disable. */
+  readonly fullCloseSnapShare?: Dec | null;
+}
+
 /**
  * Literal exhaustive brute-force oracle: tries EVERY SINGLE VALID LOT COUNT on EVERY open position
- * in every endangered pool (and all 10,000 bps uniform shares when no single trade suffices).
+ * in every endangered pool (and all 10,000 bps uniform shares when no single trade suffices),
+ * with the exact same near-full-close snap rule as the solver.
  */
-export function bruteForceBestCut(account: ImpactAccount, scenario: CrashScenario): BruteOracleResult {
+export function bruteForceBestCut(account: ImpactAccount, scenario: CrashScenario, options: BruteOracleOptions = {}): BruteOracleResult {
   if (account.positions.length === 0) return { status: 'safe' };
   if (account.mode !== 'standard' && account.mode !== 'unified') return { status: 'unknown' };
+
+  const snapRaw = options.fullCloseSnapShare === undefined ? '0.85' : options.fullCloseSnapShare;
+  const snapParsed = snapRaw === null ? null : parseD(snapRaw);
+  const snapShare = snapParsed !== null && snapParsed > 0n && snapParsed < S ? snapParsed : null;
 
   const mktBySym = new Map(account.markets.map((m) => [m.symbol, m]));
   for (const px of Object.values(scenario.prices)) {
@@ -683,42 +693,95 @@ export function bruteForceBestCut(account: ImpactAccount, scenario: CrashScenari
         if (needed > minPartialStep) minPartialStep = needed;
       }
 
-      // Build literal list of EVERY valid quantity q (every partial lot + full close)
-      const allQs: bigint[] = [];
-      for (let k = minPartialStep; k <= maxPartialStep; k += 1n) allQs.push(k * lot);
-      allQs.push(absSize);
-
-      for (const q of allQs) {
-        const res = oracleWalkPool(account, scenario, poolKey, shared, eq, members, new Map([[p.symbol, q]]));
-        if (!res.ok) {
-          if (res.depthExceeded) {
-            poolDepthHit = true;
-            break; // deeper q also exceeds book depth
+      const evalCandidateList = (
+        qs: readonly bigint[],
+      ): {
+        symbol: string;
+        q: bigint;
+        shareScaled: bigint;
+        exitCost: bigint;
+        cutNotional: bigint;
+        equityEnd: bigint;
+        mmEnd: bigint;
+      } | null => {
+        let bestForPos: {
+          symbol: string;
+          q: bigint;
+          shareScaled: bigint;
+          exitCost: bigint;
+          cutNotional: bigint;
+          equityEnd: bigint;
+          mmEnd: bigint;
+        } | null = null;
+        for (const q of qs) {
+          const res = oracleWalkPool(account, scenario, poolKey, shared, eq, members, new Map([[p.symbol, q]]));
+          if (!res.ok) {
+            if (res.depthExceeded) {
+              poolDepthHit = true;
+              break; // deeper q also exceeds book depth
+            }
+            poolRuleUnknown = true;
+            continue;
           }
-          poolRuleUnknown = true;
-          continue;
+          if (!res.survives) continue;
+          const shareScaled = q >= absSize ? S : divC(q * S, absSize);
+          const cand = {
+            symbol: p.symbol,
+            q,
+            shareScaled,
+            exitCost: res.totalExitCost,
+            cutNotional: res.totalCutNotional,
+            equityEnd: res.equityEnd,
+            mmEnd: res.mmEnd,
+          };
+          if (
+            bestForPos === null ||
+            cand.exitCost < bestForPos.exitCost ||
+            (cand.exitCost === bestForPos.exitCost &&
+              (cand.cutNotional < bestForPos.cutNotional ||
+                (cand.cutNotional === bestForPos.cutNotional && cand.shareScaled < bestForPos.shareScaled)))
+          ) {
+            bestForPos = cand;
+          }
         }
-        if (!res.survives) continue;
-        const shareScaled = q >= absSize ? S : divC(q * S, absSize);
-        const cand = {
-          symbol: p.symbol,
-          q,
-          shareScaled,
-          exitCost: res.totalExitCost,
-          cutNotional: res.totalCutNotional,
-          equityEnd: res.equityEnd,
-          mmEnd: res.mmEnd,
-        };
+        return bestForPos;
+      };
+
+      let posWinner: ReturnType<typeof evalCandidateList> = null;
+      if (snapShare !== null) {
+        const cleanQs: bigint[] = [];
+        const residualQs: bigint[] = [];
+        for (let k = minPartialStep; k <= maxPartialStep; k += 1n) {
+          const q = k * lot;
+          const belowShare = q * S < absSize * snapShare;
+          const aboveDust = minNtl === null || minNtl <= 0n || ((absSize - q) * mark) / S >= minNtl;
+          if (belowShare && aboveDust) cleanQs.push(q);
+          else residualQs.push(q);
+        }
+        // Phase 1: clean partials
+        posWinner = evalCandidateList(cleanQs);
+        // Phase 2: full close when surviving requires >= snapShare or leaves untradeable dust
+        if (posWinner === null) posWinner = evalCandidateList([absSize]);
+        // Phase 3: residual near-full partials only if full close failed (e.g. thin book or broken hedge)
+        if (posWinner === null) posWinner = evalCandidateList(residualQs);
+      } else {
+        const allQs: bigint[] = [];
+        for (let k = minPartialStep; k <= maxPartialStep; k += 1n) allQs.push(k * lot);
+        allQs.push(absSize);
+        posWinner = evalCandidateList(allQs);
+      }
+
+      if (posWinner !== null) {
         if (
           poolBestSingle === null ||
-          cand.exitCost < poolBestSingle.exitCost ||
-          (cand.exitCost === poolBestSingle.exitCost &&
-            (cand.cutNotional < poolBestSingle.cutNotional ||
-              (cand.cutNotional === poolBestSingle.cutNotional &&
-                (cand.shareScaled < poolBestSingle.shareScaled ||
-                  (cand.shareScaled === poolBestSingle.shareScaled && cand.symbol < poolBestSingle.symbol)))))
+          posWinner.exitCost < poolBestSingle.exitCost ||
+          (posWinner.exitCost === poolBestSingle.exitCost &&
+            (posWinner.cutNotional < poolBestSingle.cutNotional ||
+              (posWinner.cutNotional === poolBestSingle.cutNotional &&
+                (posWinner.shareScaled < poolBestSingle.shareScaled ||
+                  (posWinner.shareScaled === poolBestSingle.shareScaled && posWinner.symbol < poolBestSingle.symbol)))))
         ) {
-          poolBestSingle = cand;
+          poolBestSingle = posWinner;
         }
       }
     }
@@ -792,14 +855,31 @@ export function bruteForceBestCut(account: ImpactAccount, scenario: CrashScenari
           continue;
         }
         if (res.survives) {
+          let chosenBps = bps;
+          let chosenRes = res;
+          if (snapShare !== null && bps < 10_000n) {
+            const snapBps = divC(snapShare * 10_000n, S);
+            if (bps >= snapBps) {
+              const fullCuts = new Map<string, bigint>();
+              for (const p of members) {
+                const absSize = parseD(p.size)!;
+                if (absSize > 0n) fullCuts.set(p.symbol, absSize);
+              }
+              const fullRes = oracleWalkPool(account, scenario, poolKey, shared, eq, members, fullCuts);
+              if (fullRes.ok && fullRes.survives) {
+                chosenBps = 10_000n;
+                chosenRes = fullRes;
+              }
+            }
+          }
           poolBestMulti = {
             kind: 'pool',
             poolKey,
-            share: bps === 10_000n ? '1' : fmtD(shareScaled),
-            totalExitCost: fmtD(res.totalExitCost),
-            totalCutNotional: fmtD(res.totalCutNotional),
-            equityAfterFall: fmtD(res.equityEnd),
-            mmAfterFall: fmtD(res.mmEnd),
+            share: chosenBps === 10_000n ? '1' : fmtD((chosenBps * S) / 10_000n),
+            totalExitCost: fmtD(chosenRes.totalExitCost),
+            totalCutNotional: fmtD(chosenRes.totalCutNotional),
+            equityAfterFall: fmtD(chosenRes.equityEnd),
+            mmAfterFall: fmtD(chosenRes.mmEnd),
             stake: fmtD(stakeBig),
             stakeBig,
           };
