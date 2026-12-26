@@ -629,7 +629,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
   const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
   const lossLine =
-    byLoss && !impactNotice && !trouble && m && v?.size && loss && stopAt ? (
+    byLoss && !trouble && m && v?.size && loss && stopAt ? (
       <LossLine
         side={side}
         size={many(v.size, 8)}
@@ -896,33 +896,37 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         beside={
           impactNotice ? (
-            <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
-              {impactNotice.parts.map((part, idx) => {
-                const line = hidden ? cover(part.text) : part.text;
-                return part.red ? (
-                  <span key={idx} className="f-mark">
-                    {line}
-                  </span>
-                ) : (
-                  line
-                );
-              })}
-              {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
-                <button
-                  type="button"
-                  className="f-cut"
-                  onClick={() => {
-                    tick(4);
-                    keepLossTerms();
-                    count('worth');
-                    pick(null);
-                    set(impactNotice.safeQuote!);
-                  }}
-                >
-                  {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
-                </button>
-              ) : null}
-            </p>
+            <>
+              {/* What it does stands first, then what that puts in danger. */}
+              {lossLine ? <p className="f-say impact">{lossLine}</p> : null}
+              <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
+                {impactNotice.parts.map((part, idx) => {
+                  const line = hidden ? cover(part.text) : part.text;
+                  return part.red ? (
+                    <span key={idx} className="f-mark">
+                      {line}
+                    </span>
+                  ) : (
+                    line
+                  );
+                })}
+                {impactNotice.cutLabel && impactNotice.safeQuote && cmp(impactNotice.safeQuote, '0') > 0 ? (
+                  <button
+                    type="button"
+                    className="f-cut"
+                    onClick={() => {
+                      tick(4);
+                      keepLossTerms();
+                      count('worth');
+                      pick(null);
+                      set(impactNotice.safeQuote!);
+                    }}
+                  >
+                    {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                  </button>
+                ) : null}
+              </p>
+            </>
           ) : null
         }
         note={
