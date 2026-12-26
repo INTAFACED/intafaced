@@ -28,7 +28,7 @@ import { useBox } from '../chart';
 import { metaOf, type Box, type Link } from './desks';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { glide, Hand, place } from './hand';
-import { rollOf, roomOf } from '../../../base/size';
+import { roomOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
 import { Pop } from './Pop';

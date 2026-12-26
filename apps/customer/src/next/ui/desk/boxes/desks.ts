@@ -633,8 +633,9 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
       const before: SetUp['before'] = {};
       for (const w of WIDTHS) {
         const raw = is(s['before']) ? s['before'][w] : undefined,
-          d = is(raw) && at[w] && text(raw['around'], 6000) ? readDesk(raw['desk'], kinds) : null;
-        if (d) before[w] = { desk: made ? ours(d) : d, around: (raw as unknown as Before).around };
+          stood = is(raw) && text(raw['around'], 6000) ? raw['around'] : null,
+          d = is(raw) && stood && at[w] ? readDesk(raw['desk'], kinds) : null;
+        if (d && stood) before[w] = { desk: made ? ours(d) : d, around: stood };
       }
       if (made || Object.keys(at).length) out.push({ id: s['id'], name, made, at, ...(Object.keys(before).length ? { before } : {}) });
     }
