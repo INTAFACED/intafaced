@@ -1328,6 +1328,24 @@
     font-weight: 500;
     letter-spacing: -0.015em;
   }
+  & .window .draftImpact {
+    &.unknown {
+      color: var(--dim);
+    }
+    & .impactMark {
+      color: var(--down);
+      font-weight: 560;
+    }
+    & .impactCut {
+      display: inline;
+      margin-inline-start: 4px;
+      padding: 0;
+      color: var(--fg);
+      font-weight: 560;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
   & .window .impact,
   & .facts {
     border-top: 1px solid var(--line);
@@ -2222,7 +2240,7 @@
   }
   @container order (max-height:812px) {
     /* A visitor has no figures of their own that would need the room. */
-    & .ticket .orderForm:not([data-loss='simple'], [data-guest]) .slips {
+    & .ticket .orderForm:not([data-loss='simple'], [data-guest]) :is(.slips, .lastWeek) {
       display: none;
     }
   }
@@ -2953,6 +2971,24 @@
   }
   /* Details only folds order fields above Review. The studies and position actions stay visible. */
   &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
+    display: none;
+  }
+}
+@container order (min-height: 1080px) {
+  .summit .ticket .lastWeek .snapshotCurve {
+    max-height: 560px;
+  }
+  .summit .ticket .dailyRange {
+    margin-top: 10px;
+  }
+}
+@container order (max-height: 1079.9px) {
+  /* The days are for a tall window: a lower one is full without them. */
+  .summit .ticket .dailyRange {
+    display: none;
+  }
+  /* Without an amount no level has a result yet: its place would stand blank under the last week. */
+  .summit .ticket .orderForm:has(> .lastWeek) > .ladderStudy:not(.expanded) {
     display: none;
   }
 }

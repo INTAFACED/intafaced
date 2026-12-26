@@ -15,4 +15,7 @@ export function holds(s: ReplayScenarioPublic): string {
   return `You hold ${many}${bare && list.length ? `${list.length > 1 ? ',' : ''} and have no stop` : ''}.`;
 }
 /** "24 December, 18:15", in the person's own time. */
-export const whenOf = (s: ReplayScenarioPublic): string => `${dayHeading(s.startMs, 'device')}, ${clockTime(s.startMs, 'device')}`;
+export const whenOf = (s: Pick<ReplayScenarioPublic, 'startMs'>): string =>
+  `${dayHeading(s.startMs, 'device')}, ${clockTime(s.startMs, 'device')}`;
+/** What the first recorded trade is known to say, so that its words stand while it is on its way. The loaded session's own take their place. */
+export const FIRST_WORDS = { startMs: Date.UTC(2026, 11, 24, 18, 15), holds: 'You hold 2.5 BTC and have no stop.' } as const;

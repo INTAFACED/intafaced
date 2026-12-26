@@ -28,12 +28,7 @@
   }
 }
 .glass .stage.dock {
-  position: absolute !important;
   flex-direction: row;
-  right: 14px;
-  top: 64px;
-  bottom: 14px;
-  width: 38%;
   overflow: hidden;
 }
 .glass .stage {

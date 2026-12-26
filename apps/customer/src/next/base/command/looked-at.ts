@@ -3,6 +3,7 @@ import type { Live, MarketId, Plug, Position } from '../../plug.ts';
 import { borrowedNow } from '../borrowed.ts';
 import { coverOf } from '../cover.ts';
 import { cmp } from '../dec.ts';
+import { stopNoun } from '../stop-words.ts';
 import { accountAmount } from '../total.ts';
 import { stopsPicture } from './account-picture.ts';
 import { answerQuestion, sentence, type Question } from './questions.ts';
@@ -25,16 +26,34 @@ const NAMED = 3;
 
 /** What speaks against "safe" there, the largest trade first. Null: nothing does. */
 function missing(open: readonly Position[], de: boolean): string | null {
-  const by = (is: 'none' | 'fired' | 'late' | 'part') => open.filter((p) => coverOf(p).is === is).map((p) => coin(p.market));
+  const by = (is: 'none' | 'fired' | 'late' | 'part') => open.filter((p) => coverOf(p).is === is);
   const bare = [...by('none'), ...by('fired')];
   if (bare.length) {
-    const who = bare.length > NAMED ? (de ? `${bare.length} Trades` : `${bare.length} trades`) : listed(bare, de ? 'und' : 'and');
-    return de ? `${who} ${bare.length > 1 ? 'haben' : 'hat'} keinen Stopp.` : `${who} ${bare.length > 1 ? 'have' : 'has'} no stop.`;
+    const names = bare.map((p) => coin(p.market));
+    const who = names.length > NAMED ? (de ? `${names.length} Trades` : `${names.length} trades`) : listed(names, de ? 'und' : 'and');
+    const allShort = bare.every((p) => p.side === 'short');
+    const allLong = bare.every((p) => p.side === 'long');
+    if (de) {
+      const noun = allShort ? 'Auto-Ausstieg' : allLong ? 'Auto-Verkauf' : 'Auto-Verkauf oder Auto-Ausstieg';
+      return `${who} ${bare.length > 1 ? 'haben' : 'hat'} keinen ${noun}.`;
+    }
+    const noun = allShort ? 'auto-close' : allLong ? 'auto-sell' : 'auto-sell or auto-close';
+    return `${who} ${bare.length > 1 ? 'have' : 'has'} no ${noun}.`;
   }
   const [late] = by('late');
-  if (late) return de ? `Der Stopp für ${late} kommt erst nach der Zwangsschließung.` : `The stop on ${late} comes after the forced close.`;
+  if (late) {
+    const name = coin(late.market);
+    return de
+      ? `Der ${late.side === 'short' ? 'Auto-Ausstieg' : 'Auto-Verkauf'} für ${name} kommt erst nach der Zwangsschließung.`
+      : `The ${stopNoun(late.side)} on ${name} comes after the forced close.`;
+  }
   const [part] = by('part');
-  if (part) return de ? `Der Stopp für ${part} deckt nur einen Teil.` : `The stop on ${part} covers only a part of it.`;
+  if (part) {
+    const name = coin(part.market);
+    return de
+      ? `Der ${part.side === 'short' ? 'Auto-Ausstieg' : 'Auto-Verkauf'} für ${name} deckt nur einen Teil.`
+      : `The ${stopNoun(part.side)} on ${name} covers only a part of it.`;
+  }
   return null;
 }
 

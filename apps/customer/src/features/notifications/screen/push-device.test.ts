@@ -64,6 +64,7 @@ describe('push-device helpers', () => {
     });
     expect(res.ok === false && res.words).toContain('Use Google services for push messaging');
     expect(res.ok === false && res.words).toContain('Relaunch');
+    expect(res.ok === false && res.words).toContain('After a Brave restart, open INTAFACED once so alerts listen again.');
   });
 
   it('gives one-sentence iPhone Home Screen guidance in non-standalone Safari, and allows standalone Home Screen', async () => {

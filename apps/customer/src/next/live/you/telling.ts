@@ -22,10 +22,12 @@ import {
 import { channelState, OUT_OF_APP, type ChannelState, type OutOfApp } from '../../../features/notifications/screen/prefs';
 import {
   askPermission,
+  BRAVE_RESTART_NOTE,
   browserHost,
   clearPushOwner,
   currentDeviceEndpoint,
   deviceAddress,
+  isBraveBrowser,
   isIosNonStandalone,
   pushDeviceGuidance,
   readPermission,
@@ -42,10 +44,17 @@ import { done, failed, refused } from './parts';
 
 /** Endpoint of the active browser PushSubscription on this device (null when none or not yet read). */
 export const localPushEndpoint = cell<string | null>({ is: 'known', value: null, at: 0 });
+/** True once this browser is confirmed to be Brave (so screens can show Brave's restart caveat only in Brave). */
+export const localPushBrave = cell<boolean>({ is: 'known', value: false, at: 0 });
 
 export const readLocalPushEndpoint = (): string | null => {
   const now = localPushEndpoint.read();
   return 'value' in now ? now.value : null;
+};
+
+export const readLocalPushBrave = (): boolean => {
+  const now = localPushBrave.read();
+  return 'value' in now ? now.value : false;
 };
 
 const setLocalPushEndpoint = (endpoint: string | null): void => {
@@ -54,10 +63,32 @@ const setLocalPushEndpoint = (endpoint: string | null): void => {
   }
 };
 
+const setLocalPushBrave = (brave: boolean): void => {
+  if (readLocalPushBrave() !== brave) {
+    localPushBrave.set({ is: 'known', value: brave, at: Date.now() });
+  }
+};
+
 export async function refreshLocalPushEndpoint(host: PushHost = browserHost()): Promise<string | null> {
-  const endpoint = await currentDeviceEndpoint(host);
+  const [endpoint, brave] = await Promise.all([currentDeviceEndpoint(host), isBraveBrowser(host)]);
+  setLocalPushBrave(brave);
   setLocalPushEndpoint(endpoint);
   return endpoint;
+}
+
+/**
+ * Plain one-step instruction when this browser cannot enable Web Push directly (such as iPhone Safari before
+ * Add to Home Screen, or blocked notifications). Returns `null` when alerts can be turned on directly (Android Chrome,
+ * iPhone opened from Home Screen, desktop Chrome/Edge/Firefox/Brave).
+ */
+export function pushDeviceStep(host?: PushHost): string | null {
+  if (!host && typeof window === 'undefined') return null;
+  const target = host ?? browserHost();
+  if (isIosNonStandalone(target)) return pushDeviceGuidance('iphone');
+  const perm = readPermission(target);
+  if (perm === 'denied') return pushDeviceGuidance('denied');
+  if (perm === 'unsupported') return pushDeviceGuidance('unsupported');
+  return null;
 }
 
 export interface NotifyChannels {
@@ -108,7 +139,12 @@ const STATE: Readonly<Record<Exclude<ChannelState, 'always'>, readonly [Telling[
 const WAYS = ['email', 'push', 'sms'] as const;
 const cellOf = (way: Way): CategoryPrefRow['channel'] | null => (way === 'app' ? 'in_app' : way === 'telegram' ? null : way);
 
-export function tellingOf(t: Told, thisDeviceEndpoint: string | null = readLocalPushEndpoint()): Telling {
+export function tellingOf(
+  t: Told,
+  thisDeviceEndpoint: string | null = readLocalPushEndpoint(),
+  host?: PushHost,
+  brave: boolean = readLocalPushBrave(),
+): Telling {
   const ways: Telling['ways'] = [
     { way: 'app', state: 'on', to: null, words: 'Always, in What happened.' },
     ...WAYS.map((way) => {
@@ -116,7 +152,9 @@ export function tellingOf(t: Told, thisDeviceEndpoint: string | null = readLocal
         [state, words] = STATE[channelState(way, facts) as Exclude<ChannelState, 'always'>];
       if (way === 'push') {
         const here = Boolean(thisDeviceEndpoint && endpointFromAddress(address) === thisDeviceEndpoint);
-        return { way, state, to: address, words, here };
+        const step = state !== 'off' && !here ? pushDeviceStep(host) : null;
+        const note = state !== 'off' && brave ? BRAVE_RESTART_NOTE : null;
+        return { way, state, to: address, words, here, ...(step ? { step } : {}), ...(note ? { note } : {}) };
       }
       return { way, state, to: address, words };
     }),
@@ -228,7 +266,7 @@ export async function enablePushDevice(
     }
     const code = await waiting.promise;
     if (code) {
-      const confirmed = await verifyPushCode(api, code);
+      const confirmed = await verifyPushCode(api, code, await isBraveBrowser(host));
       return { kind: 'answer', answer: confirmed };
     }
     return {
@@ -241,7 +279,7 @@ export async function enablePushDevice(
   }
 }
 
-export async function verifyPushCode(api: ApiClient, code: string): Promise<Answer> {
+export async function verifyPushCode(api: ApiClient, code: string, brave = readLocalPushBrave()): Promise<Answer> {
   const clean = code.trim();
   if (!/^\d{6}$/.test(clean)) return refused('code', 'Type the 6-digit code from the notification.', { field: 'code' });
   const ver = await verifyTarget(api, { channel: 'push', code: clean });
@@ -250,7 +288,7 @@ export async function verifyPushCode(api: ApiClient, code: string): Promise<Answ
     return refused(ver.data.code ?? 'invalid_code', 'That code didn’t match. Try again.', { field: 'code' });
   }
   await setMute(api, 'push', false).catch(() => {});
-  return done('Alerts are on for this device.');
+  return done(brave ? `Alerts are on for this device. ${BRAVE_RESTART_NOTE}` : 'Alerts are on for this device.');
 }
 
 /** Turns off push alerts on this device and removes the browser subscription. */

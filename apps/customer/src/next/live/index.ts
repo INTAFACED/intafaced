@@ -321,7 +321,11 @@ const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get
   let at = posRead.at;
   for (const pos of posRead.value) {
     const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
-    if (!has(past)) continue;
+    if (!has(past)) {
+      // Read and not there is an answer too: whoever waits for the worst day of every trade stops waiting.
+      if (past.missing === 'unread') byMarket[pos.market] = { down: null, up: null };
+      continue;
+    }
     const raw = past.value;
     const cached = worstDayCache.get(raw);
     const move =
@@ -559,6 +563,10 @@ const safeMoney = createSafeMoneyPart({
     return sum ? account.withdrawable(get, sum) : null;
   },
   tradingStays: (get) => stays(get(venueStatus).up),
+  tradingComing: (get) =>
+    [get(account.risked), get(account.ownListing), account.summary(get), account.mode(get)].some(
+      (one) => 'missing' in one && one.missing === 'loading',
+    ),
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   trades,

@@ -7,6 +7,7 @@ import { age } from '../../../base/format';
 import { AGAIN, useAgainWith } from '../../../base/again';
 import { isZero } from '../../../base/dec';
 import { urgencyOf } from '../../../base/one-line';
+import { stopNoun } from '../../../base/stop-words.ts';
 import type { Line } from '../../../plug/lines';
 import { base, cash, price, tone, useFeed, usePlug, useShell, useStored, val } from '../core';
 import { runDeskLinePress, useDeskOneLine } from '../one-line';
@@ -150,11 +151,17 @@ function useBare() {
   return bare && !solved ? bare : null;
 }
 function NoStop({ market, stop }: Bare) {
-  const m = memory(usePlug()),
+  const p = usePlug(),
+    m = memory(p),
+    positions = val(useFeed(p.positions)),
+    side = positions?.find((x) => x.market === market)?.side,
+    guard = stopNoun(side),
     { review } = useShell();
   return (
-    <Strip label={base(market) + ' has no stop'}>
-      <b className="warn">Your {base(market)} has no stop</b>
+    <Strip label={`${base(market)} has no ${guard}`}>
+      <b className="warn">
+        Your {base(market)} has no {guard}
+      </b>
       <button onClick={() => review({ do: 'protect', market, stop, target: 'keep' })}>Set {price(stop)} again</button>
       <button className="muted" onClick={() => m.bare.set(null)}>
         Leave it so
@@ -257,7 +264,7 @@ function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: L
         </button>
         {win && win.button && (
           <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
-            {win.button} to safe money
+            {win.button}
           </button>
         )}
       </Strip>
@@ -287,7 +294,7 @@ function LastTrade({ open, win = null }: { open: (kind: string) => void; win?: L
       )}
       {win && win.button && (
         <button type="button" onClick={() => runDeskLinePress(win, p, shell, positions)}>
-          {win.button} to safe money
+          {win.button}
         </button>
       )}
       {kept && (

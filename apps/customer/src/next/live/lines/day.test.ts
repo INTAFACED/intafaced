@@ -94,8 +94,8 @@ describe('day ("On a bad day")', () => {
     expect(line!.id).toBe('day:reached:2026-12-26');
     expect(line!.moment).toBe('day');
     expect(line!.urgency).toBe('day-limit');
-    expect(line!.words).toBe('You’ve lost $300 today, your own limit. New trades open again tomorrow.');
-    expect(line!.button).toBe('OK');
+    expect(line!.words).toBe('Lost $300 today, the limit you set. No new trades until tomorrow.');
+    expect(line!.button).toBe('Got it');
     expect(line!.press).toBeNull();
     expect(line!.stake).toBe('300');
     expect(line!.until).toBe(TOMORROW);

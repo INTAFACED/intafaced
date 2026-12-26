@@ -1,5 +1,6 @@
 /** The small pieces of the glass: a switch whose lens flows to what is chosen, a drawn line, a trade on its way from stop to target. */
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
+import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import { toPixel } from '../../base/dec.ts';
 import { memo, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { usePart } from '../../base/use-live.ts';
@@ -229,14 +230,14 @@ export const Track = memo(function Track({
             {unsure && !would
               ? S && (k.is === 'old' || freshness === 'old')
                 ? `${priced(m, stop)}, not checked`
-                : 'Stop –'
+                : `${stopCap(side)} –`
               : S
                 ? `${part ? `${part} ` : ''}${split ? 'first at ' : part ? 'at ' : ''}${priced(m, stop)}`
                 : unsure
-                  ? 'Stop –'
+                  ? `${stopCap(side)} –`
                   : state === 'fired'
-                    ? 'Stop fired'
-                    : 'No stop'}
+                    ? `${stopCap(side)} fired`
+                    : noStopStatus(side)}
           </small>
           <small>{T ? priced(m, target) : unsure ? 'Target –' : 'No target'}</small>
         </>

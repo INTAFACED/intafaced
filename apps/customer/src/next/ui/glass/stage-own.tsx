@@ -5,6 +5,7 @@ import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, cmp, mul, neg, sub, toStep, toPixel } from '../../base/dec.ts';
 import { gainOf } from '../../base/made.ts';
 import { atExit } from '../../base/exits.ts';
+import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -268,7 +269,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
   return (
     <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
       <span>
-        {what === 'stop' ? 'Stop' : 'Target'}
+        {what === 'stop' ? stopCap(h.coin ? 'coin' : h.side) : 'Target'}
         {e && !bare ? (
           <>
             {' '}
@@ -293,7 +294,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           'fired, not done yet'
         ) : none ? (
           what === 'stop' ? (
-            'Set a stop'
+            stopAction(false, h.coin ? 'coin' : h.side)
           ) : (
             'Set a target'
           )

@@ -22,6 +22,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { useVoice, type Row as Found, type SoundAlike } from '../../base/command/index.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
+import { stopAction } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
@@ -46,6 +47,7 @@ import {
   usePlug,
   waitingOrder,
   when,
+  whole,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
 import {
@@ -80,7 +82,7 @@ import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 import { composing, ENTER, keys } from '../../base/keys.ts';
-import { inCents } from '../../base/total.ts';
+import { inCents, madeInCents } from '../../base/total.ts';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account' | 'replay';
 interface Props {
@@ -227,7 +229,7 @@ function starts(plug: Plug): Entry[] {
       look: <CoinLook id={id} />,
       more: [
         ['All of this trade', { k: 'deal', market: p.market, id: null }],
-        ['Move the stop', { k: 'exit', id, market: p.market, what: 'stop' }],
+        [stopAction(Boolean(p.stop), p.side), { k: 'exit', id, market: p.market, what: 'stop' }],
         ['Close half', { k: 'sure', draft: { do: 'close', market: p.market, share: '0.5', kind: 'market' } }],
       ],
     });
@@ -415,14 +417,14 @@ function found(
           ...base,
           face: <Face of={m?.base ?? ''} share={m?.group === 'stock'} />,
           title: `${m?.base ?? t.position.market} ${t.position.side}`,
-          note: `${t.position.leverage}×, ${cash(t.position.value).split('.')[0]}`,
+          note: `${t.position.leverage}×, ${whole(t.position.value)}`,
           end: <Made id={t.position.market} />,
           page: cmd.lead(r),
           look: id ? <CoinLook id={id} /> : null,
           more: id
             ? [
                 ['All of this trade', { k: 'deal', market: t.position.market, id: null }],
-                ['Move the stop', { k: 'exit', id, market: t.position.market, what: 'stop' }],
+                [stopAction(Boolean(t.position.stop), t.position.side), { k: 'exit', id, market: t.position.market, what: 'stop' }],
                 ['Close half', { k: 'sure', draft: { do: 'close', market: t.position.market, share: '0.5', kind: 'market' } }],
               ]
             : [],
@@ -1180,7 +1182,7 @@ const Plain = ({ sign, title, words }: { sign: string; title: string; words: str
 );
 const Made = ({ id }: { id: MarketId }): JSX.Element => {
   const p = known(useLive(usePlug().positions))?.find((x) => x.market === id);
-  return <span className={`n ${p ? tone(p.profit) : ''}`}>{p ? cash(p.profit, true) : ''}</span>;
+  return <span className={`n ${p ? tone(madeInCents(p)) : ''}`}>{p ? cash(madeInCents(p), true) : ''}</span>;
 };
 function CoinLook({
   id,
@@ -1238,7 +1240,7 @@ function CoinLook({
             <span>
               <b className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</b> {p.leverage}×
             </span>
-            <b className={tone(p.profit)}>{cash(p.profit, true)}</b>
+            <b className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</b>
           </div>
           <Track key={p.market} id={p.market} />
         </div>

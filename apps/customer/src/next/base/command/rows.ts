@@ -5,6 +5,7 @@ import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
+import { stopAction } from '../stop-words.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
@@ -578,7 +579,9 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
         break;
       }
     }
-  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length)) return null;
+  // "Buy me some bitcoin" on the desk: how much is all that is missing, so it asks. Elsewhere the form asks.
+  const asksMuch = !s.host.owns && said.problems.some((p) => p.field === 'size');
+  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length) && !asksMuch) return null;
   const d = said.draft,
     id = d && 'market' in d ? d.market : undefined,
     m = id ? names.by.get(id) : undefined;
@@ -1079,7 +1082,7 @@ const ALSO: Readonly<Record<string, string>> = {
   'cancel market': 'remove delete all orders',
   add: 'more double increase',
   half: 'half off reduce',
-  stop: 'stop loss sl protect change',
+  stop: 'stop loss sl auto-sell auto-close protect change',
   target: 'take profit tp change',
   'drop stop': 'remove delete cancel no sl',
   'drop target': 'remove delete cancel no tp',
@@ -1091,9 +1094,13 @@ const ALSO: Readonly<Record<string, string>> = {
 const TRADES = /:(long|short|half|part|close|flip|add)$/;
 /** What sells or buys, and the words that ask for it. "Take profit link", "take profit off eth" and "stop on half of link" don't, so nothing of the kind stands under them. */
 const ENDS = new Set(['long', 'short', 'half', 'half entry', 'part', 'close', 'flip', 'add']),
-  WAITS = /\b(?:stops?|stop ?loss|sl|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
+  WAITS = /\b(?:stops?|stop ?loss|sl|auto[- ]?(?:sell|close)|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
   NEGATED =
     /^not\b|\b(?:don['’]?t|doesn['’]?t|didn['’]?t|do not|does not|did not|never|won['’]?t|wouldn['’]?t|shouldn['’]?t|can['’]?t|cannot|not to|no longer)\b/;
+/** Who ends a trade, and who says that it is only a part of it. */
+const CLOSES = /(?<!\p{L})(?:clos(?:e|ing)|exit|out|raus|schlie(?:ß|ss)\p{L}*)(?!\p{L})/u,
+  PARTLY =
+    /%|(?<!\p{L})(?:hal(?:f|ve|ves)|parts?|partly|partial(?:ly)?|portion|some|bit|little|most|rest|thirds?|quarters?|percent|h(?:ä|ae)lfte|halb\p{L}*|teil\p{L}*|etwas|bisschen|drittel|viertel|prozent)(?!\p{L})/u;
 const actRow = (s: Seen, from: Row, id: string, a: Act): Row => ({
   ...step(
     s,
@@ -1154,7 +1161,9 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         seen ? 'Nothing to add.' : 'Nothing to take out.',
       ),
     ];
-  const waits = WAITS.test(typed);
+  const waits = WAITS.test(typed),
+    // "Close btc" is all of it. The menu's "Close half" stands above "Close all of it" and fits those words too, but nobody said a part.
+    first = CLOSES.test(typed) && !PARTLY.test(typed) ? 'close' : null;
   return menuOf(s, names, id)
     .filter(({ act }) => !(waits && ENDS.has(act.id)))
     .filter(
@@ -1168,6 +1177,7 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         ) ?? 9) <= WORDS,
     )
     .filter(({ act }) => !(act.do.to === 'line' && act.do.text.trim().toLowerCase() === typed))
+    .sort((a, b) => Number(b.act.id === first) - Number(a.act.id === first))
     .slice(0, 5)
     .map(({ from, act }) => actRow(s, from, id!, act));
 }
@@ -1506,7 +1516,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
       act(
         'stop',
-        p.stop ? 'Move the stop…' : 'Set a stop…',
+        `${stopAction(Boolean(p.stop), p.side)}…`,
         say(m, (n) => `${n} stop `),
       );
       act('half entry', 'Close half, stop to entry', {

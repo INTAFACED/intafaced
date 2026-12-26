@@ -31,17 +31,17 @@ export function whenStuck(step?: () => void): () => void {
 }
 
 /** Whether to say that the page is still coming. */
-export function useLate(missing: boolean): boolean {
+export function useLate(missing: boolean, wordsMs = WORDS_MS): boolean {
   const [late, say] = useState(false);
   useEffect(() => {
     if (!missing) return;
-    const words = setTimeout(() => say(true), WORDS_MS),
+    const words = setTimeout(() => say(true), wordsMs),
       end = whenStuck();
     return () => {
       clearTimeout(words);
       end();
       say(false);
     };
-  }, [missing]);
+  }, [missing, wordsMs]);
   return late && missing;
 }

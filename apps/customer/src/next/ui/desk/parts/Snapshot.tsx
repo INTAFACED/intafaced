@@ -1,3 +1,4 @@
+import { dayDate } from '../../../base/shared.ts';
 import { useSinceBell } from '../change';
 import type { Market } from '../../../plug';
 import { snapped, Spark, useBars } from '../chart';
@@ -88,14 +89,55 @@ function Ranges({ m }: { m: Market }) {
     </>
   );
 }
-/** Under the ticket of somebody who isn't signed in: their own figures would stand there. */
+const HOUR = 3600000,
+  DAY = 24 * HOUR;
+/** Each day's lowest and highest, the newest first. A day that misses an hour is left out: its range would be a guess. */
+function Days({ m }: { m: Market }) {
+  const bars = val(useBars(m.id, '1h')[0]);
+  if (!bars?.length) return null;
+  // The same day as "Today" beside the open orders: it starts at midnight in UTC+8.
+  const today = Math.floor((Date.now() + 8 * HOUR) / DAY) * DAY - 8 * HOUR,
+    end = bars.at(-1)!.t + HOUR;
+  const days = [0, 1, 2, 3, 4, 5, 6].flatMap((n) => {
+    const from = today - n * DAY,
+      to = Math.min(from + DAY, end),
+      hours = bars.filter((b) => b.t >= from && b.t < to);
+    return hours.length && hours.length === (to - from) / HOUR ? [{ from, hours }] : [];
+  });
+  if (!days.length) return null;
+  return (
+    <div className="dailyRange">
+      <Pair name={<b>Daily range</b>}>{null}</Pair>
+      <table>
+        <thead>
+          <tr>
+            <th>Day</th>
+            <th>Low</th>
+            <th>High</th>
+          </tr>
+        </thead>
+        <tbody>
+          {days.map(({ from, hours }) => (
+            <tr key={from}>
+              <td>{from === today ? 'Today' : dayDate(from, 'UTC+8')}</td>
+              <td>{price(snapped(m, Math.min(...hours.map((b) => b.l))), m)}</td>
+              <td>{price(snapped(m, Math.max(...hours.map((b) => b.h))), m)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+/** Under the ticket for as long as nobody's own figures stand there: before they sign in, and until they type an amount or have a trade. */
 export function LastWeek({ m }: { m: Market }) {
   const hours = Math.min(168, val(useBars(m.id, '1h')[0])?.length ?? 0);
   if (!hours) return null;
   return (
-    <div className="marketSnapshot">
+    <div className="marketSnapshot lastWeek">
       <Pair name={<b>{m.base}</b>}>{hours === 168 ? 'Last 7 days' : `Last ${hours} hours`}</Pair>
       <Ranges m={m} />
+      <Days m={m} />
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sig
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy } from '../made.ts';
-import { accountAmount, countedIn, unreadOf } from '../total.ts';
+import { accountAmount, countedIn, madeInCents, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
@@ -570,7 +570,7 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
       return mine(p?.entry, px, 'Entry');
     case 'pnl':
     case 'profit':
-      return mine(p?.profit, (v) => usd(v, true), 'Open profit', p ? tone(p.profit) : undefined);
+      return mine(p && madeInCents(p), (v) => usd(v, true), 'Open profit', p ? tone(madeInCents(p)) : undefined);
     case 'size':
       return mine(p?.size, (v) => `${size(v, m.sizeStep)} ${m.base}`, 'Size');
     case 'value':

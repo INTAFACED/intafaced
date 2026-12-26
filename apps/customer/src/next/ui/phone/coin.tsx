@@ -6,9 +6,10 @@ import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
+import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { short } from '../../base/format.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Draft, Exit, Live, Owned } from '../../plug.ts';
+import type { Draft, Exit, Live, Owned, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
@@ -91,7 +92,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         <Why what="This market" of={[plug.daily?.asset(id)]} none="This market isn’t traded here." />
       </div>
     );
-  const [market, , stop, guards, mode] = p ? p.split('|') : [],
+  const [market, side, stop, guards, mode] = p ? p.split('|') : [],
     future = market ?? a.future,
     go = (page: Any): void => open(page, at),
     sure = (draft: Draft): Page => ({ k: 'sure', draft });
@@ -110,7 +111,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const acts: [string, Any, string?][] = market
     ? [
         [
-          stop ? 'Move stop' : 'Set stop',
+          stopAction(Boolean(stop), side as Side),
           { k: 'exit', id: a.id, market, what: 'stop' },
           /* bright only when it is certain that there is none */ stop || guards !== 'known' ? '' : 'main',
         ],
@@ -124,7 +125,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     ends: [string, Any, string?][] = owned
       ? [
           [
-            `${held ? 'Move' : 'Set'} ${market ? `stop of your ${a.symbol}` : 'stop'}`,
+            `${held ? 'Move' : 'Set'} ${market ? `auto-sell of your ${a.symbol}` : 'auto-sell'}`,
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
             held || read !== 'known' || market ? '' : 'main',
           ],
@@ -372,7 +373,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
       {what === 'stop' && c.is === 'late' ? (
         <b className="warn">Stop after liquidation</b>
       ) : what === 'stop' && c.is === 'fired' ? (
-        <b className="warn">Stop fired</b>
+        <b className="warn">{stopCap(p.side)} fired</b>
       ) : p.guardsRead !== 'known' ? (
         p.guardsRead === 'old' && e ? (
           `${name} ${priced(m, e.trigger)}, not checked`
@@ -390,6 +391,8 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
           {e.ahead && !several(p, what) ? ' from now' : ''}
           {part && what === 'stop' ? <b className="warn">, for {part} of it</b> : null}
         </>
+      ) : what === 'stop' ? (
+        stopAction(false, p.side)
       ) : (
         `Set a ${what}`
       )}
@@ -409,7 +412,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
       </div>
       <Track id={market} />
       <p>
-        {end('stop', 'Stop', p.stop)}
+        {end('stop', stopCap(p.side), p.stop)}
         {end('target', 'Target', p.target)}
       </p>
     </div>

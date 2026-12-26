@@ -542,6 +542,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
+  // Without an amount and without a trade here there is nothing to work out yet: the column stays as it was before they signed in.
+  const bare = !pos && t.sizeText === '' && t.p.replayUntil === undefined;
   return (
     <section className="panel ticket" data-market={m.id}>
       <Head name={m.open ? 'Order' : 'Market closed'}>
@@ -1088,7 +1090,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         </div>
         {q && t.account.is === 'known' && t.q.is === 'known' && !selected && <Profile m={m} t={t} />}
         {t.p.replayUntil !== undefined ? null : t.online && m.open ? <DepthCost m={m} /> : <Snapshot m={m} />}
-        {guest && t.online && m.open && <LastWeek m={m} />}
+        {(guest || bare) && t.online && m.open && <LastWeek m={m} />}
         {q && t.account.is === 'known' && t.q.is === 'known' && <AtLevels m={m} t={t} />}
         {pos && t.p.mode !== 'watching' && (
           <div className="chips">

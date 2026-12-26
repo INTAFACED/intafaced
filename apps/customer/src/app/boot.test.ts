@@ -48,7 +48,7 @@ it.each([
   ]);
 });
 
-// Catches: a dark or white page between the film's last picture and ours, one that waits for ever when our files don't come, and a wait for anybody else.
+// Catches: a dark or white page between the film's last picture and ours, one that waits for ever when our files don't come, a figure or a press while it waits, and a wait for anybody else.
 it.each([
   ['/trade/futures', '?try=x&from=film&place=order', true],
   ['/', '?from=film', true],
@@ -61,12 +61,23 @@ it.each([
   vi.stubGlobal('navigator', {});
   vi.stubGlobal('location', { pathname, search });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
+  vi.stubGlobal('innerWidth', 1536);
+  vi.stubGlobal('innerHeight', 730);
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  document.body.innerHTML = '<div id="root"></div><div class="opening"><img />Opening</div>';
   new Function(bootScript(FILES))();
   const waits = () =>
     [...document.head.querySelectorAll('link[rel=stylesheet][blocking=render]')].map((one) => [one.id, one.getAttribute('href')]);
   expect(waits()).toEqual(held ? [['film-held', '/hold.css']] : []);
-  vi.advanceTimersByTime(3_000);
+  vi.advanceTimersByTime(2_500);
   expect(waits()).toEqual([]);
+  // Then the desk's empty boxes stand there with a word, never a figure, and in the end a way on.
+  const still = document.getElementById('film-still');
+  expect(still?.querySelectorAll('rect.way').length ?? 0).toBe(held ? 12 : 0);
+  expect(still?.textContent ?? '').not.toMatch(/[\d$%]/);
+  expect(document.querySelector('.opening')!.textContent).toBe(held ? 'Opening the desk…' : 'Opening');
+  vi.advanceTimersByTime(17_500);
+  expect(document.querySelector('.opening')!.textContent).toBe(held ? 'The desk isn’t opening.Try again' : 'Opening');
   vi.useRealTimers();
 });
 

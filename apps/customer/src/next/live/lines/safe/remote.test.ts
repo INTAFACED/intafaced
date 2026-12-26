@@ -449,11 +449,11 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
     expect(startLine.is === 'known' && startLine.value?.unread).toBe(true);
     expect(startLine.is === 'known' && startLine.value?.words).toContain('can’t be checked');
 
-    // Moving money INTO trading while offline -> NEVER says clear! Shows "Leave it" + slower Hold!
+    // Moving money INTO trading while offline -> NEVER says clear! Shows "Cancel move" + slower Hold!
     const depositCheck = part.checkMove({ do: 'move', asset: 'USDC', amount: '500', from: 'wallet', to: 'trading' });
     expect(depositCheck.is).toBe('unknown');
     expect(depositCheck.holdMs).toBe(SAFE_DIP_HOLD_MS);
-    expect(depositCheck.line?.button).toBe('Leave it');
+    expect(depositCheck.line?.button).toBe('Cancel move');
 
     // Withdrawing OUT of trading while offline -> NEVER slowed or blocked!
     const withdrawCheck = part.checkMove({ do: 'move', asset: 'USDC', amount: '500', from: 'trading', to: 'wallet' });
@@ -592,7 +592,7 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
     const depositAfterDrop = part.checkMove({ do: 'move', asset: 'USDC', amount: '500', from: 'wallet', to: 'trading' });
     expect(depositAfterDrop.is).toBe('unknown');
     expect(depositAfterDrop.holdMs).toBe(SAFE_DIP_HOLD_MS);
-    expect(depositAfterDrop.line?.button).toBe('Leave it');
+    expect(depositAfterDrop.line?.button).toBe('Cancel move');
 
     // 2 & 3a. Legacy migration MUST NOT resurrect server-deleted bills and corrupt legacy target MUST NOT wipe valid $8,000 server target!
     server.setOffline(false);

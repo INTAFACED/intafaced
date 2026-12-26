@@ -3,8 +3,8 @@
  * shown them. Whoever has seen how it ended finds it again at the end of Home. Every size, price and time is read from the loaded session.
  */
 import { useContext, useEffect, useLayoutEffect, useState, type JSX } from 'react';
-import { recordedDone, recordedOnPhone, recordedSession } from '../../../base/recorded.ts';
-import { coin, figure, holds, whenOf } from '../../../base/recorded-words.ts';
+import { FIRST, recordedDone, recordedOnPhone, recordedSession } from '../../../base/recorded.ts';
+import { FIRST_WORDS, coin, figure, holds, whenOf } from '../../../base/recorded-words.ts';
 import { dayHeading } from '../../../base/shared.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Live, Plug } from '../../../plug.ts';
@@ -42,37 +42,39 @@ const take = (house: { leave?: ((to: { room: 'desk'; part: string }) => void) | 
   house.leave?.({ room: 'desk', part: id });
 };
 
+/** The words, the frame and the button stand from the first moment, and the button works. The chart and the figure come into places kept for them. */
 export function Offer({ ten }: { ten: Ten | null }): JSX.Element {
   const house = useContext(HouseIs),
-    [late, wait] = useState(false);
+    [late, wait] = useState(false),
+    [waited] = useState(!ten);
   useEffect(() => {
     if (ten) return TenRoom.near();
     const timer = setTimeout(() => wait(true), 1_200);
     return () => clearTimeout(timer);
   }, [ten]);
   return (
-    <Pane className="tn-offer" label="A recorded trade">
+    <Pane className={waited ? 'tn-offer tn-came' : 'tn-offer'} label="A recorded trade">
       <What />
+      <small className="tn-when">{whenOf(ten?.hour ?? FIRST_WORDS)} · Recorded prices</small>
+      <h2>{ten ? holds(ten.hour) : FIRST_WORDS.holds}</h2>
+      <p>The next ten minutes are hidden.</p>
       {ten ? (
-        <>
-          <small className="tn-when">{whenOf(ten.hour)} · Recorded prices</small>
-          <h2>{holds(ten.hour)}</h2>
-          <p>The next ten minutes are hidden.</p>
-          <Hour of={ten.hour} position={ten.position} />
-          <div className="tn-now">
-            <span>Open P&amp;L</span>
-            <b className={tone(ten.hour.openProfit)}>{cash(ten.hour.openProfit, true)}</b>
-          </div>
-          <button type="button" className="press tn-take" onClick={() => take(house, ten.hour.id)}>
-            Take over this trade
-          </button>
-          <button type="button" className="tn-own" onClick={() => takeField(true, 'smooth')}>
-            Use my own trades
-          </button>
-        </>
+        <Hour of={ten.hour} position={ten.position} />
       ) : (
-        <p role="status">{late ? 'Loading a recorded trade…' : ''}</p>
+        <div className="tn-hour">
+          <p role="status">{late ? 'The chart is on its way…' : ''}</p>
+        </div>
       )}
+      <div className="tn-now">
+        <span>Open P&amp;L</span>
+        {ten ? <b className={tone(ten.hour.openProfit)}>{cash(ten.hour.openProfit, true)}</b> : <b aria-hidden>&nbsp;</b>}
+      </div>
+      <button type="button" className="press tn-take" onClick={() => take(house, ten?.hour.id ?? FIRST)}>
+        Take over this trade
+      </button>
+      <button type="button" className="tn-own" onClick={() => takeField(true, 'smooth')}>
+        Use my own trades
+      </button>
     </Pane>
   );
 }

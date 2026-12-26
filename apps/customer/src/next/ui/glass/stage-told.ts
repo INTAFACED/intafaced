@@ -8,7 +8,7 @@ import { coverAll, openPart, several } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
-import { accountAmount, countedIn, inCents, mayHold } from '../../base/total.ts';
+import { accountAmount, countedIn, inCents, madeInCents, mayHold } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
@@ -19,7 +19,22 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { booked, costs as estimatedCost, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
-import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, waitingOrder, when } from '../columns/kit.tsx';
+import {
+  cash,
+  costOf,
+  day,
+  everyTrade,
+  long,
+  many,
+  marketsBy,
+  pct,
+  plain,
+  priced,
+  seenOf,
+  waitingOrder,
+  when,
+  whole,
+} from '../columns/kit.tsx';
 import { unreadHere } from '../columns/can.ts';
 import { SOME, hadWords, leftOut } from '../columns/state.tsx';
 import { sharesOf, shareText } from '../columns/home.tsx';
@@ -337,7 +352,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         account.is === 'known' && account.value.everything && !x.all.some((h) => h.aside) && seenOf(plug).holdings.read().is === 'known'
           ? sharesOf(plug).find((part) => part.id === a.symbol)
           : undefined;
-    const trade = x.ps.map((p) => gain(`Your ${p.side} ${p.leverage}×, worth ${usd(p.value, false).split('.')[0]}`, p.profit));
+    const trade = x.ps.map((p) => gain(`Your ${p.side} ${p.leverage}×, worth ${whole(p.value)}`, madeInCents(p)));
     return x.own
       ? say(
           `${x.unread.length ? `${SOME}:` : 'You own'} ${many(x.amount, 5)} ${a.symbol}${x.value === null ? '. What it is worth isn’t known now' : `, worth ${usd(x.value, false)}`}`,
@@ -438,14 +453,14 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     day = known(plug.change('1D', 'place').read()),
     last = drawn.is === 'old' ? drawn.value.everything : undefined,
     equity = accountAmount(account, 'equity'),
-    whole = account.everything && !isOld(plug.account) ? account.everything : null,
-    unread = whole ? unreadHere(plug).filter((g) => !g.aside) : [],
+    total = account.everything && !isOld(plug.account) ? account.everything : null,
+    unread = total ? unreadHere(plug).filter((g) => !g.aside) : [],
     // the last total stands with its time, and never as what there is now
     no = last ? null : notSure('balances', plug.account);
   if (no) return no;
   return say(
-    whole
-      ? `${unread.length ? `${SOME}:` : 'You have'} ${usd(whole, false)}`
+    total
+      ? `${unread.length ? `${SOME}:` : 'You have'} ${usd(total, false)}`
       : drawn.is === 'old' && last
         ? `${hadWords(drawn.at)}: ${usd(last, false)}`
         : equity === null
@@ -504,7 +519,7 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       [
         ...(of.length > 1 ? of.slice(-4).reverse() : []).map((y) => gain(dayName(y.at), y.booked)),
         ...(of.length > 4 ? [gain('The days before', tot(of.slice(0, -4).map((y) => y.booked)))] : []),
-        ...(s.to > Date.now() ? held.map((p) => gain(`Your ${p.side}, still open`, p.profit)) : []),
+        ...(s.to > Date.now() ? held.map((p) => gain(`Your ${p.side}, still open`, madeInCents(p))) : []),
         ...(s.back === 'day' ? own : []),
       ],
       coin(a),
@@ -545,10 +560,10 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       notAll(x.unread),
     );
   return say(
-    `Your ${a.symbol} trades ${made(tot([booked, ...held.map((p) => p.profit)]))} in all`,
+    `Your ${a.symbol} trades ${made(tot([booked, ...held.map(madeInCents)]))} in all`,
     [
       ...(of.length ? [gain(`Booked since ${day(of[0]!.at)}`, booked)] : []),
-      ...held.map((p) => gain(`Your ${p.side}, still open`, p.profit)),
+      ...held.map((p) => gain(`Your ${p.side}, still open`, madeInCents(p))),
       ...(bought.length ? bought : own),
     ],
     coin(a),
@@ -668,7 +683,7 @@ function lists(plug: Plug, t: string): Asked | null {
     const down = /\b(los\w+|worst|down|red|bad)\b/.test(t),
       up = /\b(winn?\w*|best|up|green|good|profit\w*)\b/.test(t),
       of = down ? open.filter((p) => cmp(p.profit, '0') < 0).reverse() : up ? open.filter((p) => cmp(p.profit, '0') > 0) : open,
-      v = tot(of.map((p) => p.profit)),
+      v = tot(of.map(madeInCents)),
       unsure = of.length ? null : notSure('trades', plug.positions);
     if (unsure) return unsure;
     return say(
@@ -678,8 +693,8 @@ function lists(plug: Plug, t: string): Asked | null {
       upTo(
         MOST,
         of,
-        (p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, p.profit),
-        (more, rest) => gain(`${more} trades`, tot(rest.map((p) => p.profit))),
+        (p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, madeInCents(p)),
+        (more, rest) => gain(`${more} trades`, tot(rest.map(madeInCents))),
       ),
       ['What comes next', { k: 'next' }],
     );

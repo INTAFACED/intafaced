@@ -67,6 +67,8 @@ export function Telling(): JSX.Element {
   // Show ON only when this very browser holds the verified subscription; another device's registration offers to switch here instead of deleting it.
   const pushHere = pushWay?.state === 'on' && pushWay.here === true;
   const pushElsewhere = pushWay?.state === 'on' && !pushHere;
+  const pushStep = !pushHere ? (pushWay?.step ?? null) : null;
+  const pushNoteDevice = pushWay?.note ?? null;
 
   const turn = (id: string, way: Way, on: boolean): void => {
     const key = `${id}:${way}`;
@@ -141,13 +143,21 @@ export function Telling(): JSX.Element {
                     : 'Turning on…'
                   : (pushNote ??
                     (pushHere
-                      ? 'Urgent warnings reach you on this device even when the app is closed.'
-                      : pushElsewhere
-                        ? 'Alerts currently go to another device. Turn on here to receive them on this browser instead.'
-                        : 'Get urgent warnings about a bare trade or a near forced close when the app is closed.'))
+                      ? pushNoteDevice
+                        ? `Urgent warnings reach you on this device even when the app is closed. ${pushNoteDevice}`
+                        : 'Urgent warnings reach you on this device even when the app is closed.'
+                      : pushStep
+                        ? pushStep
+                        : pushElsewhere
+                          ? 'Alerts currently go to another device. Turn on here to receive them on this browser instead.'
+                          : 'Get urgent warnings about a bare trade or a near forced close when the app is closed.'))
               }
-              end={<Switch on={pushHere} />}
-              press={togglePush}
+              {...(pushStep
+                ? {}
+                : {
+                    end: <Switch on={pushHere} />,
+                    press: togglePush,
+                  })}
             />
           </div>
           {pushNeedsCode || pushWay?.state === 'asked' ? (

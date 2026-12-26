@@ -44,6 +44,14 @@ describe('ten-minute twin-future replay', () => {
     expect(buildReceipt(same, { ...same, label: 'Different decision, same balance' }).identical).toBe(false);
   });
 
+  // Catches: a recording taken while the market's own feed lagged. It hands out flat minutes without a single trade,
+  // and those stood in the recorded hour as real prices (26 Dec 2026).
+  it('replays only minutes in which the market really traded', () => {
+    for (const scenario of buildRecordedScenarios())
+      for (const market of [...scenario.leadCandles, ...scenario.revealedCandles])
+        expect(market.candles.filter((c) => c.baseVolume === ZERO)).toEqual([]);
+  });
+
   // Catches: filling a synthetic market or accepting a trigger at a price the venue would reject.
   it('uses a valid BTC spread and refuses to silently change reviewed stop prices', async () => {
     const scenario = buildRecordedScenarios()[0]!;
@@ -452,7 +460,10 @@ describe('ten-minute twin-future replay', () => {
       },
       history: {
         candles,
-        candlesSoFar: async ({ startMs: s, endMs: e, turn }) => ({ rows: await candles({ startMs: s, endMs: e, turn }), wholeToMs: e - 45_000 }),
+        candlesSoFar: async ({ startMs: s, endMs: e, turn }) => ({
+          rows: await candles({ startMs: s, endMs: e, turn }),
+          wholeToMs: e - 45_000,
+        }),
         wideBook: async () => {
           throw new Error('no book');
         },
@@ -871,7 +882,9 @@ describe('ten-minute twin-future replay', () => {
           list: 'xyz',
           token: 0,
           worth: a('5000'),
-          positions: [{ coin: 'xyz:TSLA', size: a('10'), value: a('4000'), profit: a('100'), margin: a('400'), isolated: false, leverage: 10 }],
+          positions: [
+            { coin: 'xyz:TSLA', size: a('10'), value: a('4000'), profit: a('100'), margin: a('400'), isolated: false, leverage: 10 },
+          ],
         },
       ]),
       history: baseHistory,
@@ -927,7 +940,14 @@ describe('ten-minute twin-future replay', () => {
       const openMs = coarseStartMs - 60 * 60_000 + i * 60_000;
       const inDip = openMs >= coarseStartMs + 10 * 60_000 && openMs < coarseStartMs + 20 * 60_000;
       const px = inDip ? '49990' : '50000';
-      return { openMs, open: inDip && openMs === coarseStartMs + 10 * 60_000 ? '50000' : px, high: '50000', low: px, close: px, volume: '1' };
+      return {
+        openMs,
+        open: inDip && openMs === coarseStartMs + 10 * 60_000 ? '50000' : px,
+        high: '50000',
+        low: px,
+        close: px,
+        volume: '1',
+      };
     });
     const allBtc = [...smallDipBtc, ...bigBtc];
 

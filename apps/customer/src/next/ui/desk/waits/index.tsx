@@ -3,6 +3,7 @@ import { toPixel } from '../../../base/dec.ts';
 import { shrinkButton, tightenButton } from '../../../base/command/questions.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
+import { stopAction, stopNoun } from '../../../base/stop-words.ts';
 import { still } from '../../../base/still';
 import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -360,7 +361,7 @@ export function LeavingLine() {
           <b className={w.is === 'go' ? 'pos' : 'warn'}>{w.words}.</b> {w.line}
         </p>
       )}
-      <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no stop\.$/, '') : l.words}</p>
+      <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no (?:stop|auto-(?:sell|close))\.$/, '') : l.words}</p>
       {d && !there && canOfferFix(open, d) && p.mode !== 'watching' && (
         <button className="minor" onClick={() => review(d)}>
           {'market' in d && d.market
@@ -376,7 +377,7 @@ export function LeavingLine() {
                       w.tighten?.length ?? 1,
                     )
                   : d.do === 'protect'
-                    ? `Review a stop for ${base(d.market)}`
+                    ? `Review ${stopNoun(currentPosition(open, d.market)?.side)} for ${base(d.market)}`
                     : 'Review cancelling'
             : 'Review cancelling'}
         </button>
@@ -385,8 +386,16 @@ export function LeavingLine() {
   );
 }
 
-const fixes = (d: Draft, covers: boolean) =>
-  covers ? 'Cover it' : d.do === 'protect' ? 'Set a stop' : d.do === 'close' ? (d.share === '1' ? 'Close' : 'Close half') : 'Review';
+const fixes = (d: Draft, covers: boolean, side?: import('../../../plug').Side) =>
+  covers
+    ? 'Cover it'
+    : d.do === 'protect'
+      ? stopAction(false, side)
+      : d.do === 'close'
+        ? d.share === '1'
+          ? 'Close'
+          : 'Close half'
+        : 'Review';
 /** Everything that is open and the trade in the ticket, the worst first. Each line has its one figure and, where one press helps, that press. */
 export function RiskList() {
   const p = usePlug(),
@@ -430,7 +439,7 @@ export function RiskList() {
                   </button>
                   {d.fix && canOfferFix(open, d.fix) && p.mode !== 'watching' && (
                     <button className="minor" onClick={() => review(d.fix!)}>
-                      {fixes(d.fix, coversRest(currentPosition(open, d.market), d.fix))}
+                      {fixes(d.fix, coversRest(currentPosition(open, d.market), d.fix), currentPosition(open, d.market)?.side)}
                     </button>
                   )}
                 </div>

@@ -19,7 +19,7 @@ import { Review } from './Review';
 // What stands beside the order: none of it is a figure of the order.
 vi.mock('./parts/Levels', () => ({ AtLevels: () => null, Profile: () => null }));
 vi.mock('./parts/DepthCost', () => ({ DepthCost: () => null }));
-vi.mock('./parts/Snapshot', () => ({ Snapshot: () => null }));
+vi.mock('./parts/Snapshot', () => ({ LastWeek: () => null, Snapshot: () => null }));
 vi.mock('./parts/PriceStudy', () => ({ StopHistory: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

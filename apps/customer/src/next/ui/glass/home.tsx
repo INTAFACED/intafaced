@@ -52,7 +52,7 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, isLost, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -63,7 +63,7 @@ import { told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
 import { brief, type RoomProps } from './stage-keys.ts';
 import { Guard } from '../columns/guard.tsx';
-import { later } from '../columns/later.tsx';
+import { later, Waits } from '../columns/later.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useWould, type TradeThen } from './would.ts';
@@ -115,14 +115,27 @@ export const GlassHome = memo(function GlassHome({ under, dock }: { under: boole
       </main>
       {dock ? (
         <Guard>
-          <HomeDetail way={dock} lead={lead} />
+          <HomeDock way={dock} lead={lead} />
         </Guard>
       ) : null}
     </FirstHome>
   );
 });
 
-const HomeDetail = later<{ way: RoomProps; lead: string | undefined }>(() => import('./home-detail.tsx').then((m) => m.HomeDetail));
+type DockProps = { way: RoomProps; lead: string | undefined };
+const HomeDetail = later<DockProps>(() => import('./home-detail.tsx').then((m) => m.HomeDetail));
+
+function HomeDock(props: DockProps): JSX.Element {
+  const part = HomeDetail.useWay(true),
+    Detail = part.is;
+  return Detail ? (
+    <Detail {...props} />
+  ) : (
+    <Pane className="dock-opening" edge={20}>
+      <Waits way={part} />
+    </Pane>
+  );
+}
 
 function GlassBody({
   first,
@@ -153,6 +166,7 @@ function GlassBody({
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    lost = need.filter(isLost),
     visits = useVisits(under) && !reading,
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
@@ -244,6 +258,8 @@ function GlassBody({
           <>
             {oneLineMode ? (
               <>
+                {/* Nothing stands before it, and nothing that somebody has to put off first. */}
+                {lost.length && (oneLine || pushOffer.open) ? <Needs all={lost} /> : null}
                 {oneLine ? (
                   <OneLineNeed
                     line={oneLine}
@@ -582,6 +598,10 @@ function PushOfferNeed({ offer }: { offer: PushOfferState }): JSX.Element {
               {offer.busy ? 'Confirming…' : 'Confirm'}
             </button>
           </form>
+        ) : offer.needsStep ? (
+          <button type="button" className="press one-line-cta" onClick={offer.dismiss}>
+            Got it
+          </button>
         ) : (
           <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
             {offer.busy ? 'Turning on…' : 'Allow alerts'}
