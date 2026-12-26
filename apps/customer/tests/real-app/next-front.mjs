@@ -54,8 +54,8 @@ export async function signInThere(page, { email, password }) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
 }
-/** Presses what the new front offers a visitor for signing in. */
-export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
+/** Presses what the bar on top offers a visitor for signing in. The desk's empty account box offers the same once more. */
+export const goToSignIn = (page) => page.locator('header').getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 
 /** The press that opens a wallet. The first time on a device it asks which one, unless we made them one. */
 export const walletPress = (within) => within.getByRole('button', { name: /^(Open|Choose) your wallet/ }).first();
