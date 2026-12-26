@@ -454,7 +454,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.42fr) minmax(330px, 1fr);
+  grid-template-columns: minmax(0, 1.42fr) minmax(338px, 1fr);
   gap: 26px;
   padding: 8px 20px 0 22px;
 }
@@ -1859,7 +1859,7 @@
     gap: 20px;
   }
   .cost .c-two {
-    grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(338px, 1fr);
   }
   .cost .c-head strong {
     font-size: 19px;
