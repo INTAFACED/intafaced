@@ -36,8 +36,16 @@ const PLACES: ReadonlyMap<string, Press> = new Map<string, Press>([
 ]);
 /** Of the film's three desks this one is ours too. Whoever sat at another one gets the desk that everybody begins on. */
 const DESKS: ReadonlyMap<string, string> = new Map([['2', 'flow']]);
-/** What stands around the film's chart of Bitcoin: two below it, four beside the order. */
-const CHARTS = ['ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'GOLD'];
+/** The film's charts: Bitcoin, two below it, four beside the order. */
+const CHARTS: Seat['charts'] = [
+  { coin: 'BTC', step: '1m' },
+  { coin: 'ETH', step: '15m' },
+  { coin: 'SOL', step: '1h' },
+  { coin: 'HYPE', step: '15m' },
+  { coin: 'ZEC', step: '1h' },
+  { coin: 'XRP', step: '5m' },
+  { coin: 'GOLD', step: '4h' },
+];
 /** The film is about Bitcoin. On a phone its page is where they arrive, with Home behind it. */
 const COIN: Visit = { room: 'coin', part: 'BTC' };
 const DESK: Visit = { room: 'desk' };

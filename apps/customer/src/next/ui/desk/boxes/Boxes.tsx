@@ -100,7 +100,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       return [
         ...new Set([
           ...held,
-          ...(seat?.charts ?? []).flatMap((coin) => traded.find((m) => m.base === coin)?.id ?? []),
+          ...(seat?.charts ?? []).flatMap(({ coin }) => traded.find((m) => m.base === coin)?.id ?? []),
           ...traded
             .filter((m) => m.group === 'crypto')
             .slice(0, 24)
@@ -131,7 +131,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
         undefined,
         seat?.desk ?? initialOn.current,
         initialArea,
-        (p.replayAt === undefined && seat?.box) || undefined,
+        seat ? { box: p.replayAt === undefined ? seat.box : null, steps: seat.charts.map((c) => c.step) } : undefined,
       ),
     );
   }, [p, seat]);

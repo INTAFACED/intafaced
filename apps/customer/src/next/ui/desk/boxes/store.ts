@@ -1,5 +1,5 @@
 /** The desks of this person in this window: what stands, what was before, and what is kept. React only draws what `read` says. */
-import type { Known, Live, MarketId } from '../../../plug.ts';
+import type { Step as CandleStep, Known, Live, MarketId } from '../../../plug.ts';
 import {
   around,
   asItCame,
@@ -98,8 +98,11 @@ export class Store {
   private front: string | null = null;
   /** Nothing of this person's is known yet and nobody chose a desk in this window: what the account then says is open, opens. */
   private unsaid = false;
-  /** Whoever comes from the film and kept nothing: the kind of box they pressed there stands before its tabs, until a hand changes the desk. */
-  private pressed: string | null = null;
+  /**
+   * Whoever comes from the film and kept nothing, until a hand changes the desk: the kind of box they pressed there stands before its tabs, and the
+   * charts, the main one first, stand on the film's times.
+   */
+  private came: { on: string; box: string | null; steps: readonly CandleStep[] } | null = null;
   constructor(
     kinds: Kinds,
     kept: Kept | null,
@@ -108,7 +111,7 @@ export class Store {
     from?: { desks: Desks; on: string },
     initialOn?: string,
     initialArea?: { w: number; h: number },
-    initialPressed?: string,
+    came?: { box: string | null; steps: readonly CandleStep[] },
   ) {
     this.kinds = kinds;
     this.kept = kept;
@@ -123,7 +126,7 @@ export class Store {
           : saved;
     if (from) this.front = from.desks.on;
     else this.unsaid = raw === null || raw === undefined;
-    if (this.unsaid) this.pressed = initialPressed ?? null;
+    if (this.unsaid && came) this.came = { ...came, on: desks.on };
     this.mine = raw;
     this.now = this.see({
       desks,
@@ -152,7 +155,7 @@ export class Store {
         if (this.front) this.front = desks.on;
         const stays = !(this.unsaid && raw !== null) && desks.all.some((s) => s.id === this.now.desks.on);
         this.unsaid = false;
-        this.pressed = null;
+        this.came = null;
         this.set({
           desks: stays ? { ...desks, on: this.now.desks.on } : desks,
           said: hurt ? { words: hurt, n: ++this.n, back: false } : this.now.said,
@@ -165,7 +168,8 @@ export class Store {
     const setUp = desksOn(x.desks),
       width = widthOf(x.area.w),
       was = this.now?.setUp.id === setUp.id ? this.now.desk.boxes : undefined,
-      desk = filled(this.fronted(deskAt(setUp, x.area.w, x.area.h, this.kinds), setUp.at[width] !== undefined), {
+      made = deskAt(setUp, x.area.w, x.area.h, this.kinds),
+      desk = filled(setUp.at[width] === undefined ? this.seated(made, setUp.id) : made, {
         top: this.top,
         main: this.main,
         ...(was && !this.anew ? { was } : {}),
@@ -182,9 +186,17 @@ export class Store {
       redo: this.later.at(-1)?.why ?? null,
     };
   }
-  private fronted(desk: Desk, changed: boolean): Desk {
-    const id = this.pressed && !changed ? ids(desk.tree).find((x) => desk.boxes[x]?.kind === this.pressed) : undefined;
-    return id ? { ...desk, tree: show(desk.tree, id) } : desk;
+  private seated(desk: Desk, on: string): Desk {
+    const came = this.came;
+    if (!came) return desk;
+    const id = ids(desk.tree).find((x) => desk.boxes[x]?.kind === came.box),
+      boxes = { ...desk.boxes };
+    if (on === came.on)
+      came.steps.forEach((step, i) => {
+        const chart = boxes[`chart${i + 1}`];
+        if (chart) boxes[`chart${i + 1}`] = { ...chart, chosen: { step } };
+      });
+    return { tree: id ? show(desk.tree, id) : desk.tree, boxes };
   }
   private picks(desk: string): Map<Id, MarketId> {
     const all = this.lent ?? new Map<string, Map<Id, MarketId>>(),
@@ -317,7 +329,8 @@ export class Store {
       return;
     }
     const desks = { ...this.now.desks, on: id };
-    this.pressed = null;
+    // The tab they pressed there is behind them; the charts of that desk keep their times when they come back to it.
+    if (this.came) this.came = { ...this.came, box: null };
     this.keep(desks);
     this.set({ desks, full: null, turned: null, said: null });
   }

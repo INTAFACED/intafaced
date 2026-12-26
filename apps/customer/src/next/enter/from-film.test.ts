@@ -38,8 +38,10 @@ it.each([
       const { film, left } = arrive(`${from}?from=film&place=${place}&exit=stop&layout=2`);
       expect(left).toEqual([to]);
       expect(film).toMatchObject({ searches: !!opens.searches, seat: { desk: opens.desk ?? 'flow', box: opens.box ?? null } });
-      // On the film's own desk its coins stand in their places; any other desk shows what it always does.
-      expect(film!.seat.charts).toEqual(opens.desk ? [] : ['ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'GOLD']);
+      // On the film's own desk its charts stand in their places; any other desk shows what it always does.
+      expect(film!.seat.charts.map((c) => `${c.coin} ${c.step}`).join()).toBe(
+        opens.desk ? '' : 'BTC 1m,ETH 15m,SOL 1h,HYPE 15m,ZEC 1h,XRP 5m,GOLD 4h',
+      );
       expect(film!.seat.take()).toBe(opens.pops ?? null);
       expect(film!.seat.take()).toBeNull();
     }

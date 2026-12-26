@@ -34,7 +34,7 @@ export const STILL = `function (desk, narrow, W, H) {
   var seen = flow ? w >= 1800 : !bare && w >= 1250;
   var rail = !seen ? 0 : wide ? fit(244, W * 0.1145, 330) : fit(214, W * 0.157, 246);
   var three = wide ? [fit(243, W * 0.105, 295), fit(217, W * 0.086, 252), fit(286, W * 0.1172, 344)] : [195, 185, 264];
-  if (flow && w < 2100) three = [195, 185, 264], rail = seen ? 214 : 0;
+  if (flow && w < 2100) three = [195, seen ? 200 : 185, 264], rail = seen ? 214 : 0;
   var middle = three[0] + three[1] + three[2];
   var share = ultra ? 0.5 : seen ? 0.53 : w - middle - 16 >= 880 ? 0.47 : 0;
   var bar = wide ? 47 : 46, top = 43 + bar, low = H - 23, left = rail ? rail + 8 : 4, room = W - 4 - left;
