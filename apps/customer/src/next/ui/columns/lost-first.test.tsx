@@ -4,10 +4,11 @@ import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import type { Hold, Known, Live, Plug, Told } from '../../plug.ts';
-import type { Line } from '../../plug/lines.ts';
+import type { Line as Sentence } from '../../plug/lines.ts';
 import { GlassHome } from '../glass/home.tsx';
 import { PhoneHome } from '../phone/home.tsx';
 import { HouseIs, type House } from './kit.tsx';
+import { Line } from '../sheet/moment.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -24,7 +25,7 @@ test.each<[string, JSX.Element]>([
   ['phone', <PhoneHome under={false} />],
 ])('%s: what became of an order stands before the one sentence, and stays there after "Later"', async (_, page) => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
-  const line = partial<Line>({
+  const line = partial<Sentence>({
       id: 'day:loss',
       moment: 'day',
       words: 'You’ve lost $239.21 since 08:00 with no daily limit.',
@@ -43,9 +44,19 @@ test.each<[string, JSX.Element]>([
       trades: live([]) as never,
       fills: live([]),
       past: live([]) as never,
-      connection: nothing as never,
       previewChanges: nothing,
-      daily: partial<NonNullable<Plug['daily']>>({ todo: live([]) as never, assets: live([]) as never, board: nothing as never }),
+      events: live([]) as never,
+      quotes: live({}) as never,
+      worth: () => nothing,
+      change: () => nothing,
+      candles: () => nothing as never,
+      daily: partial<NonNullable<Plug['daily']>>({
+        todo: live([]) as never,
+        asset: () => nothing,
+        assets: live([]) as never,
+        board: nothing as never,
+        alerts: nothing as never,
+      }),
       dangers: live([]),
       markets: live([]),
       watchlist: live([]) as never,
@@ -60,7 +71,19 @@ test.each<[string, JSX.Element]>([
     root = createRoot(box),
     says = () => box.textContent!;
   try {
-    await act(async () => root.render(<HouseIs.Provider value={partial<House>({ plug, open: () => undefined })}>{page}</HouseIs.Provider>));
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider
+          value={partial<House>({
+            plug,
+            open: () => undefined,
+            times: partial<NonNullable<House['times']>>({ line: new Line(), word: () => '' }),
+          })}
+        >
+          {page}
+        </HouseIs.Provider>,
+      ),
+    );
     const lost = ['ETH: no answer yet', 'BTC: it didn’t go through'];
     for (const one of lost) expect(says()).toContain(one);
     expect(says().indexOf(lost[1]!)).toBeLessThan(says().indexOf(line.words));
