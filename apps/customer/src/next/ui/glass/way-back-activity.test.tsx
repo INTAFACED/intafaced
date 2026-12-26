@@ -85,6 +85,29 @@ describe('Glass history & Activity hide/re-show invariants', () => {
     act(() => root.unmount());
   });
 
+  // Catches: Home was built ahead under the desk, and the first way to its replay or to Money showed plain Home, under the address of Home.
+  it('opens the room they go to, also where it was built hidden for another one and nobody has seen it yet', () => {
+    history.replaceState(null, '', '/trade/futures');
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    const show = (mode: 'visible' | 'hidden', at: Visit): void =>
+      act(() =>
+        root.render(
+          <Activity mode={mode}>
+            <GlassStandProbe at={at} under={false} />
+          </Activity>,
+        ),
+      );
+    show('hidden', { room: 'home' });
+    expect(location.pathname).toBe('/trade/futures');
+    history.pushState(null, '', '/replay');
+    show('visible', { room: 'replay' });
+    expect(host.querySelector('[data-room]')?.getAttribute('data-room')).toBe('replay');
+    expect(location.pathname).toBe('/replay');
+    act(() => root.unmount());
+  });
+
   // Catches: opening the sign-in Door over Markets with an open sheet wiping out the active room and sheet.
   it('preserves active room and open sheet when Door opens over Home and closes via lookAround', () => {
     history.replaceState(null, '', '/home');

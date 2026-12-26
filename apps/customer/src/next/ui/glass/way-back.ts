@@ -149,24 +149,17 @@ export function useGlassStand(
   atRef.current = at;
   const standRef = useRef({ room, trail });
   standRef.current = { room, trail };
-  const wasHidden = useRef(false);
   const wasUnder = useRef(under);
   const underAt = useRef<string | null>(under ? JSON.stringify(at) : null);
   const catchingUp = useRef(false);
   catchingUp.current = false;
+  // Runs each time Home comes to be seen, also the first time of one that was built hidden: it may have been built for another room than the one they go to.
   useLayoutEffect(() => {
-    if (wasHidden.current) {
-      wasHidden.current = false;
-      const next = standAt(atRef.current);
-      if (next.room !== standRef.current.room || JSON.stringify(next.trail) !== JSON.stringify(standRef.current.trail)) {
-        catchingUp.current = true;
-        go(next.room);
-        set(next.trail);
-      }
-    }
-    return () => {
-      wasHidden.current = true;
-    };
+    const next = standAt(atRef.current);
+    if (next.room === standRef.current.room && JSON.stringify(next.trail) === JSON.stringify(standRef.current.trail)) return;
+    catchingUp.current = true;
+    go(next.room);
+    set(next.trail);
   }, []);
   useLayoutEffect(() => {
     const key = JSON.stringify(at);
