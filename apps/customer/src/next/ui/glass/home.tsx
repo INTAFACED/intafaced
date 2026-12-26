@@ -139,7 +139,8 @@ function GlassBody({
 
   useLines(plug);
   useLeft();
-  const [box, size] = useSize<HTMLDivElement>();
+  // The extra market column must already have its place when the first chart is painted.
+  const [box, size] = useSize<HTMLDivElement>('before paint');
   const [own, { h: room }] = useSize<HTMLDivElement>();
   const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
