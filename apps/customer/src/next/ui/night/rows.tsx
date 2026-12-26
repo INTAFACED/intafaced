@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import type { Order } from '../../night';
 import type { Answer, NightRow, Nights, Reason } from '../../night/answer';
-import { stopCap, stopNoun } from '../../base/stop-words.ts';
+import { aStop, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { shortName } from '../../night/sums';
 import { Coin, Icon } from './art';
 import { Repair } from './missing';
@@ -65,7 +65,7 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
               <span>{old ? 'Last mark' : 'Mark'} / 24h</span>
               <RulerHead />
               <span>
-                <Key kind="stop" /> {rows.some((r) => r.side === 'short') ? 'Auto-close' : 'Auto-sell'}
+                <Key kind="stop" /> {stopCap(rows.some((r) => r.side === 'short') ? 'short' : 'long')}
               </span>
               <span>
                 <Key kind="forced" /> Forced close
@@ -73,7 +73,7 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
               <span className="wide">{old ? 'Last funding' : <>Funding to {clock}</>}</span>
               <span
                 className="wide"
-                title={`Nights with an ${rows.some((r) => r.side === 'short') ? 'auto-close' : 'auto-sell'}, target or forced close`}
+                title={`Nights with ${aStop(rows.some((r) => r.side === 'short') ? 'short' : 'long')}, target or forced close`}
               >
                 Hits
               </span>

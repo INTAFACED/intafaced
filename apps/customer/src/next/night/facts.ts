@@ -2,6 +2,7 @@
  * From what the exchange shows of an account to something the sums can work with. When the forced close worked out here isn't the one
  * the exchange shows, we don't understand the margin of this account, and that is a doubt and never a small error.
  */
+import { aStop, stopNoun } from '../base/stop-words';
 import type { PublicAccount, PublicBook, PublicOrder, PublicPosition } from '@intafaced/account-reader';
 import type { Doubt, Reason } from './answer';
 import {
@@ -250,7 +251,7 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
     .map(({ market, dir }) =>
       doubt(
         'unread',
-        `${shortName(market)} is full. The exchange may turn an ${dir === 1 ? 'auto-sell' : 'auto-close'} down there.`,
+        `${shortName(market)} is full. The exchange may turn ${aStop(dir === 1 ? 'long' : 'short')} down there.`,
         'Close it, or stay with it.',
         `full:${market}`,
       ),
@@ -280,7 +281,7 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   else {
     const live = tradingKeys.filter(({ id, untilMs }) => !known.has(id) && (untilMs === null || untilMs > atMs));
     const one = live.length === 1;
-    const guardPlural = open.every((p) => p.dir === 1) ? 'auto-sells' : 'auto-closes';
+    const guardPlural = open.every((p) => p.dir === 1) ? `${stopNoun('long')}s` : `${stopNoun('short')}s`;
     const might =
       open.length === 0
         ? `${one ? 'It' : 'They'} can open something while you’re away.`
@@ -339,7 +340,7 @@ export function factsOf({ until, account, look, pricedAt, book, known }: Sight):
     }
     const [large] = exits.flatMap((x) => (x.kind === 'stop' && !x.limited ? (inParts(look.market(market), x.size, x.price) ?? []) : []));
     if (large !== undefined) {
-      const guard = dir === 1 ? 'auto-sell' : 'auto-close';
+      const guard = dir === 1 ? stopNoun('long') : stopNoun('short');
       doubts.push(
         doubt(
           'unread',

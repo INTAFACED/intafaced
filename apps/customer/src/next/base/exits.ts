@@ -5,7 +5,7 @@
  */
 import type { Dec, Draft, Exit, Preview } from '../plug.ts';
 import { round, sub } from './dec.ts';
-import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
+import { MIXED_STOP, MIXED_STOP_CAP, stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
 export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? v?.restIfStop ?? v?.ifStop ?? null;
@@ -98,16 +98,16 @@ export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect 
 
 /** What stands beside each of these figures, the same on every screen. The prices come written the way that screen writes them. */
 export const STOP_SAYS = {
-  at: (stop: string, side?: ExitSide | null): string => `${side ? stopCap(side) : 'Auto-exit'} at ${stop}, estimated`,
+  at: (stop: string, side?: ExitSide | null): string => `${side ? stopCap(side) : MIXED_STOP_CAP} at ${stop}, estimated`,
   ahead: (what: 'stop' | 'target', price: string, side?: ExitSide | null): string =>
-    `${what === 'stop' ? (side ? stopCap(side) : 'Auto-exit') : 'Target'} at ${price}, estimated from now`,
+    `${what === 'stop' ? (side ? stopCap(side) : MIXED_STOP_CAP) : 'Target'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
   opened: (price: string): string => `If you get in at ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
     forced
       ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`
-      : `If the ${side ? stopNoun(side) : 'auto-exit'} only fills at ${price}`,
+      : `If the ${side ? stopNoun(side) : MIXED_STOP} only fills at ${price}`,
   /** The same in one small line under the stop's own figure. `makes` null: nobody can count it, so only what happens is said. */
   beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string, side?: ExitSide | null): string => {
     if (makes === null) return STOP_SAYS.reach(reach, price, side);

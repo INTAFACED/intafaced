@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { stopNoun } from '../../base/stop-words.ts';
+import { stopNoun, withA } from '../../base/stop-words.ts';
 import type { NightEvent, NightRow, Nights, OneNight } from '../../night/answer';
 import { HOUR, parse, shortName } from '../../night/sums';
 import { Icon } from './art';
@@ -19,7 +19,7 @@ interface Props {
 }
 export const Picture = memo(function Picture({ nights: n, rows, day, pick, later, waiting }: Props) {
   const hasShort = rows.some((r) => r.side === 'short');
-  const guard = hasShort ? 'auto-close' : 'auto-sell';
+  const guard = hasShort ? stopNoun('short') : stopNoun('long');
   const sideOf = (market: string) => rows.find((r) => r.market === market)?.side;
   const words = (e: NightEvent) => {
     const what = e.what === 'stop' ? `${stopNoun(sideOf(e.market))} at` : e.what === 'target' ? 'target at' : 'forced close at';
@@ -75,7 +75,7 @@ export const Picture = memo(function Picture({ nights: n, rows, day, pick, later
       </button>
       <div id="events">
         <span>
-          <b>{n.stopped}</b> with an {guard} hit
+          <b>{n.stopped}</b> with {withA(guard)} hit
         </span>
         <span className={n.forced ? 'dn' : ''}>
           <b>{n.forced}</b> with a forced close
@@ -162,11 +162,12 @@ export const Picture = memo(function Picture({ nights: n, rows, day, pick, later
             {later && 'For a long absence, the replay uses the last eight hours.'}
           </p>
           <p>
-            The replay includes {guard}s, profit targets, funding at today’s rate and forced closes. Hits count {noun}s with an {guard},
+            The replay includes {guard}s, profit targets, funding at today’s rate and forced closes. Hits count {noun}s with {withA(guard)},
             target or forced close.
           </p>
           <p>
-            Each bar shows one {noun}. A forced close takes priority over an {guard} hit, then a target. Select the date for every event.
+            Each bar shows one {noun}. A forced close takes priority over {withA(guard)} hit, then a target. Select the date for every
+            event.
           </p>
           <p>The deepest point combines the worst prices of an hour. They may have come at different times.</p>
           {n.without.length > 0 && (

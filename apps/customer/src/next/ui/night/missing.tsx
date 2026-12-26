@@ -1,4 +1,5 @@
 // Only reasons supplied by the judgement may propose a price.
+import { stopNoun } from '../../base/stop-words';
 import { useEffect, useRef, useState } from 'react';
 import type { Checked } from '../../night';
 import type { Answer, Nights, Reason } from '../../night/answer';
@@ -120,7 +121,11 @@ export function Receipt({
           <div className="checks">
             <Fact name="Open positions" value={c?.positions} />
             <Fact
-              name={a?.rows.some((r) => r.side === 'short') ? 'Whole market auto-closes in time' : 'Whole market auto-sells in time'}
+              name={
+                a?.rows.some((r) => r.side === 'short')
+                  ? `Whole market ${stopNoun('short')}s in time`
+                  : `Whole market ${stopNoun('long')}s in time`
+              }
               value={c?.stops}
             />
             <Fact name="Orders that can open something" value={c?.opens} />

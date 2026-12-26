@@ -76,10 +76,11 @@ const stopWord = (p: Position, line = false): string => {
   }
 };
 function coinStop(coin: Owned): string {
-  if (coin.stopsRead !== 'known') return coin.stop && coin.stopsRead === 'old' ? 'Last auto-sell, not checked' : 'Auto-sell not read';
+  if (coin.stopsRead !== 'known')
+    return coin.stop && coin.stopsRead === 'old' ? `Last ${stopNoun('long')}, not checked` : `${stopCap('long')} not read`;
   if (!coin.stop) return noStopStatus('coin');
   const c = coverOf({ size: coin.size, stop: coin.stop, guardsRead: coin.stopsRead });
-  return c.is === 'part' ? `Auto-sell, ${shareCovered(c, coin.size)} of it` : 'Auto-sell';
+  return c.is === 'part' ? `${stopCap('coin')}, ${shareCovered(c, coin.size)} of it` : stopCap('coin');
 }
 export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
@@ -213,7 +214,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               })
             : null}
           {coin?.failed ? (
-            <Fact name={`Its auto-sell at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
+            <Fact name={`Its ${stopNoun('long')} at ${priced(coinIs, coin.failed.stop)} was reached and didn’t sell`} b="" c="">
               {undefined}
             </Fact>
           ) : null}

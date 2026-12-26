@@ -1,4 +1,5 @@
 /** Phone Activity room: daily PnL bars and chronological journal. */
+import { stopNoun } from '../../base/stop-words.ts';
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, startTransition, useEffect, useMemo, useState, type JSX } from 'react';
 import { isZero } from '../../base/dec.ts';
@@ -39,9 +40,9 @@ const KIND: Record<string, string> = {
 const brief = (t: string): string =>
   saidOf(t)
     .replace('closed at its target', 'hit its target')
-    .replace('closed by its auto-sell', 'hit its auto-sell')
-    .replace('closed by its auto-close', 'hit its auto-close')
-    .replace('closed by its stop', 'hit its auto-close')
+    .replace(`closed by its ${stopNoun('long')}`, `hit its ${stopNoun('long')}`)
+    .replace(`closed by its ${stopNoun('short')}`, `hit its ${stopNoun('short')}`)
+    .replace('closed by its stop', `hit its ${stopNoun('short')}`)
     .replace(/^\$[\d.,]+ in transit to/, 'On its way to')
     .replace(/ at [\d.,]+$/, '')
     .replace(/ · \d+ h$/, '');
