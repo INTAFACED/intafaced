@@ -7,8 +7,9 @@ import { engineActor } from './protections.js';
 import type { UserVenueDoor } from './user-venue-door.js';
 
 /**
- * Automatic top-up is no longer in the app. This ends every one that was switched on, and nothing here can sign or send: a transfer that
- * was under way is only looked up, never sent again. Its tables stay as they are, as the record of what was added.
+ * Automatic top-up is no longer in the app (project-state decision PR #5732). This ends every one that was switched on, and nothing here
+ * can sign or send: a transfer that was under way is only looked up, never sent again. Its tables stay as they are, as the record of what
+ * was added.
  */
 
 /** A process of the version before may still be sending while this one starts, and what was sent lands within a minute. */
