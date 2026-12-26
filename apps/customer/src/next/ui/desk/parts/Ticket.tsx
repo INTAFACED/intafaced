@@ -15,6 +15,7 @@ import { useMeant } from '../../columns/meant.ts';
 import { useLink } from '../Link';
 import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
+import { useGuest } from './TakeOver';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
@@ -460,7 +461,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         <span className="direction">{side}</span>
       </>
     );
-  const { popup, review } = useShell();
+  const { popup, review, go: walk } = useShell(),
+    guest = useGuest();
   const carryOut = useEffectEvent(() => {
     if (!instruction || instruction.market !== m.id || t.p.mode === 'watching') return;
     const { action, example } = instruction;
@@ -546,7 +548,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
           e.preventDefault();
-          t.submit();
+          if (guest) walk('door');
+          else t.submit();
         }}
         onKeyDown={(e) => {
           if (usual && fresh && !e.defaultPrevented && takes(e)) {
@@ -958,7 +961,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                     : ''
             }
           >
-            {line != null ? (
+            {guest ? null : line != null ? (
               line
             ) : emptySize && !t.warning ? (
               byLoss ? (
@@ -1037,7 +1040,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             )}
           </small>
           {/* The one step that is missing stands where the review will stand: nothing moves when it is done. */}
-          {t.next ? (
+          {guest ? (
+            <button className={'cta ' + side} type="submit">
+              Sign in to trade
+            </button>
+          ) : t.next ? (
             <button key={t.next.words} className={'cta ' + side} type="button" {...go}>
               {t.next.words}
             </button>

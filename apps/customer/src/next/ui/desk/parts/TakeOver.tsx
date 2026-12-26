@@ -1,0 +1,232 @@
+/**
+ * What the desk shows whoever has no account yet, where their own trades would stand: one real trade of a recorded hour, and the ten minutes
+ * after it that nobody has shown them. Every size, price and time here is read from the loaded session.
+ */
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { firstLook } from '../../../base/first-look';
+import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
+import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
+import { clockTime, dayHeading } from '../../../base/shared';
+import type { Live } from '../../../plug';
+import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay';
+import { cash, Icon, pct, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
+import './take-over.css';
+
+const NONE: Live<ReplayScenarioPublic> = { read: () => NOT_HERE, watch: () => () => {} };
+const NOT_HERE = { is: 'unknown', why: '' } as const;
+const MINUTE = 60_000;
+
+/** Nobody is signed in here, and the desk has a better word for that than "Sign in to see it." */
+export function useGuest(): boolean {
+  const p = usePlug(),
+    who = val(useFeed(p.who));
+  return recordedOn() && p.mode !== 'watching' && p.replayAt === undefined && who?.as === 'visitor';
+}
+
+/** "You hold 2.5 BTC and have no stop." */
+export function holds(s: ReplayScenarioPublic): string {
+  const list = s.positions.map((p) => `${p.side === 'short' ? 'short ' : ''}${units(p.size)} ${coin(p)}`),
+    many = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? 'nothing'),
+    bare = s.positions.every((p) => !s.orders.some((o) => o.symbol === p.symbol && o.kind === 'stop'));
+  return `You hold ${many}${bare && list.length ? `${list.length > 1 ? ',' : ''} and have no stop` : ''}.`;
+}
+const coin = (p: ReplayPosition): string => p.symbol.replace(/-PERP$/, '');
+/** "24 December, 18:15 UTC" */
+export const whenOf = (s: ReplayScenarioPublic): string => `${dayHeading(s.startMs, 'UTC')}, ${clockTime(s.startMs, 'UTC')}`;
+
+/** The hour before, minute by minute, and the room of the ten that are still hidden. */
+const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPublic; position: ReplayPosition }) {
+  const host = useRef<HTMLDivElement>(null),
+    [{ w, h }, measure] = useState({ w: 0, h: 0 }),
+    m = useMarket(p.symbol);
+  useLayoutEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const read = (): void =>
+      measure((was) => (was.w === el.clientWidth && was.h === el.clientHeight ? was : { w: el.clientWidth, h: el.clientHeight }));
+    read();
+    const eye = new ResizeObserver(read);
+    eye.observe(el);
+    return () => eye.disconnect();
+  }, []);
+  const rows = useMemo(() => {
+    const all = s.leadCandles.find((c) => c.symbol === p.symbol)?.candles ?? [];
+    return all
+      .filter((c) => c.openMs < s.startMs)
+      .map((c) => ({ t: c.openMs, o: toPixel(c.openPrice), h: toPixel(c.highPrice), l: toPixel(c.lowPrice), c: toPixel(c.closePrice) }));
+  }, [s, p.symbol]);
+  const draw = w > 150 && h > 56 && rows.length > 1;
+  const hidden = Math.round((s.endMs - s.startMs) / MINUTE),
+    liq = p.liquidationPrice,
+    levels = [toPixel(p.entryPrice), ...(liq ? [toPixel(liq)] : [])],
+    top = Math.max(...rows.map((c) => c.h), ...levels),
+    low = Math.min(...rows.map((c) => c.l), ...levels),
+    gutter = 76,
+    foot = 17,
+    slot = (w - gutter) / (rows.length + hidden),
+    body = Math.max(1, Math.floor(slot * 0.68)),
+    air = 7,
+    y = (v: number): number => air + ((top - v) / (top - low || 1)) * (h - foot - air * 2),
+    x = (i: number): number => i * slot + slot / 2,
+    now = rows.length * slot,
+    quarter = rows.flatMap((c, i) => (c.t % (15 * MINUTE) === 0 && i > 2 ? [{ i, t: c.t }] : [])),
+    mark = toPixel(p.markPrice),
+    said = [
+      { at: y(levels[0]!), words: 'Entry', value: price(p.entryPrice, m), kind: '' },
+      ...(liq ? [{ at: y(levels[1]!), words: 'Liq.', value: price(liq, m), kind: 'liq' }] : []),
+      { at: y(mark), words: '', value: price(p.markPrice, m), kind: 'now' },
+    ].sort((a, b) => a.at - b.at);
+  // Two prices that lie on each other are read as neither.
+  for (let i = 1; i < said.length; i++) said[i]!.at = Math.max(said[i]!.at, said[i - 1]!.at + 13);
+  return (
+    <div className="hourBefore" ref={host} aria-hidden>
+      {draw && (
+        <svg width={w} height={h}>
+          <rect className="hiddenRoom" x={now} y={0} width={w - gutter - now} height={h - foot} />
+          <line className="edge" x1={Math.round(now) + 0.5} x2={Math.round(now) + 0.5} y1={0} y2={h - foot} />
+          <line className="level" x1={0} x2={w - gutter} y1={y(levels[0]!)} y2={y(levels[0]!)} />
+          {liq && <line className="level liq" x1={0} x2={w - gutter} y1={y(levels[1]!)} y2={y(levels[1]!)} />}
+          <line className="level now" x1={now} x2={w - gutter} y1={y(mark)} y2={y(mark)} />
+          {rows.map((c, i) => {
+            const up = c.c >= c.o;
+            return (
+              <g key={c.t} className={up ? 'rise' : 'fall'}>
+                <rect x={Math.round(x(i)) - 0.5} y={y(c.h)} width={1} height={Math.max(1, y(c.l) - y(c.h))} />
+                <rect
+                  x={Math.round(x(i)) - body / 2}
+                  y={y(Math.max(c.o, c.c))}
+                  width={body}
+                  height={Math.max(1, Math.abs(y(c.o) - y(c.c)))}
+                />
+              </g>
+            );
+          })}
+          {quarter.map((q) => (
+            <text key={q.t} x={x(q.i)} y={h - 4} textAnchor="middle">
+              {clockTime(q.t, 'UTC', { bare: true })}
+            </text>
+          ))}
+          <text className="edgeTime" x={now} y={h - 4} textAnchor="middle">
+            {clockTime(s.startMs, 'UTC', { bare: true })}
+          </text>
+          <text x={w - gutter} y={h - 4} textAnchor="end">
+            {clockTime(s.endMs, 'UTC', { bare: true })}
+          </text>
+          {said.map((one) => (
+            <text key={one.words} className={one.kind} x={w - 4} y={one.at + 3.5} textAnchor="end">
+              {one.words && <tspan className="name">{one.words} </tspan>}
+              {one.value}
+            </text>
+          ))}
+        </svg>
+      )}
+    </div>
+  );
+});
+
+/** Their own trades are one press away too: where Home reads a public address, or borrows an account. */
+function useOwnTrades(): () => void {
+  const p = usePlug(),
+    { go } = useShell();
+  return () => (p.copy ? firstLook(p.copy, () => go('home')) : go('home'));
+}
+
+/** Stands in the empty Positions box of a desk nobody is signed in to. */
+export function TakeOver() {
+  const p = usePlug(),
+    { go } = useShell(),
+    own = useOwnTrades(),
+    session = useFeed(p.replay ? recordedSession(p.replay) : NONE),
+    s = val(session),
+    first = s?.positions.find((x) => x.symbol === s.primaryMarket) ?? s?.positions[0],
+    m = useMarket(first?.symbol ?? ''),
+    [done] = useState(recordedDone),
+    [late, wait] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => wait(true), 1_200);
+    return () => clearTimeout(timer);
+  }, []);
+  const open = (): void => {
+    if (!s) return;
+    takeOver(s.id);
+    go('replay');
+  };
+  if (!s || !first || done)
+    return session.is === 'loading' && !late ? null : (
+      <div className="guestLine">
+        <span>Your trades stand here once you sign in.</span>
+        <div className="guestActs">
+          <button type="button" className="minor" onClick={own}>
+            Use my own trades
+          </button>
+          {s && first && (
+            <button type="button" className="minor" onClick={open}>
+              {dayHeading(s.startMs, 'UTC')} again
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  const liq = first.liquidationPrice,
+    room = liq && cmp(first.markPrice, '0') > 0 ? div(abs(sub(first.markPrice, liq)), first.markPrice, 'half-up') : null;
+  return (
+    <div className="takeOver">
+      <div className="takeOverWords">
+        <small>{whenOf(s)} · Recorded prices</small>
+        <h3>{holds(s)}</h3>
+        <p>The next ten minutes are hidden.</p>
+        <dl>
+          <div>
+            <dt>Entry</dt>
+            <dd>{price(first.entryPrice, m)}</dd>
+          </div>
+          <div>
+            <dt>Price</dt>
+            <dd>{price(first.markPrice, m)}</dd>
+          </div>
+          <div>
+            <dt>Open P&amp;L</dt>
+            <dd className={tone(s.openProfit)}>{cash(s.openProfit, true)}</dd>
+          </div>
+          {liq && (
+            <div>
+              <dt>Liquidation</dt>
+              <dd>
+                {price(liq, m)} <small>{pct(room, 1, false)}</small>
+              </dd>
+            </div>
+          )}
+        </dl>
+        <div className="guestActs">
+          <button type="button" className="primary" onClick={open}>
+            Take over this trade
+          </button>
+          <button type="button" className="minor" onClick={own}>
+            Use my own trades
+          </button>
+        </div>
+      </div>
+      <Hour of={s} position={first} />
+    </div>
+  );
+}
+
+/** Stands in the empty account box. */
+export function GuestAccount() {
+  const { go } = useShell();
+  return (
+    <div className="guestAccount">
+      <span>No account open</span>
+      <small>Prices, charts and books here are live.</small>
+      <i className="grow" />
+      <button type="button" className="spread" onClick={() => go('door')}>
+        Sign in
+        <Icon name="arrow" size={13} />
+      </button>
+      <button type="button" className="spread" onClick={() => go('door', undefined, 'new')}>
+        Create an account
+        <Icon name="arrow" size={13} />
+      </button>
+    </div>
+  );
+}

@@ -40,6 +40,7 @@ import { useLook } from '../look-up';
 import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
 import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';
+import { GuestAccount, useGuest } from './TakeOver';
 import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
@@ -110,6 +111,7 @@ export function Strip({ m }: { m: Market }) {
   );
 }
 export function Wallet() {
+  const guest = useGuest();
   const { popup } = useShell(),
     p = usePlug(),
     online = useOnline(),
@@ -140,7 +142,9 @@ export function Wallet() {
         <i className="grow" />
         <Tool label="Account details" name="expand" click={() => popup('account')} size={13} />
       </Head>
-      {!v && !online ? (
+      {!v && guest && online ? (
+        <GuestAccount />
+      ) : !v && !online ? (
         <div className="offlineWallet">
           <strong>Offline</strong>
           <small>Balance unavailable</small>
