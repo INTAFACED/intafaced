@@ -4,7 +4,7 @@ import { useReading } from '../first/book.tsx';
  * far more than it usually does, or it is how the wider world does. Who owns nothing yet sees what $10 would have become.
  */
 import { toPixel } from '../../base/dec.ts';
-import { useDeferredValue, useMemo, useState, type JSX } from 'react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Plug } from '../../plug.ts';
 import type { Board, PathPoint, Paths } from '../../plug/markets.ts';
@@ -133,9 +133,24 @@ interface Mine {
  * so that is worked out right after it, unless they were chosen already.
  */
 export function Tiles(all: Mine): JSX.Element {
-  const [chosen] = useState(kept.has(usePlug())),
-    now = useDeferredValue(true, chosen);
-  return now ? <Chosen {...all} /> : <Waits many={all.many} />;
+  const plug = usePlug(),
+    [turn, itsTurn] = useState(() => kept.has(plug));
+  useEffect(() => {
+    if (turn) return;
+    // The frame shows the first picture, and what follows it is this. Left to a quiet moment it came seconds later, because new prices always went first.
+    const go = () => itsTurn(true);
+    // a page out of sight has no frames
+    let soon = setTimeout(go, 500);
+    const frame = requestAnimationFrame(() => {
+      clearTimeout(soon);
+      soon = setTimeout(go);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(soon);
+    };
+  }, [turn]);
+  return turn ? <Chosen {...all} /> : <Waits many={all.many} />;
 }
 const Waits = ({ many }: { many: number }): JSX.Element => (
   <div className="watch">
