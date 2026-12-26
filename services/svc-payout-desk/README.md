@@ -12,6 +12,15 @@ cd services/svc-payout-desk && pnpm local
 
 It needs neither Docker nor Foundry, and asks no other computer. It brings a database of its own, a pretend network with a pretend USDC, and a stand-in wallet in the pages. Open `http://localhost:4035/desk`, sign in, paste the list that it prints, fix the line it complains about, ask for approval and approve. After a few seconds it is paid. `pnpm local -- --anvil` does the same on a local chain with Circle's own USDC code and our real contract; that needs Foundry.
 
+## The page
+
+One page for the firm (`/desk`), for whoever approves (`/approve/<code>`) and for whoever is paid (`/r/<code>`), in INTAFACED's own look (project-state decision PR #5741). `page/make.mjs` builds it into `dist/page`; the glass, the letters and the colours come from the app as it is in this checkout. It loads nothing from anywhere else.
+
+- **What stands there is what the service says.** The limits come from `/v1/config`, what the wallet holds from `/v1/firm`, and "not known" is never shown as zero. An answer that fails leaves the page as it was.
+- **A row says what arrived.** When USDC refuses somebody, the row in the list says "3 of 4 paid, 1 came back" with the amount that was really paid, so "Paid so far" is the sum of the rows.
+- **The sign-in belongs to one tab** (`sessionStorage`) and ends with it. A list that was changed while somebody read it is said and not signed.
+- `test/e2e/page.test.ts` presses the real page in front of the real server and asks the network what then happened.
+
 ## How it fits together
 
 | Part                                       | Does                                                                                                                      | Never does                                                   |
@@ -170,7 +179,7 @@ The beta's guests have no wallet and no test money. With `PAYOUT_DESK_PRACTICE=o
 - Every block of it is told the real time. By itself Anvil goes on from the last block that was put back, so its clock would fall behind with every restart until the service takes it for a network that stands still.
 - Nobody outside can ask that node for anything. The one page that practice adds, `/practice/tx/<hash>`, stands where a real network has its explorer.
 - It has a database of its own. A line `PAYOUT_DESK_PRACTICE=` in `~/.intafaced/beta/rooms/payouts.env` brings Base's test network back, with everything that was done on it.
-- The pages take the wallet from `window.practice` (`page/practice-wallet.js`): `provider` asks and answers like any wallet, `addressOf()` is the second approver, `list(large)` is three made-up people. `/v1/config` says `practice: true`.
+- The page takes the wallets from `window.standIn` (`page/practice-wallet.js`): `provider` asks and answers like any wallet, `accounts` are the two that this browser has, `use(address)` chooses one, and `list(isLarge)` is three made-up people. `/v1/config` says `practice: true`.
 
 `pnpm test:practice` pays people there, kills the network and the service in the middle, and pays on. It needs Anvil on this computer, or named in `ANVIL`.
 

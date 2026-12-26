@@ -38,7 +38,17 @@ import {
 import { Refusal } from '../errors.js';
 import { newId } from '../ids.js';
 import { one, transact } from '../store/db.js';
-import { approvalView, deliveries, payoutView, receiptView, retriesView, statement, statementCsv, summaries } from '../store/views.js';
+import {
+  approvalView,
+  deliveries,
+  payoutView,
+  receiptView,
+  retriesView,
+  statement,
+  statementCsv,
+  summaries,
+  walletHolds,
+} from '../store/views.js';
 import { webhookTarget } from '../webhooks/address.js';
 import { endpointSecret } from '../webhooks/deliver.js';
 
@@ -111,7 +121,8 @@ export function registerApi(server: FastifyInstance, app: App): void {
   serve(calls.FIRM_SETTINGS, ({ input, req }) => changeSettings(app, caller(req), input));
   serve(calls.FIRM_READ, async ({ req }) => {
     const { firmId, scope, expiresAt } = await anyKey(req);
-    return { ...firmView(await firmById(sql, firmId)), key: { scope, expiresAt: expiresAt.toISOString() } };
+    const firm = await firmById(sql, firmId);
+    return { ...firmView(firm), holds: await walletHolds(app, firm), key: { scope, expiresAt: expiresAt.toISOString() } };
   });
   serve(calls.KEYS_CREATE, async ({ input, req }) => createKey(app, await fullKey(req), input));
 
