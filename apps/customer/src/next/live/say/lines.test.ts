@@ -1237,9 +1237,9 @@ describe('read against the account the exchange gives', () => {
 
   // Catches: a bare number read as dollars, or as coins, without asking, because it is small or the other way is under the smallest order.
   it.each([
-    ['short doge 13 stop 0.05205', '$13, or 13 DOGE for 0.62 USDC.', { in: 'quote', amount: '13' }, { in: 'base', amount: '13' }],
-    ['long sol 9 stop 57', '$9, or 9 SOL for 517.52 USDC.', { in: 'quote', amount: '9' }, { in: 'base', amount: '9' }],
-    ['long btc 5 stop 44100', '$5, or 5 BTC for 225,240.00 USDC.', { in: 'quote', amount: '5' }, { in: 'base', amount: '5' }],
+    ['short doge 13 stop 0.05205', '$13, or 13 DOGE ($0.62).', { in: 'quote', amount: '13' }, { in: 'base', amount: '13' }],
+    ['long sol 9 stop 57', '$9, or 9 SOL ($517.52).', { in: 'quote', amount: '9' }, { in: 'base', amount: '9' }],
+    ['long btc 5 stop 44100', '$5, or 5 BTC ($225,240).', { in: 'quote', amount: '5' }, { in: 'base', amount: '5' }],
   ])('asks whether the number in “%s” is dollars or coins, and either way goes on once', (line, words, dollars, coins) => {
     const type = (typed: string) => createSay({ ...deps, positions: now([]) })(typed, null);
     const { draft, problems, next } = type(line);
@@ -1259,8 +1259,8 @@ describe('read against the account the exchange gives', () => {
 
   // Catches: "buy 100 btc" taken for 100 bitcoin, millions of dollars, from somebody with a few thousand who meant $100.
   it.each([
-    ['long 100 btc stop 44100', '$100, or 100 BTC for 4,504,800.00 USDC.', '100'],
-    ['short 50000 sol stop 60', '$50,000, or 50,000 SOL for 2,875,100.00 USDC.', '50000'],
+    ['long 100 btc stop 44100', '$100, or 100 BTC ($4,504,800).', '100'],
+    ['short 50000 sol stop 60', '$50,000, or 50,000 SOL ($2,875,100).', '50000'],
   ])('asks about “%s”, which nothing they have could pay for, and either answer goes on once', (line, words, amount) => {
     const type = (typed: string) => createSay({ ...deps, positions: now([]) })(typed, null);
     const { draft, problems, next } = type(line);

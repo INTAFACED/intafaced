@@ -190,6 +190,23 @@ describe('the door', () => {
     expect(third.at().at).toBe('name');
   });
 
+  // Catches: "If sell everything has an account, 6 digits are on their way to it", said on the page for a new account.
+  it('sends no code to what can’t be an address, and takes a name only from whoever has an account', async () => {
+    const one = door({ loginCodeRequest: CODE_SENT });
+    await one.enter({ do: 'open', fresh: true });
+    for (const to of ['sell everything', 'me', 'me@example', 'me @example.com'])
+      expect(await one.enter({ do: 'send a code', to, fresh: true })).toMatchObject({
+        result: 'refused',
+        code: 'next.no_email',
+        field: 'name',
+      });
+    expect(await one.enter({ do: 'send a code', to: 'sell everything' })).toMatchObject({ result: 'refused', code: 'next.no_email' });
+    expect(one.at().at).toBe('name');
+    expect(one.sent.filter(({ path }) => path.toLowerCase().includes('code'))).toEqual([]);
+    await one.enter({ do: 'send a code', to: 'some_name' });
+    expect(one.at()).toMatchObject({ at: 'code', sentTo: 'some_name' });
+  });
+
   // Catches: /register that shows "Type the code" for a sign-in given up before, in place of the form for a new account.
   it('keeps a code for the page it was asked for on', async () => {
     const asked = door({ loginCodeRequest: CODE_SENT });
