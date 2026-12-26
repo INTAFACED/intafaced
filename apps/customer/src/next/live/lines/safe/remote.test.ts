@@ -9,10 +9,12 @@ import type { ApiClient, ApiResult } from '../../../../shared/api.ts';
 import { CONFLICT } from '../../../../features/watchlists/rebase.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import type { Bill, Dec, Holding, Known, Live, Who } from '../../../plug.ts';
-import type { Line } from '../../../plug/lines.ts';
+import type { Line, Silence } from '../../../plug/lines.ts';
 import type { Place, Way } from '../../../plug/money.ts';
 import { SAFE_DIP_HOLD_MS, SAFE_NORMAL_HOLD_MS } from '../../../plug/safe-money.ts';
+import type { Way as AlertWay } from '../../../plug/markets.ts';
 import { createLines } from '../live.ts';
+import { EMPTY_NOTICE_MEMORY, type NoticeMemory } from '../urgent-notice.ts';
 import { LOADING, type Answer, type Store } from '../../store.ts';
 import type { Have } from '../../money/have.ts';
 import { buildImpactAccount } from '../../risk/impact-adapter.ts';
@@ -39,6 +41,25 @@ function makeStore<T>(initial: T): Store<T> & { set(next: T): void } {
     set(next) {
       value = next;
       for (const fn of watchers) fn();
+    },
+  };
+}
+
+function makeKept<T>(initial: Known<T>): {
+  readonly read: () => Known<T>;
+  readonly watch: (fn: () => void) => () => void;
+  readonly set: (next: T) => void;
+  readonly setKnown: (next: Known<T>) => void;
+} {
+  const box = makeStore<Known<T>>(initial);
+  return {
+    read: box.read,
+    watch: box.watch,
+    set(next) {
+      box.set({ is: 'known', value: next, at: NOW });
+    },
+    setKnown(next) {
+      box.set(next);
     },
   };
 }
@@ -678,24 +699,49 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
     });
     expect(linesOffline.lines.now.read()).toMatchObject({ is: 'known', value: null });
 
-    // B2: Failed legacy migration SET while GET succeeds MUST back off and cap retries — never hammer svc-identity!
+    // B2 + Blocker 2: Failed legacy migration SET backs off, caps retries, stays honestly unread (NEVER acts as if nothing were set),
+    // protects deposits, and succeeds immediately on retry(); a malformed [null] bill row does not block carrying over a valid target!
     server.setOffline(false);
     server.setFailSets(true);
     const migClock = { now: NOW };
     const migStorage = makeMemoryStorage({
       [`intafaced.next.${BOB}:0xabc:hl:own.safe-money`]: JSON.stringify({ target: '4500', updatedAt: NOW - 1000, winHandledAt: null }),
+      [`intafaced.next.${BOB}:0xabc:hl:own.upcoming-bills`]: JSON.stringify([null]),
     });
     server.rows.delete(BOB);
     const bobMig = makeDevice(server, BOB, migStorage, migClock);
+    const bobPart = createSafeMoneyPart({
+      mode: () => 'test',
+      who,
+      store: bobMig.remote.store,
+      bills: bobMig.remote.bills,
+      have,
+      risked: () => null,
+      venueMarkets: () => [],
+      tradingWithdrawable: () => '5000',
+      tradingStays: () => false,
+      ways: makeStore<Known<readonly Way[]>>({ is: 'known', value: [], at: NOW }),
+      moves: makeStore({ is: 'known', value: [], at: NOW }),
+      trades: makeStore({ is: 'known', value: [], at: NOW }),
+      platformFeeBps: () => '0',
+      moneyPreview: (d) => ({ amount: d.amount === 'all' ? '500' : (d.amount as Dec) }),
+      now: () => migClock.now,
+    });
     const setsBeforeMig = server.setCalls;
     await bobMig.refresh();
-    // Repeated reads immediately after failure must NOT trigger another SET inside the 60s backoff window.
+    // Repeated reads immediately after failure must NOT trigger another SET inside the 60s backoff window,
+    // and MUST stay unread so a $500 deposit is NEVER marked clear!
     for (let i = 0; i < 10; i += 1) {
       bobMig.remote.store.read();
       await bobMig.remote.flush();
     }
     expect(server.setCalls - setsBeforeMig).toBe(1);
-    // Even after advancing time past 3 backoff intervals with fresh server reads, migration caps at 3 attempts and never loops forever.
+    expect(bobMig.remote.store.read().is).toBe('unknown');
+    expect(bobPart.checkMove({ do: 'move', asset: 'USDC', amount: '500', from: 'wallet', to: 'trading' })).toMatchObject({
+      is: 'unknown',
+      holdMs: SAFE_DIP_HOLD_MS,
+    });
+    // Even after advancing time past 3 backoff intervals with fresh server reads, migration caps at 3 attempts and stays unread.
     for (let step = 0; step < 6; step += 1) {
       migClock.now += 5 * 60_000;
       await bobMig.refresh();
@@ -703,7 +749,14 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
       await bobMig.remote.flush();
     }
     expect(server.setCalls - setsBeforeMig).toBe(3);
+    expect(bobMig.remote.store.read().is).toBe('unknown');
+    // Once server recovers and retry() runs, carry-over succeeds immediately and $4,500 is known!
     server.setFailSets(false);
+    bobMig.remote.retry();
+    await bobMig.refresh();
+    bobMig.remote.store.read();
+    await bobMig.remote.flush();
+    expect(bobMig.remote.store.read()).toMatchObject({ is: 'known', value: { target: '4500' } });
 
     // B4/B5: Order impact with unread safe money/bills and 0 other open positions produces honest unknown notice (not safe / not null)!
     const unreadImpactAcc = buildImpactAccount({
@@ -746,6 +799,7 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
       {
         status: rawImpact.status,
         unknownReasons: rawImpact.unknownReasons,
+        withdrawableBefore: rawImpact.withdrawableBefore,
         withdrawableAfter: rawImpact.withdrawableAfter,
         outsideCash: '2500',
         tradesInDanger: [],
@@ -782,11 +836,76 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
           met: null,
         },
       }),
-      silence: makeStore({ is: 'known', value: { ignored: {} }, at: NOW }),
-      dayOffered: makeStore({ is: 'loading' }),
+      silence: makeKept<Silence>({ is: 'known', value: { ignored: {} }, at: NOW }),
+      dayOffered: makeKept<boolean>({ is: 'loading' }),
       on: true,
       now: () => NOW,
     });
     expect(unreadDayLines.lines.now.read()).toMatchObject({ is: 'known', value: null });
+
+    // Blocker 3 + unread-visibility: Dropping silence three times MUST NOT resend the no-stop push,
+    // and an unread safe-money notice MUST NOT be hidden behind a suppressed no-stop line!
+    const flakySilence = makeKept<Silence>({ is: 'known', value: { ignored: {} }, at: NOW });
+    const noticed = makeKept<NoticeMemory>({ is: 'known', value: EMPTY_NOTICE_MEMORY, at: NOW });
+    const delivered: unknown[] = [];
+    const noStopLine: Line = {
+      id: 'leave:BTC-PERP:no-stop',
+      moment: 'leave',
+      urgency: 'unprotected',
+      words: 'BTC has no stop.',
+      button: 'Add a stop',
+      press: { open: 'stop', market: 'BTC-PERP' },
+      stake: '500',
+      until: null,
+    };
+    const unreadSafeLine: Line = {
+      id: 'start:safe-unread',
+      moment: 'start',
+      urgency: 'safe-money',
+      words: 'Your safe money can’t be checked right now.',
+      button: null,
+      press: null,
+      stake: '0',
+      until: null,
+      unread: true,
+    };
+    const pushLines = createLines({
+      mode: () => 'test',
+      account: makeStore({
+        is: 'known',
+        value: { equity: '5000', free: '5000', withdrawable: '5000', marginUsed: '0', openProfit: '0' },
+        at: NOW,
+      }),
+      positions: makeStore({ is: 'known', value: [], at: NOW }),
+      orders: makeStore({ is: 'known', value: [], at: NOW }),
+      markets: makeStore({ is: 'known', value: [], at: NOW }),
+      quotes: makeStore({ is: 'known', value: {}, at: NOW }),
+      dangers: makeStore({ is: 'known', value: [], at: NOW }),
+      silence: flakySilence,
+      dayOffered: makeKept<boolean>({ is: 'known', value: true, at: NOW }),
+      noticed,
+      noticeWays: makeStore<Known<readonly AlertWay[]>>({
+        is: 'known',
+        value: [{ id: 'push', state: 'on', words: 'On' }],
+        at: NOW,
+      }),
+      permission: () => 'granted',
+      isHidden: () => true,
+      deliver: (n) => void delivered.push(n),
+      speakers: [() => noStopLine],
+      extraLines: [makeStore<Known<Line | null>>({ is: 'known', value: unreadSafeLine, at: NOW })],
+      on: true,
+      now: () => NOW,
+    });
+    const stopPush = pushLines.start();
+    expect(delivered).toHaveLength(1);
+    for (let drop = 0; drop < 3; drop += 1) {
+      flakySilence.setKnown({ is: 'unknown', why: 'offline' });
+      // While silence is unread, suppressed no-stop MUST NOT hide the honest unread safe-money notice!
+      expect(pushLines.lines.now.read()).toMatchObject({ is: 'known', value: { id: 'start:safe-unread', unread: true } });
+      flakySilence.setKnown({ is: 'known', value: { ignored: {} }, at: NOW });
+    }
+    stopPush();
+    expect(delivered).toHaveLength(1);
   });
 });

@@ -316,10 +316,16 @@ export function readLegacyBrowserSafeMoney(userId: string, box: LegacyStorageLik
         }
       } else if (key.endsWith('.upcoming-bills') && Array.isArray(parsed)) {
         // Legacy bills had no per-bill updatedAt: stamp 0 so any server deletion tombstone (> 0) wins.
-        const bills = toPreferenceBills(parsed as Bill[], now, 0);
-        if (bills.length > 0) {
-          foundAny = true;
-          acc = mergeSafeMoneyPreferences(acc, { ...EMPTY_SAFE_MONEY_PREFERENCE, bills: [...bills] }, now);
+        // Skip malformed rows (e.g. null) so one bad entry never blocks migrating a valid safe-money target.
+        try {
+          const validRaw = parsed.filter((item): item is Bill => Boolean(item && typeof item === 'object'));
+          const bills = toPreferenceBills(validRaw, now, 0);
+          if (bills.length > 0) {
+            foundAny = true;
+            acc = mergeSafeMoneyPreferences(acc, { ...EMPTY_SAFE_MONEY_PREFERENCE, bills: [...bills] }, now);
+          }
+        } catch {
+          continue;
         }
       } else if (key.endsWith('.safe-money-silence') || key.endsWith('.one-line-silence')) {
         const sil = sanitizeLegacySilence(parsed);
@@ -451,6 +457,10 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
       newest = { user, version: now.value.version, value: serverVal, at: now.at };
     }
     maybeMigrate(user, now.value.version, now.value.value);
+    // If legacy carry-over failed to save, never fall back to showing an empty server record as usable.
+    if (!migratingUsers.has(user) && (migrationFailures.get(user) ?? 0) > 0 && !isMigrated(user)) {
+      return { missing: 'unread', why: UNREAD_WORDS };
+    }
     return { value: newest!, at: newest!.at };
   }
 
@@ -769,6 +779,8 @@ export function createSafeMoneyRemote(deps: SafeMoneyRemoteDeps): SafeMoneyRemot
       const user = deps.userId.read();
       if (user !== null) {
         if (lastSaveError?.user === user) lastSaveError = null;
+        migrationFailures.delete(user);
+        migrationBackoffUntil.delete(user);
         tell();
         deps.again(user);
       }
