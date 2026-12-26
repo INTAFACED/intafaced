@@ -6,6 +6,7 @@
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
+import { borrowedNow } from '../borrowed.ts';
 import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
@@ -303,8 +304,15 @@ interface Coins {
   readonly change: Dec;
   readonly left: readonly string[];
 }
-/** "btc -10 eth +5", "everything falls 10%", "sol 60". Signed or with %: that far from now. Else the price itself. */
+/** While somebody looks at another account, a move is answered for that one, as "Am I safe?" is, in every room. It says whose answer it is. */
 function whatIf(s: Seen, names: Shelf, t: string): Said | null {
+  const looks = borrowedNow(s.plug);
+  if (!looks) return moveOf(s, names, t);
+  const said = moveOf({ ...s, plug: looks }, names, t);
+  return said && { ...said, note: `This account: ${said.note.replace(/^You have /, 'it has ')}` };
+}
+/** "btc -10 eth +5", "everything falls 10%", "sol 60". Signed or with %: that far from now. Else the price itself. */
+function moveOf(s: Seen, names: Shelf, t: string): Said | null {
   const a = /^(?:what\s+(?:happens\s+)?if|if|whatif)\s+(.+)$/i.exec(t);
   if (!a) return null;
   const read = positionsNow(s),

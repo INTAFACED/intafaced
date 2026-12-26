@@ -1,6 +1,6 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Danger, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { Account, Danger, Dec, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
 import type { CopyNow, Found } from '../../plug/copy.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
@@ -913,6 +913,43 @@ it('answers for the account on screen while somebody only looks at it, says whos
   expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has a stop for all of it.'));
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stops couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
+});
+
+// Catches: "What if everything falls 10%?" pressed under "This account: …" in Markets or Money, and the person's own account answering it.
+it('answers a move for the account that somebody looks at, says whose it is, and never mixes in their own', () => {
+  const falls = (change: Dec) =>
+    vi.fn(() => ({ equity: null, change, openProfit: change, free: null, positions: [{ market: ETH.id, profit: change, ends: null }] }));
+  const [mine, theirs] = [falls('-900'), falls('105')];
+  const looked = partial<Plug>({
+    mode: 'watching',
+    positions: live([ethPos]),
+    orders: live([]),
+    holdings: live([]),
+    account: live(partial<Account>({ equity: '7000' })),
+    whatIf: theirs,
+  });
+  const looks = {
+    account: live(partial<Account>({ equity: '1000' })),
+    whatIf: mine,
+    copy: partial<NonNullable<Plug['copy']>>({
+      now: live<CopyNow>({
+        at: 'read',
+        found: partial<Found>({ address: null, at: 0, here: '1', dollars: '1', trades: [] }),
+        asks: null,
+        refused: null,
+        made: null,
+        visiting: true,
+      }),
+      desk: (plug: Plug) => ({ ...plug, ...looked }),
+    }),
+  };
+  const row = answer('what if everything falls 10%', looks);
+  expect(row?.title).toContain('105');
+  expect(row?.note).toMatch(/^This account: /);
+  expect(mine).not.toHaveBeenCalled();
+  const own = answer('what if everything falls 10%', { account: looks.account, whatIf: mine });
+  expect(own?.title).toContain('900');
+  expect(own?.note).not.toContain('This account');
 });
 
 // Catches: "Sign in to see your positions and orders." under an answer about seven positions that stand right there (seen on the beta).
