@@ -1,0 +1,46 @@
+# A one-off measurement on a branch of its own, never merged: reads public market data from a runner's own address.
+name: Request limit measurement
+on:
+  push:
+    branches: [measure/venue-request-limits]
+permissions: {}
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Measure
+        run: |
+          cat > m.mjs <<'JS'
+          // Do Hyperliquid's test network and its real one count requests separately for one internet address?
+          // Reads public data only. Asks one until it answers 429, then the other in the same minute, then the other way round.
+          const T = 'https://api.hyperliquid-testnet.xyz/info', R = 'https://api.hyperliquid.xyz/info';
+          const ask = async (u) => {
+            const t0 = Date.now();
+            const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'userRole', user: '0x0000000000000000000000000000000000000001' }) });
+            await r.text();
+            return { s: r.status, ms: Date.now() - t0 };
+          };
+          const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
+          async function round(name, a, b) {
+            const before = { a: (await ask(a)).s, b: (await ask(b)).s };
+            const start = Date.now();
+            let n = 0, limited = false;
+            while (n < 90 && !limited && Date.now() - start < 40_000) {
+              const got = await Promise.all(Array.from({ length: 5 }, () => ask(a)));
+              n += got.length;
+              limited = got.some((g) => g.s === 429);
+            }
+            const at = (Date.now() - start) / 1000;
+            const other = [];
+            for (let i = 0; i < 6; i++) other.push((await ask(b)).s);
+            const still = (await ask(a)).s;
+            console.log(JSON.stringify({ round: name, before, asked: n, points: n * 60, limited, afterSeconds: at, otherAnswers: other, firstStill: still, doneAfterSeconds: (Date.now() - start) / 1000 }));
+          }
+          await round('test network full, real one asked', T, R);
+          await wait(90);
+          await round('real one full, test network asked', R, T);
+          await wait(90);
+          await round('again: test network full, real one asked', T, R);
+          JS
+          node m.mjs
