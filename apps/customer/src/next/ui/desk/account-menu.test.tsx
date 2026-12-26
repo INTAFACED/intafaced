@@ -82,3 +82,14 @@ test.each([
   await act(async () => line(words)!.click());
   expect(leave.mock.calls).toEqual([[to]]);
 });
+
+// Catches: "Sign in to see it." with nothing to press, for a visitor who asks what could hurt them.
+test('a visitor who asks what can hurt them gets the door too', async () => {
+  await openMenu('test', leave, 'visitor');
+  await act(async () => line('What can hurt me?')!.click());
+  // The panel's code comes with the press.
+  await act(async () => void (await import('./Review')));
+  expect(document.querySelector('dialog')?.textContent).toContain('you have no account open');
+  await act(async () => line('Sign in')!.click());
+  expect(leave.mock.calls).toEqual([[{ room: 'door' }]]);
+});

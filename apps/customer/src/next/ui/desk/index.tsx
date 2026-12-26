@@ -65,6 +65,7 @@ import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
+import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
 import { LookOnly } from './parts/Borrowed';
 import { Watch } from './parts/Markets';
@@ -232,27 +233,14 @@ function AccountBox() {
     a = val(s),
     lies = a && inTrading(a),
     { go, popup, connected, out } = useShell(),
-    who = val(useFeed(p.who)),
-    name = who?.name,
-    // They look around without an account: what would open here is the door.
-    visits = who?.as === 'visitor' && p.mode !== 'watching';
+    name = val(useFeed(p.who))?.name,
+    visits = useVisits();
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
     <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
       {visits ? (
-        <>
-          <p className="muted">No account open. Prices, charts and books here are live.</p>
-          <button className="primary" onClick={() => go('door')}>
-            Sign in
-          </button>
-          <div className="moneyLines">
-            <button className="spread" onClick={() => go('door', undefined, 'new')}>
-              Create an account
-              <Icon name="arrow" size={13} />
-            </button>
-          </div>
-        </>
+        <GuestDoor says="No account open. Prices, charts and books here are live." />
       ) : (
         <Buffered of={s}>
           {a && (
