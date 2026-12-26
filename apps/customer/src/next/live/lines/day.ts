@@ -6,7 +6,8 @@
  * - Closing always works: never speaks against a closing, protective, or cancelling draft.
  * - Completely silent for calm accounts.
  */
-import { abs, add, cmp, div, isDec, round, sign, sub, toStep } from '../../base/dec.ts';
+import { suggestDayLimit } from '../../base/day-limit.ts';
+import { abs, add, cmp, div, isDec, round, sign } from '../../base/dec.ts';
 import { clock, money } from '../../base/format.ts';
 import type { Dec, Draft, Known, Time } from '../../plug.ts';
 import type { Facts, Line } from '../../plug/lines.ts';
@@ -18,7 +19,6 @@ const OFFER_MIN_STANDARD = '25';
 const OFFER_MIN_SMALL = '5';
 const FIFTIETH = '50';
 const TWENTIETH = '20';
-const QUARTER = '4';
 
 const val = <T>(k: Known<T> | undefined): T | null => (k && (k.is === 'known' || k.is === 'old') ? k.value : null);
 
@@ -47,16 +47,6 @@ const isWayOut = (draft: Draft | null | undefined): boolean =>
   draft !== undefined &&
   (draft.do === 'close' || draft.do === 'close all' || draft.do === 'protect' || draft.do === 'protect all' || draft.do === 'cancel');
 
-/** Snap a suggested dollar limit down to a clean round amount so it never promises more risk than 5%. */
-function cleanStep(raw: Dec): Dec {
-  if (cmp(raw, '1000') >= 0) return toStep(raw, '50', 'floor');
-  if (cmp(raw, '200') >= 0) return toStep(raw, '25', 'floor');
-  if (cmp(raw, '50') >= 0) return toStep(raw, '10', 'floor');
-  if (cmp(raw, '10') >= 0) return toStep(raw, '5', 'floor');
-  const floored = toStep(raw, '1', 'floor');
-  return cmp(floored, '1') >= 0 ? floored : '1';
-}
-
 /** Safe money already reserved (explicit `safeMoney` or unlocked `bills`), in exact `Dec`, or `null` when bills are unread. */
 function safeMoneyOf(facts: Facts): Dec | null {
   if (facts.bills && facts.bills.is !== 'known') return null;
@@ -70,16 +60,6 @@ function safeMoneyOf(facts: Facts): Dec | null {
     return cmp(facts.safeMoney, billsSum) >= 0 ? facts.safeMoney : billsSum;
   }
   return billsSum;
-}
-
-/** Sensible daily loss limit pre-filled from equity and safe money (exact `Dec`, never a float). */
-export function suggestDayLimit(equity: Dec, safeMoney: Dec = '0'): Dec | null {
-  if (!isDec(equity) || sign(equity) <= 0) return null;
-  const base = div(equity, TWENTIETH, 'floor');
-  const riskable = isDec(safeMoney) && sign(safeMoney) > 0 && cmp(equity, safeMoney) > 0 ? sub(equity, safeMoney) : equity;
-  const capped = div(riskable, QUARTER, 'floor');
-  const raw = cmp(base, capped) <= 0 ? base : capped;
-  return cleanStep(cmp(raw, '1') >= 0 ? raw : '1');
 }
 
 /**

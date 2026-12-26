@@ -5,7 +5,7 @@ import { assertNever } from '../exhaustive.ts';
 import { percent, price, size } from '../format.ts';
 import { plainly } from './numbers.ts';
 
-const comma = (a: Dec): string => {
+export const comma = (a: Dec): string => {
   const [w = '', f] = short(a).split('.');
   return w.replace(/\B(?=(\d{3})+$)/g, ',') + (f ? `.${f}` : '');
 };
