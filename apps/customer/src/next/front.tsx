@@ -232,8 +232,6 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const lastDeskAt = useRef<Visit>({ room: 'desk' });
   if (now.is === 'home') lastHomeRoom.current = now.room;
   if (now.is === 'desk') lastDeskAt.current = atDoor ? now.room : now.at;
-  // The list of markets says whether this is the practice exchange.
-  const known = usePart(plug.markets, (all) => all.length > 0);
   const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
@@ -467,7 +465,6 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             leave={lookAround}
             alone={!stands}
             brings={brings.is === 'known' && brings.value}
-            asks={known.is === 'known' && plug.mode !== 'practice'}
           />
         </Suspense>
       </Leaves>

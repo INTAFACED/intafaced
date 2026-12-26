@@ -8,6 +8,7 @@ import type { Plug } from './plug';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const partial = <T,>(some: Partial<T>): T => some as T;
 const born = vi.hoisted(() => ({ desk: 0 }));
 vi.mock('./ui/desk', async () => {
   const { useState } = await import('react');
@@ -43,24 +44,25 @@ vi.mock('./ui/door', () => ({
 }));
 
 const DESK = '/trade/futures?symbol=ETH-PERP';
-const plug = {
+const plug = partial<Plug>({
   mode: 'practice',
-  who: still({ is: 'known', value: { as: 'visitor', name: null }, at: 0 }),
+  who: still({ is: 'known', value: { as: 'visitor', name: null, blocked: null }, at: 0 }),
   markets: still({ is: 'known', value: [], at: 0 }),
   quotes: still({ is: 'known', value: {}, at: 0 }),
-} as unknown as Plug;
+});
 let root: Root;
+const settled = () => act(async () => vi.dynamicImportSettled());
 const press = async (words: string): Promise<void> => {
   const all = [...document.querySelectorAll('button')].filter((b) => b.textContent === words && !b.closest('[inert]'));
   await act(async () => all.at(-1)!.click());
-  await act(async () => new Promise((done) => setTimeout(done, 0)));
+  await settled();
 };
 const stands = () => document.querySelector<HTMLElement>('main[data-desk]');
 async function open(href: string): Promise<void> {
   history.replaceState(null, '', href);
   const { Front } = await import('./front');
   await act(async () => root.render(<Front plug={plug} door={{} as Parameters<typeof Front>[0]['door']} />));
-  await act(async () => new Promise((done) => setTimeout(done, 200)));
+  await settled();
 }
 beforeEach(() => {
   born.desk = 0;
