@@ -1502,6 +1502,26 @@ it('names what a trade can cost and shows it where no stop can be offered', () =
   box.close();
 });
 
+// Catches: a "No" about a stop that may fill too late, without what it can cost.
+it('says what a trade on money of its own can cost at worst, where nothing we offer makes it safe', () => {
+  const line =
+    'In a crash the exchange can close the ETH trade before its auto-sell does. The auto-sell holds until 0.1% past its price. At worst you lose the $9.66 set aside for it.';
+  const plug = basePlug({
+    positions: live([
+      { ...ethPos, stop: { orderId: 's', trigger: '1400', result: '-4', open: '-4', ahead: '-4' }, guardsRead: 'known' as const },
+    ]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    walkAway: live(partial<Leaving>({ walk: partial<Walk>({ is: 'not yet', line, fix: null }) })),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: vi.fn(), prepareStop: vi.fn() });
+  box.open('Am I safe?');
+  expect(box.read().rows[0]!.title).toBe(
+    'No. In a crash the exchange can close the ETH trade before its auto-sell does. At worst you lose the $9.66 set aside for it.',
+  );
+  box.close();
+});
+
 // Catches: "Am I safe?" falling back to tight shield stops when the walk judge proved a wider joint stop set across shared-money trades.
 it('offers the judge-verified shared-money stop on "Am I safe?" when walk.stops or lines.stops provides it', () => {
   const tightEth = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;

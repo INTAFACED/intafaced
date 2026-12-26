@@ -39,7 +39,8 @@ function whatIsWrong(r: Row): string {
         return `The ${name} ${guard} is only just ahead of the forced close, and a day of fees can put the forced close first.`;
       return r.upTo === null
         ? `The ${name} ${guard} comes too late. The exchange closes you first.`
-        : `The ${name} ${guard} holds until ${pct(r.upTo - (r.upTo % (ONE / 1000n)))} past its price. In a crash it can fill worse, and the exchange closes you first.`;
+        : // Some screens show only the first sentence, so that one says what can happen.
+          `In a crash the exchange can close the ${name} trade before its ${guard} does. The ${guard} holds until ${pct(r.upTo - (r.upTo % (ONE / 1000n)))} past its price.`;
     case 'limit stop':
       return `The ${name} ${guard} has a price limit, so it may never fill.`;
     case 'unsure stop':

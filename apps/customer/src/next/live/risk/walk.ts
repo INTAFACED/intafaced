@@ -577,6 +577,8 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
           return shrunk;
         }
       }
+      // Nothing we could offer makes it safe, but what it can cost is known.
+      if (first.what === 'late stop') extraLine = atWorst(own.positions.find((one) => one.symbol === market)) ?? '';
       return null;
     })();
     const large = first.what === 'no stop' && first.each && first.market ? markets.get(first.market) : undefined;
