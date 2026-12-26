@@ -279,7 +279,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
     );
   };
   // Something has to be allowed first: what they asked for stands under it as the form counted it, and nothing can be sent from it.
-  const v = r?.preview ?? (no && step && !retired ? plug.preview(draft) : undefined),
+  const v = r?.preview ?? (no && step && !retired && draft.do !== 'cancel' ? plug.preview(draft) : undefined),
     sums = shownOpenSums(v),
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
