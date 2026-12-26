@@ -282,7 +282,7 @@ function Total(): JSX.Element {
     why = useWhy('Your account', plug.account, plug.holdings),
     had = useHad(),
     gap = useGap(plug.account),
-    /** The total is a copied account's alone, so what can leave is no part of it. */ beside = useBeside(plug),
+    beside = useBeside(plug),
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -315,7 +315,7 @@ function Total(): JSX.Element {
               ? ' '
               : may
                 ? may.now
-                  ? `${cash(may.amount)} ${beside ? '' : 'of it '}can leave now`
+                  ? `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
                   ? 'The sum can’t be shown here yet.'
