@@ -2,7 +2,7 @@
  * The curtain in front of the ten minutes nobody has shown yet. Its edge is now. The question stands on it, with four choices and none of them
  * advised. Then the minutes come out from under its edge while the whole desk goes with them, and what the choice came to stands in the same place.
  */
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { isZero, sub } from '../../../base/dec';
 import { figure } from '../../../base/recorded-words';
 import { clockTime } from '../../../base/shared';
@@ -118,7 +118,8 @@ function Verdict({ run }: { run: Run }) {
 }
 /** Under the two accounts, which stay where they are: their own trades come next. */
 function Next({ now }: { now: RecordedDesk }) {
-  const { copy } = now.live,
+  // The desk of an account that is only looked at reads no other one. The form stays what it is until that desk has come.
+  const [copy] = useState(now.live.copy),
     visits = val(useFeed(now.live.who))?.as === 'visitor';
   return (
     <>
