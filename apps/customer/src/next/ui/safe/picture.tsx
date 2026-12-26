@@ -6,6 +6,7 @@
 import { useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { AccountPicture, PictureCase, PictureRow } from '../../base/command/account-picture.ts';
 import { abs, add, cmp, div, isZero, max, sign, sub, toPixel } from '../../base/dec.ts';
+import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, MarketId } from '../../plug.ts';
 import './picture.css';
 
@@ -45,7 +46,8 @@ export function Picture({
   /** The trade that the arrow keys stand on: its marks say what they are, as they do under the pointer. */
   walked?: number | null;
 }): JSX.Element {
-  const move = x.of === 'move';
+  const move = x.of === 'move',
+    stopCol = x.rows.some((r) => r.side === 'short') ? 'Auto-close' : 'Auto-sell';
   return (
     <div className="ap" data-of={x.of}>
       {x.now === null ? null : <Strip x={x} now={x.now} ink={ink} />}
@@ -53,7 +55,7 @@ export function Picture({
         <div className="ap-head" role="row">
           {(move
             ? ['Trade', 'Price now', 'Price then', 'How it ends', 'Change']
-            : ['Trade', 'Price now', 'Stop', 'Liquidation', 'Cost']
+            : ['Trade', 'Price now', stopCol, 'Liquidation', 'Cost']
           ).map((w) => (
             <span key={w} role="columnheader">
               {w}
@@ -196,12 +198,12 @@ function Lines({
                 {r.there === null ? 'Not known' : ink.price(r.market, r.there)}
               </span>
               <span role="cell" className="ap-end" data-name="">
-                {r.at ? ENDS[r.at] : 'Not known'}
+                {r.at === 'stop' ? `Ends at ${stopNoun(r.side)}` : r.at ? ENDS[r.at] : 'Not known'}
               </span>
             </>
           ) : (
             <>
-              <span role="cell" className="ap-stop" data-name={r.stop === null ? '' : 'Stop'}>
+              <span role="cell" className="ap-stop" data-name={r.stop === null ? '' : stopCap(r.side)}>
                 <Stop r={r} ink={ink} act={act} />
               </span>
               <span role="cell" data-name="Liq.">
@@ -271,7 +273,7 @@ function Stop({ r, ink, act }: { r: PictureRow; ink: Ink; act: string | null }):
   if (r.cover === 'none')
     return (
       <>
-        <strong>No stop</strong>
+        <strong>{noStopStatus(r.side)}</strong>
         {r.leads && act ? <kbd>Enter</kbd> : null}
       </>
     );
@@ -333,7 +335,7 @@ function marksOf(r: PictureRow, end: number, move: boolean, ink: Ink): Mark[] {
     add = (what: string, at: number | null, price: Dec | null): void => {
       if (at !== null && at <= end && price !== null) marks.push({ what, at: at / end, price: ink.price(r.market, price) });
     };
-  if (r.cover !== 'none' && (!move || r.at === 'stop')) add('Stop', pixel(r.away), r.stop);
+  if (r.cover !== 'none' && (!move || r.at === 'stop')) add(stopCap(r.side), pixel(r.away), r.stop);
   if (!move && r.cover !== 'whole') add(r.at === 'ten' ? '10% away' : 'Worst day', pixel(r.move), r.there);
   if (move && r.at !== 'stop' && r.at !== 'liquidation')
     add(
