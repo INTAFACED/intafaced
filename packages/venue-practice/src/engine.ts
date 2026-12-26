@@ -958,6 +958,7 @@ export class PracticeEngine {
       placedAt: tx.now,
       builderFee: intent.builderFee ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps } : null,
       parent: null,
+      ...(intent.trigger ? { triggerHistory: [{ atMs: tx.now.getTime(), triggerPrice: intent.trigger.price, price: intent.price }] } : {}),
       order: {
         venueOrderId: `${this.store.epoch}-${tx.state.no}-${seq}`,
         venueClientOrderId: how.cloid,

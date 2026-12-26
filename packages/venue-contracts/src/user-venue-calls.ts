@@ -78,6 +78,8 @@ export const USER_VENUE_READS = {
   accountCopy: { path: '/account-copy', args: ['account'] },
   readForCopy: { path: '/read-for-copy', args: ['account', 'from'] },
   visitorReading: { path: '/visitor-reading', args: ['visitor', 'from'] },
+  visitorBefore: { path: '/visitor-before', args: ['visitor', 'reading'] },
+  accountBefore: { path: '/account-before', args: ['account', 'reading'] },
   borrowedBooks: { path: '/borrowed-books', args: [] },
   copyAccount: { path: '/copy-account', args: ['account', 'wanted'] },
   undoCopy: { path: '/undo-copy', args: ['account', 'undo'] },

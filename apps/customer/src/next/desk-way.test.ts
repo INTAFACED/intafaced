@@ -28,6 +28,7 @@ function stubCanvas() {
       class {
         rect() {}
         arc() {}
+        moveTo() {}
         lineTo() {}
       },
     );
@@ -218,6 +219,63 @@ describe('openWay (instant Desk entry)', () => {
       expect(over.hidden).toBe(true);
       expect(repeatFrames).toBeGreaterThanOrEqual(4);
       expect(repeatFrames).toBeLessThanOrEqual(8);
+    } finally {
+      way.close();
+    }
+  });
+
+  /** Home with its button Desk, and what the app does when it goes there: the desk stays in the page, hidden. */
+  const goHome = (way: ReturnType<typeof openWay>, desk: HTMLElement) => {
+    return way.go('out', () => {
+      desk.style.setProperty('display', 'none', 'important');
+      document.body.insertAdjacentHTML('beforeend', '<main class="glass"><button class="door"></button></main>');
+    });
+  };
+
+  // Catches: the desk of now lay in a frame of its own from one day to the next, the app hid that, and nothing folded away any more.
+  it.each(['itself', 'the frame it lies in'])('stands the desk over Home while it folds away, and leaves %s as the app hid it', (what) => {
+    const way = openWay();
+    try {
+      const desk = mountFakeDesk(),
+        frame = document.createElement('div');
+      if (what !== 'itself') {
+        desk.replaceWith(frame);
+        frame.append(desk);
+      }
+      const hidden = what === 'itself' ? desk : frame;
+      expect(goHome(way, hidden)).toBe(true);
+      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
+      expect(hidden.style.display).toBe('');
+      // Catches: for 0.4 seconds two buttons "Close all" were there, the one of Home and the one of the desk that leaves.
+      expect([desk.inert, desk.getAttribute('aria-hidden')]).toEqual([true, 'true']);
+      let painted = 0;
+      while (!over.hidden && painted < 60 && tick()) painted += 1;
+      expect(over.hidden).toBe(true);
+      expect(painted).toBeGreaterThanOrEqual(20);
+      expect(painted).toBeLessThanOrEqual(30);
+      expect(hidden.getAttribute('style')).toBe('display: none !important;');
+      expect([desk.className, desk.inert, desk.hasAttribute('aria-hidden')]).toEqual(['summit', false, false]);
+    } finally {
+      way.close();
+    }
+  });
+
+  // Catches: the second half of a double press landed on whatever stands there after the first one led away.
+  it('takes a double press for one, and a press somewhere else or later for a press', () => {
+    const way = openWay();
+    try {
+      const at = (x: number, kind = 'mousedown') => new MouseEvent(kind, { bubbles: true, cancelable: true, clientX: x, clientY: 20 });
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: 20 }));
+      goHome(way, mountFakeDesk());
+      const presses = vi.fn();
+      document.body.addEventListener('mousedown', presses);
+      now += 200;
+      document.body.dispatchEvent(at(42));
+      expect(presses).not.toHaveBeenCalled();
+      document.body.dispatchEvent(at(400));
+      now += 200;
+      document.body.dispatchEvent(at(42));
+      expect(presses).toHaveBeenCalledTimes(2);
     } finally {
       way.close();
     }

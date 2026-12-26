@@ -192,7 +192,15 @@ function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.E
   );
 }
 
-function Code({ at, enter }: { at: Extract<Door, { at: 'code' }>; enter: Enter }): JSX.Element {
+function Code({
+  at,
+  enter,
+  fresh,
+}: {
+  at: Extract<Door, { at: 'code' }>;
+  enter: Enter;
+  /** They came to make an account, and nobody knows yet whether they have one: the code says so. */ fresh: boolean;
+}): JSX.Element {
   const [code, set] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits === 'enter the code';
@@ -226,7 +234,7 @@ function Code({ at, enter }: { at: Extract<Door, { at: 'code' }>; enter: Enter }
       />
       <Refusal no={no} />
       <Main busy={busy} off={code.length < 6}>
-        {busy ? 'Checking…' : 'Sign in'}
+        {busy ? 'Checking…' : fresh ? 'Go on' : 'Sign in'}
       </Main>
       <footer>
         <Again from={at.againAt} waits={waits === 'send it again'} give={() => void give({ do: 'send it again' })} />
@@ -438,7 +446,7 @@ export function Step({
         <Name at={at} enter={enter} turn={turn} gotIn={gotIn} />
       );
     case 'code':
-      return <Code key={at.sentTo} at={at} enter={enter} />;
+      return <Code key={at.sentTo} at={at} enter={enter} fresh={part === 'new'} />;
     case 'second step':
       return <Second at={at} enter={enter} help={help} />;
     case 'new device':
@@ -457,9 +465,9 @@ export function Step({
     default:
       return (
         <form className="dr-soon" onSubmit={submit(() => void enter({ do: 'step back' }))}>
-          <Head title="Sign in">Looking whether you are known here already.</Head>
+          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>Looking whether you are known here already.</Head>
           <button type="submit" className="press quiet">
-            Sign in another way
+            {part === 'new' ? 'Use your email' : 'Sign in another way'}
           </button>
         </form>
       );

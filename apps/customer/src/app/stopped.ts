@@ -18,6 +18,16 @@ function mayStartAgain(): boolean {
   }
 }
 
+/**
+ * A file hangs and nothing has failed: the page starts again once a minute at most, and only while it is still `wanted` when our server has
+ * answered. Else what stands there stays. `step` leads to where they were going.
+ */
+export async function startAgain(wanted: () => boolean, step?: () => void): Promise<void> {
+  if (!(await answers()) || !wanted() || !mayStartAgain()) return;
+  step?.();
+  location.reload();
+}
+
 function button(words: string, press: () => void, quiet = false): HTMLButtonElement {
   const it = document.createElement('button');
   it.type = 'button';

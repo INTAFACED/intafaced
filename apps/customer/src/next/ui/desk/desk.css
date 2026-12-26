@@ -323,6 +323,21 @@
     position: absolute;
     left: 13px;
   }
+  /* The way Home. It answers as far as the corner of the window. */
+  & .brand.named {
+    left: 0;
+    height: 100%;
+    padding: 0 10px 0 13px;
+    gap: 9px;
+    font-weight: 470;
+    color: var(--soft);
+    &:hover {
+      color: var(--fg);
+    }
+    & + nav {
+      margin-left: 82px;
+    }
+  }
   & .brand img {
     display: block;
     width: 24px;
@@ -1196,6 +1211,10 @@
 }
 .summit {
   & .window {
+    /* Nothing shows through a window, so a button in it is a solid tone: the blur behind it stuck out by a pixel on one side. */
+    --main-blur: none;
+    --main-base: #1c1e1f;
+    --main-danger: #342228;
     position: fixed;
     inset: 0;
     margin: auto;
@@ -1236,14 +1255,18 @@
   & .window .spread {
     white-space: nowrap;
   }
-  & .window .primary:is(.long, .short) {
-    color: #07120a;
-    background: color-mix(in srgb, var(--act) 86%, #000);
-    box-shadow: none;
-  }
-  & .window .primary:is(.long, .short):enabled:hover {
-    color: #07120a;
-    background: var(--act);
+  /* The last press before an order goes out: which way it goes is read in its word, and seen all along its edge. */
+  & .window .primary:is(.long, .short):enabled {
+    --main-rim: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--act) 95%, transparent),
+      color-mix(in srgb, var(--act) 58%, transparent) 26%,
+      color-mix(in srgb, var(--act) 48%, transparent) 62%,
+      color-mix(in srgb, var(--act) 85%, transparent)
+    );
+    & .direction {
+      color: var(--act);
+    }
   }
   & ::selection {
     background: color-mix(in srgb, var(--accent) 30%, transparent);
@@ -1291,7 +1314,7 @@
     border-radius: var(--corner);
     font-weight: 610;
   }
-  & .primary:not(.long, .short),
+  & .primary,
   & .orderAction .cta {
     position: relative;
     --lip: 0px;
@@ -2124,6 +2147,9 @@
     & .ladderStudy:not(.expanded) > button[data-rank] {
       display: grid;
     }
+    & .publicPosition.orderForm > .ladderStudy:not(.expanded) {
+      height: auto;
+    }
     & .orderForm:has(> .ladderStudy) > .profile {
       flex: 1 1 auto;
       max-height: 330px;
@@ -2203,6 +2229,17 @@
     padding: 0 12px;
     flex: none;
     overflow: auto;
+    display: flex;
+    align-items: center;
+  }
+  & .historyNav > .tabs {
+    flex: 1 0 auto;
+  }
+  & .historyNav > small {
+    flex: none;
+    line-height: 27px;
+    padding-left: 12px;
+    box-shadow: var(--underline);
   }
   & .ledger .historyTable {
     max-height: none;
@@ -2859,5 +2896,16 @@
   /* Details only folds order fields above Review. The studies and position actions stay visible. */
   &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
     display: none;
+  }
+}
+/* The desk stands still while it leaves (enter/stays.ts). */
+.leaving:is(.summit, .rp-desk-screen) {
+  will-change: opacity;
+  z-index: 99;
+  pointer-events: none;
+  &,
+  & * {
+    animation: none !important;
+    transition: none !important;
   }
 }

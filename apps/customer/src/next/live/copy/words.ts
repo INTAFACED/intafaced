@@ -4,7 +4,7 @@ import type { ACCOUNT_COPY_BOOKS, accountCopyViewSchema } from '@intafaced/contr
 import { sign } from '../../base/dec.ts';
 import { dayIn, monthShort, yearOf } from '../../base/shared.ts';
 import type { Book, CopiedPast, CopyFailed, Found, NotTheSame } from '../../plug/copy.ts';
-import { holed } from '../money/past';
+import { holed, JOINED_MS } from '../money/past';
 import { cents, coinOf, shown } from '../orders/words';
 
 export type View = z.output<typeof accountCopyViewSchema>;
@@ -32,6 +32,11 @@ export const failed = ({ failure, others }: Reading): { readonly why: CopyFailed
 export const NOT_SENT = 'We couldn’t ask our own server. Nothing has changed here. Try again.';
 /** A public account that was offered to them a while ago. */
 export const NOT_LENT = 'That public account isn’t offered any more. Borrow another one.';
+/** About what a looked-at account did before. Nobody has to press anything: it is asked for again by itself, but for a reading that is gone. */
+export const BEFORE_AGAIN = 'This can’t be read right now. We keep asking.';
+export const BEFORE_MISSING = 'Hyperliquid didn’t tell what this account did before. We ask again in a minute.';
+export const BEFORE_MANY = 'Many people want to see what an account did before. We ask again in a minute.';
+export const BEFORE_GONE = 'This account was read too long ago to ask what it did before. Leave it and open it again.';
 /** While a press goes on by itself. */
 export const TRYING = 'Our own server doesn’t answer right now. We keep trying by ourselves.';
 /** It never answered in all that time, so nobody can say that nothing has changed. */
@@ -105,15 +110,14 @@ export function lineOf({ left, leftInAll, turned }: Pick<NonNullable<View['copy'
 }
 
 const NAMED = 3;
-/** "5 open: BTC, HYPE, NVDA and 2 more". */
+/** "Lately in BTC, HYPE, NVDA and more". It was picked some minutes ago: how many trades are open, only the reading knows. */
 export function bookOf({ id, worth, trades, markets, noStop }: z.output<(typeof ACCOUNT_COPY_BOOKS)['output']>['books'][number]): Book {
-  const more = trades - NAMED;
-  const words = `${trades} open: ${markets.slice(0, NAMED).map(coinOf).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+  const names = markets.slice(0, NAMED).map(coinOf),
+    last = markets.length > NAMED ? 'more' : names.length > 1 ? names.pop() : undefined;
+  const words = `Lately in ${names.join(', ')}${last ? ` and ${last}` : ''}`;
   return { id, words, worth, trades, markets, noStop };
 }
 
-/** External: Hyperliquid draws an account's whole life with points two weeks apart at most, and its last month, week and day closer. */
-const JOINED_MS = 15 * 86_400_000;
 /** What it was worth before it was read. The exchange counts vaults and staking in, and nothing of the person's other accounts. */
 export function historyOf({
   found,

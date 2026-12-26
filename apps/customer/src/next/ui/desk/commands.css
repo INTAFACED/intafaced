@@ -215,6 +215,11 @@
     color: var(--fg);
     font-weight: 520;
     overflow-wrap: anywhere;
+    /* an amount as the answer keeps its sign */
+    &[data-tone] {
+      flex: none;
+      white-space: nowrap;
+    }
   }
   & .k-note {
     color: var(--dim);

@@ -12,15 +12,12 @@
 export type { Dec, Draft, Time } from '../../plug.ts';
 export type { Facts, Line, LineFigure, LinePress, Lines, Moment, MoneyMove, Open, Silence, Speaker, Urgency } from '../../plug/lines.ts';
 export {
-  BEST_CUT_STORAGE_KEY,
-  BEST_CUT_SWITCH,
   EMPTY_SILENCE,
   ONE_LINE_STORAGE_KEY,
   ONE_LINE_SWITCH,
   SILENCE_AFTER,
   TEST_MONEY_MARKER_SELECTOR,
   URGENCY_ORDER,
-  bestCutOn,
   chooseLine,
   clearSilence,
   compareLines,
@@ -40,52 +37,6 @@ export {
 } from '../../base/one-line.ts';
 export { day, suggestDayLimit } from './day.ts';
 export { leave } from './leave.ts';
-export {
-  DEFAULT_FULL_CLOSE_SNAP_SHARE,
-  assessLiveBestCut,
-  barsFromMarketDays,
-  barsFromMarketHistory,
-  barsFromPastPrices,
-  barsFromVenueCandles,
-  bestCutLine,
-  cleanMaxPartialStepOf,
-  closeShareForSize,
-  evaluateBestCutHeadless,
-  findBestCut,
-  historicalMove,
-  historyFromDailyBars,
-  historyFromMarketDays,
-  makeCutSpeaker,
-  ordinaryFall,
-  poolLiquidationDrop,
-  poolLiquidationDropForCuts,
-  reviewCutForDraft,
-  reviewCutSentence,
-  worstDayTogether,
-  worstWeekTogether,
-  type BestCutOptions,
-  type BestCutResult,
-  type CutWordsOptions,
-  type DailyPriceBar,
-  type FallBasis,
-  type FallLabel,
-  type HistoricalMoveOptions,
-  type HistoricalMoveSources,
-  type LiveCutAssessment,
-  type LiveCutInputs,
-  type MarketHistory,
-  type OrdinaryFallDirection,
-  type OrdinaryFallOptions,
-  type OrdinaryFallResult,
-  type PastDailyPrices,
-  type PoolCutPlan,
-  type PoolDropBenefit,
-  type PoolUniformCut,
-  type SingleTradeCut,
-  type VenueDailyCandle,
-  type WorstDayOptions,
-  type WorstWeekOptions,
-} from './cut/index.ts';
 export { createLines, type KeptValue, type LinesDeps } from './live.ts';
 export { SPEAKERS, lineId, pick } from './speakers.ts';
 export {

@@ -222,9 +222,9 @@ export const en = {
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. That would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
   'notify.trade.urgent.no_stop.title': '{coin} has no stop',
-  'notify.trade.urgent.no_stop.body_worst_day': '{coin} has no stop. Its worst day this year would cost you ${cost}.',
-  'notify.trade.urgent.no_stop.body_ten_pct_long': '{coin} has no stop. A 10% fall would cost you ${cost}.',
-  'notify.trade.urgent.no_stop.body_ten_pct_short': '{coin} has no stop. A 10% rise would cost you ${cost}.',
+  'notify.trade.urgent.no_stop.body_worst_day': '{coin}’s worst day this year would close your trade, costing ${cost}.',
+  'notify.trade.urgent.no_stop.body_ten_pct_long': 'A 10% fall would close your {coin} trade, costing ${cost}.',
+  'notify.trade.urgent.no_stop.body_ten_pct_short': 'A 10% rise would close your {coin} trade, costing ${cost}.',
   'notify.trade.urgent.no_stop.body_unread': '{coin} has no stop. What a bad move would cost can’t be read right now.',
   'notify.trade.urgent.part_stop.title': '{coin} stop is partial',
   'notify.trade.urgent.part_stop.body_worst_day':

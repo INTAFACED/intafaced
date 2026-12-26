@@ -9,7 +9,8 @@ import type {
   UserVenueFill,
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
-import { hourOf, HOUR_MS } from '../account.js';
+import { hourOf, HOUR_MS, type PlacedOrder } from '../account.js';
+import { orderKey } from '../change.js';
 import { coinOf } from '../coins.js';
 import type { RealHistory } from '../engine.js';
 import { firstSetting, practiceMarket, symbolOf, type ListedCoin } from '../market.js';
@@ -37,6 +38,7 @@ import {
   MINUTE_MS,
   TEN_MINUTES_MS,
   type ReplayFundingRate,
+  type ReplayInitialOrder,
   type ReplayInitialPosition,
 } from './types.js';
 
@@ -56,6 +58,7 @@ export interface PracticeReplaySnapshot {
   readonly accountStartMs: number;
   readonly isCopy: boolean;
   readonly fills: readonly UserVenueFill[];
+  readonly orders?: readonly PlacedOrder[];
   readonly liqFillIds: ReadonlySet<string>;
   readonly positions: ReadonlyMap<string, PracticeReplayPosition>;
   readonly settings: ReadonlyMap<string, { readonly x: number; readonly mode: VenueMarginMode }>;
@@ -318,6 +321,336 @@ function reconstructPracticePositionAtT0(args: {
     return { size: sizeAtT0, cost, entryEstimated: addedCost !== ZERO, hasAfterFills };
   }
   return null;
+}
+
+/**
+ * Reconstructs every waiting stop, target, and resting limit order that stood on a play account at `startMs` (`T0`).
+ * Uses `endedAt` when present, and also recovers legacy rows saved before `endedAt` existed when their exit reason
+ * (`position_closed`, `linked`, or post-`T0` fill) proves they stood at `T0`. Never invents orders with unknown cancel times.
+ */
+function reconstructOrdersAtT0(args: {
+  readonly orders: readonly PlacedOrder[];
+  readonly fills: readonly UserVenueFill[];
+  readonly realFills: readonly RealFill[];
+  readonly positionsAtT0: ReadonlyMap<string, ReplayInitialPosition>;
+  readonly validSymbols: ReadonlySet<string>;
+  readonly startMs: number;
+}): {
+  readonly initialOrders: readonly ReplayInitialOrder[];
+  readonly unknownLegacyOrders: number;
+  readonly legacyUnrecordedMoves: boolean;
+} {
+  const { orders, fills, realFills, positionsAtT0, validSymbols, startMs } = args;
+  if (orders.length === 0) return { initialOrders: [], unknownLegacyOrders: 0, legacyUnrecordedMoves: false };
+
+  const orderByKey = new Map<string, PlacedOrder>();
+  for (const o of orders) orderByKey.set(orderKey(o).toLowerCase(), o);
+
+  const fillsByCloid = new Map<string, UserVenueFill[]>();
+  const fillsByOid = new Map<string, UserVenueFill[]>();
+  for (const f of fills) {
+    if (f.venueClientOrderId) {
+      const k = f.venueClientOrderId.toLowerCase();
+      const list = fillsByCloid.get(k);
+      if (list) list.push(f);
+      else fillsByCloid.set(k, [f]);
+    }
+    if (f.venueOrderId) {
+      const list = fillsByOid.get(f.venueOrderId);
+      if (list) list.push(f);
+      else fillsByOid.set(f.venueOrderId, [f]);
+    }
+  }
+
+  const fillsOf = (o: PlacedOrder): readonly UserVenueFill[] => {
+    const cloid = o.order.venueClientOrderId?.toLowerCase();
+    if (cloid) {
+      const byCloid = fillsByCloid.get(cloid);
+      if (byCloid) return byCloid;
+    }
+    return (o.order.venueOrderId ? fillsByOid.get(o.order.venueOrderId) : undefined) ?? [];
+  };
+
+  const completedAtMs = (o: PlacedOrder): number | null => {
+    if (o.endedAt !== undefined) return o.endedAt.getTime();
+    if (o.order.status !== 'filled') return null;
+    const list = fillsOf(o);
+    let last = o.placedAt.getTime();
+    for (const f of list) last = Math.max(last, f.filledAt.getTime());
+    return last;
+  };
+
+  const stayedOpenSameSide = (symbol: string, fromMs: number, posSizeAtT0: Amount): boolean => {
+    const coin = perpCoinOf(symbol);
+    const sameSign = (v: Amount): boolean => v !== ZERO && v > ZERO === posSizeAtT0 > ZERO;
+    const between = realFills.filter((f) => f.coin === coin && f.atMs >= fromMs && f.atMs < startMs);
+    if (between.length === 0) return true;
+    for (const f of between) {
+      const after = add(f.before, signed(f));
+      if (!sameSign(after)) return false;
+      // An opening fill in the same tick as an attached stop transitions 0 -> open; strictly later fills must stay open before and after.
+      if (f.atMs > fromMs && !sameSign(f.before)) return false;
+      if (f.atMs === fromMs && f.before !== ZERO && !sameSign(f.before)) return false;
+    }
+    return true;
+  };
+
+  const positionReducedIn = (symbol: string, untilMs: number, posSizeAtT0: Amount): boolean => {
+    const coin = perpCoinOf(symbol);
+    const closingSide: 'buy' | 'sell' = posSizeAtT0 > ZERO ? 'sell' : 'buy';
+    return realFills.some((f) => f.coin === coin && f.atMs >= startMs && f.atMs < untilMs && f.side === closingSide);
+  };
+
+  const initialOrders: ReplayInitialOrder[] = [];
+  const seededIdByKey = new Map<string, string>();
+  const deferredChildren: PlacedOrder[] = [];
+  let unknownLegacyOrders = 0;
+  let legacyUnrecordedMoves = false;
+
+  const resolveAmountAtT0 = (
+    o: PlacedOrder,
+    kind: ReplayInitialOrder['kind'],
+    posAtT0: ReplayInitialPosition | undefined,
+  ): Amount | null => {
+    const { order } = o;
+    if (o.amountHistory && o.amountHistory.length > 0) {
+      let rev = o.amountHistory[0];
+      for (const item of o.amountHistory) {
+        if (item.atMs < startMs) rev = item;
+      }
+      return rev ? rev.amount : null;
+    }
+    if (o.endedAt === undefined) {
+      // Legacy row saved before `amountHistory`: if a triggered stop/target or reduce-only limit saw a post-T0 reduction before firing/ending,
+      // `order.amount` may have been shrunk to the smaller post-reduction size; refuse to guess and disclose honestly.
+      const trigMs = order.trigger?.triggeredAt?.getTime() ?? null;
+      const firedAfterReduction =
+        (kind === 'stop' || kind === 'target') &&
+        trigMs !== null &&
+        posAtT0 !== undefined &&
+        positionReducedIn(order.symbol, trigMs, posAtT0.size);
+      const limitAfterReduction =
+        kind === 'limit' &&
+        order.reduceOnly &&
+        posAtT0 !== undefined &&
+        positionReducedIn(order.symbol, Number.POSITIVE_INFINITY, posAtT0.size);
+      if (firedAfterReduction || limitAfterReduction) return null;
+    }
+    return order.amount;
+  };
+
+  const resolveTriggerAtT0 = (
+    o: PlacedOrder,
+    kind: ReplayInitialOrder['kind'],
+  ): { readonly ok: true; readonly triggerPrice: Amount | null; readonly price: Amount } | { readonly ok: false } => {
+    const { order } = o;
+    if (kind === 'limit') return { ok: true, triggerPrice: null, price: order.price };
+    if (o.triggerHistory && o.triggerHistory.length > 0) {
+      let rev = o.triggerHistory[0];
+      for (const item of o.triggerHistory) {
+        if (item.atMs < startMs) rev = item;
+      }
+      if (!rev) return { ok: false };
+      return { ok: true, triggerPrice: rev.triggerPrice, price: rev.price };
+    }
+    if (!order.trigger) return { ok: false };
+    // Any trigger order without `triggerHistory` predates move tracking (open or closed).
+    legacyUnrecordedMoves = true;
+    return { ok: true, triggerPrice: order.trigger.price, price: order.price };
+  };
+
+  for (const o of orders) {
+    const { order } = o;
+    if (!validSymbols.has(order.symbol)) continue;
+    if (o.placedAt.getTime() >= startMs) continue;
+
+    const rawKind: ReplayInitialOrder['kind'] | null =
+      order.trigger?.role === 'stop_loss'
+        ? 'stop'
+        : order.trigger?.role === 'take_profit'
+          ? 'target'
+          : !order.trigger && order.type === 'limit' && order.timeInForce !== 'IOC'
+            ? 'limit'
+            : null;
+    if (rawKind === null) continue;
+    // Non-trigger rejections never rested; trigger rejections can stand at T0 and fail only when triggered later.
+    if (order.status === 'rejected' && rawKind === 'limit') continue;
+
+    let armedAtMs = o.placedAt.getTime();
+    if (o.parent !== null) {
+      const parentOrd = orderByKey.get(o.parent.cloid.toLowerCase());
+      if (!parentOrd) continue;
+      const parentDoneMs = parentOrd.order.status === 'filled' ? completedAtMs(parentOrd) : null;
+      if (parentDoneMs === null || parentDoneMs >= startMs) {
+        // Parent had not finished filling before T0: evaluate in pass 2 if that parent itself is seeded resting at T0.
+        deferredChildren.push(o);
+        continue;
+      }
+      armedAtMs = Math.max(armedAtMs, parentDoneMs);
+    }
+
+    const trigAt = order.trigger?.triggeredAt;
+    const triggeredBeforeT0 = trigAt !== null && trigAt !== undefined && trigAt.getTime() < startMs;
+    if (triggeredBeforeT0 && order.type !== 'limit') continue;
+    // A trigger-limit order that already triggered before T0 rests on the book as an ordinary limit order if unfilled.
+    const kind: ReplayInitialOrder['kind'] = triggeredBeforeT0 && order.type === 'limit' ? 'limit' : rawKind;
+
+    const posAtT0 = positionsAtT0.get(order.symbol);
+    if (order.reduceOnly) {
+      if (!posAtT0 || posAtT0.size === ZERO) continue;
+      const expectedSide: 'buy' | 'sell' = posAtT0.size > ZERO ? 'sell' : 'buy';
+      if (order.side !== expectedSide) continue;
+    }
+
+    let stoodAtT0 = false;
+    if (order.status === 'open' || order.status === 'partially_filled') {
+      stoodAtT0 = true;
+    } else if (o.endedAt !== undefined) {
+      stoodAtT0 = o.endedAt.getTime() >= startMs;
+    } else if (order.status === 'filled') {
+      stoodAtT0 = true;
+    } else if (order.status === 'rejected') {
+      // Legacy trigger failure without `endedAt`: only certain if triggeredAt >= startMs; otherwise disclose and omit.
+      if (order.trigger?.triggeredAt && order.trigger.triggeredAt.getTime() >= startMs) {
+        stoodAtT0 = true;
+      } else {
+        const relevant = order.reduceOnly
+          ? posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size)
+          : startMs - armedAtMs <= 24 * HOUR_MS;
+        if (relevant) unknownLegacyOrders += 1;
+        stoodAtT0 = false;
+      }
+    } else if (order.status === 'canceled') {
+      const reason = order.cancelReason;
+      if (reason === 'entry_ended' || reason === 'self_trade') {
+        stoodAtT0 = false;
+      } else if (reason === 'position_closed') {
+        stoodAtT0 = posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size);
+      } else if (reason === 'linked' && o.parent !== null) {
+        const parentCloid = o.parent.cloid.toLowerCase();
+        const myKey = orderKey(o).toLowerCase();
+        const sibFilledAtOrAfter = orders.some((sib) => {
+          if (sib.parent?.cloid.toLowerCase() !== parentCloid || orderKey(sib).toLowerCase() === myKey) return false;
+          if (sib.order.status !== 'filled') return false;
+          const done = completedAtMs(sib);
+          return done !== null && done >= startMs;
+        });
+        stoodAtT0 = sibFilledAtOrAfter && posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size);
+      } else {
+        // Legacy manual cancel (`null`), `reduce_only`, `margin`, or `scheduled_cancel` without `endedAt`: do not guess.
+        const relevant = order.reduceOnly
+          ? posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size)
+          : startMs - armedAtMs <= 24 * HOUR_MS;
+        if (relevant) unknownLegacyOrders += 1;
+        stoodAtT0 = false;
+      }
+    }
+    if (!stoodAtT0) continue;
+
+    const amountAtT0 = resolveAmountAtT0(o, kind, posAtT0);
+    if (amountAtT0 === null) {
+      unknownLegacyOrders += 1;
+      continue;
+    }
+
+    const filledBeforeT0 = fillsOf(o)
+      .filter((f) => f.filledAt.getTime() < startMs)
+      .reduce((sum, f) => add(sum, f.amount), ZERO);
+    const remainingAtT0 = sub(amountAtT0, filledBeforeT0);
+    if (remainingAtT0 <= ZERO) continue;
+
+    const trig = resolveTriggerAtT0(o, kind);
+    if (!trig.ok) continue;
+
+    const size = order.reduceOnly && posAtT0 ? min(remainingAtT0, abs(posAtT0.size)) : remainingAtT0;
+    if (size <= ZERO) continue;
+
+    const id = order.venueClientOrderId ?? order.venueOrderId ?? `ord-${o.seq}`;
+    const orderType: 'limit' | 'market' = order.type === 'limit' ? 'limit' : 'market';
+    seededIdByKey.set(orderKey(o).toLowerCase(), id);
+    initialOrders.push({
+      id,
+      symbol: order.symbol,
+      side: order.side,
+      kind,
+      orderType,
+      price: trig.price,
+      triggerPrice: trig.triggerPrice,
+      size,
+      reduceOnly: order.reduceOnly,
+    });
+  }
+
+  // Pass 2: seed attached exits (`waitsForEntry`) waiting behind any resting parent entry that was seeded at T0.
+  // If any child attached to a resting parent cannot be verified (legacy unknown cancel/resize), drop the whole pair rather than fill unprotected.
+  const unsafeParents = new Set<string>();
+  for (const o of deferredChildren) {
+    if (o.parent === null) continue;
+    const parentSeedId = seededIdByKey.get(o.parent.cloid.toLowerCase());
+    if (parentSeedId === undefined) continue;
+    const { order } = o;
+    const kind: ReplayInitialOrder['kind'] | null =
+      order.trigger?.role === 'stop_loss' ? 'stop' : order.trigger?.role === 'take_profit' ? 'target' : null;
+    if (kind === null) continue;
+
+    let stoodWaiting = false;
+    let uncertain = false;
+    if (order.status === 'open' || order.status === 'partially_filled' || order.status === 'filled') {
+      stoodWaiting = true;
+    } else if (o.endedAt !== undefined) {
+      stoodWaiting = o.endedAt.getTime() >= startMs;
+    } else if (order.status === 'canceled') {
+      const reason = order.cancelReason;
+      if (reason === 'entry_ended' || reason === 'position_closed' || reason === 'linked') {
+        // The parent itself was still resting at T0, so its end/fill/close/link occurred strictly at or after T0.
+        stoodWaiting = true;
+      } else if (reason !== 'self_trade') {
+        uncertain = true;
+      }
+    } else if (order.status === 'rejected') {
+      if (order.trigger?.triggeredAt && order.trigger.triggeredAt.getTime() >= startMs) stoodWaiting = true;
+      else uncertain = true;
+    }
+    if (uncertain) {
+      unsafeParents.add(parentSeedId);
+      unknownLegacyOrders += 1;
+      continue;
+    }
+    if (!stoodWaiting) continue;
+
+    const amountAtT0 = resolveAmountAtT0(o, kind, positionsAtT0.get(order.symbol));
+    if (amountAtT0 === null || amountAtT0 <= ZERO) {
+      unsafeParents.add(parentSeedId);
+      unknownLegacyOrders += 1;
+      continue;
+    }
+    const trig = resolveTriggerAtT0(o, kind);
+    if (!trig.ok) {
+      unsafeParents.add(parentSeedId);
+      unknownLegacyOrders += 1;
+      continue;
+    }
+
+    initialOrders.push({
+      id: order.venueClientOrderId ?? order.venueOrderId ?? `ord-${o.seq}`,
+      symbol: order.symbol,
+      side: order.side,
+      kind,
+      orderType: order.type === 'limit' ? 'limit' : 'market',
+      price: trig.price,
+      triggerPrice: trig.triggerPrice,
+      size: amountAtT0,
+      reduceOnly: order.reduceOnly,
+      parentId: parentSeedId,
+    });
+  }
+
+  const finalOrders =
+    unsafeParents.size > 0
+      ? initialOrders.filter((ord) => !unsafeParents.has(ord.id) && !(ord.parentId !== undefined && unsafeParents.has(ord.parentId)))
+      : initialOrders;
+
+  return { initialOrders: finalOrders, unknownLegacyOrders, legacyUnrecordedMoves };
 }
 
 /**
@@ -702,14 +1035,41 @@ export async function buildScenarioFromPractice(args: {
       continue;
     }
 
+    const positionsAtT0 = new Map(initialPositions.map((p) => [p.symbol, p]));
+    const validSymbols = new Set(validCoins.map((c) => symbolOf(c.coin)));
+    const { initialOrders, unknownLegacyOrders, legacyUnrecordedMoves } = reconstructOrdersAtT0({
+      orders: snapshot.orders ?? [],
+      fills: snapshot.fills,
+      realFills,
+      positionsAtT0,
+      validSymbols,
+      startMs,
+    });
+
     const partialSearch =
       !tradeBounds && (!scannedFullReach || skippedNotes.length > 0 || totalSkippedWindows > 0 || pricedUntil < cand.untilMs);
     const searchedFrom = searchedRanges.reduce((m, r) => Math.min(m, r.fromMs), effectiveFrom);
     const searchedUntil = searchedRanges.reduce((m, r) => Math.max(m, r.untilMs), pricedUntil);
+    const orderSummaryGap =
+      initialOrders.length > 0 && unknownLegacyOrders === 0
+        ? `Included ${initialOrders.length} standing ${initialOrders.length === 1 ? 'order' : 'orders'} from your play account at that minute in the starting book, so Do nothing runs with the protection you had set.`
+        : initialOrders.length > 0
+          ? `Included ${initialOrders.length} verified standing ${initialOrders.length === 1 ? 'order' : 'orders'} from your play account at that minute in the starting book.`
+          : unknownLegacyOrders === 0
+            ? 'Standing stops, targets, and limit orders from your play account at that minute are included in the starting book (none stood at this minute).'
+            : null;
     const gaps: string[] = [
       'Historical order book depth and tick-by-tick trades aren’t stored minute by minute. Both futures step through Hyperliquid’s real 1-minute candles (open, high, low and close).',
-      'Unfilled stops and limit orders that stood on your play account at that minute aren’t replayed into the starting book.',
+      ...(orderSummaryGap ? [orderSummaryGap] : []),
     ];
+    if (unknownLegacyOrders > 0) {
+      gaps.push(
+        `${unknownLegacyOrders} older ${unknownLegacyOrders === 1 ? 'order has' : 'orders have'} incomplete lifecycle history (cancel, failure, or resize time not stored) and ${unknownLegacyOrders === 1 ? 'was' : 'were'} left out of the starting book.`,
+      );
+    }
+    if (legacyUnrecordedMoves) {
+      gaps.push('Older stops saved before trigger-move tracking use their last recorded trigger price.');
+    }
     if (skippedNotes.length > 0) {
       gaps.push(
         `Another window could not be verified completely (${skippedNotes.join('; ')}). Showing a verified ten minutes with complete, verified prices and positions.`,
@@ -767,7 +1127,7 @@ export async function buildScenarioFromPractice(args: {
         fundingRates,
         initialCash,
         initialPositions,
-        initialOrders: [],
+        initialOrders,
         volume14d: snapshot.volume14d,
         actualEvents,
         selectionNote: tradeBounds

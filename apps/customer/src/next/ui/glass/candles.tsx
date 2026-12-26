@@ -86,6 +86,7 @@ export const Candles = memo(function Candles({
   const plug = usePlug(),
     ref = useRef<HTMLCanvasElement>(null),
     list = useRef<readonly Candle[]>([]),
+    /** The market and length `list` belongs to. */ whose = useRef(''),
     price = useRef(0),
     spot = useRef<{ x: number; y: number } | null>(null),
     geo = useRef({ lo: 0, hi: 1, top: 0, bottom: 1, plot: 1 }),
@@ -545,6 +546,14 @@ export const Candles = memo(function Candles({
       frame.current = 0;
     };
   }, [again]);
+  // The candles of the market before never set the scale of this one: it would have to flow there from Bitcoin's price to Solana's.
+  useLayoutEffect(() => {
+    const is = `${market}|${step}`;
+    if (whose.current === is) return;
+    whose.current = is;
+    list.current = [];
+    asked.current = performance.now();
+  }, [market, step]);
   // What a line says is painted together with the form that says the same, and never one picture later. The price goes with it.
   useLayoutEffect(() => {
     price.current = toPixel(known(plug.quote(priced).read())?.mark ?? '0') || price.current;

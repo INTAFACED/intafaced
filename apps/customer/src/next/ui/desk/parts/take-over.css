@@ -1,0 +1,145 @@
+.summit {
+  & .takeOver {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 30px;
+    height: 100%;
+    min-height: 0;
+    padding: 6px 12px 10px;
+    animation: guestIn 0.16s cubic-bezier(0.22, 0.78, 0.18, 1);
+  }
+  & .takeOverWords {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    white-space: nowrap;
+  }
+  & .takeOver h3 {
+    margin-top: 5px;
+    color: var(--fg);
+    font-size: var(--mid);
+    font-weight: 580;
+    line-height: 1.3;
+  }
+  & .takeOver p {
+    margin-top: 2px;
+    color: var(--soft);
+  }
+  & .takeOver dl {
+    display: flex;
+    gap: 20px;
+    margin-top: 11px;
+  }
+  & .takeOver dt {
+    color: var(--dim);
+    font-size: var(--sm);
+  }
+  & .takeOver dd {
+    margin-top: 2px;
+    color: var(--fg);
+    font-weight: 540;
+  }
+  & .guestActs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 13px;
+  }
+  & .guestActs button {
+    width: auto;
+    height: 28px;
+    margin: 0;
+    padding: 0 14px;
+    border-radius: var(--corner);
+  }
+  & .guestLine {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--dim);
+  }
+  & .guestAccount {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 2px 12px 6px;
+  }
+  & .guestAccount > span {
+    color: var(--fg);
+    font-weight: 540;
+  }
+  & .guestAccount > small {
+    margin-top: 3px;
+  }
+  & .guestAccount > button {
+    flex: none;
+    width: calc(100% + 12px);
+    height: 28px;
+    margin-inline: -6px;
+    padding: 0 6px;
+  }
+  & .hourBefore {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  & .hourBefore svg {
+    display: block;
+    font-size: var(--sm);
+  }
+  & .hourBefore text {
+    fill: var(--dim);
+  }
+  & .hourBefore :is(.edgeTime, .now) {
+    fill: var(--fg);
+  }
+  & .hourBefore .liq:is(text) {
+    fill: var(--risk);
+  }
+  & .hourBefore .rise {
+    fill: var(--rise);
+  }
+  & .hourBefore .fall {
+    fill: var(--fall);
+  }
+  & .hourBefore .hiddenRoom {
+    fill: var(--quiet);
+  }
+  & .hourBefore line {
+    stroke: var(--edge);
+    shape-rendering: crispEdges;
+  }
+  & .hourBefore .edge {
+    stroke: #ffffff57;
+  }
+  & .hourBefore .now:is(line) {
+    stroke: #ffffff57;
+    stroke-dasharray: 2 3;
+  }
+  & .hourBefore .liq:is(line) {
+    stroke: color-mix(in srgb, var(--risk) 55%, transparent);
+  }
+  /* Where a box is half as wide, the words keep it. */
+  @container (max-width: 620px) {
+    & .takeOver {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .takeOver .hourBefore {
+      display: none;
+    }
+  }
+}
+@keyframes guestIn {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .summit .takeOver {
+    animation: none;
+  }
+}

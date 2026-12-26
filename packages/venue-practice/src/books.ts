@@ -1,11 +1,21 @@
 import type { AddressReader } from '@intafaced/address-reader';
 import type { AccountFound, BorrowedBook } from '@intafaced/venue-contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { abs, mul, parseAmount } from '@intafaced/ledger-client/money';
 import type { CopySource } from './copy.js';
 
 export type BookReads = Pick<AddressReader, 'account' | 'coins' | 'traders'>;
 
+/** One that was offered, and until when it can still be asked about. */
+export interface LentBook {
+  readonly id: string;
+  readonly address: string;
+  readonly untilMs: number;
+}
+
 export interface BooksDeps {
+  /** Those of before a restart: our service began anew, and somebody is still looking at one of them. */
+  readonly lent: readonly LentBook[];
+  readonly keepLent: (all: readonly LentBook[]) => void;
   readonly now: () => number;
   /** Somebody of ours: they have an account here, or it is an address that one of them pasted. */
   readonly ours: (address: string) => boolean;
@@ -15,10 +25,12 @@ export interface BooksDeps {
 
 const BOOKS = 3;
 const KEPT_MS = 30 * 60_000;
+/** Whoever borrowed one looks at it for longer than it is offered, and asks more about the same one. */
+const GIVEN_MS = 2 * 3_600_000;
 /** After a round that found too few. */
 const AGAIN_MS = 60_000;
 const LOOKED_AT_MOST = 60;
-/** So many more are looked at for one whose trades matter, once there are enough that would do. */
+/** So many more are looked at for one whose trades matter and stand still, once there are enough that would do. */
 const BETTER_MOST = 15;
 const AT_ONCE = 2;
 /** Whoever trades one of these now may be anybody. Together they are what most books here are made of. */
@@ -40,15 +52,31 @@ export const suits = ({ positions, orders, here, steady, leftInAll }: AccountFou
 const matters = ({ positions, here }: AccountFound): boolean =>
   positions.filter(({ value }) => value * 200n >= here).length >= 3 && positions.reduce((all, { value }) => all + value, 0n) * 2n >= here;
 
+/**
+ * Nobody quotes at the price on it. The price passes an order that waits a hair away every minute, and each time all that is said about "if it falls"
+ * jumps by the size of that order. So none that would add to a trade stands within one percent of what the trade is worth now.
+ */
+const calm = ({ positions, orders }: AccountFound): boolean =>
+  !positions.some(({ symbol, side, size, value }) =>
+    orders.some(
+      (o) =>
+        o.symbol === symbol &&
+        o.trigger === null &&
+        o.side === (side === 'long' ? 'buy' : 'sell') &&
+        abs(mul(o.price, size) - value) * 100n < value,
+    ),
+  );
+
 const withoutStop = ({ positions, orders }: AccountFound): number =>
   positions.filter(({ symbol }) => !orders.some((o) => o.symbol === symbol && o.kind === 'stop')).length;
 
 /**
  * Two or three real books from the public chain, for whoever has no address of their own. They are picked among those who trade right now,
- * only while somebody asks for them. Whose they are is known here and told to nobody, and none is ever one of our own people.
+ * only while somebody asks for them. Whose they are is known here and in our file for some hours, told to nobody, and none is ever one of our own people.
  */
 export class BorrowedBooks {
   private books: { readonly book: BorrowedBook; readonly address: string }[] = [];
+  private readonly given: Map<string, LentBook>;
   private pickedAt = Number.NEGATIVE_INFINITY;
   private picking = false;
   private named = 0;
@@ -59,23 +87,31 @@ export class BorrowedBooks {
     private readonly deps: BooksDeps,
   ) {
     this.since = deps.now();
+    this.given = new Map(deps.lent.map((one) => [one.id, one]));
   }
 
   /** What there is now. The first who asks waits for them a little, and asks again. */
   list(): readonly BorrowedBook[] {
-    const age = this.deps.now() - this.pickedAt;
+    const now = this.deps.now();
+    const age = now - this.pickedAt;
     if (!this.picking && age > (this.books.length < BOOKS ? AGAIN_MS : KEPT_MS)) void this.pick();
+    const over = [...this.given.values()].filter(({ untilMs }) => untilMs < now);
+    for (const { id } of over) this.given.delete(id);
+    const fresh = this.books.filter(({ book }) => !this.given.has(book.id));
+    for (const { book, address } of fresh) this.given.set(book.id, { id: book.id, address, untilMs: now + KEPT_MS + GIVEN_MS });
+    if (over.length > 0 || fresh.length > 0) this.deps.keepLent([...this.given.values()]);
     return this.books.map(({ book }) => book);
   }
 
   addressOf(id: string): string | null {
-    const address = this.books.find(({ book }) => book.id === id)?.address;
-    return address === undefined || this.deps.ours(address) ? null : address;
+    const one = this.given.get(id);
+    return !one || one.untilMs < this.deps.now() || this.deps.ours(one.address) ? null : one.address;
   }
 
   /** It can't be copied any more: its owner closed everything, or it is one of ours by now. */
   drop(id: string): void {
     this.books = this.books.filter(({ book }) => book.id !== id);
+    if (this.given.delete(id)) this.deps.keepLent([...this.given.values()]);
   }
 
   private async pick(): Promise<void> {
@@ -96,7 +132,7 @@ export class BorrowedBooks {
           if (!one || !suits(one)) continue;
           const markets = one.positions.map(({ symbol }) => symbol);
           const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
-          found.push({ address, book, good: matters(one) });
+          found.push({ address, book, good: matters(one) && calm(one) });
           if (none) this.books = best();
         }
       };

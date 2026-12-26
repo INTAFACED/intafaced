@@ -4,7 +4,7 @@
  */
 import type { ReactNode } from 'react';
 import type { Known, Order, Position } from '../../../plug';
-import { base, calmly, cash, clock, pct, price, tone, units, useMarket, useShell } from '../core';
+import { base, calmly, cash, doneAt, pct, price, tone, units, useMarket, useShell } from '../core';
 
 /** `table`: false where there was nothing. That is said as what it was then, never as an empty account. */
 export function LastVisit({ now, none, table }: { now: Known<unknown>; none: string; table: ReactNode }) {
@@ -88,7 +88,7 @@ function OrderThen({ row: r }: { row: Order }) {
       <td>{typeof r.filled === 'string' ? units(r.size) : `${units(r.filled.remaining)} left`}</td>
       <td>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
       <td>{r.closesOnly ? 'Yes' : 'No'}</td>
-      <td>{r.undated ? 'Unknown' : clock(r.at)}</td>
+      <td>{r.undated ? 'Unknown' : doneAt(r.at)}</td>
     </tr>
   );
 }

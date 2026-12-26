@@ -9,7 +9,7 @@ import { atStake } from '../at-stake.ts';
 import { money } from '../format.ts';
 import { coverOf, shareCovered } from '../cover.ts';
 import { abs, cmp, isDec, mul, plain, sign } from '../dec.ts';
-import { maxRealLossForPosition, unprotectedLine } from '../worst-day.ts';
+import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
 
@@ -68,7 +68,11 @@ const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
 const trimEnd = (text: string) => text.trim().replace(/[.!?]+$/, '');
 
 /** Shared unprotected-position sentence (same function as Home, desk, and Raycast) when `facts.line` was not passed in. */
-function unprotectedReason(market: MarketId | null, f: QuestionFacts): string | null {
+const unprotectedReason = (market: MarketId | null, f: QuestionFacts): string | null => {
+  const said = unprotected(market, f);
+  return said && trimEnd(said.words);
+};
+function unprotected(market: MarketId | null, f: QuestionFacts): UnprotectedLineResult | null {
   if (!market || !f.positions) return null;
   const targetCoin = coin(market);
   const pos =
@@ -93,7 +97,7 @@ function unprotectedReason(market: MarketId | null, f: QuestionFacts): string | 
   const marketEquity = hasMarketBacking ? (f.backingEquity![pos.market] ?? null) : (f.equity ?? null);
   const maxLoss = maxRealLossForPosition(pos, bareSize, marketEquity, liqCap, hasMarketBacking ? true : !pos.market.includes(':'));
   const kind = cover.is === 'late' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
-  const result = unprotectedLine({
+  return unprotectedLine({
     coin: targetCoin,
     side: pos.side,
     bareSize,
@@ -103,7 +107,29 @@ function unprotectedReason(market: MarketId | null, f: QuestionFacts): string | 
     maxLoss,
     worstDay: f.worstDay?.[pos.market] ?? f.worstDay?.[market] ?? null,
   });
-  return trimEnd(result.words);
+}
+
+/** Of several trades without a stop, the one that would cost most. The exchange lists them in no order that means anything. `named`: the walk's own. */
+function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
+  // Without a stop to offer there, the walk's own stays.
+  const bare = (f.dangers ?? []).filter(
+    (d) =>
+      !d.draft &&
+      d.kind === 'no stop' &&
+      d.market !== null &&
+      (d.market === named || (d.fix?.do === 'protect' && d.fix.market === d.market)),
+  );
+  const own = bare.find((d) => d.market === named);
+  if (!own) return named;
+  // Each market's worst day arrives by itself. Until all are here every trade is held against the same 10%, or the answer would change its mind.
+  const worst = bare.map((d) => unprotected(d.market, f));
+  const said = worst.every((x) => x?.source === 'worst-day') ? worst : bare.map((d) => unprotected(d.market, { ...f, worstDay: null }));
+  let most = bare.indexOf(own);
+  said.forEach((x, i) => {
+    const [cost, before] = [x?.cost ?? null, said[most]?.cost ?? null];
+    if (cost !== null && before !== null && cmp(cost, before) > 0) most = i;
+  });
+  return bare[most]!.market;
 }
 
 function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
@@ -111,12 +137,14 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   const { line, walk, night } = f;
   // The invitation to choose a safe amount says nothing about the current risk. A known shortfall does.
   const setup = line?.moment === 'start' && line.press && 'open' in line.press && line.press.open === 'safe-money';
-  if (line && line.moment !== 'win' && !setup) {
+  // Nor does the offer of a day limit: today's loss is over, and what stands open is what can still hurt. A limit that was reached does speak.
+  const offer = line?.moment === 'day' && line.press && 'open' in line.press && line.press.open === 'day-limit';
+  if (line && line.moment !== 'win' && !setup && !offer) {
     if (line.until !== null && line.until <= f.now) return unknown;
     const uncertain = line.unread;
     // The start line's second question is already answered by its button. Keep the loss estimate for a trade.
     const reason = line.moment === 'start' ? first(line.words) : trimEnd(line.words);
-    if (de && line.market && /has no stop/i.test(reason))
+    if (de && line.market && /has no stop|would close your/i.test(reason))
       return reply(
         uncertain ? unknown.words : no,
         uncertain ? 'cant tell' : 'no',
@@ -129,7 +157,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   // Silence (including dismissal) is never evidence of safety.
   if (walk?.is === 'not yet') {
     const fix = walk.fix;
-    const market = fix && 'market' in fix ? (fix.market ?? null) : null;
+    const named = fix && 'market' in fix ? (fix.market ?? null) : null;
+    const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const action =
       fix?.do === 'protect'
         ? de
@@ -143,7 +172,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
             ? 'Positionen prüfen'
             : 'Check open trades';
     const shared = !de && fix?.do === 'protect' ? unprotectedReason(market, f) : null;
-    return reply(no, 'no', shared ?? first(walk.line), action, market);
+    const other = de && market !== null && market !== named ? `${coin(market)} hat keinen Stopp` : null;
+    return reply(no, 'no', shared ?? other ?? first(walk.line), action, market);
   }
   if (night?.is === 'not yet' && night.why[0]) {
     const why = night.why[0];
@@ -153,10 +183,14 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   }
   const urgent = f.dangers?.find((d) => ['near liquidation', 'no stop', 'late stop', 'stop fired'].includes(d.kind));
   if (urgent) {
-    const shared = !de && (urgent.kind === 'no stop' || urgent.kind === 'late stop') ? unprotectedReason(urgent.market, f) : null;
+    // The walk is often a moment later than the dangers. Both name the same trade, or the answer would change under an Enter.
+    const market = urgent.kind === 'no stop' ? dearest(urgent.market, f) : urgent.market;
+    const shared = !de && (urgent.kind === 'no stop' || urgent.kind === 'late stop') ? unprotectedReason(market, f) : null;
     const reason =
-      de && urgent.market && urgent.kind === 'no stop' ? coin(urgent.market) + ' hat keinen Stopp' : (shared ?? first(urgent.words));
-    return reply(no, 'no', reason, de ? 'Position prüfen' : 'Check this trade', urgent.market);
+      de && market && urgent.kind === 'no stop'
+        ? coin(market) + ' hat keinen Stopp'
+        : (shared ?? (market !== null && market !== urgent.market ? `${coin(market)} has no stop` : first(urgent.words)));
+    return reply(no, 'no', reason, de ? 'Position prüfen' : 'Check this trade', market);
   }
   if (walk?.is === 'cant tell' || night?.doubts.length)
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));

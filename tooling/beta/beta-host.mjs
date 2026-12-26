@@ -497,7 +497,7 @@ function getText(url, { refusals = false } = {}) {
 async function checkStack(state, link, allow = NO_HOSTS) {
   const records = { ...readJson(path.join(state, 'run', 'processes.json'), {}) };
   const pushRec = readJson(path.join(state, 'run', 'push-gateway.json'), null);
-  if (pushRec && Number.isInteger(pushRec.pid)) records['push-gateway'] = pushRec;
+  if (Object.keys(records).length > 0 && pushRec && Number.isInteger(pushRec.pid)) records['push-gateway'] = pushRec;
   return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow });
 }
 
@@ -1178,7 +1178,7 @@ export function restartsNothing(gitWith, checkout, from, to) {
   return diff.status === 0 && files.every((file) => NOT_SERVED.test(file) || SITES.test(file));
 }
 
-export const SERVICES_REST_MS = 15 * 60_000;
+export const SERVICES_REST_MS = 5 * 60_000;
 /** When the services may restart again, after a move that shut the door on whoever was clicking; null when they may now. */
 const restsUntil = (paths, now) => {
   const until = Date.parse(readJson(paths.served, {})?.restartedAt ?? '') + SERVICES_REST_MS;

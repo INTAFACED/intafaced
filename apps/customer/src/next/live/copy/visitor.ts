@@ -3,13 +3,15 @@
  * once. Until then nothing is copied and nothing is saved. Our service keeps the reading for a quarter of an hour, for whoever knows the name this
  * tab made up. The tab keeps that name, because a phone often loads the page anew when they come back from their mail with the code.
  */
-import { ACCOUNT_LOOK_READ } from '@intafaced/contracts/trade-account-copy-procedures';
+import { ACCOUNT_LOOK_BEFORE, ACCOUNT_LOOK_READ } from '@intafaced/contracts/trade-account-copy-procedures';
 import type { ApiClient } from '../../../shared/api';
 import type { CopyFailed, CopyFrom, CopyNow, CopyPart } from '../../plug/copy';
 import { cell } from '../cell';
 import { derive, type Store } from '../store';
+import { beforeOfOwn, type AskBefore } from './before';
 import { foundOf } from './index';
 import { keep, KEPT_MS, keptOne, type Kept } from './kept';
+import { lookOnly } from './look-only';
 import { failed, NOT_LENT, NOT_SENT, type Reading } from './words';
 
 export interface VisitorDeps {
@@ -178,8 +180,28 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
   let watching = 0;
   let stop: () => void = () => undefined;
   const visits = () => who.read() === 'visitor';
+  const ofOwn = beforeOfOwn(api, owner);
+  /** For a reading that our service forgot, the one it made of the same account since: it takes a new version while somebody looks around. */
+  const since = new Map<string, string>();
+  /** Whose reading it is counts, not who they are: on their way in they still look at what they read as a visitor. */
+  const before: AskBefore = async (reading) => {
+    const stands = shown();
+    if (!kept || stands.at !== 'read') return ofOwn(reading);
+    const { visitor, from } = kept;
+    const known = since.get(reading) ?? reading;
+    const answer = await api().call(ACCOUNT_LOOK_BEFORE, { visitor, reading: known });
+    if (!answer.ok || answer.data.before || stands.found.reading !== reading) return answer;
+    let next = await api().call(ACCOUNT_LOOK_READ, { visitor });
+    if (next.ok && !next.data.reading) next = await api().call(ACCOUNT_LOOK_READ, { visitor, ...from });
+    if (!next.ok) return next;
+    const now = next.data.reading;
+    if (!now || now.state === 'failed' || (now.state === 'done' && now.id === known)) return answer;
+    since.set(reading, now.id);
+    return { ok: true, data: { before: { state: 'coming', lent: 'book' in from, from: null, closed: [], fills: [] } } };
+  };
   return {
     ...theirs,
+    desk: (plug, found) => lookOnly(plug, found, { mayRead: visits, before }),
     now: {
       read: now.read,
       watch(onChange) {

@@ -2,8 +2,12 @@ import {
   NOTIFY_CHANNELS,
   NOTIFY_MARK_ALL_READ,
   NOTIFY_MARK_READ,
+  NOTIFY_PUSH_KEY,
+  NOTIFY_REGISTER_TARGET,
+  NOTIFY_REMOVE_TARGET,
   NOTIFY_TARGETS,
   NOTIFY_UNREAD_COUNT,
+  NOTIFY_VERIFY_TARGET,
 } from '@intafaced/contracts/notify-procedures';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
@@ -79,6 +83,11 @@ export type TargetRow = ProcedureOutput<typeof NOTIFY_TARGETS>[number];
 export const channelStatus = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_CHANNELS, undefined, { signal });
 export const mutePrefs = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_MUTE_PREFS, undefined, { signal });
 export const targets = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_TARGETS, undefined, { signal });
+export const pushKey = (api: ApiClient, signal?: AbortSignal) => api.call(NOTIFY_PUSH_KEY, undefined, { signal });
+export const registerTarget = (api: ApiClient, input: ProcedureInput<typeof NOTIFY_REGISTER_TARGET>) =>
+  api.call(NOTIFY_REGISTER_TARGET, input);
+export const verifyTarget = (api: ApiClient, input: ProcedureInput<typeof NOTIFY_VERIFY_TARGET>) => api.call(NOTIFY_VERIFY_TARGET, input);
+export const removeTarget = (api: ApiClient, channel: OutOfAppChannel) => api.call(NOTIFY_REMOVE_TARGET, { channel });
 export function setMute(api: ApiClient, channel: OutOfAppChannel, muted: boolean): Promise<ApiResult<MutePref[]>> {
   return api.call(
     NOTIFY_SET_MUTE,

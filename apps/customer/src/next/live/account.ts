@@ -240,6 +240,7 @@ export const account: Live<Account> = live(whose, (get) =>
     const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
     const unread = [...(worth === null ? (['equity'] as const) : []), ...(leaves === null ? (['withdrawable'] as const) : [])];
     return {
+      ...(now.hasPlacedOrder === undefined ? {} : { hasPlacedOrder: now.hasPlacedOrder }),
       equity: worth ?? now.equity,
       free: now.free,
       withdrawable: leaves ?? '0',
@@ -370,6 +371,7 @@ export function positionOf(
     paid,
     ...(sum?.parted ? { taken: sum.realised } : {}),
     openedAt: sum?.from ?? null,
+    ...(sum?.ours ? { sentHere: true } : {}),
     ...(unread.length > 0 ? { unread } : {}),
   };
 }

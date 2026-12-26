@@ -102,7 +102,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(sms.sent).toHaveLength(0);
     expect(push.sent[0]?.address).toBe('https://push.example.invalid/alice-device-token');
     expect(push.sent[0]?.title).toBe('BTC has no stop');
-    expect(push.sent[0]?.body).toContain('BTC has no stop. Its worst day this year would cost you $687.');
+    expect(push.sent[0]?.body).toContain('BTC’s worst day this year would close your trade, costing $687.');
     expect(push.sent[0]?.href).toBe('/trade/futures?symbol=BTC-PERP&stop=1');
 
     const aliceInbox = await notify.list({ userId: ALICE, limit: 20, unreadOnly: false });
@@ -178,7 +178,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
 
     expect(push.sent).toHaveLength(4);
     expect(push.sent[0]?.body).toContain('BTC is 4.2% from liquidation. That would cost you $4,189.41.');
-    expect(push.sent[1]?.body).toContain('BTC has no stop. A 10% rise would cost you $500.');
+    expect(push.sent[1]?.body).toContain('A 10% rise would close your BTC trade, costing $500.');
     expect(push.sent[2]?.body).toContain('BTC stop only covers 40%. Its worst day this year would cost you $320 on the rest.');
     expect(push.sent[3]?.body).toContain('BTC stop comes after liquidation. Its worst day this year would cost you $687.');
   });

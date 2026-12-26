@@ -8,6 +8,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
+import { What } from '../first/what.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent } from '../columns/later.tsx';
 import { HouseIs, seenOf, useOpen, type House } from '../columns/kit.tsx';
@@ -35,6 +36,7 @@ const MoneyRoom = later<RoomProps>(() => import('./money.tsx').then((m) => m.Mon
 const ActivityRoom = later<RoomProps>(() => import('./activity.tsx').then((m) => m.ActivityRoom));
 const AccountRoom = later<RoomProps>(() => import('../you/room.tsx').then((m) => m.AccountRoom));
 const ReplayRoom = later<{
+  toTrades?: () => void;
   plug: Plug;
   back: () => void;
   phone: boolean;
@@ -258,6 +260,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               <span className="brand">
                 <Mark />
               </span>
+              <What />
               <Palette
                 plug={plug}
                 cmd={cmd}
@@ -315,6 +318,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                           <ReplayRoom
                             plug={plug}
                             back={() => visit('home')}
+                            toTrades={() => visit('activity')}
                             phone={false}
                             onDeskOpen={setReplayDeskOpen}
                             leave={(to) => {

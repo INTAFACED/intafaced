@@ -21,13 +21,19 @@ import { NARROW, type NextPage } from '../app/next-paths';
 import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
-import { DeskEntry, listenForSide } from './base/desk-entry';
+import { useBorrowed } from './base/borrowed';
+import { DeskEntry, listenForSearch, listenForSide, searchLine, type Entry } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
+import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
+import { lendFold } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
+import { fold } from './enter/fold';
+import { useLate, whenStuck } from './enter/late';
+import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
 import type { AtDoor, DoorPart, In } from './ui/door';
@@ -72,7 +78,7 @@ const bring = <K extends NextPage>(is: K): Promise<void> => {
     }));
 };
 /** The desk's own first reads and drawing go before it. */
-const DOOR_AFTER_MS = 1_500;
+const REST_AFTER_MS = 1_500;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -96,6 +102,8 @@ export function comeAlong(): void {
 /** On Home a digit belongs to the amount that is open, never to the size of the page. Ignore hidden Activity subtrees. */
 const typing = (): boolean => Array.from(document.querySelectorAll('.glass [data-main]')).some((el) => el.getClientRects().length > 0);
 let standing: { is: Product; end(): void } | null = null;
+/** Whoever opens the desk by its address may ask for its search before it stands. */
+let early: Entry | null = null;
 /** Sets the page up for a product before its first draw, so that nothing jumps. */
 function setUp(is: Product): void {
   if (standing?.is === is) return;
@@ -109,7 +117,7 @@ function setUp(is: Product): void {
 // ---------------------------------------------------------------- the page
 
 interface Now {
-  entry?: ReturnType<typeof listenForSide>;
+  entry?: Entry;
   /** Where they are, as the address says it. */ at: Visit;
   is: Product;
   /** The room that stands. Under the door it is another one than the address says. */ room: Visit;
@@ -166,15 +174,16 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
+const reload = (): void => location.reload();
 /** Nobody stays in a room that holds only what is somebody's own. */
-const leaveAccount = (): void =>
-  void signOut().then(() => {
+const leaveAccount = (plug: Plug): void =>
+  void (plug.person?.can('sign out') ? plug.person.do({ do: 'sign out' }) : signOut()).then(() => {
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const size = useSyncExternalStore(pageSize.watch, pageSize.read);
-  const [now, stand] = useState(() => next(visitAt(location), null)),
+  const [now, stand] = useState(() => ({ ...next(visitAt(location), null), ...(early ? { entry: early } : {}) })),
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
   doorIs.current = atDoor;
@@ -234,13 +243,18 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const lastDeskAt = useRef<Visit>({ room: 'desk' });
   if (now.is === 'home') lastHomeRoom.current = now.room;
   if (now.is === 'desk') lastDeskAt.current = atDoor ? now.room : now.at;
+  // An account that somebody borrowed goes along to the desk, live and only to look at.
+  const borrowed = useBorrowed(plug),
+    chosen = useRef(borrowed);
+  chosen.current = borrowed;
   const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
   if (asked?.why) throw asked.why;
   const { desk: Desk, home: Home, phone: Phone, door: AtTheDoor } = here as Pages,
     first = atDoor ? 'door' : now.is,
-    missing = !here[first];
+    missing = !here[first],
+    late = useLate(missing);
   useEffect(() => {
     if (!missing) return;
     let gone = false;
@@ -252,19 +266,25 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       gone = true;
     };
   }, [first, missing]);
-  // Whoever isn't signed in may press "Sign in" next: the form's files come once the desk stands, and never before it.
+  // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it.
   const visits = usePart(plug.who, (who) => who.as === 'visitor'),
-    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known' && visits.value;
+    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known',
+    visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
-    const soon = setTimeout(() => void bring('door').catch(() => undefined), DOOR_AFTER_MS);
+    const home = (): Promise<void> => bring('home').catch(() => undefined),
+      soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()), REST_AFTER_MS);
     return () => clearTimeout(soon);
-  }, [readies]);
+  }, [readies, visitor]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
-    const it = openWay();
+    const it = openWay(),
+      lent = lendFold((change, whole) => it.go('out', change, whole));
     between.current = it;
-    return () => it.close();
+    return () => {
+      lent();
+      it.close();
+    };
   }, []);
   const ahead = useCallback((room: Visit['room']): void => {
     void bring(room === 'desk' ? 'desk' : 'home').catch(() => undefined);
@@ -297,23 +317,32 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       for (const stop of stops) stop();
     };
   }, [atDoor, plug]);
-  const opening = useRef<ReturnType<typeof listenForSide> | null>(null);
+  const opening = useRef<Entry | null>(early);
   const nav = useRef(0);
+  /** Ends the wait for the files of the step before: only the newest one may start the page again. */
+  const hangs = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
       nav.current += 1;
       opening.current?.cancel();
+      hangs.current?.();
     },
     [],
   );
-  const go = useCallback((at: Visit, step: () => void, back?: string) => {
+  /** `back`: where the door they go to leads back to. `shown`: the browser itself already drew this step. */
+  const go = useCallback((at: Visit, step: () => void, back?: string, shown = false) => {
     const turn = ++nav.current,
       is = productOf(at, back),
       door = at.room === 'door',
       target = door ? 'door' : is;
     opening.current?.cancel();
-    const run = (entry: ReturnType<typeof listenForSide> | null): void => {
-      const through = door || doorIs.current,
+    hangs.current?.();
+    const run = (came: Entry | null): void => {
+      // They went on to the search while the desk was on its way: what they write goes along with them.
+      const line = came ? searchLine() : null;
+      if (line !== null) came?.cancel();
+      const entry = line === null ? came : (opening.current = listenForSearch(line)),
+        through = door || doorIs.current,
         change = (): void => {
           step();
           setUp(is);
@@ -321,8 +350,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         };
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
-      // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
-      if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
+      // A key normally ends the reveal. If it arrived during the import, or the browser itself already showed the way there, nothing is left to animate.
+      if (way === 'out' && !shown && outcomeWaits() && fold(change, FIRST.home)) return;
+      if (!between.current?.go(shown || entry?.hasSide() ? null : way, change)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
     if (here[target]) {
@@ -332,6 +362,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     }
     const entry = standing?.is === 'home' && !doorIs.current && !door && is === 'desk' ? listenForSide() : null;
     opening.current = entry;
+    // Its files hang: the page starts again where they were going, as when they are gone.
+    hangs.current = whenStuck(step);
     // The next product is there before the page changes, so nobody looks at an empty one.
     void bring(target).then(
       () => {
@@ -339,12 +371,14 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           entry?.cancel();
           return;
         }
+        hangs.current?.();
         run(entry);
       },
       // Its files are gone, as after a new version: the page starts again where they were going.
       (why: unknown) => {
         entry?.cancel();
         if (nav.current !== turn) return;
+        hangs.current?.();
         void stopped(why, step);
       },
     );
@@ -363,7 +397,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       const from = location.pathname + location.search + location.hash;
       if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)), from);
       if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)), from);
-      const at = whereIs(to);
+      // To the desk of a borrowed account they come with the trade they chose on Home.
+      const asked = to.room === 'desk' && !to.market ? chosen.current?.borrowed?.asked.read() : undefined,
+        market = asked && 'value' in asked ? asked.value.market : null,
+        at = whereIs(market ? { ...to, market } : to);
       go(at, () => history.pushState(null, '', hrefOf(at)));
     },
     [go, closed],
@@ -371,6 +408,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
     nav.current += 1;
+    hangs.current?.();
     history.replaceState(null, '', otherDoor(part, location, going));
     stand((was) => next(visitAt(location), was));
   }, []);
@@ -400,15 +438,17 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     if (at.market) {
       const url = new URL(location.href);
       url.searchParams.set('symbol', at.market);
+      if (at.part !== 'stop') url.searchParams.delete('stop');
       history.replaceState(history.state, '', url);
     }
     stand((was) => ({ ...was, at }));
   }, []);
   useEffect(() => {
     // Home and the phone walk their own steps; this hears a step from one product to another, and one between the pages of the door.
-    const back = (): void => {
+    const back = (e?: PopStateEvent): void => {
       const at = visitAt(location);
-      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current) go(at, () => undefined);
+      if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current)
+        go(at, () => undefined, undefined, e?.hasUAVisualTransition);
     };
     let wide = innerWidth;
     const resized = (): void => {
@@ -423,9 +463,11 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       window.removeEventListener('resize', resized);
     };
   }, [go]);
-  const house = useMemo(() => ({ plug, leave, out: leaveAccount }), [plug, leave]);
+  const out = useCallback(() => leaveAccount(plug), [plug]);
+  const house = useMemo(() => ({ plug, leave, out }), [plug, leave, out]);
   return (
     <>
+      {late ? <Waiting files askNow={reload} /> : null}
       <Suspense fallback={null}>
         {!stands ? null : now.is === 'phone' ? (
           <Phone key={`${person}:${now.n}`} {...house} scope={scope} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
@@ -436,11 +478,13 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
                   <Desk
                     {...house}
+                    plug={borrowed ?? plug}
                     scope={scope}
                     version={1}
                     bolder
                     at={lastDeskAt.current}
                     here={moved}
+                    ahead={ahead}
                     under={now.is === 'desk' && atDoor}
                   />
                 </DeskEntry.Provider>
@@ -486,6 +530,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 export function begin(): void {
   const door = doorBefore(location, pageSession.getState().session !== null);
   if (door) history.replaceState(null, '', door);
-  setUp(productOf(visitAt(location)));
+  const at = visitAt(location),
+    is = productOf(at);
+  setUp(is);
+  if (is === 'desk' && at.room !== 'door') early = listenForSearch();
   comeAlong();
 }

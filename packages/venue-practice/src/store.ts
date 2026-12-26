@@ -19,6 +19,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { moneyIn, newAccount, type AccountState, type PlacedOrder } from './account.js';
+import type { LentBook } from './books.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
 import { KeptLists } from './kept-lists.js';
@@ -226,6 +227,16 @@ export class PracticeStore {
     this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', 'listing', freeze([...kept.values()]));
   }
 
+  /** The accounts that the app lent in the last hours. Whose they are stands only here, and goes with the next write once nobody can ask any more. */
+  lent(): readonly LentBook[] {
+    const r = this.row('SELECT v FROM venue WHERE k = ?', 'lent');
+    return r ? thaw(text(r, 'v')) : [];
+  }
+
+  keepLent(all: readonly LentBook[]): void {
+    this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', 'lent', freeze(all));
+  }
+
   private statement(sql: string): StatementSync {
     const kept = this.prepared.get(sql);
     if (kept) return kept;
@@ -371,6 +382,13 @@ export class PracticeStore {
     );
     const body = text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state');
     return { ...stateOf(body), orders: new Map(orders.map((o) => [orderKey(o), o])) };
+  }
+
+  /** Every placed order on this account, oldest first, so replay can restore standing stops, targets, and limits at an earlier minute. */
+  allOrders(no: number): readonly PlacedOrder[] {
+    return this.rows('SELECT body FROM orders WHERE account = ? ORDER BY placed_at, seq', no).map((r) =>
+      thaw<PlacedOrder>(text(r, 'body')),
+    );
   }
 
   /** What this account is a copy of, and which account comes back without it. Null: it is no copy. */

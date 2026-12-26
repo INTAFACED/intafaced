@@ -18,6 +18,7 @@ import {
   venueClientOrderId,
   type AccountCopyForget,
   type AccountCopyFrom,
+  type AccountBefore,
   type AccountReading,
   type AccountCopyPast,
   type AccountCopyUndo,
@@ -314,6 +315,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const nobody = (): AccountChange => new AccountChange(newAccount(0, '', this.clock()), this.clock());
     const books = options.addresses
       ? new BorrowedBooks(options.addresses, {
+          lent: this.store.lent(),
+          keepLent: (all) => this.store.keepLent(all),
           now: () => this.clock().getTime(),
           ours: (address) => this.store.knows(address) || (this.copies?.pasted(address) ?? false),
           look: (source) => this.writeCopy(nobody(), source),
@@ -1432,6 +1435,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const now = entry?.order.price ?? mark;
     if (crossesTrigger(o.order.side, moved, now))
       this.refuse('venue_rejected', `this ${waitingName(o.order, trigger)} would go off at once: the price is ${formatAmount(now)}`);
+    const baseHistory =
+      o.triggerHistory && o.triggerHistory.length > 0
+        ? o.triggerHistory
+        : [{ atMs: o.placedAt.getTime(), triggerPrice: trigger.price, price: o.order.price }];
+    o.triggerHistory = [...baseHistory, { atMs: tx.now.getTime(), triggerPrice: intent.triggerPrice, price: intent.price }];
     tx.update(o, { trigger: moved, price: intent.price });
     return o.order;
   }
@@ -1935,6 +1943,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf(from === null ? copies.readingFor(visitor) : copies.readFor(visitor, from));
   }
 
+  async visitorBefore(visitor: string, reading: string): Promise<AsOf<AccountBefore | null>> {
+    return this.asOf(this.copying().beforeFor(visitor, reading));
+  }
+
+  async accountBefore(account: UserVenueAccount, reading: string): Promise<AsOf<AccountBefore | null>> {
+    return this.asOf(this.copying().before(this.of(account).owner, reading));
+  }
+
   async borrowedBooks(): Promise<AsOf<readonly BorrowedBook[]>> {
     return this.asOf(this.books?.list() ?? this.refuse('not_offered', 'no public account can be copied here'));
   }
@@ -2002,6 +2018,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           accountStartMs: copy ? copy.body.copiedAt.getTime() : s.createdAt.getTime(),
           isCopy: copy !== null,
           fills: localFills,
+          orders: this.store.allOrders(no),
           liqFillIds,
           positions,
           settings,

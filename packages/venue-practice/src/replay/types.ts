@@ -27,10 +27,13 @@ export interface ReplayInitialOrder {
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
   readonly kind: 'limit' | 'stop' | 'target';
+  readonly orderType?: 'limit' | 'market';
   readonly price: Amount;
   readonly triggerPrice: Amount | null;
   readonly size: Amount;
   readonly reduceOnly: boolean;
+  /** Seeded parent entry order ID when this exit is still waiting for that resting entry to fill at T0. */
+  readonly parentId?: string;
 }
 
 export interface ReplayStepQuote {

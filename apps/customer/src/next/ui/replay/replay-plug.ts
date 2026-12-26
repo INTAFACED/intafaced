@@ -3,7 +3,7 @@
  * with strictly pre-T0 candles (ending hidden) and intercepts the confirmed decision without ever
  * touching the user's real Plug or real account.
  */
-import { abs, add, cmp, div, isZero, max, mul, sub, toPixel, toStep } from '../../base/dec';
+import { abs, add, cmp, div, isZero, max, min, mul, sub, toPixel, toStep } from '../../base/dec';
 import { moved } from '../../base/at-price';
 import type {
   Account,
@@ -293,13 +293,15 @@ export type ReplayDecisionOutcome = { readonly ok: true } | { readonly ok: false
 export interface ReplayPlugOptions {
   readonly scenario: ReplayScenarioPublic;
   readonly onDecision: (decision: ReplayDecision) => Promise<ReplayDecisionOutcome>;
+  /** The boxes it opens with where it stands on the desk itself, in the places they have there. Its charts then show the hidden minutes as empty room. */
+  readonly boxes?: unknown;
 }
 
 /**
  * Creates a self-contained Plug locked to `scenario` at T0.
  * Never reads or writes to any real account; confirming any Review runs `onDecision`.
  */
-export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): Plug {
+export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOptions): Plug {
   const at = scenario.startMs;
   const marketById = new Map<MarketId, ReplayMarketInfo>(scenario.markets.map((m) => [m.symbol, m]));
   const posByMarket = new Map<MarketId, ReplayPosition>(scenario.positions.map((p) => [p.symbol, p]));
@@ -356,6 +358,57 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     at: scenario.startMs,
   }));
 
+  const isClosingTrigger = (pos: ReplayPosition, o: ReplayScenarioPublic['orders'][number], kind: 'stop' | 'target'): boolean => {
+    const closeSide: 'buy' | 'sell' = pos.side === 'long' ? 'sell' : 'buy';
+    return o.symbol === pos.symbol && o.kind === kind && o.reduceOnly && o.side === closeSide && o.triggerPrice !== null;
+  };
+  const closingTriggerCover = (pos: ReplayPosition, kind: 'stop' | 'target'): Dec => {
+    const total = scenario.orders.filter((o) => isClosingTrigger(pos, o, kind)).reduce<Dec>((sum, o) => add(sum, o.size), '0');
+    return min(pos.size, total);
+  };
+  const positionExit = (p: ReplayPosition, kind: 'stop' | 'target'): Exit | null => {
+    const highFirst = (p.side === 'long' && kind === 'stop') || (p.side === 'short' && kind === 'target');
+    const sorted = scenario.orders
+      .filter((o) => isClosingTrigger(p, o, kind))
+      .sort((a, b) => {
+        const ta = a.triggerPrice ?? '0';
+        const tb = b.triggerPrice ?? '0';
+        return highFirst ? cmp(tb, ta) : cmp(ta, tb);
+      });
+    const first = sorted[0];
+    if (!first || first.triggerPrice === null) return null;
+    let remaining = p.size;
+    const parts: { readonly size: Dec; readonly trigger: Dec }[] = [];
+    for (const ord of sorted) {
+      if (cmp(remaining, '0') <= 0 || ord.triggerPrice === null) break;
+      const take = min(remaining, ord.size);
+      if (cmp(take, '0') <= 0) continue;
+      parts.push({ size: take, trigger: ord.triggerPrice });
+      remaining = sub(remaining, take);
+    }
+    if (cmp(remaining, '0') > 0 && cmp(p.size, '0') > 0) {
+      const covered = sub(p.size, remaining);
+      return {
+        orderId: first.id,
+        trigger: first.triggerPrice,
+        result: null,
+        open: null,
+        covers: div(covered, p.size, 'floor'),
+        bare: remaining,
+      };
+    }
+    const aheadRaw = parts.reduce<Dec>((sum, pt) => add(sum, moved(p.side, pt.size, p.markPrice, pt.trigger)), '0');
+    const fee = parts.reduce<Dec>((sum, pt) => add(sum, replayFee(mul(pt.size, pt.trigger, 'half-up'), scenario.takerFeeBps)), '0');
+    const net = sub(add(p.unrealisedPnl, aheadRaw), fee);
+    return {
+      orderId: first.id,
+      trigger: first.triggerPrice,
+      result: net,
+      open: net,
+      ahead: sub(aheadRaw, fee),
+    };
+  };
+
   const positions: readonly Position[] = [...scenario.positions]
     .sort((a, b) => {
       if (a.symbol === scenario.primaryMarket && b.symbol !== scenario.primaryMarket) return -1;
@@ -366,8 +419,20 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const value = mul(p.size, p.markPrice, 'half-up');
       const room =
         p.liquidationPrice && cmp(p.markPrice, '0') > 0 ? div(abs(sub(p.markPrice, p.liquidationPrice)), p.markPrice, 'half-up') : null;
-      const stopOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'stop' && o.triggerPrice);
-      const targetOrd = scenario.orders.find((o) => o.symbol === p.symbol && o.kind === 'target' && o.triggerPrice);
+      const guards = scenario.orders.flatMap((o) =>
+        (isClosingTrigger(p, o, 'stop') || isClosingTrigger(p, o, 'target')) && o.triggerPrice !== null
+          ? [
+              {
+                orderId: o.id,
+                kind: o.kind === 'target' ? ('target' as const) : ('stop' as const),
+                trigger: o.triggerPrice,
+                covers: o.size,
+                state: 'armed' as const,
+                rests: 'exchange' as const,
+              },
+            ]
+          : [],
+      );
       return {
         market: p.symbol,
         side: p.side,
@@ -382,8 +447,9 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         liquidation: p.liquidationPrice,
         share: cmp(p.margin, '0') > 0 ? div(p.unrealisedPnl, p.margin, 'half-up') : null,
         room,
-        stop: stopOrd?.triggerPrice ? { ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps), orderId: stopOrd.id } : null,
-        target: targetOrd?.triggerPrice ? { ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps), orderId: targetOrd.id } : null,
+        stop: positionExit(p, 'stop'),
+        target: positionExit(p, 'target'),
+        guards,
         guardsRead: 'known',
         paid: null,
         openedAt: null,
@@ -412,16 +478,21 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     },
   ];
 
-  const dangers: readonly Danger[] = positions
-    .filter((p) => !p.stop)
-    .map((p) => ({
-      kind: 'no stop' as const,
-      market: p.market,
-      title: `${p.market.replace(/-PERP$/, '')} has no stop`,
-      words: `${p.market.replace(/-PERP$/, '')} has no stop at this minute.`,
-      cost: null,
-      fix: null,
-    }));
+  const ordersComplete =
+    (scenario.source === 'practice' || scenario.source === 'recorded') &&
+    !scenario.gaps.some((g) => g.includes('left out of the starting book'));
+  const dangers: readonly Danger[] = ordersComplete
+    ? positions
+        .filter((p) => !p.stop)
+        .map((p) => ({
+          kind: 'no stop' as const,
+          market: p.market,
+          title: `${p.market.replace(/-PERP$/, '')} has no stop`,
+          words: `${p.market.replace(/-PERP$/, '')} has no stop at this minute.`,
+          cost: null,
+          fix: null,
+        }))
+    : [];
 
   const who: Who = { as: 'person', name: null, blocked: null };
   const beforeShort: Short = { equity: scenario.startEquity, free: scenario.free, marginUsed: scenario.marginUsed };
@@ -740,10 +811,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
               ownIfTarget: ifTarget,
               ownAt: { stop: draft.stop === 'none' ? null : draft.stop, target: draft.target === 'none' ? null : draft.target },
               stops: {
-                covers: add(
-                  scenario.orders.some((o) => o.symbol === pos.symbol && o.kind === 'stop') ? pos.size : '0',
-                  draft.stop === 'none' ? '0' : size,
-                ),
+                covers: add(closingTriggerCover(pos, 'stop'), draft.stop === 'none' ? '0' : size),
                 of: add(pos.size, size),
               },
             }
@@ -978,7 +1046,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     let initial = first;
     // Open ten-minute replay charts on 1-minute candles with full chart width instead of the desk's 1-hour default.
     if (name === 'desk:boxes' && first === null) {
-      initial = replayDeskBoxes as T;
+      initial = (boxes ?? replayDeskBoxes) as T;
     } else if (name.startsWith('desk:chart:') && typeof first === 'object' && first !== null && 'step' in first) {
       initial = { ...(first as Record<string, unknown>), step: '1m' } as T;
     }
@@ -1027,6 +1095,7 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
   return {
     mode: 'practice',
     replayAt: scenario.startMs,
+    ...(boxes === undefined ? {} : { replayUntil: scenario.endMs }),
     who: fresh(who),
     markets: fresh(markets),
     quotes: fresh(quotesRecord),

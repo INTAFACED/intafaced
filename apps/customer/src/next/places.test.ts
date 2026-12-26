@@ -154,6 +154,7 @@ describe('an address from before', () => {
   // Catches: a notice, a push, a mail or a bookmark that opens Home, or nothing, where this app has the very thing it is about.
   it.each([
     ['/trade/futures?symbol=BTC-PERP', { room: 'desk', market: 'BTC-PERP' }],
+    ['/trade/futures?symbol=BTC-PERP&stop=1', { room: 'desk', market: 'BTC-PERP', part: 'stop' }],
     ['/trade/perps?symbol=xyz%3AGOLD-PERP', { room: 'desk', market: 'xyz:GOLD-PERP' }],
     ['/trade/futures/btc-perp', { room: 'desk', market: 'BTC-PERP' }],
     ['/trade/spot/BTC-USDT', { room: 'coin', part: 'BTC' }],

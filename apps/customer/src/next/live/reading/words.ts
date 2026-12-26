@@ -157,7 +157,16 @@ export const feesWords = (one: { fees: Scaled }) => `You paid ${money(one.fees)}
 /** `since`: where older trades are missing, a sum of all of them says from when on. */
 const reaching = (since: number | null, words: string) =>
   since === null ? words : `Since ${dayDate(since)} ${words.replace(/^./, (one) => one.toLowerCase())}`;
-export const costsWords = (one: { made: Scaled; fees: Scaled; funding: Scaled; left: Scaled; since: number | null }): string => {
+/** `coins`: they bought or sold coins as well, which these sums leave out and Activity doesn't, so the sentence says which trades it means. */
+export const costsWords = (one: {
+  made: Scaled;
+  fees: Scaled;
+  funding: Scaled;
+  left: Scaled;
+  since: number | null;
+  coins?: boolean;
+}): string => {
+  const trades = one.coins ? 'Your futures trades' : 'Your trades';
   const both = one.funding < ZERO;
   const cost = both ? one.fees - one.funding : one.fees;
   const took = `${both ? 'Fees and funding' : 'Fees'} took ${money(cost)}`;
@@ -165,11 +174,11 @@ export const costsWords = (one: { made: Scaled; fees: Scaled; funding: Scaled; l
   if (one.made > ZERO && one.left >= ZERO)
     return reaching(
       one.since,
-      `Your trades made ${money(one.made)} before costs. ${took} of it, ${share((cost * SCALE) / one.made)}${more}.`,
+      `${trades} made ${money(one.made)} before costs. ${took} of it, ${share((cost * SCALE) / one.made)}${more}.`,
     );
   if (one.made > ZERO)
-    return reaching(one.since, `Your trades made ${money(one.made)} before costs. ${took}${more}, so they lost ${money(one.left)}.`);
-  const lost = `Your trades lost ${money(one.left)}${one.since === null ? '' : ` ${sinceWords(one.since)}`}.`;
+    return reaching(one.since, `${trades} made ${money(one.made)} before costs. ${took}${more}, so they lost ${money(one.left)}.`);
+  const lost = `${trades} lost ${money(one.left)}${one.since === null ? '' : ` ${sinceWords(one.since)}`}.`;
   // funding that came in makes the loss smaller, so the fees can be more than what is left of it
   if (one.funding > ZERO) return `${lost} They paid ${money(cost)} in fees, and funding brought ${money(one.funding)}.`;
   return `${lost} ${money(cost)} of it is ${both ? 'fees and funding' : 'fees'}.`;

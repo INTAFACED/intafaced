@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Market, Level, Print } from '../../../plug';
 import { add, cmp, sub, mul, toPixel } from '../../../base/dec';
+import { short } from '../../../base/format';
 import {
   useNow,
   Buffered,
@@ -27,6 +28,8 @@ import { Head } from '../look';
 import { fit, useFinish, whole } from '../look/finish';
 import { useFrame } from '../parts';
 import { Spark, useBox, useBars } from '../chart';
+import { Rungs } from '../recorded/Rungs';
+import { useRecorded } from '../recorded/now';
 
 /** Every size of a market with the same number of decimals: the points stand under each other. */
 const places = (step: string) => step.split('.')[1]?.length ?? 0;
@@ -35,11 +38,14 @@ function depthRows(levels: readonly Level[]) {
   return levels.map((l) => ({ ...l, total: (sum = add(sum, l.size)) }));
 }
 type Depth = ReturnType<typeof depthRows>;
+/** Of a coin that costs a fraction of a cent the sums are nine figures long and run into the sizes beside them. Then they are said short. */
+const LONG_SUM = 10_000_000;
 const Ladder = memo(function Ladder({ rows, max, ask = false, m }: { rows: Depth; max: number; ask?: boolean; m: Market }) {
   const { at } = useShell(),
     p = usePlug(),
     orders = useFeed(p.orders),
-    fine = places(m.sizeStep);
+    fine = places(m.sizeStep),
+    long = max >= LONG_SUM;
   const own = new Set(
     val(orders)
       ?.filter((o) => o.market === m.id && o.kind === 'limit' && o.price)
@@ -63,7 +69,7 @@ const Ladder = memo(function Ladder({ rows, max, ask = false, m }: { rows: Depth
           <i style={{ width: Math.min(100, (toPixel(l.total) / Math.max(max, 1e-12)) * 100) + '%' }} />
           <span className={ask ? 'neg' : 'pos'}>{price(l.price, m)}</span>
           <span>{number(l.size, fine)}</span>
-          <span>{number(l.total, Math.min(3, fine))}</span>
+          <span>{long ? short(l.total) : number(l.total, Math.min(3, fine))}</span>
         </button>
       ))}
     </div>
@@ -422,6 +428,8 @@ export function Trades({ m }: { m: Market }) {
   );
 }
 export function BookBox({ m }: { m: Market }) {
+  // Nobody recorded a book: in the recorded hour its place says what the position is worth at each price.
+  if (useRecorded()) return <Rungs m={m} />;
   return (
     <section className="panel book">
       <Head name="Order book" />

@@ -862,7 +862,7 @@ test('asking about several versions at once still finds the try that failed, and
 
 // Catches: a beta that restarts its services under whoever is clicking after every merge, one that holds back a change of the
 // screens alone with them, and an ask for a move that waits all the same.
-test('services restart at most once in 15 minutes, a change of the screens alone goes at once, and an ask takes the rest', async () => {
+test('services restart at most once in 5 minutes, a change of the screens alone goes at once, and an ask takes the rest', async () => {
   const paths = home();
   const at = Date.parse('2026-11-23T09:00:00Z');
   const minutes = (n) => at + n * 60_000;
@@ -890,9 +890,9 @@ test('services restart at most once in 15 minutes, a change of the screens alone
     'tooling/scripts/a.mjs',
   ]) {
     changed[THIRD] = [...changed[NEW], file];
-    assert.deepEqual(await takes(minutes(14)), [NEW, THIRD], file);
+    assert.deepEqual(await takes(minutes(4)), [NEW, THIRD], file);
   }
-  assert.deepEqual(await takes(minutes(15)), [THIRD, null], 'the services have run long enough');
+  assert.deepEqual(await takes(minutes(5)), [THIRD, null], 'the services have run long enough');
   assert.deepEqual(await takes(minutes(1), { asked: true }), [THIRD, null], '`move`');
   askMove(paths, { sha: NEW });
   fs.rmSync(paths.moveNow);
@@ -916,7 +916,7 @@ test('services restart at most once in 15 minutes, a change of the screens alone
 });
 
 // Catches: the rest of the services taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
-// version that broke testers or never came up, every 15 minutes.
+// version that broke testers or never came up, every 5 minutes.
 test('a version testers were taken off, or that never came up, stays away through the rest and after it', async () => {
   for (const broke of ['held', 'refused']) {
     const paths = home();

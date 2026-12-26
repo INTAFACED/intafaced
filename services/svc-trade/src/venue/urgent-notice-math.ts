@@ -5,6 +5,7 @@
  * `features/trade/screen/futures/exit-figures.ts`, and `live/risk/dangers.ts` using scaled bigint
  * `@intafaced/ledger-client/money` arithmetic (zero floats).
  */
+import { wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueOrder, UserVenuePosition, VenueCandle } from '@intafaced/venue-contracts';
 
@@ -316,6 +317,22 @@ export function evaluateUnprotected({ position, cover, mainEquity, worstDay }: U
   const bareValue = mul(bareSize, position.markPrice, 'ceil');
   const historyMove = position.side === 'long' ? (worstDay?.down ?? null) : (worstDay?.up ?? null);
   const hasHistory = historyMove !== null && historyMove > ZERO;
+
+  // Shared `no_stop_prod_wd_liq` rule: bare trades without a stop notify ONLY when
+  // the coin's worst day this year (or 10% fallback) would force-close the trade.
+  // Partial stops, late stops, and near forced closes stay unchanged.
+  if (
+    danger === 'no_stop' &&
+    !wouldWorstDayForceClose({
+      side: position.side,
+      mark: formatAmount(position.markPrice),
+      liquidation: position.liquidationPrice.known ? formatAmount(position.liquidationPrice.value) : null,
+      worstDayMove: hasHistory ? formatAmount(historyMove) : null,
+    })
+  ) {
+    return null;
+  }
+
   const raw = hasHistory ? mul(bareValue, historyMove, 'ceil') : div(bareValue, TEN, 'ceil');
   const basis: UrgentNoticeBasis = hasHistory ? 'worst_day' : 'ten_pct';
   const cap = maxRealLoss(position, bareSize, mainEquity);

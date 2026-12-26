@@ -130,6 +130,24 @@ function after(s: Seen, a: Answer, at?: string): Do {
     case 'asks':
       return prove(s, a.ask);
     case 'refused':
+      if (a.code === 'push_needs_code' && s.plug.person) {
+        const p = s.plug.person;
+        return {
+          to: 'ask',
+          ask: {
+            title: 'Confirm alerts on this device',
+            note: a.words,
+            go: 'Confirm',
+            fields: [field('code', '6-digit code', '')],
+            done: (v) => {
+              const code = v['code']?.trim() ?? '';
+              return !/^\d{6}$/.test(code)
+                ? { field: 'code', words: 'Type the 6-digit code.' }
+                : work(async () => after(s, await p.do({ do: 'tell me by', way: 'push', to: code }), 'code'));
+            },
+          },
+        };
+      }
       return { ...told(a.words, false), ...(at ? { field: at } : a.field ? { field: a.field } : {}) };
     case 'unanswered':
       return told(a.words, false);
@@ -142,7 +160,7 @@ function formOf({ host }: Seen, what: PersonOrder['do'], id?: string): Do | null
 }
 /** An order as its form is asked for: what it is about goes along, so that the form sends this very order. A switch has no form: null. */
 export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } | null {
-  if (o.do === 'be findable' || o.do === 'tell me about') return null;
+  if (o.do === 'be findable' || o.do === 'tell me about' || o.do === 'tell me by') return null;
   const id = 'id' in o ? o.id : o.do === 'looked over' ? o.what : o.do === 'freeze' ? o.why : undefined;
   return { do: o.do, ...(id ? { id } : {}) };
 }
@@ -943,15 +961,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       );
     const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
     for (const w of tell?.ways ?? [])
-      if (w.way !== 'app' && w.state !== 'off') {
-        const way = w.way;
-        type(
-          'tell me by',
-          `reach ${way}`,
-          `Reach me ${by2[way]}`,
-          'notifications tell',
-          [{ ...field('to', 'Where'), hint: w.to ?? 'empty turns it off', free: true }],
-          (v) => ({ do: 'tell me by', way, to: v['to'] || null }),
+      if (w.way === 'push' && w.state !== 'off' && p.can('tell me by')) {
+        const here = w.state === 'on' && w.here === true;
+        one(
+          'reach push',
+          here ? 'Turn off alerts on this device' : 'Allow alerts on this device',
+          'notifications push alerts tell me device warnings',
+          person(s, { do: 'tell me by', way: 'push', to: here ? null : 'this-device' }, 'Alerts on this device'),
         );
       }
     for (const a of tell?.about ?? [])

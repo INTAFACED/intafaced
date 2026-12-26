@@ -90,9 +90,9 @@ export interface Access {
 }
 
 export const ALLOW: Readonly<Record<Exclude<Allow, 'fee'>, string>> = {
-  trading: 'Allow this tab to trade for you. Your wallet signs once; it can trade, and never withdraw.',
+  trading: 'Allow this browser to trade for you, only this once. It can never withdraw.',
   stops:
-    'Allow INTAFACED to run your stops: on each part of an order that fills in parts, and on coins you own. Your wallet signs once; it can trade, and never withdraw.',
+    'Allow INTAFACED to run your stops, only this once: on each part of an order that fills in parts, and on coins you own. It can trade for you, and never withdraw.',
 };
 const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Connect declined': 'The wallet was not connected. Nothing was sent.',

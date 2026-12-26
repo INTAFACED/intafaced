@@ -1,18 +1,21 @@
 /**
  * The way from Home into the desk and back, tied to this page. What it draws is in `enter/load.ts`; here is only when the two change places and
- * where the desk stands. The app draws one of them at a time, so the desk is built under the closed canvas, and then loads where it stands.
+ * where the desk stands. The app draws one of them at a time, so the desk is built under the closed canvas, and then loads where it stands. On the way
+ * back the desk that was left stands over Home until it is folded away (`enter/stays.ts`).
  */
+import { way } from './base/way';
 import { BACK, LOADS, LOADS_FIRST, measure, waiting, type Place, type Stage, type Take } from './enter/load';
+import { willStay, type Stays } from './enter/stays';
 
-/** First visit keeps its full outward welcoming hairline (~760 ms); repeated visits and Home return stay crisp at ~85 ms. */
-const MOST = { first: 840, again: 90, back: 85 },
-  LEAST = { first: 600, again: 70, back: 70 };
+/** How long each way takes. The first time it can be watched: ~760 ms in, ~420 ms back. After that both are crisp, ~85 ms, and back is never the slower one. */
+const MOST = { in: { first: 840, again: 90 }, out: { first: 420, again: 85 } },
+  LEAST = { in: { first: 600, again: 70 }, out: { first: 400, again: 45 } };
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
 const PATIENCE = 600;
 
 export interface Way {
-  /** False: this person asked for less movement, and nothing was called. */
-  go(to: 'in' | 'out', change: () => void): boolean;
+  /** `whole`: as long as the first time. False: nothing moves (`to` is null, or this person asked for less movement), and `change` was not called. What still moved has ended. */
+  go(to: 'in' | 'out' | null, change: () => void, whole?: boolean): boolean;
   close(): void;
 }
 interface Run {
@@ -32,8 +35,12 @@ interface Run {
   shown: number;
   /** Viewport size at the start of the run so only real viewport resizes end the animation. */
   size: { w: number; h: number };
+  /** Only on the way back: the desk that is left. */
+  desk: Stays | null;
 }
 
+/** The second half of a double press belongs to the first: it never leads straight back. Counted from when the hand came down, however late the page hears of it. */
+const ONE_PRESS = 350;
 const door = (): Place => {
   const r = document.querySelector('.glass .door')?.getBoundingClientRect();
   return r?.width ? { x: r.x, y: r.y, w: r.width, h: r.height } : { x: 14, y: innerHeight - 80, w: 58, h: 66 };
@@ -45,8 +52,9 @@ export function openWay(): Way {
   let run: Run | null = null,
     raf = 0,
     switching = false,
-    been = false;
-  const hand = { x: -1, y: -1 };
+    pressed = { at: -ONE_PRESS, x: -1, y: -1 };
+  const been = { in: false, out: false },
+    hand = { x: -1, y: -1 };
   const canvas = document.createElement('canvas'),
     over = document.createElement('div');
   over.hidden = true;
@@ -78,9 +86,12 @@ export function openWay(): Way {
       raf = 0;
     }
     if (was?.change) was.change();
+    was?.desk?.end();
     over.hidden = true;
+    if (was) way.runs = false;
   };
   const paint = (one: Run, now: number): void => {
+    if (one.take.stands) one.desk?.leave(one.take.stands(one.at, one.stage), one.stage.k);
     if (!one.waits) return one.take.paint(pen!, one.at, one.stage);
     waiting(pen!, now - one.waits, one.stage);
   };
@@ -104,6 +115,8 @@ export function openWay(): Way {
       }
     } else {
       one.shown += 1;
+      // The first picture holds the desk and Home at once, and a very large window needs a while for it: what moves starts from there, so that it never jumps.
+      if (one.desk && one.least === LEAST.out.first && one.shown === 2) one.until = Math.max(one.until, now + one.least - 40);
       const left = one.take.ms - one.at;
       one.at += Math.min(50, Math.max(0, now - one.last)) * Math.max(one.pace, left / Math.max(16, one.until - now));
       if (one.change && one.at >= one.take.front) {
@@ -134,36 +147,47 @@ export function openWay(): Way {
     end();
   };
   const press = (e: PointerEvent): void => {
+    Object.assign(hand, { x: e.clientX, y: e.clientY });
     if (run && !run.change && !over.contains(e.target as Node | null)) end();
   };
   const moved = (e: PointerEvent): void => {
     Object.assign(hand, { x: e.clientX, y: e.clientY });
     if (run) syncPointer(run);
   };
+  const twice = (e: MouseEvent): void => {
+    if (e.timeStamp - pressed.at >= ONE_PRESS || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 8) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
   const resized = (): void => {
     if (!run || switching) return;
     if (innerWidth !== run.size.w || innerHeight !== run.size.h) end();
   };
   over.addEventListener('pointerdown', block);
+  for (const kind of ['pointerdown', 'mousedown', 'click'] as const) window.addEventListener(kind, twice, true);
   window.addEventListener('keydown', key, true);
   window.addEventListener('pointerdown', press, { capture: true, passive: true });
   window.addEventListener('pointermove', moved, { capture: true, passive: true });
   window.addEventListener('resize', resized);
 
   return {
-    go(to, change) {
+    go(to, change, whole = false) {
       end();
-      if (!pen || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+      if (!to || !pen || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
       fit();
       const now = performance.now(),
-        first = to === 'in' && !been,
-        may = to === 'out' ? MOST.back : first ? MOST.first : MOST.again,
-        least = to === 'out' ? LEAST.back : first ? LEAST.first : LEAST.again;
-      been ||= to === 'in';
-      const take = to === 'in' ? (first ? LOADS_FIRST : LOADS) : BACK;
-      const atDoor = door();
+        time = been[to] && !whole ? 'again' : 'first',
+        may = MOST[to][time],
+        least = LEAST[to][time],
+        k = devicePixelRatio;
+      been[to] = true;
+      pressed = { at: now, ...hand };
+      const atDoor = door(),
+        // What is left is measured and kept while it still stands.
+        left = to === 'out' ? measure(document, 1, k, canvas.width, canvas.height, atDoor) : null,
+        stay = left && willStay();
       run = {
-        take,
+        take: to === 'in' ? (time === 'first' ? LOADS_FIRST : LOADS) : BACK,
         stage: bare(atDoor),
         change,
         at: 8,
@@ -174,7 +198,9 @@ export function openWay(): Way {
         waits: 0,
         shown: 0,
         size: { w: innerWidth, h: innerHeight },
+        desk: null,
       };
+      way.runs = true;
       over.hidden = false;
       over.style.pointerEvents = 'auto';
       let paintedAt = now;
@@ -189,11 +215,26 @@ export function openWay(): Way {
       }
       fit();
       run.size = { w: innerWidth, h: innerHeight };
+      if (to === 'out') {
+        // Home stands behind the desk already: what came in when it was first opened doesn't come in once more.
+        for (const one of document.querySelector('.glass')?.getAnimations?.({ subtree: true }) ?? [])
+          // One that never ends goes on, and so does one that follows a list as it is scrolled.
+          if (one instanceof CSSAnimation && one.timeline === document.timeline && one.effect?.getComputedTiming().endTime !== Infinity)
+            one.finish();
+        const desk = stay?.() ?? null,
+          at = door(),
+          home = bare(at).door;
+        // Its files were let go, or another room stands there: nothing is left that could be folded away.
+        if (!desk || !left) {
+          end();
+          return true;
+        }
+        Object.assign(run, { desk, stage: { ...left, door: home } });
+      }
       paintedAt = performance.now();
       run.last = paintedAt;
+      run.until = Math.max(run.until, paintedAt + least);
       if (to === 'in') {
-        run.until = Math.max(run.until, paintedAt + least);
-        const k = devicePixelRatio;
         const stage = stands() ? measure(document, 1, k, canvas.width, canvas.height, atDoor) : null;
         if (stage) run.stage = stage;
         else run.waits = paintedAt;
@@ -205,6 +246,7 @@ export function openWay(): Way {
     },
     close() {
       end();
+      for (const kind of ['pointerdown', 'mousedown', 'click'] as const) window.removeEventListener(kind, twice, true);
       over.removeEventListener('pointerdown', block);
       window.removeEventListener('keydown', key, true);
       window.removeEventListener('pointerdown', press, true);

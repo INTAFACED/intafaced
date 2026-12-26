@@ -599,7 +599,13 @@ export const venueIsolatedMarginSchema = z.object({
 export type VenueIsolatedMargin = z.infer<typeof venueIsolatedMarginSchema>;
 
 const venueMarginTiersSchema = z.array(
-  z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema }),
+  z.object({
+    fromNotional: decimalSchema,
+    maxLeverageBps: z.number().int().positive(),
+    maintenanceRate: decimalSchema,
+    /** With several steps nothing can be worked out without it. */
+    maintenanceDeduction: decimalSchema.optional(),
+  }),
 );
 export const venueRiskLimitsSchema = z.object({ symbol: z.string(), tiers: venueMarginTiersSchema.nullable() });
 
