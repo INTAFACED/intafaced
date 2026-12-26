@@ -326,7 +326,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     [],
   );
   /** `back`: where the door they go to leads back to. `shown`: the browser itself already drew this step. */
-  const go = useCallback((at: Visit, step: () => void, { back, shown = false }: { back?: string; shown?: boolean } = {}) => {
+  const go = useCallback((at: Visit, step: () => void, back?: string, shown = false) => {
     const turn = ++nav.current,
       is = productOf(at, back),
       door = at.room === 'door',
@@ -390,8 +390,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     (to: Visit) => {
       // It leads back to where they are now.
       const from = location.pathname + location.search + location.hash;
-      if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)), { back: from });
-      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)), { back: from });
+      if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)), from);
+      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)), from);
       // To the desk of a borrowed account they come with the trade they chose on Home.
       const asked = to.room === 'desk' && !to.market ? chosen.current?.borrowed?.asked.read() : undefined,
         market = asked && 'value' in asked ? asked.value.market : null,
@@ -442,7 +442,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     const back = (e?: PopStateEvent): void => {
       const at = visitAt(location);
       if (productOf(at) !== standing?.is || at.room === 'door' || doorIs.current)
-        go(at, () => undefined, { shown: e?.hasUAVisualTransition });
+        go(at, () => undefined, undefined, e?.hasUAVisualTransition);
     };
     let wide = innerWidth;
     const resized = (): void => {
