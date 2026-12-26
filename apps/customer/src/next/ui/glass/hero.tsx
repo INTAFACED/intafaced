@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { isWithout } from '../../base/fired.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
-import { add, sign, toPixel } from '../../base/dec.ts';
+import { abs, add, neg, sign, toPixel } from '../../base/dec.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
@@ -416,7 +416,7 @@ const NONE = { read: () => ({ is: 'loading' as const }), watch: () => () => {} }
 /** Money that came in or went out, and what each trade that ended had made. */
 function marksOf(plug: Plug, came: readonly Event[]): readonly Mark[] {
   const out: Mark[] = [];
-  for (const e of came) out.push({ t: e.at, v: e.what === 'withdrawal' ? -Math.abs(toPixel(e.amount!)) : toPixel(e.amount!), is: 'money' });
+  for (const e of came) out.push({ t: e.at, amount: e.what === 'withdrawal' ? neg(abs(e.amount!)) : e.amount!, is: 'money' });
   for (const t of known(everyTrade(plug)?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
   return out;
 }
