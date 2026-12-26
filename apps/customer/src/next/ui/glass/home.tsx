@@ -1,7 +1,7 @@
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useReading } from '../first/book.tsx';
+import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
@@ -131,7 +131,8 @@ function GlassBody({
   under: boolean;
   onLead: ((market: string) => void) | undefined;
 }): JSX.Element {
-  const reading = useReading();
+  const reading = useReading(),
+    copiedAt = useCopiedAt();
   const plug = usePlug(),
     open = useOpen();
 
@@ -166,7 +167,7 @@ function GlassBody({
     again = !!holdings?.length && [plug.holdings, plug.account].some((one) => one.read().is === 'loading'),
     trades = ownFirst(
       [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
-      reading?.copiedAt ?? null,
+      copiedAt,
     );
   // Somebody who has just signed in stands in this same Home: what a visitor saw stays where it is until their own is read.
   const comesIn = useRef(false);
@@ -759,6 +760,7 @@ const lengthOf = (p: Position): number => `${p.side} ${p.leverage}×, ${cash(p.v
 const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   const reading = useReading(),
+    copiedAt = useCopiedAt(),
     scenario = useScenario(),
     projected = scenario ? scenario.result?.ends.get(id) : reading?.projected(id);
   const plug = usePlug(),
@@ -777,7 +779,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
             tone(p.profit),
             p.share ? pct(p.share, 1) : '',
             p.share ? tone(p.share, 3) : '',
-            openedHere(p, reading?.copiedAt ?? null) ? 'yours' : '',
+            openedHere(p, copiedAt) ? 'yours' : '',
           ].join('|')
         : '';
     }),

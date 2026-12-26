@@ -288,6 +288,13 @@ const ReadingIs = createContext<
   | null
 >(null);
 export const useReading = () => useContext(ReadingIs);
+/** When the account that stands here was copied, also once the reading was closed and Home is their ordinary one. Null: it is no copy, or only read. */
+export function useCopiedAt(): number | null {
+  const { copy } = usePlug(),
+    reading = useReading(),
+    now = useKnown(copy?.seen ?? copy?.now);
+  return reading ? reading.copiedAt : now?.at === 'copied' ? now.made.copied : null;
+}
 
 function Reading({
   first,

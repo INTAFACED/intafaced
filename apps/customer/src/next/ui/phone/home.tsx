@@ -5,7 +5,7 @@ import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useReading } from '../first/book.tsx';
+import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
 import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
@@ -352,7 +352,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     ),
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
-  const copiedAt = reading?.copiedAt ?? null;
+  const copiedAt = useCopiedAt();
   const trades = useKept([positions?.map((p) => p.market + p.size + openedHere(p, copiedAt)).join()], () =>
     ownFirst(
       [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
@@ -985,7 +985,7 @@ const MOST = 8;
 function TradeRows({ rows }: { rows: readonly RiskInTrade[] }) {
   const [every, showEvery] = useState(false);
   const reading = useReading();
-  const copiedAt = reading?.copiedAt ?? null;
+  const copiedAt = useCopiedAt();
   // Start with what they opened on a copy themselves, then with the largest loss. A live price tick must never move a row during a swipe.
   const ids = useKept(
     [
@@ -1109,6 +1109,7 @@ function LastTrade({ p }: { p: Position }): JSX.Element {
 }
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   const reading = useReading(),
+    copiedAt = useCopiedAt(),
     scenario = useScenario(),
     projected = scenario ? scenario.result?.ends.get(id) : reading?.projected(id);
   const plug = usePlug(),
@@ -1147,7 +1148,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         <>
           {b}
           {p ? <em>{p.leverage}×</em> : null}
-          {p && openedHere(p, reading?.copiedAt ?? null) ? <i className="ft-yours">By you</i> : null}
+          {p && openedHere(p, copiedAt) ? <i className="ft-yours">By you</i> : null}
         </>
       }
       sub={
