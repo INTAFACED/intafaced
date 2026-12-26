@@ -793,7 +793,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
       <span className="name">
         <b>
           {b}
-          {yours ? <i className="ft-yours">Yours</i> : null}
+          {yours ? <i className="ft-yours">By you</i> : null}
         </b>
         <small>
           {side ? (

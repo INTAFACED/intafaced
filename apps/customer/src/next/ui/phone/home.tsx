@@ -1147,7 +1147,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         <>
           {b}
           {p ? <em>{p.leverage}×</em> : null}
-          {p && openedHere(p, reading?.copiedAt ?? null) ? <i className="ft-yours">Yours</i> : null}
+          {p && openedHere(p, reading?.copiedAt ?? null) ? <i className="ft-yours">By you</i> : null}
         </>
       }
       sub={
