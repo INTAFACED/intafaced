@@ -1165,6 +1165,9 @@ interface OrderHistoryCacheEntry {
   readonly types: Map<string, VenueOrderType>;
 }
 
+type OneLeg = NonNullable<AcceptedAction['legs']>[number];
+const wasTaken = (leg: OneLeg | undefined) => leg?.definite === true && leg.accepted;
+
 interface OpenOrdersSnapshot {
   readonly account: UserVenueAccount;
   readonly generation: string | undefined;
@@ -1205,6 +1208,7 @@ export class UserVenueDoor {
   private orderHistoryEpoch = 0;
 
   private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
+  private readonly ordersElsewhere = new Set<string>();
   private readonly orderLabelCache = new Map<string, CachedOrderLabel>();
   private readonly sessionSignIns = new Map<string, ReadonlySet<string>>();
   private readonly orderHistoryPages = new Map<string, OrderHistoryCacheEntry>();
@@ -1232,6 +1236,16 @@ export class UserVenueDoor {
   private forgetOrderHistory(userId: string, account: UserVenueAccount): void {
     this.orderHistoryEpoch += 1;
     this.orderHistoryPages.delete(`${userId}:${account.venueId}:${account.owner.toLowerCase()}:${account.subAccount ?? ''}`);
+  }
+
+  // An order the venue took, and doesn't have on the account that stands behind this address now, was sent for another account
+  // of that person (a copy they have since left). No account ever gets another one's order, so this one is asked only once.
+  private keepElsewhere(key: string, { lastOutcome }: StoredVenueAction): void {
+    if (!lastOutcome?.definite || this.deps.now().getTime() - lastOutcome.asOf.getTime() < EXITS_SETTLE_MS) return;
+    this.ordersElsewhere.delete(key);
+    this.ordersElsewhere.add(key);
+    const [oldest] = this.ordersElsewhere;
+    if (this.ordersElsewhere.size > FINISHED_ORDERS_KEPT && oldest !== undefined) this.ordersElsewhere.delete(oldest);
   }
 
   private getFinished(key: string): { readonly value: UserVenueOrder; readonly asOf: Date } | undefined {
@@ -4560,7 +4574,7 @@ export class UserVenueDoor {
       const entryFinal =
         entryLeg?.definite === true && entryLeg.accepted && entryLeg.order !== null && VENUE_ORDER_FINAL[entryLeg.order.status];
       if (!entryFinal) {
-        const entry = await this.orderOnVenue(p, group.entry, readsForAccount);
+        const entry = await this.orderOnVenue(row, group.entry, { ...readsForAccount, taken: wasTaken(entryLeg) });
         if (!entry?.value || !VENUE_ORDER_FINAL[entry.value.status]) return [];
       }
       const reads = await Promise.all(
@@ -4568,7 +4582,7 @@ export class UserVenueDoor {
           const { clientOrderKey } = exit;
           const exitLeg = acceptedLegs?.[index + 1];
           if (exitLeg?.definite && !exitLeg.accepted) return null;
-          const read = await this.orderOnVenue(p, exit, readsForAccount);
+          const read = await this.orderOnVenue(row, exit, { ...readsForAccount, taken: wasTaken(exitLeg) });
           if (!read?.value) return null;
           return {
             actionKey: clientOrderKey,
@@ -4615,16 +4629,19 @@ export class UserVenueDoor {
   }
 
   private async orderOnVenue(
-    p: PreparedVenueAction,
+    row: StoredVenueAction,
     { clientOrderKey, symbol }: PlaceUserOrderIntent,
     {
       snapshot,
       lookup,
+      taken,
     }: {
       snapshot: OpenOrdersSnapshot | null;
       lookup: (id: string) => ReturnType<UserVenueDoor['practiceFinals']> | null;
+      taken: boolean;
     },
   ): Promise<{ readonly value: UserVenueOrder | null; readonly asOf: Date } | null> {
+    const p = row.prepared;
     const cloid = venueClientOrderId(p.venueId, clientOrderKey).toLowerCase();
     const open = snapshot && sameVenueAccount(p.account, snapshot.account) ? snapshot : null;
     const doneKey = this.finishedKey(p.account, cloid, open?.generation);
@@ -4635,6 +4652,7 @@ export class UserVenueDoor {
       if (VENUE_ORDER_FINAL[resting.status]) this.keepFinished(doneKey, { value: resting, asOf: open.asOf });
       return { value: resting, asOf: open.asOf };
     }
+    if (open?.generation && this.ordersElsewhere.has(doneKey)) return { value: null, asOf: open.asOf };
     const history = open?.generation ? await lookup(cloid) : null;
     const ordered = history?.byId.get(cloid);
     if (history && ordered && ordered.symbol === symbol) {
@@ -4653,6 +4671,7 @@ export class UserVenueDoor {
       throw new VenueRefusalError({ venueId: p.venueId, code: 'venue_down', detail: 'the account changed while reading its exits' });
     if (read.value && VENUE_ORDER_FINAL[read.value.status])
       this.keepFinished(this.finishedKey(p.account, cloid, read.account), { value: read.value, asOf: read.asOf });
+    if (open?.generation && read.value === null && taken) this.keepElsewhere(doneKey, row);
     return read;
   }
 
@@ -4865,6 +4884,8 @@ export class UserVenueDoor {
       if (VENUE_ORDER_FINAL[resting.status]) this.keepFinished(doneKey, { value: resting, asOf: open.asOf });
       return { ...base, state: 'accepted', order: resting, asOf: open.asOf };
     }
+    if (accepted && open?.generation && this.ordersElsewhere.has(doneKey))
+      return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
     const asked = this.deps.now();
     let read: Awaited<ReturnType<UserVenue['orderByClientId']>>;
     try {
@@ -4894,7 +4915,10 @@ export class UserVenueDoor {
       }
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
-    if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
+    if (accepted) {
+      if (open?.generation) this.keepElsewhere(doneKey, row);
+      return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };
+    }
     const lapsed = await this.lapsedUnanswered(userId, row, asked);
     if (lapsed) return { ...base, state: 'refused', refusal: lapsed.refusal, order: null, asOf: lapsed.asOf };
     return { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: read.asOf };

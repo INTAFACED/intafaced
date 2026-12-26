@@ -1123,6 +1123,80 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
     expect(singles).toHaveBeenCalledTimes(40);
   });
 
+  // Catches: every stop a person ever set on a copy they have left being asked for again at each look, more with every copy.
+  it('asks an account once for the orders of a copy it replaced, and again when that copy is back', async () => {
+    const venueId = sim.venue.id;
+    const account = { venueId, owner, subAccount: null };
+    const now = new Date(TEST_NOW_MS);
+    const signed = { digest: '0xdigest', signature: '0xsig', signedBy: owner };
+    const sentAt = new Date(TEST_NOW_MS - 600_000);
+    let standing = '1';
+    const held = new Map<string, UserVenueOrder>();
+    const taken = (order: UserVenueOrder) => ({ definite: true, accepted: true, venueRef: null, order, asOf: sentAt }) as const;
+    const orderOf = (key: string, status: UserVenueOrder['status']) => {
+      const id = venueClientOrderId(venueId, key);
+      const order = partial<UserVenueOrder>({ venueClientOrderId: id, symbol: 'BTC-PERP', status });
+      held.set(id, partial<UserVenueOrder>({ ...order, status: status === 'open' ? 'canceled' : status }));
+      return order;
+    };
+    const stop = partial<PlaceUserOrderIntent>({
+      kind: 'place_order',
+      symbol: 'BTC-PERP',
+      trigger: { price: a('55000'), source: 'mark', role: 'stop_loss' },
+    });
+    const single = Array.from({ length: 5 }, (_, i) => {
+      const clientOrderKey = `protection:${owner.toLowerCase()}:stop_loss:${i}`;
+      return partial<StoredVenueAction>({
+        businessKey: clientOrderKey,
+        createdAt: sentAt,
+        signature: signed,
+        prepared: partial<PreparedVenueAction>({
+          venueId,
+          account,
+          intent: { ...stop, clientOrderKey },
+          venueClientOrderId: venueClientOrderId(venueId, clientOrderKey),
+        }),
+        lastOutcome: taken(orderOf(clientOrderKey, 'open')),
+      });
+    });
+    const grouped = Array.from({ length: 5 }, (_, i) => {
+      const actionKey = `order:${owner}:left:${i}`;
+      const entry = partial<PlaceUserOrderIntent>({ kind: 'place_order', symbol: 'BTC-PERP', clientOrderKey: `${actionKey}:entry` });
+      const exit = { ...stop, clientOrderKey: `${actionKey}:stop_loss`, parentClientOrderKey: entry.clientOrderKey };
+      const legs = [taken(orderOf(entry.clientOrderKey, 'filled')), taken(orderOf(exit.clientOrderKey, 'open'))];
+      return partial<StoredVenueAction>({
+        businessKey: actionKey,
+        createdAt: sentAt,
+        signature: signed,
+        prepared: partial<PreparedVenueAction>({ venueId, account, intent: { kind: 'place_orders', actionKey, orders: [entry, exit] } }),
+        lastOutcome: { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: sentAt },
+      });
+    });
+    const answer = <T>(value: T) => ({ venueId, account: standing, value, asOf: now });
+    const asked = vi.fn((id: string) => answer(standing === '1' ? (held.get(id) ?? null) : null));
+    const d = door({
+      store: partial<PreparedActionStore>({ listSignedPlaceOrders: async () => grouped, listSignedTriggerOrders: async () => single }),
+      now: () => now,
+      connect: async () =>
+        partial<ConnectedUserVenue>({
+          venue: { ...sim.venue, practice: true },
+          openOrders: async () => answer([]),
+          orderByClientId: async (_account, id) => asked(id),
+        }),
+    });
+    const list = async () => (await d.venueProtectionOrders(principal, account)).map((o) => o.order?.status);
+
+    standing = '2';
+    const onTheCopy = await list();
+    expect(asked).toHaveBeenCalledTimes(10);
+    expect(await list()).toEqual(onTheCopy);
+    expect(asked).toHaveBeenCalledTimes(10);
+
+    standing = '1';
+    expect(await list()).toEqual(Array(10).fill('canceled'));
+    expect(asked).toHaveBeenCalledTimes(20);
+  });
+
   it('refreshes finishedOrders recency on get so active orders survive true LRU eviction ahead of colder entries', async () => {
     const venueId = sim.venue.id;
     const at = new Date(TEST_NOW_MS);
