@@ -842,7 +842,15 @@ export function find(s: Seen, raw: string): readonly Group[] {
   }
   for (const next of typedNow?.next ?? [])
     if (next.trim().toLowerCase() !== typed)
-      hits.push({ part: 'more', row: row(s, `more:${next}`, next.trim(), '', { is: 'more', line: next }), tier: -2, weight: 0 });
+      hits.push({
+        part: 'more',
+        row: row(s, `more:${next}`, next.trim(), typedNow?.id === 'limit' ? (typedRow(s, names, next)?.note ?? '') : '', {
+          is: 'more',
+          line: next,
+        }),
+        tier: -2,
+        weight: 0,
+      });
   const offers = deeds(s, names);
   // Somebody who isn't signed in has no trades that could be read in a moment: there is one step to take.
   const signIn =

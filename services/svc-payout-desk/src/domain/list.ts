@@ -1,0 +1,413 @@
+import type { LineInput, ListInput, Problem, ProblemCode } from '@intafaced/payout-desk-contract';
+import { formatAmount, parseAmount, sum, type Amount } from '@intafaced/money-math';
+import { getAddress, type Address, type Hex } from 'viem';
+import { listHash } from '../chain/desk.js';
+import { TOKEN, TOKEN_DECIMALS } from '../chain/network.js';
+import { Refusal } from '../errors.js';
+import { toTokenUnits } from '../money.js';
+import { sure, lowerHex } from '@intafaced/feature-kit';
+
+/** Reads a list and says what is wrong with it. Nothing in here asks the chain or the database: what they say comes in as `Known`. */
+
+export interface ReadLine {
+  /** Its number in the file, as a spreadsheet counts: the heading and empty rows count too. Of a program's `lines` the first is 1. */
+  readonly line: number;
+  readonly name: string | null;
+  readonly reference: string | null;
+  readonly addressText: string;
+  readonly amountText: string;
+  /** Null when what was written cannot be read. */
+  readonly address: Address | null;
+  readonly amount: Amount | null;
+  /** Pasted or from a file. There a person or a spreadsheet may have written `1.250` for 1250, so it is refused. A program is only warned. */
+  readonly fromFile: boolean;
+}
+
+export interface Known {
+  readonly firmWallet: Address;
+  readonly contract: Address;
+  readonly maxPeople: number;
+  readonly maxPerPerson: Amount;
+  readonly maxPerPayout: Amount;
+  readonly blocked: ReadonlySet<string>;
+  readonly contracts: ReadonlySet<string>;
+  /** References of this firm that are paid or could still be paid by another payout, with that payout's title. */
+  readonly takenReferences: ReadonlyMap<string, string>;
+  /** `address|amount` of this firm's other payouts that the chain has, with that payout's title. */
+  readonly earlier: ReadonlyMap<string, string>;
+  /** By address: this firm's other payouts that are not paid and still can be, with the most that each can pay this address. */
+  readonly open: ReadonlyMap<string, ReadonlyArray<{ readonly title: string; readonly name: string | null; readonly amount: Amount }>>;
+  /** What one approver is not enough for. Null when two approve this payout anyway, or when nobody asks for it. */
+  readonly alone: Alone | null;
+  /** The title of another payout with exactly this list. */
+  readonly sameListAs: (hash: Hex) => string | null;
+}
+
+export interface Alone {
+  readonly from: Amount;
+  readonly isSafe: boolean;
+  /** What else one approver was enough for. See `aloneInAnHour`. */
+  readonly others: ReadonlyArray<{ readonly title: string; readonly amount: Amount }>;
+}
+/** Why one approver is not enough for this much, in words for the firm. Null when it is. */
+export function secondNeeded({ from, isSafe, others }: Alone, amount: Amount): string | null {
+  const all = others.reduce((sum, o) => sum + o.amount, amount);
+  if (all < from) return null;
+  const usdc = (n: Amount) => `${formatAmount(n).replace(/\B(?=(\d{3})+(?!\d))(?<!\..*)/g, ',')} USDC`;
+  const together =
+    amount >= from
+      ? ''
+      : `Together with ${named(others.map((o) => ({ ...o, name: null })))}, which can still be paid or ${others.length === 1 ? 'was' : 'were'} paid in the last hour, this is ${usdc(all)}. `;
+  return `${together}From ${usdc(from)} on a second person has to approve. ${isSafe ? 'Set your Safe to ask for two signatures.' : 'Name one in your settings.'}`;
+}
+
+export interface CheckedList {
+  readonly problems: Problem[];
+  readonly errors: number;
+  readonly warnings: number;
+  /** Null while there is an error. */
+  readonly total: Amount | null;
+  readonly hash: Hex | null;
+}
+
+/** Text as a person typed it, without what a database, a page or a file cannot carry. */
+export const clean = (text: string): string =>
+  text
+    .replace(/[\p{Cc}\u200b\u200e\u200f\u2028-\u202e\u2060\ufeff]/gu, ' ')
+    .replace(/[\ud800-\udfff]/gu, '\ufffd')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const FIELDS = ['address', 'amount', 'name', 'reference'] as const satisfies readonly (keyof LineInput)[];
+const HEADINGS: Record<keyof LineInput, readonly string[]> = {
+  address: ['address', 'wallet', 'wallet address', 'to', 'recipient', 'account address'],
+  amount: ['amount', 'usdc', 'amount usdc', 'amount (usdc)', 'payout', 'value', 'sum'],
+  name: ['name', 'person', 'trader', 'member', 'username', 'user'],
+  reference: ['reference', 'ref', 'id', 'payout id', 'payment id', 'account', 'account id', 'number'],
+};
+
+interface Cell {
+  readonly text: string;
+  /** In quotes, so nothing in it can be a part that a comma has cut off. */
+  readonly quoted: boolean;
+}
+interface Row {
+  /** As a spreadsheet counts: the first one is 1, and empty ones count. */
+  readonly line: number;
+  readonly cells: Cell[];
+  /** As it stands in the file. */
+  readonly text: string;
+}
+/** Splits a file into rows and cells. Quoted cells may hold the separator, line breaks and doubled quotes. Empty rows are left out. */
+function parseCsv(text: string): { separator: string; rows: Row[] } {
+  const body = text.replace(/^\ufeff/, '');
+  // The first row with something in it.
+  const first = (body.split(/[\r\n]/).find((l) => /[^\s,;]/.test(l)) ?? '').replace(/"[^"]*"/g, '');
+  const count = (c: string) => first.split(c).length - 1;
+  const separator = [',', ';', '\t'].reduce((best, c) => (count(c) > count(best) ? c : best));
+  const rows: Row[] = [];
+  let line = 1;
+  let cells: Cell[] = [];
+  let cell = '';
+  let quoted = false;
+  let wasQuoted = false;
+  let start = 0;
+  const endCell = () => {
+    cells.push({ text: cell, quoted: wasQuoted });
+    cell = '';
+    wasQuoted = false;
+  };
+  const endRow = (end: number) => {
+    endCell();
+    if (cells.some((c) => c.text.trim() !== '')) rows.push({ line, cells, text: body.slice(start, end) });
+    cells = [];
+    line++;
+  };
+  for (let i = 0; i < body.length; i++) {
+    const c = sure(body[i]);
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (body[i + 1] === '"') cell += sure(body[++i]);
+      else quoted = false;
+    } else if (c === '"' && cell.trim() === '') {
+      quoted = wasQuoted = true;
+      cell = '';
+    } else if (c === separator) endCell();
+    else if (c === '\n' || c === '\r') {
+      endRow(i);
+      if (c === '\r' && body[i + 1] === '\n') i++;
+      start = i + 1;
+    } else if (!wasQuoted) cell += c;
+    else if (c.trim() !== '')
+      throw new Refusal(
+        'payout_desk.list_not_readable',
+        `Line ${line}: something stands behind a closing quote ("). A quote inside a cell is written twice.`,
+      );
+  }
+  if (quoted) throw new Refusal('payout_desk.list_not_readable', 'A quote (") in the list is opened and never closed.');
+  endRow(body.length);
+  return { separator, rows };
+}
+
+/**
+ * `1,250`, `12,50` and `333,3333333` without quotes are two cells in a list with commas, and what is cut off looks like a reference or a
+ * name. We do not guess what it was. Behind a number without a point only something that can never be a part of it is taken: nothing, a
+ * letter, or quotes.
+ */
+function mayBeCut({ cells }: Row, amountAt: number): boolean {
+  const [amount, next] = [cells[amountAt], cells[amountAt + 1]];
+  if (!amount || amount.quoted || !/\d/.test(amount.text) || amount.text.includes('.')) return false;
+  return next !== undefined && !next.quoted && !/^(\p{L}|$)/u.test(clean(next.text));
+}
+
+/**
+ * Three rules, and no guess. The first row names the columns. In a list with commas nothing doubtful stands behind a whole amount. No row has
+ * more cells than the first one. An honest list can break them, and then the sentence says what to write. What still cannot be seen: a name or
+ * a reference that has a comma and then a number in it, without quotes, in a row whose last cell is missing. To a person it looks right too.
+ */
+function linesOfCsv(text: string): Array<LineInput & { line: number }> {
+  const { separator, rows } = parseCsv(text);
+  const no = (why: string) => new Refusal('payout_desk.list_not_readable', why);
+  if (rows.length === 0) throw no('The list is empty.');
+  // What a reader puts there when it did not understand a letter. The name would stand like that on the person's own page.
+  for (const { line, cells } of rows)
+    for (const c of cells)
+      if (clean(c.text).includes('\ufffd'))
+        throw no(`Line ${line}: letters were lost in "${clean(c.text).slice(0, 100)}". Save the file as "CSV UTF-8" and read it again.`);
+  const heading = sure(rows.shift()).cells.map((c) => clean(c.text).toLowerCase());
+  // The amount last: then nothing stands behind it that could be a part of it.
+  const example = `For example: ${['name', 'address', 'reference', 'amount'].join(separator)}`;
+  if (heading.some((c) => c.startsWith('0x')))
+    throw no(
+      `The first row has to name the columns, so that no other number is taken for the amount. Put such a row above your list. ${example}`,
+    );
+  const at = { address: -1, amount: -1, name: -1, reference: -1 };
+  for (const field of FIELDS) {
+    const found = heading.flatMap((c, i) => (HEADINGS[field].includes(c) ? [i] : []));
+    if (found.length > 1) throw no(`Two columns could be the ${field}: "${heading[sure(found[0])]}" and "${heading[sure(found[1])]}".`);
+    at[field] = found[0] ?? -1;
+  }
+  if (at.address < 0 || at.amount < 0)
+    throw no(
+      `The first row must name the columns "address" and "amount", and if you like "name" and "reference". It has: ` +
+        `${heading.slice(0, 20).join(', ').slice(0, 300)}. Rename the column with the wallets to "address" and the one with the USDC to ` +
+        `"amount". Keep one row for each payment: take out totals and check rows, or they are paid as well. ${example}`,
+    );
+  if (rows.length === 0) throw no('The list has a heading but no people.');
+  if (rows.length > 5_000) throw no(`The list has ${rows.length} people. That is too many for one list.`);
+
+  const refuse = (wrong: Row[], why: string) => {
+    if (wrong.length === 0) return;
+    const more = wrong.length === 1 ? '' : ` The same in ${wrong.length - 1} more.`;
+    throw no(`Line ${sure(wrong[0]).line}: ${clean(sure(wrong[0]).text).slice(0, 700)}\n${why}${more}`);
+  };
+  refuse(
+    separator === ',' ? rows.filter((r) => mayBeCut(r, at.amount)) : [],
+    'Here a comma may have cut the amount in two. Write it like 1250.00, or put it in quotes.',
+  );
+  refuse(
+    rows.filter((r) => r.cells.length > heading.length),
+    'This row has more cells than the first row. A name with a comma or a semicolon in it does that: put it in quotes. ' +
+      'Empty cells at the end have to go, or get a name in the first row.',
+  );
+  // Never half of a letter that takes two places.
+  const cell = (row: Row, i: number) =>
+    clean(row.cells[i]?.text ?? '')
+      .slice(0, 200)
+      .replace(/[\ud800-\udbff]$/, '');
+  return rows.map((r) => ({
+    line: r.line,
+    address: cell(r, at.address),
+    amount: cell(r, at.amount),
+    name: cell(r, at.name),
+    reference: cell(r, at.reference),
+  }));
+}
+
+export const CHECKSUM_WRONG = 'The capital and small letters of this address do not fit together, so a character is wrong. Copy it again.';
+export function readAddress(text: string): Address | null {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(text)) return null;
+  const letters = text.slice(2).replace(/\d/g, '');
+  const mixed = letters !== letters.toLowerCase() && letters !== letters.toUpperCase();
+  if (mixed && getAddress(text) !== text) return null;
+  return lowerHex(text);
+}
+const AMOUNT = new RegExp(`^(0|[1-9]\\d{0,11})(\\.\\d{1,${TOKEN_DECIMALS}})?$`);
+const readAmount = (text: string): Amount | null => {
+  const amount = AMOUNT.test(text) ? parseAmount(text) : null;
+  return amount !== null && amount > 0n ? amount : null;
+};
+
+/** `1.250` is 1250 in half of the world and 1.25 in the other. Says so, with each written so that nobody can doubt it. Null: only one way. */
+function twoWays(text: string): string | null {
+  const [, whole, part] = /^([1-9]\d{0,2})\.(\d{3})$/.exec(text) ?? [];
+  if (whole === undefined || part === undefined) return null;
+  const big = whole + part;
+  const small = `${whole}.${part}`.replace(/\.?0+$/, '');
+  // 1.125 has three decimals of its own. A fourth one says that they are decimals.
+  return `This can be ${big} or ${small}. Write ${big}, or ${small === text ? `${small}0` : small}.`;
+}
+
+export function readList(input: ListInput): ReadLine[] {
+  if ((input.csv === undefined) === (input.lines === undefined))
+    throw new Refusal('payout_desk.list_not_readable', 'Send either `csv` or `lines`.');
+  const fromFile = input.lines === undefined;
+  const lines = input.lines?.map((l, i) => ({ ...l, line: i + 1 })) ?? linesOfCsv(sure(input.csv));
+  return lines.map((l) => {
+    const addressText = clean(l.address);
+    const amountText = clean(l.amount);
+    return {
+      line: l.line,
+      name: clean(l.name ?? '') || null,
+      reference: clean(l.reference ?? '') || null,
+      addressText,
+      amountText,
+      address: readAddress(addressText),
+      amount: fromFile && twoWays(amountText) !== null ? null : readAmount(amountText),
+      fromFile,
+    };
+  });
+}
+
+function whyNotAddress(text: string): [ProblemCode, string] {
+  if (text === '') return ['address_missing', 'There is no address.'];
+  if (/^0x[0-9a-fA-F]{40}$/.test(text)) return ['address_checksum_wrong', CHECKSUM_WRONG];
+  if (/\.\w+$/.test(text)) return ['address_is_a_name', 'This is a name, not an address. Ask for the address that starts with 0x.'];
+  return ['address_not_valid', 'This is not an address. An address is 0x and 40 more characters.'];
+}
+const CURRENCY = String.raw`(?:us\$|\p{Sc}|usdc|usdt|usd|dollars?|eur|euros?|chf|gbp|inr|rs)`;
+const AROUND = new RegExp(`^${CURRENCY}\\s*|\\s*${CURRENCY}$`, 'giu');
+function whyNotAmount(text: string): [ProblemCode, string] {
+  if (text === '') return ['amount_missing', 'There is no amount.'];
+  const bare = text.replace(AROUND, '');
+  if (bare !== text && /^\d/.test(bare)) {
+    if (readAmount(bare) !== null && twoWays(bare) === null) return ['amount_not_valid', `Take the currency out: ${bare}`];
+    return ['amount_not_valid', `Take the currency out. ${whyNotAmount(bare)[1]}`];
+  }
+  const both = twoWays(text);
+  if (both !== null) return ['amount_two_ways', both];
+  if (/^0*(\.0*)?$/.test(text)) return ['amount_zero', 'The amount is zero.'];
+  if (text.startsWith('-')) return ['amount_negative', 'The amount is negative.'];
+  if (/^\d+\.\d{7,}$/.test(text))
+    return [
+      'amount_too_fine',
+      `USDC has at most ${TOKEN_DECIMALS} decimals. Write this amount with ${TOKEN_DECIMALS} or fewer: we do not round it for you.`,
+    ];
+  if (/\d,\d/.test(text)) return ['amount_has_comma', 'Write the amount with a point and without thousands separators, like 1250.50.'];
+  return ['amount_not_valid', 'This is not an amount. Write a plain number, like 1250.50.'];
+}
+
+/** The payouts somebody is also in, with what each gives them. */
+export function named(
+  others: ReadonlyArray<{ readonly title: string; readonly name: string | null; readonly amount: Amount; readonly paid?: boolean }>,
+) {
+  const all = others
+    .slice(0, 3)
+    .map((o) => `"${o.title}" (${o.name === null ? '' : `${o.name}, `}${formatAmount(o.amount)} USDC${o.paid ? ', paid' : ''})`);
+  if (others.length > 3) all.push(`${others.length - 3} more`);
+  return all.join(' and ');
+}
+export const personKey = (address: string, amount: Amount): string => `${address}|${formatAmount(amount)}`;
+
+export function checkList(lines: readonly ReadLine[], known: Known): CheckedList {
+  const problems: Problem[] = [];
+  const add = (level: Problem['level'], { line, code, message }: { line: number | null; code: ProblemCode; message: string }) =>
+    problems.push({ level, line, code, message });
+  const usdc = (amount: Amount) => `${formatAmount(amount)} USDC`;
+
+  const perPerson = new Map<string, { sum: Amount; lines: number[] }>();
+  const references = new Map<string, number>();
+  lines.forEach((l) => {
+    const n = l.line;
+    const error = (code: ProblemCode, message: string) => add('error', { line: n, code, message });
+    if (l.amount === null) error(...whyNotAmount(l.amountText));
+    else {
+      const both = twoWays(l.amountText);
+      if (both !== null) add('warning', { line: n, code: 'amount_two_ways', message: both });
+    }
+    if (l.reference !== null) {
+      const first = references.get(l.reference);
+      const taken = known.takenReferences.get(l.reference);
+      if (first !== undefined) error('reference_twice', `Line ${first} has the same reference.`);
+      else references.set(l.reference, n);
+      if (taken !== undefined) error('reference_already_used', `This reference is already paid or under way in "${taken}".`);
+    }
+    if (l.address === null) return error(...whyNotAddress(l.addressText));
+    if (/^0x0{40}$/.test(l.address)) error('address_nobody', 'This address belongs to nobody. Money sent there is lost.');
+    else if (l.address === TOKEN) error('address_is_the_token', 'This is the address of USDC itself. Money sent there is lost.');
+    else if (l.address === known.contract) error('address_is_the_desk', 'This is the address of the payout contract, not of a person.');
+    else if (l.address === known.firmWallet) error('address_is_the_firm', 'This is the wallet that pays.');
+    else if (known.blocked.has(l.address)) error('address_blocked', 'USDC refuses transfers to this address.');
+    else if (known.contracts.has(l.address))
+      add('warning', {
+        line: n,
+        code: 'address_is_a_contract',
+        message: 'This address is a contract. Make sure that the person can get USDC out of it.',
+      });
+    if (l.amount === null) return;
+    const seen = perPerson.get(l.address) ?? { sum: 0n, lines: [] };
+    if (seen.lines.length > 0) add('warning', { line: n, code: 'address_twice', message: `Line ${seen.lines[0]} pays the same address.` });
+    seen.sum += l.amount;
+    seen.lines.push(n);
+    perPerson.set(l.address, seen);
+    const before = known.earlier.get(personKey(l.address, l.amount));
+    if (before !== undefined)
+      add('warning', { line: n, code: 'paid_before', message: `"${before}" already pays this address the same amount.` });
+  });
+  // Whatever the amount: a payout that waits for money goes out as soon as there is some, and then they are paid twice.
+  for (const [address, { sum: here, lines: at }] of perPerson) {
+    const others = known.open.get(address) ?? [];
+    if (others.length === 0) continue;
+    add('warning', {
+      line: sure(at[0]),
+      code: 'in_open_payout',
+      message:
+        `This address is also in ${named(others)}, which ${others.length === 1 ? 'is' : 'are'} not paid yet and still can be. ` +
+        `With this list it gets ${usdc(others.reduce((sum, o) => sum + o.amount, here))} in all.`,
+    });
+  }
+  for (const { sum: all, lines: at } of perPerson.values())
+    if (all > known.maxPerPerson)
+      for (const n of at)
+        add('error', {
+          line: n,
+          code: 'over_limit_per_person',
+          message: `This address gets ${usdc(all)}. The limit for one person is ${usdc(known.maxPerPerson)}.`,
+        });
+
+  if (lines.length > known.maxPeople)
+    add('error', {
+      line: null,
+      code: 'too_many_people',
+      message: `The list has ${lines.length} people. One payout takes ${known.maxPeople}: split the list.`,
+    });
+  const all = sum(lines.map((l) => l.amount ?? 0n));
+  if (all > known.maxPerPayout)
+    add('error', {
+      line: null,
+      code: 'over_limit_per_payout',
+      message: `The list adds up to ${usdc(all)}. The limit for one payout is ${usdc(known.maxPerPayout)}.`,
+    });
+
+  const alone = known.alone === null ? null : secondNeeded(known.alone, all);
+  if (alone !== null) add('error', { line: null, code: 'second_approver_needed', message: alone });
+
+  const failed = problems.some((p) => p.level === 'error');
+  const hash = failed ? null : listHash(lines.map((l) => ({ address: sure(l.address), units: toTokenUnits(sure(l.amount)) })));
+  const same = hash === null ? null : known.sameListAs(hash);
+  if (same !== null)
+    add('warning', {
+      line: null,
+      code: 'same_list_as_before',
+      message: `This is exactly the list of "${same}". Go on only if these are new payments.`,
+    });
+  const order = (p: Problem) => [p.level === 'error' ? 0 : 1, p.line ?? 0] as const;
+  problems.sort((a, b) => order(a)[0] - order(b)[0] || order(a)[1] - order(b)[1]);
+  return {
+    problems,
+    errors: problems.filter((p) => p.level === 'error').length,
+    warnings: problems.filter((p) => p.level === 'warning').length,
+    total: failed ? null : all,
+    hash,
+  };
+}

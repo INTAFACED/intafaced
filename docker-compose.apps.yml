@@ -180,6 +180,8 @@ services:
       SVC_SUPPORT_DB_PASSWORD: ${SVC_SUPPORT_DB_PASSWORD:-}
       SVC_OPS_DB_PASSWORD: ${SVC_OPS_DB_PASSWORD:-}
       SVC_QUANT_DB_PASSWORD: ${SVC_QUANT_DB_PASSWORD:-}
+      SVC_PARTNER_DESK_DB_PASSWORD: ${SVC_PARTNER_DESK_DB_PASSWORD:-}
+      SVC_PAYOUT_DESK_DB_PASSWORD: ${SVC_PAYOUT_DESK_DB_PASSWORD:-}
       SVC_TRADER_RECORD_DB_PASSWORD: ${SVC_TRADER_RECORD_DB_PASSWORD:-}
     depends_on:
       postgres:
@@ -960,6 +962,58 @@ services:
     networks:
       default:
       front: { ipv4_address: 172.30.0.14 }
+
+  # Firms pay a whole list of people from their own wallet, in one transaction on Base Sepolia. It never holds money. Its node, limits and
+  # web address are in .env.d/svc-payout-desk.env.
+  # OFF BY DEFAULT: it starts only under `--profile payout-desk`. Without its settings it refuses to start and names the missing one.
+  svc-payout-desk:
+    <<: *app
+    container_name: intafaced-svc-payout-desk
+    profiles: ['payout-desk']
+    command: ['node', 'services/svc-payout-desk/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-payout-desk.env', required: false }]
+    environment:
+      <<: [*service-env, *edge-verify]
+      SERVICE_NAME: svc-payout-desk
+      HTTP_PORT: '4035'
+      DATABASE_URL: postgres://svc_payout_desk:${SVC_PAYOUT_DESK_DB_PASSWORD:-svc_payout_desk}@postgres:5432/intafaced
+      # Who asks, for the limits per caller: the web front says it, and whatever else svc-edge believes.
+      PAYOUT_DESK_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
+    # secret.json, and relayer.json when it sends by itself, in .env.d/svc-payout-desk/.
+    volumes:
+      - ${SETTINGS_DIR:-./.env.d}/svc-payout-desk:/run/payout-desk:ro
+    expose: ['4035']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+    networks:
+      default:
+      front: { ipv4_address: 172.30.0.15 }
+
+  # Leaders of trading groups get a part of the app fee on their members' trades, from the exchange itself, on its test network. No money and no
+  # key here. Its share of the exchange's limit, the fee and the shares are in .env.d/svc-partner-desk.env.
+  # OFF BY DEFAULT: it starts only under `--profile partner-desk`, and it refuses APP_ENV=prod.
+  # ONE instance, but for a change to a new version: two do the same work twice.
+  svc-partner-desk:
+    <<: *app
+    container_name: intafaced-svc-partner-desk
+    profiles: ['partner-desk']
+    command: ['node', 'services/svc-partner-desk/dist/index.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-partner-desk.env', required: false }]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: svc-partner-desk
+      HTTP_PORT: '4030'
+      DATABASE_URL: postgres://svc_partner_desk:${SVC_PARTNER_DESK_DB_PASSWORD:-svc_partner_desk}@postgres:5432/intafaced
+      # Who asks, for the limit per caller: the web front says it, and whatever else svc-edge believes.
+      PARTNER_DESK_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
+    expose: ['4030']
+    healthcheck: *healthcheck
+    depends_on:
+      <<: *needs-schema
+    networks:
+      default:
+      front: { ipv4_address: 172.30.0.16 }
 
   # The invitation page's enquiries, Home's owner values and the staff desks: holds, reversals, restore, reconciliation
   # alerts, compliance cases and the console mode. Non-custodial.

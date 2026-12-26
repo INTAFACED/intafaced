@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+// @vitest-environment happy-dom
+import { beforeEach, expect, it } from 'vitest';
 import { hrefOf, visitAt } from '../places';
-import { takeFromFilm } from './from-film';
+import { seatAgain, takeFromFilm } from './from-film';
 
 const arrive = (href: string, phone = false) => {
   const at = new URL(href, 'https://app.example'),
@@ -9,6 +10,10 @@ const arrive = (href: string, phone = false) => {
   return { film, left };
 };
 const DESK = '/trade/futures';
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
 
 // The film's own list. Each opens the place it names; one more there without a line here is a press that leads nowhere.
 it.each([
@@ -38,6 +43,10 @@ it.each([
       const { film, left } = arrive(`${from}?from=film&place=${place}&exit=stop&layout=2`);
       expect(left).toEqual([to]);
       expect(film).toMatchObject({ searches: !!opens.searches, seat: { desk: opens.desk ?? 'flow', box: opens.box ?? null } });
+      // On the film's own desk its charts stand in their places; any other desk shows what it always does.
+      expect(film!.seat.charts.map((c) => `${c.coin} ${c.step}`).join()).toBe(
+        opens.desk ? '' : 'BTC 1m,ETH 15m,SOL 1h,HYPE 15m,ZEC 1h,XRP 5m,GOLD 4h',
+      );
       expect(film!.seat.take()).toBe(opens.pops ?? null);
       expect(film!.seat.take()).toBeNull();
     }
@@ -85,4 +94,29 @@ it('everybody else is left alone, and so is whoever loads the page again', () =>
   const [again] = arrive(`${DESK}?from=film&place=history&layout=2`).left;
   expect(arrive(again!)).toEqual({ film: null, left: [] });
   expect(again).toBe(hrefOf({ room: 'desk' }));
+});
+
+// Catches: a reload, or an account made after the film, that puts them before a desk they have never seen; and a seat that stays theirs after they left it.
+it('the desk stays the film’s one after a reload, and in this browser for whoever has none of their own', () => {
+  expect(seatAgain()).toBeNull();
+  const came = arrive(`${DESK}?from=film&place=history&layout=2`).film!.seat;
+  expect(came.sits()).toBe(true);
+  const again = seatAgain()!;
+  expect(again).toMatchObject({ desk: 'flow', box: null });
+  expect(again.charts).toEqual(came.charts);
+  expect([again.sits(), again.take()]).toEqual([true, null]);
+
+  again.gotUp();
+  expect(again.sits()).toBe(false);
+  expect(seatAgain()).toMatchObject({ desk: 'flow' });
+  expect(seatAgain()!.sits()).toBe(false);
+
+  // Another desk that they pressed in the film stands there for this tab only.
+  arrive(`${DESK}?from=film&place=trading&layout=2`);
+  expect(seatAgain()).toMatchObject({ desk: 'trading', charts: [] });
+  sessionStorage.clear();
+  expect(seatAgain()).toMatchObject({ desk: 'flow' });
+
+  for (const store of [localStorage, sessionStorage]) for (const key of Object.keys(store)) store.setItem(key, 'withdraw');
+  expect(seatAgain()).toBeNull();
 });

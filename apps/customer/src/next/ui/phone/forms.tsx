@@ -39,7 +39,7 @@ import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote,
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
-import { buysWith, placesOf } from '../columns/can.ts';
+import { buysWith, placesOf, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -561,7 +561,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       } else if (edit === 'price') turn('stop');
     };
   // A loss that was typed decides the size, so there the usual distance stays.
-  const adds = byRisk ? null : (amount ?? (share && account ? mul(mul(account.free, share, 'floor'), lever, 'floor') : null)),
+  const adds = byRisk ? null : (amount ?? (share && account?.free ? mul(mul(account.free, share, 'floor'), lever, 'floor') : null)),
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
     offered = stopAway('0.03', weighs),
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
@@ -938,7 +938,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ) : byLoss && impactNotice ? null : byLoss ? (
             <span className="lossSummary">{lossLine}</span>
           ) : (
-            <>You can use {cash(account?.free)}</>
+            <>{youCanUse(account, account?.free)}</>
           )
         }
         answer={
@@ -1153,7 +1153,7 @@ export function SwapForm({
             </p>
           ) : null
         }
-        note={buys ? <>You can use {cash(buysWith(account))}</> : balance}
+        note={buys ? <>{youCanUse(account, buysWith(account))}</> : balance}
         answer={
           trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>{`You get ${limit ? '' : 'about '}${sum(s.gets)}`}</> : null
         }
@@ -1347,14 +1347,20 @@ export function ExitForm({
                 ? 'Move the target'
                 : 'Set a target'
           }
-          sub={[
-            stops ? stopFormLabel(p.coin ? 'coin' : p.side) : '',
-            p.coin
-              ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
-              : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' '),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          sub={
+            stops
+              ? [
+                  p.coin
+                    ? `${many(p.size, 6)} ${a?.symbol ?? id}`
+                    : [`${a?.symbol ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' '),
+                  stopFormLabel(p.coin ? 'coin' : p.side),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : p.coin
+                ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
+                : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')
+          }
           market={market}
         />
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>

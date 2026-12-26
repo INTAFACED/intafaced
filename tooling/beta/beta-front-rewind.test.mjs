@@ -585,6 +585,12 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   }
   for (const fn of winListeners.keydown) fn({ key: 'a', target: pwdInput });
   for (const fn of docListeners.visibilitychange) fn();
+  // Cloudflare's own script, which our page refuses, is no fault of ours; our own missing file and a thrown error are.
+  for (const fn of winListeners.error) {
+    fn({ target: { tagName: 'SCRIPT', src: 'https://measuring.example.invalid/beacon.js' } });
+    fn({ target: { tagName: 'SCRIPT', src: `${sandbox.location.origin}/assets/desk.js` } });
+    fn({ target: sandbox, message: 'Uncaught TypeError: stale price', filename: `${sandbox.location.origin}/assets/app.js` });
+  }
 
   // Belief sampling: emits once on initial sample, zero on unchanged repeat, emits again when changed.
   const beliefInterval = intervals.find((x) => x.ms === 2000);
@@ -640,6 +646,13 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal(scrubEvent({ ...inputs[1], value: planted }).value, undefined);
   assert.equal(scrubEvent({ ...inputs[1], value: privateDetail }).value, undefined);
   assert.equal(scrubEvent({ ...inputs[1], target: {} }).value, undefined);
+  assert.deepEqual(
+    evs.filter((e) => e.kind === 'fault').map((e) => [e.message, e.filename]),
+    [
+      ['A file did not load', '/assets/desk.js'],
+      ['Uncaught TypeError: stale price', '/assets/app.js'],
+    ],
+  );
   assert.ok(evs.some((e) => e.kind === 'ui.visibility' && e.state === 'visible'));
   assert.ok(evs.some((e) => e.kind === 'ui.key' && e.key === '[REDACTED]' && e.redacted === true));
   assert.equal(evs.filter((e) => e.kind === 'belief').length, 2, 'idle repeat emits zero duplicate belief events');

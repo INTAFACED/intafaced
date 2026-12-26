@@ -90,6 +90,7 @@
   }
   /* Cut the centre out of the rim so its brightest stop never paints the glass itself. */
   &::after {
+    box-sizing: border-box;
     padding: 1px;
     background: var(--main-rim);
     mask:

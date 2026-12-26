@@ -3,7 +3,7 @@
  * follow it: they say what was then, or what would be.
  */
 import { useCopiedAt } from '../first/book.tsx';
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
@@ -288,6 +288,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     if (span === 'week' && first.t > Date.now() - 1.6 * 86_400_000) times.line.reach('day');
   });
   const blank = useBlank(ink);
+  const [, settle] = useReducer((n: number) => n + 1, 0);
   useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, counted, turn, l, marks, gut, note, blank], () => {
     const cv = ink.current;
     if (!cv || !w || h < 60 || total === null) return;
@@ -306,6 +307,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     const flat = right?.flat ?? [],
       bent = flat.map((x) => ({ move: x.move, change: x.change + leans(x.move) })),
       leaning = bent.some((x, i) => Math.abs(x.change - flat[i]!.change) > 0.5),
+      was = scale.current,
       s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...flat] : flat, h, down)),
       p = pen(g, k, h),
       now = Date.now();
@@ -319,6 +321,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       wrapped(g, uncountedWords(plug), x1 - x0).forEach((line, i) => g.fillText(line, x0, s.mid - 12 + i * 15));
     }
     shape.current++;
+    // The dot was placed on the scale before this one: in a window of another size it would stand off its line until something moves.
+    if (!was || Math.abs(was.y(total) - s.y(total)) > 0.25 || Math.abs(was.yr(0) - s.yr(0)) > 0.25) settle();
   });
   const x = xOf(m),
     stand = useAt((t) => String(t.whole() ?? '')),

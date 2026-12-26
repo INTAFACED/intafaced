@@ -124,6 +124,49 @@ test("a room gets nothing of the beta's own, and nobody can point it anywhere el
   assert.throws(() => envOf(ROOMS[0], { paths, dbPort: 18460, env }), /names elsewhere\.net/);
 });
 
+test("partner desks ask the exchange only while the beta's own desk trades elsewhere", async () => {
+  const paths = roomPaths(folder('share'));
+  const desks = ROOMS.find((one) => one.name === 'desks');
+  const share = () => envOf(desks, { paths, dbPort: 18460, env: {} }).VENUE_WEIGHT_PER_MINUTE;
+  const trades = (wanted, runsOn) => {
+    fs.writeFileSync(paths.userVenue, `${wanted}\n`);
+    fs.writeFileSync(paths.stackSettings, `LOCAL_STACK_PROFILE=x LOCAL_STACK_USER_VENUE=${runsOn} LOCAL_STACK_Y=1\n`);
+  };
+  assert.equal(share(), '', 'nothing known is not practice');
+  trades('practice', 'practice');
+  assert.equal(share(), '700');
+  const child_ = [];
+  const one = keep(desks, {
+    paths,
+    say: () => undefined,
+    version: () => 'v1',
+    prepare: async () => undefined,
+    start: (env) => {
+      const runs = Object.assign(child(), { share: env.VENUE_WEIGHT_PER_MINUTE });
+      runs.kill = () => setImmediate(() => runs.emit('exit', 0, null));
+      child_.push(runs);
+      return runs;
+    },
+  });
+  await until(() => child_.length === 1);
+  // Somebody asks for the test network. The stack still runs on practice, and the beta is taking a version: off at once.
+  trades('hl-testnet', 'practice');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'updating' }));
+  one.look();
+  await until(() => child_.length === 2);
+  assert.deepEqual([child_[0].share, child_[1].share], ['700', '']);
+  assert.match(one.state.last, /VENUE_WEIGHT_PER_MINUTE is blank: the beta's own desk trades on the exchange's test network/);
+  trades('hl-testnet', 'hl-testnet');
+  fs.mkdirSync(paths.rooms, { recursive: true });
+  fs.writeFileSync(path.join(paths.rooms, 'desks.env'), 'VENUE_WEIGHT_PER_MINUTE=700\n');
+  assert.equal(share(), '', "the box's own file can't fill it either");
+  trades('practice', 'practice');
+  one.look();
+  await until(() => child_.length === 3);
+  assert.equal(child_[2].share, '700');
+  await one.stop();
+});
+
 test('the names, ports and roles of the rooms are their own', () => {
   for (const of of [(r) => r.host, (r) => r.schema, (r) => r.service, (r) => r.name])
     assert.equal(new Set(ROOMS.map(of)).size, ROOMS.length);

@@ -616,7 +616,8 @@ export const venueAccountSummarySchema = z.object({
   hasPlacedOrder: z.boolean().optional(),
   asset: z.string().brand<'venueWithdrawalAsset'>(),
   equity: signedDecimalSchema,
-  free: decimalSchema,
+  /** Null: the exchange says too little to know what a new order may use. */
+  free: decimalSchema.nullable(),
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),

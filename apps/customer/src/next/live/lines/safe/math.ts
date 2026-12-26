@@ -299,7 +299,7 @@ export function resolveSafeTarget(explicitTargetRaw: Dec | null, bills: readonly
 
 // ---------------------------------------------------------------- Pillar 4 & 2: forced-close preservation proof
 
-function isInMainUsdcPool(mode: ExchangeAccountMode, market: SafeMarketFact): boolean {
+export function isInMainUsdcPool(mode: ExchangeAccountMode, market: SafeMarketFact): boolean {
   if (mode === 'unified') return market.collateralAsset === 'USDC';
   if (mode === 'standard') return market.kind === 'perp' ? market.dex === '' : market.collateralAsset === 'USDC';
   return true;

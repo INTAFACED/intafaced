@@ -3,6 +3,7 @@ import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
+import { whatGoes } from '../../base/reviews.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -127,7 +128,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
-    title = cuts ?? draftTitle(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <div className="sure">

@@ -230,6 +230,8 @@ export const worthNow = ({ equity, whole }: Pick<VenueAccountSummary, 'equity' |
 /** What may leave today, by the rule Money itself uses: what the venue says, or what lies free less what a withdrawal costs. */
 export function withdrawable(get: Get, now: VenueAccountSummary): string | null {
   if (now.withdrawable !== undefined) return now.withdrawable;
+  // Where the account's worth isn't known, coins stand behind the futures too, and what lies free as dollars isn't what may leave.
+  if (worthNow(now) === null) return null;
   const [rows, cost] = [balances(get), terms(now.asset)(get)];
   if (!has(rows) || !has(cost) || !cost.value.fee.known) return null;
   return askable(venueFigures(rows.value, now.asset), cost.value.fee.value);

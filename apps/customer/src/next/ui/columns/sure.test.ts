@@ -1,10 +1,11 @@
 /** The words over a stop and a target, before the press and after it, and what Home says of an order whose page went away. */
 import { expect, it } from 'vitest';
 import { onLine } from '../../base/exits.ts';
+import { whatGoes } from '../../base/reviews.ts';
 import type { Danger, Draft, Live, Plug, Position } from '../../plug.ts';
 import { costOf, typedNumber } from './kit.tsx';
 import { hear } from './left.ts';
-import { closesWhat, guarded, notYet } from './sure.tsx';
+import { closesWhat, draftTitle, guarded, notYet } from './sure.tsx';
 import { coinRisks, leadsTo, needs, received, pressOf } from './trail.ts';
 
 // Catches: "Hold to set the target" and "Your target stands" for a target that was taken away.
@@ -30,6 +31,16 @@ it('never says that everything closes while a trade stays', () => {
   expect(says({ only: ['A', 'B', 'C', 'D'] })).toBe('Close 4 trades');
   expect(says({ only: ['SOL-PERP', 'ETH-PERP'], share: '0.5' })).toBe('Close half of SOL and ETH');
   expect(says({ share: '0.25' })).toBe('Close 25% of everything');
+});
+
+// Catches: "Set 2 stops" on the button over a review that says BTC stays as it is.
+it('counts only the stops that the review lets through', () => {
+  const both = ['BTC-PERP', 'ETH-PERP'].map((market) => ({ market, side: 'long' as const, stop: '95', was: null, makes: null }));
+  const draft: Draft = { do: 'protect all', stops: both.map(({ market, stop }) => ({ market, stop })) };
+  const says = (guards: typeof both) => draftTitle(whatGoes(draft, { guards }), '', false, (one) => one);
+  expect(says(both)).toBe('Set 2 stops');
+  expect(says(both.slice(1))).toBe('Set the stop');
+  expect(whatGoes(draft, { guards: both.slice(1) })).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '95', target: 'keep' });
 });
 
 // Catches: a close that never left, or whose answer was lost, and a Home that says nothing needs you.

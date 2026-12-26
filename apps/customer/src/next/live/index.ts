@@ -573,6 +573,7 @@ const safeMoney = createSafeMoneyPart({
   trades,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
+  goesWithout: risk.goesWithout,
   saveError: safeMoneyRemote.saveError,
   retry: safeMoneyRemote.retry,
 });

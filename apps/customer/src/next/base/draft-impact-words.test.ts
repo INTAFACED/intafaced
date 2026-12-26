@@ -175,7 +175,7 @@ describe('draft-impact-words', () => {
       }),
       { base: 'BTC', price: '90000' },
     );
-    expect(subCent?.sentence).toBe('Leaves $0.01 too little for Rent and 1 more bill. Skip this order.');
+    expect(subCent?.sentence).toBe('Leaves $0.01 too little for Rent, and 1 more bill falls short. Skip this order.');
     expect(subCent?.cutLabel).toBeNull();
 
     const both = impactLine(
@@ -209,6 +209,53 @@ describe('draft-impact-words', () => {
     );
     expect(both?.sentence).toBe('Moves the liquidation of your ETH short to 2,450.50 and leaves $450.00 too little for Rent on the 1st.');
     expect(both?.cutLabel).toBe('Cut to $20,000');
+  });
+
+  // Catches: "Leaves $4,500 too little for Rent ($4,500 due, $0.00 left)" for a rent of $2,500, because $2,000 of safe money came on top
+  // (seen on the beta, intafaced#19106).
+  it('names everybody the missing dollars belong to, so no other money is read as one bill', () => {
+    const said = (rent: Partial<DraftImpact['billsInDanger'][number]>, more: Partial<DraftImpact> = {}, shown = {}) =>
+      impactLine(
+        baseImpact({
+          status: 'danger',
+          billsInDanger: [
+            {
+              id: 'rent',
+              name: 'Rent',
+              amount: '2500',
+              dueDays: 3,
+              cumulativeNeeded: '4500',
+              availableAfter: '0',
+              shortfallBefore: '0',
+              shortfallAfter: '4500',
+              beforeLiquidation: true,
+              ...rent,
+            },
+          ],
+          smallestCut: { is: 'cut', maxSafeSize: '0.1', minCutBase: '1', minCutQuote: '9', belowMinOrder: false },
+          ...more,
+        }),
+        { base: 'BTC', price: '50000', ...shown },
+      )?.sentence;
+    expect(said({}, { reserve: '2000' })).toBe('Leaves $4,500 too little for Rent and safe money ($4,500 in all, $0.00 left).');
+    expect(said({ availableAfter: '3800.5', shortfallAfter: '699.5' }, { reserve: '2000' })).toBe(
+      'Leaves $699.50 too little for Rent and safe money ($4,500 in all, $3,800.50 left).',
+    );
+    // Money that is free and may not leave trading stands on the same page: "$1,971.31 free" beside "$0.00 left" would be two answers.
+    const page = { availableAfter: '1971.31', exactAfterFree: '1971.31' };
+    expect(said({}, { reserve: '2000', withdrawableAfter: '0' }, page)).toBe(
+      'Leaves $4,500 too little for Rent and safe money ($4,500 in all, $0.00 can leave).',
+    );
+    expect(
+      said({ availableAfter: '300', shortfallAfter: '4200' }, { reserve: '2000', withdrawableAfter: '0', outsideCash: '300' }, page),
+    ).toBe('Leaves $4,200 too little for Rent and safe money ($4,500 in all, $300.00 can go to them).');
+    // Another bill due before it, and both.
+    expect(said({})).toBe('Leaves $4,500 too little for Rent and what else is due by then ($4,500 in all, $0.00 left).');
+    expect(said({ cumulativeNeeded: '5000', shortfallAfter: '5000' }, { reserve: '2000' })).toBe(
+      'Leaves $5,000 too little for Rent, what else is due by then and safe money ($5,000 in all, $0.00 left).',
+    );
+    // Rent alone keeps its own amount.
+    expect(said({ cumulativeNeeded: '2500', shortfallAfter: '2500' })).toBe('Leaves $2,500 too little for Rent.');
   });
 
   it('reconciles displayed cents for shownOpenSums and names funding, wallet cash, or withdrawal floor so every number adds up', () => {

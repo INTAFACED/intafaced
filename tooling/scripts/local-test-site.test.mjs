@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { serveCustomer, staticCacheControl } from './local-test-site.mjs';
+import { SITES, serveCustomer, staticCacheControl } from './local-test-site.mjs';
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -117,5 +117,34 @@ test('serveCustomer serves /voice/* with isolated wasm CSP, streams from voice a
     await new Promise((resolve) => server.close(resolve));
     rmSync(dir, { recursive: true, force: true });
     rmSync(voiceDir, { recursive: true, force: true });
+  }
+});
+
+// Catches: a browser that hangs up while its live line is still being opened, which ended the server that hands out the app, for everybody.
+test('a browser that hangs up while its line opens leaves the server standing', { timeout: 10_000 }, async () => {
+  const upstream = createServer(() => {});
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const asked = new Promise((resolve) => upstream.once('connection', resolve));
+  const before = process.env.CUSTOMER_WS_URL;
+  process.env.CUSTOMER_WS_URL = `http://127.0.0.1:${upstream.address().port}`;
+  const port = await freePort();
+  const server = serveCustomer(port, SITES.customer);
+  await new Promise((resolve) => (server.listening ? resolve() : server.once('listening', resolve)));
+  try {
+    const gone = new Promise((resolve) => server.once('upgrade', (_req, socket) => socket.once('close', resolve)));
+    const browser = connect(port, '127.0.0.1', () =>
+      browser.write(`GET /ws/live HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`),
+    );
+    const line = await asked;
+    browser.resetAndDestroy();
+    await gone;
+    assert.equal(server.listening, true);
+    // The line behind it goes as well, so that nothing is left open for somebody who isn't there.
+    await new Promise((resolve) => (line.destroyed ? resolve() : line.resume().once('close', resolve)));
+  } finally {
+    if (before === undefined) delete process.env.CUSTOMER_WS_URL;
+    else process.env.CUSTOMER_WS_URL = before;
+    await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => upstream.close(resolve));
   }
 });

@@ -357,7 +357,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     online &&
     positions.is === 'known' &&
     account.is === 'known' &&
-    +account.value.free > 0 &&
+    +(account.value.free ?? 0) > 0 &&
     ps?.length &&
     ps.length <= 3
       ? ps.map((r) => r.market).join('|')

@@ -340,6 +340,7 @@
   margin-block-start: 8px;
 }
 .glass .ft-start > .ft-risk::before {
+  box-sizing: border-box;
   content: '';
   border-inline-start: 1px solid var(--hair);
   position: absolute;

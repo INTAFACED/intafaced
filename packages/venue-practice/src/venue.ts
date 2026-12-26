@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { RealRecord } from '@intafaced/address-reader';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
@@ -275,6 +276,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly joinFundings = joiner<UserVenueFundingPayment>();
   private readonly copies: AccountCopies | null;
   private readonly books: BorrowedBooks | null;
+  /** Under this name the lent accounts are looked at ahead. Nobody else can ask under it, because no reply of ours holds it. */
+  private readonly lending = `lent:${randomUUID()}`;
   private readonly pasts: AccountPasts | null;
   private readonly replays: ReplayManager;
   private readonly markListeners = new Set<VenueMarksListener>();
@@ -326,6 +329,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           now: () => this.clock().getTime(),
           ours: (address) => this.store.knows(address) || (this.copies?.pasted(address) ?? false),
           look: (source) => this.writeCopy(nobody(), source),
+          saves: (address) => this.savedIn(address),
           warn: (message) => options.warn?.(message),
         })
       : null;
@@ -1547,7 +1551,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }, ...coins]);
   }
 
-  async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
+  /** Here every figure is our own, so what is free is always known. */
+  async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary & { readonly free: Amount }>> {
     const s = this.of(account);
     const r = this.risk(s);
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
@@ -2002,6 +2007,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   // Isolated ten-minute twin-future replay
+
+  /** Of an account that we lend: the same search and the same sum that a visitor gets, one at a time, so that a place stays free for whoever waits. */
+  private async savedIn(address: string): Promise<Amount | null> {
+    const looked = await this.replays.fromAddress(this.lending, { address });
+    if (!looked.ok) return null;
+    const closed = await this.replays.run(this.lending, {
+      scenarioId: looked.scenario.id,
+      decisionB: { kind: 'close_all' },
+      decisionA: null,
+    });
+    return closed && closed.changed.refused === null ? closed.difference : null;
+  }
 
   async replayScenarios(): Promise<AsOf<readonly ReplayScenarioSummary[]>> {
     return this.asOf(this.replays.list());

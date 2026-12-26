@@ -19,7 +19,7 @@ const WITH_RESTING_ORDERS = {
 };
 const ALL_IN = { accountValue: '18.898236', totalNtlPos: '377.21601', totalMarginUsed: '18.8608', withdrawable: '0.0' };
 
-function reader({ withdrawable, ...margin }: typeof LONG_AT_20X.state, room: object = {}) {
+function reader({ withdrawable, ...margin }: typeof LONG_AT_20X.state, room: object = {}, orders: readonly object[] | null = []) {
   const answers: Record<string, unknown> = {
     meta: { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] },
     spotMeta: { tokens: [], universe: [] },
@@ -32,6 +32,7 @@ function reader({ withdrawable, ...margin }: typeof LONG_AT_20X.state, room: obj
       assetPositions: [],
     },
     spotClearinghouseState: { balances: [] },
+    ...(orders ? { frontendOpenOrders: orders } : {}),
     activeAssetData: { coin: 'BTC', markPx: '46794.0', ...room },
   };
   const fetch: FetchLike = async (_url, init) => {
@@ -68,5 +69,20 @@ describe('with a position open, what may be traded is not what may leave (#16689
     expect(await free(WITH_RESTING_ORDERS)).toBe(a('145273.6710582'));
     expect(await free(ALL_IN)).toBe(a('0.037436'));
     expect(await free({ ...ALL_IN, accountValue: '18' })).toBe(0n);
+  });
+
+  // Catches: an account whose money is all held back told that it can use what its resting orders hold ($231,780 where the exchange
+  // said $190,885): once nothing may leave, the exchange's figures no longer tell the margin of the orders from the rest.
+  it('all of it held back while an order rests: what is free is not known', async () => {
+    const free = async (orders: readonly object[] | null, state: typeof LONG_AT_20X.state = ALL_IN) =>
+      (await reader(state, {}, orders).accountSummary(account)).value.free;
+    const rests = { coin: 'BTC', side: 'B', limitPx: '40000', sz: '0.001', oid: 1, reduceOnly: false };
+    expect(await free([rests])).toBeNull();
+    // An order that only closes holds no margin.
+    expect(await free([{ ...rests, reduceOnly: true }])).toBe(a('0.037436'));
+    // Orders that couldn't be read may be there.
+    expect(await free(null)).toBeNull();
+    // Where something may still leave, the exchange has already taken the orders' margin off.
+    expect(await free([rests], WITH_RESTING_ORDERS)).toBe(a('145273.6710582'));
   });
 });

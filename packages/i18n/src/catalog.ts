@@ -226,24 +226,54 @@ export const en = {
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. That would cost you ${cost}.',
   'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
-  'notify.trade.urgent.no_stop.title': '{coin} has no stop',
+  'notify.trade.urgent.no_stop.title': '{coin} has no auto-sell',
+  'notify.trade.urgent.no_stop.title_long': '{coin} has no auto-sell',
+  'notify.trade.urgent.no_stop.title_short': '{coin} has no auto-close',
   'notify.trade.urgent.no_stop.body_worst_day': '{coin}’s worst day this year would close your trade, costing ${cost}.',
   'notify.trade.urgent.no_stop.body_ten_pct_long': 'A 10% fall would close your {coin} trade, costing ${cost}.',
   'notify.trade.urgent.no_stop.body_ten_pct_short': 'A 10% rise would close your {coin} trade, costing ${cost}.',
-  'notify.trade.urgent.no_stop.body_unread': '{coin} has no stop. What a bad move would cost can’t be read right now.',
-  'notify.trade.urgent.part_stop.title': '{coin} stop is partial',
+  'notify.trade.urgent.no_stop.body_unread':
+    'Your {coin} trade has no auto-sell on drops. What a bad move would cost can’t be read right now.',
+  'notify.trade.urgent.no_stop.body_unread_long':
+    'Your {coin} trade has no auto-sell on drops. What a bad move would cost can’t be read right now.',
+  'notify.trade.urgent.no_stop.body_unread_short':
+    'Your {coin} trade has no auto-close if {coin} rises. What a bad move would cost can’t be read right now.',
+  'notify.trade.urgent.part_stop.title': '{coin} auto-sell is partial',
+  'notify.trade.urgent.part_stop.title_long': '{coin} auto-sell is partial',
+  'notify.trade.urgent.part_stop.title_short': '{coin} auto-close is partial',
   'notify.trade.urgent.part_stop.body_worst_day':
-    '{coin} stop only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+    '{coin} auto-sell only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_worst_day_long':
+    '{coin} auto-sell only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_worst_day_short':
+    '{coin} auto-close only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_ten_pct_long':
-    '{coin} stop only covers {coveredShare}. A 10% fall would cost you ${cost} on the rest.',
+    '{coin} auto-sell only covers {coveredShare}. A 10% fall would cost you ${cost} on the rest.',
   'notify.trade.urgent.part_stop.body_ten_pct_short':
-    '{coin} stop only covers {coveredShare}. A 10% rise would cost you ${cost} on the rest.',
-  'notify.trade.urgent.part_stop.body_unread': '{coin} stop only covers {coveredShare}. What the rest would cost can’t be read right now.',
-  'notify.trade.urgent.late_stop.title': '{coin} stop comes after liquidation',
-  'notify.trade.urgent.late_stop.body_worst_day': '{coin} stop comes after liquidation. Its worst day this year would cost you ${cost}.',
-  'notify.trade.urgent.late_stop.body_ten_pct_long': '{coin} stop comes after liquidation. A 10% fall would cost you ${cost}.',
-  'notify.trade.urgent.late_stop.body_ten_pct_short': '{coin} stop comes after liquidation. A 10% rise would cost you ${cost}.',
-  'notify.trade.urgent.late_stop.body_unread': '{coin} stop comes after liquidation. What a bad move would cost can’t be read right now.',
+    '{coin} auto-close only covers {coveredShare}. A 10% rise would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_unread':
+    '{coin} auto-sell only covers {coveredShare}. What the rest would cost can’t be read right now.',
+  'notify.trade.urgent.part_stop.body_unread_long':
+    '{coin} auto-sell only covers {coveredShare}. What the rest would cost can’t be read right now.',
+  'notify.trade.urgent.part_stop.body_unread_short':
+    '{coin} auto-close only covers {coveredShare}. What the rest would cost can’t be read right now.',
+  'notify.trade.urgent.late_stop.title': '{coin} auto-sell comes after liquidation',
+  'notify.trade.urgent.late_stop.title_long': '{coin} auto-sell comes after liquidation',
+  'notify.trade.urgent.late_stop.title_short': '{coin} auto-close comes after liquidation',
+  'notify.trade.urgent.late_stop.body_worst_day':
+    '{coin} auto-sell comes after liquidation. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_worst_day_long':
+    '{coin} auto-sell comes after liquidation. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_worst_day_short':
+    '{coin} auto-close comes after liquidation. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_long': '{coin} auto-sell comes after liquidation. A 10% fall would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_short': '{coin} auto-close comes after liquidation. A 10% rise would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_unread':
+    '{coin} auto-sell comes after liquidation. What a bad move would cost can’t be read right now.',
+  'notify.trade.urgent.late_stop.body_unread_long':
+    '{coin} auto-sell comes after liquidation. What a bad move would cost can’t be read right now.',
+  'notify.trade.urgent.late_stop.body_unread_short':
+    '{coin} auto-close comes after liquidation. What a bad move would cost can’t be read right now.',
   'notify.agents.approval.requested.comment.title': 'Your agent wants to send a comment',
   'notify.agents.approval.requested.title': 'Your agent wants to use a tool that needs your approval',
   'notify.agents.approval.requested.body': 'It waits for your approval. Nothing runs until you approve it.',

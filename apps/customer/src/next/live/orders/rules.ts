@@ -1319,6 +1319,19 @@ function fromNow(position: Pick<VenuePosition, 'side' | 'size' | 'entryPrice' | 
   return str(sub(makes, times(position.side === 'long' ? sub(here, entry) : sub(entry, here), dec(position.size)!)));
 }
 
+/** A stop of this trade that ends it, or a part of it, earlier than this price would. Null: there is none. */
+function nearestOf(position: VenuePosition, orders: readonly VenueOrder[], wanted: string): string | null {
+  const at = dec(wanted)!;
+  const long = position.side === 'long';
+  const nearer = exitsOn(position, orders, 'stop_loss')
+    .map((one) => one.trigger!.price)
+    .filter((price) => (long ? dec(price)! > at : dec(price)! < at));
+  return nearer.reduce<string | null>(
+    (best, one) => (best === null || (long ? dec(one)! > dec(best)! : dec(one)! < dec(best)!) ? one : best),
+    null,
+  );
+}
+
 /** The stop that is there before it is changed. Where there are several, or one for a part, no one price says it. */
 function stoodAt(position: VenuePosition, f: Facts, whole: (makes: Scaled | null) => string | null): Pick<Preview, 'stood'> {
   const { parts, bare } = standing(position, f.orders, 'stop_loss');
@@ -1356,6 +1369,11 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
     const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
     if (change.ok) changes.push(...change.changes);
     else problems.push({ field, code: change.code, words: change.words, weight: 'stops' });
+    if (change.ok && draft.nearer && role === 'stop_loss') {
+      const near = nearestOf(position, f.orders, stopAt);
+      if (near !== null)
+        problems.push({ field, code: 'next.stop_nearer', words: `Its stop at ${shown(near)} is nearer already.`, weight: 'stops' });
+    }
   }
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });

@@ -552,6 +552,124 @@ describe('another price or size for an order that waits', () => {
   });
 });
 
+describe('a stop on every open trade', () => {
+  const stops = (btc: string, eth: string): Draft => ({
+    do: 'protect all',
+    stops: [
+      { market: BTC, stop: btc },
+      { market: ETH, stop: eth },
+    ],
+  });
+  const at = (x: Exchange, market: string) => x.resting(market).map((o) => [o.trigger?.price, o.remaining]);
+  async function two(tab: Orders, btc = 'none', eth = 'none') {
+    await press(tab, open(BTC, 'long', '0.4', btc));
+    await press(tab, open(ETH, 'short', '2', eth));
+  }
+
+  it('is one review that names each, one press, and each stop once', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await two(tab);
+    const made = await reviewed(tab, stops('47500', '3150'));
+    // Long 0.4 from 50,000 to 47,500 loses 1,000 and 10.45 to leave. Short 2 from 3,000 to 3,150 loses 300 and 3.465.
+    expect(made.words).toBe(
+      'Set a stop on 2 open trades: BTC long at 47,500 and ETH short at 3,150, each for all of it. If all of them are hit, that loses about 1,313.92 USDC from the prices now, the fees of closing included.',
+    );
+    expect(made.preview).toMatchObject({
+      problems: [],
+      guards: [
+        { market: BTC, side: 'long', stop: '47500', was: null, makes: '-1010.45' },
+        { market: ETH, side: 'short', stop: '3150', was: null, makes: '-303.465' },
+      ],
+      aheadIfStop: '-1313.915',
+    });
+    const [first, second] = await running(Promise.all([tab.send(made), tab.send(made)]));
+    expect(first).toMatchObject({
+      result: 'accepted',
+      parts: [
+        { market: BTC, state: 'done' },
+        { market: ETH, state: 'done' },
+      ],
+    });
+    expect(second).toBe(first);
+    expect([at(x, BTC), at(x, ETH)]).toEqual([[['47500', '0.4']], [['3150', '2']]]);
+    expect([x.held(BTC), x.held(ETH)]).toEqual(['0.4', '-2']);
+  });
+
+  // Catches: protection made worse by a press that was meant to add some.
+  it('leaves a stop that is nearer already, of a part too, and says so', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await two(tab, '49000');
+    const made = await reviewed(tab, stops('47500', '3150'));
+    expect(made.words).toContain('Set a stop on one open trade: ETH short at 3,150');
+    expect(made.words).toContain('BTC stays as it is: Its stop at 49,000 is nearer already.');
+    expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', parts: [{ market: ETH, state: 'done' }] });
+    expect([at(x, BTC), at(x, ETH)]).toEqual([[['49000', '0.4']], [['3150', '2']]]);
+    // One that stands further away comes nearer.
+    expect(await press(tab, stops('49500', '3300'))).toMatchObject({ parts: [{ market: BTC, state: 'done' }] });
+    expect([at(x, BTC), at(x, ETH)]).toEqual([[['49500', '0.4']], [['3150', '2']]]);
+    expect(await refusedIn(tab, stops('47500', '3300'))).toMatchObject({ refused: 'next.stop_nearer' });
+  });
+
+  // Catches: a nearer stop that was set from somewhere else after the review, moved away by the press.
+  it('sends nothing where the stop was brought nearer after the review', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await two(tab);
+    const made = await reviewed(tab, stops('47500', '3150'));
+    await press(x.device(), { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
+    const answer = await running(tab.send(made));
+    expect(answer).toMatchObject({
+      result: 'accepted',
+      parts: [
+        { market: BTC, state: 'refused' },
+        { market: ETH, state: 'done' },
+      ],
+    });
+    expect(at(x, BTC)).toEqual([['49000', '0.4']]);
+  });
+
+  // Catches: "all set" while the exchange turned one down.
+  it('names the one the exchange turned down, and sets the other', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await two(tab);
+    x.faults.set(ETH, 'stops');
+    const answer = await press(tab, stops('47500', '3150'));
+    expect(answer).toMatchObject({
+      result: 'accepted',
+      parts: [
+        { market: BTC, state: 'done' },
+        { market: ETH, state: 'refused' },
+      ],
+    });
+    expect([at(x, BTC), at(x, ETH)]).toEqual([[['47500', '0.4']], []]);
+  });
+
+  it('refuses a trade named twice, one that is not open, and a price it would fire at', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    expect(await refusedIn(tab, stops('47500', '3150'))).toMatchObject({ refused: 'next.nothing_open' });
+    await two(tab);
+    expect(
+      await refusedIn(tab, {
+        do: 'protect all',
+        stops: [
+          { market: BTC, stop: '47500' },
+          { market: BTC, stop: '48500' },
+        ],
+      }),
+    ).toMatchObject({ refused: 'next.no_market' });
+    expect(await refusedIn(tab, { do: 'protect all', stops: [{ market: SOL, stop: '90' }] })).toMatchObject({
+      words: 'SOL: You have nothing open in SOL.',
+    });
+    const made = await reviewed(tab, stops('51000', '3150'));
+    expect(made.words).toContain('BTC stays as it is: The stop would fire at once');
+    expect(made.words).not.toContain('BTC long at');
+  });
+});
+
 describe('closing a part', () => {
   // Catches: a stop moved with its old size after half has closed, which an exchange may refuse as more than is open.
   it('moves a stop that is for more than is open, and keeps the old one when the new one is refused', async () => {

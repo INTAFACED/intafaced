@@ -37,6 +37,8 @@ export interface QuestionFacts {
   cover?: { short: Dec; through: string | null } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
   safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer'> | null;
+  /** What can still leave for safe money although a forced close comes nearer. Worked out only when the answer is about that. */
+  spare?: () => SafeMoneyStatus['moveOffer'];
   /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
   /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
@@ -195,15 +197,22 @@ function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
 
 /** Safe money that Money calls short, and how much of it Money offers to move. */
 function shortSafe(f: QuestionFacts, no: string, de: boolean): Reply | null {
-  const { shortfall = null, inTransitToSafe = null, moveOffer = null } = f.safe ?? {};
+  const { shortfall = null, inTransitToSafe = null } = f.safe ?? {};
   if (!valid(shortfall) || sign(shortfall) <= 0) return null;
   const short = cents(shortfall, de, 'ceil');
   const leaving = valid(inTransitToSafe) && sign(inTransitToSafe) > 0 ? cents(inTransitToSafe, de, 'floor') : null;
-  const why = de
+  const said = de
     ? `Deinem sicheren Geld fehlen ${short}` + (leaving ? `, ${leaving} sind schon unterwegs` : '')
     : `Your safe money is ${short} short` + (leaving ? `, with ${leaving} already on its way` : '');
-  const move = moveOffer && valid(moveOffer.amount) ? cents(moveOffer.amount, de, 'floor') : null;
-  return { ...reply(no, 'no', why, move && (de ? `${move} verschieben` : `Move ${move}`)), safe: true };
+  const [free, spare] = [f.safe?.moveOffer ?? null, f.spare?.() ?? null];
+  const offer = free ?? spare;
+  const move = offer && valid(offer.amount) ? cents(offer.amount, de, 'floor') : null;
+  // Home never offers this one, because a forced close comes nearer. Whoever asks gets it, with what it does.
+  const cost = de
+    ? `${move} herauszunehmen lässt weniger Geld hinter deinen Trades, aber jeder Stopp hält noch`
+    : `Moving ${move} out leaves less money behind your trades, but every stop still holds`;
+  const todo = de ? (move ? `${move} verschieben` : 'Sicheres Geld zeigen') : move ? `Move ${move}` : 'Show safe money';
+  return { ...reply(no, 'no', move && !free ? `${said}. ${cost}` : said, todo), safe: true };
 }
 
 function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {

@@ -53,12 +53,12 @@ it.each([
 const KEPT = 'intafaced.next.visitor.desk:boxes';
 const HERS = 'intafaced.next.0f6c.desk:boxes';
 it.each<[string, string, number | null, string, { width?: number; signedIn?: boolean; kept?: string }?]>([
-  ['/trade/futures', '?try=x&from=film&place=order&layout=2', 12, 'The desk'],
+  ['/trade/futures', '?try=x&from=film&place=order&layout=2', 15, 'The desk'],
   ['/', '?from=film', 9, 'The desk'],
   ['/trade/futures', '?from=film&place=focus&layout=2', 4, 'The desk'],
   ['/trade/futures', '?from=film&place=order&layout=2', 1, 'The desk', { kept: KEPT }],
   ['/trade/futures', '?from=film&place=order&layout=2', 1, 'The desk', { kept: HERS }],
-  ['/trade/futures', '?from=film&place=order&layout=2', 12, 'The desk', { kept: HERS, signedIn: false }],
+  ['/trade/futures', '?from=film&place=order&layout=2', 15, 'The desk', { kept: HERS, signedIn: false }],
   ['/trade/futures', '?from=film&place=order&layout=2', 1, 'The desk', { kept: HERS, signedIn: true }],
   ['/trade/futures', '?from=film&place=order&layout=2', 9, 'The desk', { kept: KEPT, signedIn: true }],
   ['/', '?from=film&place=home&layout=2', 0, 'This page'],

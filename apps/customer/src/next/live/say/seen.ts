@@ -48,7 +48,7 @@ export interface Mine {
   /** What the last trade sized by its risk could lose. */
   readonly lastRisk: Amount | null;
   /** Null: the account can't be read, so no share of it can be worked out. */
-  readonly money: { readonly equity: Amount; readonly free: Amount } | null;
+  readonly money: { readonly equity: Amount; /** Null: not known. */ readonly free: Amount | null } | null;
   /** Dollars of theirs outside trading, as far as they were read. */
   readonly beside?: Amount;
   /** Recent closed trades, newest first. Absent when unread or unavailable. */

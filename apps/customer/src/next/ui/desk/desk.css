@@ -2,9 +2,8 @@
 @import './look/tokens.css';
 @import './look/controls.css';
 .summit {
-  & *,
-  & *::before,
-  & *::after {
+  /* `::before` and `::after`: as in glass.css. */
+  & * {
     box-sizing: border-box;
     scrollbar-width: var(--bar-width, thin);
     scrollbar-color: var(--bar-color, var(--edge) transparent);
@@ -75,6 +74,7 @@
     box-shadow: none;
   }
   & input[type='checkbox']:not([role='switch']):checked::before {
+    box-sizing: border-box;
     content: '';
     width: 7px;
     height: 4px;
@@ -1296,7 +1296,10 @@
       color: var(--act);
     }
   }
-  & ::selection {
+  /* As in glass.css. */
+  & input::selection,
+  & textarea::selection,
+  html[data-selects] & ::selection {
     background: color-mix(in srgb, var(--accent) 30%, transparent);
   }
   & .window::backdrop {
@@ -1621,6 +1624,7 @@
   }
   & .tag.stop:before,
   & .tag.proposed:before {
+    box-sizing: border-box;
     content: '';
     width: 6px;
     height: 6px;

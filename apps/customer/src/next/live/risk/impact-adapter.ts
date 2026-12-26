@@ -245,6 +245,10 @@ function mapOrders(account: HurtAccount): readonly ImpactOrder[] {
   return out;
 }
 
+/** Whether a cross position in this market stands on the account's main USDC. */
+const standsOnMain = (mode: ImpactAccount['mode'], market: ImpactMarket | undefined): boolean =>
+  mode === 'unified' ? (market?.collateralAsset ?? 'USDC') === 'USDC' : (market?.dex ?? '') === '';
+
 /**
  * Reconstruct exact `shared:USDC` pool cross equity from Hyperliquid's `crossAvailable` (`E_pool - sumCrossMM`).
  * Returns `null` if `crossAvailable` is unknown or any main-USDC cross position lacks tiers/mark.
@@ -257,8 +261,7 @@ function mainPoolCrossEquityOf(account: HurtAccount, marketsBySymbol: ReadonlyMa
   for (const p of account.positions) {
     if (p.marginMode !== 'cross') continue;
     const mkt = marketsBySymbol.get(p.symbol);
-    const isMainUsdc = account.mode === 'unified' ? (mkt?.collateralAsset ?? 'USDC') === 'USDC' : (mkt?.dex ?? '') === '';
-    if (!isMainUsdc) continue;
+    if (!standsOnMain(account.mode, mkt)) continue;
     const sz = parseDec(p.size);
     const mk = parseDec(p.markPrice) ?? (mkt?.mark ? parseDec(mkt.mark) : null);
     if (sz === null || sz <= 0n || mk === null || mk <= 0n || !mkt?.tiers || mkt.tiers.length === 0) {
@@ -503,6 +506,83 @@ function withDraftFeeRates(base: ImpactAccount, symbol: string, taker: string | 
   return built;
 }
 
+/** What the smaller order leaves room for: every open trade a hundredth against the person, and a thousandth more to get into this one. */
+const ROOM_MOVE = SCALE / 100n;
+const ROOM_ENTRY = SCALE / 1_000n;
+const up = (a: bigint, b: bigint): bigint => (a * b + SCALE - 1n) / SCALE;
+const plus = (amount: string | null, by: bigint): string | null => {
+  const was = parseDec(amount);
+  return was === null ? amount : formatDec(was + by);
+};
+
+const moved = new WeakMap<ImpactAccount, { readonly symbol: string; readonly account: ImpactAccount }>();
+/** The same account once that has happened, for an order in `symbol`. Each amount rounds against the person. */
+function afterMove(base: ImpactAccount, symbol: string): ImpactAccount {
+  const had = moved.get(base);
+  if (had?.symbol === symbol) return had.account;
+  let lost = 0n;
+  let held = 0n;
+  const positions = base.positions.map((p): ImpactPosition => {
+    const market = base.markets.find((m) => m.symbol === p.symbol);
+    const size = parseDec(p.size);
+    const mark = parseDec(p.markPrice) ?? parseDec(market?.mark);
+    if (size === null || size <= 0n || mark === null || mark <= 0n) return p;
+    const by = up(mark, ROOM_MOVE);
+    const loss = up(size, by);
+    if (p.marginMode === 'cross' && standsOnMain(base.mode, market)) {
+      lost += loss;
+      // A short that goes against somebody is worth more, and so it holds more margin too.
+      if (p.side === 'short') held += (loss + BigInt(p.leverage) - 1n) / BigInt(p.leverage);
+    }
+    return {
+      ...p,
+      markPrice: formatDec(p.side === 'long' ? mark - by : mark + by),
+      unrealisedPnl: plus(p.unrealisedPnl, -loss)!,
+      isolatedEquity: plus(p.isolatedEquity ?? null, -loss),
+    };
+  });
+  const free = parseDec(base.tradingWithdrawable);
+  const left = free === null ? null : free - lost - held;
+  const pool = base.poolCrossEquity[MAIN_USDC_POOL] ?? null;
+  const account: ImpactAccount = {
+    ...base,
+    positions,
+    markets: base.markets.map((m) =>
+      m.symbol === symbol ? { ...m, takerFeeRate: plus(m.takerFeeRate, ROOM_ENTRY), makerFeeRate: plus(m.makerFeeRate, ROOM_ENTRY) } : m,
+    ),
+    poolCrossEquity: pool === null ? base.poolCrossEquity : { ...base.poolCrossEquity, [MAIN_USDC_POOL]: plus(pool, -lost)! },
+    tradingWithdrawable: left === null ? base.tradingWithdrawable : formatDec(left > 0n ? left : 0n),
+  };
+  moved.set(base, { symbol, account });
+  return account;
+}
+
+/**
+ * The largest size that is safe now, and still is once the prices have gone a little against the person. At the very edge the next price
+ * brings the warning back for a few cents. The warning itself is never judged with this room: it says what is true now.
+ */
+function cutWithRoom(account: ImpactAccount, draft: ImpactDraft, exact: WhatKillsMeResult): WhatKillsMeResult['smallestCut'] {
+  const now = exact.smallestCut;
+  if (now.is !== 'cut' || now.maxSafeSize === null) return now;
+  const then = assessDraftImpact(afterMove(account, draft.symbol), draft).smallestCut;
+  if (then.is === 'unknown') return now;
+  const most = parseDec(now.maxSafeSize)!;
+  // Nothing left to protect after that move: then no size of this order has room.
+  const size = then.is === 'none_needed' ? 0n : (parseDec(then.maxSafeSize) ?? 0n);
+  if (size >= most) return now;
+  if (size > 0n && assessDraftImpact(account, { ...draft, size: formatDec(size) }).status !== 'safe') return now;
+  const whole = parseDec(draft.size)!;
+  return then.is === 'cut'
+    ? then
+    : {
+        is: 'skip_order',
+        maxSafeSize: '0',
+        minCutBase: formatDec(whole),
+        minCutQuote: exact.draftFillPrice === null ? null : formatDec(up(whole, parseDec(exact.draftFillPrice)!)),
+        belowMinOrder: false,
+      };
+}
+
 function unknownImpact(reason: string, withdrawableBefore: string | null): DraftImpact {
   return {
     status: 'unknown',
@@ -522,13 +602,14 @@ function unknownImpact(reason: string, withdrawableBefore: string | null): Draft
   };
 }
 
-function toPlugImpact(res: WhatKillsMeResult, outsideCash: string | null): DraftImpact {
+function toPlugImpact(res: WhatKillsMeResult, outsideCash: string | null, reserve: string | null): DraftImpact {
   return {
     status: res.status,
     unknownReasons: res.unknownReasons,
     withdrawableBefore: res.withdrawableBefore,
     withdrawableAfter: res.withdrawableAfter,
     outsideCash,
+    ...(reserve !== null ? { reserve } : {}),
     tradesInDanger: res.tradesInDanger.map((t) => ({
       market: t.symbol,
       side: t.side,
@@ -625,8 +706,10 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
     assumeFilled: true,
   };
 
-  const raw = assessDraftImpact(impactAccount, impactDraft);
-  const out = toPlugImpact(raw, inputs.safeOutsideCash);
+  const exact = assessDraftImpact(impactAccount, impactDraft);
+  const raw = { ...exact, smallestCut: cutWithRoom(impactAccount, impactDraft, exact) };
+  const reserve = parseDec(impactAccount.cashReserve);
+  const out = toPlugImpact(raw, inputs.safeOutsideCash, reserve !== null && reserve > 0n ? formatDec(reserve) : null);
   if (inputs.account.orders === null) {
     const reason = 'Open orders could not be read.';
     return {

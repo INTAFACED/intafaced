@@ -57,7 +57,7 @@ test('a new ready desk is offered at the end, and everybody stays on the desk th
 // Catches: a layout that is kept because somebody came from the film, and one that replaces what a person set up themselves.
 test('whoever comes from the film sits at its desk, and only a hand keeps anything', () => {
   const seated = (kept: ReturnType<typeof account>) =>
-    new Store(kinds, kept, undefined, () => [], undefined, 'flow', { w: 1200, h: 668 }, 'history');
+    new Store(kinds, kept, undefined, () => [], undefined, 'flow', { w: 1200, h: 668 }, { box: 'history', steps: ['1m', '5m'] as const });
   const front = (store: Store) => groups(store.read().desk.tree).find((g) => g.tabs.includes('history1'))!.on;
   const kept = account(null),
     set = vi.spyOn(kept, 'set'),
@@ -67,15 +67,68 @@ test('whoever comes from the film sits at its desk, and only a hand keeps anythi
   store.face('BTC');
   expect(store.read()).toMatchObject({ setUp: { id: 'flow', at: {} }, undo: null });
   expect(front(store)).toBe('history1');
+  expect(store.read().desk.boxes['chart1']!.chosen).toEqual({ step: '1m' });
   expect(set).not.toHaveBeenCalled();
   store.show('positions1');
   expect(front(store)).toBe('positions1');
+
+  // Another desk is ours as it comes, and the film's times wait on its own.
+  const looks = seated(account(null));
+  looks.open('majors');
+  expect(looks.read().desk.boxes['chart2']!.chosen).toEqual({ step: '15m' });
+  looks.open('flow');
+  expect(looks.read().desk.boxes['chart1']!.chosen).toEqual({ step: '1m' });
 
   const own = seated(account({ ...first(), on: 'scalp' })),
     plain = opens(account({ ...first(), on: 'scalp' }));
   plain.measure(1200, 668);
   expect(own.read().desk).toEqual(plain.read().desk);
   expect(own.read().desks).toEqual(plain.read().desks);
+});
+
+// Catches: a person's own desk that the film's replaces for good, or that comes back under their hands while they look; and one they can't get back to.
+test('after the film its desk stands before a person’s own one, which stays as they left it until they choose', () => {
+  let sits = true;
+  const arrives = (kept: ReturnType<typeof account>) =>
+      new Store(kinds, kept, undefined, () => [], undefined, 'flow', undefined, {
+        box: null,
+        steps: ['1m', '5m'],
+        sits: () => sits,
+        gotUp: () => void (sits = false),
+      }),
+    own = { ...first(), on: 'scalp' },
+    kept = account(own),
+    set = vi.spyOn(kept, 'set'),
+    store = arrives(kept);
+  store.listen();
+  expect(store.read()).toMatchObject({ setUp: { id: 'flow', at: {} }, undo: null });
+  expect(store.read().desk.boxes['chart1']!.chosen).toEqual({ step: '1m' });
+  expect(set).not.toHaveBeenCalled();
+
+  // Another market is no other desk: it is kept, and next time they come back to their own.
+  store.market('chart2', 'SOL');
+  expect(kept.read()).toMatchObject({ value: { on: 'scalp' } });
+  expect(opens(kept).read().desks.on).toBe('scalp');
+  // They go to another page and come back.
+  expect(arrives(kept).read().desks.on).toBe('flow');
+
+  store.open('majors');
+  expect(sits).toBe(false);
+  expect(kept.read()).toMatchObject({ value: { on: 'majors' } });
+  expect(arrives(kept).read().desks.on).toBe('majors');
+
+  // Their desks are only said once the film's stands.
+  sits = true;
+  const late = account(null),
+    before = arrives(late);
+  before.listen();
+  late.set(own);
+  expect(before.read().desks.on).toBe('flow');
+  before.market('chart2', 'SOL');
+  expect(late.read()).toMatchObject({ value: { on: 'scalp' } });
+  // Whoever changes it works on it from now on.
+  before.close(['trades1'], 'Trades');
+  expect(late.read()).toMatchObject({ value: { on: 'flow' } });
 });
 
 // ---- what the small charts show

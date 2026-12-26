@@ -1,0 +1,83 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { RealAccount, RealCoins } from '@intafaced/address-reader';
+import type { AccountCopyOrder, AccountCopyPosition, AccountFound } from '@intafaced/venue-contracts';
+import { BorrowedBooks } from './books.js';
+import { a } from './practice.testkit.js';
+
+const partial = <T>(some: Partial<T>): T => some as T;
+/** Made up: an account worth `here`, whose three trades are worth `each`. */
+const account = (here: string, each: string, order?: { price: string }): AccountFound =>
+  partial<AccountFound>({
+    steady: true,
+    leftInAll: 0,
+    here: a(here),
+    positions: ['SOL', 'XRP', 'BTC'].map((symbol) => partial<AccountCopyPosition>({ symbol, side: 'long', size: a('1'), value: a(each) })),
+    orders: order
+      ? [partial<AccountCopyOrder>({ symbol: 'SOL', side: 'buy', kind: 'limit', trigger: null, price: a(order.price), size: a('1') })]
+      : [],
+  });
+
+/** Which ones stand in the list now, by the names they have here. `trade`: who trades right now. */
+function offered(
+  accounts: Record<string, AccountFound>,
+  saved: Record<string, string> = {},
+  now = () => 0,
+  trade = () => Object.keys(accounts),
+) {
+  const books = new BorrowedBooks(
+    {
+      account: async () => partial<RealAccount>({}),
+      coins: async () => partial<RealCoins>({}),
+      traders: async () => trade(),
+    },
+    {
+      lent: [],
+      keepLent: () => undefined,
+      now,
+      ours: () => false,
+      look: ({ address }) => accounts[address!] ?? null,
+      saves: async (address) => (saved[address] ? a(saved[address]) : null),
+      warn: vi.fn(),
+    },
+  );
+  return () => books.list().map(({ id }) => books.addressOf(id));
+}
+
+describe('which accounts are lent', () => {
+  it('offers the one with the most open first, never the richest whose trades are crumbs or one with an order right at the price', async () => {
+    const richest = account('96000', '900'),
+      small = account('3600', '3000'),
+      restless = account('40000', '60000', { price: '59900' }),
+      most = account('50000', '40000');
+    const now = offered({ richest, small, restless, most });
+    await vi.waitFor(() => expect(now()).toEqual(['most', 'small', 'restless']));
+  });
+
+  it('offers the one whose costliest ten minutes have the most to tell first, and one that has none last', async () => {
+    const [none, crumbs, much, some] = [
+      account('50000', '90000'),
+      account('50000', '80000'),
+      account('50000', '30000'),
+      account('9000', '9000'),
+    ];
+    const now = offered({ none, crumbs, much, some }, { crumbs: '2.49', much: '4212.01', some: '116' });
+    await vi.waitFor(() => expect(now()).toEqual(['much', 'some', 'crumbs']));
+  });
+
+  it('keeps a good one in the next round although others trade by then, until it has nothing open any more', async () => {
+    const accounts = { much: account('50000', '30000'), late: account('9000', '9000') };
+    let [ms, trade] = [0, ['much']];
+    const now = offered(
+      accounts,
+      { much: '4212.01', late: '116' },
+      () => ms,
+      () => trade,
+    );
+    await vi.waitFor(() => expect(now()).toEqual(['much']));
+    [ms, trade] = [31 * 60_000, ['late']];
+    await vi.waitFor(() => expect(now()).toEqual(['much', 'late']));
+    accounts.much = { ...accounts.much, positions: [] };
+    ms = 62 * 60_000;
+    await vi.waitFor(() => expect(now()).toEqual(['late']));
+  });
+});
