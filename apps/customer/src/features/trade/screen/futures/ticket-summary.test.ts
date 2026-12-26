@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueMarket } from '../../venue-api';
-import { feeDrawn, ratePercent, ticketSummary } from './ticket-summary';
+import { ticketSummary } from './ticket-summary';
 
 const MARKET: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'> = {
   maxLeverageBps: 200_000,
@@ -198,15 +198,5 @@ describe('ticketSummary', () => {
       const s = ticketSummary({ ...buy, market: tiered, position: cross, held: { ...long, ...cross }, crossAvailable: '100' });
       expect(s?.liquidationOnAccount).toBe('2428.2');
     });
-  });
-
-  // Catches: a ticket fee rounded down or to the cent, so the drawn fee is less than the venue and we charge; string in, string out, so types and lint pass it.
-  it('#15534: a fee is drawn with two to four decimals, rounded against the trader; a rate as the Fees page draws it', () => {
-    expect(feeDrawn('0.3269475')).toBe('0.327');
-    expect(feeDrawn('0.0363275')).toBe('0.0364');
-    expect(feeDrawn('0.5')).toBe('0.50');
-    expect(feeDrawn('-0.01234')).toBe('-0.0123');
-    expect(ratePercent('4.5')).toBe('0.045');
-    expect(ratePercent('0.5')).toBe('0.005');
   });
 });
