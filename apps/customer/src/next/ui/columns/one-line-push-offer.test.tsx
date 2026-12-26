@@ -1,18 +1,16 @@
 // @vitest-environment happy-dom
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { Answer, PersonHere, PersonOrder, Telling as TellingData } from '../../plug/person.ts';
 import { cell } from '../../live/cell.ts';
-import { HouseIs } from './kit.tsx';
+import { HouseIs, type House } from './kit.tsx';
 import { usePushOffer } from './one-line.ts';
 import { Telling } from '../you/telling.tsx';
 
-function partial<T>(one: Partial<T>): T;
-function partial(one: unknown): unknown {
-  return one;
-}
+const partial = <T,>(one: Partial<T>): T => one as T;
 
 const UNPROTECTED_LINE: Line = {
   id: 'leave:no-stop:BTC-PERP',
@@ -56,7 +54,7 @@ function makePlug(pushState: TellingData['ways'][number]['state'], onOrder: (o: 
     person,
     kept: <T,>(_name: string, _first: T) =>
       partial<Live<T> & { set(next: T): void }>({
-        read: () => partial<ReturnType<Live<T>['read']>>(offered.read() as never),
+        read: () => offered.read() as never,
         watch: (fn: () => void) => offered.watch(fn),
         set: (next: T) => offered.set({ is: 'known', value: Boolean(next), at: Date.now() }),
       }),
@@ -86,43 +84,66 @@ function OfferHarness({ plug }: { plug: Plug }) {
 }
 
 describe('one-time post-Later push offer and account push toggle', () => {
-  it('stays hidden when server push is switched off', () => {
+  let root: Root;
+  let host: HTMLElement;
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    document.body.innerHTML = '<div></div>';
+    host = document.body.firstElementChild as HTMLElement;
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  });
+
+  const buttonByText = (text: string): HTMLButtonElement => {
+    const found = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+    if (!found) throw new Error(`Button "${text}" not found`);
+    return found;
+  };
+
+  it('stays hidden when server push is switched off', async () => {
     const plug = makePlug('off', async () => ({ result: 'done', words: 'ok' }));
-    const { container } = render(
-      <HouseIs.Provider value={{ plug, finds: { say: () => {} } }}>
-        <OfferHarness plug={plug} />
-        <Telling />
-      </HouseIs.Provider>,
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <OfferHarness plug={plug} />
+          <Telling />
+        </HouseIs.Provider>,
+      ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
-    expect(screen.queryByTestId('offer-words')).toBeNull();
-    expect(container.textContent).not.toContain('Alerts on this device');
+    await act(async () => buttonByText('Later').click());
+    expect(host.querySelector('[data-testid="offer-words"]')).toBeNull();
+    expect(host.textContent).not.toContain('Alerts on this device');
   });
 
   it('offers once right after Later on an unprotected trade, displays Brave guidance, and never nags twice', async () => {
     const braveWords = 'In Brave, turn on “Use Google services for push messaging” in Settings → Privacy and security, then try again.';
     const plug = makePlug('not set up', async () => ({ result: 'refused', code: 'brave_push_off', words: braveWords }));
-    render(
-      <HouseIs.Provider value={{ plug, finds: { say: () => {} } }}>
-        <OfferHarness plug={plug} />
-        <Telling />
-      </HouseIs.Provider>,
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <OfferHarness plug={plug} />
+          <Telling />
+        </HouseIs.Provider>,
+      ),
     );
-    expect(screen.getByText('Alerts on this device')).toBeTruthy();
+    expect(host.textContent).toContain('Alerts on this device');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
-    expect(screen.getByTestId('offer-words').textContent).toContain('bare trade gets dangerous');
+    await act(async () => buttonByText('Later').click());
+    expect(host.querySelector('[data-testid="offer-words"]')?.textContent).toContain('bare trade gets dangerous');
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Allow alerts' }));
-    });
-    expect(screen.getByTestId('offer-words').textContent).toBe(braveWords);
+    await act(async () => buttonByText('Allow alerts').click());
+    expect(host.querySelector('[data-testid="offer-words"]')?.textContent).toBe(braveWords);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
-    expect(screen.queryByTestId('offer-words')).toBeNull();
+    await act(async () => buttonByText('Not now').click());
+    expect(host.querySelector('[data-testid="offer-words"]')).toBeNull();
 
     // A second Later never re-offers.
-    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
-    expect(screen.queryByTestId('offer-words')).toBeNull();
+    await act(async () => buttonByText('Later').click());
+    expect(host.querySelector('[data-testid="offer-words"]')).toBeNull();
   });
 });
