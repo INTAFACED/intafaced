@@ -4,12 +4,13 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { freePort, until } from '@intafaced/feature-test-kit';
-import type { Approval, Payout, TypedData } from '@intafaced/payout-desk-contract';
+import type { Approval, Payout, Statement, TypedData } from '@intafaced/payout-desk-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
 import { migrate, ServerProcess } from '../support/world.js';
@@ -81,6 +82,14 @@ afterAll(async () => {
   await crash();
   rmSync(folder, { recursive: true, force: true });
 });
+
+/** How far the network's newest block is behind a real clock, in seconds. */
+async function behind(url: string): Promise<number> {
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', false] });
+  const answer = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  const { result } = (await answer.json()) as { result: { timestamp: string } };
+  return Date.now() / 1000 - Number(result.timestamp);
+}
 
 const call = async <T>(method: 'GET' | 'POST', path: string, { body, key, once }: { body?: unknown; key?: string; once?: string } = {}) => {
   const answer = await fetch(service.url + path, {
@@ -160,7 +169,10 @@ it('a firm with a wallet made in the page pays its people once, and all of it is
   expect((await start()).epoch, 'the same network goes on').toBe(epoch);
   await firm.signIn();
   expect(await firm.read(first.payout.id)).toMatchObject({ state: 'paid', transaction: { hash: paid.transaction?.hash } });
-  await firm.paid(second.payout.id);
+  const late = await firm.paid(second.payout.id);
+  const { paidAt } = await ok<Statement>('GET', `/v1/payouts/${late.id}/statement`, { key: firm.key });
+  const approvedAt = late.approval?.approvers[0]?.approvedAt ?? '';
+  expect(Date.parse(paidAt), `paid ${paidAt}, approved ${approvedAt}`).toBeGreaterThanOrEqual(Date.parse(approvedAt));
   expect(await firm.holds(second.code)).toBe('8824.150001');
 
   // Somebody else has a wallet, a desk and money of their own, and sees nothing of this one.
@@ -171,6 +183,22 @@ it('a firm with a wallet made in the page pays its people once, and all of it is
   for (const path of ['/practice/tx/0x12', '/practice', '/practice/fund', '/practice/mint'])
     expect((await fetch(service.url + path)).status, path).toBe(404);
 }, 600_000);
+
+it('a network that was away for an hour has the real time again', async () => {
+  await crash();
+  // Anvil goes on from the time of the last block it is given back, so all of them are an hour older now.
+  const file = join(folder, 'chain');
+  const kept = JSON.parse(readFileSync(file, 'utf8')) as { epoch: string; state: string };
+  const state = JSON.parse(gunzipSync(Buffer.from(kept.state.slice(2), 'hex')).toString()) as {
+    blocks: { header: { timestamp: string } }[];
+  };
+  for (const { header } of state.blocks) header.timestamp = `0x${(Number(header.timestamp) - 3_600).toString(16)}`;
+  writeFileSync(file, JSON.stringify({ ...kept, state: `0x${gzipSync(JSON.stringify(state)).toString('hex')}` }));
+  const { epoch, url } = await startNetwork();
+  expect(epoch, 'the same network goes on').toBe(kept.epoch);
+  // Older than two minutes, and nothing can be approved.
+  expect(await behind(url)).toBeLessThan(60);
+}, 300_000);
 
 it('a file that cannot be read is set aside, and another network begins under another name', async () => {
   await crash();

@@ -98,7 +98,14 @@ async function keep(): Promise<void> {
   writeFileSync(`${file}.next`, JSON.stringify({ epoch, contract, block: await height(), state } satisfies Kept), { mode: 0o600 });
   renameSync(`${file}.next`, file);
 }
+/**
+ * Each block says the real time. By itself Anvil goes on from the last block it is given back, so every restart would set its clock further
+ * behind, until the service takes the network for one that stands still, and a payment is dated before its approval.
+ */
 async function block(): Promise<void> {
+  const last = await anvil.client.getBlock();
+  const now = BigInt(Math.ceil(Date.now() / 1000));
+  await anvil.client.setNextBlockTimestamp({ timestamp: now > last.timestamp ? now : last.timestamp + 1n });
   await anvil.client.mine({ blocks: 1 });
   await keep();
 }
