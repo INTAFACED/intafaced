@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, useInsertionEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it, vi, type Mock } from 'vitest';
+import { expect, it, vi, type Mock, onTestFinished } from 'vitest';
 import { HELD, letSee } from '../../base/first-picture.ts';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { NOT_YET, still } from '../../base/known.ts';
@@ -709,6 +709,40 @@ it('pins the price through a refresh and blocks a stale or crossed stop', () => 
     box.remove();
     vi.unstubAllGlobals();
   }
+});
+
+// Catches: "Waiting for the day’s price range" for ever, once a loss was given for an order at a price (met on the beta and by a tester).
+it('keeps reading the day of a market whose stop comes from it, also for an order that waits', () => {
+  localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+  onTestFinished(() => localStorage.removeItem(ONE_LINE_STORAGE_KEY));
+  let near = 0;
+  orderSheet(
+    (plug) => {
+      plug.who = live(partial<Who>({ as: 'person' }));
+      plug.fills = live([]);
+      plug.past = live([]);
+      const [far, front] = [live(partial<Quote>({ mark: '60' })), live(partial<Quote>({ mark: '60', high24h: '72', low24h: '48' }))];
+      const told = new Set<() => void>();
+      const step = (by: number): void => {
+        near += by;
+        for (const tell of told) tell();
+      };
+      // As the app reads it: the day is asked for only while its book is watched.
+      const quote: Live<Quote> = {
+        read: () => (near > 0 ? front : far).read(),
+        watch: (tell) => (told.add(tell), () => told.delete(tell)),
+      };
+      const book: ReturnType<Plug['book']> = { ...NOT_YET, watch: () => (step(1), () => step(-1)) };
+      plug.quote = () => quote;
+      plug.book = () => book;
+      return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'short', risk: '15', at: '100' };
+    },
+    (box) => {
+      expect(near).toBe(1);
+      expect(box.textContent).not.toContain('Waiting for the day');
+      expect(box.querySelector<HTMLInputElement>('.f-ends input')!.value).toBe('120');
+    },
+  );
 });
 
 // Catches: cutting a Loss entry to protect another trade switched the phone from 1× to 5× behind the review.

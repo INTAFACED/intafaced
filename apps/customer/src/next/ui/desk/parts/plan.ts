@@ -395,7 +395,8 @@ export function usePlan(m: Market) {
                             (targetEnabled ? stepProblem('Target', targetValue) : null))
                           : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
-  useFeed(byLoss && !selected && kind === 'market' ? p.book(m.id) : NOT_YET);
+  // It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
+  useFeed(byLoss && !selected ? p.book(m.id) : NOT_YET);
   const requested: Size = byLoss
     ? { in: 'risk', amount: sizeValue, atReach: false }
     : unit === 'percent'
