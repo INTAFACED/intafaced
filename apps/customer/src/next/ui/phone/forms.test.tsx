@@ -2,10 +2,10 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import type { Account, Draft, Live, Market, Plug, Preview, Quote } from '../../plug.ts';
+import type { Account, Draft, Live, Market, Plug, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, Swap } from '../../plug/markets.ts';
 import type { MoneyPreview, Way } from '../../plug/money.ts';
-import { HouseIs, type House } from '../columns/kit.tsx';
+import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
 import { Opens } from './opens.ts';
 import { Amount, End, GoBar, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
@@ -80,6 +80,39 @@ test('the finger on Review begins it, and on a button that does something else i
     expect(down(false)).toBe(1);
     expect(down(true)).toBe(1);
     expect(down(false, fee)).toBe(1);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
+// Catches: a visitor picks an amount, and the button stays dark with no way on.
+test('the button of a visitor’s order leads to the sign-in', async () => {
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    leave = vi.fn(),
+    now = { is: 'known' as const, value: { as: 'visitor', name: null, blocked: 'Sign in to trade.' } as Who, at: 0 },
+    plug = { who: { read: () => now, watch: () => () => {} } } as unknown as Plug;
+  function Bar() {
+    const asks = useStepOf({ field: 'account', words: 'Sign in to trade.', weight: 'stops' });
+    return (
+      <GoBar off step={asks} press={() => {}}>
+        Review
+      </GoBar>
+    );
+  }
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={{ plug, leave } as unknown as House}>
+          <Bar />
+        </HouseIs.Provider>,
+      ),
+    );
+    const button = box.querySelector('button')!;
+    expect(button.textContent).toBe('Sign in');
+    await act(async () => button.click());
+    expect(leave).toHaveBeenCalledWith({ room: 'door' });
   } finally {
     act(() => root.unmount());
     box.remove();
