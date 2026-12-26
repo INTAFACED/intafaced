@@ -359,7 +359,7 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
         moment: 'loss',
         urgency: 'safe-money',
         words: 'Your safe money can’t be checked right now. Still move this to trading?',
-        button: 'Leave it',
+        button: 'Cancel move',
         press: { open: 'dismiss' },
         stake: formatDec(moveAmt),
         until: null,
@@ -386,7 +386,7 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
         moment: 'loss',
         urgency: 'safe-money',
         words: 'Your safe money can’t be checked right now. Still move this to trading?',
-        button: 'Leave it',
+        button: 'Cancel move',
         press: { open: 'dismiss' },
         stake: formatDec(moveAmt),
         until: null,
@@ -414,7 +414,7 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
         moment: 'loss',
         urgency: 'safe-money',
         words: 'Your balance outside trading can’t be read right now. Still move this to trading?',
-        button: 'Leave it',
+        button: 'Cancel move',
         press: { open: 'dismiss' },
         stake: formatDec(moveAmt),
         until: null,
@@ -445,8 +445,8 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
   const moveStr = formatUsd(moveAmt, 'floor');
   const words =
     dipAmount === moveAmt
-      ? `This ${dipStr} is from your safe money. Still move it to trading?`
-      : `${dipStr} of this ${moveStr} is from your safe money. Still move it to trading?`;
+      ? `You kept this ${dipStr} out of trading. Move it to trading anyway?`
+      : `You kept ${dipStr} of this ${moveStr} out of trading. Move it to trading anyway?`;
   const holdMs = afterLoss ? SAFE_DIP_AFTER_LOSS_HOLD_MS : SAFE_DIP_HOLD_MS;
 
   const line: Line = {
@@ -454,7 +454,7 @@ export function checkSafeMove(facts: SafeAccountFacts, draft: SafeDraftMoveFact 
     moment: 'loss',
     urgency: 'safe-money',
     words,
-    button: 'Leave it',
+    button: 'Cancel move',
     press: { open: 'dismiss' },
     stake: formatDec(dipAmount),
     until: null,
@@ -570,12 +570,12 @@ export function assessSafeWin(facts: SafeAccountFacts, precomputedBound?: Return
     to: facts.withdrawWay.to,
   };
   const dayKey = utcDay(dayStart);
-  const shareWords = moveAmount === thirdOfWin ? 'A third of it can stay safe.' : 'Some of it can stay safe.';
+  const dest = facts.withdrawWay.to === 'spending' ? 'spending' : 'wallet';
   const line: Line = {
     id: lineId('win', dayKey),
     moment: 'win',
     urgency: 'win',
-    words: `You made ${winStr}. ${shareWords}`,
+    words: `Move ${moveStr} of your ${winStr} profit from trading to your ${dest}?`,
     button: `Move ${moveStr}`,
     press,
     stake: formatDec(moveAmount),

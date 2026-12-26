@@ -395,7 +395,9 @@ export async function anotherLeverage(page, market, leverage) {
 }
 export async function anotherStop(page, market, stop, target) {
   await windowOfPosition(page, market);
-  await windowOf(page).getByRole('textbox', { name: 'Stop loss', exact: true }).fill(stop);
+  await windowOf(page)
+    .getByRole('textbox', { name: /^Auto-(?:sell|close) \(stop loss\)$/ })
+    .fill(stop);
   if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
 }

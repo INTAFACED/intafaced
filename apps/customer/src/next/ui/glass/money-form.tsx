@@ -511,7 +511,7 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
           <p>{safeDip.line.words}</p>
           <div className="m-safe-acts">
             <button type="button" className="m-go m-leave" onClick={() => set({ text: '' })}>
-              {safeDip.line.button ?? 'Leave it'}
+              {safeDip.line.button ?? 'Cancel move'}
             </button>
             <button type="button" className="m-quiet m-still" onClick={() => go(d, ok)}>
               Still move
@@ -994,7 +994,7 @@ export function Review({ draft, leave }: { draft: MoneyDraft; leave?: () => void
                 leave ? leave() : open('go', { k: 'shift', from: draft.from, to: draft.do === 'move' ? draft.to : 'wallet' }, true)
               }
             >
-              {safeDip!.line!.button ?? 'Leave it'}
+              {safeDip!.line!.button ?? 'Cancel move'}
             </button>
           </div>
         ) : null}

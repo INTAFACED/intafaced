@@ -4,6 +4,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
+import { stopAction, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
@@ -997,7 +998,7 @@ function Receipt({
           {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
           {missing && pos && !reads && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
-              Set stop
+              {stopAction(false, pos.side)}
             </button>
           )}
         </div>
@@ -1233,7 +1234,9 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
     without = then?.positions.find((x) => x.market === pos.market);
   return (
     <div className="receipt" role="alert">
-      <h2 className="warn">Your {base(pos.market)} has no stop</h2>
+      <h2 className="warn">
+        Your {base(pos.market)} has no {stopNoun(pos.side)}
+      </h2>
       {filled && <p className="statement">{dollars(filled)}</p>}
       <div className="facts">
         <Pair name="Open position">
@@ -1272,7 +1275,7 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
             setTimeout(() => review(again));
           }}
         >
-          Set stop {price(stop)} again <kbd>{ENTER}</kbd>
+          {stopAction(false, pos.side)} {price(stop)} again <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -1808,7 +1811,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   const active = coverage(r),
     rest = coverAll(r),
     goal = coverage(r, 'target');
-  const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.status === 'No stop' && m ? stopPrice(m, r.mark, r.side) : '')),
+  const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.none && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
   const changed = stop !== (active.trigger ?? '') || target !== (goal.trigger ?? '');
   const exits: Draft = {
@@ -1833,7 +1836,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       </Pair>
       <Pair name="Entry">{price(r.entry)}</Pair>
       <HoldingCost r={r} />
-      <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label="Stop loss" value={stop} change={setStop}>
+      <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
         <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
       </Field>
       <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
@@ -1860,7 +1863,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           Liquidation at {price((current ?? r).liquidation)} comes before this stop.
         </p>
       )}
-      {!stop && active.trigger && <small className="warn">This position will have no stop.</small>}
+      {!stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
       {atStop(trial) != null && (
         <Pair name={aheadAt(trial, 'stop') === null ? 'At stop · est. after fees' : 'At stop from now · est. after fees'}>
           <b className={tone(atStop(trial))}>{makes(atStop(trial))}</b>

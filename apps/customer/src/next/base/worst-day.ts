@@ -12,6 +12,7 @@ import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
 import { add, cmp, div, isDec, min, mul, round, sign, sub, toStep } from './dec.ts';
 import { money } from './format.ts';
+import { stopNoun } from './stop-words.ts';
 
 export { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose };
 export type { WorstDayMove };
@@ -255,12 +256,13 @@ export interface UnprotectedLineResult {
  */
 export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineResult {
   const { coin, side, bareSize, mark, kind, coveredShare, maxLoss, worstDay } = input;
+  const guard = stopNoun(side);
   const lead =
     kind === 'late-stop'
-      ? `${coin} stop comes after liquidation.`
+      ? `${coin} ${guard} comes after liquidation.`
       : kind === 'part-stop'
-        ? `${coin} stop only covers ${coveredShare ?? 'part of it'}.`
-        : `${coin} has no stop.`;
+        ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
+        : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
 
   if (!posDec(bareSize) || !posDec(mark) || (maxLoss !== null && (!isDec(maxLoss) || sign(maxLoss) <= 0))) {
     const unreadTail =
@@ -290,6 +292,14 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
       source === 'worst-day'
         ? `${coin}’s worst day this year would close your trade, costing ${shown}.`
         : `A 10% ${side === 'long' ? 'fall' : 'rise'} would close your ${coin} trade, costing ${shown}.`;
+    return { words, cost, move, source };
+  }
+  if (kind === 'no-stop') {
+    const moveDir = side === 'long' ? 'drop' : 'rise';
+    const words =
+      source === 'worst-day'
+        ? `Your ${coin} trade has no ${guard}; this year’s worst ${moveDir} would cost ${shown}. Want one?`
+        : `Your ${coin} trade has no ${guard}; a 10% ${moveDir} would cost ${shown}. Want one?`;
     return { words, cost, move, source };
   }
   const restSuffix = kind === 'part-stop' ? ' on the rest' : '';

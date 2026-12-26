@@ -10,6 +10,7 @@ import { money } from '../format.ts';
 import { coverOf, shareCovered } from '../cover.ts';
 import { abs, cmp, isDec, mul, plain, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
+import { askNoStopButton, askNoStopReason, stopNoun } from '../stop-words.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
 
@@ -70,7 +71,12 @@ const cost = (x: Dec, de: boolean): string => {
 };
 const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
-const trimEnd = (text: string) => text.trim().replace(/[.!?]+$/, '');
+const trimEnd = (text: string) => text.trim().replace(/[.!]+$/, '');
+const sideOf = (market: MarketId | null, f: QuestionFacts): Position['side'] | undefined => {
+  if (!market || !f.positions) return undefined;
+  const targetCoin = coin(market);
+  return (f.positions.find((p) => sameMarket(p.market, market)) ?? f.positions.find((p) => coin(p.market) === targetCoin))?.side;
+};
 
 /** Shared unprotected-position sentence (same function as Home, desk, and Raycast) when `facts.line` was not passed in. */
 const unprotectedReason = (market: MarketId | null, f: QuestionFacts): string | null => {
@@ -158,14 +164,16 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     const uncertain = line.unread;
     // The start line's second question is already answered by its button. Keep the loss estimate for a trade.
     const reason = line.moment === 'start' ? first(line.words) : trimEnd(line.words);
-    if (de && line.market && /has no stop|would close your/i.test(reason))
+    if (de && line.market && /has no (?:stop|auto-)|would close your/i.test(reason)) {
+      const side = sideOf(line.market, f);
       return reply(
         uncertain ? unknown.words : no,
         uncertain ? 'cant tell' : 'no',
-        coin(line.market) + ' hat keinen Stopp',
-        'Stopp setzen',
+        askNoStopReason(coin(line.market), side, true),
+        askNoStopButton(side, true),
         line.market,
       );
+    }
     return reply(uncertain ? unknown.words : no, uncertain ? 'cant tell' : 'no', reason, line.button, line.market ?? null);
   }
   // Silence (including dismissal) is never evidence of safety.
@@ -173,11 +181,10 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     const fix = walk.fix;
     const named = fix && 'market' in fix ? (fix.market ?? null) : null;
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
+    const side = sideOf(market, f);
     const action =
       fix?.do === 'protect'
-        ? de
-          ? 'Stopp prüfen'
-          : 'Check the stop'
+        ? askNoStopButton(side, de)
         : fix?.do === 'cancel'
           ? de
             ? 'Aufträge prüfen'
@@ -186,7 +193,13 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
             ? 'Positionen prüfen'
             : 'Check open trades';
     const shared = !de && fix?.do === 'protect' ? unprotectedReason(market, f) : null;
-    const other = de && market !== null && market !== named ? `${coin(market)} hat keinen Stopp` : null;
+    const other =
+      market !== null &&
+      (de
+        ? market !== named || /has no (?:stop|auto-(?:sell|close))/i.test(walk.line)
+        : /has no (?:stop|auto-(?:sell|close))/i.test(walk.line))
+        ? askNoStopReason(coin(market), side, de)
+        : null;
     return reply(no, 'no', shared ?? other ?? first(walk.line), action, market);
   }
   if (night?.is === 'not yet' && night.why[0]) {
@@ -201,21 +214,19 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   if (urgent) {
     // The walk is often a moment later than the dangers. Both name the same trade, or the answer would change under an Enter.
     const market = urgent.kind === 'no stop' ? dearest(urgent.market, f) : urgent.market;
+    const side = sideOf(market, f);
     const shared = !de && (urgent.kind === 'no stop' || urgent.kind === 'late stop') ? unprotectedReason(market, f) : null;
     const reason =
-      de && market && urgent.kind === 'no stop'
-        ? coin(market) + ' hat keinen Stopp'
-        : (shared ?? (market !== null && market !== urgent.market ? `${coin(market)} has no stop` : first(urgent.words)));
-    return reply(no, 'no', reason, de ? 'Position prüfen' : 'Check this trade', market);
+      market && urgent.kind === 'no stop' ? (shared ?? askNoStopReason(coin(market), side, de)) : (shared ?? first(urgent.words));
+    const todo = market && urgent.kind === 'no stop' ? askNoStopButton(side, de) : de ? 'Position prüfen' : 'Check this trade';
+    return reply(no, 'no', reason, todo, market);
   }
   if (walk?.is === 'cant tell' || night?.doubts.length)
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
   if (f.positions?.length === 0 && f.orders?.length === 0 && f.clearBook)
-    return reply(
-      de ? 'Ja' : 'Yes',
-      'yes',
-      de ? 'Du hast gerade keine offenen Trades oder Aufträge' : 'You have no open trades or orders right now',
-    );
+    return de
+      ? reply('Ja, gerade ist nichts investiert, also verringern fallende Preise dein Geld nicht', 'yes')
+      : reply('Yes', 'yes', 'Nothing is invested now, so price drops can’t lower your dollars');
   if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
     const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
     // Whoever reads only the first words must not hear that all is well: a stop limits a loss, and bills aren't in here.
@@ -280,11 +291,16 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
           ? reply(say('Every open trade has a stop for the full size', 'Jeder offene Trade hat einen Stopp für die ganze Position'), 'yes')
           : unknown;
       const name = coin(missing.market);
+      const guard = stopNoun(missing.side);
+      const deGuard = missing.side === 'short' ? 'Auto-Ausstieg' : 'Auto-Verkauf';
       const fired = coverOf(missing).is === 'fired';
       return reply(
         fired
-          ? say(`The stop on ${name} fired but the trade is still open`, `Der Stopp für ${name} wurde ausgelöst, der Trade ist noch offen`)
-          : say(`${name} lacks a stop covering the full trade`, `Bei ${name} fehlt ein Stopp für die ganze Position`),
+          ? say(
+              `The ${guard} on ${name} fired but the trade is still open`,
+              `Der ${deGuard} für ${name} wurde ausgelöst, der Trade ist noch offen`,
+            )
+          : say(`Your ${name} trade has no ${guard} covering the full trade`, `Bei ${name} fehlt ein ${deGuard} für die ganze Position`),
         'no',
         '',
         null,
@@ -367,13 +383,16 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         const open = f.positions?.length ? say(', open trades not counted', ', offene Trades nicht mitgezählt') : '';
         if (!sign(value))
           return reply(
-            say(`You broke even ${when}, costs included`, `Du hast ${when} nach Kosten weder Gewinn noch Verlust gemacht`) + open,
+            say(
+              `You broke even ${when}, trading fees already included`,
+              `Du hast ${when} weder Gewinn noch Verlust gemacht, Kosten sind schon drin`,
+            ) + open,
           );
         const loss = sign(value) < 0;
         return reply(
           say(
-            `You ${loss ? 'lost' : 'made'} ${v} ${when}, costs included`,
-            `Du hast ${when} nach Kosten ${v} ${loss ? 'verloren' : 'verdient'}`,
+            `You ${loss ? 'lost' : 'made'} ${v} ${when}, trading fees already included`,
+            `Du hast ${when} ${v} ${loss ? 'verloren' : 'verdient'}, Kosten sind schon drin`,
           ) + open,
         );
       }

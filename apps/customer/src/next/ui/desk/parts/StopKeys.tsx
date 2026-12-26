@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, useState, type KeyboardEven
 import { cmp, toStep } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { aheadAt, atExit, atStop } from '../../../base/exits';
+import { noStopStatus } from '../../../base/stop-words.ts';
 import type { Draft, Market, Position } from '../../../plug';
 import { base, cash, makes, price, tone, usePlug, useShell, useStored } from '../core';
 import { nudge } from '../look/number';
@@ -72,7 +73,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
     if (!m || !ready || !rows || el.closest('.ledger')?.querySelector('.keepHead')) return;
     if (!move) {
       const at = movable(r);
-      if (!at && coverage(r).status !== 'No stop') {
+      if (!at && !coverage(r).none) {
         tell('Check ' + base(r.market) + ' exits before moving the stop.', true);
         return;
       }
@@ -127,7 +128,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean) {
       <div className="stopResult" aria-live="polite">
         <b className="warn">Stop {price(move.price, m)}</b>
         <small>If hit{aheadAt(check, 'stop') === null ? '' : ', from now'}</small>
-        <small>{r.stop ? (atExit(r.stop) == null ? coverage(r).status : makes(atExit(r.stop))) : 'No stop'}</small> →
+        <small>{r.stop ? (atExit(r.stop) == null ? coverage(r).status : makes(atExit(r.stop))) : noStopStatus(r.side)}</small> →
         <b className={tone(after)}>{makes(after)}</b>
       </div>
     );

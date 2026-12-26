@@ -8,6 +8,7 @@ import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
+import { askNoStopButton } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
@@ -122,7 +123,7 @@ function stopOf(
       ? ({ do: 'protect', market, stop: jointStop, target: 'keep' } as const)
       : (danger?.fix ?? (walk?.is === 'not yet' ? walk.fix : null));
   if (baseFix?.do !== 'protect' || baseFix.market !== market || !isDec(baseFix.stop)) return null;
-  const button = danger?.kind === 'late stop' ? 'Move stop' : 'Add a stop';
+  const button = askNoStopButton(pos?.side, false, danger?.kind === 'late stop');
   let fix = baseFix;
   if (danger?.kind !== 'late stop' && jointStop === null && bareOpen && pos) {
     const tick = listed ? listed.priceStep(pos.mark) : '0.01';
@@ -277,7 +278,8 @@ function read(s: Seen, q: Question): Row {
     s.host.prepareStop
       ? offered
       : null;
-  const todo = own ? (q.de ? 'Stopp setzen' : own.button!) : answer.todo!;
+  const posSide = facts.positions?.find((pos) => pos.market === answer.market)?.side;
+  const todo = own ? askNoStopButton(posSide, q.de, own.button?.startsWith('Move')) : answer.todo!;
   const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.
   if (
