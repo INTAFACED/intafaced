@@ -184,7 +184,7 @@ it('an account that is only read still leads to its costliest ten minutes', () =
     ),
   );
   const line = box.querySelector('button');
-  expect(line?.textContent).toContain('ostliest ten minutes');
+  expect(line?.textContent).toContain('ten minutes that cost');
   act(() => line!.click());
   expect(went).toEqual(['replay']);
   act(() => root.unmount());

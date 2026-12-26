@@ -232,7 +232,12 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
 }
 /** `enter`: opens the door over this page. */
 const ReadingIs = createContext<
-  (ReturnType<typeof useAccount> & { enter(part?: string): void; /** Null where the house has no such room. */ replay: (() => void) | null }) | null
+  | (ReturnType<typeof useAccount> & {
+      enter(part?: string): void;
+      /** Null where the house has no such room. */
+      replay: (() => void) | null;
+    })
+  | null
 >(null);
 export const useReading = () => useContext(ReadingIs);
 
@@ -919,15 +924,15 @@ export function CostliestTenMinutes() {
   const { info, borrowed, replay } = useReading()!;
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
   if (!replay) return null;
-  const label = borrowed ? 'Costliest ten minutes' : 'Your costliest ten minutes';
-  const meta = seen
-    ? `${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${signedUsd(seen.traderChangeBeforeFunding)}` : ''}`
-    : 'Live them twice';
+  // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
+  const line = seen
+    ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${signedUsd(seen.traderChangeBeforeFunding)}` : ''}`
+    : borrowed
+      ? 'What would you have done in the ten minutes that cost this account most?'
+      : 'What would you do differently in the ten minutes that cost you most?';
   return (
     <button type="button" className="ft-query" onClick={replay}>
-      <span>
-        {label} · {meta}
-      </span>
+      <span>{line}</span>
       <b>↗</b>
     </button>
   );
