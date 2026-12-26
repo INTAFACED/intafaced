@@ -7,7 +7,7 @@ permissions: {}
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - name: Look for a small public example
         run: |
@@ -20,9 +20,9 @@ jobs:
           const pick = [...seen].filter(([a, n]) => n >= 2 && n <= 30).slice(0, 400);
           console.log('candidates', seen.size, pick.length);
           const ask = async (b) => { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.ok ? r.json() : null; };
-          const why = {}, good = [], nap = () => new Promise((r) => setTimeout(r, 1300)), end = Date.now() + 200000;
+          const why = {}, good = [], nap = () => new Promise((r) => setTimeout(r, 1300)), end = Date.now() + 240000;
           for (const [a] of pick) {
-            if (good.length >= 4 || Date.now() > end) break;
+            if (good.length >= 6 || Date.now() > end) break;
             const l = await ask({ type: 'userNonFundingLedgerUpdates', user: a, startTime: 0 }); await nap();
             if (!l || !l.length || l.length > 45 || l.some((x) => !['deposit', 'withdraw', 'accountClassTransfer', 'send', 'internalTransfer', 'spotTransfer'].includes(x.delta.type)) || !l.some((x) => ['deposit', 'send', 'internalTransfer'].includes(x.delta.type))) { const k = !l ? 'refused' : l.length > 45 ? 'many' : l.map((x) => x.delta.type).find((q) => !['deposit', 'withdraw', 'accountClassTransfer', 'send', 'internalTransfer', 'spotTransfer'].includes(q)) ?? 'none'; why[k] = (why[k] ?? 0) + 1; continue; }
             const x = await ask({ type: 'userFills', user: a }); await nap(); if (!x || x.length > 400 || x.length < 8 || x.some((f) => /[@\/]/.test(f.coin) || f.twapId || f.liquidation)) { why.fills = (why.fills ?? 0) + 1; continue; }
@@ -34,5 +34,29 @@ jobs:
             console.log('EXAMPLE', JSON.stringify(good.at(-1)));
           }
           console.log('WHY', JSON.stringify(why));
+          fs.writeFileSync('good.json', JSON.stringify(good.map((g) => g.a)));
           JS
           timeout 390 node m.mjs
+      - uses: actions/checkout@v4
+        with: { ref: main, path: app }
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with: { node-version-file: app/.nvmrc }
+      - name: Make their records with the service itself
+        working-directory: app
+        env: { TRADER_RECORD_WEIGHT_PER_MINUTE: '900' }
+        run: |
+          pnpm install --frozen-lockfile --filter "@intafaced/svc-trader-record..." > ../install.log 2>&1 || { tail -20 ../install.log; exit 1; }
+          pnpm --filter "@intafaced/svc-trader-record^..." run build > ../build.log 2>&1 || { tail -20 ../build.log; exit 1; }
+          cd services/svc-trader-record; (npx tsx scripts/local.ts --live > ../../../local.log 2>&1 &)
+          for i in $(seq 60); do curl -fsS -m 2 http://localhost:4036/health && break; sleep 3; done || { tail -20 ../../../local.log; exit 1; }
+          cat > ../../../ask.mjs <<'JS'
+          import fs from 'node:fs'; import { randomBytes } from 'node:crypto';
+          const U = 'http://localhost:4036/v1/records', ids = [];
+          for (const address of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) { const r = await (await fetch(U, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': randomBytes(16).toString('hex') }, body: JSON.stringify({ address }) })).json(); ids.push([address, r.id, Date.now()]); }
+          const done = new Set();
+          for (const end = Date.now() + 1500000; Date.now() < end && done.size < ids.length; await new Promise((r) => setTimeout(r, 8000)))
+            for (const [a, id, t] of ids) { if (done.has(id)) continue; const r = await (await fetch(`${U}/${id}`)).json(); if (r.state === 'reading') continue; done.add(id); const x = r.result ?? {}; const small = Object.fromEntries(Object.entries(x).filter(([, v]) => JSON.stringify(v)?.length < 700)); console.log('RECORD', a, r.state, Math.round((Date.now() - t) / 1000) + 's', JSON.stringify(r.failure), JSON.stringify(small).slice(0, 1800)); }
+          for (const [a, id] of ids) if (!done.has(id)) console.log('RECORD', a, 'still reading', JSON.stringify((await (await fetch(`${U}/${id}`)).json()).progress));
+          JS
+          node ../../../ask.mjs ../../../good.json
