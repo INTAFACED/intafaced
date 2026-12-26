@@ -6,7 +6,9 @@ import type { Dec, Draft, Market } from '../../plug.ts';
 import type { RestOrder } from '../../plug/rest.ts';
 import { A_DAY, entries, lasting, looser, moment, morning } from '../reviews.ts';
 import { cmp, div, mul, neg, plain as clean, sign, sub } from '../dec.ts';
-import { price } from '../format.ts';
+import { dayLimits } from '../day-limit.ts';
+import { percent, price } from '../format.ts';
+import { accountAmount } from '../total.ts';
 import { rest } from './deeds.ts';
 import type { Shelf } from './markets.ts';
 import type { Row, Seen } from './rows.ts';
@@ -97,6 +99,27 @@ const LIMIT = [
   /^(?:my\s+)?(?:loss limit|max(?:imum)?\s+(?:daily\s+|day\s+)?loss)\b\s*(.*)$/i,
   /^stop me\b\s*(.*)$/i,
 ];
+/** What they trade with: what a day limit is measured against. */
+function tradesWith(s: Seen): Dec | null {
+  const a = val(s.plug.account.read());
+  return a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
+}
+/** The limits that fit this account, as lines to go on with. None where what the account holds, or what of it is safe money, can't be read. */
+function fitting(s: Seen, lost: Dec | null): string[] {
+  const equity = tradesWith(s),
+    safe = val(s.plug.safeMoney?.status.read());
+  if (equity === null || (s.plug.safeMoney && !safe) || (safe?.configured && safe.target === null)) return [];
+  return dayLimits(equity, safe?.target ?? '0', lost).map((most) => `day limit ${most}`);
+}
+/** "5% of your account", which says more about an amount than the amount does. */
+function partOf(s: Seen, most: Dec): string | null {
+  const equity = tradesWith(s);
+  if (equity === null || sign(equity) <= 0) return null;
+  const share = div(most, equity, 'half-up');
+  return cmp(share, '0.001') < 0
+    ? 'under 0.1% of your account'
+    : `${percent(share, { plus: false, places: 1 }).replace('.0%', '%')} of your account`;
+}
 /** "day limit 500", "stop me at 500", "day limit off". Never a stop price: "me" is no market. */
 export function limitLine(s: Seen, text: string): Row | null {
   const a = LIMIT.map((x) => x.exec(text.trim())).find(Boolean),
@@ -108,12 +131,14 @@ export function limitLine(s: Seen, text: string): Row | null {
     .replace(/^(?:losing|a loss of)\s*/i, '');
   const now = rules?.dayLoss.now ?? null,
     has = now ? usdc(now.most) : 'none now',
-    next = now ? ['day limit off'] : ['day limit 500'];
+    fits = now ? [] : fitting(s, rules?.today.lost ?? null),
+    next = now ? ['day limit off'] : fits,
+    asks = `How much may a day lose?${next.length ? '' : ' Such as 500.'}`;
   if (/^(?:off|none|no|remove|away)$/i.test(tail))
     return row('limit', 'Take the day limit off', now ? has : '', now ? null : 'There is no day limit.', 'off', {
       acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: null }, 'Take the day limit off', 'Take it off') }],
     });
-  if (!tail) return row('limit', 'Day limit', has, 'How much may a day lose?', '', { next });
+  if (!tail) return row('limit', 'Day limit', has, asks, '', { next });
   const n = /^(\$?\s?[\d.,]+\s?k?)\s*(.*)$/i.exec(tail),
     most = n && amountOf(n[1]!),
     left = n
@@ -124,20 +149,24 @@ export function limitLine(s: Seen, text: string): Row | null {
       : tail;
   if (left.trim())
     return row('limit', 'Day limit', has, left.trim() === '%' ? 'Say it as an amount, such as 500.' : strange(left), tail, { next });
-  if (!most || sign(most) <= 0) return row('limit', 'Day limit', has, 'How much may a day lose?', tail, { next });
+  if (!most || sign(most) <= 0) return row('limit', 'Day limit', has, asks, tail, { next });
   const lost = rules?.today.lost ?? null,
     to = { most, hard: true };
+  const over = lost !== null && cmp(lost, most) >= 0;
   const note =
     rules && looser(rules, { do: 'rule', dayLoss: to })
       ? `now ${has} · larger counts a day later`
       : lost === null
         ? 'today’s loss can’t be read right now'
-        : cmp(lost, most) >= 0
-          ? `you lost ${usdc(lost)} today`
+        : over
+          ? `you lost ${usdc(lost)} today, so new trades would stop now`
           : sign(lost) > 0
             ? `${usdc(sub(most, lost))} left today`
             : 'nothing lost today';
-  return row('limit', `Day limit ${usdc(most)}`, note, null, clean(most), {
+  const part = over ? null : partOf(s, most);
+  return row('limit', `Day limit ${usdc(most)}`, part ? `${note} · ${part}` : note, null, clean(most), {
+    // One that is passed already does what it says, and the ones that leave something of the day stand under it.
+    ...(over ? { next: fits } : {}),
     acts: [{ id: 'review', title: 'Review', do: rest(s, { do: 'rule', dayLoss: to }, `Day limit ${usdc(most)}`, 'Set it') }],
   });
 }

@@ -1612,3 +1612,46 @@ it('offers pulling stops closer with the new loss, or shrinking the heaviest tra
   expect(review).toHaveBeenCalledWith({ do: 'close', market: ETH.id, share: '0.4', kind: 'market' });
   box2.close();
 });
+
+// Catches: "day limit 500" as the one proposal for an account of $1.3 million, and a proposal that today has already lost, which stops every new trade at once.
+it('offers day limits that fit the account and leave something of today', () => {
+  const says = (line: string, lost: string | null, more: Partial<Plug> = {}) => {
+    const today = { lost, trades: null, until: 1 },
+      rules = partial<Rules>({ dayLoss: { now: null, coming: null }, today, met: null });
+    const box = new Command(
+      basePlug({
+        account: live(partial<Account>({ equity: '1309000', inTrading: '1309000' })),
+        rest: partial<NonNullable<Plug['rest']>>({ rules: live(rules), before: () => ({ refused: null, takes: [] }) }),
+        ...more,
+      }),
+      { here: () => ETH.id, open: () => undefined },
+    );
+    box.open(line);
+    const { rows } = box.read(),
+      typed = rows.find((r) => r.id === 'limit');
+    return { is: typed?.off ?? typed?.note, next: rows.flatMap((r) => (r.thing.is === 'more' ? [`${r.title}: ${r.note}`] : [])) };
+  };
+  expect(says('daily limit', '0')).toEqual({
+    is: 'How much may a day lose?',
+    next: [
+      'day limit 65000: nothing lost today · 5% of your account',
+      'day limit 32000: nothing lost today · 2.4% of your account',
+      'day limit 13000: nothing lost today · 1% of your account',
+    ],
+  });
+  expect(says('daily limit', '28000').next).toEqual([
+    'day limit 65000: 37,000 USDC left today · 5% of your account',
+    'day limit 32000: 4,000 USDC left today · 2.4% of your account',
+  ]);
+  // Today is worse than any of them: one that leaves a little more, never one that is passed.
+  expect(says('daily limit', '113644.20').next).toEqual(['day limit 125000: 11,355.80 USDC left today · 9.5% of your account']);
+  // Somebody who types one that is passed reads what it does, and what would leave something.
+  expect(says('day limit 500', '28000')).toMatchObject({ is: 'you lost 28,000 USDC today, so new trades would stop now' });
+  expect(says('day limit 500', '28000').next).toHaveLength(2);
+  expect(says('day limit 40000', '28000')).toEqual({ is: '12,000 USDC left today · 3.1% of your account', next: [] });
+  // Nobody guesses from an account, or from safe money, that can't be read.
+  const unread = { is: 'How much may a day lose? Such as 500.', next: [] };
+  expect(says('daily limit', '0', { account: live(partial<Account>({ equity: '0', unread: ['equity'] })) })).toEqual(unread);
+  const blind = live(partial<SafeMoneyStatus>({ configured: true, target: null }));
+  expect(says('daily limit', '0', { safeMoney: partial<NonNullable<Plug['safeMoney']>>({ status: blind }) })).toEqual(unread);
+});
