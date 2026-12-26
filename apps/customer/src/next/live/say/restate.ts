@@ -234,7 +234,7 @@ export function restated(text: string, coinOf: (w: string) => boolean): Restated
             written({ ...next, amount: { ...now.amount, n: p.amount.n } }),
             ...others.map((x) => {
               if (x === now.lever) return written({ ...next, amount: now.amount, lever: `${p.amount!.n}x` });
-              const what = /^stop/.test(x) ? 'stop' : /^target/.test(x) ? 'target' : 'price',
+              const what = x.startsWith('stop') ? 'stop' : x.startsWith('target') ? 'target' : 'price',
                 end = /[%r]$/.exec(x)?.[0] ?? '';
               return written({ ...next, amount: now.amount, [what]: `${what === 'price' ? 'at' : what} ${p.amount!.n}${end}` });
             }),
