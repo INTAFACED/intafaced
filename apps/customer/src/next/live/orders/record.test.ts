@@ -211,9 +211,13 @@ it('says what was asked for, how much of it filled, and what became of the rest'
   expect(recordsOf([], [openOf(reduced)], wholeOf)).toEqual([]);
   const cut = order('0xhalf', { size: '2', filled: { remaining: '0.7' } });
   expect(recordsOf(fills.slice(1, 3), [openOf(cut)], wholeOf)).toMatchObject([{ size: '1', remaining: '0.7' }]);
+  // Catches: "You asked for 1.4" about an order for 5 that the exchange cut to what was open, and a rest of 4 that never waited.
+  const sent = order('0xhalf', { size: '1.4', sent: '5', filled: '1' });
+  expect(recordsOf(fills.slice(1, 3), [openOf(sent)], wholeOf)).toMatchObject([{ size: '1', cutTo: '1.4', asked: { size: '5' } }]);
   const half = order('0xhalf', { size: '1.5', filled: '1' });
   const [rests] = recordsOf(fills.slice(0, 3), [openOf(half)], wholeOf);
   expect(rests).toMatchObject({ state: 'waits', size: '1', asked: { size: '1.5', price: '59.8', at: Date.parse(at(4)) } });
+  expect(rests).not.toHaveProperty('cutTo');
   const over: Past = { order: half, ended: 'cancelled', words: 'position_closed', at: half.at };
   expect(recordsOf(fills.slice(0, 3), [openOf(half), endOf(over)], wholeOf)[0]).toMatchObject({
     state: 'cancelled',

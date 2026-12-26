@@ -40,7 +40,8 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
   const against = d.side !== null && (s.side === 'buy') !== (d.side === 'long'),
     first = d.steps.find((x) => x.what === 'order') === s,
     what = against ? 'Close' : first ? 'Order' : 'Order to add',
-    asked = s.asked ? askedOf(s.asked, b, m) : null;
+    cut = s.asked?.cutTo && `the exchange cut it to ${big(b, s.asked.cutTo)}`,
+    asked = s.asked ? join(askedOf(s.asked, b, m), cut) : null;
   if (!s.did || !s.price) {
     const none = { figure: null, warn: false, sign: 'clock' };
     switch (s.state) {
@@ -80,7 +81,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
           : s.did === 'closed'
             ? `Closed${by}`
             : `Closed ${half ? 'half' : 'a part'}${by}`,
-    all = s.asked?.size,
+    all = s.asked?.cutTo ?? s.asked?.size,
     rest = s.asked?.remaining ?? (all && cmp(all, s.size) > 0 ? sub(all, s.size) : null),
     left = rest && (s.state === 'waits' ? `${big(b, rest)} still waits` : `the other ${big(b, rest)} didn’t fill`),
     slow = s.sentAt !== undefined && s.at - s.sentAt > 60_000 && `sent ${day(s.sentAt)}, ${hour(s.sentAt)}`;
@@ -90,6 +91,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
     more: join(
       `${big(b, s.size)} at ${at(m, s.price)}`,
       s.parts > 1 && `${s.parts} parts`,
+      cut,
       left,
       slow,
       `fee ${booked(s.fee, false, feeDigits(d))}`,

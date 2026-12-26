@@ -628,6 +628,8 @@ export interface UserVenueOrder {
   readonly timeInForce: VenueTimeInForce;
   readonly price: Amount;
   readonly amount: Amount;
+  /** The size it was sent with, where the venue made it smaller since, without a trade. Then `amount` is what traded and what is left. */
+  readonly sentAmount?: Amount;
   readonly filled: Amount;
   /** A reduction may include a cut by the venue. Only remaining is firm until the trades have been read. */
   readonly fillUnverified?: true;

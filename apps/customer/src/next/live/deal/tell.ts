@@ -52,6 +52,7 @@ export const nameOf = (runs: readonly Run[], run: Run): string => {
 /** An order as it was asked for, by whoever knows it: what was signed here, or what the exchange lists. */
 interface Asked {
   readonly remaining?: Dec;
+  readonly cutTo?: Dec;
   readonly id: string;
   readonly at: Time;
   readonly side: 'buy' | 'sell';
@@ -76,6 +77,7 @@ const LISTED: Record<NonNullable<Listed['state']>, DealState> = {
   expired: 'cancelled',
   failed: 'refused',
 };
+const cutOf = (order: Listed['order'] | undefined): Pick<Asked, 'cutTo'> => (order?.sent === undefined ? {} : { cutTo: order.size });
 function askedOf({ signed, listed, now }: Known): Asked[] {
   const lists = new Map(listed.map((one) => [one.order.id.toLowerCase(), one]));
   const gone = new Set(
@@ -111,6 +113,7 @@ function askedOf({ signed, listed, now }: Known): Asked[] {
     return {
       id: order.venueClientOrderId,
       ...(seen?.state === 'waits' && typeof seen.order.filled !== 'string' ? seen.order.filled : {}),
+      ...cutOf(seen?.order),
       at: Date.parse(one.at),
       side: order.side,
       size: none(amended.get(order.venueClientOrderId)?.amount ?? order.amount),
@@ -132,9 +135,10 @@ function askedOf({ signed, listed, now }: Known): Asked[] {
       return {
         id: order.id,
         ...(state === 'waits' && typeof order.filled !== 'string' ? order.filled : {}),
+        ...cutOf(order),
         at: order.at,
         side: order.side,
-        size: none(order.size),
+        size: none(order.sent ?? order.size),
         price: order.price,
         closes: order.closesOnly,
         exit: exit ? { role: order.kind as 'stop' | 'target', price: order.trigger! } : null,
@@ -166,7 +170,9 @@ function filledOf(id: string, steps: readonly Step[], run: Run, asked: Asked | u
   // A non-zero fee in a non-dollar asset (such as HYPE) cannot be subtracted from USD realised PnL.
   const priced = steps.every((one) => one.fee === ZERO || isDollar(coinName(one.fill.feeAsset.trim().toUpperCase())));
   const size = sumOf(steps.map((one) => one.amount));
-  const more = asked?.size != null && compare(dec(asked.size) ?? ZERO, size) > 0;
+  // What the exchange cut off never waited, so only what it stands at can still fill.
+  const whole = asked?.cutTo ?? asked?.size;
+  const more = whole != null && compare(dec(whole) ?? ZERO, size) > 0;
   const did =
     first === run.it.steps[0]
       ? 'opened'
@@ -184,7 +190,15 @@ function filledOf(id: string, steps: readonly Step[], run: Run, asked: Asked | u
     ...(asked?.why && more ? { why: asked.why } : {}),
     side: first.fill.side,
     ...(asked
-      ? { asked: { size: asked.size, price: asked.price, ...(asked.remaining ? { remaining: asked.remaining } : {}) }, sentAt: asked.at }
+      ? {
+          asked: {
+            size: asked.size,
+            price: asked.price,
+            ...(asked.remaining ? { remaining: asked.remaining } : {}),
+            ...(asked.cutTo ? { cutTo: asked.cutTo } : {}),
+          },
+          sentAt: asked.at,
+        }
       : {}),
     did,
     by: asked?.exit?.role ?? (first.fill.origin ? BY[first.fill.origin] : asked ? 'hand' : 'unknown'),
@@ -204,7 +218,7 @@ const unfilled = (one: Asked): DealOrder => ({
   state: one.state,
   ...(one.why ? { why: one.why } : {}),
   side: one.side,
-  asked: { size: one.size, price: one.price },
+  asked: { size: one.size, price: one.price, ...(one.cutTo ? { cutTo: one.cutTo } : {}) },
   sentAt: one.at,
   did: null,
   by: 'hand',
