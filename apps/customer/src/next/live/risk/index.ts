@@ -85,6 +85,8 @@ const sameRecord = (a: Readonly<Record<MarketId, Dec>>, b: Readonly<Record<Marke
   return keysA.every((k) => a[k] === b[k]);
 };
 
+/** A price moves a stop that holds on the worst day by little, and to judge it takes longer than to count the whole account. */
+const STOPS_EVERY_MS = 3_000;
 /**
  * Judge-verified wide stop prices for Home, desk, and phone using only light already-subscribed feeds.
  * Lazy-loads `./walk-away` only when at least one bare position and readable worst-day history exist.
@@ -93,6 +95,7 @@ function stopsCheck(
   leaving: Live<Leaving>,
   around: (get: Get, own: Around['account']) => Around,
   loader: ReturnType<typeof createWalkLoader>,
+  holds: RiskDeps['holds'],
   worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>,
 ): Live<Readonly<Record<MarketId, Dec>>> {
   let last: Known<Readonly<Record<MarketId, Dec>>> = { is: 'known', value: {}, at: 0 };
@@ -101,7 +104,14 @@ function stopsCheck(
     last = { is: 'known', value: {}, at: 0 };
     return last;
   };
-  return derive<Known<Readonly<Record<MarketId, Dec>>>>((get) => {
+  // a trade, a stop or an order counts at once, and so does what this waits for
+  const but = derive((get): readonly unknown[] => {
+    const own = get(risked);
+    const held = has(own) ? own.value : null;
+    const trades = held?.positions.map((one) => [one.symbol, one.side, one.size, one.marginMode, one.leverageBps].join(' ')).join();
+    return [get(loader.loaded), worstDay && get(worstDay), get(holds), held?.mode, held?.orders, held?.protections, trades];
+  });
+  const check = (get: Get): Known<Readonly<Record<MarketId, Dec>>> => {
     if (!worstDay) return empty();
     const summary = get(leaving);
     if (!('value' in summary) || summary.value.bare.length === 0) return empty();
@@ -118,7 +128,8 @@ function stopsCheck(
     if ('value' in last && sameRecord(last.value, next)) return last;
     last = { is: 'known', value: next, at: Date.now() };
     return last;
-  });
+  };
+  return derive(check, { everyMs: STOPS_EVERY_MS, but });
 }
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
@@ -189,7 +200,7 @@ export function createRisk({
   const leaving: Live<Leaving> = live(whose, (get) => map(get(risked), (own) => leavingOf(around(get, own))));
   const loader = createWalkLoader();
   const walkAway = walkCheck(leaving, around, loader, worstDay);
-  const sharedStops = stopsCheck(leaving, around, loader, worstDay);
+  const sharedStops = stopsCheck(leaving, around, loader, holds, worstDay);
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {
     const own = risked.read();

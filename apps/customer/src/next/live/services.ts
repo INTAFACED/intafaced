@@ -66,6 +66,37 @@ function tellLater(tell: () => void) {
   }, TIME_ALONE_MS);
 }
 
+const heard = new Set<() => void>();
+/** At most this long, whatever the last telling took. */
+const REST_MS = 100;
+let tellingHeard: ReturnType<typeof setTimeout> | undefined;
+let restsUntil = -Infinity;
+function tellHeard() {
+  tellingHeard = undefined;
+  const from = performance.now();
+  try {
+    for (const tell of heard) {
+      heard.delete(tell);
+      tell();
+    }
+  } finally {
+    const now = performance.now();
+    restsUntil = now + Math.min(REST_MS, now - from);
+    // one that failed keeps nobody else from hearing it
+    if (heard.size > 0) tellSoon();
+  }
+}
+const tellSoon = () => void (tellingHeard ??= setTimeout(tellHeard, Math.max(0, restsUntil - performance.now())));
+/**
+ * One message often brings several answers: what an account is worth, its trades and its coins. The first of them that was told had everything counted that
+ * stands on any of them, and so did the second and the third. Now they are told together, and that counts once. After a telling the page has as long for
+ * itself as that took, so what comes one right after the other is heard as one too. The first after a quiet moment is told at once.
+ */
+function tellTogether(tell: () => void) {
+  heard.add(tell);
+  tellSoon();
+}
+
 /**
  * One read of our services, repeated for as long as somebody watches it. Whoever watches the same key shares it.
  */
@@ -102,6 +133,7 @@ export function read<T>(
   let told = readingNow();
   const tell = () => {
     untold.delete(tell);
+    heard.delete(tell);
     told = readingNow();
     if (watchers.size === 0) return;
     for (const watcher of Array.from(watchers)) if (watchers.has(watcher)) watcher();
@@ -130,6 +162,7 @@ export function read<T>(
       flushSelf = null;
     }
     untold.delete(tell);
+    heard.delete(tell);
     activeStop?.();
     activeStop = null;
     clock();
@@ -154,7 +187,7 @@ export function read<T>(
         told = readingNow();
         activeStop = one.subscribe(() => {
           follow();
-          tell();
+          tellTogether(tell);
         });
         follow();
       }
