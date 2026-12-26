@@ -625,6 +625,38 @@ describe('what a person types', () => {
     expect(swap(all).problems.map((one) => one.words)).toEqual([expect.stringMatching(small)]);
   });
 
+  // Catches: "You get about $10.53" for a leftover worth $0.61, because the smallest sale was counted instead (#18611).
+  it('says of less than one step that it stays, and not what the smallest sale would bring', () => {
+    w.state.coin = dec('0.0000067')!;
+    for (const give of ['all', '0.000001'] as const) {
+      const none = swap({ from: 'BTC', to: 'USDC', give });
+      expect(none).toMatchObject({ gives: null, gets: null, worst: null, draft: null });
+      expect(none.problems.map((one) => one.words)).toEqual(['Your 0.0000067 BTC stays: BTC sells in steps of 0.00001.']);
+    }
+  });
+
+  // Catches: "You can only sell a coin you own", said to somebody who owns it (#18499).
+  it('says how to sell a coin that is owned, and only without one that it has to be owned', () => {
+    const short = {
+      do: 'open',
+      market: 'BTC-USDC',
+      side: 'short',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      stop: 'none',
+      target: 'none',
+    } as const;
+    const words = () =>
+      w
+        .tab()
+        .coins.preview(short)
+        .problems.map((one) => one.words)
+        .join();
+    expect(words()).toContain('Set a limit price to sell BTC here.');
+    w.state.coin = 0n;
+    expect(words()).toContain('You can only sell a coin you own.');
+  });
+
   it('shows the exact unsellable remainder from the balance at review, only when a sale leaves less than one step', async () => {
     const tab = w.tab();
     const all = selling('1');
