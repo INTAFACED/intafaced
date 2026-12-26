@@ -26,7 +26,13 @@ body {
   height: 100%;
   display: block;
 }
+/* A canvas whose graphics were taken away is painted white by Chrome, with the sign of a broken picture, over any colour of its own. */
 .pool.bare {
+  visibility: hidden;
+}
+.pool.bare + .ground {
+  position: fixed;
+  inset: 0;
   background: radial-gradient(120% 90% at 20% 0, rgb(var(--g3)), rgb(var(--g1)) 60%);
 }
 .pool.bare ~ * .pane {
