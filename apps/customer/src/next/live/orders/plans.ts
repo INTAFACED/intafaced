@@ -2,7 +2,7 @@
  * Every draft as one plan, or as one for each market it touches. "Close everything" and "cancel all" are one review and one press, and
  * each market in it is judged, sent, held and answered on its own: one that refuses keeps its position and its stop, and is named.
  */
-import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
+import type { VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { roundScaled } from '../../../data/decimal';
 import { add, dec, SCALE, str, times, ZERO, type Scaled } from './amounts';
@@ -117,12 +117,8 @@ function afterAll(plans: readonly Plan[], rest: Scaled | null = null): Preview['
 }
 
 /** What the orders in every other market keep. */
-const restOf = (orders: Whole['orders'], going: readonly string[]): Scaled | null =>
-  orders &&
-  kept(
-    orders.filter((o) => !going.includes(o.symbol)),
-    { summary: null, orders, positions: [] },
-  );
+const restOf = (orders: Whole['orders'], going: readonly string[], status: VenueUp | undefined): Scaled | null =>
+  orders && status ? kept({ summary: null, orders: orders.filter((o) => !going.includes(o.symbol)), positions: [], status }) : null;
 
 /** An order for a coin opens no position. */
 const opensOne = (o: VenueOrder): boolean => !o.reduceOnly && !tradesCoins(o.symbol);
@@ -145,6 +141,8 @@ export function together(
   plans: readonly Plan[],
   turned: readonly Turned[],
   quote: string,
+  /** Of the exchange all of them are at. */
+  status: VenueUp | undefined,
 ): { readonly preview: Preview; readonly words: string } | Refusal {
   const closing = draft.do === 'close all';
   const guarding = draft.do === 'protect all';
@@ -180,9 +178,23 @@ export function together(
         return side && exits?.stop ? [{ market, side, stop: exits.stop, was: stood?.stop ?? null, makes: aheadIfStop ?? null }] : [];
       });
   const atStops = guards && total(guards.map((one) => one.makes));
+  const groupWords = (sides: readonly ('long' | 'short')[]): { a: string; each: string; plural: string; withTargets: string } => {
+    if (sides.length > 0 && sides.every((s) => s === 'long'))
+      return { a: 'an auto-sell', each: 'auto-sell', plural: 'auto-sells', withTargets: 'auto-sells and targets' };
+    if (sides.length > 0 && sides.every((s) => s === 'short'))
+      return { a: 'an auto-close', each: 'auto-close', plural: 'auto-closes', withTargets: 'auto-closes and targets' };
+    return {
+      a: 'an auto-sell or auto-close',
+      each: 'auto-sell or auto-close',
+      plural: 'auto-sells and auto-closes',
+      withTargets: 'auto-sells, auto-closes and targets',
+    };
+  };
+  const closingGroup = groupWords(held.filter((one) => going.includes(one.symbol)).map((one) => one.side));
+  const heldGroup = groupWords(held.map((one) => one.side));
   const words = guards
     ? [
-        `Set a stop on ${guards.length === 1 ? 'one open trade' : `${guards.length} open trades`}: ${list(guards.map((one) => `${coinOf(one.market)} ${one.side} at ${shown(one.stop)}`))}, each for all of it.`,
+        `Set ${groupWords(guards.map((one) => one.side)).a} on ${guards.length === 1 ? 'one open trade' : `${guards.length} open trades`}: ${list(guards.map((one) => `${coinOf(one.market)} ${one.side} at ${shown(one.stop)}`))}, each for all of it.`,
         atStops == null
           ? "What that would lose can't be worked out right now."
           : `If ${guards.length === 1 ? 'it is' : 'all of them are'} hit, that ${atStops.startsWith('-') ? 'loses' : 'makes'} about ${cents(atStops).replace('-', '')} ${quote} from the prices now, the fees of closing included.`,
@@ -202,12 +214,16 @@ export function together(
               ]
             : []),
           ...leaves(others),
-          ...(partial ? (hasStops ? ['Your stops stay in place.'] : []) : ['Each stop stays until its position is closed.']),
+          ...(partial
+            ? hasStops
+              ? [`Your ${closingGroup.plural} stay in place.`]
+              : []
+            : [`Each ${closingGroup.each} stays until its position is closed.`]),
         ]
       : [
           draft.do === 'cancel' && draft.orders === 'all'
             ? [
-                `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your stops and targets stay.`,
+                `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your ${heldGroup.withTargets} stay.`,
                 ...plans.flatMap((one) => one.keeps ?? []),
               ].join(' ')
             : plans.map((one) => one.words).join(' '),
@@ -254,7 +270,7 @@ export function together(
       ifTarget: null,
       earns: earned === null || !closing ? undefined : { amount: earned, whole },
       fromEntry: undefined,
-      after: afterAll(plans, closing && !partial && stays.length === 0 && turned.length === 0 ? restOf(orders, going) : null),
+      after: afterAll(plans, closing && !partial && stays.length === 0 && turned.length === 0 ? restOf(orders, going, status) : null),
     },
   };
 }

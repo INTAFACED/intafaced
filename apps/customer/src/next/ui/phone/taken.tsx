@@ -2,6 +2,7 @@
 import { useMemo, useState, type JSX } from 'react';
 import { RISKS } from '../../base/risk.ts';
 import { targetOf, stopOf } from '../../base/exits.ts';
+import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import type { MarketId } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
 import { Face, cash, day, many, pct, plain, priced, tone } from '../columns/kit.tsx';
@@ -39,7 +40,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...(t ? [{ price: t.entry, word: 'Entry', kind: 'entry' as const }] : []),
-      ...(stopAt ? [{ price: stopAt, word: 'Stop', kind: needs ? ('new' as const) : ('stop' as const) }] : []),
+      ...(stopAt ? [{ price: stopAt, word: stopCap(t?.side), kind: needs ? ('new' as const) : ('stop' as const) }] : []),
       ...(t?.target ? [{ price: t.target, word: 'Target', kind: 'target' as const }] : []),
     ],
     [t, stopAt, needs],
@@ -73,7 +74,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
             {priced(m, t.entry)}
             {x.moved && t.closedAt === null ? <small className="old"> {pct(x.moved, 1)} since</small> : null}
           </Fact>
-          <Fact name={t.stop ? `Their stop, ${off(t.stop.price)}` : 'Their stop'}>
+          <Fact name={t.stop ? `Their ${stopNoun(t.side)}, ${off(t.stop.price)}` : `Their ${stopNoun(t.side)}`}>
             {t.stop ? priced(m, t.stop.price) : <span className="old">not said</span>}
           </Fact>
           <Fact name={t.target ? `Their target, ${off(t.target)}` : 'Their target'}>
@@ -87,14 +88,14 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
         </div>
         {t.stop?.part ? (
           <p className="f-say warn">
-            Their stop is for {many(t.stop.part.covers)} of their {many(t.stop.part.of)} {a.symbol} only.
+            Their {stopNoun(t.side)} is for {many(t.stop.part.covers)} of their {many(t.stop.part.of)} {a.symbol} only.
           </p>
         ) : null}
-        {t.stop?.late ? <p className="f-say warn">They would be liquidated before that stop.</p> : null}
+        {t.stop?.late ? <p className="f-say warn">They would be liquidated before that {stopNoun(t.side)}.</p> : null}
         {taking.is === 'open' ? (
           <>
             <Amount
-              label="Loss at the stop"
+              label={`Loss at the ${stopNoun(t.side)}`}
               unit="$"
               text={x.text}
               set={x.type}
@@ -106,7 +107,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
             {needs ? (
               <div className="f-ends one">
                 <End
-                  name="Your stop"
+                  name={stopFormLabel(t.side)}
                   on
                   pick={() => {}}
                   text={x.stop}
@@ -118,7 +119,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
               </div>
             ) : null}
             <div className="facts">
-              <Fact name={stop.at ? `If the stop at ${priced(m, stop.at)} fires` : 'If the stop fires'}>
+              <Fact name={stop.at ? `If the ${stopNoun(t.side)} at ${priced(m, stop.at)} fires` : `If the ${stopNoun(t.side)} fires`}>
                 {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
               </Fact>
               {t.target ? (
@@ -182,7 +183,7 @@ export function ShareTrade({ market }: { market: MarketId }): JSX.Element {
         />
         <div className="facts">
           <Fact name="You got in at">{priced(m, p.entry)}</Fact>
-          <Fact name="Stop">{g.stop ? priced(m, g.stop) : <span className="old">none</span>}</Fact>
+          <Fact name={stopCap(p.side)}>{g.stop ? priced(m, g.stop) : <span className="old">none</span>}</Fact>
           <Fact name="Target">{g.target ? priced(m, g.target) : <span className="old">none</span>}</Fact>
         </div>
         <p className="f-say">

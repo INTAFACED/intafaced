@@ -61,7 +61,7 @@ function CopyPrice({ price }: { price: string }) {
     return (
       <label className="manual">
         Copy this price
-        <input aria-label="Stop price" readOnly ref={field} value={price} onFocus={(e) => e.target.select()} />
+        <input aria-label="Exit price" readOnly ref={field} value={price} onFocus={(e) => e.target.select()} />
       </label>
     );
   return (
@@ -119,7 +119,10 @@ export function Receipt({
         ) : (
           <div className="checks">
             <Fact name="Open positions" value={c?.positions} />
-            <Fact name="Whole market stops in time" value={c?.stops} />
+            <Fact
+              name={a?.rows.some((r) => r.side === 'short') ? 'Whole market auto-closes in time' : 'Whole market auto-sells in time'}
+              value={c?.stops}
+            />
             <Fact name="Orders that can open something" value={c?.opens} />
             <Fact name="Orders in progress" value={c?.works} />
             <Fact name="Order books" value={c && `${c.books} of ${c.positions}`} />

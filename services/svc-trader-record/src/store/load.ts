@@ -3,6 +3,7 @@ import type { Event, Fill } from '../domain/events.js';
 import type { Markets } from '../venue/markets.js';
 import type { Beginnings, ListOfTrades } from '../venue/read.js';
 import type { Sql } from './db.js';
+import type { Seen } from './readings.js';
 import { toEvents } from './rows.js';
 import { sure } from '@intafaced/feature-kit';
 
@@ -47,18 +48,13 @@ export function forgottenBy(answers: readonly Beginnings[], events: readonly Eve
   };
 }
 
-interface Seen {
-  readonly row: Staked;
-  /** Since when answers lack it. */
-  readonly lacked: number | null;
-}
 /** The venue's history of staking, over all looks at one record. What one answer lacks that another one had is open until a later one says so too. */
 export class Stakes {
-  private rows: readonly Seen[] = [];
-
   constructor(
     private readonly apartMs: number,
     private readonly clock: () => number,
+    /** What answers before have said. */
+    private rows: readonly Seen[] = [],
   ) {}
 
   take(answer: readonly Staked[]): void {
@@ -73,6 +69,9 @@ export class Stakes {
       return lacked !== null && now - lacked >= this.apartMs ? [] : [{ row, lacked: lacked ?? now }];
     });
     this.rows = [...kept, ...left.map((row): Seen => ({ row, lacked: null }))];
+  }
+  get seen(): readonly Seen[] {
+    return this.rows;
   }
   get all(): readonly Staked[] {
     return this.rows.map(({ row }) => row);

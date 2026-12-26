@@ -34,7 +34,7 @@ export async function forget(
     stopPoint('delete.begun');
     const [other] = await tx`SELECT 1 FROM records WHERE address = ${address} LIMIT 1`;
     if (other !== undefined) return 'same_address';
-    for (const table of ['fills', 'funding', 'ledger_updates', 'read_progress', 'bridge_proofs'])
+    for (const table of ['fills', 'funding', 'ledger_updates', 'read_progress', 'bridge_proofs', 'readings', 'reading_answers'])
       await tx`DELETE FROM ${tx(table)} WHERE address = ${address}`;
     await tx`DELETE FROM counterparts WHERE looked_up_for = ${address}`;
     // Every row about an address hangs on this one, so nothing can be left, and nothing can come after it.

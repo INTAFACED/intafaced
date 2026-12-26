@@ -6,6 +6,7 @@ import { add, dec, ratio, SCALE, str, sub, times, ZERO, type Scaled } from '../.
 import { currentStop } from '../../base/held';
 import { isWithout } from '../../base/fired';
 import { ifMoved, type Coin } from '../../base/if-moved';
+import { stopAction, stopNoun } from '../../base/stop-words';
 import type { Dec, Holding, MarketId, Plug, Position } from '../../plug';
 import type { Figure, Finding } from '../../plug/reading';
 import { coinOf } from '../orders/words';
@@ -88,7 +89,7 @@ function nearLiquidation({ trades, moves, borrowed }: Open, said: Said | null): 
       urgent,
       ask: 'how far to liquidation',
       opens: { to: 'stop', market: one.market },
-      press: say.PRESS.stop,
+      press: stopAction(Boolean(one.stop), one.side),
     },
     one,
   );
@@ -103,13 +104,13 @@ function weakStop({ trades, weak, borrowed }: Open, why: 'late' | 'limit', said:
   );
   const stop = one && weak(one.market);
   if (!one || !stop) return null;
-  const about = { coin: coinOf(one.market), price: stop.price };
+  const about = { coin: coinOf(one.market), price: stop.price, side: one.side };
   return found(
     {
       id: `${why} stop`,
       words: why === 'late' ? say.lateWords(about, borrowed) : say.limitWords(about, borrowed),
-      how: why === 'late' ? say.HOW.late : say.HOW.limit,
-      figures: [{ name: 'Your stop', amount: stop.price, in: 'price', market: one.market }],
+      how: why === 'late' ? say.lateHow(one.side) : say.HOW.limit,
+      figures: [{ name: `Your ${stopNoun(one.side)}`, amount: stop.price, in: 'price', market: one.market }],
       urgent: why === 'late',
       ask: 'can i walk away',
       opens: { to: 'walk', market: one.market },
@@ -147,12 +148,21 @@ function noStop({ trades, coins, whatIf, borrowed }: Open, said: Said | null): F
   const cost = change !== null && change <= -SCALE && there?.ends !== 'liquidation' && !x.unsure ? change : null;
   const about = { coin: coinOf(one.market), side: one.side, way: wayOf(move), cost } as const;
   const lost = cost === null ? [] : [usd(say.costName({ ...about, fills: there?.fills ?? 0 }), str(cost), one.market)];
-  const counted: Figure = { name: 'Without a stop', amount: String(none.length), in: 'trades' };
-  const opens = { ask: 'which trades have no stop', opens: { to: 'stop', market: one.market }, press: say.PRESS.stop } as const;
+  const sideKind = none.every((p) => p.side === 'long') ? 'long' : none.every((p) => p.side === 'short') ? 'short' : 'mixed';
+  const counted: Figure = {
+    name: `Without an ${sideKind === 'short' ? 'auto-close' : sideKind === 'mixed' ? 'auto-exit' : 'auto-sell'}`,
+    amount: String(none.length),
+    in: 'trades',
+  };
+  const opens = {
+    ask: 'which trades have no stop',
+    opens: { to: 'stop', market: one.market },
+    press: stopAction(false, one.side),
+  } as const;
   if (trades.length >= MANY)
     return found({
       id: 'no stop',
-      words: say.manyWords({ trades: trades.length, none: none.length, largest: coinOf(largest(trades).market) }),
+      words: say.manyWords({ trades: trades.length, none: none.length, largest: coinOf(largest(trades).market), side: sideKind }),
       how: say.manyHow(about),
       figures: [counted, ...lost],
       market: one.market,
@@ -163,7 +173,7 @@ function noStop({ trades, coins, whatIf, borrowed }: Open, said: Said | null): F
       id: 'no stop',
       words: say.noStopWords(about, borrowed),
       stands: say.noStopWords({ ...about, cost: null }, borrowed),
-      how: trades.length > 1 ? say.countHow({ none: none.length, of: trades.length }) : say.HOW.stops,
+      how: trades.length > 1 ? say.countHow({ none: none.length, of: trades.length, side: sideKind }) : say.HOW.stops,
       figures: [...lost, counted],
       ...opens,
     },
@@ -189,8 +199,8 @@ function partStop({ trades, borrowed }: Open, said: Said | null): Finding | null
       words: say.partStopWords({ coin, side: one.side, covered: cover.covered, size: one.size, at: cover.at }, borrowed),
       how: say.HOW.stops,
       figures: [
-        { name: 'Without a stop', amount: str(top.open), in: 'USDC', market: one.market },
-        { name: 'The stop', amount: cover.at, in: 'price', market: one.market },
+        { name: `Without an ${stopNoun(one.side)}`, amount: str(top.open), in: 'USDC', market: one.market },
+        { name: `The ${stopNoun(one.side)}`, amount: cover.at, in: 'price', market: one.market },
       ],
       ask: 'can i walk away',
       opens: { to: 'stop', market: one.market },

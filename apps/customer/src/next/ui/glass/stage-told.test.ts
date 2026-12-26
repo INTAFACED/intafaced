@@ -398,11 +398,11 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     });
   const risk = 'how much can i lose';
   expect(title(plug(trade('BTC-PERP', 'long', { trigger: '49000' })), risk)).toBe(
-    'From now, your trades can lose about $1,000.00 at the stop',
+    'From now, your trades can lose about $1,000.00 at the auto-sell',
   );
   // Catches: "down to the stop" about a short, whose stop stands above the price.
   expect(title(plug(trade('BTC-PERP', 'short', { trigger: '51000' })), risk)).toBe(
-    'From now, your trades can lose about $1,000.00 at the stop',
+    'From now, your trades can lose about $1,000.00 at the auto-close',
   );
   // Catches: an old snapshot carrying a once-known stop, or its one-click repair, into today's loss.
   const fullStop = trade('BTC-PERP', 'long', { trigger: '49000', ahead: '-1001.005' });
@@ -414,7 +414,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     const answer = asked({ ...plug(), positions }, risk, false);
     expect(answer?.title).toContain('can’t be read');
     expect(answer?.page?.[1]).toEqual({ k: 'next' });
-    expect(answer?.lines[0]?.text).toBe('its stop can’t be read');
+    expect(answer?.lines[0]?.text).toBe('its auto-sell can’t be read');
   }
   const stalePart = staleRows([trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' })]);
   expect(asked({ ...plug(), positions: stalePart }, risk, false)?.page?.[1]).toEqual({ k: 'next' });
@@ -447,43 +447,47 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   expect(noRows?.title).toContain('isn’t known');
   expect(noRows?.foot).toContain('Wallet on Base unread');
   expect(asked(plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0' })), risk, false)?.lines[0]?.text).toBe(
-    'closed by force before its stop',
+    'closed by force before its auto-sell',
   );
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
-  expect(title(partly, risk)).toBe('Your BTC long has a stop that doesn’t close all of it');
-  expect(asked(partly, risk, false)?.lines[0]?.text).toBe('0.6 of 1 BTC has no stop');
+  expect(title(partly, risk)).toBe('Your BTC long has an auto-sell that doesn’t close all of it');
+  expect(asked(partly, risk, false)?.lines[0]?.text).toBe('0.6 of 1 BTC has no auto-sell');
   // Catches: an answer that names the hole and leads somewhere else than to what fills it.
   expect(asked(partly, risk, false)?.page).toEqual([
     'Cover all of BTC',
     { k: 'sure', draft: { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'keep' } },
   ]);
   // The live reader reports the uncovered part with the same danger kind as a missing stop.
-  const partialRisk = live([partial<Danger>({ kind: 'no stop', market: 'BTC-PERP', title: 'BTC: 0.6 of 1 has no stop', cost: '24000' })]);
+  const partialRisk = live([
+    partial<Danger>({ kind: 'no stop', market: 'BTC-PERP', title: 'BTC: 0.6 of 1 has no auto-sell', cost: '24000' }),
+  ]);
   const withRest = asked({ ...partly, dangers: partialRisk }, risk, false);
   expect(withRest?.title).toEqual(title(partly, risk));
-  expect(withRest?.lines[0]?.text).toBe('0.6 of 1 BTC has no stop');
+  expect(withRest?.lines[0]?.text).toBe('0.6 of 1 BTC has no auto-sell');
   expect(withRest?.page).toEqual(asked(partly, risk, false)?.page);
   const limited = trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' });
   const guard = partial<NonNullable<Position['guards']>[number]>({ kind: 'stop', state: 'armed', trigger: '49000', limit: '48950' });
   const jumped = asked({ ...plug({ ...limited, guards: [guard] }), dangers: warning }, risk, false);
   expect(jumped?.lines[0]?.words).toContain('jump over');
   expect(jumped?.page?.[1]).toEqual({ k: 'next' });
-  // Catches: "Your BTC long has no stop" while the exchange still sells the rest of the stop that fired.
+  // Catches: "Your BTC long has no auto-sell" while the exchange still sells the rest of the stop that fired.
   const fired: Position = {
     ...trade('BTC-PERP', 'long', null),
     size: '0.0094',
     fired: { trigger: '98000', done: '0.0094', left: '0.0094' },
   };
-  expect(title(plug(fired), risk)).toBe('Your BTC stop fired, 0.0094 BTC still being sold');
-  expect(title(plug({ ...fired, guardsRead: 'unknown' }), risk)).toContain('stop fired');
-  expect(title({ ...plug(), positions: staleRows([fired]) }, risk)).toContain('stop fired');
+  expect(title(plug(fired), risk)).toBe('Your BTC auto-sell fired, 0.0094 BTC still being sold');
+  expect(title(plug({ ...fired, guardsRead: 'unknown' }), risk)).toContain('auto-sell fired');
+  expect(title({ ...plug(), positions: staleRows([fired]) }, risk)).toContain('auto-sell fired');
   expect(asked(plug(fired, trade('ETH-PERP', 'long', null)), risk, false)).toMatchObject({
-    title: 'None of your trades has a stop to count on',
-    lines: expect.arrayContaining([expect.objectContaining({ words: 'BTC long, its stop fired', text: '0.0094 BTC still being sold' })]),
+    title: 'None of your trades has an auto-sell to count on',
+    lines: expect.arrayContaining([
+      expect.objectContaining({ words: 'BTC long, its auto-sell fired', text: '0.0094 BTC still being sold' }),
+    ]),
   });
   // Catches: "6 of your 7 trades can lose about $2,318.93" over four of them, which come to $1,901.11 (seen on the beta).
   const eight = plug(...Array.from({ length: 8 }, (_, i) => trade(`T${i}-PERP`, 'long', { trigger: String(49000 + i * 100) })));
-  expect(title(eight, risk)).toBe('From now, your trades can lose about $5,200.00 at their stops');
+  expect(title(eight, risk)).toBe('From now, your trades can lose about $5,200.00 at their auto-sells');
   expect(asked(eight, risk, false)?.lines.map((l) => l.text)).toEqual([
     '−$1,000.00',
     '−$900.00',
@@ -492,7 +496,7 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     '−$600.00',
     '−$1,200.00',
   ]);
-  expect(asked(eight, risk, false)?.lines.at(-1)?.words).toBe('3 more trades, to their stops');
+  expect(asked(eight, risk, false)?.lines.at(-1)?.words).toBe('3 more trades, to their auto-sells');
   // Catches: a seventh line, which no screen draws: the coins without a stop were the first to go.
   const many = Array.from({ length: 6 }, (_, i) => trade(`T${i}-PERP`, 'long', { trigger: '49000' })),
     full = {
@@ -500,12 +504,12 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
       holdings: live([partial<Holding>({ asset: 'ETH', name: 'Ethereum', where: 'wallet', amount: '1', value: '3000' })]),
     };
   expect(asked(full, risk, false)?.lines.map((l) => `${l.words}: ${l.text}`)).toEqual([
-    'A long has no stop: up to $50,000.00',
-    'B short has no stop: no limit',
-    'T0 long, to its stop: −$1,000.00',
-    'T1 long, to its stop: −$1,000.00',
-    '4 more trades, to their stops: −$4,000.00',
-    'Your coins have no stop, worth: $3,000.00',
+    'A long has no auto-sell: up to $50,000.00',
+    'B short has no auto-close: no limit',
+    'T0 long, to its auto-sell: −$1,000.00',
+    'T1 long, to its auto-sell: −$1,000.00',
+    '4 more trades, to their auto-sells: −$4,000.00',
+    'Your coins have no auto-sell, worth: $3,000.00',
   ]);
   const two = plug(trade('BTC-PERP', 'long', null), trade('other:BTC-PERP', 'short', null));
   expect(title(two, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you make $0.00');
@@ -636,7 +640,7 @@ it('says whether the account can be left alone, and what needs the person', () =
   expect(asks({ leaving: live(leaving), walkAway: live({ ...leaving, walk }) })).toEqual([
     'Not yet',
     ['BTC has no stop.'],
-    'Set a stop for BTC',
+    'Set an auto-sell for BTC',
   ]);
   expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'What comes next']);
   expect(title(plug({ leaving: { read: () => ({ is: 'loading' }), watch: () => () => undefined } }), 'can i walk away')).toBe(
@@ -667,7 +671,7 @@ it('says whether the account can be left alone, and what needs the person', () =
     '2 things to know',
     ['BTC has no stop: $2,090.92 if it falls 50%.', expect.stringContaining('That liquidates you.')],
   ]);
-  expect(said(stop)).toEqual(['Only what your stops would cost', [expect.stringContaining('if it fills at the stop.')]]);
+  expect(said(stop)).toEqual(['Only what your auto-sells would cost', [expect.stringContaining('if it fills at the stop.')]]);
   expect(said()).toEqual(['Nothing of yours needs you now', undefined]);
 });
 
@@ -803,10 +807,10 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     });
     const answer = (owned: NonNullable<Plug['owned']>) => asked({ ...p, owned }, risk, false);
     for (const x of [staleRows([own]), live([{ ...own, stopsRead: 'unknown' as const }]), live([])]) {
-      expect(answer(x)?.lines[0]?.text).toBe('its stop can’t be confirmed');
-      expect(answer(x)?.title).not.toContain('has no stop');
+      expect(answer(x)?.lines[0]?.text).toBe('its auto-sell can’t be confirmed');
+      expect(answer(x)?.title).not.toContain('has no auto-sell');
     }
-    expect(answer(live([{ ...own, stop: { ...own.stop!, covers: '0.5' } }]))?.lines[0]?.text).toBe('its stop doesn’t sell all of it');
+    expect(answer(live([{ ...own, stop: { ...own.stop!, covers: '0.5' } }]))?.lines[0]?.text).toBe('its auto-sell doesn’t sell all of it');
     expect(answer(live([{ ...own, stop: null, failed: { stop: '0.65', words: '' } }]))?.lines[0]?.text).toContain('didn’t sell');
     expect(answer(live([{ ...own, value: null }]))?.lines[0]?.text).toContain('isn’t known');
     const wallet = (value: string | null) => partial<Holding>({ asset: 'XRP', amount: '1', where: 'wallet', value });
@@ -832,7 +836,7 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     expect(answer(live([split]))?.foot).toContain('before fees');
   });
   it('what can be lost begins with the stop of the coin', () => {
-    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 at its stop');
+    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 at its auto-sell');
   });
 });
 
@@ -876,7 +880,7 @@ it('rounds half-cent amounts half-up and keeps carry negation exact without scie
       { words: 'Your open trades', text: '+$1.01', good: true },
       { words: 'Your coins', text: '−$1.01', good: false },
       { words: 'Funding', text: '−$0.01', good: false },
-      { words: 'Fees', text: '$0.00', good: true },
+      { words: 'Fees', text: '$0.00' },
     ]),
   );
 
@@ -884,8 +888,8 @@ it('rounds half-cent amounts half-up and keeps carry negation exact without scie
   expect(cost?.title).toBe('Your BTC long has cost you $1.01 so far');
   expect(cost?.lines).toEqual([
     { words: 'Fees', text: '−$1.01', good: false },
-    { words: 'Funding', text: '$0.00', good: true },
-    { words: 'Funding in a day, at the rate of now', text: '$0.00', good: true },
+    { words: 'Funding', text: '$0.00' },
+    { words: 'Funding in a day, at the rate of now', text: '$0.00' },
   ]);
 
   expect(neg('0.00000024')).toBe('-0.00000024');

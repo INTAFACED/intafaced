@@ -74,6 +74,6 @@ export async function venue(path, body) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
   });
-  if (!res.ok) throw new Error('Hyperliquid doesn’t answer right now. Try again in a moment.');
+  if (!res.ok) throw new Error(`${exchange(true)} doesn’t answer right now. Try again in a moment.`);
   return res.json();
 }

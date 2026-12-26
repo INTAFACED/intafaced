@@ -298,6 +298,57 @@ describe('draft-impact-words', () => {
     // Check Glass/Phone review identity on balanced cross open: Free after + Set aside after === All of it after
     expect(Number(shortSums.freeAfter) + Number(shortSums.marginUsedAfter)).toBeCloseTo(Number(shortSums.equityAfter), 6);
 
+    // At 1x an order that waits keeps 1,900 more: that is a line of its own, never this order's margin (the beta, 27 December 2026).
+    const beside = shownOpenSums({
+      margin: '4838.16',
+      waits: '1900',
+      fee: '0.967632',
+      price: '0.76',
+      before: { equity: '10539.828314', free: '6739.828314', marginUsed: '1900' },
+      after: { equity: '10539.828314', free: '1.668314', marginUsed: '8638.16' },
+    });
+    expect(beside).toEqual({
+      margin: '4838.16',
+      fee: '0.97',
+      waits: '1900',
+      freeAfter: '1.67',
+      equityAfter: '10539.828314',
+      marginUsedAfter: '8638.16',
+      feeOnFill: true,
+    });
+    // At the market, and with less kept than before: 1000 + 50 - 166.92 - 0.28 = 882.80.
+    expect(
+      shownOpenSums({
+        margin: '165.76666666666666667',
+        waits: '-50',
+        fee: '0.273515',
+        price: '99.95',
+        worst: '99.46',
+        before: { equity: '1100', free: '1000', marginUsed: '100' },
+        after: { equity: '1099.4751375', free: '882.808470833333333333', marginUsed: '216.666666666666666667' },
+      }),
+    ).toMatchObject({ margin: '166.92', fee: '0.28', waits: '-50', freeAfter: '882.8', feeOnFill: false });
+
+    // A sale beside a larger purchase: 4,400 of its margin is held already, so 500.005 less 100.005 leaves the account. Never more left than there is.
+    expect(
+      shownOpenSums({
+        margin: '4500.005',
+        shares: '4400.009',
+        fee: '1',
+        price: '110',
+        before: { equity: '100000', free: '91000', marginUsed: '9000' },
+        after: { equity: '100000', free: '90900.004', marginUsed: '9099.996' },
+      }),
+    ).toEqual({
+      margin: '4500.01',
+      shares: '4400',
+      fee: '1',
+      freeAfter: '90899.99',
+      equityAfter: '100000',
+      marginUsedAfter: '9100.01',
+      feeOnFill: true,
+    });
+
     // Partial mock preview without before/after must not throw
     expect(shownOpenSums({ margin: '10', fee: '0.1' })).toEqual({
       margin: null,

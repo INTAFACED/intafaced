@@ -150,12 +150,13 @@ function nightOf(runs: readonly Run[], { from, hours }: Stretch, back: number): 
   };
 }
 
-function wordsOf(nights: readonly OneNight[], noun: Nights['noun']): string[] {
+function wordsOf(nights: readonly OneNight[], noun: Nights['noun'], hasShort: boolean): string[] {
   const of = some(nights.length, noun);
   const having = (what: NightEvent['what']): OneNight[] => nights.filter(({ events }) => events.some((e) => e.what === what));
   const [stopped, forced] = [having('stop').length, having('forced')];
+  const g = hasShort ? 'auto-close' : 'auto-sell';
   const stop =
-    stopped > 0 ? `In ${of} a stop would have fired on ${stopped === 1 ? 'one' : stopped}.` : `In ${of} no stop would have fired.`;
+    stopped > 0 ? `In ${of} an ${g} would have fired on ${stopped === 1 ? 'one' : stopped}.` : `In ${of} no ${g} would have fired.`;
   const words = [stop];
   const first = forced[0]?.events.find(({ what }) => what === 'forced');
   if (first === undefined) return words;
@@ -237,7 +238,14 @@ export function* eachNight(f: Facts, candles: Candles): Generator<void, Nights> 
     worst: textOf(ends[0]),
     best: textOf(ends.at(-1)),
     middle: textOf(middle),
-    words: nights.length === 0 ? [] : wordsOf(nights, noun),
+    words:
+      nights.length === 0
+        ? []
+        : wordsOf(
+            nights,
+            noun,
+            open.some((p) => p.dir !== 1),
+          ),
     without: wanted.filter((id) => candles.get(id)?.length === 0),
     reading,
     read: { have: wanted.length - reading.length, of: wanted.length },

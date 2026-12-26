@@ -57,7 +57,7 @@ const WEIGHTS: Record<string, number> = {
   candleSnapshot: 40,
   exchangeStatus: 2,
 };
-const FULL_PAGE = 2_000;
+export const FULL_PAGE = 2_000;
 /** Rows that can have come since we last looked. With a share that a single full page passes anyway, waiting for them is not worth it. */
 const SOME_NEW = 200;
 const A_FEW_NEW = 40;
@@ -71,6 +71,12 @@ const CLOCK_POINTS = 2;
 const NO_SHARE = 'this service has no share of the limit, so it asks nobody';
 
 export const weightOf = (type: string, rows = FULL_PAGE): number => (LISTS.has(type) ? 20 + Math.ceil(rows / 20) : (WEIGHTS[type] ?? 20));
+/** What is left of a minute for everything but the clock. */
+export const roomOf = (perMinute: number | null): number => Math.max(1, (perMinute ?? 0) - CLOCK_POINTS);
+/** Rows a list is taken to have when it had so many the last time. */
+const rowsNow = (rows: number, room: number): number => Math.min(FULL_PAGE, rows + (room < weightOf('userFunding') ? A_FEW_NEW : SOME_NEW));
+/** What has to be free for it. */
+export const holdOf = (rows: number, room: number): number => weightOf('userFunding', rowsNow(rows, room));
 const post = (body: unknown): RequestInit => ({
   method: 'POST',
   headers: { 'content-type': 'application/json' },
@@ -105,7 +111,7 @@ export class VenueClient {
   }
   /** What is left for everything but the clock. */
   private get room(): number {
-    return Math.max(1, (this.perMinute ?? 0) - CLOCK_POINTS);
+    return roomOf(this.perMinute);
   }
 
   /**
@@ -260,9 +266,10 @@ export class VenueClient {
     // By the nearest moment. Of several answers from there the longest: one that is empty can be from a server that is behind.
     const nearest = Math.max(...known.map(({ from }) => from));
     const rows = Math.max(...known.flatMap((k) => (k.from === nearest ? [k.rows] : [])));
-    return Math.min(FULL_PAGE, rows + (this.room < weightOf(type) ? A_FEW_NEW : SOME_NEW));
+    return rowsNow(rows, this.room);
   }
-  private learn({ type, user, startTime }: InfoRequest, rows: number): void {
+  /** `rows`: how many this list has from `startTime` on, by an answer or by what we hold when it was read to its end. */
+  learn({ type, user, startTime }: InfoRequest, rows: number): void {
     if (user === undefined || !LISTS.has(type)) return;
     if (this.sizes.size > 10_000) this.sizes.clear();
     const key = `${type} ${user}`;

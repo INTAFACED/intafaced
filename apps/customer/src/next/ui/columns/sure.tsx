@@ -1,8 +1,9 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
+import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { cmp } from '../../base/dec.ts';
@@ -181,6 +182,21 @@ export function useReview<D, R extends { until: number; id: string }>(
     again: () => next((n) => n + 1),
   };
 }
+/**
+ * The figures of a review. While it is read, and while something has to be allowed first, what they asked for stands there as the form before it counted it,
+ * and nothing can be sent from it: the page has its place at once, and the answer only makes it certain. A refusal takes them away.
+ */
+export function useFigures(
+  draft: Draft,
+  { r, no, step, retired }: { r: Reviewed | null; no: string | null; step: Step | undefined; retired: boolean },
+): Preview | undefined {
+  const plug = usePlug(),
+    counts = !r && !retired && draft.do !== 'cancel',
+    waits = counts && !no,
+    key = JSON.stringify(draft),
+    asWritten = useMemo(() => (waits ? plug.preview(JSON.parse(key) as Draft) : undefined), [plug, waits, key]);
+  return r?.preview ?? (counts && no && step ? plug.preview(draft) : asWritten);
+}
 /** What a review of a stop or a target has to say first: nothing stands at the exchange yet. Null: it takes one away, or is about something else. */
 export const notYet = (d: Draft): string | null => {
   if (d.do !== 'protect') return null;
@@ -284,14 +300,14 @@ export function sendReviewed(
   said: string | undefined,
   words: string,
   onSending: () => void,
-  onDone: (out: Outcome, rWords: string, d: Draft, since: number) => void,
+  onDone: (out: Outcome, rWords: string, d: Draft, times: { since: number; heard: number }) => void,
 ): void {
   tellPressed(r.draft);
   const undo = undoOf(plug, r.draft),
     since = Date.now(),
     finish = (out: Outcome): void => {
       tellPressed(null);
-      onDone(out, r.words, r.draft, since);
+      onDone(out, r.words, r.draft, { since, heard: Date.now() });
     };
   plug.send(r, leaving(onSending)).then(
     (out) => {
@@ -383,7 +399,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       .then(
         (out) => {
           turn('sent');
-          open('done', { k: 'done', draft: r.draft, out, words: r.words, since }, true);
+          open('done', { k: 'done', draft: r.draft, out, words: r.words, since, heard: Date.now() }, true);
         },
         () => {
           turn('sent');
@@ -399,6 +415,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
+    openPos = useKnown(plug.positions)?.find((p) => p.market === market),
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
     title = TITLE(whatGoes(draft, v), b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
@@ -447,7 +465,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {v.arrives ? <Fact name="You get">{arrives(v.arrives)}</Fact> : null}
             {stop.at ? (
               <>
-                <Fact name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}>
+                <Fact name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide)}>
                   <span className={tone(stop.makes)}>{makes(stop.makes)}</span>
                 </Fact>
                 {past.stop ? (
@@ -461,18 +479,18 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
                 {stop.reach ? (
-                  <Fact name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}>
+                  <Fact name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide)}>
                     <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
                   </Fact>
                 ) : null}
                 {stop.whole ? (
-                  <Fact name="The whole trade at its stops">
+                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`}>
                     <span className={tone(stop.whole)}>{makes(stop.whole)}</span>
                   </Fact>
                 ) : null}
               </>
             ) : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
-              <Fact name="Stop">
+              <Fact name={stopSide ? stopCap(stopSide) : 'Auto-exit'}>
                 <span className="warn">none</span>
               </Fact>
             ) : null}
@@ -667,7 +685,7 @@ export function Lost({
     </>
   );
 }
-export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome; words: string; since?: number }): JSX.Element {
+export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k: 'done' }>, 'k'>): JSX.Element {
   const plug = usePlug(),
     { rows } = useCol(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(since ?? Date.now()),
@@ -685,7 +703,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     r = made.record;
   const deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
-    now = useStands(draft, out, since ?? at, made),
+    now = useStands(draft, out, since ?? at, made, heard),
     waiting = useWaiting(draft, out),
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result === 'unanswered')

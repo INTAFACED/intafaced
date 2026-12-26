@@ -2,7 +2,7 @@
 import type { JSX } from 'react';
 import { coverAll } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
-import { stopAction } from '../../base/stop-words.ts';
+import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal } from '../columns/deal.tsx';
 import { nameOf } from '../columns/deal-words.ts';
@@ -65,7 +65,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
                 <Part name="Now" b={`${many(p.size, 8)} ${b}`} />
                 <GuardedNow market={market} as={Fact} />
                 {t.bare && p.stop ? (
-                  <Fact name="Without a stop">
+                  <Fact name={`Without an ${stopNoun(p.side)}`}>
                     <span className="warn">
                       {many(t.bare, 8)} {b}
                     </span>

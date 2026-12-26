@@ -84,6 +84,7 @@ const positionOf = (p: ReplayPosition) => ({
   marginMode: p.marginMode,
   unrealisedPnl: formatAmount(p.unrealisedPnl),
   liquidationPrice: some(p.liquidationPrice),
+  ...(p.noLiquidation ? { noLiquidation: true as const } : {}),
 });
 
 const eventOf = (e: ReplayEvent) => ({

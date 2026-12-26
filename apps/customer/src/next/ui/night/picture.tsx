@@ -1,23 +1,30 @@
 import { memo, useEffect, useState } from 'react';
-import type { NightEvent, Nights, OneNight } from '../../night/answer';
+import { stopNoun } from '../../base/stop-words.ts';
+import type { NightEvent, NightRow, Nights, OneNight } from '../../night/answer';
 import { HOUR, parse, shortName } from '../../night/sums';
 import { Icon } from './art';
 import { Sheet } from './dialog';
 import { cash, dayOf, hh, hourOf, longDayOf, price, tone } from './say';
 
-const WHAT = { stop: 'stop at', target: 'target at', forced: 'forced close at' };
 const priority = ['forced', 'stop', 'target'] as const;
 const hit = (n: OneNight) => priority.find((what) => n.events.some((e) => e.what === what));
-const words = (e: NightEvent) => `${shortName(e.market)} ${WHAT[e.what]} ${price(e.price)}`;
 
 interface Props {
   nights: Nights | null;
+  rows: readonly NightRow[];
   day: number | null;
   pick(day: number | null): void;
   later: boolean;
   waiting: string | null;
 }
-export const Picture = memo(function Picture({ nights: n, day, pick, later, waiting }: Props) {
+export const Picture = memo(function Picture({ nights: n, rows, day, pick, later, waiting }: Props) {
+  const hasShort = rows.some((r) => r.side === 'short');
+  const guard = hasShort ? 'auto-close' : 'auto-sell';
+  const sideOf = (market: string) => rows.find((r) => r.market === market)?.side;
+  const words = (e: NightEvent) => {
+    const what = e.what === 'stop' ? `${stopNoun(sideOf(e.market))} at` : e.what === 'target' ? 'target at' : 'forced close at';
+    return `${shortName(e.market)} ${what} ${price(e.price)}`;
+  };
   const [detail, show] = useState<'date' | 'how' | null>(null);
   const all = n?.nights;
   const count = all?.length ?? 0;
@@ -68,7 +75,7 @@ export const Picture = memo(function Picture({ nights: n, day, pick, later, wait
       </button>
       <div id="events">
         <span>
-          <b>{n.stopped}</b> with a stop hit
+          <b>{n.stopped}</b> with an {guard} hit
         </span>
         <span className={n.forced ? 'dn' : ''}>
           <b>{n.forced}</b> with a forced close
@@ -133,7 +140,7 @@ export const Picture = memo(function Picture({ nights: n, day, pick, later, wait
               {hourOf(chosen.day + e.hour * HOUR)} · {words(e)}
             </p>
           ))}
-          {!chosen.events.length && <p>No stops, targets or forced closes.</p>}
+          {!chosen.events.length && <p>No {guard}s, targets or forced closes.</p>}
           <p>
             Deepest · {hourOf(chosen.day + chosen.low.hour * HOUR)} · {cash(chosen.low.value, true)}
           </p>
@@ -155,10 +162,12 @@ export const Picture = memo(function Picture({ nights: n, day, pick, later, wait
             {later && 'For a long absence, the replay uses the last eight hours.'}
           </p>
           <p>
-            The replay includes stops, profit targets, funding at today’s rate and forced closes. Hits count {noun}s with a stop, target or
-            forced close.
+            The replay includes {guard}s, profit targets, funding at today’s rate and forced closes. Hits count {noun}s with an {guard},
+            target or forced close.
           </p>
-          <p>Each bar shows one {noun}. A forced close takes priority over a stop hit, then a target. Select the date for every event.</p>
+          <p>
+            Each bar shows one {noun}. A forced close takes priority over an {guard} hit, then a target. Select the date for every event.
+          </p>
           <p>The deepest point combines the worst prices of an hour. They may have come at different times.</p>
           {n.without.length > 0 && (
             <p>
