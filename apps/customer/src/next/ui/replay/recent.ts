@@ -13,8 +13,13 @@ export interface RecentReplayInfo {
 const byAddress = new Map<string, RecentReplayInfo>();
 const listeners = new Set<() => void>();
 
-export function rememberReplay(address: string | null | undefined, info: RecentReplayInfo): void {
-  if (!address) return;
+/** Home calls it the ten minutes that cost the most, so one trade's window, or one from a search that couldn't cover the whole account, isn't kept. */
+export function rememberReplay(
+  address: string | null | undefined,
+  from: { readonly tradeScoped?: boolean; readonly partialSearch?: boolean },
+  info: RecentReplayInfo,
+): void {
+  if (!address || from.tradeScoped || from.partialSearch) return;
   const key = address.toLowerCase();
   const prev = byAddress.get(key);
   byAddress.set(key, {
@@ -22,7 +27,7 @@ export function rememberReplay(address: string | null | undefined, info: RecentR
     endMs: info.endMs,
     ...(info.traderChangeBeforeFunding !== undefined
       ? { traderChangeBeforeFunding: info.traderChangeBeforeFunding }
-      : prev?.traderChangeBeforeFunding !== undefined
+      : prev?.startMs === info.startMs && prev.traderChangeBeforeFunding !== undefined
         ? { traderChangeBeforeFunding: prev.traderChangeBeforeFunding }
         : {}),
   });

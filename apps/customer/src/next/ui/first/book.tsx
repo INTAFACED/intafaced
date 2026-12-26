@@ -928,8 +928,8 @@ export function CostliestTenMinutes() {
   const line = seen
     ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${signedUsd(seen.traderChangeBeforeFunding)}` : ''}`
     : borrowed
-      ? 'What would you have done in the ten minutes that cost this account most?'
-      : 'What would you do differently in the ten minutes that cost you most?';
+      ? 'This account had ten costly minutes. What would you have done?'
+      : 'You had ten costly minutes. What would you do differently?';
   return (
     <button type="button" className="ft-query" onClick={replay}>
       <span>{line}</span>

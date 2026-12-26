@@ -62,7 +62,8 @@ export function ReplayRoom({
   const walletsState = useLive(plug.person?.wallets ?? NO_WALLETS);
   const ownOwnerState = useLive(replay?.ownOwner ?? NO_OWN_OWNER);
   const ownOwner: ReplayOwnOwner = 'value' in ownOwnerState ? ownOwnerState.value : { address: null, unknown: false };
-  const walletUsed = 'value' in walletsState && walletsState.value.used && ADDRESS_RE.test(walletsState.value.used) ? walletsState.value.used : null;
+  const walletUsed =
+    'value' in walletsState && walletsState.value.used && ADDRESS_RE.test(walletsState.value.used) ? walletsState.value.used : null;
   const ownAddress = ownOwner.address ?? walletUsed;
   const ownAddressRef = useRef(ownAddress);
   ownAddressRef.current = ownAddress;
@@ -249,7 +250,7 @@ export function ReplayRoom({
       setAddressDraft('');
       setScenario(res.value.scenario);
       setSelectedSymbol(res.value.scenario.primaryMarket);
-      rememberReplay(trimmed, { startMs: res.value.scenario.startMs, endMs: res.value.scenario.endMs });
+      rememberReplay(trimmed, res.value.scenario, { startMs: res.value.scenario.startMs, endMs: res.value.scenario.endMs });
     },
     [replay],
   );
@@ -375,7 +376,10 @@ export function ReplayRoom({
           setScenario(from.value.scenario);
           setSelectedSymbol(from.value.scenario.primaryMarket);
           if (from.value.scenario.address) {
-            rememberReplay(from.value.scenario.address, { startMs: from.value.scenario.startMs, endMs: from.value.scenario.endMs });
+            rememberReplay(from.value.scenario.address, from.value.scenario, {
+              startMs: from.value.scenario.startMs,
+              endMs: from.value.scenario.endMs,
+            });
           }
         }
         return;
@@ -419,7 +423,7 @@ export function ReplayRoom({
           setOwnAccount(target?.kind === 'own');
           setScenario(from.value.scenario);
           setSelectedSymbol(from.value.scenario.primaryMarket);
-          rememberReplay(publicAddress, { startMs: from.value.scenario.startMs, endMs: from.value.scenario.endMs });
+          rememberReplay(publicAddress, from.value.scenario, { startMs: from.value.scenario.startMs, endMs: from.value.scenario.endMs });
         }
         return;
       }
@@ -510,7 +514,7 @@ export function ReplayRoom({
         return { ok: false as const, words };
       }
       if (scenario.address) {
-        rememberReplay(scenario.address, {
+        rememberReplay(scenario.address, scenario, {
           startMs: res.value.startMs,
           endMs: res.value.endMs,
           ...(res.value.traderChangeBeforeFunding !== undefined ? { traderChangeBeforeFunding: res.value.traderChangeBeforeFunding } : {}),
