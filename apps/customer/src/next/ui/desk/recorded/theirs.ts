@@ -72,16 +72,17 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     at = plug.borrowed?.at ?? null,
     address = plug.borrowed?.address ?? null,
     book = plug.borrowed?.book ?? null,
+    who = address ?? book,
     from = useMemo<ReplayFrom | null>(() => (key === null ? null : address ? { address } : book ? { book } : null), [key, address, book]);
   const [opened, show] = useState<{ key: string | null; on: boolean }>({ key: null, on: false }),
     // Whoever has an account of their own is asked nothing. They find the line under the positions.
-    open = opened.key === key ? opened.on : key !== null && at !== null && visits && !accountAsked(at);
+    open = opened.key === key ? opened.on : key !== null && at !== null && visits && !accountAsked(at, who);
   const set = useCallback(
     (on: boolean) => {
-      if (at !== null) seenAccount(at);
+      if (at !== null) seenAccount(at, who);
       show({ key, on });
     },
-    [key, at],
+    [key, at, who],
   );
   // They come from another room and asked for it there. An effect, because this desk may only have been out of sight.
   useEffect(() => {
@@ -101,8 +102,8 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     [fault, tell] = useState(''),
     here = useRef(key),
     left = useRef(false),
-    [went, goes] = useState<{ readonly key: string | null; readonly from: boolean }>({ key: null, from: false }),
-    been = key !== null && went.key === key;
+    [went, goes] = useState<{ readonly who: string | null; readonly from: boolean }>({ who: null, from: false }),
+    been = who !== null && went.who === who;
   here.current = key;
   // A room that is only out of sight ends its effects, and begins them again when somebody comes back.
   useEffect(() => {
@@ -122,9 +123,9 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
   // Back from there they stand where they pressed: the panel on the chart is open again, and now it asks about today.
   useEffect(() => {
     if (!stands || !been || !went.from || recordedAt() !== null) return;
-    goes({ key, from: false });
+    goes({ who, from: false });
     show({ key, on: true });
-  }, [stands, been, went, key]);
+  }, [stands, been, went, who, key]);
   const why = found.is === 'unknown' ? found.why : '',
     renew = useCallback(
       async (hour: ReplayScenarioPublic): Promise<ReplayScenarioPublic | null> => {
@@ -155,11 +156,11 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
         if (!it.ok) return tell(it.words);
         if (!it.value.ok) return tell(it.value.words);
         bringTheirs(hours, it.value.scenario, key ?? undefined);
-        goes({ key, from: open });
+        goes({ who, from: open });
         set(false);
         takeOver(THEIRS);
       });
-  }, [from, hours, key, open, set, turns]);
+  }, [from, hours, key, who, open, set, turns]);
   return useMemo(
     () => (key === null ? null : { open, show: set, weighs, weigh, began, held, been, phase, again, why, renew, turn, turns, fault }),
     [key, open, set, weighs, began, held, been, phase, again, why, renew, turn, turns, fault],

@@ -340,8 +340,11 @@ export const seenRecorded = (): void => {
 };
 
 const ACCOUNT = 'intafaced.next.account.asked';
+/** Whose desk has asked on this page. It stays in the page's memory: whoever leaves an account and reads it again isn't asked again. */
+const askedHere = new Set<string>();
 /** Whether the desk of the account that was read at this moment has asked already. Only the moment is kept, so nothing says whose account it is. */
-export const accountAsked = (at: number): boolean => {
+export const accountAsked = (at: number, who: string | null): boolean => {
+  if (who !== null && askedHere.has(who)) return true;
   try {
     return store('session')?.getItem(ACCOUNT) === String(at);
   } catch {
@@ -356,7 +359,8 @@ export function accountWished(at: number): boolean {
   wished = null;
   return true;
 }
-export const seenAccount = (at: number): void => {
+export const seenAccount = (at: number, who: string | null): void => {
+  if (who !== null) askedHere.add(who);
   try {
     store('session')?.setItem(ACCOUNT, String(at));
   } catch {
