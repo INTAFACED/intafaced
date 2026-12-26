@@ -97,8 +97,10 @@ export function makeMember() {
 
   /** Where this wallet stands with this group. The service says it; only the trading key and an unclear order lie in this browser. */
   function stageOf() {
+    // Somebody who left may still have the fee to end, also without an invitation in the address.
+    if (!me?.memberOf && me?.approvalStillToSign?.kind === 'withdraw') return 'end';
     if (!group) return person.wallet ? 'nothing' : 'who';
-    if (me?.memberOf?.deskId !== deskId()) return me?.approvalStillToSign?.kind === 'withdraw' ? 'end' : 'join';
+    if (me?.memberOf?.deskId !== deskId()) return 'join';
     if (me.needsDeposit) return 'fund';
     if (me.termsToAccept) return 'terms';
     if (me.approvalNeeded || me.approvalStillToSign) return 'sign';
@@ -522,15 +524,29 @@ export function makeMember() {
     }
     if (stage === 'done' && !order.fills.length) {
       const o = order,
-        waitsThere = ['open', 'filled'].includes(o.state);
+        // An order that ended may have traded in part, and its trades can be listed minutes later.
+        inPart = !['open', 'filled'].includes(o.state) && D.of(o.filledSize) > 0n,
+        waitsThere = inPart || ['open', 'filled'].includes(o.state);
       say(
-        o.state === 'open' ? 'Placed, and it waits' : o.state === 'filled' ? 'Filled, its trades come in' : 'This one was not filled',
+        o.state === 'open'
+          ? 'Placed, and it waits'
+          : o.state === 'filled'
+            ? 'Filled, its trades come in'
+            : inPart
+              ? 'Filled in part, its trades come in'
+              : 'This one was not filled',
         null,
         Way,
-        h('p.says', null, o.venueSays ?? (waitsThere ? 'Hyperliquid took it.' : 'Nothing was traded.')),
+        h(
+          'p.says',
+          null,
+          inPart && !/different order/.test(o.venueSays ?? '')
+            ? `${o.side === 'buy' ? 'Bought' : 'Sold'} ${o.filledSize} of ${o.size} ${o.coin}. The rest found nobody at your price, and it has ended.`
+            : (o.venueSays ?? (waitsThere ? 'Hyperliquid took it.' : 'Nothing was traded.')),
+        ),
         Who(o),
         KV('Number at Hyperliquid', o.venueOrderId ?? '–'),
-        o.contradiction || o.notice ? h('p.no', null, o.contradiction ?? o.notice) : null,
+        o.contradiction ? h('p.no', null, o.contradiction) : o.notice ? h('p.told', null, o.notice) : null,
         waitsThere
           ? null
           : h(

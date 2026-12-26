@@ -62,7 +62,7 @@ export function lines(desk) {
             : [h('i', null, `${HOST}/`), h('i', null, 'your link stands here')],
       ),
       has
-        ? Press('Copy', () => copy(`https://${linkFor(desk)}`, 'Your link is copied.'), '.press.quiet')
+        ? Press('Copy', () => copy(linkFor(desk), 'Your link is copied.'), '.press.quiet')
         : member
           ? null
           : Press(

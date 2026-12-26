@@ -480,7 +480,7 @@ export function makeBeside() {
           state.day = null;
           name.value = '';
           await go('group');
-          copy(`https://${linkFor(desk)}`, 'Your link is ready, and it’s copied.');
+          copy(linkFor(desk), 'Your link is ready, and it’s copied.');
         },
         err,
       ),

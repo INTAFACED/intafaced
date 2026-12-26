@@ -14,7 +14,7 @@ const RESULT = {
 };
 /** The three steps to a first trade, as a leader can post them. They are the slow part, so the message says so. */
 const STEPS = (desk) =>
-  `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: get your dollars for it at app.hyperliquid-testnet.xyz with that wallet. Pay nothing in.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: https://${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
+  `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: get your dollars for it at app.hyperliquid-testnet.xyz with that wallet. Pay nothing in.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: ${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 /** Tells one post of a leader from another. It says nothing, and it is no secret. */
 const newMark = () => [...crypto.getRandomValues(new Uint8Array(4))].map((x) => LETTERS[x % LETTERS.length]).join('');
@@ -61,21 +61,26 @@ export function makeGroup() {
     draw();
     really();
   };
-  const total = (k) => days.reduce((a, d) => a + d.view.recipients.reduce((b, x) => b + D.of(x[k] ?? '0'), 0n), 0n);
+  /** What the exchange credited on all these days. Null as soon as one of them was not read: a part of it would look like a payment that is missing. */
+  const credited = () => {
+    const all = days.flatMap((d) => d.view.recipients.map((x) => x.credited));
+    return all.includes(null) ? null : all.reduce((a, x) => a + D.of(x), 0n);
+  };
   const drawClimb = draws(climbBox, (w, y) => {
     if (!desk) return [];
     const all = D.of(desk.earned.total),
       sum = days.reduce((a, d) => a + D.of(d.exact), 0n),
       base = cents(all - sum),
-      about = desk.earned.today.about;
+      about = desk.earned.today.about,
+      there = credited();
     if (!days.length) return firstDay({ from: Date.parse(desk.openedAt), now: now() })(w, y);
     return [
       T(0, 9, 'All of it, day by day'),
       climb({
         days,
         base,
-        credited: base + cents(total('credited')),
-        said: `Hyperliquid credited ${cash(all - sum + total('credited'))}`,
+        credited: there === null ? null : base + cents(there),
+        said: there === null ? '' : `Hyperliquid credited ${cash(there)}${base ? ` on these ${days.length} days` : ''}`,
         soon: about ? Number(about) : null,
         light: state.lit ?? chosen(),
         slots: Math.max(6, days.length + 1),
@@ -152,14 +157,15 @@ export function makeGroup() {
       n = Math.max(days.length, d.earned.closedDays),
       t = d.earned.today,
       part = d.leaderPart,
-      off = days.filter((x) => x.result !== 'matched').length;
+      unread = days.filter((x) => x.result === 'not_checkable').length,
+      off = days.filter((x) => x.result !== 'matched').length - unread;
     put(r.label, h('b', null, d.name), n ? ` earned since ${day(d.openedAt)}` : ', since today');
     put(r.fig, figure(d.earned.total));
     put(
       r.sub,
       !n
         ? `Counted when the day closes, about ${closes()}`
-        : `${n} day${n > 1 ? 's' : ''} closed, ${off ? `${off} of them ${off > 1 ? 'don’t' : 'doesn’t'} add up` : n > 1 ? 'every one matches Hyperliquid' : 'and it matches Hyperliquid'}`,
+        : `${n} day${n > 1 ? 's' : ''} closed, ${off || unread ? [off && `${off} of them ${off > 1 ? 'don’t' : 'doesn’t'} add up`, unread && `Hyperliquid couldn’t be read for ${unread}`].filter(Boolean).join(', ') : n > 1 ? 'every one matches Hyperliquid' : 'and it matches Hyperliquid'}`,
     );
     r.monthBox.hidden = d.earned.month === d.earned.total;
     put(r.month, cash(d.earned.month));
@@ -167,7 +173,12 @@ export function makeGroup() {
     if (last_) {
       put(r.last, cash(days.at(-1).exact));
       put(r.lastName, after(last_) === today() ? 'Yesterday' : day(last_));
-      put(r.lastDay, { matched: 'closed, matched', mismatch: 'closed, doesn’t add up' }[days.at(-1).result] ?? 'closed');
+      put(
+        r.lastDay,
+        { matched: 'closed, matched', mismatch: 'closed, doesn’t add up', not_checkable: 'closed, couldn’t be checked' }[
+          days.at(-1).result
+        ] ?? 'closed',
+      );
     }
     put(r.today, t.about ? `about ${rough(t.about)}` : 'not yet');
     put(r.todayWhen, t.about ? `up to ${clock(t.until)} UTC` : 'counted when it closes');
@@ -205,7 +216,7 @@ export function makeGroup() {
             'Copy a reminder',
             () =>
               copy(
-                `You joined ${desk.name} and one step is left: sign the fee approval, at most ${desk.terms.maximumFeePercent}. It moves no money.\nhttps://${linkFor(desk)}`,
+                `You joined ${desk.name} and one step is left: sign the fee approval, at most ${desk.terms.maximumFeePercent}. It moves no money.\n${linkFor(desk)}`,
                 'The reminder is copied.',
               ),
           ],
@@ -474,7 +485,7 @@ export function makeGroup() {
 
   const ours = () => desk.terms.recipients.reduce((sum, x) => sum + D.of(x.perThousandDollars), 0n);
   const words = (post) =>
-    `We trade our crypto through ${desk.name} now: https://${linkFor(desk, post)}\n\nYou trade from your own wallet at Hyperliquid. I can’t touch your money or trade for you.\nThe app fee is ${desk.terms.feePercent}: ${dollars(desk.terms.feePerThousandDollars)} for every $1,000, on top of Hyperliquid’s own fee. ${dollars(ours())} of it comes to ${desk.terms.recipients.length === 1 ? 'me' : 'us'}.\nBefore you sign, check that the page shows this whole address, mine: ${desk.leader}`;
+    `We trade our crypto through ${desk.name} now: ${linkFor(desk, post)}\n\nYou trade from your own wallet at Hyperliquid. I can’t touch your money or trade for you.\nThe app fee is ${desk.terms.feePercent}: ${dollars(desk.terms.feePerThousandDollars)} for every $1,000, on top of Hyperliquid’s own fee. ${dollars(ours())} of it comes to ${desk.terms.recipients.length === 1 ? 'me' : 'us'}.\nBefore you sign, check that the page shows this whole address, mine: ${desk.leader}`;
   const bring = () => put(r.letter, words(mark));
   function post() {
     copy(words(mark), 'The message is copied. Paste it into your group.');

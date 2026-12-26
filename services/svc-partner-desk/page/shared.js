@@ -170,7 +170,7 @@ export function Enter(words, side, run, box) {
   ];
 }
 /** The link into a group. With the mark of a post, the leader sees how many came by that post. */
-export const linkFor = (desk, post) => `${HOST}/#invite=${desk.inviteCode}${post ? `&post=${post}` : ''}`;
+export const linkFor = (desk, post) => `${location.origin}/#invite=${desk.inviteCode}${post ? `&post=${post}` : ''}`;
 
 /** What a leader is told about somebody, said once and drawn as it stands in the leader's list. Two sentences: what they see, and what nobody can hide. */
 /** The service's own sentence, with the group's name in it. */

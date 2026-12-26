@@ -201,7 +201,8 @@ export async function membershipOf(ctx: Context, account: string) {
   // The maximum can be changed at the venue without us. So the page says when it was read.
   const known = { most: m.venue_max_tenths_bp, readMs: m.read === null ? null : Number(m.read) };
   // The dear question is not asked about a wallet that is nobody at the exchange: it holds no approval.
-  const needsDeposit = known.readMs === null && !(await ctx.venue.hasAccount(account));
+  // While it can't be asked, that is no answer: the member still sees their desk, and can leave it.
+  const needsDeposit = known.readMs === null && !(await ctx.venue.hasAccount(account).catch(() => true));
   const held = needsDeposit
     ? known
     : await maximumToShow(ctx, { account, builder: accepted.builder, known, agreed: m.agreed_max_tenths_bp });

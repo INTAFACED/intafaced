@@ -1394,11 +1394,11 @@
   grid-area: yours;
   min-height: 0;
 }
-:is(.at-order, .at-done).member {
+:is(.at-order, .at-done, .at-doubt).member {
   grid-template: minmax(0, 1fr) fit-content(47%) / minmax(0, 1fr) minmax(0, 1.12fr) 404px;
   grid-template-areas: 'market market steps' 'yours yours steps';
 }
-:is(.at-order, .at-done) > :is(.invite, .words-of) {
+:is(.at-order, .at-done, .at-doubt) > :is(.invite, .words-of) {
   display: none;
 }
 .member > .invite {
@@ -2287,19 +2287,19 @@
   .yours .y-led {
     width: 80px;
   }
-  :is(.at-order, .at-done) > .steps {
+  :is(.at-order, .at-done, .at-doubt) > .steps {
     display: contents;
   }
-  :is(.at-order, .at-done) > .steps > :first-child {
+  :is(.at-order, .at-done, .at-doubt) > .steps > :first-child {
     order: 1;
   }
   .member > .yours {
     order: 2;
   }
-  :is(.at-order, .at-done) > .steps > .may {
+  :is(.at-order, .at-done, .at-doubt) > .steps > .may {
     order: 3;
   }
-  :is(.at-order, .at-done) > .steps > .reaches {
+  :is(.at-order, .at-done, .at-doubt) > .steps > .reaches {
     order: 4;
   }
   .compare > .make,
@@ -2405,11 +2405,13 @@
   }
   .at-join > .market,
   .at-sign > .market,
+  .at-fund > .market,
   .at-key > .market,
   .at-terms > .market,
   .at-terms > .invite,
   .at-key > .invite,
   .at-order > .invite,
+  .at-doubt > .invite,
   .at-done > .invite {
     display: none;
   }
