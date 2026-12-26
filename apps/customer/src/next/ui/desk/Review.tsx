@@ -50,6 +50,7 @@ import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { booked } from '../columns/cents.ts';
+import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/kept.ts';
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
@@ -212,7 +213,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
 /** One order that opens, or several in one press: both bring a stop and a target, and both can add to what is open. */
 type Opens = Extract<Draft, { do: 'open' | 'ladder' }>;
 const opening = (d: Draft): d is Opens => d.do === 'open' || d.do === 'ladder';
-type Exits = Partial<Pick<Opens, 'stop' | 'cover'>>;
+type Exits = Partial<Pick<Opens, 'stop' | 'cover' | 'size'>>;
 function Confirm({
   sealed,
   send,
@@ -231,7 +232,7 @@ function Confirm({
   sealed: Reviewed;
   send: (onStart: () => void) => void;
   busy: boolean;
-  /** Asks for the same order with another stop. */ instead: (change: Exits) => void;
+  /** Asks for the same order with another stop or a smaller size. */ instead: (change: Exits) => void;
   turning: boolean;
   /** Why that can't be. */ no: string | null;
 }) {
@@ -417,6 +418,7 @@ function Confirm({
     v.effect !== 'shrinks' &&
     v.effect !== 'closes';
   const m = useMarket(market ?? ''),
+    hurts = useDanger(p, d, m, busy),
     habit = useUsual(naked && m?.kind === 'perp' && p.mode !== 'watching');
   const usual =
     naked && opens && !held && !busy
@@ -655,6 +657,13 @@ function Confirm({
             {dollars(problem.words)}
           </p>
         ))}
+      {hurts && (
+        <DangerWords
+          of={hurts}
+          names={{ line: 'draftImpact', mark: 'impactMark', cut: 'impactCut' }}
+          take={busy || turning || held ? undefined : (smaller) => instead({ size: smaller.size })}
+        />
+      )}
       {/* What was sent a moment ago is only on its way, and the foot says so. This is for an answer that stays away. */}
       {held && (!busy || now - held.since >= OVERDUE_MS) && (
         <p className="warn" role="alert">

@@ -11,6 +11,7 @@ import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { AGAIN, useAgainAfter } from '../columns/again.ts';
 import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
+import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { useStands } from '../columns/stands.ts';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
@@ -238,8 +239,11 @@ function Beside({ id, market }: { id: string; market: string }): null {
   useShown({ market, lines: others(all) });
   return null;
 }
-export function Review({ draft, back, said }: { draft: Draft; back?: () => void; said?: string | undefined }): JSX.Element {
+export function Review({ draft: asked, back, said }: { draft: Draft; back?: () => void; said?: string | undefined }): JSX.Element {
   const plug = usePlug(),
+    /** Made smaller here, so that it endangers nothing else. What was typed no longer says this order. */ [cut, cutTo] =
+      useState<Draft | null>(null),
+    draft = cut ?? asked,
     after = useAfter(),
     [state, turn] = useState<Going>('read'),
     sent = useRef<string | null>(null);
@@ -259,7 +263,8 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       step = retired ? undefined : first,
     } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
-  const guards = m?.kind === 'spot' && draft.do === 'protect';
+  const guards = m?.kind === 'spot' && draft.do === 'protect',
+    danger = useDanger(plug, draft, m, state !== 'read');
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -269,7 +274,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       plug,
       r,
       market,
-      said,
+      cut ? undefined : said,
       draft.do === 'cancel' ? 'Cancel the order' : title,
       () => turn('sending'),
       (out, words, d, since) => {
@@ -320,6 +325,13 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
             {plain(p.words)}
           </Say>
         ))}
+        {danger ? (
+          <DangerWords
+            of={danger}
+            names={{ line: 'say-so impact', mark: 'impact-mark', cut: 'impact-cut' }}
+            take={state === 'read' ? cutTo : undefined}
+          />
+        ) : null}
       </Lead>
       {v && draft.do !== 'cancel' ? (
         <Ends
