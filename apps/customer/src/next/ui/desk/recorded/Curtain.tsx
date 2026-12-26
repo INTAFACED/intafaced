@@ -52,12 +52,13 @@ function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
     if (e.key !== ' ' || e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable=true], dialog')) return;
     e.preventDefault();
+    e.stopImmediatePropagation();
     now.skip();
   });
   useEffect(() => {
     const listen = (e: KeyboardEvent): void => key(e);
-    window.addEventListener('keydown', listen);
-    return () => window.removeEventListener('keydown', listen);
+    window.addEventListener('keydown', listen, true);
+    return () => window.removeEventListener('keydown', listen, true);
   }, []);
   return (
     <>

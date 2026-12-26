@@ -92,6 +92,10 @@
     cursor: default;
     outline: none;
   }
+  /* It has the focus so that a screen reader says the question. What can be pressed on it shows where the keys are. */
+  & .curtain[tabindex]:focus-visible {
+    outline: none;
+  }
   & .curtainIn {
     display: flex;
     flex-direction: column;

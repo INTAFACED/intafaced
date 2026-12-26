@@ -5,6 +5,7 @@ import { isPublicAddress, mayBecomeAddress, ONLY_PUBLIC } from '../../../base/pu
 import type { Live } from '../../../plug';
 import type { Book, CopyNow, CopyPart } from '../../../plug/copy';
 import { useFeed, val } from '../core';
+import { bringAccount } from './now';
 
 const NONE: Live<readonly Book[]> = { read: () => NOT_HERE, watch: () => () => {} },
   NOT_HERE = { is: 'unknown', why: '' } as const;
@@ -38,6 +39,7 @@ export function Own({ copy }: { copy: CopyPart }) {
     if (!isPublicAddress(v)) return take(v);
     if (busy) return;
     warn('');
+    bringAccount(true);
     void copy.read({ address: v });
   };
   return (
@@ -81,7 +83,14 @@ export function Own({ copy }: { copy: CopyPart }) {
         {words || 'No sign-in and no wallet. Kept for 15 minutes.'}
       </p>
       {book && !words ? (
-        <button type="button" className="minor" onClick={() => void copy.read({ book: book.id })}>
+        <button
+          type="button"
+          className="minor"
+          onClick={() => {
+            bringAccount(true);
+            void copy.read({ book: book.id });
+          }}
+        >
           Or borrow a public account
         </button>
       ) : null}

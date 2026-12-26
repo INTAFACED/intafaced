@@ -99,13 +99,15 @@ export function Decide({ now, r, m }: { now: RecordedDesk; r: Position; m: Marke
     if (document.querySelector('dialog[open], :popover-open, .later.over')) return;
     const kind = KEYS[Number(e.key) - 1];
     if (!kind) return;
+    // Everywhere else on the desk these keys do something of their own.
     e.preventDefault();
+    e.stopImmediatePropagation();
     take(kind);
   });
   useEffect(() => {
     const listen = (e: KeyboardEvent): void => key(e);
-    window.addEventListener('keydown', listen);
-    return () => window.removeEventListener('keydown', listen);
+    window.addEventListener('keydown', listen, true);
+    return () => window.removeEventListener('keydown', listen, true);
   }, []);
   return (
     <>

@@ -43,4 +43,8 @@ export interface RecordedDesk {
 /** The recorded hours this desk can turn to. Null: it has none. */
 export const HoursContext = createContext<ReplayPart | null>(null);
 export const RecordedContext = createContext<RecordedDesk | null>(null);
+/** They asked for their own account in the recorded hour: its desk opens on the trade that says the most, whatever stood there before. */
+let brings = false;
+export const bringsAccount = (): boolean => brings;
+export const bringAccount = (on: boolean): void => void (brings = on);
 export const useRecorded = (): RecordedDesk | null => useContext(RecordedContext);

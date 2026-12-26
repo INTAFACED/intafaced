@@ -34,7 +34,7 @@ import { kinds } from '../boxes/Boxes';
 import { useFeed, val } from '../core';
 import { recordedDesks } from './boxes';
 import { chosenOf, fillsOf, momentOf, otherOf, plays, shows } from './moments';
-import { RecordedContext, type RecordedDesk, type Run } from './now';
+import { bringAccount, RecordedContext, type RecordedDesk, type Run } from './now';
 import { playing } from './playing';
 import { calm, drawn, sweep, type Sweep } from './sweep';
 import './recorded.css';
@@ -313,6 +313,7 @@ export function Times({
   useEffect(() => {
     if (looks && !looked.current && recordedAt() !== null) backToNow();
     looked.current = looks;
+    bringAccount(false);
   }, [looks]);
   const outer = useRef<HTMLDivElement>(null),
     inner = useRef<HTMLDivElement>(null),

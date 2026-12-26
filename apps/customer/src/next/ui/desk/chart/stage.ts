@@ -1423,7 +1423,9 @@ export class Stage implements Drawn {
     c.font = ink.axis;
     c.textAlign = 'center';
     c.fillStyle = ink.dim;
-    const y = this.h - 12;
+    const y = this.h - 12,
+      // Under the curtain stand minutes that nobody has shown, and no time is named for them but now.
+      known = this.curtain && this.X - this.curtain + 4;
     let end = PAD - 14;
     let lo = 0,
       hi = t.list.length;
@@ -1436,7 +1438,7 @@ export class Stage implements Drawn {
       const one = t.list[k] as { i: number; text: string },
         x = this.xOf(one.i),
         half = this.width(one.text, ink.axis) / 2;
-      if (x + half > this.X + (this.w > 560 ? 0 : 6)) break;
+      if (x + half > this.X + (this.w > 560 ? 0 : 6) || (known && x > known)) break;
       if (x - half < Math.max(PAD - 4, end + 14)) continue;
       c.fillText(one.text, x, y);
       end = x + half;
