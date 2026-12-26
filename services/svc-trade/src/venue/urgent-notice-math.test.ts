@@ -1,0 +1,215 @@
+import { parseAmount } from '@intafaced/ledger-client/money';
+import type { UserVenueOrder, UserVenuePosition, VenueCandle } from '@intafaced/venue-contracts';
+import { describe, expect, it } from 'vitest';
+import {
+  coinOfSymbol,
+  evaluateForcedClose,
+  evaluateStopCover,
+  evaluateUnprotected,
+  formatCappedUsd,
+  positionsFingerprint,
+  worstDayFromCandles,
+} from './urgent-notice-math.js';
+
+const NOW = Date.UTC(2026, 11, 26, 12, 0, 0);
+const DAY_MS = 86_400_000;
+
+function makePosition(over: Partial<UserVenuePosition> = {}): UserVenuePosition {
+  return {
+    symbol: 'BTC-PERP',
+    side: 'long',
+    size: parseAmount('0.0652'),
+    entryPrice: parseAmount('50000'),
+    markPrice: parseAmount('50000'),
+    unrealisedPnl: parseAmount('0'),
+    marginMode: 'cross',
+    margin: parseAmount('326'),
+    leverageBps: 100_000,
+    liquidationPrice: { known: true, value: parseAmount('38000') },
+    ...over,
+  };
+}
+
+function makeStopOrder(over: Partial<UserVenueOrder> = {}): UserVenueOrder {
+  return {
+    venueOrderId: 'ord-1',
+    venueClientOrderId: 'cloid-1',
+    symbol: 'BTC-PERP',
+    side: 'sell',
+    type: 'stop_market',
+    timeInForce: 'gtc',
+    price: parseAmount('48000'),
+    amount: parseAmount('0.0652'),
+    filled: parseAmount('0'),
+    remaining: parseAmount('0.0652'),
+    averagePrice: null,
+    status: 'open',
+    locked: parseAmount('0'),
+    lockedAsset: 'USDC',
+    reduceOnly: true,
+    trigger: { role: 'stop_loss', price: parseAmount('48000'), state: 'waiting', triggeredAt: null, failure: null },
+    ...over,
+  };
+}
+
+function makeDailyCandles(days: number, dropDayIndex: number, dropFrom: string, dropLow: string): VenueCandle[] {
+  const out: VenueCandle[] = [];
+  for (let i = 0; i < days; i++) {
+    const openAt = new Date(NOW - (days - i) * DAY_MS);
+    const isDrop = i === dropDayIndex;
+    out.push({
+      openAt,
+      openPrice: parseAmount(isDrop ? dropFrom : '50000'),
+      highPrice: parseAmount(isDrop ? dropFrom : '50500'),
+      lowPrice: parseAmount(isDrop ? dropLow : '49500'),
+      closePrice: parseAmount('50000'),
+      baseVolume: parseAmount('1000'),
+    });
+  }
+  return out;
+}
+
+describe('urgent-notice-math (exact screen parity)', () => {
+  it('computes the exact same past-year worst-day dollar cost as the screen (BTC 21.07% drop -> $687)', () => {
+    // 0.0652 BTC at $50,000 = $3,260 notional; 21.07% drop = $686.882 -> $687 whole dollars.
+    const candles = makeDailyCandles(30, 10, '100000', '78930');
+    const wd = worstDayFromCandles(candles, NOW);
+    expect(wd.down).toBe(parseAmount('0.2107'));
+
+    const pos = makePosition();
+    const cover = evaluateStopCover(pos, []);
+    expect(cover).toEqual({ kind: 'none' });
+
+    const finding = evaluateUnprotected({ position: pos, cover, mainEquity: parseAmount('10000'), worstDay: wd });
+    expect(finding).toEqual({
+      bucket: 'unprotected',
+      danger: 'no_stop',
+      symbol: 'BTC-PERP',
+      coin: 'BTC',
+      side: 'long',
+      cost: '687',
+      basis: 'worst_day',
+      distancePct: null,
+      coveredShare: null,
+    });
+  });
+
+  it('caps unprotected cost at what the person can really lose and never caps second HIP-3 lists by main-list equity', () => {
+    const wd = { down: parseAmount('0.35'), up: parseAmount('0.35') };
+
+    // Main-list cross BTC long ($10,000 notional * 35% = $3,500) capped at $1,234.56 equity.
+    const mainPos = makePosition({ size: parseAmount('0.2'), markPrice: parseAmount('50000'), marginMode: 'cross' });
+    const mainFinding = evaluateUnprotected({
+      position: mainPos,
+      cover: { kind: 'none' },
+      mainEquity: parseAmount('1234.569'),
+      worstDay: wd,
+    });
+    expect(mainFinding?.cost).toBe('1,234.56'); // strictly floored, never rounded up past cap
+
+    // Second HIP-3 list (xyz:NVDA-PERP) has separate collateral, so tiny $100 main-list equity MUST NOT cap it.
+    const hip3Pos = makePosition({
+      symbol: 'xyz:NVDA-PERP',
+      size: parseAmount('100'),
+      markPrice: parseAmount('100'),
+      marginMode: 'cross',
+    });
+    const hip3Finding = evaluateUnprotected({ position: hip3Pos, cover: { kind: 'none' }, mainEquity: parseAmount('100'), worstDay: wd });
+    expect(hip3Finding?.coin).toBe('NVDA');
+    expect(hip3Finding?.cost).toBe('3,500');
+
+    // Isolated position capped at isolated backing (margin + unrealisedPnl).
+    const isoPos = makePosition({
+      size: parseAmount('0.2'),
+      markPrice: parseAmount('50000'),
+      marginMode: 'isolated',
+      margin: parseAmount('600'),
+      unrealisedPnl: parseAmount('-50'),
+    });
+    const isoFinding = evaluateUnprotected({ position: isoPos, cover: { kind: 'none' }, mainEquity: parseAmount('50000'), worstDay: wd });
+    expect(isoFinding?.cost).toBe('550');
+  });
+
+  it('falls back cleanly to an explicit 10% move when daily history has fewer than 7 days', () => {
+    const shortHistory = makeDailyCandles(4, 2, '100000', '70000');
+    const wd = worstDayFromCandles(shortHistory, NOW);
+    expect(wd).toEqual({ down: null, up: null });
+
+    const pos = makePosition({ size: parseAmount('0.1'), markPrice: parseAmount('50000') }); // $5,000
+    const finding = evaluateUnprotected({ position: pos, cover: { kind: 'none' }, mainEquity: parseAmount('10000'), worstDay: wd });
+    expect(finding?.basis).toBe('ten_pct');
+    expect(finding?.cost).toBe('500');
+  });
+
+  it('recognizes whole stops (including remaining === 0 position-wide stops), partial stops, late stops, and rejects limit/waiting stops', () => {
+    const pos = makePosition({
+      size: parseAmount('1'),
+      markPrice: parseAmount('50000'),
+      liquidationPrice: { known: true, value: parseAmount('45000') },
+    });
+
+    // Whole stop with matching size
+    expect(evaluateStopCover(pos, [makeStopOrder({ remaining: parseAmount('1') })])).toEqual({ kind: 'whole' });
+    // Hyperliquid position-wide stop with remaining === 0
+    expect(evaluateStopCover(pos, [makeStopOrder({ remaining: parseAmount('0') })])).toEqual({ kind: 'whole' });
+    // Limit stop does NOT protect
+    expect(evaluateStopCover(pos, [makeStopOrder({ type: 'stop_limit', remaining: parseAmount('1') })])).toEqual({ kind: 'none' });
+    // Waiting-for-entry stop does NOT protect
+    expect(evaluateStopCover(pos, [makeStopOrder({ waitsForEntry: true, remaining: parseAmount('1') })])).toEqual({ kind: 'none' });
+    // Stop at or past liquidation -> late
+    expect(
+      evaluateStopCover(pos, [
+        makeStopOrder({
+          remaining: parseAmount('1'),
+          trigger: { role: 'stop_loss', price: parseAmount('44000'), state: 'waiting', triggeredAt: null, failure: null },
+        }),
+      ]),
+    ).toEqual({ kind: 'late' });
+    // Partial stop (40% covered -> 60% bare)
+    const part = evaluateStopCover(pos, [makeStopOrder({ remaining: parseAmount('0.4') })]);
+    expect(part).toEqual({
+      kind: 'part',
+      covered: parseAmount('0.4'),
+      bare: parseAmount('0.6'),
+      coveredShare: '40%',
+    });
+  });
+
+  it('flags forced close only strictly below 10% from liquidation with capped dollar cost', () => {
+    // 10% away -> NOT near liquidation
+    const safePos = makePosition({
+      size: parseAmount('0.2'),
+      markPrice: parseAmount('50000'),
+      liquidationPrice: { known: true, value: parseAmount('45000') },
+    });
+    expect(evaluateForcedClose(safePos, parseAmount('10000'))).toBeNull();
+
+    // 4.2% away -> near liquidation ($50,000 -> $47,900 = $2,100 * 0.2 = $420)
+    const nearPos = makePosition({
+      size: parseAmount('0.2'),
+      markPrice: parseAmount('50000'),
+      liquidationPrice: { known: true, value: parseAmount('47900') },
+    });
+    expect(evaluateForcedClose(nearPos, parseAmount('10000'))).toEqual({
+      bucket: 'forced_close',
+      danger: 'forced_close',
+      symbol: 'BTC-PERP',
+      coin: 'BTC',
+      side: 'long',
+      cost: '420',
+      basis: 'liquidation',
+      distancePct: '4.2',
+      coveredShare: null,
+    });
+  });
+
+  it('produces stable symbol names, dollar formats, and position fingerprints', () => {
+    expect(coinOfSymbol('BTC-PERP')).toBe('BTC');
+    expect(coinOfSymbol('xyz:NVDA-PERP')).toBe('NVDA');
+    expect(formatCappedUsd(parseAmount('99.551'), null)).toBe('99.56');
+    expect(formatCappedUsd(parseAmount('100.01'), null)).toBe('101');
+    expect(positionsFingerprint([makePosition({ symbol: 'SOL-PERP' }), makePosition({ symbol: 'BTC-PERP' })])).toBe(
+      'BTC-PERP:long:0.0652:cross|SOL-PERP:long:0.0652:cross',
+    );
+  });
+});
