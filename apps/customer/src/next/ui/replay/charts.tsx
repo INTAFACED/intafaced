@@ -547,9 +547,6 @@ export function MiniCandleChart({
               strokeWidth="1"
               strokeDasharray="3 3"
             />
-            <text x={padL + 2} y={yOf(endNum) + 12} fill="rgba(var(--d), 0.9)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-              {veiled ? cover(endsLabel) : endsLabel}
-            </text>
           </>
         ) : null}
 
@@ -565,17 +562,6 @@ export function MiniCandleChart({
               strokeWidth="1"
               strokeDasharray="3 3"
             />
-            <text
-              x={w - padR - 4}
-              y={Math.max(padT + 10, yOf(refNum) - 5)}
-              textAnchor="end"
-              fill="rgba(var(--u), 0.82)"
-              fontSize="9.5"
-              fontFamily="Glass, system-ui, sans-serif"
-              style={{ paintOrder: 'stroke', stroke: 'rgb(var(--g1))', strokeWidth: 4, strokeLinejoin: 'round' }}
-            >
-              {veiled ? cover(referenceLabel) : referenceLabel}
-            </text>
           </>
         ) : null}
 
@@ -598,6 +584,33 @@ export function MiniCandleChart({
             </g>
           );
         })}
+
+        {/* The names of the two lines stand in front of the candles. */}
+        {endNum !== null && endsLabel ? (
+          <text
+            x={padL + 2}
+            y={yOf(endNum) + 12}
+            fill="rgba(var(--d), 0.9)"
+            fontSize="9.5"
+            fontFamily="Glass, system-ui, sans-serif"
+            style={{ paintOrder: 'stroke', stroke: 'rgb(var(--g1))', strokeWidth: 4, strokeLinejoin: 'round' }}
+          >
+            {veiled ? cover(endsLabel) : endsLabel}
+          </text>
+        ) : null}
+        {refNum !== null && referenceLabel ? (
+          <text
+            x={w - padR - 4}
+            y={Math.max(padT + 10, yOf(refNum) - 5)}
+            textAnchor="end"
+            fill="rgba(var(--u), 0.82)"
+            fontSize="9.5"
+            fontFamily="Glass, system-ui, sans-serif"
+            style={{ paintOrder: 'stroke', stroke: 'rgb(var(--g1))', strokeWidth: 4, strokeLinejoin: 'round' }}
+          >
+            {veiled ? cover(referenceLabel) : referenceLabel}
+          </text>
+        ) : null}
 
         {/* Current price plate on right axis */}
         {markNum !== null ? (
