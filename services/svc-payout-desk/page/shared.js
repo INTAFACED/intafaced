@@ -6,8 +6,9 @@ export const HOST = location.host,
   root = document.getElementById('app');
 
 // ---------- what every room uses
+export const untoast = () => document.querySelector('.toast')?.remove();
 export const toast = (words, ms = 3200) => {
-  document.querySelector('.toast')?.remove();
+  untoast();
   const t = h('div.toast', { role: 'status' }, words);
   root.append(t);
   setTimeout(() => t.remove(), ms);

@@ -194,6 +194,17 @@ it('the same title with every amount a cent higher: what each got is said, and o
   await page.sees('The list is right', '.now');
   expect(page.text('.the-list')).toContain(`got ${people[0]!.amount} today, July 2098`);
   expect(page.all('.the-list .lately')).toHaveLength(1);
+  await page.press('Ask for approval');
+  await page.sees('Asked. Whoever has to approve can do it now.', '.toast');
+  await page.press('Open the approval page');
+  // Whoever approves reads it before the button, and nothing stands over the question.
+  await page.sees('Do you approve this list?');
+  expect(page.all('.toast')).toEqual([]);
+  const now = page.text('.now');
+  const said = `${people[0]!.name} got ${people[0]!.amount} USDC today already, in July 2098.`;
+  expect(now).toContain(said);
+  expect(now.indexOf(said)).toBeLessThan(now.indexOf('Approve 4'));
+  expect(page.text('.the-list')).toContain(`got ${people[0]!.amount} today, July 2098`);
 });
 
 it('something new in the list since it was opened: the answer stays to be read, and a withdrawn payout goes on', async () => {
@@ -258,6 +269,11 @@ it('the same people for the next month: new references by themselves, every link
     expect(await w.ok<Receipt>('GET', `/v1/receipts/${codeOf(line)}`)).toMatchObject({ name: people[i]!.name, amount: people[i]!.amount });
 
   await w.finalize();
+  // A draft of another tab for the same month pays nobody and takes no month away.
+  const key = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
+  const body = { title: 'January 2099', list: { lines: people.map(({ address, amount }) => ({ address, amount })) } };
+  await w.ok('POST', '/v1/payouts', { key, idempotencyKey: 'a-draft', body });
+  await page.sees('January 2099', '.all');
   await page.press('Pay these people again');
   const list: string = await page.until('the list', () => page.all('textarea')[0]?.value);
   expect(page.all('[aria-label=Title]')[0].value).toBe('January 2099');
@@ -272,7 +288,7 @@ it('the same people for the next month: new references by themselves, every link
   await check(tab, 'From the other tab', csv(w.people(1)));
   await page.press('Check the list');
   await page.sees('Paid before', '.now');
-  expect(await w.sql`SELECT 1 FROM payouts WHERE title IN ('From the other tab', 'January 2099')`).toHaveLength(2);
+  expect(await w.sql`SELECT 1 FROM payouts WHERE title IN ('From the other tab', 'January 2099')`).toHaveLength(3);
   await approve(page);
   await page.press('Approve');
   await page.sees(/^Paid/, '.now');

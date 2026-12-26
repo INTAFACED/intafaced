@@ -54,6 +54,8 @@ export interface Known {
   readonly earlier: ReadonlyMap<string, Earlier>;
   /** By address: what this firm's other payouts for the same thing have paid, see `sameThing`. Whatever the amount, the newest first. */
   readonly paidForThis: ReadonlyMap<string, ReadonlyArray<Paid & { readonly paidAt: string }>>;
+  /** By address: what this firm has paid in the last seven days, whatever it was for, the newest first. */
+  readonly lately: ReadonlyMap<string, ReadonlyArray<Paid & { readonly paidAt: string }>>;
   /**
    * By address: this firm's other payouts that are not paid and still can be, with the most that each can pay this address. `sameThing`: they
    * are for the same thing as this one.
@@ -441,15 +443,18 @@ export function checkList(lines: readonly ReadLine[], known: Known): CheckedList
     });
   });
   // Whatever the amount: a cent more, or two lines instead of one, are no new payment by themselves. Said once for each person.
+  // Another title and other amounts may still be the same payout again, when there is nobody in it who was not paid just now.
+  const allLately = [...perPerson.keys()].every((address) => known.lately.has(address));
   for (const [address, { sum: here, lines: at }] of perPerson) {
-    const paid = known.paidForThis.get(address);
+    const forThis = known.paidForThis.get(address);
     const together = alike.has(address) ? undefined : known.earlier.get(personKey(address, here));
+    const paid = forThis ?? (allLately && !alike.has(address) && together === undefined ? known.lately.get(address) : undefined);
     if (paid !== undefined) {
       const got = sum(paid.map((p) => p.amount));
       add('warning', {
         line: sure(at[0]),
         code: 'paid_before',
-        message: `This address already got money for this: ${named(paid)}. With this list it gets ${usdc(got + here)} in all.`,
+        message: `${forThis ? 'This address already got money for this' : 'This address was paid in the last seven days'}: ${named(paid)}. With this list it gets ${usdc(got + here)} in all.`,
         earlier: { title: sure(paid[0]).title, amount: formatAmount(got), paidAt: sure(paid[0]).paidAt },
       });
     } else if (together !== undefined)

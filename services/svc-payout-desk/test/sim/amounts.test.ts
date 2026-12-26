@@ -21,6 +21,7 @@ const problemsOf = (lines: ReturnType<typeof list>) =>
     takenReferences: new Map(),
     earlier: new Map(),
     paidForThis: new Map(),
+    lately: new Map(),
     open: new Map(),
     alone: null,
     sameListAs: () => null,

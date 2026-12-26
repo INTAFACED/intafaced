@@ -133,8 +133,9 @@ export const lineSchema = z.object({
   /** This firm never paid this address before. */
   newAddress: z.boolean(),
   /**
-   * What this firm paid this address in the last seven days, in other payouts: the sum, and the newest one's title and time. It is no warning.
-   * Null when there is nothing, once this payout is paid, and for whoever only has the link to approve.
+   * What this firm paid this address in the last seven days, in other payouts: the sum, and the newest one's title and time. It is no warning
+   * by itself; when everybody of a list has one, each gets a problem with an `earlier`. Null when there is nothing, once this payout is paid, and
+   * for a key that only prepares.
    */
   lately: z.object({ amount: amountOutSchema, payouts: z.number().int().positive(), title: labelSchema, paidAt: instantSchema }).nullable(),
   state: lineStateSchema,
