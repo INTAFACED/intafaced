@@ -139,6 +139,8 @@ export function Dock({
     first = typed.rows.findIndex((r) => !endsHere(r)),
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
+  // A limit that was asked for: what it does is read here, and one more press sets it.
+  const asking = typed.open ? cmd.reads() : null;
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
   const query = typed.open && on?.id !== 'question' ? typed.text : '',
     time = useAskedTime(plug, query),
@@ -180,6 +182,7 @@ export function Dock({
     leave();
   };
   const take = (r: Found | undefined): void => {
+    if (asking) return cmd.c.submit();
     if (r?.id === 'question') return cmd.c.run(r);
     if (told && r === on) {
       const to = leadsTo(told);
@@ -204,9 +207,9 @@ export function Dock({
   };
   // The keyboard pushes the line up instead of covering it.
   const keys = useKeyboard(),
-    one = !!told || move !== null || !!page || !!form,
+    one = !!asking || !!told || move !== null || !!page || !!form,
     rows =
-      !typed.open || !typed.text
+      !typed.open || !typed.text || asking
         ? []
         : one
           ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
@@ -258,7 +261,20 @@ export function Dock({
         {up ? (
           <div className="found nodrag">
             <div className="found-in" ref={list} {...(lists ? { id: LIST, role: 'listbox', 'aria-label': 'What this can mean' } : {})}>
-              {told ? (
+              {asking ? (
+                <Answer
+                  title={plain(asking.title)}
+                  go={plain(asking.go ?? 'Set it')}
+                  press={() => cmd.c.submit()}
+                  foot={typed.hint ?? 'Nothing changes before you confirm it.'}
+                >
+                  {asking.note?.split('\n').map((x) => (
+                    <p key={x} className="words">
+                      {plain(x)}
+                    </p>
+                  ))}
+                </Answer>
+              ) : told ? (
                 <Answer
                   title={titleOf(told)}
                   go={on?.id === 'question' ? (on.acts?.[0]?.title ?? null) : (leadsTo(told)?.[0] ?? null)}

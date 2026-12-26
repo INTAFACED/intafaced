@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
 import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
+import type { Rules } from '../plug/rest.ts';
 import type { SafeMoneyStatus } from '../plug/safe-money.ts';
 import type { Leaving } from '../plug/waits.ts';
 import { useMarks } from './columns/coin.tsx';
@@ -504,4 +505,49 @@ test.each([false, true])('a partial fill immediately changes what is waiting on 
   act(() => orders.set(known([])));
   expect(box.querySelector('output')?.textContent).toBe('');
   expect(box.textContent).toContain('No order waits');
+});
+
+// Catches: Home and the phone offering "Day limit $500" with a button that did nothing, because only the desk had a place for the question that follows.
+test.each([
+  ['Home', true],
+  ['the phone', false],
+])('a day limit said on %s is read first, and set once by one more press', async (_, laptop) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const set = vi.fn(async () => ({ result: 'done' as const, words: 'Day limit 500 USDC.' })),
+      rules = partial<Rules>({
+        dayLoss: { now: null, coming: null },
+        pause: { now: null, coming: null },
+        count: { now: null, coming: null },
+        done: null,
+        met: null,
+        today: { lost: '0', trades: null, until: Date.now() + 9e6 },
+      }),
+      { open, type, key } = search(laptop, false, null, {
+        rest: partial<NonNullable<Plug['rest']>>({
+          find: () => [],
+          asks: cell(known([])),
+          rules: cell(known(rules)),
+          before: () => ({ takes: ['When today’s loss reaches 500 USDC, new trades wait.', 'Nothing lost today.'], refused: null }),
+          do: set,
+        }),
+      }),
+      later = () => vi.setSystemTime(Date.now() + 2_000);
+    type('day limit 500');
+    later();
+    key('Enter');
+    expect(box.textContent).toContain('When today’s loss reaches $500, new trades wait.');
+    // A doubled press of the Enter that opened it confirms nothing.
+    key('Enter');
+    expect(set).not.toHaveBeenCalled();
+    later();
+    key('Enter');
+    key('Enter');
+    await act(async () => {});
+    expect(set).toHaveBeenCalledOnce();
+    expect(set).toHaveBeenCalledWith({ do: 'rule', dayLoss: { most: '500', hard: true } });
+    expect(open.mock.calls.at(-1)![0]).toMatchObject({ k: 'told', good: true });
+  } finally {
+    vi.useRealTimers();
+  }
 });

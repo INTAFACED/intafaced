@@ -631,6 +631,8 @@ export function Palette({
     cmd.c.type(text);
     field.current?.focus();
   });
+  // A limit that was asked for: what it does is read here, and one more press sets it.
+  const asking = s.open ? cmd.reads() : null;
   const query = s.open && s.rows[0]?.id !== 'question' ? s.text : '';
   const time = useAskedTime(plug, query);
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
@@ -763,6 +765,12 @@ export function Palette({
         field.current?.focus();
         field.current?.select();
       }
+      return;
+    }
+    if (asking && (e.key === 'Enter' || e.key === 'Escape')) {
+      e.preventDefault();
+      e.stopPropagation();
+      cmd.c.key(e);
       return;
     }
     if (mine && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -960,12 +968,40 @@ export function Palette({
         </Pane>
         {s.open && (move === null || !home) ? (
           <div
-            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
+            className={`found sheet${asking || answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
             ref={lens.ref}
             style={ends === null ? lens.style : { ...lens.style, right: `max(0px, calc(50% - ${ends}px))` }}
           >
             {lens.filter}
-            {answer ? (
+            {asking ? (
+              <>
+                <div className="a-top">
+                  <Sign of="check" />
+                  <h4 aria-live="polite">{plain(asking.title)}</h4>
+                  <button
+                    type="button"
+                    className="main-do"
+                    disabled={s.working}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => cmd.c.submit()}
+                  >
+                    {plain(asking.go ?? 'Set it')}
+                    <kbd>{asking.grave ? keys('mod+enter') : ENTER}</kbd>
+                  </button>
+                </div>
+                <div className="a-says">
+                  {asking.note?.split('\n').map((x) => (
+                    <p key={x}>{plain(x)}</p>
+                  ))}
+                </div>
+                <div className="a-more">
+                  <span>Nothing changes before you confirm it.</span>
+                  <button type="button" disabled={s.working} onPointerDown={(e) => e.preventDefault()} onClick={() => cmd.c.back()}>
+                    Back
+                  </button>
+                </div>
+              </>
+            ) : answer ? (
               <>
                 <div className="a-top" data-question={s.rows[0]?.id === 'question' || undefined}>
                   {move === null ? on!.face : <Sign of="line" />}
@@ -1154,6 +1190,8 @@ const firstOf = (all: readonly Entry[], i: number, text: string): number => {
   const next = all[i]?.off && !/\s/.test(text.trim()) ? all.findIndex((e) => !e.off && e.row?.thing.is === 'market') : -1;
   return next >= 0 ? next : i;
 };
+/** What it does is worked out at the press, and read before anything happens. */
+const confirms = (r: Found | undefined): boolean => (r?.do ?? r?.acts?.[0]?.do)?.to === 'late';
 const verb = (e: Entry, plug: Plug): string => {
   const p = e.page;
   return e.say
@@ -1170,7 +1208,9 @@ const verb = (e: Entry, plug: Plug): string => {
               ? 'Review'
               : p?.k === 'people'
                 ? 'Choose who'
-                : 'Open';
+                : !p && confirms(e.row)
+                  ? 'Review'
+                  : 'Open';
 };
 // ---- what the chosen one is, or would do
 const Plain = ({ sign, title, words }: { sign: string; title: string; words: string }): JSX.Element => (
