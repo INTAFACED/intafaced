@@ -150,8 +150,15 @@ async function whole(size, tag, key) {
   const it = await open(...size),
     { page } = it;
   await step(`${tag} the desk turns by itself`, async () => {
+    await page.goto(front + DESK);
+    // The film begins where somebody sees the desk, and not with its loading.
+    await page
+      .waitForFunction(() => document.querySelector('.summit') && !/Loading candles|Opening/.test(document.body.innerText), null, {
+        timeout: 30_000,
+        polling: 50,
+      })
+      .catch((e) => console.log('WAY never drawn', String(e).slice(0, 120)));
     await film(it, `${tag}-film`, async () => {
-      await page.goto(front + DESK);
       await asks(page).waitFor({ timeout: 40_000 });
       await wait(900);
       await facts(page, `${tag} asks`);
@@ -189,7 +196,7 @@ async function stills(size, tag) {
       await page.keyboard.press(key);
       await page.locator('.curtain[data-at=runs]').waitFor({ timeout: 20_000 });
       await wait(key === '4' ? 6000 : 3500);
-      if (key === '4' || key === '2') await shot(page, `${tag}-runs-${key}`);
+      if (key !== '3') await shot(page, `${tag}-runs-${key}`);
       await page.keyboard.press(' ');
       await over(page).waitFor({ timeout: 20_000 });
       await wait(700);
@@ -203,7 +210,7 @@ async function stills(size, tag) {
     await page.locator('.curtain[data-at=runs]').waitFor({ timeout: 20_000 });
     await page.keyboard.press(' ');
     await over(page).waitFor({ timeout: 20_000 });
-    await page.getByPlaceholder(/Public Hyperliquid address/).fill('hello');
+    await page.getByPlaceholder(/Public address/).fill('hello');
     await wait(400);
     await shot(page, `${tag}-no-address`);
     await page.getByRole('button', { name: 'Every dollar' }).click();
