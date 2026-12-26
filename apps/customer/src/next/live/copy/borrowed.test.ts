@@ -261,7 +261,9 @@ it('takes nothing of the person’s own account, and leaves what they keep about
   go(THEN);
   for (const part of Object.values(desk)) if (part && typeof part === 'object' && 'read' in part) (part as Plug['account']).read();
   const PUBLIC = ['who', 'markets', 'quotes', 'quote', 'book', 'prints', 'candles', 'lately', 'glass', 'watchlist', 'copy', 'kept'];
-  expect([...taken].filter((name) => !PUBLIC.includes(name))).toEqual([]);
+  // `replay`: only whether there is a room for its ten minutes, and nothing of it is handed on.
+  expect([...taken].filter((name) => ![...PUBLIC, 'replay'].includes(name))).toEqual([]);
+  expect(desk.replay).toBeUndefined();
   for (const name of ['money', 'daily', 'person', 'owned', 'waits', 'seen', 'told', 'records', 'lines'] as const)
     expect(desk[name]).toBeUndefined();
   // whose it is isn't known, so the desk says nothing about its past instead of "none"
@@ -274,6 +276,14 @@ it('takes nothing of the person’s own account, and leaves what they keep about
   // how the desk is laid out is the person's, whoever's account stands on it
   desk.kept!('desk:boxes', null as unknown).set('wide');
   expect([...saved]).toEqual([['desk:boxes', 'wide']]);
+});
+
+// Catches: "No matches" for the ten costly minutes on the desk, while Home offers them for this very account (seen on the beta).
+it('says whether its ten minutes can be looked for, and never offers them where there is no room for it', () => {
+  const { plug } = person();
+  expect(lookOnly(plug, found, SIGNED_IN).borrowed!.replays).toBeUndefined();
+  const there = new Proxy(plug, { get: (of, name) => (name === 'replay' ? {} : Reflect.get(of, name)) });
+  expect(lookOnly(there, found, SIGNED_IN).borrowed!.replays).toBe(true);
 });
 
 // Catches: a trade or a percent of one account asked about the next one, and an address told of an account that was only lent.

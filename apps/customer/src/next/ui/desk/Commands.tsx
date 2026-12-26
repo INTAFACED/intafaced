@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
 import { feesPlace } from '../../base/nowhere';
-import { REPLAY_ALSO, REPLAY_TITLE } from '../../base/replay-of.ts';
+import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../../base/replay-of.ts';
 import { pageSize } from '../../base/size';
 import {
   base,
@@ -601,11 +601,17 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     if (now.redo) list.push({ id: 'redo-layout', title: 'Redo layout change', kind: 'setting', now: () => now.redo!, go: store.redo });
     if (shell.connected)
       for (const [room, title, called, also] of ROOMS) list.push({ id: room, title, called, also, kind: 'room', go: () => go(room) });
-    if (shell.connected && p.replay)
-      list.push({ id: 'replay', title: REPLAY_TITLE, also: REPLAY_ALSO, kind: 'room', go: () => go('replay') });
+    if (shell.connected && (p.replay || p.borrowed?.replays))
+      list.push({
+        id: 'replay',
+        title: p.borrowed ? REPLAY_THEIRS : REPLAY_TITLE,
+        also: REPLAY_ALSO,
+        kind: 'room',
+        go: () => go('replay'),
+      });
     list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
-  }, [shell, popup, go, out, p.person, p.replay, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
+  }, [shell, popup, go, out, p.person, p.replay, p.borrowed, store, hand, now.desks.all, now.desk, now.undo, now.redo, countCharts]);
   const box = useCommand(reader, {
     here: () => market,
     open: (id) => go('desk', id),

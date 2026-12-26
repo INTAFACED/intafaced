@@ -217,6 +217,8 @@ export interface Borrowed {
   readonly asked: Live<Asked> & { set(next: Asked): void };
   /** Asked for only while somebody watches it, and then once. */
   readonly before?: Live<Before>;
+  /** The ten minutes that cost it most can be looked for: the room for them finds this account by itself. */
+  readonly replays?: true;
 }
 
 /** What a looked-at account did before it was read. Every list begins with the newest. */

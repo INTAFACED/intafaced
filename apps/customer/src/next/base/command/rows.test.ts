@@ -6,7 +6,7 @@ import type { Rules } from '../../plug/rest.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
-import { actsOf, type Seen, type Row } from './rows.ts';
+import { actsOf, missing, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -886,7 +886,11 @@ it('answers for the account on screen while somebody only looks at it, says whos
       box.open(question);
       const row = box.read().rows[0]!;
       box.close();
-      expect(row.acts, question).toEqual([]);
+      // No order and no stop: at most the next question.
+      expect(
+        row.acts.filter((a) => a.do.to !== 'line'),
+        question,
+      ).toEqual([]);
       return row.title;
     });
   };
@@ -909,6 +913,15 @@ it('answers for the account on screen while somebody only looks at it, says whos
   expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has a stop for all of it.'));
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stops couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
+});
+
+// Catches: "Sign in to see your positions and orders." under an answer about seven positions that stand right there (seen on the beta).
+it('says of an account that somebody only looks at that it is one, and asks nobody to sign in for it', () => {
+  const seen = (more: Partial<Plug>) => missing(basePlug({ who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })), ...more }));
+  expect(seen({})).toEqual(['Sign in to see your positions and orders.']);
+  expect(seen({ mode: 'watching', borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }) })).toEqual([
+    'This is a borrowed account. You can look at it, not trade it.',
+  ]);
 });
 
 // Catches: "Yes. You have no open trades or orders right now." while Money says "$8,000 short", because Home was speaking of today's loss,

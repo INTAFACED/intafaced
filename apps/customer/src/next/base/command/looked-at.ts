@@ -5,7 +5,7 @@ import { coverOf } from '../cover.ts';
 import { cmp } from '../dec.ts';
 import { stopNoun } from '../stop-words.ts';
 import { accountAmount } from '../total.ts';
-import { stopsPicture } from './account-picture.ts';
+import { FALLS, stopsPicture } from './account-picture.ts';
 import { answerQuestion, sentence, type Question } from './questions.ts';
 import type { Row } from './rows.ts';
 
@@ -85,8 +85,13 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
       { now, positions: open, equity: worth?.inTrading ?? accountAmount(worth, 'equity') },
       { market: null, stake: null, leads: false },
       'said',
+      true,
     ),
-    drawn = (title: string): Row => ({ ...said(title), ...(picture && { picture }) });
+    // No stop can be set there, so what follows every answer is the next thing one asks, with the same picture.
+    drawn = (title: string): Row => ({
+      ...said(title),
+      ...(picture && { picture, acts: [{ id: 'fall', title: FALLS.says(de), do: { to: 'line', text: FALLS.text } }] }),
+    });
   if (q.intent === 'liquidation') return drawn(whose + sentence(answerQuestion(q, { now, positions: open })));
   const against = missing(open, de);
   // Only a yes-or-no question about being safe gets a "no". "Am I in trouble?" would hear the opposite of the truth, so it gets the fact alone.
