@@ -2,7 +2,7 @@ import { runDeskLinePress } from './one-line.tsx';
 import { suggestionFor } from '../../base/command/account-question.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
-import { stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
@@ -106,16 +106,7 @@ function Effect({ draft }: { draft: Draft }) {
     ahead = aheadAt(v, 'stop') !== null,
     since = sinceAt(v, 'stop'),
     openPos = val(positions)?.find((pos) => pos.market === draftMarket),
-    draftSide =
-      'side' in draft
-        ? draft.side
-        : draft.do === 'flip'
-          ? openPos?.side === 'long'
-            ? ('short' as const)
-            : openPos?.side === 'short'
-              ? ('long' as const)
-              : undefined
-          : openPos?.side;
+    draftSide = draftExitSide(draft, openPos?.side);
   return (
     <div className="effect" data-open>
       {v.size && 'market' in draft && draft.market && (

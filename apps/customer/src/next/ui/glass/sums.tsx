@@ -3,6 +3,7 @@ import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, round, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
+import { draftExitSide } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -62,18 +63,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
     openPos = (known(positions) ?? []).find((p) => p.market === market),
-    stopSide =
-      m?.kind === 'spot'
-        ? ('coin' as const)
-        : 'side' in draft
-          ? draft.side
-          : draft.do === 'flip'
-            ? openPos?.side === 'long'
-              ? ('short' as const)
-              : openPos?.side === 'short'
-                ? ('long' as const)
-                : undefined
-            : openPos?.side;
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions, holdings], v);
   return (
     <>

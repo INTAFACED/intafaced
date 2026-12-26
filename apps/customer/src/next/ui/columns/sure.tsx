@@ -3,7 +3,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
-import { stopCap, stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { cmp } from '../../base/dec.ts';
@@ -401,18 +401,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
-    stopSide =
-      m?.kind === 'spot'
-        ? ('coin' as const)
-        : 'side' in draft
-          ? draft.side
-          : draft.do === 'flip'
-            ? openPos?.side === 'long'
-              ? ('short' as const)
-              : openPos?.side === 'short'
-                ? ('long' as const)
-                : undefined
-            : openPos?.side,
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
     title = TITLE(whatGoes(draft, v), b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');

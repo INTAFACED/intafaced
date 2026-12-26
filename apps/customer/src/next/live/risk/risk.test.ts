@@ -166,7 +166,7 @@ describe('what can hurt', () => {
       kind: 'stop fired',
       title: 'BTC auto-sell fired, still selling 0.0094',
       words: expect.stringMatching(
-        /^Your BTC stop at 98,000 fired\. 0\.0094 is sold, and 0\.0094 is still being sold, at no guaranteed price\. 9% lower · Liquidation: ≈−\$/,
+        /^Your BTC auto-sell at 98,000 fired\. 0\.0094 is sold, and 0\.0094 is still being sold, at no guaranteed price\. 9% lower · Liquidation: ≈−\$/,
       ),
       fix: null,
     });
@@ -203,7 +203,7 @@ describe('what can hurt', () => {
         expect(fix).toEqual({ do: 'protect', market: 'BTC-PERP', stop: step, target: 'keep' });
         const taken = stopOrder('BTC-PERP', side === 'long' ? 'sell' : 'buy', step, size);
         const then = said(own([one], { orders: [taken] })).find((x) => x.kind === 'stop');
-        expect(then).toMatchObject({ title: 'BTC: what its auto-sell costs', fix: null });
+        expect(then).toMatchObject({ title: `BTC: what its ${side === 'short' ? 'auto-close' : 'auto-sell'} costs`, fix: null });
       }
     // and a stop that he put farther away himself is still told
     const wide = said(own([position({ ...far, size: '50' })], { orders: [stop('97', '50')] })).find((x) => x.kind === 'stop');

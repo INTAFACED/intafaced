@@ -122,7 +122,7 @@ it('says each danger in one plain sentence, in dollars alone', async () => {
     'If BTC falls 3.4%, its auto-sell closes it and your account drops by about $152 from here.',
   ]);
   expect(safeText(shown.told)).toMatch(
-    /^# No\n\n\*\*Your ETH trade has no auto-sell; a 10% drop would cost \$450\. Want one\?\*\*\n\nOn your ETH long, set an auto-sell \(stop loss\) for the whole position at /,
+    /^# No\n\n\*\*Your ETH trade has no auto-sell; a 10% drop would cost \$450\. Want one\?\*\*\n\nOn your ETH long, set an auto-sell \\\(stop loss\\\) for the whole position at /,
   );
 });
 

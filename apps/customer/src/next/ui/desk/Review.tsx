@@ -4,7 +4,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
-import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
@@ -470,16 +470,7 @@ function Confirm({
       )
     );
   };
-  const reviewSide =
-    'side' in d
-      ? d.side
-      : d.do === 'flip'
-        ? current?.side === 'long'
-          ? 'short'
-          : current?.side === 'short'
-            ? 'long'
-            : undefined
-        : current?.side;
+  const reviewSide = draftExitSide(d, current?.side, m?.kind === 'spot');
   const reviewGuard = reviewSide ? stopNoun(reviewSide) : 'auto-exit';
   const reviewGuardCap = reviewSide ? stopCap(reviewSide) : 'Auto-exit';
   const reviewNoStop = reviewSide ? noStopStatus(reviewSide) : 'No auto-exit';

@@ -1,7 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
-import { stopCap, stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
@@ -130,18 +130,7 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
-    stopSide =
-      m?.kind === 'spot'
-        ? ('coin' as const)
-        : 'side' in draft
-          ? draft.side
-          : draft.do === 'flip'
-            ? openPos?.side === 'long'
-              ? ('short' as const)
-              : openPos?.side === 'short'
-                ? ('long' as const)
-                : undefined
-            : openPos?.side,
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),

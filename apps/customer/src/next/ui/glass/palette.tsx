@@ -23,7 +23,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { useVoice, type Row as Found, type SoundAlike } from '../../base/command/index.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
-import { stopAction } from '../../base/stop-words.ts';
+import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
@@ -1330,18 +1330,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
     openPos = useKnown(plug.positions)?.find((p) => p.market === market),
-    stopSide =
-      m?.kind === 'spot'
-        ? ('coin' as const)
-        : 'side' in draft
-          ? draft.side
-          : draft.do === 'flip'
-            ? openPos?.side === 'long'
-              ? ('short' as const)
-              : openPos?.side === 'short'
-                ? ('long' as const)
-                : undefined
-            : openPos?.side;
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   return (
     <div className="coin-look">
       <header>
