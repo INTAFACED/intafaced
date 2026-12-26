@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { way as moves } from './base/way';
 import { openWay } from './desk-way';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -262,8 +263,8 @@ describe('openWay (instant Desk entry)', () => {
 
   // Catches: the desk of a recorded trade was gone before its result had come, and for a moment nobody saw anything but an empty Home.
   it.each([
-    ['as soon as the result is there', 20],
-    ['after 900 ms, if it never comes', 90],
+    ['as soon as the result is there', true],
+    ['after 900 ms, if it never comes', false],
   ])('keeps the desk until what it is told to wait for stands, and lets it go %s', (_, comes) => {
     const way = openWay();
     try {
@@ -277,18 +278,18 @@ describe('openWay (instant Desk entry)', () => {
         gone = () => desk.style.clipPath;
       tick();
       const whole = gone();
-      for (let i = 1; i < Math.min(comes, 50); i += 1) tick();
+      for (let i = 1; i < 50; i += 1) tick();
       // Neither a key nor a press lets anybody look below it yet.
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
       over.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-      expect([over.hidden, desk.style.display, gone(), runs.runs]).toEqual([false, '', whole, true]);
-      if (comes < 50) document.querySelector('.glass')!.insertAdjacentHTML('beforeend', '<div class="result"></div>');
+      expect([over.hidden, desk.style.display, gone(), moves.runs]).toEqual([false, '', whole, true]);
+      if (comes) document.querySelector('.glass')!.insertAdjacentHTML('beforeend', '<div class="result"></div>');
       let painted = 0;
       while (!over.hidden && painted < 90 && tick()) painted += 1;
-      const wait = comes < 50 ? 0 : (900 - 50 * 16) / 16;
+      const wait = comes ? 0 : 900 / 16 - 50;
       expect(painted).toBeGreaterThanOrEqual(20 + Math.floor(wait));
       expect(painted).toBeLessThanOrEqual(32 + Math.ceil(wait));
-      expect([over.hidden, desk.style.display, runs.runs]).toEqual([true, 'none', false]);
+      expect([over.hidden, desk.style.display, moves.runs]).toEqual([true, 'none', false]);
       expect(change).toHaveBeenCalledTimes(1);
     } finally {
       way.close();
