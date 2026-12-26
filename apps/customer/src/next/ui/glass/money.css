@@ -1147,6 +1147,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* The network an address belongs to is never cut. Without room for both, the short address drops out below: the form beside it has all of it. */
+  & small.both {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    column-gap: 3px;
+    height: 15px;
+    & i {
+      font-style: normal;
+    }
+  }
 }
 /* The name before the arrow, which says the same. */
 @container outside (max-width: 236px) {
