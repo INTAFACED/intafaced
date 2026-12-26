@@ -79,8 +79,8 @@ function venueOf(paths) {
   const wanted = betaUserVenue(paths);
   return runsOn === wanted ? wanted : 'unsettled';
 }
-/** What of a room has to stay blank now, by name and with the reason. */
-export const offIn = (room, paths) => room.off?.({ venue: venueOf(paths) }) ?? {};
+/** What of a room has to stay blank now, by name and with the reason. One that practises asks no real network anything. */
+export const offIn = (room, paths) => (practises(room, paths) ? {} : (room.off?.({ venue: venueOf(paths) }) ?? {}));
 
 const MAKES = {
   serverSecret: () => `${JSON.stringify({ serverSecret: crypto.randomBytes(32).toString('hex') })}\n`,
@@ -104,13 +104,18 @@ export function settingsOf(room, text) {
 }
 
 const boxSettings = (room, paths) => readText(path.join(paths.rooms, `${room.name}.env`)) ?? '';
+const practises = (room, paths) =>
+  room.practice !== undefined && settingsOf(room, boxSettings(room, paths))[room.practice.setting] === 'on';
+
+/** What every program here is told of this machine, and nothing of the beta's own environment. */
+const plain = (env) => Object.fromEntries(['PATH', 'HOME', 'TZ'].flatMap((name) => (env[name] === undefined ? [] : [[name, env[name]]])));
 
 /** All a room is told. Nothing of the beta's own environment is passed on: no other secret, no other address. */
 export function envOf(room, { paths, dbPort, env = process.env }) {
   const own = path.join(paths.rooms, room.name);
   const password = readText(kept(path.join(own, 'db-password'), MAKES.password)).trim();
   const out = {
-    ...Object.fromEntries(['PATH', 'HOME', 'TZ'].flatMap((name) => (env[name] === undefined ? [] : [[name, env[name]]]))),
+    ...plain(env),
     NODE_ENV: 'production',
     // Not `dev`: there a room would take its made-up wallets and stop points.
     APP_ENV: 'staging',
@@ -126,6 +131,8 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
     [room.door]: LOOPBACK,
     ...settingsOf(room, boxSettings(room, paths)),
     ...Object.fromEntries(Object.keys(offIn(room, paths)).map((name) => [name, ''])),
+    // Only with this word a service knows that it is the beta, and practises nowhere else.
+    ...(practises(room, paths) ? { ...room.practice.settings, INTAFACED_BETA_POSTURE: 'test-networks' } : {}),
     ...Object.fromEntries(
       Object.entries(room.files ?? {}).map(([name, what]) => [name, kept(path.join(own, `${what}.json`), MAKES[what])]),
     ),
@@ -133,6 +140,8 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
   // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
   const shared = readJson(paths.stackSecrets);
   for (const [name, slot] of Object.entries(room.shares ?? {})) if (shared?.[slot]) out[name] = shared[slot];
+  // Whoever holds that word has to take only calls signed for their own content, or it doesn't start (`packages/config/src/production-posture.ts`).
+  if (out.INTERNAL_SERVICE_SECRET) out.INTERNAL_SERVICE_BODY_BIND = 'require';
   const outside = outsideAddresses(Object.entries(out), new Set(room.reaches));
   if (outside.length > 0)
     throw new Error(`${outside.map((o) => `${o.key} names ${o.host}`).join(', ')}, where ${room.name} has no business`);
@@ -152,6 +161,15 @@ ALTER ROLE svc_${schema} SET search_path TO ${schema}, public;
 GRANT USAGE ON SCHEMA public TO svc_${schema};`;
 };
 
+/**
+ * The database for what people do in practice. It has the name of the pretend network's own beginning, so a network that had to begin anew never
+ * meets tables that speak of the one before, and none is ever emptied.
+ */
+export function practiceUrl(room, { epoch, url }) {
+  if (!/^\d{8,20}$/.test(epoch)) throw new Error('the practice network does not say since when it stands');
+  return Object.assign(new URL(url), { pathname: `/practice_${room.schema}_${epoch}` }).href;
+}
+
 /** Its role and its tables. The steps are the service's own `drizzle`, run as every service of the stack runs them. */
 async function migrate(room, { paths, dbPort, env, repo }) {
   const admin = readJson(paths.stackSecrets)?.pgAdmin;
@@ -167,8 +185,14 @@ async function migrate(room, { paths, dbPort, env, repo }) {
       await sql.end({ timeout: 5 });
     }
   };
-  const password = new URL(env.DATABASE_URL).password;
-  await as(`postgres://local_test_admin:${admin}@${LOOPBACK}:${dbPort}/${DATABASE}`, (sql) => sql.unsafe(roleSql(room, password)));
+  const { password, pathname } = new URL(env.DATABASE_URL);
+  const adminOf = (database) => `postgres://local_test_admin:${admin}@${LOOPBACK}:${dbPort}/${database}`;
+  const own = pathname.slice(1);
+  if (own !== DATABASE)
+    await as(adminOf(DATABASE), async (sql) => {
+      if ((await sql`SELECT 1 FROM pg_database WHERE datname = ${own}`).length === 0) await sql.unsafe(`CREATE DATABASE ${own}`);
+    });
+  await as(adminOf(own), (sql) => sql.unsafe(roleSql(room, password)));
   const dir = path.join(repo, 'services', room.service, 'drizzle');
   await as(env.DATABASE_URL, (sql) => applyMigrations(sql, { schema: room.schema, dir, log: () => undefined }));
 }
@@ -280,6 +304,52 @@ function startOf(room, { paths, repo, env }) {
   }
 }
 
+const PRACTICE_WITHIN_MS = 90_000;
+/**
+ * The pretend network of a room, as a program of its own. It keeps what happened in the room's folder, says READY with the moment it began, and
+ * ends with the room. `tells` is what it said.
+ */
+export function practiceOf(room, { paths, repo = REPO, env = process.env, withinMs = PRACTICE_WITHIN_MS }) {
+  const { port, run, told } = room.practice;
+  const own = path.join(paths.rooms, room.name);
+  const log = logOf(path.join(own, 'practice.log'));
+  let child;
+  try {
+    child = spawn(process.execPath, run, {
+      cwd: path.join(repo, 'services', room.service),
+      env: { ...plain(env), NODE_OPTIONS: '--max-old-space-size=256', ...told({ port, keep: path.join(own, 'practice-kept'), paths }) },
+      stdio: ['ignore', 'pipe', log],
+    });
+  } finally {
+    fs.closeSync(log);
+  }
+  const gone = new Promise((resolve) => {
+    child.once('error', resolve);
+    child.once('exit', resolve);
+  });
+  const tells = new Promise((resolve, reject) => {
+    let said = '';
+    const late = setTimeout(() => reject(new Error('the practice network did not start in time')), withinMs);
+    void gone.then(() => reject(new Error(`the practice network ended (see practice.log)`)));
+    child.stdout?.setEncoding('utf8').on('data', (text) => {
+      if (said === null) return;
+      said += text;
+      const [, words] = /^READY (.+)\n/m.exec(said) ?? [];
+      if (words === undefined) return;
+      said = null;
+      clearTimeout(late);
+      try {
+        resolve(JSON.parse(words));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    void gone.then(() => clearTimeout(late));
+  });
+  tells.catch(() => undefined);
+  return { child, gone, tells };
+}
+
 /**
  * One room, for as long as this program runs. Nothing it does reaches the others: every failure ends here, in one line, and is tried again.
  * `prepare` and `start` are given by the test.
@@ -291,8 +361,10 @@ export function keep(
     repo = REPO,
     dbPort = slotPorts(BETA_SLOT).stack.postgres,
     say = (line) => console.log(`${room.name}: ${line}`),
-    prepare = async (env) => {
+    practise = () => practiceOf(room, { paths, repo }),
+    prepare = async (env, practice) => {
       await build(room, repo);
+      await practice?.();
       await migrate(room, { paths, dbPort, env, repo });
     },
     start = (env) => startOf(room, { paths, repo, env }),
@@ -304,6 +376,8 @@ export function keep(
   } = {},
 ) {
   let child = null;
+  /** The pretend network that this room stands on now, if it practises. */
+  let network = null;
   let stopping = false;
   let asked = false;
   let wake = () => undefined;
@@ -317,9 +391,29 @@ export function keep(
   };
   const end = () => {
     const was = child;
-    if (was === null) return;
+    // Not started yet: then it waits for its network at most.
+    if (was === null) return void network?.child.kill('SIGTERM');
     was.kill('SIGTERM');
     setTimeout(() => was.exitCode === null && was.signalCode === null && was.kill('SIGKILL'), killAfterMs).unref();
+  };
+  /** Starts it and points the room's tables at its own beginning. When it ends, the room ends too, and both begin again. */
+  const withPractice = (env) => async () => {
+    const mine = practise();
+    network = mine;
+    void mine.gone.then(() => network === mine && end());
+    const { epoch, ...more } = await mine.tells;
+    env.DATABASE_URL = practiceUrl(room, { epoch, url: env.DATABASE_URL });
+    for (const [name, value] of Object.entries(more)) if (room.practice.tells?.includes(name)) env[name] = String(value);
+  };
+  /** It ends after the room, so that nothing the room still does is lost, and before the next one wants its port. */
+  const endPractice = async () => {
+    const was = network;
+    network = null;
+    if (was === null) return;
+    was.child.kill('SIGTERM');
+    const hard = setTimeout(() => was.child.kill('SIGKILL'), killAfterMs);
+    await was.gone;
+    clearTimeout(hard);
   };
   const off = () => JSON.stringify(offIn(room, paths));
   const now = () => `${boxSettings(room, paths)}\0${off()}\0${version() ?? ''}`;
@@ -334,21 +428,24 @@ export function keep(
         runsOn = served() === null ? '' : now();
         const env = envOf(room, { paths, dbPort });
         offNow = off();
-        await prepare(env);
+        await prepare(env, practises(room, paths) ? withPractice(env) : undefined);
         if (stopping) return;
         if (asked) continue;
+        if (network !== null && network.child.exitCode !== null) throw new Error('the practice network ended (see practice.log)');
         child = start(env);
         const how = await new Promise((resolve) => {
           child.once('error', (err) => resolve(err.message));
           child.once('exit', (code, signal) => resolve(signal ?? `exit ${code}`));
           const without = Object.entries(offIn(room, paths)).map(([name, why]) => `. ${name} is blank: ${why}`);
-          said(`runs on ${LOOPBACK}:${room.port}${without.join('')}`);
+          said(`runs on ${LOOPBACK}:${room.port}${network === null ? '' : ', in practice'}${without.join('')}`);
         });
         child = null;
         if (!stopping) said(asked ? 'starts again on what is new' : `ended by itself (${how})`);
       } catch (err) {
         child = null;
         said(`not started: ${String(err?.message ?? err).slice(0, 300)}`);
+      } finally {
+        await endPractice();
       }
       if (stopping) return;
       if (asked) {

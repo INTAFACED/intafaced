@@ -137,6 +137,8 @@ export interface Account {
   freeIsolated?: Dec | null;
   /** The same in a list of markets beside the exchange's own. A list that is missing isn't known. Not there: `free` holds in all of them. */
   freeOn?: readonly { dex: string; free: Dec | null }[];
+  /** Markets where a new trade may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
+  heldAt?: readonly { symbol: MarketId; heldMore: Dec | null }[];
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;

@@ -568,7 +568,8 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     for (const desk of now.desks.all)
       list.push({
         id: 'desk-' + desk.id,
-        title: 'Open ' + desk.name,
+        // One of ours is called "Open charts", and that already says it.
+        title: desk.name.startsWith('Open ') ? desk.name : 'Open ' + desk.name,
         kind: 'setting',
         also: 'desk layout workspace ' + desk.name,
         go: () => store.open(desk.id),

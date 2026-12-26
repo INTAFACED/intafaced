@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { baseEnvSchema, httpEnvSchema, loadEnv, postgresEnvSchema, s2sEnvSchema } from '@intafaced/config';
+import { baseEnvSchema, httpEnvSchema, loadEnv, postgresEnvSchema, s2sEnvSchema, testNetworksAllowed } from '@intafaced/config';
 import { frontDoor } from '@intafaced/feature-kit';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from '@intafaced/venue-hyperliquid';
 
@@ -28,6 +28,11 @@ const schema = baseEnvSchema
       /** Where people open the page. It is written into the sign-in message. */
       PUBLIC_ORIGIN: z.string().url().default('http://localhost:4030'),
       HL_API_URL: z.string().default(HL_TESTNET_API_URL),
+      /**
+       * `on`: people practise here. The exchange is a program of ours on this machine, everybody gets money that isn't real, and a wallet made in
+       * the page is enough. NO DEFAULT: blank is off. Only on the beta, and never together with a real network.
+       */
+      PARTNER_DESK_PRACTICE: blankable(z.enum(['on'])),
 
       /** With this, or a keyring in `S2S_KEYRING`, svc-trade can ask for an account's terms and tell of its orders. Blank: nobody can. */
       INTERNAL_SERVICE_SECRET: blankable(z.string().min(32)),
@@ -121,12 +126,19 @@ export const shareTooSmall = (share: number): string | null =>
     ? `${share} points a minute are too few: it takes at least ${SMALLEST_SHARE} to be certain that an order never arrived, while others trade`
     : null;
 
-/** The venue is Hyperliquid's testnet. A test run may use a fake on this machine instead, and nothing else. */
-export function venueUrlOf(url: string, appEnv: string): string {
-  if (appEnv === 'test') {
-    const parsed = URL.canParse(url) ? new URL(url) : null;
-    if (parsed?.protocol === 'http:' && parsed.hostname === '127.0.0.1') return parsed.origin;
-  }
+/** An exchange of our own on this machine, or null. */
+function ownVenue(url: string): string | null {
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  return parsed?.protocol === 'http:' && parsed.hostname === '127.0.0.1' ? parsed.origin : null;
+}
+/** The venue is Hyperliquid's testnet. A test run and practice use a stand-in on this machine instead, and practice nothing else. */
+export function venueUrlOf(url: string, appEnv: string, practice = false): string {
+  const own = ownVenue(url);
+  if (practice && own === null)
+    throw new Error(
+      'practice.with_a_real_network: PARTNER_DESK_PRACTICE runs only with an exchange of our own on this machine (HL_API_URL)',
+    );
+  if (own !== null && (practice || appEnv === 'test')) return own;
   return assertTestnetUrl(url);
 }
 
@@ -134,6 +146,9 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): PartnerDeskEnv
   const env = loadEnv(schema, source);
   if (env.APP_ENV === 'prod') throw new Error('svc-partner-desk runs on test networks only: APP_ENV=prod is refused');
   if (env.PARTNER_DESK_STOP_AT !== undefined && env.APP_ENV !== 'test') throw new Error('PARTNER_DESK_STOP_AT is for APP_ENV=test only');
+  const practice = env.PARTNER_DESK_PRACTICE === 'on';
+  if (practice && !testNetworksAllowed(source))
+    throw new Error('practice.outside_the_beta: PARTNER_DESK_PRACTICE runs on the beta, in dev and in tests, and nowhere else');
   const small = env.VENUE_WEIGHT_PER_MINUTE === undefined ? null : shareTooSmall(env.VENUE_WEIGHT_PER_MINUTE);
   // The tests measure smaller ones too. Readiness says it there.
   if (small !== null && env.APP_ENV !== 'test') throw new Error(`VENUE_WEIGHT_PER_MINUTE: ${small}`);
@@ -147,5 +162,5 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env): PartnerDeskEnv
     throw new Error(`PARTNER_DESK_EARLY_LEADERS names ${named.length} wallets, and PARTNER_DESK_EARLY_MOST allows ${most}`);
   if (early !== undefined && later !== undefined && early < later)
     throw new Error('PARTNER_DESK_EARLY_SHARE is below PARTNER_DESK_LEADER_SHARE_MAX: early leaders would get less than everybody else');
-  return { ...env, HL_API_URL: venueUrlOf(env.HL_API_URL, env.APP_ENV) };
+  return { ...env, HL_API_URL: venueUrlOf(env.HL_API_URL, env.APP_ENV, practice) };
 }

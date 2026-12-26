@@ -229,8 +229,20 @@
     color: var(--dim);
     font-weight: 440;
   }
+  /* An amount keeps its width beside a long name, and goes below it where even that is too narrow. */
+  & .drawer .pair {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
   & .drawer .pair > span:first-child {
+    flex: 1 1 0;
+    min-width: min-content;
     white-space: normal;
+  }
+  & .drawer .pair > span + span {
+    flex: none;
+    max-width: 100%;
+    margin-inline-start: auto;
   }
   & .pair > span + span {
     font-weight: 510;
@@ -947,6 +959,16 @@
   & .field button {
     color: var(--accent);
     font-size: var(--sm);
+  }
+  /* Over the order column, the stop's name has a line of its own: beside it the price was cut off. */
+  & .onOrder .stopField .field {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 6px;
+    gap: 4px 8px;
+    & label {
+      flex: 1 0 100%;
+    }
   }
   & .chips {
     gap: 4px;

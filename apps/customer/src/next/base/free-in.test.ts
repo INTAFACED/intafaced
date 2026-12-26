@@ -16,6 +16,25 @@ it('each market says what the exchange lets a new trade use there', () => {
   expect([freeIn(one, 'xyz:SP500-PERP', 'isolated'), freeIn(one, 'BTC-PERP', null), buysWith(one)]).toEqual(['100', '100', '100']);
 });
 
+// Catches: $86,761.76 shown where the exchange takes $86,757.67, and $209,845.84 for $209,918.91: own orders already wait against an open trade.
+it('own orders against an open trade: that market has its own figure, and only that one', () => {
+  const now: Spendable = {
+    free: '100',
+    withdrawable: '100',
+    heldAt: [
+      { symbol: 'BTC-PERP', heldMore: '4.09' },
+      { symbol: 'ETH-PERP', heldMore: '-73.07' },
+      { symbol: 'SOL-PERP', heldMore: '120' },
+      { symbol: 'DOGE-PERP', heldMore: null },
+    ],
+  };
+  const all = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'DOGE-PERP', 'XRP-PERP'].map((market) => freeIn(now, market, 'cross'));
+  expect(all).toEqual(['95.91', '173.07', '0', null, '100']);
+  // Nothing free: how much is held back too much is no longer said, so nobody promises money from it.
+  expect(freeIn({ ...now, free: '0' }, 'ETH-PERP', 'cross')).toBeNull();
+  expect(freeIn({ ...now, free: '0' }, 'BTC-PERP', 'cross')).toBe('0');
+});
+
 it('what nobody said is not known, and never the figure of another market', () => {
   expect(freeIn(account, 'BTC-PERP', null)).toBeNull();
   expect(freeIn(account, 'flx:GOLD-PERP', 'cross')).toBeNull();

@@ -472,6 +472,10 @@ body {
   padding: 0 8px 10px;
   overscroll-behavior: contain;
 }
+/* In a column that scrolls, the wheel over a list that has reached its end moves the column. */
+.glass [data-rolls] .list {
+  overscroll-behavior: auto;
+}
 .glass .list[data-cut] {
   mask: linear-gradient(#000 calc(100% - 18px), transparent);
 }

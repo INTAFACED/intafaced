@@ -53,7 +53,7 @@ export interface Reply {
   market: MarketId | null;
   /** It is about safe money that is short, so Money's own offer goes with it. */
   safe?: true;
-  /** The trade is too large for one order: a single stop would not close it, so none is offered with this. */
+  /** No single stop is offered with this, because the trade is too large for one order or its market takes too little of it. The button shows the trade. */
   large?: true;
 }
 const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string | null = null, market: MarketId | null = null): Reply => ({
@@ -264,6 +264,13 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
         ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${side === 'short' ? 'Auto-Ausstiege' : 'Auto-Verkäufe'} über je ${grouped(each, '.', ',')} ${name}`
         : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}s of ${grouped(each, ',', '.')} ${name} each`;
       return { ...reply(no, 'no', `${bare}. ${many}`, de ? `${name} zeigen` : `Show ${name}`, market), large: true };
+    }
+    // No stop can be named for it now, for example because its market takes too little at once. What it can cost is known all the same.
+    const nameless = !fix && /^(\S+) has no (?:stop|auto-(?:sell|close))/i.exec(walk.line)?.[1];
+    const bare = nameless ? f.positions?.find((p) => coin(p.market) === nameless)?.market : undefined;
+    if (bare) {
+      const words = first((!de && unprotectedReason(bare, f)) || askNoStopReason(coin(bare), sideOf(bare, f), de));
+      return { ...reply(no, 'no', words, de ? `${coin(bare)} zeigen` : `Show ${coin(bare)}`, bare), large: true };
     }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const side = sideOf(market, f);

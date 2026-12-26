@@ -622,6 +622,8 @@ export const venueAccountSummarySchema = z.object({
   freeIsolated: decimalSchema.nullable().optional(),
   /** For an order in another list of markets. Not there: `free` holds in every list. A list that is missing isn't known. */
   freeOn: z.array(z.object({ dex: z.string().min(1), free: decimalSchema.nullable() })).optional(),
+  /** Markets where a new order may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
+  heldAt: z.array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable() })).optional(),
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),

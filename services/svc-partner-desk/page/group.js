@@ -3,7 +3,7 @@ import { bars, climb, fileOf, firstDay, wrong } from './days.js';
 import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, utc } from './kit.js';
 import { go, lines, reach } from './page.js';
 import { person, store } from './person.js';
-import { D, ONE, api, now } from './service.js';
+import { D, ONE, api, isPractice, now } from './service.js';
 import { Act, AllOf, DAY, HOUR, KV, Pane, Press, after, cents, copy, linkFor, state, toast, today } from './shared.js';
 
 const RESULT = {
@@ -14,7 +14,9 @@ const RESULT = {
 };
 /** The three steps to a first trade, as a leader can post them. They are the slow part, so the message says so. */
 const STEPS = (desk) =>
-  `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: the dollars for it come from app.hyperliquid-testnet.xyz, which gives them only to a wallet that has used the real exchange before. Don’t pay anything in for this.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: ${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
+  isPractice()
+    ? `How to try it with us, in three steps:\n1. Open my link: ${linkFor(desk)}\n2. The page makes you a wallet, with $5,000 in it that isn’t real. Pay nothing in.\n3. Sign the fee, at most ${desk.terms.maximumFeePercent}, and make your first trade.\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`
+    : `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: the dollars for it come from app.hyperliquid-testnet.xyz, which gives them only to a wallet that has used the real exchange before. Don’t pay anything in for this.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: ${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 /** Tells one post of a leader from another. It says nothing, and it is no secret. */
 const newMark = () => [...crypto.getRandomValues(new Uint8Array(4))].map((x) => LETTERS[x % LETTERS.length]).join('');
@@ -213,7 +215,11 @@ export function makeGroup() {
         [
           g.members,
           'joined',
-          g.members ? 'The slow step is money at Hyperliquid.' : 'The slow step. Give it days.',
+          isPractice()
+            ? 'They start with $5,000 that isn’t real.'
+            : g.members
+              ? 'The slow step is money at Hyperliquid.'
+              : 'The slow step. Give it days.',
           ['Copy the steps', () => copy(STEPS(desk), 'The three steps are copied. Paste them into your group.')],
         ],
         [
@@ -421,13 +427,17 @@ export function makeGroup() {
     const acts = h(
         'div.acts',
         null,
-        Press('Claim at Hyperliquid', () => open('https://app.hyperliquid-testnet.xyz/referrals', '_blank', 'noreferrer')),
+        isPractice()
+          ? null
+          : Press('Claim at Hyperliquid', () => open('https://app.hyperliquid-testnet.xyz/referrals', '_blank', 'noreferrer')),
         days.length ? Press('Save all days', save) : null,
       ),
       claim = h(
         'p.small.said',
         { style: 'margin-top:8px' },
-        'Hyperliquid holds it under your payout address until you claim it there, with that wallet. INTAFACED never holds it. As long as this is a beta, it isn’t real money.',
+        isPractice()
+          ? 'On the real exchange it waits under your payout address until you claim it there, with that wallet. INTAFACED never holds it. Here an exchange on our own computer plays Hyperliquid, so there is nothing to claim.'
+          : 'Hyperliquid holds it under your payout address until you claim it there, with that wallet. INTAFACED never holds it. As long as this is a beta, it isn’t real money.',
       );
     if (!x) {
       // today, and it is still running

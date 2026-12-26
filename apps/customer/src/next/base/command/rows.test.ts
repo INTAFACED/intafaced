@@ -1429,6 +1429,29 @@ it('says what a trade too large for one order needs, and Enter shows it instead 
   box.close();
 });
 
+// Catches: "No. BTC has no stop." as the whole answer where no stop can be named: no amount, no button, and an Enter that does nothing.
+it('names what a trade can cost and shows it where no stop can be offered', () => {
+  const [open, prepareStop] = [vi.fn(), vi.fn()];
+  const short: Position = { ...ethPos, market: 'BTC-PERP', side: 'short', size: '421.2', mark: '49000', entry: '46000', stop: null };
+  const plug = basePlug({
+    positions: live([{ ...short, liquidation: '56000', guardsRead: 'known' as const }]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null), worstDay: live({ 'BTC-PERP': { down: '0.20', up: '0.10' } }) }),
+    walkAway: live(
+      partial<Leaving>({ walk: partial<Walk>({ is: 'not yet', line: 'BTC has no stop. One more thing is missing.', fix: null }) }),
+    ),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open, prepareStop });
+  box.open('Am I safe?');
+  const [row] = box.read().rows;
+  expect(row!.title).toMatch(/^No\. Your BTC trade has no auto-close; this year’s worst rise would cost \$2,063,880\.$/);
+  expect(row!.acts?.[0]?.title).toBe('Show BTC');
+  box.run(row);
+  expect(open).toHaveBeenCalledWith('BTC-PERP');
+  expect(prepareStop).not.toHaveBeenCalled();
+  box.close();
+});
+
 // Catches: "Am I safe?" falling back to tight shield stops when the walk judge proved a wider joint stop set across shared-money trades.
 it('offers the judge-verified shared-money stop on "Am I safe?" when walk.stops or lines.stops provides it', () => {
   const tightEth = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;

@@ -22,6 +22,7 @@ export {
   clearSilence,
   compareLines,
   deskSlotOf,
+  isDayLimitOffer,
   isDraft,
   isMoneyMove,
   isOpen,

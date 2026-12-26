@@ -55,6 +55,7 @@ export function madeWallet(name, ask) {
   const address = addressOf(key);
   return {
     own: false,
+    side: name,
     address,
     chainId: 421614,
     message: async (m) => {
@@ -70,6 +71,7 @@ export function madeWallet(name, ask) {
 
 export async function signIn(wallet) {
   if (person.wallet?.address === wallet.address) return;
+  if (person.wallet) await signOut();
   const { nonce, message } = await api('POST', '/v1/session/challenge', { address: wallet.address });
   const { token } = await api('POST', '/v1/session', { nonce, signature: await wallet.message(message) });
   setToken(token);

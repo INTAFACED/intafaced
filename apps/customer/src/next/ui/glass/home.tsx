@@ -53,7 +53,7 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, isLost, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, isStanding, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -168,7 +168,7 @@ function GlassBody({
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
-    lost = need.filter(isLost),
+    standing = need.filter(isStanding),
     visits = useVisits(under) && !reading,
     minute = useMinute(plug, visits && !scenario),
     rawOneLine = useHomeOneLine(plug),
@@ -261,9 +261,9 @@ function GlassBody({
           <>
             {oneLineMode ? (
               <>
-                {/* Nothing stands before it, and nothing that somebody has to put off first. */}
-                {lost.length && (oneLine || pushOffer.open) ? <Needs all={lost} /> : null}
-                {oneLine ? (
+                {/* Nothing stands before an unanswered order or a transfer waiting on a code/signature, and nothing has to be put off first. */}
+                {standing.length && (oneLine || pushOffer.open) ? <Needs all={standing} /> : null}
+                {oneLine && urgencyOf(oneLine) === 'forced' ? (
                   <OneLineNeed
                     line={oneLine}
                     onLater={(line) => {
@@ -273,6 +273,14 @@ function GlassBody({
                   />
                 ) : pushOffer.open ? (
                   <PushOfferNeed offer={pushOffer} />
+                ) : oneLine ? (
+                  <OneLineNeed
+                    line={oneLine}
+                    onLater={(line) => {
+                      setLaterId(line.id);
+                      pushOffer.afterLater(line);
+                    }}
+                  />
                 ) : need.length || (!first.visible && calm) ? (
                   <Needs all={need} />
                 ) : null}

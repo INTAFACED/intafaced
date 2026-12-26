@@ -1,5 +1,6 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
 import { add, isZero, mul, neg, sub } from '../../base/dec.ts';
+import { short } from '../../base/format.ts';
 import { useState, type JSX, type ReactNode } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
@@ -9,7 +10,7 @@ import { everywhere, numberWords } from '../columns/locale.ts';
 import { paysNetwork, sumIn } from '../columns/outcome.ts';
 import { Why, useNoMoves } from '../columns/state.tsx';
 import { secs } from './money-form.tsx';
-import { Lens, Title } from './parts.tsx';
+import { Fits, Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
 const END: Record<string, string> = {
@@ -357,7 +358,11 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
           {fees?.next ? (
             <div className="co-line">
               <span className="name dim" data-open>
-                Futures, from {cash(fees.next.volume).split('.')[0]}
+                {/* "Futures, from $5,000,000", and "From $5M" where that has no room: an amount that is cut reads like another one. */}
+                <Fits
+                  of={`Futures, from ${cash(fees.next.volume).split('.')[0]}`}
+                  short={`From $${short(fees.next.volume).replace(/\.0+(?=[A-Z])/, '')}`}
+                />
               </span>
               <span className="n">{rate(fees.next.now)}</span>
               <span className="n">{rate(fees.next.waits)}</span>

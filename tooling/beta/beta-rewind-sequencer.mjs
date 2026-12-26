@@ -762,6 +762,12 @@ export function buildSequencerInitScript(config) {
     return false;
   }
 
+  // A tape from before the parameters were kept says nothing about them.
+  function sameSubject(asked, now) {
+    if (!asked || Object.keys(asked).length === 0) return true;
+    return ['symbol', 'market', 'coin', 'interval', 'every', 'range', 'side'].every((key) => (asked[key] ?? null) === now.get(key));
+  }
+
   function matchPlannedStart(desc) {
     // 1. Exact match on (method, pathname, semanticQuery)
     for (const item of plannedStarts) {
@@ -769,9 +775,9 @@ export function buildSequencerInitScript(config) {
         return item;
       }
     }
-    // 2. Fallback match on (method, pathname)
+    // 2. Fallback match on (method, pathname), never with another market's or another chart's answer
     for (const item of plannedStarts) {
-      if (!item.matched && item.method === desc.method && item.pathname === desc.pathname) {
+      if (!item.matched && item.method === desc.method && item.pathname === desc.pathname && sameSubject(item.query, desc.searchParams)) {
         return item;
       }
     }
@@ -954,6 +960,20 @@ export function buildSequencerInitScript(config) {
     });
   }
 
+  // One tab asks who is signed in and tells the others, so the tape of another tab can lack that question. The replayed
+  // page is alone and always asks: it gets what this tape knew at that time, or a moment later.
+  const signIns = TAPE.events.flatMap((ev) => {
+    if (ev.kind === 'http.body' && ev.authProjection) return [{ tMs: ev.tMs, proj: ev.authProjection }];
+    const signedIn = ev.kind === 'belief' ? ev.signedIn : undefined;
+    return typeof signedIn === 'boolean' ? [{ tMs: ev.tMs, proj: { authenticated: signedIn, syntheticUserId: buildSyntheticMeEnvelope(null).result.data.userId } }] : [];
+  });
+  function signInAt(tMs) {
+    const soon = signIns.filter((one) => one.tMs > tMs && one.tMs <= tMs + 10000);
+    const before = signIns.filter((one) => one.tMs <= tMs);
+    const found = soon.find((one) => one.proj.authenticated) || before[before.length - 1] || signIns[0];
+    return found ? found.proj : null;
+  }
+
   globalThis.fetch = function rewindFetch(input, init) {
     const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input && typeof input.url === 'string' ? input.url : String(input);
     const method = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
@@ -983,6 +1003,17 @@ export function buildSequencerInitScript(config) {
 
     const matched = matchPlannedStart(desc);
     if (!matched && desc.method === 'GET' && partsOf(desc.pathname).every((part) => unkept.has(part))) return leftOpen(desc, signal);
+    if (!matched && desc.pathname === '/api/identity/trpc/auth.refresh') {
+      const known = signInAt(virtualPerf);
+      if (known) {
+        const envelope = buildSyntheticAuthEnvelope(known);
+        const status = envelope.statusOverride || 200;
+        const bodyDeferred = createDeferred();
+        bodyDeferred.settled = true;
+        bodyDeferred.resolve({ status, ok: status === 200, body: envelope.body });
+        return Promise.resolve(buildFakeResponse(rawUrl, { status, ok: status === 200 }, 'application/json', bodyDeferred, signal));
+      }
+    }
     if (!matched) {
       divergences.push({
         kind: 'unmatched_request',

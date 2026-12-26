@@ -122,8 +122,13 @@ export async function migrate(databaseUrl: string, ...args: string[]): Promise<v
   ).finish();
 }
 
-export async function startFakeVenue(port = 0): Promise<{ process: Running; url: string }> {
-  const process = new Running('fake venue', ['--import', 'tsx', 'test/fake-venue/server.ts'], plainEnv({ FAKE_VENUE_PORT: String(port) }));
+/** `keep`: a file, and then it is the one that the beta's guests practise on. */
+export async function startFakeVenue(port = 0, keep = ''): Promise<{ process: Running; url: string }> {
+  const process = new Running(
+    'fake venue',
+    ['--import', 'tsx', 'test/fake-venue/server.ts'],
+    plainEnv({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
+  );
   const [, url] = await process.says(/FAKE_VENUE (\S+)/);
   return { process, url: url! };
 }
