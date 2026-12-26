@@ -27,7 +27,7 @@ interface AskProps {
   decide(which: Which, decision: ReplayDecision): void;
 }
 /**
- * How far from now a stop can be pulled: to where the exchange would close it. Where that is far away, or nowhere, four times what the price has
+ * How far from now a stop can be pulled: to where the exchange would close it. Where that is far away, or nowhere, three times what the price has
  * moved in the half hour before, so that what the thumb pulls through is what these ten minutes could reach.
  */
 function reach(hour: ReplayScenarioPublic, p: ReplayPosition, end: Dec | null): Dec {
@@ -36,7 +36,7 @@ function reach(hour: ReplayScenarioPublic, p: ReplayPosition, end: Dec | null): 
     seen = (hour.leadCandles.find((c) => c.symbol === p.symbol)?.candles ?? []).filter((c) => c.openMs < hour.startMs).slice(-30),
     top = seen.reduce((v, c) => max(v, c.highPrice), mark),
     low = seen.reduce((v, c) => min(v, c.lowPrice), mark),
-    far = max(mul(sub(top, low), '4', 'ceil'), mul(mark, '0.004', 'ceil')),
+    far = max(mul(sub(top, low), '3', 'ceil'), mul(mark, '0.004', 'ceil')),
     at = long ? sub(mark, far) : add(mark, far);
   return end !== null && cmp(end, at) === (long ? 1 : -1) ? end : at;
 }

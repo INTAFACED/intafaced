@@ -83,8 +83,8 @@ export const Hour = memo(function Hour({
     mark = toPixel(price),
     decided = runs?.line ?? null,
     moved = [...[...rows, ...seen].flatMap((c) => [c.h, c.l]), mark, ...(decided ? [toPixel(decided.price)] : [])],
-    // What the price did fills the height. A line three such heights away would press it flat, so that one isn't drawn.
-    reach = 3 * (Math.max(...moved) - Math.min(...moved)),
+    // What the price did fills the height. A line farther away than one and a half of it would press it flat, so that one isn't drawn.
+    reach = 1.5 * (Math.max(...moved) - Math.min(...moved)),
     drawn = (v: Dec | null): number | null => (v === null || Math.abs(toPixel(v) - mark) > reach ? null : toPixel(v)),
     entry = drawn(p.entryPrice),
     end = drawn(p.liquidationPrice),
