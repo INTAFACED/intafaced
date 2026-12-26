@@ -5,9 +5,10 @@
 import { keys, type VenueIsolatedMargin, type VenuePosition } from '../../../features/trade/plain';
 import { roundScaled } from '../../../data/decimal';
 import type { Draft, Preview } from '../../plug';
-import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
+import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { backed, behindAt, endAt, endNow, type End } from './end';
-import { positionIn, type Facts } from './facts';
+import { belowZero } from './aside';
+import { freeAfter, freesIn, positionIn, type Facts } from './facts';
 import { CHANGED, first, newDraft, no, same, type Planned, type Step } from './plan';
 import { blank, onlyCancels, onlyCancelsWhy, tooLate, type Found, type Judged } from './rules';
 import { coinOf, shown, tradesCoins, type Refusal } from './words';
@@ -125,8 +126,10 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
     });
   const change = adds ? amount : -(amount ?? ZERO);
   const own = { margin: now.margin, free: now.free };
+  const said = dec(now.free)!;
+  const was = said > ZERO ? said : belowZero(f, symbol, false);
   const account = blank(f).before;
-  const moved = (from: string | null, by: Scaled) => (from === null ? null : str(add(dec(from)!, by)));
+  const used = dec(account.marginUsed);
   return {
     problems,
     order: problems.some((one) => one.weight === 'stops') ? null : { position, amount: str(amount!) },
@@ -136,14 +139,22 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
         after: after !== null && typeof after === 'object' ? after.at : null,
       },
       ...(after === 'none' ? { noLiquidationAfter: true } : {}),
-      ...(fits ? { after: { ...account, free: moved(account.free, -change!), marginUsed: moved(account.marginUsed, change!) } } : {}),
+      ...(fits
+        ? {
+            after: {
+              ...account,
+              free: freeAfter([freesIn(f, -change!)]),
+              marginUsed: used === null ? null : str(add(used, change!)),
+            },
+          }
+        : {}),
       ownMargin: {
         asset: now.asset,
         most,
         keeps: now.minimumMargin,
         ...(before === 'none' ? { safe: true as const } : {}),
         before: own,
-        after: fits ? { margin: str(add(dec(own.margin)!, change!)), free: str(sub(dec(own.free)!, change!)) } : null,
+        after: fits ? { margin: str(add(dec(own.margin)!, change!)), free: freeAfter([{ said, was, by: -change! }]) } : null,
       },
     }),
   };
