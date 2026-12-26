@@ -22,6 +22,8 @@ import {
   TransactionReceiptNotFoundError,
   type Address,
   type Hex,
+  type HttpTransport,
+  type PublicClient,
   type TransactionReceipt,
 } from 'viem';
 import { chainUnavailable } from '../errors.js';
@@ -123,7 +125,7 @@ const CANNOT =
   /revert|EVM error|missing trie node|state .{0,40}(not available|unavailable|pruned|not found)|pruned|historical state|no state/i;
 const NOT_THERE_YET = /block not found|header not found|unknown block|header for hash not found|could not be found/i;
 
-const clientOf = (rpcUrl: string) =>
+const clientOf = (rpcUrl: string): PublicClient<HttpTransport, typeof CHAIN> =>
   createPublicClient({
     chain: CHAIN,
     transport: http(rpcUrl, { timeout: 10_000, retryCount: 2 }),
@@ -182,7 +184,7 @@ const headerOf = (block: { number: bigint; hash: Hex; timestamp: bigint; parentH
 });
 
 export class Chain {
-  readonly client: ReturnType<typeof clientOf>;
+  readonly client: PublicClient<HttpTransport, typeof CHAIN>;
   private readonly safes = new Map<Address, { at: number; safe: { owners: Address[]; threshold: number } }>();
   private feeSeen: { at: number; perGas: bigint } | undefined;
   private readonly balances = new Map<Address, { at: number; units: Promise<bigint> }>();

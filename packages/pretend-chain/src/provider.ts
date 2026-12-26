@@ -201,7 +201,7 @@ export class Provider {
     if (!this.calm && options.late && dice.chance(options.late.chance)) await new Promise((r) => setTimeout(r, sure(options.late).ms));
     try {
       // Of a whole packet these are decided once, before.
-      const fault = inPacket && ON_THE_WAY.has(sure(fate.fault)) ? null : fate.fault;
+      const fault = inPacket && fate.fault && ON_THE_WAY.has(fate.fault) ? null : fate.fault;
       // What was sent may have arrived all the same. The one who sent it doesn't know.
       if (fault && ON_THE_WAY.has(fault)) {
         if (isSending(method) && dice.chance(0.5))
