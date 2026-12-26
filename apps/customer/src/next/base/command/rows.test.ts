@@ -630,6 +630,44 @@ it('lets Enter through when only the reader of the same stop changed, and not wh
   box.close();
 });
 
+// Catches: Enter refused right after the answer came, because the walk arrived 0.1 s later and brought another trade or another offer (met on the beta).
+it('keeps the answer, its button and its Enter while the walk is still on its way', () => {
+  const prepareStop = vi.fn();
+  const fix = (market: string, stop: string) => ({ do: 'protect', market, stop, target: 'keep' }) as const;
+  const trade = (market: string, size: string, mark: string) => ({
+    ...ethPos,
+    market,
+    size,
+    entry: mark,
+    mark,
+    stop: null,
+    guardsRead: 'known' as const,
+  });
+  let walk: ReturnType<NonNullable<Plug['walkAway']>['read']> = { is: 'loading' };
+  const plug = basePlug({
+    positions: live([trade('BTC-PERP', '50', '49000'), trade(ETH.id, '2500', '1560')]),
+    dangers: live([
+      { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '300', fix: fix('BTC-PERP', '47530') },
+      { kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: fix(ETH.id, '1528.8') },
+    ]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    walkAway: { ...live(null), read: () => walk } as unknown as NonNullable<Plug['walkAway']>,
+  });
+  let at = 0;
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop }, { now: () => at });
+  box.open('Am I safe?');
+  const before = box.read().rows[0]!;
+  expect(before.title).toContain('No. ETH has no stop.');
+  at = 5000;
+  walk = live({ walk: { is: 'not yet', line: 'BTC has no stop.', fix: fix('BTC-PERP', '47530') } }).read() as typeof walk;
+  expect(box.turned(before)).toBe(false);
+  expect(box.read().rows[0]!.title).toBe(before.title);
+  at = 5100;
+  box.run(box.read().rows[0]);
+  expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix(ETH.id, '1528.8') });
+  box.close();
+});
+
 // Catches: an expired, unread or changed safe-money offer opening a different move under an old button.
 it('only offers the current safe-money move, and never an external send or an unbounded amount', () => {
   const draft = { do: 'move', asset: 'USDC', amount: '8000', from: 'trading', to: 'wallet' } as const;
@@ -750,6 +788,10 @@ it('names the trade without a stop that would cost most, whatever the exchange l
   // ETH's past is still on its way: the answer names it from the start and doesn't go from BTC to ETH under somebody's Enter.
   const { 'BTC-PERP': btcOnly } = facts.worstDay;
   expect(answerQuestion(questionOf('Am I safe?')!, { ...facts, worstDay: { 'BTC-PERP': btcOnly } }).market).toBe('ETH-PERP');
+  // The walk is still on its way: the dangers name the same trade, in the same words.
+  const { walk: _walk, ...early } = facts;
+  expect(sentence(answerQuestion(questionOf('Am I safe?')!, early))).toBe(sentence(first));
+  expect(answerQuestion(questionOf('Am I safe?')!, early).market).toBe('ETH-PERP');
   // Nothing can be offered for ETH: then the one that can be repaired is named.
   const closed = {
     ...facts,
