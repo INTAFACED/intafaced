@@ -382,6 +382,40 @@ it('reads the account again for somebody signed in too, once, and not in the nam
   expect(asked(bad.one.sent, 'accountLook.read')).toHaveLength(2);
 });
 
+// Catches: the first address somebody pasted ended in "Hyperliquid didn't answer", and only a second press read it (the beta, 26 Dec 2026).
+it('asks once more by itself when the exchange was silent, says so meanwhile, and only then gives up', async () => {
+  const silent: Reading = { ...going, state: 'failed', failure: 'no_answer' };
+  const one = page([silent, { ...going, id: '1-2' }, { ...whole, id: '1-2' }]);
+  await pass();
+  void one.part.read({ address: THERE });
+  await pass(0);
+  expect(one.last()).toMatchObject({ at: 'reading', again: true });
+  await pass(2_600);
+  expect(one.last()).toMatchObject({ at: 'reading', again: true });
+  await pass(1_000);
+  expect(one.last()).toMatchObject({ at: 'read' });
+  expect(asked(one.sent, 'accountLook.read').filter((input) => 'address' in input)).toHaveLength(2);
+
+  one.close();
+  tab.clear();
+  const never = page([silent]);
+  await pass();
+  void never.part.read({ address: THERE });
+  await pass(30_000);
+  expect(never.last()).toMatchObject({ at: 'failed', why: 'no answer' });
+  expect(asked(never.sent, 'accountLook.read')).toHaveLength(2);
+});
+
+it('borrows a public account on the second try when the exchange was silent', async () => {
+  const silent: Reading = { ...lentOne, state: 'failed', failure: 'no_answer', found: null };
+  const one = page([silent, lentOne], [copied], 'person');
+  await pass();
+  const answer = one.part.borrow!('/home');
+  await pass();
+  expect(await answer).toHaveProperty('show');
+  expect(asked(one.sent, 'accountLook.read').filter((input) => 'book' in input)).toHaveLength(2);
+});
+
 // Catches: "No public account is offered right now" while three were: the answer came after nine seconds on a slow machine (the beta, 26 Dec 2026).
 it('waits for a list that comes late, and says that none is offered only when the list said so', async () => {
   let comes = (): void => undefined;
