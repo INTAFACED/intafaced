@@ -696,6 +696,13 @@ body {
     flex: 1;
     text-align: center;
   }
+  /* Too narrow for "No auto-close" and "No target" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
+  container-type: inline-size;
+  @container (max-width: 134px) {
+    & small.warn + small.none {
+      display: none;
+    }
+  }
   & small.warn {
     color: var(--warn);
   }
@@ -2188,15 +2195,15 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* what it does or why it can't, to its last word: a second line before a cut one */
   & small {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: pretty;
   }
-  /* what waits is set right from its line, so all of it is read there */
-  &.whole :is(b, small) {
+  & .fn b {
     white-space: normal;
     text-wrap: pretty;
   }

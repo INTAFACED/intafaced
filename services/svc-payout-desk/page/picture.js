@@ -25,7 +25,7 @@ export function Picture(p, { before = null, on = () => {} } = {}) {
           onpointerleave: () => on(null),
           title: n > 24 ? `${l.name ?? short(l.address)}: ${a ? plain(a) : l.amount}` : null,
         },
-        h('span.a', null, a ? plain(a).replace(/(\.\d\d)\d+$/, '$1') : l.amount || '?'),
+        h('span.a', null, a ? (n > 6 ? plain(a).replace(/(\.\d\d)\d+$/, '$1…') : plain(a)) : l.amount || '?'),
         h(
           'span.well',
           null,
@@ -143,8 +143,10 @@ export function Hero(p, { firm = null, before = null, since = null } = {}) {
     known = p.lines.filter((l) => read_(l, p) !== null && !(p.state === 'paid' && isBack(l))),
     from = insteadOf(p),
     most = [...known].sort((a, b) => (isLess(a.amount, b.amount) ? 1 : -1)),
-    first = most[0],
-    last = most.at(-1),
+    // Among amounts of which some cannot be read, nobody knows which one is the largest.
+    all = p.lines.every((l) => read_(l, p) !== null),
+    first = all ? most[0] : undefined,
+    last = all ? most.at(-1) : undefined,
     who = (l) => l.name ?? short(l.address),
     fresh = p.lines.filter((l) => l.newAddress).length;
   return Pane(
@@ -157,7 +159,13 @@ export function Hero(p, { firm = null, before = null, since = null } = {}) {
       h(
         'div',
         null,
-        h('h1', null, firm ? [h('b', null, firm), ' pays ', p.title] : [p.title, h('small', null, `made ${when(p.createdAt)}`)]),
+        h(
+          'h1',
+          null,
+          firm
+            ? [h('b', null, firm), ' pays ', p.title === 'Payout' ? 'this list' : p.title]
+            : [p.title, h('small', null, `made ${when(p.createdAt)}`)],
+        ),
         h('div.fig', null, total === null ? h('span.open', null, 'No total yet') : big(is.amount ?? total)),
         h(
           'p.read',

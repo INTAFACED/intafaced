@@ -794,7 +794,8 @@ export interface Preview {
     keeps: Dec;
     safe?: true;
     before: { margin: Dec; free: Dec };
-    after: { margin: Dec; free: Dec } | null;
+    /** `free` is null where nothing was free before it, and nobody knows how much of what comes out fills what was short. */
+    after: { margin: Dec; free: Dec | null } | null;
   };
   /** The whole position, also what was there before this order. Where its stops close only a part of it (`stops`), only that part. */
   ifStop: Dec | null;

@@ -38,6 +38,7 @@ import {
 } from './rows.ts';
 import { answered } from './words.ts';
 import { MOD_WORDS } from '../keys.ts';
+import { borrowedNow } from '../borrowed.ts';
 
 export interface AskNow {
   ask: Ask;
@@ -700,7 +701,8 @@ export class Command {
       case 'look':
         this.ran = true;
         this.close();
-        void this.plug.look?.(d.address).then(
+        // On Home the other account stands beside the person's own, and only its own desk can close it.
+        void (d.address === null ? (borrowedNow(this.plug) ?? this.plug) : this.plug).look?.(d.address).then(
           (r) => {
             if ('refused' in r) this.host.told?.(r.words, false);
             // The page they borrowed it from, as "Leave" does.

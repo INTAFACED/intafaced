@@ -22,6 +22,7 @@ import {
 } from '../domain/firms.js';
 import { keyed, readKey } from '../domain/idempotency.js';
 import {
+  aloneUsed,
   changeList,
   createPayout,
   findPayout,
@@ -80,8 +81,14 @@ export function registerApi(server: FastifyInstance, app: App): void {
   /** Somebody else asked for this one. A key that only prepares reads what became of it, and nothing about who approves it. */
   const hides = (holder: KeyHolder, p: PayoutRow) => holder.onlyPrepare && p.made_with !== holder.keyId;
   const view = async (holder: KeyHolder, id: string) => viewOf(holder, await own(sql, { holder, id }));
+  /** In practice nobody waits long for an approval that has ended to be certainly over. */
+  const hurryWhenOver = ({ approval, final, state }: Pick<calls.Payout, 'approval' | 'final' | 'state'>): void => {
+    const isOpen = !final && !['paid', 'expired', 'closed'].includes(state);
+    if (approval && isOpen && Date.parse(approval.expiresAt) <= Date.now()) app.practice?.hurry();
+  };
   const viewOf = async (holder: KeyHolder, row: PayoutRow) => {
     const payout = await payoutView(app, row);
+    hurryWhenOver(payout);
     return hides(holder, row) ? { ...payout, approval: null, approveUrl: null } : payout;
   };
 
@@ -122,7 +129,8 @@ export function registerApi(server: FastifyInstance, app: App): void {
   serve(calls.FIRM_READ, async ({ req }) => {
     const { firmId, scope, expiresAt } = await anyKey(req);
     const firm = await firmById(sql, firmId);
-    return { ...firmView(firm), holds: await walletHolds(app, firm), key: { scope, expiresAt: expiresAt.toISOString() } };
+    const alone = firm.wallet_kind === 'safe' || firm.second_approver !== null ? null : formatAmount(await aloneUsed(app, firmId));
+    return { ...firmView(firm), holds: await walletHolds(app, firm), aloneUsed: alone, key: { scope, expiresAt: expiresAt.toISOString() } };
   });
   serve(calls.KEYS_CREATE, async ({ input, req }) => createKey(app, await fullKey(req), input));
 
@@ -211,7 +219,11 @@ export function registerApi(server: FastifyInstance, app: App): void {
   });
 
   const code = (params: Record<string, string>) => (params.code ?? '').slice(0, 100);
-  serve(calls.APPROVAL_READ, ({ params }) => approvalView(app, code(params)));
+  serve(calls.APPROVAL_READ, async ({ params }) => {
+    const seen = await approvalView(app, code(params));
+    hurryWhenOver(seen.payout);
+    return seen;
+  });
   serve(calls.APPROVAL_SIGN, async ({ input, params, req }) => {
     const signed = { version: input.version, wallet: lowerHex(input.wallet), signature: hexOf(input.signature) };
     await countWrong(app, caller(req), () => approve(app, code(params), signed));

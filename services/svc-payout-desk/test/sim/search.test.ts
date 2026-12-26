@@ -175,7 +175,7 @@ it('no node shows it at all: the firm, the person and whoever runs the desk are 
   expect(await looking(id)).not.toBeNull();
   // The person is not told that nothing was paid.
   const [link] = await sql<{ code: string }[]>`SELECT code FROM payout_lines WHERE payout_id = ${id}`;
-  expect(await receiptView(app, link!.code)).toMatchObject({ state: 'seen', final: false, transaction: null });
+  expect(await receiptView(app, link!.code)).toMatchObject({ state: 'seen', final: false, proofUrl: null });
   // Nothing of it can be sent, changed, withdrawn or paid with another list, also when every approval has ended long ago.
   chain.time(200_000);
   chain.pass(FINAL_AFTER * 5);

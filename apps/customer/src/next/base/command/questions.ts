@@ -473,7 +473,8 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'withdrawable': {
       const value = intent === 'balance' ? f.equity : f.withdrawable;
       if (!valid(value)) return unknown;
-      const v = amount(value, de);
+      // The worth as Home writes it. What can leave is never said higher than it is.
+      const v = intent === 'balance' ? (sign(value) < 0 ? '−' : '') + cost(value, de) : cents(value, de, 'floor');
       return reply(
         intent === 'balance'
           ? say(`Your trading account is worth ${v}`, `Dein Handelskonto ist ${v} wert`)
@@ -528,8 +529,8 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       if (sign(c.short) > 0)
         return reply(
           say(
-            `You’re ${amount(c.short, de)} short for the bills you entered`,
-            `Für deine eingetragenen Rechnungen fehlen ${amount(c.short, de)}`,
+            `You’re ${cents(c.short, de, 'ceil')} short for the bills you entered`,
+            `Für deine eingetragenen Rechnungen fehlen ${cents(c.short, de, 'ceil')}`,
           ),
           'no',
         );

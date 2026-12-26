@@ -47,6 +47,7 @@ export function About(p) {
       p.approval && !['draft', 'paid'].includes(p.state) ? KV('Approval ends', when(p.approval.expiresAt)) : null,
       p.transaction ? KV('Transaction', TxLink(p.transaction)) : null,
       p.networkCost ? h('div.kv.phone-only', null, h('span', null, 'Network fee'), h('b', null, `${p.networkCost.eth} ETH`)) : null,
+      p.paysAgainFor ? KV('The same people again, for', p.paysAgainFor) : null,
       p.version > 1 ? KV('Version of the list', String(p.version)) : null,
       p.retryOf
         ? KV(
@@ -117,8 +118,10 @@ export function ListBox(value = '') {
     });
   const lines = h('span.dim'),
     count = () => {
-      const n = box.value.split(/\r\n|\r|\n/).filter((l) => l.replace(/[,;\s]/g, '')).length;
-      lines.textContent = n > 1 ? some(n - 1, 'person', 'people') : '';
+      const rows = box.value.split(/\r\n|\r|\n/).filter((l) => l.replace(/[,;\s]/g, '')),
+        // A row with an address in it is a person already.
+        n = rows.length - (/0x[0-9a-f]{40}/i.test(rows[0] ?? '') ? 0 : 1);
+      lines.textContent = n > 0 ? some(n, 'person', 'people') : '';
     };
   box.addEventListener('input', count);
   count();

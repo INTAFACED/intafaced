@@ -560,7 +560,9 @@ export function assessSafeWin(facts: SafeAccountFacts, precomputedBound?: Return
     return { ...NO_WIN, winAmount: formatDec(netWin), maxSafeWithdraw: formatDec(bound.max) };
   }
 
-  const winStr = formatUsd(netWin, 'floor');
+  // Realized profit uses the same nearest-cent (`half-up`) rounding as Home, Desk, Trading, and Month by month (`madeBy`);
+  // the proposed move stays rounded down (`floor`) so it can never exceed what is available.
+  const winStr = formatUsd(netWin, 'half-up');
   const moveStr = formatUsd(moveAmount, 'floor');
   const press: MoneyMove = {
     do: 'move',

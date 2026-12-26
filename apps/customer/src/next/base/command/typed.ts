@@ -304,7 +304,8 @@ interface Coins {
   readonly change: Dec;
   readonly left: readonly string[];
 }
-const WHAT_IF = /^(?:what\s+(?:happens\s+)?if|if|whatif)\s+(.+)$/i;
+/** "What if …": a question about a move, whatever is named in it. */
+export const WHAT_IF = /^(?:what\s+(?:happens\s+)?if|if|whatif)\s+(.+)$/i;
 /** While somebody looks at another account, a move is answered for that one, as "Am I safe?" is, in every room. It says whose answer it is. */
 function whatIf(s: Seen, names: Shelf, t: string): Said | null {
   // Every line that is typed comes by here, so the other account is only asked for where the words are such a question.

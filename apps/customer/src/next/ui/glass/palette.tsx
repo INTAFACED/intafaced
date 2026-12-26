@@ -537,7 +537,7 @@ function found(
           : page?.k === 'suremoney' || page?.k === 'suresell'
             ? { sum: <MoneySum page={page} /> }
             : r.picture && !out.length
-              ? { sum: <Drawn of={r.picture} /> }
+              ? { sum: <Drawn of={r.picture} />, verb: null, foot: 'Nothing happens to your money. This is only a look.' }
               : /* that sum is of their own account */ whatIf(text) !== null && !out.length && !borrowedNow(plug)
                 ? { sum: <WhatSum move={whatIf(text)!} /> }
                 : {}),

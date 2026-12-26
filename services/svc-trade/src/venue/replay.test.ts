@@ -5,7 +5,7 @@ import type { Context } from '@intafaced/contracts/trpc';
 import { add, parseAmount, ZERO } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
 import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
-import { Lookers } from './account-copy.js';
+import { LENT_LOOKS, Lookers } from './account-copy.js';
 import { replayRouter, type ReplayDoor } from './replay.js';
 
 const VISITOR_A = '11111111-1111-4111-8111-1111111111a1';
@@ -150,6 +150,25 @@ describe('svc-trade replayRouter', () => {
 
       const offline = makeCaller(null);
       await expect(offline.scenarios({})).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' } satisfies Partial<TRPCError>);
+    } finally {
+      close();
+    }
+  });
+
+  // Catches: "Too many lookups from this network" over an account that we lend ourselves, after a few people behind one connection had looked at it.
+  it('counts a lent account apart from pasted addresses, and still stops a flood', async () => {
+    const { venue, close } = makePracticeVenue();
+    try {
+      const now = () => 1_700_000_000_000,
+        ctx: Context = partial<Context>({ principal: null, service: null, region: 'XX', requestId: 'r', callerIp: '198.51.100.7' }),
+        caller = replayRouter(makeDoor(venue), new Lookers(now), new Lookers(now, LENT_LOOKS)).createCaller(ctx),
+        lent = async () => (await caller.lookup({ visitor: VISITOR_A, book: '1766570000000-1' })).lookup?.outcome,
+        pasted = async () => (await caller.lookup({ visitor: VISITOR_B, address: 'not-valid' })).lookup?.outcome,
+        tooOften = { ok: false, failure: 'too_often' };
+      for (let i = 0; i < 10; i += 1) expect(await pasted()).not.toMatchObject(tooOften);
+      expect(await pasted()).toMatchObject(tooOften);
+      for (let i = 0; i < 60; i += 1) expect(await lent()).not.toMatchObject(tooOften);
+      expect(await lent()).toMatchObject(tooOften);
     } finally {
       close();
     }
