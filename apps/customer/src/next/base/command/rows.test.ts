@@ -1502,6 +1502,15 @@ it('names what a trade can cost and shows it where no stop can be offered', () =
   box.close();
 });
 
+// Catches: "Your trading account is worth $9,237.4583199574", and a sum to withdraw that is a cent more than there is.
+it('says a balance in cents, and never more than can leave', () => {
+  const facts = { now: 0, equity: '9237.4583199574', withdrawable: '9236.2199' };
+  const says = (line: string, more: Partial<QuestionFacts> = {}) => sentence(answerQuestion(questionOf(line)!, { ...facts, ...more }));
+  expect(says('how much do I have')).toBe('Your trading account is worth $9,237.46.');
+  expect(says('how much do I have', { equity: '-3.456' })).toBe('Your trading account is worth −$3.46.');
+  expect(says('how much can I withdraw')).toBe('You can withdraw $9,236.21 now.');
+});
+
 // Catches: a "No" about a stop that may fill too late, without what it can cost.
 it('says what a trade on money of its own can cost at worst, where nothing we offer makes it safe', () => {
   const line =
