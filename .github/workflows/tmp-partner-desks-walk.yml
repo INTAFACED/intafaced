@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ["second.mjs", "wish.mjs", "both.mjs phone", "generated", "contract", "tests test/e2e/refusals.test.ts src page", "tests test/e2e/leader.test.ts test/e2e/flow.test.ts"]
+        run: ["wish.mjs", "line.mjs phone", "generated", "tests test/e2e/break.test.ts", "tests test/e2e/crash.test.ts test/e2e/door.test.ts", "tests test/e2e/elsewhere.test.ts test/e2e/two-copies.test.ts", "tests test/e2e/practice.test.ts test/e2e/close-today.test.ts", "tests test/e2e/refusals.test.ts src page", "tests test/e2e/leader.test.ts test/e2e/flow.test.ts"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -34,7 +34,7 @@ jobs:
         run: |
           case "$RUN" in
             plant*) node tmp-walk/$RUN; exit;;
-            generated*) mkdir -p shots; pnpm procedures:write; npx prettier --write packages/partner-desk-contract/src > /dev/null; git diff > shots/generated.patch; wc -l shots/generated.patch; pnpm --filter "@intafaced/svc-partner-desk" --filter "@intafaced/partner-desk-contract" run typecheck; exit;;
+            generated*) mkdir -p shots; pnpm --filter "@intafaced/partner-desk-contract" run procedures:write; npx prettier --write packages/partner-desk-contract/src > /dev/null; git diff > shots/generated.patch; wc -l shots/generated.patch; pnpm --filter "@intafaced/svc-partner-desk" --filter "@intafaced/partner-desk-contract" run typecheck; exit;;
             contract) cd packages/partner-desk-contract && npx vitest run; exit;;
             tests*) cd services/svc-partner-desk && npx vitest run ${RUN#tests }; exit;;
           esac

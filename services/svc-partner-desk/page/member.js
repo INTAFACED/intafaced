@@ -919,7 +919,7 @@ export function makeMember() {
             h(
               'div',
               null,
-              h('p.dim', null, ['join', 'fund', 'sign'].includes(stage) ? 'You’re invited to' : 'You trade with'),
+              h('p.dim', null, stage === 'join' ? 'You’re invited to' : stage === 'end' ? 'You left' : 'You trade with'),
               h('h1', null, group.name),
               By(),
               Whose(),

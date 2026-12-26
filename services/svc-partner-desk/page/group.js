@@ -128,9 +128,8 @@ export function makeGroup() {
    */
   async function closeNow() {
     const id = desk.id,
-      day_ = which(),
-      since = Math.max(0, ...days.map((d) => Date.parse(d.view.to)));
-    if (day_ === 'today' && (store.get(`bought.${id}`) ?? 0) <= since) {
+      day_ = which();
+    if (day_ === 'today' && !hasBought()) {
       const answer = await Sheet({
         title: 'Has anybody bought yet?',
         raw: 'You can close a day by hand once. Whatever is traded later is counted when the day is over. So let a member buy something first.',
@@ -174,12 +173,19 @@ export function makeGroup() {
       nowErr,
       '.main-do.slim',
     );
+  /** Whether somebody bought on the member's side in this browser since a day was last counted. */
+  const hasBought = () => (store.get(`bought.${desk.id}`) ?? 0) > Math.max(0, ...days.map((d) => Date.parse(d.view.to)));
+  const tryIt = Press('Join it as a member', () => go('member', { code: desk.inviteCode }), '.main-do.slim');
   /** What a leader can do about today, and what they did. Only where the money isn't real: the service offers it, and refuses it everywhere else. */
   function byHand() {
     const is = desk.closeToday;
     r.now.hidden = is === null;
     if (is === null || busy) return;
     nowPress.hidden = is.state !== 'ready';
+    // Nothing to count yet, as far as this browser knows: then the next step is the member's, and closing stands behind it.
+    const isNext = is.state === 'ready' && which() === 'today' && !hasBought();
+    tryIt.hidden = !isNext;
+    nowPress.className = isNext ? 'press quiet' : 'main-do slim';
     put(nowPress, `Close ${which()} now`);
     put(
       r.nowNote,
@@ -191,7 +197,9 @@ export function makeGroup() {
           ]
         : is.state === 'closing'
           ? WAITS
-          : 'The money isn’t real here, so you don’t have to wait until the day is over.',
+          : isNext
+            ? 'Try it all here: join and buy something, then come back, close the day and read your pay.'
+            : 'The money isn’t real here, so you don’t have to wait until the day is over.',
     );
   }
 
@@ -703,7 +711,7 @@ export function makeGroup() {
           h('h1', null, r.label),
           h('strong.fig', null, r.fig),
           h('p', null, r.sub),
-          (r.now = h('div.close-now', { hidden: true }, nowPress, h('p', null, r.nowNote), nowErr)),
+          (r.now = h('div.close-now', { hidden: true }, tryIt, nowPress, h('p', null, r.nowNote), nowErr)),
         ),
         h('div.names', null, r.names),
         (r.monthBox = Side('This month', r.month, 'closed days')),

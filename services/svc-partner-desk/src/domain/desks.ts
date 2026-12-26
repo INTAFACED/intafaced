@@ -65,7 +65,7 @@ async function mustHaveAccount(ctx: Context, account: string): Promise<void> {
 
 async function startReadings(ctx: Context, recipients: readonly string[]): Promise<void> {
   if ((await takeReadings(ctx, recipients)).length > 0)
-    throw new Refusal('venue.unavailable', 'The starting total of a payout address could not be read. Nothing was saved. Try again.');
+    throw new Refusal('venue.unavailable', 'The exchange didn’t answer just now, so nothing was saved. Try again in a few seconds.');
 }
 
 export async function createDesk(
