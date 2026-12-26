@@ -5,6 +5,7 @@ import { question, usePriceCommand } from '../first/scenario.tsx';
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
  */
 import { add } from '../../base/dec.ts';
+import { borrowedNow } from '../../base/borrowed.ts';
 import {
   useContext,
   useEffect,
@@ -530,7 +531,7 @@ function found(
             ? { sum: <MoneySum page={page} /> }
             : r.picture && !out.length
               ? { sum: <Drawn of={r.picture} /> }
-              : whatIf(text) !== null && !out.length
+              : /* that sum is of their own account */ whatIf(text) !== null && !out.length && !borrowedNow(plug)
                 ? { sum: <WhatSum move={whatIf(text)!} /> }
                 : {}),
         look: draft ? (
@@ -1007,7 +1008,13 @@ export function Palette({
                 <div className="a-top" data-question={s.rows[0]?.id === 'question' || undefined}>
                   {move === null ? on!.face : <Sign of="line" />}
                   <h4 aria-live="polite">
-                    {move === null ? on!.title : reviewing ? 'Finish the review first' : home ? 'Price scenario' : question(move)}
+                    {move === null
+                      ? on!.title
+                      : reviewing
+                        ? 'Finish the review first'
+                        : home
+                          ? 'Price scenario'
+                          : question(move, borrowedNow(plug) !== null)}
                   </h4>
                   {move === null && on!.soundAlike ? (
                     <button
@@ -1024,7 +1031,7 @@ export function Palette({
                       {on!.soundAlike.label}
                     </button>
                   ) : null}
-                  {move === null ? <small>{on!.note}</small> : null}
+                  {move === null || (!home && !on!.sum) ? <small>{on!.note}</small> : null}
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
                       {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}

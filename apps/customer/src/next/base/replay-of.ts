@@ -12,6 +12,8 @@ export interface AskedTrade {
 
 /** What the room is called in every search, and other words somebody may look for it with. */
 export const REPLAY_TITLE = 'Your costliest ten minutes';
+/** The same over an account that somebody only looks at. */
+export const REPLAY_THEIRS = 'The costliest ten minutes of this account';
 export const REPLAY_ALSO = 'both futures replay live it again twice what if i had done it differently worst decision mistake hyperliquid';
 
 const MINUTE = 60_000,
