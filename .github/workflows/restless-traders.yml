@@ -181,7 +181,10 @@ jobs:
             Windows)
               get $NATS-windows-amd64.zip n.zip bf94c9a9f1685147fd95f6c62f26d16fb72dc8c8c592e2d8c9115e2491c508c3
               get ${FOUNDRY}_win32_amd64.zip f.zip 2683db904d12f9aa47bea4739fcd212a7b172f55bdbb46105d1ea6a8b2d40ee2
-              unzip -qo n.zip && cp nats-server-*/nats-server.exe . && unzip -qo f.zip anvil.exe ;;
+              TAR=/c/Windows/System32/tar.exe
+              $TAR -xf n.zip --strip-components=1
+              $TAR -xf f.zip
+              ls nats-server.exe anvil.exe ;;
           esac
           if [ "$RUNNER_OS" = Windows ]; then
             cygpath -w "$BIN" >> "$GITHUB_PATH"
@@ -206,7 +209,8 @@ jobs:
           export LOCAL_STACK_STATE="$RUNNER_TEMP/s" RESTLESS_PLANT='${{ matrix.run.plant }}'
           mkdir -p "$LOCAL_STACK_STATE" "$RUNNER_TEMP/restless"
           node tooling/strangers/windows-practice-stack.mjs --run \
-            node tooling/strangers/restless.mjs --engine ${{ matrix.run.engine }} --out "$RUNNER_TEMP/restless" ${{ matrix.run.args }}
+            node tooling/strangers/restless.mjs --engine ${{ matrix.run.engine }} --out "$RUNNER_TEMP/restless" \
+            --plants '${{ join(matrix.run.plants, ',') }}' ${{ matrix.run.args }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

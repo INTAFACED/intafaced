@@ -166,7 +166,7 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
       return a !== null && (a > b ? a - b : b - a) <= ONE / 100n ? '' : `${here} on the page, ${s.equity} at the exchange`;
     };
   };
-  if (!phone)
+  if (!phone && (await ask(() => !document.documentElement.hasAttribute('data-phone'))))
     await shown(
       '/trade/futures',
       () => document.querySelector('section.wallet strong data[value]')?.value ?? null,

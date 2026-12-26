@@ -1,8 +1,55 @@
 {
   "runners": [
-    { "name": "linux probe", "os": "ubuntu-24.04", "engine": "chrome", "args": "--from 1 --count 1 --shape \"mac 1710\" --plant probe" },
-    { "name": "linux safari", "os": "ubuntu-24.04", "engine": "webkit", "args": "--from 1 --count 3 --at-once 3" },
-    { "name": "windows", "os": "windows-latest", "engine": "chrome", "args": "--from 4 --count 3 --at-once 3" },
-    { "name": "mac", "os": "macos-15", "engine": "webkit", "args": "--from 7 --count 3 --at-once 2" }
+    {
+      "name": "planted in the page",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plants": [
+        "a dead button",
+        "a covered button",
+        "not a number",
+        "a figure cut short",
+        "a wait without an end",
+        "a page that stops",
+        "a blank page after back",
+        "a page that freezes",
+        "the page shows another worth"
+      ],
+      "args": "--count 2 --at-once 3 --kind \"makes an account\""
+    },
+    {
+      "name": "planted twice",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plant": "an order goes twice",
+      "plants": ["an order goes twice"],
+      "args": "--count 3 --at-once 3 --kind \"makes an account\""
+    },
+    {
+      "name": "planted cent",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "plant": "a cent is lost",
+      "plants": ["a cent is lost"],
+      "args": "--count 3 --at-once 3 --kind \"makes an account\""
+    },
+    {
+      "name": "windows",
+      "os": "windows-latest",
+      "engine": "chrome",
+      "args": "--from 1 --count 4 --at-once 3"
+    },
+    {
+      "name": "mac",
+      "os": "macos-15",
+      "engine": "webkit",
+      "args": "--from 5 --count 3 --at-once 2"
+    },
+    {
+      "name": "linux",
+      "os": "ubuntu-24.04",
+      "engine": "chrome",
+      "args": "--from 8 --count 3 --at-once 3"
+    }
   ]
 }

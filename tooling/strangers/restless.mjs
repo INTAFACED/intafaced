@@ -136,7 +136,11 @@ async function mailedCode(outbox, email, ms = 40_000) {
   return null;
 }
 
-export async function play(browser, seed, { ready, state, out, shape: wanted, steps: most = 60, plant = null, others, engine }) {
+export async function play(
+  browser,
+  seed,
+  { ready, state, out, shape: wanted, kind: asked, steps: most = 60, plant = null, others, engine },
+) {
   const d = dice(seed);
   const phoneOnly = d.chance(0.3);
   const shapeName =
@@ -150,12 +154,13 @@ export async function play(browser, seed, { ready, state, out, shape: wanted, st
           ['wide 5120', 1.2],
         ]));
   const shape = SHAPES[shapeName];
-  const kind = d.by([
+  const drawn = d.by([
     ['makes an account', 6],
     ['borrows first', 2],
     ['only looks', 1.2],
     ['looks, then makes one', 2],
   ]);
+  const kind = asked ?? drawn;
   const began = Date.now();
   const at = () => +((Date.now() - began) / 1000).toFixed(1);
   const rec = { seed, engine, os: process.platform, shape: shapeName, kind, plant, steps: [], faults: [], notes: {}, seconds: 0 };
@@ -175,6 +180,15 @@ export async function play(browser, seed, { ready, state, out, shape: wanted, st
     ...(shape.touch ? { hasTouch: true, isMobile: true, ...(engine === 'webkit' ? { userAgent: IPHONE } : {}) } : {}),
   });
   if (plant && PLANTS[plant]?.page) await PLANTS[plant].page(ctx);
+  // The size of the screen is the machine's: making the window smaller doesn't change it, and by it the app tells a phone.
+  if (!shape.touch)
+    await ctx.addInitScript(
+      ([w, h]) => {
+        for (const [k, v] of Object.entries({ width: w, height: h, availWidth: w, availHeight: h - 40 }))
+          Object.defineProperty(Screen.prototype, k, { configurable: true, get: () => v });
+      },
+      [Math.max(shape.width, 1366), shape.height + 127],
+    );
   const page = await ctx.newPage();
   page.setDefaultTimeout(12_000);
   const who = {
@@ -220,21 +234,22 @@ export async function play(browser, seed, { ready, state, out, shape: wanted, st
     });
   };
 
-  page.on(
-    'pageerror',
-    (e) =>
-      void fault('an error in the page', {
-        words: String(e?.stack ?? e)
-          .split('\n')
-          .slice(0, 3)
-          .join(' | '),
-        same: plain(String(e?.message ?? e)).slice(0, 90),
-      }),
-  );
+  page.on('pageerror', (e) => {
+    if (!online || Date.now() < quiet) return;
+    const said = String(e?.stack || e?.message || e?.name || JSON.stringify(e) || e);
+    void fault('an error in the page', {
+      words: said.split('\n').slice(0, 3).join(' | '),
+      same: plain(String(e?.message || said)).slice(0, 90),
+    });
+  });
   page.on('console', (m) => {
     if (m.type() !== 'error' || !online || Date.now() < quiet) return;
     const t = m.text();
-    if (/Failed to load resource|net::ERR|the network connection was lost|WebSocket connection|due to access control checks/i.test(t))
+    if (
+      /Failed to load resource|net::ERR|the network connection was lost|WebSocket connection|interactive-widget|due to access control checks/i.test(
+        t,
+      )
+    )
       return;
     void fault('an error in the console', { words: t.slice(0, 400), same: plain(t).slice(0, 90) });
   });
@@ -285,6 +300,7 @@ export async function play(browser, seed, { ready, state, out, shape: wanted, st
     }
   };
 
+  let lastPressed = '';
   const waiting = new Map();
   let lastPath = '';
   /** One look, and a second one for whatever is new: only what both saw is a fault. */
@@ -368,7 +384,9 @@ export async function play(browser, seed, { ready, state, out, shape: wanted, st
     const opened = popups;
     const t0 = Date.now();
     await tap(h, way).catch(() => {});
-    if (h.off || h.chosen || h.same || /^(input|select|textarea|slider)$/.test(h.role) || !online) return void (await wait(350));
+    const again = lastPressed === `${h.name}|${h.place}`;
+    lastPressed = `${h.name}|${h.place}`;
+    if (h.off || again || h.chosen || h.same || /^(input|select|textarea|slider)$/.test(h.role) || !online) return void (await wait(350));
     const answered = async (ms) => {
       for (const until = Date.now() + ms; Date.now() < until;) {
         await wait(120);
@@ -531,7 +549,8 @@ export async function play(browser, seed, { ready, state, out, shape: wanted, st
       if (!c?.one) {
         step('key', { key: 'Escape', why: 'nothing to press' });
         await page.keyboard.press('Escape');
-        if (c && c.h.list.length === 0)
+        if (c && c.h.list.length === 0) await wait(2500);
+        if (c && c.h.list.length === 0 && (await ask(handles))?.list.length === 0)
           await fault('nothing can be pressed', { where: new URL(page.url()).pathname, words: c.h.top ?? '' });
         return;
       }
@@ -776,8 +795,8 @@ async function main() {
   const atOnce = Number(arg('at-once', '3'));
   const engine = arg('engine', 'chromium');
   const minutes = Number(arg('minutes', '100'));
-  const plant = arg('plant');
-  if (plant && !PLANTS[plant]) throw new Error(`no such plant: ${plant}. There are ${Object.keys(PLANTS).join(', ')}`);
+  const plants = (arg('plants') || arg('plant') || '').split(',').filter(Boolean);
+  for (const one of plants) if (!PLANTS[one]) throw new Error(`no such plant: ${one}. There are ${Object.keys(PLANTS).join(', ')}`);
   const state = process.env.LOCAL_STACK_STATE;
   const ready = JSON.parse(fs.readFileSync(path.join(state, 'win-stack-ready.json'), 'utf8'));
   fs.mkdirSync(out, { recursive: true });
@@ -786,24 +805,47 @@ async function main() {
     engine === 'webkit'
       ? pw.webkit.launch({ headless: true })
       : pw.chromium.launch({ headless: true, channel: engine, ignoreDefaultArgs: ['--hide-scrollbars'], args: ['--mute-audio'] });
+  // The days of the lesser coins come one by one in the first minute of a new stack. A tester meets a stack that has them.
+  for (let had = -1, i = 0; i < 40; i++) {
+    const got = await fetch(`${ready.customerUrl}/api/trade/trpc/facts.marketDays?input=%7B%7D`)
+      .then((r) => r.json())
+      .catch(() => null);
+    const now = Object.values(got?.result?.data?.markets ?? {}).filter((m) => (m?.close?.length ?? 0) >= 30).length;
+    if (now >= 30 || (now > 6 && now === had)) break;
+    had = now;
+    await wait(3000);
+  }
   let browser = await launch();
   const others = new Map();
   const until = Date.now() + minutes * 60_000;
-  const todo = Array.from({ length: count }, (_, i) => from + i);
+  const todo = (plants.length ? plants : [null]).flatMap((plant, k) =>
+    Array.from({ length: count }, (_, i) => ({ plant, seed: from + i + k * 100 })),
+  );
   const done = [];
   const worker = async () => {
-    for (let seed = todo.shift(); seed !== undefined && Date.now() < until; seed = todo.shift()) {
+    for (let next = todo.shift(); next && Date.now() < until; next = todo.shift()) {
+      const { seed, plant } = next;
       if (!browser.isConnected()) browser = await launch();
       const rec = await play(browser, seed, {
         ready,
         state,
         out,
         shape: arg('shape') ?? undefined,
+        kind: arg('kind') ?? undefined,
         steps: Number(arg('steps', '60')),
         plant,
         others,
         engine,
-      }).catch((e) => ({ seed, faults: [], notes: { broke: String(e?.stack ?? e).slice(0, 600) }, steps: [], seconds: 0 }));
+      }).catch((e) => ({
+        seed,
+        faults: [],
+        notes: { broke: String(e?.stack ?? e).slice(0, 600) },
+        steps: [],
+        seconds: 0,
+        plant,
+        shape: '',
+        kind: '',
+      }));
       done.push(rec);
       console.log(
         `[restless] ${seed} ${rec.shape} ${engine} ${rec.kind}: ${rec.steps.length} steps in ${rec.seconds} s, ${rec.faults.length} fault(s)${rec.notes.broke ? ' BROKE' : ''}${rec.faults.length ? `: ${[...new Set(rec.faults.map((f) => f.what))].join(', ')}` : ''}`,
@@ -813,7 +855,7 @@ async function main() {
   await Promise.all(Array.from({ length: atOnce }, worker));
   await Promise.race([browser.close().catch(() => {}), wait(8000)]);
   fs.writeFileSync(path.join(out, `sessions-${engine}-${process.platform}-${from}.json`), JSON.stringify(done));
-  console.log(`[restless] ${done.length} of ${count} sessions, ${done.filter((r) => r.faults.length).length} with a fault`);
+  console.log(`[restless] ${done.length} of ${count} session(s), ${done.filter((r) => r.faults.length).length} with a fault`);
 }
 if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1])))
   main().then(

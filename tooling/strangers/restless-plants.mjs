@@ -135,7 +135,6 @@ export const PLANTS = {
     ends: true,
     async tour({ page, ready, trade, makeAccount, wait, dir }) {
       const { writeFileSync } = await import('node:fs');
-      await makeAccount();
       await trade();
       const dump = () =>
         [...document.querySelectorAll('data[value]')]

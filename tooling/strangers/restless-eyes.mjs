@@ -436,7 +436,13 @@ export function look() {
   ];
   const blocks = new Set();
   for (const { el, t, u } of texts) {
-    for (const [re, name] of bad) if (re.test(t)) add('odd words', el, `${name}: ${t}`, u, name);
+    const w = t.replace(/\S+@\S+/g, 'mail');
+    for (const [re, name] of bad) {
+      if (!re.test(w)) continue;
+      // Cents often stand in an element of their own: "−$0" and ".15" make one amount.
+      if (name === 'minus zero' && !re.test(clean(el.parentElement?.innerText ?? ''))) continue;
+      add('odd words', el, `${name}: ${t}`, u, name);
+    }
     let b = el;
     while (b.parentElement && /^inline/.test(css(b).display)) b = b.parentElement;
     blocks.add(b);
