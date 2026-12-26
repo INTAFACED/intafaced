@@ -494,3 +494,13 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
   label(bent[0]!, true);
   label(bent.at(-1)!, false);
 }
+
+/** Where the words beside the hand begin: on their side while there is room for all of them, else on the other one, and never outside the picture. */
+export function besideOf(x: number, wide: number, w: number, side: 'left' | 'right'): number {
+  const right = x + 14,
+    left = x - 14 - wide,
+    fits = { left: left >= 0, right: right + wide <= w },
+    to = fits[side] ? side : side === 'left' ? 'right' : 'left';
+  if (fits[to]) return to === 'left' ? left : right;
+  return Math.max(0, Math.min(right, w - wide));
+}

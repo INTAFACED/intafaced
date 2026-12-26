@@ -20,7 +20,22 @@ import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow, uncountedWords } from '../sheet/rows.ts';
-import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, wrapped, type Bend, type Mark, type Scale } from './hero-ink.ts';
+import {
+  besideOf,
+  FOOT,
+  GAP,
+  TOP,
+  drawLeft,
+  drawRight,
+  even,
+  gutOf,
+  pen,
+  scaleOf,
+  wrapped,
+  type Bend,
+  type Mark,
+  type Scale,
+} from './hero-ink.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
 import { fits, useGain, useSpans } from './reach.ts';
@@ -408,10 +423,10 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
               span={span}
               since={past[0]?.t ?? 0}
               near={(12 / Math.max(1, then - gut)) * ms}
-              style={{
-                ...(side === 'left' ? { right: w - x + 14 } : { left: x + 14 }),
-                ...(dotY < (TOP + bottom) / 2 ? { bottom: FOOT + 6 } : { top: TOP - 8 }),
-              }}
+              x={x}
+              w={w}
+              side={side}
+              style={dotY < (TOP + bottom) / 2 ? { bottom: FOOT + 6 } : { top: TOP - 8 }}
             />
           )}
         </>
@@ -432,14 +447,22 @@ function Told({
   span,
   since,
   near,
+  x,
+  w,
+  side,
   style,
 }: {
   span: Span;
   /** Where the picture begins. */ since: number;
   /** So close to a trade that ended, its name belongs here too. */ near: number;
+  /** Where the hand stands, and how wide the picture is. */ x: number;
+  w: number;
+  side: 'left' | 'right';
   style: React.CSSProperties;
 }): JSX.Element | null {
-  const plug = usePlug(),
+  const box = useRef<HTMLDivElement>(null),
+    [wide, measure] = useState(0),
+    plug = usePlug(),
     s = useAt((t) => {
       const at = t.at,
         line = (name: string, v: Dec | null, what = '', c = v ? tone(v) : ''): string =>
@@ -522,9 +545,10 @@ function Told({
         ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no ${bareWord}`, '', '', 'dim'].join('~')] : []),
       ].join('|');
     });
+  useOnLayout([s], () => measure(box.current?.offsetWidth ?? 0));
   if (!s) return null;
   return (
-    <div className="line-told" style={style}>
+    <div className="line-told" ref={box} style={{ ...style, left: besideOf(x, wide, w, side) }}>
       {s.split('|').map((row, i) => {
         const [name = '', what = '', v = '', c = ''] = row.split('~');
         return (
