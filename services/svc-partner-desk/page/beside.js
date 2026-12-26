@@ -1,6 +1,6 @@
 /** Beside your broker: what a trade costs a member here and there, what a leader earns, and the pane that makes the link. */
 import { climb } from './days.js';
-import { Dot, Lens, Mark, T, W, brief, cash, cost, draws, h, many, nth, put, s } from './kit.js';
+import { Dot, Lens, Mark, T, W, brief, cash, cost, draws, h, many, nice, nth, put, s } from './kit.js';
 import { go } from './page.js';
 import { person } from './person.js';
 import { D, ONE, api, isPractice } from './service.js';
@@ -29,15 +29,20 @@ const COSTS = {
     foot: 'There: about what a broker takes, so put in yours. Here: 0.009% for the exchange and 0.025% app fee each way. Nights are left out on both sides.',
   },
 };
+/** The leader's own income, before anything about what a member pays. */
+const YOU = 'YOU',
+  MONTHS = 12;
 export function makeBeside() {
-  let m = 'BTC',
+  let m = YOU,
     nights = 7;
   const there = Object.fromEntries(Object.entries(COSTS).map(([k, c]) => [k, { ...c.there, you: '' }]));
   const draw = h('div.draw', { tabindex: '0', role: 'slider', 'aria-label': 'Nights held', 'aria-valuemin': '0', 'aria-valuemax': '14' }),
     verdict = h('h3.verdict'),
     sub = h('p.dim', { style: 'margin:4px 0 10px;text-wrap:pretty' }),
     body = h('tbody'),
-    foot = h('p.small.foot');
+    foot = h('p.small.foot'),
+    headline = h('strong'),
+    under = h('p');
   const at = (side, n) => side.io + (side.year ? (100_000 * side.year * n) / 36_500 : 0),
     usd = (n) => cost(n.toFixed(6), 0),
     up = (n) => Math.ceil(Number(n.toFixed(6)));
@@ -51,7 +56,65 @@ export function makeBeside() {
     for (let n = 0; n <= 60; n++) if (at(t, n) >= at(c, n)) return n;
     return null;
   };
+  /** What their broker pays them. The number is only an example until they put in theirs. */
+  const broker = { each: '300', monthly: false };
+  /** The trading a leader expects, in the pane below. Whole numbers. */
+  const size = { people: '100', each: '5000', times: '4' };
+  /** What the app fee of a month brings: all of it, and the leader's part. Cut, never rounded up. */
+  const month = () => {
+    const traded = BigInt(size.people) * BigInt(size.each) * BigInt(size.times) * 2n * ONE,
+      fee = (traded * 25n) / 100_000n;
+    return { traded, fee, mine: (fee * BigInt(state.part)) / 100_000n };
+  };
+  /** Both incomes of the first `n` months, added up. */
+  const income = (n) => {
+    const once = D.of(broker.each || '0') * BigInt(size.people);
+    return { there: once * BigInt(broker.monthly ? n : n > 0 ? 1 : 0), here: month().mine * BigInt(n) };
+  };
+  /** The first month in which this link has brought as much as the broker, or null within the year. */
+  const even = () => {
+    for (let n = 1; n <= MONTHS; n++) if (income(n).here >= income(n).there && income(n).here > 0n) return n;
+    return null;
+  };
+  const drawIncome = (w, y) => {
+    const L = 56,
+      R = 12,
+      top = 22,
+      low = 22,
+      all = Array.from({ length: MONTHS + 1 }, (_, n) => income(n)),
+      num = (v) => Number(D.say(v)),
+      end = all[MONTHS],
+      max = Math.max(1, num(end.there), num(end.here)) * 1.1,
+      X = (n) => L + ((w - L - R) * n) / MONTHS,
+      Y = (v) => top + (y - top - low) * (1 - v / max),
+      line = (side) =>
+        all.reduce(
+          (d, x, n) => (n ? `${d}H${X(n).toFixed(1)}V${Y(num(x[side])).toFixed(1)}` : `M${X(0)} ${Y(num(x[side])).toFixed(1)}`),
+          '',
+        ),
+      hereY = Y(num(end.here)),
+      thereY = Y(num(end.there)),
+      // Two names on one line can't be read, so the lower one goes below its own.
+      near = Math.abs(hereY - thereY) < 30;
+    return [
+      nice(max).map((v) => [
+        s('line', { x1: L, x2: w - R, y1: Y(v), y2: Y(v), stroke: W.hair, 'stroke-dasharray': v ? '2 4' : null }),
+        T(L - 9, Y(v) + 4, `$${many(String(v))}`, { 'text-anchor': 'end' }),
+      ]),
+      [1, 3, 6, 9, 12].map((n) => T(X(n - 0.5), y - 4, n === 1 ? 'month 1' : String(n), { 'text-anchor': 'middle' })),
+      T(L, 9, 'What you’ve got in all, month by month'),
+      s('path', { d: line('there'), stroke: 'rgba(var(--t3),.55)', 'stroke-width': 1.5, fill: 'none' }),
+      s('path', { d: line('here'), stroke: W.line, 'stroke-width': 1.5, fill: 'none' }),
+      T(X(MONTHS) - 4, thereY + (near && thereY > hereY ? 17 : -8), 'your broker', { 'text-anchor': 'end', style: 'fill:var(--w2)' }),
+      T(X(MONTHS) - 4, hereY + (near && hereY >= thereY ? 17 : -8), 'this link', {
+        'text-anchor': 'end',
+        style: 'fill:var(--w1);font-weight:560',
+      }),
+      Dot(X(MONTHS), hereY),
+    ];
+  };
   const again = draws(draw, (w, y) => {
+    if (m === YOU) return drawIncome(w, y);
     if (!COSTS[m].year) {
       const a = there[m].io,
         b = COSTS[m].io,
@@ -142,6 +205,45 @@ export function makeBeside() {
       return h('span.field', null, unit === '$' ? '$' : null, i, unit === '%' ? '% a year' : null);
     };
   function rows() {
+    if (m === YOU) {
+      const paid = h('input', {
+        value: many(broker.each),
+        inputmode: 'decimal',
+        placeholder: 'yours',
+        'aria-label': 'What your broker pays you for each member, in dollars',
+        oninput: () => {
+          broker.each = /^\d{0,9}(\.\d{0,2})?/
+            .exec(paid.value.replace(/[^\d.]/g, ''))[0]
+            .replace(/^\./, '0.')
+            .replace(/\.$/, '');
+          say();
+        },
+      });
+      for (const k of ['each', 'first', 'year', 'both']) cells[k] = [h('td'), h('td'), h('td')];
+      put(
+        body,
+        h('tr', null, h('td', null, 'For each member'), h('td', null, h('span.field', null, '$', paid)), cells.each[2]),
+        h(
+          'tr',
+          null,
+          h('td', null, 'It’s paid'),
+          h(
+            'td',
+            null,
+            Press(broker.monthly ? 'every month' : 'once', () => {
+              broker.monthly = !broker.monthly;
+              rows();
+              say();
+            }),
+          ),
+          h('td', null, 'every month'),
+        ),
+        h('tr', null, h('td', null, 'First month'), cells.first[1], cells.first[2]),
+        h('tr.all', null, h('td', null, 'In a year'), cells.year[1], cells.year[2]),
+        h('tr', null, h('td', null, 'Both together'), h('td'), cells.both[2]),
+      );
+      return;
+    }
     const c = COSTS[m];
     for (const k of ['night', 'all', 'here', 'you']) cells[k] = [h('td'), h('td'), h('td')];
     put(
@@ -157,7 +259,57 @@ export function makeBeside() {
       h('tr', null, h('td', null, 'You get'), h('td', null, inp('you', '$')), cells.you[2]),
     );
   }
+  function sayIncome() {
+    const year = income(MONTHS),
+      first = income(1),
+      is = even(),
+      whole = (v) => cash(v, 0),
+      each = BigInt(size.people) ? month().mine / BigInt(size.people) : 0n;
+    put(cells.each[2], cash(each));
+    put(cells.first[1], whole(first.there));
+    put(cells.first[2], whole(first.here));
+    put(cells.year[1], whole(year.there));
+    put(cells.year[2], whole(year.here));
+    put(cells.both[2], whole(year.there + year.here));
+    if (!broker.each) {
+      put(verdict, `This link would bring you ${whole(year.here)} in a year.`);
+      put(sub, 'Put in what your broker pays you, and both stand side by side.');
+    } else if (year.there > year.here) {
+      put(verdict, `Your broker pays you more: ${whole(year.there)} against ${whole(year.here)} in a year.`);
+      put(
+        sub,
+        broker.monthly
+          ? 'So keep it. This link is for the crypto your members trade anyway, and it comes on top.'
+          : 'So keep it. This link comes on top, for the crypto your members trade anyway, and it goes on for as long as they trade.',
+      );
+    } else {
+      put(verdict, `This link brings you more: ${whole(year.here)} against ${whole(year.there)} in a year.`);
+      put(
+        sub,
+        is > 1
+          ? `From month ${is} on it has paid you more in all. Until then your broker is ahead.`
+          : 'It’s ahead from the first month on.',
+      );
+    }
+    put(
+      foot,
+      `An estimate and no promise. $300 is only an example, so put in what your broker really pays. Here: your ${state.part / 1000}% of the app fee, if your members trade as much as you set under “What do I earn?”.`,
+    );
+    draw.style.cursor = 'default';
+    again();
+  }
   function say() {
+    put(
+      headline,
+      m === YOU ? 'What does your broker pay you per member?' : 'Keep your broker for gold. This is your crypto link beside it.',
+    );
+    put(
+      under,
+      m === YOU
+        ? 'Keep it. This is your crypto link beside it, and here are both incomes.'
+        : 'The exchange itself pays you, inside every trade. When a day is over, you see its count beside ours.',
+    );
+    if (m === YOU) return sayIncome();
     const c = COSTS[m],
       t = there[m],
       a = at(t, nights),
@@ -216,7 +368,7 @@ export function makeBeside() {
     again();
   }
   const move = (e) => {
-    if (!COSTS[m].year) return;
+    if (!COSTS[m]?.year) return;
     const r = draw.getBoundingClientRect(),
       n = Math.max(0, Math.min(14, Math.round(((e.clientX - r.x - 46) / (r.width - 58)) * 14)));
     if (n !== nights) {
@@ -231,7 +383,7 @@ export function makeBeside() {
   draw.addEventListener('pointermove', (e) => (e.buttons || e.pointerType === 'mouse') && move(e));
   draw.addEventListener('keydown', (e) => {
     const x = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (x) {
+    if (x && COSTS[m]?.year) {
       nights = Math.max(0, Math.min(14, nights + x));
       say();
       e.preventDefault();
@@ -239,6 +391,7 @@ export function makeBeside() {
   });
   const pick = Lens(
     [
+      [YOU, 'You earn'],
       ['BTC', 'Bitcoin'],
       ['GOLD', 'Gold'],
       ['NDX', 'US Tech 100'],
@@ -249,22 +402,12 @@ export function makeBeside() {
       rows();
       say();
     },
-    'Market',
+    'What is compared',
   );
   const costPane = h(
     'section.pane.cost',
     { 'data-pane': '' },
-    h(
-      'div.c-head',
-      null,
-      h(
-        'div',
-        null,
-        h('strong', null, 'Keep your broker for gold. This is your crypto link beside it.'),
-        h('p', null, 'The exchange itself pays you, inside every trade. When a day is over, you see its count beside ours.'),
-      ),
-      pick,
-    ),
+    h('div.c-head', null, h('div', null, headline, under), pick),
     h(
       'div.c-two',
       null,
@@ -274,15 +417,14 @@ export function makeBeside() {
         { style: 'align-self:center' },
         verdict,
         sub,
-        h('table', null, h('thead', null, h('tr', null, h('th'), h('th', null, 'at your broker'), h('th', null, 'here'))), body),
+        h('table', null, h('thead', null, h('tr', null, h('th'), h('th', null, 'your broker'), h('th', null, 'here'))), body),
       ),
     ),
     foot,
   );
 
   // what do I earn
-  const size = { people: '100', each: '5000', times: '4' },
-    gets = h('span.fig'),
+  const gets = h('span.fig'),
     volume = h('span.dim'),
     tube = h('div.tube', { 'aria-hidden': 'true' }, h('i'), h('i.three')),
     keys = h('div.keys'),
@@ -295,6 +437,7 @@ export function makeBeside() {
       oninput: () => {
         size[key] = String(Math.min(1e9, Math.floor(N(i.value))));
         earn();
+        if (m === YOU) say();
       },
       onblur: () => {
         i.value = many(size[key]);
@@ -303,9 +446,7 @@ export function makeBeside() {
     return h('label.field', { style: `flex:${key === 'each' ? 1.35 : 1}` }, unit, i);
   };
   function earn() {
-    const v = BigInt(size.people) * BigInt(size.each) * BigInt(size.times) * 2n * ONE,
-      fee = (v * 25n) / 100_000n,
-      mine = (fee * BigInt(state.part)) / 100_000n;
+    const { traded: v, fee, mine } = month();
     put(gets, cash(mine, 0));
     put(volume, `a month, from ${brief(v)} of trading`);
     tube.children[0].style.flexGrow = state.part / 1000;
@@ -427,6 +568,7 @@ export function makeBeside() {
       onkeydown: (e) => e.key === 'Enter' && make.querySelector('.main-do')?.click(),
     }),
     nameField = h('div.field.tall', null, name),
+    known = h('input', { placeholder: '@nightshift', maxlength: '40', 'aria-label': 'Your name or handle, as your members know it' }),
     list = h('div'),
     err = h('div');
   const line = (a = '', p = '') =>
@@ -475,7 +617,11 @@ export function makeBeside() {
             .map((r) => [...r.querySelectorAll('input')].map((i) => i.value.trim()))
             .filter(([a, p], i) => a || (i === 0 && p))
             .map(([a, p]) => ({ address: a || person.wallet.address, share: share(p) }));
-          const desk = await api('POST', '/v1/desks', { name: name.value.trim(), recipients });
+          const desk = await api('POST', '/v1/desks', {
+            name: name.value.trim(),
+            ...(known.value.trim() ? { ledBy: known.value.trim() } : {}),
+            recipients,
+          });
           state.desk = desk.id;
           state.day = null;
           name.value = '';
@@ -493,6 +639,7 @@ export function makeBeside() {
       'div.body',
       null,
       h('div.group', null, h('label', null, 'Name of your group, as your members see it'), nameField),
+      h('div.group', null, h('label', null, 'Your name or handle, as they know you'), h('div.field', null, known)),
       h(
         'div.group',
         { style: 'margin-bottom:9px' },

@@ -51,6 +51,9 @@ export const settings = async () => (config ??= await api('GET', '/v1/config'));
 /** Whether the exchange is one of our own that plays Hyperliquid, with money that isn't real. The frame asks for the settings before it draws a room. */
 export const isPractice = () => config?.practice === true;
 
+/** Who paid and who counted, as it really was: in practice that isn't Hyperliquid. `first`: at the beginning of a sentence. */
+export const exchange = (first = false) => (isPractice() ? `${first ? 'T' : 't'}he exchange` : 'Hyperliquid');
+
 /** What the page asks Hyperliquid itself: prices, the markets, what an address pays there, and to allow a trading key. */
 export async function venue(path, body) {
   const { venueUrl } = await settings();
