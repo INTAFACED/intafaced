@@ -307,6 +307,12 @@ describe('our own reading of it', () => {
     expect(reading(get, about)).toMatchObject({ at: null });
     put('o', bad);
     expect(reading(get, about)).toBeNull();
+    // "ETH isn’t a market I know", to somebody who holds ETH while the list of markets doesn’t come (seen on the beta).
+    put('o', good([]));
+    for (const missing of ['loading', 'unread'] as const) {
+      says.set(ownListing, { missing, why: 'TEST' });
+      expect(reading(get, about), missing).toBeNull();
+    }
   });
 
   // Catches: "I haven’t seen the order book of BTC yet." of a long of 50 BTC with its stop, while the nearest lines held 30 and the market behind them
