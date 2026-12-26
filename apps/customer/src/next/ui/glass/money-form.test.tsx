@@ -486,3 +486,48 @@ test('money slider and share chips produce exact Dec amounts that never drift or
   expect(part('999999999.99', 2)).toBe('499999999.995');
   expect(part(null, 2)).toBe('0');
 });
+
+// Catches: the shares beside the places of one total coming to 99.9%, because each was rounded by itself (#18707).
+test('the shares of all the money add up to 100.0%, and what isn’t counted has none', () => {
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    place = (where: Place['where'], mayLeave: string, more: Partial<Place> = {}): Place =>
+      partial<Place>({ where, read: 'known', value: mayLeave, mayLeave, stuck: [], at: 0, ...more }),
+    behind = (amount: string): Partial<Place> => ({
+      stuck: [partial<Place['stuck'][number]>({ why: 'orders', words: 'Behind your orders', amount })],
+    }),
+    shares = (...places: Place[]): string[] => {
+      const plug = partial<Plug>({
+        money: partial<Money>({
+          activity: () => Object.assign(live(partial<Activity>({ lines: [] })), { older: async () => false }),
+          ways: live([]),
+          people: live([]),
+          moves: live([]),
+          places: live(places),
+          gaps: live([]),
+        }),
+        markets: live([]),
+        holdings: live([]),
+        account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+      });
+      act(() =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <MoneyRoom {...partial<RoomProps>({ trail: [] })} />
+          </HouseIs.Provider>,
+        ),
+      );
+      return [...box.querySelectorAll('.m-keys small')].map((x) => x.textContent!.split(',')[0]!);
+    };
+  try {
+    expect(shares(place('trading', '10', behind('10')), place('wallet', '10'))).toEqual(['33.4%', '33.3%', '33.3%']);
+    expect(shares(place('wallet', '7', { aside: true }), place('trading', '10', behind('10')), place('spending', '10'))).toEqual([
+      'not counted',
+      '33.4%',
+      '33.3%',
+      '33.3%',
+    ]);
+  } finally {
+    act(() => root.unmount());
+  }
+});
