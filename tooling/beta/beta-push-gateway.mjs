@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Beta-only local Web Push (RFC 8030 / 8291 / 8292) gateway speaking svc-notify's HTTP push contract.
+ * Approved by owner for closed-app urgent warnings (project-state decision PR #5728).
  *
  * Security invariants:
  * - Listens ONLY on 127.0.0.1 (never exposed off-box).
