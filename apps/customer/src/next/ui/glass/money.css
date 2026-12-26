@@ -1850,18 +1850,6 @@
   flex-direction: column;
   padding: 0 18px 12px;
 }
-/* In a narrow box the sum it began with is worth more than the minute it began. */
-.money .months .mo-in {
-  container: months / inline-size;
-}
-@container months (max-width: 330px) {
-  .money .mo-line.last > i {
-    display: none;
-  }
-  .money .mo-line.last .name {
-    flex: 1;
-  }
-}
 .money .mo-in .words {
   padding: 2px 0 0;
   font-size: 11px;
@@ -1927,6 +1915,18 @@
       color: var(--w1);
       font-weight: 570;
     }
+  }
+}
+/* In a narrow box the sum it began with is worth more than the minute it began. */
+.money .months .mo-in {
+  container: months / inline-size;
+}
+@container months (max-width: 330px) {
+  .money .mo-line.last > i {
+    display: none;
+  }
+  .money .mo-line.last .name {
+    flex: 1;
   }
 }
 /* Under the last line, so the button never lies over a figure. */
