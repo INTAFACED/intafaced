@@ -233,11 +233,7 @@ export const PLANTS = {
       await see();
       await shot('2-borrowed');
       step('press', { name: 'Desk' });
-      await page
-        .getByRole('button', { name: /^Desk$/ })
-        .or(page.getByRole('link', { name: /^Desk$/ }))
-        .first()
-        .click();
+      await page.getByRole('button', { name: 'Open the desk', exact: true }).first().click();
       await wait(6000);
       await see();
       await shot('3-desk');
