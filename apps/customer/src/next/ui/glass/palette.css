@@ -852,3 +852,17 @@
     --bf: 13px;
   }
 }
+/* On half a screen the list and what the chosen line does get the room's whole width, wider than the line they hang from. */
+@media (max-width: 1020px) {
+  .glass .palette.open:has(.answer, .none) {
+    width: calc(100vw - 404px);
+  }
+  .glass .found {
+    right: auto;
+    width: min(680px, 100vw - 98px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+    & .hint {
+      max-width: calc(54% - 20px);
+    }
+  }
+}

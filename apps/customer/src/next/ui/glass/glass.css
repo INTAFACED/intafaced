@@ -930,7 +930,13 @@ body {
   --need-height: 46px;
   & .need {
     min-height: var(--need-height);
+    padding-block: 5px;
     scroll-snap-align: start;
+  }
+  /* What happened and when is read to its end: it takes a second line before it is cut. */
+  & .need .name {
+    white-space: normal;
+    text-wrap: pretty;
   }
   & .need .name b {
     display: block;
@@ -1361,6 +1367,29 @@ body {
     max-height: calc(2 * var(--need-height));
   }
 }
+/* Several things that need the person share the row alone, and each keeps its words over its button. */
+@media (max-width: 1020px) {
+  .home .aside:has(> .needs ~ .needs) > :is(.coming, .movers) {
+    display: none;
+  }
+  .home .aside .needs {
+    & .list {
+      flex: 1 1 0;
+      min-height: 0;
+      max-height: none;
+    }
+    & .need {
+      flex-wrap: wrap;
+      row-gap: 6px;
+      & .name {
+        flex: 1 1 124px;
+      }
+      & em {
+        margin-inline-start: auto;
+      }
+    }
+  }
+}
 .home .watch {
   flex: 1 1 212px;
   min-height: 0;
@@ -1368,6 +1397,22 @@ body {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-auto-rows: minmax(92px, 1fr);
   gap: 11px;
+}
+@media (max-width: 1020px) and (max-height: 760px) {
+  .home .watch {
+    grid-auto-rows: minmax(70px, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .home .aside .needs .need .name {
+    flex-basis: 92px;
+  }
+  .home .watch {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .home .watch > :nth-child(n + 3) {
+    display: none;
+  }
 }
 .glass .fits {
   display: block;

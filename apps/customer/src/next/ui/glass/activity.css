@@ -395,6 +395,13 @@
     }
   }
 }
+/* A day of a hundred trades keeps all of them inside: they stand side by side without a gap. */
+.activity .a-blocks.crowd {
+  gap: 0 !important;
+  & i {
+    min-width: 0;
+  }
+}
 .activity .a-days.lit .a-blocks {
   & i:not(.on) b {
     --seen: 0.18;
@@ -1185,7 +1192,7 @@
   }
 }
 /* Below that a day is too narrow for its date and a sum in whole dollars side by side: both move to the edges, then get a little smaller. */
-@media (max-width: 1340px) {
+@media (min-width: 1161px) and (max-width: 1340px) {
   .activity .a-top {
     inset-inline: 6px;
     gap: 3px;
@@ -1194,7 +1201,7 @@
     padding-inline: 6px;
   }
 }
-@media (max-width: 1240px) {
+@media (min-width: 1161px) and (max-width: 1240px) {
   .activity {
     grid-template-columns: minmax(0, 1fr) 410px;
   }
@@ -1239,4 +1246,100 @@
   line-height: 16px;
   color: var(--w4);
   text-wrap: pretty;
+}
+/* Half a window: the days take the whole width, and what they came from and the list share the rest. */
+@media (max-width: 1160px) {
+  .activity {
+    grid-template: 92px minmax(0, 1fr) minmax(0, 0.86fr) / minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-areas: 'lead lead' 'cal cal' 'under list';
+    & .a-under {
+      grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    }
+    & .a-from {
+      grid-column: 1 / -1;
+    }
+  }
+  .activity.fresh {
+    grid-template: 92px minmax(0, 0.9fr) minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-areas: 'lead lead' 'cal cal' 'begin list';
+  }
+  .activity .a-ways {
+    flex-wrap: wrap;
+  }
+}
+/* Low as well: every trade stands in the list, so the best and the worst give way. */
+@media (max-width: 1160px) and (max-height: 819px) {
+  .activity .a-under {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    & .a-best,
+    & .a-worst {
+      display: none;
+    }
+  }
+}
+/* Narrower than that the list needs the whole width too. */
+@media (max-width: 860px) {
+  .activity {
+    grid-template: 92px minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template-areas: 'lead' 'cal' 'list';
+    & .a-under {
+      display: none;
+    }
+  }
+  .activity.fresh {
+    grid-template: 92px minmax(0, 0.8fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template-areas: 'lead' 'cal' 'begin';
+    & .a-list {
+      display: none;
+    }
+  }
+  .activity .a-top {
+    inset-inline: 5px;
+    gap: 3px;
+    & .a-date {
+      font-size: 11px;
+    }
+    & .a-fig {
+      font-size: 11.5px;
+      letter-spacing: -0.03em;
+    }
+  }
+  .activity .a-well,
+  .activity .a-names span {
+    padding-inline: 5px;
+  }
+  .activity .a-names > span:last-child {
+    padding-inline: 0;
+    white-space: nowrap;
+  }
+}
+/* A day has room for its date or its sum: the sum goes under the date. */
+@media (max-width: 760px) {
+  .activity .pane.a-lead {
+    gap: 14px;
+    padding-inline: 14px;
+  }
+  .activity .a-made strong {
+    font-size: 27px;
+    line-height: 34px;
+  }
+  .activity .a-lead :is(.a-course, .a-few) {
+    display: none;
+  }
+  .activity .a-facts {
+    flex: 1;
+    grid-template-columns: repeat(2, auto);
+    column-gap: 12px;
+  }
+  .activity .a-top {
+    flex-direction: column;
+    gap: 0;
+    & .a-fig {
+      flex: none;
+      text-align: start;
+    }
+  }
+  .activity .a-day .a-blocks {
+    top: 48px;
+  }
 }
