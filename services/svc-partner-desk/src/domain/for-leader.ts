@@ -1,11 +1,11 @@
 import { abs, formatAmount, parseAmount, sum, type Amount } from '@intafaced/money-math';
 import type { DeskView, StatementView } from '@intafaced/partner-desk-contract';
 import { sure } from '@intafaced/feature-kit';
-import { instant, type Context } from '../context.js';
+import { instant, type Context, type Tx } from '../context.js';
 import { Refusal } from '../errors.js';
 import type { Check, FullStatement } from './full-statement.js';
 import { CONDITION, MATCHED } from './judge.js';
-import { statement } from './statement.js';
+import { closeByHand, closeOfDay, closedByHand, statement } from './statement.js';
 
 /**
  * Everything a leader is told about their desk, and the only place where it is made. The rule: their own pay to the last decimal for each closed
@@ -63,11 +63,11 @@ async function todayOf(ctx: Context, desk: Desk, now: number): Promise<DeskView[
       };
 }
 
-/** The closed days, each with what the leader earned in its newest version. */
+/** The closed days, each with what the leader earned in its newest version. Of a day closed by hand it is that part, until the whole day is closed. */
 async function closedDays(ctx: Context, deskId: string): Promise<{ from: number; earned: Amount }[]> {
   const rows = await ctx.sql<{ from_ms: string; earned: string }[]>`
     SELECT DISTINCT ON (from_ms) from_ms, body -> 'totals' ->> 'earned' AS earned FROM partner_desk.statements
-    WHERE desk_id = ${deskId} AND state = 'closed' AND to_ms - from_ms = ${DAY_MS} ORDER BY from_ms, version DESC`;
+    WHERE desk_id = ${deskId} AND state = 'closed' AND to_ms - from_ms <= ${DAY_MS} ORDER BY from_ms, to_ms DESC, version DESC`;
   return rows.map((r) => ({ from: Number(r.from_ms), earned: parseAmount(r.earned) }));
 }
 
@@ -85,6 +85,11 @@ export async function earnedFor(ctx: Context, desk: Desk, now: number): Promise<
   };
 }
 
+const asItStands = (tx: Tx, hour: number) => tx`
+  told_hour_ms = ${hour}, told_here = m.left_at IS NULL,
+  told_signed = m.left_at IS NULL AND m.accepted_version = (SELECT max(version) FROM partner_desk.desk_splits s WHERE s.desk_id = m.desk_id)
+    AND CASE WHEN m.venue_max_read_ms IS NULL THEN m.told_signed ELSE m.venue_max_tenths_bp IS NOT DISTINCT FROM m.agreed_max_tenths_bp END`;
+
 /**
  * Keeps for each full hour what the leader is told of the members until the next one. The service does this by itself: taken when somebody
  * looks, two looks just before and just after the hour would show what happened in the seconds between them. While it is not known whether
@@ -93,10 +98,26 @@ export async function earnedFor(ctx: Context, desk: Desk, now: number): Promise<
 export async function keepTheHour(ctx: Context, now: number): Promise<void> {
   const hour = now - (now % HOUR_MS);
   await ctx.sql`
-    UPDATE partner_desk.members m SET told_hour_ms = ${hour}, told_here = m.left_at IS NULL,
-      told_signed = m.left_at IS NULL AND m.accepted_version = (SELECT max(version) FROM partner_desk.desk_splits s WHERE s.desk_id = m.desk_id)
-        AND CASE WHEN m.venue_max_read_ms IS NULL THEN m.told_signed ELSE m.venue_max_tenths_bp IS NOT DISTINCT FROM m.agreed_max_tenths_bp END
+    UPDATE partner_desk.members m SET ${asItStands(ctx.sql, hour)}
     WHERE m.told_hour_ms IS DISTINCT FROM ${hour} AND (m.left_at IS NULL OR m.told_here OR m.told_hour_ms IS NULL) AND extract(epoch FROM m.joined_at) * 1000 < ${hour}`;
+}
+
+/** In practice alone, see `closeByHand`: the day so far with its exact pay, and the members as they stand at the same moment. */
+export async function closeToday(ctx: Context, desk: Desk): Promise<StatementView> {
+  const { dayMs, closed } = await closeByHand(
+    ctx,
+    desk.id,
+    (tx, now) => tx`UPDATE partner_desk.members m SET ${asItStands(tx, now - (now % HOUR_MS))} WHERE m.desk_id = ${desk.id}`,
+  );
+  return closed ? closedFor(closed) : openFor(desk.id, { from: dayMs, to: dayMs + DAY_MS }, BEING_CLOSED);
+}
+const BEING_CLOSED = 'It is being closed. A trade that is still on its way is waited for, and then the exact amount stands here.';
+
+/** How the leader's own close of today stands. Null where a day only closes by itself. */
+export async function closeOfToday(ctx: Context, deskId: string, now: number): Promise<DeskView['closeToday']> {
+  if (ctx.env.PARTNER_DESK_PRACTICE !== 'on') return null;
+  const today = await closeOfDay(ctx, deskId, midnight(now));
+  return today === null ? { state: 'ready', upTo: null } : { state: today.isClosed ? 'closed' : 'closing', upTo: instant(today.upTo) };
 }
 
 /** One line for each person, also when they left and came back. Their number goes by who came first. */
@@ -109,7 +130,7 @@ export async function membersFor(ctx: Context, desk: Desk): Promise<Pick<DeskVie
       FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id JOIN partner_desk.members p ON p.id = o.member_id
       JOIN partner_desk.fee_shares s ON (s.account, s.filled_ms, s.coin, s.tid) = (f.account, f.filled_ms, f.coin, f.tid)
       WHERE o.desk_id = ${desk.id} AND s.role = 'recipient' AND EXISTS (
-        SELECT 1 FROM partner_desk.statements d WHERE d.desk_id = ${desk.id} AND d.state = 'closed' AND d.to_ms - d.from_ms = ${DAY_MS}
+        SELECT 1 FROM partner_desk.statements d WHERE d.desk_id = ${desk.id} AND d.state = 'closed' AND d.to_ms - d.from_ms <= ${DAY_MS}
           AND f.filled_ms < d.to_ms AND (f.filled_ms >= d.from_ms OR d.from_ms <= ${desk.created_ms}))
       GROUP BY p.account
     ) b USING (account)
@@ -169,6 +190,10 @@ function nextFor({ result, difference }: Check): string | null {
 export function closedFor(full: FullStatement): StatementView {
   const isOld = full.versions.some((v) => v.version > full.version);
   const told = (amount: string): string => (isOld ? aboutOf(amount) : amount);
+  const part =
+    Date.parse(full.to) % DAY_MS === 0
+      ? ''
+      : 'This is the day up to the moment you closed it. What was traded after that is counted when the whole day closes. ';
   const before = isOld
     ? `This is version ${full.version}, with rounded sums. A newer one holds. `
     : full.version > 1
@@ -183,7 +208,7 @@ export function closedFor(full: FullStatement): StatementView {
     version: full.version,
     versions: full.versions.map(({ version, result, closedAt }) => ({ version, result, closedAt: hourOf(closedAt) })),
     result: full.result,
-    words: `${before}${wordsFor(full, full.result, null)}`,
+    words: `${part}${before}${wordsFor(full, full.result, null)}`,
     earned: told(full.totals.earned),
     recipients: full.recipients.map(({ address, earned, check }) => ({
       address,
@@ -240,7 +265,7 @@ function periodOf(query: { from?: string | undefined; to?: string | undefined },
       'Ask for one whole day or one whole calendar month. The day named in "to" is not included.',
     );
   if (to <= Number(desk.created_ms))
-    throw new Refusal('statement.period_invalid', `This desk began on ${instant(firstDay).slice(0, 10)}. There is nothing before that.`);
+    throw new Refusal('statement.period_invalid', `This group began on ${instant(firstDay).slice(0, 10)}. There is nothing before that.`);
   if (from > now) throw new Refusal('statement.period_invalid', 'That time has not come yet.');
   return { from, to };
 }
@@ -253,13 +278,18 @@ export async function statementFor(
   const { now } = await ctx.venue.clock();
   const period = periodOf(query, desk, now);
   const isDay = period.to - period.from === DAY_MS;
+  const byHand = async (version?: number) => (isDay ? closedByHand(ctx, { deskId: desk.id, dayMs: period.from, version }) : null);
   // Nothing is worked out or asked for a time that cannot close yet.
   if (period.to + ctx.env.CLOSE_AFTER_MS >= now) {
+    const soFar = await byHand(query.version === undefined ? undefined : Number(query.version));
+    if (soFar) return closedFor(soFar);
     if (query.version !== undefined) throw new Refusal('statement.version_unknown', 'Only a closed day or month has versions.');
     return openFor(desk.id, period, isDay ? WHEN_IT_CLOSES : 'Counted when the month closes, about an hour after its last midnight UTC.');
   }
   const full = await statement(ctx, desk, { from: instant(period.from), to: instant(period.to), version: query.version });
   if (full.state === 'closed') return closedFor(full);
+  const part = await byHand();
+  if (part) return closedFor(part);
   return openFor(
     desk.id,
     period,

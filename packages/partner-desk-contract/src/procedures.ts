@@ -9,6 +9,7 @@ import {
   deskSchema,
   healthSchema,
   inviteSchema,
+  groupName,
   instantString,
   leaderPartSchema,
   membershipSchema,
@@ -108,10 +109,11 @@ export const PARTNER_DESK_CREATE = defineProcedure({
     'venue.unavailable',
     'owner.request_share_unset',
   ),
-  input: z.object({ name: z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,59}$/u), recipients: z.array(recipientSchema) }),
+  input: z.object({ name: groupName, recipients: z.array(recipientSchema) }),
   output: deskSchema,
   samples: [
     { verdict: 'accept', input: { name: 'Night desk', recipients: SAMPLE_RECIPIENTS } },
+    { verdict: 'accept', input: { name: 'Nino’s group', recipients: SAMPLE_RECIPIENTS } },
     { verdict: 'refuse', input: { name: '=1+1', recipients: SAMPLE_RECIPIENTS } },
   ],
 });
@@ -415,6 +417,31 @@ export const PARTNER_DESK_STATEMENT = defineProcedure({
     { verdict: 'accept', input: { from: '2026-12-01', to: '2026-12-02' } },
     { verdict: 'refuse', input: { format: 'pdf' } },
   ],
+});
+
+/**
+ * In practice alone, where the money isn't real: closes the day so far, by the same count that closes it at night, once for each desk and
+ * UTC day. What is traded afterwards is counted when the whole day closes. A day that is over and still waits for its hour is closed first,
+ * and leaves today's own close unused. The answer is the statement of the day it closed, `open` while it is still being counted. Asked
+ * again, it gives the same one back.
+ */
+export const PARTNER_DESK_CLOSE_TODAY = defineProcedure({
+  name: 'partnerDesk.desks.closeToday',
+  service,
+  transport: 'http',
+  method: 'POST',
+  path: '/v1/desks/:id/close-today',
+  params: deskParams,
+  access: signedIn,
+  refusals: refusalsOf(
+    'session.required',
+    'desk.not_found',
+    'desk.not_yours',
+    'statement.closes_by_itself',
+    'venue.unavailable',
+    'owner.request_share_unset',
+  ),
+  output: statementSchema,
 });
 
 export const PARTNER_DESK_HEALTH = defineProcedure({

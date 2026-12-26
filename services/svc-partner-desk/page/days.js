@@ -143,12 +143,13 @@ export function firstDay({ from, now }) {
   };
 }
 
-/** One bar for each closed day, and an open place for today. A day that did not fit says why where it stands. `days`: { date, v, result, wrong }. */
-export function bars({ days, now, on, pick, hover = () => {}, slots = Math.max(9, days.length + 1) }) {
+/** One bar for each closed day, and an open place for today, unless today is closed already: then `now` is null. A day that did not fit says why where it stands. `days`: { date, v, result, wrong }. */
+export function bars({ days, now: open, on, pick, hover = () => {}, slots = Math.max(9, days.length + 1) }) {
   return (w, y) => {
     const top = 58,
       foot = 36,
       base = y - foot,
+      now = open ?? { date: days.at(-1).date, about: null },
       max = Math.max(0.01, now.about ?? 0, ...days.map((d) => d.v)),
       step = w / slots,
       k = Math.min(26, step * 0.62),
@@ -213,7 +214,7 @@ export function bars({ days, now, on, pick, hover = () => {}, slots = Math.max(9
       );
     };
     const last = days.reduce((a, d, i) => (d.wrong ? i : a), -1),
-      n = days.length,
+      n = open ? days.length : days.length - 1,
       x = X(n),
       lit = on === now.date,
       h = now.about ? Math.max(3, H(now.about)) : 0;
@@ -222,25 +223,26 @@ export function bars({ days, now, on, pick, hover = () => {}, slots = Math.max(9
       s('line', { x1: 0, x2: w, y1: base, y2: base, stroke: W.dim }),
       days.map(of),
       last >= 0 ? why(days[last], last) : null,
-      s(
-        'g',
-        { class: 'bar-of', onclick: () => pick(now.date) },
-        s('rect', { class: 'hit', x: x - step / 2, y: 0, width: step, height: y }),
-        h
-          ? s('rect', {
-              x: x - k / 2 + 0.6,
-              y: base - h,
-              width: k - 1.2,
-              height: h,
-              rx: 1.5,
-              fill: lit ? 'rgba(var(--t2),.2)' : 'none',
-              stroke: 'rgba(var(--t2),.7)',
-              'stroke-dasharray': '3 3',
-            })
-          : null,
-        h ? T(x, base - h - 6, cash(String(now.about), 0), { 'text-anchor': 'middle', style: lit ? 'fill:var(--w1)' : '' }) : null,
-        under(n, now.date, lit, s('circle', { cx: x, cy: y - 8, r: 2.6, fill: 'none', stroke: 'rgba(var(--t2),.7)' })),
-      ),
+      open &&
+        s(
+          'g',
+          { class: 'bar-of', onclick: () => pick(now.date) },
+          s('rect', { class: 'hit', x: x - step / 2, y: 0, width: step, height: y }),
+          h
+            ? s('rect', {
+                x: x - k / 2 + 0.6,
+                y: base - h,
+                width: k - 1.2,
+                height: h,
+                rx: 1.5,
+                fill: lit ? 'rgba(var(--t2),.2)' : 'none',
+                stroke: 'rgba(var(--t2),.7)',
+                'stroke-dasharray': '3 3',
+              })
+            : null,
+          h ? T(x, base - h - 6, cash(String(now.about), 0), { 'text-anchor': 'middle', style: lit ? 'fill:var(--w1)' : '' }) : null,
+          under(n, now.date, lit, s('circle', { cx: x, cy: y - 8, r: 2.6, fill: 'none', stroke: 'rgba(var(--t2),.7)' })),
+        ),
       // The days to come: a group in its first week sees the week ahead, not a hole.
       Array.from({ length: slots - n - 1 }, (_, i) =>
         T(X(n + 1 + i), y - 21, String(new Date(Date.parse(now.date) + (i + 1) * 86_400_000).getUTCDate()), {

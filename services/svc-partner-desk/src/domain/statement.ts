@@ -70,10 +70,11 @@ export async function recipientsToRead(ctx: Context): Promise<string[]> {
       JOIN partner_desk.desk_split_recipients p ON p.desk_id = o.desk_id AND p.version = o.split_version
       WHERE NOT o.settled AND NOT o.size_unsure AND o.state <> 'prepared'
     ), closing AS (
-      SELECT p.address AS recipient, max(c.to_ms) + ${ctx.env.CLOSE_AFTER_MS} AS closes_at, bool_or(c.anew) AS anew
-      FROM (SELECT desk_id, to_ms, false AS anew FROM partner_desk.statements WHERE state = 'closing'
-            UNION ALL SELECT desk_id, to_ms, looks = 0 FROM partner_desk.statement_checks WHERE next_at IS NOT NULL) c
-      JOIN partner_desk.desk_split_recipients p USING (desk_id) WHERE c.to_ms + ${ctx.env.CLOSE_AFTER_MS} <= ${now} GROUP BY p.address
+      SELECT p.address AS recipient, max(c.closes_at) AS closes_at, bool_or(c.anew) AS anew
+      FROM (SELECT desk_id, to_ms + CASE WHEN by_hand THEN 0 ELSE ${ctx.env.CLOSE_AFTER_MS}::bigint END AS closes_at, false AS anew
+            FROM partner_desk.statements WHERE state = 'closing'
+            UNION ALL SELECT desk_id, to_ms + ${ctx.env.CLOSE_AFTER_MS}::bigint, looks = 0 FROM partner_desk.statement_checks WHERE next_at IS NOT NULL) c
+      JOIN partner_desk.desk_split_recipients p USING (desk_id) WHERE c.closes_at <= ${now} GROUP BY p.address
     )
     SELECT a.recipient
     FROM (SELECT recipient FROM traded UNION SELECT recipient FROM waiting UNION SELECT recipient FROM closing) a
@@ -106,7 +107,15 @@ async function totalsOf(tx: Tx, { deskId, fromMs, toMs }: { deskId: string; from
 /** Everything the judge needs to know about one address. */
 async function verdictOn(
   ctx: Context,
-  { tx, deskId, address, fromMs, toMs, now }: { tx: Tx; deskId: string; address: string; fromMs: number; toMs: number; now: number },
+  {
+    tx,
+    deskId,
+    address,
+    fromMs,
+    toMs,
+    now,
+    byHand,
+  }: { tx: Tx; deskId: string; address: string; fromMs: number; toMs: number; now: number; byHand: boolean },
 ): Promise<{ verdict: Verdict; differences: Check['differences']; elsewhere: IncompleteOrder[]; hiding: HiddenOrder[] }> {
   const readings = await tx<
     { read_at: string; read_started: string; begun_no: string | null; ended_no: string | null; builder_rewards: string }[]
@@ -193,9 +202,9 @@ async function verdictOn(
     from: fromMs,
     to: toMs,
     now,
-    closesAt: toMs + ctx.env.CLOSE_AFTER_MS,
+    closesAt: toMs + (byHand ? 0 : ctx.env.CLOSE_AFTER_MS),
     confirmMs: confirmMs(ctx),
-    knownUpTo: (await completeUpTo(ctx, { tx, of: { address }, now })).happened,
+    knownUpTo: (await completeUpTo(ctx, { tx, of: { address }, now, byHand })).happened,
     underWay: sure(order).since === null ? null : Number(sure(order).since),
     neverListed: timesOf(false),
     unsure: [...timesOf(true), ...hiding.map((o) => ({ from: Number(o.since), to: Number(o.last) }))],
@@ -276,7 +285,7 @@ const inWordsOf = (o: IncompleteOrder) => ({
  */
 async function completeUpTo(
   ctx: Context,
-  { tx, of, now }: { tx: Tx; of: { deskId: string } | { address: string }; now: number },
+  { tx, of, now, byHand }: { tx: Tx; of: { deskId: string } | { address: string }; now: number; byHand: boolean },
 ): Promise<{ carried: number; happened: number }> {
   const whose =
     'deskId' in of
@@ -292,7 +301,8 @@ async function completeUpTo(
         OR (o.state = 'not_placed' AND o.signed_body IS NOT NULL AND coalesce(o.absent_ms, 0) < o.expires_after + ${ctx.env.ORDER_SURE_GONE_MS}))
       GROUP BY a.account) x`;
   return {
-    carried: Math.min(now - ctx.env.VENUE_LAG_MS - CLOCK_MARGIN_MS, Number(sure(open).carried ?? Number.POSITIVE_INFINITY)),
+    // The exchange that people practise on is one program of ours. It has no second server that could be behind, and one clock.
+    carried: Math.min(byHand ? now : now - ctx.env.VENUE_LAG_MS - CLOCK_MARGIN_MS, Number(sure(open).carried ?? Number.POSITIVE_INFINITY)),
     happened: Number(sure(open).happened ?? Number.POSITIVE_INFINITY),
   };
 }
@@ -358,7 +368,18 @@ async function computeFrom(
     toMs,
     state,
     asked,
-  }: { tx: Tx; now: number; deskId: string; period: string; shownFrom: number; toMs: number; state: 'open' | 'closed'; asked: Asked },
+    byHand,
+  }: {
+    tx: Tx;
+    now: number;
+    deskId: string;
+    period: string;
+    shownFrom: number;
+    toMs: number;
+    state: 'open' | 'closed';
+    asked: Asked;
+    byHand: boolean;
+  },
 ): Promise<Computed & { tooMuch: string[] }> {
   // A trade can carry a time that is a little early. One from before the desk's first day belongs to that day: it has no other.
   const [desk] = await tx<{ created_ms: string }[]>`SELECT created_ms FROM partner_desk.desks WHERE id = ${deskId}`;
@@ -403,7 +424,20 @@ async function computeFrom(
   const ofOtherDesks: NonNullable<FullStatement['unsureOrdersOfOtherDesks']> = [];
   const hiding = new Map<string, HiddenOrder>();
   for (const [address, amount] of earned) {
-    const { verdict: v, differences, elsewhere, hiding: near } = await verdictOn(ctx, { tx, deskId, address, fromMs, toMs, now });
+    const {
+      verdict: v,
+      differences,
+      elsewhere,
+      hiding: near,
+    } = await verdictOn(ctx, {
+      tx,
+      deskId,
+      address,
+      fromMs,
+      toMs,
+      now,
+      byHand,
+    });
     recipients.push({
       address,
       earned: formatAmount(amount),
@@ -476,7 +510,7 @@ async function computeFrom(
     GROUP BY o.id HAVING bool_or(abs(f.price * f.size * coalesce(o.fee_tenths_bp, s.fee_tenths_bp) / 100000 - f.builder_fee) > ${FEE_ROUNDING}::numeric) ORDER BY o.prepared_ms`;
   const results: StatementResult[] = recipients.map((r) => r.check.result);
   if (without.length > 0) results.push('fee_missing');
-  const complete = (await completeUpTo(ctx, { tx, of: { deskId }, now })).carried;
+  const complete = (await completeUpTo(ctx, { tx, of: { deskId }, now, byHand })).carried;
   // While trades are still to come, nothing is called matched, however well the money fits.
   const missing = toCome > 0 || givenUp > 0 || (state === 'closed' && complete < toMs);
   if (missing) results.push('pending');
@@ -488,7 +522,7 @@ async function computeFrom(
         c.result = 'pending';
         c.reason = missing
           ? 'What was read so far adds up, but trades of this time can still be missing.'
-          : 'What was read of this address so far adds up, but another address of this desk is not certain yet.';
+          : 'What was read of this address so far adds up, but another address of this group is not certain yet.';
       }
   // By account, so that whoever reads this can tell whom it concerns, and each order with both sizes.
   const incomplete = (
@@ -610,11 +644,21 @@ async function compute(
     toMs,
     state,
     asked,
-  }: { deskId: string; period: string; fromMs: number; toMs: number; state: 'open' | 'closed'; asked: Asked },
+    byHand = false,
+  }: {
+    deskId: string;
+    period: string;
+    fromMs: number;
+    toMs: number;
+    state: 'open' | 'closed';
+    asked: Asked;
+    /** Closed by the leader's hand, in practice: nothing is waited for that only a real exchange needs. All else is the same. */
+    byHand?: boolean | undefined;
+  },
 ): Promise<Computed> {
   const { now } = await ctx.venue.clock();
   const { tooMuch, ...computed } = await ctx.sql.begin('ISOLATION LEVEL REPEATABLE READ READ ONLY', (tx) =>
-    computeFrom(ctx, { tx, now, deskId, period, shownFrom: fromMs, toMs, state, asked }),
+    computeFrom(ctx, { tx, now, deskId, period, shownFrom: fromMs, toMs, state, asked, byHand: byHand && isPractice(ctx) }),
   );
   for (const address of tooMuch) await searchFor(ctx, address, now);
   return computed;
@@ -699,7 +743,7 @@ export async function statement(
   const fromMs = book ? wantedFrom : Math.max(wantedFrom ?? firstDay, firstDay);
   const until = Math.min(wantedTo ?? Number.POSITIVE_INFINITY, clock.now + 1);
   if (until <= created)
-    throw new Refusal('statement.period_invalid', `This desk began on ${instant(created).slice(0, 10)}. There is nothing before that.`);
+    throw new Refusal('statement.period_invalid', `This group began on ${instant(created).slice(0, 10)}. There is nothing before that.`);
   if (fromMs >= until)
     throw new Refusal(
       'statement.period_invalid',
@@ -831,14 +875,21 @@ async function meanToClose(
 /** Can be cut off anywhere and started again: until the last step nothing but the intent is stored. */
 async function close(
   ctx: Context,
-  { deskId, period, fromMs, toMs, version }: { deskId: string; period: string; fromMs: number; toMs: number; version?: number | undefined },
+  {
+    deskId,
+    period,
+    fromMs,
+    toMs,
+    version,
+    byHand,
+  }: { deskId: string; period: string; fromMs: number; toMs: number; version?: number | undefined; byHand?: boolean | undefined },
 ): Promise<FullStatement> {
   const done = await closedVersion(ctx, { deskId, period, version });
   if (done) return done;
-  await meanToClose(ctx, { deskId, period, fromMs, toMs });
+  if (!byHand) await meanToClose(ctx, { deskId, period, fromMs, toMs });
   await ctx.stopPoint('statement_started');
   const asked = await refresh(ctx, deskId, toMs);
-  const { view, final, stirred } = await compute(ctx, { deskId, period, fromMs, toMs, state: 'closed', asked });
+  const { view, final, stirred } = await compute(ctx, { deskId, period, fromMs, toMs, state: 'closed', asked, byHand });
   await ctx.stopPoint('statement_computed');
   // Not everything is known yet: the period stays open, and the next pass tries again.
   if (!final) return { ...view, state: 'open' };
@@ -888,7 +939,7 @@ const contentOf = (
 /** Works a closed statement out again. If it was wrong, the right one becomes a new version beside it. */
 async function recheck(
   ctx: Context,
-  row: { desk_id: string; period: string; from_ms: string; to_ms: string; looks: number },
+  row: { desk_id: string; period: string; from_ms: string; to_ms: string; looks: number; by_hand: boolean },
 ): Promise<void> {
   // It asks nothing itself: it works with what the service has read since, and the new version says so.
   const { view, final, stirred } = await compute(ctx, {
@@ -902,6 +953,7 @@ async function recheck(
       venue_missed: null,
       venue_asked: 'not_asked',
     },
+    byHand: row.by_hand,
   });
   const wait = final ? RECHECK_FIRST_MS * 2 ** Math.min(row.looks, 7) : Math.min(RECHECK_FIRST_MS, ctx.env.TOTAL_READ_EVERY_MS);
   const again = !final || (view.result !== 'matched' && row.looks < RECHECKS);
@@ -912,8 +964,8 @@ async function recheck(
       SELECT version, body FROM partner_desk.statements
       WHERE desk_id = ${row.desk_id} AND period = ${row.period} AND state = 'closed' ORDER BY version DESC LIMIT 1`;
     if (final && last && contentOf(last.body) !== contentOf(view))
-      await tx`INSERT INTO partner_desk.statements (desk_id, period, version, from_ms, to_ms, state, result, body, closed_at)
-               VALUES (${row.desk_id}, ${row.period}, ${last.version + 1}, ${row.from_ms}, ${row.to_ms}, 'closed', ${view.result}, ${ctx.sql.json(view)}, now())
+      await tx`INSERT INTO partner_desk.statements (desk_id, period, version, from_ms, to_ms, state, result, body, closed_at, by_hand)
+               VALUES (${row.desk_id}, ${row.period}, ${last.version + 1}, ${row.from_ms}, ${row.to_ms}, 'closed', ${view.result}, ${ctx.sql.json(view)}, now(), ${row.by_hand})
                ON CONFLICT DO NOTHING`;
     await tx`UPDATE partner_desk.statement_checks SET next_at = ${again ? new Date(Date.now() + wait) : null}, looks = looks + ${final ? 1 : 0},
                reach_ms = ${final ? tx`${reachOf(view)}` : tx`reach_ms`}
@@ -926,6 +978,20 @@ const statementWaits = new Map<Context, Waits>();
 const lastLook = new WeakMap<Context, number>();
 /** As many as one pass begins. The rest have their turn in the next ones, so that midnight does not ask for every desk at once. */
 const BEGIN_AT_ONCE = 3;
+/** The whole days with trades that were over by then and that nobody has begun to close. Of one desk: also those that are being closed. */
+const daysNotClosed = (ctx: Context, { over, deskId }: { over: number; deskId?: string }) => ctx.sql<
+  { desk_id: string; from_ms: string }[]
+>`
+    SELECT desk_id, from_ms::text FROM (
+      SELECT DISTINCT o.desk_id, greatest(f.filled_ms, d.created_ms) / ${DAY_MS}::bigint * ${DAY_MS}::bigint AS from_ms
+      FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id JOIN partner_desk.desks d ON d.id = o.desk_id
+      ${deskId === undefined ? ctx.sql`` : ctx.sql`WHERE d.id = ${deskId}`}
+    ) t
+    WHERE from_ms + ${DAY_MS} < ${over}
+      AND NOT EXISTS (SELECT 1 FROM partner_desk.statements s WHERE s.desk_id = t.desk_id AND s.from_ms = t.from_ms AND s.to_ms = t.from_ms + ${DAY_MS}
+        ${deskId === undefined ? ctx.sql`` : ctx.sql`AND s.state = 'closed'`})
+    ORDER BY from_ms, desk_id LIMIT ${BEGIN_AT_ONCE}`;
+
 /**
  * Every day with trades closes by itself, whether its leader looks or not: what they are told of their pay and of their members comes from
  * closed days alone. Here only the intent is stored, and `finishClosing` does the work.
@@ -934,15 +1000,7 @@ async function beginClosing(ctx: Context): Promise<void> {
   const passed = performance.now() - (lastLook.get(ctx) ?? Number.NEGATIVE_INFINITY);
   if (passed < Math.min(ctx.env.TOTAL_READ_EVERY_MS, 60_000)) return;
   const { now } = await ctx.venue.clock();
-  const over = now - ctx.env.CLOSE_AFTER_MS;
-  const days = await ctx.sql<{ desk_id: string; from_ms: string }[]>`
-    SELECT desk_id, from_ms::text FROM (
-      SELECT DISTINCT o.desk_id, greatest(f.filled_ms, d.created_ms) / ${DAY_MS}::bigint * ${DAY_MS}::bigint AS from_ms
-      FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id JOIN partner_desk.desks d ON d.id = o.desk_id
-    ) t
-    WHERE from_ms + ${DAY_MS} < ${over}
-      AND NOT EXISTS (SELECT 1 FROM partner_desk.statements s WHERE s.desk_id = t.desk_id AND s.from_ms = t.from_ms AND s.to_ms = t.from_ms + ${DAY_MS})
-    ORDER BY from_ms, desk_id LIMIT ${BEGIN_AT_ONCE}`;
+  const days = await daysNotClosed(ctx, { over: now - ctx.env.CLOSE_AFTER_MS });
   for (const { desk_id: deskId, from_ms } of days) {
     const [fromMs, toMs] = [Number(from_ms), Number(from_ms) + DAY_MS];
     await meanToClose(ctx, { deskId, period: `${instant(fromMs)}/${instant(toMs)}`, fromMs, toMs });
@@ -955,21 +1013,30 @@ export async function finishClosing(ctx: Context): Promise<void> {
   await beginClosing(ctx);
   const waits = statementWaits.get(ctx) ?? new Waits(ctx.env.SYNC_EVERY_MS, 600_000);
   statementWaits.set(ctx, waits);
-  const closing = await ctx.sql<{ desk_id: string; period: string; from_ms: string; to_ms: string }[]>`
-    SELECT desk_id, period, from_ms, to_ms FROM partner_desk.statements WHERE state = 'closing' ORDER BY started_at`;
+  const closing = await ctx.sql<{ desk_id: string; period: string; from_ms: string; to_ms: string; by_hand: boolean }[]>`
+    SELECT desk_id, period, from_ms, to_ms, by_hand FROM partner_desk.statements WHERE state = 'closing' ORDER BY started_at`;
   for (const r of closing) {
     const key = `${r.desk_id} ${r.period}`;
-    if (!waits.due(key)) continue;
+    // Somebody sits in front of one that was closed by hand, so it has its turn in every pass.
+    if (!r.by_hand && !waits.due(key)) continue;
     waits.longer(key);
     try {
-      if ((await close(ctx, { deskId: r.desk_id, period: r.period, fromMs: Number(r.from_ms), toMs: Number(r.to_ms) })).state === 'closed')
-        waits.clear(key);
+      const { state } = await close(ctx, {
+        deskId: r.desk_id,
+        period: r.period,
+        fromMs: Number(r.from_ms),
+        toMs: Number(r.to_ms),
+        byHand: r.by_hand,
+      });
+      if (state === 'closed') waits.clear(key);
     } catch (error) {
       ctx.warn(`closing ${key} failed`, error);
     }
   }
-  const due = await ctx.sql<{ desk_id: string; period: string; from_ms: string; to_ms: string; looks: number }[]>`
-    SELECT desk_id, period, from_ms, to_ms, looks FROM partner_desk.statement_checks c WHERE next_at <= now()
+  const due = await ctx.sql<{ desk_id: string; period: string; from_ms: string; to_ms: string; looks: number; by_hand: boolean }[]>`
+    SELECT desk_id, period, from_ms, to_ms, looks,
+      (SELECT bool_or(s.by_hand) FROM partner_desk.statements s WHERE s.desk_id = c.desk_id AND s.period = c.period) AS by_hand
+    FROM partner_desk.statement_checks c WHERE next_at <= now()
       AND EXISTS (SELECT 1 FROM partner_desk.statements s WHERE s.desk_id = c.desk_id AND s.period = c.period AND s.state = 'closed')
     ORDER BY next_at LIMIT 50`;
   for (const r of due) {
@@ -977,4 +1044,67 @@ export async function finishClosing(ctx: Context): Promise<void> {
     await ctx.sql`UPDATE partner_desk.statement_checks SET next_at = now() + interval '10 minutes' WHERE desk_id = ${r.desk_id} AND period = ${r.period}`;
     await recheck(ctx, r).catch((error: unknown) => ctx.warn(`working ${r.desk_id} ${r.period} out again failed`, error));
   }
+}
+
+const isPractice = (ctx: Context): boolean => ctx.env.PARTNER_DESK_PRACTICE === 'on';
+
+/** How the leader's own close of this day stands. Null: they have not asked for it. */
+export async function closeOfDay(ctx: Context, deskId: string, dayMs: number): Promise<{ upTo: number; isClosed: boolean } | null> {
+  const [row] = await ctx.sql<{ to_ms: string; state: string }[]>`
+    SELECT to_ms, state FROM partner_desk.statements
+    WHERE desk_id = ${deskId} AND from_ms = ${dayMs} AND to_ms % ${DAY_MS}::bigint <> 0 ORDER BY version DESC LIMIT 1`;
+  return row ? { upTo: Number(row.to_ms), isClosed: row.state === 'closed' } : null;
+}
+
+/** What the leader closed by hand of this day: the whole of it, or else the part up to their press. Null: nothing yet. */
+export async function closedByHand(
+  ctx: Context,
+  { deskId, dayMs, version }: { deskId: string; dayMs: number; version?: number | undefined },
+): Promise<FullStatement | null> {
+  const [row] = await ctx.sql<{ period: string }[]>`
+    SELECT period FROM partner_desk.statements
+    WHERE desk_id = ${deskId} AND from_ms = ${dayMs} AND by_hand AND state = 'closed' AND to_ms - from_ms <= ${DAY_MS}
+    ORDER BY to_ms DESC LIMIT 1`;
+  return row ? closedVersion(ctx, { deskId, period: row.period, version }) : null;
+}
+
+/**
+ * In practice alone: closes now what would close at night, by the same count, so that somebody who tries it sees the pay arrive. A day that is
+ * over and still waits for its hour comes first, whole. Otherwise it is today up to this moment, once for each desk and UTC day; what is
+ * traded after that is counted when the whole day closes, and that statement takes the place of this one. `tell` runs together with the
+ * intent, so what the leader is told of their members is from the same moment.
+ *
+ * Asked again, it goes on with the one that was asked for. It never says that nobody has traded: whoever asks every second would learn
+ * the second of the first trade.
+ */
+export async function closeByHand(
+  ctx: Context,
+  deskId: string,
+  tell: (tx: Tx, now: number) => Promise<unknown>,
+): Promise<{ dayMs: number; closed: FullStatement | null }> {
+  if (!isPractice(ctx))
+    throw new Refusal(
+      'statement.closes_by_itself',
+      'A day closes by itself, about an hour after midnight UTC. It can be closed by hand only where the money isn’t real.',
+    );
+  const now = await ctx.venue.time();
+  const [waiting] = await daysNotClosed(ctx, { over: now, deskId });
+  const fromMs = waiting ? Number(waiting.from_ms) : now - (now % DAY_MS);
+  const wanted = waiting ? fromMs + DAY_MS : Math.max(now, fromMs + 1);
+  await ctx.sql.begin(async (tx) => {
+    const period = `${instant(fromMs)}/${instant(wanted)}`;
+    const [begun] = waiting
+      ? await tx`INSERT INTO partner_desk.statements (desk_id, period, from_ms, to_ms, state, by_hand) VALUES (${deskId}, ${period}, ${fromMs}, ${wanted}, 'closing', true)
+                 ON CONFLICT (desk_id, period, version) DO UPDATE SET by_hand = true WHERE statements.state = 'closing' RETURNING period`
+      : await tx`INSERT INTO partner_desk.statements (desk_id, period, from_ms, to_ms, state, by_hand) VALUES (${deskId}, ${period}, ${fromMs}, ${wanted}, 'closing', true)
+                 ON CONFLICT DO NOTHING RETURNING period`;
+    if (!begun) return;
+    await tx`INSERT INTO partner_desk.statement_checks (desk_id, period, from_ms, to_ms) VALUES (${deskId}, ${period}, ${fromMs}, ${wanted}) ON CONFLICT DO NOTHING`;
+    await tell(tx, now);
+  });
+  const toMs = waiting ? wanted : sure(await closeOfDay(ctx, deskId, fromMs)).upTo;
+  // What was asked just before the press is from before it.
+  refreshed.delete(deskId);
+  const full = await close(ctx, { deskId, period: `${instant(fromMs)}/${instant(toMs)}`, fromMs, toMs, byHand: true });
+  return { dayMs: fromMs, closed: full.state === 'closed' ? full : null };
 }

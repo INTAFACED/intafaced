@@ -11,6 +11,20 @@ export const signatureString = z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'a 65-by
 export const instantString = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, 'a UTC instant with milliseconds');
 export const uuidString = z.string().guid();
 
+const EMOJI = '\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicator}';
+/**
+ * The name of a group, in any language. It begins with a letter, a number or an emoji, so that no table takes it for a formula. Nothing in it
+ * is invisible or turns the text around: what a member reads is what the leader wrote.
+ */
+export const groupName = z
+  .string()
+  .regex(
+    new RegExp(`^[\\p{L}\\p{N}${EMOJI}](?:[\\p{L}\\p{M}\\p{N}${EMOJI} .,:;!?&+/#%*@()'"‘’“”«»·_–—-]|\\u200d[${EMOJI}]){0,59}$`, 'u'),
+    'a name of at most 60 characters that begins with a letter or a number',
+  );
+/** One way of writing it: a hand types a space twice, and two keyboards make the same accent differently. */
+export const tidyName = (name: string): string => name.normalize('NFC').replace(/\s+/gu, ' ').trim();
+
 /** `share` counts thousandths of a percent of the app fee, as the venue does: 50000 is half, 100000 is all of it. */
 export const recipientSchema = z.object({ address: addressString, share: z.number().int() });
 
@@ -123,6 +137,18 @@ export const deskSchema = z.strictObject({
   howToClaim: z.string(),
   /** Null when the owner's settings are not complete. */
   leaderPart: leaderPartSchema.nullable().default(null),
+  /**
+   * In practice alone, where the money isn't real: how the leader's own close of today stands. Whether anybody has traded is not in it.
+   * Null everywhere else: there a day closes by itself.
+   */
+  closeToday: z
+    .strictObject({
+      state: z.enum(['ready', 'closing', 'closed']),
+      /** Up to when today was counted. Null while it is `ready`. */
+      upTo: instantString.nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 
 export const versionedTermsSchema = z.object({ version: z.number().int(), terms: termsSchema });
@@ -257,7 +283,8 @@ export const statementResultSchema = z.enum(['matched', 'adds_up', 'not_checkabl
 
 /**
  * One whole day or one whole calendar month (UTC), for the leader. It has numbers once it is closed, and none before: `words` says why. The
- * service compares every trade with what Hyperliquid credited. What the leader gets of it is the outcome.
+ * service compares every trade with what Hyperliquid credited. What the leader gets of it is the outcome. In practice a day that its leader
+ * closed by hand ends at `to`, until the whole of it is closed.
  */
 export const statementSchema = z.strictObject({
   deskId: uuidString,
