@@ -273,7 +273,7 @@ export function Decide({
           take={() => take('third')}
           does={
             many
-              ? `${exit} ${whole} at ${price(closes.price, m)}. The rest stays`
+              ? `${exit} it${long ? '' : ' back'} at ${price(closes.price, m)}. The rest stays`
               : `${exit} ${units(turns?.size)} ${m.base}. Then you are ${units(r.size)} ${long ? 'short' : 'long'}`
           }
           sum={many ? <Sum of={closed} /> : <>Fee {costs(turns?.fee ?? null)}</>}

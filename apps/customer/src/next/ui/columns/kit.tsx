@@ -597,6 +597,16 @@ export interface Step {
   words: string;
   start(): Promise<void>;
 }
+/**
+ * What stands between somebody who isn't signed in and their order: the way in, as a button. Nothing of theirs is ever read, so the form can't wait for it.
+ */
+export function useWayIn(words: string): Problem | undefined {
+  const { plug, leave } = useContext(HouseIs),
+    visits = useKnown(plug.who)?.as === 'visitor';
+  return visits && leave
+    ? { field: 'market', words, weight: 'stops', next: { words: 'Sign in', start: async () => leave({ room: 'door' }) } }
+    : undefined;
+}
 export const stepOf = (p: Problem | undefined): Step | undefined => (p?.weight === 'stops' ? p.next : undefined);
 /** What is missing before anything can leave; `wallet`: only when the wallet itself isn't open, which is all that a move of money needs. */
 export function useStep(wallet?: 'wallet'): Step | undefined {
