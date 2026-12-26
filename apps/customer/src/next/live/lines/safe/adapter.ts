@@ -9,7 +9,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import type { HurtAccount } from '../../../../features/trade/risk/hurt.ts';
 import type { VenueMarket } from '../../../../features/trade/venue-api.ts';
-import type { Bill, Dec, Known, Live, MarketId, Trade, Who } from '../../../plug.ts';
+import type { Bill, Dec, Known, Live, Trade, Who } from '../../../plug.ts';
 import type { Line, MoneyMove } from '../../../plug/lines.ts';
 import type { Move, Way } from '../../../plug/money.ts';
 import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plug/safe-money.ts';

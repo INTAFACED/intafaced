@@ -3,13 +3,12 @@
 import { Activity, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Dec, Draft, Known, Live, Market, Outcome, Plug, Position, Preview, Quote, Trade } from '../../plug.ts';
+import type { Account, Dec, Known, Live, Market, Plug, Position, Quote, Trade } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
 import type { Asset, Board } from '../../plug/markets.ts';
 import type { Activity as ActivityData, ActivityAsk, Day, Drawn, Line, Money, MoneyPreview, Way, Where } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LineIs } from '../columns/lists.tsx';
-import { Done } from '../columns/sure.tsx';
 import { ShiftForm } from './forms.tsx';
 import { Opens } from './opens.ts';
 import { ActivityRoom } from './rooms.tsx';

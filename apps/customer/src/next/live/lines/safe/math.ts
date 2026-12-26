@@ -403,7 +403,6 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
 
   const mainCross: ParsedMainCross[] = [];
   const isolatedSymbols = new Map<string, { readonly side: 'long' | 'short'; readonly absSize: bigint; readonly leverage: number }>();
-  let hasIsolated = false;
 
   for (const p of facts.positions) {
     const absSize = parseExactDec(p.size, true);
@@ -413,7 +412,6 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
       return { known: false, max: null, why: `Leverage for ${p.symbol} is invalid.` };
     }
     if (p.marginMode === 'isolated') {
-      hasIsolated = true;
       isolatedSymbols.set(p.symbol, { side: p.side, absSize, leverage: p.leverage });
       continue;
     }

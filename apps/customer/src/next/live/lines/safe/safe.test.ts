@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Bill, Dec, Holding, Live, Trade, Who } from '../../../plug.ts';
+import type { Bill, Dec, Holding, Trade, Who } from '../../../plug.ts';
 import type { Gap, Move, Place, Way } from '../../../plug/money.ts';
 import { cell } from '../../cell.ts';
 import type { Scope } from '../../kept.ts';
