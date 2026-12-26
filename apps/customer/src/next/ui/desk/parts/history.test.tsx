@@ -444,7 +444,9 @@ test('an empty History is one quiet line and repeats no other box', async () => 
   await act(async () =>
     root.render(
       <Engine.Provider value={plug}>
-        <Activity />
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
       </Engine.Provider>,
     ),
   );
