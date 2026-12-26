@@ -5,6 +5,7 @@
 import { questionsOn } from '../../base/command/account-question.ts';
 import { soundsLikeQuestion } from '../../base/command/question-words.ts';
 import type { JSX } from 'react';
+import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -14,8 +15,9 @@ import type { Told } from '../../plug/rest.ts';
 import { inCents } from '../../base/total.ts';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
-import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
-import { known, type Page } from '../columns/trail.ts';
+import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { Picture } from '../safe/picture.tsx';
+import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
 import { became, told } from './since.ts';
 import { formsOf, namedIn } from './stage-ask.ts';
@@ -39,6 +41,7 @@ export type Asked = Told & {
   /** The same for everybody. */ common?: boolean;
   /** What stands small under it, when it isn't the usual words. */ foot?: string;
   /** Its lines come by themselves while the account is being read. */ reads?: true;
+  /** The account behind the sentence, drawn. */ picture?: AccountPicture;
 };
 /** "What is btc": what the coin or the company is, and its own page. */
 function whatIs(plug: Plug, t: string): Asked | null {
@@ -293,7 +296,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 /** "Use my trades" brings an account here, and asks nothing about the trades that are open. */
 const BRINGS = /^(?:use|copy|import|bring)\b.*\b(?:trades?|positions?|account|0x[0-9a-f]*)\b/i;
 export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Asked | null {
-  if (row?.id === 'question') return { ...NOTHING, title: row.title, lines: [], go: null, foot: '' };
+  if (row?.id === 'question')
+    return { ...NOTHING, title: row.title, lines: [], go: null, foot: '', ...(row.picture && { picture: row.picture }) };
   const t = text.trim();
   // With a trade open the big line and its card answer that one. Who only owns coins is answered here.
   if ((whatIf(t) !== null && known(plug.positions.read())?.length) || (plug.copy && BRINGS.test(t))) return null;
@@ -394,7 +398,24 @@ function Yours({ of }: { of: string }): JSX.Element | null {
   );
 }
 export function ToldSum({ x }: { x: Asked }): JSX.Element {
-  return x.reads ? <ReadSum /> : <Lines x={x} />;
+  return x.reads ? <ReadSum /> : x.picture ? <Drawn of={x.picture} /> : <Lines x={x} />;
+}
+/** The account of an answer, in the writing of Home and the phone. */
+export function Drawn({ of }: { of: AccountPicture }): JSX.Element {
+  const plug = usePlug();
+  useLive(plug.markets);
+  const by = marketsBy(plug);
+  return (
+    <Picture
+      of={of}
+      ink={{
+        cash,
+        price: (id, v) => priced(by.get(id) ?? null, v),
+        far: (v) => pct(v, 1, false),
+        face: (r) => <Face of={baseOf(plug, r.market)} share={by.get(r.market)?.group === 'stock'} />,
+      }}
+    />
+  );
 }
 function Lines({ x }: { x: Asked }): JSX.Element {
   const days = x.days?.filter((d, i, all) => d.amount !== null || all.some((y, j) => j > i && y.amount !== null)) ?? [],

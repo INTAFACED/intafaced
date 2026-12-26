@@ -5,9 +5,11 @@
 import { abs, add, cmp, isDec, isZero, places, round, sign, sub } from '../../base/dec.ts';
 import { noBetter, noLess } from '../../base/dollars.ts';
 import { money } from '../../base/format.ts';
+import { centsTo } from '../../base/total.ts';
 import type { Dec } from '../../plug.ts';
 import { cash } from './kit.tsx';
 
+export { centsTo };
 type Of = Dec | null | undefined;
 export const makes = (of: Of): string => cash(of && noBetter(of), true);
 export const gets = (of: Of): string => cash(of && noBetter(of));
@@ -45,20 +47,6 @@ export const digitsOf = (parts: readonly Dec[], whole: Dec): number =>
 export const sumDigits = (parts: readonly Dec[], whole: Dec): number =>
   parts.some((x) => cmp(abs(x), '1000') >= 0) ? 2 : digitsOf(parts, whole);
 
-/** The parts of a sum in whole cents that come to it as it is written: the cent that is left over goes where the rounding was closest. Never to a part that is nothing. */
-export function centsTo(parts: readonly Dec[], whole: Dec): Dec[] {
-  const out = parts.map((x) => round(x, 2, 'half-up'));
-  for (let left = sub(whole, add('0', ...out)), n = 0; !isZero(left) && n < parts.length; n++) {
-    const cent = sign(left) > 0 ? '0.01' : '-0.01',
-      /** How far each part stands from what is written for it, on the side where the cent goes. */ off = parts.map((x, i) =>
-        isZero(x) ? '-1' : sign(left) > 0 ? sub(x, out[i]!) : sub(out[i]!, x),
-      ),
-      at = off.reduce((best, x, i) => (cmp(x, off[best]!) > 0 ? i : best), 0);
-    out[at] = add(out[at]!, cent);
-    left = sub(left, cent);
-  }
-  return out;
-}
 /**
  * The lines of a list in whole cents, and one more for what none of them holds, so that together they come to the figure above it as it is written.
  * `exact` is that figure before it was rounded. Where the lines come to it by themselves only the roundings differ: they go into the lines, and there is no rest.

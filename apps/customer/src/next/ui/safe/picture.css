@@ -1,0 +1,303 @@
+/* The account, drawn. Only where things stand is said here; each product gives it its own ink, letters and room (desk/commands.css, glass/palette.css, phone/phone.css). */
+.ap {
+  container: ap / inline-size;
+  display: grid;
+  gap: var(--ap-gap);
+  color: var(--ap-text);
+  font-size: var(--ap-size);
+  line-height: 1.35;
+  & i,
+  & em {
+    font-style: normal;
+  }
+  & em {
+    color: var(--ap-dim);
+  }
+  & small {
+    font-size: var(--ap-small);
+    color: var(--ap-dim);
+    white-space: nowrap;
+  }
+}
+.ap-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 16px;
+  color: var(--ap-dim);
+  font-size: var(--ap-small);
+  & b {
+    margin-inline-start: 5px;
+    font-size: var(--ap-size);
+    font-weight: 560;
+    color: var(--ap-ink);
+    white-space: nowrap;
+  }
+}
+.ap-bar {
+  position: relative;
+  height: var(--ap-bar);
+  margin-top: 6px;
+  border-radius: var(--ap-round);
+  background: var(--ap-bed);
+  overflow: hidden;
+  & > * {
+    position: absolute;
+    inset-block: 0;
+    transition:
+      width 0.24s cubic-bezier(0.22, 0.8, 0.24, 1),
+      inset-inline-start 0.24s cubic-bezier(0.22, 0.8, 0.24, 1);
+  }
+  & .ap-stays {
+    inset-inline-start: 0;
+    background: var(--ap-stays);
+    box-shadow: inset -1px 0 var(--ap-ink);
+  }
+}
+.ap-part {
+  container: part / inline-size;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--ap-down);
+  background: color-mix(in srgb, currentColor 34%, transparent);
+  box-shadow: inset -1px 0 var(--ap-cut);
+  &[data-way='up'] {
+    color: var(--ap-up);
+  }
+  /* What no stop holds is hatched: it is the day that was, and no floor. */
+  &:is([data-at='worst day'], [data-at='ten'], [data-at='liquidation']) {
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, currentColor 44%, transparent) 0 1px,
+      color-mix(in srgb, currentColor 11%, transparent) 1px 5px
+    );
+  }
+  & b {
+    font-size: var(--ap-small);
+    font-weight: 560;
+    color: var(--ap-ink);
+  }
+  @container part (max-width: 30px) {
+    & b {
+      display: none;
+    }
+  }
+}
+.ap-change {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 5px;
+  font-size: var(--ap-small);
+  color: var(--ap-dim);
+  & b {
+    font-size: var(--ap-size);
+    font-weight: 560;
+    color: var(--ap-down);
+  }
+  &[data-way='up'] b {
+    color: var(--ap-up);
+  }
+}
+.ap-rows {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1.25fr) repeat(3, minmax(max-content, 1fr)) minmax(max-content, 1.15fr);
+}
+:is(.ap-head, .ap-row) {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  column-gap: 14px;
+  padding-inline: var(--ap-pad);
+  margin-inline: calc(-1 * var(--ap-pad));
+  & > :not(:first-child, .ap-way) {
+    text-align: end;
+  }
+}
+.ap-head {
+  color: var(--ap-dim);
+  font-size: var(--ap-small);
+  padding-bottom: 5px;
+}
+.ap-row {
+  position: relative;
+  padding-block: var(--ap-row);
+  border-top: 1px solid var(--ap-line);
+  white-space: nowrap;
+  & strong {
+    font-weight: 560;
+    color: var(--ap-down);
+  }
+  &[data-press] {
+    cursor: pointer;
+  }
+  &[data-leads] {
+    background: var(--ap-lead);
+    box-shadow: inset 2px 0 var(--ap-down);
+  }
+  & kbd {
+    margin-inline-start: 5px;
+  }
+}
+.ap-trade {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  & b {
+    font-weight: 560;
+    color: var(--ap-ink);
+  }
+  & small.long {
+    color: var(--ap-up);
+  }
+  & small.short {
+    color: var(--ap-down);
+  }
+}
+.ap-cost {
+  color: var(--ap-dim);
+  & b {
+    font-weight: 560;
+    color: var(--ap-ink);
+  }
+  &[data-way='down'] b {
+    color: var(--ap-down);
+  }
+  &[data-way='up'] b {
+    color: var(--ap-up);
+  }
+  & small {
+    margin-inline-end: 3px;
+  }
+}
+.ap-way {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 9px;
+  margin-top: var(--ap-way);
+  & > i {
+    position: absolute;
+    inset-block: 0;
+  }
+  & .ap-tick {
+    width: 1px;
+    background: var(--ap-line);
+  }
+  /* the way that is open, on a bed that runs to the end of the scale */
+  &::before,
+  & .ap-open {
+    content: '';
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 0;
+    border-radius: 1px;
+  }
+  &::before {
+    inset-inline-end: 0;
+    background: var(--ap-bed);
+  }
+  & .ap-open {
+    background: var(--ap-down);
+    transition: width 0.24s cubic-bezier(0.22, 0.8, 0.24, 1);
+    &[data-way='up'] {
+      background: var(--ap-up);
+    }
+  }
+  & .ap-past {
+    inset-block: 4px;
+    border-top: 1px dashed var(--ap-dim);
+  }
+  & :is(.ap-at, .ap-gone, .ap-worst) {
+    width: 2px;
+    margin-inline-start: -1px;
+    background: var(--ap-ink);
+  }
+  & .ap-worst {
+    width: 1px;
+    background: var(--ap-ink);
+    inset-block: 1px;
+  }
+  & .ap-gone {
+    background: var(--ap-down);
+    inset-block: 0;
+  }
+}
+.ap-row:is([data-cover='none'], [data-cover='late'], [data-cover='part']) .ap-open {
+  background: repeating-linear-gradient(-45deg, var(--ap-down) 0 1px, color-mix(in srgb, var(--ap-down) 30%, transparent) 1px 4px);
+}
+.ap-scale {
+  grid-column: 1 / -1;
+  position: relative;
+  height: 15px;
+  font-size: var(--ap-small);
+  color: var(--ap-dim);
+  & i {
+    position: absolute;
+    translate: -50% 0;
+    &:first-child {
+      translate: none;
+    }
+  }
+  & [data-far='far'] {
+    display: none;
+  }
+  & span {
+    position: absolute;
+    inset-inline-end: 0;
+  }
+}
+/* Narrow: the trade and what it costs on one line, the prices under them. */
+@container ap (max-width: 470px) {
+  .ap-ends > span {
+    display: grid;
+    &:last-child {
+      text-align: end;
+    }
+    & b {
+      margin: 0;
+    }
+  }
+  .ap-scale [data-far] {
+    display: none;
+  }
+  .ap-head {
+    display: none;
+  }
+  .ap-rows {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ap-row {
+    row-gap: 1px;
+    & .ap-trade {
+      grid-area: 1 / 1 / 2 / 3;
+      justify-self: start;
+    }
+    & .ap-cost {
+      grid-area: 1 / 2 / 2 / 4;
+    }
+    & > [data-name]:not(.ap-cost) {
+      grid-row: 2;
+      font-size: var(--ap-small);
+      text-align: center;
+      &::before {
+        content: attr(data-name) ' ';
+        color: var(--ap-dim);
+      }
+      &:nth-child(2) {
+        text-align: start;
+      }
+      &:nth-child(4) {
+        text-align: end;
+      }
+    }
+    & .ap-way {
+      grid-row: 3;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ap * {
+    transition: none;
+  }
+}

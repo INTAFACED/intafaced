@@ -67,7 +67,7 @@ import {
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
 import { TRADING_ASK, tellsTrading } from '../columns/asks-trading.tsx';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
+import { Drawn, ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { useAskedMove } from './if-asked.ts';
 import { GoIs } from './read-told.tsx';
 import { Dot, Track } from './parts.tsx';
@@ -526,9 +526,11 @@ function found(
             }
           : page?.k === 'suremoney' || page?.k === 'suresell'
             ? { sum: <MoneySum page={page} /> }
-            : whatIf(text) !== null && !out.length
-              ? { sum: <WhatSum move={whatIf(text)!} /> }
-              : {}),
+            : r.picture && !out.length
+              ? { sum: <Drawn of={r.picture} /> }
+              : whatIf(text) !== null && !out.length
+                ? { sum: <WhatSum move={whatIf(text)!} /> }
+                : {}),
         look: draft ? (
           <DraftLook draft={draft} title={plain(r.title)} />
         ) : id ? (
