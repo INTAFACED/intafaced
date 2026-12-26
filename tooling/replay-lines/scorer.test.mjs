@@ -10,6 +10,7 @@ import { computeYourLastYear } from './last-year.mjs';
 import { buildMarginTiers } from './money.mjs';
 import { normalizeCandles, reconstructAccount } from './reconstruct.mjs';
 import { buildFullReport, judgeSentenceVerdict, renderMarkdownReport, stratifiedTrainTestSplit } from './scorer.mjs';
+import { buildReportFromRollups, createShardRollup, finalizeShardRollup, foldAccountIntoRollup } from './shard-rollup.mjs';
 import { evaluateAllSentencesOnAccount } from './sentences.mjs';
 
 const HOUR = 3_600_000;
@@ -212,5 +213,36 @@ describe('Scorer — stratified train/holdout split, verdict logic, and anonymiz
     assert.match(md, /## 4\. Top Non-Plan Ideas/);
     assert.match(md, /## 5\. What Nobody Can Know/);
     assert.ok(!/0x[0-9a-fA-F]{40}/.test(md), 'Report must contain zero raw wallet addresses');
+  });
+
+  it('merges zero-per-person-row shard rollups accurately across parallel shards', () => {
+    const buckets = ['micro (<$500)', 'small ($500-$5k)', 'mid ($5k-$50k)', 'large ($50k+)'];
+    const fates = ['active_surviving', 'liquidated_and_left', 'dormant_left', 'liquidated_active'];
+    const shard1 = createShardRollup({ shardIndex: 1, shardTotal: 2 });
+    const shard2 = createShardRollup({ shardIndex: 2, shardTotal: 2 });
+
+    for (let i = 0; i < 40; i += 1) {
+      const item = makeSyntheticSummary(i, {
+        sizeBucket: buckets[i % buckets.length],
+        fate: fates[i % fates.length],
+        losesRevenge: i % 4 !== 0,
+      });
+      foldAccountIntoRollup(i % 2 === 0 ? shard1 : shard2, item, { maxExamplesPerShard: 12 });
+    }
+
+    const fin1 = finalizeShardRollup(shard1, { elapsedSec: 10 });
+    const fin2 = finalizeShardRollup(shard2, { elapsedSec: 11 });
+    assert.equal(fin1.kind, 'shard_rollup_v1');
+    assert.equal(fin1.summaries, undefined, 'Rollup artifact must NOT contain per-account rows');
+
+    const report = buildReportFromRollups([fin1, fin2], { roundNumber: 1 });
+    assert.equal(report.totalAccounts, 40);
+    assert.equal(report.trainCount + report.holdoutCount, 40);
+    assert.ok(report.trainCount >= 10 && report.trainCount <= 16, `Expected ~30% train split, got ${report.trainCount}`);
+    assert.equal(report.sentences.length, 7);
+    const s4 = report.sentences.find((s) => s.id === 'S4_day');
+    assert.equal(s4.verdict, 'stays');
+    const md = renderMarkdownReport(report);
+    assert.match(md, /## 2\. THE GUARDIAN vs\. Plain Stop/);
   });
 });

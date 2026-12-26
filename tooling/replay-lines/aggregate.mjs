@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assertAnonymizedForPublicRepo } from './classifier.mjs';
 import { buildFullReport, renderMarkdownReport } from './scorer.mjs';
+import { buildReportFromRollups } from './shard-rollup.mjs';
 
 function collectJsonFiles(dir) {
   const out = [];
@@ -37,6 +38,7 @@ function main() {
     throw new Error(`No shard-*.json files found under ${shardsDir}`);
   }
 
+  const rollups = [];
   const dedup = new Map();
   const ingestionStats = {
     shardsLoaded: files.length,
@@ -60,17 +62,29 @@ function main() {
     for (const [k, v] of Object.entries(shard.stats?.botReasons ?? {})) {
       ingestionStats.botReasons[k] = (ingestionStats.botReasons[k] ?? 0) + v;
     }
-    for (const row of shard.summaries ?? []) {
-      if (dedup.has(row.id)) {
-        ingestionStats.duplicatesDropped += 1;
-      } else {
-        dedup.set(row.id, row);
+    if (shard.kind === 'shard_rollup_v1') {
+      rollups.push(shard);
+    } else {
+      for (const row of shard.summaries ?? []) {
+        if (dedup.has(row.id)) {
+          ingestionStats.duplicatesDropped += 1;
+        } else {
+          dedup.set(row.id, row);
+        }
       }
     }
   }
 
-  const accounts = [...dedup.values()];
-  const report = buildFullReport(accounts, { trainCount, roundNumber });
+  let report;
+  let totalAccepted;
+  if (rollups.length > 0) {
+    report = buildReportFromRollups(rollups, { roundNumber });
+    totalAccepted = report.totalAccounts;
+  } else {
+    const accounts = [...dedup.values()];
+    report = buildFullReport(accounts, { trainCount, roundNumber });
+    totalAccepted = accounts.length;
+  }
   report.ingestionStats = ingestionStats;
   assertAnonymizedForPublicRepo(report, 'final-report');
 
@@ -82,7 +96,7 @@ function main() {
     '',
     `- Shards merged: **${ingestionStats.shardsLoaded}**`,
     `- Candidate addresses screened: **${ingestionStats.totalCandidatesTried}**`,
-    `- Accepted unique hand-traded human accounts: **${accounts.length}** (cross-shard duplicates dropped: ${ingestionStats.duplicatesDropped})`,
+    `- Accepted unique hand-traded human accounts: **${totalAccepted}** (cross-shard duplicates dropped: ${ingestionStats.duplicatesDropped})`,
     `- Excluded as bots/market-makers: **${ingestionStats.totalBotsExcluded}** (${JSON.stringify(ingestionStats.botReasons)})`,
     `- Excluded as vaults: **${ingestionStats.totalVaultsExcluded}** · Insufficient history: **${ingestionStats.totalInsufficientExcluded}** · Transient fetch errors: **${ingestionStats.totalErrorsSkipped}**`,
   ].join('\n');
