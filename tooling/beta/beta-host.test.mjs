@@ -31,6 +31,7 @@ import {
   PROVEN_POLL_MS,
   STALE_ASSET_MAX_AGE_MS,
   depsHash,
+  ensurePushGateway,
   installDeps,
   invitesRefused,
   ownerWalkEmail,
@@ -53,6 +54,7 @@ import {
   rotateLogs,
   selfRestart,
   stackEnv,
+  stopPushGateway,
   waitForRound,
   watchBeside,
 } from './beta-host.mjs';
@@ -1131,6 +1133,77 @@ test('beta push gateway injects loopback URL, token, and public key into stackEn
       page: PAGE,
     });
     assert.equal(check.ok, true, check.lines.join('\n'));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('ensurePushGateway and stopPushGateway store argv so real processRecordMatches recognizes, replaces on hash change, and stops the gateway', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-push-supervise-'));
+  try {
+    const paths = betaPaths(home);
+    const script = path.join(paths.checkout, 'tooling', 'beta', 'beta-push-gateway.mjs');
+    fs.mkdirSync(path.dirname(script), { recursive: true });
+    fs.writeFileSync(script, '// gateway v1\n');
+
+    const running = new Map();
+    const spawned = [];
+    const killed = [];
+    let nextPid = 41000;
+    const now = Date.now();
+
+    const readIdentity = (pid) => running.get(pid) ?? null;
+    const spawnGateway = (s, args) => {
+      const pid = nextPid++;
+      const command = [process.execPath, s, ...args].join(' ');
+      running.set(pid, { startedAt: now, command, kernelStart: `k-${pid}` });
+      spawned.push({ pid, args });
+      return { pid, exitCode: null };
+    };
+    const kill = (pid, sig) => {
+      killed.push({ pid, sig });
+      running.delete(pid);
+    };
+    const opts = {
+      port: 6295,
+      healthy: async () => running.size > 0,
+      readIdentity,
+      spawnGateway,
+      kill,
+      sleep: async () => {},
+    };
+
+    // 1. First start spawns pid 41000 and persists argv for processRecordMatches.
+    const first = await ensurePushGateway(paths, opts);
+    assert.equal(first.ok, true, first.line);
+    assert.equal(spawned.length, 1);
+    const written = JSON.parse(fs.readFileSync(paths.pushPid, 'utf8'));
+    assert.equal(written.pid, 41000);
+    assert.ok(Array.isArray(written.argv) && written.argv[0] === process.execPath && written.argv[1] === script);
+
+    // 2. Second call with unchanged script recognizes pid 41000 via real processRecordMatches and spawns nothing.
+    const second = await ensurePushGateway(paths, opts);
+    assert.equal(second.ok, true, second.line);
+    assert.match(second.line, /healthy.*41000/);
+    assert.equal(spawned.length, 1);
+    assert.equal(killed.length, 0);
+
+    // 3. Changing script content (new hash) stops pid 41000 and spawns pid 41001.
+    fs.writeFileSync(script, '// gateway v2\n');
+    const replaced = await ensurePushGateway(paths, opts);
+    assert.equal(replaced.ok, true, replaced.line);
+    assert.deepEqual(killed, [{ pid: 41000, sig: 'SIGTERM' }]);
+    assert.equal(spawned.length, 2);
+    assert.equal(JSON.parse(fs.readFileSync(paths.pushPid, 'utf8')).pid, 41001);
+
+    // 4. stopPushGateway kills pid 41001 and removes the pid file.
+    const stopped = await stopPushGateway(paths, { readIdentity, kill, sleep: async () => {} });
+    assert.equal(stopped.stopped, true);
+    assert.deepEqual(killed, [
+      { pid: 41000, sig: 'SIGTERM' },
+      { pid: 41001, sig: 'SIGTERM' },
+    ]);
+    assert.equal(fs.existsSync(paths.pushPid), false);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }

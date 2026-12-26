@@ -1074,6 +1074,7 @@ export async function ensurePushGateway(
     healthy = () => pushGatewayHealthy(port),
     readRecord = readJson,
     readIdentity = readProcessIdentity,
+    kill = (pid, sig) => process.kill(pid, sig),
     spawnGateway = (script, args, logPath) => {
       fs.mkdirSync(path.dirname(logPath), { recursive: true, mode: 0o700 });
       const out = fs.openSync(logPath, 'a', 0o600);
@@ -1112,17 +1113,30 @@ export async function ensurePushGateway(
   if (alive && rec.hash === hash && rec.port === port && (await healthy())) {
     return { ok: true, line: `push-gateway: healthy on 127.0.0.1:${port} (pid ${rec.pid})` };
   }
-  if (alive) await stopPushGateway(paths, { readRecord, readIdentity, sleep });
+  if (alive) await stopPushGateway(paths, { readRecord, readIdentity, kill, sleep });
   const args = ['--secrets', paths.pushSecrets, '--port', String(port), ...(paths.pushDedup ? ['--dedup', paths.pushDedup] : [])];
+  const argv = [process.execPath, script, ...args];
   const child = spawnGateway(script, args, paths.pushLog);
   const identity = child.pid ? readIdentity(child.pid) : null;
+  const record = {
+    pid: child.pid,
+    argv,
+    ...identity,
+    port,
+    hash,
+    startedAt: identity?.startedAt ?? new Date().toISOString(),
+  };
   fs.mkdirSync(path.dirname(paths.pushPid), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(
-    paths.pushPid,
-    `${JSON.stringify({ pid: child.pid, ...identity, port, hash, startedAt: new Date().toISOString() }, null, 2)}\n`,
-    { mode: 0o600 },
-  );
+  fs.writeFileSync(paths.pushPid, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
   for (let i = 0; i < 50; i++) {
+    if (child.exitCode !== null && child.exitCode !== undefined) {
+      fs.rmSync(paths.pushPid, { force: true });
+      return { ok: false, line: `push-gateway: exited with code ${child.exitCode} before answering /health` };
+    }
+    if (identity && !processRecordMatches(record, readIdentity(child.pid))) {
+      fs.rmSync(paths.pushPid, { force: true });
+      return { ok: false, line: `push-gateway: pid ${child.pid} exited before answering /health` };
+    }
     if (await healthy()) return { ok: true, line: `push-gateway: started on 127.0.0.1:${port} (pid ${child.pid})` };
     await sleep(100);
   }

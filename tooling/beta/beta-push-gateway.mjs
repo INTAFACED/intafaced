@@ -636,6 +636,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
   const dedupStore = new PushIdempotencyStore(dedupPath);
   const log = (line) => process.stdout.write(`${new Date().toISOString()} ${line}\n`);
   const server = createPushGatewayServer({ secrets, dedupStore, log });
+  server.on('error', (err) => {
+    const code = err && typeof err === 'object' && 'code' in err ? err.code : 'listen_error';
+    log(`beta-push-gateway failed to listen on ${LOOPBACK_HOST}:${port} code=${String(code)}`);
+    process.exit(1);
+  });
   server.listen(port, LOOPBACK_HOST, () => {
     log(`beta-push-gateway listening on ${LOOPBACK_HOST}:${port}`);
   });
