@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** Desktop sibling pre-mount must never run on idle Home or under the Door, and must clear synchronously on scope bump. */
+/** The rooms beside the one that stands are built ahead, hidden and one after the other, and leave in the same commit as the account they belong to. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -85,27 +85,59 @@ describe('Desktop sibling room pre-mount', () => {
     vi.useRealTimers();
   });
 
-  // Catches: pre-mounting sibling desktop rooms on idle Home (which would violate zero incremental idle-Home traffic/scripts).
-  it('mounts zero sibling rooms on idle Home, pre-mounts siblings once another room opens, and drops them synchronously on scope bump', async () => {
+  const rested = async (ms: number): Promise<void> => {
+    // A room's files come outside of the clock, so each step of it gets a turn.
+    for (let at = 0; at < ms; at += 100) await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+  };
+  // Catches: the first press on Markets, Money or Activity waited one to three seconds for the files of that room and for all of it to be drawn.
+  it('builds the rooms hidden behind a Home that rests, and drops them synchronously on scope bump', async () => {
     const plug = makePlug('person');
     await act(async () => root.render(<Glass plug={plug} at={{ room: 'home' }} scope={0} />));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
+    await rested(1_000);
+    // What Home itself has to read and draw goes first.
     expect(roomsInDom(host)).toEqual(['home']);
     expect(imported).toEqual({ markets: 0, money: 0, activity: 0, account: 0 });
-
-    // Click Markets tab -> leaves Home -> after 80 ms sibling Money/Activity/Account pre-mount in hidden <Activity>.
-    const marketsTab = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Markets'))!;
-    await act(async () => marketsTab.click());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(200);
-    });
+    await rested(4_000);
     expect(roomsInDom(host)).toEqual(['account', 'activity', 'home', 'markets', 'money']);
+    const shown = (): string[] =>
+      [...host.querySelectorAll<HTMLElement>('[data-room-probe]')]
+        .filter((el) => el.style.display !== 'none')
+        .map((el) => el.dataset['roomProbe']!);
+    expect(shown()).toEqual(['home']);
+
+    // The press shows the one that stands there already.
+    const markets = host.querySelector('[data-room-probe="markets"]');
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Markets'))!.click());
+    expect(shown()).toEqual(['markets']);
+    expect(host.querySelector('[data-room-probe="markets"]')).toBe(markets);
 
     // Scope bump (sign-out / account switch) synchronously drops all hidden pre-mounted rooms, keeping only the active room.
     await act(async () => root.render(<Glass plug={plug} at={{ room: 'markets' }} scope={1} />));
     expect(roomsInDom(host)).toEqual(['markets']);
+  });
+
+  // Catches: work for a room nobody waits for, in the middle of what somebody does.
+  it('builds nothing while the hand moves', async () => {
+    await act(async () => root.render(<Glass plug={makePlug('person')} at={{ room: 'home' }} scope={0} />));
+    await rested(1_300);
+    for (let at = 0; at < 2_000; at += 100) {
+      window.dispatchEvent(new Event('pointermove'));
+      await rested(100);
+    }
+    expect(roomsInDom(host)).toEqual(['home']);
+  });
+
+  // Catches: rooms of somebody's own built for whoever finds the door before them, and more than Home itself over a line that somebody pays by the piece.
+  it.each([
+    ['a visitor', {}, ['home', 'markets']],
+    ['a line that saves data', { saveData: true }, ['home']],
+    ['a thin line', { effectiveType: '3g' }, ['home']],
+  ] as const)('for %s it builds only what can be opened and paid for', async (_who, connection, rooms) => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { connection }));
+    await act(async () => root.render(<Glass plug={makePlug('visitor')} at={{ room: 'home' }} scope={0} />));
+    await rested(5_000);
+    vi.unstubAllGlobals();
+    expect(roomsInDom(host)).toEqual(rooms);
   });
 
   // Catches: pre-mounting Activity/Markets/Money in hidden DOM while on Account/recovery pages (#18765).

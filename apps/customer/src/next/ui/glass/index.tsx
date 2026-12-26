@@ -1,7 +1,9 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
-import { Activity, startTransition, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
+import { Activity, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { sleep } from '@intafaced/contracts/sleep';
+import { freeMoments, thinLine } from '../../base/free.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -70,6 +72,11 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom, replay: ReplayRoom };
+/** So long a room stands alone before those beside it are built. */
+const REST_AFTER_MS = 1_500;
+/** The rooms of the rail and the account, in the order they are built. */
+const BESIDE = ['markets', 'money', 'activity', 'account'] as const;
+type Beside = (typeof BESIDE)[number];
 const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {} };
 /** What opens the sheet: a press on Home, and one in what the line at the top found. */
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
@@ -116,36 +123,47 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       return prev.rooms.includes(room) ? prev : { scope, rooms: [...prev.rooms, room] };
     });
   }, [scope, room]);
-  // Once a main rail room (Markets, Money, Activity) is open, pre-mount sibling Desktop rooms inside hidden <Activity>
-  // (0 effects/subscriptions while hidden, 0 extra idle Home or Account/recovery traffic/DOM) so their first click is instant.
+  const cameAt = useRef(0);
   useEffect(() => {
-    if (room === 'home' || room === 'replay' || room === 'account' || under) return;
+    cameAt.current = performance.now();
+  }, [room]);
+  // The rooms beside this one are built before anybody goes there: hidden, at rest, one after the other, and only in the moments this one leaves free. A first
+  // press on Markets used to wait for its files and then for all of it to be drawn, one to three seconds. A hidden room asks for nothing and hears of nothing.
+  useEffect(() => {
+    if (room === 'replay' || room === 'account' || under) return;
     const rooms = visited.scope === scope ? visited.rooms : [room];
-    const who = plug.who.read();
-    const signedIn = 'value' in who && who.value.as !== 'visitor';
-    const candidates: readonly ('markets' | 'money' | 'activity' | 'account')[] =
-      plug.person && signedIn ? ['markets', 'money', 'activity', 'account'] : ['markets', 'money', 'activity'];
-    const rest = candidates.filter((r) => !rooms.includes(r));
-    if (!rest.length) return;
-    let dead = false;
-    const t = setTimeout(() => {
-      void Promise.allSettled(rest.map((r) => LATER[r].prefetch())).then((settled) => {
-        if (dead) return;
-        const ready = rest.filter((_, i) => settled[i]?.status === 'fulfilled');
-        if (!ready.length) return;
-        startTransition(() =>
-          setVisited((prev) => {
-            if (prev.scope !== scope) return prev;
-            const add = ready.filter((r) => !prev.rooms.includes(r));
-            return add.length ? { scope, rooms: [...prev.rooms, ...add] } : prev;
-          }),
-        );
-      });
-    }, 80);
-    return () => {
-      dead = true;
-      clearTimeout(t);
+    const beside = (): Beside[] => {
+      const read = plug.who.read(),
+        who = 'value' in read ? read.value : null,
+        all = plug.person && who?.as === 'person' ? BESIDE : BESIDE.filter((r) => r !== 'account');
+      // Whoever only looks around finds the door before every room of somebody's own.
+      return all.filter((r) => !rooms.includes(r) && !(who?.as === 'visitor' && !who.next && isOwn({ room: r })));
     };
+    // On a thin line Home brings only itself along.
+    if (!beside().length || (room === 'home' && thinLine())) return;
+    const over = new AbortController(),
+      free = freeMoments(over.signal);
+    void (async () => {
+      // Whoever just came looks at this room first. What it has to read and draw goes before all of this.
+      await sleep(Math.max(0, cameAt.current + REST_AFTER_MS - performance.now()));
+      for (const r of beside()) {
+        await free();
+        if (over.signal.aborted) return;
+        // Files that didn't come are asked for again by whoever opens that room, who also hears of it.
+        const came = await LATER[r].prefetch().then(
+          () => true,
+          () => false,
+        );
+        if (!came) continue;
+        await free();
+        if (over.signal.aborted) return;
+        // Then this begins anew, with the next one.
+        return startTransition(() =>
+          setVisited((was) => (was.scope !== scope || was.rooms.includes(r) ? was : { scope, rooms: [...was.rooms, r] })),
+        );
+      }
+    })();
+    return () => over.abort();
   }, [room, under, scope, visited, plug]);
   // Leaving Glass (including into hidden <Activity> or via browser Back) never keeps a review sheet open behind it.
   useEffect(
