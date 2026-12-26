@@ -139,10 +139,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
                 </span>
                 <span className="ft-offer">
                   <b>Borrow a public account</b>
-                  <small>
-                    {book.words}
-                    {book.noStop ? ' · ' + book.noStop + ' without a stop' : ''}
-                  </small>
+                  <small>{book.words}</small>
                 </span>
                 <span aria-hidden="true">→</span>
               </button>

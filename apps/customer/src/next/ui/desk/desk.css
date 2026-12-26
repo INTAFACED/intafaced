@@ -2124,6 +2124,9 @@
     & .ladderStudy:not(.expanded) > button[data-rank] {
       display: grid;
     }
+    & .publicPosition.orderForm > .ladderStudy:not(.expanded) {
+      height: auto;
+    }
     & .orderForm:has(> .ladderStudy) > .profile {
       flex: 1 1 auto;
       max-height: 330px;
