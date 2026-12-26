@@ -188,6 +188,37 @@ test.each<[string, JSX.Element]>([
   expect(sent).toHaveLength(1);
 });
 
+// Catches: a review that opens as a small empty sheet and jumps up a quarter of a second later, and figures that nobody has checked yet being sent.
+test.each<[string, (source: Plug) => JSX.Element]>([
+  ['the Mac', (source) => inHouse(<MacOrder draft={close} />, source)],
+  ['the phone', (source) => inHouse(<PhoneSure draft={close} at={0} />, source)],
+])('%s: a review stands at once with the figures of its form, and sends only what was checked', async (_, page) => {
+  let answer: (now: object) => void = () => undefined;
+  const says = () => box.textContent!,
+    source = {
+      ...plug,
+      preview: () => ({ ...order, fee: '0.31' }) as never,
+      review: () => new Promise<never>((go) => (answer = go as never)),
+    };
+  await act(async () => root.render(page(source)));
+  await pass(700);
+  expect(says()).toContain('0.31');
+  expect(says()).toContain('Reading the price and the rules');
+  await press();
+  expect(sent).toHaveLength(0);
+  await act(async () => answer({ id: 'checked', draft: close, preview: order, words: 'TEST', until: Date.now() + 30_000 }));
+  expect(says()).not.toContain('0.31');
+  expect(says()).toContain('0.30');
+  await press();
+  expect(sent).toEqual(['checked']);
+  // A no leaves none of them standing.
+  await act(async () => root.render(null));
+  await act(async () => root.render(page(source)));
+  await act(async () => answer({ refused: 'next.closed', words: 'Not now.' }));
+  expect(says()).toContain('Not now.');
+  expect(says()).not.toContain('0.31');
+});
+
 // Catches: "Hold to long" without a word for an order that was typed or spoken, where the form says that it leaves too little for the rent and
 // moves the liquidation of another trade (seen on the beta). A review is the only page such an order meets.
 test.each<[string, (draft: Draft, source: Plug) => JSX.Element]>([
