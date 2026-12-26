@@ -30,7 +30,7 @@ import { createShardRollup, finalizeShardRollup, foldAccountIntoRollup } from '.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DAY_MS = 86_400_000;
-const CONCURRENCY = 4;
+const CONCURRENCY = 3;
 
 const MAJORS = ['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE'];
 const RETAIL_ALTS = [
@@ -94,7 +94,7 @@ function coinsForShard(shardIndex, shardTotal, listedSet) {
   const seedMajors = (includeBtcEth ? MAJORS : ['SOL', 'HYPE', 'XRP', 'DOGE']).filter((c) => listedSet.has(c));
   for (const m of seedMajors) chosen.push(m);
   const pool = RETAIL_ALTS.filter((c) => listedSet.has(c) && !chosen.includes(c));
-  const targetAlts = includeBtcEth ? 12 : 16;
+  const targetAlts = shardTotal >= 40 ? 20 : includeBtcEth ? 12 : 16;
   for (let i = 0; i < targetAlts && pool.length > 0; i += 1) {
     const pick = pool[((shardIndex - 1) * 5 + i * Math.max(1, Math.floor(pool.length / targetAlts))) % pool.length];
     if (!chosen.includes(pick)) chosen.push(pick);
@@ -207,15 +207,15 @@ async function main() {
     stats.candidatesTried += 1;
     try {
       let addr = next.addr;
-      let fillsRes = await withTimeout(reader.fills(addr, 'person'), 35_000);
+      let fillsRes = await withTimeout(reader.fills(addr, 'person'), 75_000);
       if (fillsRes.lines.length === 0) {
-        const role = await withTimeout(reader.role(addr), 20_000).catch(() => ({ is: 'never used' }));
+        const role = await withTimeout(reader.role(addr), 45_000).catch(() => ({ is: 'never used' }));
         if (role.is === 'trading key') {
           const master = role.of.trim().toLowerCase();
           if (!seenAddr.has(master) && shardForAddress(master, shardTotal) === shardIndex) {
             seenAddr.add(master);
             addr = master;
-            fillsRes = await withTimeout(reader.fills(addr, 'person'), 35_000);
+            fillsRes = await withTimeout(reader.fills(addr, 'person'), 75_000);
           } else {
             stats.insufficientExcluded += 1;
             return;
@@ -266,11 +266,11 @@ async function main() {
       const sampleLive = liveAccountCounter % 3 === 1;
 
       const [recordRes, movesRes, fundingRes, othersRes, liveRes] = await Promise.allSettled([
-        withTimeout(reader.record(addr, 'person'), 25_000),
-        withTimeout(reader.moves(addr, historySinceMs, 'person'), 30_000),
-        withTimeout(reader.funding(addr, { fromMs: historySinceMs, untilMs: nowMs }, 'person'), 35_000),
-        withTimeout(reader.others(addr), 20_000),
-        sampleLive ? withTimeout(reader.account(addr), 4_500) : Promise.resolve(null),
+        withTimeout(reader.record(addr, 'person'), 60_000),
+        withTimeout(reader.moves(addr, historySinceMs, 'person'), 65_000),
+        withTimeout(reader.funding(addr, { fromMs: historySinceMs, untilMs: nowMs }, 'person'), 75_000),
+        withTimeout(reader.others(addr), 50_000),
+        sampleLive ? withTimeout(reader.account(addr), 5_000) : Promise.resolve(null),
       ]);
 
       const record = recordRes.status === 'fulfilled' ? recordRes.value : null;
