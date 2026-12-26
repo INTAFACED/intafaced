@@ -2393,12 +2393,15 @@
   /* Every line of the month at once, in two columns, where one below the other would leave the last ones out of sight. */
   .money .months .mo-lines {
     display: block;
+    /* As tall as its lines: a limit would put the last ones into a third column, out of sight. */
+    flex: none;
+    margin-block: auto;
     columns: 2;
     column-gap: 26px;
   }
   .money .months .mo-line {
     gap: 8px;
-    height: 18px;
+    height: 16px;
     break-inside: avoid;
     & > i {
       display: none;
