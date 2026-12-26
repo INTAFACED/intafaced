@@ -1798,6 +1798,10 @@ body {
   flex-direction: column-reverse;
 }
 /* one answer: what was meant, its few figures, one bright press */
+/* Several lines to read before one press stand close together, under its name. */
+.ph .ans > .words:is(.words + *, :has(+ .words)) {
+  padding: 3px 0;
+}
 .ph .ans {
   padding: 4px 14px 3px 16px;
   animation: come 0.18s var(--ease) backwards;

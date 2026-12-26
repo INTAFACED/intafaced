@@ -602,8 +602,8 @@ function FoundRow({
     >
       <RowFace r={r} />
       <span className="fn">
-        <b className={r.tone === 'up' ? 'up' : r.tone === 'down' ? 'down' : ''}>{both?.title ?? r.title}</b>
-        {r.note || r.off ? <small>{r.off ?? both?.note ?? r.note}</small> : null}
+        <b className={r.tone === 'up' ? 'up' : r.tone === 'down' ? 'down' : ''}>{both?.title ?? plain(r.title)}</b>
+        {r.note || r.off ? <small>{plain(r.off ?? both?.note ?? r.note)}</small> : null}
       </span>
       {t.is === 'market' ? (
         <span className="fp">
