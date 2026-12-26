@@ -128,10 +128,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
               JSON.stringify({
                 coin: body.coin ?? 'BTC',
                 time: Date.now(),
-                levels: [
-                  [{ px: '49000', sz: '5', n: 1 }],
-                  [{ px: '49001', sz: '5', n: 1 }],
-                ],
+                levels: [[{ px: '49000', sz: '5', n: 1 }], [{ px: '49001', sz: '5', n: 1 }]],
               }),
           };
         }
@@ -229,7 +226,13 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       const liveWideBook = await reader.wideBook({ coin: 'BTC', figures: 3 });
       expect(liveWideBook.bids[0]?.px).toBe('49000');
 
-      const liveChart = await reader.candles({ coin: 'LINK', interval: '1m', startMs: START_MS, endMs: START_MS + 600_000, turn: 'person' });
+      const liveChart = await reader.candles({
+        coin: 'LINK',
+        interval: '1m',
+        startMs: START_MS,
+        endMs: START_MS + 600_000,
+        turn: 'person',
+      });
       expect(liveChart.length).toBeGreaterThan(0);
 
       const orderBefore = await money(w, trader);
@@ -370,6 +373,12 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       expect(borrowed.scenario.source).toBe('borrowed');
       expect(borrowed.scenario.address).toBeNull();
       expect(borrowed.scenario.title).toContain('Public trader');
+      // Nor may what it really did in those minutes: the public list of trades names both sides, so one exact trade would tell whose account it is.
+      const decide = { decisionA: null, decisionB: null };
+      const lent = await manager.run('visitor:f', { scenarioId: borrowed.scenario.id, ...decide });
+      expect(lent?.actualEvents).toEqual([]);
+      const pasted = e1.ok ? await manager.run('visitor:e', { scenarioId: e1.scenario.id, ...decide }) : null;
+      expect(pasted?.actualEvents.length).toBeGreaterThan(0);
     }
 
     // After cache TTL expires (16 minutes), a fresh lookup reads again.

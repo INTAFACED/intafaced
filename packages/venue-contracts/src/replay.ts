@@ -227,7 +227,7 @@ export interface ReplayRunResult {
   readonly priceByMarket?: readonly { readonly symbol: string; readonly pricePnlA: Amount; readonly pricePnlB: Amount }[];
   readonly traderChangeBeforeFunding?: Amount;
   readonly identical: boolean;
-  /** What the real public address actually executed during [startMs, endMs], revealed only after running. */
+  /** What the real public address actually executed during [startMs, endMs], revealed only after running. Never told of an account that is lent. */
   readonly actualEvents: readonly ReplayEvent[];
   readonly gaps: readonly string[];
 }
@@ -251,9 +251,7 @@ export interface ReplayLookupState {
 }
 
 export type ReplayLookupRequest =
-  | { readonly kind: 'start'; readonly from: ReplayFrom }
-  | { readonly kind: 'poll' }
-  | { readonly kind: 'cancel' };
+  { readonly kind: 'start'; readonly from: ReplayFrom } | { readonly kind: 'poll' } | { readonly kind: 'cancel' };
 
 /** Optional closed-trade window scope for own-account replay. */
 export interface ReplayTradeScope {
@@ -263,9 +261,7 @@ export interface ReplayTradeScope {
 }
 
 export type ReplayOwnLookupRequest =
-  | { readonly kind: 'start'; readonly trade?: ReplayTradeScope }
-  | { readonly kind: 'poll' }
-  | { readonly kind: 'cancel' };
+  { readonly kind: 'start'; readonly trade?: ReplayTradeScope } | { readonly kind: 'poll' } | { readonly kind: 'cancel' };
 
 export interface ReplayRunRequest {
   readonly scenarioId: string;

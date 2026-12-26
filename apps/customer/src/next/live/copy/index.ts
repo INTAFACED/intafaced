@@ -113,6 +113,7 @@ export function foundOf(reading: Reading): Found | null {
   if (!found) return null;
   return {
     ...sourceOf(found, reading),
+    book: reading.book ?? null,
     history: historyOf(reading),
     dollars: found.dollars,
     trades: found.positions.map(({ symbol, leverage, ...trade }) => ({ ...trade, market: symbol, leverage: String(leverage) })),

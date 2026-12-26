@@ -19,9 +19,10 @@ import {
 import { firstLook } from '../../base/first-look';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
-import type { Book as BorrowedBook, CopyNow } from '../../plug/copy';
+import type { CopyNow } from '../../plug/copy';
 import type {
   ReplayDecision,
+  ReplayFrom,
   ReplayOwnOwner,
   ReplayRunResult,
   ReplayScenarioPublic,
@@ -42,8 +43,8 @@ import './replay.css';
 const Desktop = lazy(() => import('../desk'));
 
 const ADDRESS_RE = /^0x[a-f0-9]{40}$/i;
-const EMPTY_BOOKS: readonly BorrowedBook[] = [];
-const NO_BOOKS: Live<readonly BorrowedBook[]> = still({ is: 'known', value: EMPTY_BOOKS, at: 0 });
+/** The reading outlived our service's memory of it. Another account in its place would be called "this account" on Home. */
+const NOT_KNOWN_ANY_MORE = 'This account was borrowed too long ago to find its ten minutes. Borrow one again on Home.';
 const NO_COPY: Live<CopyNow> = still({ is: 'known', value: { at: 'none' }, at: 0 });
 const NO_WALLETS: Live<{ used: string | null }> = still({ is: 'known', value: { used: null }, at: 0 });
 const NO_OWN_OWNER: Live<ReplayOwnOwner> = still({ is: 'known', value: { address: null, unknown: false }, at: 0 });
@@ -71,7 +72,6 @@ export function ReplayRoom({
   readonly trade?: ReplayTrade | null;
 }) {
   const replay = plug.replay;
-  const booksState = useLive(plug.copy?.books ?? NO_BOOKS);
   const copyState = useLive(plug.copy?.now ?? NO_COPY);
   const walletsState = useLive(plug.person?.wallets ?? NO_WALLETS);
   const ownOwnerState = useLive(replay?.ownOwner ?? NO_OWN_OWNER);
@@ -84,10 +84,6 @@ export function ReplayRoom({
   const waitingForOwn = ownOwner.unknown && !ownAddress;
   const waitingForOwnRef = useRef(waitingForOwn);
   waitingForOwnRef.current = waitingForOwn;
-  const books = 'value' in booksState ? booksState.value : EMPTY_BOOKS;
-  const booksRef = useRef(books);
-  booksRef.current = books;
-  const hasBooks = books.length > 0;
 
   const [clearedTradeKey, setClearedTradeKey] = useState<string | null>(null);
   const [customLoaded, setCustomLoaded] = useState<boolean>(false);
@@ -99,15 +95,21 @@ export function ReplayRoom({
 
   type AccountTarget =
     | { readonly kind: 'read'; readonly address: string }
-    | { readonly kind: 'borrowed'; readonly address: null }
-    | { readonly kind: 'copied'; readonly owner: string | null; readonly address: string | null; readonly copiedAt: number }
+    | { readonly kind: 'borrowed'; readonly book: string | null }
+    | {
+        readonly kind: 'copied';
+        readonly owner: string | null;
+        readonly address: string | null;
+        readonly copiedAt: number;
+      }
     | { readonly kind: 'own'; readonly owner: string }
     | { readonly kind: 'waiting' };
 
   const accountTarget = useMemo<AccountTarget | null>(() => {
     if ('value' in copyState) {
       const now = copyState.value;
-      if (now.at === 'read') return now.found.address ? { kind: 'read', address: now.found.address } : { kind: 'borrowed', address: null };
+      if (now.at === 'read')
+        return now.found.address ? { kind: 'read', address: now.found.address } : { kind: 'borrowed', book: now.found.book ?? null };
       if (now.at === 'copied') {
         return { kind: 'copied', owner: ownAddress, address: now.made.address, copiedAt: now.made.copied };
       }
@@ -124,7 +126,9 @@ export function ReplayRoom({
         ? `copied:${accountTarget.owner ?? ''}:${accountTarget.address ?? 'borrowed'}:${accountTarget.copiedAt}`
         : accountTarget.kind === 'own'
           ? `own:${accountTarget.owner}`
-          : `${accountTarget.kind}:${accountTarget.address ?? ''}`;
+          : accountTarget.kind === 'read'
+            ? `read:${accountTarget.address}`
+            : `borrowed:${accountTarget.book ?? ''}`;
   const targetKey = activeTradeKey
     ? waitingForOwn
       ? `trade-waiting:${activeTradeKey}`
@@ -406,29 +410,22 @@ export function ReplayRoom({
         return;
       }
 
-      const publicAddress =
-        target?.kind === 'read'
-          ? target.address
-          : target?.kind === 'copied'
-            ? target.address
-            : target?.kind === 'own'
-              ? target.owner
-              : null;
-      if (publicAddress) {
+      const address = target?.kind === 'read' || target?.kind === 'copied' ? target.address : target?.kind === 'own' ? target.owner : null;
+      // The account they borrowed, or none: another one in its place would be called "this account" on Home.
+      const book = target?.kind === 'borrowed' ? target.book : null;
+      const account: ReplayFrom | null = address ? { address } : book ? { book } : null;
+      if (account) {
         lookupAbortRef.current?.abort();
         const controller = new AbortController();
         lookupAbortRef.current = controller;
         setLookupPhase('');
         setLookingUp(true);
-        const from = await replay.fromAddress(
-          { address: publicAddress },
-          {
-            signal: controller.signal,
-            onProgress: (phase) => {
-              if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
-            },
+        const from = await replay.fromAddress(account, {
+          signal: controller.signal,
+          onProgress: (phase) => {
+            if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
           },
-        );
+        });
         if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
         if (!alive || requestGen.current !== gen || selectedByVisitor.current || controller.signal.aborted) return;
         loadedTargetKey.current = targetKey;
@@ -444,56 +441,15 @@ export function ReplayRoom({
           setOwnAccount(target?.kind === 'own');
           setScenario(from.value.scenario);
           setSelectedSymbol(from.value.scenario.primaryMarket);
-          rememberReplay(publicAddress, from.value.scenario, { startMs: from.value.scenario.startMs, endMs: from.value.scenario.endMs });
+          if (address)
+            rememberReplay(address, from.value.scenario, { startMs: from.value.scenario.startMs, endMs: from.value.scenario.endMs });
         }
         return;
       }
 
-      const currentBooks = booksRef.current;
-      const needsBorrowed = target?.kind === 'borrowed' || (target?.kind === 'copied' && target.address === null);
-      if (needsBorrowed && currentBooks.length > 0) {
-        lookupAbortRef.current?.abort();
-        const controller = new AbortController();
-        lookupAbortRef.current = controller;
-        setLookupPhase('');
-        setLookingUp(true);
-        let lastWords = 'This account does not have a complete ten-minute window to replay right now.';
-        for (const book of currentBooks.slice(0, 3)) {
-          const from = await replay.fromAddress(
-            { book: book.id },
-            {
-              signal: controller.signal,
-              onProgress: (phase) => {
-                if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
-              },
-            },
-          );
-          if (!alive || requestGen.current !== gen || selectedByVisitor.current || controller.signal.aborted) return;
-          if (from.ok && from.value.ok) {
-            if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
-            loadedTargetKey.current = targetKey;
-            setLookingUp(false);
-            setLookupPhase('');
-            setLoading(false);
-            setOwnAccount(false);
-            setScenario(from.value.scenario);
-            setSelectedSymbol(from.value.scenario.primaryMarket);
-            return;
-          }
-          if (!from.ok) lastWords = from.words;
-          else if (!from.value.ok) lastWords = from.value.words;
-        }
-        if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
-        loadedTargetKey.current = targetKey;
-        setLookingUp(false);
-        setLookupPhase('');
-        setLoading(false);
-        setError(lastWords);
-        return;
-      }
-
+      if (target?.kind === 'borrowed') setError(NOT_KNOWN_ANY_MORE);
       // No own, read, or copied account: wait for a public address or recorded pick (no unsolicited sample flash when they came to paste).
-      if (!needsBorrowed) loadedTargetKey.current = targetKey;
+      loadedTargetKey.current = targetKey;
       setLoading(false);
     })();
     return () => {
@@ -505,7 +461,7 @@ export function ReplayRoom({
       setLookupPhase('');
       setLoading(false);
     };
-  }, [replay, targetKey, hasBooks, fromDesk]);
+  }, [replay, targetKey, fromDesk]);
 
   const runDecision = useCallback(
     async (decisionB: ReplayDecision, decisionA: ReplayDecision = null) => {
