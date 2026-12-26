@@ -126,7 +126,7 @@ export function signature() {
     if (el.scrollTop || el.scrollLeft) mix(`${Math.round(el.scrollTop)}/${Math.round(el.scrollLeft)}`);
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) mix(`${el.value}|${el.checked}`);
   }
-  mix(`${n}|${Math.round(scrollY)}`);
+  mix(`${n}|${Math.round(scrollY)}|${document.querySelectorAll(':popover-open, :modal').length}`);
   const a = document.activeElement;
   if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) mix(`in ${a.name}${a.getAttribute('aria-label')}`);
   return h;

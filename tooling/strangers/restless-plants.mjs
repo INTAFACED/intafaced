@@ -38,8 +38,12 @@ export const PLANTS = {
     finds: 'odd words',
     page: script(() => {
       setInterval(() => {
-        const one = [...document.querySelectorAll('data[value]')].find((e) => e.getClientRects().length && e.firstChild?.nodeType === 3);
-        if (one) one.firstChild.nodeValue = '$NaN';
+        const all = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_TEXT);
+        for (let t = all.nextNode(); t; t = all.nextNode())
+          if (/^\$[\d,]{3,}/.test(t.nodeValue) && t.parentElement?.checkVisibility() && t.parentElement.getClientRects().length) {
+            t.nodeValue = '$NaN';
+            return;
+          }
       }, 60);
     }),
   },
@@ -47,8 +51,13 @@ export const PLANTS = {
     finds: 'a figure is cut short',
     page: script(() => {
       setInterval(() => {
-        const one = [...document.querySelectorAll('data[value]')].find((e) => e.getClientRects().length && e.textContent.length > 5);
-        if (one) one.style.cssText = 'display:inline-block;max-width:2.2em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
+        const all = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_TEXT);
+        for (let t = all.nextNode(); t; t = all.nextNode())
+          if (/^\$[\d,]{3,}/.test(t.nodeValue) && t.parentElement?.checkVisibility() && t.parentElement.getClientRects().length) {
+            t.parentElement.style.cssText =
+              'display:inline-block;max-width:2.2em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
+            return;
+          }
       }, 60);
     }),
   },

@@ -412,8 +412,11 @@ export async function play(
     if (fresh.length) {
       await wait(1100);
       let two = await ask(look);
-      // After the window changed its size, a slow engine needs longer until everything has found its place.
-      if (two && rec.steps.at(-1)?.act === 'window') {
+      // What still moves, as a sheet that slides in on a slow machine, or a window that has just changed its size, is looked at once more.
+      const spot = (f) => `${f.kind}|${f.where}|${f.same}|${(f.rect ?? []).map((x) => Math.round(x / 4)).join()}`;
+      const before = new Set(fresh.map(spot));
+      const moves = two?.found.some((f) => fresh.some((x) => x.where === f.where && x.same === f.same) && !before.has(spot(f)));
+      if (two && (moves || rec.steps.at(-1)?.act === 'window')) {
         await wait(3000);
         two = await ask(look);
       }
