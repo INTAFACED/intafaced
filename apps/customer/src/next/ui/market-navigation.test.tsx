@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
 import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
+import type { SafeMoneyStatus } from '../plug/safe-money.ts';
+import type { Leaving } from '../plug/waits.ts';
 import { useMarks } from './columns/coin.tsx';
 import { soon } from './columns/home.tsx';
 import { HouseIs, type House } from './columns/kit.tsx';
@@ -227,7 +229,7 @@ test('the desk opens a plain symbol before quotes, but waits for names before de
   expect(box.textContent).toBe('BTC-PERP false');
 });
 
-function search(desktop = false, chart = false, restored: string | null = null) {
+function search(desktop = false, chart = false, restored: string | null = null, more: Partial<Plug> = {}) {
   const empty = cell(known([])),
     orders = cell<readonly Order[]>(known([])),
     who = cell<Who>(known({ as: 'person' as const, name: null, blocked: null })),
@@ -247,6 +249,7 @@ function search(desktop = false, chart = false, restored: string | null = null) 
       book: () => cell(known({ bids: [], asks: [] })),
       account: cell<Account>(),
       say: () => ({ draft: null, parts: [], problems: [], next: [] }),
+      ...more,
     });
   const asset = partial<Asset>({ id: btc.base, markets: [btc.id] });
   function Chart() {
@@ -313,6 +316,21 @@ test('the phone desk shortcut from Home opens the same coin after dismissing a r
   key('Enter');
   expect(open).toHaveBeenCalledOnce();
   expect(open.mock.calls[0]![0]).toEqual({ k: 'coin', id: btc.base });
+});
+
+// Catches: "Show safe money" opening the sheet that says where the money lies, which has no safe money on it (#19106).
+test('a No about safe money leads to the Money room on the phone', () => {
+  const status = partial<SafeMoneyStatus>({ target: '8000', outsideSafe: '0', shortfall: '8000', inTransitToSafe: '0', moveOffer: null });
+  const { open, type, key } = search(false, false, null, {
+    dangers: cell(known([])),
+    safeMoney: partial<NonNullable<Plug['safeMoney']>>({ status: cell(known(status)) }),
+    walkAway: cell(known(partial<Leaving>({ walk: { is: 'go', words: 'You can go', line: '', fix: null } }))),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: cell(known(null)) }),
+  });
+  type('Am I safe?');
+  expect(box.textContent).toContain('Show safe money');
+  key('Enter');
+  expect(open.mock.calls.map(([page]) => page)).toEqual([{ k: 'money' }]);
 });
 
 // Catches: dismissing search at pointerdown so the same tap reached a control behind it (#17364). A synthetic click skips the dangerous interval.
