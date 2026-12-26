@@ -1,0 +1,107 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../plug/replay.ts';
+import {
+  askAgain,
+  backToNow,
+  handedOver,
+  handOver,
+  outcomeHere,
+  outcomeWaits,
+  recordedAt,
+  recordedOn,
+  recordedSession,
+  runRecorded,
+  standOn,
+  takeOver,
+} from './recorded.ts';
+
+const HOUR = {
+  id: 'btc-dec24-1815',
+  source: 'recorded',
+  primaryMarket: 'BTC-PERP',
+  positions: [{ symbol: 'BTC-PERP' }],
+  leadCandles: [{ symbol: 'BTC-PERP', candles: [] }],
+} as unknown as ReplayScenarioPublic;
+/** As the real one: it runs nothing before it was asked for its list. */
+const engine = () => {
+  let asked = false;
+  const run = vi.fn(async () =>
+      asked ? { ok: true as const, value: {} as ReplayRunResult } : { ok: false as const, words: 'Not asked yet.' },
+    ),
+    scenario = vi.fn(async () => ({ ok: true as const, value: HOUR }));
+  const part = {
+    scenarios: async () => {
+      asked = true;
+      return { ok: true, value: [HOUR] };
+    },
+    scenario,
+    run,
+  } as unknown as ReplayPart;
+  return { part, run, scenario };
+};
+const loaded = async (part: ReplayPart): Promise<ReplayScenarioPublic> => {
+  const session = recordedSession(part);
+  const stop = session.watch(() => undefined);
+  await vi.waitFor(() => expect(session.read().is).toBe('known'));
+  stop();
+  const now = session.read();
+  if (now.is !== 'known') throw new Error('not loaded');
+  return now.value;
+};
+beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
+  history.replaceState(null, '', '/trade/futures');
+  askAgain();
+});
+
+// Catches: the invitation in front of everybody before its owner has looked at it.
+test('it is off until the address or this browser asks for it, and then stays on in this tab', () => {
+  expect(recordedOn()).toBe(false);
+  history.replaceState(null, '', '/trade/futures?ten-minutes=1');
+  askAgain();
+  expect(recordedOn()).toBe(true);
+  history.replaceState(null, '', '/home');
+  askAgain();
+  expect(recordedOn()).toBe(true);
+});
+
+// Catches: every decision refused after a reload in the middle. The hour came from this tab's memory, and the engine hadn't been asked for its list (the beta, 26 Dec 2026).
+test('after a reload the kept hour opens at once and a decision still runs', async () => {
+  await loaded(engine().part);
+  const { part, run, scenario } = engine();
+  expect(recordedSession(part).read().is).toBe('known');
+  const it = await runRecorded(part, await loaded(part), null);
+  expect(it.ok).toBe(true);
+  expect(scenario).not.toHaveBeenCalled();
+  // Doing nothing is compared with closing: against itself there would be nothing to see.
+  expect(run).toHaveBeenCalledWith({
+    scenarioId: HOUR.id,
+    decisionA: null,
+    decisionB: { kind: 'close', symbol: 'BTC-PERP', share: '1', orderType: 'market', price: null },
+  });
+});
+
+// Catches: a way back that leaves the address in the recorded hour, or one that walks out of the app.
+test('the address says which time the desk stands in', () => {
+  history.replaceState(null, '', '/trade/futures?ten-minutes=1&symbol=BTC-PERP');
+  askAgain();
+  expect(recordedAt()).toBe(null);
+  takeOver(HOUR.id);
+  expect(recordedAt()).toBe(HOUR.id);
+  expect(new URLSearchParams(location.search).get('symbol')).toBe('BTC-PERP');
+  // Opened from a link: nothing of theirs is one step behind it.
+  history.replaceState(null, '', location.href);
+  backToNow();
+  expect(recordedAt()).toBe(null);
+});
+
+test('an outcome is handed over once, and its page still knows it after a reload', () => {
+  handOver({ scenario: HOUR, decision: { kind: 'flip', symbol: 'BTC-PERP' }, result: {} as ReplayRunResult });
+  expect(outcomeWaits()).toBe(true);
+  expect(handedOver()?.scenario.id).toBe(HOUR.id);
+  expect(handedOver()).toBe(null);
+  standOn(HOUR.id, { kind: 'flip', symbol: 'BTC-PERP' });
+  expect(outcomeHere()).toEqual({ id: HOUR.id, decision: { kind: 'flip', symbol: 'BTC-PERP' } });
+});
