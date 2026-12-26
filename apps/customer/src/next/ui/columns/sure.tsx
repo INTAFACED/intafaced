@@ -18,6 +18,7 @@ import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, who
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
+import { borrowedNow } from '../../base/borrowed.ts';
 import { COMES_ALONG } from '../../base/command/rows.ts';
 import { cmp } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
@@ -153,7 +154,7 @@ export function useReview<D, R extends { until: number; id: string }>(
       : away && good
         ? null
         : no && door
-          ? plug.borrowed
+          ? borrowedNow(plug)?.borrowed
             ? `This needs your account. ${COMES_ALONG}`
             : 'This needs your account.'
           : no,
