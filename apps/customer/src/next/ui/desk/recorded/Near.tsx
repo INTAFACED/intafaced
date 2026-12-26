@@ -74,7 +74,7 @@ function Minutes({ now }: { now: RecordedDesk }) {
     }),
     most = Math.max(...list.map((x) => Math.abs(toPixel(x.is))), 1e-9);
   return (
-    <div className="minutes" ref={ref}>
+    <div className="minutes" ref={ref} data-made={!ends || undefined}>
       {seats >= 3 && (
         <>
           <Head name={ends ? `Room to ${price(ends, m)}` : `${base(main)} ${first.side}, held`} />
