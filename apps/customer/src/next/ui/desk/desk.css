@@ -1108,8 +1108,15 @@
       text-decoration-color: var(--fg);
     }
   }
+  /* "Allow trading, agree to the fee of 0.005%" is longer than a narrow order box: a button's words take a second line and never leave it. */
+  & .cta,
+  & .primary {
+    white-space: normal;
+    text-wrap: balance;
+  }
   & .cta {
-    height: 32px;
+    min-height: 32px;
+    padding-block: 5px;
     width: 100%;
     border-radius: var(--corner);
   }
@@ -1407,6 +1414,7 @@
   }
   & .confirmFoot .primary {
     width: auto;
+    white-space: nowrap;
   }
   /* How long it is good stands on one line. Beside a long button in a narrow box it has the line above to itself, however many seconds are left. */
   & .counts {
