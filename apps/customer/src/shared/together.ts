@@ -22,7 +22,7 @@ const NOT_A_READ = /\/(stream|file)(\?|$)/;
 const CSV = /[?&]format=csv(?:&|$)/i;
 /** Keep history and the checks awaited after readFacts calls early out of the initial ticket batch. */
 const HEAVY_PATH =
-  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|trades|orders\/history|arrivals|deposits|withdrawals|departures|own-moves|convert\/history|protection-agent|spot-agent|builder-fee-approval|fee-tier)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices)|dailyLoss\.get|coolDown\.get|entryExits\.list|journal\.[^?]+))(?:$|\?)/;
+  /^\/api\/(?:v1\/venue\/(?:fills|funding-payments|funding-history|account-history|candles|chart-candles|book|public-book|public-trades|trades|orders\/history|arrivals|deposits|withdrawals|departures|own-moves|convert\/history|protection-agent|spot-agent|builder-fee-approval|fee-tier)|trade\/trpc\/(?:facts\.(?:dayLines|marketDays|pastPrices)|dailyLoss\.get|coolDown\.get|entryExits\.list|journal\.[^?]+))(?:$|\?)/;
 
 const isEligible = (url: string): boolean => PART.test(url) && !NOT_A_READ.test(url) && !CSV.test(url);
 

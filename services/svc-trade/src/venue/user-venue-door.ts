@@ -2174,6 +2174,13 @@ export class UserVenueDoor {
     };
   }
 
+  async publicTrades(rawSymbol: string, limit: number) {
+    const { venue, symbol } = await this.resolveListedSymbol(rawSymbol);
+    if (!venue.trades)
+      throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no trade prints' });
+    return { ...(await venue.trades(symbol, limit)), test: isTestVenue(venue.venue) };
+  }
+
   private readonly tradeWatches = new Map<string, TradesWatch>();
 
   async watchPublicTrades(
