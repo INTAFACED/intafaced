@@ -9,16 +9,18 @@ import { keys } from '../../../base/keys';
 
 /** The small picture of a desk with `n` charts. */
 function Cells({ n }: { n: number }) {
-  const cols = ({ 4: 2, 5: 3, 6: 3, 7: 4, 8: 4, 9: 3, 10: 5 } as Record<number, number>)[n] ?? Math.min(4, n),
-    rows = Math.ceil(n / cols);
+  const cols = ({ 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 3, 10: 5 } as Record<number, number>)[n] ?? Math.min(4, n),
+    rows = Math.ceil(n / cols),
+    first = n % cols || cols;
   return (
     <svg width="30" height="20" viewBox="0 0 30 20" aria-hidden>
       {Array.from({ length: n }, (_, i) => {
-        const r = Math.floor(i / cols),
-          inRow = r === rows - 1 ? n - r * cols : cols,
+        const r = i < first ? 0 : 1 + Math.floor((i - first) / cols),
+          inRow = r ? cols : first,
+          at = r ? (i - first) % cols : i,
           w = (30 - (inRow - 1) * 1.5) / inRow,
           h = (20 - (rows - 1) * 1.5) / rows;
-        return <rect key={i} x={(i % cols) * (w + 1.5)} y={r * (h + 1.5)} width={w} height={h} rx="1" fill="currentColor" opacity=".42" />;
+        return <rect key={i} x={at * (w + 1.5)} y={r * (h + 1.5)} width={w} height={h} rx="1" fill="currentColor" opacity=".42" />;
       })}
     </svg>
   );
