@@ -420,12 +420,15 @@
     align-items: baseline;
     column-gap: 8px;
     min-width: 0;
+    overflow: visible;
     overflow-wrap: anywhere;
     white-space: normal;
     color: var(--w1);
     font-weight: 500;
   }
   & .name small {
+    margin: 0;
+    line-height: 16px;
     font-size: 11.5px;
     font-weight: 460;
     color: var(--w3);

@@ -1142,10 +1142,10 @@
   & small {
     display: block;
     font-size: 11px;
-    line-height: 15px;
+    line-height: 14px;
     color: var(--w3);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    /* The network an address belongs to is never cut: it takes a second line. */
+    white-space: normal;
   }
 }
 /* The name before the arrow, which says the same. */
