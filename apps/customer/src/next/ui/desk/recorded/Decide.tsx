@@ -3,7 +3,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import { cmp, isDec, isZero, mul, add, sub } from '../../../base/dec';
 import type { Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
-import { cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
+import { cash, costs, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { useRecorded, type RecordedDesk } from './now';
 import { firstStop, roundUp } from './steps';
 
@@ -90,7 +90,7 @@ function Four({ r, m, now }: { r: Position; m: Market; now: RecordedDesk }) {
         facts={[
           [`${exit} ${units(r.size)} ${m.base}`, `at ${price(closes.price, m)}`],
           ['Result with fee', <b className={tone(closes.earns?.amount)}>{cash(closes.earns?.amount, true)}</b>],
-          ['Fee', cash(closes.fee)],
+          ['Fee', costs(closes.fee)],
         ]}
       />
       <Choice
@@ -143,7 +143,7 @@ function Four({ r, m, now }: { r: Position; m: Market; now: RecordedDesk }) {
         facts={[
           [`${exit} ${units(turns.size)} ${m.base}`, `at ${price(turns.price, m)}`],
           ['Then you hold', `${units(r.size)} ${r.side === 'long' ? 'short' : 'long'}`],
-          ['Fee', cash(turns.fee)],
+          ['Fee', costs(turns.fee)],
         ]}
       />
       <Choice

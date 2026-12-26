@@ -11,7 +11,8 @@ async function out(page) {
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
   await expect(button(page, /^Sign in/).first()).toBeVisible(wait);
-  await expect(page.getByText('Sign in to see it.', { exact: true }).first()).toBeVisible(wait);
+  await expect(page.getByText('No account open', { exact: true })).toBeVisible(wait);
+  await expect(button(page, 'Sign in to trade')).toBeVisible(wait);
   await page.goto('/uc/account');
   await expectFront(page, 'next');
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible(wait);

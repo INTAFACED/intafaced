@@ -85,7 +85,7 @@ export function Strip({ m }: { m: Market }) {
         <div className="stat">
           <small>Recorded</small>
           <b>
-            {dayDate(recorded.scenario.startMs, 'UTC')}, {clockTime(recorded.scenario.startMs, 'UTC')}
+            {dayDate(recorded.scenario.startMs, 'device')}, {clockTime(recorded.scenario.startMs, 'device')}
           </b>
         </div>
       )}
