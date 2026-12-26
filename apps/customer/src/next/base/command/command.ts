@@ -1085,7 +1085,7 @@ function sameCopy(a: Row, b: Row): boolean {
 /** Enter would do something else than a moment ago. An offered stop goes with the market, and the review shows its price: under 0.5% it is the same offer. */
 function turnedInto(was: Row, now: Row): boolean {
   if (now.means !== was.means || !now.offers !== !was.offers) return true;
-  return !!now.offers && !!was.offers && cmp(mul(abs(sub(now.offers, was.offers)), '200'), abs(was.offers)) > 0;
+  return !!now.offers && !!was.offers && cmp(mul(abs(sub(now.offers, was.offers)), '200', 'floor'), abs(was.offers)) > 0;
 }
 
 /** The same row with the figures of now in it, for those who read them from `thing`. Nothing a person reads as text changed. */

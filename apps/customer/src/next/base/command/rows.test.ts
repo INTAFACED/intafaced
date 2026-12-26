@@ -566,7 +566,7 @@ it('lets Enter through when only the offered stop went along with the market', (
   box.open('Am I safe?');
   at = 5000;
   shown = '47494';
-  box.refresh();
+  expect(box.turned(box.read().rows[0]!)).toBe(false);
   at = 5100;
   box.run(box.read().rows[0]);
   expect(box.read().hint).toBeNull();
