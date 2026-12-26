@@ -14,7 +14,7 @@ import type { Shelf } from './markets.ts';
 import type { Row, Seen } from './rows.ts';
 import { val } from './rows.ts';
 import { marketBy } from './typed.ts';
-import { amountOf, cash } from './words.ts';
+import { amountOf, cash, comma } from './words.ts';
 
 const row = (id: string, title: string, note: string, off: string | null, means: string, more: Partial<Row> = {}): Row => ({
   id,
@@ -109,7 +109,7 @@ function fitting(s: Seen, lost: Dec | null): string[] {
   const equity = tradesWith(s),
     safe = val(s.plug.safeMoney?.status.read());
   if (equity === null || (s.plug.safeMoney && !safe) || (safe?.configured && safe.target === null)) return [];
-  return dayLimits(equity, safe?.target ?? '0', lost).map((most) => `day limit ${most}`);
+  return dayLimits(equity, safe?.target ?? '0', lost).map((most) => `day limit ${comma(most)}`);
 }
 /** "5% of your account", which says more about an amount than the amount does. */
 function partOf(s: Seen, most: Dec): string | null {

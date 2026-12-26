@@ -1634,17 +1634,17 @@ it('offers day limits that fit the account and leave something of today', () => 
   expect(says('daily limit', '0')).toEqual({
     is: 'How much may a day lose?',
     next: [
-      'day limit 65000: nothing lost today · 5% of your account',
-      'day limit 32000: nothing lost today · 2.4% of your account',
-      'day limit 13000: nothing lost today · 1% of your account',
+      'day limit 65,000: nothing lost today · 5% of your account',
+      'day limit 32,000: nothing lost today · 2.4% of your account',
+      'day limit 13,000: nothing lost today · 1% of your account',
     ],
   });
   expect(says('daily limit', '28000').next).toEqual([
-    'day limit 65000: 37,000 USDC left today · 5% of your account',
-    'day limit 32000: 4,000 USDC left today · 2.4% of your account',
+    'day limit 65,000: 37,000 USDC left today · 5% of your account',
+    'day limit 32,000: 4,000 USDC left today · 2.4% of your account',
   ]);
   // Today is worse than any of them: one that leaves a little more, never one that is passed.
-  expect(says('daily limit', '113644.20').next).toEqual(['day limit 125000: 11,355.80 USDC left today · 9.5% of your account']);
+  expect(says('daily limit', '113644.20').next).toEqual(['day limit 125,000: 11,355.80 USDC left today · 9.5% of your account']);
   // Somebody who types one that is passed reads what it does, and what would leave something.
   expect(says('day limit 500', '28000')).toMatchObject({ is: 'you lost 28,000 USDC today, so new trades would stop now' });
   expect(says('day limit 500', '28000').next).toHaveLength(2);
