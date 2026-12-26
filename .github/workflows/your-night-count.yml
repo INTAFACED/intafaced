@@ -26,11 +26,17 @@ jobs:
       - run: pnpm --filter @intafaced/venue-practice... build
       - run: tar -cf "$RUNNER_TEMP/readers.tar" packages/*/dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: readers, path: '${{ runner.temp }}/readers.tar', retention-days: 1, compression-level: 1 }
+        with:
+          {
+            name: readers,
+            path: '${{ runner.temp }}/readers.tar',
+            retention-days: 1,
+            compression-level: 1,
+          }
   count:
     needs: readers
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] }
@@ -45,9 +51,16 @@ jobs:
         with: { name: readers, path: '${{ runner.temp }}' }
       - run: tar -xf "$RUNNER_TEMP/readers.tar"
       - run: node tooling/your-night/count-shard.mjs "$RUNNER_TEMP/count/${{ matrix.shard }}.json"
-        env: { SHARD_INDEX: '${{ matrix.shard }}', SHARD_TOTAL: '16', TARGET_PER_SHARD: '25', MAX_MINUTES: '27' }
+        env:
+          {
+            SHARD_INDEX: '${{ matrix.shard }}',
+            SHARD_TOTAL: '16',
+            TARGET_PER_SHARD: '25',
+            MAX_MINUTES: '34',
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'count-${{ matrix.shard }}', path: '${{ runner.temp }}/count', retention-days: 1 }
+        with:
+          { name: 'count-${{ matrix.shard }}', path: '${{ runner.temp }}/count', retention-days: 1 }
   total:
     needs: count
     if: ${{ !cancelled() }}

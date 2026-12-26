@@ -12,7 +12,9 @@ import { assertAnonymizedForPublicRepo } from '../replay-lines/classifier.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DAY_MS = 86_400_000;
-const CONCURRENCY = 4;
+const CONCURRENCY = 2; // people being chosen at once
+const COUNTING = 2; // years being counted at once
+const WAITING = 3; // chosen and not yet counted, at most
 
 const MAJORS = ['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE'];
 const RETAIL_ALTS = [
@@ -105,7 +107,7 @@ async function main() {
   const practice = await import(pathToFileURL(path.join(REPO, 'packages', 'venue-practice', 'dist', 'index.js')).href);
   const reader = practice.createPublicReplayReader({
     warn: () => undefined,
-    dedicatedWeightPerMin: 400,
+    dedicatedWeightPerMin: 380,
   });
 
   const listedSet = new Set((await reader.markets()).map((m) => m.coin));
@@ -181,19 +183,21 @@ async function main() {
     return null;
   };
 
+  const chosen = [];
+  let choosing = CONCURRENCY;
   const processCandidate = async (next) => {
     stats.candidatesTried += 1;
     try {
       let addr = next.addr;
-      let fillsRes = await withTimeout(reader.fills(addr, 'person'), 35_000);
+      let fillsRes = await withTimeout(reader.fills(addr, 'person'), 240_000);
       if (fillsRes.lines.length === 0) {
-        const role = await withTimeout(reader.role(addr), 20_000).catch(() => ({ is: 'never used' }));
+        const role = await withTimeout(reader.role(addr), 240_000).catch(() => ({ is: 'never used' }));
         if (role.is === 'trading key') {
           const master = role.of.trim().toLowerCase();
           if (!seenAddr.has(master) && shardForAddress(master, shardTotal) === shardIndex) {
             seenAddr.add(master);
             addr = master;
-            fillsRes = await withTimeout(reader.fills(addr, 'person'), 35_000);
+            fillsRes = await withTimeout(reader.fills(addr, 'person'), 240_000);
           } else {
             stats.insufficientExcluded += 1;
             return;
@@ -217,8 +221,8 @@ async function main() {
         botProbeCounter += 1;
         if (hopQueue.length < 30 && botProbeCounter % 4 === 0 && Date.now() < deadlineMs - 60_000) {
           const [subs, mvs] = await Promise.allSettled([
-            withTimeout(reader.others(addr), 15_000),
-            withTimeout(reader.moves(addr, nowMs - 180 * DAY_MS, 'person'), 20_000),
+            withTimeout(reader.others(addr), 240_000),
+            withTimeout(reader.moves(addr, nowMs - 180 * DAY_MS, 'person'), 240_000),
           ]);
           if (subs.status === 'fulfilled') {
             for (const s of subs.value) enqueue(s.address, 'sub_account', { ownedByParent: true });
@@ -243,17 +247,15 @@ async function main() {
       liveAccountCounter += 1;
       const sampleLive = liveAccountCounter % 3 === 1;
 
-      const [recordRes, movesRes, fundingRes, othersRes, liveRes] = await Promise.allSettled([
-        withTimeout(reader.record(addr, 'person'), 25_000),
-        withTimeout(reader.moves(addr, historySinceMs, 'person'), 30_000),
-        withTimeout(reader.funding(addr, { fromMs: historySinceMs, untilMs: nowMs }, 'person'), 35_000),
-        withTimeout(reader.others(addr), 20_000),
-        sampleLive ? withTimeout(reader.account(addr), 4_500) : Promise.resolve(null),
+      const [recordRes, movesRes, othersRes, liveRes] = await Promise.allSettled([
+        withTimeout(reader.record(addr, 'person'), 240_000),
+        withTimeout(reader.moves(addr, historySinceMs, 'person'), 240_000),
+        withTimeout(reader.others(addr), 240_000),
+        sampleLive ? withTimeout(reader.account(addr), 240_000) : Promise.resolve(null),
       ]);
 
       const record = recordRes.status === 'fulfilled' ? recordRes.value : null;
       const moves = movesRes.status === 'fulfilled' ? movesRes.value.lines : [];
-      const funding = fundingRes.status === 'fulfilled' && fundingRes.value ? fundingRes.value : [];
       const subAccounts = othersRes.status === 'fulfilled' ? othersRes.value : [];
       const liveAcc = liveRes.status === 'fulfilled' ? liveRes.value : null;
 
@@ -300,23 +302,18 @@ async function main() {
         return;
       }
 
-      if (rollup.totalAccounts >= targetHumans) return;
-      rollup.totalAccounts += 1; // hold the place while its year is read
-      try {
-        await withTimeout(countOne(count, addr, finalCls), 240_000);
-      } catch (e) {
-        rollup.totalAccounts -= 1;
-        throw e;
-      }
-      stats.humansAccepted += 1;
-      stats.byDiscoverySource[next.source] = (stats.byDiscoverySource[next.source] ?? 0) + 1;
-
-      if (rollup.totalAccounts % 10 === 0) console.log(`Shard ${shardIndex}: ${rollup.totalAccounts} accounts, ${((Date.now() - startedMs) / 60_000).toFixed(1)}m`);
+      chosen.push({ addr, cls: finalCls, source: next.source });
     } catch (e) {
-      const why = /timeout/.test(e?.message) ? 'timeout' : /^(busy|no answer|a fee in another coin|not a number)/.exec(e?.message)?.[1] ?? 'other';
-      errors[why] = (errors[why] ?? 0) + 1;
-      stats.errorsSkipped += 1;
+      failed('choosing', e);
     }
+  };
+
+  const failed = (where, e) => {
+    const why = /timeout/.test(e?.message)
+      ? 'timeout'
+      : (/^(busy|no answer|a fee in another coin|not a number)/.exec(e?.message)?.[1] ?? 'other');
+    errors[`${where}: ${why}`] = (errors[`${where}: ${why}`] ?? 0) + 1;
+    stats.errorsSkipped += 1;
   };
 
   try {
@@ -327,12 +324,38 @@ async function main() {
     const workers = Array.from({ length: CONCURRENCY }, async () => {
       for (;;) {
         if (rollup.totalAccounts >= targetHumans || Date.now() >= deadlineMs) break;
+        if (chosen.length >= WAITING) {
+          await new Promise((r) => setTimeout(r, 1000));
+          continue;
+        }
         const next = await popNext();
         if (!next) break;
         await processCandidate(next);
       }
+      choosing -= 1;
     });
-    await Promise.all(workers);
+    // A year that was begun is always finished, however big: dropping the slow ones would leave only small accounts in the number.
+    const counters = Array.from({ length: COUNTING }, async () => {
+      while (rollup.totalAccounts < targetHumans && Date.now() < deadlineMs) {
+        const who = chosen.shift();
+        if (!who) {
+          if (choosing === 0) break;
+          await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
+        rollup.totalAccounts += 1;
+        try {
+          await countOne(count, who.addr, who.cls);
+          stats.humansAccepted += 1;
+          stats.byDiscoverySource[who.source] = (stats.byDiscoverySource[who.source] ?? 0) + 1;
+        } catch (e) {
+          rollup.totalAccounts -= 1;
+          failed('counting', e);
+        }
+      }
+    });
+    await Promise.all([...workers, ...counters]);
+    stats.chosenButNoTimeLeft = chosen.length;
   } finally {
     reader.close();
   }
