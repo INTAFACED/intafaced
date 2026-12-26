@@ -530,14 +530,42 @@ export async function buildScenarioFromAddress(args: {
     loadedFromMs: number;
     truncatedSince: number | null;
     loadedOnce: boolean;
+    loadedAllRecent: boolean;
   } = {
     lines: [],
     loadedFromMs: Number.POSITIVE_INFINITY,
     truncatedSince: null,
     loadedOnce: false,
+    loadedAllRecent: false,
   };
 
   const keepPerpFills = (raw: readonly RealFill[]): readonly RealFill[] => raw.filter((f) => isPerpFillCoin(f.coin, listedSet));
+
+  const loadAllRecentFills = async (): Promise<BuiltAddressScenario | null> => {
+    if (fillState.loadedAllRecent) return null;
+    report('Checking older trade history…');
+    try {
+      const recent = await reads.fills(address, 'replay', readOpts);
+      if (signal?.aborted) return CANCELLED;
+      fillState.lines = keepPerpFills(recent.lines);
+      fillState.loadedFromMs = recent.fromMs ?? 0;
+      if (recent.fromMs !== null) fillState.truncatedSince = recent.fromMs;
+      fillState.loadedOnce = true;
+      fillState.loadedAllRecent = true;
+      return null;
+    } catch (error) {
+      if (isCancelledError(error, signal)) return CANCELLED;
+      const code: ReplayAddressFailure = error instanceof AddressReaderError && error.code === 'unreadable' ? 'unreadable' : 'no_answer';
+      return {
+        ok: false,
+        failure: code,
+        words:
+          code === 'unreadable'
+            ? 'Hyperliquid returned trades in a shape we could not read.'
+            : 'Hyperliquid did not answer in time while reading trades. Try again in a moment.',
+      };
+    }
+  };
 
   const loadFillsCovering = async (wantFromMs: number): Promise<BuiltAddressScenario | null> => {
     if (fillState.loadedOnce && fillState.loadedFromMs <= wantFromMs) return null;
@@ -561,6 +589,7 @@ export async function buildScenarioFromAddress(args: {
         fillState.loadedFromMs = recent.fromMs ?? 0;
         fillState.truncatedSince = recent.fromMs ?? 0;
         fillState.loadedOnce = true;
+        fillState.loadedAllRecent = true;
         return null;
       }
       const recent = await reads.fills(address, 'replay', readOpts);
@@ -569,6 +598,7 @@ export async function buildScenarioFromAddress(args: {
       fillState.loadedFromMs = recent.fromMs ?? 0;
       if (recent.fromMs !== null) fillState.truncatedSince = recent.fromMs;
       fillState.loadedOnce = true;
+      fillState.loadedAllRecent = true;
       return null;
     } catch (error) {
       if (isCancelledError(error, signal)) return CANCELLED;
@@ -589,7 +619,7 @@ export async function buildScenarioFromAddress(args: {
 
   if (record.points.length === 0 || baseFrom + TEN_MINUTES_MS > maxEndMs) {
     if (currentPositions.size === 0) {
-      const fillErr = await loadFillsCovering(Math.max(reachStartMs, dayStartMs));
+      const fillErr = await loadAllRecentFills();
       if (fillErr) return fillErr;
       if (fillState.lines.length === 0) {
         return { ok: false, failure: 'nothing_there', words: 'Hyperliquid shows no public perp fills or open positions for this address.' };
@@ -633,11 +663,26 @@ export async function buildScenarioFromAddress(args: {
       if (!covered && candidates.length < MAX_CANDIDATES) candidates.push(c);
     }
   } else {
-    // No clear drawdown in portfolio ticks (e.g. intraday rebound or sparse points): inspect recent 24h fills first.
-    const fillErr = await loadFillsCovering(Math.max(baseFrom, dayStartMs));
+    // No clear drawdown in portfolio ticks (e.g. intraday rebound or sparse points): inspect fills across the full candle reach.
+    const fillErr = await loadFillsCovering(baseFrom);
     if (fillErr) return fillErr;
     if (fillState.lines.length === 0 && currentPositions.size === 0) {
-      return { ok: false, failure: 'nothing_there', words: 'Hyperliquid shows no public perp fills or open positions for this address.' };
+      // Never claim `nothing_there` without checking older fills first so quiet accounts with older history get `too_old` / `no_window`.
+      const olderErr = await loadAllRecentFills();
+      if (olderErr) return olderErr;
+      if (fillState.lines.length === 0) {
+        return { ok: false, failure: 'nothing_there', words: 'Hyperliquid shows no public perp fills or open positions for this address.' };
+      }
+      const old = fillState.lines.some(
+        (f) => f.atMs < reachStartMs && listedSet.has(f.coin) && f.made !== null && sub(f.made, f.fee) <= -MIN_LOSS_USDC,
+      );
+      return {
+        ok: false,
+        failure: old ? 'too_old' : 'no_window',
+        words: old
+          ? 'The losses visible in public history are older than the available minute candles.'
+          : 'No losing perpetual trades were found in the last three days of public history.',
+      };
     }
     const verifiedFrom = Math.ceil(Math.max(baseFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
     if (verifiedFrom + TEN_MINUTES_MS > maxEndMs) {
@@ -1080,6 +1125,10 @@ export async function buildScenarioFromAddress(args: {
 
   if (skippedNotes.length > 0) {
     return unavailable(`Could not verify a complete ten-minute window: ${skippedNotes[0]}.`);
+  }
+  if (!fillState.loadedAllRecent) {
+    const olderErr = await loadAllRecentFills();
+    if (olderErr) return olderErr;
   }
   const old = fillState.lines.some(
     (f) => f.atMs < reachStartMs && listedSet.has(f.coin) && f.made !== null && sub(f.made, f.fee) <= -MIN_LOSS_USDC,

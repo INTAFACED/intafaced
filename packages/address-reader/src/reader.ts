@@ -84,7 +84,7 @@ function chainSameCoin(items: readonly RealFill[]): readonly RealFill[] | null {
     return true;
   };
   if (isChained(items)) return items;
-  const used = new Array<boolean>(items.length).fill(false);
+  const used = Array.from({ length: items.length }, () => false);
   const out: RealFill[] = [];
   const search = (expectedBefore: Amount | null): boolean => {
     if (out.length === items.length) return true;

@@ -1077,6 +1077,140 @@ describe('ten-minute twin-future replay', () => {
     expect(res.scenario.gaps.join(' ')).toContain('exceeded eight hours');
   });
 
+  // Catches: flat portfolio curves only checking 24h fills and falsely telling accounts that traded 2–5 days ago they have "no public perp fills".
+  it('checks the full 80h reach for rebounded losses and older fills before reporting nothing_there', async () => {
+    const [selloff] = buildRecordedScenarios();
+    if (!selloff) throw new Error('expected starter scenario');
+    const reboundStartMs = selloff.startMs;
+    const nowMs = reboundStartMs + 48 * 3_600_000;
+    const flatRecord: RealRecord = {
+      now: { worth: a('50000'), futures: ZERO },
+      points: [
+        { atMs: nowMs - 72 * 3_600_000, worth: a('50000'), made: ZERO },
+        { atMs: nowMs - 60_000, worth: a('50000'), made: ZERO },
+      ],
+      futures: [
+        { atMs: nowMs - 72 * 3_600_000, made: ZERO },
+        { atMs: nowMs - 60_000, made: ZERO },
+      ],
+    };
+    const btcLead = selloff.leadCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+    const btcTen = selloff.revealedCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
+    const allBtc = [...btcLead, ...btcTen].map((c) => ({
+      openMs: c.openMs,
+      open: formatAmount(c.openPrice),
+      high: formatAmount(c.highPrice),
+      low: formatAmount(c.lowPrice),
+      close: formatAmount(c.closePrice),
+      volume: formatAmount(c.baseVolume),
+    }));
+    const baseHistory = {
+      candles: vi.fn(async () => allBtc),
+      candlesSoFar: vi.fn(async () => ({ rows: allBtc, wholeToMs: nowMs })),
+      wideBook: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      fundingHistory: vi.fn(async () => []),
+    };
+
+    // 1. Account with a losing trade 5 days ago (outside 80h candle reach) returns `too_old`, never `nothing_there`.
+    const oldFill: RealFill = {
+      id: 'old-5d',
+      orderId: 'o-5d',
+      coin: 'BTC',
+      side: 'sell',
+      price: a('48720'),
+      size: a('1'),
+      before: a('1'),
+      made: a('-500'),
+      taker: true,
+      fee: a('10'),
+      feeCoin: 'USDC',
+      liquidates: false,
+      atMs: nowMs - 5 * 24 * 3_600_000,
+    };
+    const tooOld = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'flat-too-old',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: {
+        account: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
+        fillsByTime: vi.fn(async (_addr, { fromMs }) => ({ fromMs, lines: [], truncated: false })),
+        fills: vi.fn(async () => ({ fromMs: null, lines: [oldFill] })),
+        record: vi.fn(async () => flatRecord),
+        role: vi.fn(async () => ({ is: 'account' as const })),
+        volume: vi.fn(async () => new Map()),
+      },
+      history: baseHistory,
+    });
+    expect(tooOld.ok).toBe(false);
+    if (!tooOld.ok) expect(tooOld.failure).toBe('too_old');
+
+    // 2. Account with a losing trade 48h ago (inside 80h reach, outside 24h) that rebounded within a flat portfolio step is found cleanly.
+    const reboundFills: RealFill[] = [
+      {
+        id: 'r-open',
+        orderId: 'ro1',
+        coin: 'BTC',
+        side: 'buy',
+        price: a('49260'),
+        size: a('1.5'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('33.25'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: reboundStartMs - 5 * 60_000,
+      },
+      {
+        id: 'r-close',
+        orderId: 'ro2',
+        coin: 'BTC',
+        side: 'sell',
+        price: a('48720'),
+        size: a('1.5'),
+        before: a('1.5'),
+        made: a('-810'),
+        taker: true,
+        fee: a('32.88'),
+        feeCoin: 'USDC',
+        liquidates: true,
+        atMs: reboundStartMs + 8 * 60_000,
+      },
+    ];
+    const found = await buildScenarioFromAddress({
+      rawAddress: PUBLIC,
+      shown: true,
+      id: 'flat-rebound-48h',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: {
+        account: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: [] }]),
+        fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
+          fromMs,
+          lines: reboundFills.filter((f) => f.atMs >= fromMs),
+          truncated: false,
+        })),
+        fills: vi.fn(async () => ({ fromMs: null, lines: reboundFills })),
+        record: vi.fn(async () => flatRecord),
+        role: vi.fn(async () => ({ is: 'account' as const })),
+        volume: vi.fn(async () => new Map()),
+      },
+      history: baseHistory,
+    });
+    expect(found.ok).toBe(true);
+    if (found.ok) expect(found.scenario.startMs).toBe(reboundStartMs);
+  });
+
   // Catches: synthetic replay book depth capping large low-price closes (e.g. 1.26M DOGE) and leaving positions open after close_all.
   it('closes a 1,268,195-unit low-price position 100% flat on close_all', async () => {
     const startMs = Date.parse('2026-12-24T18:15:00.000Z');
