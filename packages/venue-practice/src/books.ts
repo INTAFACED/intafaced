@@ -1,6 +1,6 @@
 import type { AddressReader } from '@intafaced/address-reader';
 import type { AccountFound, BorrowedBook } from '@intafaced/venue-contracts';
-import { abs, mul, parseAmount } from '@intafaced/ledger-client/money';
+import { abs, mul, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { CopySource } from './copy.js';
 
 export type BookReads = Pick<AddressReader, 'account' | 'coins' | 'traders'>;
@@ -20,10 +20,14 @@ export interface BooksDeps {
   /** Somebody of ours: they have an account here, or it is an address that one of them pasted. */
   readonly ours: (address: string) => boolean;
   readonly look: (source: CopySource) => AccountFound | null;
+  /** What closing everything would have saved in the ten minutes that cost it most. Null: it has none, or nobody can say now. Found once, it is there at once for whoever asks. */
+  readonly saves: (address: string) => Promise<Amount | null>;
   readonly warn: (message: string) => void;
 }
 
 const BOOKS = 3;
+/** Of so many the costliest ten minutes are looked for, one after the other, and the three that have the most to tell are lent. */
+const WEIGHED = 5;
 const KEPT_MS = 30 * 60_000;
 /** Whoever borrowed one looks at it for longer than it is offered, and asks more about the same one. */
 const GIVEN_MS = 2 * 3_600_000;
@@ -69,6 +73,7 @@ const calm = ({ positions, orders }: AccountFound): boolean =>
     ),
   );
 
+const larger = (a: bigint, b: bigint): number => (a < b ? 1 : a > b ? -1 : 0);
 const withoutStop = ({ positions, orders }: AccountFound): number =>
   positions.filter(({ symbol }) => !orders.some((o) => o.symbol === symbol && o.kind === 'stop')).length;
 
@@ -122,12 +127,11 @@ export class BorrowedBooks {
       const [coins, traders] = await Promise.all([this.reads.coins(), this.reads.traders(WHERE)]);
       const found: ((typeof this.books)[number] & { readonly good: boolean; readonly stake: bigint })[] = [];
       // The first in the list is the one the app offers: what may happen to it is worth looking at only where a lot is open.
-      const best = () =>
-        [...found].sort((a, b) => Number(b.good) - Number(a.good) || (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0)).slice(0, BOOKS);
+      const best = (many: number) => [...found].sort((a, b) => Number(b.good) - Number(a.good) || larger(a.stake, b.stake)).slice(0, many);
       // Nobody waits for the end of the round while there is nothing to offer.
       const none = this.books.length === 0;
       let better = BETTER_MOST;
-      const enough = () => found.filter(({ good }) => good).length >= BOOKS || (found.length >= BOOKS && better-- <= 0);
+      const enough = () => found.filter(({ good }) => good).length >= WEIGHED || (found.length >= WEIGHED && better-- <= 0);
       const left = traders.filter((address) => !this.deps.ours(address)).slice(0, LOOKED_AT_MOST);
       const lookOn = async (): Promise<void> => {
         for (let address = left.shift(); address !== undefined && !enough(); address = left.shift()) {
@@ -137,11 +141,19 @@ export class BorrowedBooks {
           const markets = one.positions.map(({ symbol }) => symbol);
           const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
           found.push({ address, book, good: matters(one) && calm(one), stake: atStake(one) });
-          if (none) this.books = best();
+          if (none) this.books = best(BOOKS);
         }
       };
       await Promise.all(Array.from({ length: AT_ONCE }, lookOn));
-      if (found.length > 0) this.books = best();
+      // What it did in its costliest ten minutes is what a visitor is asked about next, and one that has none leads nowhere.
+      const weighed: { readonly one: (typeof found)[number]; readonly saves: bigint }[] = [];
+      for (const one of best(WEIGHED)) weighed.push({ one, saves: (await this.deps.saves(one.address).catch(() => null)) ?? 0n });
+      const tells = ({ one, saves }: (typeof weighed)[number]): number => (saves > 0n ? (one.good ? 2 : 1) : 0);
+      if (found.length > 0)
+        this.books = weighed
+          .sort((a, b) => tells(b) - tells(a) || larger(a.saves, b.saves))
+          .slice(0, BOOKS)
+          .map(({ one }) => one);
     } catch (error) {
       this.deps.warn(`no borrowed book was picked: ${error instanceof Error ? error.message : String(error)}`);
     }

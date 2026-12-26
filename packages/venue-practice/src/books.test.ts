@@ -17,7 +17,8 @@ const account = (here: string, each: string, order?: { price: string }): Account
       : [],
   });
 
-async function offered(accounts: Record<string, AccountFound>) {
+/** Which ones stand in the list now, by the names they have here. */
+function offered(accounts: Record<string, AccountFound>, saved: Record<string, string> = {}) {
   const books = new BorrowedBooks(
     {
       account: async () => partial<RealAccount>({}),
@@ -30,12 +31,11 @@ async function offered(accounts: Record<string, AccountFound>) {
       now: () => 0,
       ours: () => false,
       look: ({ address }) => accounts[address!] ?? null,
+      saves: async (address) => (saved[address] ? a(saved[address]) : null),
       warn: vi.fn(),
     },
   );
-  books.list();
-  await vi.waitFor(() => expect(books.list()).toHaveLength(Math.min(3, Object.keys(accounts).length)));
-  return books.list().map(({ id }) => books.addressOf(id));
+  return () => books.list().map(({ id }) => books.addressOf(id));
 }
 
 describe('which accounts are lent', () => {
@@ -44,6 +44,18 @@ describe('which accounts are lent', () => {
       small = account('3600', '3000'),
       restless = account('40000', '60000', { price: '59900' }),
       most = account('50000', '40000');
-    expect(await offered({ richest, small, restless, most })).toEqual(['most', 'small', 'restless']);
+    const now = offered({ richest, small, restless, most });
+    await vi.waitFor(() => expect(now()).toEqual(['most', 'small', 'restless']));
+  });
+
+  it('offers the one whose costliest ten minutes have the most to tell first, and one that has none last', async () => {
+    const [none, crumbs, much, some] = [
+      account('50000', '90000'),
+      account('50000', '80000'),
+      account('50000', '30000'),
+      account('9000', '9000'),
+    ];
+    const now = offered({ none, crumbs, much, some }, { crumbs: '2.49', much: '4212.01', some: '116' });
+    await vi.waitFor(() => expect(now()).toEqual(['much', 'some', 'crumbs']));
   });
 });

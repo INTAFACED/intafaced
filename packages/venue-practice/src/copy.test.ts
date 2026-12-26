@@ -157,6 +157,9 @@ const view = async (w: World, who: Person): Promise<UserVenueAccountCopy> => {
   expect(arrived).toEqual(value);
   return arrived;
 };
+/** Who had the trades of an account read, apart from the search for its costliest ten minutes, which our service does by itself for one it lends. */
+const askedFills = (fills: { mock: { calls: unknown[][] } }): unknown[] =>
+  fills.mock.calls.map(([, turn]) => turn).filter((turn) => turn !== 'replay');
 /** Pastes an address and waits until nothing more happens by itself. */
 async function pasted(w: World, who: Person, address = PUBLIC): Promise<UserVenueAccountCopy> {
   await w.venue.readForCopy(who.account, { address });
@@ -956,7 +959,7 @@ describe('a visitor sees an account and gets none', () => {
       did('1', {}),
       did('2', { side: 'sell', before: a('0.031'), made: a('12.5'), fee: a('0.5'), atMs: Date.parse('2026-12-20T10:42:08.456Z') }),
     ];
-    const fills = vi.fn(async (): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: traded }));
+    const fills = vi.fn(async (_address: string, _turn?: string): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: traded }));
     const w = start({ ...reads(lent), traders: async () => [PUBLIC], fills });
     await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
     const [book] = (await w.venue.borrowedBooks()).value;
@@ -964,7 +967,7 @@ describe('a visitor sees an account and gets none', () => {
     await done(w);
     const { id, found } = (await asked(w))!;
     expect(found!.orders[0]!.placedAt).toEqual(new Date('2026-12-01T00:00:00Z'));
-    expect(fills).not.toHaveBeenCalled();
+    expect(askedFills(fills)).toEqual([]);
 
     const before = async (reading = id, visitor = ME) => (await w.venue.visitorBefore(visitor, reading)).value;
     expect(await before()).toMatchObject({ state: 'coming', lent: true, closed: [], fills: [] });
@@ -976,7 +979,7 @@ describe('a visitor sees an account and gets none', () => {
       closed: [{ symbol: BTC, side: 'long', result: a('11.75'), filledAt: new Date('2026-12-20T00:00:00Z') }],
       fills: [],
     });
-    expect(fills).toHaveBeenCalledTimes(1);
+    expect(askedFills(fills)).toHaveLength(1);
     // nobody else sees it, and neither does another reading
     expect(await before(id, `${ME}0`)).toBeNull();
     expect(await before('1-999')).toBeNull();
@@ -1003,7 +1006,7 @@ describe('a visitor sees an account and gets none', () => {
     }
     const before = async (one: string) => (await w.venue.visitorBefore(one, readings.get(one)!)).value;
     for (const one of ['a', 'b', 'c']) await before(one);
-    expect(fills.mock.calls.map(([, turn]) => turn)).toEqual(['person', 'person', 'past']);
+    expect(askedFills(fills)).toEqual(['person', 'person', 'past']);
     w.now += 60 * 60_000;
     expect(await asked(w, 'd')).toBeNull();
     expect(await before('d')).toMatchObject({ state: 'coming', lent: true });
