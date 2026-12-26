@@ -265,7 +265,7 @@ const PEOPLE = /\busers?\b|\bvault/i;
  * else loads a file of that page either, or the reader would come along behind it: `named` finds a path into its folder, and `entry` is the
  * one file that opens it. The third reads the public account that somebody wants to have as play money, and only the play-money exchange
  * may load it (project-state decision PR #5606). `also` is the one file outside that page that may open the second one: the look of the
- * Raycast extension at the address its person pasted, which the owner allowed on 26 December 2026 (project-state#5692). It may load the
+ * Raycast extension at the address its person pasted, which the owner allowed (project-state decision PR #5709). It may load the
  * two files named there and no other, and `checkAsker` holds what the extension around it may do.
  */
 const READERS = [
