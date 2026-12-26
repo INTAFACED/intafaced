@@ -361,7 +361,9 @@ body {
 .home.vast .watch {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-/* Home fills in as quotes arrive. Its panes and the charts inside them stay at their final coordinates from the first frame. */
+/* Keep the frame aligned with Home from the first paint. Only the room inside it changes. */
+.glass > .bar .pane,
+.glass > .rail.pane,
 .glass .home .pane {
   animation: none;
 }
