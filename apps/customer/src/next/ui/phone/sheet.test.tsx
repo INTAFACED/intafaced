@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi, type Mock } from 'vitest';
+import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { NOT_YET, still } from '../../base/known.ts';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, WhatIf, Who } from '../../plug.ts';
 import type { Money, Sale, SaleOutcome } from '../../plug/money.ts';
@@ -655,5 +656,62 @@ it('pins the price through a refresh and blocks a stale or crossed stop', () => 
     act(() => root.unmount());
     box.remove();
     vi.unstubAllGlobals();
+  }
+});
+
+// Catches: cutting a Loss entry to protect another trade switched the phone from 1× to 5× behind the review.
+it('keeps the leverage and proposed stop when cutting a Loss entry to the safe size', () => {
+  localStorage.setItem(ONE_LINE_STORAGE_KEY, '1');
+  try {
+    orderSheet(
+      (plug) => {
+        plug.who = live(partial<Who>({ as: 'person' }));
+        plug.fills = live([]);
+        plug.past = live([]);
+        const quote = live(partial<Quote>({ mark: '60', high24h: '72', low24h: '48' }));
+        plug.quote = () => quote;
+        plug.preview = (draft) =>
+          partial<Preview>({
+            problems: [],
+            worst: '60',
+            size: '1',
+            liquidation: { before: null, after: null },
+            ...(draft.do === 'open' && draft.size.in === 'risk'
+              ? {
+                  impact: {
+                    status: 'danger',
+                    unknownReasons: [],
+                    withdrawableBefore: null,
+                    withdrawableAfter: null,
+                    tradesInDanger: [
+                      {
+                        market: 'BTC-PERP',
+                        side: 'long',
+                        reasons: ['liquidated_now'],
+                        liqBefore: null,
+                        liqAfter: null,
+                        roomBefore: null,
+                        roomAfter: null,
+                      },
+                    ],
+                    billsInDanger: [],
+                    smallestCut: { is: 'cut', maxSafeSize: '0.5', minCutBase: '0.5', minCutQuote: '30', belowMinOrder: false },
+                  },
+                }
+              : {}),
+          });
+        return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', risk: '15' };
+      },
+      (box, opened) => {
+        expect(box.querySelector('.f-ends input')?.getAttribute('aria-label')).toBe('Stop, a price');
+        expect(box.querySelector<HTMLInputElement>('.f-ends input')!.value).toBe('48');
+        act(() => box.querySelector<HTMLButtonElement>('.f-cut')!.click());
+        expect(opened).toEqual([]);
+        act(() => box.querySelector<HTMLButtonElement>('.f-go .go')!.click());
+        expect(opened).toMatchObject([{ k: 'sure', draft: { leverage: '1', stop: '48', size: { in: 'quote', amount: '30' } } }]);
+      },
+    );
+  } finally {
+    localStorage.removeItem(ONE_LINE_STORAGE_KEY);
   }
 });

@@ -644,10 +644,17 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     end = stopAt === 'none' ? atItsEnd(v, side) : null,
     all = stopAt === 'none' && up && v?.noLiquidationAfter ? v.value : null,
     often = useOften(a?.name ?? a?.symbol ?? id, market, side, from, stopAt === 'none' ? null : stopAt),
+    // Changing the amount's unit must not change the leverage or replace the stop it was sized against.
+    keepLossTerms = () => {
+      if (!byLoss) return;
+      pull(lever);
+      if (stopAt) put(stopAt);
+    },
     turnTo = (to: Basis): void => {
       if (to === by) return;
       tick(4);
       expand(false);
+      keepLossTerms();
       count(to);
       preference.remember(to === 'worth' ? 'quote' : to);
       pick(null);
@@ -877,7 +884,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                 className="f-cut"
                 onClick={() => {
                   tick(4);
-                  if (byLoss && stopAt) put(stopAt);
+                  keepLossTerms();
                   count('worth');
                   pick(null);
                   set(impactNotice.safeQuote!);
