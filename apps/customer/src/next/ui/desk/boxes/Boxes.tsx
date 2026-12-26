@@ -92,14 +92,17 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
     const top = () => {
       const all = val(p.markets.read()),
         quotes = val(p.quotes.read());
-      // What is open comes first, the largest in front; then the most traded.
-      const held = [...(val(p.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)).map((x) => x.market);
+      // What is open comes first, the largest in front; then what the film showed them; then the most traded.
+      const held = [...(val(p.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)).map((x) => x.market),
+        traded = (all ?? [])
+          .filter((m) => m.open && m.kind === 'perp' && quotes?.[m.id]?.volume24h)
+          .sort((a, b) => Number(quotes?.[b.id]?.volume24h) - Number(quotes?.[a.id]?.volume24h));
       return [
         ...new Set([
           ...held,
-          ...(all ?? [])
-            .filter((m) => m.open && m.kind === 'perp' && m.group === 'crypto' && quotes?.[m.id]?.volume24h)
-            .sort((a, b) => Number(quotes?.[b.id]?.volume24h) - Number(quotes?.[a.id]?.volume24h))
+          ...(seat?.charts ?? []).flatMap((coin) => traded.find((m) => m.base === coin)?.id ?? []),
+          ...traded
+            .filter((m) => m.group === 'crypto')
             .slice(0, 24)
             .map((m) => m.id),
         ]),

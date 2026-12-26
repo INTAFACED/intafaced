@@ -38,6 +38,8 @@ it.each([
       const { film, left } = arrive(`${from}?from=film&place=${place}&exit=stop&layout=2`);
       expect(left).toEqual([to]);
       expect(film).toMatchObject({ searches: !!opens.searches, seat: { desk: opens.desk ?? 'flow', box: opens.box ?? null } });
+      // On the film's own desk its coins stand in their places; any other desk shows what it always does.
+      expect(film!.seat.charts).toEqual(opens.desk ? [] : ['ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'GOLD']);
       expect(film!.seat.take()).toBe(opens.pops ?? null);
       expect(film!.seat.take()).toBeNull();
     }
