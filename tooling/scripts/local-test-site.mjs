@@ -451,6 +451,9 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     res.end(req.method === 'HEAD' ? undefined : html);
   });
   server.on('upgrade', (req, socket, head) => {
+    // A browser may hang up while its line is still being opened. With nobody listening, that error ends this whole server, for everybody.
+    let up = null;
+    socket.on('error', () => up?.destroy());
     const refuse = (status, reason, payload) => {
       const body = JSON.stringify(payload);
       socket.end(
@@ -461,7 +464,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     if (host !== `${HOST}:${port}` && host !== `localhost:${port}`) return refuse(403, 'Forbidden', { error: 'foreign_host' });
     if (!wsUpstream) return refuse(503, 'Service Unavailable', WS_UPSTREAM_REFUSAL);
     if (!req.url.startsWith('/ws/')) return refuse(404, 'Not Found', { error: 'not_found' });
-    const up = http.request({
+    up = http.request({
       ...wsUpstream,
       method: req.method,
       path: req.url.slice('/ws'.length),
