@@ -24,6 +24,7 @@ import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
+import { ownMoney } from './own-money.ts';
 import { typedRow } from './typed.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
@@ -739,8 +740,9 @@ function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { 
   return { title: raw.trim(), note: named(raw, names) };
 }
 
-export function find(s: Seen, raw: string): readonly Group[] {
-  const text = reads(s, raw),
+export function find(s: Seen, words: string): readonly Group[] {
+  const raw = ownMoney(words),
+    text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
@@ -794,7 +796,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
   const alts = s.alternatives?.() ?? [];
   // What somebody wants to have is a purchase, and no question what it is worth.
   const typedDirect = wants(names, text) === text ? typedRow(s, names, expand(s, text)) : null;
-  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, a).trim())].filter(Boolean))] : [];
+  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, ownMoney(a)).trim())].filter(Boolean))] : [];
   // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
   let typedConflict: { question: string; choices: readonly { line: string; title: string; note: string }[] } | null = null;
   if (uniqueAlts.length > 1) {
