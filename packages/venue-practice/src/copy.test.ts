@@ -769,6 +769,38 @@ it('offers the first account it finds at once, and those whose trades matter bef
   await vi.waitFor(async () => expect(await offered()).toEqual(['matters', 'crumbs', 'crumbs']));
 });
 
+// Catches: "if BTC falls 5%, this trade loses $1,440", and $721 a moment later for the same trade, because the lent account quotes right at the price.
+it('offers an account whose orders wait away from the price before one that quotes at it', async () => {
+  const open = [
+    long('BTC', '0.1', { from: '99000', now: '100000' }),
+    long('HYPE', '-200', { from: '61', now: '60' }),
+    long('xyz:TSLA', '4', { from: '390', now: '400' }),
+  ];
+  const buy = (price: string) => waits({ size: a('0.1'), price: a(price) });
+  const sell = (price: string) => waits({ coin: 'HYPE', side: 'sell', size: a('200'), price: a(price) });
+  const book = (dollars: string, orders: RealOrder[]) => there({ dollars, open, orders });
+  const people: Record<string, RealAccount> = {
+    [`0x${'c1'.repeat(20)}`]: book('9001', [buy('99950')]),
+    [`0x${'c2'.repeat(20)}`]: book('9002', [sell('60.1')]),
+    [`0x${'c3'.repeat(20)}`]: book('9003', [buy('99990'), sell('60.01')]),
+    // a purchase further down, and orders near the price that only make a trade smaller
+    [`0x${'c4'.repeat(20)}`]: book('9004', [
+      buy('90000'),
+      waits({ side: 'sell', closesOnly: true, price: a('100100') }),
+      stop({ size: ZERO, wholePosition: true }),
+    ]),
+  };
+  const w = start({
+    ...reads(there()),
+    traders: async () => Object.keys(people),
+    account: async (address) => people[address] ?? there(),
+  });
+  const offered = async () => (await w.venue.borrowedBooks()).value.map(({ noStop }) => noStop);
+  await vi.waitFor(async () => expect((await offered())[0]).toBe(2));
+  // the others stand in while there are too few that stand still, and an empty offer helps nobody
+  expect(await offered()).toEqual([2, 3, 3]);
+});
+
 describe('a visitor sees an account and gets none', () => {
   const ME = '11111111-1111-4111-8111-111111111111';
   const book = there({ dollars: '7000', open: [long('BTC', '0.05', { from: '99000', now: '100000' })] });
