@@ -229,7 +229,7 @@ describe('createLines live engine', () => {
 
     // One press of "Later" (ignore) defers safe-shortfall for this session and reveals day:offer immediately,
     // while persistent silence only records 1 ignore (requiring 3 across reloads to go permanently quiet).
-    lines.ignore(first.is === 'known' ? first.value! : { id: 'start:safe-shortfall', moment: 'start', until: null });
+    lines.ignore(first.is === 'known' && first.value ? first.value : { id: 'start:safe-shortfall', moment: 'start', until: null });
     const silenceAfterOne = deps.silence.read();
     expect(silenceAfterOne.is === 'known' ? silenceAfterOne.value.ignored['start:safe-shortfall'] : null).toBe(1);
 
@@ -237,7 +237,7 @@ describe('createLines live engine', () => {
     expect(second.is === 'known' ? second.value?.id : null).toBe('day:offer');
 
     // Second "Later" defers day:offer cleanly to calm silence.
-    lines.ignore(second.is === 'known' ? second.value! : { id: 'day:offer', moment: 'day', until: null });
+    lines.ignore(second.is === 'known' && second.value ? second.value : { id: 'day:offer', moment: 'day', until: null });
     const afterBoth = lines.now.read();
     expect(afterBoth.is === 'known' ? afterBoth.value : 'unexpected').toBeNull();
 
@@ -260,9 +260,40 @@ describe('createLines live engine', () => {
     const forcedNow = forcedLines.now.read();
     expect(forcedNow.is === 'known' ? forcedNow.value?.id : null).toBe('open:near-liq:BTC-PERP');
     forcedLines.ignore(
-      forcedNow.is === 'known' ? forcedNow.value! : { id: 'open:near-liq:BTC-PERP', moment: 'open', urgency: 'forced', until: null },
+      forcedNow.is === 'known' && forcedNow.value
+        ? forcedNow.value
+        : { id: 'open:near-liq:BTC-PERP', moment: 'open', urgency: 'forced', until: null },
     );
     const forcedStill = forcedLines.now.read();
     expect(forcedStill.is === 'known' ? forcedStill.value?.id : null).toBe('open:near-liq:BTC-PERP');
+  });
+
+  // Catches: deferring a bare BTC trade hiding a brand-new bare BTC trade in the same tab, or hiding the deferred bare trade from off-screen urgent notices.
+  it('clears a deferred bare-trade id once the trade closes and keeps deferred bare trades visible to off-screen urgent notices', () => {
+    let hidden = false;
+    const { deps, positions, deliver } = makeDeps({ on: true, positions: [BARE_BTC] });
+    const { lines, start } = createLines({ ...deps, isHidden: () => hidden });
+    const stop = start();
+
+    const first = lines.now.read();
+    expect(first.is === 'known' ? first.value?.moment : null).toBe('leave');
+    if (first.is === 'known' && first.value) lines.ignore(first.value);
+
+    // Deferred on screen right away.
+    const hiddenOnScreen = lines.now.read();
+    expect(hiddenOnScreen.is === 'known' ? hiddenOnScreen.value : 'unexpected').toBeNull();
+
+    // Still reaches the off-screen urgent notice watcher when the tab is left without adding a stop.
+    hidden = true;
+    positions.set({ is: 'known', at: NOW + 1_000, value: [{ ...BARE_BTC, mark: '89000', value: '17800' }] });
+    expect(deliver).toHaveBeenCalledTimes(1);
+
+    // Close BTC, then open a brand-new bare BTC trade in the same tab -> deferral cleared, warns again immediately!
+    positions.set({ is: 'known', at: NOW + 2_000, value: [] });
+    expect(lines.now.read()).toEqual({ is: 'known', value: null, at: NOW });
+    positions.set({ is: 'known', at: NOW + 3_000, value: [{ ...BARE_BTC, openedAt: NOW + 3_000 }] });
+    const reopened = lines.now.read();
+    expect(reopened.is === 'known' ? reopened.value?.moment : null).toBe('leave');
+    stop();
   });
 });

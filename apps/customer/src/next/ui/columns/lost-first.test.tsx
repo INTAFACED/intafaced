@@ -143,18 +143,18 @@ test.each<[string, JSX.Element]>([
         until: null,
       }),
       queue = [safeLine, dayOffer],
-      current = reactive<Sentence | null>(queue[0]!),
+      current = reactive<Sentence | null>(safeLine),
       pendingMove = partial<Move>({
         id: 'move-code-1',
         asset: 'USDC',
         amount: '500',
         arrives: '500',
         state: 'needs you',
-        from: { where: 'wallet', name: 'Your wallet' },
-        to: { where: 'trading', name: 'Trading' },
+        from: { where: 'wallet' },
+        to: { where: 'trading' },
         startedAt: Date.now() - 10_000,
         endedAt: null,
-        needs: { what: 'code', words: 'Enter the code from your email.' },
+        needs: { what: 'code', words: 'Enter the code from your email.', until: null },
       }),
       plug = partial<Plug>({
         mode: 'test',
@@ -205,7 +205,12 @@ test.each<[string, JSX.Element]>([
       }),
       box = document.body.appendChild(document.createElement('div')),
       root = createRoot(box),
-      says = () => box.textContent!;
+      says = () => box.textContent ?? '',
+      clickLater = () => {
+        const btn = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Later');
+        expect(btn).toBeTruthy();
+        btn?.click();
+      };
     try {
       await act(async () =>
         root.render(
@@ -226,13 +231,13 @@ test.each<[string, JSX.Element]>([
       expect(says().indexOf('$500 waits for your code')).toBeLessThan(says().indexOf(safeLine.words));
 
       // Clicking Later on safe-money reveals the next waiting sentence immediately (day:offer) instead of going blank.
-      await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Later')!.click());
+      await act(async () => clickLater());
       expect(says()).not.toContain(safeLine.words);
       expect(says()).toContain(dayOffer.words);
       expect(says().split('$500 waits for your code')).toHaveLength(2);
 
       // Clicking Later again clears day:offer cleanly while the pending transfer stays visible once.
-      await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Later')!.click());
+      await act(async () => clickLater());
       expect(says()).not.toContain(dayOffer.words);
       expect(says().split('$500 waits for your code')).toHaveLength(2);
     } finally {

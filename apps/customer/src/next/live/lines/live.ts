@@ -133,14 +133,30 @@ export function createLines(deps: LinesDeps): {
   }
 
   const speakers = deps.speakers ?? SPEAKERS;
-  /** Non-forced line IDs deferred via "Later" during this session so the next waiting line speaks immediately. */
-  const deferred = cell<ReadonlySet<string>>({ is: 'known', value: new Set(), at: 0 });
-  const addDeferred = (id: string): void => {
-    const cur = readVal(deferred.read(), new Set<string>());
-    if (cur.has(id)) return;
-    const next = new Set(cur);
-    next.add(id);
-    deferred.set({ is: 'known', value: next, at: now() });
+  /** Non-forced episode keys deferred via "Later" during this session; cleared automatically once the underlying danger ends. */
+  const deferredKeys = new Set<string>();
+  const currentMarketsById = new Map<string, MarketId>();
+  let deferredVersion = 0;
+  const deferredTick = cell<number>({ is: 'known', value: 0, at: 0 });
+  const episodeKeyOf = (
+    line: { readonly id: string; readonly market?: MarketId | null | undefined },
+    positions: Known<readonly Position[]>,
+  ): string => {
+    const market = line.market ?? currentMarketsById.get(line.id) ?? null;
+    if (market && 'value' in positions) {
+      const pos = positions.value.find((p) => p.market === market);
+      if (pos?.openedAt !== undefined && pos.openedAt !== null) return `${line.id}@${pos.openedAt}`;
+    }
+    return line.id;
+  };
+  const addDeferred = (
+    line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'> & { readonly market?: MarketId | null | undefined },
+  ): void => {
+    const key = episodeKeyOf(line, deps.positions.read());
+    if (deferredKeys.has(key)) return;
+    deferredKeys.add(key);
+    deferredVersion += 1;
+    deferredTick.set({ is: 'known', value: deferredVersion, at: now() });
   };
 
   function snapshot(get: Get, extra: Partial<Facts> = {}): Facts {
@@ -182,58 +198,85 @@ export function createLines(deps: LinesDeps): {
     return urgencyOf(candidate) === 'forced' || candidate.unread === true ? candidate : null;
   };
 
+  const collectAllowed = (facts: Facts, extras: readonly (Line | null)[], silenceKnown: Known<Silence>): Line[] => {
+    const out: Line[] = [];
+    for (const speak of speakers) {
+      const allowed = allowWhenSilenceUnread(speak(facts), silenceKnown);
+      if (allowed) out.push(allowed);
+    }
+    for (const extra of extras) {
+      const allowed = allowWhenSilenceUnread(extra, silenceKnown);
+      if (allowed) out.push(allowed);
+    }
+    return out;
+  };
+
   const pickAllowed = (
     facts: Facts,
     extras: readonly (Line | null)[],
     silenceKnown: Known<Silence>,
-    deferredSet: ReadonlySet<string>,
+    applyDeferred: boolean,
+    pruneDeferred = false,
   ): Line | null => {
     const silence = readVal(silenceKnown, EMPTY_SILENCE);
-    const keep = (candidate: Line | null): Line | null => {
-      const allowed = allowWhenSilenceUnread(candidate, silenceKnown);
-      if (!allowed) return null;
-      if (urgencyOf(allowed) !== 'forced' && deferredSet.has(allowed.id)) return null;
-      return allowed;
-    };
-    const candidates: (Line | null)[] = [];
-    for (const speak of speakers) {
-      candidates.push(keep(speak(facts)));
+    const all = collectAllowed(facts, extras, silenceKnown);
+    if (pruneDeferred) {
+      currentMarketsById.clear();
+      const activeKeys = new Set<string>();
+      for (const candidate of all) {
+        if (candidate.market) currentMarketsById.set(candidate.id, candidate.market);
+        activeKeys.add(episodeKeyOf(candidate, facts.positions));
+      }
+      for (const key of deferredKeys) {
+        if (!activeKeys.has(key)) deferredKeys.delete(key);
+      }
     }
-    for (const extra of extras) {
-      candidates.push(keep(extra));
-    }
+    const candidates = applyDeferred
+      ? all.filter((candidate) => urgencyOf(candidate) === 'forced' || !deferredKeys.has(episodeKeyOf(candidate, facts.positions)))
+      : all;
     return chooseLine(candidates, facts.now, silence);
   };
 
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveNow: Live<Line | null> = derive((get) => {
     const silenceKnown = get(deps.silence);
-    const deferredSet = readVal(get(deferred), new Set<string>());
+    get(deferredTick);
     const facts = snapshot(get);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
-    const next = pickAllowed(facts, extras, silenceKnown, deferredSet);
+    const next = pickAllowed(facts, extras, silenceKnown, true, true);
     if ('value' in lastKnown && sameLine(lastKnown.value, next)) return lastKnown;
     lastKnown = { is: 'known', value: next, at: facts.now };
     return lastKnown;
+  });
+
+  /** Unfiltered winner for off-screen urgent notices: pressing "Later" on screen never hides a bare trade from background alerts. */
+  let lastUrgent: Known<Line | null> = { is: 'known', value: null, at: 0 };
+  const liveUrgent: Live<Line | null> = derive((get) => {
+    const silenceKnown = get(deps.silence);
+    const facts = snapshot(get);
+    const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
+    const next = pickAllowed(facts, extras, silenceKnown, false, false);
+    if ('value' in lastUrgent && sameLine(lastUrgent.value, next)) return lastUrgent;
+    lastUrgent = { is: 'known', value: next, at: facts.now };
+    return lastUrgent;
   });
 
   const peek: Get = (store) => store.read();
 
   function withDraft(draft: Draft | MoneyMove | null, preview?: Preview | null): Line | null {
     const silenceKnown = deps.silence.read();
-    const deferredSet = readVal(deferred.read(), new Set<string>());
     const facts = snapshot(peek, {
       ...(draft && isDraft(draft) ? { draft } : {}),
       ...(draft && isMoneyMove(draft) ? { moneyDraft: draft } : {}),
       ...(preview !== undefined ? { preview } : {}),
     });
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(peek(feed), null)) : [];
-    return pickAllowed(facts, extras, silenceKnown, deferredSet);
+    return pickAllowed(facts, extras, silenceKnown, true, false);
   }
 
   function ignore(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
     if (urgencyOf(line) === 'forced') return;
-    addDeferred(line.id);
+    addDeferred(line);
     const currentKnown = deps.silence.read();
     if (currentKnown.is !== 'known') return;
     const next = recordIgnore(currentKnown.value, line);
@@ -242,7 +285,7 @@ export function createLines(deps: LinesDeps): {
 
   function dismiss(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void {
     if (urgencyOf(line) === 'forced') return;
-    addDeferred(line.id);
+    addDeferred(line);
     const currentKnown = deps.silence.read();
     if (currentKnown.is !== 'known') return;
     const next = recordDismiss(currentKnown.value, line, now());
@@ -253,7 +296,7 @@ export function createLines(deps: LinesDeps): {
   function start(): () => void {
     const checkUrgent = (): void => {
       const silenceKnown = deps.silence.read();
-      const current = liveNow.read();
+      const current = liveUrgent.read();
       const line = 'value' in current ? current.value : null;
       // While dismissal state is loading or unread, skip resetting notice memory on a suppressed null so reconnects never re-send pushes.
       if (silenceKnown.is !== 'known' && !(line && urgencyOf(line) === 'forced')) return;
@@ -277,7 +320,7 @@ export function createLines(deps: LinesDeps): {
       }
     };
 
-    const offLine = liveNow.watch(checkUrgent);
+    const offLine = liveUrgent.watch(checkUrgent);
     const offWays = deps.noticeWays?.watch(checkUrgent);
     const onVisibility = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') checkUrgent();
