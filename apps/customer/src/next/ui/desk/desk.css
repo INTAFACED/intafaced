@@ -316,7 +316,8 @@
     height: round(39px, var(--px, 1px));
     display: grid;
     position: relative;
-    grid-template-columns: minmax(0, 1fr) clamp(240px, calc(24 * var(--vw, 1vw)), 390px) minmax(0, 1fr);
+    /* 1224: the room of three desks with their whole names, twice, and the gaps. Before a name is cut the search gets shorter. */
+    grid-template-columns: minmax(0, 1fr) clamp(240px, min(calc(24 * var(--vw, 1vw)), calc(100cqw - 1224px)), 390px) minmax(0, 1fr);
     gap: 14px;
     padding: 0 13px;
     white-space: nowrap;
