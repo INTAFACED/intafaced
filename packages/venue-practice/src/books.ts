@@ -48,9 +48,11 @@ export const suits = ({ positions, orders, here, steady, leftInAll }: AccountFou
   here >= SMALLEST &&
   here <= LARGEST;
 
+/** What its open trades are worth together. */
+const atStake = ({ positions }: AccountFound): bigint => positions.reduce((all, { value }) => all + value, 0n);
 /** Its trades are what the account is about: three of them are more than a crumb, and together they are at least half of what it is worth. */
-const matters = ({ positions, here }: AccountFound): boolean =>
-  positions.filter(({ value }) => value * 200n >= here).length >= 3 && positions.reduce((all, { value }) => all + value, 0n) * 2n >= here;
+const matters = (one: AccountFound): boolean =>
+  one.positions.filter(({ value }) => value * 200n >= one.here).length >= 3 && atStake(one) * 2n >= one.here;
 
 /**
  * Nobody quotes at the price on it. The price passes an order that waits a hair away every minute, and each time all that is said about "if it falls"
@@ -118,8 +120,10 @@ export class BorrowedBooks {
     this.picking = true;
     try {
       const [coins, traders] = await Promise.all([this.reads.coins(), this.reads.traders(WHERE)]);
-      const found: ((typeof this.books)[number] & { readonly good: boolean })[] = [];
-      const best = () => [...found.filter(({ good }) => good), ...found.filter(({ good }) => !good)].slice(0, BOOKS);
+      const found: ((typeof this.books)[number] & { readonly good: boolean; readonly stake: bigint })[] = [];
+      // The first in the list is the one the app offers: what may happen to it is worth looking at only where a lot is open.
+      const best = () =>
+        [...found].sort((a, b) => Number(b.good) - Number(a.good) || (a.stake < b.stake ? 1 : a.stake > b.stake ? -1 : 0)).slice(0, BOOKS);
       // Nobody waits for the end of the round while there is nothing to offer.
       const none = this.books.length === 0;
       let better = BETTER_MOST;
@@ -132,7 +136,7 @@ export class BorrowedBooks {
           if (!one || !suits(one)) continue;
           const markets = one.positions.map(({ symbol }) => symbol);
           const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
-          found.push({ address, book, good: matters(one) && calm(one) });
+          found.push({ address, book, good: matters(one) && calm(one), stake: atStake(one) });
           if (none) this.books = best();
         }
       };
