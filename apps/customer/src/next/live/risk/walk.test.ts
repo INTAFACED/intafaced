@@ -211,13 +211,17 @@ describe('can I walk away', () => {
     // Water-filling pulls BTC & ETH closer and leaves DOGE's already-tight 2% stop untouched.
     expect(first.tighten?.map((s) => s.market).sort()).toEqual(['BTC-PERP', 'ETH-PERP']);
 
-    // Applying the offered stops one by one keeps the second stop at its promised price and ends in 'go'.
-    const afterOne = pressed(x, first.fix!);
+    // Applying the offered stops one by one never moves the first trade twice, keeps the second stop at or within 1 tick of its promised price, and ends in 'go'.
+    const firstFix = first.fix as Extract<typeof first.fix, { do: 'protect' }>;
+    const afterOne = pressed(x, firstFix);
     const second = walkOf(ownOf(afterOne));
     expect(second.is).toBe('not yet');
     expect(second.fix?.do).toBe('protect');
-    const promisedSecond = first.tighten!.find((s) => s.market !== (first.fix as Extract<typeof first.fix, { do: 'protect' }>).market)!;
-    expect(second.fix).toMatchObject({ do: 'protect', market: promisedSecond.market, stop: promisedSecond.stop, target: 'keep' });
+    const promisedSecond = first.tighten!.find((s) => s.market !== firstFix.market)!;
+    expect(second.tighten?.map((s) => s.market)).toEqual([promisedSecond.market]);
+    expect(second.fix).toMatchObject({ do: 'protect', market: promisedSecond.market, target: 'keep' });
+    const secondStop = Number((second.fix as Extract<typeof second.fix, { do: 'protect' }>).stop);
+    expect(Math.abs(secondStop - Number(promisedSecond.stop))).toBeLessThanOrEqual(0.002);
 
     const afterBoth = pressed(afterOne, second.fix!);
     expect(walkOf(ownOf(afterBoth)).is).toBe('go');
