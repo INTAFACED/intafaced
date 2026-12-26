@@ -875,6 +875,25 @@ it('a question that needs an account leads a visitor to the sign-in', () => {
   expect(went).toEqual([{ room: 'door' }]);
 });
 
+// Catches: "Reading your prices and trades…" that never ends, for somebody who has no account that could be read (seen on the beta).
+it('says that there is nothing yet when a visitor asks what a move would do, and leads to the sign-in', () => {
+  const went: unknown[] = [];
+  const box = new Command(basePlug({ who: live(partial<import('../../plug.ts').Who>({ as: 'visitor' })) }), {
+    here: () => ETH.id,
+    open: () => undefined,
+    visit: (to) => void went.push(to),
+  });
+  for (const text of ['what if everything falls 10%', 'What if btc falls 20%', 'if eth goes to 1200']) {
+    box.open(text);
+    expect([text, box.read().rows.map((r) => r.title)]).toEqual([
+      text,
+      ['You have no trades here yet. Borrow a public account on Home, or sign in.'],
+    ]);
+  }
+  box.run(box.read().rows[0]!);
+  expect(went).toEqual([{ room: 'door' }]);
+});
+
 // Catches: "Sign in to check your account." over a borrowed account whose trades without a stop stand right there, or an order offered for it.
 it('answers for the account on screen while somebody only looks at it, says whose answer it is, and offers nothing', () => {
   const trade = (market: string, value: string, more: Partial<Position> = {}): Position => ({
