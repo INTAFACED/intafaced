@@ -294,6 +294,50 @@ describe('our own reading of it', () => {
     expect(reading(get, about)).toBeNull();
   });
 
+  // Catches: "I haven’t seen the order book of BTC yet." of a long of 50 BTC with its stop, while the nearest lines held 30 and the market behind them
+  // more than a thousand (seen on the beta).
+  it('looks behind the nearest lines for a position they don’t hold, and never counts a line twice', async () => {
+    const { read, owner } = await import('../services');
+    const { ownListing } = await import('../account');
+    const { reading } = await import('./own');
+    const none = async () => ({ ok: false, reason: 'error', message: 'TEST' }) as const;
+    const good = (value: unknown) => ({ data: { value }, failure: null, at: NOW });
+    const line = ([price, amount]: readonly [string, string]) => ({ price, amount });
+    const says = new Map<Store<unknown>, unknown>([
+      [owner, { address: ME, unknown: false }],
+      [ownListing, { value: [], at: NOW }],
+    ]);
+    const put = (key: string, answer: unknown) => says.set(read(key, none, 1e9), answer);
+    for (const one of ['b', 'o', 'next-placed', 'next-programs', 'next-our-programs']) put(`${one}:${ME}`, good([]));
+    put(`risk-mode:${ME}`, good({ mode: 'standard' }));
+    put(`next-sub-accounts-in-use:${ME}`, good(0));
+    put(`perps-account-summary:${ME}`, good({ crossAvailable: { known: true, value: '19' }, maintenanceMargin: '1' }));
+    const near = { bids: [line(['48877', '20']), line(['48858', '10'])], asks: [line(['48878', '5'])] };
+    put('next-held-book:BTC-PERP', good(near));
+    const asked = new Set<Store<unknown>>();
+    const get = (<T>(one: Store<T>) => (asked.add(one), says.has(one) ? says.get(one) : one.read())) as Parameters<typeof reading>[0];
+    const bids = (size: string) => {
+      put(`p:${ME}:true`, good([{ symbol: 'BTC-PERP', side: 'long', size }]));
+      return reading(get, { closed: () => null, silent: () => false, now: NOW })
+        ?.book('BTC-PERP')
+        ?.bids.map((one) => [one.price, one.size]);
+    };
+    const wide = read('next-held-book-wide:BTC-PERP', none, 1e9) as Store<unknown>;
+    const nearest = [
+      ['48877', '20'],
+      ['48858', '10'],
+    ];
+    expect(bids('30')).toEqual(nearest);
+    expect(asked.has(wide)).toBe(false);
+    // On its way, the answer waits for it. When it can't be read, what is near is all that is known.
+    expect(bids('50')).toBeUndefined();
+    says.set(wide, { data: null, failure: { ok: false, reason: 'error', message: 'TEST' }, at: 0 });
+    expect(bids('50')).toEqual(nearest);
+    // The step of 48,850 may hold a part of what stands at 48,858 already.
+    says.set(wide, good({ bids: (['48870', '48860', '48850', '48840', '48830'] as const).map((price) => line([price, '60'])), asks: [] }));
+    expect(bids('50')).toEqual([...nearest, ['48840', '60'], ['48830', '60']]);
+  });
+
   // Catches: "Not answered yet" for ten seconds with seven open trades: their books were asked only once everything else had come.
   it('asks for the book of each open trade while the rest is still on its way', async () => {
     const { read, owner } = await import('../services');

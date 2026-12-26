@@ -50,7 +50,8 @@ const fundingOf = (r: Results) => formatFunding(r.funding);
 function ResultsSummary({ label, format }: { label: string; format: (r: Results) => string | null }) {
   const p = usePlug();
   const watching = p.mode === 'watching',
-    guest = useGuest();
+    // An example in a recorded hour has no week behind it either.
+    guest = useGuest() || p.replayUntil !== undefined;
   const weekSource = useMemo<Live<Results>>(() => (watching ? NOT_YET : (p.money?.results('1W') ?? NO_RESULTS)), [p.money, watching]);
   const monthSource = useMemo<Live<Results>>(() => (watching ? NOT_YET : (p.money?.results('1M') ?? NO_RESULTS)), [p.money, watching]);
   const week = useFeed(weekSource);
@@ -290,7 +291,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
                 {day(r.closedAt)} · {clock(r.closedAt)}
               </td>
               <td>
-                <Picture trade={r} />
+                <Picture trade={r} short />
               </td>
             </tr>
           )}

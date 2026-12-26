@@ -2,7 +2,8 @@
  * The way to the desk, alone at the bottom left. It is the one thing here that isn't glass: a small piece of the desk itself, in the desk's own
  * black. Under the hand it says what waits there. What it looks like is one component, `DoorFace`; what a press does is shell.ts.
  */
-import { useRef, useState, type JSX, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type JSX, type PointerEvent } from 'react';
+import { usePress } from '../../base/press.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, MarketId, Plug } from '../../plug.ts';
 import { Price, Moved, cash, tone } from '../columns/kit.tsx';
@@ -31,11 +32,17 @@ export function Door({
 }): JSX.Element {
   const [on, set] = useState(false),
     warm = useRef<(() => void) | null>(null),
-    took = useRef(false);
+    { drop, ...presses } = usePress(go);
   const come = (): void => {
     set(true);
     near();
   };
+  const leave = (): void => {
+    drop();
+    set(false);
+  };
+  // Home is only hidden when somebody goes to the desk: what the button said goes with them.
+  useEffect(() => () => set(false), []);
   // Only on an actual press (never abandoned hover or focus): start the live book subscription ~50ms early so it arrives before click commits.
   // Keep it alive briefly past Door hide so Desk's BookBox takes over the shared entry without a 1->0->1 subscriber drop.
   const press = (e: PointerEvent<HTMLButtonElement>): void => {
@@ -73,34 +80,12 @@ export function Door({
         className="door"
         aria-label="Open the desk"
         onPointerDown={press}
-        onMouseDown={(e) => {
-          took.current = false;
-          if (
-            e.button ||
-            (e.nativeEvent as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents
-          )
-            return;
-          e.preventDefault();
-          took.current = true;
-          go();
-        }}
-        onClick={(e) => {
-          if (e.detail === 0 || !took.current) go();
-          took.current = false;
-        }}
+        {...presses}
         onPointerEnter={come}
-        onPointerLeave={() => {
-          took.current = false;
-          set(false);
-        }}
-        onPointerCancel={() => {
-          took.current = false;
-        }}
+        onPointerLeave={leave}
+        onPointerCancel={drop}
         onFocus={come}
-        onBlur={() => {
-          took.current = false;
-          set(false);
-        }}
+        onBlur={leave}
       >
         <DoorFace on={on} />
       </button>

@@ -11,6 +11,7 @@ import { derive, has, kept, live, LOADING, perKey, perObject, type Answer, type 
 import { createBehind } from './behind';
 import { between, stands, type BetweenIn, type BetweenKept, type Open, type Still } from './between';
 import { closeAt, latest, near, ofCandles, ofDays, ofLine, ofPast, type Closes } from './closes';
+import { copyReadAt } from './copied';
 import { have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
 import { pinnedIn, type Pins } from './months';
@@ -24,6 +25,7 @@ import {
   HOLE,
   holed,
   isDollar,
+  joinedUntil,
   listedSince,
   madeOf,
   pastOf,
@@ -815,7 +817,9 @@ const whole = perKey((range): Live<readonly Point[]> => {
   const all = points(`${range} everything`);
   return derive((get) => {
     const now = answer(get(have));
-    return get(has(now) && now.value.copied ? placed(range) : all);
+    if (!has(now) || !now.value.copied) return get(all);
+    const [line, read] = [get(placed(range)), copyReadAt(get)];
+    return read !== null && 'value' in line ? { ...line, value: joinedUntil(line.value, read) } : line;
   });
 });
 export const worth = (range: Range, of: Of = 'trading'): Live<readonly Point[]> =>

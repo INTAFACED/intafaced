@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts/trpc';
 import { partial } from '@intafaced/service-kit/testing';
-import type { AccountReading } from '@intafaced/venue-contracts';
+import { parseAmount as a } from '@intafaced/ledger-client/money';
+import type { AccountBefore, AccountReading } from '@intafaced/venue-contracts';
 import { accountLookRouter, Lookers, type AccountCopyDoor } from './account-copy.js';
 
 type Venue = Awaited<ReturnType<AccountCopyDoor['venue']>>;
@@ -11,6 +12,7 @@ const ADDRESS = `0x${'c0'.repeat(20)}`;
 const reading: AccountReading = {
   id: '1-1',
   state: 'reading',
+  book: null,
   ahead: 0,
   failure: null,
   byKey: false,
@@ -18,9 +20,23 @@ const reading: AccountReading = {
   found: null,
 };
 
+const BEFORE: AccountBefore = {
+  state: 'here',
+  lent: true,
+  from: new Date('2026-12-01T00:00:00Z'),
+  closed: [{ symbol: 'BTC-PERP', side: 'long', result: a('11.75'), closedAt: new Date('2026-12-20T00:00:00Z') }],
+  fills: [],
+};
+
 function look(lookers = new Lookers()) {
   const visitorReading = vi.fn(async () => ({ venueId: 'practice', value: reading, asOf: new Date(), reportedAt: new Date() }));
-  const venue = partial<Venue>({ venue: partial<Venue['venue']>({ displayName: 'Practice' }), visitorReading });
+  const visitorBefore = vi.fn(async (_visitor: string, id: string) => ({
+    venueId: 'practice',
+    value: id === reading.id ? BEFORE : null,
+    asOf: new Date(),
+    reportedAt: new Date(),
+  }));
+  const venue = partial<Venue>({ venue: partial<Venue['venue']>({ displayName: 'Practice' }), visitorReading, visitorBefore });
   const door = partial<AccountCopyDoor>({ venue: async () => venue });
   const from = (callerIp?: string) =>
     accountLookRouter(door, lookers).createCaller({
@@ -61,4 +77,20 @@ it('one place on the internet has ten accounts read in a minute, whatever name i
   const an = new Lookers(() => now);
   const hour = Array.from({ length: 200 }, () => ((now += 10_000), an.may('198.51.100.1'))).filter(Boolean);
   expect(hour).toHaveLength(60);
+});
+
+// Catches: what an account did before told to somebody with another reading, or under a name that isn't theirs.
+it('what the account did before is told for this one reading, exact and in words of the wire', async () => {
+  const { from } = look();
+  expect(await from('203.0.113.7').before({ visitor: VISITOR, reading: '1-1' })).toEqual({
+    before: {
+      state: 'here',
+      lent: true,
+      from: '2026-12-01T00:00:00.000Z',
+      closed: [{ symbol: 'BTC-PERP', side: 'long', result: '11.75', closedAt: '2026-12-20T00:00:00.000Z' }],
+      fills: [],
+    },
+  });
+  expect(await from('203.0.113.7').before({ visitor: VISITOR, reading: '1-2' })).toEqual({ before: null });
+  await expect(from('203.0.113.7').before({ visitor: 'me', reading: '1-1' })).rejects.toThrow();
 });

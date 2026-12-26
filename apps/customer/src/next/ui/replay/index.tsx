@@ -2,16 +2,27 @@
  * Both futures room — lives inside Home's Night liquid glass (`ui/glass`) on desktop
  * and `ui/phone` on phone. Desk stays pure Desk with one quiet top line while picking a decision.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { still } from '../../base/known';
-import { doneRecorded, recordedSession, takenOver } from '../../base/recorded';
+import {
+  doneRecorded,
+  handedOver,
+  outcomeHere,
+  recordedOn,
+  recordedSession,
+  runRecorded,
+  standOn,
+  type Outcome,
+} from '../../base/recorded';
+import { firstLook } from '../../base/first-look';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
-import type { Book as BorrowedBook, CopyNow } from '../../plug/copy';
+import type { CopyNow } from '../../plug/copy';
 import type {
   ReplayDecision,
+  ReplayFrom,
   ReplayOwnOwner,
   ReplayRunResult,
   ReplayScenarioPublic,
@@ -22,7 +33,7 @@ import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
 import { T0CandleChart } from './charts';
-import { coinOf, deltaTone, px, quantity, signedUsd, utcClock, utcDateTime, utcDateWindow } from './format';
+import { coinOf, deltaTone, px, quantity, signedUsd, clock, dateTime, dateWindow, inOwnTime } from './format';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
 import { rememberReplay } from './recent';
@@ -32,8 +43,8 @@ import './replay.css';
 const Desktop = lazy(() => import('../desk'));
 
 const ADDRESS_RE = /^0x[a-f0-9]{40}$/i;
-const EMPTY_BOOKS: readonly BorrowedBook[] = [];
-const NO_BOOKS: Live<readonly BorrowedBook[]> = still({ is: 'known', value: EMPTY_BOOKS, at: 0 });
+/** The reading outlived our service's memory of it. Another account in its place would be called "this account" on Home. */
+const NOT_KNOWN_ANY_MORE = 'This account was borrowed too long ago to find its ten minutes. Borrow one again on Home.';
 const NO_COPY: Live<CopyNow> = still({ is: 'known', value: { at: 'none' }, at: 0 });
 const NO_WALLETS: Live<{ used: string | null }> = still({ is: 'known', value: { used: null }, at: 0 });
 const NO_OWN_OWNER: Live<ReplayOwnOwner> = still({ is: 'known', value: { address: null, unknown: false }, at: 0 });
@@ -45,6 +56,7 @@ function shortAddr(addr: string): string {
 export function ReplayRoom({
   plug,
   back,
+  toTrades,
   phone,
   leave,
   onDeskOpen,
@@ -52,13 +64,14 @@ export function ReplayRoom({
 }: {
   readonly plug: Plug;
   readonly back: () => void;
+  /** The way back for somebody who came from one of their trades. */
+  readonly toTrades?: () => void;
   readonly phone: boolean;
   readonly leave?: ProductProps['leave'];
   readonly onDeskOpen?: (open: boolean) => void;
   readonly trade?: ReplayTrade | null;
 }) {
   const replay = plug.replay;
-  const booksState = useLive(plug.copy?.books ?? NO_BOOKS);
   const copyState = useLive(plug.copy?.now ?? NO_COPY);
   const walletsState = useLive(plug.person?.wallets ?? NO_WALLETS);
   const ownOwnerState = useLive(replay?.ownOwner ?? NO_OWN_OWNER);
@@ -71,10 +84,6 @@ export function ReplayRoom({
   const waitingForOwn = ownOwner.unknown && !ownAddress;
   const waitingForOwnRef = useRef(waitingForOwn);
   waitingForOwnRef.current = waitingForOwn;
-  const books = 'value' in booksState ? booksState.value : EMPTY_BOOKS;
-  const booksRef = useRef(books);
-  booksRef.current = books;
-  const hasBooks = books.length > 0;
 
   const [clearedTradeKey, setClearedTradeKey] = useState<string | null>(null);
   const [customLoaded, setCustomLoaded] = useState<boolean>(false);
@@ -86,15 +95,21 @@ export function ReplayRoom({
 
   type AccountTarget =
     | { readonly kind: 'read'; readonly address: string }
-    | { readonly kind: 'borrowed'; readonly address: null }
-    | { readonly kind: 'copied'; readonly owner: string | null; readonly address: string | null; readonly copiedAt: number }
+    | { readonly kind: 'borrowed'; readonly book: string | null }
+    | {
+        readonly kind: 'copied';
+        readonly owner: string | null;
+        readonly address: string | null;
+        readonly copiedAt: number;
+      }
     | { readonly kind: 'own'; readonly owner: string }
     | { readonly kind: 'waiting' };
 
   const accountTarget = useMemo<AccountTarget | null>(() => {
     if ('value' in copyState) {
       const now = copyState.value;
-      if (now.at === 'read') return now.found.address ? { kind: 'read', address: now.found.address } : { kind: 'borrowed', address: null };
+      if (now.at === 'read')
+        return now.found.address ? { kind: 'read', address: now.found.address } : { kind: 'borrowed', book: now.found.book ?? null };
       if (now.at === 'copied') {
         return { kind: 'copied', owner: ownAddress, address: now.made.address, copiedAt: now.made.copied };
       }
@@ -111,7 +126,9 @@ export function ReplayRoom({
         ? `copied:${accountTarget.owner ?? ''}:${accountTarget.address ?? 'borrowed'}:${accountTarget.copiedAt}`
         : accountTarget.kind === 'own'
           ? `own:${accountTarget.owner}`
-          : `${accountTarget.kind}:${accountTarget.address ?? ''}`;
+          : accountTarget.kind === 'read'
+            ? `read:${accountTarget.address}`
+            : `borrowed:${accountTarget.book ?? ''}`;
   const targetKey = activeTradeKey
     ? waitingForOwn
       ? `trade-waiting:${activeTradeKey}`
@@ -121,17 +138,16 @@ export function ReplayRoom({
   targetRef.current = accountTarget;
 
   const [summaries, setSummaries] = useState<readonly ReplayScenarioSummary[]>([]);
-  /** The trade somebody took over on the desk. It is loaded already, so this room begins on it. */
-  const [handed] = useState<ReplayScenarioPublic | null>(() => {
-    const id = replay ? takenOver() : null,
-      session = replay && id ? recordedSession(replay).read() : null;
-    return session && 'value' in session && session.value.id === id ? session.value : null;
-  });
-  const [scenario, setScenario] = useState<ReplayScenarioPublic | null>(handed);
+  /** What somebody decided on the desk. It has run already, so this room begins on its outcome. */
+  const [handed, setHanded] = useState<Outcome | null>(() => (replay && !phone ? handedOver() : null));
+  /** The page was loaded again on an outcome: the same decision runs again and ends to the cent as it did. */
+  const [returned, setReturned] = useState(() => (replay && !phone && !handed && recordedOn() ? outcomeHere() : null));
+  const fromDesk = handed !== null || returned != null;
+  const [scenario, setScenario] = useState<ReplayScenarioPublic | null>(handed?.scenario ?? null);
   const [ownAccount, setOwnAccount] = useState<boolean>(false);
-  const [selectedSymbol, setSelectedSymbol] = useState<string>(handed?.primaryMarket ?? 'BTC-PERP');
-  const [result, setResult] = useState<ReplayRunResult | null>(null);
-  const [lastDecision, setLastDecision] = useState<ReplayDecision>(null);
+  const [selectedSymbol, setSelectedSymbol] = useState<string>(handed?.scenario.primaryMarket ?? 'BTC-PERP');
+  const [result, setResult] = useState<ReplayRunResult | null>(handed?.result ?? null);
+  const [lastDecision, setLastDecision] = useState<ReplayDecision>(handed?.decision ?? null);
   const [loading, setLoading] = useState<boolean>(!handed);
   const [lookingUp, setLookingUp] = useState<boolean>(false);
   const [lookupPhase, setLookupPhase] = useState<string>('');
@@ -141,7 +157,7 @@ export function ReplayRoom({
   const [addrWarn, setAddrWarn] = useState<string>('');
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
   const [addressDraft, setAddressDraft] = useState<string>('');
-  const selectedByVisitor = useRef(handed !== null);
+  const selectedByVisitor = useRef(fromDesk);
   const loadedTargetKey = useRef<string | null>(null);
   const prevTargetKey = useRef<string>(targetKey);
   const requestGen = useRef(0);
@@ -265,6 +281,8 @@ export function ReplayRoom({
   // Never show a sample first when the person's own, read, or copied account exists.
   // Keyed by targetKey so switching accounts on Home (including phone <Activity>) clears the previous replay cleanly.
   useEffect(() => {
+    // Whose account this is was only now read. The outcome that stands here is nobody's, so it stays.
+    if (fromDesk && prevTargetKey.current === 'waiting') prevTargetKey.current = targetKey;
     if (prevTargetKey.current !== targetKey) {
       prevTargetKey.current = targetKey;
       loadedTargetKey.current = null;
@@ -392,29 +410,22 @@ export function ReplayRoom({
         return;
       }
 
-      const publicAddress =
-        target?.kind === 'read'
-          ? target.address
-          : target?.kind === 'copied'
-            ? target.address
-            : target?.kind === 'own'
-              ? target.owner
-              : null;
-      if (publicAddress) {
+      const address = target?.kind === 'read' || target?.kind === 'copied' ? target.address : target?.kind === 'own' ? target.owner : null;
+      // The account they borrowed, or none: another one in its place would be called "this account" on Home.
+      const book = target?.kind === 'borrowed' ? target.book : null;
+      const account: ReplayFrom | null = address ? { address } : book ? { book } : null;
+      if (account) {
         lookupAbortRef.current?.abort();
         const controller = new AbortController();
         lookupAbortRef.current = controller;
         setLookupPhase('');
         setLookingUp(true);
-        const from = await replay.fromAddress(
-          { address: publicAddress },
-          {
-            signal: controller.signal,
-            onProgress: (phase) => {
-              if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
-            },
+        const from = await replay.fromAddress(account, {
+          signal: controller.signal,
+          onProgress: (phase) => {
+            if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
           },
-        );
+        });
         if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
         if (!alive || requestGen.current !== gen || selectedByVisitor.current || controller.signal.aborted) return;
         loadedTargetKey.current = targetKey;
@@ -430,56 +441,15 @@ export function ReplayRoom({
           setOwnAccount(target?.kind === 'own');
           setScenario(from.value.scenario);
           setSelectedSymbol(from.value.scenario.primaryMarket);
-          rememberReplay(publicAddress, from.value.scenario, { startMs: from.value.scenario.startMs, endMs: from.value.scenario.endMs });
+          if (address)
+            rememberReplay(address, from.value.scenario, { startMs: from.value.scenario.startMs, endMs: from.value.scenario.endMs });
         }
         return;
       }
 
-      const currentBooks = booksRef.current;
-      const needsBorrowed = target?.kind === 'borrowed' || (target?.kind === 'copied' && target.address === null);
-      if (needsBorrowed && currentBooks.length > 0) {
-        lookupAbortRef.current?.abort();
-        const controller = new AbortController();
-        lookupAbortRef.current = controller;
-        setLookupPhase('');
-        setLookingUp(true);
-        let lastWords = 'This account does not have a complete ten-minute window to replay right now.';
-        for (const book of currentBooks.slice(0, 3)) {
-          const from = await replay.fromAddress(
-            { book: book.id },
-            {
-              signal: controller.signal,
-              onProgress: (phase) => {
-                if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
-              },
-            },
-          );
-          if (!alive || requestGen.current !== gen || selectedByVisitor.current || controller.signal.aborted) return;
-          if (from.ok && from.value.ok) {
-            if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
-            loadedTargetKey.current = targetKey;
-            setLookingUp(false);
-            setLookupPhase('');
-            setLoading(false);
-            setOwnAccount(false);
-            setScenario(from.value.scenario);
-            setSelectedSymbol(from.value.scenario.primaryMarket);
-            return;
-          }
-          if (!from.ok) lastWords = from.words;
-          else if (!from.value.ok) lastWords = from.value.words;
-        }
-        if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
-        loadedTargetKey.current = targetKey;
-        setLookingUp(false);
-        setLookupPhase('');
-        setLoading(false);
-        setError(lastWords);
-        return;
-      }
-
+      if (target?.kind === 'borrowed') setError(NOT_KNOWN_ANY_MORE);
       // No own, read, or copied account: wait for a public address or recorded pick (no unsolicited sample flash when they came to paste).
-      if (!needsBorrowed) loadedTargetKey.current = targetKey;
+      loadedTargetKey.current = targetKey;
       setLoading(false);
     })();
     return () => {
@@ -491,7 +461,7 @@ export function ReplayRoom({
       setLookupPhase('');
       setLoading(false);
     };
-  }, [replay, targetKey, hasBooks]);
+  }, [replay, targetKey, fromDesk]);
 
   const runDecision = useCallback(
     async (decisionB: ReplayDecision, decisionA: ReplayDecision = null) => {
@@ -535,6 +505,56 @@ export function ReplayRoom({
     [replay, scenario, loading, lookingUp],
   );
 
+  // They came from the desk again, with another decision, while this room was only out of sight.
+  useLayoutEffect(() => {
+    const it = replay && !phone ? handedOver() : null;
+    if (!it) return;
+    selectedByVisitor.current = true;
+    setHanded(it);
+    setReturned(null);
+    setScenario(it.scenario);
+    setSelectedSymbol(it.scenario.primaryMarket);
+    setLastDecision(it.decision);
+    setResult(it.result);
+    setLoading(false);
+    setError('');
+  }, [replay, phone]);
+  // The page of this outcome keeps the decision, not the figures: loaded again, the same ten minutes run again.
+  useEffect(() => {
+    if (handed) return standOn(handed.scenario.id, handed.decision);
+    return returned ? standOn(returned.id, returned.decision) : undefined;
+  }, [handed, returned]);
+  useEffect(() => {
+    if (!replay || !returned) return;
+    let gone = false,
+      ran = false;
+    const session = recordedSession(replay, returned.id),
+      run = async (): Promise<void> => {
+        const now = session.read();
+        if (now.is === 'unknown') {
+          setLoading(false);
+          setError(now.why || 'The recorded trade did not load.');
+          return;
+        }
+        if (now.is !== 'known' || gone || ran) return;
+        ran = true;
+        const it = await runRecorded(replay, now.value, returned.decision);
+        if (gone) return;
+        setLoading(false);
+        if (!it.ok) return setError(it.words);
+        setScenario(now.value);
+        setSelectedSymbol(now.value.primaryMarket);
+        setLastDecision(returned.decision);
+        setResult(it.value);
+      };
+    const stop = session.watch(() => void run());
+    void run();
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, [replay, returned]);
+
   // Isolated Plug for our real Summit <Desktop> on Mac — never touches the user's real account.
   const replayPlug = useMemo(() => {
     if (!scenario) return null;
@@ -555,6 +575,19 @@ export function ReplayRoom({
     },
     [back, leave],
   );
+
+  /** Their own trades: where Home reads a public address, or borrows an account. The hand is already in the field. */
+  const toOwn = useCallback(() => {
+    if (plug.copy) firstLook(plug.copy, back);
+    else back();
+    let tries = 0;
+    const find = (): void => {
+      const field = [...document.querySelectorAll<HTMLInputElement>('.ft-input input')].find((x) => x.getClientRects().length > 0);
+      if (field) field.focus({ preventScroll: true });
+      else if (tries++ < 60) requestAnimationFrame(find);
+    };
+    requestAnimationFrame(find);
+  }, [plug, back]);
 
   const activePosition = useMemo(() => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? null, [scenario, selectedSymbol]);
   const activeStop = useMemo(() => {
@@ -587,6 +620,8 @@ export function ReplayRoom({
   };
 
   const showingTrade = activeTrade && !customLoaded ? activeTrade : null;
+  const goBack = showingTrade && toTrades ? toTrades : back;
+  const backName = goBack === back ? '← Home' : '← Activity';
   const titleLead = showingTrade
     ? `Your ${coinOf(showingTrade.market)} trade`
     : scenario?.source === 'recorded'
@@ -598,7 +633,7 @@ export function ReplayRoom({
         : ownAccount
           ? 'Your costliest ten minutes'
           : 'Costliest ten minutes';
-  const windowLabel = scenario ? (result ? utcDateWindow(result.startMs, result.endMs) : utcDateTime(scenario.startMs)) : '';
+  const windowLabel = scenario ? (result ? dateWindow(result.startMs, result.endMs) : dateTime(scenario.startMs)) : '';
   const addrSuffix = showingTrade ? '' : scenario?.address ? ` · ${shortAddr(scenario.address)}` : '';
 
   const allGaps = result ? result.gaps : (scenario?.gaps ?? []);
@@ -719,15 +754,17 @@ export function ReplayRoom({
       <div className="rp-desk-screen">
         <header className="rp-desk-quiet">
           <div className="rp-quiet-left">
-            <button type="button" className="back-to" onClick={back}>
-              ← Home
+            <button type="button" className="back-to" onClick={goBack}>
+              {backName}
             </button>
             <span className="rp-quiet-crumb">
               <b>{titleLead}</b> · {windowLabel}
               {addrSuffix}
             </span>
-            <span className="rp-quiet-sep">·</span>
-            <span className="dim">The next ten minutes are hidden</span>
+          </div>
+          <div className="rp-desk-ask">
+            <b>Change one decision. The next ten minutes are hidden.</b>
+            <span className="dim">Simulation · Account untouched</span>
           </div>
           <button type="button" className="rp-link-quiet" onClick={() => setInfoOpen(true)}>
             What is estimated
@@ -736,7 +773,7 @@ export function ReplayRoom({
 
         {error ? (
           <div className="rp-desk-err" role="alert">
-            <span>{error}</span>
+            <span>{inOwnTime(error)}</span>
             <button type="button" className="rp-link-quiet" onClick={() => setError('')}>
               Dismiss
             </button>
@@ -778,10 +815,10 @@ export function ReplayRoom({
             className="back-to"
             onClick={() => {
               lookupAbortRef.current?.abort();
-              back();
+              goBack();
             }}
           >
-            ← Home
+            {backName}
           </button>
           {!phone && scenario ? (
             <span className="rp-quiet-crumb">
@@ -793,10 +830,10 @@ export function ReplayRoom({
             <span className="rp-quiet-crumb">
               {showingTrade || scenario.partialSearch ? (
                 <>
-                  <b>{titleLead}</b> · {windowLabel.replace(' UTC', '')}
+                  <b>{titleLead}</b> · {windowLabel}
                 </>
               ) : (
-                windowLabel.replace(' UTC', '')
+                windowLabel
               )}
             </span>
           ) : null}
@@ -838,7 +875,7 @@ export function ReplayRoom({
         <WrapPane className="rp-state-pane" r={wrapRadius}>
           <div className="rp-state-inner">
             <p className="rp-state-sentence" role="alert">
-              {error}
+              {inOwnTime(error)}
             </p>
             <div className="rp-state-actions">
               {showingTrade ? (
@@ -944,7 +981,10 @@ export function ReplayRoom({
           result={result}
           lastDecision={lastDecision}
           running={running}
-          onTryAgain={() => setResult(null)}
+          recorded={fromDesk}
+          settled={returned != null}
+          onOwn={ownAccount || ownAddress || phone ? undefined : toOwn}
+          onTryAgain={handed ? () => history.back() : returned ? () => leave?.({ room: 'desk', part: returned.id }) : () => setResult(null)}
         />
       ) : (
         /* Phone Pick-a-Decision (before running) inside ui/phone Night liquid glass */
@@ -971,7 +1011,7 @@ export function ReplayRoom({
                     </b>
                   </span>
                   <span className="dim rp-sm">
-                    {activePosition.leverage}× {activePosition.marginMode} · {utcClock(scenario.startMs)} UTC
+                    {activePosition.leverage}× {activePosition.marginMode} · {clock(scenario.startMs)}
                   </span>
                 </div>
                 <div className="rp-ph-pair" style={{ paddingTop: 8 }}>

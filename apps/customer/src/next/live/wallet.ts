@@ -21,6 +21,11 @@ export const picking = cell<boolean>({ is: 'known', value: false, at: 0 });
 export const pick = (on: boolean): void => picking.set({ is: 'known', value: on, at: Date.now() });
 
 export const isOurs = (one: DiscoveredWallet): boolean => one.provider === ours;
+/** The wallet they trade with is one they brought: it shows them each thing it signs. */
+export const asksThem = (): boolean => {
+  const held = walletNow.read().connected;
+  return !!held && !isOurs(held);
+};
 const LISTEN_MS = 5_000;
 /** Whether it lets this page in without a question. */
 async function letsIn(one: DiscoveredWallet): Promise<boolean> {

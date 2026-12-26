@@ -100,8 +100,10 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
 export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'search'>): Visit {
   const path = pathname.replace(/(.)\/+$/, '$1');
   if (DESK_PATHS.has(path)) {
-    const market = new URLSearchParams(search).get('symbol');
-    return { room: 'desk', ...(market ? { market } : {}) };
+    const params = new URLSearchParams(search);
+    const market = params.get('symbol');
+    const part = params.get('stop') === '1' ? 'stop' : undefined;
+    return { room: 'desk', ...(market ? { market } : {}), ...(part ? { part } : {}) };
   }
   if (path.startsWith(NEXT_COIN)) {
     try {
@@ -152,7 +154,11 @@ export function hrefOf(to: Visit): string {
           .map(encodeURIComponent)
           .join('/')}`
       : PATHS.home;
-  if (to.room === 'desk') return to.market ? `${DESK}?${new URLSearchParams({ symbol: to.market }).toString()}` : DESK;
+  if (to.room === 'desk') {
+    // `part`: the recorded trade the desk stands on (base/recorded.ts).
+    const said = new URLSearchParams({ ...(to.market ? { symbol: to.market } : {}), ...(to.part ? { recorded: to.part } : {}) });
+    return said.size > 0 ? `${DESK}?${said.toString()}` : DESK;
+  }
   if (to.room === 'door')
     return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];

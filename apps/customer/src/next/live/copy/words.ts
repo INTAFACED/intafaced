@@ -4,7 +4,7 @@ import type { ACCOUNT_COPY_BOOKS, accountCopyViewSchema } from '@intafaced/contr
 import { sign } from '../../base/dec.ts';
 import { dayIn, monthShort, yearOf } from '../../base/shared.ts';
 import type { Book, CopiedPast, CopyFailed, Found, NotTheSame } from '../../plug/copy.ts';
-import { holed } from '../money/past';
+import { holed, JOINED_MS } from '../money/past';
 import { cents, coinOf, shown } from '../orders/words';
 
 export type View = z.output<typeof accountCopyViewSchema>;
@@ -105,15 +105,14 @@ export function lineOf({ left, leftInAll, turned }: Pick<NonNullable<View['copy'
 }
 
 const NAMED = 3;
-/** "5 open: BTC, HYPE, NVDA and 2 more". */
+/** "Lately in BTC, HYPE, NVDA and more". It was picked some minutes ago: how many trades are open, only the reading knows. */
 export function bookOf({ id, worth, trades, markets, noStop }: z.output<(typeof ACCOUNT_COPY_BOOKS)['output']>['books'][number]): Book {
-  const more = trades - NAMED;
-  const words = `${trades} open: ${markets.slice(0, NAMED).map(coinOf).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+  const names = markets.slice(0, NAMED).map(coinOf),
+    last = markets.length > NAMED ? 'more' : names.length > 1 ? names.pop() : undefined;
+  const words = `Lately in ${names.join(', ')}${last ? ` and ${last}` : ''}`;
   return { id, words, worth, trades, markets, noStop };
 }
 
-/** External: Hyperliquid draws an account's whole life with points two weeks apart at most, and its last month, week and day closer. */
-const JOINED_MS = 15 * 86_400_000;
 /** What it was worth before it was read. The exchange counts vaults and staking in, and nothing of the person's other accounts. */
 export function historyOf({
   found,

@@ -40,6 +40,7 @@ import {
 } from './core';
 import { Exposure } from './parts/Exposure';
 import { recordOf } from './parts/shared-link';
+import { OVERDUE_MS } from './overdue';
 import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
@@ -126,6 +127,17 @@ function pressed(d: Draft) {
       return `Close ${part}all but ` + (d.except.length > 1 || base(d.except[0]!).length > 5 ? d.except.length : base(d.except[0]!));
   }
   return headline(d);
+}
+/** "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. */
+function Confirms({ what, side }: { what: string; side: boolean }) {
+  const words = what.replace(/^./, (s) => s.toLowerCase()),
+    [, way = '', rest = words] = (side && /^(buy|sell|long|short)\b(.*)$/s.exec(words)) || [];
+  return (
+    <>
+      Confirm {way ? <span className="direction">{way}</span> : null}
+      {rest}
+    </>
+  );
 }
 const Liquidation = ({ v }: { v: Preview }) => (
   <Pair name="Liquidation">
@@ -645,7 +657,7 @@ function Confirm({
           </p>
         ))}
       {/* What was sent a moment ago is only on its way, and the foot says so. This is for an answer that stays away. */}
-      {held && (!busy || now - held.since >= 5000) && (
+      {held && (!busy || now - held.since >= OVERDUE_MS) && (
         <p className="warn" role="alert">
           {dollars(held.words)}
         </p>
@@ -689,7 +701,7 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>{ENTER}</kbd>
+              {d.do === 'protect' ? pressed(d) : <Confirms what={pressed(d)} side={!!opens} />} <kbd>{ENTER}</kbd>
             </>
           )}
         </button>
@@ -1756,7 +1768,11 @@ function EditPosition({ r }: { r: Position }) {
     p = usePlug();
   const positions = useFeed(p.positions);
   const current = currentPosition(positions, r.market);
-  const changedPosition = !!current && (current.side !== r.side || current.openedAt !== r.openedAt || cmp(current.size, r.size) !== 0);
+  const changedPosition =
+    !!current &&
+    (current.side !== r.side ||
+      (r.openedAt !== null && current.openedAt !== null && current.openedAt !== r.openedAt) ||
+      cmp(current.size, r.size) !== 0);
   const [lev, setLev] = useState(r.leverage),
     [mode, setMode] = useState(r.marginMode);
   const active = coverage(r),

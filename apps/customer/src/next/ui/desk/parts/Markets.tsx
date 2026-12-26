@@ -41,6 +41,8 @@ import { NextFunding } from '../after';
 import { usePrices } from '../../../base/prices';
 import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';
 import { GuestAccount, useGuest } from './TakeOver';
+import { useRecorded } from '../recorded/now';
+import { clockTime, dayDate } from '../../../base/shared';
 import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
@@ -59,6 +61,7 @@ export function Strip({ m }: { m: Market }) {
     ['24h volume', <span data-open>{compact(q?.volume24h)}</span>],
     ['Open interest', <span data-open>{compact(q?.openInterest)}</span>],
   ] as const;
+  const recorded = useRecorded();
   const strip = useRef<HTMLElement>(null),
     hasAsOf = feed.is === 'old';
   useLayoutEffect(() => {
@@ -78,6 +81,14 @@ export function Strip({ m }: { m: Market }) {
         {q ? <Tick value={price(q.last ?? q.mark, m)} /> : <State of={feed} />}
       </strong>
       {hasAsOf && <small className="warn asOf">{told.say}</small>}
+      {recorded && (
+        <div className="stat">
+          <small>Recorded</small>
+          <b>
+            {dayDate(recorded.scenario.startMs, 'device')}, {clockTime(recorded.scenario.startMs, 'device')}
+          </b>
+        </div>
+      )}
       {q &&
         info.map(([label, value], i) => {
           // A replay has no 24h change, index, funding rate, volume or open interest — omit instead of repeating "Unknown".
@@ -111,7 +122,8 @@ export function Strip({ m }: { m: Market }) {
   );
 }
 export function Wallet() {
-  const guest = useGuest();
+  const guest = useGuest(),
+    recorded = useRecorded();
   const { popup } = useShell(),
     p = usePlug(),
     online = useOnline(),
@@ -138,7 +150,7 @@ export function Wallet() {
   const unread = last && <span className="muted">{now.is === 'unknown' ? 'Can’t be read' : 'Reading…'}</span>;
   return (
     <section className="panel wallet">
-      <Head name="Trading">
+      <Head name={recorded ? 'Example account' : 'Trading'}>
         <i className="grow" />
         <Tool label="Account details" name="expand" click={() => popup('account')} size={13} />
       </Head>
@@ -160,6 +172,9 @@ export function Wallet() {
                 <small>
                   {last ? (
                     last.from
+                  ) : p.borrowed ? (
+                    // What a public account made in a day isn't read, so this says what kind of figure stands above.
+                    'Account value'
                   ) : (
                     <>
                       {made !== null ? <b className={tone(made)}>{cash(made, true)}</b> : day.is === 'unknown' ? <State of={day} /> : '…'} ·

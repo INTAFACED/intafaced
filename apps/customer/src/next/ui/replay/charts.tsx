@@ -8,7 +8,7 @@ import { cmp, toPixel } from '../../base/dec';
 import { cover, veil } from '../../base/veil';
 import type { Dec } from '../../plug';
 import type { ReplayCandle, ReplayEvent, ReplayFrame, ReplayPosition } from '../../plug/replay';
-import { coinOf, fixedDec, px, signedUsd, usd, utcClock } from './format';
+import { coinOf, fixedDec, px, signedUsd, usd, clock } from './format';
 import { displayedChange } from './receipt';
 
 const DOTS = '••••';
@@ -68,6 +68,9 @@ function compactPrice(v: number): string {
   if (abs >= 1) return v.toFixed(3);
   return v.toFixed(5);
 }
+
+/** Words that stand on the two lines keep a dark edge around their letters, so that a line never runs through them. */
+const OVER_LINES = { paintOrder: 'stroke', stroke: 'rgba(var(--g1), 0.92)', strokeWidth: 4, strokeLinejoin: 'round' } as const;
 
 /**
  * Hero two-line equity chart on one shared 10-minute axis with translucent filled separation.
@@ -248,7 +251,7 @@ export function DualRaceChart({
                 fontSize={compact ? 10 : 11}
                 fontFamily="Glass, system-ui, sans-serif"
               >
-                {utcClock(t)}
+                {clock(t)}
               </text>
             </g>
           );
@@ -326,12 +329,7 @@ export function DualRaceChart({
         {/* Desktop inline labels beside the leading beads */}
         {!compact && lastA && lastB ? (
           <>
-            <g
-              transform={`translate(${inlineX.toFixed(1)}, ${labelYB.toFixed(1)})`}
-              style={
-                flippedLeft ? { paintOrder: 'stroke', stroke: 'rgba(var(--g1), 0.92)', strokeWidth: 4, strokeLinejoin: 'round' } : undefined
-              }
-            >
+            <g transform={`translate(${inlineX.toFixed(1)}, ${labelYB.toFixed(1)})`} style={flippedLeft ? OVER_LINES : undefined}>
               <text
                 x="0"
                 y="-4"
@@ -356,14 +354,7 @@ export function DualRaceChart({
               </text>
             </g>
             {!identical ? (
-              <g
-                transform={`translate(${inlineX.toFixed(1)}, ${labelYA.toFixed(1)})`}
-                style={
-                  flippedLeft
-                    ? { paintOrder: 'stroke', stroke: 'rgba(var(--g1), 0.92)', strokeWidth: 4, strokeLinejoin: 'round' }
-                    : undefined
-                }
-              >
+              <g transform={`translate(${inlineX.toFixed(1)}, ${labelYA.toFixed(1)})`} style={flippedLeft ? OVER_LINES : undefined}>
                 <text
                   x="0"
                   y="-4"
@@ -397,6 +388,7 @@ export function DualRaceChart({
                 fontSize="12"
                 fontWeight="600"
                 fontFamily="Glass, system-ui, sans-serif"
+                style={flippedLeft ? OVER_LINES : undefined}
               >
                 {diffWord}
               </text>
@@ -406,7 +398,7 @@ export function DualRaceChart({
 
         {/* Compact phone labels tucked cleanly inside plot, never overlapping X-axis */}
         {compact && lastA && lastB ? (
-          <>
+          <g style={OVER_LINES}>
             <text
               x={phoneLabelX}
               y={bAbove ? Math.max(padT + 10, labelYB - 8) : Math.min(h - padB - 6, labelYB + 14)}
@@ -431,7 +423,7 @@ export function DualRaceChart({
                 {baselineLabel}
               </text>
             ) : null}
-          </>
+          </g>
         ) : null}
       </svg>
     </div>
@@ -450,6 +442,8 @@ export function MiniCandleChart({
   liveMark,
   referencePrice,
   referenceLabel,
+  endsPrice,
+  endsLabel,
 }: {
   readonly leadCandles: readonly ReplayCandle[];
   readonly revealedCandles: readonly ReplayCandle[];
@@ -459,6 +453,9 @@ export function MiniCandleChart({
   readonly liveMark: Dec | null;
   readonly referencePrice?: Dec | null;
   readonly referenceLabel?: string | null;
+  /** Where the position is taken away. */
+  readonly endsPrice?: Dec | null;
+  readonly endsLabel?: string | null;
 }) {
   const veiled = useVeiled();
   const [boxRef, { w, h }] = useContainerSize<HTMLDivElement>(340, 220);
@@ -492,6 +489,7 @@ export function MiniCandleChart({
   for (const c of allShown) prices.push(toPixel(c.highPrice), toPixel(c.lowPrice));
   if (liveMark) prices.push(toPixel(liveMark));
   if (referencePrice) prices.push(toPixel(referencePrice));
+  if (endsPrice) prices.push(toPixel(endsPrice));
   const rawMin = prices.length ? Math.min(...prices) : 0;
   const rawMax = prices.length ? Math.max(...prices) : 1;
   const padP = Math.max((rawMax - rawMin) * 0.14, Math.max(rawMax * 0.0005, 0.0001));
@@ -504,6 +502,7 @@ export function MiniCandleChart({
   const xNow = padL + allShown.length * slotW;
   const markNum = liveMark ? toPixel(liveMark) : allShown.length ? toPixel(allShown.at(-1)!.closePrice) : null;
   const refNum = referencePrice ? toPixel(referencePrice) : null;
+  const endNum = endsPrice ? toPixel(endsPrice) : null;
 
   return (
     <div ref={boxRef} className="rp-chart-box" aria-label="One-minute market candles">
@@ -513,9 +512,12 @@ export function MiniCandleChart({
           return (
             <g key={i}>
               <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(var(--t3), 0.065)" strokeWidth="1" />
-              <text x={w - padR + 6} y={y + 3.5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-                {veiled ? DOTS : compactPrice(p)}
-              </text>
+              {/* The price of now stands on the same axis, and one of two on each other can't be read. */}
+              {markNum !== null && Math.abs(yOf(markNum) - y) < 14 ? null : (
+                <text x={w - padR + 6} y={y + 3.5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
+                  {veiled ? DOTS : compactPrice(p)}
+                </text>
+              )}
             </g>
           );
         })}
@@ -525,6 +527,20 @@ export function MiniCandleChart({
 
         {/* Start of ten-minute window */}
         <line x1={xStart} y1={padT} x2={xStart} y2={h - padB} stroke="rgba(var(--t3), 0.20)" strokeWidth="1" strokeDasharray="2 3" />
+
+        {endNum !== null && endsLabel ? (
+          <>
+            <line
+              x1={padL}
+              y1={yOf(endNum)}
+              x2={w - padR}
+              y2={yOf(endNum)}
+              stroke="rgba(var(--d), 0.5)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+          </>
+        ) : null}
 
         {/* Reference level (closed price or stop trigger) placed cleanly on right side so it never overlaps lead-in candles */}
         {refNum !== null && referenceLabel ? (
@@ -538,16 +554,6 @@ export function MiniCandleChart({
               strokeWidth="1"
               strokeDasharray="3 3"
             />
-            <text
-              x={w - padR - 4}
-              y={Math.max(padT + 10, yOf(refNum) - 5)}
-              textAnchor="end"
-              fill="rgba(var(--u), 0.82)"
-              fontSize="9.5"
-              fontFamily="Glass, system-ui, sans-serif"
-            >
-              {veiled ? cover(referenceLabel) : referenceLabel}
-            </text>
           </>
         ) : null}
 
@@ -570,6 +576,33 @@ export function MiniCandleChart({
             </g>
           );
         })}
+
+        {/* The names of the two lines stand in front of the candles. */}
+        {endNum !== null && endsLabel ? (
+          <text
+            x={padL + 2}
+            y={yOf(endNum) + 12}
+            fill="rgba(var(--d), 0.9)"
+            fontSize="9.5"
+            fontFamily="Glass, system-ui, sans-serif"
+            style={{ paintOrder: 'stroke', stroke: 'rgb(var(--g1))', strokeWidth: 4, strokeLinejoin: 'round' }}
+          >
+            {veiled ? cover(endsLabel) : endsLabel}
+          </text>
+        ) : null}
+        {refNum !== null && referenceLabel ? (
+          <text
+            x={w - padR - 4}
+            y={Math.max(padT + 10, yOf(refNum) - 5)}
+            textAnchor="end"
+            fill="rgba(var(--u), 0.82)"
+            fontSize="9.5"
+            fontFamily="Glass, system-ui, sans-serif"
+            style={{ paintOrder: 'stroke', stroke: 'rgb(var(--g1))', strokeWidth: 4, strokeLinejoin: 'round' }}
+          >
+            {veiled ? cover(referenceLabel) : referenceLabel}
+          </text>
+        ) : null}
 
         {/* Current price plate on right axis */}
         {markNum !== null ? (
@@ -609,7 +642,7 @@ export function MiniCandleChart({
 
         {lead[0] ? (
           <text x={padL + 2} y={h - 5} fill="rgba(var(--t3), 0.34)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-            {utcClock(lead[0].openMs)}
+            {clock(lead[0].openMs)}
           </text>
         ) : null}
         <text
@@ -620,7 +653,7 @@ export function MiniCandleChart({
           fontSize="9.5"
           fontFamily="Glass, system-ui, sans-serif"
         >
-          {utcClock(startMs)}
+          {clock(startMs)}
         </text>
         {xNow - xStart > 28 && w - padR - xNow > 28 ? (
           <text
@@ -631,11 +664,11 @@ export function MiniCandleChart({
             fontSize="9.5"
             fontFamily="Glass, system-ui, sans-serif"
           >
-            {utcClock(currentMs)}
+            {clock(currentMs)}
           </text>
         ) : null}
         <text x={w - padR} y={h - 5} textAnchor="end" fill="rgba(var(--t3), 0.34)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-          {utcClock(endMs)}
+          {clock(endMs)}
         </text>
       </svg>
     </div>
@@ -689,10 +722,10 @@ export function T0CandleChart({
         <strong>{coinOf(symbol)} · 1m</strong>
         <span className="dim">
           {position?.liquidationPrice ? `Est. liq ${px(position.liquidationPrice)} · ` : ''}
-          {utcClock(startMs)} UTC
+          {clock(startMs)}
         </span>
       </div>
-      <div ref={boxRef} className="rp-chart-box" style={{ height: 176 }}>
+      <div ref={boxRef} className="rp-chart-box rp-t0-box">
         <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" style={{ display: 'block' }}>
           {yTicks.map((p, i) => {
             const y = Math.round(yOf(p)) + 0.5;
@@ -752,7 +785,7 @@ export function T0CandleChart({
 
           {candles[0] ? (
             <text x={padL + 2} y={h - 5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-              {utcClock(candles[0].openMs)}
+              {clock(candles[0].openMs)}
             </text>
           ) : null}
           <text
@@ -763,7 +796,7 @@ export function T0CandleChart({
             fontSize="9.5"
             fontFamily="Glass, system-ui, sans-serif"
           >
-            {utcClock(startMs)}
+            {clock(startMs)}
           </text>
         </svg>
       </div>

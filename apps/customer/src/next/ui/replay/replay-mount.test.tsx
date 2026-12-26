@@ -9,6 +9,7 @@ import { createReplay } from '../../live/replay';
 import type { Store } from '../../live/store';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Plug } from '../../plug';
+import type { Book, CopyNow, CopyPart, Found } from '../../plug/copy';
 import type {
   ReplayDecision,
   ReplayOwnLookupOptions,
@@ -24,6 +25,7 @@ import { ReplayRoom } from './index';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
 import { createReplayPlug } from './replay-plug';
+import { eightHoursAhead } from './ahead.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -253,12 +255,14 @@ function mockReducedMotion(reduced: boolean) {
 }
 
 beforeEach(() => {
+  eightHoursAhead();
   origMatchMedia = window.matchMedia;
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   window.matchMedia = origMatchMedia as typeof window.matchMedia;
   return act(async () => root.unmount());
 });
@@ -382,6 +386,42 @@ test('reduced motion opens the receipt immediately and honors own-vs-borrowed wo
   expect(verdict?.querySelector('.down')?.textContent).toContain('$33.17 more');
 });
 
+// Catches: "$0.00, $0.00, $0.00" for the only market right under a difference of $1,085.51, and praise for closing told to somebody who did nothing (26 Dec 2026).
+test('an outcome decided on the desk speaks to who decided it, and leads on to their own trades', async () => {
+  mockReducedMotion(true);
+  const both = makeResult('692.15', '3550', '4242.15', '647.5', '100'),
+    result = { ...both, priceByMarket: both.priceByMarket?.slice(0, 1) },
+    own = vi.fn();
+  const draw = (lastDecision: ReplayDecision, onOwn?: () => void) =>
+    act(async () =>
+      root.render(
+        <OutcomeView
+          phone={false}
+          ownAccount={false}
+          recorded
+          onOwn={onOwn}
+          scenario={{ ...SCENARIO, positions: SCENARIO.positions.slice(0, 1) }}
+          result={result}
+          lastDecision={lastDecision}
+          running={false}
+          onTryAgain={() => {}}
+        />,
+      ),
+    );
+  await draw({ kind: 'close', symbol: 'BTC-PERP', share: '1', orderType: 'market', price: null }, own);
+  expect(document.querySelector('h1')?.textContent).toBe('Closing saved you $692.15');
+  expect(document.body.textContent).toContain('Not your money.');
+  expect(document.body.textContent).toContain('What happened');
+  expect(document.body.textContent).not.toContain('By market');
+  const on = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Now with my own trades');
+  await act(async () => on?.click());
+  expect(own).toHaveBeenCalledOnce();
+
+  await draw(null);
+  expect(document.querySelector('h1')?.textContent).toBe('Doing nothing cost you $692.15');
+  expect(document.body.textContent).not.toContain('Now with my own trades');
+});
+
 test('hidden amounts veil hides every dollar figure and chart axis label in OutcomeView', async () => {
   mockReducedMotion(true);
   const winning = makeResult('692.15', '3550', '4242.15', '647.5', '100');
@@ -490,7 +530,7 @@ test('signed-in play account uses ownAccount, shows one-sentence guidance when t
 
   expect(ownAccount).toHaveBeenCalledTimes(1);
   expect(fromAddress).not.toHaveBeenCalled();
-  expect(document.body.textContent ?? '').toContain('will work from 08:13 UTC.');
+  expect(document.body.textContent ?? '').toContain('will work from 16:13.');
 
   const recordedBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Try a recorded session'));
   expect(recordedBtn).toBeDefined();
@@ -527,8 +567,9 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
     primaryMarket: 'BTC-PERP',
   };
 
-  // 1. Success path: names the trade ("Your ETH trade · 26 Dec, 08:51 UTC") instead of "Your costliest ten minutes"
+  // 1. Success path: names the trade ("Your ETH trade · 26 Dec, 16:51") instead of "Your costliest ten minutes"
   const callsOk: (ReplayOwnLookupOptions | undefined)[] = [];
+  const toTrades = vi.fn();
   const replayOk: ReplayPart = {
     ownOwner: still({ is: 'known', value: { address: '0x1111111111111111111111111111111111111111', unknown: false }, at: 0 }),
     scenarios: async () => ({ ok: true, value: [] }),
@@ -543,7 +584,7 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
   const plugOk: Plug = { ...createReplayPlug({ scenario: SCENARIO, onDecision: async () => ({ ok: true }) }), replay: replayOk };
 
   await act(async () => {
-    root.render(<ReplayRoom key="trade-ok" plug={plugOk} back={() => {}} phone={false} trade={ethTrade} />);
+    root.render(<ReplayRoom key="trade-ok" plug={plugOk} back={() => {}} toTrades={toTrades} phone={false} trade={ethTrade} />);
   });
   await act(async () => {
     await Promise.resolve();
@@ -555,7 +596,12 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
   expect(callsOk[0]?.trade).toEqual(ethTrade);
   const headText = document.body.textContent ?? '';
   expect(headText).toContain('Your ETH trade');
-  expect(headText).toContain('26 Dec, 08:51 UTC');
+  expect(headText).toContain('26 Dec, 16:51');
+  // Catches: a desk that looks like the real one with nothing that says what to do there or that it isn't (seen on the beta on 26 Dec 2026).
+  expect(headText).toContain('Change one decision. The next ten minutes are hidden.');
+  expect(headText).toContain('Simulation · Account untouched');
+  await act(async () => document.querySelector<HTMLButtonElement>('.back-to')!.click());
+  expect(toTrades).toHaveBeenCalledOnce();
   expect(headText).not.toContain('Your costliest ten minutes');
 
   // 2. Failure path: shows one plain sentence why (zero silent fallback) + button to open costliest ten minutes
@@ -595,9 +641,7 @@ test('ReplayRoom with trade prop names that trade, refuses silent fallback on er
   expect(callsFail).toHaveLength(1);
   expect(callsFail[0]?.trade).toEqual(ethTrade);
   expect(document.body.textContent ?? '').toContain('within the same minute');
-  const openCostliestBtn = [...document.querySelectorAll('button')].find((b) =>
-    b.textContent?.includes('Open your costliest ten minutes'),
-  );
+  const openCostliestBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Open your costliest ten minutes'));
   expect(openCostliestBtn).toBeDefined();
 
   // Pressing the button explicitly opens the whole account's costliest ten minutes (no `trade`)
@@ -918,4 +962,39 @@ test('replay-plug and MobileTicket surface standing stops honestly and suppress 
   if (incompleteDangers.is === 'known') {
     expect(incompleteDangers.value).toHaveLength(0);
   }
+});
+
+// Catches: the ten minutes of somebody else's account under "this account had ten costly minutes" (up to three others were tried, 26 Dec 2026).
+test('a borrowed account is replayed itself or not at all, whichever others are on offer', async () => {
+  const words = 'No complete ten minutes were found in this account.';
+  const fromAddress = vi.fn(async () => ({ ok: true as const, value: { ok: false as const, failure: 'no_window' as const, words } }));
+  const plugOf = (book: string | null) => {
+    const found = { address: null, book } as Found;
+    const plug: Plug = {
+      ...createReplayPlug({ scenario: SCENARIO, onDecision: async () => ({ ok: true }) }),
+      copy: {
+        now: still<CopyNow>({ is: 'known', value: { at: 'read', found, asks: null, refused: null, made: null }, at: 0 }),
+        books: still({ is: 'known', value: ['1', '2', '3'].map((id) => ({ id }) as Book), at: 0 }),
+      } as Partial<CopyPart> as CopyPart,
+      replay: {
+        scenarios: async () => ({ ok: true, value: [] }),
+        scenario: async () => ({ ok: false, words: 'unused' }),
+        fromAddress,
+        run: async () => ({ ok: false, words: 'unused' }),
+      },
+    };
+    return plug;
+  };
+  const open = async (book: string | null) => {
+    await act(async () => root.render(<ReplayRoom key={book} plug={plugOf(book)} back={() => {}} phone={false} />));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    return document.body.textContent ?? '';
+  };
+  expect(await open('7')).toContain(words);
+  expect(fromAddress.mock.calls.map(([from]: unknown[]) => from)).toEqual([{ book: '7' }]);
+
+  expect(await open(null)).toContain('This account was borrowed too long ago to find its ten minutes.');
+  expect(fromAddress).toHaveBeenCalledTimes(1);
 });

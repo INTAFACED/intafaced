@@ -20,7 +20,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';
 import { Times } from '../columns/times.tsx';
-import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { idOf, known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/taken.ts';
 import { useOnLayout } from '../columns/kept.ts';
 import { useStageKeys } from '../glass/stage-keys.ts';
@@ -44,7 +44,7 @@ import './narrow.css';
 const MarketsRoom = later<object>(() => import('./room-markets.tsx').then((m) => m.MarketsRoom));
 const MoneyRoom = later<object>(() => import('./room-money.tsx').then((m) => m.MoneyRoom));
 const ActivityRoom = later<object>(() => import('./room-activity.tsx').then((m) => m.ActivityRoom));
-const ReplayRoom = later<{ plug: Plug; back: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
+const ReplayRoom = later<{ plug: Plug; back: () => void; toTrades?: () => void; phone: boolean; leave?: ProductProps['leave'] }>(() =>
   import('../replay/asked.tsx').then((m) => m.AskedReplayRoom),
 );
 const Sheets = later<SheetProps>(() => import('./sheet.tsx').then((m) => m.SheetIs));
@@ -77,7 +77,7 @@ const stepAt = (state: unknown): Step | null => {
   return typeof s?.phone === 'number' && s.first ? s : null;
 };
 /** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
-function begin(at: Visit | undefined): { room: PhoneRoom; page: Page | null; first: PhoneRoom; have: number } {
+function begin(at: Visit | undefined, plug: Plug): { room: PhoneRoom; page: Page | null; first: PhoneRoom; have: number } {
   const kept = stepAt(history.state);
   // A press that was on its way leads to its trade, which says what became of it.
   if (kept) {
@@ -87,13 +87,18 @@ function begin(at: Visit | undefined): { room: PhoneRoom; page: Page | null; fir
   }
   const room: PhoneRoom =
     at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' || at?.room === 'replay' ? at.room : 'home';
-  // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here.
-  const page = at?.room === 'desk' && at.market ? ({ k: 'coin', id: at.market } as const) : pageAt(at);
+  // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here, or its stop sheet when `stop=1`.
+  const page =
+    at?.room === 'desk' && at.market
+      ? at.part === 'stop'
+        ? ({ k: 'exit', id: idOf(plug, at.market), market: at.market, what: 'stop' } as const)
+        : ({ k: 'coin', id: at.market } as const)
+      : pageAt(at);
   return { room, page, first: room, have: 0 };
 }
 
 export default function Phone({ plug, at, leave, out, href, elsewhere, under = false, scope = 0 }: ProductProps): JSX.Element {
-  const [begun] = useState(() => begin(at)),
+  const [begun] = useState(() => begin(at, plug)),
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<PhoneRoom>(begun.room),
     box = useRef<HTMLDivElement>(null),
@@ -409,7 +414,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                       ) : r === 'money' ? (
                         <MoneyRoom />
                       ) : r === 'replay' ? (
-                        <ReplayRoom plug={plug} back={() => visit('home')} phone leave={leave} />
+                        <ReplayRoom plug={plug} back={() => visit('home')} toTrades={() => visit('activity')} phone leave={leave} />
                       ) : (
                         <ActivityRoom />
                       )}

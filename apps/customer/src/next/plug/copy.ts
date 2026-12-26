@@ -59,6 +59,8 @@ export interface NotTheSame {
 }
 
 export interface Found {
+  /** Which of the lent ones it is (`Book.id`), so that the replay shows this account and no other. Null or absent: it is none, or nobody knows any more. */
+  readonly book?: string | null;
   /** Null for a borrowed book, and once they had it forgotten. */
   readonly address: string | null;
   /** The moment it was read, by the exchange's own clock. */
@@ -180,7 +182,7 @@ export type Copied = Omit<Found, 'history' | 'dollars' | 'trades' | 'orders' | '
 /** A real, live book from the public chain, for whoever has no address at hand. */
 export interface Book {
   readonly id: string;
-  /** "5 open: BTC, HYPE, NVDA and 2 more". How many of them have no stop stands in `noStop`. */
+  /** "Lately in BTC, HYPE, NVDA and more". This and all below is of when it was picked, up to half an hour ago. */
   readonly words: string;
   readonly worth: Dec;
   readonly trades: number;
@@ -188,13 +190,33 @@ export interface Book {
   readonly noStop: number;
 }
 
+/** What somebody asks about a borrowed account: one trade of it, and how far its price moves. Home and the desk ask the same. */
+export interface Asked {
+  /** Null: nobody chose, and the trade that loses most stands there. */
+  readonly market: MarketId | null;
+  /** In percent, with its sign: -5 is a fall by 5 %. Null: as things are now. */
+  readonly move: number | null;
+  /** Every price moves, and not only that of the one trade. */
+  readonly all: boolean;
+}
+/** A public account that somebody looks at, live. What is live and what was read once: `live/copy/shared-account.ts`. */
+export interface Borrowed {
+  /** Null for one the app lent: whose it is, nobody is told. */
+  readonly address: string | null;
+  /** When its trades, stops, orders and coins were read. They stand as they were then. The prices go on. */
+  readonly at: Time;
+  readonly asked: Live<Asked> & { set(next: Asked): void };
+}
+
 /**
  * Each press answers with what became of it, once nothing more happens by itself. Null: a newer press took its place, and that one counts.
  * `now` says the same, and what happens on the way.
  */
 export interface CopyPart {
-  /** A read-only view at the prices of the read. The active account keeps its own balances and orders. */
+  /** What Home shows of an account that was only read: its trades at the prices of now. The active account keeps its own balances and orders. */
   view(plug: Plug, found: Found): Plug;
+  /** The same account for the desk, figure for figure what `view` shows at the same moment. Nothing can be reviewed or sent there. */
+  desk?(plug: Plug, found: Found): Plug;
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
   /** The same for drawing only: until `now` has an answer, that a copy stood here at the last visit, without its address and without what came over. */

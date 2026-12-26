@@ -7,11 +7,13 @@
  *
  * Pure exact decimal math (`base/dec.ts`, zero floats, zero DOM/network/wallet code).
  */
+import { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
 import type { Dec, Position, Time } from '../plug.ts';
 import type { WorstDayMove } from '../plug/lines.ts';
 import { add, cmp, div, isDec, min, mul, round, sign, sub } from './dec.ts';
 import { money } from './format.ts';
 
+export { NO_STOP_FALLBACK_MOVE, wouldWorstDayForceClose };
 export type { WorstDayMove };
 
 const DAY_MS = 86_400_000;
@@ -218,6 +220,8 @@ export interface UnprotectedLineInput {
   readonly maxLoss: Dec | null;
   /** Coin's worst 24-hour adverse move over the past year, when daily history could be read. */
   readonly worstDay?: WorstDayMove | null;
+  /** True when `kind === 'no-stop'` is speaking proactively because a worst day would force-close the trade (`no_stop_prod_wd_liq`). */
+  readonly wouldClose?: boolean;
 }
 
 export interface UnprotectedLineResult {
@@ -265,6 +269,13 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
         : null;
 
   const { cost, shown } = formatCappedUsd(raw, cap);
+  if (kind === 'no-stop' && input.wouldClose) {
+    const words =
+      source === 'worst-day'
+        ? `${coin}’s worst day this year would close your trade, costing ${shown}.`
+        : `A 10% ${side === 'long' ? 'fall' : 'rise'} would close your ${coin} trade, costing ${shown}.`;
+    return { words, cost, move, source };
+  }
   const restSuffix = kind === 'part-stop' ? ' on the rest' : '';
   const tail =
     source === 'worst-day'

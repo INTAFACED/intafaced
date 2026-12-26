@@ -15,6 +15,7 @@ import { cell } from '../cell';
 import type { Which } from '../money/copied';
 import { noAnswer } from '../orders/words';
 import type { Store } from '../store';
+import { lookOnly } from './look-only';
 import { readBook } from './read-book';
 import {
   ALL_HERE,
@@ -112,6 +113,7 @@ export function foundOf(reading: Reading): Found | null {
   if (!found) return null;
   return {
     ...sourceOf(found, reading),
+    book: reading.book ?? null,
     history: historyOf(reading),
     dollars: found.dollars,
     trades: found.positions.map(({ symbol, leverage, ...trade }) => ({ ...trade, market: symbol, leverage: String(leverage) })),
@@ -211,7 +213,12 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
     const before = view;
     const [came, waits] = [comes(before), comes(next)];
     view = next;
-    const value = { account: next.stands, copy: next.copy !== null, paidElsewhere: next.paidElsewhere ?? null };
+    const value = {
+      account: next.stands,
+      copy: next.copy !== null,
+      paidElsewhere: next.paidElsewhere ?? null,
+      ...(next.copy ? { readAt: Date.parse(next.copy.at) } : {}),
+    };
     which.set({ is: 'known', value, at: Date.now() });
     // the total of the one before doesn't stand until the exchange answers again
     if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);
@@ -433,6 +440,7 @@ export function createCopy({ api, owner, changed, coming, grew, whole }: CopyDep
   return {
     which: watched(which),
     view: readBook,
+    desk: (plug, found) => lookOnly(plug, found, () => false),
     books: {
       read: books.read,
       watch(onChange) {

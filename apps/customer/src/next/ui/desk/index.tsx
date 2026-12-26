@@ -65,6 +65,7 @@ import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
 import { Flow } from './parts/Book';
+import { LookOnly } from './parts/Borrowed';
 import { Watch } from './parts/Markets';
 import { Card, Window } from './card';
 import { AGAIN, useLook, useDeskReader } from './look-up';
@@ -72,6 +73,11 @@ import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
+import { RecordedBar } from './recorded/Bar';
+import { useRecorded } from './recorded/now';
+import { Times } from './recorded/Times';
+import { recordedOn } from '../../base/recorded';
+import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { useWake } from '../glass/wake.ts';
 import './desk.css';
@@ -79,9 +85,11 @@ import './commands.css';
 import './after/after.css';
 import './look/finish.css';
 import { missingSays } from '../../base/aside';
+import { accountWord, lookOnlyWords } from '../../base/borrowed';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
+import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
 import { usePrices, useUnsure } from '../../base/prices';
@@ -225,7 +233,7 @@ function AccountBox() {
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
-    <Card title="Trading account">
+    <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
       <Buffered of={s}>
         {a && (
           <>
@@ -262,7 +270,7 @@ function AccountBox() {
         </>
       )}
       <button onClick={() => popup('risk')}>What can hurt me?</button>
-      {p.look && (
+      {p.look && !p.borrowed && (
         <div className="facts publicAccounts">
           <b>Public positions · View only</b>
           <form
@@ -358,24 +366,33 @@ function NewHere({ inbox }: { inbox: NonNullable<Plug['daily']>['inbox'] }) {
   return <i id="desk-new" className={urgent ? 'newHere urgent' : 'newHere'} role="img" aria-label={words} title={words} />;
 }
 function Top() {
-  const { go, popup } = useShell();
+  const { go, popup, connected } = useShell(),
+    { drop, ...presses } = usePress(() => go('home'));
   const p = usePlug(),
     who = val(useFeed(p.who)),
     own = p.person ? 'Account' : 'Home',
     asked = useSuggestion(p),
-    /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null;
+    /* a replay is over: nothing there needs them now */ asks = p.replayAt === undefined ? asked : null,
+    /* a replay has its own way Home above the desk */ says = connected && p.replayAt === undefined,
+    recorded = useRecorded();
   return (
     <header className="topbar">
-      <button className="brand tip" aria-label="Home" onClick={() => go('home')}>
+      <button className={says ? 'brand named' : 'brand tip'} aria-label="Home" {...presses} onPointerLeave={drop} onPointerCancel={drop}>
         <img src={mark} alt="" />
-        <span role="tooltip">Home</span>
+        {says ? 'Home' : <span role="tooltip">Home</span>}
       </button>
       <nav>
-        <DeskBar />
-        <button onClick={() => go('markets')}>
-          <Icon name="markets" size={13} />
-          Markets
-        </button>
+        {recorded ? (
+          <RecordedBar now={recorded} />
+        ) : (
+          <>
+            <DeskBar />
+            <button onClick={() => go('markets')}>
+              <Icon name="markets" size={13} />
+              Markets
+            </button>
+          </>
+        )}
       </nav>
       <button className="search" aria-label="Search" onClick={() => popup('search')}>
         <Icon name="search" size={13} />
@@ -384,14 +401,15 @@ function Top() {
         <kbd>K</kbd>
       </button>
       <div className="status">
-        <Mode />
-        <button aria-label="Trading account" onClick={() => popup('account')}>
+        {p.borrowed ? <LookOnly /> : <Mode />}
+        {/* The words beside it say whose account this is. */}
+        <button aria-label={p.borrowed ? 'Account details' : 'Trading account'} onClick={() => popup('account')}>
           <Icon name="money" size={13} />
-          <span className="accountName">Trading account</span>
+          <span className="accountName">{p.borrowed ? 'Details' : 'Trading account'}</span>
           <Icon name="down" size={12} />
         </button>
         <Tool name="settings" label="Desk settings" click={() => popup('settings')} />
-        {p.mode === 'watching' ? null : who?.as === 'visitor' ? (
+        {p.mode === 'watching' && !(p.borrowed && who?.as === 'visitor') ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
           <button className="avatar tip" aria-label={own} aria-describedby="desk-new" onClick={() => go(p.person ? 'account' : 'home')}>
@@ -422,35 +440,39 @@ function Footer() {
     online = useOnline(),
     q = useQuote(market),
     s = useFeed(p.holds);
-  const waits = val(s),
+  const waits = useOverdue(val(s)),
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
     told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders })),
     live = useFeed(p.markets).is === 'known',
-    foot = useRef<HTMLElement>(null);
+    foot = useRef<HTMLElement>(null),
+    recorded = useRecorded();
   useLayoutEffect(() => {
     foot.current?.closest('.summit')?.toggleAttribute('data-asleep', !live);
   }, [live]);
   return (
-    <footer ref={foot} className={'foot ' + (told.live ? '' : told.quiet ? 'waking' : 'old')}>
+    <footer ref={foot} className={'foot ' + (recorded ? 'waking' : told.live ? '' : told.quiet ? 'waking' : 'old')}>
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
-          {p.replayAt === undefined ? told.say : `Replay · ${dayDate(p.replayAt, 'UTC')}, ${clockTime(p.replayAt, 'UTC')}`}
+          {p.replayAt === undefined
+            ? told.say
+            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
         </span>
-        <span className="sayShort">{p.replayAt !== undefined ? 'Replay' : online ? 'Reconnecting…' : 'Offline'}</span>
+        <span className="sayShort">
+          {p.replayAt !== undefined ? (recorded ? 'Recorded prices' : 'Replay') : online ? 'Reconnecting…' : 'Offline'}
+        </span>
       </span>
-      {p.mode === 'watching' && <span>View only</span>}
+      {p.mode === 'watching' && !p.borrowed && <span>View only</span>}
       <LeftToday />
-      {waits &&
-        (waits.length > 1 ? (
-          <span className="warn">Finding out what happened to {waits.length} orders.</span>
-        ) : (
-          waits.map((h) => (
-            <span className="warn" key={h.market} title={dollars(h.words)}>
-              {base(h.market)} · sent at {clock(h.since)}, waiting for the exchange. Don't send it again.
-            </span>
-          ))
-        ))}
+      {waits.length > 1 ? (
+        <span className="warn">Finding out what happened to {waits.length} orders.</span>
+      ) : (
+        waits.map((h) => (
+          <span className="warn" key={h.market} title={dollars(h.words)}>
+            {base(h.market)} · sent at {clock(h.since)}, waiting for the exchange. Don't send it again.
+          </span>
+        ))
+      )}
       <i className="grow" />
       <button onClick={() => popup('watch')}>↑ ↓ Markets</button>
       <button onClick={() => popup('search')}>{keys('mod K')} Search</button>
@@ -517,7 +539,8 @@ function WorkspaceApp({
   const sharp = useSharp();
   const reader = useDeskReader();
   const [place, setPlace] = useState<Place>(() => {
-    return { page: 'desk', market: at?.market ?? mostTraded(p) };
+    const asked = val(p.borrowed?.asked.read() ?? NOWHERE)?.market;
+    return { page: 'desk', market: at?.market ?? asked ?? mostTraded(p) };
   });
   // The address says which market, also when somebody comes back to a desk that was already open; and it follows the desk.
   const asked = useRef(at?.market);
@@ -575,6 +598,23 @@ function WorkspaceApp({
   useEffect(() => {
     if (came) show((now) => now ?? { trade: came });
   }, [came]);
+  // A push notification deep-link (`/trade/futures?symbol=BTC-PERP&stop=1`) opens the stop editor once live position and stops load.
+  const positionsFeed = useFeed(p.positions);
+  const positions = positionsFeed.is === 'known' ? positionsFeed.value : undefined;
+  const stopLink = at?.room === 'desk' && at.part === 'stop' ? (at.market ?? place.market) : null;
+  const openedStop = useRef<string | null>(null);
+  useEffect(() => {
+    if (!stopLink) {
+      openedStop.current = null;
+      return;
+    }
+    if (openedStop.current === stopLink || modal || p.mode === 'watching' || !positions?.length) return;
+    const match = positions.find((pos) => pos.market === stopLink || base(pos.market) === base(stopLink));
+    if (!match || match.guardsRead !== 'known') return;
+    openedStop.current = stopLink;
+    show({ edit: match });
+    here?.({ room: 'desk', market: match.market });
+  }, [stopLink, positions, modal, p.mode, here]);
   // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
   const told = val(useFeed(toldOf(p)))?.[0],
     heard = useRef(Date.now()),
@@ -632,7 +672,7 @@ function WorkspaceApp({
   const review = useCallback(
     (draft: Draft, hold?: RowHold) => {
       if (p.mode === 'watching') {
-        tell('View only · Leave view to trade.');
+        tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
         return;
       }
       show((current) => (current && typeof current === 'object' && 'draft' in current ? current : { draft, hold }));
@@ -682,7 +722,7 @@ function WorkspaceApp({
       prepare,
       at: (price: string, market: string, side?: 'long' | 'short') => {
         if (p.mode === 'watching') {
-          tell('View only · Leave view to trade.');
+          tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
           return;
         }
         setPlace({ page: 'desk', market });
@@ -902,9 +942,32 @@ export default function Desktop({ plug, version, ...rest }: ProductProps & { ver
   useLayoutEffect(() => {
     finish.set(version);
   }, [version]);
-  return (
+  const now = (
     <Engine.Provider value={plug}>
       <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
+  return plug.replay && plug.replayAt === undefined && recordedOn() ? (
+    <Times
+      plug={plug}
+      leave={rest.leave}
+      ahead={rest.ahead}
+      recorded={(then, market) => (
+        <Engine.Provider value={then}>
+          <DeskEntrance>
+            <RecordedWorkspace market={market} leave={rest.leave} bolder={rest.bolder} />
+          </DeskEntrance>
+        </Engine.Provider>
+      )}
+    >
+      {now}
+    </Times>
+  ) : (
+    now
+  );
+}
+/** Its market stays its own: the address goes on saying which one the desk of now shows. */
+function RecordedWorkspace({ market, leave, bolder }: { market: string; leave: ProductProps['leave']; bolder?: boolean | undefined }) {
+  const at = useMemo(() => ({ room: 'desk' as const, market }), [market]);
+  return <WorkspaceApp at={at} leave={leave} bolder={bolder} />;
 }

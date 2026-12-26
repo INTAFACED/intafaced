@@ -4,6 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
+import { useCopiedAt } from '../first/book.tsx';
 import { isWithout } from '../../base/fired.ts';
 import { useBlank } from '../../base/blank.ts';
 import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useUnread, useWhy } from '../columns/state.tsx';
@@ -54,19 +55,22 @@ const SPANS: readonly (readonly [Span, string])[] = [
 /** What an eye can see of a change: the line and its dot move by such steps, so four prices a second don't draw them four times. */
 const seeing = (total: number): number => 10 ** Math.floor(Math.log10(Math.max(total * 0.012, 1) / 40));
 /** Where the wallet couldn’t be read, the figure is that of trading alone, and the line above it says so. */
-const labelOf = (m: Moment, span: Span, soon: boolean, part = false): string =>
+const labelOf = (m: Moment, span: Span, soon: boolean, part: boolean, copied: boolean): string =>
   soon
     ? 'You would have'
     : m.is === 'now'
       ? part
         ? 'In your trading account'
-        : 'Everything you have'
+        : copied
+          ? 'Value of your copy'
+          : 'Everything you have'
       : m.is === 'then'
         ? stamp(m.t, span)
         : moveWord(m.move, m.only && nameOf(m.only));
 
 export function Scrub(): JSX.Element {
   const plug = usePlug(),
+    copied = useCopiedAt() !== null,
     times = useContext(HouseIs).times!,
     line = times.line,
     stood = useRef<Dec | null>(null),
@@ -482,7 +486,7 @@ export function Scrub(): JSX.Element {
         data-is={m.is}
         role="slider"
         aria-label="The time, or a move of every price"
-        aria-valuetext={labelOf(m, span, asked && m.is === 'now')}
+        aria-valuetext={labelOf(m, span, asked && m.is === 'now', false, copied)}
         aria-valuenow={0}
       >
         <canvas ref={ink} style={{ width: '100%', height: H }} />
@@ -526,6 +530,7 @@ export function Scrub(): JSX.Element {
 /** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
 function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JSX.Element {
   const plug = usePlug(),
+    copied = useCopiedAt() !== null,
     read = usePart(seenOf(plug).account, totalOf),
     only = usePartOnly(),
     lost = read.is === 'unknown',
@@ -610,7 +615,7 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
   return (
     <>
       <div className="t-head">
-        <h1>{(had ?? out) && m.is === 'now' && !soon ? (had ?? SOME) : labelOf(m, span, soon, part)}</h1>
+        <h1>{(had ?? out) && m.is === 'now' && !soon ? (had ?? SOME) : labelOf(m, span, soon, part, copied)}</h1>
         {m.is !== 'now' ? (
           <button type="button" className="t-now" onClick={leave}>
             Back to now

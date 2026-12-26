@@ -11,10 +11,6 @@ import { cmp, isDec, sign } from './dec.ts';
 export const ONE_LINE_SWITCH = 'one-line';
 export const ONE_LINE_STORAGE_KEY = 'intafaced:switch:one-line';
 
-/** Separate feature switch for "Which trade to shrink" (BEST CUT); stays OFF by default everywhere. */
-export const BEST_CUT_SWITCH = 'best-cut';
-export const BEST_CUT_STORAGE_KEY = 'intafaced:switch:best-cut';
-
 /** Test-money DOM marker injected by `deployment/test-banner.mjs` (absent in `VITE_MONEY=real` builds). */
 export const TEST_MONEY_MARKER_SELECTOR = '[data-money-mode="test"]';
 
@@ -124,17 +120,6 @@ export function oneLineOn(
   const explicit = readExplicitSwitch(ONE_LINE_SWITCH, ONE_LINE_STORAGE_KEY, search, storage);
   if (explicit !== null) return explicit;
   return isTestMoneyPage(env);
-}
-
-/**
- * Read the separate `best-cut` ("Which trade to shrink") feature switch.
- * Stays OFF by default everywhere (including beta) until BEST CUT's sentence is ready.
- */
-export function bestCutOn(
-  search: string | undefined = typeof location === 'undefined' ? undefined : location.search,
-  storage: Pick<Storage, 'getItem'> | null | undefined = typeof localStorage === 'undefined' ? null : localStorage,
-): boolean {
-  return readExplicitSwitch(BEST_CUT_SWITCH, BEST_CUT_STORAGE_KEY, search, storage) ?? false;
 }
 
 export const isOpen = (press: LinePress): press is Open => press !== null && 'open' in press;

@@ -6,6 +6,7 @@ import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
 import { still } from '../../../base/still.ts';
+import { accountWord } from '../../../base/borrowed.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -18,6 +19,7 @@ import { AtLevels, Profile } from './Levels';
 import { useGuest } from './TakeOver';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { IfItMoves } from './Borrowed';
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
 import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market } from '../../../plug';
@@ -79,9 +81,9 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const recent = val(fills)?.filter((f) => f.market === m.id);
   return (
     <section className="panel ticket">
-      <Head name={m.base + ' · Public view'}>
+      <Head name={p.borrowed ? accountWord(p.borrowed.address) : m.base + ' · Public view'}>
         <i className="grow" />
-        <small>View only</small>
+        <small>{p.borrowed ? 'Look only' : 'View only'}</small>
       </Head>
       <div className="scroll orderForm publicPosition">
         {p.glance && <AccountGlance feed={p.glance} />}
@@ -114,6 +116,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             <small>No open {m.base} position</small>
           )}
         </Buffered>
+        {pos && p.borrowed && <IfItMoves m={m} trade={pos} />}
         <div className="levels">
           <b>Open orders</b>
           <Buffered of={orders}>
@@ -130,7 +133,8 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
         </div>
         {pos && t.q.is === 'known' && <Profile m={m} t={t} />}
         {q && t.q.is === 'known' && <AtLevels m={m} t={t} />}
-        <div className="levels">
+        {/* What a borrowed account did before isn't read, and nobody needs a box that says so. */}
+        <div className="levels" hidden={!!p.borrowed && fills.is === 'unknown'}>
           <b>Recent fills</b>
           <Buffered of={fills}>
             {recent?.length ? (
@@ -1068,7 +1072,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           )}
         </div>
         {q && t.account.is === 'known' && t.q.is === 'known' && !selected && <Profile m={m} t={t} />}
-        {t.online && m.open ? <DepthCost m={m} /> : <Snapshot m={m} />}
+        {t.p.replayUntil !== undefined ? null : t.online && m.open ? <DepthCost m={m} /> : <Snapshot m={m} />}
         {q && t.account.is === 'known' && t.q.is === 'known' && <AtLevels m={m} t={t} />}
         {pos && t.p.mode !== 'watching' && (
           <div className="chips">

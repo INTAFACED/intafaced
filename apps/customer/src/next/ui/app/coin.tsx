@@ -2,6 +2,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { logo } from './logos.ts';
 
+/** Letters stand free like every real mark, in a fine ring of their own ink: on a grey disc they look like a picture that didn't come. */
+const RING = {
+  background: 'none',
+  boxShadow: 'inset 0 0 0 1px color-mix(in srgb, currentColor 34%, transparent)',
+  fontWeight: 560,
+  letterSpacing: '0.01em',
+} as const;
+
 /** Pictures that came. A browser has them at hand, so whatever shows one next begins with it and not with a letter. */
 const came = new Set<string>();
 
@@ -24,7 +32,7 @@ export function Coin({ symbol, share = false }: { symbol: string; share?: boolea
     <>
       {there ? null : (
         // While its picture is on its way one quiet letter holds the place: a name never stands beside nothing.
-        <span className="coin letters" aria-hidden="true" style={url ? { gridArea: '1 / 1', opacity: 0.55 } : undefined}>
+        <span className="coin letters" aria-hidden="true" style={url ? { ...RING, gridArea: '1 / 1', opacity: 0.55 } : RING}>
           {symbol.slice(0, url ? 1 : 2)}
         </span>
       )}

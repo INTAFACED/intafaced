@@ -5,18 +5,19 @@ import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useReading } from '../first/book.tsx';
+import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
  * Home on the phone: in three seconds what you have, what needs you and how your trades stand; then what is yours, the world, and what comes
  * and came by itself. The total leads and lies straight on the liquid. Everything else is quiet glass under it.
  */
 import { numberWords } from '../columns/locale.ts';
-import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { Fragment, memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
 import { countedIn, inCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
@@ -351,8 +352,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     ),
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
-  const trades = useKept([positions?.map((p) => p.market + p.size).join()], () =>
-    [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+  const copiedAt = useCopiedAt();
+  const trades = useKept([positions?.map((p) => p.market + p.size + openedHere(p, copiedAt)).join()], () =>
+    ownFirst(
+      [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+      copiedAt,
+    ),
   );
   // On Phone, the one-line card sits directly above "Open trades", so it arrives with the first picture of the page:
   // wait for live positions + dangers (not remembered cache) before latching silent, and never suppress a forced close.
@@ -369,6 +374,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     }
   }, [oneLineMode, lineGate, oneLine, positionsKnown, dangersKnown]);
   const [laterId, setLaterId] = useState<string | null>(null);
+  const pushOffer = usePushOffer(plug);
   const phoneOneLine =
     (lineGate === 'silent' && (!oneLine || urgencyOf(oneLine) !== 'forced')) || (oneLine && laterId === oneLine.id) ? null : oneLine;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
@@ -429,7 +435,17 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!first.previewing ? <Presses /> : null}
         </>
       )}
-      {oneLineMode && phoneOneLine ? <OneLinePhoneNeed line={phoneOneLine} onLater={setLaterId} /> : null}
+      {oneLineMode && phoneOneLine ? (
+        <OneLinePhoneNeed
+          line={phoneOneLine}
+          onLater={(line) => {
+            setLaterId(line.id);
+            pushOffer.afterLater(line);
+          }}
+        />
+      ) : oneLineMode && pushOffer.open ? (
+        <PushOfferPhoneNeed offer={pushOffer} />
+      ) : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
           <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
@@ -454,7 +470,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
           {oneLineMode ? (
-            !phoneOneLine && need.length ? (
+            !phoneOneLine && !pushOffer.open && need.length ? (
               <Needs all={need} trades={trades.length > 0} />
             ) : null
           ) : need.length || (!first.visible && calm) ? (
@@ -635,7 +651,7 @@ function CalmLeaving(): JSX.Element {
     leaving = useKnown(plug.leaving);
   return <p className="words">{leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
 }
-function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (id: string) => void }): JSX.Element {
+function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
   const open = useOpens();
   const [confirmMost, setConfirmMost] = useState<Dec | null>(null);
@@ -688,7 +704,7 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (id: stri
               type="button"
               className="dim"
               onClick={() => {
-                onLater(line.id);
+                onLater(line);
                 plug.lines?.ignore(line);
               }}
             >
@@ -726,6 +742,54 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (id: stri
           ) : null}
         </div>
       )}
+    </Pane>
+  );
+}
+function PushOfferPhoneNeed({ offer }: { offer: PushOfferState }): JSX.Element {
+  const [code, setCode] = useState('');
+  return (
+    <Pane className="needs warm one-line-pane" needs label="Needs you">
+      <Title
+        more={
+          <button type="button" className="dim" onClick={offer.dismiss}>
+            Not now
+          </button>
+        }
+      >
+        Needs you
+      </Title>
+      <div className="one-line-body">
+        <p className="one-line-copy">{offer.words}</p>
+        {offer.note ? <p className="words">{offer.note}</p> : null}
+        {offer.needsCode ? (
+          <form
+            className="one-line-body"
+            onSubmit={(e) => {
+              e.preventDefault();
+              offer.confirm(code);
+            }}
+          >
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="6-digit code"
+              aria-label="6-digit verification code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              disabled={offer.busy}
+            />
+            <button type="submit" className="press one-line-cta" disabled={offer.busy || code.trim().length < 6}>
+              {offer.busy ? 'Confirming…' : 'Confirm'}
+            </button>
+          </form>
+        ) : (
+          <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
+            {offer.busy ? 'Turning on…' : 'Allow alerts'}
+          </button>
+        )}
+      </div>
     </Pane>
   );
 }
@@ -980,32 +1044,45 @@ const MOST = 8;
 function TradeRows({ rows }: { rows: readonly RiskInTrade[] }) {
   const [every, showEvery] = useState(false);
   const reading = useReading();
-  // Start with the largest loss. A live price tick must never move a row during a swipe.
+  const copiedAt = useCopiedAt();
+  // Start with what they opened on a copy themselves, then with the largest loss. A live price tick must never move a row during a swipe.
   const ids = useKept(
     [
       rows
-        .map(({ trade, priced }) => trade.market + ':' + trade.size + ':' + trade.side + ':' + priced)
+        .map(({ trade, priced }) => [trade.market, trade.size, trade.side, priced, openedHere(trade, copiedAt)].join(':'))
         .sort()
         .join(),
       reading?.percent,
     ],
-    () => rows.map(({ trade }) => trade.market),
+    () =>
+      ownFirst(
+        rows.map(({ trade }) => trade),
+        copiedAt,
+      ).map((trade) => trade.market),
   );
   const byId = new Map(rows.map((row) => [row.trade.market, row]));
+  const own = new Set(rows.flatMap(({ trade }) => (openedHere(trade, copiedAt) ? [trade.market] : [])));
   const scenario = useScenario();
   const rest = !scenario && ids.length > MOST + 1 ? ids.slice(MOST).filter((id) => !byId.get(id)?.needs) : [];
   return (
     <>
-      {ids.map((id) => {
+      {ids.map((id, i) => {
         if (!every && rest.includes(id)) return null;
-        const detail = byId.get(id)?.detail;
-        return detail ? (
-          <div className="risk-position" key={id}>
-            <Trade id={id} />
-            {detail}
-          </div>
-        ) : (
-          <Trade key={id} id={id} />
+        const detail = byId.get(id)?.detail,
+          // Two quiet headings, only while both kinds stand here: a row has no room for a word of its own.
+          group = !i && own.has(id) ? 'Opened by you' : i && own.has(ids[i - 1]!) && !own.has(id) ? 'Came with the copy' : null;
+        return (
+          <Fragment key={id}>
+            {group ? <p className="ft-group">{group}</p> : null}
+            {detail ? (
+              <div className="risk-position">
+                <Trade id={id} />
+                {detail}
+              </div>
+            ) : (
+              <Trade id={id} />
+            )}
+          </Fragment>
         );
       })}
       {rest.length ? <Rest of={rest} open={every} turn={() => showEvery(!every)} /> : null}

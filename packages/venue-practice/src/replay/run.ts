@@ -1103,7 +1103,8 @@ export async function runTwinFutures(
     })),
     ...(scenario.traderChangeBeforeFunding === undefined ? {} : { traderChangeBeforeFunding: scenario.traderChangeBeforeFunding }),
     identical: identical && isDeepStrictEqual(decisionA, decisionB),
-    actualEvents: scenario.actualEvents,
+    // The exchange's public list of trades names both sides of each, so one exact trade of an account that we lend would tell whose it is.
+    actualEvents: scenario.source === 'borrowed' ? [] : scenario.actualEvents,
     gaps: scenario.selectionNote ? [scenario.selectionNote, ...scenario.gaps] : scenario.gaps,
   };
 }

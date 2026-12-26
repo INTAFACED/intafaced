@@ -95,6 +95,8 @@ export const accountFoundSchema = z.object({
 
 const accountReadingSchema = z.object({
   id: z.string(),
+  /** Which of the lent ones it is, by the number it was offered under. Null: an address was pasted. */
+  book: z.string().nullish(),
   state: z.enum(['waiting', 'reading', 'failed', 'done']),
   /** How many people are read first. */
   ahead: z.number().int(),
@@ -305,6 +307,69 @@ export const ACCOUNT_LOOK_READ = defineProcedure({
     { verdict: 'accept', input: { visitor: VISITOR } },
     { verdict: 'refuse', input: { address: PUBLIC } },
     { verdict: 'refuse', input: { visitor: 'me', address: PUBLIC } },
+  ],
+});
+
+/** What the account of a reading did before it was read. Every list begins with the newest. */
+const accountBeforeSchema = z.object({
+  before: z
+    .object({
+      /** `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later. */
+      state: z.enum(['coming', 'here', 'missing', 'too_often']),
+      /** A borrowed book. One exact fill would say whose it is, so it has only closed trades, with their day. */
+      lent: z.boolean(),
+      /** From here on no trade is missing. Null: there never was an older one, or `state` isn't `here`. */
+      from: z.string().nullable(),
+      /** Trades in futures that are over. `result` is after their fees, and what holding them cost or brought is not in it. */
+      closed: z.array(z.object({ symbol: z.string(), side: z.enum(['long', 'short']), result: amount, closedAt: z.string() })),
+      fills: z.array(
+        z.object({
+          id: z.string(),
+          symbol: z.string(),
+          side: z.enum(['buy', 'sell']),
+          size: amount,
+          price: amount,
+          /** Null: it was not paid in dollars. */
+          fee: amount.nullable(),
+          /** What it made without fees. Null: it closed nothing. */
+          made: amount.nullable(),
+          at: z.string(),
+        }),
+      ),
+    })
+    .nullable(),
+});
+
+/** The first call asks the exchange, and the next ones say how far it is. Null: that reading is gone, or another account was asked for since. */
+export const ACCOUNT_COPY_BEFORE = defineProcedure({
+  ...base,
+  name: 'trade.accountCopy.before',
+  kind: 'query',
+  path: 'accountCopy.before',
+  access: READ,
+  refusals,
+  input: z.object({ owner, reading: z.string().max(40) }),
+  output: accountBeforeSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, reading: '1766570000000-1' } },
+    { verdict: 'refuse', input: { owner: OWNER } },
+  ],
+});
+
+/** The same for somebody without an account here. `visitor` travels in the body, so it stands in no log. */
+export const ACCOUNT_LOOK_BEFORE = defineProcedure({
+  ...base,
+  name: 'trade.accountLook.before',
+  kind: 'mutation',
+  path: 'accountLook.before',
+  access: { caller: 'public' },
+  refusals,
+  input: z.strictObject({ visitor: z.string().guid(), reading: z.string().max(40) }),
+  output: accountBeforeSchema,
+  samples: [
+    { verdict: 'accept', input: { visitor: VISITOR, reading: '1766570000000-1' } },
+    { verdict: 'refuse', input: { visitor: VISITOR } },
+    { verdict: 'refuse', input: { visitor: 'me', reading: '1766570000000-1' } },
   ],
 });
 

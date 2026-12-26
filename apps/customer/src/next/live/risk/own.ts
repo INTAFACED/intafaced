@@ -1,8 +1,9 @@
 /** What "Can I walk away?" rests on, from the reads the rest of this front already makes. The exchange isn't asked for the account twice. */
+import { venueBookReadSchema } from '@intafaced/contracts/trade-venue-door';
 import { add, dec, str, ZERO } from '../../../data/decimal';
 import { createTradingSessionApi } from '../../../features/protocol/plain';
 import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
-import type { VenueAccountSummary, VenueBalance } from '../../../features/trade/venue-api';
+import type { VenueAccountSummary, VenueBalance, VenuePosition } from '../../../features/trade/venue-api';
 import type { Known } from '../../plug';
 import { balances, heldPositions, mode, openOrders, orderId, orNull, own, ownListing, placed, summary, worthNow } from '../account';
 import { quote } from '../market';
@@ -73,6 +74,34 @@ const heldBook = perKey((market) =>
   read(`next-held-book:${market}`, (signal) => venue.read().book(market, BOOK_LINES, signal), 2 * MINUTE, undefined, VENUE_POLL_MS),
 );
 
+/** The same joined in steps of four leading figures, which reaches much further. Asked for only where the nearest lines don't hold the position. */
+const widerBook = perKey((symbol) =>
+  read(
+    `next-held-book-wide:${symbol}`,
+    (signal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures: '4' }, signal }),
+    2 * MINUTE,
+    undefined,
+    VENUE_POLL_MS,
+  ),
+);
+type Lines = readonly { readonly price: string; readonly amount: string }[];
+const inAll = (lines: Lines) => lines.reduce((sum, { amount }) => add(sum, dec(amount) ?? ZERO), ZERO);
+/** The nearest lines, and behind the last of them the joined ones. The first of those may hold a part of what is there already, so it is left out. */
+export function reaching(near: Lines, far: Lines, side: 'bids' | 'asks'): Lines {
+  const last = dec(near.at(-1)?.price ?? null);
+  if (last === null) return near;
+  const behind = far.filter(({ price }) => (side === 'bids' ? (dec(price) ?? last) < last : (dec(price) ?? last) > last));
+  return [...near, ...behind.slice(1)];
+}
+function bookFor(get: Get, { symbol, side, size }: Pick<VenuePosition, 'symbol' | 'side' | 'size'>) {
+  const near = answered(get(heldBook(symbol)));
+  const against = side === 'long' ? 'bids' : 'asks';
+  if (!has(near) || inAll(near.value[against]) >= (dec(size) ?? ZERO)) return near;
+  const far = answered(get(widerBook(symbol)));
+  if (loading(far)) return far;
+  return has(far) ? { ...near, value: { ...near.value, [against]: reaching(near.value[against], far.value[against], against) } } : near;
+}
+
 const loading = (one: Answer<unknown>): boolean => !has(one) && one.missing === 'loading';
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
@@ -96,7 +125,7 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
   const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
   const [money, sums] = [balances(get), summary(get)];
   // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
-  const books = new Map((has(positions) ? positions.value : []).map(({ symbol }) => [symbol, answered(get(heldBook(symbol)))]));
+  const books = new Map((has(positions) ? positions.value : []).map((one) => [one.symbol, bookFor(get, one)]));
   if ([positions, orders, listed, how, keys, ours, subs, dated].some(loading) || !has(positions) || !has(orders)) return null;
   const shares = has(how) && how.value.mode === 'unified';
   if (loading(sums) || (shares && loading(money)) || [...books.values()].some(loading)) return null;

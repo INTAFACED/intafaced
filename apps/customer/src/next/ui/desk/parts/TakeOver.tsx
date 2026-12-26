@@ -31,8 +31,8 @@ export function holds(s: ReplayScenarioPublic): string {
   return `You hold ${many}${bare && list.length ? `${list.length > 1 ? ',' : ''} and have no stop` : ''}.`;
 }
 const coin = (p: ReplayPosition): string => p.symbol.replace(/-PERP$/, '');
-/** "24 December, 18:15 UTC" */
-export const whenOf = (s: ReplayScenarioPublic): string => `${dayHeading(s.startMs, 'UTC')}, ${clockTime(s.startMs, 'UTC')}`;
+/** "24 December, 18:15", in the person's own time. */
+export const whenOf = (s: ReplayScenarioPublic): string => `${dayHeading(s.startMs, 'device')}, ${clockTime(s.startMs, 'device')}`;
 
 /** The hour before, minute by minute, and the room of the ten that are still hidden. */
 const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPublic; position: ReplayPosition }) {
@@ -103,14 +103,14 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
           })}
           {quarter.map((q) => (
             <text key={q.t} x={x(q.i)} y={h - 4} textAnchor="middle">
-              {clockTime(q.t, 'UTC', { bare: true })}
+              {clockTime(q.t, 'device', { bare: true })}
             </text>
           ))}
           <text className="edgeTime" x={now} y={h - 4} textAnchor="middle">
-            {clockTime(s.startMs, 'UTC', { bare: true })}
+            {clockTime(s.startMs, 'device', { bare: true })}
           </text>
           <text x={w - gutter} y={h - 4} textAnchor="end">
-            {clockTime(s.endMs, 'UTC', { bare: true })}
+            {clockTime(s.endMs, 'device', { bare: true })}
           </text>
           {said.map((one) => (
             <text key={one.words} className={one.kind} x={w - 4} y={one.at + 3.5} textAnchor="end">
@@ -134,14 +134,15 @@ function useOwnTrades(): () => void {
 /** Stands in the empty Positions box of a desk nobody is signed in to. */
 export function TakeOver() {
   const p = usePlug(),
-    { go } = useShell(),
     own = useOwnTrades(),
     session = useFeed(p.replay ? recordedSession(p.replay) : NONE),
     s = val(session),
     first = s?.positions.find((x) => x.symbol === s.primaryMarket) ?? s?.positions[0],
     m = useMarket(first?.symbol ?? ''),
-    [done] = useState(recordedDone),
+    [done, know] = useState(recordedDone),
     [late, wait] = useState(false);
+  // The desk is kept while somebody is at Home with what came of it: back here it is no longer put in front of them.
+  useLayoutEffect(() => know(recordedDone()), []);
   useEffect(() => {
     const timer = setTimeout(() => wait(true), 1_200);
     return () => clearTimeout(timer);
@@ -149,7 +150,6 @@ export function TakeOver() {
   const open = (): void => {
     if (!s) return;
     takeOver(s.id);
-    go('replay');
   };
   if (!s || !first || done)
     return session.is === 'loading' && !late ? null : (
@@ -161,7 +161,7 @@ export function TakeOver() {
           </button>
           {s && first && (
             <button type="button" className="minor" onClick={open}>
-              {dayHeading(s.startMs, 'UTC')} again
+              {dayHeading(s.startMs, 'device')} again
             </button>
           )}
         </div>

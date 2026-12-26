@@ -436,13 +436,15 @@ it('counts only what was opened once the funding is known, and says from when th
   // funding that came in: "$100.00 of the $50.00 is fees" is no sentence
   const paid = { made: dec('-10')!, fees: dec('100')!, funding: dec('60')!, left: dec('-50')!, since: null };
   expect(costsWords(paid)).toBe('Your trades lost $50.00. They paid $100.00 in fees, and funding brought $60.00.');
+  // Activity adds the coins to it, so beside that sum the sentence says which trades it means
+  expect(costsWords({ ...paid, coins: true })).toMatch(/^Your futures trades lost \$50\.00\. /);
 
   // a coin is no trade: what it made isn't always known, so neither that nor its fee is in the sum, and the sentence says so
   const coin = { ...fill(on(5), '-7'), market: 'HYPE-USDC' };
   const sold = [partial<Row>({ ...coin, closed: dec('900')!, sold: dec('900')! }), partial<Row>({ ...coin, blind: 'HYPE' })];
   const beside = await workedOut({ ...known, rows: [...rows, ...sold] }, () => false);
   expect(beside?.habits.find((one) => one.id === 'costs')).toMatchObject({
-    words: costs?.words,
+    words: costs?.words.replace('your trades', 'your futures trades'),
     figures: costs?.figures,
     how: expect.stringContaining('The coins you bought and sold aren’t counted in'),
   });

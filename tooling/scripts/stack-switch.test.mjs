@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { text } from 'node:stream/consumers';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { buildMarks, partsToSwitch, schemasBehind, switchParts } from './stack-switch.mjs';
 
 const box = () => fs.mkdtempSync(path.join(os.tmpdir(), 'switch-'));
@@ -27,6 +28,10 @@ const server = http.createServer((q, a) => (q.url === '/slow' ? (say('asked'), s
 process.on('SIGTERM', () => server.close(() => { say('stopped'); process.exit(0); }));
 // svc-trade checks signatures on a thread of its own. Such a thread once waited to be let in as well, for ever, and no order got through (#16746).
 new Worker(process.env.THREAD).once('message', () => server.listen(process.env.SOCKET, () => say('running')));`,
+  );
+  const also = put(
+    'also.mjs',
+    `import fs from 'node:fs'; fs.appendFileSync(process.env.TOLD, 'loaded what runs ' + process.env.PART + '\\n');`,
   );
   const thread = put('thread.mjs', `import { parentPort } from 'node:worker_threads'; parentPort.postMessage('ready');`);
   // Both versions must bind the same address. A socket in this test's own directory can't be claimed by another port probe (#18427).
@@ -71,7 +76,11 @@ new Worker(process.env.THREAD).once('message', () => server.listen(process.env.S
       await healthy(p);
     }
     fs.writeFileSync(told, '');
-    const parts = [part('money', 'new', { NODE_OPTIONS: '--max-semi-space-size=2' }), { ...part('door', 'new'), after: ['money'] }];
+    const loads = pathToFileURL(also).href;
+    const parts = [
+      { ...part('money', 'new', { NODE_OPTIONS: '--max-semi-space-size=2' }), loads },
+      { ...part('door', 'new'), after: ['money'] },
+    ];
     let asked;
     const seams = {
       dir: path.join(dir, 'warm'),
@@ -81,7 +90,11 @@ new Worker(process.env.THREAD).once('message', () => server.listen(process.env.S
       stop: async (p) => (old.get(p.name).kill('SIGTERM'), old.get(p.name).gone),
       keep: () => {},
       pause: async () => {
-        assert.deepEqual(lines().sort(), ['loaded new door', 'loaded new money', 'loaded new tables'], 'all are loaded, and none runs yet');
+        assert.deepEqual(
+          lines().sort(),
+          ['loaded new door', 'loaded new money', 'loaded new tables', 'loaded what runs new money'],
+          'all are loaded, and none runs yet',
+        );
         asked = slowRequest();
         await said('asked old door');
       },
@@ -91,7 +104,7 @@ new Worker(process.env.THREAD).once('message', () => server.listen(process.env.S
     };
     await switchParts(parts, seams);
     assert.equal(await asked, 'kept', 'an answer that was promised still comes');
-    assert.deepEqual(lines().slice(4), ['stopped old door', 'stopped old money', 'new tables', 'running new money', 'running new door']);
+    assert.deepEqual(lines().slice(5), ['stopped old door', 'stopped old money', 'new tables', 'running new money', 'running new door']);
 
     // Parts that share one process: it loads beside the old one too, and takes over once everything old is gone.
     const steps = [];
