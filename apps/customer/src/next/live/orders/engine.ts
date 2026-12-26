@@ -2463,7 +2463,7 @@ export type Orders = ReturnType<typeof createOrders>;
 
 const NOTHING: Short = { equity: null, free: null, marginUsed: null };
 const EMPTY: Preview = {
-  problems: [{ field: 'market', words: 'Reading the market.', weight: 'stops' }],
+  problems: [{ field: 'market', words: 'Reading the market.', weight: 'stops', reading: true }],
   size: null,
   value: null,
   margin: null,

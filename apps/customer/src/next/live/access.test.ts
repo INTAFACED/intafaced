@@ -16,6 +16,8 @@ function stand(
   kept: { mode: string } = { mode: 'standard' },
   /** With a fee to agree to. What stands in it is what our service gives the wallet to sign instead of what was asked for. */
   wrong?: { start?: unknown; end?: unknown; fee?: unknown },
+  /** So many times our service gives no answer when it is asked what the wallet is to sign for trading. */
+  silent = 0,
 ) {
   const asked: string[] = [];
   const ended: unknown[] = [];
@@ -90,10 +92,14 @@ function stand(
   };
   const api: ApiClient = {
     ...createApiClient(),
-    rest: async <T>(path: string, _schema: unknown, opts: { body?: unknown } = {}) => ({
-      ok: true,
-      data: (await said(path, opts.body)) as T,
-    }),
+    rest: async <T>(path: string, _schema: unknown, opts: { body?: unknown } = {}) => {
+      if (path === '/venue/session/start' && silent > 0) {
+        silent -= 1;
+        asked.push(path);
+        return { ok: false, reason: 'uncertain', message: 'TEST: nobody could say', status: 503 };
+      }
+      return { ok: true, data: (await said(path, opts.body)) as T };
+    },
   };
   const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0x1' as const }));
   const watch = () => () => {};
@@ -161,6 +167,46 @@ describe('a permission that was just given', () => {
     expect(missing()).toEqual([]);
     await Promise.all([access.look(), answerNext(3, false)]);
     expect(missing()).toEqual(['trading']);
+  });
+});
+
+// Catches: "The gateway did not confirm an outcome. Check the original request" to somebody who only pressed "Allow trading", while our service
+// began anew and nothing was signed or sent (the beta, 26 Dec 2026).
+describe('trading that our service gives no answer about', () => {
+  const press = async (silent: number) => {
+    vi.useFakeTimers();
+    try {
+      const one = stand({}, [], undefined, undefined, silent);
+      const look = one.access.look();
+      await vi.advanceTimersByTimeAsync(0);
+      one.waiting[0]!.answer(false);
+      await look;
+      one.asked.length = 0;
+      let said: unknown = 'nothing yet';
+      void one.access.allow('trading').then((answer) => (said = answer));
+      await vi.advanceTimersByTimeAsync(20_000);
+      one.waiting[1]?.answer(true);
+      await vi.advanceTimersByTimeAsync(20_000);
+      return { ...one, said, starts: one.asked.filter((path) => path === '/venue/session/start').length };
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it('is asked for again by itself, and the wallet signs once', async () => {
+    const { said, starts, sign, missing } = await press(2);
+    expect(said).toBeNull();
+    expect(starts).toBe(3);
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(missing()).toEqual([]);
+  });
+
+  it('ends by saying that nothing was sent, and the wallet is never asked', async () => {
+    const { said, starts, sign, asked } = await press(99);
+    expect(said).toMatchObject({ words: expect.stringContaining('nothing was sent. Try again') });
+    expect(starts).toBe(4);
+    expect(sign).not.toHaveBeenCalled();
+    expect(asked.filter((path) => path.includes('submit'))).toEqual([]);
   });
 });
 
