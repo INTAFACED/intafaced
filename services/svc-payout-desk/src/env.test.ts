@@ -25,6 +25,8 @@ function settings(): { set: Record<string, string>; undo: () => void } {
     PAYOUT_DESK_SIGN_IN_REQUESTS_PER_HOUR: '20',
     PAYOUT_DESK_NEW_DESKS_PER_DAY: '3',
   };
+  // Only what stands here counts: the computer that runs this can have addresses of its own set, and those are refused outside of tests.
+  for (const name of Object.keys(process.env)) if (/_URL$|^PAYOUT_DESK_/.test(name)) vi.stubEnv(name, undefined);
   for (const [name, value] of Object.entries(set)) vi.stubEnv(name, value);
   return { set, undo: () => rmSync(dir, { recursive: true, force: true }) };
 }
