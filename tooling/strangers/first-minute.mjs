@@ -51,18 +51,51 @@ async function film({ cdp, page }, name, run) {
   if (rows.length < 2) return console.log('WAY no frames', name);
   fs.writeFileSync(
     path.join(dir, 'list.txt'),
-    rows.map(([t, f], i) => `file '${f}'\nduration ${Math.max(0.001, (rows[i + 1]?.[0] ?? t + 0.5) - t).toFixed(4)}`).join('\n') + `\nfile '${rows.at(-1)[1]}'\n`,
+    rows.map(([t, f], i) => `file '${f}'\nduration ${Math.max(0.001, (rows[i + 1]?.[0] ?? t + 0.5) - t).toFixed(4)}`).join('\n') +
+      `\nfile '${rows.at(-1)[1]}'\n`,
   );
   const made = spawnSync(
     'ffmpeg',
-    ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', 'list.txt', '-vf', 'fps=30,pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '19', '-movflags', '+faststart', `../${name}.mp4`],
+    [
+      '-y',
+      '-loglevel',
+      'error',
+      '-f',
+      'concat',
+      '-safe',
+      '0',
+      '-i',
+      'list.txt',
+      '-vf',
+      'fps=30,pad=ceil(iw/2)*2:ceil(ih/2)*2',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-crf',
+      '19',
+      '-movflags',
+      '+faststart',
+      `../${name}.mp4`,
+    ],
     { cwd: dir, encoding: 'utf8' },
   );
-  console.log('WAY film', name, rows.length, 'frames', (rows.at(-1)[0] - rows[0][0]).toFixed(1), 's', made.status, made.stderr?.slice(0, 300) ?? made.error?.message);
+  console.log(
+    'WAY film',
+    name,
+    rows.length,
+    'frames',
+    (rows.at(-1)[0] - rows[0][0]).toFixed(1),
+    's',
+    made.status,
+    made.stderr?.slice(0, 300) ?? made.error?.message,
+  );
   if (made.status === 0) fs.rmSync(dir, { recursive: true, force: true });
 }
 const shot = async (page, name) => {
-  await page.screenshot({ path: path.join(out, `${name}.png`), animations: 'allow', timeout: 20_000 }).catch((e) => console.log('WAY no shot', name, String(e).slice(0, 160)));
+  await page
+    .screenshot({ path: path.join(out, `${name}.png`), animations: 'allow', timeout: 20_000 })
+    .catch((e) => console.log('WAY no shot', name, String(e).slice(0, 160)));
   shots++;
 };
 const step = async (name, run) => {
@@ -84,7 +117,11 @@ const facts = async (page, name) =>
       await page.evaluate(() => {
         const c = document.querySelector('.curtain'),
           r = c?.getBoundingClientRect(),
-          cut = c ? [...c.querySelectorAll('*')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && e.clientWidth).map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className}:${e.textContent.slice(0, 40)}`) : [];
+          cut = c
+            ? [...c.querySelectorAll('*')]
+                .filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && e.clientWidth)
+                .map((e) => `${e.tagName}.${e.className?.baseVal ?? e.className}:${e.textContent.slice(0, 40)}`)
+            : [];
         return {
           url: location.pathname + location.search,
           zoom: getComputedStyle(document.documentElement).zoom,
@@ -93,7 +130,14 @@ const facts = async (page, name) =>
           inside: c && [c.clientHeight, c.querySelector('.curtainIn')?.scrollHeight],
           cut,
           focus: document.activeElement?.className,
-          boxes: Object.fromEntries([...document.querySelectorAll('.otherTime [data-box], .summit [data-box]')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); return [e.dataset.box, [b.x, b.y, b.width, b.height].map(Math.round).join()]; })),
+          boxes: Object.fromEntries(
+            [...document.querySelectorAll('.otherTime [data-box], .summit [data-box]')]
+              .filter((e) => e.getClientRects().length)
+              .map((e) => {
+                const b = e.getBoundingClientRect();
+                return [e.dataset.box, [b.x, b.y, b.width, b.height].map(Math.round).join()];
+              }),
+          ),
         };
       }),
     ),
@@ -197,12 +241,17 @@ if (does('small'))
     ]) {
       const { ctx, page } = await open(w, h, s);
       await page.goto(front + DESK + '?recorded=btc-dec24-1815');
-      await asks(page).waitFor({ timeout: 40_000 }).catch(() => {});
+      await asks(page)
+        .waitFor({ timeout: 40_000 })
+        .catch(() => {});
       await wait(2000);
       await shot(page, `small-${w}-asks`);
       await facts(page, `small ${w}`);
       await page.keyboard.press('4');
-      await page.locator('.curtain[data-at=runs]').waitFor({ timeout: 20_000 }).catch(() => {});
+      await page
+        .locator('.curtain[data-at=runs]')
+        .waitFor({ timeout: 20_000 })
+        .catch(() => {});
       await page.keyboard.press(' ');
       await wait(900);
       await shot(page, `small-${w}-over`);
