@@ -43,6 +43,7 @@ import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
+import { takeReview } from '../../base/warm-review.ts';
 import { leave, useHeard } from './left.ts';
 import { keepTyped } from './typed.ts';
 import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
@@ -367,7 +368,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', undefined, none ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', undefined, none ?? undefined);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;

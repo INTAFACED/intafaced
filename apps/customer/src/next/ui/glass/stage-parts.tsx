@@ -255,6 +255,7 @@ export const Picks = ({
 export function Press({
   children,
   press,
+  begins,
   autoFocus,
   off,
   quiet,
@@ -263,6 +264,7 @@ export function Press({
 }: {
   children: ReactNode;
   press(): void;
+  /** The finger is down on it: what the next page asks can go out now. */ begins?: () => void;
   /** It takes the place of the hold: the keyboard comes to it, and it waits until its words were seen. */ autoFocus?: boolean;
   off?: boolean;
   quiet?: boolean;
@@ -271,7 +273,17 @@ export function Press({
 }): JSX.Element {
   const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()), autoFocus);
   return (
-    <button key={step?.words} type="button" autoFocus={autoFocus} className={`press${quiet ? ' quiet' : ''}`} {...go}>
+    <button
+      key={step?.words}
+      type="button"
+      autoFocus={autoFocus}
+      className={`press${quiet ? ' quiet' : ''}`}
+      {...go}
+      onPointerDown={(e) => {
+        go.onPointerDown();
+        if (begins && !step && !go['aria-disabled'] && e.isPrimary && e.button === 0) begins();
+      }}
+    >
       {step ? step.words : children}
       {quiet ? null : <kbd>{hint}</kbd>}
     </button>

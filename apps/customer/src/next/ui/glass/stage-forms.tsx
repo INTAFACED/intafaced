@@ -15,6 +15,7 @@ import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base
 import { stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
+import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Alert } from '../../plug/markets.ts';
@@ -549,7 +550,7 @@ export function TradeForm({
         </div>
       ) : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
-      <Press press={go} off={!ready} step={stepOf(trouble)}>
+      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
       {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
@@ -1193,7 +1194,7 @@ function One({
               : `Its ${stopNoun(p.coin ? 'coin' : p.side)} can’t be read right now, so it may have one already.`}
         </Say>
       ) : null}
-      <Press press={go} off={!ready} step={stepOf(trouble)}>
+      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
         <Fresh market={market}>{action}</Fresh>
       </Press>
       {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, held)} /> : null}
@@ -1341,7 +1342,7 @@ function Behind({
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
-      <Press press={go} off={!f.ready} step={stepOf(trouble)}>
+      <Press press={go} begins={() => beginReview(plug, f.draft)} off={!f.ready} step={stepOf(trouble)}>
         Review
       </Press>
       <TradeCard market={market} a={a} quiet />
