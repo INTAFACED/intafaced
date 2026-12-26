@@ -273,7 +273,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const { desk: Desk, home: Home, phone: Phone, door: AtTheDoor } = here as Pages,
     first = atDoor ? 'door' : now.is,
     missing = !here[first],
-    late = useLate(missing);
+    // Whoever comes from the film has the desk's empty boxes before them, and their quiet word, long before.
+    late = useLate(missing, film ? 16_000 : undefined);
   useEffect(() => {
     if (!missing) return;
     let gone = false;

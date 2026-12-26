@@ -8,8 +8,43 @@ type PageFiles = Readonly<Record<NextPage, readonly string[]>>;
 /** Which page each address opens in a wide window, where that isn't Home. */
 const PAGES = Object.fromEntries(NEXT_PATHS.map((path) => [path, pageAt(path)]).filter(([, page]) => page !== 'home'));
 
-/** Whoever comes from the film sees its last picture until ours stands (`next/base/first-picture.ts`), and never longer than this. */
-const HELD_MS = 3_000;
+/**
+ * Whoever comes from the film sees its last picture until ours stands (`next/base/first-picture.ts`). When that takes longer than this (Chrome on a Mac drops that picture for white after four seconds), the desk's own
+ * boxes stand there, empty, each where it will be, with a quiet word that the desk is opening: no figure, and nothing to press.
+ */
+const HELD_MS = 2_500;
+/** So long after that nothing of the app has come, and the person decides. */
+const LOST_MS = 17_500;
+
+/**
+ * The boxes of "Order flow", in the page's own pixels, the main chart first: the sums of `ready('flow')` (`next/ui/desk/boxes/desks.ts`), written once more
+ * because this runs when no file of the app has come. On a phone it is the one sheet they arrive on.
+ */
+export const STILL = `function (narrow, W, H) {
+  if (narrow) return [[0, 12, W, H + 12]];
+  var fit = function (a, v, b) { return Math.max(a, Math.min(v, b)); };
+  var w = W - 8, wide = w >= 1850, ultra = w >= 3000, seen = w >= 1800;
+  var rail = !seen ? 0 : wide ? fit(244, W * 0.1145, 330) : fit(214, W * 0.157, 246);
+  var three = wide ? [fit(243, W * 0.105, 295), fit(217, W * 0.086, 252), fit(286, W * 0.1172, 344)] : [195, 185, 264];
+  var middle = three[0] + three[1] + three[2];
+  var share = ultra ? 0.5 : seen || w - middle - 16 >= 880 ? 0.47 : 0;
+  var bar = wide ? 47 : 46, top = 43 + bar, low = H - 23, left = rail ? rail + 8 : 4, room = W - 4 - left;
+  var foot = wide ? fit(226, H * 0.19, 320) : fit(160, low - top - 502, 192);
+  var high = low - foot - 4 - top, charts = room - middle - (share ? 16 : 12), main = charts * (1 - share), side = charts * share;
+  var first = seen ? (high - 4) * 0.61 : high, x = left, out = [[left, top, main, first], [4, 39, w, bar]];
+  var row = function (y, h, sizes, from) {
+    sizes.forEach(function (size) { out.push([from, y, size, h]); from += size + 4; });
+  };
+  if (rail) out.push([4, top, rail, 183], [4, top + 187, rail, low - top - 187]);
+  if (seen) row(top + first + 4, high - first - 4, ultra ? [(main - 4) / 2, (main - 4) / 2] : [main], left);
+  row(top, high, three, (x += main + 4));
+  x += middle + 12;
+  [0, 1].forEach(function (i) {
+    if (share) row(top + (i * (high + 4)) / 2, (high - 4) / 2, ultra ? [(side - 4) / 2, (side - 4) / 2] : [side], x);
+  });
+  row(low - foot, foot, ultra ? [main, middle, (side + 4) * 0.64, (side + 4) * 0.36] : seen ? [(room - 4) * 0.58, (room - 4) * 0.42] : [room], left);
+  return out;
+}`;
 
 /**
  * What runs in the head, before any file of the app is there: it asks who is signed in, and asks for the files of the page that this address opens.
@@ -30,8 +65,48 @@ export const bootScript = (files: PageFiles) => `(function () {
     held.setAttribute('href', '/hold.css');
     document.head.append(held);
     setTimeout(function () {
+      if (held.isConnected) still();
       held.remove();
     }, ${HELD_MS});
+  }
+  function still() {
+    var z = narrow ? 1 : devicePixelRatio < 1.5 ? 0.84 : 0.76, boxes = (${STILL})(narrow, innerWidth / z, innerHeight / z), main = boxes[0];
+    var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var under = document.createElement('div'), line = document.querySelector('.opening');
+    var rects = function (some, look) {
+      return some.map(function (b) {
+        return '<rect x="' + b[0] + '" y="' + b[1] + '" width="' + b[2] + '" height="' + b[3] + '" rx="6" pathLength="1" ' + look + '/>';
+      }).join('');
+    };
+    under.id = 'film-still';
+    under.setAttribute('aria-hidden', 'true');
+    under.style.cssText = 'position:fixed;inset:0;z-index:0;background:#030504';
+    under.innerHTML = '<svg width="100%" height="100%" fill="none" stroke-width="1"><g transform="scale(' + z + ')">' +
+      rects(boxes, 'fill="#fff" fill-opacity="0.024" stroke="#e9efed" stroke-opacity="0.09"') +
+      rects(boxes, 'class="way" stroke="#e9efed" stroke-opacity="0.5" stroke-dasharray="1 1" stroke-dashoffset="1"') +
+      rects([main], 'class="on" stroke="#e9efed" stroke-opacity="0.45" opacity="' + (calm ? 0.6 : 0) + '"') + '</g></svg>';
+    document.body.prepend(under);
+    if (!calm && under.animate) {
+      under.querySelectorAll('.way').forEach(function (one, i) {
+        var far = Math.hypot(boxes[i][0] - main[0], boxes[i][1] - main[1]) / Math.hypot(innerWidth / z, innerHeight / z);
+        one.animate([{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: 0.7 }, { strokeDashoffset: 0, opacity: 0 }], { duration: 1500, delay: far * 700, easing: 'ease-out' });
+      });
+      under.querySelector('.on').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1500, delay: 1400, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+    }
+    if (!line) return;
+    line.style.cssText = 'z-index:1;gap:10px;transform:translate(-50%,-50%);left:' + (main[0] + main[2] / 2) * z + 'px;top:' + (main[1] + main[3] / 2) * z + 'px';
+    if (line.firstElementChild) line.firstElementChild.style.width = '18px';
+    line.lastChild.textContent = narrow ? 'Opening Bitcoin…' : 'Opening the desk…';
+    setTimeout(function () {
+      if (!under.isConnected) return;
+      var again = document.createElement('button');
+      again.type = 'button';
+      again.textContent = 'Try again';
+      again.style.cssText = 'height:' + (narrow ? 44 : 32) + 'px;padding:0 14px;border:1px solid rgb(247 251 249 / 0.3);border-radius:5px;background:rgb(247 251 249 / 0.05);color:#f7fbf9;font:inherit;cursor:pointer';
+      again.addEventListener('click', function () { location.reload(); });
+      line.lastChild.textContent = narrow ? 'Bitcoin isn’t opening.' : 'The desk isn’t opening.';
+      line.append(again);
+    }, ${LOST_MS});
   }
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
     var hint = document.createElement('link');
