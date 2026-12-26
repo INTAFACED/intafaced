@@ -1165,8 +1165,11 @@ it('never offers price alerts on this device in the command list', () => {
         ]),
         turn: vi.fn(async () => ({ done: true as const })),
       }),
-      lists: live([]),
-      inbox: partial<NonNullable<Plug['daily']>['inbox']>({ ...live([]), unread: live(0) }),
+      assets: live([]),
+      lists: partial<NonNullable<Plug['daily']>['lists']>(live([])),
+      inbox: partial<NonNullable<Plug['daily']>['inbox']>(live({ list: [], unread: 0 })),
+      asset: () => ({ read: () => ({ is: 'loading' }), watch: () => () => undefined }),
+      find: () => [],
     }),
   });
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined });

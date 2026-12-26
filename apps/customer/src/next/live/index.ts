@@ -665,12 +665,16 @@ const person = createPerson({
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
-const devicePushWays: Live<readonly NoticeWay[]> = derive((get) =>
-  map(get(person.telling), (t) => {
-    const push = t.ways.find((w) => w.way === 'push');
-    return push && push.state === 'on' && push.here === true ? [{ id: 'push', state: 'on', words: push.words }] : [];
-  }),
-);
+const devicePushWays: Live<readonly NoticeWay[]> = derive((get): Known<readonly NoticeWay[]> => {
+  const telling = person.telling;
+  if (!telling) return { is: 'known', value: [], at: 0 };
+  const state = get(telling);
+  if (!('value' in state)) return state;
+  const push = state.value.ways.find((w) => w.way === 'push');
+  const value: readonly NoticeWay[] =
+    push && push.state === 'on' && push.here === true ? [{ id: 'push', state: 'on', words: push.words }] : [];
+  return { ...state, value };
+});
 const lineKept = keeper(riskScope, { visitor: false });
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
