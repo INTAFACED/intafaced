@@ -4,6 +4,7 @@ import { add, ZERO } from '@intafaced/ledger-client/money';
 import type { ReplayLookupState } from '@intafaced/venue-contracts';
 import { a, market, person, send, world, type World } from '../practice.testkit.js';
 import type { PublicReads } from '../venue.js';
+import type { ReplayAddressReads } from './from-address.js';
 import { MINUTE_MS } from './types.js';
 
 const COPIED_PUBLIC = '0x92cbb22a9b9fc01da9914c9b39ed904dd61b859c';
@@ -41,7 +42,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
   // Catches: signed-in play account querying public Hyperliquid instead of local practice history, or failing cent reconciliation.
   it('replays a person’s own play trades from local practice history without calling public Hyperliquid account reads', async () => {
     const t0 = Date.parse('2026-12-26T08:00:00Z');
-    const reads: PublicReads = {
+    const reads = {
       account: vi.fn(async () => {
         throw new Error('public Hyperliquid account read must not be called for own play account');
       }),
@@ -61,10 +62,10 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
       others: vi.fn(async () => []),
       volume: vi.fn(async () => new Map()),
       coins: vi.fn(async () => COINS),
-      active: vi.fn(async () => []),
+      traders: vi.fn(async () => []),
       funding: vi.fn(async () => []),
-      moves: vi.fn(async () => []),
-    };
+      moves: vi.fn(async () => ({ fromMs: null, lines: [] })),
+    } satisfies PublicReads & ReplayAddressReads;
 
     const w = world({ now: '2026-12-26T07:59:10Z', start: '10000', addresses: reads });
     worlds.push(w);
@@ -219,20 +220,20 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
         { atMs: t0 + 10 * MINUTE_MS, made: a('-1200') },
       ],
     };
-    const reads: PublicReads = {
+    const reads = {
       account: vi.fn(async () => realAccount),
       positions: vi.fn(async () => realAccount.lists),
       fills: vi.fn(async () => ({ lines: [realFill], fromMs: null })),
-      fillsByTime: vi.fn(async () => ({ lines: [realFill], truncated: false })),
+      fillsByTime: vi.fn(async () => ({ lines: [realFill], fromMs: null, truncated: false })),
       record: vi.fn(async () => record),
       role: vi.fn(async () => ({ is: 'account' as const })),
       others: vi.fn(async () => []),
       volume: vi.fn(async () => new Map()),
       coins: vi.fn(async () => COINS),
-      active: vi.fn(async () => []),
+      traders: vi.fn(async () => []),
       funding: vi.fn(async () => []),
-      moves: vi.fn(async () => []),
-    };
+      moves: vi.fn(async () => ({ fromMs: null, lines: [] })),
+    } satisfies PublicReads & ReplayAddressReads;
 
     const w = world({ now: '2026-12-26T08:15:00Z', start: '10000', addresses: reads });
     worlds.push(w);
