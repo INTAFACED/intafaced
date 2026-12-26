@@ -210,7 +210,7 @@ async function stills(size, tag) {
     await page.locator('.curtain[data-at=runs]').waitFor({ timeout: 20_000 });
     await page.keyboard.press(' ');
     await over(page).waitFor({ timeout: 20_000 });
-    await page.getByPlaceholder(/Public address/).fill('hello');
+    await page.locator('.curtain input').fill('hello');
     await wait(400);
     await shot(page, `${tag}-no-address`);
     await page.getByRole('button', { name: 'Every dollar' }).click();
@@ -246,7 +246,8 @@ if (does('small'))
       [1920, 960, 1],
       [2560, 1300, 1],
     ]) {
-      const { ctx, page } = await open(w, h, s);
+      // One of them as in Bali: every time on the desk has to go with the clock on their wall.
+      const { ctx, page } = await open(w, h, s, false, w === 1920 ? { timezoneId: 'Asia/Makassar' } : {});
       await page.goto(front + DESK + '?recorded=btc-dec24-1815');
       await asks(page)
         .waitFor({ timeout: 40_000 })
@@ -277,6 +278,10 @@ if (does('phone'))
     await page.goto(front + DESK);
     await wait(5000);
     await shot(page, 'phone-desk-address');
+    await page.goto(front + DESK + '?first-minute');
+    await wait(4000);
+    await shot(page, 'phone-first-minute');
+    console.log('WAY phone asked', page.url());
     await it.ctx.close();
   });
 console.log('WAY done', shots);
