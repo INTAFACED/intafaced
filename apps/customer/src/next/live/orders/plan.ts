@@ -17,12 +17,13 @@ import {
 import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Draft, Order, Preview } from '../../plug';
 import type { Depth } from './cost';
-import { positionIn, type Facts } from './facts';
+import { keepMore, positionIn, type Facts } from './facts';
 import { isExit, kindOf } from './guards';
 import { amongWords, keepSteps, restsOf, restWords } from './keep';
 import {
   blank,
   coverWords,
+  heldTooMuch,
   judgeClose,
   judgeOpen,
   judgeProtect,
@@ -36,6 +37,7 @@ import {
   type ExitChange,
   type Found,
 } from './rules';
+import { getsCents, paysCents } from '../moves/coin-figures';
 import { nearStep } from './so-far';
 import { cents, coinOf, shown, type Refusal } from './words';
 
@@ -249,6 +251,16 @@ const leverageStep = (f: Facts, { leverageBps, marginMode }: NonNullable<Facts['
   removesStop: false,
 });
 
+/** What another leverage does to the own orders that wait there already, whatever becomes of a new one. */
+function keepsThen(f: Facts, to: NonNullable<Facts['leverage']>): string[] {
+  const { many, more } = keepMore(f, to);
+  const one = many === 1;
+  const those = `Your ${one ? '' : `${many} `}resting ${coinOf(f.market.symbol)} ${one ? 'order then keeps' : 'orders then keep'}`;
+  if (more === null) return [`${those} another amount aside, and only the exchange knows how much.`];
+  const said = more > ZERO ? paysCents(more) : getsCents(-more);
+  return said === '0.00' ? [] : [`${those} ${said} ${f.market.quoteAsset} ${more > ZERO ? 'more' : 'less'} aside.`];
+}
+
 /** What only closes and rests although nothing is open: left over from a position that is gone. It would close a part of the next one. */
 export const leftovers = (f: Pick<Facts, 'orders' | 'market'>): VenueOrder[] =>
   f.orders.filter((o) => o.symbol === f.market.symbol && o.reduceOnly && !o.waitsForEntry && (!o.trigger || o.trigger.state === 'waiting'));
@@ -257,7 +269,7 @@ export const leftovers = (f: Pick<Facts, 'orders' | 'market'>): VenueOrder[] =>
 export function goesFirst(
   draft: Parameters<typeof leverageFor>[0],
   f: Facts,
-): { steps: Step[]; wanted: ReturnType<typeof leverageFor> } | Refusal {
+): { steps: Step[]; wanted: ReturnType<typeof leverageFor>; keeps: string[] } | Refusal {
   const coin = coinOf(f.market.symbol);
   const steps: Step[] = [];
   const old = positionIn(f) ? [] : leftovers(f);
@@ -279,8 +291,9 @@ export function goesFirst(
       ),
     );
   const wanted = leverageFor(draft, f);
-  if (wanted.changes && wanted.leverage) steps.push(leverageStep(f, wanted.leverage));
-  return { steps, wanted };
+  const to = wanted.changes ? wanted.leverage : null;
+  if (to) steps.push(leverageStep(f, to));
+  return { steps, wanted, keeps: to ? keepsThen(f, to) : [] };
 }
 
 export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth: Depth | null): Planned {
@@ -316,10 +329,11 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
   const sooner = goesFirst(draft, f);
   if ('refused' in sooner) return { ok: false, refusal: sooner };
-  const { steps, wanted } = sooner;
+  const { steps, wanted, keeps } = sooner;
   // They asked for the order, so the review says that first. What it does to their leverage stands behind it, though it is sent before it.
   const before = steps.filter((step) => !setsLeverage(step)).map((step) => step.words);
-  const sets = steps.some(setsLeverage) && wanted.leverage ? [`Your leverage in ${coin} becomes ${leverageSaid(wanted.leverage)}.`] : [];
+  const sets =
+    steps.some(setsLeverage) && wanted.leverage ? [`Your leverage in ${coin} becomes ${leverageSaid(wanted.leverage)}.`, ...keeps] : [];
   const lost = order.atStop?.money ? cents(order.atStop.money).replace('-', '') : null;
   const fees = order.atStop?.afterFees ? 'fees included' : "before fees: what you pay in fees can't be read right now";
   // Counted with the worst price it may get in at. At the price that is shown it is less, and with a stop close by far less.
@@ -699,13 +713,16 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
   const open = positionIn(f);
   if (open && open.marginMode !== draft.marginMode)
     return no('next.margin_mode_open', `Isolated or cross can only be changed while you have nothing open in ${coin}.`);
-  const step = leverageStep(f, { symbol: market.symbol, leverageBps, marginMode: draft.marginMode });
+  const to = { symbol: market.symbol, leverageBps, marginMode: draft.marginMode };
+  const short = heldTooMuch(f, to);
+  if (short) return no(...short);
+  const step = leverageStep(f, to);
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      preview: leveragePreview(f, draft.marginMode),
-      words: step.words,
+      preview: leveragePreview(f, to),
+      words: [step.words, ...keepsThen(f, to)].join(' '),
       steps: [step],
       spends: true,
       closes: false,
@@ -716,7 +733,8 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
           // Cross margin follows the mark even when the position is unchanged.
           (held?.marginMode === 'cross' || held?.margin === current?.margin) &&
           held?.marginMode === current?.marginMode &&
-          held?.leverageBps === current?.leverageBps
+          held?.leverageBps === current?.leverageBps &&
+          keepsThen(f, to).join() === keepsThen(now, to).join()
           ? null
           : CHANGED;
       },

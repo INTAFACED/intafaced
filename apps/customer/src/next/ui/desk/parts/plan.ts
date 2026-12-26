@@ -6,7 +6,7 @@ import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
-import { freeIn, modeIn } from '../../../base/free-in';
+import { freeAt, freeIn, modeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { beginReview } from '../../../base/warm-review';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
@@ -195,7 +195,15 @@ export function usePlan(m: Market) {
   const setting = val(useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET)) ?? null,
     // Nobody picked one and none was read: then it isn't known, and the order names none.
     mode = modeIn(m, pos?.marginMode, picked.marginMode ?? setting?.marginMode) ?? null,
-    /** What a new trade here may use. */ free = a && freeIn(a, m.id, mode);
+    // What is open keeps its margin and its leverage until a review of its own changes them.
+    lev = pos?.leverage ?? String(Math.min(Number(picked.leverage ?? options.leverage), m.maxLeverage ?? 1)),
+    orders = val(useFeed(p.orders)) ?? null,
+    anyFree = a && freeIn(a, m.id, mode),
+    /** What a new trade here may use, once it has set its leverage. */
+    free =
+      !anyFree || pos || m.kind !== 'perp'
+        ? anyFree
+        : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, adds: p.mode === 'practice' });
   const sizeText = size ?? (free && unit === 'quote' ? suggested(free, m) : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
@@ -212,8 +220,6 @@ export function usePlan(m: Market) {
       sizeTo(raw.slice(0, -1));
     } else sizeTo(raw);
   }
-  // What is open keeps its margin and its leverage until a review of its own changes them.
-  const lev = pos?.leverage ?? String(Math.min(Number(picked.leverage ?? options.leverage), m.maxLeverage ?? 1));
   // An untouched limit starts on our side of the spread and stays there, so later prices don't move a field under the cursor. Only
   // when the other side is chosen, or the market came to it and it would fill at once, does it start again.
   const buy = reduce && pos ? pos.side === 'short' : side === 'long';
