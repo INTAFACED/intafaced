@@ -39,6 +39,8 @@ import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 const ANY = () => true;
 /** So long the figure of a read stands without its time beside it. */
 const AGO_MS = 60_000;
+/** So long `live/copy` goes on asking for the past of an account, from the moment somebody sees it here. Until then nobody says that there is none. */
+const PAST_MS = 80_000;
 /** The copy whose own figures were on the page. A late refresh, or a walk to another room and back, must never take us back to the public snapshot. */
 const confirmed = new WeakMap<Plug, number>();
 
@@ -588,12 +590,14 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   // Signing in starts a separate read. The visitor may already have a line while that read has only positions.
   const found = state?.at === 'read' || state?.at === 'copied' ? state.found : null;
   const [previous, keep] = useState(found);
+  const whose = found?.reading ?? found?.at,
+    met = useMemo(() => (whose === undefined ? 0 : Date.now()), [whose]);
   useEffect(() => {
     if (found?.history || !info?.address || info.address !== previous?.address) keep(found);
   }, [found, info?.address, previous?.address]);
   const saved = useKnown(made?.address ? original.copy?.history : undefined);
   const history = found?.history ?? made?.chart ?? (info?.address && info.address === previous?.address ? previous.history : null) ?? saved;
-  const note = history ? 'No history yet' : reading.first.waits || (found && tick - found.at < AGO_MS) ? COMING : 'History unavailable';
+  const note = history ? 'No history yet' : reading.first.waits || (found && tick - met < PAST_MS) ? COMING : 'History unavailable';
   const read = history && history.points.length >= 2 ? history : null;
   // A new practice account can initially have just one point. Never replace the read with a shorter line
   // or with the previous practice account's values while the copy is being confirmed.

@@ -41,7 +41,7 @@
       height: 17px;
     }
   }
-  & > .ft-each span .ft-caption {
+  & > .ft-each.ft-sides span .ft-caption {
     display: inline;
     margin-inline-start: 5px;
   }
@@ -90,16 +90,19 @@
     }
   }
 }
-/* Taller than any list of trades: what the price does to the account gets the rest, over the whole width. */
+/* Taller than a short list: what the price does to the account gets the rest, over the whole width. Heads and sum are two lines of the list. */
 @container ft-room (min-height: 560px) {
-  .glass .ft-read .ft-plot:has(> .ft-alone) {
-    flex-direction: column;
+  .glass .ft-read .ft-before.ft-alone > .ft-each > div:not(.ft-caption) {
+    max-height: 96px;
   }
-  .glass .ft-read .ft-before.ft-alone {
-    flex: none;
-    & > .ft-each > div:not(.ft-caption) {
+  .glass .ft-read .ft-plot:has(> .ft-alone):not(:has(> .ft-alone > .ft-each > :nth-child(7))) {
+    flex-direction: column;
+    & > .ft-alone {
       flex: none;
-      height: 40px;
+    }
+    & > .ft-alone > .ft-each > div:not(.ft-caption) {
+      flex: none;
+      height: 44px;
     }
   }
 }
