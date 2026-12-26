@@ -17,7 +17,7 @@ function useVeiled(): boolean {
   return useSyncExternalStore(veil.watch, veil.on);
 }
 
-function useContainerSize<E extends HTMLElement>(fallbackW: number, fallbackH: number) {
+function useContainerSize<E extends HTMLElement>(fallbackW: number, fallbackH: number, least = 100) {
   const ref = useRef<E>(null);
   const [size, setSize] = useState({ w: fallbackW, h: fallbackH });
   useEffect(() => {
@@ -26,14 +26,14 @@ function useContainerSize<E extends HTMLElement>(fallbackW: number, fallbackH: n
     const measure = () => {
       const r = el.getBoundingClientRect();
       const w = Math.max(120, Math.round(r.width));
-      const h = Math.max(100, Math.round(r.height));
+      const h = Math.max(least, Math.round(r.height));
       setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [least]);
   return [ref, size] as const;
 }
 
@@ -99,7 +99,9 @@ export function DualRaceChart({
 }) {
   const gradId = useId();
   const veiled = useVeiled();
-  const [boxRef, { w, h }] = useContainerSize<HTMLDivElement>(compact ? 344 : 880, compact ? 196 : 320);
+  const [boxRef, { w, h }] = useContainerSize<HTMLDivElement>(compact ? 344 : 880, compact ? 196 : 320, compact ? 56 : 100);
+  /** Hardly any height: the times stand under the candles above it. */
+  const tight = compact && h < 116;
 
   const count = Math.min(baselineFrames.length, changedFrames.length);
   const clamped = Math.max(0, Math.min(stepIndex, Math.max(0, count - 1)));
@@ -125,18 +127,19 @@ export function DualRaceChart({
     return out;
   }, [baselineFrames, changedFrames, startEq]);
 
-  const rawMin = Math.min(...allVals);
-  const rawMax = Math.max(...allVals);
-  const padVal = Math.max((rawMax - rawMin) * 0.14, Math.max(Math.abs(startEq) * 0.0005, 5));
-  const lo = rawMin - padVal;
-  const hi = rawMax + padVal;
-
   const padL = compact ? 54 : 82;
   const padR = compact ? 14 : finished ? 178 : 24;
   const padT = compact ? 18 : 22;
-  const padB = compact ? 26 : 30;
+  const padB = tight ? 4 : compact ? 26 : 30;
   const pw = Math.max(60, w - padL - padR);
-  const ph = Math.max(60, h - padT - padB);
+  const ph = Math.max(compact ? 30 : 60, h - padT - padB);
+
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(...allVals);
+  const padVal = Math.max((rawMax - rawMin) * 0.14, Math.max(Math.abs(startEq) * 0.0005, 5));
+  // On the phone a name of its own height finds room under the lower line.
+  const lo = rawMin - (compact ? Math.max(padVal, ((rawMax - rawMin) * 17) / Math.max(12, ph - 22)) : padVal);
+  const hi = rawMax + (tight ? padVal / 2 : padVal);
 
   const spanMs = Math.max(1, endMs - startMs);
   const xOf = (t: number) => padL + Math.max(0, Math.min(1, (t - startMs) / spanMs)) * pw;
@@ -202,6 +205,13 @@ export function DualRaceChart({
   const phoneLabelX = phoneRightSide ? xNow + 10 : xNow - 10;
   const phoneAnchor = phoneRightSide ? 'start' : 'end';
 
+  // Left of the playhead both lines run where the names stand: each name goes clear above or below what runs there.
+  const clearOf = (above: boolean, name: string): number => {
+    const from = phoneLabelX - name.length * 5.8;
+    const there = [...visA, ...visB].filter((f) => xOf(f.atMs) >= from).map((f) => yOf(toPixel(f.equity)));
+    return above ? Math.max(9, Math.min(...there) - 7) : Math.min(h - padB - 2, Math.max(...there) + 13);
+  };
+
   const shortChanged = changedLabel.length > 22 ? `${changedLabel.slice(0, 21)}…` : changedLabel;
   const diffWord = veiled ? DOTS : identical ? 'Identical' : diffCmp === 0 ? '$0.00' : `${signedUsd(diff)} ${ahead ? 'ahead' : 'behind'}`;
 
@@ -235,10 +245,10 @@ export function DualRaceChart({
           );
         })}
 
-        {xTicks.map((m) => {
+        {(tight ? [] : xTicks).map((m) => {
           const t = startMs + m * 60_000;
           const x = Math.round(xOf(t)) + 0.5;
-          const revealed = !lastB || t <= lastB.atMs;
+          const revealed = !lastB || finished || t <= lastB.atMs;
           return (
             <g key={m}>
               <line x1={x} y1={padT - 4} x2={x} y2={h - padB} stroke="rgba(var(--t3), 0.055)" strokeWidth="1" />
@@ -401,7 +411,13 @@ export function DualRaceChart({
           <g style={OVER_LINES}>
             <text
               x={phoneLabelX}
-              y={bAbove ? Math.max(padT + 10, labelYB - 8) : Math.min(h - padB - 6, labelYB + 14)}
+              y={
+                !phoneRightSide
+                  ? clearOf(bAbove, shortChanged)
+                  : bAbove
+                    ? Math.max(padT + 10, labelYB - 8)
+                    : Math.min(h - padB - 6, labelYB + 14)
+              }
               textAnchor={phoneAnchor}
               fill={strokeB}
               fontSize="10.5"
@@ -413,7 +429,13 @@ export function DualRaceChart({
             {!identical ? (
               <text
                 x={phoneLabelX}
-                y={bAbove ? Math.min(h - padB - 6, Math.max(padT + 22, labelYA + 14)) : Math.max(padT + 10, labelYA - 8)}
+                y={
+                  !phoneRightSide
+                    ? clearOf(!bAbove, baselineLabel)
+                    : bAbove
+                      ? Math.min(h - padB - 6, Math.max(padT + 22, labelYA + 14))
+                      : Math.max(padT + 10, labelYA - 8)
+                }
                 textAnchor={phoneAnchor}
                 fill={strokeA}
                 fontSize="10.5"
