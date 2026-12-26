@@ -9,7 +9,8 @@
   min-height: max(400px, calc(100svh - var(--top) - var(--foot) - 200px));
 }
 .ph .ft-entry {
-  scroll-margin-top: calc(var(--top) + 8px);
+  /* The way back to the top floats over the first line of a page that was pushed up. */
+  scroll-margin-top: calc(var(--top) + 52px);
 }
 .ph .tn-when {
   color: var(--w3);
