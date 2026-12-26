@@ -930,6 +930,12 @@
 .ph .rp-ph-top :is(.rp-quiet-crumb, .rp-link-quiet) {
   font-size: 11.5px;
 }
+/* The day and the minute are what tells one moment from another: on a narrow phone they take a second line. */
+.ph .rp-ph-top .rp-quiet-crumb {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 15px;
+}
 .rp-ph-top .back-to {
   --bh: 32px;
   --bp: 11px;
