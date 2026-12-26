@@ -1012,6 +1012,16 @@
       padding-inline-start: 15px;
       text-align: start;
     }
+    /* What it held stands on one line each, without the sizes, so that the last one isn't cut off. */
+    & .two.stood dt {
+      grid-column: 1;
+    }
+    & .two.stood .heads dt {
+      display: block;
+    }
+    & .two.stood dd:first-of-type {
+      display: none;
+    }
     /* Here the price stands on a line of its own, and the middle of the row is still the button. */
     & .choice:has(> .stopPick) > button {
       padding-bottom: 34px;
