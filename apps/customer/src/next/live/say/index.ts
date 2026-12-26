@@ -111,6 +111,10 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
       const market = one.where === 'trading' ? all.find((m) => m.kind === 'spot' && m.base === one.asset && m.quote === 'USDC') : undefined;
       return market && amount > ZERO ? [{ where: 'trading' as const, market: market.id, amount }] : [];
     }),
+    beside: (holdings ?? []).reduce(
+      (sum, one) => (one.where !== 'trading' && one.asset === 'USDC' ? sum + (dec(one.amount) ?? ZERO) : sum),
+      ZERO,
+    ),
     orders: read(deps.orders) ?? [],
     watch: read(deps.watchlist) ?? [],
     setting: (id) => {

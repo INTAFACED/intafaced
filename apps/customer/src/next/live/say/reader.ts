@@ -68,6 +68,8 @@ const CLOSE = ['close', 'exit', 'out', ...SMALLER],
   FLIP = ['flip', 'reverse'],
   CANCEL = ['cancel', 'remove', 'delete'],
   ADD = ['add'];
+/** How many times their money a trade there can be at most. Null: the exchange doesn't say it, so that isn't known either. */
+const mostOf = (m: Market): bigint | null => (m.kind === 'spot' ? 1n : m.maxLeverage === null ? null : BigInt(Math.floor(m.maxLeverage)));
 /** Beside the word "margin" they are about the money behind a trade, never about its size. */
 const MARGIN_IN = ['add', 'put', 'more', 'top', 'increase', 'raise'],
   MARGIN_OUT = ['take', 'remove', 'reduce', 'out', 'pull', 'withdraw', 'less', 'lower'],
@@ -147,6 +149,7 @@ const KNOWN = [
   'longs',
   'shorts',
   'margin',
+  'exactly',
 ];
 
 /** Names of markets, looked up once for each list. */
@@ -712,6 +715,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     atMarket = false,
     address: string | null = null,
     waiting: Token | null = null,
+    exactly = false,
     riskSaid = false,
     notWord: Token | null = null,
     dex: string | null = null;
@@ -1094,6 +1098,12 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     }
     // "Isolated margin", "cross margin": it only says of what, and the other word says which.
     if (w === 'margin' && tk.some((x) => x.low === 'cross' || x.low === 'isolated')) {
+      t.means = '';
+      continue;
+    }
+    // The answer "coins" to "Dollars or coins?", so that it isn't asked again.
+    if (w === 'exactly' && peek()?.n != null) {
+      exactly = true;
       t.means = '';
       continue;
     }
@@ -1835,13 +1845,24 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   else if (size && size.unit === '%' && free) how = { in: 'quote', amount: text(round(mul(free.free, size.n / 100n), 2)) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
   // Nobody means cents.
-  else if (size && (size.coins || size.n < ONE)) how = { in: 'base', amount: text(size.n) };
-  else if (size) {
+  else if (size && (size.coins || size.n < ONE)) {
+    // "buy 100 btc" is far more often $100 than $4.9M. Where all they have couldn't pay for that many coins it is asked, and never changed.
+    const worth = mul(size.n, start),
+      most = mostOf(m),
+      all = free && s.coins.reduce((sum, one) => sum + mul(one.amount, look.mark(one.market) ?? 0n), free.equity + (s.beside ?? 0n));
+    if (size.n >= ONE && !exactly && all && all > 0n && most !== null && worth > all * most)
+      return no(
+        'size',
+        `Dollars or coins? $${num(size.n)}, or ${num(size.n)} ${m.base} for ${usd(worth)}.`,
+        swap(t0!, `$${num(size.n)}`),
+        swap(t0!, `exactly ${t0!.text}`),
+      );
+    how = { in: 'base', amount: text(size.n) };
+  } else if (size) {
     // "long btc 500" can't mean 500 bitcoin for somebody with 10,000 dollars. "long sol 20" can mean both, and so can "short doge 13":
     // that 13 of them are less than the smallest order doesn't say what somebody meant.
     const worth = mul(size.n, start);
-    // Null: the exchange doesn't say it, so the most it can be isn't known either.
-    const most = m.kind === 'spot' ? 1n : m.maxLeverage === null ? null : BigInt(Math.floor(m.maxLeverage));
+    const most = mostOf(m);
     if (!free || most === null || worth <= free.equity * most) {
       const f = named[0]?.t,
         ways = [
