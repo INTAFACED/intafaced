@@ -143,6 +143,7 @@
   }
   & .choice {
     position: relative;
+    display: grid;
   }
   & .choice > button:not(:has(> kbd)) {
     grid-template-columns: 0 minmax(0, 1fr) auto;

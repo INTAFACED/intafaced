@@ -4,7 +4,7 @@ import { offeredOf } from '../../../base/first-look';
 import { isPublicAddress, mayBecomeAddress, ONLY_PUBLIC } from '../../../base/public-address';
 import type { Live, Plug } from '../../../plug';
 import type { Book, CopyNow, CopyPart } from '../../../plug/copy';
-import { useFeed, val } from '../core';
+import { useFeed, useShell, val } from '../core';
 import { bringAccount } from './now';
 
 const NONE: Live<readonly Book[]> = { read: () => NOT_HERE, watch: () => () => {} },
@@ -55,6 +55,25 @@ export function OwnNext({ live, opens }: { live: Plug; opens: boolean }) {
           .finally(() => wait(false));
       }}
     />
+  );
+}
+
+/** Whoever has an account of their own finds these trades on it: they are carried over with the sign-up. */
+export function TakeAlong({ look = 'primary' }: { look?: 'primary' | 'minor' }) {
+  const { go } = useShell();
+  return (
+    <div className="ownTrades">
+      <h3>Take these trades along</h3>
+      <p>With an account of your own they stand on your desk, and you decide what happens next.</p>
+      <div className="ownField">
+        <button type="button" className={look} onClick={() => go('door', undefined, 'new')}>
+          Create an account
+        </button>
+        <button type="button" className="minor" onClick={() => go('door')}>
+          Sign in
+        </button>
+      </div>
+    </div>
   );
 }
 

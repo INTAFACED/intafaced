@@ -12,25 +12,42 @@ import { still } from '../../../base/known';
 import { cash, price, useFeed, usePlug, useShell, val } from '../core';
 import { dateTime } from '../../replay/format';
 import { Choice, StopPick } from './Decide';
+import { TakeAlong } from './Own';
 import { firstStop, liveRoom, roundUp } from './steps';
 import { isBare, useTheirs, type Theirs } from './theirs';
 import { Worth } from './Worth';
 
 export const NOTHING_TRIED: Live<Tried | null> = still<Tried | null>({ is: 'known', value: null, at: 0 });
 
-/** The ten minutes of this account, once they were found. */
+/** The ten minutes of this account, once they were found. Where it has none, what comes after them. Nobody stands before a wall here. */
 function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step, and not only the one after. */ first: boolean }) {
-  const { began, turn, turns, fault } = theirs;
-  if (began === null && !fault) return null;
+  const { began, again, turn, turns, fault } = theirs,
+    look = first ? 'primary' : 'minor';
+  if (began === null && !again && !fault) return <TakeAlong look={look} />;
   return (
     <div className="ownTrades">
-      <h3>{began ? `Its worst ten minutes: ${dateTime(began)}` : 'Looking for its worst ten minutes…'}</h3>
+      <h3 role="status">
+        {began
+          ? `Its worst ten minutes: ${dateTime(began)}`
+          : again
+            ? 'Its worst ten minutes weren’t found.'
+            : 'Looking for its worst ten minutes…'}
+      </h3>
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
-        {fault || 'This desk goes back to that moment. What would you have done?'}
+        {fault ||
+          (began
+            ? 'This desk goes back to that moment. What would you have done?'
+            : again
+              ? 'Hyperliquid didn’t answer in time.'
+              : 'This can take a minute. The desk is yours meanwhile.')}
       </p>
       {began ? (
-        <button type="button" className={first ? 'primary' : 'minor'} disabled={turns} onClick={turn}>
+        <button type="button" className={look} disabled={turns} onClick={turn}>
           {turns ? 'Opening…' : 'Take over that moment'}
+        </button>
+      ) : again ? (
+        <button type="button" className={look} onClick={again}>
+          Look again
         </button>
       ) : null}
     </div>

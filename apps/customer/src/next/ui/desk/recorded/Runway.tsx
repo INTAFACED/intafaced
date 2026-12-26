@@ -16,7 +16,8 @@ export function Runway() {
     r = val(useFeed(p.positions))?.find((x) => x.market === main),
     stop = val(useFeed(p.orders))?.find((o) => o.market === main && o.kind === 'stop')?.trigger ?? null,
     m = useMarket(main),
-    list = val(useFeed(p.markets));
+    list = val(useFeed(p.markets)),
+    held = val(useFeed(p.positions))?.length ?? 0;
   if (!now || !m) return null;
   const { run } = now,
     many = now.scenario.positions.length > 1,
@@ -30,7 +31,7 @@ export function Runway() {
     over = r && end ? cmp(r.mark, end) * (r.side === 'long' ? 1 : -1) <= 0 : false,
     left = r && end ? abs(sub(r.mark, end)) : null;
   return (
-    <div className="runway" data-many={many || undefined}>
+    <div className="runway" data-many={(many && held > 0) || undefined}>
       {/* With several trades their rows need the place, and the room to that price stands beside the chart as well. */}
       {r && end && left && !many && (
         <div className="way" role="img" aria-label={`${cash(left)} between the price and the liquidation`}>

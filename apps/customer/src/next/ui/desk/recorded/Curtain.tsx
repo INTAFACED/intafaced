@@ -9,11 +9,11 @@ import { clockTime } from '../../../base/shared';
 import type { Dec, Market } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { coinOf, usd, verdictOf } from '../../replay/format';
-import { cash, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
+import { cash, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { Decide } from './Decide';
 import { endedOf } from './moments';
 import { useRecorded, type RecordedDesk, type Run } from './now';
-import { Own, OwnNext } from './Own';
+import { Own, OwnNext, TakeAlong } from './Own';
 import { Race } from './Race';
 import { firstStop, roomOf } from './steps';
 
@@ -135,26 +135,11 @@ function Verdict({ run, theirs, many }: { run: Run; /** The hour of a real accou
 function Next({ now }: { now: RecordedDesk }) {
   // The desk of an account that is only looked at reads no other one by `copy`. The form stays what it is until the next desk has come.
   const [live] = useState(now.live),
-    { go } = useShell(),
     visits = val(useFeed(live.who))?.as === 'visitor',
     lent = live.borrowed && live.borrowed.address === null;
   if (visits && live.copy) return <Own copy={live.copy} opens={now.opens} />;
   if (visits && lent) return <OwnNext live={live} opens={now.opens} />;
-  if (visits && live.borrowed)
-    return (
-      <div className="ownTrades">
-        <h3>Take these trades along</h3>
-        <p>With an account of your own they stand on your desk, and you decide what happens next.</p>
-        <div className="ownField">
-          <button type="button" className="primary" onClick={() => go('door', undefined, 'new')}>
-            Create an account
-          </button>
-          <button type="button" className="minor" onClick={() => go('door')}>
-            Sign in
-          </button>
-        </div>
-      </div>
-    );
+  if (visits && live.borrowed) return <TakeAlong />;
   return (
     <div className="ownTrades">
       <button type="button" className="primary" onClick={now.back}>

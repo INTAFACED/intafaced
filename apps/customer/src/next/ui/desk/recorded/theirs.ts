@@ -19,8 +19,10 @@ export interface Theirs {
   /** The stop they weigh, and for which trade. It stands on the account only once they press. */
   readonly weighs: { readonly market: MarketId; readonly stop: Dec } | null;
   weigh(next: { readonly market: MarketId; readonly stop: Dec } | null): void;
-  /** When the ten minutes began that cost it most. Undefined: they are being looked for. Null: there are none, or nobody could look. */
+  /** When the ten minutes began that cost it most. Undefined: they are being looked for. Null: it has none. */
   readonly began: Time | null | undefined;
+  /** Nobody could look for them. This looks again. */
+  readonly again: (() => void) | null;
   /** The whole desk turns to them. */
   turn(): void;
   readonly turns: boolean;
@@ -30,6 +32,7 @@ export const TheirsContext = createContext<Theirs | null>(null);
 export const useTheirs = (): Theirs | null => useContext(TheirsContext);
 
 const NOBODY_LOOKED: Live<Time | null> = still<Time | null>({ is: 'unknown', why: '' });
+const LOOKING: Live<Time | null> = still<Time | null>({ is: 'loading' });
 const SEEN = 'intafaced.next.account.asked';
 const seen = (key: string): boolean => {
   try {
@@ -73,10 +76,12 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     [key],
   );
   // They have it before them now. A reload in the middle doesn't ask again what they have answered.
-  const [looking, look] = useState(NOBODY_LOOKED),
+  const [looking, look] = useState(LOOKING),
     found = useFeed(looking);
   useEffect(() => look((from && hours.ahead?.(from)) || NOBODY_LOOKED), [from, hours]);
-  const began = found.is === 'loading' ? undefined : (val(found) ?? null);
+  const began = found.is === 'loading' ? undefined : (val(found) ?? null),
+    failed = found.is === 'unknown' && looking !== NOBODY_LOOKED,
+    again = useMemo(() => (failed && from ? () => look(hours.ahead?.(from) ?? NOBODY_LOOKED) : null), [failed, from, hours]);
   const [weighs, weigh] = useState<Theirs['weighs']>(null),
     [turns, works] = useState(false),
     [fault, tell] = useState(''),
@@ -113,7 +118,7 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
       });
   }, [from, hours, key, set, turns]);
   return useMemo(
-    () => (key === null ? null : { open, show: set, weighs, weigh, began, turn, turns, fault }),
-    [key, open, set, weighs, began, turn, turns, fault],
+    () => (key === null ? null : { open, show: set, weighs, weigh, began, again, turn, turns, fault }),
+    [key, open, set, weighs, began, again, turn, turns, fault],
   );
 }

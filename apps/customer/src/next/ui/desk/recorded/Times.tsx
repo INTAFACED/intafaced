@@ -27,9 +27,11 @@ import {
   turnTo,
   watchRecordedAt,
 } from '../../../base/recorded';
+import { offeredOf } from '../../../base/first-look';
 import { roomOf } from '../../../base/size';
 import type { ProductProps } from '../../../base/house';
 import type { Dec, Live, Plug } from '../../../plug';
+import type { Book } from '../../../plug/copy';
 import type { ReplayDecision, ReplayPart, ReplayScenarioPublic } from '../../../plug/replay';
 import { kinds } from '../boxes/Boxes';
 import { useFeed, val } from '../core';
@@ -45,6 +47,7 @@ type Make = typeof import('../../replay/replay-plug').createReplayPlug;
 let made: Make | null = null;
 const bring = (): Promise<Make> => import('../../replay/replay-plug').then((m) => (made = m.createReplayPlug));
 
+const NO_BOOKS: Live<readonly Book[]> = { read: () => UNREAD, watch: () => () => {} };
 const NOTHING: Live<ReplayScenarioPublic> = { read: () => UNREAD, watch: () => () => {} },
   UNREAD = { is: 'loading' } as const;
 type Stands = 'now' | 'both' | 'then';
@@ -52,9 +55,13 @@ type Leave = ProductProps['leave'];
 type Ahead = ProductProps['ahead'];
 /** Within this time of its first picture the desk only settles. */
 const JUST_CAME = 250;
-/** So long the desk of now is theirs before it turns by itself, and so long the hand has to rest before anything changes under it. */
-const STANDS_MS = 2_400,
+/**
+ * So long the desk of now is theirs before it turns by itself, counted from when somebody sees it with its big chart drawn: whoever comes from the film
+ * finds a desk that was made ready out of sight, and its last picture takes a third of a second to go. And so long the hand has to rest.
+ */
+const STANDS_MS = 2_700,
   RESTS_MS = 700;
+const isSeen = (): boolean => !(document as Document & { prerendering?: boolean }).prerendering && document.visibilityState === 'visible';
 /** Their own trade is the first thing they see of their desk, so its chart gets this long to come. */
 const THEIRS_MS = 2_800;
 /** A minute of the market in a second. */
@@ -99,18 +106,34 @@ function useTurn({
       timer: ReturnType<typeof setTimeout> | undefined;
     const turn = (): void => {
       if (gone) return;
+      if (!isSeen()) return arm();
       const rests = performance.now() - moved.current;
       const open = document.querySelector('dialog[open], :popover-open, [role=menu], .later.over') !== null;
-      if (document.hidden || rests < RESTS_MS || (open && why === 'asked'))
-        return void (timer = setTimeout(turn, Math.max(120, RESTS_MS - rests)));
+      if (rests < RESTS_MS || (open && why === 'asked')) return void (timer = setTimeout(turn, Math.max(120, RESTS_MS - rests)));
       may(null);
       if (!open) turnTo(id);
     };
-    void drawn(live.current, 6_000).then(() => {
-      if (!gone) timer = setTimeout(turn, STANDS_MS);
-    });
+    const unseen = (): void => {
+      document.removeEventListener('visibilitychange', arm);
+      document.removeEventListener('prerenderingchange', arm);
+    };
+    /** Out of sight no time passes. */
+    const arm = (): void => {
+      unseen();
+      if (gone || !live.current) return;
+      if (!isSeen()) {
+        document.addEventListener('visibilitychange', arm);
+        document.addEventListener('prerenderingchange', arm);
+        return;
+      }
+      void drawn(live.current, 6_000, true).then(() => {
+        if (!gone) timer = setTimeout(turn, STANDS_MS);
+      });
+    };
+    arm();
     return () => {
       gone = true;
+      unseen();
       clearTimeout(timer);
     };
   }, [why, ready, id, live]);
@@ -276,7 +299,8 @@ export function Times({
   children: ReactNode;
 }) {
   const asked = useSyncExternalStore(watchRecordedAt, recordedAt, () => null),
-    visits = val(useFeed(plug.who))?.as === 'visitor' && plug.mode !== 'watching',
+    who = val(useFeed(plug.who))?.as,
+    visits = who === 'visitor' && plug.mode !== 'watching',
     // Whoever has an account is never offered it, so nothing of it is loaded for them until they ask.
     [invited] = useState(() => mayTurn(location) === 'asked'),
     wants = visits || invited || asked !== null,
@@ -307,7 +331,7 @@ export function Times({
     return () => clearTimeout(t);
   }, [ahead, scenario, make, visit]);
   const live = useRef<HTMLDivElement>(null);
-  useTurn({ live, ready: (visits || invited) && ahead && asked === null && stands === 'now', id: scenario?.id });
+  useTurn({ live, ready: (visits || (invited && !!who)) && ahead && asked === null && stands === 'now', id: scenario?.id });
   // However somebody came here, they have seen it now.
   useEffect(() => {
     if (open) seenRecorded();
@@ -429,7 +453,12 @@ export function Times({
     };
   }, [stands]);
   const waits = asked !== null && !open,
-    theirs = useTheirDesk(plug, hours, val(useFeed(plug.who))?.as === 'visitor', stands === 'now');
+    theirs = useTheirDesk(plug, hours, who === 'visitor', stands === 'now');
+  // Whoever has no address at hand gets an account that the app lends. Its ten minutes are looked for while they still decide about these.
+  const lent = offeredOf(val(useFeed((visits && stands === 'then' && plug.copy?.books) || NO_BOOKS)))?.id;
+  useEffect(() => {
+    if (lent) hours.ahead?.({ book: lent });
+  }, [lent, hours]);
   // The account of that hour was left meanwhile, or the page was loaded anew: nothing is said about it, and the desk is at now.
   useEffect(() => {
     if (asked === THEIRS && session.is === 'unknown') backToNow();
