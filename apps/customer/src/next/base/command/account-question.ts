@@ -198,7 +198,8 @@ function read(s: Seen, q: Question): Row {
   }
   const offers = stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined;
   const offer = offers ? { ...press, stop: null } : press;
-  const means = `question|${q.intent}` + (offered && acts.length ? '|' + offered.id + '|' + JSON.stringify(offer) : '');
+  // The same stop on the same market is one offer, whichever reader it came from: the walk is often there a moment before the line Home shows.
+  const means = `question|${q.intent}` + (offered && acts.length ? '|' + (stop ? todo : offered.id) + '|' + JSON.stringify(offer) : '');
   return { id: 'question', title, note: '', means, ...(offers && { offers }), word: null, thing: { is: 'step' }, off: null, acts, from };
 }
 
