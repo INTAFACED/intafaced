@@ -436,3 +436,20 @@ test('History of a lent account has closed trades with their day, and of a paste
     'Unknown',
   ]);
 });
+
+// Catches: on a wide screen, and beside a recorded trade, Open orders and an empty History stood next to each other with the same price ranges in both.
+test('an empty History is one quiet line and repeats no other box', async () => {
+  vi.doMock('../FirstTrade', () => ({ FirstSteps: () => <table /> }));
+  const plug = partial<Plug>({ who: IN, fills: known([]), events: known([]) });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Activity />
+      </Engine.Provider>,
+    ),
+  );
+  await act(async () => void (await import('../FirstTrade')));
+  expect(document.querySelector('.historyTable')?.textContent).toBe('No fills yet');
+  expect(document.querySelector('table')).toBeNull();
+  vi.doUnmock('../FirstTrade');
+});
