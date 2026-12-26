@@ -1085,11 +1085,32 @@ function Rest({
     </div>
   );
 }
+/** So long an Enter can still be meant for the "Done" that was there a moment ago. */
+const MEANT_MS = 1500;
+/** Behind a receipt that left by itself stands the ticket, and there Enter opens the review of a new order. Any other key or a press says that somebody goes on. */
+function enterRests() {
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter') return ends();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const ends = () => {
+    clearTimeout(t);
+    window.removeEventListener('keydown', key, true);
+    window.removeEventListener('pointerdown', ends, true);
+  };
+  const t = setTimeout(ends, MEANT_MS);
+  window.addEventListener('keydown', key, true);
+  window.addEventListener('pointerdown', ends, true);
+}
 function Leaves({ close }: { close: () => void }) {
   const go = useRef(close);
   go.current = close;
   useEffect(() => {
-    const t = setTimeout(() => go.current(), 1800);
+    const t = setTimeout(() => {
+      go.current();
+      enterRests();
+    }, 1800);
     return () => clearTimeout(t);
   }, []);
   return null;

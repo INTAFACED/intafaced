@@ -392,6 +392,34 @@ test.each([
   expect(said()).toContain(title);
   expect(said()).toContain('49,000 · Active');
 });
+// Catches: "Done" pressed with Enter just after the receipt left by itself, and the review of a new order opening instead (met on the beta).
+test.each([
+  ['another key', async (key: (name: string) => Promise<void>) => key('b'), [['b'], ['Enter']]],
+  ['a moment', async () => pass(1500), [['Enter']]],
+] as const)('an Enter meant for a receipt that just left opens nothing behind it, until %s', async (_, goOn, heard) => {
+  reads = { after: 100, shows: { guards: [armed], guardsRead: 'known' } };
+  const desk = vi.fn(),
+    dismiss = vi.fn();
+  const on = (e: KeyboardEvent) => void desk(e.key);
+  const key = (name: string) =>
+    act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
+  window.addEventListener('keydown', on);
+  try {
+    await show(stop, plug, dismiss);
+    await pass(1000);
+    await press();
+    for (let i = 0; i < 60 && dismiss.mock.calls.length === 0; i += 1) await pass(100);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    await key('Enter');
+    await key('Enter');
+    expect(desk).not.toHaveBeenCalled();
+    await goOn(key);
+    await key('Enter');
+    expect(desk.mock.calls).toEqual(heard);
+  } finally {
+    window.removeEventListener('keydown', on);
+  }
+});
 // Catches: that calm staying for good, so that nobody hears that the stop was never seen.
 test('a stop that nobody can read is not left at "Checking"', async () => {
   await show(stop);
