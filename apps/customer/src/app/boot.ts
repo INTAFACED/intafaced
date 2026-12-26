@@ -153,7 +153,12 @@ export const bootScript = (files: PageFiles) => `(function () {
     line.style.cssText = 'z-index:1;gap:0.8em;transform:translate(-50%,-50%);white-space:nowrap;font-size:' + size + ';left:' + ((main[0] + main[2] / 2) / W) * 100 + '%;top:' + ((main[1] + main[3] / 2) / H) * 100 + '%';
     if (line.firstElementChild) line.firstElementChild.style.cssText = 'width:1.5em;height:1.5em';
     line.lastChild.textContent = desk ? 'Opening ' + what.replace('The', 'the') + '…' : 'Opening…';
-    setTimeout(function () {
+    // Opened out of sight, while the film still stands there, it isn't late before somebody waits for it.
+    var wait = function (go) { setTimeout(go, ${LOST_MS}); };
+    var wanted = document.prerendering
+      ? function (go) { document.addEventListener('prerenderingchange', function () { wait(go); }, { once: true }); }
+      : wait;
+    wanted(function () {
       if (!under.isConnected) return;
       var again = document.createElement('button');
       again.type = 'button';
@@ -162,7 +167,7 @@ export const bootScript = (files: PageFiles) => `(function () {
       again.addEventListener('click', function () { location.reload(); });
       line.lastChild.textContent = what + ' isn’t opening.';
       line.append(again);
-    }, ${LOST_MS});
+    });
   }
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
     var hint = document.createElement('link');

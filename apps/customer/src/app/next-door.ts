@@ -1,3 +1,4 @@
+import { opensAhead } from '../data/page-away';
 import { changedHands, pageSession } from '../features/session/page-session';
 import { pageAt } from './next-paths';
 import { stopped } from './stopped';
@@ -26,18 +27,38 @@ async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<v
   answered();
 }
 
+/** What a browser keeps for a person carries their own number in its name. */
+const SOMEBODYS = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
+/**
+ * Chrome opens the desk out of sight while the film stands at its end. A page nobody sees gets no turn between the tabs, so it can't ask yet who this is,
+ * and the desk would begin to draw itself only once they are there. Where nobody was ever signed in it is drawn meanwhile, as it stands behind the door.
+ * The question is asked as always, and a sign-in that turns up after all changes that desk as one at the door does.
+ */
+function standsAhead(): boolean {
+  if (!opensAhead() || new URLSearchParams(location.search).get('from') !== 'film') return false;
+  try {
+    return !Object.keys(localStorage).some((key) => SOMEBODYS.test(key));
+  } catch {
+    return true;
+  }
+}
+const says = () => () => undefined;
+
 /**
  * Asks who this is and opens the app for them, or for a visitor. The files come while the server is still asked. A file that doesn't come is told by
  * `stopped`, which loads the page again once and never in a circle.
  */
 export async function openTheApp(): Promise<void> {
+  const ahead = standsAhead();
   const files = import('../next/boot');
   // The page that this address opens comes with them. A failed fetch is told below, where it is waited for.
   files.then((next) => next.comeAlong()).catch(() => undefined);
   try {
-    await pageSession.start();
-    if (unsaid()) await untilSaid((await files).standBy);
-    (await files).open();
+    const answered = pageSession.start();
+    if (ahead) (await files).open(true);
+    await answered;
+    if (unsaid()) await untilSaid(ahead ? says : (await files).standBy);
+    if (!ahead) (await files).open();
     // Somebody else's sign-in, found here without a step of theirs: nothing that was read for the one before them may stay. At the door they lead themselves on.
     pageSession.subscribe(() => {
       if (changedHands() && pageAt(location.pathname) !== 'door') location.reload();

@@ -104,6 +104,28 @@ it.each<[string, string, number | null, string, { width?: number; signedIn?: boo
   vi.useRealTimers();
 });
 
+// Catches: somebody who rests at the film's end for a while, and at the crossing reads that the desk isn't opening although nobody had waited for it yet.
+it('is late only once somebody waits for it, not while Chrome holds it out of sight', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname: '/trade/futures', search: '?from=film&place=charts&layout=2' });
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  Object.assign(document, { prerendering: true });
+  document.body.innerHTML = '<div class="opening"><img />Opening</div>';
+  const says = () => document.querySelector('.opening')!.textContent;
+  new Function(bootScript(FILES))();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(says()).toBe('Opening the desk…');
+  Object.assign(document, { prerendering: false });
+  document.dispatchEvent(new Event('prerenderingchange'));
+  await vi.advanceTimersByTimeAsync(17_400);
+  expect(says()).toBe('Opening the desk…');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(says()).toBe('The desk isn’t opening.Try again');
+  Reflect.deleteProperty(document, 'prerendering');
+  vi.useRealTimers();
+});
+
 // ---------------------------------------------------------------- which file holds what
 
 const partial = <T>(some: Partial<T>): T => some as T;
