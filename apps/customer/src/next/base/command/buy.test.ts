@@ -102,10 +102,7 @@ it('offers signing in to a visitor who types what only an account can do, and ne
     positions: unread,
     orders: unread,
     account: unread,
-    rest: partial<NonNullable<Plug['rest']>>({
-      find: () => [],
-      rules: unread as unknown as NonNullable<NonNullable<Plug['rest']>['rules']>,
-    }),
+    rest: partial<NonNullable<Plug['rest']>>({ find: () => [], rules: unread }),
     say: createSay({
       markets,
       quotes,
