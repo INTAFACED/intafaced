@@ -1,4 +1,5 @@
 /** The month as a calendar of glass. The tint of a day is what it made; the blocks in it are its trades, each as large as what it brought: up is won, down is lost. */
+import { madeInCents } from '../../base/total.ts';
 import { dateWords } from '../columns/locale.ts';
 import { memo, useMemo, useState, type ComponentProps, type CSSProperties, type JSX } from 'react';
 import { cutTo, largestFirst } from '../../base/all-of-it.ts';
@@ -399,7 +400,7 @@ function Ahead({ days, k: scale, wide, up, down }: { days: number; k: number; wi
     [turned, turn] = useState(0),
     list = useKept([all], () => largestFirst(all, (p) => p.profit)),
     first = list.length ? turned % list.length : 0,
-    cut = cutTo([...list.slice(first), ...list.slice(0, first)], fits, (p) => p.profit),
+    cut = cutTo([...list.slice(first), ...list.slice(0, first)], fits, madeInCents),
     rest = cut.others.length,
     k = Math.min(
       scale,
@@ -432,8 +433,8 @@ function Ahead({ days, k: scale, wide, up, down }: { days: number; k: number; wi
             ...cut.shown.map((p) => ({
               key: p.market,
               market: p.market,
-              made: p.profit,
-              says: `${baseOf(plug, p.market)} ${p.side}, ${cash(p.profit, true)} so far`,
+              made: madeInCents(p),
+              says: `${baseOf(plug, p.market)} ${p.side}, ${cash(madeInCents(p), true)} so far`,
               press: () => open('', coinOf(plug, p.market)),
             })),
             ...(rest

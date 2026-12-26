@@ -1,6 +1,6 @@
 import { apportion } from './dec.ts';
 import type { Gap, Place, Where } from '../plug/money.ts';
-import type { Account, Dec, Holding, Known } from '../plug.ts';
+import type { Account, Dec, Holding, Known, Position } from '../plug.ts';
 
 /** A partial account can carry a placeholder even when the rest of the account is current. */
 export const accountAmount = (a: Account | null, field: 'equity' | 'withdrawable'): Dec | null =>
@@ -12,6 +12,8 @@ export const totalOf = (a: Account): Dec | null => a.everything ?? (a.forCoins &
 export const countedIn = (all: readonly Holding[]): readonly Holding[] => all.filter((h) => !h.aside);
 /** What a coin is worth as it stands on a screen: in the cents that come to the sum above it. What is worked out from it takes the exact `value`. */
 export const inCents = (h: Pick<Holding, 'value' | 'cents'>): Dec | null => h.cents ?? h.value;
+/** What an open trade has made as it stands on a screen: in the cents that come to the open profit above it. A sum of some trades is made of these. */
+export const madeInCents = (p: Pick<Position, 'profit' | 'cents'>): Dec => p.cents ?? p.profit;
 
 /** Only missing values can change the split. A withdrawal limit, a vault outside the total and unsolicited coins cannot. */
 export const placesRead = (all: readonly Place[]): boolean => all.every((p) => p.aside || p.read === 'known');

@@ -1,3 +1,4 @@
+import { madeInCents } from '../../../base/total.ts';
 import { EquityCurve } from './Equity';
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
@@ -109,7 +110,7 @@ export function Strip({ m }: { m: Market }) {
           <span className={pos.side === 'long' ? 'pos' : 'neg'}>
             {pos.side} {units(pos.size)} · {pos.leverage}×
           </span>
-          <b className={tone(pos.profit)}>{cash(pos.profit, true)}</b>
+          <b className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</b>
           {pos.room != null && (
             <b className={urgent ? 'warn' : 'muted'}>
               {urgent ? '⚠ ' : ''}Liq. {pct(pos.room, 1, false)}

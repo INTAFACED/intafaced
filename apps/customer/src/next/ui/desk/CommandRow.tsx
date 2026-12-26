@@ -1,4 +1,5 @@
 /** One row. The figures at its end live by themselves: a new price redraws one number and never the list. */
+import { madeInCents } from '../../base/total.ts';
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import type { Row, Thing } from '../../base/command/index.ts';
 import { Age } from './core';
@@ -140,6 +141,9 @@ function Price({ plug, market }: { plug: Plug; market: Market }) {
   );
 }
 function Profit({ plug, id }: { plug: Plug; id: MarketId }) {
-  const p = usePart(plug.positions, (all) => all.find((x) => x.market === id)?.profit ?? null);
+  const p = usePart(plug.positions, (all) => {
+    const one = all.find((x) => x.market === id);
+    return one ? madeInCents(one) : null;
+  });
   return p.is === 'old' ? <Age at={p.at} /> : has(p) && p.value !== null ? <Money value={p.value} /> : f.show(p, () => null);
 }

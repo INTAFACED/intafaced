@@ -2,6 +2,7 @@
  * What the account was worth before now, or what stands in for it. The place of the line is kept from the start, so nothing jumps when it comes.
  * How much of this shows depends on the height of the place (`before.css`): a laptop has room for one of them, a tall screen for both.
  */
+import { madeInCents } from '../../base/total.ts';
 import { abs, add } from '../../base/dec.ts';
 import type { Position } from '../../plug.ts';
 import type { Found } from '../../plug/copy.ts';
@@ -38,7 +39,7 @@ export function Before(is: { record: History | null; note: string; coming: boole
 
 const valueOf = (trades: readonly Position[]) => add(...trades.map((t) => abs(t.value)));
 const marginOf = (trades: readonly Position[]) => add(...trades.map((t) => t.margin));
-const resultOf = (trades: readonly Position[]) => add(...trades.map((t) => t.profit));
+const resultOf = (trades: readonly Position[]) => add(...trades.map(madeInCents));
 
 function Row({ name, about, trades }: { name: string; about: string; trades: readonly Position[] }) {
   const result = resultOf(trades);

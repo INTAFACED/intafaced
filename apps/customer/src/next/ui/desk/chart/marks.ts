@@ -1,4 +1,5 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
+import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { add, cmp, div, mul, sub } from '../../../base/dec.ts';
@@ -85,7 +86,7 @@ export function marksOf(m: Mine): Mark[] {
       kind: 'entry',
       value: p.entry,
       name: 'Entry',
-      extra: m.cash(p.profit),
+      extra: m.cash(madeInCents(p)),
       ink: 'text',
       firm: true,
       drag: !m.unsure,

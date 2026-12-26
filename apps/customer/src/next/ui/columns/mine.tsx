@@ -1,4 +1,5 @@
 /** His open trades and where they end, and the names of the places his money lies. */
+import { madeInCents } from '../../base/total.ts';
 import { type JSX } from 'react';
 import { liquidationOf } from '../../base/liquidation.ts';
 import type { Where } from '../../plug/money.ts';
@@ -37,7 +38,7 @@ export function Trades(): JSX.Element {
               </>
             }
             a={<Spark path={path} up={(path?.at(-1)?.v ?? 0) >= 0} />}
-            b={<span className={tone(p.profit)}>{cash(p.profit, true)}</span>}
+            b={<span className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</span>}
             c={<span className={tone(p.share, 3)}>{pct(p.share, 1)}</span>}
           />
         );

@@ -40,6 +40,13 @@ export function shared(parts: readonly Part[], whole: Scaled): Scaled[] {
   return out;
 }
 
+/** The open profit of each trade in the cents that come to the open profit of all of them, which the account writes above. */
+export function tradesInCents<T extends { readonly profit: Dec }>(rows: readonly T[]): (T & { cents: Dec })[] {
+  const parts = rows.map(({ profit }) => ({ of: exact(profit), last: 0 }));
+  const says = shared(parts, cents(sumOf(parts.map((one) => one.of))));
+  return rows.map((row, i) => ({ ...row, cents: str(says[i]!) }));
+}
+
 type Written = Pick<Have, 'holdings' | 'places'>;
 const isPar = (one: Holding): boolean => one.price === '1';
 

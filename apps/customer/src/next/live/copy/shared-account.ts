@@ -18,6 +18,7 @@ import type { Asked, Borrowed, Found, FoundTrade } from '../../plug/copy.ts';
 import { whatIf, type After } from '../act.ts';
 import { cell } from '../cell.ts';
 import { exitTold } from '../figures.ts';
+import { tradesInCents } from '../money/cents.ts';
 import { coinOf } from '../orders/words.ts';
 import { askedOf, keepAsked } from './kept.ts';
 import { maintenanceMarginOf } from '@intafaced/venue-contracts';
@@ -160,7 +161,7 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
 
   function momentAt(markOf: (market: MarketId) => Dec | null, rules: readonly HurtMarket[]): Moment {
     const all = found.trades.map((trade) => kept(trade, markOf(trade.market)));
-    const [rows, trades] = [all.map((one) => one.row), all.map((one) => one.trade)];
+    const [rows, trades] = [tradesInCents(all.map((one) => one.row)), all.map((one) => one.trade)];
     const marginUsed = sumOf(rows.map((p) => p.margin)),
       openProfit = sumOf(rows.map((p) => p.profit)),
       equity = add(found.dollars, openProfit);
