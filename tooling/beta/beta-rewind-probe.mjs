@@ -830,17 +830,21 @@ export const REWIND_PROBE_SCRIPT = `(() => {
       (e) => {
         if (!active) return;
         let filename = '';
+        // A file that did not load names no error. Ours is a fault, somebody else's (Cloudflare's own script) is not.
+        const el = e.target && e.target.tagName ? e.target : null;
         try {
-          if (e.filename) {
-            const u = new URL(String(e.filename), location.href);
+          const from = el ? el.src || el.href : e.filename;
+          if (from) {
+            const u = new URL(String(from), location.href);
             if (u.origin === location.origin) filename = cleanPath(u.pathname);
           }
         } catch {}
+        if (el && !filename) return;
         push({
           kind: 'fault',
           fault: true,
           source: 'error',
-          message: scrubInline(e.message || 'Error', 180),
+          message: scrubInline(e.message || (el ? 'A file did not load' : 'Error'), 180),
           filename,
           lineno: typeof e.lineno === 'number' ? e.lineno : 0,
           colno: typeof e.colno === 'number' ? e.colno : 0,
