@@ -133,6 +133,8 @@ function cutChoice(
 function tradeParts(t: DraftImpact['tradesInDanger'][number], extraTrades: string, joinWithBill: boolean): ImpactPart[] {
   const name = coinName(t.market);
   const label = `${name} ${t.side}`;
+  // Behind a price or a distance, "and 1 more trade" would hang on to that figure instead of on to the trade.
+  const also = extraTrades ? `, and puts${extraTrades.replace(/^ and/, '')} in danger` : '';
   if (t.reasons.includes('liquidated_now')) {
     return [
       { text: 'Liquidates your ' },
@@ -145,31 +147,23 @@ function tradeParts(t: DraftImpact['tradesInDanger'][number], extraTrades: strin
       return [
         { text: `Moves the liquidation of your ${label} to ` },
         { text: priceBare(t.liqAfter), red: true },
-        { text: joinWithBill ? `${extraTrades}` : `, past your stop${extraTrades}.` },
+        { text: joinWithBill ? '' : `, past your stop${also}.` },
       ];
     }
     return [
       { text: `Moves the liquidation of your ${label} ` },
       { text: 'past your stop', red: true },
-      { text: joinWithBill ? extraTrades : `${extraTrades}.` },
+      { text: joinWithBill ? '' : `${also}.` },
     ];
   }
   if (t.reasons.includes('near_liquidation')) {
     const away = t.roomAfter ? `${percent(t.roomAfter, { plus: false, places: 1 })} away` : '';
     if (t.liqAfter) {
       const mark = away && !joinWithBill ? `${priceBare(t.liqAfter)}, ${away}` : priceBare(t.liqAfter);
-      return [
-        { text: `Moves the liquidation of your ${label} to ` },
-        { text: mark, red: true },
-        { text: joinWithBill ? extraTrades : `${extraTrades}.` },
-      ];
+      return [{ text: `Moves the liquidation of your ${label} to ` }, { text: mark, red: true }, { text: joinWithBill ? '' : `${also}.` }];
     }
     if (away) {
-      return [
-        { text: `Moves the liquidation of your ${label} ` },
-        { text: away, red: true },
-        { text: joinWithBill ? extraTrades : `${extraTrades}.` },
-      ];
+      return [{ text: `Moves the liquidation of your ${label} ` }, { text: away, red: true }, { text: joinWithBill ? '' : `${also}.` }];
     }
   }
   if (t.reasons.includes('liquidated_in_crash')) {

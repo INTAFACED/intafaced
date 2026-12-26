@@ -995,6 +995,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               dollars(t.warning)
             ) : !t.next && shownImpact ? (
               <>
+                {does && <span className="does">{does}</span>}
                 {shownImpact.parts.map((part, idx) => {
                   const text = hidden ? cover(part.text) : part.text;
                   return part.red ? (

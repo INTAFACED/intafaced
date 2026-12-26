@@ -171,6 +171,34 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     expect(box.querySelector('.orderAction .cta')?.textContent).toBe('Allow trading');
     plug.who = allowed;
     await draw('new', live([]));
+    // Catches: the order's own sentence giving way to the warning about another trade, so that nothing says what it buys.
+    const quiet = plug.preview;
+    plug.preview = (draft) => ({
+      ...quiet(draft),
+      impact: partial<NonNullable<Preview['impact']>>({
+        status: 'danger',
+        unknownReasons: [],
+        tradesInDanger: [
+          {
+            market: 'BTC-PERP',
+            side: 'short',
+            liqBefore: '55000',
+            liqAfter: '53159',
+            roomBefore: '0.1',
+            roomAfter: '0.084',
+            reasons: ['near_liquidation'],
+          },
+        ],
+        billsInDanger: [],
+        smallestCut: { is: 'unknown', maxSafeSize: null, minCutBase: null, minCutQuote: null, belowMinOrder: false },
+      }),
+    });
+    await draw('new', live([]));
+    expect(box.querySelector('.orderAction small')?.textContent).toMatch(
+      /^Buys 16 SOL\..*fees included\.Moves the liquidation of your BTC short to /,
+    );
+    plug.preview = quiet;
+    await draw('new', live([]));
     expect(box.querySelector('.profile')?.textContent).toContain('−$50.00');
     expect(box.querySelector('.levels [data-price="97"]')?.textContent).toContain('−$50.00');
     await press('.orderAction .cta');
