@@ -114,12 +114,7 @@ let film: FromFilm | null = null;
 /** The desk they sit at because of it, also once the page has loaded again. */
 let seat: Seat | null = null;
 /** The first thing the app does with its address, so that nothing else reads what the film's link says. */
-const hearFilm = (): FromFilm | null => {
-  if (film) return film;
-  film = takeFromFilm(location, (to) => history.replaceState(null, '', to), small());
-  if (film) lastOfTheFilm();
-  return film;
-};
+const hearFilm = (): FromFilm | null => (film ??= takeFromFilm(location, (to) => history.replaceState(null, '', to), small()));
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
 export function comeAlong(): void {
   hearFilm();
@@ -620,5 +615,7 @@ export function begin(): void {
     is = productOf(at);
   setUp(is);
   if (is === 'desk' && at.room !== 'door') early = listenForSearch(came?.searches ? '' : null);
+  // The door stands there before the room behind it, and its first press is meant for it.
+  if (came && at.room !== 'door') lastOfTheFilm();
   comeAlong();
 }

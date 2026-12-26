@@ -32,9 +32,9 @@ afterEach(() => {
 // Catches: the wheel that brought somebody over from the film turned on for a moment, and the desk's large chart stood pressed together with half of it
 // empty (27 Dec 2026).
 test('the last turns of the wheel belong to the film, and after its first rest the wheel is theirs', () => {
-  // Nothing seems to happen: also after a rest it is the film's wheel.
-  does('wheel', 40, 120, 900, 2_800);
   stands();
+  // Turned while the desk was being built, and heard only now.
+  does('wheel', 2_800);
   does('wheel', 3_040, 3_300, 3_520, 3_700);
   expect(heard).toEqual([]);
   does('wheel', 4_100, 4_150);
@@ -43,6 +43,10 @@ test('the last turns of the wheel belong to the film, and after its first rest t
 
 // Catches: a double click on the film's "Open desk" opened the search over the desk, because the search stands in the same place (27 Dec 2026).
 test('the second click of a double click belongs to the film, and the next press is theirs', () => {
+  // Before the desk stands there may be a word that it couldn't load, with a button.
+  does('click', 2_000);
+  expect(heard).toEqual(['click 2000']);
+  heard = [];
   stands();
   does('pointerdown', 3_150);
   does('click', 3_240);

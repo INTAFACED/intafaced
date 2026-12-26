@@ -18,8 +18,8 @@ const swallow = (e: Event): void => {
 /**
  * Whoever comes from the film came by scrolling or by a press, and the hand goes on for a moment when the desk already stands. What it does then belongs
  * to the film. The last turns of the wheel would press a chart's candles together, and the second click of a double click on "Open desk" would open the
- * search, which stands in the same place. Either would count as the first thing somebody does here. While the film's last picture still stands there,
- * all of it is the film's.
+ * search, which stands in the same place. Either would count as the first thing somebody does here. Before the desk stands nothing is held back: what
+ * is there then, such as a word that it couldn't load, can be pressed at once.
  */
 export function lastOfTheFilm(): void {
   onceSeen(() => {
@@ -33,17 +33,17 @@ export function lastOfTheFilm(): void {
       held = false;
     // Each has the hand's own time: while the desk is being built, turns and presses wait in a row and come later than they were made.
     const turn = (e: WheelEvent): void => {
-      const from = since();
-      if (from !== null && e.timeStamp > Math.min(Math.max(from + FIRST_MS, turned + REST_MS), from + MOST_MS))
-        return window.removeEventListener('wheel', turn, true);
+      const from = since(),
+        until = from === null ? null : Math.min(Math.max(from + FIRST_MS, turned + REST_MS), from + MOST_MS);
+      if (until !== null && e.timeStamp > until) return window.removeEventListener('wheel', turn, true);
       turned = e.timeStamp;
-      swallow(e);
+      if (until !== null) swallow(e);
     };
     const press = (e: Event): void => {
+      const from = since();
       // A press by a program, such as a reader's, waits for nothing.
-      if (!e.isTrusted) return;
-      const from = since(),
-        early = from === null || e.timeStamp <= from + FIRST_MS;
+      if (!e.isTrusted || from === null) return;
+      const early = e.timeStamp <= from + FIRST_MS;
       if (e.type === 'pointerdown') held = early;
       // A press that began too early is none of the desk's, also when the finger comes up later.
       if (early || held) return swallow(e);
