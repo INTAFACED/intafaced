@@ -150,9 +150,13 @@ export class Person {
     return this.post(`/v1/desks/${deskId}/splits`, { recipients });
   }
   /** Reads the invitation, as a person would, and joins on the terms it shows. */
-  async join(deskId: string, inviteCode: string, splitVersion?: number): Promise<MembershipView> {
+  async join(
+    deskId: string,
+    inviteCode: string,
+    { splitVersion, trade }: { splitVersion?: number; trade?: string } = {},
+  ): Promise<MembershipView> {
     const seen = splitVersion ?? (await this.get<InviteView>(`/v1/invites/${inviteCode}`)).splitVersion;
-    return this.post(`/v1/desks/${deskId}/members`, { inviteCode, splitVersion: seen });
+    return this.post(`/v1/desks/${deskId}/members`, { inviteCode, splitVersion: seen, ...(trade ? { trade } : {}) });
   }
   async approve(deskId: string, approval: ApprovalRequest, wallet = this.wallet): Promise<ApprovalResult> {
     const { typedData } = approval;
@@ -179,7 +183,7 @@ export class Person {
   acceptSplit(deskId: string, splitVersion: number): Promise<MembershipView> {
     return this.post(`/v1/desks/${deskId}/members/me/split`, { splitVersion });
   }
-  leave(deskId: string): Promise<{ approval: ApprovalRequest }> {
+  leave(deskId: string): Promise<{ approval: ApprovalRequest | null }> {
     return this.post(`/v1/desks/${deskId}/members/me/leave`, {});
   }
 

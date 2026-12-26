@@ -1,0 +1,68 @@
+/** The way to the service, and to Hyperliquid's public prices. Amounts are text and whole numbers here, never floats. */
+import { formatAmount, mul, parseAmount } from '@intafaced/money-math';
+
+export const ONE = parseAmount('1');
+/** Money as the whole page writes it: text in, whole numbers in between, text out. */
+export const D = {
+  of: (text) => parseAmount(String(text)),
+  say: formatAmount,
+  /** Cut as well. */
+  mul: (a, b) => mul(a, b, 'floor'),
+  /** Cut, never rounded up. */
+  trim: (v, places) => v - (v % 10n ** BigInt(18 - places)),
+  /** Dollars divided by a price, or by a size. */
+  per: (a, b) => (a * ONE) / b,
+};
+export const now = () => Date.now();
+
+const AWAY = 'INTAFACED can’t be reached right now. Try again in a moment.';
+/** Only in this tab, and gone when it is closed or loaded again. */
+let token = null;
+const ended = new Set();
+/** Tells who listens that the session is over, whoever ended it. */
+export const onEnd = (f) => ended.add(f);
+export const setToken = (t) => {
+  const had = token !== null;
+  token = t;
+  if (t === null && had) for (const f of ended) f();
+};
+
+export async function api(method, path, body, headers = {}) {
+  const as = token;
+  let res;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(as ? { authorization: `Bearer ${as}` } : {}), ...headers },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(120_000),
+    });
+  } catch {
+    throw new Error(AWAY);
+  }
+  const answer = await res.json().catch(() => null);
+  if (res.ok && answer !== null) return answer;
+  // Without a refusal of its own, somebody in front of the service answered: it is away.
+  if (!answer?.error) throw new Error(AWAY);
+  const { code, message, details } = answer.error;
+  // A late answer to an earlier session says nothing about the one that is open now.
+  if (code === 'session.required' && as === token) setToken(null);
+  throw Object.assign(new Error(message), { code, details });
+}
+
+let config = null;
+/** What the service runs with. Asked again until it answered once. */
+export const settings = async () => (config ??= await api('GET', '/v1/config'));
+
+/** What the page asks Hyperliquid itself: prices, the markets, what an address pays there, and to allow a trading key. */
+export async function venue(path, body) {
+  const { venueUrl } = await settings();
+  const res = await fetch(venueUrl + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new Error('Hyperliquid doesn’t answer right now. Try again in a moment.');
+  return res.json();
+}

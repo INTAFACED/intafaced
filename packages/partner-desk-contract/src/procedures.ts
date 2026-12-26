@@ -13,6 +13,7 @@ import {
   leaderPartSchema,
   membershipSchema,
   orderSchema,
+  postMark,
   preparedOrderSchema,
   prepareOrderSchema,
   readySchema,
@@ -172,6 +173,8 @@ export const PARTNER_DESK_ME = defineProcedure({
     approvalNeeded: z.boolean(),
     /** The maximum that Hyperliquid held when we last read it, some minutes ago at most. Show the time with it. Null: not read yet. */
     approvalHeld: z.object({ maximumFeePercent: z.string(), readAt: instantString }).nullable(),
+    /** They are in, and their wallet has no money at the exchange yet. It takes no fee approval before that. */
+    needsDeposit: z.boolean(),
     approvalStillToSign: approvalRequestSchema.nullable(),
     orders: z.array(orderSchema),
   }),
@@ -200,7 +203,6 @@ export const PARTNER_DESK_JOIN = defineProcedure({
   refusals: refusalsOf(
     'request.invalid',
     'session.required',
-    'account.not_on_venue',
     'invite.not_found',
     'invite.terms_changed',
     'member.earns_from_desk',
@@ -213,10 +215,14 @@ export const PARTNER_DESK_JOIN = defineProcedure({
     inviteCode: z.string().min(1).max(64),
     splitVersion: z.number().int().positive(),
     walletChainId: z.number().int().positive().optional(),
+    /** The mark of the post whose link they opened, if it had one. */
+    trade: postMark.optional(),
   }),
   output: membershipSchema,
   samples: [
     { verdict: 'accept', input: { inviteCode: 'abc123', splitVersion: 1 } },
+    { verdict: 'accept', input: { inviteCode: 'abc123', splitVersion: 1, trade: 'k7Qd' } },
+    { verdict: 'refuse', input: { inviteCode: 'abc123', splitVersion: 1, trade: 'a wallet' } },
     { verdict: 'refuse', input: {} },
   ],
 });
@@ -258,6 +264,7 @@ export const PARTNER_DESK_ACCEPT_SPLIT = defineProcedure({
   refusals: refusalsOf(
     'request.invalid',
     'session.required',
+    'account.not_on_venue',
     'member.not_in_a_desk',
     'invite.terms_changed',
     'wallet.not_a_test_network',
@@ -283,7 +290,8 @@ export const PARTNER_DESK_LEAVE = defineProcedure({
   access: signedIn,
   refusals: refusalsOf('request.invalid', 'session.required', 'member.not_in_a_desk', 'venue.unavailable', 'owner.request_share_unset'),
   input: z.object({ walletChainId: z.number().int().positive().optional() }),
-  output: z.object({ deskId: uuidString, leftAt: z.string(), approval: approvalRequestSchema }),
+  /** Without an approval there is no fee at the exchange to end: they left before they had money there. */
+  output: z.object({ deskId: uuidString, leftAt: z.string(), approval: approvalRequestSchema.nullable() }),
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: { walletChainId: '1' } },

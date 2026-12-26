@@ -1,6 +1,6 @@
 // Signing in the browser, with the two small libraries viem itself uses. No key ever leaves this page.
-import { secp256k1 } from '/lib/curves/secp256k1.js';
-import { keccak_256 } from '/lib/hashes/sha3.js';
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { keccak_256 } from '@noble/hashes/sha3';
 
 const text = new TextEncoder();
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
