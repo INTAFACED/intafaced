@@ -2,7 +2,7 @@
  * On the desk of an account that was only read, in the place where the recorded hour asked: whether it is safe, a stop to try on it, and then the ten
  * minutes that cost it most. The stop stands on this desk alone, and every figure of the desk goes with it.
  */
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { coverOf } from '../../../base/cover';
 import { abs, add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { pageNow } from '../../../base/first-look';
@@ -193,18 +193,32 @@ function Stood({ held, made = false }: { held: ReplayHeld; /** They have decided
   );
 }
 /** What is asked about today: at the head of the panel, or under the ten minutes. */
-function Today({ under, asks, children, more }: { under: boolean; asks: string; children: ReactNode; more: ReactNode }) {
+function Today({
+  under,
+  asks,
+  children,
+  more,
+  head,
+  least,
+}: {
+  under: boolean;
+  asks: string;
+  children: ReactNode;
+  more: ReactNode;
+  head?: RefObject<HTMLDivElement | null>;
+  /** So high at least, while somebody presses on what stands under it. */ least?: number | undefined;
+}) {
   return under ? (
     <div className="today">
       <h3>{children}</h3>
       {more}
     </div>
   ) : (
-    <>
+    <div ref={head} className="overPicks" style={least ? { minHeight: least } : undefined}>
       <small className="kicker">{asks}</small>
       <h2 role="status">{children}</h2>
       {more}
-    </>
+    </div>
   );
 }
 /** It has no such minutes, or nobody can show them: another account that the app lends, and else the recorded trade for whoever hasn't lived it. */
@@ -296,6 +310,13 @@ function Bare({
     { change: before, joins } = moveOf(asRead, r, fall),
     after = withIt && moveOf(withIt, r, fall).change,
     there = (sums: Plug['whatIf'] | null, at: Dec): Dec | null => (sums && sums({ [r.market]: at }).change) ?? null;
+  // The answer is shorter than what stood there. The buttons stay under the hand that presses them again.
+  const head = useRef<HTMLDivElement>(null),
+    [least, hold] = useState<number>(),
+    tries = (next: string | null): void => {
+      if (here === null) hold(head.current?.offsetHeight);
+      p.borrowed?.tried?.set(next === null ? null : { market: r.market, stop: next });
+    };
   const set = (next: string): void => {
     if (here !== null) p.borrowed?.tried?.set({ market: r.market, stop: next });
     else theirs.weigh({ market: r.market, stop: next });
@@ -310,7 +331,7 @@ function Bare({
     const next = by > 0 ? add(stop, step) : sub(stop, step);
     write(null);
     if (wrongAt(next)) set(next);
-    else p.borrowed?.tried?.set({ market: r.market, stop: next });
+    else tries(next);
   };
   // The chart shows where it would stand, from the first look on.
   const weigh = theirs.weigh;
@@ -319,7 +340,7 @@ function Bare({
   }, [first, weighed, here, weigh, r.market]);
   const take = (): void => {
     if (wrong) return;
-    p.borrowed?.tried?.set(here === null ? { market: r.market, stop } : null);
+    tries(here === null ? stop : null);
   };
   const shown = valid && !typing ? price(stop, m) : stop,
     move = `5% ${long ? 'fall' : 'rise'}`,
@@ -328,6 +349,8 @@ function Bare({
     <>
       <Today
         under={under}
+        head={head}
+        least={least}
         asks={here === null ? askedOf(p) : 'Only tried here. Nothing was sent.'}
         more={
           here === null && (
