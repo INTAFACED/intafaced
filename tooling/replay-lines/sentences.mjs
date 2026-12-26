@@ -1627,6 +1627,16 @@ export const SENTENCE_GRIDS = Object.freeze({
           leverageTrigger: parseDec('8'),
         }),
     },
+    {
+      variantId: 'high_risk_20pct_12x',
+      fn: (a) =>
+        evaluateS2Before(a, {
+          mode: 'high_risk_only',
+          maxRiskEquityShare: parseDec('0.20'),
+          stopDist: parseDec('0.05'),
+          leverageTrigger: parseDec('12'),
+        }),
+    },
   ],
   S3_open: [
     { variantId: 'all_8pct', fn: (a) => evaluateS3Open(a, { dropThreshold: parseDec('0.08'), multiOnly: false }) },

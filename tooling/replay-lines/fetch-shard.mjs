@@ -84,20 +84,16 @@ function withTimeout(promise, ms) {
 }
 
 /**
- * Diversified coin selection across shards:
- *   - First third of shards include BTC/ETH majors (ensuring mid/large accounts are well represented)
- *   - Remaining two thirds focus on high-activity retail alts/memes (much higher human:bot ratio!)
+ * Subscribe every shard to the full 45-coin liquid pool (0 REST weight on WS) so every
+ * strictly-disjoint `1/shardTotal` bucket fills its queue rapidly with both majors and alts.
  */
-function coinsForShard(shardIndex, shardTotal, listedSet) {
+function coinsForShard(_shardIndex, _shardTotal, listedSet) {
   const chosen = [];
-  const includeBtcEth = shardTotal <= 4 || shardIndex <= Math.ceil(shardTotal / 3);
-  const seedMajors = (includeBtcEth ? MAJORS : ['SOL', 'HYPE', 'XRP', 'DOGE']).filter((c) => listedSet.has(c));
-  for (const m of seedMajors) chosen.push(m);
-  const pool = RETAIL_ALTS.filter((c) => listedSet.has(c) && !chosen.includes(c));
-  const targetAlts = shardTotal >= 40 ? 20 : includeBtcEth ? 12 : 16;
-  for (let i = 0; i < targetAlts && pool.length > 0; i += 1) {
-    const pick = pool[((shardIndex - 1) * 5 + i * Math.max(1, Math.floor(pool.length / targetAlts))) % pool.length];
-    if (!chosen.includes(pick)) chosen.push(pick);
+  for (const m of MAJORS) {
+    if (listedSet.has(m) && !chosen.includes(m)) chosen.push(m);
+  }
+  for (const a of RETAIL_ALTS) {
+    if (listedSet.has(a) && !chosen.includes(a)) chosen.push(a);
   }
   return chosen;
 }
