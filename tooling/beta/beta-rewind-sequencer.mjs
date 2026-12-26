@@ -15,6 +15,9 @@
  * Exists ONLY inside offline replay browser contexts — never injected on the live beta.
  */
 
+import { partsOf, withTimes } from './beta-rewind-answers.mjs';
+import { ALLOWLISTED_QUERY_KEYS, questionOf } from './beta-rewind-scrub.mjs';
+
 function serializeConfigForInitScript(config) {
   return JSON.stringify(config)
     .replace(/</g, '\\u003c')
@@ -35,6 +38,7 @@ export function buildSequencerInitScript(config) {
   const STRICT_UNMATCHED = CFG.strict === true;
   const THROWAWAY = CFG.throwawayWallet || null;
   const SEED_TRADING_KEY = CFG.seedTradingKey === true;
+  const ANSWERS = CFG.answers || null;
 
   // Save real browser primitives privately before installing virtual clock & network hooks.
   const RealDate = globalThis.Date;
@@ -341,6 +345,10 @@ export function buildSequencerInitScript(config) {
       ) {
         return THROWAWAY.sessionActionKey;
       }
+      // The address of the coin itself, blanked because it is called a token.
+      if (THROWAWAY && THROWAWAY.address && parentKey === 'token' && value === '[REDACTED]' && pathname === '/api/v1/venue/status') {
+        return THROWAWAY.address.toLowerCase();
+      }
       return substituteString(value);
     }
     if (Array.isArray(value)) {
@@ -582,6 +590,7 @@ export function buildSequencerInitScript(config) {
     if (ev.kind === 'http.start') {
       const desc = normalizeRequestDescriptor(ev.method, ev.path);
       tapeHttpPathSet.add(desc.pathname);
+      if (ANSWERS && ANSWERS.rids[ev.rid]) continue;
       const item = {
         seq: ev.seq,
         tMs: ev.tMs,
@@ -888,6 +897,63 @@ export function buildSequencerInitScript(config) {
     }
   }
 
+  // --- 6b. Answers by question (beta-rewind-answers.mjs) ---
+  const questionOf = ${questionOf};
+  const withTimes = ${withTimes};
+  const partsOf = ${partsOf};
+  const unkept = new Set(ANSWERS ? ANSWERS.unkept : []);
+  const notKept = new Set();
+  const given = new Set();
+
+  function answerFor(rawUrl) {
+    const question = questionOf(rawUrl, ${JSON.stringify([...ALLOWLISTED_QUERY_KEYS])});
+    let all = ANSWERS.questions[question];
+    if (!all && question.startsWith('/api/identity/')) return null;
+    if (!all) {
+      // The tape can lack a question's input, and "since a week ago" moves with the clock. Everything else has to be the
+      // same: never another market's answer. Of several, the one whose time lies nearest.
+      const bare = (name) => name.split(' input=')[0].replace(/ since=\\S+/, '');
+      const since = (name) => Date.parse((/ since=(\\S+)/.exec(name) || [])[1]) || 0;
+      const apart = (name) => Math.abs(since(name) - since(question));
+      const names = Object.keys(ANSWERS.questions).filter((name) => bare(name) === bare(question));
+      const least = Math.min(...names.map(apart));
+      all = names.filter((name) => apart(name) === least).flatMap((name) => ANSWERS.questions[name]);
+    }
+    const far = (answer) => Math.abs(answer.askedMs - virtualPerf);
+    const nearest = all.reduce((best, answer) => (best && far(best) <= far(answer) ? best : answer), null);
+    // Asked again right away, a page got the next answer, not the same one twice.
+    const next = given.has(nearest) ? all[all.indexOf(nearest) + 1] : undefined;
+    const answer = next && next.askedMs - virtualPerf < 1000 ? next : nearest;
+    given.add(answer);
+    return answer;
+  }
+
+  /** It was answered, and the tape may not hold with what. Left open, so that the page doesn't claim a failure. */
+  function leftOpen(desc, signal) {
+    for (const part of partsOf(desc.pathname)) notKept.add(part);
+    return new Promise((_, reject) => {
+      if (signal) signal.addEventListener('abort', () => reject(signal.reason || new DOMException('Aborted', 'AbortError')), { once: true });
+    });
+  }
+
+  function giveAnswer(rawUrl, desc, answer, signal) {
+    if (answer.body === undefined && answer.status === 200 && !answer.error) return leftOpen(desc, signal);
+    return new Promise((resolve, reject) => {
+      if (signal) signal.addEventListener('abort', () => reject(signal.reason || new DOMException('Aborted', 'AbortError')), { once: true });
+      const come = () => {
+        if (answer.error) return reject(recordedReadError(answer));
+        const body = answer.body === undefined ? { error: 'not_kept' } : withTimes(desc.pathname, ANSWERS.bodies[answer.body], answer.asOf, answer.reportedAt);
+        const bodyDeferred = createDeferred();
+        bodyDeferred.settled = true;
+        bodyDeferred.resolve({ body: rewritePayload(body, desc.pathname, null) });
+        const ok = answer.status >= 200 && answer.status < 300;
+        resolve(buildFakeResponse(rawUrl, { status: answer.status, ok }, 'application/json', bodyDeferred, signal));
+      };
+      if (answer.cameMs > virtualPerf) scheduleTimer(come, answer.cameMs - virtualPerf, false, false, []);
+      else come();
+    });
+  }
+
   globalThis.fetch = function rewindFetch(input, init) {
     const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input && typeof input.url === 'string' ? input.url : String(input);
     const method = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
@@ -908,7 +974,15 @@ export function buildSequencerInitScript(config) {
       return Promise.reject(signal.reason || new DOMException('Aborted', 'AbortError'));
     }
 
+    if (ANSWERS && desc.method === 'GET') {
+      const bundled = desc.pathname === '/api/v1/together' || (desc.pathname.startsWith('/api/identity/') && partsOf(desc.pathname).length > 1);
+      if (bundled) return giveAnswer(rawUrl, desc, { cameMs: 0, status: 404 }, signal);
+      const answer = answerFor(rawUrl);
+      if (answer) return giveAnswer(rawUrl, desc, answer, signal);
+    }
+
     const matched = matchPlannedStart(desc);
+    if (!matched && desc.method === 'GET' && partsOf(desc.pathname).every((part) => unkept.has(part))) return leftOpen(desc, signal);
     if (!matched) {
       divergences.push({
         kind: 'unmatched_request',
@@ -1238,9 +1312,22 @@ export function buildSequencerInitScript(config) {
     }
   }
 
+  const missed = new Set();
+  let lastRoute = TAPE.initialRoute;
+
   async function stepEvent(ev) {
     currentSeq = ev.seq;
     await advanceTo(ev.tMs);
+
+    const standsIn = ANSWERS && typeof ev.rid === 'string' ? ANSWERS.rids[ev.rid] : undefined;
+    if (standsIn) {
+      // A group that failed as a whole left no questions behind, so nobody can be told of its failure.
+      if (standsIn === 'together' && (ev.kind === 'http.error' || ev.status >= 400)) {
+        divergences.push({ kind: 'failed_group_not_replayed', seq: ev.seq, tMs: ev.tMs, rid: ev.rid });
+      }
+      await flushMicrotasks(10);
+      return { ok: true };
+    }
 
     switch (ev.kind) {
       case 'http.start': {
@@ -1259,6 +1346,8 @@ export function buildSequencerInitScript(config) {
             expectedMethod: ev.method,
             expectedUrl: ev.path,
           });
+          // Waited for once. If the page asks later after all, its answer is there.
+          missed.add(ev.rid);
           return { ok: false, timedOut: true };
         }
         await flushMicrotasks(6);
@@ -1269,7 +1358,7 @@ export function buildSequencerInitScript(config) {
         const planned = plannedStartsByRid.get(ev.rid);
         let entry = activeFetches.get(ev.rid);
         if (!entry) {
-          if (planned && planned.isWarmSeed) {
+          if ((planned && planned.isWarmSeed) || missed.has(ev.rid)) {
             releasedHeadersEarly.set(ev.rid, ev);
             return { ok: true, deferred: true };
           }
@@ -1295,7 +1384,7 @@ export function buildSequencerInitScript(config) {
         const planned = plannedStartsByRid.get(ev.rid);
         let entry = activeFetches.get(ev.rid);
         if (!entry) {
-          if (planned && planned.isWarmSeed) {
+          if ((planned && planned.isWarmSeed) || missed.has(ev.rid)) {
             releasedBodiesEarly.set(ev.rid, ev);
             return { ok: true, deferred: true };
           }
@@ -1321,7 +1410,7 @@ export function buildSequencerInitScript(config) {
         const planned = plannedStartsByRid.get(ev.rid);
         let entry = activeFetches.get(ev.rid);
         if (!entry) {
-          if (planned && planned.isWarmSeed) {
+          if ((planned && planned.isWarmSeed) || missed.has(ev.rid)) {
             releasedErrorsEarly.set(ev.rid, ev);
             return { ok: true, deferred: true };
           }
@@ -1450,6 +1539,12 @@ export function buildSequencerInitScript(config) {
       }
 
       case 'ui.nav': {
+        const [here, there, from] = [globalThis.location.pathname, String(ev.route), lastRoute].map((one) => String(one).split(/[?#]/)[0]);
+        lastRoute = there;
+        // The page went somewhere by itself, and the recorded one didn't go there: an earlier press hit something else.
+        if (here !== there && here !== from && !there.includes('REDACTED')) {
+          divergences.push({ kind: 'other_page', seq: ev.seq, tMs: ev.tMs, recorded: there, replayed: here });
+        }
         try {
           if (ev.navKind === 'replace') globalThis.history.replaceState(null, '', ev.route);
           else globalThis.history.pushState(null, '', ev.route);
@@ -1517,6 +1612,7 @@ export function buildSequencerInitScript(config) {
         externalBlocked: externalBlocked.slice(),
         idMapSize: idMap.size,
         learnedIds: Object.fromEntries(idMap.entries()),
+        notKept: [...notKept].sort(),
         finalBelief: typeof beliefReader === 'function' ? (() => { try { return beliefReader(); } catch { return null; } })() : null,
       };
     },
