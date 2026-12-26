@@ -8,7 +8,7 @@ import { willStay, type Stays } from './enter/stays';
 
 /** How long each way takes. The first time it can be watched: ~760 ms in, ~420 ms back. After that both are crisp, ~85 ms, and back is never the slower one. */
 const MOST = { in: { first: 840, again: 90 }, out: { first: 420, again: 85 } },
-  LEAST = { in: { first: 600, again: 70 }, out: { first: 400, again: 70 } };
+  LEAST = { in: { first: 600, again: 70 }, out: { first: 400, again: 45 } };
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
 const PATIENCE = 600;
 
@@ -138,6 +138,8 @@ export function openWay(): Way {
       }
     } else {
       one.shown += 1;
+      // The first picture holds the desk and Home at once, and a very large window needs a while for it: what moves starts from there, so that it never jumps.
+      if (one.desk && one.least === LEAST.out.first && one.shown === 2) one.until = Math.max(one.until, now + one.least - 40);
       const left = one.take.ms - one.at;
       one.at += Math.min(50, Math.max(0, now - one.last)) * Math.max(one.pace, left / Math.max(16, one.until - now));
       if (one.change && one.at >= one.take.front) {

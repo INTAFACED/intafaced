@@ -233,7 +233,7 @@
   }
 }
 /* The desk stands still while it leaves (enter/stays.ts), and in that corner Home’s own button is back already. */
-:is(.summit, :has(.summit)).leaving {
+.leaving:is(.summit, .rp-desk-screen) {
   will-change: opacity;
   z-index: 99;
   pointer-events: none;
