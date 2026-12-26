@@ -107,7 +107,7 @@ function chainSameCoin(items: readonly RealFill[]): readonly RealFill[] | null {
 /** Keeps ascending `atMs` order and, when fills for the same coin share one millisecond, ensures their `before` chain lines up. */
 function orderSameMsFills(lines: readonly RealFill[]): RealFill[] {
   const sorted = [...lines].sort((a, b) => a.atMs - b.atMs);
-  for (let i = 0; i < sorted.length; ) {
+  for (let i = 0; i < sorted.length;) {
     const ms = sorted[i]?.atMs;
     let end = i + 1;
     while (end < sorted.length && sorted[end]?.atMs === ms) end += 1;
@@ -233,7 +233,8 @@ export class AddressReader {
     const { allowance } = this.options;
     const signal = opts?.signal;
     const timeoutMs = opts?.timeoutMs ?? (turn === 'replay' ? REPLAY_ANSWER_MS : undefined);
-    const askOpts = signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
+    const askOpts =
+      signal || timeoutMs !== undefined ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) } : undefined;
     const takeRoom = async (weight: number) => {
       if (signal?.aborted) throw new AddressReaderError('aborted', `${question.of} was cancelled`);
       try {
@@ -280,6 +281,11 @@ export class AddressReader {
     } catch (error) {
       throw new AddressReaderError('unreadable', messageOf(error));
     }
+  }
+
+  /** Only filled orders can explain an exit. Never expose client IDs or other account fields. */
+  filledOrders(address: string) {
+    return this.parsed(this.ask({ of: 'history', address }, 'person'), read.filledOrdersOf);
   }
 
   coins(): Promise<RealCoins> {

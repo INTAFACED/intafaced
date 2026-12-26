@@ -480,3 +480,21 @@ export function agree(a: Omit<RealAccount, 'steady' | 'leverage'>, b: Omit<RealA
     [...new Set([...one.keys(), ...two.keys()])].every((token) => near(one.get(token) ?? ZERO, two.get(token) ?? ZERO))
   );
 }
+
+/** A stop used to enter, a resting trigger, or a cancelled order does not establish a protective execution. */
+export function filledOrdersOf(data: Json) {
+  return arr(data, 'order history').flatMap((item) => {
+    const row = obj(item, 'order status');
+    if (row.status !== 'filled') return [];
+    const one = obj(row.order, 'filled order');
+    return [
+      {
+        id: String(int(one.oid, 'order number')),
+        coin: str(one.coin, 'order market'),
+        side: sideOf(one.side),
+        size: amountOf(one.origSz, 'order size'),
+        stop: one.reduceOnly === true && (one.orderType === 'Stop Market' || one.orderType === 'Stop Limit'),
+      },
+    ];
+  });
+}

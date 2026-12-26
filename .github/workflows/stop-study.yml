@@ -1,0 +1,39 @@
+name: Historical exit comparison
+on:
+  push:
+    branches: ['one-line/replay-run/stop-study-5703']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  study:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          run-id: '51876973721'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: replay-lines-prep
+          path: ${{ runner.temp }}/reference
+      - name: Check calculations and build only the public readers
+        run: |
+          node --test tooling/replay-lines/stop-outcome.test.mjs
+          pnpm install --frozen-lockfile
+          pnpm --filter @intafaced/venue-practice... build
+      - name: Count verified exits in memory
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node tooling/replay-lines/stop-study.mjs "$RUNNER_TEMP/reference/candles-bundle.json.gz"

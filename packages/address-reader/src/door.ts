@@ -19,6 +19,7 @@ const ABOUT_ACCOUNT = {
   total: 'portfolio',
   others: 'subAccounts',
   fills: 'userFills',
+  history: 'historicalOrders',
   slices: 'userTwapSliceFills',
   fillsWindow: 'userFillsByTime',
   slicesWindow: 'userTwapSliceFillsByTime',
@@ -119,6 +120,7 @@ export function questionBody(question: Question): string {
 export const weightOf = ({ of }: Question): number => (of === 'role' ? 60 : of === 'state' ? 2 : 20);
 /** External: how many lines one answer of these holds at most. A full one says that there is more. */
 export const LINES_MOST = {
+  history: 2_000,
   fills: 2_000,
   slices: 2_000,
   fillsWindow: 2_000,
