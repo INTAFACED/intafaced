@@ -78,6 +78,45 @@
   & .rungs .level span:not(:first-of-type) {
     text-align: right;
   }
+  /* As narrow as the panel, never as wide as its name. */
+  & .rungs {
+    flex-wrap: nowrap;
+  }
+  & .rungs > * {
+    max-width: 100%;
+  }
+  /* In a narrow box it says what the position is worth at each price, and at the last one that it ends there. The way to it gives way. */
+  @container room (max-width: 194px) {
+    & .boxHost .book.rungs .head {
+      padding-right: 8px;
+    }
+    & .boxHost .book.rungs .head .boxMark b {
+      display: none;
+    }
+    & .boxHost .book.rungs .level:not(.tape) > span:last-child {
+      display: block;
+    }
+    & .boxHost .book.rungs .level:not(.tape) > span:nth-last-child(2),
+    & .boxHost .book.rungs .level:has(> .ends) > span:last-child {
+      display: none;
+    }
+    & .boxHost .book.rungs .level:has(> .ends) > span:nth-last-child(2) {
+      display: block;
+    }
+    & .rungs .mid {
+      padding-inline: 8px;
+      gap: 6px;
+    }
+  }
+  /* Beside its button the stop's price stays whole. It is typed there, so the two steps give way. */
+  @container room (max-width: 1150px) {
+    & .boxHost .stopPick {
+      flex-basis: 70px;
+    }
+    & .boxHost .stopPick button {
+      display: none;
+    }
+  }
   /* Four choices beside each other. All of them look the same, because none is advised. */
   /* The row of the trade gets its height first, and both share only what is left. In a window 730 high it stood behind the choices. */
   & .ledger:has(> .decide) > .scroll {

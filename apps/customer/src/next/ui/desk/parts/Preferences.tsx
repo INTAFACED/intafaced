@@ -9,6 +9,11 @@ const defaults = {
   sounds: false,
 };
 export const useTicketOptions = () => useStored('order-preferences', defaults);
+const same = (now: typeof defaults): boolean =>
+  now.kind === defaults.kind &&
+  now.leverage === defaults.leverage &&
+  now.sounds === defaults.sounds &&
+  now.sizes.join() === defaults.sizes.join();
 
 export function TicketOptions() {
   const [options, set] = useTicketOptions();
@@ -56,7 +61,8 @@ export function TicketOptions() {
           set({ ...options, sounds });
         }}
       />
-      <button className="minor" onClick={() => set(defaults)}>
+      {/* Dark while there is nothing to bring back: a press that changes nothing looks broken. */}
+      <button className="minor" disabled={same(options)} onClick={() => set(defaults)}>
         Reset defaults
       </button>
     </div>
