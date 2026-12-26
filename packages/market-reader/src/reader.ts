@@ -88,6 +88,8 @@ export interface MarketReaderOptions {
   readonly warn?: (message: string) => void;
   /** Where closed candles outlive a restart. */
   readonly kept?: KeptCandles | null;
+  /** Offline synthetic test markets only: bypasses the exchange's per-minute read-weight throttle. */
+  readonly unpaced?: boolean;
 }
 
 export interface MarketReaderStatus {
@@ -203,7 +205,7 @@ export class MarketReader {
     this.clock = options.clock ?? Date.now;
     this.connect = options.connect ?? platformSocket;
     this.log = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
-    this.info = new InfoLine(options.fetch ?? platformFetch, this.clock);
+    this.info = new InfoLine(options.fetch ?? platformFetch, this.clock, options.unpaced ?? false);
     this.sends = new MinuteBudget(this.clock);
     this.charts = new Candles(
       {

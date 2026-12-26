@@ -156,6 +156,8 @@ async function findVisibleByText(page, text, index = 0, opts = {}) {
           root.getByRole('radio', { name: exactRegex }),
           root.getByRole('checkbox', { name: exactRegex }),
           root.getByLabel(exactRegex),
+          // Prefer controls containing an exact text node (e.g. "Bitcoin" tile/row) over substring matches ("Bitcoin Cash").
+          root.locator('button, [role="button"], a, [role="tab"], [role="option"]').filter({ has: root.getByText(exactRegex) }),
           root.getByRole('button', { name: partialRegex }),
           root.getByRole('tab', { name: partialRegex }),
           root.getByRole('link', { name: partialRegex }),
