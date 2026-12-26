@@ -262,6 +262,14 @@ function keepsThen(f: Facts, to: NonNullable<Facts['leverage']>): string[] {
   return said === '0.00' ? [] : [`${those} ${said} ${f.market.quoteAsset} ${more > ZERO ? 'more' : 'less'} aside.`];
 }
 
+/** Why less is taken than the margin of an order that waits: the exchange counts the larger side of a market only. */
+export function sharesSaid({ shares }: Pick<Preview, 'shares'>, side: 'buy' | 'sell', quote: string): string[] {
+  const said = shares ? getsCents(dec(shares)!) : '0.00';
+  return said === '0.00'
+    ? []
+    : [`${said} ${quote} of its margin is already kept aside for your waiting ${side === 'buy' ? 'sales' : 'purchases'}.`];
+}
+
 /** What only closes and rests although nothing is open: left over from a position that is gone. It would close a part of the next one. */
 export const leftovers = (f: Pick<Facts, 'orders' | 'market'>): VenueOrder[] =>
   f.orders.filter((o) => o.symbol === f.market.symbol && o.reduceOnly && !o.waitsForEntry && (!o.trigger || o.trigger.state === 'waiting'));
@@ -380,6 +388,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...(target ? [`Target at ${shown(target)}.`] : []),
+      ...sharesSaid(made, order.side, market.quoteAsset),
       ...sets,
     ].join(' '),
   });

@@ -21,7 +21,22 @@ import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
 import { coinsWithStops, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { useLive, useNow, usePart } from '../../base/use-live.ts';
-import type { Account, Order, Owned, Dec, Holding, Known, Live, Market, MarketId, Plug, Problem, Quote, Setting } from '../../plug.ts';
+import type {
+  Account,
+  Order,
+  Owned,
+  Dec,
+  Holding,
+  Known,
+  Live,
+  Market,
+  MarketId,
+  Plug,
+  Position,
+  Problem,
+  Quote,
+  Setting,
+} from '../../plug.ts';
 import type { Gap } from '../../plug/money.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { State } from '../../base/command/index.ts';
@@ -95,6 +110,7 @@ export function useFreeIn(
   market: Market | null | undefined,
   open: Pick<Setting, 'marginMode'> | null | undefined,
   leverage: Dec,
+  side: Position['side'],
 ): Dec | null | undefined {
   const plug = usePlug(),
     sure = modeIn(market, open?.marginMode, undefined),
@@ -107,7 +123,13 @@ export function useFreeIn(
   const now = known(set),
     free = freeIn(account, market.id, sure ?? now?.marginMode ?? null);
   if (open || (!waits && known(orders))) return free;
-  return freeAt(free, market.id, { orders: known(orders), set: now?.leverage ?? null, picked: leverage, adds: plug.mode === 'practice' });
+  return freeAt(free, market.id, {
+    orders: known(orders),
+    set: now?.leverage ?? null,
+    picked: leverage,
+    side,
+    adds: plug.mode === 'practice',
+  });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
 /** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */

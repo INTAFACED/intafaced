@@ -761,6 +761,11 @@ export interface Preview {
    * `after` counts it and `margin` doesn't. Absent: they keep what they kept, or `after` says that nobody knows.
    */
   waits?: Dec;
+  /**
+   * What of `margin` the exchange already keeps for own orders that wait on the other side of this market: it holds the larger side only. `after` takes
+   * nothing for it. Absent: nothing, or `after` says that nobody knows.
+   */
+  shares?: Dec;
   /** The average price it would get in the book now, and what that costs against the best price. */
   price: Dec | null;
   slippage: Dec | null;

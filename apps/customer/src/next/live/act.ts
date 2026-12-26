@@ -7,16 +7,17 @@ import { opensWith, standsAt, standsWith, type Standing } from './figures';
 import { setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
 import { marginOnTheWay, opensIn, type MarginThen, type Risked } from './risk/margin';
+import { venueStatus } from './services';
 import { derive, perObject, type Get } from './store';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 /** What orders that wait keep is set aside too, and it stands in none of the account's own figures. */
 function shortOf(get: Get): Short {
-  const [now, orders, open] = [valueOf(get(account)), orNull(openOrders(get)), orNull(heldPositions(get))];
+  const [now, orders, open, { up }] = [valueOf(get(account)), orNull(openOrders(get)), orNull(heldPositions(get)), get(venueStatus)];
   return {
     equity: now?.equity ?? null,
     free: now?.free ?? null,
-    marginUsed: orders && open ? setAside({ summary: orNull(summary(get)), orders, positions: open }) : null,
+    marginUsed: orders && open && up ? setAside({ summary: orNull(summary(get)), orders, positions: open, status: up }) : null,
   };
 }
 export const standing = (): Short => shortOf((one) => one.read());

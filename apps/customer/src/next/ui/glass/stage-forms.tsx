@@ -243,7 +243,7 @@ export function TradeForm({
       write(v);
     },
     lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
-    free = useFreeIn(account, m, same, String(lever));
+    free = useFreeIn(account, m, same, String(lever), side);
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
     weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },

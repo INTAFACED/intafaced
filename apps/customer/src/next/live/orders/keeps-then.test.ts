@@ -93,8 +93,10 @@ describe('orders that wait keep another amount once the leverage of their market
     expect([after.free, after.marginUsed]).toEqual([x.free(), x.aside()]);
     expect(made.words).toContain(`Your resting SOL order then keeps ${then} aside.`);
     // What it takes itself stands apart from what waits, and together they are all that goes: a limit pays its fee once it fills.
-    const { margin, waits: more } = made.preview;
-    expect(str(add(dec(margin)!, dec(more)!))).toBe(str(sub(dec(before.free)!, dec(after.free)!)));
+    // Less what the exchange keeps already for the other side of the same market.
+    const { margin, waits: more, shares } = made.preview;
+    expect(str(sub(add(dec(margin)!, dec(more)!), dec(shares ?? '0')!))).toBe(str(sub(dec(before.free)!, dec(after.free)!)));
+    expect(shares !== undefined).toBe(draft.do === 'open' && draft.side === 'short');
     // It is the most: beside its fee, less than one more step of each order is left.
     const spare = sub(dec(x.free())!, dec(made.preview.fee)!);
     expect([compare(spare, 0n) >= 0, compare(spare, dec('28')!) < 0]).toEqual([true, true]);

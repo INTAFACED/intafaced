@@ -2483,10 +2483,11 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(markets.find((m) => m.symbol === 'PURR-USDC')!.triggerSources).toEqual([]);
   });
 
-  it('open orders: a spot buy holds its notional; a perp order its margin at the account leverage', async () => {
+  // Catches: $30.76 told as kept for an order that the exchange holds $345.95 for, because most of it has filled.
+  it('open orders: a spot buy holds what is left of its notional; a perp order the margin of all it was sent with, at the account leverage', async () => {
     const fake = fakeVenue();
     fake.info.frontendOpenOrders = () => [
-      { coin: 'PURR/USDC', side: 'B', limitPx: '0.2', sz: '100', origSz: '100', oid: 1, tif: 'Gtc', orderType: 'Limit', reduceOnly: false },
+      { coin: 'PURR/USDC', side: 'B', limitPx: '0.2', sz: '100', origSz: '400', oid: 1, tif: 'Gtc', orderType: 'Limit', reduceOnly: false },
       {
         coin: 'ETH',
         side: 'A',
@@ -2503,8 +2504,8 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     ];
     const open = (await venueWith(fake).openOrders(account)).value;
     expect(open.map((o) => [o.symbol, o.status, o.locked, o.lockedAsset, o.timeInForce])).toEqual([
-      ['PURR-USDC', 'open', a('20'), 'USDC', 'GTC'],
-      ['ETH-PERP', 'partially_filled', a('100'), PERP_COLLATERAL_ASSET, 'ALO'],
+      ['PURR-USDC', 'partially_filled', a('20'), 'USDC', 'GTC'],
+      ['ETH-PERP', 'partially_filled', a('200'), PERP_COLLATERAL_ASSET, 'ALO'],
       ['ETH-PERP', 'open', ZERO, PERP_COLLATERAL_ASSET, 'GTC'],
     ]);
     expect(open[1]!.venueClientOrderId).toBe('0xabc');

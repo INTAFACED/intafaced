@@ -127,7 +127,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
     lastRisk: dec(deps.lastRisk()),
     money: account && {
       equity: dec(account.equity) ?? ZERO,
-      free: (market, leverage) => {
+      free: (market, leverage, side) => {
         if (market.kind === 'spot') return dec(buysWith(account));
         const open = positions?.find((one) => one.market === market.id)?.marginMode;
         const set = deps.setting(market.id);
@@ -135,7 +135,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
         if (open || leverage === null) return dec(free);
         const from = set && str((BigInt(set.leverageBps) * ONE) / 10_000n);
         return dec(
-          freeAt(free, market.id, { orders: read(deps.orders), set: from, picked: str(leverage), adds: deps.practice?.() === true }),
+          freeAt(free, market.id, { orders: read(deps.orders), set: from, picked: str(leverage), side, adds: deps.practice?.() === true }),
         );
       },
     },
