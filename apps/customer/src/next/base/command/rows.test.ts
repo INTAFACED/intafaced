@@ -676,6 +676,49 @@ it('offers nothing to press beside an answer that leads nowhere', () => {
   expect(of('do:other')).toContain('forget');
 });
 
+// Catches: "Am I safe?" naming the smaller of two trades without a stop, because the exchange listed it first (met on the beta).
+it('names the trade without a stop that would cost most, whatever the exchange lists first', () => {
+  const trade = (market: string, size: string, mark: string) =>
+    partial<Position>({
+      market,
+      side: 'long',
+      size,
+      entry: mark,
+      mark,
+      margin: '5000',
+      marginMode: 'cross',
+      liquidation: null,
+      stop: null,
+      target: null,
+      guardsRead: 'known',
+    });
+  const btc = trade('BTC-PERP', '50', '49000');
+  const eth = trade('ETH-PERP', '2500', '1560');
+  const stopAt = (market: string, stop: string) => ({ do: 'protect', market, stop, target: 'keep' }) as const;
+  const danger = (market: string, stop: string) =>
+    partial<Danger>({ kind: 'no stop', market, words: `${market} has no stop.`, cost: '1250000', fix: stopAt(market, stop) });
+  const facts = {
+    now: 1,
+    line: null,
+    positions: [btc, eth],
+    orders: [],
+    dangers: [danger('BTC-PERP', '47530'), danger('ETH-PERP', '1528.8')],
+    walk: partial<Walk>({ is: 'not yet', line: 'BTC has no stop. One more thing is missing.', fix: stopAt('BTC-PERP', '47530') }),
+    equity: '1250000',
+    worstDay: { 'BTC-PERP': { down: '0.2106', up: null }, 'ETH-PERP': { down: '0.1865', up: null } },
+  };
+  const first = answerQuestion(questionOf('Am I safe?')!, facts);
+  expect(sentence(first)).toBe('No. ETH has no stop. Its worst day this year would cost you $727,350.');
+  expect(first.market).toBe('ETH-PERP');
+  expect(sentence(answerQuestion(questionOf('Bin ich sicher?')!, facts))).toContain('ETH hat keinen Stopp');
+  // Nothing can be offered for ETH: then the one that can be repaired is named.
+  const closed = {
+    ...facts,
+    dangers: [facts.dangers[0]!, partial<Danger>({ kind: 'no stop', market: 'ETH-PERP', cost: '1250000', fix: null })],
+  };
+  expect(answerQuestion(questionOf('Am I safe?')!, closed).market).toBe('BTC-PERP');
+});
+
 // Catches: proactive silence on a non-liquidating bare trade (no_stop_prod_wd_liq) reading as "protected" when somebody asks "Am I safe?".
 it('still reports a bare trade and its worst-day cost to "Am I safe?" when proactive one-line is silent', () => {
   const safe = questionOf('Am I safe?')!;
