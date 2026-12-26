@@ -458,7 +458,8 @@ function WorkspaceApp({
   enter,
   looking,
   bolder,
-}: Pick<ProductProps, 'at' | 'leave' | 'here' | 'out' | 'enter'> & { looking?: Looking | null; bolder?: boolean | undefined }) {
+  under = false,
+}: Pick<ProductProps, 'at' | 'leave' | 'here' | 'out' | 'enter' | 'under'> & { looking?: Looking | null; bolder?: boolean | undefined }) {
   const p = usePlug();
   useFinish();
   const sharp = useSharp();
@@ -641,6 +642,7 @@ function WorkspaceApp({
     [p, tell, connected, place, go, signOut, popup, review, settings, setSettings, prepare],
   );
   useEffect(() => {
+    if (under) return;
     function keys(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing || (e.repeat && !['ArrowUp', 'ArrowDown'].includes(e.key))) return;
       if (e.key === 'Escape' && modal && document.querySelector('.summit .later.over')) {
@@ -724,7 +726,7 @@ function WorkspaceApp({
     }
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
-  }, [go, p, place, modal, popup]);
+  }, [go, p, place, modal, popup, under]);
   useEffect(() => {
     // Once the desk is open and settled, warm Review and Search so Enter and ⌘K open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {
@@ -744,7 +746,7 @@ function WorkspaceApp({
             data-finish={finish.read()}
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
-            <div className="workArea" inert={!!modal} aria-hidden={modal ? true : undefined}>
+            <div className="workArea" inert={!!modal || under} aria-hidden={modal || under ? true : undefined}>
               <Pulse />
               <ActivityNotice />
               <Top />
@@ -824,7 +826,10 @@ function WorkspaceApp({
 function AccountScope({
   source,
   ...props
-}: { source: Live<Looking | null>; bolder?: boolean | undefined } & Pick<ProductProps, 'at' | 'leave' | 'here' | 'out' | 'enter'>) {
+}: { source: Live<Looking | null>; bolder?: boolean | undefined } & Pick<
+  ProductProps,
+  'at' | 'leave' | 'here' | 'out' | 'enter' | 'under'
+>) {
   const state = val(useFeed(source)),
     p = usePlug();
   const scope = p.mode === 'watching' ? (state?.state === 'open' ? state.address : 'opening') : 'own';

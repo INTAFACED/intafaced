@@ -1,0 +1,98 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ProductProps } from './base/house';
+import { still } from './base/known';
+import type { Plug } from './plug';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const born = vi.hoisted(() => ({ desk: 0 }));
+vi.mock('./ui/desk', async () => {
+  const { useState } = await import('react');
+  return {
+    default: ({ at, under, leave }: ProductProps) => {
+      const [n] = useState(() => (born.desk += 1));
+      return (
+        <main data-desk={n} data-market={at?.market} data-under={String(!!under)}>
+          <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
+        </main>
+      );
+    },
+  };
+});
+vi.mock('./ui/glass', () => ({
+  default: ({ leave }: ProductProps) => (
+    <main data-home>
+      <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
+    </main>
+  ),
+}));
+vi.mock('./ui/door', () => ({
+  default: ({ goOn, leave, back }: { goOn(at: { at: 'in'; back?: string }): void; leave(): void; back: string | null }) => (
+    <form data-door={back}>
+      <button type="button" onClick={() => goOn({ at: 'in', ...(back ? { back } : {}) })}>
+        Go on
+      </button>
+      <button type="button" onClick={leave}>
+        Close
+      </button>
+    </form>
+  ),
+}));
+
+const DESK = '/trade/futures?symbol=ETH-PERP';
+const plug = {
+  mode: 'practice',
+  who: still({ is: 'known', value: { as: 'visitor', name: null }, at: 0 }),
+  markets: still({ is: 'known', value: [], at: 0 }),
+  quotes: still({ is: 'known', value: {}, at: 0 }),
+} as unknown as Plug;
+let root: Root;
+const press = async (words: string): Promise<void> => {
+  const all = [...document.querySelectorAll('button')].filter((b) => b.textContent === words && !b.closest('[inert]'));
+  await act(async () => all.at(-1)!.click());
+  await act(async () => new Promise((done) => setTimeout(done, 0)));
+};
+const stands = () => document.querySelector<HTMLElement>('main[data-desk]');
+async function open(href: string): Promise<void> {
+  history.replaceState(null, '', href);
+  const { Front } = await import('./front');
+  await act(async () => root.render(<Front plug={plug} door={{} as Parameters<typeof Front>[0]['door']} />));
+  await act(async () => new Promise((done) => setTimeout(done, 200)));
+}
+beforeEach(() => {
+  born.desk = 0;
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+});
+
+// Catches: Home behind the form for somebody who pressed "Sign in" on the desk, a desk that begins anew afterwards, and one that takes keys meanwhile.
+it.each(['Go on', 'Close'])('signing in from the desk keeps that desk behind the form, and "%s" leads back to it', async (way) => {
+  await open(DESK);
+  expect(stands()?.dataset).toMatchObject({ desk: '1', market: 'ETH-PERP', under: 'false' });
+  await press('Sign in');
+  expect(location.pathname).toBe('/login');
+  expect(document.querySelector<HTMLElement>('[data-door]')?.dataset.door).toBe(DESK);
+  expect(stands()?.dataset).toMatchObject({ desk: '1', market: 'ETH-PERP', under: 'true' });
+  expect(document.querySelector('[data-home]')).toBeNull();
+  await press(way);
+  expect(location.pathname + location.search).toBe(DESK);
+  expect(stands()?.dataset).toMatchObject({ desk: '1', market: 'ETH-PERP', under: 'false' });
+});
+
+// Catches: a reload at the form that puts Home behind it, and Home's own form that suddenly stands over the desk.
+it('the address of the form says which room stands behind it', async () => {
+  await open(`/login?${new URLSearchParams({ redirect: DESK }).toString()}`);
+  expect(stands()?.dataset).toMatchObject({ market: 'ETH-PERP', under: 'true' });
+  await act(async () => root.unmount());
+  root = createRoot(document.getElementById('root')!);
+  await open('/home');
+  await press('Sign in');
+  expect(document.querySelector('[data-home]')).not.toBeNull();
+  expect(stands()).toBeNull();
+});
