@@ -1,5 +1,6 @@
 import { dec, ZERO } from '../../../data/decimal';
 import { didNothing, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
+import { round } from '../../base/dec';
 import type { Draft, Hold } from '../../plug';
 import { rungName, type Step } from './plan';
 import { isVenueOrderWorking } from './order-status';
@@ -94,6 +95,13 @@ const roleOf = ({ role }: { readonly role: string }): 'stop' | 'target' => (/sto
 /** The words for one that ended before all of it filled. */
 const ENDED: Readonly<Record<string, string>> = { canceled: 'was cancelled', expired: 'expired', rejected: 'was turned down' };
 
+/** An average is a division, so it can have eighteen decimals. Six figures are one more than any price at the exchange has. */
+function averaged(price: string): string {
+  const [whole = '0', fraction = ''] = price.split('.');
+  const places = /[1-9]/.test(whole) ? Math.max(0, 6 - whole.length) : fraction.search(/[1-9]|$/) + 6;
+  return shown(round(price, places, 'half-up'));
+}
+
 /** What is known of an order that did reach the exchange, as it stands. */
 export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 'price' | 'trigger'>, stands: Stands): string {
   const coin = coinOf(market);
@@ -118,7 +126,7 @@ export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 
       return stands.is === 'open' ? `${lead} and rests there: ${what}.` : `${lead} and ${ended ?? 'is over'}: ${what}. Nothing was ${did}.`;
     const part = dec(filled) !== dec(amount);
     const rest = !part ? '' : stands.is === 'open' ? ' The rest still waits there.' : ended ? ` The rest ${ended}.` : '';
-    return `${lead}: ${did} ${shown(filled)} of ${shown(amount)} ${coin}${averagePrice ? ` at ${shown(averagePrice)}` : ''}.${rest}`;
+    return `${lead}: ${did} ${shown(filled)} of ${shown(amount)} ${coin}${averagePrice ? ` at ${averaged(averagePrice)}` : ''}.${rest}`;
   }
   const says = `${lead}: ${shown(sent.amount)} ${coin} at ${shown(sent.price)}.`;
   return stands.is === 'gone'

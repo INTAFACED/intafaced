@@ -135,6 +135,19 @@ it.each<[string, (x: Exchange, id: string) => void, Partial<VenueOrder> | null, 
     { status: 'filled', filled: '0.4', averagePrice: '45000' },
     'Your order did reach the exchange: bought 0.4 of 0.4 BTC at 45,000.',
   ],
+  // Catches: "at 61.254087998320532217" on Home (seen on the beta).
+  [
+    'all of it filled, at an average with eighteen decimals',
+    (x, id) => x.fill(id, '0.4'),
+    { status: 'filled', filled: '0.4', averagePrice: '61.254087998320532217' },
+    'Your order did reach the exchange: bought 0.4 of 0.4 BTC at 61.2541.',
+  ],
+  [
+    'all of it filled, at an average far below one',
+    (x, id) => x.fill(id, '0.4'),
+    { status: 'filled', filled: '0.4', averagePrice: '0.003896127943' },
+    'Your order did reach the exchange: bought 0.4 of 0.4 BTC at 0.00389613.',
+  ],
   [
     'a part filled before the rest was cancelled',
     (x, id) => x.fill(id, '0.4'),
