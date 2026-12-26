@@ -10,11 +10,11 @@ import { ratio, sumOf } from '../../../data/decimal';
 import { isDollar } from '../money/past';
 import { add, compare, dec, str, sub, times, ZERO, type Scaled } from '../orders/amounts';
 import type { Listed } from '../orders/record';
-import type { Ended, Running, Step } from '../trades-of';
+import type { Ended, Running, Step, Unshared } from '../trades-of';
 
 /** A trade as the fills tell it. `end` null: it is open. */
 export interface Run {
-  readonly it: Ended | Running;
+  readonly it: Ended | Running | Unshared;
   readonly end: Time | null;
 }
 export interface Known {
@@ -356,6 +356,9 @@ const openedBy = (one: Asked, asked: readonly Asked[], changes: readonly DealSte
 /** An order without a fill belongs to the trade that was open when it was sent. One that would open something and outlives it doesn't. */
 const inside = ({ end }: Run, one: Asked, now: Time): boolean =>
   one.at <= (end ?? now) && (end === null || one.closes || !(one.state === 'waits' || one.state === 'unanswered'));
+/** After about twelve days the exchange has one sum of funding for a whole day, whichever trades paid it. */
+const NOT_ITS_OWN =
+  'The exchange lists older funding by the day, and this trade’s part of it can’t be told. So what it came to isn’t known.';
 /** One that filled: everything from flat on. */
 function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
   const { it, end } = run;
@@ -383,7 +386,6 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
   const told = inOrder([...known, ...wordsOf(all, known, span)]);
   const [adds, takes] = [steps.filter((one) => one.adds), steps.filter((one) => !one.adds)];
   const trade = 'trade' in it ? it.trade : null;
-  const net = add(sub(it.closed, it.fees), it.funding);
   const open = end === null ? openAt(steps, Infinity) : ZERO;
   const [entry, exit] = [average(adds), average(takes)];
   return {
@@ -401,8 +403,8 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
     exit: trade?.exit ?? (exit === null ? null : str(exit)),
     made: str(it.closed),
     fees: str(it.fees),
-    funding: str(it.funding),
-    net: trade?.result ?? str(net),
+    funding: it.funding === null ? null : str(it.funding),
+    net: it.funding === null ? null : str(add(sub(it.closed, it.fees), it.funding)),
     steps: told,
     fills: steps.map((one) => ({
       id: one.fill.fillId,
@@ -412,7 +414,7 @@ function ofRun(all: Known, run: Run, asked: readonly Asked[]): Deal {
       adds: one.adds,
     })),
     asks: told.some((one) => one.state === 'unanswered'),
-    gaps: [],
+    gaps: it.funding === null ? [NOT_ITS_OWN] : [],
   };
 }
 

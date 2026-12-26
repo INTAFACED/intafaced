@@ -97,12 +97,13 @@ export interface Deal {
   exit: Dec | null;
   /**
    * What was closed so far made by its price alone, every fee, and the funding (below zero was paid): `made` less `fees` plus `funding` is `net`.
-   * Of one that is over, `net` is `Trade.result`. Of one that is open it leaves out what is still open.
+   * Of one that is over, `net` is `Trade.result`. Of one that is open it leaves out what is still open. `funding` and `net` null: what it paid in
+   * funding can't be told from another trade's of the same day, so nobody can say. `made` less `fees` is exact all the same.
    */
   made: Dec;
   fees: Dec;
-  funding: Dec;
-  net: Dec;
+  funding: Dec | null;
+  net: Dec | null;
   /** The oldest first. */
   steps: readonly DealStep[];
   /** Every single fill, for the chart. */

@@ -54,7 +54,7 @@ it('adds up, open and closed', () => {
   ] as const) {
     const rows = sumOf(d, open);
     expect(rows.at(-1)!.whole).toBe(true);
-    expect(add('0', ...rows.slice(0, -1).map((x) => x.value))).toBe(rows.at(-1)!.value);
+    expect(add('0', ...rows.slice(0, -1).map((x) => x.value ?? 'not known'))).toBe(rows.at(-1)!.value);
   }
 });
 
@@ -114,7 +114,21 @@ it('keeps the full result and shows the digits needed to add up to it', () => {
   const rows = sumOf(half, '-37.7128');
   expect(rows.at(-1)!.value).toBe('-76.677629');
   expect(rows.map((x) => x.says)).toEqual(['−$37.7128', '−$37.7128', '−$1.252', '$0.00', '−$76.6776']);
-  expect(add('0', ...rows.slice(0, -1).map((x) => x.value))).toBe(rows.at(-1)!.value);
+  expect(add('0', ...rows.slice(0, -1).map((x) => x.value ?? 'not known'))).toBe(rows.at(-1)!.value);
+});
+
+// Catches: a result without its funding that reads like the whole one, for a trade whose funding the exchange only lists together with another's.
+it('calls what is left without the funding by its name, and gives no result', () => {
+  const over = sumOf(deal({ is: 'closed', closedAt: 1, made: '10', fees: '0.5', funding: null, net: null }), null);
+  expect(over.map((x) => [x.name, x.says, x.whole ?? false])).toEqual([
+    ['By its price', '+$10.00', false],
+    ['Fees', '−$0.50', false],
+    ['Before funding', '+$9.50', true],
+    ['Funding', 'not known', false],
+  ]);
+  const open = deal({ made: '1.6', fees: '0.1', funding: null, net: null });
+  expect(sumOf(open, '0.5').find((x) => x.whole)).toMatchObject({ name: 'Before funding', value: '2' });
+  expect(sumOf(open, null).some((x) => x.whole)).toBe(false);
 });
 
 // Catches: a rest that "didn't fill" or "still waits" of a size the exchange had cut off, and a cut nobody is told of.
