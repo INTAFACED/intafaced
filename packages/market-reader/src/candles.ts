@@ -13,6 +13,10 @@ const PERSON_WAITS_MS = 4_000;
 const MONEY_WAITS_MS = 15_000;
 /** Replay lookups run on their own low-priority budget (60s window rollover) and cancel cooperatively via signal instead of cutting off early. */
 const REPLAY_WAITS_MS = 75_000;
+/** Keep recently fetched historical replay slices in memory briefly so repeated lookups across accounts reuse closed bars at zero weight. */
+const REPLAY_SLICE_TTL_MS = 15 * MINUTE_MS;
+const REPLAY_SLICE_KEYS = 60;
+const REPLAY_SLICE_PER_KEY = 8;
 /** Without live trades a chart is read again this often. */
 const UNHEARD_FRESH_MS = 15_000;
 const FAILED_MS = 2_000;
@@ -94,6 +98,13 @@ interface Market {
   loaded: boolean;
 }
 
+interface ReplaySliceEntry {
+  readonly fetchedAtMs: number;
+  readonly fromMs: number;
+  readonly toMs: number;
+  readonly rows: readonly RealCandle[];
+}
+
 /** One read that everybody who needs it waits for. */
 interface Job {
   readonly done: Promise<void>;
@@ -147,6 +158,7 @@ const compareSaveRank = (a: MarketChart, b: MarketChart): number => {
 export class Candles {
   private readonly markets = new Map<string, Market>();
   private readonly jobs = new Map<string, Job>();
+  private readonly replaySlices = new Map<string, ReplaySliceEntry[]>();
   private readonly failed = new Map<string, { readonly atMs: number; readonly error: unknown }>();
   private readingAhead = false;
   private savedAtMs = Number.NEGATIVE_INFINITY;
@@ -443,9 +455,13 @@ export class Candles {
     ) {
       return chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
     }
-    const oldestMs = now - intervalMsOf(ask.interval) * OLDEST_BARS;
+    const barMs = intervalMsOf(ask.interval);
+    const oldestMs = now - barMs * OLDEST_BARS;
     const sliceStart = Math.max(ask.startMs, oldestMs);
     if (endMs < sliceStart) return [];
+    const sliceKey = `${ask.coin} ${ask.interval}`;
+    const cached = this.cachedReplaySlice(sliceKey, { fromMs: sliceStart, toMs: endMs, now });
+    if (cached !== null) return cached.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     ask.signal?.addEventListener('abort', onAbort, { once: true });
@@ -456,12 +472,50 @@ export class Candles {
     try {
       await this.within(done, giveUpMs - now, ask.signal);
       const rows = await asked.answer;
+      const doneNow = this.clock();
+      // Cache strictly completed past bars only (never an in-progress current bar) without touching disk persistence.
+      if (endMs < Math.floor(doneNow / barMs) * barMs) {
+        this.rememberReplaySlice(sliceKey, { fetchedAtMs: doneNow, fromMs: sliceStart, toMs: endMs, rows });
+      }
       return rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
     } catch (error) {
       controller.abort();
       throw error;
     } finally {
       ask.signal?.removeEventListener('abort', onAbort);
+    }
+  }
+
+  private cachedReplaySlice(
+    key: string,
+    span: { readonly fromMs: number; readonly toMs: number; readonly now: number },
+  ): readonly RealCandle[] | null {
+    const entries = this.replaySlices.get(key);
+    if (!entries) return null;
+    const fresh = entries.filter((entry) => span.now - entry.fetchedAtMs < REPLAY_SLICE_TTL_MS);
+    if (fresh.length === 0) {
+      this.replaySlices.delete(key);
+      return null;
+    }
+    if (fresh.length !== entries.length) this.replaySlices.set(key, fresh);
+    for (let i = fresh.length - 1; i >= 0; i -= 1) {
+      const entry = fresh[i];
+      if (entry && entry.fromMs <= span.fromMs && entry.toMs >= span.toMs) return entry.rows;
+    }
+    return null;
+  }
+
+  private rememberReplaySlice(key: string, entry: ReplaySliceEntry): void {
+    const prev = (this.replaySlices.get(key) ?? []).filter(
+      (item) => entry.fetchedAtMs - item.fetchedAtMs < REPLAY_SLICE_TTL_MS && !(entry.fromMs <= item.fromMs && entry.toMs >= item.toMs),
+    );
+    prev.push(entry);
+    const kept = prev.length > REPLAY_SLICE_PER_KEY ? prev.slice(prev.length - REPLAY_SLICE_PER_KEY) : prev;
+    this.replaySlices.delete(key);
+    this.replaySlices.set(key, kept);
+    for (const oldest of this.replaySlices.keys()) {
+      if (this.replaySlices.size <= REPLAY_SLICE_KEYS) break;
+      this.replaySlices.delete(oldest);
     }
   }
 

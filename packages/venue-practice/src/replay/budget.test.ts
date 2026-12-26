@@ -546,4 +546,90 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       expect(manyRes.words).toContain('25 open markets together (limit 24)');
     }
   });
+
+  // Catches: small retail accounts downloading 2,000 lifetime fills via userFills or fetching all 6 candidate slices sequentially and exceeding the replay budget.
+  it('uses one windowed fillsByTime call and bounds follow-up candle slices for small accounts without weakening whale or live checks', async () => {
+    const bars = sampleCandles();
+    const hour = 3_600_000;
+    const nowMs = START_MS + 65 * hour;
+    const dropAt = (offsetHours: number) => START_MS + offsetHours * hour;
+    const shifted = (offsetHours: number) => bars.map((b) => ({ ...b, openMs: b.openMs + offsetHours * hour }));
+    const drops = [
+      { offset: 0, drop: '-3500' },
+      { offset: 12, drop: '-3000' },
+      { offset: 24, drop: '-2500' },
+      { offset: 36, drop: '-2000' },
+      { offset: 48, drop: '-1800' },
+    ];
+    let runningPnl = 0;
+    const points: { atMs: number; worth: ReturnType<typeof a>; made: ReturnType<typeof a> }[] = [];
+    const futures: { atMs: number; made: ReturnType<typeof a> }[] = [];
+    for (const d of drops) {
+      const t = dropAt(d.offset);
+      points.push({ atMs: t - 60_000, worth: a('8000'), made: a(String(runningPnl)) });
+      futures.push({ atMs: t - 60_000, made: a(String(runningPnl)) });
+      runningPnl += Number(d.drop);
+      points.push({ atMs: t + 15 * 60_000, worth: a('8000'), made: a(String(runningPnl)) });
+      futures.push({ atMs: t + 15 * 60_000, made: a(String(runningPnl)) });
+    }
+    const smallRecord: RealRecord = {
+      now: { worth: a('8000'), futures: a(String(runningPnl)) },
+      points,
+      futures,
+    };
+    const btcOpen = {
+      coin: 'BTC',
+      size: a('0.1'),
+      value: a('4900'),
+      profit: a('-50'),
+      margin: ZERO,
+      isolated: false,
+      leverage: 10,
+    };
+    const fillsByTime = vi.fn(async (_addr: string, opts: { readonly fromMs: number }) => ({
+      fromMs: opts.fromMs,
+      lines: [],
+      truncated: false,
+    }));
+    const fills = vi.fn(async () => ({ fromMs: null, lines: [] }));
+    const candles = vi.fn(async ({ startMs }: { readonly startMs: number }) => {
+      const bestMatch = drops.reduce((closest, d) =>
+        Math.abs(dropAt(d.offset) - startMs) < Math.abs(dropAt(closest.offset) - startMs) ? d : closest,
+      );
+      return shifted(bestMatch.offset);
+    });
+    const res = await buildScenarioFromAddress({
+      rawAddress: addressOf(99),
+      shown: true,
+      id: 'small-retail-fast',
+      nowMs,
+      listedCoins: BTC_ETH_COINS,
+      reads: {
+        account: vi.fn(async () => EMPTY_ACCOUNT),
+        positions: vi.fn(async () => [{ list: '', token: 0, worth: a('8000'), positions: [btcOpen] }]),
+        fills,
+        fillsByTime,
+        record: vi.fn(async () => smallRecord),
+        role: vi.fn(async () => ({ is: 'account' as const })),
+        volume: vi.fn(async () => new Map()),
+      },
+      history: {
+        candles,
+        candlesSoFar: vi.fn(async () => ({ rows: bars, wholeToMs: nowMs })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+    expect(res.ok).toBe(true);
+    // Single cheap fillsByTime covering all candidate drops (never called 2,000-row reads.fills, never called fillsByTime twice).
+    expect(fillsByTime).toHaveBeenCalledTimes(1);
+    expect(fills).not.toHaveBeenCalled();
+    // Follow-up candle slices capped at 3 once verified, with honest disclosure in gaps.
+    expect(candles).toHaveBeenCalledTimes(3);
+    if (res.ok) {
+      expect(res.scenario.gaps.join(' ')).toContain('Stopped scanning smaller candidate drops after checking 3');
+    }
+  });
 });

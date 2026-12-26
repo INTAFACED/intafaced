@@ -359,6 +359,17 @@ it('serves replay slices from live charts at zero cost and fetches only the exac
   expect(asked[1]?.endMs).toBe(oldEnd);
   expect(coldSlice).toHaveLength(91);
 
+  // A repeat or sub-range replay slice inside those closed historical bars hits the in-memory replay slice cache at zero weight.
+  const subSlice = await candles.rows({
+    coin: 'BTC',
+    interval: '1m',
+    startMs: oldStart + 10 * MINUTE,
+    endMs: oldEnd - 10 * MINUTE,
+    turn: 'replay',
+  });
+  expect(asked).toHaveLength(2);
+  expect(subSlice).toHaveLength(71);
+
   // Disk save contains only the live 4h chart (never bloated with 36h backfill).
   candles.save();
   expect(saves.flat().every((chart) => chart.fromMs === liveFrom)).toBe(true);
