@@ -103,12 +103,9 @@ function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
         <small>runs to {clockTime(now.scenario.endMs, 'device', { bare: true })}</small>
       </div>
       <p>{sofar(run, list)}</p>
-      <div className="curtainFoot">
-        <span />
-        <button type="button" className="leave" onClick={now.skip}>
-          To the end <kbd>Space</kbd>
-        </button>
-      </div>
+      <button type="button" className="toEnd" onClick={now.skip}>
+        To the end <kbd>Space</kbd>
+      </button>
     </>
   );
 }

@@ -93,8 +93,14 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
   const [weighs, weigh] = useState<Theirs['weighs']>(null),
     [turns, works] = useState(false),
     [fault, tell] = useState(''),
-    here = useRef(key);
+    here = useRef(key),
+    left = useRef(false);
   here.current = key;
+  // A room that is only out of sight ends its effects, and begins them again when somebody comes back.
+  useEffect(() => {
+    left.current = false;
+    return () => void (left.current = true);
+  }, []);
   useEffect(() => {
     weigh(null);
     tell('');
@@ -130,6 +136,8 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
       .then((it) => {
         if (here.current !== key) return;
         works(false);
+        // They went to another room meanwhile, and nothing takes them back from there.
+        if (left.current) return;
         if (!it.ok) return tell(it.words);
         if (!it.value.ok) return tell(it.value.words);
         bringTheirs(hours, it.value.scenario, key ?? undefined);

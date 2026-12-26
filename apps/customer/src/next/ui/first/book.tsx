@@ -402,6 +402,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
           ) : (
             <>
               {label}
+              {snapshot && !info?.address && !phone ? ', public on Hyperliquid' : ''}
               {time ? (snapshot ? ' · Read ' : ' · ') + hour(time) : ''}
               {snapshot ? (moves ? ' · Prices live' : '') : ' · Your copy'}
               {snapshot && (read?.asks || read?.visiting) ? ' · Look only' : ''}
@@ -998,9 +999,29 @@ export function CostliestTenMinutes({ past = false, phone = false }: { past?: bo
   const { info, borrowed, replay, theirs, desk, original } = useReading()!;
   const [opening, opens] = useState(false),
     [fault, tell] = useState(''),
-    here = useRef(theirs);
+    here = useRef(theirs),
+    button = useRef<HTMLButtonElement>(null),
+    asked = useRef(0);
   here.current = theirs;
   useEffect(() => tell(''), [theirs]);
+  // The search can take a minute. Whoever does something else meanwhile, or leaves this page, isn't taken away from it when it ends.
+  useEffect(() => {
+    if (!opening) return;
+    const drop = (): void => {
+        asked.current++;
+        opens(false);
+      },
+      other = (e: Event): void => {
+        if (!(e.target instanceof Node && button.current?.contains(e.target))) drop();
+      };
+    window.addEventListener('pointerdown', other, true);
+    window.addEventListener('keydown', other, true);
+    return () => {
+      window.removeEventListener('pointerdown', other, true);
+      window.removeEventListener('keydown', other, true);
+      drop();
+    };
+  }, [opening]);
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
   const ahead = useAhead();
   const began = ahead.is === 'known' ? ahead.value : null,
@@ -1011,7 +1032,9 @@ export function CostliestTenMinutes({ past = false, phone = false }: { past?: bo
   const line = seen
     ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${dateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
     : ahead.is === 'loading'
-      ? `Looking for the ten minutes that cost ${borrowed ? 'this account' : 'you'} most…`
+      ? opening
+        ? 'They open here once they are found. This can take a minute.'
+        : `Looking for the ten minutes that cost ${borrowed ? 'this account' : 'you'} most…`
       : none
         ? 'No costly ten minutes to show here. Try a recorded trade.'
         : borrowed
@@ -1023,8 +1046,9 @@ export function CostliestTenMinutes({ past = false, phone = false }: { past?: bo
     if (none) return desk({ part: FIRST });
     opens(true);
     tell('');
-    const it = await original.replay!.fromAddress(fromOf(theirs)!).catch(() => null);
-    if (here.current !== theirs) return;
+    const mine = ++asked.current,
+      it = await original.replay!.fromAddress(fromOf(theirs)!).catch(() => null);
+    if (here.current !== theirs || asked.current !== mine) return;
     opens(false);
     if (!it?.ok || !it.value.ok)
       return tell(it?.ok ? (it.value.ok ? '' : it.value.words) : (it?.words ?? 'The ten minutes did not load. Try again.'));
@@ -1034,6 +1058,7 @@ export function CostliestTenMinutes({ past = false, phone = false }: { past?: bo
   return (
     <button
       type="button"
+      ref={button}
       className="ft-query"
       aria-busy={opening}
       onClick={!phone && theirs && desk && (none || fromOf(theirs)) ? () => void hour() : replay}

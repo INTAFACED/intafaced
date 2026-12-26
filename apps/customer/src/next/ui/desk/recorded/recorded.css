@@ -281,6 +281,17 @@
     letter-spacing: -0.02em;
     line-height: 24px;
   }
+  & .toEnd {
+    align-self: start;
+    gap: 9px;
+    height: 30px;
+    margin-top: 12px;
+    padding: 0 9px 0 13px;
+    border-radius: var(--corner);
+    background: var(--lift);
+    color: var(--fg);
+    font-weight: 540;
+  }
   & .runTime small {
     color: var(--soft);
     font-size: 13px;
@@ -762,6 +773,11 @@
       line-height: 35px;
     }
     & .runTime small {
+      font-size: 17px;
+    }
+    & .toEnd {
+      height: 42px;
+      margin-top: 18px;
       font-size: 17px;
     }
     & .two {

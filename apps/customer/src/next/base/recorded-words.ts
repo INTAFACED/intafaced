@@ -25,8 +25,8 @@ export const whenOf = (s: Pick<ReplayScenarioPublic, 'startMs'>): string =>
 /** What it is called in every search, and other words somebody may look for it with. */
 export const FIRST_MINUTE = {
   id: 'first-minute',
-  title: 'The first minute',
-  called: ['first minute', 'show me the first minute', 'onboarding', 'intro'],
+  title: 'Take over a recorded trade',
+  called: ['the first minute', 'first minute', 'show me the first minute', 'onboarding', 'intro'],
   also: 'start again introduction tutorial tour welcome new here learn beginning begin how does this work show me around recorded trade hidden ten minutes what do you do bitcoin no stop',
 } as const;
 /** What the first recorded trade is known to say, so that its words stand while it is on its way. The loaded session's own take their place. */

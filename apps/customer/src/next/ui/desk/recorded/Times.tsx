@@ -89,7 +89,8 @@ function useTurn({
         if (!e.isTrusted) return;
         moves();
         // Their own hand is on the desk. It stays theirs, and the recorded hour stays where it is offered. Whoever asked for it still gets it.
-        if (why === 'first') may(null);
+        // A key that is still held from the page before this one isn't meant for the desk.
+        if (why === 'first' && !(e instanceof KeyboardEvent && e.repeat)) may(null);
       },
       moves = (): void => void (moved.current = performance.now()),
       acts = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
