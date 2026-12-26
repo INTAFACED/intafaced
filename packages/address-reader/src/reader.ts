@@ -27,12 +27,14 @@ import {
   type Allowance,
   type ReadOptions,
   type RealAccount,
+  type RealCoin,
   type RealCoins,
   type RealFill,
   type RealFunding,
   type RealLeverage,
   type RealLines,
   type RealList,
+  type RealMarginMove,
   type RealMoney,
   type RealMove,
   type RealRecord,
@@ -66,6 +68,14 @@ const SINCE_ASKED_MOST = 12;
 
 /** Who the answer is for: `person` waits for it, and the past comes after everybody who does. */
 type Turn = Parameters<Allowance['room']>[1];
+type TurnOrOpts = Turn | (ReadOptions & { readonly turn?: Turn });
+
+const resolveTurn = (turnOrOpts: TurnOrOpts | undefined, fallback: Turn): { readonly turn: Turn; readonly opts?: ReadOptions } => {
+  if (typeof turnOrOpts === 'string') return { turn: turnOrOpts };
+  if (turnOrOpts === undefined) return { turn: fallback };
+  const { turn = fallback, ...opts } = turnOrOpts;
+  return { turn, opts };
+};
 
 /** What changes nothing here has no number of its own. */
 const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move === 'nothing' ? `${move}:${atMs}` : move.id);
@@ -282,8 +292,25 @@ export class AddressReader {
     }
   }
 
-  coins(): Promise<RealCoins> {
-    return this.parsed(this.keep('coins', PRICES_KEPT_MS), read.coinPricesOf);
+  async coins(turn: Turn = 'first', opts?: ReadOptions): Promise<RealCoins> {
+    const now = this.clock();
+    const before = this.kept.get('coins');
+    if (before && before.untilMs > now) return this.parsed(before.answer, read.coinPricesOf);
+    if (turn !== 'replay') return this.parsed(this.keep('coins', PRICES_KEPT_MS), read.coinPricesOf);
+    const raw = await this.ask({ of: 'coins' }, 'replay', opts);
+    const parsed = await this.parsed(Promise.resolve(raw), read.coinPricesOf);
+    this.kept.set('coins', { untilMs: this.clock() + PRICES_KEPT_MS, answer: Promise.resolve(raw) });
+    return parsed;
+  }
+
+  /** How the exchange keeps this account's dollars (`by list`, `together`, or `with loans`). */
+  money(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<RealMoney> {
+    return this.parsed(this.ask({ of: 'money', address }, turn, opts), read.moneyOf);
+  }
+
+  /** Point-in-time spot balances (including shared USDC on unified accounts) over HTTP (weight 2). */
+  spot(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<readonly RealCoin[]> {
+    return this.parsed(this.ask({ of: 'spot', address }, turn, opts), read.spotOf);
   }
 
   role(address: string, turn: Turn = 'person', opts?: ReadOptions): Promise<RealRole> {
@@ -342,30 +369,57 @@ export class AddressReader {
   funding(
     address: string,
     { fromMs, untilMs }: { readonly fromMs: number; readonly untilMs: number },
-    turn: Turn = 'past',
+    turnOrOpts: TurnOrOpts = 'past',
   ): Promise<readonly RealFunding[] | null> {
-    return this.since({ of: 'funding', address, sinceMs: fromMs, untilMs, turn }, read.fundingOf, (one) => `${one.coin}:${one.atMs}`);
+    const { turn, opts } = resolveTurn(turnOrOpts, 'past');
+    return this.since(
+      { of: 'funding', address, sinceMs: fromMs, untilMs, turn, ...(opts ? { opts } : {}) },
+      read.fundingOf,
+      (one) => `${one.coin}:${one.atMs}`,
+    );
   }
 
   /** What came to the account and left it without a trade since then. It is whole from behind the last one of a kind that nobody here knows. */
-  async moves(address: string, sinceMs: number, turn: Turn = 'past'): Promise<RealLines<RealMove>> {
-    const rows = await this.since({ of: 'moves', address, sinceMs, turn }, (data) => read.movesOf(data, address), idOf);
+  async moves(address: string, sinceMs: number, turnOrOpts: TurnOrOpts = 'past'): Promise<RealLines<RealMove>> {
+    const { turn, opts } = resolveTurn(turnOrOpts, 'past');
+    const rows = await this.since(
+      { of: 'moves', address, sinceMs, turn, ...(opts ? { opts } : {}) },
+      (data) => read.movesOf(data, address),
+      idOf,
+    );
     if (!rows) return { fromMs: this.clock(), lines: [] };
     const fromMs = rows.reduce((from, { atMs, move }) => (move === null ? Math.max(from, atMs + 1) : from), sinceMs);
     const lines = rows.flatMap(({ atMs, move }) => (move === null || move === 'nothing' || atMs < fromMs ? [] : [move]));
     return { fromMs, lines: lines.sort((a, b) => a.atMs - b.atMs) };
   }
 
+  /**
+   * Non-trade ledger updates since `sinceMs` expressed as exact USDC margin-pool effects.
+   * Null: more than 6,000 updates occurred since `sinceMs`, so newer rows could be missing.
+   */
+  marginMoves(
+    address: string,
+    sinceMs: number,
+    opts?: ReadOptions & { readonly turn?: Turn },
+  ): Promise<readonly RealMarginMove[] | null> {
+    const turn = opts?.turn ?? 'past';
+    return this.since(
+      { of: 'moves', address, sinceMs, turn, ...(opts ? { opts } : {}) },
+      (data) => read.marginMovesOf(data, address),
+      (one) => one.id,
+    );
+  }
+
   /** A list that goes on from a moment, answer after answer, the oldest first. Null: its newest lines are out of reach. */
   private async since<T extends { readonly atMs: number }>(
-    { sinceMs, turn, ...asked }: Extract<Question, { readonly of: Since }> & { readonly turn: Turn },
+    { sinceMs, turn, opts, ...asked }: Extract<Question, { readonly of: Since }> & { readonly turn: Turn; readonly opts?: ReadOptions },
     how: (answer: Json) => T[],
     key: (one: T) => string,
   ): Promise<readonly T[] | null> {
     const found = new Map<string, T>();
     let from = sinceMs;
     for (let n = 0; n < SINCE_ASKED_MOST; n++) {
-      const lines = await this.parsed(this.ask({ ...asked, sinceMs: from }, turn), how);
+      const lines = await this.parsed(this.ask({ ...asked, sinceMs: from }, turn, opts), how);
       for (const one of lines) found.set(key(one), one);
       if (lines.length < LINES_MOST[asked.of]) return [...found.values()].sort((a, b) => a.atMs - b.atMs);
       from = Math.max(from + 1, lines.at(-1)?.atMs ?? from);
@@ -393,7 +447,28 @@ export class AddressReader {
           this.ask({ of: 'state', address, ...(list === '' ? {} : { dex: list }) }, turn, opts),
           read.stateOf,
         );
-        return { list, token, worth: state.worth, positions: state.positions };
+        return { list, token, worth: state.worth, positions: state.positions, atMs: state.atMs };
+      }),
+    );
+  }
+
+  /** Point-in-time snapshot of specific market lists only (weight 2 per list), for confirming a consistent reading. */
+  async states(
+    address: string,
+    dexes: readonly string[],
+    opts?: ReadOptions & { readonly turn?: Turn },
+  ): Promise<readonly RealList[]> {
+    const turn = opts?.turn ?? 'person';
+    const tokens = await this.lists(turn, opts);
+    return Promise.all(
+      dexes.map(async (list) => {
+        const token = tokens.get(list);
+        if (token === undefined) throw new AddressReaderError('unreadable', 'unknown market list');
+        const state = await this.parsed(
+          this.ask({ of: 'state', address, ...(list === '' ? {} : { dex: list }) }, turn, opts),
+          read.stateOf,
+        );
+        return { list, token, worth: state.worth, positions: state.positions, atMs: state.atMs };
       }),
     );
   }

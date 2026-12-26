@@ -87,7 +87,7 @@ const SAMPLE_RECORD: RealRecord = {
 const EMPTY_ACCOUNT: RealAccount = {
   money: 'together',
   lists: [{ list: '', token: 0, worth: a('50000'), positions: [] }],
-  coins: [],
+  coins: [{ token: 0, name: 'USDC', total: a('50000') }],
   orders: [],
   sliced: [],
   leverage: new Map(),
@@ -161,6 +161,16 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
           return { ok: true, status: 200, text: async () => JSON.stringify(fills) };
         }
         if (body.type === 'userTwapSliceFills') return { ok: true, status: 200, text: async () => '[]' };
+        if (body.type === 'userFunding') return { ok: true, status: 200, text: async () => '[]' };
+        if (body.type === 'userNonFundingLedgerUpdates') return { ok: true, status: 200, text: async () => '[]' };
+        if (body.type === 'userAbstraction') return { ok: true, status: 200, text: async () => JSON.stringify('unifiedAccount') };
+        if (body.type === 'spotClearinghouseState') {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ balances: [{ coin: 'USDC', token: 0, total: '50000', hold: '0' }] }),
+          };
+        }
         if (body.type === 'userFees') return { ok: true, status: 200, text: async () => JSON.stringify({ dailyUserVlm: [] }) };
         if (body.type === 'portfolio') {
           const span = {
@@ -193,6 +203,8 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
         return EMPTY_ACCOUNT;
       },
       fills: (addr, turn, opts) => addressReader.fills(addr, turn, opts),
+      funding: (addr, span, opts) => addressReader.funding(addr, span, opts),
+      marginMoves: (addr, sinceMs, opts) => addressReader.marginMoves(addr, sinceMs, opts),
       record: (addr, turn, opts) => addressReader.record(addr, turn, opts),
       role: (addr, turn, opts) => addressReader.role(addr, turn, opts),
       volume: (addr, turn, opts) => addressReader.volume(addr, turn, opts),
@@ -306,6 +318,8 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
         }
       }),
       account: vi.fn(async () => EMPTY_ACCOUNT),
+      funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
       record: vi.fn(async () => SAMPLE_RECORD),
       role: vi.fn(async () => ({ is: 'account' as const })),
       volume: vi.fn(async () => new Map()),
@@ -467,9 +481,13 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     const candles = vi.fn(async ({ startMs }: { readonly startMs: number }) => (startMs >= drop2Start - 2 * 3_600_000 ? drop2Bars : bars));
     const reads: ReplayAddressReads = {
       account: vi.fn(async () => EMPTY_ACCOUNT),
-      positions: vi.fn(async () => [{ list: '', token: 0, worth: a('50000'), positions: openPositions }]),
+      money: vi.fn(async () => 'by list' as const),
+      spot: vi.fn(async () => []),
+      positions: vi.fn(async () => [{ list: '', token: 0, worth: a('190100'), positions: openPositions }]),
       fills,
       fillsByTime,
+      funding: vi.fn(async () => []),
+      marginMoves: vi.fn(async () => []),
       record: vi.fn(async () => record),
       role: vi.fn(async () => ({ is: 'account' as const })),
       volume: vi.fn(async () => new Map()),
@@ -649,9 +667,13 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       listedCoins: BTC_ETH_COINS,
       reads: {
         account: vi.fn(async () => EMPTY_ACCOUNT),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('8000'), positions: [btcOpen] }]),
         fills,
         fillsByTime,
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => smallRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -775,6 +797,8 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       listedCoins: BTC_ETH_COINS,
       reads: {
         account: vi.fn(async () => EMPTY_ACCOUNT),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('49190'), positions: [] }]),
         fills,
         fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
@@ -782,6 +806,10 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
           lines: fallbackFills.filter((f) => f.atMs >= fromMs),
           truncated: false,
         })),
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => [
+          { id: 'dep-6h', atMs: dropAt(6), kind: 'deposit', perpDelta: a('50000'), unifiedDelta: a('50000') },
+        ]),
         record: vi.fn(async () => fbRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
@@ -818,9 +846,13 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       listedCoins: COINS,
       reads: {
         account: vi.fn(async () => EMPTY_ACCOUNT),
+        money: vi.fn(async () => 'by list' as const),
+        spot: vi.fn(async () => []),
         positions: vi.fn(async () => [{ list: '', token: 0, worth: a('8000'), positions: threeOpen }]),
         fills,
         fillsByTime,
+        funding: vi.fn(async () => []),
+        marginMoves: vi.fn(async () => []),
         record: vi.fn(async () => smallRecord),
         role: vi.fn(async () => ({ is: 'account' as const })),
         volume: vi.fn(async () => new Map()),
