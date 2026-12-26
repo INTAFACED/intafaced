@@ -95,7 +95,7 @@ import { clockTime, dayDate } from '../../base/shared';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
-import { DeskEntry, isSearchKey } from '../../base/desk-entry';
+import { DeskEntry, DeskSeat, isSearchKey } from '../../base/desk-entry';
 
 function modalLater<P extends object>(load: () => Promise<ComponentType<P>>) {
   return later<{ shut: () => void; props: P }>(
@@ -834,6 +834,12 @@ function WorkspaceApp({
     if (entry?.searching()) popup('search');
     else entry?.cancel();
   }, [entry, popup]);
+  const seat = useContext(DeskSeat);
+  useEffect(() => {
+    const what = seat?.take();
+    if (what === 'desks' || what === 'add') document.querySelector<HTMLElement>(`[data-${what}]`)?.click();
+    else if (what) popup(what);
+  }, [seat, popup]);
   useEffect(() => {
     // Once the desk is open and settled, warm Review and Search so Enter and ⌘K open with 0 ms wait (never fetched on Home).
     const t = setTimeout(() => {

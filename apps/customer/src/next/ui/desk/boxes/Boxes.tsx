@@ -35,6 +35,7 @@ import { useKeys } from './keys';
 import { useWaits } from '../waits';
 import './boxes.css';
 import './narrow.css';
+import { DeskSeat } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 
 function MarketBar({ market }: { market: string }) {
@@ -81,7 +82,9 @@ function useSome<T>(pick: (n: Now) => T): T {
 
 /** Around the whole desk, so that the bar above, ⌘K and the boxes speak of the same thing. */
 export function Bench({ children, bolder }: { children: ReactNode; bolder?: boolean }) {
-  const p = usePlug();
+  const p = usePlug(),
+    came = useContext(DeskSeat),
+    seat = p.borrowed ? null : came;
   const initialOn = useRef(bolder ? 'open' : undefined);
   const bench = useMemo<Bench>(() => {
     const top = () => {
@@ -121,11 +124,12 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
         val(p.kept?.<unknown>('desk:my-layouts', null).read() ?? { is: 'loading' }),
         top,
         undefined,
-        initialOn.current,
+        seat?.desk ?? initialOn.current,
         initialArea,
+        (p.replayAt === undefined && seat?.box) || undefined,
       ),
     );
-  }, [p]);
+  }, [p, seat]);
   useEffect(() => bench.store.listen(), [bench]);
   useEffect(() => {
     const meet = () => bench.store.meet(!!val(p.markets.read()) && !!val(p.quotes.read()) && !!val(p.positions.read()));
