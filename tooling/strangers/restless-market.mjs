@@ -8,7 +8,7 @@ export function livelyMarket(ready, d) {
   let still = 0;
   let going = true;
   const now = { ...START };
-  const did = { moves: 0, jumps: 0, crashes: 0, cuts: 0, failed: 0 };
+  const did = { moves: 0, jumps: 0, crashes: 0, cuts: 0, failed: 0, cutUntil: 0 };
   const ask = async (where, body) => {
     const res = await fetch(`${ready.venueUrl}${where}`, {
       method: 'POST',
@@ -45,7 +45,9 @@ export function livelyMarket(ready, d) {
       }
       if (beat % 230 === 120) {
         did.cuts += 1;
-        await ask('/test/cut-line', { seconds: 4 + d.up(9) });
+        const seconds = 4 + d.up(9);
+        did.cutUntil = Date.now() + (seconds + 12) * 1000;
+        await ask('/test/cut-line', { seconds });
       }
     }
   })();

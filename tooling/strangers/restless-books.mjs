@@ -18,6 +18,18 @@ export const text = (v) => {
   return `${v < 0n ? '-' : ''}${a / ONE}${part ? `.${part}` : ''}`;
 };
 
+/** For `ask`: the sum that stands behind these words on the page, "hidden" while its owner hides it, or null. */
+export const total = (words) => [
+  (name) => {
+    const said = document.body.innerText;
+    if (/\$?•{3,}/.test(said)) return 'hidden';
+    const from = said.indexOf(name);
+    const found = from < 0 ? null : /\$[\d,]+(?:\s*\.\s*\d+)?/.exec(said.slice(from, from + 120));
+    return found ? found[0].replace(/[\s$]/g, '') : null;
+  },
+  words,
+];
+
 export async function atExchange(ready, where, owner, more = {}) {
   const res = await fetch(`${ready.venueUrl}${where}`, {
     method: 'POST',
@@ -172,16 +184,6 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
   // whose money never left is compared.
   const stayed =
     book && !book.withdrawals.length && !book.entries.some((e) => ['withdrawal', 'returned', 'deposit', 'coin'].includes(e.kind));
-  const total = (words) => [
-    (name) => {
-      const said = document.body.innerText;
-      if (/\$?•{3,}/.test(said)) return 'hidden';
-      const from = said.indexOf(name);
-      const found = from < 0 ? null : /\$[\d,]+(?:\s*\.\s*\d+)?/.exec(said.slice(from, from + 120));
-      return found ? found[0].replace(/[\s$]/g, '') : null;
-    },
-    words,
-  ];
   // What a second window does has to stand in the first one too, without a reload.
   const openNow = (await at('/positions')).filter((p) => units(p.size) !== 0n);
   if (secondWindow && !phone && stayed && openNow.length) {

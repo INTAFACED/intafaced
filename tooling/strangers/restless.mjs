@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { frame, handles, look, lower, signature, unframe } from './restless-eyes.mjs';
-import { accountOf } from './restless-books.mjs';
+import { accountOf, total, units } from './restless-books.mjs';
 import { livelyMarket } from './restless-market.mjs';
 import { PLANTS } from './restless-plants.mjs';
 import { scrubText } from './scrub.mjs';
@@ -309,8 +309,12 @@ export async function play(
     if (res.status() >= 400) {
       const name = `${res.status()} ${url.pathname.replace(/[\da-f-]{20,}/g, '#')}`;
       refusals[name] = (refusals[name] ?? 0) + 1;
-      if (res.status() >= 500 && online && Date.now() > quiet)
-        void fault('the server failed', { words: `${name} ${(await res.text().catch(() => '')).slice(0, 200)}`, same: name });
+      if (res.status() >= 500 && online && Date.now() > quiet) {
+        const words = (await res.text().catch(() => '')).slice(0, 200);
+        // While the market's line is cut on purpose this is the honest answer.
+        if (market && Date.now() < market.did.cutUntil && /ExchangeNotAvailable/.test(words)) return;
+        void fault('the server failed', { words: `${name} ${words}`, same: name });
+      }
     }
   });
   page.on('request', (r) => {
@@ -363,10 +367,31 @@ export async function play(
       await ask(lower, [key, true]);
       const without = await shot();
       await ask(lower, [key, false]);
-      if (whole.equals(await shot())) return !whole.equals(without);
+      if (whole.equals(await shot())) return !whole.equals(without) && (await differ(whole, without)) > 8;
     }
     return true;
   }
+  /** How many points of two pictures differ so far that an eye sees it: an engine may draw the same thing a shade apart. */
+  const differ = async (a, b) =>
+    (await ask(
+      async (both) => {
+        const [x, y] = await Promise.all(
+          both.map(async (data) => {
+            const img = new Image();
+            img.src = `data:image/png;base64,${data}`;
+            await img.decode();
+            const on = document.createElement('canvas').getContext('2d');
+            [on.canvas.width, on.canvas.height] = [img.width, img.height];
+            on.drawImage(img, 0, 0);
+            return on.getImageData(0, 0, img.width, img.height).data;
+          }),
+        );
+        let n = 0;
+        for (let i = 0; i < x.length; i += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(x[i + k] - y[i + k]))) > 22) n += 1;
+        return n;
+      },
+      [a.toString('base64'), b.toString('base64')],
+    )) ?? 99;
 
   const waiting = new Map();
   let lastPath = '';
@@ -437,6 +462,7 @@ export async function play(
       } else await page.mouse.click(h.x, h.y, { clickCount: how === 'twice' ? 2 : 1 });
     }
   };
+  const led = new Map();
   /** Presses, and waits until something answers. Nobody looks at a page for longer than three seconds before they press again. */
   async function press(h, how) {
     const top = h.inTop ? (await ask(handles))?.top : null;
@@ -450,6 +476,7 @@ export async function play(
     });
     if (SENDS.test(h.name) && !h.off) sends.push({ at: Date.now(), name: h.name, review: top ?? '' });
     const before = await ask(signature);
+    const says = `${h.name}|${h.place}`;
     const opened = popups;
     const t0 = Date.now();
     await tap(h, way).catch(() => {});
@@ -481,7 +508,13 @@ export async function play(
       }
       return false;
     };
-    if (await answered(3000)) return void answers.push(Date.now() - t0);
+    if (await answered(3000)) {
+      answers.push(Date.now() - t0);
+      await wait(250);
+      return void led.set(says, await ask(signature));
+    }
+    // What this one opens, or the refusal it gives, stands there already.
+    if (led.get(says) === before) return;
     // Plus and minus change only a figure, and figures don't count above, because a price changes by itself.
     if (/^(raise|lower|more|less|up|down|\+|−)/i.test(h.name)) return;
     const still = (await ask(handles))?.list.find(
@@ -505,12 +538,17 @@ export async function play(
       const again = page.getByRole('button', { name: 'Another address', exact: true });
       await page.getByLabel('Email', { exact: true }).or(again).first().waitFor();
       if (await again.isVisible()) {
-        await fault('an old step stands at the door', {
-          words: 'the address for a new account shows the code of a sign-in that was given up',
-          same: 'old step',
-        });
+        // Whoever asked for a code right here comes back to it from their mail. A sign-in that was given up is another matter.
+        const asked = rec.steps.findLast((x) => x.name === 'Send me a code' || x.enter);
+        if (asked?.path !== '/register')
+          await fault('an old step stands at the door', {
+            words: 'the address for a new account shows the code of a sign-in that was given up',
+            same: 'old step',
+          });
         await again.click();
-        await page.getByRole('button', { name: 'Create an account', exact: true }).click();
+        const create = page.getByRole('button', { name: 'Create an account', exact: true });
+        await page.getByLabel('Email', { exact: true }).or(create).first().waitFor();
+        if (await create.isVisible()) await create.click();
       }
       await page.getByLabel('Email', { exact: true }).fill(who.email);
       await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
@@ -574,6 +612,47 @@ export async function play(
     await wait(2200);
   };
   const COINS = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE'];
+  /**
+   * Money that goes from one place of theirs to another is there all the time: the sum of everything stays what it was but for the fee, also
+   * while it is on its way. The market holds still for it, so nothing else can move that sum.
+   */
+  const allThere = async (deed) => {
+    const [room, words] = shape.touch || more.chance(0.5) ? ['/home', 'Everything you have'] : ['/money', 'All your money'];
+    const read = async () => {
+      const said = (await ask(...total(words))) ?? '';
+      return said === 'hidden' ? null : units(said);
+    };
+    const cents = (v) => Number(v / 10n ** 16n) / 100;
+    const watch = async () => {
+      await goTo(room);
+      let had = null;
+      for (let i = 0, same = 0; i < 30 && same < 4; i++, await wait(500)) {
+        const now = await read();
+        same = now !== null && now === had ? same + 1 : 0;
+        had = now;
+      }
+      const done = await deed();
+      if (had === null || !done) return done;
+      await goTo(room);
+      const seen = [];
+      for (const until = Date.now() + 28_000; Date.now() < until; await wait(300)) {
+        const now = await read();
+        if (now === null) continue;
+        if (seen.at(-1)?.now === now) seen.at(-1).to = Date.now();
+        else seen.push({ now, from: Date.now(), to: Date.now() });
+      }
+      const wrong = seen.filter((x) => Math.abs(cents(x.now - had)) > 2 && x.to - x.from > 900);
+      if (wrong.length)
+        await fault('the sum of everything jumps while money moves', {
+          where: room,
+          words: `${cents(had)} before, then ${seen.map((x) => `${cents(x.now)} for ${((x.to - x.from) / 1000).toFixed(1)} s`).join(', ')}`,
+          same: 'sum jumps',
+        });
+      else if (seen.length) rec.notes.allThere = seen.map((x) => cents(x.now));
+      return done;
+    };
+    return market ? market.stillFor(watch) : watch();
+  };
   /** The straight way through a whole deed, so that nearly every session moves money. */
   const deeds = {
     async trade() {
@@ -620,11 +699,13 @@ export async function play(
     async 'money to the wallet'() {
       const amount = d.pick(['5', '25', '100', '1234.56']);
       step('withdraws', { amount });
-      await goTo('/money/move?do=withdraw');
-      const field = await find(/amount|how much/i);
-      if (field) await type(field, amount, false);
-      await see();
-      return finish(/arrive|on its way|left trading/i);
+      return allThere(async () => {
+        await goTo('/money/move?do=withdraw');
+        const field = await find(/amount|how much/i);
+        if (field) await type(field, amount, false);
+        await see();
+        return finish(/arrive|on its way|left trading/i);
+      });
     },
     async 'an order that waits'() {
       const coin = d.pick(COINS);
@@ -894,7 +975,9 @@ export async function play(
       const out = h.list
         .filter((x) => !x.off && (!h.top || x.inTop))
         .find(
-          (x) => /^(close|done|back|cancel|clear|not now|later|×|✕)\b/i.test(x.name) && !/position|trade|all|half|sells|buys/i.test(x.name),
+          (x) =>
+            /^(← ?)?(close|done|back|cancel|clear|not now|later|×|✕)\b/i.test(x.name) &&
+            !/position|trade|all|half|sells|buys/i.test(x.name),
         );
       const next = home ?? out;
       if (next) {
@@ -907,8 +990,14 @@ export async function play(
             for (const e of [document.scrollingElement, ...document.querySelectorAll('*')]) if (e && e.scrollTop > 0) e.scrollTop = 0;
           })
           .catch(() => {});
-        trail.push('Escape');
-        await page.keyboard.press('Escape');
+        // A phone has no Escape: there somebody taps beside what lies on top.
+        if (shape.touch && h.top && i % 2) {
+          trail.push('beside it');
+          await page.touchscreen.tap(Math.round(page.viewportSize().width / 2), 24).catch(() => {});
+        } else {
+          trail.push('Escape');
+          await page.keyboard.press('Escape');
+        }
       }
       await wait(900);
     }
@@ -1018,9 +1107,13 @@ async function main() {
   const market = arg('lively') ? livelyMarket(ready, dice(from)) : null;
   const others = new Map();
   const until = Date.now() + minutes * 60_000;
-  const todo = (plants.length ? plants : [null]).flatMap((plant, k) =>
-    Array.from({ length: count }, (_, i) => ({ plant, seed: from + i + k * 100 })),
-  );
+  // The same numbers once more: --only 12,40,77
+  const only = (arg('only') ?? '').split(',').filter(Boolean).map(Number);
+  const todo = only.length
+    ? only.map((seed) => ({ plant: null, seed }))
+    : (plants.length ? plants : [null]).flatMap((plant, k) =>
+        Array.from({ length: count }, (_, i) => ({ plant, seed: from + i + k * 100 })),
+      );
   const done = [];
   const worker = async () => {
     for (let next = todo.shift(); next && Date.now() < until; next = todo.shift()) {
