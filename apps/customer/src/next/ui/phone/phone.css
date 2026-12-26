@@ -3615,6 +3615,112 @@ body {
     line-height: 1;
   }
 }
+.ph .ph-safe {
+  & .ph-b-save {
+    text-align: center;
+  }
+  & .ph-s-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    & .ph-b-save {
+      flex: 1 1 0;
+    }
+  }
+  & .ph-s-summary {
+    display: grid;
+    gap: 6px;
+    padding-block: 4px 10px;
+    padding-inline: var(--pad);
+  }
+  & .ph-s-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--w3);
+    & strong {
+      font-size: 16px;
+      font-weight: 560;
+      color: var(--w1);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  & .ph-s-status {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--w2);
+    margin: 0;
+    & strong {
+      font-weight: 560;
+      color: var(--w1);
+      font-variant-numeric: tabular-nums;
+    }
+    &.warn strong {
+      color: var(--down);
+    }
+  }
+  & .ph-s-note {
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w3);
+    margin: 0;
+  }
+  & .ph-s-offer {
+    display: grid;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  & .ph-s-sub {
+    border-top: 1px solid rgba(var(--t1), 0.08);
+    padding-top: 8px;
+  }
+  & .ph-s-sub-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: var(--pad);
+    font-size: 12.5px;
+    font-weight: 540;
+    color: var(--w2);
+  }
+}
+.ph .ph-safe-dip {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(var(--t1), 0.05);
+  border: 1px solid rgba(var(--t1), 0.1);
+  margin-bottom: 8px;
+  & p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--w1);
+  }
+  & .ph-leave {
+    height: 44px;
+    width: 100%;
+    text-align: center;
+    border-radius: 10px;
+    background: var(--w1);
+    color: var(--ink, #0b0c10);
+    font-size: 14px;
+    font-weight: 580;
+  }
+  & .ph-still {
+    height: 38px;
+    width: 100%;
+    text-align: center;
+    border-radius: 10px;
+    background: transparent;
+    border: 1px solid rgba(var(--t1), 0.14);
+    color: var(--w2);
+    font-size: 13px;
+    font-weight: 540;
+  }
+}
 .ph .f-say.old {
   color: var(--w3);
 }

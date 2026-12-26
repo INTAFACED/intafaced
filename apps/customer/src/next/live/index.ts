@@ -631,6 +631,7 @@ const oneLine = createLines({
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
   noticeWays: alerts.ways,
   permission: () => readPermission(browserHost()),
+  extraLines: [safeMoney.line],
 });
 
 const plug: Plug = {

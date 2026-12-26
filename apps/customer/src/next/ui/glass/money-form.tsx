@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from '
 import { carried } from '../../base/carried.ts';
 import { did, type Did } from '../../base/command/did.ts';
 import { add, cmp, div, isDec, isZero, min, mul, plain as plainDec, sub, toPixel, toStep } from '../../base/dec.ts';
+import { oneLineOn } from '../../base/one-line.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import type { Gap, Money, Move, MoneyDraft, MoneyPreview, MoneyReviewed, Place, Where, Way } from '../../plug/money.ts';
@@ -424,7 +425,10 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
     ok = !!d && bad?.weight !== 'stops' && !way?.off,
     places = useKnown(money.places) ?? [],
-    m = useMarket(v?.risk?.market);
+    m = useMarket(v?.risk?.market),
+    safeOn = oneLineOn() && Boolean(plug.safeMoney);
+  useKnown(safeOn ? plug.safeMoney?.status : undefined);
+  const safeDip = safeOn && d && ok ? plug.safeMoney!.checkMove(d) : null;
   const end = (side: 'from' | 'to'): JSX.Element => {
     const w = t[side],
       other = side === 'from' ? t.to : t.from,
@@ -502,9 +506,23 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
           </Fact>
         ) : null}
       </div>
-      <Bright off={!ok} press={() => go(d, ok)} step={step}>
-        {d ? 'Review' : 'Type how much'}
-      </Bright>
+      {safeDip?.is === 'dip' && safeDip.line ? (
+        <div className="m-safe-dip" role="status">
+          <p>{safeDip.line.words}</p>
+          <div className="m-safe-acts">
+            <button type="button" className="m-leave" onClick={() => set({ text: '' })}>
+              {safeDip.line.button ?? 'Leave it'}
+            </button>
+            <button type="button" className="m-still" onClick={() => go(d, ok)}>
+              Still move
+            </button>
+          </div>
+        </div>
+      ) : (
+        <Bright off={!ok} press={() => go(d, ok)} step={step}>
+          {d ? 'Review' : 'Type how much'}
+        </Bright>
+      )}
     </>
   );
 }
@@ -817,14 +835,18 @@ function CopyBig({ text }: { text: string }): JSX.Element {
  * The review. The same rules as everywhere: read once, the last four of a new address typed and every named risk accepted where the engine asks
  * for them, then held until it fills. It goes out once; a lost answer is looked up and never sent again.
  */
-export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
+export function Review({ draft, leave }: { draft: MoneyDraft; leave?: () => void }): JSX.Element {
   const plug = usePlug(),
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpen(),
+    safeOn = oneLineOn() && Boolean(plug.safeMoney),
     [state, turn] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false);
+  useKnown(safeOn ? plug.safeMoney?.status : undefined);
+  const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
+  const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
   useGoing(state === 'sending');
   const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
@@ -853,6 +875,9 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
           return;
         }
         turn('sent');
+        if (draft.do === 'move' && draft.from === 'trading' && (draft.to === 'wallet' || draft.to === 'spending')) {
+          plug.safeMoney?.markWinHandled();
+        }
         did(plug, {
           words:
             draft.do === 'send'
@@ -959,12 +984,26 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
       ) : null}
       {/* It stands there from the first picture on, and everything else comes in above it. */}
       <div className="r-foot">
+        {isDip && state === 'read' ? (
+          <div className="m-safe-dip" role="status">
+            <p>{safeDip!.line!.words}</p>
+            <button
+              type="button"
+              className="m-leave"
+              onClick={() =>
+                leave ? leave() : open('go', { k: 'shift', from: draft.from, to: draft.do === 'move' ? draft.to : 'wallet' }, true)
+              }
+            >
+              {safeDip!.line!.button ?? 'Leave it'}
+            </button>
+          </div>
+        ) : null}
         {step && !r && !look.retired ? (
           <Bright press={() => {}} step={step}>
             {null}
           </Bright>
         ) : (
-          <Hold thumb off={!r || !ready || state !== 'read'} go={go}>
+          <Hold thumb off={!r || !ready || state !== 'read'} duration={isDip ? safeDip!.holdMs : undefined} go={go}>
             {state === 'sending'
               ? 'Sending…'
               : state === 'sent'

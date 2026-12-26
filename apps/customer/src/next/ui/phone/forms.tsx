@@ -9,6 +9,7 @@ import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { isMoneyMove, isOpen, oneLineOn } from '../../base/one-line.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import {
@@ -481,13 +482,17 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     account = useKnown(plug.account),
     positions = useKnown(plug.positions),
     bills = useKnown(plug.bills),
+    safeOn = oneLineOn() && Boolean(plug.safeMoney),
+    safeSetting = useKnown(safeOn ? plug.safeMoney?.setting : undefined),
+    safeLine = useKnown(safeOn ? plug.safeMoney?.line : undefined),
     hasBills = bills?.some((b) => !b.locked) ?? false,
+    hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     quote = useLive(plug.quote(market)),
     mark = known(quote)?.mark,
     marks = useMarks(a);
   useKnown(plug.previewChanges);
-  useKnown(hasBills ? plug.money?.places : undefined);
-  useKnown(hasBills ? plug.money?.gaps : undefined);
+  useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
+  useKnown(hasBills || hasSafeTarget ? plug.money?.gaps : undefined);
   const most = m?.maxLeverage || 1,
     up = side === 'long',
     [pulled, pull] = useState(page.lever ? String(page.lever) : ''),
@@ -586,7 +591,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
-    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills,
+    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
     impactNotice =
       !less && !blocked && !unread && trouble?.weight !== 'stops'
@@ -894,6 +899,23 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
               </button>
             ) : null}
           </p>
+        ) : safeOn && !less && !blocked && !unread && !trouble && !byLoss && safeLine ? (
+          <p className={`f-say impact${safeLine.unread ? ' unknown' : ''}`} role="status">
+            {hidden ? cover(safeLine.words) : safeLine.words}
+            {safeLine.button && (isMoneyMove(safeLine.press) || isOpen(safeLine.press)) ? (
+              <button
+                type="button"
+                className="f-cut"
+                onClick={() => {
+                  tick(4);
+                  if (isMoneyMove(safeLine.press)) open({ k: 'suremoney', draft: safeLine.press }, at);
+                  else if (isOpen(safeLine.press)) open({ k: 'money' }, at);
+                }}
+              >
+                {hidden ? cover(safeLine.button) : safeLine.button}
+              </button>
+            ) : null}
+          </p>
         ) : null}
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
         <div className="sh-end" />
@@ -972,13 +994,16 @@ export function SwapForm({
     account = useKnown(plug.account),
     positions = useKnown(plug.positions),
     bills = useKnown(plug.bills),
+    safeOn = oneLineOn() && Boolean(plug.safeMoney),
+    safeSetting = useKnown(safeOn ? plug.safeMoney?.setting : undefined),
     hasBills = bills?.some((b) => !b.locked) ?? false,
+    hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     buys = way === 'buy',
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null);
   useKnown(plug.previewChanges);
-  useKnown(hasBills ? plug.money?.places : undefined);
-  useKnown(hasBills ? plug.money?.gaps : undefined);
+  useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
+  useKnown(hasBills || hasSafeTarget ? plug.money?.gaps : undefined);
   const { amount: here, words: balance } = useSaleBalance(plug, a?.symbol);
   useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);
   const base = buys ? buysWith(account) : here,
@@ -1008,7 +1033,7 @@ export function SwapForm({
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
     ready = !!s?.draft,
-    hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills,
+    hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget,
     swapSizingPx = limit ?? (buys ? (swapPreview?.worst ?? swapPreview?.price ?? mark ?? null) : (swapPreview?.price ?? mark ?? null)),
     swapSums = shownOpenSums(swapPreview),
     impactNotice =
@@ -2014,7 +2039,11 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
   const draft: MoneyDraft | null = amount ? { do: 'move', asset: 'USDC', amount, from, to } : null,
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
-    ready = !!draft && bad?.weight !== 'stops';
+    ready = !!draft && bad?.weight !== 'stops',
+    safeOn = oneLineOn() && Boolean(plug.safeMoney);
+  useKnown(safeOn ? plug.safeMoney?.status : undefined);
+  const safeDip = safeOn && draft && ready ? plug.safeMoney!.checkMove(draft) : null;
+  const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
   /** The place that is taken already changes sides with the other one, and an amount counts only for the place it was typed for. */
   const lead = (x: Where, y: Where): void => {
     if (x !== from) {
@@ -2068,29 +2097,50 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
         />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
+        {isDip ? (
+          <div className="ph-safe-dip" role="status">
+            <p>{safeDip!.line!.words}</p>
+            <button
+              type="button"
+              className="ph-leave"
+              onClick={() => {
+                tick(4);
+                pick(null);
+                set('');
+              }}
+            >
+              {safeDip!.line!.button ?? 'Leave it'}
+            </button>
+            <button type="button" className="ph-still" onClick={() => draft && ready && open({ k: 'suremoney', draft }, at)}>
+              Still move
+            </button>
+          </div>
+        ) : null}
         <button type="button" className="f-link" onClick={() => lead(to, from)}>
           <Sign of="between" />
           The other way: {PLACE[to]} to {PLACE[from]}
         </button>
         <div className="sh-end" />
       </div>
-      <GoBar
-        off={!ready}
-        step={step}
-        press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-        note={way?.most ? <>{`${cash(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
-        answer={
-          bad?.weight === 'stops' ? (
-            plain(bad.words)
-          ) : v?.arrives ? (
-            <>
-              {exact(v.arrives)} arrives in {PLACE[to]}
-            </>
-          ) : null
-        }
-      >
-        Review
-      </GoBar>
+      {isDip ? null : (
+        <GoBar
+          off={!ready}
+          step={step}
+          press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
+          note={way?.most ? <>{`${cash(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
+          answer={
+            bad?.weight === 'stops' ? (
+              plain(bad.words)
+            ) : v?.arrives ? (
+              <>
+                {exact(v.arrives)} arrives in {PLACE[to]}
+              </>
+            ) : null
+          }
+        >
+          Review
+        </GoBar>
+      )}
     </>
   );
 }

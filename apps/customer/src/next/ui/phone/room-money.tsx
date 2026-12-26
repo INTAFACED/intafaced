@@ -1,10 +1,12 @@
 /** Phone Money room: where balances lie, what moves, and who you send to. */
 import { useState, type JSX } from 'react';
-import { cmp, isDec } from '../../base/dec.ts';
+import { cmp, isDec, round } from '../../base/dec.ts';
+import { money as fmtMoney } from '../../base/format.ts';
+import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { useCovered } from '../../base/veil.ts';
 import { countedIn } from '../../base/total.ts';
 import { usePart } from '../../base/use-live.ts';
-import type { Bill } from '../../plug.ts';
+import type { Bill, Dec } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import { Sign, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
@@ -36,19 +38,36 @@ const billDaysLeft = (b: Bill): number =>
 const billDueLabel = (left: number): string =>
   left < 0 ? 'overdue' : left === 0 ? 'due today' : left === 1 ? 'due tomorrow' : `in ${left}d`;
 
+function shortUsd(amount: Dec): string {
+  const whole = round(amount, 0, 'floor') === round(amount, 0, 'ceil');
+  return `$${fmtMoney(amount, { places: whole ? 0 : 2 })}`;
+}
+
 function PhoneBillAmount({ amount }: { amount: string }): JSX.Element {
   return <span className="ph-b-amt">{useCovered(cash(amount))}</span>;
 }
 
+function PhoneSafeFigure({ amount }: { amount: Dec }): JSX.Element {
+  return <strong>{useCovered(shortUsd(amount))}</strong>;
+}
+
 function PhoneBills(): JSX.Element | null {
   const plug = usePlug();
+  const open = useOpens();
   const who = useKnown(plug.who);
   const bills = useKnown(plug.bills);
+  const safeEnabled = oneLineOn() && Boolean(plug.safeMoney);
+  const safeStatus = useKnown(safeEnabled ? plug.safeMoney?.status : undefined);
+  const safeLine = useKnown(safeEnabled ? plug.safeMoney?.line : undefined);
+  const account = useKnown(safeEnabled ? plug.account : undefined);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [days, setDays] = useState('7');
   const [error, setError] = useState<string | null>(null);
+  const [editingSafe, setEditingSafe] = useState(false);
+  const [safeInput, setSafeInput] = useState('');
+  const [safeErr, setSafeErr] = useState<string | null>(null);
   if (!plug.bills || plug.mode === 'watching') return null;
   const list = bills ?? [];
 
@@ -90,10 +109,260 @@ function PhoneBills(): JSX.Element | null {
     setAdding(false);
   };
 
+  const openSafeEdit = (): void => {
+    setSafeInput(safeStatus?.target ?? safeStatus?.suggestedFromBills ?? '');
+    setSafeErr(null);
+    setEditingSafe(true);
+  };
+
+  const saveSafe = (): void => {
+    if (!who || who.as !== 'person') {
+      setSafeErr('Sign in before setting safe money.');
+      return;
+    }
+    const trimmed = safeInput.trim();
+    if (!trimmed) {
+      plug.safeMoney!.setTarget(null);
+      setSafeErr(null);
+      setEditingSafe(false);
+      return;
+    }
+    const clean = plainly(trimmed.replace(/^\$\s*/, ''));
+    if (!isDec(clean) || cmp(clean, '0') < 0) {
+      setSafeErr('Enter a dollar amount of zero or more.');
+      return;
+    }
+    if (!plug.safeMoney!.setTarget(clean)) {
+      setSafeErr('Your account is still loading. Try again in a moment.');
+      return;
+    }
+    setSafeErr(null);
+    setEditingSafe(false);
+  };
+
+  const billsBlock = adding ? (
+    <form
+      className="ph-b-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <label className="ph-b-field">
+        <span>Bill</span>
+        <input type="text" value={name} placeholder="Rent on the 1st" maxLength={40} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="ph-b-pair">
+        <label className="ph-b-field">
+          <span>Amount ($)</span>
+          <input type="text" inputMode="decimal" value={amount} placeholder="2500" onChange={(e) => setAmount(e.target.value)} />
+        </label>
+        <label className="ph-b-field">
+          <span>Due in (days)</span>
+          <input type="number" min={0} max={45} value={days} onChange={(e) => setDays(e.target.value)} />
+        </label>
+      </div>
+      {error ? (
+        <p className="words ph-b-err" role="status">
+          {error}
+        </p>
+      ) : null}
+      <button type="submit" className="ph-b-save">
+        Save bill
+      </button>
+    </form>
+  ) : list.length === 0 ? (
+    <p className="words">
+      {safeEnabled
+        ? 'Add upcoming bills (next 45 days) to fold them into the same safe-money figure.'
+        : 'Add bills due in the next 45 days so orders warn before putting them short.'}
+    </p>
+  ) : (
+    <ul className="ph-b-list">
+      {list.map((b) => (
+        <li key={b.id} className="ph-b-row">
+          <span className="ph-b-name">
+            <b>{b.name}</b>
+            <small>{billDueLabel(billDaysLeft(b))}</small>
+          </span>
+          <PhoneBillAmount amount={b.amount} />
+          <button
+            type="button"
+            className="ph-b-del"
+            aria-label={`Remove ${b.name}`}
+            onClick={() => plug.bills!.set(list.filter((x) => x.id !== b.id))}
+          >
+            ×
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (!safeEnabled) {
+    return (
+      <Pane className="ph-bills" label="Upcoming bills">
+        <Title
+          more={
+            <button
+              type="button"
+              className="ph-b-add"
+              onClick={() => {
+                setAdding((v) => !v);
+                setError(null);
+              }}
+            >
+              {adding ? 'Cancel' : '+ Add bill'}
+            </button>
+          }
+        >
+          Upcoming bills
+        </Title>
+        {billsBlock}
+      </Pane>
+    );
+  }
+
+  const configured = Boolean(safeStatus?.configured && safeStatus.target && cmp(safeStatus.target, '0') > 0);
+  const showSafeForm = editingSafe || !configured;
+  const placeWord = safeStatus?.singleBalanceExchange ? 'has left the exchange' : 'is outside trading';
+  const tradingDollars = account?.inTrading ?? account?.equity ?? null;
+  const showTradingNote = Boolean(
+    configured &&
+    safeStatus &&
+    !safeStatus.covered &&
+    safeStatus.outsideSafe !== null &&
+    tradingDollars !== null &&
+    cmp(tradingDollars, '0') > 0,
+  );
+  const winLine = safeLine?.moment === 'win' && isMoneyMove(safeLine.press) ? safeLine : null;
+
   return (
-    <Pane className="ph-bills" label="Upcoming bills">
+    <Pane className="ph-bills ph-safe" label="Safe money">
       <Title
         more={
+          configured ? (
+            <button type="button" className="ph-b-add" onClick={() => (editingSafe ? setEditingSafe(false) : openSafeEdit())}>
+              {editingSafe ? 'Cancel' : 'Change'}
+            </button>
+          ) : null
+        }
+      >
+        Safe money
+      </Title>
+      {showSafeForm ? (
+        <form
+          className="ph-b-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveSafe();
+          }}
+        >
+          <label className="ph-b-field">
+            <span>How much money must stay safe?</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={safeInput}
+              placeholder={safeStatus?.suggestedFromBills ? shortUsd(safeStatus.suggestedFromBills) : '2,500'}
+              onChange={(e) => setSafeInput(e.target.value)}
+            />
+          </label>
+          {safeErr ? (
+            <p className="words ph-b-err" role="status">
+              {safeErr}
+            </p>
+          ) : null}
+          <div className="ph-s-btns">
+            <button type="submit" className="ph-b-save">
+              Keep safe
+            </button>
+            {editingSafe && safeStatus?.explicitTarget ? (
+              <button
+                type="button"
+                className="ph-b-add"
+                onClick={() => {
+                  plug.safeMoney!.setTarget(null);
+                  setEditingSafe(false);
+                  setSafeErr(null);
+                }}
+              >
+                Clear
+              </button>
+            ) : null}
+          </div>
+        </form>
+      ) : (
+        <div className="ph-s-summary">
+          <div className="ph-s-head">
+            <span>Must stay safe</span>
+            <PhoneSafeFigure amount={safeStatus!.target!} />
+          </div>
+          {safeStatus?.outsideSafe === null ? (
+            <p className="ph-s-status" role="status">
+              {safeStatus.unknownReason ?? 'We can’t check how much of your safe money is outside trading right now.'}
+            </p>
+          ) : safeStatus?.covered ? (
+            <p className="ph-s-status" role="status">
+              <PhoneSafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}.
+            </p>
+          ) : safeStatus ? (
+            <>
+              <p className="ph-s-status warn" role="status">
+                <PhoneSafeFigure amount={safeStatus.outsideSafe!} /> {placeWord}
+                {safeStatus.shortfall ? (
+                  <>
+                    {' '}
+                    — <PhoneSafeFigure amount={safeStatus.shortfall} /> short.
+                  </>
+                ) : (
+                  '.'
+                )}
+              </p>
+              {showTradingNote ? <p className="ph-s-note">Money in trading can be lost, so it never counts as safe.</p> : null}
+              {safeStatus.inTransitToSafe && cmp(safeStatus.inTransitToSafe, '0') > 0 ? (
+                <p className="ph-s-note">
+                  <PhoneSafeFigure amount={safeStatus.inTransitToSafe} /> is already on its way out.
+                </p>
+              ) : null}
+              {safeStatus.moveOffer ? (
+                <div className="ph-s-offer">
+                  <button
+                    type="button"
+                    className="ph-b-save"
+                    onClick={() => open({ k: 'suremoney', draft: safeStatus.moveOffer!.draft }, -1)}
+                  >
+                    Move {shortUsd(safeStatus.moveOffer.amount)}
+                  </button>
+                  <small className="ph-s-note">
+                    {cmp(safeStatus.moveOffer.fee, '0') > 0
+                      ? `${shortUsd(safeStatus.moveOffer.arrives)} arrives (${safeStatus.moveOffer.fee} USDC fee). `
+                      : ''}
+                    Needs your wallet signature.
+                  </small>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+          {winLine && safeStatus?.covered ? (
+            <div className="ph-s-offer" role="status">
+              <p className="ph-s-status">{winLine.words}</p>
+              {winLine.button ? (
+                <button
+                  type="button"
+                  className="ph-b-save"
+                  onClick={() => open({ k: 'suremoney', draft: winLine.press as Extract<typeof winLine.press, { do: 'move' }> }, -1)}
+                >
+                  {winLine.button}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
+      <div className="ph-s-sub">
+        <div className="ph-s-sub-head">
+          <span>Upcoming bills</span>
           <button
             type="button"
             className="ph-b-add"
@@ -104,64 +373,9 @@ function PhoneBills(): JSX.Element | null {
           >
             {adding ? 'Cancel' : '+ Add bill'}
           </button>
-        }
-      >
-        Upcoming bills
-      </Title>
-      {adding ? (
-        <form
-          className="ph-b-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <label className="ph-b-field">
-            <span>Bill</span>
-            <input type="text" value={name} placeholder="Rent on the 1st" maxLength={40} onChange={(e) => setName(e.target.value)} />
-          </label>
-          <div className="ph-b-pair">
-            <label className="ph-b-field">
-              <span>Amount ($)</span>
-              <input type="text" inputMode="decimal" value={amount} placeholder="2500" onChange={(e) => setAmount(e.target.value)} />
-            </label>
-            <label className="ph-b-field">
-              <span>Due in (days)</span>
-              <input type="number" min={0} max={45} value={days} onChange={(e) => setDays(e.target.value)} />
-            </label>
-          </div>
-          {error ? (
-            <p className="words ph-b-err" role="status">
-              {error}
-            </p>
-          ) : null}
-          <button type="submit" className="ph-b-save">
-            Save bill
-          </button>
-        </form>
-      ) : list.length === 0 ? (
-        <p className="words">Add bills due in the next 45 days so orders warn before putting them short.</p>
-      ) : (
-        <ul className="ph-b-list">
-          {list.map((b) => (
-            <li key={b.id} className="ph-b-row">
-              <span className="ph-b-name">
-                <b>{b.name}</b>
-                <small>{billDueLabel(billDaysLeft(b))}</small>
-              </span>
-              <PhoneBillAmount amount={b.amount} />
-              <button
-                type="button"
-                className="ph-b-del"
-                aria-label={`Remove ${b.name}`}
-                onClick={() => plug.bills!.set(list.filter((x) => x.id !== b.id))}
-              >
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+        </div>
+        {billsBlock}
+      </div>
     </Pane>
   );
 }

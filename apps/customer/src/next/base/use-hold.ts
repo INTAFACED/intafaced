@@ -67,10 +67,11 @@ export interface Holding {
     onKeyUp(e: KeyboardEvent): void;
   };
 }
-export function useHold(off: boolean, go: () => void): Holding {
+export function useHold(off: boolean, go: () => void, duration: number = HOLD): Holding {
   const [held, hold] = useState(false),
     run = useRef(go),
     shut = useRef(off),
+    holdMs = Number.isFinite(duration) ? Math.max(HOLD, Math.round(duration)) : HOLD,
     now = useRef<{ end(): void; left(at: number): void } | null>(null);
   run.current = go;
   shut.current = off;
@@ -108,7 +109,7 @@ export function useHold(off: boolean, go: () => void): Holding {
       if (e.clientX < b.left - SLIP || e.clientX > b.right + SLIP || e.clientY < b.top - SLIP || e.clientY > b.bottom + SLIP) stop();
     };
     const left = (at: number): void => {
-      if (at - began >= HOLD && !shut.current) done();
+      if (at - began >= holdMs && !shut.current) done();
       else stop();
     };
     const up = (e: globalThis.PointerEvent): void => {
@@ -124,7 +125,7 @@ export function useHold(off: boolean, go: () => void): Holding {
       const t = performance.now();
       still += Math.max(0, t - was - STEP);
       was = t;
-      if (t - first < HOLD) frame = requestAnimationFrame(tick);
+      if (t - first < holdMs) frame = requestAnimationFrame(tick);
       // Also when all is well it lets what already waits in line be told first.
       else full(late > LOST || still > LOST ? LATE : 0);
     };

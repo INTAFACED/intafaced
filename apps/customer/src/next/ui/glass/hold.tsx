@@ -11,23 +11,30 @@ export function Hold({
   red,
   go,
   thumb,
+  duration,
   children,
 }: {
   off: boolean;
   red?: boolean;
   go(): void;
   /** On the phone: sliding off it lets go, and it doesn't take the focus. */ thumb?: boolean;
+  /** Optional longer hold duration in ms (never shorter than `HOLD`). Used when moving safe money into trading. */ duration?: number;
   children: ReactNode;
 }): JSX.Element {
   const [out, send] = useState(false),
     [short, tell] = useState(false),
     was = useRef(false),
     el = useRef<HTMLButtonElement>(null),
-    { held, on } = useHold(off, () => {
-      was.current = false;
-      send(true);
-      go();
-    });
+    holdMs = duration !== undefined && Number.isFinite(duration) ? Math.max(HOLD, Math.round(duration)) : HOLD,
+    { held, on } = useHold(
+      off,
+      () => {
+        was.current = false;
+        send(true);
+        go();
+      },
+      holdMs,
+    );
   useOn([], () => {
     if (!thumb) el.current?.focus({ preventScroll: true });
   });
@@ -58,7 +65,7 @@ export function Hold({
       onClick={(e) => e.preventDefault()}
     >
       <span>{words}</span>
-      <i aria-hidden style={{ transitionDuration: held ? `${HOLD}ms` : '140ms' }}>
+      <i aria-hidden style={{ transitionDuration: held ? `${holdMs}ms` : '140ms' }}>
         <b>{words}</b>
       </i>
     </button>

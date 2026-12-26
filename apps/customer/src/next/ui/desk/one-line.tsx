@@ -44,7 +44,7 @@ export function runDeskLinePress(
     return;
   }
   if (isMoneyMove(press)) {
-    shell.go('money', undefined, press.do === 'move' ? 'move' : 'send');
+    shell.go('money', undefined, press.do === 'send' ? 'send' : press.from === 'trading' && press.to === 'wallet' ? 'withdraw' : 'move');
     return;
   }
   if (isOpen(press)) {
