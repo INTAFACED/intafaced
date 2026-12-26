@@ -13,7 +13,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
-import { lookOnlyWords } from '../borrowed.ts';
+import { borrowedNow, lookOnlyWords } from '../borrowed.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { dollars } from '../dollars.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
@@ -345,8 +345,19 @@ function steps(s: Seen): { row: Row; also: string }[] {
     const next = who.next;
     add('sign in start session connect wallet', 'next', next.words, who.blocked ?? '', { to: 'go', run: () => void next.start() });
   }
-  if (plug.mode === 'watching') add('back own mine stop watching', 'mine', 'Back to your own account', '', { to: 'look', address: null });
-  else {
+  // In every room where another account stands: "Leave it first" has to be something that can be typed.
+  if (borrowedNow(plug))
+    add(
+      'leave back own mine stop watching looking borrowed',
+      'mine',
+      who?.as === 'visitor' ? 'Leave this account' : 'Back to your own account',
+      '',
+      {
+        to: 'look',
+        address: null,
+      },
+    );
+  if (plug.mode !== 'watching') {
     if (positions)
       add(
         'flatten panic exit get me out all positions',

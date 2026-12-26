@@ -260,7 +260,7 @@ it('asks on the line itself where the box has no window, and only the next press
 // Catches: somebody without an account asked to put a copy in place of an account they don't have, again after every yes, with no way on.
 it('shows a visitor the account behind a typed address on Home, and asks them nothing', async () => {
   const address = `0x${'9'.repeat(40)}`;
-  const found = partial<Found>({ address, at: 1 });
+  const found = partial<Found>({ address, at: 1, trades: [] });
   const read = vi.fn(async (): Promise<CopyNow> => ({ at: 'read', found, asks: null, refused: null, made: null, visiting: true }));
   const visit = vi.fn();
   const copy = partial<NonNullable<Plug['copy']>>({ now: live<CopyNow>({ at: 'none' }), read });
@@ -286,7 +286,7 @@ it('shows a visitor the account behind a typed address on Home, and asks them no
 it('offers the yes to a reading only under the address it was sent for', async () => {
   const [key, other] = [`0x${'5'.repeat(40)}`, `0x${'6'.repeat(40)}`];
   let now: CopyNow = { at: 'none' };
-  const found = partial<Found>({ address: `0x${'7'.repeat(40)}`, at: 1, byKey: 'That is a key that only trades.' });
+  const found = partial<Found>({ address: `0x${'7'.repeat(40)}`, at: 1, trades: [], byKey: 'That is a key that only trades.' });
   const read = vi.fn(
     async (): Promise<CopyNow> => (now = { at: 'read', found, asks: 'You have already traded here.', refused: null, made: null }),
   );
@@ -327,7 +327,7 @@ function withWallet(wallet: string) {
 it('offers the trades of the wallet somebody signs in with', async () => {
   const wallet = `0x${'8'.repeat(40)}`;
   let now: CopyNow = { at: 'none' };
-  const found = partial<Found>({ address: wallet, at: 1 });
+  const found = partial<Found>({ address: wallet, at: 1, trades: [] });
   const read = vi.fn(
     async (): Promise<CopyNow> => (now = { at: 'read', found, asks: 'You have already traded here.', refused: null, made: null }),
   );
@@ -825,7 +825,7 @@ it.each(['typed', 'saved'])('a %s address needs a new press when another reading
       (now = {
         at: 'read',
         revision: ++revision,
-        found: partial<Found>({ address, at: 1 }),
+        found: partial<Found>({ address, at: 1, trades: [] }),
         asks: 'You have traded here.',
         made: null,
         refused: null,
@@ -894,6 +894,37 @@ it('borrows a public account by what somebody types, and goes Home before it sho
   box.open();
   box.type('borrow');
   expect(box.read().rows.map((r) => r.title)).not.toContain('Again: Borrow a public account, do it');
+  vi.unstubAllGlobals();
+});
+
+// Catches: "Leave it first" on Home beside a borrowed account, and nothing that answers to "leave".
+it('leaves a borrowed account on Home by its word, and only while one stands there', async () => {
+  vi.stubGlobal('location', { origin: 'https://here.example' });
+  const went: unknown[] = [];
+  const look = vi.fn(async () => ({ address: '', back: '/home' }));
+  const found = partial<Found>({ address: null, at: 1, trades: [] });
+  let now: CopyNow = { at: 'read', found, asks: null, refused: null, made: null, visiting: true };
+  const copy = partial<NonNullable<Plug['copy']>>({
+    now: { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
+    desk: (own) => ({ ...own, mode: 'watching', look }),
+  });
+  const who = live({ as: 'person' as const, name: null, blocked: null });
+  const box = new Command(partial<Plug>({ ...plug, look: undefined, mode: 'practice', copy, who }), {
+    here: () => null,
+    open: () => undefined,
+    visit: (to) => void went.push(to),
+  });
+  box.open();
+  box.type('leave');
+  expect(box.read().rows[0]).toMatchObject({ title: 'Back to your own account' });
+  box.run(box.read().rows[0]!);
+  await vi.waitFor(() => expect(went).toHaveLength(1));
+  expect(look).toHaveBeenCalledWith(null);
+
+  now = { at: 'none' };
+  box.open();
+  box.type('leave');
+  expect(box.read().rows.map((r) => r.title)).not.toContain('Back to your own account');
   vi.unstubAllGlobals();
 });
 
