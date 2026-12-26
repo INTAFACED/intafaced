@@ -150,7 +150,7 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   const room = page.getByRole('region', { name: 'Trading', exact: true });
   await expect(room.locator('strong')).toHaveText(cash(equity), wait);
   await expect(room.getByRole('button', { name: /^Can leave now/ })).toContainText(cash(withdrawable), wait);
-  await expect(money.getByRole('button', { name: /^Dollars in trading/ })).toContainText(cash(withdrawable), wait);
+  await expect(money.getByRole('button', { name: /^Free in trading/ })).toContainText(cash(withdrawable), wait);
   await expect(money.getByRole('button', { name: /^Kept back/ })).toContainText(cash(equity - withdrawable), wait);
   expect(walletInPage.sends.length).toBe(1);
   expect(await chainUsd(owner)).toBe(initial);

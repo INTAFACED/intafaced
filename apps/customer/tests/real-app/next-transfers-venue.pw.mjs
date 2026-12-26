@@ -39,7 +39,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     const { equity, withdrawable } = await read('/account-summary');
     const show = (n) => '$' + BigInt(n).toLocaleString('en-US') + '.00';
     expect(show(equity)).toBe(total);
-    await expect(page.getByRole('button', { name: /^Dollars in trading/ }).getByText(/^\$/)).toHaveText(show(withdrawable), wait);
+    await expect(page.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/)).toHaveText(show(withdrawable), wait);
   };
   const receipt = async (lead, expected, fee) => {
     const panel = page.getByRole('region', { name: 'Move, send, add' });

@@ -83,7 +83,7 @@ test('J-derivatives-25 #4 buy 0.01 BTC in trading while Spending keeps every cen
   if (await ask.isVisible()) await openWallet(page);
   await expect(coin).toContainText(shown, wait);
   const account = await read('/account-summary');
-  await expect(button(money, /^Dollars in trading/)).toContainText(cash(toUnits(account.withdrawable)), wait);
+  await expect(button(money, /^Free in trading/)).toContainText(cash(toUnits(account.withdrawable)), wait);
   await expect(button(money, /^Spending/)).toContainText(cash(spending), wait);
   await expect(page.getByRole('region', { name: 'Spending', exact: true }).getByRole('button', { name: /Bitcoin|\bBTC\b/ })).toHaveCount(0);
   expect(await balance()).toBe(spending);
