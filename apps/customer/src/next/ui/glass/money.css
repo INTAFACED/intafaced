@@ -158,6 +158,16 @@
     }
   }
 }
+@container (max-width: 480px) {
+  .money .m-keys:has(> :nth-child(4)) em {
+    &.whole {
+      display: none;
+    }
+    &.brief {
+      display: inline;
+    }
+  }
+}
 .money .m-keys {
   display: flex;
   gap: 4px;
@@ -1922,11 +1932,11 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: end;
-    column-gap: 0.3em;
     height: 1lh;
   }
   & .l-sums i {
     font-style: normal;
+    white-space: pre;
   }
 }
 .money .mo-lines {
@@ -2380,6 +2390,25 @@
   }
 }
 @media (max-height: 710px) {
+  /* Every line of the month at once, in two columns, where one below the other would leave the last ones out of sight. */
+  .money .months .mo-lines {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: space-evenly;
+    column-gap: 26px;
+  }
+  .money .months .mo-line {
+    gap: 8px;
+    & > i {
+      display: none;
+    }
+    & .name {
+      flex: 1 1 0;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
   .money {
     grid-template-rows: minmax(410px, 1fr) minmax(0, 212px);
   }
