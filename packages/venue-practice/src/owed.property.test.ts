@@ -207,7 +207,7 @@ async function play(seed: number, pays: 'at once' | 'late', steps: number): Prom
   return end;
 }
 
-const SEEDS = Number(process.env.OWED_SEEDS ?? 10);
+const SEEDS = Number(process.env.OWED_SEEDS ?? 12);
 const FIRST_SEED = Number(process.env.OWED_FIRST_SEED ?? 1);
 
 // Catches: an hour that comes to something else for the account because it was paid later: after a trade, a part that was closed, a margin that
