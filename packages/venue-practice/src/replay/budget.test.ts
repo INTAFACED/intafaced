@@ -587,8 +587,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     });
     expect(manyRes.ok).toBe(false);
     if (!manyRes.ok) {
-      expect(manyRes.words).toContain('more than 2,000 trades');
-      expect(manyRes.words).toContain('25 open markets together (limit 24)');
+      expect(manyRes.words).toContain('traded 25 markets at once. We can replay up to 24');
     }
   });
 
