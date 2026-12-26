@@ -65,6 +65,16 @@ describe('what a trade made so far', () => {
     expect(soFar(held('short', '2'), turned, [])).toMatchObject({ net: '-0.2', parted: false });
   });
 
+  // Catches: a trade called their own though an order that came along with a copied account opened it. Such an order never carries our fee.
+  it('says that a trade was sent from here only when the order that opened it carried our fee', () => {
+    const [mine, theirs] = [{ ...fill(0, 'buy', '1', '100', '0', '0.05'), builderFee: '0.005' }, fill(0, 'buy', '1', '100', '0', '0.05')];
+    const more = { ...fill(5, 'buy', '1', '100', '1', '0.05'), builderFee: '0.005' };
+    expect(soFar(held('long', '1'), [mine], [])?.ours).toBe(true);
+    expect(soFar(held('long', '1'), [theirs], [])?.ours).toBeUndefined();
+    // adding to it later doesn't make it theirs
+    expect(soFar(held('long', '2'), [theirs, more], [])?.ours).toBeUndefined();
+  });
+
   // Catches a rounding remainder assigned to both the closed trade and the new position.
   it.each(['0.1', '-0.1', '0.000000000000000001'])('counts the reversal fee of %s exactly once', (fee) => {
     const fills = [fill(0, 'buy', '1', '100', '0', '0'), fill(5, 'sell', '3', '100', '1', fee)];

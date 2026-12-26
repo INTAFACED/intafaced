@@ -241,6 +241,8 @@ export interface Position {
    */
   carry?: { next: Time; amount: Dec; day: Dec } | null;
   openedAt: Time | null;
+  /** The order that opened it was sent from here. Absent: it wasn't, as with one that came along with a copied account, or nobody can tell. */
+  sentHere?: true;
   /** What it did in the last 24 hours, fees and funding included, and only since it was opened. Null: the price of then isn't known. */
   day?: Dec | null;
   /** What couldn't be read. A null there is no answer: never "can't be liquidated", never "cost nothing". For stops see `guardsRead`. */
