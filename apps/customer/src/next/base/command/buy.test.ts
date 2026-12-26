@@ -1,9 +1,10 @@
 /** "Buy", and "close" without an account, with the engine's own reader behind the line, as the Mac's Home and the phone show it. TEST figures. */
 import { describe, expect, it, vi } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote } from '../../plug.ts';
-import type { AlertLook } from '../../plug/markets.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import { Command } from './command.ts';
+
+type Daily = NonNullable<Plug['daily']>;
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -104,8 +105,11 @@ it('offers signing in to a visitor who types what only an account can do, and ne
     orders: unread,
     account: unread,
     rest: partial<NonNullable<Plug['rest']>>({ find: () => [], rules: unread }),
-    daily: partial<NonNullable<Plug['daily']>>({
-      alerts: partial<NonNullable<Plug['daily']>['alerts']>({ ...unread, look: () => partial<AlertLook>({}) }),
+    daily: partial<Daily>({
+      alerts: partial<Daily['alerts']>({ ...unread, ways: unread, look: () => ({ way: 'up', away: '0.2', problem: null }) }),
+      lists: partial<Daily['lists']>(unread),
+      inbox: partial<Daily['inbox']>(unread),
+      find: () => [],
     }),
     say: createSay({
       markets,
