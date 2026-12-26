@@ -55,6 +55,20 @@ describe('whose own rules are watched, on Postgres', () => {
     expect(await store.blocking('another-venue', NOW)).toEqual([]);
   });
 
+  // Catches: a day that was over on a borrowed account and stays over on the person's own, or a copy that opens the day they had closed before it.
+  it('forgets only a limit that was reached since the copy was taken', async () => {
+    const store = new SqlDailyLossLimitStore(db!.sql);
+    const active = { mode: 'blocking', limit: parseAmount('500') } as const;
+    for (const n of [7, 8])
+      await store.update(who(n), () => ({ ...who(n), asset: 'USDC', active, pending: null, createdAt: NOW, updatedAt: NOW }));
+    for (const n of [7, 8]) await store.noteReached(who(n), NOW, later(-60_000));
+    await store.forgetReached(who(7), later(1));
+    expect((await store.get(who(7)))?.reachedAt).toEqual(NOW);
+    await store.forgetReached(who(7), NOW);
+    expect(await store.get(who(7))).toMatchObject({ active, reachedAt: null });
+    expect((await store.get(who(8)))?.reachedAt).toEqual(NOW);
+  });
+
   it('is everybody who asked for no new trades until later', async () => {
     const store = new SqlCoolDownStore(db!.sql);
     for (const [n, heldUntil] of [later(60_000), later(-1), null].entries())
