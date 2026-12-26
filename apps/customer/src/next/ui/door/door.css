@@ -165,6 +165,15 @@
 .dr .dr-soon > button {
   align-self: flex-start;
 }
+/* Mostly the answer is there at once: a sentence that nobody can read in time isn't shown. */
+.dr .dr-soon .dr-late {
+  animation: dr-late 0s 0.6s both;
+}
+@keyframes dr-late {
+  from {
+    visibility: hidden;
+  }
+}
 .dr form footer {
   display: flex;
   align-items: center;
