@@ -1,8 +1,9 @@
 /**
- * Plain-English one-sentence + one-button formatter for BEST CUT (`moment: 'open'`, `urgency: 'forced'`).
+ * Plain-English one-sentence + one-button formatter and review sentence for BEST CUT (`moment: 'open'`, `urgency: 'forced'`).
  *
  * Reuses `live/risk/words.ts` and `live/orders/words.ts` so every dollar and percent matches the rest of the app.
- * Every sentence traces to exact decimal figures in `Line.figures`. Calm accounts return `null`.
+ * Zero trader jargon, <= 12 words in the main sentence, <= 2 words on the button, and exact before/after drop figures
+ * on the review screen: "Now a 7.6% drop closes both trades. Afterwards it takes 10%."
  */
 import { dec, SCALE, ZERO, type Scaled } from '../../../../data/decimal.ts';
 import type { Dec, MarketId } from '../../../plug.ts';
@@ -10,33 +11,47 @@ import type { Line, LineFigure } from '../../../plug/lines.ts';
 import { lineId } from '../speakers.ts';
 import { coinOf } from '../../orders/words.ts';
 import { cash, pct } from '../../risk/words.ts';
-import type { OrdinaryFallDirection } from './ordinary-fall.ts';
-import type { BestCutResult, PoolCutPlan, SingleTradeCut } from './solver.ts';
+import type { FallBasis, OrdinaryFallDirection } from './ordinary-fall.ts';
+import type { BestCutResult, PoolCutPlan, PoolDropBenefit, SingleTradeCut } from './solver.ts';
 
 export interface FallLabel {
-  /** Exact adverse move share, e.g. `"0.08"` for 8%. */
+  /** Exact adverse move share, e.g. `"0.1"` for 10%. */
   readonly headlineMove: Dec;
   readonly direction: OrdinaryFallDirection;
+  readonly basis?: FallBasis;
 }
 
 export interface CutWordsOptions {
-  /** Headline move description from `ordinaryFall` (or caller-supplied crash label). */
+  /** Headline move description from `worstDayTogether` / `worstWeekTogether` / `ordinaryFall`. */
   readonly fall?: FallLabel | null;
+  /** Exact before/after liquidation drop benefit computed by `poolLiquidationDrop`. */
+  readonly benefit?: PoolDropBenefit | null;
   /** When true (e.g. while initial history is still loading), stay silent instead of showing an unread notice. */
   readonly quietOnUnknown?: boolean;
 }
 
-/** Format a fall share cleanly: "An 8% drop", "A 12.5% rise", "An 8% move". */
+function articleFor(numText: string): 'A' | 'An' {
+  return numText.startsWith('8') || numText.startsWith('11') || numText.startsWith('18') ? 'An' : 'A';
+}
+
+function formatTenthsPct(shareDec: Dec, mode: 'nearest' | 'floor'): string | null {
+  const share = dec(shareDec);
+  if (share === null || share <= ZERO) return null;
+  const tenths = mode === 'floor' ? (share * 1000n) / SCALE : (share * 1000n + SCALE / 2n) / SCALE;
+  if (tenths <= 0n) return '0.1%';
+  const whole = tenths % 10n === 0n;
+  return whole ? `${tenths / 10n}%` : `${tenths / 10n}.${tenths % 10n}%`;
+}
+
+/** Format a fall share cleanly: "A 10% drop", "An 8% drop", "An 18.7% rise" (floored to 0.1% so it never exceeds afterDrop). */
 function fallLead(fall: FallLabel | null | undefined): string {
-  if (!fall) return 'A usual week’s move';
-  const share = dec(fall.headlineMove);
-  if (share === null || share <= ZERO) return 'A usual week’s move';
-  const roundedTenths = (share * 1000n + SCALE / 2n) / SCALE;
-  const whole = roundedTenths % 10n === 0n;
-  const numText = whole ? `${roundedTenths / 10n}%` : `${roundedTenths / 10n}.${roundedTenths % 10n}%`;
-  const lead = numText.startsWith('8') || numText === '11%' || numText === '18%' ? 'An' : 'A';
+  const fallback =
+    fall?.basis === 'worst-day' ? 'Last year’s worst day' : fall?.basis === 'worst-week' ? 'Last year’s worst week' : 'A bad move';
+  if (!fall) return fallback;
+  const numText = formatTenthsPct(fall.headlineMove, 'floor');
+  if (!numText) return fallback;
   const noun = fall.direction === 'drop' ? 'drop' : fall.direction === 'rise' ? 'rise' : 'move';
-  return `${lead} ${numText} ${noun}`;
+  return `${articleFor(numText)} ${numText} ${noun}`;
 }
 
 function tradesAffected(symbols: readonly MarketId[]): string {
@@ -70,26 +85,36 @@ function singleCutPhrasing(plan: SingleTradeCut): { readonly ask: string; readon
   const dollars = cash(dec(plan.cutNotional) ?? ZERO);
   return {
     ask: `${verb} ${dollars} of ${coin}?`,
-    button: `${shortVerb} ${dollars} of ${coin}`,
+    button: `${shortVerb} ${dollars}`,
   };
 }
 
 function plainUnknown(raw: string | undefined): string {
-  if (!raw) return 'Your open trades can’t be checked against a usual week’s move right now.';
+  if (!raw) return 'Your open trades can’t be checked against a bad day right now.';
   const low = raw.toLowerCase();
-  if (low.includes('portfolio margin')) return 'Portfolio margin accounts can’t be checked against a drop here yet.';
-  if (low.includes('history') || low.includes('past prices')) return 'Not enough past prices yet to check your open trades against a drop.';
-  if (low.includes('order book') || low.includes('depth')) return 'Order book depth isn’t enough right now to price a safe cut.';
+  if (low.includes('portfolio margin')) return 'This account type can’t be checked against a drop here yet.';
+  if (low.includes('history') || low.includes('past prices')) return 'Not enough past prices yet to check your open trades.';
+  if (low.includes('order book') || low.includes('depth')) return 'Not enough live buyers or sellers right now to price a safe cut.';
   if (low.includes('fee')) return 'Trading fees aren’t loaded yet, so a safe cut can’t be checked.';
   if (low.includes('margin') || low.includes('tier') || low.includes('equity'))
-    return 'The exchange’s margin figures aren’t fully loaded right now.';
-  return 'Your open trades can’t be checked against a usual week’s move right now.';
+    return 'The exchange’s account figures aren’t fully loaded right now.';
+  return 'Your open trades can’t be checked against a bad day right now.';
 }
 
-function figuresOf(plan: PoolCutPlan, fall: FallLabel | null | undefined): readonly LineFigure[] {
+function figuresOf(
+  plan: PoolCutPlan,
+  fall: FallLabel | null | undefined,
+  benefit: PoolDropBenefit | null | undefined,
+): readonly LineFigure[] {
   const base: LineFigure[] = [];
   if (fall && (dec(fall.headlineMove) ?? ZERO) > ZERO) {
     base.push({ name: 'fall', amount: fall.headlineMove, unit: 'share' });
+  }
+  if (benefit) {
+    base.push({ name: 'beforeDrop', amount: benefit.beforeDrop, unit: 'share' });
+    if (benefit.afterDrop !== null) {
+      base.push({ name: 'afterDrop', amount: benefit.afterDrop, unit: 'share' });
+    }
   }
   base.push({ name: 'stake', amount: plan.stake, unit: 'USDC' });
   if (plan.kind === 'single') {
@@ -110,6 +135,55 @@ function figuresOf(plan: PoolCutPlan, fall: FallLabel | null | undefined): reado
     );
   }
   return base;
+}
+
+/**
+ * Plain one-thought explanation shown on the review screen saying exactly what the press buys:
+ * e.g. `"Now a 7.6% drop closes both trades. Afterwards it takes 10%."`
+ * Rounds `afterDrop` conservatively DOWN so the review never overstates how much drop the cut buys.
+ */
+export function reviewCutSentence(plan: PoolCutPlan, benefit: PoolDropBenefit | null | undefined): string | null {
+  if (!benefit) return null;
+  const noun = benefit.direction === 'rise' ? 'rise' : benefit.direction === 'drop' ? 'drop' : 'move';
+  const affected = tradesAffected(plan.savesSymbols);
+  const beforePct = formatTenthsPct(benefit.beforeDrop, 'nearest');
+
+  let beforeClause: string;
+  if (!beforePct) {
+    if (plan.savesSymbols.length === 1) beforeClause = `${affected} is at forced close right now.`;
+    else if (plan.savesSymbols.length === 2) beforeClause = 'Both trades are at forced close right now.';
+    else beforeClause = `All ${plan.savesSymbols.length} trades are at forced close right now.`;
+  } else {
+    const art = articleFor(beforePct).toLowerCase();
+    beforeClause = `Now ${art} ${beforePct} ${noun} closes ${affected}.`;
+  }
+
+  if (benefit.closedAllInPool) {
+    if (plan.savesSymbols.length === 1) return `${beforeClause} Afterwards ${affected} is closed.`;
+    return `${beforeClause} Afterwards all of them are closed.`;
+  }
+
+  if (benefit.afterSurvivesFull) {
+    return `${beforeClause} Afterwards even a 100% ${noun} won’t close what’s left.`;
+  }
+
+  if (benefit.afterMoreThan !== null) {
+    const bound = formatTenthsPct(benefit.afterMoreThan, 'floor');
+    if (!bound) return null;
+    return `${beforeClause} Afterwards it takes more than ${bound}.`;
+  }
+
+  if (benefit.afterDrop === null) return null;
+  const afterPct = formatTenthsPct(benefit.afterDrop, 'floor');
+  if (!afterPct) return null;
+
+  if (benefit.singleRemainingSymbol !== null) {
+    const coin = coinOf(benefit.singleRemainingSymbol);
+    const art = articleFor(afterPct).toLowerCase();
+    return `${beforeClause} Afterwards ${coin} takes ${art} ${afterPct} ${noun}.`;
+  }
+
+  return `${beforeClause} Afterwards it takes ${afterPct}.`;
 }
 
 /** Convert a `BestCutResult` into the single ONE LINE contract `Line | null`. */
@@ -166,7 +240,7 @@ export function bestCutLine(result: BestCutResult, options: CutWordsOptions = {}
 
   const { best } = result;
   const affected = tradesAffected(best.savesSymbols);
-  const figures = figuresOf(best, options.fall);
+  const figures = figuresOf(best, options.fall, options.benefit);
 
   if (best.kind === 'single') {
     const { ask, button } = singleCutPhrasing(best);
@@ -186,13 +260,14 @@ export function bestCutLine(result: BestCutResult, options: CutWordsOptions = {}
 
   const shareText = best.share === '1' ? null : exactSharePct(best.share);
   const full = shareText === null;
-  const label = full ? `Close ${affected}` : `Cut ${affected} by ${shareText}`;
+  const ask = full ? `Close ${affected}?` : best.savesSymbols.length === 2 ? `Cut both by ${shareText}?` : `Cut all by ${shareText}?`;
+  const button = full ? (best.savesSymbols.length === 2 ? 'Close both' : 'Close all') : `Cut ${shareText}`;
   return {
     id: lineId('open', `pool:${best.symbols.join(',')}:${best.share}`),
     moment: 'open',
     urgency: 'forced',
-    words: `${lead} would close ${affected}. ${label}?`,
-    button: label,
+    words: `${lead} would close ${affected}. ${ask}`,
+    button,
     press: best.draft,
     stake: best.stake,
     until: null,
