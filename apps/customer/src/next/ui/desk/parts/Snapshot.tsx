@@ -1,7 +1,8 @@
+import { dayDate } from '../../../base/shared.ts';
 import { useSinceBell } from '../change';
 import type { Market } from '../../../plug';
 import { snapped, Spark, useBars } from '../chart';
-import { compact, day, Pair, pct, price, stamp, State, tone, useMarket, useQuote, useShell, val } from '../core';
+import { compact, Pair, pct, price, stamp, State, tone, useMarket, useQuote, useShell, val } from '../core';
 
 /** Keep recorded market history distinct from a position read that never arrived. */
 export function SavedHours({ orders }: { orders: boolean }) {
@@ -118,7 +119,7 @@ function Days({ m }: { m: Market }) {
         <tbody>
           {days.map(({ from, hours }) => (
             <tr key={from}>
-              <td>{from === today ? 'Today' : day(from)}</td>
+              <td>{from === today ? 'Today' : dayDate(from, 'UTC+8')}</td>
               <td>{price(snapped(m, Math.min(...hours.map((b) => b.l))), m)}</td>
               <td>{price(snapped(m, Math.max(...hours.map((b) => b.h))), m)}</td>
             </tr>

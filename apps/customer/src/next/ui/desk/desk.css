@@ -2958,7 +2958,10 @@
 }
 @container order (min-height: 1080px) {
   .summit .ticket .lastWeek .snapshotCurve {
-    max-height: 440px;
+    max-height: 560px;
+  }
+  .summit .ticket .dailyRange {
+    margin-top: 10px;
   }
 }
 @container order (max-height: 1079.9px) {
