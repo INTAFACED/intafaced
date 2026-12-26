@@ -250,7 +250,10 @@ export function look() {
     const overX = c.sx ? 0 : Math.max(u.right - c.right, c.left - u.left);
     const overY = c.sy ? 0 : Math.max(u.bottom - c.bottom, c.top - u.top);
     const short = overX > 1.5 && shortens(el);
-    if (short && money.test(t) && /\d/.test(t)) add('a figure is cut short', el, t, u, `${Math.round(overX)} px missing`);
+    const whole = () =>
+      texts.some((o) => o.el !== el && clean(o.t) === clean(t) && o.u.right - o.c.right < 1.5 && !shortens(o.el)) ||
+      (el.title && clean(el.title).includes(clean(t)));
+    if (short && money.test(t) && /\d/.test(t) && !whole()) add('a figure is cut short', el, t, u, `${Math.round(overX)} px missing`);
     else if (!short && overX > 3) add('text is cut off', el, t, u, `${Math.round(overX)} px, by ${c.by ? pathOf(c.by) : 'the window'}`);
     else if (!short && overY > line * 0.4 && !shortens(el))
       add('text is cut off', el, t, u, `${Math.round(overY)} px in height, by ${c.by ? pathOf(c.by) : 'the window'}`);
@@ -397,20 +400,31 @@ export function look() {
     if (spots.some(own)) continue;
     const over = spots.find(Boolean);
     if (!over) continue;
-    // Something that opened over the page, or that stays while the page moves under it, covers on purpose.
-    let floats = false;
+    // A dialog, a list or a sheet covers on purpose. A bar that stays covers what moves under it only until somebody scrolls on.
+    let bar = null;
+    let opened = false;
     for (let x = over; x && x !== document.body; x = x.parentElement) {
-      const p = getComputedStyle(x).position;
       if (
-        p === 'fixed' ||
-        p === 'sticky' ||
         x.matches('dialog, [role="dialog"], [popover], [role="tooltip"], [role="listbox"], [role="menu"], [role="status"], [role="alert"]')
-      ) {
-        floats = true;
-        break;
-      }
+      )
+        opened = true;
+      if (/fixed|sticky/.test(getComputedStyle(x).position)) bar = x;
     }
-    if (floats && !(over.closest('[data-planted]') && true)) continue;
+    if (opened) continue;
+    if (bar) {
+      const b = bar.getBoundingClientRect();
+      if (b.width * b.height > vw * vh * 0.3) continue;
+      const up = (b.top + b.bottom) / 2 < (v.top + v.bottom) / 2;
+      let free = false;
+      for (let x = el.parentElement; x && !free; x = x.parentElement) {
+        if (x.contains(bar) && x !== root && x !== document.body) continue;
+        const page = x === root || x === document.body;
+        if (!page && !/auto|scroll/.test(getComputedStyle(x).overflowY)) continue;
+        const [at, all, box] = page ? [scrollY, root.scrollHeight, vh] : [x.scrollTop, x.scrollHeight, x.clientHeight];
+        free = up ? at > 4 : at + box < all - 4;
+      }
+      if (free) continue;
+    }
     add('a control is covered', el, el.getAttribute('aria-label') || el.innerText || el.placeholder || el.tagName, r, `by ${pathOf(over)}`);
   }
 
@@ -455,6 +469,11 @@ export function look() {
   }
 
   const waits = [];
+  /** A wait behind an open sheet keeps nobody waiting. */
+  const onTop = (el, u) => {
+    const hit = document.elementFromPoint((u.left + u.right) / 2, (u.top + u.bottom) / 2);
+    return Boolean(hit) && (hit === el || el.contains(hit) || hit.contains(el));
+  };
   for (const { el, t, u } of texts) {
     const w = clean(t);
     if (
@@ -462,7 +481,8 @@ export function look() {
       /^(Reading|Loading|Checking|Waiting for|Opening|Asking|Sending|Trying|Reconnecting|Allowing|Agreeing|Working|Still )\b.*(…|\.\.\.)?$/.test(
         w,
       ) &&
-      /…|\.\.\.|^Reconnecting|^Waiting for/.test(w)
+      /…|\.\.\.|^Reconnecting|^Waiting for/.test(w) &&
+      onTop(el, u)
     )
       waits.push({
         words: w.slice(0, 80),
@@ -473,7 +493,7 @@ export function look() {
 
   for (const el of document.querySelectorAll('[aria-busy="true"]')) {
     const r = el.getBoundingClientRect();
-    if (r.width > 20 && r.height > 8 && r.top < vh && r.bottom > 0 && getComputedStyle(el).visibility !== 'hidden')
+    if (r.width > 20 && r.height > 8 && r.top < vh && r.bottom > 0 && getComputedStyle(el).visibility !== 'hidden' && onTop(el, r))
       waits.push({
         words: `busy: ${clean(el.getAttribute('aria-label') || el.innerText || '').slice(0, 40)}`,
         where: pathOf(el),

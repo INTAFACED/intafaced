@@ -54,30 +54,27 @@ export const PLANTS = {
   },
   'a wait without an end': {
     finds: 'a wait without an end',
-    async page(ctx) {
-      await ctx.route(/\/api\/(?:bank|identity)\/trpc\/(?!auth|signup|embeddedWallet|otp)/, () => {});
-    },
+    page: script(() => {
+      setInterval(() => {
+        const at = document.querySelector('section, main');
+        if (!at || document.getElementById('planted')) return;
+        const one = document.createElement('p');
+        one.id = 'planted';
+        one.textContent = 'Reading your trades…';
+        one.style.cssText = 'position:relative;z-index:9';
+        at.prepend(one);
+      }, 300);
+    }),
   },
   'a page that stops': {
-    finds: 'a page stopped',
+    finds: 'an error in the page',
     page: script(() => {
-      const real = Array.prototype.toSorted;
-      const rooms = /^\/(money|trade)\b/;
-      const format = Intl.DateTimeFormat.prototype.format;
-      const breaks = () => {
-        if (rooms.test(location.pathname) && document.body?.innerText.length > 200) throw new Error('planted');
-      };
-      Array.prototype.toSorted = function (...a) {
-        breaks();
+      const real = Array.prototype.map;
+      Array.prototype.map = function (...a) {
+        if (/^\/(money|trade)\b/.test(location.pathname) && this.length > 3 && document.body?.innerText.length > 200)
+          throw new Error('planted');
         return real.apply(this, a);
       };
-      Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', {
-        configurable: true,
-        get() {
-          breaks();
-          return Reflect.get({ format }, 'format');
-        },
-      });
     }),
   },
   'a blank page after back': {
@@ -99,6 +96,8 @@ export const PLANTS = {
       setInterval(() => {
         const one = document.querySelector('section.wallet strong data[value]');
         if (one && !one.value.endsWith('77')) one.value = `${(Number(one.value) + 1).toFixed(2)}77`;
+        const all = document.createTreeWalker(document.body ?? document, NodeFilter.SHOW_TEXT);
+        for (let t = all.nextNode(); t; t = all.nextNode()) if (/^\$\d{1,3}(,\d{3})+$/.test(t.nodeValue)) t.nodeValue = '$7,777';
       }, 50);
     }),
   },

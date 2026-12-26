@@ -236,6 +236,7 @@ export async function play(
 
   page.on('pageerror', (e) => {
     if (!online || Date.now() < quiet) return;
+    if (/ResizeObserver loop/.test(String(e?.message))) return;
     const said = String(e?.stack || e?.message || e?.name || JSON.stringify(e) || e);
     void fault('an error in the page', {
       words: said.split('\n').slice(0, 3).join(' | '),
@@ -246,7 +247,7 @@ export async function play(
     if (m.type() !== 'error' || !online || Date.now() < quiet) return;
     const t = m.text();
     if (
-      /Failed to load resource|net::ERR|the network connection was lost|WebSocket connection|interactive-widget|due to access control checks/i.test(
+      /Failed to load resource|net::ERR|the network connection was lost|WebSocket connection|interactive-widget|ResizeObserver loop|due to access control checks/i.test(
         t,
       )
     )
@@ -301,6 +302,16 @@ export async function play(
   };
 
   let lastPressed = '';
+  /** Asks for a sign of life all the time, also while a press is under way: a page that stands still doesn't take one either. */
+  let playing = true;
+  const beat = (async () => {
+    while (playing) {
+      const answered = await Promise.race([page.evaluate(() => true).catch(() => true), wait(10_000).then(() => false)]);
+      if (!answered && playing && online)
+        await fault('the page stands still', { words: 'nothing answered for 10 seconds', where: new URL(page.url()).pathname });
+      await wait(1500);
+    }
+  })();
   const waiting = new Map();
   let lastPath = '';
   /** One look, and a second one for whatever is new: only what both saw is a fault. */
@@ -386,7 +397,16 @@ export async function play(
     await tap(h, way).catch(() => {});
     const again = lastPressed === `${h.name}|${h.place}`;
     lastPressed = `${h.name}|${h.place}`;
-    if (h.off || again || h.chosen || h.same || /^(input|select|textarea|slider)$/.test(h.role) || !online) return void (await wait(350));
+    if (
+      h.off ||
+      again ||
+      h.chosen ||
+      h.same ||
+      /^(input|select|textarea|slider|combobox|searchbox|textbox)$/.test(h.role) ||
+      /^(last|max|\d+%)$/i.test(h.name) ||
+      !online
+    )
+      return void (await wait(350));
     const answered = async (ms) => {
       for (const until = Date.now() + ms; Date.now() < until;) {
         await wait(120);
@@ -776,6 +796,7 @@ export async function play(
   } catch (e) {
     rec.notes.broke = scrubText(String(e?.stack ?? e), hidden).slice(0, 600);
   }
+  playing = false;
   rec.seconds = at();
   rec.notes.refusals = refusals;
   rec.notes.sends = sends.map((s) => ({ name: s.name, at: Math.round((s.at - began) / 1000) }));

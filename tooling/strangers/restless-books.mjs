@@ -149,7 +149,7 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
     await page.goto(`${ready.customerUrl}${room}`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
     let off = '';
     for (const until = Date.now() + 30_000; Date.now() < until; await wait(500)) {
-      const [here, there] = await Promise.all([ask(read), truth()]);
+      const [here, there] = await Promise.all([ask(...[read].flat()), truth()]);
       off = there(here ?? null);
       if (!off) break;
     }
@@ -160,17 +160,59 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
   const equity = async () => {
     const s = await at('/account-summary');
     return (here) => {
+      if (here === 'no box') return ''; // the desk stands as one big chart, which names no worth
       if (here === null) return 'the page names no worth';
       const [a, b] = [units(here), units(s.equity)];
       // What is written on a page is rounded to the cent.
       return a !== null && (a > b ? a - b : b - a) <= ONE / 100n ? '' : `${here} on the page, ${s.equity} at the exchange`;
     };
   };
-  if (!phone && (await ask(() => !document.documentElement.hasAttribute('data-phone'))))
+  // One total for the same person, whichever room says it. Money that went out to their own wallet is counted there too, so only an account
+  // whose money never left is compared.
+  const stayed = book && !book.withdrawals.length && !book.entries.some((e) => ['withdrawal', 'returned', 'deposit'].includes(e.kind));
+  const total = (words) => [
+    (name) => {
+      const said = document.body.innerText;
+      const from = said.indexOf(name);
+      const found = from < 0 ? null : /\$[\d,]+(?:\s*\.\s*\d+)?/.exec(said.slice(from, from + 120));
+      return found ? found[0].replace(/[\s$]/g, '') : null;
+    },
+    words,
+  ];
+  if (stayed) await shown('/home', total('Everything you have'), equity, 'worth on Home');
+  if (stayed && !phone) await shown('/money', total('All your money'), equity, 'worth on Money');
+  if (!phone && (await ask(() => !document.documentElement.hasAttribute('data-phone')))) {
     await shown(
       '/trade/futures',
-      () => document.querySelector('section.wallet strong data[value]')?.value ?? null,
+      () => {
+        const box = document.querySelector('section.wallet');
+        return box ? (box.querySelector('strong data[value]')?.value ?? null) : document.querySelector('.orderForm') ? 'no box' : null;
+      },
       equity,
       'worth on the desk',
     );
+    const rows = async () => {
+      const open = (await at('/positions'))
+        .filter((p) => units(p.size) !== 0n)
+        .map((p) => p.symbol)
+        .sort();
+      return (here) =>
+        (here > 0 ? here <= open.length : !open.length)
+          ? ''
+          : `${here} position(s) on the desk, ${open.length} at the exchange (${open.join(', ')})`;
+    };
+    await shown(
+      '/trade/futures',
+      () =>
+        [...document.querySelectorAll('table.openPositions:not([data-last]) tbody tr')].filter((r) => r.querySelector('td.entryPrice'))
+          .length,
+      rows,
+      'positions on the desk',
+    );
+  }
+  // A stop outlives its position only by a mistake.
+  const [positions, waiting] = [await at('/positions'), await at('/open-orders')];
+  for (const o of waiting)
+    if (o.trigger && o.reduceOnly && !o.waitsForEntry && !positions.some((p) => p.symbol === o.symbol && units(p.size) !== 0n))
+      await fault('a stop without its position', { words: `${o.side} ${o.remaining} ${o.symbol}`, same: 'stop' });
 }
