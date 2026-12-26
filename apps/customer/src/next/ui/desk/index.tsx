@@ -80,6 +80,7 @@ import './commands.css';
 import './after/after.css';
 import './look/finish.css';
 import { missingSays } from '../../base/aside';
+import { accountWord, lookOnlyWords } from '../../base/borrowed';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
@@ -226,7 +227,7 @@ function AccountBox() {
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
-    <Card title={p.borrowed ? 'Public account' : 'Trading account'}>
+    <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
       <Buffered of={s}>
         {a && (
           <>
@@ -635,7 +636,7 @@ function WorkspaceApp({
   const review = useCallback(
     (draft: Draft, hold?: RowHold) => {
       if (p.mode === 'watching') {
-        tell(p.borrowed ? 'This is a public account. You can look at it, not trade it.' : 'View only · Leave view to trade.');
+        tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
         return;
       }
       show((current) => (current && typeof current === 'object' && 'draft' in current ? current : { draft, hold }));
@@ -685,7 +686,7 @@ function WorkspaceApp({
       prepare,
       at: (price: string, market: string, side?: 'long' | 'short') => {
         if (p.mode === 'watching') {
-          tell(p.borrowed ? 'This is a public account. You can look at it, not trade it.' : 'View only · Leave view to trade.');
+          tell(p.borrowed ? lookOnlyWords(p.borrowed.address) : 'View only · Leave view to trade.');
           return;
         }
         setPlace({ page: 'desk', market });

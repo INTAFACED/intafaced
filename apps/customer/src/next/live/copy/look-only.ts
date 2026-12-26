@@ -5,7 +5,7 @@
  * stand beside the borrowed one, and no order, stop, close or cancel can leave. The desk hides those buttons. This refuses them, whatever a screen does.
  */
 import { abs, cmp } from '../../base/dec.ts';
-import { leaveReading } from '../../base/borrowed.ts';
+import { leaveReading, lookOnlyWords } from '../../base/borrowed.ts';
 import type { Danger, Draft, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
 import type { Found } from '../../plug/copy.ts';
 import { cell, type Cell } from '../cell.ts';
@@ -14,8 +14,6 @@ import { derive } from '../store.ts';
 import { worthOf } from './line.ts';
 import { sharedAccount } from './shared-account.ts';
 
-export const LOOK_ONLY = 'This is a public account. You can look at it, not trade it.';
-const REFUSED: Refused = { refused: 'watching.look_only', words: LOOK_ONLY };
 const PAST = 'The past of this account isn’t read here yet.';
 
 /** How somebody set up their desk is theirs, whoever's account stands on it. All else that a desk keeps is about an account, and stays with this one. */
@@ -24,9 +22,9 @@ const SETUP = /^desk:(?:boxes|my-layouts|desk|chart-favourites|chart-within|keys
 const still = <T>(known: Known<T>): Live<T> => ({ read: () => known, watch: () => () => {} });
 const none = <T>(why: string): Live<T> => still<T>({ is: 'unknown', why });
 
-function refusing(draft: Draft): Preview {
+function refusing(draft: Draft, words: string): Preview {
   return {
-    problems: [{ field: 'market', words: LOOK_ONLY, weight: 'stops' }],
+    problems: [{ field: 'market', words, weight: 'stops' }],
     size: null,
     value: null,
     margin: null,
@@ -48,16 +46,19 @@ function dangersOf(positions: Plug['positions']): Live<readonly Danger[]> {
   return derive((get): Known<readonly Danger[]> => {
     const now = get(positions);
     if (!('value' in now)) return now;
-    const all = now.value.map((p): Danger & { rank: number } => {
+    const all = now.value.map((p): { rank: number; one: Danger } => {
       const coin = coinOf(p.market),
         near = p.room !== null && cmp(abs(p.room), '0.10') <= 0,
         about = { market: p.market, cost: null, fix: null };
-      if (near && !p.stop) return { ...about, rank: 0, kind: 'near liquidation', words: `${coin} is close to its liquidation.` };
-      if (p.guardsRead !== 'known') return { ...about, rank: 2, kind: 'no stop', words: `${coin}: its stops couldn’t be read.` };
-      if (!p.stop) return { ...about, rank: 1, kind: 'no stop', words: `${coin} has no stop.` };
-      return { ...about, rank: 3, kind: 'stop', words: p.stop.covers ? `A stop covers a part of ${coin}.` : `${coin} has a stop.` };
+      if (near && !p.stop) return { rank: 0, one: { ...about, kind: 'near liquidation', words: `${coin} is close to its liquidation.` } };
+      if (p.guardsRead !== 'known') return { rank: 2, one: { ...about, kind: 'no stop', words: `${coin}: its stops couldn’t be read.` } };
+      if (!p.stop) return { rank: 1, one: { ...about, kind: 'no stop', words: `${coin} has no stop.` } };
+      return {
+        rank: 3,
+        one: { ...about, kind: 'stop', words: p.stop.covers ? `A stop covers a part of ${coin}.` : `${coin} has a stop.` },
+      };
     });
-    return { ...now, value: all.sort((a, b) => a.rank - b.rank).map(({ rank: _, ...one }) => one) };
+    return { ...now, value: all.sort((a, b) => a.rank - b.rank).map(({ one }) => one) };
   });
 }
 
@@ -66,7 +67,8 @@ export function lookOnly(plug: Plug, found: Found, mayRead: () => boolean): Plug
   const shared = sharedAccount(plug, found);
   if (shared.desk) return shared.desk;
   const { at } = found,
-    { copy } = plug;
+    { copy } = plug,
+    refused: Refused = { refused: 'watching.look_only', words: lookOnlyWords(found.address) };
   const own = new Map<string, Cell<unknown>>();
   const nothing: Live<readonly never[]> = still({ is: 'known', value: [], at });
   const past = none<never>(PAST);
@@ -96,7 +98,7 @@ export function lookOnly(plug: Plug, found: Found, mayRead: () => boolean): Plug
     borrowed: shared.borrowed,
     looking: still({ is: 'known', value: { state: 'open', address: shared.key, words: null }, at }),
     async look(address) {
-      if (!copy) return REFUSED;
+      if (!copy) return refused;
       if (address === null) {
         // What a visitor read ends there. A person's own account was never touched by it, so closing it is all there is to do.
         if (mayRead()) await copy.clear();
@@ -124,9 +126,9 @@ export function lookOnly(plug: Plug, found: Found, mayRead: () => boolean): Plug
     /** Nobody's order is on its way: none can be sent from here. */
     holds: nothing,
 
-    preview: refusing,
+    preview: (draft) => refusing(draft, refused.words),
     say: () => ({ draft: null, parts: [], problems: [], next: [] }),
-    review: async () => REFUSED,
-    send: async () => ({ result: 'refused', code: REFUSED.refused, words: LOOK_ONLY }),
+    review: async () => refused,
+    send: async () => ({ result: 'refused', code: refused.refused, words: refused.words }),
   });
 }

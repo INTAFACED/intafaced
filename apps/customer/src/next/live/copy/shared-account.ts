@@ -214,7 +214,8 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
     orders: still<readonly Order[]>(
       found.orders.map(({ placed, behind, ...one }) => ({
         ...one,
-        at: placed,
+        // The second an order was placed at finds it in the exchange's public record, and whose it is. Of the account we lend nobody is told that.
+        ...(found.address ? { at: placed } : { at, undated: true as const }),
         filled: '0',
         ...(behind ? { waitsFor: behind } : {}),
       })),

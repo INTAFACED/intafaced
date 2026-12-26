@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useState,
@@ -14,6 +15,7 @@ import { against, byLoss, distanceAsked, joining, percentAsked } from '../../bas
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
+import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
 import type { Asked } from '../../plug/copy.ts';
@@ -150,8 +152,9 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const move = typed ? Number((typed.move * 100).toFixed(10)) : asked;
   // A price question supersedes any earlier one-coin scrub.
   const isTyped = !!typed;
+  const clear = useEffectEvent(() => change(null));
   useLayoutEffect(() => {
-    if (isTyped) change(null);
+    if (isTyped) clear();
   }, [isTyped]);
   const percent = percentAsked(move);
   const ranked = useMemo(
@@ -182,8 +185,9 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   const ready = there && parts.every((s) => s.is === 'known');
   const late = there && !ready ? Math.min(...parts.flatMap((s) => (s.is === 'old' ? [s.at] : []))) : null;
   const market = pinned?.market;
+  const pin = useEffectEvent((next: string | undefined) => select(next));
   useEffect(() => {
-    if (ready && market !== asset) select(market);
+    if (ready && market !== asset) pin(market);
   }, [ready, market, asset]);
   const [editing, edit] = useState(false);
   const choose = (market: string) => {
@@ -347,7 +351,8 @@ export function Source({ phone = false }: { phone?: boolean }) {
     open = useOpen();
   const read = state?.at === 'read' ? state : null;
   const time = info?.at;
-  const label = info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : 'Borrowed account';
+  const label =
+    info && snapshot ? accountWord(info.address) : info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : 'Borrowed account';
   const [clear, confirm] = useState(false),
     [pending, wait] = useState(false);
   const restore = async (approved = false) => {

@@ -2,7 +2,8 @@
  * A public account that somebody borrowed, on the desk. One line says whose it isn't, what is live and what was read when, and leads out of it. The
  * question they asked on Home goes on here, about the same trade and the same percent (`Plug.borrowed`), and its answer is the same sum.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo } from 'react';
+import { accountWord } from '../../../base/borrowed';
 import { abs, cmp } from '../../../base/dec';
 import { still } from '../../../base/known';
 import { byLoss, distanceAsked, moveOf, percentAsked } from '../../../base/trade-risk';
@@ -31,9 +32,12 @@ export function LookOnly() {
     [asked, ask] = useAsked();
   // The trade on the glass is the one they ask about, here and on Home.
   const holds = val(positions)?.some((r) => r.market === market) ?? false;
+  const choose = useEffectEvent((next: string) => {
+    if (asked.market !== next) ask({ market: next });
+  });
+  // Only a step to another market chooses. What Home asks meanwhile stays as it is.
   useEffect(() => {
-    if (holds && asked.market !== market) ask({ market });
-    // Only a step to another market chooses; a price that moves doesn't.
+    if (holds) choose(market);
   }, [holds, market]);
   const { borrowed } = p;
   if (!borrowed) return null;
@@ -44,9 +48,12 @@ export function LookOnly() {
       ? `${priced.is === 'known' ? 'Prices live' : `Prices of ${hour(priced.at)}`}, trades and orders read ${hour(at)}`
       : `Read ${hour(at)}`;
   return (
-    <span className="lookOnly" title={(address ? `${address}\n` : '') + `Public account. You can look, not trade.\n${says}`}>
+    <span className="lookOnly" title={(address ? `${address}\n` : '') + `${accountWord(address)}. You can look, not trade.\n${says}`}>
       {message ? <span role="alert">{message}</span> : null}
-      <b>Public account{address ? ` ${address.slice(0, 6)}…${address.slice(-4)}` : ''}</b>
+      <b>
+        {accountWord(address)}
+        {address ? ` ${address.slice(0, 6)}…${address.slice(-4)}` : ''}
+      </b>
       <span>Look only</span>
       <span className="lookRead">{says}</span>
       <button disabled={busy} aria-label="Leave this account" onClick={() => void look(null)}>

@@ -8,6 +8,7 @@ import { publicMarks } from '../market';
 import { lookOnly } from './look-only';
 import { readBook } from './read-book';
 
+const partial = <T>(one: Partial<T>): T => one as T;
 const AT = Date.parse('2026-12-26T03:42:00.000Z');
 const trade = (one: Partial<FoundTrade> & Pick<FoundTrade, 'market' | 'side' | 'size' | 'value' | 'result'>): FoundTrade => ({
   entry: '100',
@@ -104,14 +105,15 @@ function person(as: 'visitor' | 'person' = 'person') {
       ['review', 'send', 'preview', 'say', 'whatIf', 'money', 'daily', 'person', 'owned', 'waits'].map((k) => [k, sent]),
     ),
   };
-  const plug = new Proxy(all, {
-    get: (of, name) => {
-      if (typeof name === 'string') taken.add(name);
-      return of[name as string];
+  const plug = new Proxy(partial<Plug>({}), {
+    get: (_none, name) => {
+      if (typeof name !== 'string') return undefined;
+      taken.add(name);
+      return all[name];
     },
-  }) as unknown as Plug;
+  });
   const go = (value: Prices, at = AT + 1_000, is: 'known' | 'old' = 'known') => prices.set({ is, value, at });
-  return { plug, go, prices, taken, saved, sent, copy: copy as unknown as CopyPart & typeof copy };
+  return { plug, go, prices, taken, saved, sent, copy: Object.assign(partial<CopyPart>({}), copy) };
 }
 const value = <T>(known: Known<T>): T => {
   if (!('value' in known)) throw new Error(known.is);
@@ -185,10 +187,12 @@ const DRAFTS: Draft[] = [
     market: 'BTC-PERP',
     side: 'long',
     size: { in: 'base', amount: '1' },
-    price: null,
+    kind: 'market',
     leverage: '1',
     marginMode: 'cross',
-  } as unknown as Draft,
+    stop: 'none',
+    target: 'none',
+  },
   { do: 'close', market: 'BTC-PERP', share: '1' } as Draft,
   { do: 'close all' },
   { do: 'flip', market: 'BTC-PERP' },
@@ -245,6 +249,18 @@ it('keeps the question for both rooms, and for this reading alone', () => {
   const next = lookOnly(plug, { ...found, at: AT + 60_000 }, () => false);
   expect(next).not.toBe(desk);
   expect(value(next.borrowed!.asked.read())).toEqual({ market: null, move: null, all: false });
+});
+
+// Catches: the second at which an order was placed on the account that we lend. The exchange's public record names whoever placed one then.
+it('tells the time of an order only for an address that somebody pasted themselves', async () => {
+  const orders = (of: Found) => value(lookOnly(person().plug, of, () => false).orders.read());
+  expect(orders(found)).toMatchObject([{ id: '7', at: AT, undated: true }]);
+  const pasted = { ...found, address: `0x${'c0'.repeat(20)}` };
+  expect(orders(pasted)).toMatchObject([{ id: '7', at: AT - 1_000 }]);
+  expect(orders(pasted)[0]!.undated).toBeUndefined();
+  const refused = async (of: Found) => lookOnly(person().plug, of, () => false).review({ do: 'close all' });
+  expect(await refused(found)).toMatchObject({ words: 'This is a borrowed account. You can look at it, not trade it.' });
+  expect(await refused(pasted)).toMatchObject({ words: 'This is a public account. You can look at it, not trade it.' });
 });
 
 // Catches: leaving that clears the copy a person has made, or a reading from the desk that becomes a copy by itself.

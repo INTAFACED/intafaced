@@ -6,6 +6,7 @@ import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
 import { still } from '../../../base/still.ts';
+import { accountWord } from '../../../base/borrowed.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -80,7 +81,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
   const recent = val(fills)?.filter((f) => f.market === m.id);
   return (
     <section className="panel ticket">
-      <Head name={p.borrowed ? 'Public account' : m.base + ' · Public view'}>
+      <Head name={p.borrowed ? accountWord(p.borrowed.address) : m.base + ' · Public view'}>
         <i className="grow" />
         <small>{p.borrowed ? 'Look only' : 'View only'}</small>
       </Head>
@@ -132,7 +133,8 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
         </div>
         {pos && t.q.is === 'known' && <Profile m={m} t={t} />}
         {q && t.q.is === 'known' && <AtLevels m={m} t={t} />}
-        <div className="levels">
+        {/* What a borrowed account did before isn't read, and nobody needs a box that says so. */}
+        <div className="levels" hidden={!!p.borrowed && fills.is === 'unknown'}>
           <b>Recent fills</b>
           <Buffered of={fills}>
             {recent?.length ? (

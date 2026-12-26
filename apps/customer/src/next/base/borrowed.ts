@@ -12,6 +12,11 @@ import { useLive, usePart } from './use-live.ts';
 export const readingOf = (found: Found): string =>
   [found.address ?? 'borrowed', found.at, found.here, found.dollars, found.trades.length].join('|');
 
+/** One word in every room. Whose the one is that we lend, nobody is told. What stands at an address that they pasted is public there. */
+export const accountWord = (address: string | null): string => (address ? 'Public account' : 'Borrowed account');
+export const lookOnlyWords = (address: string | null): string =>
+  `This is a ${accountWord(address).toLowerCase()}. You can look at it, not trade it.`;
+
 interface Rooms {
   /** The reading that a signed-in person looks at on Home. What a visitor read is always the one they look at. */
   shown: string | null;

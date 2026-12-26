@@ -180,7 +180,7 @@ export type Copied = Omit<Found, 'history' | 'dollars' | 'trades' | 'orders' | '
 /** A real, live book from the public chain, for whoever has no address at hand. */
 export interface Book {
   readonly id: string;
-  /** "5 open: BTC, HYPE, NVDA and 2 more". How many of them have no stop stands in `noStop`. */
+  /** "Lately in BTC, HYPE, NVDA and more". This and all below is of when it was picked, up to half an hour ago. */
   readonly words: string;
   readonly worth: Dec;
   readonly trades: number;

@@ -246,7 +246,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         {partial && <small> / {units(r.size)}</small>}
       </td>
       <td>{r.closesOnly ? 'Yes' : 'No'}</td>
-      <td>{r.undated ? 'Unknown' : clock(r.at)}</td>
+      {watching && r.undated ? null : <td>{r.undated ? 'Unknown' : clock(r.at)}</td>}
       <td>
         {!watching && (
           <Tool name="close" label={'Cancel ' + base(r.market) + ' ' + r.kind} click={() => review({ do: 'cancel', orders: [r.id] })} />
@@ -504,9 +504,11 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                   <table className="openOrders">
                     <thead>
                       <tr>
-                        {['Market', 'Side', 'Type', 'Price', 'Size', 'Filled', 'Reduce only', 'Placed', ''].map((l) => (
-                          <th key={l}>{l}</th>
-                        ))}
+                        {['Market', 'Side', 'Type', 'Price', 'Size', 'Filled', 'Reduce only', 'Placed', '']
+                          .filter((l) => l !== 'Placed' || !(watching && os[0]?.undated))
+                          .map((l) => (
+                            <th key={l}>{l}</th>
+                          ))}
                       </tr>
                     </thead>
                     <tbody>
