@@ -63,7 +63,9 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
         </HouseIs.Provider>,
       ),
     );
-    const buttons = [...box.querySelectorAll('button')].filter((b) => /stop/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''));
+    const buttons = [...box.querySelectorAll('button')].filter((b) =>
+      /(?:stop|auto-sell|auto-close)/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''),
+    );
     expect(buttons).toHaveLength(2);
     return {
       buttons,
@@ -111,7 +113,7 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     expect(open).toHaveBeenCalledWith('home', 0, '', { k: 'exit', id: 'SOL', market, what: 'stop' });
     const none = show({});
     expect(none.words[0]).toContain('all of it can go');
-    expect(none.receipt).toContain('has no stop');
+    expect(none.receipt).toContain('has no auto-sell');
   } finally {
     act(() => root.unmount());
   }

@@ -128,7 +128,7 @@ const OTHER_LIST = /^I couldn’t read the money behind your/;
 const bare = (line: string) => line.replace(/ (?:One more thing is|\d+ more things are) missing\.$/, '').split(/[ ,]+/).sort().join(' '); // prettier-ignore
 /** Shared worst-day / 10%-fallback unprotected-trade sentence (same helper as Home, desk, and search line). */
 const SHARED_UNPROTECTED =
-  /^.+ (?:has no stop|stop comes after liquidation|stop only covers .+)\. (?:Its worst day this year|A 10% (?:fall|rise)|What (?:a bad move|the rest) would cost)/;
+  /^(?:Your .+ trade has no auto-(?:sell|close)(?:; (?:this year’s worst|a 10%) (?:drop|rise) would cost .+\. Want one\?|(?: on drops| if .+ rises)\. What a bad move would cost)|.+ auto-(?:sell|close) (?:comes after liquidation|only covers .+)\. (?:Its worst day this year|A 10% (?:fall|rise)|What (?:a bad move|the rest) would cost))/;
 
 const valueOf = (x: Exchange) => x.held.reduce((all, { size, mark }) => all + Math.abs(size) * mark, 0);
 const stopsOf = (x: Exchange) => {
@@ -184,11 +184,11 @@ describe('am I safe', () => {
     const reading = x.reading();
     const withHistory = tell(reading, [], { 'BTC-PERP': { down: '0.1402', up: '0.185' } });
     expect(withHistory.safe.is).toBe('no');
-    expect(withHistory.safe.why).toBe('BTC has no stop. Its worst day this year would cost you $2,050');
+    expect(withHistory.safe.why).toBe('Your BTC trade has no auto-sell; this year’s worst drop would cost $2,050. Want one?');
 
     const withoutHistory = tell(reading);
     expect(withoutHistory.safe.is).toBe('no');
-    expect(withoutHistory.safe.why).toBe('BTC has no stop. A 10% fall would cost you $1,462');
+    expect(withoutHistory.safe.why).toBe('Your BTC trade has no auto-sell; a 10% drop would cost $1,462. Want one?');
   });
 
   // Catches: Raycast offering a different stop price than the app on shared money with BTC and ETH longs, or still saying "No" once both are set.
@@ -246,7 +246,7 @@ describe('am I safe', () => {
     x.held = [{ id: 'xyz:NVDA', size: 100, mark: 180, entry: 180, leverage: 10, shared: true, own: 0, funding: 0, book: [[179.9, 500]] }];
     const result = tell(x.reading());
     expect(result.safe.is).toBe('no');
-    expect(result.safe.why).toBe('NVDA has no stop. A 10% fall would cost you $1,800');
+    expect(result.safe.why).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost $1,800. Want one?');
   });
 
   // Catches: a yes that stands on something nobody read.

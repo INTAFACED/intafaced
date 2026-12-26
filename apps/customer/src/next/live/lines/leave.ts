@@ -5,11 +5,13 @@
  * Reuses the app's existing risk calculations (`dangers`, `leaving`, `walk`, `coverOf`, `stopAway`, `usualStop`).
  * Pure function `(facts: Facts) => Line | null`: exact decimals, zero floats, honest "can't be read" instead of a guess.
  */
+import { shrinkButton, tightenButton } from '../../base/command/questions.ts';
 import { coverAll, coverOf, shareCovered, type Cover } from '../../base/cover.ts';
 import { abs, cmp, isDec, mul, round, sign, sub } from '../../base/dec.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
+import { stopAction, stopNoun } from '../../base/stop-words.ts';
 import { usualStop } from '../../base/usual-stop.ts';
 import { maxRealLossForPosition, unprotectedLine, offeredStop, standsAlone, wouldWorstDayForceClose } from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
@@ -144,7 +146,7 @@ function positionCandidate(
         id: `leave:${pos.market}:unread`,
         moment: 'leave',
         urgency: 'unprotected',
-        words: `${coin} stops can’t be read right now.`,
+        words: `${coin} ${stopNoun(pos.side)} can’t be read right now.`,
         button: null,
         press: null,
         stake,
@@ -172,7 +174,7 @@ function positionCandidate(
           id: `leave:${pos.market}:stop-fired`,
           moment: 'leave',
           urgency: 'unprotected',
-          words: `${coin} stop fired and is still closing. No price is guaranteed.`,
+          words: `${coin} ${stopNoun(pos.side)} fired and is still closing. No price is guaranteed.`,
           button: 'Check trade',
           press: { open: 'desk', market: pos.market },
           stake: '0',
@@ -191,7 +193,7 @@ function positionCandidate(
         id: `leave:${pos.market}:stop-fired`,
         moment: 'leave',
         urgency: 'unprotected',
-        words: `${coin} stop fired with ${usd(cost)} still open. No price is guaranteed.`,
+        words: `${coin} ${stopNoun(pos.side)} fired with ${usd(cost)} still open. No price is guaranteed.`,
         button: 'Check trade',
         press: { open: 'desk', market: pos.market },
         stake: cost,
@@ -204,7 +206,7 @@ function positionCandidate(
 
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
   const kindTag = cover.is === 'late' || danger?.kind === 'late stop' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
-  const button = kindTag === 'late-stop' ? 'Move stop' : kindTag === 'part-stop' ? 'Cover it' : 'Add a stop';
+  const button = kindTag === 'late-stop' ? stopAction(true, pos.side) : kindTag === 'part-stop' ? 'Cover it' : stopAction(false, pos.side);
   const worstDay = facts.worstDay?.[pos.market] ?? null;
 
   // Shared `no_stop_prod_wd_liq` rule: bare trades without a stop speak proactively
@@ -356,7 +358,14 @@ export function leave(facts: Facts): Line | null {
     const fix = walk.fix;
     const market = fix && 'market' in fix && typeof fix.market === 'string' ? fix.market : null;
     if (fix?.do === 'protect' && market !== null && quietBareMarkets.has(market)) return null;
-    if (fix === null && [...quietBareMarkets].some((id) => walk.line.startsWith(`${coinOf(id, markets)} has no stop`))) return null;
+    if (
+      fix === null &&
+      [...quietBareMarkets].some((id) => {
+        const c = coinOf(id, markets);
+        return walk.line.startsWith(`${c} has no stop`) || walk.line.startsWith(`Your ${c} trade has no auto-`);
+      })
+    )
+      return null;
     const orders = val(facts.orders) ?? [];
     let stake: Dec | null = null;
     if (fix?.do === 'cancel') {
@@ -364,11 +373,29 @@ export function leave(facts: Facts): Line | null {
       const matched = orders.filter((o) => (targetIds ? targetIds.has(o.id) : !fix.market || o.market === fix.market));
       stake = waitingEntryStake(matched, facts);
     }
+    if (stake === null && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0) {
+      stake = walk.fixLoss;
+    }
     if (stake === null) {
       const posStake = positions.reduce<Dec>((acc, p) => (isDec(p.value) && sign(p.value) > 0 ? sub(acc, `-${p.value}`) : acc), '0');
       if (sign(posStake) > 0) stake = posStake;
     }
-    const button = fix?.do === 'cancel' ? 'Cancel waiting' : fix?.do === 'protect' ? 'Add a stop' : 'Check trades';
+    const targetPos = market ? positions.find((p) => p.market === market) : undefined;
+    const button =
+      fix?.do === 'cancel'
+        ? 'Cancel waiting'
+        : fix?.do === 'close'
+          ? shrinkButton(coinOf(fix.market, markets), fix.share)
+          : fix?.do === 'protect' && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0
+            ? tightenButton(
+                coinOf(fix.market, markets),
+                walk.fixLoss,
+                walk.fixLossCount ?? Math.max(walk.tighten?.length ?? 1, positions.length),
+                walk.tighten?.length ?? 1,
+              )
+            : fix?.do === 'protect'
+              ? stopAction(false, targetPos?.side)
+              : 'Check trades';
     const press: LinePress = fix ?? { open: 'walk', ...(market ? { market } : {}) };
     if (stake === null || sign(stake) <= 0) {
       return {

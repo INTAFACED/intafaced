@@ -44,6 +44,15 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
     holdings: live([]),
     orders: live([]),
     dangers: live([]),
+    money: partial<NonNullable<Plug['money']>>({
+      gaps: live([]),
+      moves: live([]),
+      places: live([]),
+      ways: live([]),
+      people: live([]),
+      statements: live([]),
+      mayLeave: live('0'),
+    }),
     watchlist: { ...live([]), set: () => undefined },
     quotes: live({}),
     account: live(partial<Account>({})),
@@ -554,8 +563,8 @@ it('offers the stop with its answer also when Home and the desk stay quiet about
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
   box.open('Am I safe?');
   const row = box.read().rows[0]!;
-  expect(row.title).toContain('No. ETH has no stop.');
-  expect(row.acts?.map((one) => one.title)).toEqual(['Add a stop']);
+  expect(row.title).toContain('No. Your ETH trade has no auto-sell');
+  expect(row.acts?.map((one) => one.title)).toEqual(['Set auto-sell']);
   box.run(row);
   expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix });
   box.close();
@@ -660,7 +669,7 @@ it('keeps the answer, its button and its Enter while the walk is still on its wa
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop }, { now: () => at });
   box.open('Am I safe?');
   const before = box.read().rows[0]!;
-  expect(before.title).toContain('No. ETH has no stop.');
+  expect(before.title).toContain('No. Your ETH trade has no auto-sell');
   at = 5000;
   walk = live({ walk: { is: 'not yet', line: 'BTC has no stop.', fix: fix('BTC-PERP', '47530') } }).read() as typeof walk;
   expect(box.turned(before)).toBe(false);
@@ -751,7 +760,7 @@ it('gives no all-clear before the safe money, the held orders and the own limits
     box.open(question);
     return box.read().rows[0]!.title;
   };
-  const clear = 'Yes. You have no open trades or orders right now.',
+  const clear = 'Yes. Nothing is invested now, so price drops can’t lower your dollars.',
     reading = 'Reading your account…';
   expect(says('Am I safe?')).toBe(clear);
   for (const one of [loading, known({ ...short, outsideSafe: null, coming: true }), known({ ...short, coming: true })]) {
@@ -866,16 +875,19 @@ it('answers for the account on screen while somebody only looks at it, says whos
   const both = (words: string) => [words, words];
   const ant = trade('ANT-PERP', '20000');
   const covered = { stop: ethPos.stop };
-  expect(says('Am I safe?', [trade('HYPE-PERP', '3400'), ant])).toEqual(both('This account: no. ANT and HYPE have no stop.'));
-  expect(says('Am I safe?', [trade('HYPE-PERP', '3400', covered), ant], 'person')).toEqual(both('This account: no. ANT has no stop.'));
-  expect(says('Bin ich sicher?', [ant])).toEqual(both('Dieses Konto: nein. ANT hat keinen Stopp.'));
+  expect(says('Am I safe?', [trade('HYPE-PERP', '3400'), ant])).toEqual(both('This account: no. ANT and HYPE have no auto-sell.'));
+  expect(says('Am I safe?', [trade('HYPE-PERP', '3400', covered), ant], 'person')).toEqual(both('This account: no. ANT has no auto-sell.'));
+  expect(says('Bin ich sicher?', [ant])).toEqual(both('Dieses Konto: nein. ANT hat keinen Auto-Verkauf.'));
+  const antShort = trade('ANT-PERP', '20000', { side: 'short' });
+  expect(says('Am I safe?', [antShort])).toEqual(both('This account: no. ANT has no auto-close.'));
+  expect(says('Bin ich sicher?', [antShort])).toEqual(both('Dieses Konto: nein. ANT hat keinen Auto-Ausstieg.'));
   expect(says('Am I safe?', [ant, trade('A-PERP', '3'), trade('B-PERP', '2'), trade('C-PERP', '1')])).toEqual(
-    both('This account: no. 4 trades have no stop.'),
+    both('This account: no. 4 trades have no auto-sell.'),
   );
   // Asked the other way round, a "no" would say the opposite of the truth.
   for (const asked of ['Am I in trouble?', 'Am I at risk?', 'Should I worry?', 'Are any trades without a stop?'])
-    expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no stop.'));
-  expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Stopp.'));
+    expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no auto-sell.'));
+  expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Auto-Verkauf.'));
   expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has a stop for all of it.'));
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stops couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
@@ -1011,9 +1023,103 @@ it('says what can still hurt, and not what today already cost', () => {
     press: { open: 'day-limit', most: '61900' },
     until: null,
   } satisfies QuestionFacts['line'];
-  expect(said({ line: offer, positions: [], orders: [], dangers: [], clearBook: true })).toBe(
+  expect(said({ line: offer, positions: [], orders: [], dangers: [], clearBook: true, allCash: true })).toBe(
+    'Yes. Nothing is invested now, so price drops can’t lower your dollars.',
+  );
+  // Spot coins held or unread holdings: never claim nothing is invested.
+  expect(said({ line: offer, positions: [], orders: [], dangers: [], clearBook: true, allCash: false })).toBe(
     'Yes. You have no open trades or orders right now.',
   );
+  const spotPlug = basePlug({
+    positions: live([]),
+    orders: live([]),
+    dangers: live([]),
+    holds: live([]),
+    holdings: live([{ asset: 'BTC', name: 'Bitcoin', amount: '0.5', price: '90000', value: '45000', change24h: '0', where: 'wallet' }]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+  });
+  const spotBox = new Command(spotPlug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+  spotBox.open('Am I safe?');
+  expect(spotBox.read().rows[0]?.title).toBe('Yes. You have no open trades or orders right now.');
+  expect(spotBox.read().rows[0]?.title).not.toContain('Nothing is invested');
+  spotBox.close();
+
+  // Vault gap or unread wallet gap: never claim nothing is invested when money is uncounted or unread.
+  for (const gap of [
+    {
+      id: 'vault-USDC',
+      where: 'trading' as const,
+      words: '500 USDC in vaults at the exchange isn’t counted',
+      asset: 'USDC',
+      amount: '500',
+      since: 0,
+    },
+    {
+      id: 'wallet-Arbitrum',
+      where: 'wallet' as const,
+      words: 'Your wallet on Arbitrum couldn’t be read',
+      asset: null,
+      amount: null,
+      since: 0,
+    },
+  ]) {
+    const gapPlug = basePlug({
+      positions: live([]),
+      orders: live([]),
+      dangers: live([]),
+      holds: live([]),
+      holdings: live([]),
+      money: partial<NonNullable<Plug['money']>>({
+        gaps: live([gap]),
+        moves: live([]),
+        places: live([]),
+        ways: live([]),
+        people: live([]),
+        statements: live([]),
+        mayLeave: live('0'),
+      }),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    });
+    const gapBox = new Command(gapPlug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+    gapBox.open('Am I safe?');
+    expect(gapBox.read().rows[0]?.title, gap.id).toBe('Yes. You have no open trades or orders right now.');
+    expect(gapBox.read().rows[0]?.title, gap.id).not.toContain('Nothing is invested');
+    gapBox.close();
+  }
+
+  // A limit-price stop is flagged as kind:'no stop' danger, yet coverOf(pos) is 'whole': keep the danger's real reason, never claim no auto-sell.
+  const limitStopPos = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'long',
+    size: '0.2',
+    entry: '90000',
+    mark: '90000',
+    stop: partial<Exit>({ orderId: 's1', trigger: '85000', result: null, open: null }),
+    guardsRead: 'known',
+  });
+  const limitDanger = partial<Danger>({
+    kind: 'no stop',
+    market: 'BTC-PERP',
+    words: 'BTC stop is a limit order, so a fast move can jump over it.',
+    cost: '1000',
+    fix: null,
+  });
+  const limitReplyEn = answerQuestion(questionOf('Am I safe?')!, {
+    now: 1,
+    positions: [limitStopPos],
+    orders: [],
+    dangers: [limitDanger],
+  });
+  expect(sentence(limitReplyEn)).toBe('No. BTC stop is a limit order, so a fast move can jump over it.');
+  expect(limitReplyEn.todo).toBe('Check this trade');
+  const limitReplyDe = answerQuestion(questionOf('Bin ich sicher?')!, {
+    now: 1,
+    positions: [limitStopPos],
+    orders: [],
+    dangers: [limitDanger],
+  });
+  expect(sentence(limitReplyDe)).toBe('Nein. BTC stop is a limit order, so a fast move can jump over it.');
+  expect(limitReplyDe.todo).toBe('Position prüfen');
   const stop = (cost: string) => partial<Danger>({ kind: 'stop', cost });
   const walk = partial<Walk>({ is: 'go', covered: true });
   const both = [partial<Position>({}), partial<Position>({})];
@@ -1068,9 +1174,11 @@ it('names the trade without a stop that would cost most, whatever the exchange l
     worstDay: { 'BTC-PERP': { down: '0.2106', up: null }, 'ETH-PERP': { down: '0.1865', up: null } },
   };
   const first = answerQuestion(questionOf('Am I safe?')!, facts);
-  expect(sentence(first)).toBe('No. ETH has no stop. Its worst day this year would cost you $727,350.');
+  expect(sentence(first)).toBe('No. Your ETH trade has no auto-sell; this year’s worst drop would cost $727,350. Want one?');
   expect(first.market).toBe('ETH-PERP');
-  expect(sentence(answerQuestion(questionOf('Bin ich sicher?')!, facts))).toContain('ETH hat keinen Stopp');
+  expect(sentence(answerQuestion(questionOf('Bin ich sicher?')!, facts))).toContain(
+    'Dein ETH-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?',
+  );
   // ETH's past is still on its way: the answer names it from the start and doesn't go from BTC to ETH under somebody's Enter.
   const { 'BTC-PERP': btcOnly } = facts.worstDay;
   expect(answerQuestion(questionOf('Am I safe?')!, { ...facts, worstDay: { 'BTC-PERP': btcOnly } }).market).toBe('ETH-PERP');
@@ -1120,7 +1228,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
     worstDay: { 'BTC-PERP': { down: '0.14', up: '0.12' } },
   });
   expect(reply.is).toBe('no');
-  expect(sentence(reply)).toBe('No. BTC has no stop. Its worst day this year would cost you $2,520.');
+  expect(sentence(reply)).toBe('No. Your BTC trade has no auto-sell; this year’s worst drop would cost $2,520. Want one?');
 
   const speakingReply = answerQuestion(safeDe, {
     now: 1,
@@ -1128,7 +1236,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
       moment: 'leave',
       market: 'BTC-PERP',
       words: 'BTC’s worst day this year would close your trade, costing $2,520.',
-      button: 'Add a stop',
+      button: 'Set auto-sell',
       until: null,
     },
     positions: [bare],
@@ -1136,7 +1244,7 @@ it('still reports a bare trade and its worst-day cost to "Am I safe?" when proac
     dangers: [],
   });
   expect(speakingReply.is).toBe('no');
-  expect(sentence(speakingReply)).toBe('Nein. BTC hat keinen Stopp.');
+  expect(sentence(speakingReply)).toBe('Nein. Dein BTC-Kauf hat keinen Auto-Verkauf bei Kursfall. Möchtest du einen?');
 });
 
 // Catches: command-line "Allow alerts on this device" opening a non-existent person form ("This can’t be done here.") instead of running tell-me-by directly and prompting on push_needs_code.
@@ -1213,6 +1321,46 @@ it('offers the tested stop on "Am I safe?" while another trade shares the money,
   };
   expect(offered([bare])).toEqual({ ...fix, stop: '1350' });
   expect(offered([bare, { ...bare, market: 'BTC-PERP' }])).toEqual(fix);
+});
+
+// Catches: "No. BTC has no stop." as a dead end for a very large trade: no amount, no reason, and an Enter that does nothing.
+it('says what a trade too large for one order needs, and Enter shows it instead of offering one stop', () => {
+  const [open, prepareStop] = [vi.fn(), vi.fn()];
+  const short: Position = { ...ethPos, market: 'BTC-PERP', side: 'short', size: '922.6', mark: '49000', entry: '49000', stop: null };
+  // Home speaks of something else, which says nothing about this trade
+  const line = { moment: 'win', words: 'You made $300 today.', button: null, press: null, until: null, stake: '0', id: 'win' } as const;
+  const plug = basePlug({
+    positions: live([{ ...short, liquidation: '90000', guardsRead: 'known' as const }]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({
+      on: true,
+      now: live(partial<import('../../plug/lines.ts').Line>(line)),
+      worstDay: live({ 'BTC-PERP': { down: '0.20', up: '0.20' } }),
+    }),
+    walkAway: live(
+      partial<Leaving>({
+        walk: partial<Walk>({
+          is: 'not yet',
+          line: 'BTC has no stop.',
+          fix: null,
+          split: { market: 'BTC-PERP', parts: 2, each: '461.3' },
+          named: { 'BTC-PERP': '53000' },
+        }),
+      }),
+    ),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open, prepareStop });
+  box.open('Am I safe?');
+  const [row] = box.read().rows;
+  expect(row!.title).toMatch(
+    /^No\. Your BTC trade has no auto-close; this year’s worst rise would cost \$[\d,]+(\.\d\d)?\. It is too large/,
+  );
+  expect(row!.title).toContain('It is too large for one order, so it needs 2 auto-closes of 461.3 BTC each.');
+  expect(row!.acts?.[0]?.title).toBe('Show BTC');
+  box.run(row);
+  expect(open).toHaveBeenCalledWith('BTC-PERP');
+  expect(prepareStop).not.toHaveBeenCalled();
+  box.close();
 });
 
 // Catches: "Am I safe?" falling back to tight shield stops when the walk judge proved a wider joint stop set across shared-money trades.
@@ -1371,4 +1519,96 @@ it('never offers price alerts on this device in the command list', () => {
   expect(titles).toContain('Price alerts by mail');
   expect(titles).not.toContain('Price alerts on this device');
   box.close();
+});
+
+// Catches: "Am I safe?" saying "No" when every trade has a stop and leaving nothing to press.
+it('offers pulling stops closer with the new loss, or shrinking the heaviest trade when no stop set can hold, in "Am I safe?"', () => {
+  const prepareStop = vi.fn();
+  const review = vi.fn();
+  const BTC = partial<Market>({ ...ETH, id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin' });
+  const btcStop: Position = {
+    ...ethPos,
+    market: BTC.id,
+    mark: '100',
+    entry: '100',
+    size: '1',
+    value: '100',
+    stop: { orderId: 's1', trigger: '90', result: '-10', open: '-10', ahead: '-10' },
+    guardsRead: 'known',
+  };
+  const ethStop: Position = {
+    ...ethPos,
+    market: ETH.id,
+    mark: '100',
+    entry: '100',
+    size: '1.5',
+    value: '150',
+    stop: { orderId: 's2', trigger: '89', result: '-16.5', open: '-16.5', ahead: '-16.5' },
+    guardsRead: 'known',
+  };
+
+  // Case 1: pulling stops closer fixes the pot -> button shows the new loss and opens the prefilled stop editor.
+  const plugTighten = basePlug({
+    markets: live([ETH, BTC]),
+    positions: live([btcStop, ethStop]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    walkAway: live({
+      words: 'Not yet',
+      stays: { stops: 2, targets: 0, orders: 0 },
+      ends: 0,
+      bare: [],
+      fix: { do: 'protect', market: ETH.id, stop: '94.5', target: 'keep' },
+      walk: {
+        is: 'not yet',
+        words: 'Not yet',
+        line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do.',
+        fix: { do: 'protect', market: ETH.id, stop: '94.5', target: 'keep' },
+        fixLoss: '412000',
+        fixLossCount: 2,
+        tighten: [{ market: ETH.id, stop: '94.5', loss: '240000' }],
+      },
+    }),
+  });
+  const box1 = new Command(plugTighten, { here: () => ETH.id, open: () => undefined, prepareStop, review });
+  box1.open('Am I safe?');
+  const row1 = box1.read().rows[0]!;
+  expect(row1.title).toContain('If BTC and ETH leap against you together');
+  expect(row1.acts?.[0]?.title).toBe('Move ETH stop (new loss $412,000 total)');
+  box1.run(row1);
+  expect(prepareStop).toHaveBeenCalledTimes(1);
+  expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({
+    market: ETH.id,
+    press: { do: 'protect', market: ETH.id, stop: '94.5', target: 'keep' },
+  });
+  box1.close();
+
+  // Case 2: no set of stops can hold -> says so and offers shrinking the heaviest trade through the standard review.
+  const plugShrink = basePlug({
+    markets: live([ETH, BTC]),
+    positions: live([btcStop, ethStop]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    walkAway: live({
+      words: 'Not yet',
+      stays: { stops: 2, targets: 0, orders: 0 },
+      ends: 0,
+      bare: [],
+      fix: { do: 'close', market: ETH.id, share: '0.4', kind: 'market' },
+      walk: {
+        is: 'not yet',
+        words: 'Not yet',
+        line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do. Moving the stops closer isn’t enough.',
+        fix: { do: 'close', market: ETH.id, share: '0.4', kind: 'market' },
+      },
+    }),
+  });
+  const box2 = new Command(plugShrink, { here: () => ETH.id, open: () => undefined, prepareStop, review });
+  box2.open('Am I safe?');
+  const row2 = box2.read().rows[0]!;
+  expect(row2.title).toContain('Moving the stops closer isn’t enough');
+  expect(row2.acts?.[0]?.title).toBe('Cut ETH by 40%');
+  box2.run(row2);
+  expect(review).toHaveBeenCalledWith({ do: 'close', market: ETH.id, share: '0.4', kind: 'market' });
+  box2.close();
 });

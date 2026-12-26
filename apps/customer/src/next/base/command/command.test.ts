@@ -462,7 +462,7 @@ it('offers no close and no order under words about a stop, a target or an alert'
       box
         .read()
         .rows.map((r) => r.title)
-        .filter((t) => /close|sell|buy|add|turn/i.test(t)),
+        .filter((t) => /close|sell|buy|add|turn/i.test(t.replace(/\bauto-(?:sell|close)\b/gi, ''))),
     ]).toEqual([line, []]);
   }
   for (const line of [

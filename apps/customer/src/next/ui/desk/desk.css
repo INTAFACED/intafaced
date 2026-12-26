@@ -1328,6 +1328,24 @@
     font-weight: 500;
     letter-spacing: -0.015em;
   }
+  & .window .draftImpact {
+    &.unknown {
+      color: var(--dim);
+    }
+    & .impactMark {
+      color: var(--down);
+      font-weight: 560;
+    }
+    & .impactCut {
+      display: inline;
+      margin-inline-start: 4px;
+      padding: 0;
+      color: var(--fg);
+      font-weight: 560;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
   & .window .impact,
   & .facts {
     border-top: 1px solid var(--line);

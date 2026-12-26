@@ -111,7 +111,7 @@ describe('leave ("Before you go")', () => {
       expect(line!.urgency).toBe('unprotected');
       // 0.2 * 90000 = $18,000 * 14% = $2,520 (strictly under the $4,189.41 liquidation cap; 14% >= 6.33% room -> closes trade).
       expect(line!.words).toBe('BTC’s worst day this year would close your trade, costing $2,520.');
-      expect(line!.button).toBe('Add a stop');
+      expect(line!.button).toBe('Set auto-sell');
       // Prefills min(0.5 × worst day 14%, 0.85 × room 6.333%) = 90000 - 0.85 * (90000 - 84300) = 85155 (not tight 87300).
       expect(line!.press).toEqual({ do: 'protect', market: 'BTC-PERP', stop: '85155', target: 'keep' });
       expect(line!.stake).toBe('2520');
@@ -172,6 +172,7 @@ describe('leave ("Before you go")', () => {
         worstDay: { 'ETH-PERP': { down: '0.25', up: '0.4' } },
       }),
     );
+    expect(shortLine?.button).toBe('Set auto-close');
     expect(shortLine?.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '3600', target: 'keep' });
 
     // No worst day readable -> keeps today's danger.fix (87300) rather than inventing a worst day.
@@ -390,7 +391,7 @@ describe('leave ("Before you go")', () => {
         worstDay: { 'ETH-PERP': { down: '0.15', up: '0.12' } },
       }),
     );
-    expect(partLine?.words).toBe('ETH stop only covers 40%. Its worst day this year would cost you $2,700 on the rest.');
+    expect(partLine?.words).toBe('ETH auto-sell only covers 40%. Its worst day this year would cost you $2,700 on the rest.');
     expect(partLine?.button).toBe('Cover it');
     expect(partLine?.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' });
     // Bare size 6 * 3000 = $18,000 * 15% = $2,700.
@@ -400,14 +401,14 @@ describe('leave ("Before you go")', () => {
       stop: { orderId: 's2', trigger: '83000', result: null, open: null, covers: '0', bare: '0.2' },
     });
     const lateLine = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [late] } }));
-    expect(lateLine?.words).toBe('BTC stop comes after liquidation. A 10% fall would cost you $1,800.');
-    expect(lateLine?.button).toBe('Move stop');
+    expect(lateLine?.words).toBe('BTC auto-sell comes after liquidation. A 10% fall would cost you $1,800.');
+    expect(lateLine?.button).toBe('Move auto-sell');
 
     const fired = makePosition({
       fired: { trigger: '88500', done: '0.05', left: '0.15' },
     });
     const firedLine = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [fired] } }));
-    expect(firedLine?.words).toContain('BTC stop fired');
+    expect(firedLine?.words).toContain('BTC auto-sell fired');
     expect(firedLine?.press).toEqual({ open: 'desk', market: 'BTC-PERP' });
   });
 
@@ -417,8 +418,9 @@ describe('leave ("Before you go")', () => {
     for (const pos of [unknownGuards, oldGuards]) {
       const line = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [pos] } }));
       expect(line?.unread).toBe(true);
-      expect(line?.words).toBe('BTC stops can’t be read right now.');
+      expect(line?.words).toBe('BTC auto-sell can’t be read right now.');
       expect(line?.words).not.toContain('no stop');
+      expect(line?.words).not.toContain('no auto-sell');
       expect(isValidLine(line!, MORNING)).toBe(true);
     }
 
@@ -429,7 +431,7 @@ describe('leave ("Before you go")', () => {
       }),
     );
     expect(unreadCost?.unread).toBe(true);
-    expect(unreadCost?.words).toBe('BTC has no stop. What a bad move would cost can’t be read right now.');
+    expect(unreadCost?.words).toBe('Your BTC trade has no auto-sell on drops. What a bad move would cost can’t be read right now.');
     expect(isValidLine(unreadCost!, MORNING)).toBe(true);
   });
 
@@ -471,5 +473,91 @@ describe('leave ("Before you go")', () => {
     expect(line!.stake).toBe('8500');
     expect(line!.button).toBe('Cancel waiting');
     expect(line!.press).toEqual({ do: 'cancel', market: 'BTC-PERP', orders: ['o1'] });
+  });
+
+  it('offers pulling stops closer with the new loss, or trimming the heaviest trade when no stop set can hold', () => {
+    const btc = makePosition({
+      market: 'BTC-PERP',
+      mark: '100',
+      entry: '100',
+      size: '1',
+      value: '100',
+      stop: { orderId: 's1', trigger: '90', result: '-10', open: '-10', ahead: '-10' },
+    });
+    const eth = makePosition({
+      market: 'ETH-PERP',
+      mark: '100',
+      entry: '100',
+      size: '1',
+      value: '100',
+      stop: { orderId: 's2', trigger: '89', result: '-11', open: '-11', ahead: '-11' },
+    });
+
+    const pulled = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btc, eth] },
+        walk: {
+          is: 'known',
+          at: MORNING,
+          value: {
+            is: 'not yet',
+            words: 'Not yet',
+            line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do.',
+            fix: { do: 'protect', market: 'ETH-PERP', stop: '94.5', target: 'keep' },
+            fixLoss: '11.45',
+            tighten: [
+              { market: 'ETH-PERP', stop: '94.5', loss: '5.6' },
+              { market: 'BTC-PERP', stop: '94.5', loss: '5.85' },
+            ],
+          },
+        },
+      }),
+    );
+    expect(pulled).not.toBeNull();
+    expect(isValidLine(pulled!, MORNING)).toBe(true);
+    expect(pulled!.button).toBe('Move ETH stop (1 of 2; $11.45 total after both)');
+    expect(pulled!.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '94.5', target: 'keep' });
+
+    // Even when only one stop moves on the second step, fixLoss covers both trades so the button still says "total".
+    const pulledSecond = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btc, eth] },
+        walk: {
+          is: 'known',
+          at: MORNING,
+          value: {
+            is: 'not yet',
+            words: 'Not yet',
+            line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do.',
+            fix: { do: 'protect', market: 'BTC-PERP', stop: '94.5', target: 'keep' },
+            fixLoss: '11.45',
+            fixLossCount: 2,
+            tighten: [{ market: 'BTC-PERP', stop: '94.5', loss: '5.85' }],
+          },
+        },
+      }),
+    );
+    expect(pulledSecond?.button).toBe('Move BTC stop (new loss $11.45 total)');
+
+    const shrunk = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btc, eth] },
+        walk: {
+          is: 'known',
+          at: MORNING,
+          value: {
+            is: 'not yet',
+            words: 'Not yet',
+            line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do. Moving the stops closer isn’t enough.',
+            fix: { do: 'close', market: 'ETH-PERP', share: '0.4', kind: 'market' },
+          },
+        },
+      }),
+    );
+    expect(shrunk).not.toBeNull();
+    expect(isValidLine(shrunk!, MORNING)).toBe(true);
+    expect(shrunk!.words).toContain('Moving the stops closer isn’t enough.');
+    expect(shrunk!.button).toBe('Cut ETH by 40%');
+    expect(shrunk!.press).toEqual({ do: 'close', market: 'ETH-PERP', share: '0.4', kind: 'market' });
   });
 });

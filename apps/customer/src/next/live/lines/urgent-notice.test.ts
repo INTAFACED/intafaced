@@ -76,7 +76,7 @@ describe('urgent off-screen notices', () => {
 
     const pUnprot = planUrgentNotice(unprotected, EMPTY_NOTICE_MEMORY, ok);
     expect(pUnprot.send).toBe(true);
-    if (pUnprot.send) expect(pUnprot.notice.title).toBe('Open trade has no stop');
+    if (pUnprot.send) expect(pUnprot.notice.title).toBe('Open trade has no protection');
 
     expect(planUrgentNotice(day, EMPTY_NOTICE_MEMORY, ok).send).toBe(false);
     expect(planUrgentNotice(win, EMPTY_NOTICE_MEMORY, ok).send).toBe(false);

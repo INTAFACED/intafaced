@@ -20,7 +20,7 @@ const SILENT = 'Hyperliquid didn’t answer, so I don’t know how your trades s
 const BUSY = 'Hyperliquid is too busy to answer right now. I don’t ask again by myself. Press “Check Again” when you want to know.';
 const ENOUGH = 'I’ve asked Hyperliquid as much as I may in one minute. The rest comes by itself in about a minute.';
 /** The app's sentence while it has no history for the worst day. */
-const NO_HISTORY = /A 10% (?:fall|rise) would cost/;
+const NO_HISTORY = /[Aa] 10% (?:drop|fall|rise) would cost/;
 
 /** `byPerson`: somebody pressed something. After the exchange refused, nothing else asks it again. */
 export async function ask(byPerson: boolean, by: Look = look): Promise<Shown> {

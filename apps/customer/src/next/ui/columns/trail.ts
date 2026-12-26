@@ -4,6 +4,7 @@
  */
 import { carried } from '../../base/carried.ts';
 import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
+import { stopAction } from '../../base/stop-words.ts';
 import { isDec, plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
@@ -295,6 +296,8 @@ function sent(plug: Plug): Need[] {
     ),
   ];
 }
+/** News of an order whose fate they don't know. It stands before every other sentence, or they may send it again. */
+export const isLost = (n: Need): boolean => n.page.k === 'lost';
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {
@@ -354,7 +357,8 @@ export function repairs(plug: Plug): Need[] {
     }
     if (!d.fix || !d.market || isLeft(d)) continue;
     const b = baseOf(plug, d.market),
-      { page, covers } = leadsTo(plug, d.market, d.fix);
+      { page, covers } = leadsTo(plug, d.market, d.fix),
+      posSide = currentPosition(plug.positions.read(), d.market)?.side;
     const words =
       d.kind === 'weekend'
         ? `${b} may jump ${d.until ? `on ${dateWords(d.until, { weekday: 'long' })}` : 'when its market opens'}`
@@ -365,7 +369,7 @@ export function repairs(plug: Plug): Need[] {
       words,
       cost: d.cost,
       ...(d.cost && d.when ? { when: d.when } : {}),
-      act: covers ? COVER : page.k === 'exit' ? 'Set a stop' : 'Look at it',
+      act: covers ? COVER : page.k === 'exit' ? stopAction(false, posSide) : 'Look at it',
       page,
     });
   }

@@ -2,6 +2,7 @@
 import type { JSX } from 'react';
 import { coverAll } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
+import { stopAction } from '../../base/stop-words.ts';
 import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal } from '../columns/deal.tsx';
 import { nameOf } from '../columns/deal-words.ts';
@@ -27,7 +28,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
     ? [
         ...(all ? [['Cover it', { k: 'sure', draft: all }, 'main'] satisfies [string, Page, string]] : []),
         [
-          p.stop ? 'Move stop' : 'Set stop',
+          stopAction(Boolean(p.stop), p.side),
           { k: 'exit', id: idOf(plug, market), market, what: 'stop' },
           /* bright only when it is certain that there is none */ isWithout(p) ? 'main' : '',
         ],
