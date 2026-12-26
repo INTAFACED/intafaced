@@ -111,21 +111,21 @@ function emptyRegimeAcc() {
 
 const ACCOUNT_PAIRS = [
   ...CUT_BASES.flatMap((b) => [
-    { key: `${b}__cut_vs_stop_app3`, a: `${b}__cut`, b: `${b}__stop_app3` },
-    { key: `${b}__cut_vs_stop_5pct`, a: `${b}__cut`, b: `${b}__stop_5pct` },
-    { key: `${b}__cut_vs_stop_8pct`, a: `${b}__cut`, b: `${b}__stop_8pct` },
+    { pairId: `${b}__cut_vs_stop_app3`, a: `${b}__cut`, b: `${b}__stop_app3` },
+    { pairId: `${b}__cut_vs_stop_5pct`, a: `${b}__cut`, b: `${b}__stop_5pct` },
+    { pairId: `${b}__cut_vs_stop_8pct`, a: `${b}__cut`, b: `${b}__stop_8pct` },
   ]),
-  { key: 'worst-day__cut_vs_stop_app3_single', a: 'worst-day__cut', b: 'worst-day__stop_app3_single' },
-  { key: 'gate_multi_same_way__cut_vs_app3', a: 'gate_multi_same_way__cut', b: 'gate_multi_same_way__stop_app3' },
-  { key: 'gate_multi_same_way__cut_vs_8pct', a: 'gate_multi_same_way__cut', b: 'gate_multi_same_way__stop_8pct' },
-  { key: 'gate_multi_hedged__cut_vs_app3', a: 'gate_multi_hedged__cut', b: 'gate_multi_hedged__stop_app3' },
-  { key: 'gate_multi_hedged__cut_vs_8pct', a: 'gate_multi_hedged__cut', b: 'gate_multi_hedged__stop_8pct' },
-  { key: 'gate_multi_any__cut_vs_app3', a: 'gate_multi_any__cut', b: 'gate_multi_any__stop_app3' },
-  { key: 'gate_multi_any__cut_vs_8pct', a: 'gate_multi_any__cut', b: 'gate_multi_any__stop_8pct' },
-  { key: 'gate_near_liq_lt5__cut_vs_app3', a: 'gate_near_liq_lt5__cut', b: 'gate_near_liq_lt5__stop_app3' },
-  { key: 'gate_near_liq_lt5__cut_vs_8pct', a: 'gate_near_liq_lt5__cut', b: 'gate_near_liq_lt5__stop_8pct' },
-  { key: 'gate_pool_cut__cut_vs_app3', a: 'gate_pool_cut__cut', b: 'gate_pool_cut__stop_app3' },
-  { key: 'gate_pool_cut__cut_vs_8pct', a: 'gate_pool_cut__cut', b: 'gate_pool_cut__stop_8pct' },
+  { pairId: 'worst-day__cut_vs_stop_app3_single', a: 'worst-day__cut', b: 'worst-day__stop_app3_single' },
+  { pairId: 'gate_multi_same_way__cut_vs_app3', a: 'gate_multi_same_way__cut', b: 'gate_multi_same_way__stop_app3' },
+  { pairId: 'gate_multi_same_way__cut_vs_8pct', a: 'gate_multi_same_way__cut', b: 'gate_multi_same_way__stop_8pct' },
+  { pairId: 'gate_multi_hedged__cut_vs_app3', a: 'gate_multi_hedged__cut', b: 'gate_multi_hedged__stop_app3' },
+  { pairId: 'gate_multi_hedged__cut_vs_8pct', a: 'gate_multi_hedged__cut', b: 'gate_multi_hedged__stop_8pct' },
+  { pairId: 'gate_multi_any__cut_vs_app3', a: 'gate_multi_any__cut', b: 'gate_multi_any__stop_app3' },
+  { pairId: 'gate_multi_any__cut_vs_8pct', a: 'gate_multi_any__cut', b: 'gate_multi_any__stop_8pct' },
+  { pairId: 'gate_near_liq_lt5__cut_vs_app3', a: 'gate_near_liq_lt5__cut', b: 'gate_near_liq_lt5__stop_app3' },
+  { pairId: 'gate_near_liq_lt5__cut_vs_8pct', a: 'gate_near_liq_lt5__cut', b: 'gate_near_liq_lt5__stop_8pct' },
+  { pairId: 'gate_pool_cut__cut_vs_app3', a: 'gate_pool_cut__cut', b: 'gate_pool_cut__stop_app3' },
+  { pairId: 'gate_pool_cut__cut_vs_8pct', a: 'gate_pool_cut__cut', b: 'gate_pool_cut__stop_8pct' },
 ];
 
 function emptySplitAcc() {
@@ -142,7 +142,7 @@ function emptySplitAcc() {
   const pairsLiq = {};
   const pairsSurv = {};
   for (let i = 0; i < ACCOUNT_PAIRS.length; i += 1) {
-    const k = ACCOUNT_PAIRS[i].key;
+    const k = ACCOUNT_PAIRS[i].pairId;
     pairs[k] = emptyPairAcc();
     pairsLiq[k] = emptyPairAcc();
     pairsSurv[k] = emptyPairAcc();
@@ -317,8 +317,8 @@ export function foldCutVsStopIntoRollup(rollup, item) {
     const bc = bRow.cautiousDeltaBig ?? parseDec(bRow.cautiousDelta ?? '0');
     const ag = aRow.generousDeltaBig ?? parseDec(aRow.generousDelta ?? '0');
     const bg = bRow.generousDeltaBig ?? parseDec(bRow.generousDelta ?? '0');
-    foldPairDiff(split.pairs[p.key], ac, bc, ag, bg);
-    foldPairDiff(isLiq ? split.pairsLiq[p.key] : split.pairsSurv[p.key], ac, bc, ag, bg);
+    foldPairDiff(split.pairs[p.pairId], ac, bc, ag, bg);
+    foldPairDiff(isLiq ? split.pairsLiq[p.pairId] : split.pairsSurv[p.pairId], ac, bc, ag, bg);
   }
 
   for (let i = 0; i < CUT_BASES.length; i += 1) {
@@ -412,7 +412,7 @@ function mergeSplit(dst, src) {
     mergeArm(dst.armsSurv[id], src.armsSurv?.[id]);
   }
   for (let i = 0; i < ACCOUNT_PAIRS.length; i += 1) {
-    const k = ACCOUNT_PAIRS[i].key;
+    const k = ACCOUNT_PAIRS[i].pairId;
     mergePair(dst.pairs[k], src.pairs?.[k]);
     mergePair(dst.pairsLiq[k], src.pairsLiq?.[k]);
     mergePair(dst.pairsSurv[k], src.pairsSurv?.[k]);
@@ -542,9 +542,9 @@ export function buildReportFromCutVsStopRollups(rollups) {
     const pairsLiq = {};
     const pairsSurv = {};
     for (const p of ACCOUNT_PAIRS) {
-      pairs[p.key] = summarizePair(sp.pairs[p.key]);
-      pairsLiq[p.key] = summarizePair(sp.pairsLiq[p.key]);
-      pairsSurv[p.key] = summarizePair(sp.pairsSurv[p.key]);
+      pairs[p.pairId] = summarizePair(sp.pairs[p.pairId]);
+      pairsLiq[p.pairId] = summarizePair(sp.pairsLiq[p.pairId]);
+      pairsSurv[p.pairId] = summarizePair(sp.pairsSurv[p.pairId]);
     }
     const regimesByBasis = {};
     for (const b of CUT_BASES) {
@@ -620,9 +620,9 @@ export function renderCutVsStopMarkdown(report) {
     lines.push('| Pair | Cautious Diff ($) | Cut:Stop:Tie (Caut) | Generous Diff ($) | Cut:Stop:Tie (Gen) |');
     lines.push('|---|---:|---:|---:|---:|');
     for (const p of ACCOUNT_PAIRS) {
-      const d = sp.pairs[p.key];
+      const d = sp.pairs[p.pairId];
       lines.push(
-        `| \`${p.key}\` | **${d.cautiousDiffUsd}** | ${d.cutWinsCautious}:${d.stopWinsCautious}:${d.tiesCautious} | **${d.generousDiffUsd}** | ${d.cutWinsGenerous}:${d.stopWinsGenerous}:${d.tiesGenerous} |`,
+        `| \`${p.pairId}\` | **${d.cautiousDiffUsd}** | ${d.cutWinsCautious}:${d.stopWinsCautious}:${d.tiesCautious} | **${d.generousDiffUsd}** | ${d.cutWinsGenerous}:${d.stopWinsGenerous}:${d.tiesGenerous} |`,
       );
     }
     lines.push('');
