@@ -111,11 +111,8 @@ export function makeGroup() {
   const closes = () => `${clock(Date.parse(after(today())) + 3_600_000)} UTC`;
   /** Up to when a day was counted that was closed by hand. Null: the whole day is counted. */
   const upTo = (view) => (Date.parse(view.to) % DAY ? view.to : null);
-  /** Just after midnight the day before is still open. The service closes it first, and the press says so. */
-  const which = () => {
-    const before = utc(Date.parse(today()) - DAY).slice(0, 10);
-    return desk.openedAt.slice(0, 10) <= before && !days.some((d) => d.date === before) ? 'yesterday' : 'today';
-  };
+  /** Just after midnight the day before can still be open. The service says which day a press closes, and the press says the same. */
+  const which = () => (desk.closeToday.next === today() ? 'today' : 'yesterday');
 
   /**
    * Where the money isn't real, nobody waits for the night: the day so far is closed by hand, by the same count. It works once a day for each
