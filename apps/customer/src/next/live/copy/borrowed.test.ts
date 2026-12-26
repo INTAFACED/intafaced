@@ -7,6 +7,7 @@ import type { HurtMarket } from '../../../features/trade/risk/hurt';
 import { cell } from '../cell';
 import { publicMarks } from '../market';
 import type { Store } from '../store';
+import type { AskBefore } from './before';
 import { lookOnly } from './look-only';
 import { readBook } from './read-book';
 
@@ -105,6 +106,7 @@ const found: Found = {
   turned: [],
   line: null,
 };
+const SIGNED_IN = { mayRead: () => false };
 const quote = (mark: string) => ({ mark }) as Quote;
 type Prices = Readonly<Record<string, Quote>>;
 const THEN: Prices = {
@@ -159,7 +161,7 @@ const value = <T>(known: Known<T>): T => {
 // Catches: another amount on the desk than on Home for the same trade, because each of them worked it out from prices of its own.
 it('gives Home and the desk the same figures at every price, and the same answer to a move of 5%', () => {
   const { plug, go } = person();
-  const [home, desk] = [readBook(plug, found), lookOnly(plug, found, () => false)];
+  const [home, desk] = [readBook(plug, found), lookOnly(plug, found, SIGNED_IN)];
   const answers = (of: Plug) => byLoss(of.whatIf, value(of.positions.read()), percentAsked(null)).map((x) => [x.trade.market, x.change]);
   for (const btcAt of ['49372', '50000.5', '47123.9']) {
     go({ ...THEN, 'BTC-PERP': quote(btcAt) });
@@ -241,7 +243,7 @@ const DRAFTS: Draft[] = [
 // Catches: an order, a stop, a close or a cancel that leaves for the person's own account while somebody else's stands on the desk.
 it.each(DRAFTS.map((draft) => [draft.do, draft] as const))('refuses "%s" at every step, and asks nobody', async (_, draft) => {
   const { plug, sent } = person();
-  const desk = lookOnly(plug, found, () => false);
+  const desk = lookOnly(plug, found, SIGNED_IN);
   expect(desk.preview(draft).problems.some((p) => p.weight === 'stops')).toBe(true);
   const reviewed = await desk.review(draft);
   expect(reviewed).toMatchObject({ refused: 'watching.look_only' });
@@ -253,7 +255,7 @@ it.each(DRAFTS.map((draft) => [draft.do, draft] as const))('refuses "%s" at ever
 // Catches: the person's own trades, orders, money, alerts or messages beside the borrowed account, and what they keep about them written over.
 it('takes nothing of the person’s own account, and leaves what they keep about it alone', () => {
   const { plug, taken, saved, go } = person();
-  const desk = lookOnly(plug, found, () => false);
+  const desk = lookOnly(plug, found, SIGNED_IN);
   go(THEN);
   for (const part of Object.values(desk)) if (part && typeof part === 'object' && 'read' in part) (part as Plug['account']).read();
   const PUBLIC = ['who', 'markets', 'quotes', 'quote', 'book', 'prints', 'candles', 'lately', 'glass', 'watchlist', 'copy', 'kept'];
@@ -275,40 +277,72 @@ it('takes nothing of the person’s own account, and leaves what they keep about
 // Catches: a trade or a percent of one account asked about the next one, and an address told of an account that was only lent.
 it('keeps the question for both rooms, and for this reading alone', () => {
   const { plug } = person();
-  const [home, desk] = [readBook(plug, found), lookOnly(plug, found, () => false)];
+  const [home, desk] = [readBook(plug, found), lookOnly(plug, found, SIGNED_IN)];
   home.borrowed!.asked.set({ market: 'ETH-PERP', move: 7.5, all: false });
   expect(value(desk.borrowed!.asked.read())).toMatchObject({ market: 'ETH-PERP', move: 7.5 });
   expect(desk.borrowed!.address).toBeNull();
   // its past comes in a moment later, and it is still the same one
   const later = { ...found, history: { points: [], words: '' } };
-  expect(lookOnly(plug, later, () => false)).toBe(desk);
-  const next = lookOnly(plug, { ...found, at: AT + 60_000 }, () => false);
+  expect(lookOnly(plug, later, SIGNED_IN)).toBe(desk);
+  const next = lookOnly(plug, { ...found, at: AT + 60_000 }, SIGNED_IN);
   expect(next).not.toBe(desk);
   expect(value(next.borrowed!.asked.read())).toEqual({ market: null, move: null, all: false });
 });
 
 // Catches: the second at which an order was placed on the account that we lend. The exchange's public record names whoever placed one then.
 it('tells the time of an order only for an address that somebody pasted themselves', async () => {
-  const orders = (of: Found) => value(lookOnly(person().plug, of, () => false).orders.read());
+  const orders = (of: Found) => value(lookOnly(person().plug, of, SIGNED_IN).orders.read());
   expect(orders(found)).toMatchObject([{ id: '7', at: AT, undated: true }]);
   const pasted = { ...found, address: `0x${'c0'.repeat(20)}` };
   expect(orders(pasted)).toMatchObject([{ id: '7', at: AT - 1_000 }]);
   expect(orders(pasted)[0]!.undated).toBeUndefined();
-  const refused = async (of: Found) => lookOnly(person().plug, of, () => false).review({ do: 'close all' });
+  const refused = async (of: Found) => lookOnly(person().plug, of, SIGNED_IN).review({ do: 'close all' });
   expect(await refused(found)).toMatchObject({ words: 'This is a borrowed account. You can look at it, not trade it.' });
   expect(await refused(pasted)).toMatchObject({ words: 'This is a public account. You can look at it, not trade it.' });
+});
+
+// Catches: "no fills" about an account whose fills we only don't tell, and a past that is asked for before anybody wants to see it.
+it('tells the past of a lent account only as closed trades, and asks for it when somebody looks', async () => {
+  const fill = {
+    id: '1:buy',
+    symbol: 'BTC-PERP',
+    side: 'buy' as const,
+    size: '1',
+    price: '100',
+    fee: '0.1',
+    made: null,
+    at: '2026-12-20T09:00:00.000Z',
+  };
+  const closed = [{ symbol: 'BTC-PERP', side: 'long' as const, result: '11.75', closedAt: '2026-12-20T00:00:00.000Z' }];
+  const told = (lent: boolean) => ({ state: 'here' as const, lent, from: null, closed, fills: lent ? [] : [fill] });
+  const deskOf = (of: Found, lent: boolean) => {
+    const before = vi.fn<AskBefore>(async () => ({ ok: true, data: { before: told(lent) } }));
+    return { before, desk: lookOnly(person().plug, { ...of, reading: '1-1' }, { ...SIGNED_IN, before }) };
+  };
+  const lent = deskOf(found, true);
+  lent.desk.fills.watch(() => undefined);
+  expect(lent.before).not.toHaveBeenCalled();
+  lent.desk.borrowed!.before!.watch(() => undefined);
+  await vi.waitFor(() => expect(value(lent.desk.borrowed!.before!.read()).closed).toMatchObject([{ market: 'BTC-PERP', result: '11.75' }]));
+  expect(value(lent.desk.borrowed!.before!.read()).fills).toBeNull();
+  expect(lent.desk.fills.read().is).toBe('unknown');
+
+  const pasted = deskOf({ ...found, address: `0x${'c0'.repeat(20)}` }, false);
+  pasted.desk.fills.watch(() => undefined);
+  await vi.waitFor(() => expect(value(pasted.desk.fills.read())).toMatchObject([{ market: 'BTC-PERP', price: '100', profit: null }]));
+  expect(pasted.before.mock.calls).toEqual([['1-1']]);
 });
 
 // Catches: leaving that clears the copy a person has made, or a reading from the desk that becomes a copy by itself.
 it('leaves without touching a person’s own account, and ends what a visitor read', async () => {
   const signedIn = person();
-  const theirs = lookOnly(signedIn.plug, found, () => false);
+  const theirs = lookOnly(signedIn.plug, found, SIGNED_IN);
   await theirs.look!(null);
   await expect(theirs.look!(`0x${'c0'.repeat(20)}`)).resolves.toMatchObject({ refused: 'watching.at_home' });
   expect(signedIn.copy.clear).not.toHaveBeenCalled();
   expect(signedIn.copy.read).not.toHaveBeenCalled();
   const visitor = person('visitor');
-  await lookOnly(visitor.plug, found, () => true).look!(null);
+  await lookOnly(visitor.plug, found, { mayRead: () => true }).look!(null);
   expect(visitor.copy.clear).toHaveBeenCalledOnce();
 });
 
