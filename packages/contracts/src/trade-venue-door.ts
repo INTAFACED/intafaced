@@ -889,6 +889,8 @@ export const venueMarketStateSchema = z.object({
   pricesOf: isoTime.optional(),
   maxLeverage: decimalSchema.nullable().optional(),
   funding1h: signedDecimalSchema.nullable().optional(),
+  /** What the exchange says about its next funding, the same for everybody. Null: it isn't known. */
+  funding: fundingSchema.omit({ inputs: true }).nullable().optional(),
   openInterest: decimalSchema.nullable().optional(),
 });
 export type VenueMarketState = z.infer<typeof venueMarketStateSchema>;
