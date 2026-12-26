@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount, ZERO } from '@intafaced/ledger-client/money';
-import type { UserVenue, UserVenueFill, UserVenueFundingPayment, UserVenuePosition, VenueCandle } from '@intafaced/venue-contracts';
+import type {
+  AccountCopyMade,
+  UserVenue,
+  UserVenueAccountCopy,
+  UserVenueFill,
+  UserVenueFundingPayment,
+  UserVenuePosition,
+  VenueCandle,
+} from '@intafaced/venue-contracts';
 import { partial } from '@intafaced/service-kit/testing';
 import { DayCounter, DayUnreadError } from './daily-loss.js';
 
@@ -41,13 +49,18 @@ interface Told {
   readonly funding?: string[];
   /** The last price before the day began. */
   readonly before?: string;
+  /** The copy that stands there, on an exchange where an account can be one. `stands`: which account that answer is about. */
+  readonly copy?: Pick<AccountCopyMade, 'copiedAt' | 'openResult'>;
+  readonly stands?: string;
 }
 
 function venueWith(told: Told) {
   const asked: unknown[] = [];
-  const as = <T>(value: T) => ({ venueId: 'venue:test', value, asOf: NOW });
+  const as = <T>(value: T) => ({ venueId: 'venue:test', ...(told.copy && { account: '7' }), value, asOf: NOW });
   const venue = partial<UserVenue>({
-    venue: partial<UserVenue['venue']>({ id: 'venue:test', displayName: 'TEST venue' }),
+    venue: partial<UserVenue['venue']>({ id: 'venue:test', displayName: 'TEST venue', ...(told.copy && { practice: true as const }) }),
+    accountCopy: async () =>
+      as(partial<UserVenueAccountCopy>({ stands: told.stands ?? '7', copy: told.copy ? partial<AccountCopyMade>(told.copy) : null })),
     positions: async () => as(told.positions?.() ?? []),
     fills: async () => as(told.fills ?? []),
     fundingPayments: async () =>
@@ -114,6 +127,34 @@ describe('what trading lost since the day began', () => {
 
   it('is unread, never nothing lost, without the price from when the day began', async () => {
     await expect(count({ positions: () => [position({ mark: '40000' })] })).rejects.toBeInstanceOf(DayUnreadError);
+  });
+
+  // Catches: "You've lost $4,200 today" to somebody who copied an account at six in the morning and lost $160 on it since. The rest was lost by
+  // whoever had it before, and a limit on it would have stopped their new trades.
+  it('a copy made today counts from the moment it was made', async () => {
+    const copiedAt = new Date('2026-12-24T06:00:20Z');
+    const held = [position({ size: '0.5', mark: '50800', open: '-4600' })];
+    const sold = fill({ side: 'sell', amount: '0.5', price: '50900', before: '1', realised: '-4550', fee: '10' });
+    // It cost 60,000, stood at 55,000 when the day began and at 51,000 when it was copied: 0.5 x 100 + 0.5 x 200 lost since, and 10 in fees.
+    const kept = { positions: () => held, fills: [sold], before: '55000', copy: { copiedAt, openResult: a('-9000') } };
+    expect(await count(kept)).toEqual({ result: '-160', loss: '160' });
+    const from = async (copy: Told['copy']) => {
+      const { venue, asked } = venueWith({ ...kept, before: '51000', ...(copy && { copy }) });
+      const { result, from } = await new DayCounter().count(venue, ACCOUNT, { asset: 'USDC', since: SINCE });
+      return { result: formatAmount(result), from, asked };
+    };
+    expect(await from(kept.copy)).toEqual({ result: '-160', from: copiedAt, asked: [] });
+    // One that was made before its open results were kept: the last price of the minute before it.
+    const openBefore = new Date('2026-12-24T06:00:00Z');
+    expect(await from({ copiedAt })).toEqual({ result: '-160', from: copiedAt, asked: [['BTC-PERP', '1m', { limit: 1, openBefore }]] });
+    // Made yesterday, it is a day like any other: what was held then counts from 00:00.
+    const yesterday = { copiedAt: new Date('2026-12-23T18:00:00Z'), openResult: a('-1') };
+    expect(await from(yesterday)).toMatchObject({ result: '-160', from: SINCE, asked: [['BTC-PERP', '1h', { limit: 1 }]] });
+  });
+
+  it('never adds up two accounts, when a copy comes to stand there while it is read', async () => {
+    const copy = { copiedAt: new Date('2026-12-24T06:00:00Z'), openResult: a('-9000') };
+    await expect(count({ positions: () => [position({ open: '-5' })], copy, stands: '8' })).rejects.toMatchObject({ why: 'unread' });
   });
 
   it('asks for that price once a day', async () => {

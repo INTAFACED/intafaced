@@ -260,6 +260,31 @@ describe('a copied account is worth here what it is worth there', () => {
   });
 });
 
+// Catches: what somebody else lost before the copy, told to whoever has it now as their own loss of the day.
+it('keeps what its trades had made when it was copied, so what came after can be told apart to the last digit', async () => {
+  const btc = long('BTC', '0.1', { from: '110000', now: '100000' });
+  const hype = long('HYPE', '-20', { from: '50', now: '60', isolated: true, leverage: 5, margin: a('240') });
+  const w = start(reads(there({ dollars: '20000', open: [btc, hype] })));
+  const who = person('since');
+  await w.venue.accountSummary(who.account);
+  await send(w, who, market('buy', { amount: '0.001', price: '101000' }));
+  const asked = await pasted(w, who);
+  // Read at 100,000, and 1,000 lower by the time they say yes. That thousand wasn't theirs either.
+  w.live('BTC', { bid: '98990', ask: '99010', mark: '99000' });
+  const { copy } = await allowed(w, who, asked);
+  expect(copy?.openResult).toBe(a('-1300'));
+  const before = await equity(w, who);
+  w.live('BTC', { bid: '97990', ask: '98010', mark: '98000' });
+  await send(w, who, market('sell', { amount: '0.04', price: '97000', reduceOnly: true }));
+  await send(w, who, market('buy', { amount: '0.01', price: '99000' }));
+  const fills = await fillsOf(w, who);
+  expect(fills).toHaveLength(2);
+  const closed = fills.reduce((sum, x) => sum + (x.realisedPnl ?? ZERO) - x.venueFee - x.builderFee, ZERO);
+  const stands = (await w.venue.positions(who.account)).value.reduce((sum, p) => sum + p.unrealisedPnl, ZERO);
+  expect(closed + stands - copy!.openResult!).toBe((await equity(w, who)) - before);
+  expect(closed + stands - copy!.openResult!).toBeLessThan(a('-100'));
+});
+
 // Catches: treating a copied position's open profit as removable cash or writing off its negative posted margin on a partial close.
 it.each(['long', 'short'] as const)(
   'keeps signed copied margin, refuses removal, closes proportionally and charges funding (%s)',
