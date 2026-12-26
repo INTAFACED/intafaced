@@ -1,9 +1,13 @@
 import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  builderFeeOnOrder,
+  builderFeeSharesProblem,
   isTriggerEntry,
+  splitBuilderFee,
   triggerEntryProblem,
   VenueRefusalError,
   venueClientOrderId,
+  type OrderBuilderFee,
   type PlaceUserOrderIntent,
   type UserVenueFill,
   type UserVenueOrder,
@@ -748,7 +752,7 @@ export class PracticeEngine {
     const day = dayOf(tx.now);
     s.volume.set(day, add(s.volume.get(day) ?? ZERO, notional));
     for (const old of [...s.volume.keys()].sort().slice(0, -VOLUME_DAYS)) s.volume.delete(old);
-    if (o.builderFee) tx.builderEarned.set(o.builderFee.builder, add(tx.builderEarned.get(o.builderFee.builder) ?? ZERO, builderFee));
+    this.creditBuilder(tx, o.builderFee, builderFee);
 
     if (this.filledBy(tx, o, deal) === ZERO) {
       this.finish(tx, o);
@@ -869,7 +873,7 @@ export class PracticeEngine {
       realisedPnl: null,
       filledAt: tx.now,
     });
-    if (o.builderFee) tx.builderEarned.set(o.builderFee.builder, add(tx.builderEarned.get(o.builderFee.builder) ?? ZERO, builderFee));
+    this.creditBuilder(tx, o.builderFee, builderFee);
     if (this.filledBy(tx, o, { price, size }) === ZERO) this.finish(tx, o);
   }
 
@@ -1013,7 +1017,7 @@ export class PracticeEngine {
     const o: PlacedOrder = {
       seq,
       placedAt: tx.now,
-      builderFee: intent.builderFee ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps } : null,
+      builderFee: intent.builderFee ? builderFeeOnOrder(intent.builderFee) : null,
       parent: null,
       ...(intent.trigger ? { triggerHistory: [{ atMs: tx.now.getTime(), triggerPrice: intent.trigger.price, price: intent.price }] } : {}),
       order: {
@@ -1104,9 +1108,19 @@ export class PracticeEngine {
     return { order: o.order, short: lacks };
   }
 
+  /** Who gets the fee of one trade: each address the order names its part, and the builder what is left. */
+  private creditBuilder(tx: AccountChange, terms: OrderBuilderFee | null, fee: Amount): void {
+    if (!terms) return;
+    const { kept, given } = splitBuilderFee(fee, terms.shares);
+    for (const { address, amount } of [{ address: terms.builder, amount: kept }, ...given])
+      tx.builderEarned.set(address, add(tx.builderEarned.get(address) ?? ZERO, amount));
+  }
+
   protected checkBuilder(s: AccountState, intent: PlaceUserOrderIntent): void {
     if (!intent.builderFee) return;
     const { builder, feeBps } = intent.builderFee;
+    const problem = builderFeeSharesProblem(intent.builderFee);
+    if (problem) this.refuse('not_offered', problem);
     if (compare(feeBps, ZERO) < 0) this.refuse('venue_rejected', 'a builder fee cannot be below zero');
     if (compare(feeBps, BUILDER_FEE_CAP_BPS) > 0)
       this.refuse('builder_fee_above_cap', `a builder fee is at most ${formatAmount(BUILDER_FEE_CAP_BPS)} bps`);

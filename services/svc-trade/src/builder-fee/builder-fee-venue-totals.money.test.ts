@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { houseFees, MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import {
   VenueRefusalError,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueBuilderClaim,
+  type BuilderFeeShare,
   type UserVenueFill,
   type VenueBuilderTotal,
 } from '@intafaced/venue-contracts';
@@ -82,10 +83,14 @@ let store: InMemoryBuilderFeeStore;
 const accounts = (): BuilderFeeAccount[] => [{ userId: USER, account: A, since }];
 beforeEach(() => {
   claims = [];
+  shares = {};
   ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
   store = new InMemoryBuilderFeeStore(accounts);
 });
-const ours = async (_v: string, _a: UserVenueAccount, ids: readonly string[]) => new Set(ids);
+/** The order `c-t2` was signed for a member of a desk whose leader gets 60% of the fee. */
+let shares: Readonly<Record<string, readonly BuilderFeeShare[]>> = {};
+const LEADER = '0x00000000000000000000000000000000000000d1';
+const ours = async (_v: string, _a: UserVenueAccount, ids: readonly string[]) => new Map(ids.map((id) => [id, shares[id] ?? []]));
 const venueTotals = (earned: string, unclaimed = earned): VenueBuilderTotal[] => [
   { asset: 'USDC', earned: a(earned), unclaimed: a(unclaimed) },
 ];
@@ -93,11 +98,56 @@ const venueTotals = (earned: string, unclaimed = earned): VenueBuilderTotal[] =>
 async function recon(fills: UserVenueFill[], totals: Totals, builder: string | null = BUILDER) {
   const venue = venueWith(fills, totals);
   await postBuilderFees({ venue, ledger, store, ourOrders: ours, now: () => READ_AT });
-  const read = await builderFeeRecon({ venue, ledger, store, routedOrders: async () => new Map(), builder, now: () => READ_AT }, since, to);
+  const read = await builderFeeRecon(
+    { venue, ledger, store, routedOrders: async () => new Map(), ourOrders: ours, builder, now: () => READ_AT },
+    since,
+    to,
+  );
   const v = read.venues[0]!;
   if (v.state !== 'read') throw new Error(`venue not read: ${JSON.stringify(v)}`);
   return v;
 }
+
+describe("the leader's part of a fee is never ours", () => {
+  const booked = async () => (await ledger.balance(houseFees('builder', 'USDC'))).amount;
+
+  // Catches: our income read more than twice too high, because the whole fee of a member's trade was booked as ours.
+  it('books what is left after it, to the last digit and fill by fill, and the exchange agrees', async () => {
+    shares = { 'c-t2': [{ address: LEADER, perHundredThousand: 60_000 }] };
+    const parts = [fill('t1', '0.25'), fill('t2', '0.000001'), { ...fill('t3', '0.399999'), venueClientOrderId: 'c-t2' }];
+    // 0.25 + 0.0000004 + 0.1599996
+    const v = await recon(parts, venueTotals('0.41'));
+    expect(await booked()).toBe(a('0.41'));
+    expect(v.lines.map((l) => [l.fillId, l.venueAmount, l.ledgerAmount, l.status])).toEqual([
+      ['t1', '0.25', '0.25', 'matched'],
+      ['t2', '0.0000004', '0.0000004', 'matched'],
+      ['t3', '0.1599996', '0.1599996', 'matched'],
+    ]);
+    expect(v).toMatchObject({ verdict: 'matched', totals: [{ venueTotal: '0.41', ledgerTotal: '0.41', matched: true }] });
+    expect((await store.inPeriod(VENUE, since, to)).map((r) => r.amount)).toEqual([a('0.25'), a('0.0000004'), a('0.1599996')]);
+  });
+
+  // Catches: a second run, or one after a crash between the post and the record, that books the fill again or for another amount.
+  it('the same fill again books nothing, also when the first run ended between the post and the record', async () => {
+    shares = { 'c-t2': [{ address: LEADER, perHundredThousand: 60_000 }] };
+    const record = store.record.bind(store);
+    store.record = async () => Promise.reject(new Error('stopped here'));
+    await expect(recon(twoFills(), venueTotals('0.41'))).rejects.toThrow('stopped here');
+    store.record = record;
+    await recon(twoFills(), venueTotals('0.41'));
+    expect((await recon(twoFills(), venueTotals('0.41'))).verdict).toBe('matched');
+    expect(await booked()).toBe(a('0.41'));
+    expect(ledger.journal()).toHaveLength(2);
+  });
+
+  // Catches: a leader the exchange did not pay, unseen because our books are compared with themselves.
+  it('an exchange that credits us the whole fee all the same is a break', async () => {
+    shares = { 'c-t2': [{ address: LEADER, perHundredThousand: 60_000 }] };
+    const v = await recon(twoFills(), venueTotals('0.65'));
+    expect(v).toMatchObject({ verdict: 'break', matched: false });
+    expect(v.venueTotals).toMatchObject({ rows: [{ ledgerEarned: '0.41', venueEarned: '0.65', earnedMatched: false }] });
+  });
+});
 
 describe("the venue's own totals decide", () => {
   it('J-derivatives-17 #1: our collected fees swept on from the builder account to our wallet leave the earned total matched', async () => {

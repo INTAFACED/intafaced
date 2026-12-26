@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
+import type { OrderBuilderFee } from './builder-fee.js';
 import type {
   AccountCopyForget,
   AccountCopyFrom,
@@ -83,10 +84,7 @@ export interface PlaceUserOrderIntent {
   readonly trigger?: VenueTrigger | null;
   readonly parentClientOrderKey?: string | null;
   readonly clientOrderKey: string;
-  readonly builderFee: {
-    readonly builder: string;
-    readonly feeBps: Amount;
-  } | null;
+  readonly builderFee: OrderBuilderFee | null;
 }
 
 /**
@@ -420,7 +418,7 @@ export interface PreparedVenueAction {
   readonly venueClientOrderId: string | null;
   readonly typedData: unknown;
   readonly digest: string;
-  readonly builderFee: { readonly builder: string; readonly feeBps: Amount } | null;
+  readonly builderFee: OrderBuilderFee | null;
   readonly preparedAt: Date;
   /**
    * External: The instant, in milliseconds since 1970 on the venue's own clock, from which the venue never applies these signed

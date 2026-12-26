@@ -2,6 +2,7 @@ export * from './market.js';
 export * from './rates.js';
 export * from './account.js';
 export * from './user-venue.js';
+export * from './builder-fee.js';
 export * from './fee-terms.js';
 export * from './user-venue-wire.js';
 export * from './user-venue-calls.js';
