@@ -325,10 +325,7 @@ function Rules() {
         KV('For one payout', usdc(least(S.firm.maxPerPayout, S.config.maxPerPayout))),
         S.config.twoApproversFrom === null
           ? null
-          : KV(
-              'A second person approves',
-              S.firm.secondApprover ? 'always' : ['from ', usdc(S.config.twoApproversFrom), ' within an hour'],
-            ),
+          : KV('Two approve', S.firm.secondApprover ? 'always' : ['from ', usdc(S.config.twoApproversFrom)]),
       ),
     ),
   );
