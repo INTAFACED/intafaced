@@ -701,12 +701,12 @@ function WorkspaceApp({
     [out, signedIn],
   );
   const size = useSize(),
-    sized = useRef(size);
+    sized = useRef(pageSize.asked());
   useEffect(() => {
-    if (size !== sized.current) {
-      sized.current = size;
-      if (size !== null) tell('Size ' + Math.round(size * 100) + '%', true);
-    }
+    // Only a size somebody asked for is told: the desk also takes its own as it opens.
+    if (sized.current === pageSize.asked()) return;
+    sized.current = pageSize.asked();
+    if (size !== null) tell('Size ' + Math.round(size * 100) + '%', true);
   }, [size, tell]);
   const asking = modal && typeof modal === 'object' && 'draft' in modal ? modal.draft : null;
   const connected = !!leave;
