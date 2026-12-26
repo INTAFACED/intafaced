@@ -77,6 +77,19 @@ jobs:
                --filter @intafaced/venue-sim... \
                --filter @intafaced/venue-hyperliquid... \
                build
+      - name: Build main's app beside it, to compare both on one machine
+        env:
+          VITE_MONEY: test
+          LOCAL_STACK_FAST_FRONT: '1'
+        run: |
+          cp -r apps/customer/dist "$RUNNER_TEMP/new"
+          git fetch --depth 1 origin 0459e5fc61f4e5573cbe45d3f297f953f6fd76c1
+          git archive FETCH_HEAD apps/customer/src | tar -x
+          pnpm --filter @intafaced/customer build
+          cp apps/customer/dist/index.html apps/customer/dist/index-base.html
+          cp "$RUNNER_TEMP/new/index.html" apps/customer/dist/index-new.html
+          cp -rn "$RUNNER_TEMP/new/." apps/customer/dist/ || true
+          cmp apps/customer/dist/index-base.html apps/customer/dist/index-new.html && { echo 'both builds are the same'; exit 1; } || true
       - name: Pack JS build outputs
         run: |
           git ls-files --others --ignored --exclude-standard --directory \
@@ -92,54 +105,20 @@ jobs:
           retention-days: 1
           compression-level: 1
 
-  build-practice-rust-win:
-    name: Build Windows svc-ledger and svc-bank (cached Rust)
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Compute Rust cache name
-        id: rust-cache
-        shell: bash
-        run: |
-          HASH=$(sha256sum Cargo.lock | cut -c1-16)
-          echo "cache_id=strangers-win-rust-v1-${HASH}" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/release/deps
-            target/release/build
-            target/release/incremental
-            target/release/svc-ledger.exe
-            target/release/svc-bank.exe
-          key: ${{ steps.rust-cache.outputs.cache_id }}
-          restore-keys: |
-            strangers-win-rust-v1-
-      - name: Build svc-ledger and svc-bank for Windows
-        shell: bash
-        run: cargo build --release -p svc-ledger -p svc-bank
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: strangers-practice-rust-win
-          path: |
-            target/release/svc-ledger.exe
-            target/release/svc-bank.exe
-          retention-days: 1
-          compression-level: 1
-
-  windows-chrome:
-    name: Real Windows Chrome (shard ${{ matrix.shard }})
-    needs: [build-practice-js, build-practice-rust-win]
-    runs-on: windows-latest
+  way-home:
+    name: ${{ matrix.part }} on ${{ matrix.os }}
+    needs: [build-practice-js]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        include:
+          - { os: windows-latest, part: ab }
+          - { os: windows-latest, part: traced }
+          - { os: windows-latest, part: wide }
+          - { os: macos-latest, part: ab }
+          - { os: macos-latest, part: traced }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -155,25 +134,32 @@ jobs:
         with:
           name: strangers-practice-js-build
           path: ${{ runner.temp }}/js-build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: strangers-practice-rust-win
-          path: target/release
       - name: Unpack JS build outputs
-        shell: pwsh
-        run: tar.exe -xf "$env:RUNNER_TEMP\js-build\js-outputs.tar"
+        shell: bash
+        run: cd "$GITHUB_WORKSPACE" && tar -xf ../../_temp/js-build/js-outputs.tar
+      - name: Postgres and NATS on the Mac
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew install --quiet postgresql@17 nats-server foundry
+          brew --prefix postgresql@17 | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          echo "PG_BIN=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
+          ls -d /Applications/Google\ Chrome.app && system_profiler SPDisplaysDataType | head -20
       - name: Compute Windows binary cache name
+        if: runner.os == 'Windows'
         id: bins-key
         shell: pwsh
         run: echo "cache_id=$($env:RUNNER_OS)-strangers-win-bins-nats-bf94c9a9f168-anvil-2683db904d12" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
       - name: Cache Windows NATS and Anvil binaries
+        if: runner.os == 'Windows'
         id: win-bins
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/win-bins
           key: ${{ steps.bins-key.outputs.cache_id }}
       - name: Install NATS and Anvil for Windows if uncached (SHA-256 verified)
-        if: steps.win-bins.outputs.cache-hit != 'true'
+        if: runner.os == 'Windows' && steps.win-bins.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -196,6 +182,7 @@ jobs:
 
           Remove-Item "$bin\nats.zip","$bin\nats-unpack","$bin\foundry.zip","$bin\foundry-unpack" -Recurse -Force -ErrorAction SilentlyContinue
       - name: Verify real Windows Google Chrome and PostgreSQL
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           echo "$env:RUNNER_TEMP\win-bins" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
@@ -219,24 +206,12 @@ jobs:
         run: |
           export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-win-state"
           mkdir -p "$RUNNER_TEMP/win-out"
-          SHARD_COUNT=$(node -e '
-            const fs = require("node:fs");
-            const files = fs.existsSync("tooling/strangers/tapes") ? fs.readdirSync("tooling/strangers/tapes").filter((f) => f.endsWith(".json")).sort() : [];
-            const assigned = files.filter((_, i) => i % 12 === (${{ matrix.shard }} - 1));
-            console.log(assigned.length);
-          ')
-          echo "Shard ${{ matrix.shard }}/12 assigned $SHARD_COUNT tape(s)."
-          if [ "$SHARD_COUNT" -eq 0 ]; then
-            echo '{"runs":[]}' > "$RUNNER_TEMP/win-out/windows-results.json"
-            exit 0
-          fi
-          node tooling/strangers/windows-practice-stack.mjs \
-            --run node tooling/strangers/windows-replay.mjs tooling/strangers/tapes "$RUNNER_TEMP/win-out" "${{ matrix.shard }}/12"
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/way-trace.mjs "$RUNNER_TEMP/win-out" "${{ matrix.part }}"
       - name: Upload Real Windows Chrome results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: strangers-windows-shard-${{ matrix.shard }}
+          name: way-trace-${{ matrix.os }}-${{ strategy.job-index }}
           path: |
             ${{ runner.temp }}/win-out
             ${{ runner.temp }}/strangers-win-state/logs
