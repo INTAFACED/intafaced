@@ -1802,7 +1802,9 @@ export class Stage implements Drawn {
     const candles = { last: this.xOf(this.shown.length - 1) * size, step: this.bar * size };
     (c.canvas as HTMLCanvasElement & { candles?: { last: number; step: number } }).candles = candles;
     const X = this.X,
-      edge = this.w - 9;
+      edge = this.w - 9,
+      // Over the candles a long name may go a little farther, and not over the question that stands there.
+      room = this.gutter + (this.w >= 1000 && !this.curtain ? 24 : 0) - 12;
     for (const l of all) {
       const color = ink[l.ink],
         lastOne = l.kind === 'last',
@@ -1818,7 +1820,6 @@ export class Stage implements Drawn {
       const away = pinned && last && !lastOne ? `${Math.abs((Number(l.value) / last - 1) * 100).toFixed(1)}%` : '';
       const extra = pinned && l.kind !== 'entry' && !l.key.startsWith('more') ? away : l.extra;
       const arrow = pinned ? (l.y < this.top ? '↑ ' : '↓ ') : '';
-      const room = this.gutter + (this.w >= 1000 ? 24 : 0) - 12;
       if (tiny) name = arrow.trim();
       else {
         name = arrow + name;
