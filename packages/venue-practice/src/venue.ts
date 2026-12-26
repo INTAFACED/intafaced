@@ -1547,7 +1547,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }, ...coins]);
   }
 
-  async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
+  /** Here every figure is our own, so what is free is always known. */
+  async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary & { readonly free: Amount }>> {
     const s = this.of(account);
     const r = this.risk(s);
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
