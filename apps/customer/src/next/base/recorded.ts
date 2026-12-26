@@ -220,9 +220,16 @@ export function turnTo(id: string): void {
   seenRecorded();
   tell();
 }
+/** The browser goes back a moment after it was asked. Asked again until then it goes back twice, and out of the app. */
+const GOES_MS = 1_000;
+let went = Number.NEGATIVE_INFINITY;
 /** Back to now, without another step for the browser's back to walk through. */
 export function backToNow(): void {
-  if (step().fromNow) return history.back();
+  if (step().fromNow) {
+    if (Date.now() - went < GOES_MS) return;
+    went = Date.now();
+    return history.back();
+  }
   const url = new URL(location.href);
   url.searchParams.delete(ASKED);
   history.replaceState(null, '', url);

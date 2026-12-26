@@ -103,6 +103,17 @@ test('the address says which time the desk stands in', () => {
   expect(recordedAt()).toBe(null);
 });
 
+// Catches: a reload in the hour of an account, or Escape pressed twice, that goes back two steps and leaves the app (26 Dec 2026).
+test('asked twice at once, it goes back one step', () => {
+  history.replaceState(null, '', '/trade/futures');
+  takeOver(HOUR.id);
+  const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
+  backToNow();
+  backToNow();
+  expect(back).toHaveBeenCalledTimes(1);
+  back.mockRestore();
+});
+
 // Catches: a desk that turns under somebody who came for a market or a shared link, and one that turns at every visit.
 test('the desk turns by itself once, and only for somebody who asked for nothing', () => {
   const at = (search: string, hash = '') => mayTurn({ search, hash });
