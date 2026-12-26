@@ -17,6 +17,7 @@ import {
 import {
   backToNow,
   doneRecorded,
+  liveTheirs,
   handOver,
   mayTurn,
   recordedAt,
@@ -197,6 +198,7 @@ function Hour({
       // They went back meanwhile: nothing opens over what they look at now.
       if (!here.current) return { ok: true };
       doneRecorded();
+      if (scenario.source !== 'recorded') liveTheirs(all.current.hours);
       if (shows(scenario, decision) && plays(scenario, it.value)) {
         stand(FROM_NOW);
         end({ result: it.value, decision, mine: chosenOf(it.value, decision), other: otherOf(it.value, decision) });

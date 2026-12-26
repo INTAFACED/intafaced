@@ -110,6 +110,13 @@ const whose = new WeakMap<ReplayPart, string>();
 export const theirsAre = (part: ReplayPart): string | null => whose.get(whole.get(part) ?? part) ?? null;
 /** One word for each reading of an account, the same in every room. */
 export const readingAs = (at: number, who: string | null | undefined): string => `${at}|${who ?? ''}`;
+/** Whose ten minutes somebody has decided on this page. Like the names below it stays in the page's memory. */
+const livedHere = new Set<string>();
+export const livedTheirs = (who: string | null): boolean => who !== null && livedHere.has(who);
+export const liveTheirs = (part: ReplayPart): void => {
+  const of = theirsAre(part);
+  if (of !== null) livedHere.add(of.slice(of.indexOf('|') + 1));
+};
 /** The desk can turn to it from now on. It stays on this page only: nothing of it is kept, and a reload leads back to now. Null: the account was left. */
 export function bringTheirs(part: ReplayPart, hour: ReplayScenarioPublic | null, of?: string): void {
   whose.delete(whole.get(part) ?? part);

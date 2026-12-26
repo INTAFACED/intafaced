@@ -8,6 +8,7 @@ import {
   accountAsked,
   accountWished,
   bringTheirs,
+  livedTheirs,
   readingAs,
   recordedAt,
   seenAccount,
@@ -36,6 +37,8 @@ export interface Theirs {
   readonly held: ReplayHeld | null;
   /** They have been in those ten minutes. */
   readonly been: boolean;
+  /** And they decided there, wherever they came from. */
+  readonly lived: boolean;
   /** What the search does meanwhile. */
   readonly phase: string;
   /** Nobody could look for them, and why. This looks again. */
@@ -103,7 +106,8 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     here = useRef(key),
     left = useRef(false),
     [went, goes] = useState<{ readonly who: string | null; readonly from: boolean }>({ who: null, from: false }),
-    been = who !== null && went.who === who;
+    been = who !== null && went.who === who,
+    lived = livedTheirs(who);
   here.current = key;
   // A room that is only out of sight ends its effects, and begins them again when somebody comes back.
   useEffect(() => {
@@ -162,7 +166,8 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
       });
   }, [from, hours, key, who, open, set, turns]);
   return useMemo(
-    () => (key === null ? null : { open, show: set, weighs, weigh, began, held, been, phase, again, why, renew, turn, turns, fault }),
-    [key, open, set, weighs, began, held, been, phase, again, why, renew, turn, turns, fault],
+    () =>
+      key === null ? null : { open, show: set, weighs, weigh, began, held, been, lived, phase, again, why, renew, turn, turns, fault },
+    [key, open, set, weighs, began, held, been, lived, phase, again, why, renew, turn, turns, fault],
   );
 }

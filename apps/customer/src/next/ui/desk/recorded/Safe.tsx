@@ -88,7 +88,7 @@ function useLeads(p: Plug, theirs: Theirs, tried: Tried | null): boolean {
   useEffect(() => {
     if (found && Date.now() - opened.current < LATE_MS) lead(true);
   }, [found]);
-  return leads && found && !theirs.been && !tried && !!p.borrowed && p.borrowed.address === null;
+  return leads && found && !theirs.been && !theirs.lived && !tried && !!p.borrowed && p.borrowed.address === null;
 }
 function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs }) {
   const lost = lostInThem(held),
@@ -304,7 +304,7 @@ function Bare({
           />
         </Choice>
       </div>
-      {theirs.been ? <Then /> : !under && <Costliest theirs={theirs} first={here !== null} />}
+      {theirs.lived ? <Then /> : !under && <Costliest theirs={theirs} first={here !== null && !theirs.been} />}
       <Worth
         r={r}
         m={m}
@@ -390,7 +390,7 @@ export function Safe({ m }: { m: Market }) {
                     : 'Every trade here has a stop.'}
             </Today>
             {bare.length > 0 && <NextBare r={bare[0]!} />}
-            {theirs.been ? <Then /> : !leads && <Costliest theirs={theirs} first={!bare.length} />}
+            {theirs.lived ? <Then /> : !leads && <Costliest theirs={theirs} first={!bare.length} />}
           </>
         )}
         <div className="curtainFoot">
