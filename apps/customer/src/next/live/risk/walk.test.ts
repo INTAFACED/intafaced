@@ -278,6 +278,34 @@ describe('can I walk away', () => {
     expect(walkOf(ownOf(pressed(lateX, lateFirst.fix!))).is).toBe('go');
   });
 
+  // Catches: "comes too late" about the stop we have just offered, which stands before the forced close of now (intafaced#19068).
+  it('says what is true of a stop just before the forced close, and what an isolated trade can cost at worst', () => {
+    const x = new Exchange('person');
+    x.hours = 24;
+    x.cash[''] = 5000;
+    x.held = [
+      held({
+        id: 'ETH',
+        size: 0.1268,
+        mark: 1568,
+        entry: 1568,
+        leverage: 20,
+        shared: false,
+        own: 9.94,
+        book: Array.from({ length: 20 }, (_, i) => [1567.9 - i * 0.1, 50] as const),
+      }),
+    ];
+    x.stops = [stop(1528.9, { id: 'ETH' })];
+    expect(walkOf(ownOf(x))).toMatchObject({
+      is: 'not yet',
+      line: 'The ETH stop is only just ahead of the forced close, and a day of fees can put the forced close first. At worst you lose the $9.94 set aside for it.',
+      fix: { do: 'close', market: 'ETH-PERP' },
+    });
+    // The exchange closes this one at about 1,520: a stop below that really is too late.
+    x.stops = [stop(1510, { id: 'ETH' })];
+    expect(walkOf(ownOf(x)).line).toContain('The ETH stop comes too late. The exchange closes you first.');
+  });
+
   // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.
   it('says how much of a trade its stop covers, and after the same stop for all of it you can go', () => {
     const x = long([stop(95, { size: 0.06, whole: false })]);
