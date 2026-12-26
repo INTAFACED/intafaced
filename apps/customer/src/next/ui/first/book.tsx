@@ -955,7 +955,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           {gone.length ? (
             <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
           ) : null}
-          {answer?.unsure ? <p>Margin data is incomplete. These figures assume no further liquidations.</p> : null}
+          {answer?.unsure ? <p>A liquidation on the way can’t be ruled out.</p> : null}
         </>
       )}
       {!snapshot && focus ? <Follow phone={phone} /> : null}

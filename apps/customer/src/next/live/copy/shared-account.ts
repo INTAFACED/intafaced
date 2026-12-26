@@ -6,6 +6,9 @@
  * (`packages/venue-practice/src/account.ts`): what a trade is worth, its result, the margin of a cross trade and what the account comes to.
  * What a trade cost is its value less its result at the reading, so nothing drifts, however long somebody looks.
  *
+ * What everything would be worth at other prices needs one thing more: how much margin each market wants kept (`marginRules`). Trades that share a
+ * margin are closed together, so while one of them has no such rule here nobody says that they hold.
+ *
  * It cannot send orders, change the active account, or substitute anything from the trader's previous book.
  */
 import { abs, add, cmp, div, isZero, max, mul, sub } from '../../base/dec.ts';
@@ -16,6 +19,10 @@ import { whatIf, type After } from '../act.ts';
 import { cell } from '../cell.ts';
 import { exitTold } from '../figures.ts';
 import { coinOf } from '../orders/words.ts';
+import { maintenanceMarginOf } from '@intafaced/venue-contracts';
+import * as exact from '../../../data/decimal';
+import { ownLiquidation, poolsOf, tiersOf, type HurtMarket } from '../../../features/trade/risk/hurt';
+import { marginRules } from '../risk/steps.ts';
 import { derive, perObject } from '../store.ts';
 
 type Theirs = After['account'];
@@ -27,6 +34,10 @@ interface Moment {
   readonly trades: readonly Trade[];
   readonly account: Account;
   readonly holdings: readonly Holding[];
+  /** The markets of its trades and orders whose margin rules are here, each at its price of this moment. */
+  readonly markets: readonly HurtMarket[];
+  /** The rules those were made from. */
+  readonly rules: readonly HurtMarket[];
 }
 export interface SharedAccount {
   readonly key: string;
@@ -146,7 +157,7 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
   }
   const openThen = sumOf(found.trades.map((t) => t.result));
 
-  function momentAt(markOf: (market: MarketId) => Dec | null): Moment {
+  function momentAt(markOf: (market: MarketId) => Dec | null, rules: readonly HurtMarket[]): Moment {
     const all = found.trades.map((trade) => kept(trade, markOf(trade.market)));
     const [rows, trades] = [all.map((one) => one.row), all.map((one) => one.trade)];
     const marginUsed = sumOf(rows.map((p) => p.margin)),
@@ -172,6 +183,11 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
       rows,
       trades,
       holdings,
+      rules,
+      markets: rules.map((one) => {
+        const mark = markOf(one.symbol);
+        return mark === null ? one : { ...one, mark: { known: true, value: mark } };
+      }),
       account: {
         equity,
         openProfit,
@@ -184,14 +200,19 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
     };
   }
 
-  const read = momentAt(() => null);
+  const asks = [...new Set([...found.trades, ...found.orders].map((one) => one.market))].map(marginRules);
+  const rules = derive((get) => asks.flatMap((one) => get(one) ?? []));
+  const atReading = perObject((known: readonly HurtMarket[]) => momentAt(() => null, known));
+  const read = momentAt(() => null, []);
   const now = derive((get): Known<Moment> => {
+    const known = get(rules),
+      read = atReading(known);
     // A stand-in without prices, as in a test of the reading alone.
     const from: Known<Readonly<Record<MarketId, Quote>>> = plug.quotes ? get(plug.quotes) : { is: 'loading' };
     if (!('value' in from)) return { is: from.is === 'unknown' ? 'old' : 'known', value: read, at };
     // Prices of before the reading say nothing that the reading doesn't know better.
     if (from.at <= at) return { is: from.is, value: read, at };
-    const value = momentAt((market) => from.value[market]?.mark ?? null);
+    const value = momentAt((market) => from.value[market]?.mark ?? null, known);
     const lacks = found.trades.some((t) => !from.value[t.market]?.mark);
     return lacks ? { is: 'old', value, at } : { is: from.is, value, at: from.at };
   });
@@ -201,9 +222,55 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
       return 'value' in one ? { ...one, value: of(one.value) } : one;
     });
 
-  const theirsAt = perObject<Moment, After>(({ trades, account }) => ({
-    sums: { equity: account.equity, marginUsed: account.marginUsed, free: null },
-    account: { positions: trades, orders, protections: null, markets: null, mode: null, crossAvailable: null },
+  const accountOf = (positions: readonly Trade[], markets: readonly HurtMarket[], crossAvailable: Dec | null): Theirs => ({
+    positions,
+    orders,
+    protections: null,
+    markets,
+    mode: null,
+    crossAvailable,
+  });
+  const isCross = (one: Trade) => one.marginMode === 'cross';
+  const crossProfit = (trades: readonly Trade[]) => sumOf(trades.filter(isCross).map((one) => one.unrealisedPnl));
+  /** What the shared margin was worth when it was read. The prices of a liquidation that came with it lead, and every one has to fit. Null: they don't. */
+  const sharedThen = perObject((markets: readonly HurtMarket[]): Dec | null => {
+    const { trades } = atReading(markets),
+      by = new Map(markets.map((one) => [one.symbol, one]));
+    const kept = trades.filter(isCross).map((one) => {
+      const tiers = tiersOf(by.get(one.symbol) ?? null);
+      return tiers && exact.str(maintenanceMarginOf(tiers, exact.dec(mul(one.size, one.markPrice, 'half-up'))!));
+    });
+    if (!kept.every((one) => one !== null)) return null;
+    const own = sumOf(trades.filter((one) => !isCross(one)).map((one) => one.margin)),
+      spare = sub(add(found.dollars, crossProfit(trades)), add(own, ...kept));
+    const pool = poolsOf(accountOf(trades, markets, spare)).find((one) => one.shared);
+    return pool && pool.equity !== null ? exact.str(pool.equity) : null;
+  });
+  /**
+   * The account at that moment, as the sum over all prices wants it. The price at which one of several trades is liquidated moves with the results of
+   * the others, so with the rules here each gets the one of this moment.
+   */
+  function theirsOf({ trades, markets, rules }: Moment): Theirs {
+    const asRead = accountOf(trades, markets, null),
+      then = sharedThen(rules);
+    if (then === null) return asRead;
+    const equity = exact.dec(sub(add(then, crossProfit(trades)), crossProfit(read.trades)))!,
+      open = trades.map((one): Trade => (isCross(one) ? { ...one, liquidationPrice: { known: false } } : one)),
+      pool = poolsOf(accountOf(open, markets, '0')).find((one) => one.shared);
+    if (!pool || pool.members.some((one) => one.tiers === null)) return asRead;
+    const keeps = pool.members.map((one) => maintenanceMarginOf(one.tiers ?? [], one.value < exact.ZERO ? -one.value : one.value)),
+      spare = exact.sub(equity, exact.sumOf(keeps));
+    const at = new Map(pool.members.map((one, i) => [one.position.symbol, ownLiquidation(one, exact.add(spare, keeps[i]!))]));
+    const told = open.map((one): Trade => {
+      const price = isCross(one) ? at.get(one.symbol) : null;
+      if (price === null || price === undefined) return one;
+      return { ...one, liquidationPrice: price === exact.ZERO ? { known: false, none: true } : { known: true, value: exact.str(price) } };
+    });
+    return accountOf(told, markets, exact.str(spare));
+  }
+  const theirsAt = perObject<Moment, After>((one) => ({
+    sums: { equity: one.account.equity, marginUsed: one.account.marginUsed, free: null },
+    account: theirsOf(one),
   }));
   const asked = cell<Asked>({ is: 'known', value: { market: null, move: null, all: false }, at });
   return {
@@ -230,7 +297,12 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
       at,
       asked: { read: asked.read, watch: asked.watch, set: (value) => asked.set({ is: 'known', value, at: Date.now() }) },
     },
-    read: { ...read, theirs: theirsAt(read).account },
+    read: {
+      ...read,
+      get theirs() {
+        return theirsAt(atReading(rules.read())).account;
+      },
+    },
     desk: null,
   };
 }
