@@ -43,7 +43,7 @@ function Two({ run }: { run: Run }) {
   return (
     <dl className="two">
       {row(run.mine, nameOf(run.decision), 'mine')}
-      {row(run.other, run.decision ? 'If you did nothing' : 'If you closed', 'other')}
+      {row(run.other, run.decision ? 'Had you done nothing' : 'Had you closed', 'other')}
     </dl>
   );
 }

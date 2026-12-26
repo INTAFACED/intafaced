@@ -1096,6 +1096,10 @@ const ENDS = new Set(['long', 'short', 'half', 'half entry', 'part', 'close', 'f
   WAITS = /\b(?:stops?|stop ?loss|sl|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
   NEGATED =
     /^not\b|\b(?:don['’]?t|doesn['’]?t|didn['’]?t|do not|does not|did not|never|won['’]?t|wouldn['’]?t|shouldn['’]?t|can['’]?t|cannot|not to|no longer)\b/;
+/** Who ends a trade, and who says that it is only a part of it. */
+const CLOSES = /(?<!\p{L})(?:clos(?:e|ing)|exit|out|raus|schlie(?:ß|ss)\p{L}*)(?!\p{L})/u,
+  PARTLY =
+    /%|(?<!\p{L})(?:hal(?:f|ve|ves)|parts?|partly|partial(?:ly)?|portion|some|bit|little|most|rest|thirds?|quarters?|percent|h(?:ä|ae)lfte|halb\p{L}*|teil\p{L}*|etwas|bisschen|drittel|viertel|prozent)(?!\p{L})/u;
 const actRow = (s: Seen, from: Row, id: string, a: Act): Row => ({
   ...step(
     s,
@@ -1156,7 +1160,9 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         seen ? 'Nothing to add.' : 'Nothing to take out.',
       ),
     ];
-  const waits = WAITS.test(typed);
+  const waits = WAITS.test(typed),
+    // "Close btc" is all of it. The menu's "Close half" stands above "Close all of it" and fits those words too, but nobody said a part.
+    first = CLOSES.test(typed) && !PARTLY.test(typed) ? 'close' : null;
   return menuOf(s, names, id)
     .filter(({ act }) => !(waits && ENDS.has(act.id)))
     .filter(
@@ -1170,6 +1176,7 @@ function actRows(s: Seen, names: Shelf, typed: string): Row[] {
         ) ?? 9) <= WORDS,
     )
     .filter(({ act }) => !(act.do.to === 'line' && act.do.text.trim().toLowerCase() === typed))
+    .sort((a, b) => Number(b.act.id === first) - Number(a.act.id === first))
     .slice(0, 5)
     .map(({ from, act }) => actRow(s, from, id!, act));
 }

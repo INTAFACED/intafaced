@@ -10,7 +10,9 @@ import { cash, makes, Pair, pct, price, State, tone, useFeed, usePlug, val } fro
  * daily candles. No intraday extrapolation and no money inferred from a bar. */
 export function StopHistory({ m, anchor, stop, side }: { m: Market; anchor: Dec; stop: Dec; side: Side }) {
   const [daily] = useBars(m.id, '1d');
-  const distance = cmp(anchor, '0') > 0 ? div(abs(sub(anchor, stop)), anchor, 'half-up') : null;
+  const distance = cmp(anchor, '0') > 0 ? div(abs(sub(anchor, stop)), anchor, 'half-up') : null,
+    // Two recorded hours are no day, and say nothing about how often one falls that far.
+    hours = usePlug().replayAt !== undefined;
   const days = useMemo(
     () =>
       val(daily)
@@ -18,7 +20,7 @@ export function StopHistory({ m, anchor, stop, side }: { m: Market; anchor: Dec;
         .slice(-90),
     [daily],
   );
-  if (!distance || !days?.length) return <>With a stop</>;
+  if (hours || !distance || !days?.length) return <>With a stop</>;
   const down = side === 'long';
   const hits = days.filter((c) => (down ? 1 - c.l / c.o : c.h / c.o - 1) >= +distance).length;
   const detail =
