@@ -278,7 +278,14 @@ export class MarketReader {
     return this.charts.soFar(this.askOf(q), patienceMs);
   }
 
-  private askOf({ interval, startMs, endMs, turn = 'person', signal, ...q }: CandleWindow & { readonly turn?: ReadTurn; readonly signal?: AbortSignal }): CandleAsk {
+  private askOf({
+    interval,
+    startMs,
+    endMs,
+    turn = 'person',
+    signal,
+    ...q
+  }: CandleWindow & { readonly turn?: ReadTurn; readonly signal?: AbortSignal }): CandleAsk {
     this.mustBeOpen();
     const coin = coinOf(q.coin);
     intervalMsOf(interval);

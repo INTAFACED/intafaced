@@ -212,7 +212,7 @@ it('an open chart is read once, and one read puts every timeframe right after a 
   const answers: Answers = (body) => {
     if (body.type !== 'candleSnapshot') return listings(body);
     const { interval, startTime, endTime } = body.req as { interval: string; startTime: number; endTime: number };
-    asked.push(interval);
+    asked.push(interval === '1m' && endTime - startTime >= 4_800 * 60_000 ? 'the past for a search' : interval);
     return bars.of(interval in Bars.MS ? interval : '1d', startTime, endTime);
   };
   const file = new Map<string, KeptChart>();
@@ -267,7 +267,8 @@ it('an open chart is read once, and one read puts every timeframe right after a 
   now = await live();
   await pass(60);
   await every();
-  expect(asked).toEqual(['1m']);
+  // the past that searches go through isn't kept in the file, so it is read once more
+  expect(asked).toEqual(['the past for a search', '1m']);
 });
 
 // Catches: fastAssetCtxs inventing an oracle price before assetCtxs arrives, dropping live list prices when a packed frame is unreadable, or failing to move mark prices between 20s assetCtxs ticks; types and schemas do not exercise delta merging or raw-DEFLATE fallback.

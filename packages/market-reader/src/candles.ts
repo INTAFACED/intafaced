@@ -17,7 +17,7 @@ const OWED_WAITS_MS = 120_000;
 const REPLAY_WAITS_MS = 75_000;
 /**
  * What a lookup read of the past stays in memory, so the next one asks only for what came since. It is read whole again after a day. Only what the
- * exchange itself answered is kept here: in our own charts a minute without a trade is missing, and a lookup would leave out its ten minutes.
+ * exchange itself answered is kept here: our own chart of a quiet market ends with its last trade, and a lookup would leave out the ten minutes after it.
  */
 const REPLAY_SLICE_TTL_MS = DAY_MS;
 /** External: for a few minutes the exchange may still list a minute as empty that had trades (seen on 26 Dec 2026). Those are asked for again. */
