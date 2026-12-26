@@ -973,7 +973,7 @@ export function ReplayRoom({
           lastDecision={lastDecision}
           running={running}
           recorded={fromDesk}
-          settled={returned != null}
+          settled={returned != null || handed?.seen === true}
           onOwn={ownAccount || ownAddress || scenario.source === 'address' ? undefined : toOwn}
           onTryAgain={handed ? () => history.back() : returned ? () => leave?.({ room: 'desk', part: returned.id }) : () => setResult(null)}
         />
