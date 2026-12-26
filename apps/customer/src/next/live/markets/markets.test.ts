@@ -1,9 +1,10 @@
 import { worstDayFromBars, type DailyPriceBar } from '../../base/worst-day';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { encodeCompactMarketDays, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
 import { cell } from '../cell';
-import type { Answer } from '../store';
+import { asKnown } from '../market';
+import { derive, type Answer } from '../store';
 import type { Untold } from '../trades-of';
 import { createMarkets } from './index';
 import { DAY, decodeMarketDaysAnswer, HOUR, type Pasts } from './pasts';
@@ -80,6 +81,46 @@ function shelf(
 const THREE = [market('BTC-PERP'), market('xyz:GOLD-PERP', { group: 'metal' }), market('NEW-PERP')];
 
 describe('the whole market at once', () => {
+  // Catches: the days that are over are worked out once for all answers that hold the same list, so what only looks the same must not get another's figures.
+  it('counts a week from the newest answer, and the same closes of other days as other days', () => {
+    const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
+    const kept = days(closes);
+    const week = { at: new Date(NOW - 7 * DAY).toISOString(), price: '88' };
+    const read = (one: MarketDays) =>
+      valueOf(
+        shelf([market('BTC-PERP')], { 'BTC-PERP': quote('110') }, { 'BTC-PERP': one })
+          .part()
+          .board.read(),
+      ).rows['BTC'];
+    expect(read(kept)).toMatchObject({ week: '0.1', month: '0.07843' });
+    expect(read({ ...kept, weekAgo: week })).toMatchObject({ week: '0.25', month: '0.07843' });
+    expect(read({ ...kept, firstDay: new Date(TODAY - 39 * DAY).toISOString() })).toMatchObject({ month: '0.1' });
+  });
+
+  // Catches: what comes in right after a board was made is never seen, because nothing asks again when its time has passed.
+  it('is made at once when it can be, then at most twice a second, and never leaves out the last thing that came', () => {
+    vi.useFakeTimers({ now: NOW });
+    try {
+      const { reads } = shelf([market('BTC-PERP')], { 'BTC-PERP': quote('110') });
+      const past = cell<Pasts['days']>({ is: 'loading' });
+      const live = createMarkets({ ...reads, days: derive((get) => asKnown(get(past))) });
+      const said: (string | null | undefined)[] = [];
+      const stop = live.board.watch(() => said.push(valueOf(live.board.read()).rows['BTC']?.week));
+      const come = (price: string) =>
+        past.set(known({ 'BTC-PERP': { ...days(['100']), weekAgo: { at: new Date(NOW - 7 * DAY).toISOString(), price } } }));
+      come('100');
+      expect(said).toEqual(['0.1']);
+      come('88');
+      come('55');
+      expect(said).toEqual(['0.1']);
+      vi.advanceTimersByTime(500);
+      expect(said).toEqual(['0.1', '1']);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Catches: a day nobody recorded counted as the day before it or as no move; every figure is still a valid Dec, so types pass.
   it('works out each figure from the closes that are known, and leaves the others open', () => {
     const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
