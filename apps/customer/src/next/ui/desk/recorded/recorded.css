@@ -903,8 +903,7 @@
       margin-top: 9px;
     }
   }
-  /* On a low window the way down goes first, then the sentence that the row under it says as well. */
-  @container curtain (max-height: 470px) {
+  @container curtain (max-height: 560px) {
     /* The headline says the difference as well. */
     & .two:has(.really) .apart {
       display: none;
@@ -913,6 +912,12 @@
       padding-top: 6px;
       border-top: 1px solid var(--line);
     }
+    & .two ~ .race {
+      min-height: 24px;
+    }
+  }
+  /* On a low window the way down goes first, then the sentence that the row under it says as well. */
+  @container curtain (max-height: 470px) {
     & .curtain .lead {
       margin-top: 9px;
     }
