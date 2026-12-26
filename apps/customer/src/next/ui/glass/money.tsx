@@ -4,7 +4,7 @@
  */
 import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
-import { add, div, isZero, toPixel } from '../../base/dec.ts';
+import { add, apportion, div, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import type { Dec } from '../../plug.ts';
 import type { Place, Where } from '../../plug/money.ts';
@@ -286,6 +286,17 @@ function Total(): JSX.Element {
     sum = toPixel(total) || 1,
     /** While a place or a price is missing, nobody knows what share of all of it the others are. */ split =
       placesRead(useKnown(plug.money?.places) ?? []) && pricesRead(gaps),
+    /** In tenths of a percent, given out together: rounded one by one they could come to 99.9%. */ tenths = split
+      ? apportion(
+          counted.map((x) => x.amount),
+          1000,
+        )
+      : null,
+    shares = new Map(counted.map((x, i) => [x, tenths?.[i]] as const)),
+    share = (x: Slice): string => {
+      const n = shares.get(x);
+      return n === undefined ? '' : `${pct(div(String(n), '1000', 'half-up'), 1, false)}, `;
+    },
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (
     <Pane className="m-total" edge={20} label="All your money">
@@ -336,7 +347,7 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {x.aside ? 'not counted, ' : split ? `${pct(isZero(total) ? '0' : div(x.amount, total, 'half-up'), 1, false)}, ` : ''}
+                  {x.aside ? 'not counted, ' : share(x)}
                   <em className="whole">{says(x, false)}</em>
                   <em className="brief">{says(x, true)}</em>
                 </small>
