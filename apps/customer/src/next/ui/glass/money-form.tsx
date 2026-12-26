@@ -37,7 +37,7 @@ import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { Why, useMove } from '../columns/state.tsx';
 import { NO_WAY_IN } from '../columns/money.tsx';
-import { useReview } from '../columns/sure.tsx';
+import { Anew, useReview } from '../columns/sure.tsx';
 import { dueWords, endWords, feeAhead, moveAmounts, outcomeOf, short, sumIn } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
@@ -851,9 +851,14 @@ function CopyBig({ text }: { text: string }): JSX.Element {
  * The review. The same rules as everywhere: read once, the last four of a new address typed and every named risk accepted where the engine asks
  * for them, then held until it fills. It goes out once; a lost answer is looked up and never sent again.
  */
-export function Review({ draft, leave }: { draft: MoneyDraft; leave?: () => void }): JSX.Element {
+export const Review = (p: { draft: MoneyDraft; leave?: () => void }): JSX.Element => (
+  <Anew>
+    <Transfer {...p} />
+  </Anew>
+);
+function Transfer({ draft, leave }: { draft: MoneyDraft; leave?: () => void }): JSX.Element {
   const plug = usePlug(),
-    step = useStep('wallet'),
+    wallet = useStep('wallet'),
     money = plug.money!,
     open = useOpen(),
     safeOn = oneLineOn() && Boolean(plug.safeMoney),
@@ -866,6 +871,7 @@ export function Review({ draft, leave }: { draft: MoneyDraft; leave?: () => void
   useGoing(state === 'sending');
   const look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
+    step = look.retired ? look.step : wallet,
     { waits, retry } = waitsFor(look),
     v = r?.preview,
     asks = useAsked(money, draft, r),
@@ -927,7 +933,7 @@ export function Review({ draft, leave }: { draft: MoneyDraft; leave?: () => void
       {/* It stands here until the exchange took it, so it is the amount that its card and its receipt go on with. */}
       <strong className="m-sum">{amountIs(carried(asks), typed, 'All of it')}</strong>
       {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{waits ?? plain(r!.words)}</p>}
-      {retry && !bad ? (
+      {retry && !bad && !(step && !r) ? (
         <button type="button" className="press m-again" onClick={() => void retry.start()}>
           {retry.words}
         </button>
@@ -1014,7 +1020,7 @@ export function Review({ draft, leave }: { draft: MoneyDraft; leave?: () => void
             </button>
           </div>
         ) : null}
-        {step && !r && !look.retired ? (
+        {step && !r ? (
           <Bright press={() => {}} step={step}>
             {null}
           </Bright>
