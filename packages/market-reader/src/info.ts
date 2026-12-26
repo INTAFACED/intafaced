@@ -17,6 +17,11 @@ const PEOPLE_LEFT_MS = 120_000;
 /** Above this live weight (or TOTAL_PACE_WEIGHT across all turns), charts go out one by one so late arrivals still get the next one. */
 const AT_ONCE_WEIGHT = 600;
 const TOTAL_PACE_WEIGHT = 800;
+/**
+ * The book in wide steps weighs next to nothing and somebody looks at it, so it doesn't stand in line behind charts or a full hour's funding rates.
+ * This much of it goes out at once each minute, in room of its own above what money may fill; what is over waits with the charts.
+ */
+const BOOK_WEIGHT = 100;
 const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
 /** What the reader of public accounts may ask of it in a minute: two or three of them, and a third stays with the charts. */
@@ -84,6 +89,7 @@ export class InfoLine {
   private readonly liveBudget: MinuteBudget;
   private readonly beside: MinuteBudget;
   private readonly replayBudget: MinuteBudget;
+  private readonly bookBudget: MinuteBudget;
   private readonly waiting = new Set<Waiting>();
   private heldUntilMs = 0;
   private nextPacedMs = 0;
@@ -101,6 +107,7 @@ export class InfoLine {
     this.liveBudget = new MinuteBudget(clock);
     this.beside = new MinuteBudget(clock);
     this.replayBudget = new MinuteBudget(clock);
+    this.bookBudget = new MinuteBudget(clock);
   }
 
   /**
@@ -207,6 +214,11 @@ export class InfoLine {
     return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
   }
 
+  private bookGoes({ request, weight }: Waiting): boolean {
+    if (request?.type !== 'l2Book' || this.clock() < this.heldUntilMs) return false;
+    return this.bookBudget.waitMs(weight, BOOK_WEIGHT) === 0 && this.budget.waitMs(weight, MOST_WEIGHT.first + BOOK_WEIGHT) === 0;
+  }
+
   /** The best of each turn, the first turn first. */
   private next(): Waiting[] {
     const before = (a: Waiting, b: Waiting): boolean =>
@@ -244,6 +256,12 @@ export class InfoLine {
       one.detach?.();
       one.refuse(new MarketReaderError('busy', `nobody asked for ${one.request.type} again`));
     }
+    for (const one of this.waiting) {
+      if (!this.bookGoes(one)) continue;
+      this.bookBudget.spend(one.weight);
+      if (one.turn === 'person') this.personMs = now;
+      this.go(one, now);
+    }
     for (let picked = this.pick(); picked; picked = this.pick()) {
       if ('waitMs' in picked) {
         this.timer = setTimeout(() => this.send(), Math.min(picked.waitMs, WANTED_MS));
@@ -251,27 +269,31 @@ export class InfoLine {
         return;
       }
       const { one } = picked;
-      this.waiting.delete(one);
-      one.detach?.();
-      if (one.signal?.aborted) {
-        one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
-        continue;
-      }
-      if (one.turn === 'person') {
+      if (one.turn === 'person' && !one.signal?.aborted) {
         this.personMs = now;
         if (this.shouldPacePerson(one.weight))
           this.nextPacedMs = now + Math.ceil((one.weight / (MOST_WEIGHT.person - AT_ONCE_WEIGHT)) * 60_000);
       }
-      if (one.turn === 'replay') this.replayBudget.spend(one.weight);
-      else this.liveBudget.spend(one.weight);
-      this.budget.spend(one.weight);
-      const went = this.went[one.turn];
-      went.asked += 1;
-      went.weight += one.weight;
-      went.waitedMs = Math.max(went.waitedMs, now - one.askedMs);
-      if (one.request === null) one.take(null);
-      else void this.read(one, one.request);
+      this.go(one, now);
     }
+  }
+
+  private go(one: Waiting, now: number): void {
+    this.waiting.delete(one);
+    one.detach?.();
+    if (one.signal?.aborted) {
+      one.refuse(new MarketReaderError('aborted', 'the read was cancelled'));
+      return;
+    }
+    if (one.turn === 'replay') this.replayBudget.spend(one.weight);
+    else this.liveBudget.spend(one.weight);
+    this.budget.spend(one.weight);
+    const went = this.went[one.turn];
+    went.asked += 1;
+    went.weight += one.weight;
+    went.waitedMs = Math.max(went.waitedMs, now - one.askedMs);
+    if (one.request === null) one.take(null);
+    else void this.read(one, one.request);
   }
 
   private async read(one: Waiting, request: InfoRequest): Promise<void> {
