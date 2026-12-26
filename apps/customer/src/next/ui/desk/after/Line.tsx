@@ -15,7 +15,7 @@ import { useBench, useDesk } from '../boxes/Boxes';
 import { groups } from '../boxes/layout';
 import { coverage } from '../protection';
 import { memory, nothing, type Bare } from './memory';
-import { missed } from './missed';
+import { missed, type Missed } from './missed';
 import { useKept } from './receipt';
 import { SaidWas, usePlayed } from './SaidWas';
 import { Picture } from './Picture';
@@ -169,11 +169,9 @@ function NoStop({ market, stop }: Bare) {
     </Strip>
   );
 }
-function WhileAway({ from, to, open, head }: { from: number; to: number; open: (kind: string) => void; head?: boolean | undefined }) {
-  const p = usePlug(),
-    m = useMemory(),
-    { go } = useShell(),
-    play = usePlayed();
+/** All that happened to the account between two moments, the worst first: the line over the positions and the search tell the same. */
+export function useMissed(from: number, to: number): readonly Missed[] {
+  const p = usePlug();
   const trades = val(useFeed<readonly Trade[] | null>(p.trades ?? nothing)),
     past = val(useFeed<readonly import('../../../plug').Past[] | null>(p.past ?? nothing));
   const events = val(useFeed(p.events)),
@@ -182,7 +180,6 @@ function WhileAway({ from, to, open, head }: { from: number; to: number; open: (
     positions = val(useFeed(p.positions));
   const away = val(useFeed<Away | null>(p.daily?.away ?? nothing));
   const paid = val(useFeed<Activity | null>(useMemo(() => p.money?.activity({ from, to, what: 'funding' }) ?? nothing, [p, from, to])));
-  const made = m.made(to, useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from])));
   const spoke = useRef<string | null>(null);
   const list = missed({
     from,
@@ -198,6 +195,15 @@ function WhileAway({ from, to, open, head }: { from: number; to: number; open: (
     ...(spoke.current ? { spoke: spoke.current } : {}),
   });
   spoke.current = list.find((x) => x.id === 'move')?.words ?? spoke.current;
+  return list;
+}
+function WhileAway({ from, to, open, head }: { from: number; to: number; open: (kind: string) => void; head?: boolean | undefined }) {
+  const p = usePlug(),
+    m = useMemory(),
+    { go } = useShell(),
+    play = usePlayed();
+  const made = m.made(to, useFeed<Dec | null>(useMemo(() => p.since?.(from) ?? nothing, [p, from])));
+  const list = useMissed(from, to);
   if (!list.length) return head ? null : <LastTrade open={open} />;
   return (
     <Strip head={head} done={m.forget} label="While you were away">

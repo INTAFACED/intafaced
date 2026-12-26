@@ -6,6 +6,7 @@ import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, who
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { cmp } from '../../base/dec.ts';
+import { whatGoes } from '../../base/reviews.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import type { Dec, Draft, MarketId, Outcome, Plug, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { SaleOutcome } from '../../plug/money.ts';
@@ -235,6 +236,8 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return `Turn ${b} around`;
     case 'close all':
       return closesWhat(d, name);
+    case 'protect all':
+      return `Set ${d.stops.length} stops`;
     case 'leverage':
       return 'Change the leverage';
     case 'margin':
@@ -324,23 +327,25 @@ export const doneTitle = (
   const buys = draft.do === 'open';
   return draft.do === 'protect'
     ? guarded(draft).done
-    : draft.do === 'cancel'
-      ? 'Cancelled'
-      : draft.do === 'change order'
-        ? 'Changed'
-        : filled
-          ? trade && (buys || draft.do === 'close')
-            ? becameWords(became, b, buys ? draft.side : '')
-            : buys
-              ? draft.side === 'long'
-                ? boughtWord
-                : 'Sold'
-              : draft.do === 'close'
-                ? 'Sold'
-                : draft.do === 'flip'
-                  ? turnedWords(became, b, clear, r)
-                  : 'Done'
-          : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done'));
+    : draft.do === 'protect all'
+      ? 'Your stops stand'
+      : draft.do === 'cancel'
+        ? 'Cancelled'
+        : draft.do === 'change order'
+          ? 'Changed'
+          : filled
+            ? trade && (buys || draft.do === 'close')
+              ? becameWords(became, b, buys ? draft.side : '')
+              : buys
+                ? draft.side === 'long'
+                  ? boughtWord
+                  : 'Sold'
+                : draft.do === 'close'
+                  ? 'Sold'
+                  : draft.do === 'flip'
+                    ? turnedWords(became, b, clear, r)
+                    : 'Done'
+            : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done'));
 };
 export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
@@ -393,7 +398,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     ends = endsAt(v, (x) => priced(m, x)),
-    title = TITLE(draft, b, (one) => baseOf(plug, one)),
+    title = TITLE(whatGoes(draft, v), b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <>
@@ -472,6 +477,11 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {target.at ? (
               <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
+              </Fact>
+            ) : null}
+            {target.limit ? (
+              <Fact name={STOP_SAYS.limit(priced(m, target.limit.price))}>
+                <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>
               </Fact>
             ) : null}
             {past.target ? (

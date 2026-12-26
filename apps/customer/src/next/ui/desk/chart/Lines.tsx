@@ -1,6 +1,8 @@
 // The small lines of watchlist and account, and what measures a box.
 import { useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
+import { opensAhead } from '../../../../data/page-away';
+import { nextFrame } from '../../../base/windows';
 import { useFeed, usePlug, val } from '../core';
 
 export function useBox<T extends Element>(
@@ -20,7 +22,12 @@ export function useBox<T extends Element>(
       put(Math.round(r.width), Math.round(r.height));
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    // Before somebody sees the page no observer reports.
+    const ahead = opensAhead() ? nextFrame(() => put(el.clientWidth, el.clientHeight)) : undefined;
+    return () => {
+      ahead?.();
+      observer.disconnect();
+    };
   }, [ref, first]);
   return box;
 }

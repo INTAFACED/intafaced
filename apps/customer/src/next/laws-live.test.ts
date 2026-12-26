@@ -168,7 +168,7 @@ describe('live/trades-of, so-far, record, and deal/tell invariants (#17677, #182
     const out = walked([orphanClose], []);
     expect(out.ended).toEqual([]);
     expect(out.untold).toEqual([{ market: 'SKHY-PERP', at: Date.parse(iso(10)) }]);
-    expect(untoldOf([orphanClose])).toEqual([{ market: 'SKHY-PERP', at: Date.parse(iso(10)) }]);
+    expect(untoldOf([orphanClose], [])).toEqual([{ market: 'SKHY-PERP', at: Date.parse(iso(10)) }]);
   });
 
   // Catches: losing a unit when a reversal splits an indivisible fee, or giving the new side the old side's funding.

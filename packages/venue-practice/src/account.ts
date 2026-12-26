@@ -416,6 +416,25 @@ export interface Level {
 export const takenKey = (side: 'buy' | 'sell', price: Amount): string => `${side}:${price}`;
 
 /** Walks the real book from its best price to `limit`. `taken` is what this account has already had from this same book. */
+/** The real book joined in wide steps. */
+export interface FarBook {
+  readonly bids: readonly Level[];
+  readonly asks: readonly Level[];
+}
+/** By market, the finer book first. */
+export type FarBooks = ReadonlyMap<string, readonly FarBook[]>;
+
+/**
+ * What of a book joined in wide steps lies behind the deepest price known so far. The first joined step there may still hold that price, so it is
+ * left out: no size counts twice. Each step stands at its worse end (the exchange rounds joined bids down and asks up), so nobody gets a better
+ * price here than there.
+ */
+export function behind(near: readonly Level[], joined: readonly Level[], side: 'buy' | 'sell'): readonly Level[] {
+  const last = near.at(-1)?.price;
+  if (last === undefined) return [];
+  return joined.filter(({ price }) => (side === 'buy' ? compare(price, last) >= 0 : compare(price, last) <= 0)).slice(1);
+}
+
 export function walkBook(
   levels: readonly Level[],
   want: { readonly side: 'buy' | 'sell'; readonly limit: Amount | null; readonly size: Amount },

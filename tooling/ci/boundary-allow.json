@@ -1,6 +1,12 @@
 {
   "allow": [
     {
+      "rule": "R-host",
+      "file": "services/svc-trader-record/src/exchange.ts",
+      "detail": "names the real exchange",
+      "reason": "reads public accounts for a signed record, for whoever pastes an address (project-state decision PR #5741). `checkRecorder` in boundary-scan.mjs holds the service to reading: one file connects, and nothing can sign or send an order"
+    },
+    {
       "rule": "B-deps",
       "file": "services/svc-indexer/package.json",
       "detail": "@intafaced/svc-protocol",

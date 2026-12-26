@@ -45,7 +45,7 @@ function usd(amount: Dec): string {
 const isWayOut = (draft: Draft | null | undefined): boolean =>
   draft !== null &&
   draft !== undefined &&
-  (draft.do === 'close' || draft.do === 'close all' || draft.do === 'protect' || draft.do === 'cancel');
+  (draft.do === 'close' || draft.do === 'close all' || draft.do === 'protect' || draft.do === 'protect all' || draft.do === 'cancel');
 
 /** Snap a suggested dollar limit down to a clean round amount so it never promises more risk than 5%. */
 function cleanStep(raw: Dec): Dec {

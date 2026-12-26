@@ -618,6 +618,53 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
     'buy 500 eth no wait forget it',
   ])
     expect([line, titles(line)]).toEqual([line, []]);
+  // Catches: "buy 100 euros of bitcoin" offered as $100, on every screen (seen on the beta, 26 Dec 2026). Other money is asked for in dollars.
+  for (const line of [
+    'buy bitcoin with 100 euros',
+    'buy 100 euros of bitcoin',
+    'buy €100 of bitcoin',
+    'buy bitcoin for 1,000 pounds',
+    'buy a hundred euros worth of bitcoin',
+    'buy 50 canadian dollars of bitcoin',
+    'buy 100€ of bitcoin',
+  ])
+    expect([line, formsOf(mine, line).map(({ title, note, verb, page }) => [title, note, verb, 'amount' in page])]).toEqual([
+      line,
+      [['Buy Bitcoin', 'Amounts and prices here are in dollars. Fill them in again.', 'Say how much', false]],
+    ]);
+  const long = formsOf(mine, 'long btc 500 euros stop 2%');
+  expect(long.map(({ note, page }) => [note, 'amount' in page])).toEqual([
+    ['Amounts and prices here are in dollars. Fill them in again.', false],
+  ]);
+  expect(['buy 100 euros of bitcoin', 'long btc 500 euros stop 2%'].map(phone)).toEqual([true, true]);
+  // Never the whole trade, or a hundred coins, for whoever wants to sell some euros' worth of it.
+  for (const side of ['long', 'short'] as const) {
+    const held: Plug = {
+      ...mine,
+      positions: live([
+        partial<Position>({ market: 'BTC-PERP', side, leverage: '2', value: '900', profit: '1', size: '0.6', guardsRead: 'known' }),
+      ]),
+    };
+    for (const line of ['sell 100 euros of bitcoin', 'sell €100 of bitcoin', 'close 100 euros of bitcoin'])
+      expect([line, formsOf(held, line).some(({ page }) => page.k === 'sure' || 'amount' in page)]).toEqual([line, false]);
+  }
+  expect(titles('buy 100 dollars of bitcoin')).toEqual(['Buy Bitcoin, $100']);
+  // A price in other money beside a size that could be read: no order at the price there is now.
+  const owns: Plug = { ...mine, holdings: live([partial<Holding>({ asset: 'BTC', where: 'trading', amount: '0.6', value: '900' })]) };
+  for (const line of [
+    'sell 0.5 btc at 70000 euros',
+    'buy $500 of bitcoin at 50000 euros',
+    'buy $500 of bitcoin when it falls to €1400',
+    'long btc $500 at 1400 euros',
+    'long btc $500 stop 1400 euros',
+  ]) {
+    const forms = formsOf(owns, line);
+    expect([
+      line,
+      forms.length,
+      forms.every(({ note, page }) => note.startsWith('Amounts and prices here') && !('amount' in page || 'at' in page)),
+    ]).toEqual([line, 1, true]);
+  }
   // No coin was named, so each of them is a question.
   expect(formsOf(mine, 'long 100 stop 5%').every((one) => one.which)).toBe(true);
 });

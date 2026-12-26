@@ -1,0 +1,25 @@
+{
+  "status": "order",
+  "order": {
+    "order": {
+      "coin": "NEAR",
+      "side": "A",
+      "limitPx": "2.1524",
+      "sz": "88.0",
+      "oid": 10000000005,
+      "timestamp": 1797997422827,
+      "triggerCondition": "N/A",
+      "isTrigger": false,
+      "triggerPx": "0.0",
+      "children": [],
+      "isPositionTpsl": false,
+      "reduceOnly": false,
+      "orderType": "Limit",
+      "origSz": "92.9",
+      "tif": "Ioc",
+      "cloid": "0xcccccccccccccccccccccccccccc0002"
+    },
+    "status": "filled",
+    "statusTimestamp": 1797997422827
+  }
+}

@@ -20,7 +20,7 @@ const LOST_MS = 17_500;
 export const SEAT = `function (search) {
   var said = new URLSearchParams(search), place = said.get('place');
   if (/^(home|markets|me)$/.test(place)) return null;
-  return place === 'trading' || place === 'focus' ? place : place !== 'charts' && said.get('layout') === '2' ? 'flow' : 'open';
+  return place === 'trading' || place === 'focus' ? place : said.get('layout') === '2' ? 'flow' : 'open';
 }`;
 
 /**
@@ -34,8 +34,9 @@ export const STILL = `function (desk, narrow, W, H) {
   var seen = flow ? w >= 1800 : !bare && w >= 1250;
   var rail = !seen ? 0 : wide ? fit(244, W * 0.1145, 330) : fit(214, W * 0.157, 246);
   var three = wide ? [fit(243, W * 0.105, 295), fit(217, W * 0.086, 252), fit(286, W * 0.1172, 344)] : [195, 185, 264];
+  if (flow && w < 2100) three = [195, 185, 264], rail = seen ? 214 : 0;
   var middle = three[0] + three[1] + three[2];
-  var share = ultra ? 0.5 : seen || w - middle - 16 >= 880 ? 0.47 : 0;
+  var share = ultra ? 0.5 : seen ? 0.53 : w - middle - 16 >= 880 ? 0.47 : 0;
   var bar = wide ? 47 : 46, top = 43 + bar, low = H - 23, left = rail ? rail + 8 : 4, room = W - 4 - left;
   var out = [], row = function (y, h, sizes, from, names) {
     sizes.forEach(function (size, i) { out.push([from, y, size, h, names[i]]); from += size + 4; });
@@ -62,14 +63,14 @@ export const STILL = `function (desk, narrow, W, H) {
   var first = seen ? (high - 4) * 0.61 : high, x = left;
   out.push([left, top, main, first, '27 17 BTC'], [4, 39, w, bar, '32 23 BTC-PERP']);
   if (rail) out.push([4, top, rail, 183, '12 16 Trading'], [4, top + 187, rail, low - top - 187, '12 17 Watchlist']);
-  if (seen) row(top + first + 4, high - first - 4, ultra ? [(main - 4) / 2, (main - 4) / 2] : [main], left, none);
+  if (seen) row(top + first + 4, high - first - 4, [(main - 4) / 2, (main - 4) / 2], left, none);
   row(top, high, three, (x += main + 4), lists.concat('30 17 BTC|69 17 Order'));
   x += middle + 12;
   [0, 1].forEach(function (i) {
-    if (share) row(top + (i * (high + 4)) / 2, (high - 4) / 2, ultra ? [(side - 4) / 2, (side - 4) / 2] : [side], x, none);
+    if (share) row(top + (i * (high + 4)) / 2, (high - 4) / 2, seen ? [(side - 4) / 2, (side - 4) / 2] : [side], x, none);
   });
   if (ultra) row(low - foot, foot, [main, middle, (side + 4) * 0.64, (side + 4) * 0.36], left, [one[0], '12 16 History', one[1], '12 16 Funding']);
-  else row(low - foot, foot, seen ? [(room - 4) * 0.58, (room - 4) * 0.42] : [room], left, one);
+  else row(low - foot, foot, seen ? [room - side - 4, side] : [room], left, one);
   return out;
 }`;
 
@@ -153,7 +154,12 @@ export const bootScript = (files: PageFiles) => `(function () {
     line.style.cssText = 'z-index:1;gap:0.8em;transform:translate(-50%,-50%);white-space:nowrap;font-size:' + size + ';left:' + ((main[0] + main[2] / 2) / W) * 100 + '%;top:' + ((main[1] + main[3] / 2) / H) * 100 + '%';
     if (line.firstElementChild) line.firstElementChild.style.cssText = 'width:1.5em;height:1.5em';
     line.lastChild.textContent = desk ? 'Opening ' + what.replace('The', 'the') + '…' : 'Opening…';
-    setTimeout(function () {
+    // Opened out of sight, while the film still stands there, it isn't late before somebody waits for it.
+    var wait = function (go) { setTimeout(go, ${LOST_MS}); };
+    var wanted = document.prerendering
+      ? function (go) { document.addEventListener('prerenderingchange', function () { wait(go); }, { once: true }); }
+      : wait;
+    wanted(function () {
       if (!under.isConnected) return;
       var again = document.createElement('button');
       again.type = 'button';
@@ -162,7 +168,7 @@ export const bootScript = (files: PageFiles) => `(function () {
       again.addEventListener('click', function () { location.reload(); });
       line.lastChild.textContent = what + ' isn’t opening.';
       line.append(again);
-    }, ${LOST_MS});
+    });
   }
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
     var hint = document.createElement('link');

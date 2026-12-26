@@ -30,7 +30,7 @@ import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
-import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
+import { aheadAt, atStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
@@ -39,7 +39,7 @@ import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote,
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
-import { buysWith, placesOf } from '../columns/can.ts';
+import { buysWith, placesOf, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -560,7 +560,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       } else if (edit === 'price') turn('stop');
     };
   // A loss that was typed decides the size, so there the usual distance stays.
-  const adds = byRisk ? null : (amount ?? (share && account ? mul(mul(account.free, share, 'floor'), lever, 'floor') : null)),
+  const adds = byRisk ? null : (amount ?? (share && account?.free ? mul(mul(account.free, share, 'floor'), lever, 'floor') : null)),
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
     offered = stopAway('0.03', weighs),
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
@@ -661,7 +661,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     [marks, stopAt, targetAt, edit, limit, up],
   );
   const s = atStop(v),
-    t = atTarget(v),
+    t = winsAt(v),
     /** Without a stop: the least it costs where the exchange closes it. Where no price does that, a long can still fall to nothing. */
     end = stopAt === 'none' ? atItsEnd(v, side) : null,
     all = stopAt === 'none' && up && v?.noLiquidationAfter ? v.value : null,
@@ -936,7 +936,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ) : byLoss && impactNotice ? null : byLoss ? (
             <span className="lossSummary">{lossLine}</span>
           ) : (
-            <>You can use {cash(account?.free)}</>
+            <>{youCanUse(account, account?.free)}</>
           )
         }
         answer={
@@ -1150,7 +1150,7 @@ export function SwapForm({
             </p>
           ) : null
         }
-        note={buys ? <>You can use {cash(buysWith(account))}</> : balance}
+        note={buys ? <>{youCanUse(account, buysWith(account))}</> : balance}
         answer={
           trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>{`You get ${limit ? '' : 'about '}${sum(s.gets)}`}</> : null
         }

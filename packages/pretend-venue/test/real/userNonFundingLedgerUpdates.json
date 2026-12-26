@@ -1,0 +1,227 @@
+[
+  {
+    "time": 1726495064849,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0007",
+    "delta": {
+      "type": "deposit",
+      "usdc": "100.0"
+    }
+  },
+  {
+    "time": 1726501767720,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0008",
+    "delta": {
+      "type": "accountClassTransfer",
+      "usdc": "15.0",
+      "toPerp": false
+    }
+  },
+  {
+    "time": 1726503055747,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0009",
+    "delta": {
+      "type": "internalTransfer",
+      "usdc": "1.0",
+      "user": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0002",
+      "destination": "0x0000000000000000000000000000000000000000",
+      "fee": "0.0"
+    }
+  },
+  {
+    "time": 1726503057385,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb000a",
+    "delta": {
+      "type": "spotTransfer",
+      "token": "USDC",
+      "amount": "1.0",
+      "usdcValue": "1.0",
+      "user": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0002",
+      "destination": "0x0000000000000000000000000000000000000000",
+      "fee": "0.0",
+      "nativeTokenFee": "0.0",
+      "nonce": null,
+      "feeToken": ""
+    }
+  },
+  {
+    "time": 1726503138635,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb000b",
+    "delta": {
+      "type": "withdraw",
+      "usdc": "1.0",
+      "nonce": 1700000000001,
+      "fee": "1.0"
+    }
+  },
+  {
+    "time": 1726574812817,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb000c",
+    "delta": {
+      "type": "vaultCreate",
+      "vault": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0003",
+      "usdc": "100.0",
+      "fee": "0.0"
+    }
+  },
+  {
+    "time": 1726575170517,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb000d",
+    "delta": {
+      "type": "vaultDistribution",
+      "vault": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0003",
+      "usdc": "100.0"
+    }
+  },
+  {
+    "time": 1727227447837,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb000e",
+    "delta": {
+      "type": "subAccountTransfer",
+      "usdc": "100.0",
+      "user": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0002",
+      "destination": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0004"
+    }
+  },
+  {
+    "time": 1735684931211,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb000f",
+    "delta": {
+      "type": "rewardsClaim",
+      "amount": "14.972807",
+      "token": ""
+    }
+  },
+  {
+    "time": 1735817079936,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0010",
+    "delta": {
+      "type": "liquidation",
+      "liquidatedNtlPos": "1114.07868",
+      "accountValue": "7.134771",
+      "leverageType": "Isolated",
+      "liquidatedPositions": [
+        {
+          "coin": "RLB",
+          "szi": "9581.0"
+        }
+      ]
+    }
+  },
+  {
+    "time": 1737903619193,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0011",
+    "delta": {
+      "type": "vaultDeposit",
+      "vault": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0005",
+      "usdc": "5.0"
+    }
+  },
+  {
+    "time": 1737903651029,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0012",
+    "delta": {
+      "type": "vaultWithdraw",
+      "vault": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0005",
+      "user": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0002",
+      "requestedUsd": "5.0",
+      "commission": "0.0",
+      "closingCost": "0.0",
+      "basis": "5.0",
+      "netWithdrawnUsd": "5.0"
+    }
+  },
+  {
+    "time": 1751631319395,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0013",
+    "delta": {
+      "type": "cStakingTransfer",
+      "token": "HYPE",
+      "amount": "110.0",
+      "isDeposit": true
+    }
+  },
+  {
+    "time": 1751631899390,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0014",
+    "delta": {
+      "type": "deployGasAuction",
+      "token": "HYPE",
+      "amount": "500.0"
+    }
+  },
+  {
+    "time": 1752177539327,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0015",
+    "delta": {
+      "type": "send",
+      "user": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0006",
+      "destination": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0006",
+      "sourceDex": "",
+      "destinationDex": "other",
+      "token": "USDC",
+      "amount": "50.25",
+      "usdcValue": "50.25",
+      "fee": "0.0",
+      "nativeTokenFee": "0.0",
+      "nonce": 1700000000002,
+      "feeToken": ""
+    }
+  },
+  {
+    "time": 1754013127134,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0016",
+    "delta": {
+      "type": "send",
+      "user": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0006",
+      "destination": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0007",
+      "sourceDex": "",
+      "destinationDex": "",
+      "token": "USDC",
+      "amount": "1000.0",
+      "usdcValue": "1000.0",
+      "fee": "0.0",
+      "nativeTokenFee": "0.0",
+      "nonce": 1700000000003,
+      "feeToken": ""
+    }
+  },
+  {
+    "time": 1742562323470,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0017",
+    "delta": {
+      "type": "spotGenesis",
+      "token": "USDC",
+      "amount": "-27581.486048"
+    }
+  },
+  {
+    "time": 1761119534477,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0018",
+    "delta": {
+      "type": "vaultLeaderCommission",
+      "user": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0008",
+      "usdc": "0.029911"
+    }
+  },
+  {
+    "time": 1761457795986,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0019",
+    "delta": {
+      "type": "activateDexAbstraction",
+      "dex": "other",
+      "token": "USDC",
+      "amount": "189.133602"
+    }
+  },
+  {
+    "time": 1765827260310,
+    "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb001a",
+    "delta": {
+      "type": "borrowLend",
+      "token": "USDC",
+      "operation": "supply",
+      "amount": "333.0",
+      "interestAmount": "0.0"
+    }
+  }
+]

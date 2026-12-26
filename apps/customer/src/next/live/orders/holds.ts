@@ -1,5 +1,5 @@
 import { dec, ZERO } from '../../../data/decimal';
-import { didNothing, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
+import { didNothing, FORMER_EXCHANGE, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
 import { round } from '../../base/dec';
 import type { Draft, Hold } from '../../plug';
 import { rungName, type Step } from './plan';
@@ -192,10 +192,12 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
       return `${name} did reach the exchange and is over since: nothing of it was bought or sold.${rest}`;
     // An order that is there without its stop is never told as one that simply arrived.
     if (found.is === 'reached') return `${[`${name} did reach the exchange.`, ...lacks].join(' ')}${rest}`;
+    if (found.is === 'elsewhere') return `${name} ${FORMER_EXCHANGE}${rest}`;
     return `${name} never reached the exchange, and it can't any more.${rest}`;
   }
   if (found.is === 'refused')
     return `The exchange turned down what was sent in ${coin}${found.why ? `: ${found.why}` : ''}. Nothing was bought or sold.`;
+  if (found.is === 'elsewhere') return `What was sent in ${coin} ${FORMER_EXCHANGE}`;
   if (found.is === 'never') return `What was sent in ${coin} never reached the exchange, and it can't any more. You can send it again.`;
   const { order } = found;
   // What was to follow it never goes out by itself. That is said whatever is known of the order: also when only our service can say it arrived.

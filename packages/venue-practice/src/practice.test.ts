@@ -37,6 +37,7 @@ import {
   type Person,
   type World,
 } from './practice.testkit.js';
+import type { RealHistory } from './engine.js';
 import { PracticeStore } from './store.js';
 
 const ann = person('ann');
@@ -443,8 +444,9 @@ describe('an order', () => {
     expect((await w.venue.fills(ann.account, new Date(from))).value.map((x) => f(x.amount))).toEqual(['0.04']);
   });
 
-  // Catches: an order filled from the book in wide steps, where a level is many prices joined at one that nobody may have offered.
-  it('never meets the book in wide steps, which is only there to look at', async () => {
+  // Catches: an order the live book can hold that is filled from the book in wide steps, where a level is many prices joined at one that nobody
+  // may have offered.
+  it('never meets the book in wide steps while the nearest steps hold it', async () => {
     const w = btc();
     w.live('BTC', { bid: '100000', ask: '100010' });
     w.wide.set('BTC 3', { coin: 'BTC', timeMs: w.now, bids: [{ px: '99000', sz: '400' }], asks: [{ px: '100500', sz: '300' }] });
@@ -459,6 +461,65 @@ describe('an order', () => {
     expect(await codeOf(w.venue.wideBook(BTC, 4))).toBe('venue_down');
     w.venue.onAway(['BTC'], 'the line dropped');
     expect(await codeOf(w.venue.wideBook(BTC, 3))).toBe('feed_stale');
+  });
+
+  /** Ann holds 90 BTC, and the live book shows buyers for 40 of them, down to 99,985. Behind it: steps of 10 dollars, then of 100. */
+  const holding90 = async (wideBook?: RealHistory['wideBook']) => {
+    const w = world({ start: '10000000', ...(wideBook ? { history: { wideBook } } : {}) });
+    w.live('BTC', { bid: '100000', ask: '100010' });
+    await send(w, ann, market('buy', { amount: '90', price: '101000' }));
+    const down = (by: number, sizes: readonly string[]) => sizes.map((sz, i) => ({ px: String(100_000 - i * by), sz }));
+    const asks = [{ px: '100010', sz: '100' }];
+    w.now += 1;
+    w.venue.onBook({ coin: 'BTC', timeMs: w.now, bids: down(5, ['10', '10', '10', '10']), asks });
+    // The step at 99,980 holds the 10 at 99,985 too, and the one at 99,900 holds everything above it once more.
+    w.wide.set('BTC 4', { coin: 'BTC', timeMs: w.now, bids: down(10, ['10', '20', '17', '30']), asks });
+    w.wide.set('BTC 3', { coin: 'BTC', timeMs: w.now, bids: down(100, ['10', '90', '500']), asks });
+    const before = (await fillsOf(w, ann)).length;
+    return { w, sold: async () => (await fillsOf(w, ann)).slice(before).map((x) => [f(x.price), f(x.amount)]) };
+  };
+  const NEAR = ['100000', '99995', '99990', '99985'].map((price) => [price, '10']);
+  const close = (amount: string, price = '99000') => market('sell', { amount, price, reduceOnly: true });
+
+  // Catches: "only 40 of 90 closed" for a trade that the real exchange closes at once, and a size that counts twice where two books meet.
+  it('closes a trade larger than the nearest steps in one go, the rest at the worse end of the steps behind them', async () => {
+    const { w, sold } = await holding90();
+    const said = (await w.venue.preview(ann.account, close('90'))).value.fill;
+    const first = await signed(w, ann, close('90'));
+    // Sent twice at the same moment: it still happens once.
+    const both = await Promise.all([1, 2].map(() => w.venue.submit(first.prepared, first.signature)));
+    expect(both.map(taken).sort()).toEqual([false, true]);
+    expect(await sold()).toEqual([...NEAR, ['99970', '30'], ['99800', '20']]);
+    expect(await positionOf(w, ann)).toBeNull();
+    // 40 near at 99,992.5, 30 at 99,970 and 20 at 99,800.
+    expect(said).toEqual({ known: true, value: { amount: a('90'), averagePrice: div(a('8994800'), a('90')) } });
+  });
+
+  // Catches: a fill beyond the worst price somebody allowed, now that there is more to fill from.
+  it('stops at its worst price in the steps behind too, and says what is left', async () => {
+    const { w, sold } = await holding90();
+    await send(w, ann, close('90', '99950'));
+    expect(await sold()).toEqual([...NEAR, ['99970', '30']]);
+    expect(f((await positionOf(w, ann))!.size)).toBe('20');
+  });
+
+  // Catches: a question to the real exchange with every small order, and a large one that waits for or fails on an answer that doesn't come.
+  it('asks for the steps behind only when it needs them, and fills from the nearest ones when they are not told', async () => {
+    let asked = 0;
+    const { w, sold } = await holding90(async () => {
+      asked += 1;
+      throw new Error('no answer');
+    });
+    // Buying the 90 was a large order as well.
+    asked = w.warnings.length = 0;
+    await send(w, ann, close('10'));
+    await send(w, ann, close('80', '99985'));
+    expect([asked, w.warnings]).toEqual([0, []]);
+    w.now += 1;
+    w.venue.onBook({ coin: 'BTC', timeMs: w.now, bids: [{ px: '99990', sz: '15' }], asks: [{ px: '100010', sz: '100' }] });
+    await send(w, ann, close('50'));
+    expect([asked, w.warnings.length]).toEqual([2, 1]);
+    expect(await sold()).toEqual([...NEAR, ['99990', '15']]);
   });
 
   // Catches: a limit that fills because its price was printed, with everybody ahead of it still waiting (the trial's 8 of 8 resting limits).
@@ -1323,6 +1384,17 @@ describe('a position', () => {
       },
     ]);
     expect(own.map((c) => c.openAt.getTime())).toEqual([at('07:00'), at('09:00')]);
+  });
+
+  // Catches: twenty lines of a list each waiting for the few seconds a break in the live line cost them, and one that has stood still for hours told as new.
+  it('tells the past of a market that misses only its last minutes, says until when it is whole, and leaves out one that misses more', async () => {
+    const w = btc();
+    w.opens.push({ openMs: w.now - 7_200_000, open: '100500', high: '101000.5', low: '100000', close: '100900', volume: '3' });
+    w.live('HYPE', { bid: '30', ask: '30.1' });
+    w.heldToMs.set('BTC', w.now - 60_000).set('HYPE', w.now - 3_600_000);
+    const told = await w.venue.pastPrices(['HYPE-PERP', 'BTC-PERP'], '1h', 24);
+    expect(told.value.map((one) => one.symbol)).toEqual(['BTC-PERP']);
+    expect(told.reportedAt).toEqual(new Date(w.now - 60_000));
   });
 
   // Catches: a quote taking extra margin despite an open gain (#18016). A valid difference can still disagree with the signed change.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { positionOf } from './account';
+import { changed } from './orders/facts';
 import type { Answer } from './store';
 
 const NO_ORDERS: Answer<VenueOrder[]> = { value: [], at: 0 };
@@ -116,5 +117,25 @@ describe('position ROE share', () => {
     expect(positionOf(venuePosition({ entryPrice: '0' }), NO_ORDERS, null, undefined, null).share).toBeNull();
     expect(positionOf(venuePosition({ leverageBps: 0 }), NO_ORDERS, null, undefined, null).share).toBeNull();
     expect(positionOf(venuePosition({ leverageBps: -10_000 }), NO_ORDERS, null, undefined, null).share).toBeNull();
+  });
+});
+
+// Catches: the value on a position's row worked out from the rounded price: $3,043,457.51 where the exchange says $3,043,457.50.
+describe('what a position is worth', () => {
+  const large = { size: '19622.55', markPrice: '155.1', unrealisedPnl: '0' };
+
+  it('is the exchange’s own figure', () => {
+    const told = positionOf(venuePosition({ ...large, value: '3043457.5049999999' }), NO_ORDERS, null, undefined, null);
+    expect(told.value).toBe('3043457.5049999999');
+  });
+
+  it('is size times price where the exchange doesn’t say it', () => {
+    expect(positionOf(venuePosition(large), NO_ORDERS, null, undefined, null).value).toBe('3043457.505');
+  });
+
+  it('is not kept for another price or size than it was said for', () => {
+    const told = venuePosition({ ...large, value: '3043457.5049999999' });
+    expect(positionOf(changed(told, { markPrice: '160' }), NO_ORDERS, null, undefined, null).value).toBe('3139608');
+    expect(positionOf(changed(told, { size: '2' }), NO_ORDERS, null, undefined, null).value).toBe('310.2');
   });
 });

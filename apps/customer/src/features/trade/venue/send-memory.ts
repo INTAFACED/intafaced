@@ -3,7 +3,7 @@ import { clockTime, dayDate, dayIn } from '../../../shared/time';
 import { parseAmount } from '../../../shared/money';
 import { accountTurn } from '../../../shared/account-stands';
 import type { AsOf, VenueApi, VenueIntent, VenuePosition } from '../venue-api';
-import { didNothing, findOutAll, type Found } from './find-out';
+import { didNothing, findOutAll, FORMER_EXCHANGE, type Found } from './find-out';
 import type { ActionResult } from './send-action';
 import { HoldsUnread, holdBook, inMarket, natureOf, type Box, type Held, type HoldBook, type Proof, type SentOrder } from './unanswered';
 
@@ -120,7 +120,8 @@ export function deskMemory(now: () => Remembering | null, box?: Box): SendMemory
               if (book.isHere(held) === false) continue;
               if (found.is === 'waiting' || book.isHere(held) === null || accountTurn(owner) !== turn) return unanswered(held);
               const reached = found.is === 'reached' && !didNothing(found.order);
-              book.settle(held, 'desk', { reached, words: '' });
+              const words = found.is === 'elsewhere' ? `What was sent in ${held.market} ${FORMER_EXCHANGE}` : '';
+              book.settle(held, 'desk', { reached, words });
               if (reached && !held.gone) return arrived(held);
             }
             return null;

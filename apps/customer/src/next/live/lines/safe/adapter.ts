@@ -177,7 +177,9 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
   const haveVal = haveKnown.is === 'known' || haveKnown.is === 'old' ? haveKnown.value : null;
   const haveFresh = haveKnown.is === 'known' && !haveKnown.value.stands;
   const risked = deps.risked(get);
-  const markets = mapMarkets(deps.venueMarkets(get), deps.platformFeeBps());
+  // Only those of their trades and orders count here. Told for all two hundred at every new price, this took longer than the check itself.
+  const theirs = new Set([...(risked?.positions ?? []), ...(risked?.orders ?? [])].map(({ symbol }) => symbol));
+  const markets = mapMarkets(deps.venueMarkets(get)?.filter(({ symbol }) => theirs.has(symbol)) ?? null, deps.platformFeeBps());
   const marketsBySymbol = new Map(markets.map((m) => [m.symbol, m]));
 
   const positions: readonly SafePositionFact[] | null = risked

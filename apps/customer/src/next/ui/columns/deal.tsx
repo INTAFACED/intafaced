@@ -21,6 +21,12 @@ export interface Told {
   asked: readonly { name: string; value: string }[];
   /** How much of what is open has no stop. Null: nothing, or nobody can say. */ bare: Dec | null;
 }
+/** Without its funding it is called what it is, a figure before funding, and never the result. */
+function figureOf(d: Deal, value: Dec | null): Told['figure'] {
+  if (value === null) return null;
+  const counts = d.is === 'closed' ? 'after every cost' : 'so far, its costs inside';
+  return { value, signed: true, counts: d.net === null ? 'before funding, which isn’t known' : counts };
+}
 export function useDeal(market: MarketId, id: string | null): Told {
   const plug = usePlug(),
     house = useContext(HouseIs),
@@ -54,13 +60,7 @@ export function useDeal(market: MarketId, id: string | null): Told {
     b,
     said,
     sum,
-    figure: !d
-      ? null
-      : d.is === 'closed'
-        ? { value: d.net, signed: true, counts: 'after every cost' }
-        : p
-          ? { value: sum.at(-1)!.value, signed: true, counts: 'so far, its costs inside' }
-          : null,
+    figure: !d ? null : figureOf(d, sum.find((x) => x.whole)?.value ?? null),
     asked: a
       ? [
           ...(typed(d!.id) ? [{ name: 'You typed', value: `“${typed(d!.id)}”` }] : []),

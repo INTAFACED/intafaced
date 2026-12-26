@@ -80,6 +80,8 @@ export function actWords(draft: Draft | null, market: (id: MarketId) => Market |
       const part = draft.share ? partOf(draft.share) : '';
       return draft.only || draft.except ? `close ${part}several positions` : `close ${part}everything`;
     }
+    case 'protect all':
+      return 'set a stop on several positions';
     case 'cancel':
       return coin ? `cancel the ${coin} orders` : 'cancel the orders';
     default:

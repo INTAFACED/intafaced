@@ -21,7 +21,7 @@ const signedIn = (more: object = {}) => ({
 const session = () => json({ result: { data: signedIn() } });
 const refused = () => json({ error: { message: 'no', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } }, 401);
 const reload = vi.fn();
-const at = (pathname: string) => vi.stubGlobal('location', { pathname, reload });
+const at = (pathname: string, search = '') => vi.stubGlobal('location', { pathname, search, reload });
 let calls: string[] = [];
 function server(refresh: () => Response | Promise<Response>) {
   calls = [];
@@ -84,6 +84,49 @@ it('fetches the files while the server is still asked, and opens nothing before 
   answer(session());
   await done;
   expect(opened).toHaveBeenCalledOnce();
+});
+
+// Catches: a desk that Chrome opened out of sight at the end of the film and that begins to draw itself only once they are there, because no page out of
+// sight learns who this is. And a person's own desk drawn as a stranger's first, or a page that nobody hides opened before the answer.
+it.each<[string, { film?: boolean; hidden?: boolean; kept?: string }, () => Response, boolean]>([
+  ['a visitor', {}, refused, true],
+  ['a visitor who arranged a desk here', { kept: 'intafaced.next.visitor.desk:boxes' }, refused, true],
+  ['somebody whose sign-in only the server still knows', {}, session, true],
+  ['somebody who was signed in here', { kept: `intafaced.next.${USER}:0x1:practice:own.desk:boxes` }, session, false],
+  ['somebody who opens the page themselves', { hidden: false }, refused, false],
+  ['an address that doesn’t come from the film', { film: false }, refused, false],
+])('draws the desk behind the film for %s: %o', async (_who, { film = true, hidden = true, kept }, says, ahead) => {
+  let answer: (one: Response) => void = () => undefined;
+  server(() => new Promise<Response>((done) => (answer = done)));
+  if (kept) localStorage.setItem(kept, '{}');
+  at('/trade/futures', film ? '?from=film&place=charts&exit=target&layout=2' : '');
+  Object.assign(document, { prerendering: hidden });
+  const done = openTheApp();
+  await vi.waitFor(() => expect(calls).toEqual(['auth.refresh']));
+  await vi.dynamicImportSettled();
+  expect(opened.mock.calls).toEqual(ahead ? [[true]] : []);
+  answer(says());
+  await done;
+  Reflect.deleteProperty(document, 'prerendering');
+  expect(opened).toHaveBeenCalledOnce();
+  expect(calls).toEqual(['auth.refresh']);
+  expect(reload).not.toHaveBeenCalled();
+  expect((await sessionOf()).getState().session?.userId).toBe(says === session ? USER : undefined);
+});
+
+// Catches: a desk that already stands, taken away or drawn twice when nobody can say at once who this is.
+it('leaves a desk that stands where it is while nobody answers', async () => {
+  let down = true;
+  server(() => (down ? json({ error: 'TEST: down' }, 502) : refused()));
+  at('/trade/futures', '?from=film&place=charts');
+  Object.assign(document, { prerendering: true });
+  const done = openTheApp();
+  await vi.waitFor(() => expect(calls.length).toBeGreaterThan(1), 5_000);
+  down = false;
+  await done;
+  Reflect.deleteProperty(document, 'prerendering');
+  expect(opened).toHaveBeenCalledOnce();
+  expect(waits).not.toHaveBeenCalled();
 });
 
 // Catches: a signed-in phone that opens the app while the beta takes a new version, and stands at the door. Nobody answering is not a no.

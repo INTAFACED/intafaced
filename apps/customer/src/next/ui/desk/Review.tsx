@@ -3,7 +3,7 @@ import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
-import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
+import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
 import { stopAction, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
@@ -46,6 +46,7 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { missingSays } from '../../base/aside';
 import { add, cmp, min, mul, round, sub, toPixel } from '../../base/dec';
+import { whatGoes } from '../../base/reviews';
 import { dollars, noLess, shownOpenSums } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
@@ -58,6 +59,7 @@ import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
+import { Guarded, Guards } from './Guards';
 import { Laddered, placedWords, sizeRead } from './Laddered';
 import { Rungs } from './parts/Ladder';
 
@@ -75,6 +77,7 @@ const names: Record<Draft['do'], string> = {
   flip: 'Reverse position',
   'close all': 'Close all positions',
   protect: 'Edit exits',
+  'protect all': 'Set stops',
   'change order': 'Change order',
   'move orders': 'Move orders',
   cancel: 'Cancel order',
@@ -100,6 +103,7 @@ function headline(d: Draft) {
   if (d.do === 'open') return (d.side === 'long' ? 'Buy ' : 'Sell ') + base(d.market);
   // The button never says "all" when some stay open.
   if (d.do === 'ladder') return `${d.side === 'long' ? 'Buy' : 'Sell'} ${base(d.market)} with ${d.count} orders`;
+  if (d.do === 'protect all') return `Set ${d.stops.length} stops`;
   if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
   if (d.do === 'close all') {
     const part =
@@ -313,6 +317,7 @@ function Confirm({
       (last.guardsRead === 'old' && d.do === 'protect' && d.stop !== 'keep' && v.stood === undefined);
   const stale =
     (d.do === 'protect' && (!online || guardsMissing)) ||
+    (d.do === 'protect all' && !online) ||
     ((d.do === 'open' || d.do === 'ladder' || d.do === 'flip') &&
       (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
   // A browser takes the keyboard from a button that goes off. Where that was only the wait for a price, it comes back with the button, unless the
@@ -404,6 +409,7 @@ function Confirm({
   const adds = !!opens && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
   const { makes: stopResult, other, reach } = reviewStop(d, v);
+  const aim = targetOf(v);
   const several = severalOf(current) > 1;
   // One key turns the stop of what is added off or on: it is asked again as a whole, so what is confirmed is always what was read.
   const swap = cover && !cover.why && !held && !busy ? () => instead({ stop: 'none', cover: cover.taken ? 'no' : 'yes' }) : null;
@@ -508,6 +514,7 @@ function Confirm({
             <SetAside v={v} />
           </>
         )}
+        {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
         {(opening(d) || d.do === 'protect') && (
           <>
             {stays && (
@@ -569,15 +576,18 @@ function Confirm({
               >
                 {d.target === 'none' ? (
                   'Remove'
-                ) : opens && v.ownIfTarget != null ? (
-                  <span className={tone(v.ownIfTarget)}>{makes(v.ownIfTarget)}</span>
-                ) : atTarget(v) != null ? (
-                  <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
+                ) : aim.makes != null ? (
+                  <span className={tone(aim.makes)}>{makes(aim.makes)}</span>
                 ) : d.do === 'open' && !v.price ? (
                   'Unknown until fill'
                 ) : (
                   'Unknown'
                 )}
+              </Pair>
+            )}
+            {opens && d.target !== 'none' && aim.limit && (
+              <Pair name={STOP_SAYS.limit(price(aim.limit.price))}>
+                <span className={tone(aim.limit.makes)}>{makes(aim.limit.makes)}</span>
               </Pair>
             )}
           </>
@@ -710,7 +720,8 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' ? pressed(d) : <Confirms what={pressed(d)} side={!!opens} />} <kbd>{ENTER}</kbd>
+              {d.do === 'protect' || d.do === 'protect all' ? pressed(whatGoes(d, v)) : <Confirms what={pressed(d)} side={!!opens} />}{' '}
+              <kbd>{ENTER}</kbd>
             </>
           )}
         </button>
@@ -937,6 +948,7 @@ function Receipt({
     );
   if (d.do === 'ladder') return <Laddered out={out} sealed={sealed} close={close} />;
   if (d.do === 'move orders') return <Moved out={out} close={close} />;
+  if (d.do === 'protect all') return <Guarded out={out} list={sealed.preview.guards ?? []} close={close} />;
   // What filled is open, and the stop that came with it isn't there: the next step is that stop, not a list of answers.
   const lost =
     d.do === 'cancel' && fresh
@@ -1651,7 +1663,7 @@ export function Review({
             ? 'Not sent'
             : 'Declined'
           : 'Unconfirmed'
-      : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
+      : 'Review · ' + headline(sealed && !('refused' in sealed) ? whatGoes(sealed.draft, sealed.preview) : draft);
   if (dismiss) return null;
   /** There is nothing left to decide or to find out. */
   const final = late ? late.reached : out?.result === 'accepted' && (out.parts ?? []).every((x) => x.state === 'done');

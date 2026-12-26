@@ -658,11 +658,16 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
     ['', 'Total', '', '', '', '', sums?.fees ?? 'not known', sums?.net ?? 'not known', ''],
     ...gaps.map((gap) => ['', gap]),
   ]);
-export const yearFile = (one: Year, trades: readonly Trade[]): string =>
-  sheet([
+type Shared = { readonly trade: Omit<Trade, 'result'> };
+/** `unshared`: trades of which only the funding isn't known. They stand among the others, and their result says so. */
+export function yearFile(one: Year, trades: readonly Trade[], unshared: readonly Shared[] = []): string {
+  const ofYear = (trade: { closedAt: Time }) => String(new Date(trade.closedAt).getFullYear()) === one.id;
+  const all = [...trades, ...unshared.map(({ trade }) => ({ ...trade, result: 'not known' }))].filter(ofYear);
+  const some = unshared.some(({ trade }) => ofYear(trade));
+  return sheet([
     ['Opened (UTC)', 'Closed (UTC)', 'Market', 'Side', 'Size', 'Entry', 'Exit', 'Net result after fees and funding, USD', 'Ended'],
-    ...trades
-      .filter((trade) => String(new Date(trade.closedAt).getFullYear()) === one.id)
+    ...all
+      .sort((a, b) => b.closedAt - a.closedAt)
       .map((trade) => [
         iso(trade.openedAt),
         iso(trade.closedAt),
@@ -687,7 +692,15 @@ export const yearFile = (one: Year, trades: readonly Trade[]): string =>
         ? `Not in these figures: what you made on the ${one.blind.join(', ')} you sold. Some of it wasn’t bought here, so its cost isn’t known.`
         : 'Every sale of a coin is in your activity list.',
     ],
+    ...(some
+      ? [
+          [
+            'Where a result isn’t known, the exchange lists that trade’s funding only as one sum for the day. All of it is in the year’s funding above.',
+          ],
+        ]
+      : []),
   ]);
+}
 /** "2026-12-01 00:00:00" */
 const clock = (at: Time) => iso(at).slice(0, 19).replace('T', ' ');
 export const statementFile = (one: Statement): string =>

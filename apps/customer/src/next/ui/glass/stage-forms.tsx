@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type JSX, type React
 import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
-import { STOP_SAYS, atStop, atTarget, endLabel, onLine, sinceAt } from '../../base/exits.ts';
+import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -20,7 +20,7 @@ import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
 import { mostLost, withoutStop } from '../columns/no-stop.ts';
-import { buysWith, sells } from '../columns/can.ts';
+import { buysWith, sells, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -298,7 +298,7 @@ export function TradeForm({
     near = (s: 'long' | 'short'): Dec =>
       mark && m ? toStep(mul(mark, s === 'long' ? '0.98' : '1.02', 'half-up'), m.priceStep(mark), 'half-up') : '',
     brings = atStop(v),
-    wins = targetAt ? atTarget(v) : null,
+    wins = targetAt ? winsAt(v) : null,
     spot = !asked,
     aside = v?.after.marginUsed && v.before.marginUsed ? sub(v.after.marginUsed, v.before.marginUsed) : null;
   // Added to a trade, its own stop and target are the ones that are set here: where they stood is said once, and only when they move.
@@ -410,7 +410,7 @@ export function TradeForm({
         under={
           <>
             <span>{v?.size ? `${many(v.size)} ${a?.symbol ?? ''}` : ' '}</span>
-            <span>You can use {cash(account?.free)}</span>
+            <span>{youCanUse(account, account?.free)}</span>
           </>
         }
       />
@@ -782,7 +782,7 @@ function Exchange({
                 ' '
               )}
             </span>
-            <span>{buys ? `You can use ${cash(buysWith(account))}` : balance}</span>
+            <span>{buys ? youCanUse(account, buysWith(account)) : balance}</span>
           </>
         }
       />

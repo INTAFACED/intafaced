@@ -32,7 +32,7 @@ import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
-import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
+import { answered, api, asking, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
@@ -180,10 +180,10 @@ export const deposits = own(
 export const who = live<Who>(
   (get) => get(userId) ?? '',
   (get) => {
-    const { session, restoring, restoreFailed } = get(signIn);
+    const { session, restoreFailed } = get(signIn);
     const at = Date.now();
     if (!session) {
-      if (restoring) return LOADING;
+      if (get(asking)) return LOADING;
       if (restoreFailed) return { missing: 'unread', why: 'We could not check whether you are signed in.' };
       return { value: { as: 'visitor', name: null, blocked: 'Sign in to trade.' }, at };
     }
@@ -230,6 +230,8 @@ export const worthNow = ({ equity, whole }: Pick<VenueAccountSummary, 'equity' |
 /** What may leave today, by the rule Money itself uses: what the venue says, or what lies free less what a withdrawal costs. */
 export function withdrawable(get: Get, now: VenueAccountSummary): string | null {
   if (now.withdrawable !== undefined) return now.withdrawable;
+  // Where the account's worth isn't known, coins stand behind the futures too, and what lies free as dollars isn't what may leave.
+  if (worthNow(now) === null) return null;
   const [rows, cost] = [balances(get), terms(now.asset)(get)];
   if (!has(rows) || !has(cost) || !cost.value.fee.known) return null;
   return askable(venueFigures(rows.value, now.asset), cost.value.fee.value);
@@ -477,6 +479,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
     side: one.side,
     kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
     size: one.amount,
+    ...(one.sentAmount === undefined ? {} : { sent: one.sentAmount }),
     filled: orderFill(one),
     price: market ? null : one.price,
     trigger: one.trigger?.price ?? null,

@@ -131,8 +131,8 @@ export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
   equity: Dec;
-  /** What a new trade may use. */
-  free: Dec;
+  /** What a new trade may use. Null: the exchange says too little to know it. */
+  free: Dec | null;
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;
@@ -256,6 +256,8 @@ export interface Order {
   side: 'buy' | 'sell';
   kind: 'limit' | 'market' | 'stop' | 'target';
   size: Dec;
+  /** What it was sent with, where the exchange made it smaller since: it only closes, and less was open than it was sent for. */
+  sent?: Dec;
   /** A closing order can be reduced without trading. Until its trades are known, only the rest is certain. */
   filled: Dec | { remaining: Dec };
   price: Dec | null;
@@ -304,6 +306,8 @@ export interface OrderRecord {
   side: 'buy' | 'sell';
   /** What was asked for, and when. Absent, like `state`: the exchange doesn't list it any more, or not yet, so only what filled is known. */
   asked?: Pick<Order, 'kind' | 'size' | 'price' | 'trigger' | 'closesOnly' | 'at'>;
+  /** The size the exchange cut it to, without a trade: it only closes, and less was open than was asked for. Absent: it wasn't cut. */
+  cutTo?: Dec;
   /** What the venue still has open on a reduced order, independent of the trades listed. */
   remaining?: Dec;
   /** `waits`: it still rests there, also with a part of it filled. The others are over, and `size` says how much of it went through. */
@@ -677,7 +681,10 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'flip'; market: MarketId }
   /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
-  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
+  /** `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
+  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true }
+  /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
+  | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
   /**
    * Every order that waits at its price in one market, or one side of them, moved by the same step: `by` above zero is up, "0.001" of
@@ -820,6 +827,11 @@ export interface Preview {
   stopReach?: { price: Dec; makes: Dec | null; forced?: true; whole?: true };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
+  /**
+   * For `protect all`: each trade that gets its stop, the one that stood for all of it until then, and what the trade makes from the price of now to the new
+   * one, the fee of leaving paid. `was` null: none did. Null there: it can't be told. A trade that isn't in it stays as it is, and `problems` says why.
+   */
+  guards?: readonly { market: MarketId; side: Side; stop: Dec; was: Dec | null; makes: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
   earns?: { amount: Dec; whole: boolean };
   /** The size being exited, from entry, net of its entry fees, funding and actual exit order fee. */

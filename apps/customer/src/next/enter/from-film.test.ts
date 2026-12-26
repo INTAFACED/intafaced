@@ -16,7 +16,7 @@ it.each([
   ['markets', '/trade', {}],
   ['me', `/login?redirect=${encodeURIComponent(DESK)}`, {}],
   ['trading', DESK, { desk: 'trading' }],
-  ['charts', DESK, { desk: 'open' }],
+  ['charts', DESK, {}],
   ['focus', DESK, { desk: 'focus' }],
   ['search', DESK, { searches: true }],
   ['account', DESK, { pops: 'account' }],
@@ -38,6 +38,8 @@ it.each([
       const { film, left } = arrive(`${from}?from=film&place=${place}&exit=stop&layout=2`);
       expect(left).toEqual([to]);
       expect(film).toMatchObject({ searches: !!opens.searches, seat: { desk: opens.desk ?? 'flow', box: opens.box ?? null } });
+      // On the film's own desk its coins stand in their places; any other desk shows what it always does.
+      expect(film!.seat.charts).toEqual(opens.desk ? [] : ['ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'GOLD']);
       expect(film!.seat.take()).toBe(opens.pops ?? null);
       expect(film!.seat.take()).toBeNull();
     }
@@ -45,8 +47,9 @@ it.each([
 );
 
 it('a desk that only the film has gives way to the one everybody begins on', () => {
-  for (const layout of ['1', '3', '', '02', 'flow', '__proto__'])
-    expect(arrive(`${DESK}?from=film&place=order&layout=${layout}`).film!.seat.desk).toBeNull();
+  for (const place of ['charts', 'order'])
+    for (const layout of ['1', '3', '', '02', 'flow', '__proto__'])
+      expect(arrive(`${DESK}?from=film&place=${place}&layout=${layout}`).film!.seat.desk).toBeNull();
 });
 
 // Catches: a link that looks like the film's and brings an order, a market, a stop, a recorded trade or somebody's shared trade along.

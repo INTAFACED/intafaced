@@ -122,7 +122,7 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
       return one && { lev: (BigInt(one.leverageBps) * ONE) / 10_000n, mode: one.marginMode };
     },
     lastRisk: dec(deps.lastRisk()),
-    money: account && { equity: dec(account.equity) ?? ZERO, free: dec(account.free) ?? ZERO },
+    money: account && { equity: dec(account.equity) ?? ZERO, free: dec(account.free) },
     ...(tradesWhy ? { tradesWhy } : {}),
     ...(pastTrades
       ? {

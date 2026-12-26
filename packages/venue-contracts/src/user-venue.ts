@@ -628,6 +628,8 @@ export interface UserVenueOrder {
   readonly timeInForce: VenueTimeInForce;
   readonly price: Amount;
   readonly amount: Amount;
+  /** The size it was sent with, where the venue made it smaller since, without a trade. Then `amount` is what traded and what is left. */
+  readonly sentAmount?: Amount;
   readonly filled: Amount;
   /** A reduction may include a cut by the venue. Only remaining is firm until the trades have been read. */
   readonly fillUnverified?: true;
@@ -694,6 +696,8 @@ export interface UserVenuePosition {
   readonly size: Amount;
   readonly entryPrice: Amount;
   readonly markPrice: Amount;
+  /** What it is worth, where the venue says so itself. Size times `markPrice` can be a cent beside it, because that price is rounded. */
+  readonly value?: Amount;
   readonly unrealisedPnl: Amount;
   readonly marginMode: VenueMarginMode;
   readonly margin: Amount;
@@ -742,8 +746,11 @@ export interface UserVenueAccountSummary {
   readonly whole?: MaybeKnown<Amount>;
   /** Separate futures accounts outside `equity` and every trading and withdrawal limit. Unknown if any configured account couldn't be read. */
   readonly dexEquity?: MaybeKnown<readonly { readonly dex: string; readonly asset: string; readonly equity: Amount }[]>;
-  /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
-  readonly free: Amount;
+  /**
+   * What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal.
+   * Null: what the venue says isn't enough to know it. `withdrawable` is then left out where that isn't known either.
+   */
+  readonly free: Amount | null;
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
@@ -1743,7 +1750,7 @@ export interface UserVenue {
 
   watchBook?(symbol: string, depth: number, listener: VenueBookListener): () => void;
 
-  /** What rests far from the price, joined by the venue in wide steps. A look at the market, never what an order would meet. */
+  /** What rests far from the price, joined by the venue in wide steps. A look at the market, and not the prices an order would meet. */
   wideBook?(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>>;
 
   preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>>;

@@ -8,11 +8,19 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { brotliCompressSync, gunzipSync, gzipSync } from 'node:zlib';
 import { OWN_CODE_PATH, appRequestHeaders, frontApp, viewerToken } from './beta-front.mjs';
-import { archiveServedBuild, betaPaths, frontFingerprint, serveMailbox, syncFront } from './beta-host.mjs';
+import { archiveServedBuild, betaPaths, frontFingerprint, frontUnitText, serveMailbox, syncFront } from './beta-host.mjs';
 import { purgeRevokedRewindTapes } from './beta-invited.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_HASH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { REDACTED, actorHash, scrubEvent, scrubHttpExchange } from './beta-rewind-scrub.mjs';
-import { LIVE_REWIND_DIR, RETENTION_MS, RewindStore, hourKeyOf, rewindOptedIn } from './beta-rewind-store.mjs';
+import {
+  LIVE_REWIND_DIR,
+  RETENTION_MS,
+  RewindStore,
+  hostRecords,
+  hourKeyOf,
+  rewindOptedIn,
+  standInAddresses,
+} from './beta-rewind-store.mjs';
 
 const PUBLIC_WALLET_ADDR = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
 const TEST_HTML =
@@ -115,6 +123,25 @@ function collectAllDiskText(dir) {
   if (fs.existsSync(dir)) walk(dir);
   return chunks;
 }
+
+// Catches: the recorder or the build archive going off unseen when the box is set up again (25 December 2026), or staying on beside real money or production.
+test("the front's unit switches the recorder on, and real money, production or an off switch in the host's environment keeps both off", (t) => {
+  const paths = betaPaths(makeTempDir(t));
+  const line = 'Environment=BETA_REWIND=1 INTAFACED_MONEY_MODE=test APP_ENV=beta';
+  const unit = frontUnitText(paths, {});
+  assert.equal(hostRecords({}), true);
+  assert.ok(unit.slice(unit.indexOf('[Service]'), unit.indexOf('[Install]')).split('\n').includes(line));
+  for (const env of [
+    { INTAFACED_MONEY_MODE: 'real' },
+    { INTAFACED_MONEY_MODE: '' },
+    { APP_ENV: 'production' },
+    { BETA_REWIND: '0' },
+    { BETA_REWIND: 'off' },
+  ]) {
+    assert.equal(hostRecords(env), false, JSON.stringify(env));
+    assert.equal(frontUnitText(paths, env).includes('Environment='), false, JSON.stringify(env));
+  }
+});
 
 // Catches: unconfigured beta collecting a page, a stale tab's beacon, or a tagged API response.
 test('recording and build archiving need an explicit beta test opt-in', async (t) => {
@@ -558,6 +585,12 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   }
   for (const fn of winListeners.keydown) fn({ key: 'a', target: pwdInput });
   for (const fn of docListeners.visibilitychange) fn();
+  // Cloudflare's own script, which our page refuses, is no fault of ours; our own missing file and a thrown error are.
+  for (const fn of winListeners.error) {
+    fn({ target: { tagName: 'SCRIPT', src: 'https://measuring.example.invalid/beacon.js' } });
+    fn({ target: { tagName: 'SCRIPT', src: `${sandbox.location.origin}/assets/desk.js` } });
+    fn({ target: sandbox, message: 'Uncaught TypeError: stale price', filename: `${sandbox.location.origin}/assets/app.js` });
+  }
 
   // Belief sampling: emits once on initial sample, zero on unchanged repeat, emits again when changed.
   const beliefInterval = intervals.find((x) => x.ms === 2000);
@@ -613,6 +646,13 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   assert.equal(scrubEvent({ ...inputs[1], value: planted }).value, undefined);
   assert.equal(scrubEvent({ ...inputs[1], value: privateDetail }).value, undefined);
   assert.equal(scrubEvent({ ...inputs[1], target: {} }).value, undefined);
+  assert.deepEqual(
+    evs.filter((e) => e.kind === 'fault').map((e) => [e.message, e.filename]),
+    [
+      ['A file did not load', '/assets/desk.js'],
+      ['Uncaught TypeError: stale price', '/assets/app.js'],
+    ],
+  );
   assert.ok(evs.some((e) => e.kind === 'ui.visibility' && e.state === 'visible'));
   assert.ok(evs.some((e) => e.kind === 'ui.key' && e.key === '[REDACTED]' && e.redacted === true));
   assert.equal(evs.filter((e) => e.kind === 'belief').length, 2, 'idle repeat emits zero duplicate belief events');
@@ -956,7 +996,9 @@ test('end-to-end proxy tap scrubs Brotli/gzip responses, strips x-beta-rid, bloc
   // Joined client http.start event has server Brotli response body attached!
   const joinedPos = tape.events.find((e) => e.kind === 'http.start' && e.rid === `${sessionId}.1`);
   assert.equal(joinedPos.body.positions[0].symbol, 'BTC-PERP');
-  assert.equal(joinedPos.body.positions[0].owner, PUBLIC_WALLET_ADDR);
+  const standIn = standInAddresses(store.getSalt(), PUBLIC_WALLET_ADDR);
+  assert.match(standIn, /^0x[0-9a-f]{40}$/);
+  assert.equal(joinedPos.body.positions[0].owner, standIn);
   assert.equal(joinedPos.body.debug, `${REDACTED} ${REDACTED} ${REDACTED}`);
 
   // Together response scrubbed per-ask independently.
@@ -965,9 +1007,10 @@ test('end-to-end proxy tap scrubs Brotli/gzip responses, strips x-beta-rid, bloc
   assert.equal(together.answers[0].body.leak, REDACTED);
   assert.deepEqual(together.answers[1], { status: 200, omitted: true, reason: 'not_allowlisted' });
 
-  // Wallet projection dropped signerTicket, kept address.
+  // Wallet projection dropped signerTicket. The address is the same stand-in as in the positions, and its own is nowhere on disk.
   const wallet = tape.httpByRid[`${sessionId}.3`].body;
-  assert.equal(wallet.address, PUBLIC_WALLET_ADDR);
+  assert.equal(wallet.address, standIn);
+  for (const { file, text } of disk) assert.equal(text.toLowerCase().includes(PUBLIC_WALLET_ADDR.toLowerCase()), false, file);
   assert.equal('signerTicket' in wallet, false);
 
   // Auth refresh projection dropped JWT/email, kept tier/trd.

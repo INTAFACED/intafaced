@@ -89,10 +89,18 @@ export const metaOf = (part: { kind: string; least: Meta['least']; likes: Meta['
   ...MORE[part.kind],
 });
 export type Kinds = ReadonlyMap<string, Meta>;
-export const knows =
-  (boxes: Boxes, kinds: Kinds): Know =>
-  (id) =>
-    kinds.get(boxes[id]?.kind ?? '') ?? { least: { w: 200, h: 100 }, likes: { w: 400, h: 300 }, fill: 1 };
+const small = (b: Box): boolean => b.kind === 'chart' && b.link === 0;
+/** Where six or more charts stand around the main one, each may be this narrow: it still shows its candles and its price. */
+const SMALL = 205;
+export function knows(boxes: Boxes, kinds: Kinds): Know {
+  const chart = kinds.get('chart'),
+    many = Object.values(boxes).filter(small).length >= 6,
+    little = chart && many && { ...chart, least: { ...chart.least, w: Math.min(SMALL, chart.least.w) } };
+  return (id) => {
+    const b = boxes[id];
+    return (b && (little && small(b) ? little : kinds.get(b.kind))) ?? { least: { w: 200, h: 100 }, likes: { w: 400, h: 300 }, fill: 1 };
+  };
+}
 
 // ---------------------------------------------------------------- ready-made, each for a job
 
@@ -204,12 +212,15 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
           : tabs('foot', ...lists);
     tree = under(row([side, size.rail], [market, BIG]), foot);
   } else if (which === 'flow') {
+    // The columns stay narrow until the charts have their room.
     const ultra = w >= 3000,
       seen = w >= 1800,
-      [bookW, tapeW, ticketW] = wide ? [size.book, size.tape, size.ticket] : [195, 185, 264];
-    const beside = w - bookW - tapeW - ticketW - (seen ? size.rail : 0) - 16;
-    // Beside the main one: two below it and four at the right, one and two, only the two, or none.
-    const [below, right] = ultra ? [2, 4] : seen ? [1, 2] : beside >= 880 ? [0, 2] : [0, 0];
+      [bookW, tapeW, ticketW] = w >= 2100 ? [size.book, size.tape, size.ticket] : [195, 185, 264],
+      railW = seen && w < 2100 ? 214 : size.rail;
+    const beside = w - bookW - tapeW - ticketW - (seen ? railW : 0) - 16;
+    // Beside the main one: two below it and four at the right, only two at the right, or none.
+    const [below, right] = seen ? [2, 4] : beside >= 880 ? [0, 2] : [0, 0],
+      share = right ? (ultra ? 0.5 : seen ? 0.53 : 0.47) : 0;
     const near = Array.from({ length: below + right }, (_, i) => `chart${i + 2}`);
     near.forEach((id) => use(id, { link: 0, chosen: { step: '15m' } }));
     const side = col([tabs('account', 'account1'), 183], [tabs('watch', 'watchlist1'), BIG]);
@@ -220,10 +231,8 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
       [tabs('trades', 'trades1'), tapeW],
       [tabs('ticket', 'ticket1'), ticketW],
     ];
-    const charts: [Node, number][] = right
-      ? [[grid(near.slice(below), ultra ? 2 : 1, (i) => `right${i}`), beside * (ultra ? 0.5 : 0.47)]]
-      : [];
-    const market = row([left, beside * (right ? (ultra ? 0.5 : 0.53) : 1)], ...middle, ...charts);
+    const charts: [Node, number][] = right ? [[grid(near.slice(below), seen ? 2 : 1, (i) => `right${i}`), beside * share]] : [];
+    const market = row([left, beside * (1 - share)], ...middle, ...charts);
     const foot = ultra
       ? row(
           [tabs('foot', 'positions1'), beside * 0.5],
@@ -232,10 +241,14 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
           [tabs('funding', 'funding1'), beside * 0.18],
         )
       : seen
-        ? row([tabs('foot', 'positions1', 'funding1'), 58], [tabs('orders', 'orders1', 'history1'), 42])
+        ? // The edge between them stands under the edge of the charts.
+          row(
+            [tabs('foot', 'positions1', 'funding1'), w - railW - beside * share - 8],
+            [tabs('orders', 'orders1', 'history1'), beside * share],
+          )
         : tabs('foot', ...lists, 'watchlist1', 'account1');
     const desk = col([market, BIG], [foot, wide ? size.foot : 192]);
-    tree = col(bar, [seen ? row([side, size.rail], [desk, BIG]) : desk, BIG]);
+    tree = col(bar, [seen ? row([side, railW], [desk, BIG]) : desk, BIG]);
   } else if (which === 'focus' || which === 'open') {
     drop('book1', 'trades1', 'watchlist1', 'account1');
     tree = under(col(bar, [chart, BIG]), tabs('foot', ...lists));
@@ -297,7 +310,6 @@ export function suit(tree: Node, w: number, h: number, boxes: Boxes, kinds: Kind
 
 // ---------------------------------------------------------------- what the small charts show
 
-const small = (b: Box): boolean => b.kind === 'chart' && b.link === 0;
 export interface Shows {
   /** What is open here, the largest first, and then the most traded. */
   top: readonly MarketId[];

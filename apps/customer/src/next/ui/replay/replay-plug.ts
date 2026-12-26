@@ -241,6 +241,8 @@ function draftToDecision(draft: Draft, preview: Preview, scenario: ReplayScenari
         return { error: 'Replay can close one position or all positions in full. Choose one of those.' };
       }
       return { kind: 'close_all' };
+    case 'protect all':
+      return { error: 'Replay can set one stop at a time.' };
     case 'leverage': {
       const lev = Math.round(Number(draft.leverage));
       if (!Number.isFinite(lev) || lev < 1) return { error: 'Leverage must be at least 1x.' };

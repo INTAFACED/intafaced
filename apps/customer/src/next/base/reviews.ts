@@ -5,7 +5,7 @@
  */
 import { waitingSize } from './distance.ts';
 import { coverOf } from './cover.ts';
-import type { Dec, Order, Position, Time } from '../plug';
+import type { Dec, Draft, Order, Position, Preview, Time } from '../plug';
 import type { RestOrder, Rules } from '../plug/rest';
 import { abs, add, cmp, div, isDec, mul, places, plain, sign, sub } from './dec';
 import { clock, money, price } from './format';
@@ -25,6 +25,19 @@ const list = (all: readonly string[], most: number): string => {
   return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown.join('');
 };
 const said = (parts: readonly (string | false | 0)[]): string => parts.filter(Boolean).join(' ');
+
+/**
+ * The draft as a title or a button may name it. Of "a stop on every trade" only the stops that the review let through count: a trade whose stop is
+ * nearer already, or whose new one would fire at once, stays as it is, and no button promises it. For words only, never to be sent.
+ */
+export function whatGoes(draft: Draft, seen: Pick<Preview, 'guards'> | null | undefined): Draft {
+  const set = seen?.guards ?? [],
+    [one] = set;
+  if (draft.do !== 'protect all' || !one) return draft;
+  return set.length === 1
+    ? { do: 'protect', market: one.market, stop: one.stop, target: 'keep' }
+    : { do: 'protect all', stops: set.map(({ market, stop }) => ({ market, stop })) };
+}
 
 /** "18:30" today and "tomorrow 06:00" after it, on the person's own clock. */
 export function moment(at: Time, now: Time): string {
