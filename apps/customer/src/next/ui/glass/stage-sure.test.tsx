@@ -1331,7 +1331,7 @@ test.each([
     effect: 'opens',
     exits: { stop: stopPrice, target: null },
     ifStop: '-100',
-    stopReach: { price: reachPrice, makes: '-160', forced: false, whole: false },
+    stopReach: { price: reachPrice, makes: '-160' },
   });
   const m = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', kind: 'perp', priceStep: () => '1' });
   draw(<Ends v={v} m={m} side={side} />);

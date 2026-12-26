@@ -6,7 +6,7 @@ import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
 import type { Danger, Position } from '../../plug.ts';
-import { baseOf, coinOf, type Need } from '../columns/trail.ts';
+import { baseOf, coinOf, known, type Need } from '../columns/trail.ts';
 import { cash, Face, marketsBy, pct, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
 import { isLeft } from '../columns/left.ts';
 import { useScenario, exitWord } from './scenario.tsx';

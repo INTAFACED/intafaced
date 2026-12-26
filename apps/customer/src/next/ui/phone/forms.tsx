@@ -1326,10 +1326,10 @@ export function ExitForm({
     () => [
       ...all.filter((x) => x.kind !== what || x.of !== market),
       ...(price
-        ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p.coin ? 'coin' : p.side), kind: 'new' as const }]
+        ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p?.coin ? 'coin' : p?.side), kind: 'new' as const }]
         : []),
     ],
-    [all, price, what, market, changed, now, p.coin, p.side],
+    [all, price, what, market, changed, now, p?.coin, p?.side],
   );
   if (!p)
     return m?.kind === 'spot' ? (
