@@ -1337,7 +1337,7 @@ export function Review({
 }) {
   const [options] = useTicketOptions();
   const p = usePlug(),
-    { tell } = useShell(),
+    { tell, popup } = useShell(),
     lock = useRef(false),
     quit = useRef<AbortController>(null),
     sentAt = useRef(0);
@@ -1351,6 +1351,17 @@ export function Review({
   useEffect(() => {
     if (dismiss) close();
   }, [dismiss, close]);
+  // Whoever asks for the search types next. While this window stayed, their first space pressed Confirm. What is on its way stays.
+  const search = useEffectEvent((e: KeyboardEvent) => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k' || e.repeat || busy || out?.result === 'unanswered') return;
+    e.preventDefault();
+    popup('search');
+  });
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => search(e);
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
   const [revision, revise] = useState(0),
     /** Counts the orders that were asked for in the place of this one: each is a page of its own. */ [other, others] = useState(0);
   /** How long the last review took, and the one that stood here before it was read again. */

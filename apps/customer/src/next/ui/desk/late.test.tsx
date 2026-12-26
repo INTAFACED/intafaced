@@ -105,11 +105,12 @@ const stop = { do: 'protect', market: 'BTC-PERP', stop: '49000', target: 'keep' 
 const buy = { do: 'open', kind: 'market', market: 'BTC-PERP', side: 'long', size: { in: 'base', amount: '0.001' }, stop: 'none' } as Draft;
 
 let root: Root;
+const popup = vi.fn();
 const show = (draft: Draft, account = plug, dismiss = () => {}) =>
   act(async () =>
     root.render(
       <Engine.Provider value={account}>
-        <Shell.Provider value={{ review: () => {}, popup: () => {}, tell: () => {}, market: 'BTC-PERP' } as never}>
+        <Shell.Provider value={{ review: () => {}, popup, tell: () => {}, market: 'BTC-PERP' } as never}>
           <Review draft={draft} close={dismiss} accepted={() => {}} />
         </Shell.Provider>
       </Engine.Provider>,
@@ -130,6 +131,7 @@ beforeEach(() => {
     ],
   });
   localStorage.clear();
+  popup.mockClear();
   fresh();
   [takes, refuses, asked, sent.length, stood, answers, reads] = [0, null, 0, 0, null, 0, null];
   read('old');
@@ -189,6 +191,25 @@ test('a different account cannot take away an order receipt after submission', a
   await show(close, copied, dismiss);
   expect(dismiss).not.toHaveBeenCalled();
   expect(said()).toContain('Receipt');
+});
+
+// Catches: Ctrl K that does nothing over a review, so that the first space of what is typed next presses Confirm.
+test('Ctrl K gives the page to the search before an order is sent, and never while one is on its way', async () => {
+  const ctrlK = () =>
+    act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true })));
+  await show(close);
+  await pass(1000);
+  await ctrlK();
+  expect(popup).toHaveBeenCalledExactlyOnceWith('search');
+  answers = 3_000;
+  await press();
+  await ctrlK();
+  expect(popup).toHaveBeenCalledOnce();
+  await pass(4_000);
+  expect(said()).toContain('Receipt');
+  await ctrlK();
+  expect(popup).toHaveBeenCalledTimes(2);
+  expect(sent).toHaveLength(1);
 });
 
 // Catches: a review renewing in the same window after a different account replaces the one that opened it.
