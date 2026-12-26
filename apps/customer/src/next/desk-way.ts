@@ -13,7 +13,7 @@ const MOST = { in: { first: 840, again: 90 }, out: { first: 420, again: 85 } },
 /** The canvas never stays closed longer than this for a desk that has nothing to draw: then it opens on what the desk says. */
 const PATIENCE = 600;
 /** How long the desk stays for what `go` is told to wait for. */
-const HOLDS = 900;
+const HOLDS = 2_000;
 
 export interface Way {
   /**

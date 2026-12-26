@@ -264,7 +264,7 @@ describe('openWay (instant Desk entry)', () => {
   // Catches: the desk of a recorded trade was gone before its result had come, and for a moment nobody saw anything but an empty Home.
   it.each([
     ['as soon as the result is there', true],
-    ['after 900 ms, if it never comes', false],
+    ['after two seconds, if it never comes', false],
   ])('keeps the desk until what it is told to wait for stands, and lets it go %s', (_, comes) => {
     const way = openWay();
     try {
@@ -285,8 +285,8 @@ describe('openWay (instant Desk entry)', () => {
       expect([over.hidden, desk.style.display, gone(), moves.runs]).toEqual([false, '', whole, true]);
       if (comes) document.querySelector('.glass')!.insertAdjacentHTML('beforeend', '<div class="result"></div>');
       let painted = 0;
-      while (!over.hidden && painted < 90 && tick()) painted += 1;
-      const wait = comes ? 0 : 900 / 16 - 50;
+      while (!over.hidden && painted < 160 && tick()) painted += 1;
+      const wait = comes ? 0 : 2_000 / 16 - 50;
       expect(painted).toBeGreaterThanOrEqual(20 + Math.floor(wait));
       expect(painted).toBeLessThanOrEqual(32 + Math.ceil(wait));
       expect([over.hidden, desk.style.display, moves.runs]).toEqual([true, 'none', false]);
