@@ -93,6 +93,7 @@ export class InfoLine {
   constructor(
     private readonly fetchImpl: ReaderFetch,
     private readonly clock: () => number,
+    private readonly unpaced = false,
   ) {
     this.budget = new MinuteBudget(clock);
     this.beside = new MinuteBudget(clock);
@@ -113,7 +114,7 @@ export class InfoLine {
       return;
     }
     const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
-    const full = () => (turn === 'first' ? 0 : this.beside.waitMs(weight, most));
+    const full = () => (this.unpaced || turn === 'first' ? 0 : this.beside.waitMs(weight, most));
     for (let waitMs = full(); waitMs > 0; waitMs = full()) {
       await waitWithSignal(waitMs, signal);
       if (this.closed) break;
@@ -191,7 +192,8 @@ export class InfoLine {
 
   private waitFor(turn: ReadTurn, weight: number): number {
     const now = this.clock();
-    const held = this.heldUntilMs - now;
+    const held = Math.max(0, this.heldUntilMs - now);
+    if (this.unpaced) return held;
     const besidePeople = turn === 'later' && now - this.personMs < PEOPLE_LEFT_MS;
     const lineWait = Math.max(held, this.budget.waitMs(weight, besidePeople ? LATER_BESIDE_PEOPLE : MOST_WEIGHT[turn]));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));

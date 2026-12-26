@@ -157,3 +157,15 @@ it('keeps replay lookups on their own small budget behind live traffic and drops
   expect(line.report()).toMatchObject({ replay: { asked: 0, weight: 0 }, waiting: 0 });
   line.close();
 });
+
+it('bypasses the per-minute weight throttle only when unpaced is enabled for offline test markets', async () => {
+  const unpaced = new InfoLine(fetchImpl, Date.now, true);
+  const done: Promise<unknown>[] = [];
+  for (let i = 0; i < 30; i += 1) {
+    done.push(unpaced.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer);
+  }
+  await Promise.all(done);
+  // 30 reads x 20 weight = 600 > MOST_WEIGHT.later (400), yet all 30 complete with zero wait when unpaced.
+  expect(unpaced.report().later).toEqual({ asked: 30, weight: 600, waitedMs: 0 });
+  unpaced.close();
+});
