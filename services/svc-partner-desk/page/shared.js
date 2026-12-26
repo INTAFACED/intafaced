@@ -56,6 +56,12 @@ export const AllOf = () =>
     },
     'Show all of them',
   );
+/** Says what went wrong, if there is anything to say, and on a phone brings it out from under the press at the foot. */
+export const tell = (box, e) => {
+  if (!e?.message) return;
+  put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+  if (innerWidth <= 820) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
 /** One press, one answer: what went wrong stands where it was pressed. */
 export function Act(words, run, box, cls = '.main-do') {
   const b = h(
@@ -70,7 +76,7 @@ export function Act(words, run, box, cls = '.main-do') {
         try {
           await run();
         } catch (e) {
-          if (e?.message) put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+          tell(box, e);
         } finally {
           b.disabled = false;
           b.removeAttribute('aria-busy');
@@ -171,7 +177,7 @@ export function Enter(words, side, run, box) {
       await run();
       put(box);
     } catch (e) {
-      if (e?.message) put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+      tell(box, e);
     }
   };
   if (isPractice()) {
@@ -203,7 +209,7 @@ export function Enter(words, side, run, box) {
                     browserWallet()
                       .then(signIn)
                       .then(run)
-                      .catch((e) => e?.message && put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message))),
+                      .catch((e) => tell(box, e)),
                 },
                 'use your own',
               ),

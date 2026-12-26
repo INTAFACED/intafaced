@@ -5,7 +5,7 @@ import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many
 import { go, lines, reach, toTheName } from './page.js';
 import { person, store } from './person.js';
 import { D, ONE, api, exchange, isPractice, now } from './service.js';
-import { Act, AllOf, DAY, HOUR, KV, Pane, Press, Sheet, after, cents, copy, linkFor, state, toast, today } from './shared.js';
+import { Act, AllOf, DAY, HOUR, KV, Pane, Press, Sheet, after, cents, copy, linkFor, state, tell, toast, today } from './shared.js';
 
 const RESULT = {
   matched: ['Matched', 'good'],
@@ -186,7 +186,7 @@ export function makeGroup() {
       store.set(`crew.${id}`, true);
       store.set(`bought.${id}`, now());
     } catch (e) {
-      put(nowErr, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+      tell(nowErr, e);
     } finally {
       busy = nowPress.disabled = tryIt.disabled = false;
       if (desk) byHand();

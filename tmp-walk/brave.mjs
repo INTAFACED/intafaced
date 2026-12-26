@@ -12,6 +12,6 @@ for (const size of ['laptop', 'phone'].filter((x) => !process.argv[2] || x === p
     await btn('Another trade').click(); await until('Buy again', async () => /^Buy \d/.test(await w.mainSays()));
     // The door shuts: every question is sent to somebody else's page.
     await ctx.route('**/v1/**', (r) => r.fulfill({ status: 302, headers: { location: 'https://door.example/login' } }));
-    await main().click(); await until('what helps', async () => /Load the page again/.test(await text('.steps'))); await wait(300); await shot('shut'); ok('it says to load the page again', true); ok('nothing says that it was bought', !/^Bought/.test(await text('.steps .pane')), await text('.steps'));
+    await main().click(); await until('what helps', async () => /Load the page again/.test(await text('.steps'))); await wait(900); await shot('shut'); const no = await p.locator('.steps .no').boundingBox(), foot = w.phone ? await p.locator('.dock').boundingBox() : null; ok('and all of it can be read', no && (!foot || no.y + no.height <= foot.y), JSON.stringify([no, foot])); ok('it says to load the page again', true); ok('nothing says that it was bought', !/^Bought/.test(await text('.steps .pane')), await text('.steps'));
     await ctx.unroute('**/v1/**'); await p.reload(); await until('Buy again', async () => /^Buy \d/.test(await w.mainSays()), 30); ok('after loading again they go on, with one trade', (await w.bought()) === 1, await w.bought());
   }, { timezoneId: 'Asia/Makassar' });
