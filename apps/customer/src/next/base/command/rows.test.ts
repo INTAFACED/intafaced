@@ -752,6 +752,10 @@ it('answers for the account on screen while somebody only looks at it, says whos
   expect(says('Am I safe?', [ant, trade('A-PERP', '3'), trade('B-PERP', '2'), trade('C-PERP', '1')])).toEqual(
     both('This account: no. 4 trades have no stop.'),
   );
+  // Asked the other way round, a "no" would say the opposite of the truth.
+  for (const asked of ['Am I in trouble?', 'Am I at risk?', 'Should I worry?', 'Are any trades without a stop?'])
+    expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no stop.'));
+  expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Stopp.'));
   expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has a stop for all of it.'));
   expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stops couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));

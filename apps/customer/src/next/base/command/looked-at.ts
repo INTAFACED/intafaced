@@ -55,7 +55,8 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
   const whose = de ? 'Dieses Konto: ' : 'This account: ';
   if (q.intent === 'liquidation') return said(whose + sentence(answerQuestion(q, { now, positions: open })));
   const against = missing(open, de);
-  if (against) return said(`${whose}${de ? 'nein' : 'no'}. ${against}`);
+  // Only a yes-or-no question about being safe gets a "no". "Am I in trouble?" would hear the opposite of the truth, so it gets the fact alone.
+  if (against) return said(whose + (q.direct ? `${de ? 'nein' : 'no'}. ${against}` : against.replace(/^The /, 'the ')));
   if (open.some((p) => coverOf(p).is === 'unread'))
     return said(de ? 'Dieses Konto: Die Stopps konnten nicht gelesen werden.' : 'This account: its stops couldn’t be read.');
   // A stop limits a loss and prevents none, so this is no "yes".
