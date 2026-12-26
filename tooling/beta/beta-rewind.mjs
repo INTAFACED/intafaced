@@ -867,6 +867,16 @@ function replaySteps(events) {
   return steps.concat(pointers.slice(i));
 }
 
+/** Where the person's finger was, if that still lies on the button, else its middle. */
+async function pointOf({ locator, point }, target, timeout) {
+  const box = await locator?.boundingBox({ timeout });
+  if (!box) return point;
+  const { x, y } = target;
+  // A small movement from the edge can leave the button even when it would not from the center.
+  const inside = Number.isFinite(x) && Number.isFinite(y) && x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
+  return inside ? { x, y } : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
 async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
   if (ev.kind === 'ui.resize') {
     await page.setViewportSize({ width: ev.width, height: ev.height });
@@ -881,10 +891,11 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
     }
     const button = ev.button === 2 ? 'right' : ev.button === 1 ? 'middle' : 'left';
     if (resolved.locator) {
-      await resolved.locator.click({ button, timeout });
-    } else {
-      await page.mouse.click(resolved.point.x, resolved.point.y, { button });
+      // Only the way to the button has a limit. The press has none: cut off halfway on a full machine, it was lost (#19192).
+      await resolved.locator.click({ button, timeout, trial: true });
     }
+    const { x, y } = (await pointOf(resolved, ev.target, timeout)) ?? ev.target;
+    await page.mouse.click(x, y, { button });
     return;
   }
 
@@ -910,23 +921,7 @@ async function drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout) {
       uiDivergences.push({ kind: 'ui_target_missing', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
       return;
     }
-    let x;
-    let y;
-    if (resolved.locator) {
-      const box = await resolved.locator.boundingBox({ timeout });
-      if (box) {
-        // A small movement from the edge can leave the button even when it would not from the center.
-        const { x: px, y: py } = ev.target;
-        const inside =
-          Number.isFinite(px) && Number.isFinite(py) && px >= box.x && px < box.x + box.width && py >= box.y && py < box.y + box.height;
-        x = inside ? px : box.x + box.width / 2;
-        y = inside ? py : box.y + box.height / 2;
-      }
-    }
-    if ((x === undefined || y === undefined) && resolved.point) {
-      x = resolved.point.x;
-      y = resolved.point.y;
-    }
+    const { x, y } = (await pointOf(resolved, ev.target, timeout)) ?? {};
     if (x === undefined || y === undefined) {
       uiDivergences.push({ kind: 'ui_target_missing', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
       return;
