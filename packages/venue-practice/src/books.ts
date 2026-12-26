@@ -15,6 +15,8 @@ export interface BooksDeps {
 
 const BOOKS = 3;
 const KEPT_MS = 30 * 60_000;
+/** Whoever borrowed one looks at it for longer than it is offered, and asks more about the same one. */
+const GIVEN_MS = 2 * 3_600_000;
 /** After a round that found too few. */
 const AGAIN_MS = 60_000;
 const LOOKED_AT_MOST = 60;
@@ -64,6 +66,8 @@ const withoutStop = ({ positions, orders }: AccountFound): number =>
  */
 export class BorrowedBooks {
   private books: { readonly book: BorrowedBook; readonly address: string }[] = [];
+  /** Each one that was offered, until when it can still be asked about. */
+  private readonly given = new Map<string, { readonly address: string; readonly untilMs: number }>();
   private pickedAt = Number.NEGATIVE_INFINITY;
   private picking = false;
   private named = 0;
@@ -78,19 +82,25 @@ export class BorrowedBooks {
 
   /** What there is now. The first who asks waits for them a little, and asks again. */
   list(): readonly BorrowedBook[] {
-    const age = this.deps.now() - this.pickedAt;
+    const now = this.deps.now();
+    const age = now - this.pickedAt;
     if (!this.picking && age > (this.books.length < BOOKS ? AGAIN_MS : KEPT_MS)) void this.pick();
-    return this.books.map(({ book }) => book);
+    for (const [id, { untilMs }] of this.given) if (untilMs < now) this.given.delete(id);
+    return this.books.map(({ book, address }) => {
+      this.given.set(book.id, { address, untilMs: now + GIVEN_MS });
+      return book;
+    });
   }
 
   addressOf(id: string): string | null {
-    const address = this.books.find(({ book }) => book.id === id)?.address;
-    return address === undefined || this.deps.ours(address) ? null : address;
+    const one = this.given.get(id);
+    return !one || one.untilMs < this.deps.now() || this.deps.ours(one.address) ? null : one.address;
   }
 
   /** It can't be copied any more: its owner closed everything, or it is one of ours by now. */
   drop(id: string): void {
     this.books = this.books.filter(({ book }) => book.id !== id);
+    this.given.delete(id);
   }
 
   private async pick(): Promise<void> {

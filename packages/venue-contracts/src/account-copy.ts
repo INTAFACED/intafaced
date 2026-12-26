@@ -168,6 +168,8 @@ export interface AccountCopyMade extends AccountCopySource {
 export interface AccountReading {
   /** Names this reading when it is copied. */
   readonly id: string;
+  /** Which of the lent ones it is, by the number it was offered under. Whose it is stands nowhere. Null: an address was pasted. */
+  readonly book: string | null;
   readonly state: 'waiting' | 'reading' | 'failed' | 'done';
   /** How many people are read first. */
   readonly ahead: number;

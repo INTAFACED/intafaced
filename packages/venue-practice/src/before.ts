@@ -63,14 +63,16 @@ export function beforeOf(
   { coins, lent, untilMs }: { readonly coins: RealCoins; readonly lent: boolean; readonly untilMs: number },
 ): AccountBefore {
   const listed = lines.filter(({ atMs }) => atMs <= untilMs);
-  const closed = closedOf(listed.filter((one) => !isCoin(one, coins)))
-    .slice(-CLOSED_MOST)
-    .reverse();
+  const all = closedOf(listed.filter((one) => !isCoin(one, coins)));
+  const closed = all.slice(-CLOSED_MOST).reverse();
+  // The list is cut here, so nothing is missing only since the newest one that was left out.
+  const cut = all.at(-CLOSED_MOST - 1)?.closedAt.getTime();
+  const since = cut === undefined ? fromMs : Math.max(fromMs ?? 0, cut + 1);
   if (lent)
     return {
       state: 'here',
       lent,
-      from: fromMs === null ? null : new Date(Math.ceil(fromMs / DAY_MS) * DAY_MS),
+      from: since === null ? null : new Date(Math.ceil(since / DAY_MS) * DAY_MS),
       closed: closed.map((one) => ({ ...one, closedAt: dayOf(one.closedAt) })),
       fills: [],
     };
@@ -83,5 +85,5 @@ export function beforeOf(
       { id: `${id}:${side}`, symbol, side, size, price, fee: feeCoin === ASSET ? fee : null, made: coin ? null : made, at: new Date(atMs) },
     ];
   });
-  return { state: 'here', lent, from: fromMs === null ? null : new Date(fromMs), closed, fills: fills.slice(-FILLS_MOST).reverse() };
+  return { state: 'here', lent, from: since === null ? null : new Date(since), closed, fills: fills.slice(-FILLS_MOST).reverse() };
 }

@@ -89,4 +89,17 @@ describe('what leaves about an account', () => {
     const early = beforeOf({ lines: fills, fromMs: null }, { coins: NO_COINS, lent: false, untilMs: fills[0]!.atMs });
     expect([early.fills.length, early.closed.length, early.from]).toEqual([1, 0, null]);
   });
+
+  // Catches: "nothing is missing since" a day whose trades were cut off the end of a long list.
+  it('says that nothing is missing only from behind the last one it left out', () => {
+    const many = Array.from({ length: 103 }, (_, i) => [
+      fill('buy', '1', '0', { atMs: AT + i * 24 * HOUR }),
+      fill('sell', '1', '1', { made: a('5'), atMs: AT + i * 24 * HOUR + HOUR }),
+    ]).flat();
+    const of = (lent: boolean) => beforeOf({ lines: many, fromMs: AT }, { coins: NO_COINS, lent, untilMs: AT + 1_000 * 24 * HOUR });
+    const last = AT + 2 * 24 * HOUR + HOUR;
+    expect([of(false).closed.length, of(false).from]).toEqual([100, new Date(last + 1)]);
+    expect(of(true).from!.getTime()).toBeGreaterThan(last);
+    expect(of(true).from!.toISOString()).toMatch(/T00:00:00\.000Z$/);
+  });
 });
