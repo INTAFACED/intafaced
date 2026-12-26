@@ -696,6 +696,8 @@ export interface UserVenuePosition {
   readonly size: Amount;
   readonly entryPrice: Amount;
   readonly markPrice: Amount;
+  /** What it is worth, where the venue says so itself. Size times `markPrice` can be a cent beside it, because that price is rounded. */
+  readonly value?: Amount;
   readonly unrealisedPnl: Amount;
   readonly marginMode: VenueMarginMode;
   readonly margin: Amount;

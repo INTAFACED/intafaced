@@ -38,7 +38,7 @@ import type { Offered } from '../access';
 import { bareMargin, freed, kept, keptBy, once, opposes, setAside } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
-import { positionIn, type Facts } from './facts';
+import { changed, positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
@@ -901,7 +901,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const brings = own === null ? null : leaves(position, size, at, own);
   const earns = brings === null ? null : { amount: str(whole && sum ? add(dec(sum.net)!, brings) : brings), whole: whole && sum !== null };
   /** What stays open, closed at what guards it. */
-  const rest = whole ? null : { ...position, size: str(sub(dec(position.size)!, dec(size)!)) };
+  const rest = whole ? null : changed(position, { size: str(sub(dec(position.size)!, dec(size)!)) });
 
   // The stop and the target of what stays open, moved once this part has closed.
   const moves: ExitChange[] = [];

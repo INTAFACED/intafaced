@@ -2828,6 +2828,34 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(pos!.liquidationPrice).toEqual({ known: true, value: a('1850.123456789012345678') });
   });
 
+  // Catches: a position's value worked out from the rounded price, which was a cent beside what the exchange itself says.
+  it('positions: what one is worth is the exchange’s own figure to the last digit, for a long and a short', async () => {
+    const fake = fakeVenue();
+    const position = (coin: string, szi: string, positionValue: string) => ({
+      position: {
+        coin,
+        szi,
+        positionValue,
+        entryPx: '150',
+        unrealizedPnl: '0',
+        marginUsed: '100',
+        liquidationPx: null,
+        leverage: { type: 'cross', value: 10 },
+      },
+    });
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100' },
+      withdrawable: '100',
+      time: NOW,
+      assetPositions: [position('BTC', '19622.55', '3043457.5049999999'), position('ETH', '-3', '100')],
+    });
+    const read = (await venueWith(fake).positions(account)).value;
+    expect(read.map((one) => [one.side, one.markPrice, one.value])).toEqual([
+      ['long', a('155.1'), a('3043457.5049999999')],
+      ['short', a('33.333333'), a('100')],
+    ]);
+  });
+
   it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
     const fake = fakeVenue();
     const fill = (over: Record<string, unknown>) => ({
