@@ -3,7 +3,7 @@
  * built natively inside Home's Night liquid glass (`ui/glass`) and Phone (`ui/phone`).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { abs, add, cmp, round, sub } from '../../base/dec';
+import { abs, add, cmp, mul, places, round, sub } from '../../base/dec';
 import { against } from '../../base/recorded';
 import { way } from '../../base/way';
 import type { ReplayDecision, ReplayEvent, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
@@ -30,7 +30,7 @@ import {
   dateWindow,
 } from './format';
 import { Happened } from './happened';
-import { fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
+import { displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
 
 const DURATION_MS = 10_000;
 const DESKTOP_VISIBLE_MARKETS = 7;
@@ -365,6 +365,15 @@ export function OutcomeView({
   const stepIndex = Math.min(totalSteps - 1, Math.floor(progress * (totalSteps - 1)));
 
   const step = useMemo(() => stepBreakdown(result, scenario, stepIndex), [result, scenario, stepIndex]);
+  /**
+   * On the phone the amount counts with the price: a third of the way to the next recorded moment is a third of the difference, and both outcomes
+   * and what lies between them always belong together. Whoever stops it, and the end, stand at a recorded moment to the cent.
+   */
+  const way01 = phone && recorded && playing && !finished ? progress * (totalSteps - 1) - stepIndex : 0;
+  const goesOn = way01 > 0;
+  const next = useMemo(() => (goesOn ? stepBreakdown(result, scenario, stepIndex + 1) : null), [goesOn, result, scenario, stepIndex]);
+  const toward = (from: Dec, to: Dec | null | undefined, figures = 2): Dec =>
+    next && to != null ? round(add(from, mul(sub(to, from), way01.toFixed(4), 'half-up')), figures, 'half-up') : from;
   const receipt = useMemo(() => receiptView(result), [result]);
   const markets = useMemo(() => marketRows(result), [result]);
   const namedMarkets = useMemo(() => (markets ?? []).filter((m) => m.symbol !== ''), [markets]);
@@ -593,6 +602,16 @@ export function OutcomeView({
         decided={recorded ? decided : undefined}
       />
     );
+    const markNow = activeRaceMarket?.markPrice ?? null,
+      markNext = next?.markets.find((m) => m.symbol === activeRaceSymbol)?.markPrice ?? null,
+      head = next
+        ? {
+            atMs: Math.round(step.atMs + (next.atMs - step.atMs) * way01),
+            a: toward(step.equityA, next.equityA),
+            b: toward(step.equityB, next.equityB),
+          }
+        : null,
+      racing = splitUsd(signedUsd(head ? displayedChange(head.b, head.a) : step.heroDiff));
     const lost = result.baseline.events.find((e) => e.what === 'liquidation');
     if (recorded && posForSymbol)
       return (
@@ -627,8 +646,8 @@ export function OutcomeView({
                   {clock(step.atMs)} · {minuteNum} of 10 min
                 </div>
                 <div className={`rp-ph-big ${heroTone}`}>
-                  {heroSplit.head}
-                  <span className="rp-cents">{heroSplit.cents}</span>
+                  {racing.head}
+                  <span className="rp-cents">{racing.cents}</span>
                 </div>
                 <p>
                   {changedName} vs {baselineName.toLowerCase()}
@@ -637,9 +656,9 @@ export function OutcomeView({
             )
           }
           runs={{
-            atMs: finished ? result.endMs : step.atMs,
+            atMs: finished ? result.endMs : (head?.atMs ?? step.atMs),
             candles: revealedForSymbol,
-            mark: activeRaceMarket?.markPrice ?? null,
+            mark: markNow && markNext ? toward(markNow, markNext, Math.max(places(markNow), places(markNext))) : markNow,
             line: referenceLine
               ? { price: referenceLine.price, word: referenceLine.label.replace(px(referenceLine.price), '').trim() }
               : null,
@@ -655,18 +674,19 @@ export function OutcomeView({
               changedLabel={changedName}
               identical={result.identical}
               compact
+              head={head}
             />
           }
           pair={[
             {
               name: baselineName,
-              holds: finished ? result.baseline.endEquity : step.equityA,
-              made: finished ? receipt.totalA : step.changeA,
+              holds: finished ? result.baseline.endEquity : (head?.a ?? step.equityA),
+              made: finished ? receipt.totalA : head ? displayedChange(head.a, result.startEquity) : step.changeA,
             },
             {
               name: changedName,
-              holds: finished ? result.changed.endEquity : step.equityB,
-              made: finished ? receipt.totalB : step.changeB,
+              holds: finished ? result.changed.endEquity : (head?.b ?? step.equityB),
+              made: finished ? receipt.totalB : head ? displayedChange(head.b, result.startEquity) : step.changeB,
             },
           ]}
           did={<Happened result={result} names={[changedName, baselineName]} step={stepIndex} atMs={finished ? result.endMs : step.atMs} />}
