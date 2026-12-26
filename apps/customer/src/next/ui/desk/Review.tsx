@@ -128,6 +128,17 @@ function pressed(d: Draft) {
   }
   return headline(d);
 }
+/** "Confirm buy": of an order that opens, the word that says which way it goes stands in the colour of its side. */
+function Confirms({ what, side }: { what: string; side: boolean }) {
+  const words = what.replace(/^./, (s) => s.toLowerCase()),
+    [, way = '', rest = words] = (side && /^(buy|sell|long|short)\b(.*)$/s.exec(words)) || [];
+  return (
+    <>
+      Confirm {way ? <span className="direction">{way}</span> : null}
+      {rest}
+    </>
+  );
+}
 const Liquidation = ({ v }: { v: Preview }) => (
   <Pair name="Liquidation">
     {v.liquidation.before && v.liquidation.before !== v.liquidation.after && price(v.liquidation.before) + ' → '}
@@ -690,7 +701,7 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>{ENTER}</kbd>
+              {d.do === 'protect' ? pressed(d) : <Confirms what={pressed(d)} side={!!opens} />} <kbd>{ENTER}</kbd>
             </>
           )}
         </button>
