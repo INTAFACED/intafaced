@@ -3,7 +3,7 @@
  * account is told apart by its reading: read again it is another one, and nothing that was asked about the last one belongs to it.
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import type { Live, Plug } from '../plug.ts';
+import type { Known, Live, Plug } from '../plug.ts';
 import type { CopyNow, CopyPart, Found, Looks } from '../plug/copy.ts';
 import { still } from './known.ts';
 import { useLive, usePart } from './use-live.ts';
@@ -60,19 +60,30 @@ export function useLeftReading(copy: CopyPart | undefined, now: CopyNow | null |
 }
 
 const NOTHING_READ: Live<CopyNow> = still<CopyNow>({ is: 'known', value: { at: 'none' }, at: 0 });
+/** The reading that stands in the rooms now, or null while they show the person's own account. */
+function standing(now: Known<CopyNow>, { shown, left }: Rooms): Found | null {
+  const state = 'value' in now && now.value.at === 'read' ? now.value : null;
+  if (!state) return null;
+  const key = readingOf(state.found);
+  return key !== left && (!!state.visiting || key === shown) ? state.found : null;
+}
 /** The desk of the account that was borrowed, or null while it is the person's own desk. */
 export function useBorrowed(plug: Plug): Plug | null {
   // The list of markets says whether accounts can be read here at all, so once it is there this looks again.
   usePart(plug.markets, (all) => all.length > 0);
   const copy = plug.copy,
     now = useLive(copy?.now ?? NOTHING_READ),
-    { shown, left } = useSyncExternalStore(
+    is = useSyncExternalStore(
       watch,
       useCallback(() => roomsOf(copy), [copy]),
-    );
-  const state = 'value' in now && now.value.at === 'read' ? now.value : null,
-    found = state?.found ?? null,
-    key = found && readingOf(found),
-    stands = key !== null && key !== left && (!!state?.visiting || key === shown);
-  return useMemo(() => (stands && found && copy?.desk ? copy.desk(plug, found) : null), [stands, found, copy, plug]);
+    ),
+    found = standing(now, is);
+  return useMemo(() => (found && copy?.desk ? copy.desk(plug, found) : null), [found, copy, plug]);
+}
+/** The same outside a screen: the account that somebody only looks at while they ask. On the borrowed desk it is that desk itself. */
+export function borrowedNow(plug: Plug): Plug | null {
+  if (plug.mode === 'watching') return plug;
+  const { copy } = plug,
+    found = copy ? standing(copy.now.read(), roomsOf(copy)) : null;
+  return found && copy?.desk ? copy.desk(plug, found) : null;
 }
