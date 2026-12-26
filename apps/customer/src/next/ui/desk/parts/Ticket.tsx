@@ -1,4 +1,5 @@
 import { madeInCents } from '../../../base/total.ts';
+import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
@@ -1086,6 +1087,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 go.onPointerDown();
                 if (e.isPrimary && e.button === 0) t.begins();
               }}
+              {...whileItRests(t.begins)}
               onKeyDown={go.onKeyDown}
             >
               {m.open ? (

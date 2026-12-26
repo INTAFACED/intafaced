@@ -2,7 +2,9 @@
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
 import { Activity, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
+import { onceItRests } from '../../base/press.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -231,6 +233,13 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     },
     [leave, gated, go, set],
   );
+  const near = useCallback(
+    (r: Room): void => {
+      nearRoom(r);
+      onceItRests(r === 'money' && r !== room ? () => askMoney(plug) : undefined);
+    },
+    [plug, room],
+  );
   const would = useMemo(() => new Would(), []),
     asks = useSyncExternalStore(would.watch, () => !!would.read());
   const cmd = useCommand({ plug, go: (p) => open('home', 0, '', p), room: visit, here: () => null });
@@ -302,10 +311,11 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
             <Pane as="nav" className="rail" r={12} edge={16} label="Rooms">
               <Lens<Room>
                 tall
+                heavy
                 label="Rooms"
                 on={room === 'replay' ? 'home' : room}
                 set={visit}
-                near={nearRoom}
+                near={near}
                 of={NAMES.map(
                   ([k, w]) =>
                     [
