@@ -15,7 +15,7 @@ import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
-import { RETENTION_MS, pruneExpired, rewindOptedIn } from './beta-rewind-store.mjs';
+import { RETENTION_MS, REWIND_SETTINGS, hostRecords, pruneExpired } from './beta-rewind-store.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -1486,7 +1486,7 @@ export async function round(paths = betaPaths(), io = {}) {
     if (status.state === 'up') {
       good = status.sha;
       try {
-        if (rewindOptedIn()) archiveServedBuild(paths, status.sha, { now: now() });
+        if (hostRecords()) archiveServedBuild(paths, status.sha, { now: now() });
       } catch (err) {
         log(paths, `rewind archive: ${err.message}`);
       }
@@ -2447,7 +2447,8 @@ export function archiveServedBuild(paths, sha, { now = Date.now(), retentionMs =
   return { archived, dir, prunedBuilds, prunedRewind };
 }
 
-function frontUnitText(paths) {
+export function frontUnitText(paths, env = process.env) {
+  const recorder = Object.entries(REWIND_SETTINGS).map(([name, value]) => `${name}=${value}`);
   return `[Unit]
 Description=INTAFACED beta public front: 127.0.0.1:6211 -> app :6210, 127.0.0.1:6291 -> TEST mailbox :6290, 127.0.0.1:6221 -> join :6220, for https://beta.intafaced.com and https://join.intafaced.com (cloudflared)
 After=intafaced-beta.service
@@ -2456,7 +2457,7 @@ After=intafaced-beta.service
 Type=simple
 WorkingDirectory=${paths.checkout}
 ExecStart=/bin/bash -lc 'exec node tooling/beta/beta-front.mjs'
-Restart=always
+${hostRecords(env) ? `Environment=${recorder.join(' ')}\n` : ''}Restart=always
 RestartSec=5
 ${PRIORITY_LINES}
 [Install]
