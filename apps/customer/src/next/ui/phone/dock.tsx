@@ -216,6 +216,8 @@ export function Dock({
             ).slice(0, 8),
     /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
     up = focus || (typed.open && !!typed.text);
+  // Somebody types in a field of the page itself. Pushed up by that keyboard, the dock would cover what stands under the field.
+  const away = under || (keys.types && !up && !!document.activeElement?.matches('input,textarea'));
   useLayoutEffect(() => {
     const el = list.current;
     if (!el) {
@@ -241,11 +243,11 @@ export function Dock({
         onClick={leave}
       />
       <div
-        className={`dock float${under ? ' under' : ''}${up ? ' typing' : ''}`}
-        inert={under}
+        className={`dock float${away ? ' under' : ''}${up ? ' typing' : ''}`}
+        inert={away}
         style={
           {
-            transform: keys.lift ? `translate3d(0,${-keys.lift}px,0)` : undefined,
+            transform: keys.lift && !away ? `translate3d(0,${-keys.lift}px,0)` : undefined,
             '--see': `${keys.see || innerHeight}px`,
             '--high': `${high}px`,
             '--at': now,
