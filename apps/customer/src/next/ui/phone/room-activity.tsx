@@ -7,6 +7,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { ActivityAsk, Line as Told } from '../../plug/money.ts';
+import { AsksTrading, useAsksTrading } from '../columns/asks-trading.tsx';
 import { booked, madeIn } from '../columns/cents.ts';
 import { paidOn, rowsOf } from '../columns/happened.ts';
 import { Made, swapped } from '../columns/home.tsx';
@@ -56,6 +57,7 @@ export function ActivityRoom(): JSX.Element {
     gap = useGap(plug.seen?.activity),
     [what, set] = useState<NonNullable<ActivityAsk['what']>>('all'),
     [many, more] = useState(14),
+    asks = useAsksTrading(),
     live = plug.money?.activity({ what }),
     now = useKnown(live),
     // One reading for the figure, its days and the first lines, the last whole one until the newest is there.
@@ -143,6 +145,7 @@ export function ActivityRoom(): JSX.Element {
         )}
       </Lead>
       {days?.some((d) => Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
+      {asks ? <AsksTrading className="further" /> : null}
       <div className="filter">
         <Lens<NonNullable<ActivityAsk['what']>>
           of={[

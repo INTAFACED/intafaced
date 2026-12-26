@@ -5,7 +5,7 @@ import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
+import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
  * Home on the phone: in three seconds what you have, what needs you and how your trades stand; then what is yours, the world, and what comes
@@ -412,7 +412,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Pane label="What needs you">
               <Finding phone />
             </Pane>
-          ) : null}
+          ) : (
+            <Pane className="ft-ways" label="This account">
+              <CostliestTenMinutes />
+              <Tonight />
+            </Pane>
+          )}
         </>
       ) : first.visible && !scenario ? (
         <>

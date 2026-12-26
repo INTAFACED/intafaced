@@ -66,6 +66,7 @@ import {
 } from '../columns/trail.ts';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
+import { TRADING_ASK, tellsTrading } from '../columns/asks-trading.tsx';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { useAskedMove } from './if-asked.ts';
 import { GoIs } from './read-told.tsx';
@@ -259,6 +260,7 @@ function starts(plug: Plug): Entry[] {
       ? [['can I walk away?', 'Check your exits for the next 24 hours.']]
       : [['tell me when eth hits 1600', 'It rings while this page is open.']]),
     ...(first ? [['what if everything falls 10%', 'What your trades would make or lose.']] : []),
+    ...(tellsTrading(plug) ? [[TRADING_ASK, 'What your closed trades have in common, and what each sentence rests on.']] : []),
   ] as [string, string][])
     out.push({
       key: `say:${say}`,

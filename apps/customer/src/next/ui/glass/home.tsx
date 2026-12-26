@@ -1,7 +1,7 @@
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
+import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
@@ -245,6 +245,12 @@ function GlassBody({
                 ) : null}
                 <Received />
                 <While />
+                {reading ? (
+                  <Pane className="ft-ways" label="This account">
+                    <CostliestTenMinutes />
+                    <Tonight />
+                  </Pane>
+                ) : null}
               </>
             ) : (
               <>

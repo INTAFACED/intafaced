@@ -2,9 +2,10 @@
 import type { JSX } from 'react';
 import { coverAll } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
+import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal } from '../columns/deal.tsx';
 import { nameOf } from '../columns/deal-words.ts';
-import { Face, Fact, Part, Row, Words, day, many, tone, usePlug } from '../columns/kit.tsx';
+import { Face, Fact, Part, Row, Sign, Words, day, many, tone, usePlug } from '../columns/kit.tsx';
 import type { DealPage } from '../columns/landed.ts';
 import { timeWords } from '../columns/locale.ts';
 import { GuardedNow } from '../columns/record.tsx';
@@ -20,7 +21,8 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
     open = useOpens(),
     t = useDeal(market, id),
     { d, p, m, b } = t;
-  const all = p ? coverAll(p) : null;
+  const all = p ? coverAll(p) : null,
+    again = useAgain(lostOf(d));
   const acts: [string, Page, string?][] = p
     ? [
         ...(all ? [['Cover it', { k: 'sure', draft: all }, 'main'] satisfies [string, Page, string]] : []),
@@ -97,6 +99,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
                 {g}
               </Words>
             ))}
+            {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
             <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${m?.name ?? b}`} />
           </>
         ) : (
