@@ -20,7 +20,7 @@ export interface Held {
 const addsUp = ({ status }: Held, symbol: string): boolean => status.venue.practice === true || tradesCoins(symbol);
 const moneyOf = (asset: string): string => asset.replace(/-PERP$/, '');
 /** It would open a trade, or make one bigger: only such an order can keep dollars aside. */
-const opens = (o: VenueOrder): boolean => !o.reduceOnly && !o.trigger;
+export const opens = (o: VenueOrder): boolean => !o.reduceOnly && !o.trigger;
 /** It goes against what is open in its market, so what it closes of that needs no margin. */
 export const opposes = (o: VenueOrder, side: 'long' | 'short'): boolean => opens(o) && (o.side === 'buy') === (side === 'short');
 
@@ -76,7 +76,9 @@ function keptIn(symbol: string, held: Held): Scaled | null {
   const [buys, sells] = [sideIn(symbol, 'buy', held), sideIn(symbol, 'sell', held)];
   if (!buys || !sells) return null;
   const [least, most] = [larger(buys[0], sells[0]), larger(buys[1], sells[1])];
-  return least === most ? least : null;
+  // One that only closes needs no margin. What an exchange lists for it all the same, as for the fee of a stop, stands beside both sides.
+  const closing = total(held.orders.filter((o) => o.symbol === symbol && !opens(o)).map((o) => keptBy(o, held)));
+  return least === most && closing !== null ? add(least, closing) : null;
 }
 const marketsOf = (orders: readonly VenueOrder[]): readonly string[] => [...new Set(orders.map((o) => o.symbol))];
 /** What all orders of an account keep. */
@@ -91,7 +93,7 @@ export function keepers(held: Held): readonly { readonly order: VenueOrder; read
     const smaller = said && !addsUp(held, symbol) ? (buys![0] >= sells![0] ? 'sell' : 'buy') : null;
     return here.flatMap((order) => {
       const keeps = said ? keptBy(order, held)! : (dec(order.locked) ?? ZERO);
-      return order.side === smaller || keeps <= ZERO ? [] : [{ order, keeps }];
+      return (order.side === smaller && opens(order)) || keeps <= ZERO ? [] : [{ order, keeps }];
     });
   });
 }
