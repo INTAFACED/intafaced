@@ -42,7 +42,7 @@ export async function afterClosing(page, owner, deposit, phone = false) {
   } else {
     const money = region('All your money');
     await visible(money.locator('strong'), dollars(equity));
-    await visible(money.getByRole('button', { name: /^Dollars in trading/ }).getByText(/^\$/), dollars(toUnits(account.withdrawable)));
+    await visible(money.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/), dollars(toUnits(account.withdrawable)));
   }
 
   await visit('/money/activity');

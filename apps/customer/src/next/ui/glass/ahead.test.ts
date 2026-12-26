@@ -71,6 +71,8 @@ it('what a browser does only at the first showing of Home is done before somebod
       expect([frame.inert, frame.getAttribute('aria-hidden'), style.opacity, style.pointerEvents]).toEqual([true, 'true', '0.001', 'none']);
       expect(document.querySelectorAll('.glass')).toHaveLength(1);
       expect(home.style.display).toBe('none');
+      // The page waits for every answer of the graphics chip: the liquid has all of its own before the chip gets the copy to draw.
+      expect(asked['drawArraysInstanced']).toBe(1);
       shown.push(
         [...within!.querySelectorAll('.bar, .hero, .own, .shut')]
           .filter(stands)
@@ -110,7 +112,9 @@ it('what a browser does only at the first showing of Home is done before somebod
 it('it waits for a hand that rests, and all of it is gone the moment somebody goes there', async () => {
   vi.useFakeTimers();
   const { asked } = built(),
-    before = document.body.innerHTML,
+    // The liquid gives its hidden canvas a size, and that may stay.
+    page = (): string => document.body.innerHTML.replace(/ (width|height)="\d+"/g, ''),
+    before = page(),
     over = new AbortController();
   vi.stubGlobal('requestIdleCallback', (go: () => void) => setTimeout(go, 0));
   vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 16));
@@ -120,15 +124,15 @@ it('it waits for a hand that rests, and all of it is gone the moment somebody go
     window.dispatchEvent(new Event('pointermove'));
     await vi.advanceTimersByTimeAsync(100);
   }
-  expect(document.body.innerHTML).toBe(before);
-  for (let i = 0; i < 100 && document.body.innerHTML === before; i++) await vi.advanceTimersByTimeAsync(5);
-  expect(document.body.innerHTML).not.toBe(before);
+  expect(page()).toBe(before);
+  expect(asked).toEqual({});
+  for (let i = 0; i < 100 && page() === before; i++) await vi.advanceTimersByTimeAsync(5);
+  expect(page()).not.toBe(before);
   over.abort();
-  expect(document.body.innerHTML).toBe(before);
+  expect(page()).toBe(before);
   await vi.advanceTimersByTimeAsync(5_000);
   await all;
-  expect(document.body.innerHTML).toBe(before);
-  expect(asked['linkProgram']).toBeUndefined();
+  expect(page()).toBe(before);
 });
 
 // Catches: a Home built ahead with three lines in each of its lists, because a hidden one has no size: the others and their signs then came in the fold.

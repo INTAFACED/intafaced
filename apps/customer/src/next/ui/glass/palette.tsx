@@ -994,21 +994,28 @@ export function Palette({
                   )}
                 </div>
                 {move !== null && (reviewing || home) ? null : <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>}
-                <div className="a-more">
-                  <span>
-                    {on!.foot !== undefined
-                      ? on!.foot
-                      : move === null
-                        ? 'Nothing is sent yet. Behind this you see how things would stand.'
-                        : 'Nothing happens to your money. This is only a look.'}
-                  </span>
-                  {others.map((e) => (
-                    <button key={e.key} type="button" onPointerDown={(x) => x.preventDefault()} onClick={() => choose(entries.indexOf(e))}>
-                      {e.title}
-                    </button>
-                  ))}
-                  {entries.length > 1 ? <kbd>↓</kbd> : null}
-                </div>
+                {on!.foot === '' && entries.length < 2 ? null : (
+                  <div className="a-more">
+                    <span>
+                      {on!.foot !== undefined
+                        ? on!.foot
+                        : move === null
+                          ? 'Nothing is sent yet. Behind this you see how things would stand.'
+                          : 'Nothing happens to your money. This is only a look.'}
+                    </span>
+                    {others.map((e) => (
+                      <button
+                        key={e.key}
+                        type="button"
+                        onPointerDown={(x) => x.preventDefault()}
+                        onClick={() => choose(entries.indexOf(e))}
+                      >
+                        {e.title}
+                      </button>
+                    ))}
+                    {entries.length > 1 ? <kbd>↓</kbd> : null}
+                  </div>
+                )}
               </>
             ) : !entries.length ? (
               <div className="a-none">

@@ -286,11 +286,20 @@ function read(s: Seen, q: Question): Row {
   const picture = PICTURED.has(q.intent)
     ? stopsPicture(facts, { market: answer.market, stake: spoke, leads: stop !== null }, reads && answer.is === 'cant tell')
     : null;
+  // Every trade has its stop and nothing is left to do about it: the next thing one asks, with the same picture.
+  const asks =
+    !acts.length && picture !== null && !picture.reading && picture.change !== null && picture.rows.every((r) => r.cover === 'whole');
+  if (asks)
+    acts.push({
+      id: 'fall',
+      title: q.de ? 'Was, wenn alles 10 % fällt?' : 'What if everything falls 10%?',
+      do: { to: 'line', text: FALLS },
+    });
   return {
     id: 'question',
     title,
     note: '',
-    means,
+    means: asks ? `${means}|fall` : means,
     ...(offers && { offers }),
     ...(picture && { picture }),
     word: null,
@@ -301,6 +310,7 @@ function read(s: Seen, q: Question): Row {
   };
 }
 
+const FALLS = 'what if everything falls 10%';
 /** Questions about what stands open: the answer is drawn trade by trade. */
 export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sleep', 'trouble', 'stops', 'liquidation']);
 

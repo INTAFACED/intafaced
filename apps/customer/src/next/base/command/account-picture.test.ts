@@ -64,6 +64,8 @@ it('without a stop: only what the sentence names is taken off, and its trade lea
     ['BTC', 'none', true, 'worst day'],
     ['ETH', 'whole', false, 'stop'],
   ]);
+  // The mark of the worst day has the price it stands for: 21.06% under 48,922.
+  expect(x!.rows[0]!.there).toBe('38619.0268');
 });
 
 // Catches: a sum of the stops that were read so far, or a figure for a trade whose stop nobody has read yet.

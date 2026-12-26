@@ -41,6 +41,6 @@ test('J-wallet-01 #4 an asset without a price keeps its quantity, never a guesse
   const summary = await read('/account-summary');
   const cents = toUnits(summary.withdrawable) / toUnits('0.01');
   const available = '$' + (cents / 100n).toLocaleString('en-US') + '.' + String(cents % 100n).padStart(2, '0');
-  await expect(total.getByRole('button', { name: /^Dollars in trading/ })).toContainText(available, wait);
+  await expect(total.getByRole('button', { name: /^Free in trading/ })).toContainText(available, wait);
   expect(await holdings()).toEqual(after);
 });

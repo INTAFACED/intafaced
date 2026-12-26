@@ -2221,7 +2221,8 @@
     }
   }
   @container order (max-height:812px) {
-    & .ticket .orderForm:not([data-loss='simple']) .slips {
+    /* A visitor has no figures of their own that would need the room. */
+    & .ticket .orderForm:not([data-loss='simple'], [data-guest]) .slips {
       display: none;
     }
   }

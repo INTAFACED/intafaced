@@ -11,7 +11,7 @@
   src: url('../glass/glass.woff2') format('woff2');
   font-weight: 200 900;
   font-stretch: 75% 125%;
-  font-display: block;
+  font-display: swap;
 }
 @property --on {
   syntax: '<number>';
@@ -1824,6 +1824,14 @@ body {
     color: var(--w1);
     text-wrap: balance;
   }
+  /* Beside a sentence about the whole account only a short press has room. A longer one stands under it. */
+  & .ans-top:has(+ .ap) {
+    flex-wrap: wrap;
+    padding-bottom: 4px;
+    & > b {
+      flex-basis: 62%;
+    }
+  }
   & .ans-go {
     flex: none;
     --bh: 36px;
@@ -1905,6 +1913,7 @@ body {
   margin: 5px 0 6px;
   padding-top: 10px;
   border-top: 1px solid var(--hair);
+  & .ap-row,
   & .ap-trade {
     align-items: center;
   }

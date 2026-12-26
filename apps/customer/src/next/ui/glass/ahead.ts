@@ -126,6 +126,13 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
   await document.fonts?.load('500 14px Glass').catch(() => undefined);
   await free();
   if (gone()) return;
+  // The liquid goes first. The page waits for each answer of the graphics chip, and that one is busy for long once it draws the copy.
+  const w = Math.round(innerWidth / size),
+    h = Math.round(innerHeight / size);
+  // A browser that can't draw it is asked again by Home itself, which knows what to show then.
+  await drawAhead(ink, { tone: look.read(), calm: Number(ink.dataset['calm']) || 0, w, h, free, gone }).catch(() => undefined);
+  await free();
+  if (gone()) return;
   const { frame, take, dressed } = frameFor(size, Number(document.documentElement.style.zoom) || 1),
     away = (): void => frame.remove();
   over.addEventListener('abort', away, { once: true });
@@ -147,9 +154,4 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
     await picture();
   }
   away();
-  await free();
-  if (gone() || !ink.isConnected) return;
-  const w = Math.round(innerWidth / size),
-    h = Math.round(innerHeight / size);
-  await drawAhead(ink, { tone: look.read(), calm: Number(ink.dataset['calm']) || 0, w, h, free, gone });
 }

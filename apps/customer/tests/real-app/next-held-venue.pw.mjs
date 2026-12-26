@@ -85,10 +85,10 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
     await money.getByRole('tab', { name: 'Money', exact: true }).click();
     const all = money.getByRole('region', { name: 'All your money', exact: true });
     await expect(all.locator('strong')).toHaveText(total, wait);
-    await expect(all.getByRole('button', { name: /^Dollars in trading/ })).toHaveCount(1, wait);
+    await expect(all.getByRole('button', { name: /^Free in trading/ })).toHaveCount(1, wait);
     expect(toUnits(pool.locked)).toBe(kept);
     expect(toUnits(pool.free) + kept).toBe(toUnits(value.amount));
-    const free = all.getByRole('button', { name: /^Dollars in trading/ }).getByText(/^\$/);
+    const free = all.getByRole('button', { name: /^Free in trading/ }).getByText(/^\$/);
     await expect(free).toHaveText(dollars(toUnits(account.withdrawable)), wait);
     if (order) {
       expect(kept).toBeGreaterThan(0n);

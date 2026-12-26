@@ -47,7 +47,8 @@ const LEAST = 0.5,
   STEP = 0.02;
 const monitor = (): keyof First => (devicePixelRatio < 1.5 ? 'plain' : 'sharp');
 let kept: { name: string; first: First } | null = null,
-  now: number | null = null;
+  now: number | null = null,
+  asked = 0;
 const all = new Set<() => void>();
 const keyOf = (name: string): string => `intafaced.next.size.${name}.${monitor()}`;
 
@@ -106,9 +107,12 @@ export const pageSize = {
       all.delete(f);
     };
   },
+  /** How often somebody asked for another size here. A page that takes its own size as it opens isn't one of them. */
+  asked: (): number => asked,
   step(by: 1 | -1 | 0): void {
     if (!kept || now === null) return;
     choose(kept.name, by === 0 ? null : Math.min(MOST, Math.max(LEAST, Math.round((now + by * STEP) * 100) / 100)));
+    if (sizeThen(kept.name, kept.first) !== now) asked++;
     draw();
   },
 };

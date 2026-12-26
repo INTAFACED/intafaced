@@ -214,8 +214,15 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
   const first = s.rows[s.at],
     waits = s.rows.find((r) => r.wait)?.wait,
     /** An answer has the panel to itself. Whatever else the words could mean comes with the next key or the arrow down. */
-    alone = first && s.at === 0 && (first.id === 'question' || first.picture) ? first : null,
-    ink = useInk();
+    alone =
+      first && s.at === 0 && (first.id === 'question' || first.picture || (first.id === 'answer' && /^\s*(what )?if\b/i.test(s.text)))
+        ? first
+        : null,
+    ink = useInk(),
+    /** Where nothing comes after the answer, the arrows go from trade to trade in its picture. */
+    walks = alone && s.rows.length === 1 && !s.menu ? (alone.picture?.rows.length ?? 0) : 0,
+    [walk, setWalk] = useState<{ text: string; at: number } | null>(null),
+    walked = walks && walk?.text === s.text && walk.at < walks ? walk.at : null;
   let i = -1;
   return (
     <>
@@ -251,6 +258,13 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
           }}
           placeholder={asks ?? 'Search, trade or say what to do'}
           onKeyDown={(e) => {
+            if (walks && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+              e.preventDefault();
+              e.stopPropagation();
+              const at = e.key === 'ArrowDown' ? (walked ?? -1) + 1 : (walked ?? walks) - 1;
+              setWalk(at < 0 || at >= walks ? null : { text: s.text, at });
+              return;
+            }
             if (!asks || e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
             e.preventDefault();
             e.stopPropagation();
@@ -339,6 +353,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
                 of={alone.picture}
                 ink={ink}
                 act={alone.acts?.[0]?.title ?? null}
+                walked={walked}
                 press={() => {
                   voice.abort();
                   c.run(alone);
@@ -405,7 +420,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
               c.choose(1);
             }}
           >
-            {s.rows.length - 1} more <Shortcut keys="down" />
+            {s.rows.length - 1} more <kbd aria-hidden>↓</kbd>
           </button>
         )}
         {[...s.acts.slice(0, 2), ...s.acts.slice(2).filter((a) => a.id === 'save' && !!s.text)].map((a) => (

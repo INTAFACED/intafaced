@@ -21,8 +21,11 @@ const run = nextVenue('calm');
 const market = 'ETH-PERP';
 const wait = { timeout: 30_000 };
 
-// Catches Home continuing to tell the person they can walk away after the last working stop disappeared.
-test('J-home-ia-01 #9 Home gives the all clear only while the open trade has its stop', async ({ page }) => {
+// Catches Home continuing to count on a stop after the last working one disappeared, and an all clear that the full check behind "Am I safe?" doesn't give:
+// this TEST exchange closes a trade by its own formula, so that check can't tell here (#18861). With a "go" from it, `ui/columns/alone.test.tsx` holds the all clear.
+test('J-home-ia-01 #9 Home counts on the stop only while the open trade has it, and gives no all clear that the full check does not', async ({
+  page,
+}) => {
   test.setTimeout(240_000);
   page.setDefaultTimeout(30_000);
   const { owner, privateKey } = await wallet(market);
@@ -55,7 +58,10 @@ test('J-home-ia-01 #9 Home gives the all clear only while the open trade has its
   const warning = home.getByRole('region', { name: 'Needs you', exact: true });
   const trades = home.getByRole('region', { name: 'Open trades', exact: true });
   const clear = home.getByText('You can leave it alone', { exact: true });
-  await expect(quiet).toContainText('You can leave it alone', wait);
+  await expect(quiet).toContainText('Before you leave', wait);
+  await expect(quiet).toContainText('1 stop stays at the exchange.', wait);
+  await expect(quiet).toContainText('I can’t work out the forced close of ETH', wait);
+  await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   const remove = await anotherStop(page, market, '', '');
   const change = await review(remove);
@@ -65,14 +71,16 @@ test('J-home-ia-01 #9 Home gives the all clear only while the open trade has its
   await expect.poll(exits, wait).toEqual([]);
   await position();
   await home.bringToFront();
-  // Removing the stop drops the all-clear immediately; for a non-liquidating trade (~$300 on $15,000),
+  // Removing the stop drops the line that counts on it immediately; for a non-liquidating trade (~$300 on $15,000),
   // proactive Needs you stays quiet while Open trades shows "No stop" and "Am I safe?" still says no.
   await expect(trades).toContainText(/ETH.*No stop/i, wait);
+  await expect(home.getByText('1 stop stays at the exchange')).toHaveCount(0, wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   await home.reload();
   await expectFront(home, 'next');
   await expect(trades).toContainText(/ETH.*No stop/i, wait);
+  await expect(home.getByText('1 stop stays at the exchange')).toHaveCount(0, wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   await home.keyboard.press('Control+k');
