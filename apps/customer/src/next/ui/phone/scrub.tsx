@@ -13,12 +13,12 @@ import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
-import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug, whole } from '../columns/kit.tsx';
+import { HouseIs, cash, pct, rough, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
-import { dollars } from '../sheet/figures.ts';
+import { dollars, gained } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
 import { gainsIn } from '../glass/hero-ink.ts';
@@ -595,8 +595,8 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
       'Nothing was recorded then'
     ) : (
       <>
-        <span className={up(made ?? total - was)}>{dollars(made ?? total - was, 0, true)}</span>
-        <span>since then{added && added > 1 ? `, and ${dollars(added, 0)} added` : ''}</span>
+        <span className={up(made ?? total - was)}>{gained(made ?? total - was)}</span>
+        <span>since then{added && added > 1 ? `, and ${dollars(added, added >= 100 ? 0 : 2)} added` : ''}</span>
       </>
     )
   ) : change !== null && total !== null ? (
@@ -644,7 +644,7 @@ function Gains({ span }: { span: Span }): JSX.Element {
       </span>
       {more ? (
         <span className="t-gain more">
-          <b>{whole(more.did, true)}</b>
+          <b>{rough(more.did)}</b>
           {more.word}
         </span>
       ) : null}
