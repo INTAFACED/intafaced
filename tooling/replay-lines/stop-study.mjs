@@ -21,6 +21,11 @@ const enqueue = (address) => {
   seen.add(address);
   queue.push(address);
 };
+// The reader's pacing waits are unreferenced in a server process. This standalone
+// job must outlive them while respecting the same limits. A stalled run is a failure.
+const hardLimit = setTimeout(() => {
+  throw new Error('Study did not finish within 21 minutes');
+}, 21 * 60_000);
 try {
   const rates = {};
   for (const coin of coins) {
@@ -71,6 +76,7 @@ try {
     await Promise.all(queue.splice(0, Math.min(4, 90 - summary.accounts)).map(visit));
   }
 } finally {
+  clearTimeout(hardLimit);
   reader.close();
 }
 assertAnonymizedForPublicRepo(summary);

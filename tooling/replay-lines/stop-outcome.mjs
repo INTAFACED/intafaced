@@ -91,6 +91,10 @@ export function totals() {
     offered: 0,
     accountsOffered: 0,
     eligibleOrders: 0,
+    consistent: 0,
+    consistent8: 0,
+    consistentPositive8: 0,
+    consistentAtLeast8: 0,
     at7: 0,
     positive7: 0,
     atLeast7: 0,
@@ -177,6 +181,9 @@ export function countAccount({ fills, history, markets, from, asOf }) {
       continue;
     }
     out.offered++;
+    // Sensitivity check. Would requiring the direction to agree at 6, 12 and 24 hours help?
+    const consistent = compare(6) > 0n && compare(12) > 0n;
+    if (consistent) out.consistent++;
     for (const [days, hours] of [
       [7, 168],
       [8, 192],
@@ -186,6 +193,11 @@ export function countAccount({ fills, history, markets, from, asOf }) {
       out['at' + days]++;
       if (week > 0n) out['positive' + days]++;
       if (week >= day) out['atLeast' + days]++;
+      if (days === 8 && consistent) {
+        out.consistent8++;
+        if (week > 0n) out.consistentPositive8++;
+        if (week >= day) out.consistentAtLeast8++;
+      }
       if (days === 8 && !tradedAgain(hours)) {
         out.noReturn8++;
         if (week > 0n) out.stillPositive8++;
