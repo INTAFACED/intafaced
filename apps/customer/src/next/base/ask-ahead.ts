@@ -47,6 +47,24 @@ export function useAskAhead(feed: Live<unknown>): void {
   }, [feed]);
 }
 
+const atHand = new Set<Live<unknown>>();
+/**
+ * What a hidden room shows beside its first things, such as the small charts of the desk: too much to ask for everybody who only sits on Home, so it waits
+ * for a hand on the way there (`askDesk`). Null: nothing is wanted. A room that stands asks by itself.
+ */
+export function useAskAtHand(feed: Live<unknown> | null): void {
+  if (feed?.read().is === 'loading') atHand.add(feed);
+  useLayoutEffect(() => {
+    if (feed) atHand.delete(feed);
+  }, [feed]);
+}
+/** A hand rests on the way to the desk, or presses it. */
+export function askDesk(): void {
+  const all = [...atHand];
+  atHand.clear();
+  for (const feed of all) askNow(feed);
+}
+
 /** For a press that opens a chart: its question leaves with the press, and the page is drawn while the answer is on its way. */
 export function askNow(feed: Live<unknown> | undefined): void {
   if (feed?.read().is === 'loading') ask(feed);

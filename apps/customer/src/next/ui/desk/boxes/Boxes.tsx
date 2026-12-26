@@ -24,7 +24,7 @@ import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
 import { Strip } from '../parts/Markets';
-import { useBox } from '../chart';
+import { madeOf, useBox } from '../chart';
 import { metaOf, type Box, type Link } from './desks';
 import { type Group, groups, type Id, ids, type Rect, stand } from './layout';
 import { glide, Hand, place } from './hand';
@@ -39,6 +39,7 @@ import './narrow.css';
 import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
 import { nextFrame } from '../../../base/windows';
+import { useAskAtHand } from '../../../base/ask-ahead';
 
 function MarketBar({ market }: { market: string }) {
   const preview = usePreviewMarket(),
@@ -366,6 +367,10 @@ const Content = memo(function Content({
     const win = hand.slots.get(id)?.ownerDocument.defaultView ?? window;
     return nextFrame(() => startTransition(() => hydrate(true)), win);
   }, [ready, shown, hand, id]);
+  // Its candles would be asked for only then, and it would stand last. The coin is known before, so a hand on the way here asks for them.
+  const p = usePlug(),
+    step = ({ ...part?.first, ...box.chosen } as Partial<ChartChoice>).step;
+  useAskAtHand(!ready && !waits && shown && step ? p.candles(market, madeOf(step)) : null);
   const tabs = g && g.tabs.length > 1;
   const frame = useMemo(
     () => ({

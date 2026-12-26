@@ -2,7 +2,7 @@
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
 import { Activity, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
-import { askMoney } from '../../base/ask-ahead.ts';
+import { askDesk, askMoney } from '../../base/ask-ahead.ts';
 import { buildNext, thinLine } from '../../base/free.ts';
 import { onceItRests } from '../../base/press.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
@@ -332,7 +332,14 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
                 )}
               />
             </Pane>
-            <Door plug={plug} go={() => visit('desk')} near={() => ahead?.('desk')} />
+            <Door
+              plug={plug}
+              go={() => visit('desk')}
+              near={() => {
+                ahead?.('desk');
+                askDesk();
+              }}
+            />
             {mounted.map((r) => {
               const shown = r === room;
               const props = shown ? way : QUIET_WAY;
