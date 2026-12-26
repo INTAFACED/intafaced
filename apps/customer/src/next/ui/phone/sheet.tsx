@@ -15,6 +15,7 @@ import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { BehindSheet } from './pool.tsx';
+import { firstPicture } from '../../base/first-picture.ts';
 import { Opens, useKeyboard, useOpens, type Any, type Keyboard, type Open } from './opens.ts';
 import { MarketsList } from './room-markets.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
@@ -248,8 +249,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       if (top) box.focus({ preventScroll: true });
     }
     morph = find();
-    if (!top && !latest.current.out) {
-      // Mounted behind the door: rest in place so hidden layers do not animate behind the sign-in sheet.
+    if ((!top || firstPicture()) && !latest.current.out) {
+      // Mounted behind the door, or the first thing somebody sees of the app: it rests in its place, and nothing moves.
       slide.set(0, 0);
       deep()?.set(0);
       box.dataset['still'] = '';
