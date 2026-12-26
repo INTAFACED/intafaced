@@ -90,19 +90,22 @@ export function Strip({ m }: { m: Market }) {
           </b>
         </div>
       )}
-      {q &&
-        info.map(([label, value], i) => {
-          // A replay has no 24h change, index, funding rate, volume or open interest — omit instead of repeating "Unknown".
-          if (p.replayAt !== undefined && i !== 1) return null;
-          return i === 3 ? (
-            <NextFunding key={label} m={m} />
-          ) : (
-            <div key={label} className={'stat stat' + i}>
-              <small>{label}</small>
-              <b>{value}</b>
-            </div>
-          );
-        })}
+      {q && (
+        <div className="stats">
+          {info.map(([label, value], i) => {
+            // A replay has no 24h change, index, funding rate, volume or open interest — omit instead of repeating "Unknown".
+            if (p.replayAt !== undefined && i !== 1) return null;
+            return i === 3 ? (
+              <NextFunding key={label} m={m} />
+            ) : (
+              <div key={label} className={'stat stat' + i}>
+                <small>{label}</small>
+                <b>{value}</b>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <More />
       {pos && (
         <button className={'stripPos' + (urgent ? ' urgent' : '')} onClick={() => popup(p.mode === 'watching' ? 'account' : { edit: pos })}>

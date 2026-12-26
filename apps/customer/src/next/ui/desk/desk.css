@@ -595,9 +595,28 @@
     font-size: var(--last);
     letter-spacing: -0.015em;
   }
+  & .strip > * {
+    flex: none;
+  }
+  /* A figure that has no room is left out whole: it wraps under the edge, and nothing under the edge is seen. */
+  & .strip > .stats {
+    flex: 0 1 auto;
+    min-width: 0;
+    height: 36px;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    gap: 24px clamp(14px, calc(1.25 * var(--vw, 1vw)), 36px);
+    margin-inline: -6px;
+    padding-inline: 6px;
+    overflow: clip;
+  }
   & .stat {
     display: grid;
     gap: 2px;
+    min-height: 34px;
+    align-content: center;
   }
   & .stat3 {
     min-width: 98px;
