@@ -127,24 +127,8 @@ export function assertHeadlessBrowserAllowed(opts) {
   if (why) throw new Error(why);
 }
 
-const LINUX_VULKAN_GPU_ARGS = Object.freeze([
-  '--use-angle=vulkan',
-  '--enable-features=Vulkan',
-  '--ignore-gpu-blocklist',
-  '--num-raster-threads=1',
-]);
-
-/**
- * Chromium launch args for headless tooling scripts (project-state#5643):
- * uses Vulkan hardware rendering on GPU-equipped Linux hosts instead of SwiftShader CPU rendering,
- * keeping `--disable-gpu` on CI, opt-out (`BOX_CHROME_GPU=0`), non-Linux, or hosts without `/dev/dri/renderD128`.
- */
-export function headlessChromiumArgs({
-  platform = process.platform,
-  env = process.env,
-  hasDri = () => existsSync('/dev/dri/renderD128'),
-} = {}) {
+// GPU paint lost text and chart labels. Even accelerated compositing alone dropped full-page tiles (project-state#5643).
+export function headlessChromiumArgs({ env = process.env } = {}) {
   const isCi = env.CI === 'true' || env.CI === '1';
-  const useVulkan = platform === 'linux' && !isCi && env.BOX_CHROME_GPU !== '0' && hasDri();
-  return [...(useVulkan ? LINUX_VULKAN_GPU_ARGS : ['--disable-gpu']), '--disable-dev-shm-usage', ...(isCi ? ['--no-sandbox'] : [])];
+  return ['--disable-gpu', '--disable-dev-shm-usage', ...(isCi ? ['--no-sandbox'] : [])];
 }

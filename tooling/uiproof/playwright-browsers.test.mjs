@@ -107,29 +107,17 @@ test('headless browser gate refuses agent headless launches on darwin (#4160) an
   }
 });
 
-// Catches: headless tooling launchers falling back to SwiftShader CPU burn on GPU-equipped Linux hosts or dropping CI/headless fallbacks (project-state#5643).
-test('headlessChromiumArgs enables Vulkan on Linux with /dev/dri/renderD128 off CI and falls back to --disable-gpu otherwise', () => {
-  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: {}, hasDri: () => true }), [
-    '--use-angle=vulkan',
-    '--enable-features=Vulkan',
-    '--ignore-gpu-blocklist',
-    '--num-raster-threads=1',
-    '--disable-dev-shm-usage',
-  ]);
-  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: { BOX_CHROME_GPU: '0' }, hasDri: () => true }), [
-    '--disable-gpu',
-    '--disable-dev-shm-usage',
-  ]);
-  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: {}, hasDri: () => false }), ['--disable-gpu', '--disable-dev-shm-usage']);
-  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: { CI: 'true' }, hasDri: () => true }), [
-    '--disable-gpu',
-    '--disable-dev-shm-usage',
-    '--no-sandbox',
-  ]);
-  assert.deepEqual(headlessChromiumArgs({ platform: 'linux', env: { CI: '1' }, hasDri: () => true }), [
-    '--disable-gpu',
-    '--disable-dev-shm-usage',
-    '--no-sandbox',
-  ]);
-  assert.deepEqual(headlessChromiumArgs({ platform: 'darwin', env: {}, hasDri: () => true }), ['--disable-gpu', '--disable-dev-shm-usage']);
+// Catches: a stale opt-in or a render device turning unreliable GPU drawing back on (project-state#5643).
+test('headless screenshots keep software drawing on Linux, including GPU hosts and CI', () => {
+  const local = ['--disable-gpu', '--disable-dev-shm-usage'];
+  for (const env of [{}, { BOX_CHROME_GPU: '0' }, { BOX_CHROME_GPU: '1' }]) {
+    for (const hasDevice of [true, false]) {
+      const options = { platform: 'linux', env, hasDri: () => hasDevice };
+      assert.deepEqual(headlessChromiumArgs(options), local);
+      for (const CI of ['true', '1']) {
+        assert.deepEqual(headlessChromiumArgs({ ...options, env: { ...env, CI } }), [...local, '--no-sandbox']);
+      }
+    }
+    assert.deepEqual(headlessChromiumArgs({ platform: 'darwin', env, hasDri: () => true }), local);
+  }
 });
