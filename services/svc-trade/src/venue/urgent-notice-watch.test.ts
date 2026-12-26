@@ -35,8 +35,8 @@ function makeStop(over: Partial<UserVenueOrder> = {}): UserVenueOrder {
     venueClientOrderId: 'stop-cloid-1',
     symbol: 'BTC-PERP',
     side: 'sell',
-    type: 'stop_market',
-    timeInForce: 'gtc',
+    type: 'market',
+    timeInForce: 'GTC',
     price: parseAmount('48000'),
     amount: parseAmount('0.0652'),
     filled: parseAmount('0'),
@@ -46,7 +46,7 @@ function makeStop(over: Partial<UserVenueOrder> = {}): UserVenueOrder {
     locked: parseAmount('0'),
     lockedAsset: 'USDC',
     reduceOnly: true,
-    trigger: { role: 'stop_loss', price: parseAmount('48000'), state: 'waiting', triggeredAt: null, failure: null },
+    trigger: { role: 'stop_loss', source: 'mark', price: parseAmount('48000'), state: 'waiting', triggeredAt: null, failure: null },
     ...over,
   };
 }
@@ -100,10 +100,10 @@ function makeHarness(state: {
         },
       };
     }),
-    candles: vi.fn(async () => {
+    candles: async () => {
       calls.candles++;
       return { asOf: new Date(nowMs), value: dailyCandles(nowMs) };
-    }),
+    },
   });
 
   let failNextPublish = false;
@@ -256,7 +256,11 @@ describe('UrgentNoticeWatch', () => {
   });
 
   it('spends zero openOrders/accountSummary/candles weight on idle accounts and caches daily candles across accounts', async () => {
-    const state = {
+    const state: {
+      accounts: Array<{ userId: string; owner: string; subAccount: string | null }>;
+      positions: Record<string, UserVenuePosition[]>;
+      orders: Record<string, UserVenueOrder[]>;
+    } = {
       accounts: [
         { userId: ALICE, owner: WALLET_A, subAccount: null },
         { userId: BOB, owner: WALLET_B, subAccount: null },

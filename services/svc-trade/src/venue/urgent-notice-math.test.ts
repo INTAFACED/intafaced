@@ -36,8 +36,8 @@ function makeStopOrder(over: Partial<UserVenueOrder> = {}): UserVenueOrder {
     venueClientOrderId: 'cloid-1',
     symbol: 'BTC-PERP',
     side: 'sell',
-    type: 'stop_market',
-    timeInForce: 'gtc',
+    type: 'market',
+    timeInForce: 'GTC',
     price: parseAmount('48000'),
     amount: parseAmount('0.0652'),
     filled: parseAmount('0'),
@@ -47,7 +47,7 @@ function makeStopOrder(over: Partial<UserVenueOrder> = {}): UserVenueOrder {
     locked: parseAmount('0'),
     lockedAsset: 'USDC',
     reduceOnly: true,
-    trigger: { role: 'stop_loss', price: parseAmount('48000'), state: 'waiting', triggeredAt: null, failure: null },
+    trigger: { role: 'stop_loss', source: 'mark', price: parseAmount('48000'), state: 'waiting', triggeredAt: null, failure: null },
     ...over,
   };
 }
@@ -153,7 +153,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
     // Hyperliquid position-wide stop with remaining === 0
     expect(evaluateStopCover(pos, [makeStopOrder({ remaining: parseAmount('0') })])).toEqual({ kind: 'whole' });
     // Limit stop does NOT protect
-    expect(evaluateStopCover(pos, [makeStopOrder({ type: 'stop_limit', remaining: parseAmount('1') })])).toEqual({ kind: 'none' });
+    expect(evaluateStopCover(pos, [makeStopOrder({ type: 'limit', remaining: parseAmount('1') })])).toEqual({ kind: 'none' });
     // Waiting-for-entry stop does NOT protect
     expect(evaluateStopCover(pos, [makeStopOrder({ waitsForEntry: true, remaining: parseAmount('1') })])).toEqual({ kind: 'none' });
     // Stop at or past liquidation -> late
@@ -161,7 +161,7 @@ describe('urgent-notice-math (exact screen parity)', () => {
       evaluateStopCover(pos, [
         makeStopOrder({
           remaining: parseAmount('1'),
-          trigger: { role: 'stop_loss', price: parseAmount('44000'), state: 'waiting', triggeredAt: null, failure: null },
+          trigger: { role: 'stop_loss', source: 'mark', price: parseAmount('44000'), state: 'waiting', triggeredAt: null, failure: null },
         }),
       ]),
     ).toEqual({ kind: 'late' });
