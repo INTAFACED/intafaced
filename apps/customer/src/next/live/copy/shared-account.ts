@@ -19,6 +19,7 @@ import { whatIf, type After } from '../act.ts';
 import { cell } from '../cell.ts';
 import { exitTold } from '../figures.ts';
 import { coinOf } from '../orders/words.ts';
+import { askedOf, keepAsked } from './kept.ts';
 import { maintenanceMarginOf } from '@intafaced/venue-contracts';
 import * as exact from '../../../data/decimal';
 import { ownLiquidation, poolsOf, tiersOf, type HurtMarket } from '../../../features/trade/risk/hurt';
@@ -275,7 +276,7 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
     sums: { equity: one.account.equity, marginUsed: one.account.marginUsed, free: null },
     account: theirsOf(one),
   }));
-  const asked = cell<Asked>({ is: 'known', value: { market: null, move: null, all: false }, at });
+  const asked = cell<Asked>({ is: 'known', value: askedOf(at) ?? { market: null, move: null, all: false }, at });
   return {
     key,
     positions: part((one) => one.rows),
@@ -298,7 +299,14 @@ function make(plug: Plug, found: Found, key: string): SharedAccount {
     borrowed: {
       address: found.address,
       at,
-      asked: { read: asked.read, watch: asked.watch, set: (value) => asked.set({ is: 'known', value, at: Date.now() }) },
+      asked: {
+        read: asked.read,
+        watch: asked.watch,
+        set(value) {
+          asked.set({ is: 'known', value, at: Date.now() });
+          keepAsked(at, value);
+        },
+      },
     },
     read: {
       ...read,
