@@ -829,7 +829,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
               <span>{priced(m, row.price)}</span>
             </div>
             <h2>
-              {row.ends ? exitWord(row.ends, row.side) : 'Still open'}.{' '}
+              {row.ends ? exitWord(row.ends, focus.side) : 'Still open'}.{' '}
               {cmp(row.change, '0') < 0 ? 'Loss' : cmp(row.change, '0') > 0 ? 'Gain' : 'Change'} from now{' '}
               <b className={tone(row.change)}>{cash(abs(row.change))}</b>.
             </h2>
