@@ -275,6 +275,7 @@ function Hour({
       weighs,
       weigh,
       back: backToNow,
+      ahead: (from) => void all.current.hours.ahead?.(from),
       live: plug,
     }),
     [scenario, decide, running, run, last, skip, again, opens, dollars, stop, weighs, plug],

@@ -5,7 +5,7 @@ import { isPublicAddress, mayBecomeAddress, ONLY_PUBLIC } from '../../../base/pu
 import type { Live, Plug } from '../../../plug';
 import type { Book, CopyNow, CopyPart } from '../../../plug/copy';
 import { useFeed, useShell, val } from '../core';
-import { bringAccount } from './now';
+import { bringAccount, type RecordedDesk } from './now';
 
 const NONE: Live<readonly Book[]> = { read: () => NOT_HERE, watch: () => () => {} },
   NOT_HERE = { is: 'unknown', why: '' } as const;
@@ -20,7 +20,13 @@ const said = (now: CopyNow | undefined): string =>
           ? 'Hyperliquid is slow to answer. Still reading…'
           : 'Reading the account…';
 
-export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its desk is being drawn. */ opens: boolean }) {
+interface Asks {
+  /** It is read, and its desk is being drawn. */
+  readonly opens: boolean;
+  /** Its ten minutes take longer than its trades, so both are looked for at once. */
+  readonly ahead: RecordedDesk['ahead'];
+}
+export function Own({ copy, opens, ahead }: Asks & { copy: CopyPart }) {
   const now = val(useFeed(copy.now)),
     book = offeredOf(val(useFeed(copy.books ?? NONE)));
   return (
@@ -33,6 +39,7 @@ export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its d
       read={(address) => {
         bringAccount(true);
         void copy.read({ address });
+        ahead({ address });
       }}
       or={
         book && {
@@ -48,7 +55,7 @@ export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its d
   );
 }
 /** The same from the desk of an account that the app lent: that one ends, and theirs comes. */
-export function OwnNext({ live, opens }: { live: Plug; opens: boolean }) {
+export function OwnNext({ live, opens, ahead }: Asks & { live: Plug }) {
   const [reads, wait] = useState(false),
     [fault, tell] = useState(''),
     { go } = useShell();
@@ -64,6 +71,7 @@ export function OwnNext({ live, opens }: { live: Plug; opens: boolean }) {
         bringAccount(true);
         wait(true);
         tell('');
+        ahead({ address });
         void (live.look?.(address) ?? Promise.reject())
           .then((it) => 'refused' in it && tell(it.words))
           .catch(() => tell('That account can’t be read right now.'))

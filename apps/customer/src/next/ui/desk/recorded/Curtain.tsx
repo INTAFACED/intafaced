@@ -137,8 +137,8 @@ function Next({ now }: { now: RecordedDesk }) {
   const [live] = useState(now.live),
     visits = val(useFeed(live.who))?.as === 'visitor',
     lent = live.borrowed && live.borrowed.address === null;
-  if (visits && live.copy) return <Own copy={live.copy} opens={now.opens} />;
-  if (visits && lent) return <OwnNext live={live} opens={now.opens} />;
+  if (visits && live.copy) return <Own copy={live.copy} opens={now.opens} ahead={now.ahead} />;
+  if (visits && lent) return <OwnNext live={live} opens={now.opens} ahead={now.ahead} />;
   if (visits && live.borrowed) return <TakeAlong />;
   return (
     <div className="ownTrades">

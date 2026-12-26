@@ -1,7 +1,14 @@
 /** What every box of the desk may know while it stands in a recorded hour. Null: it stands at now. */
 import { createContext, useContext } from 'react';
 import type { Dec, Plug, Time } from '../../../plug';
-import type { ReplayDecision, ReplayFutureOutcome, ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../../../plug/replay';
+import type {
+  ReplayDecision,
+  ReplayFrom,
+  ReplayFutureOutcome,
+  ReplayPart,
+  ReplayRunResult,
+  ReplayScenarioPublic,
+} from '../../../plug/replay';
 
 /** The ten minutes with what somebody decided, as far as they have come. */
 export interface Run {
@@ -39,6 +46,8 @@ export interface RecordedDesk {
   readonly weighs: boolean;
   weigh(on: boolean): void;
   back(): void;
+  /** The ten minutes of an account are looked for before anybody asks. */
+  ahead(from: ReplayFrom): void;
   /** The desk of now. Only to read a public account with, and to know whether somebody is signed in. */
   readonly live: Plug;
 }
