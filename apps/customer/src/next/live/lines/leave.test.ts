@@ -191,6 +191,23 @@ describe('leave ("Before you go")', () => {
     expect(unreadLine?.press).toEqual(fallbackDanger.fix);
   });
 
+  // Catches: two wide stops on the same money, each worked out as if the other trade stood still, that together come after the forced close.
+  it('keeps the proposal worked out for the whole account while another trade shares its money', () => {
+    const fix = { do: 'protect', market: 'BTC-PERP', stop: '89300', target: 'keep' } as const;
+    const danger: Danger = { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '1800', fix };
+    const other = { market: 'ETH-PERP', mark: '3000', entry: '3000', size: '1', value: '3000', liquidation: '2500', room: '0.1667' };
+    const press = (marginMode: 'cross' | 'isolated') =>
+      leave(
+        baseFacts({
+          positions: { is: 'known', at: MORNING, value: [makePosition(), makePosition({ ...other, marginMode })] },
+          dangers: { is: 'known', at: MORNING, value: [danger] },
+          worstDay: { 'BTC-PERP': { down: '0.14', up: '0.12' } },
+        }),
+      )?.press;
+    expect(press('cross')).toEqual(fix);
+    expect(press('isolated')).toEqual({ ...fix, stop: '85155' });
+  });
+
   it('stays quiet for a bare trade whose worst day this year would not force-close it (REPLAY no_stop_prod_wd_liq), even with a walk protect fix', () => {
     // Liquidation 26% away, BTC worst day 21.07% -> worst day does NOT close it by force -> quiet proactively.
     const safeBare = makePosition({ liquidation: '66600', room: '0.26' });

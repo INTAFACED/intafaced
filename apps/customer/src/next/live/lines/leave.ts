@@ -11,7 +11,7 @@ import { waitingSize } from '../../base/distance.ts';
 import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
 import { usualStop } from '../../base/usual-stop.ts';
-import { maxRealLossForPosition, unprotectedLine, worstDayStopPrice, wouldWorstDayForceClose } from '../../base/worst-day.ts';
+import { maxRealLossForPosition, unprotectedLine, offeredStop, standsAlone, wouldWorstDayForceClose } from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
 import type { Facts, Line, LineFigure, LinePress } from '../../plug/lines.ts';
 
@@ -83,23 +83,26 @@ function fixForPosition(
   worstDay: import('../../plug/lines.ts').WorstDayMove | null,
 ): LinePress {
   if (cover.is === 'fired') return { open: 'desk', market: pos.market };
-  // For bare trades under the forced-close sentence, prefill min(0.5 × worst day, 0.85 × room)
-  // whenever the coin's worst day is readable; keep today's proposal when history cannot be read.
+  const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
+  const tested = walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market ? walk.fix : null;
+  // For bare trades under the forced-close sentence, prefill min(0.5 × worst day, 0.85 × room) where the trade stands alone on its
+  // money and the coin's worst day is readable; otherwise keep the proposal that was worked out for the whole account.
   if (kindTag === 'no-stop' && (!market || market.open)) {
     const tick = market ? market.priceStep(pos.mark) : '0.01';
-    const wide = worstDayStopPrice({
+    const stop = offeredStop({
       side: pos.side,
       mark: pos.mark,
       liquidation: pos.liquidation,
       room: pos.room,
       worstDay,
       tick,
+      alone: standsAlone(pos, val(facts.positions)),
+      tested: tested?.do === 'protect' ? tested.stop : null,
     });
-    if (wide !== null) return { do: 'protect', market: pos.market, stop: wide, target: 'keep' };
+    if (stop !== null) return { do: 'protect', market: pos.market, stop, target: 'keep' };
   }
   if (danger?.fix) return danger.fix;
-  const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
-  if (walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market) return walk.fix;
+  if (tested) return tested;
   const leavingFix = val(facts.leaving)?.fix ?? null;
   if (leavingFix && 'market' in leavingFix && leavingFix.market === pos.market) return leavingFix;
   if (cover.is === 'part') {

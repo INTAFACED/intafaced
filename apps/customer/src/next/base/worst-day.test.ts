@@ -5,6 +5,8 @@ import { answerQuestion } from './command/questions.ts';
 import { cmp } from './dec.ts';
 import {
   maxRealLossForPosition,
+  offeredStop,
+  standsAlone,
   unprotectedLine,
   worstDayFromBars,
   worstDayFromPastPrices,
@@ -358,5 +360,28 @@ describe('worst-day unprotected risk math', () => {
         tick: '1',
       }),
     ).toBeNull();
+  });
+
+  it('offers the wide stop only alone on its money, and only where its worst fill still comes before the forced close', () => {
+    const one = { side: 'long', mark: '100', liquidation: '81', worstDay: { down: '0.14', up: '0.12' }, tick: '0.01' } as const;
+    expect(offeredStop({ ...one, alone: true, tested: '95' })).toBe('93');
+    expect(offeredStop({ ...one, alone: false, tested: '95' })).toBeNull();
+    // 89.5 could fill at 79.66, behind the forced close at 81: the tested price, and the wide one only where there is none.
+    const wild = { ...one, worstDay: { down: '0.21', up: '0.2' } };
+    expect(offeredStop({ ...wild, alone: true, tested: '95' })).toBe('95');
+    expect(offeredStop({ ...wild, alone: true, tested: null })).toBe('89.5');
+    const short = { ...one, side: 'short', liquidation: '119', worstDay: { down: '0.1', up: '0.2' } } as const;
+    expect(offeredStop({ ...short, alone: true, tested: '105' })).toBe('105');
+    expect(offeredStop({ ...short, liquidation: '123', alone: true, tested: '105' })).toBe('110');
+  });
+
+  it('counts a trade as alone with money of its own, or as the only one on the shared money', () => {
+    const btc = { market: 'BTC-PERP', marginMode: 'cross' } as const;
+    const eth = { market: 'ETH-PERP', marginMode: 'cross' } as const;
+    expect(standsAlone(btc, [btc])).toBe(true);
+    expect(standsAlone(btc, [btc, { ...eth, marginMode: 'isolated' }])).toBe(true);
+    expect(standsAlone({ ...btc, marginMode: 'isolated' }, [btc, eth])).toBe(true);
+    expect(standsAlone(btc, [btc, eth])).toBe(false);
+    expect(standsAlone(btc, null)).toBe(false);
   });
 });
