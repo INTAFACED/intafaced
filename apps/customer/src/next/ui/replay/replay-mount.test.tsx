@@ -780,3 +780,142 @@ test('ReplayRoom titles partial searches "A costly ten minutes" and exhaustive o
   expect(ownPartialText).toContain('A costly ten minutes of yours');
   expect(ownPartialText).not.toContain('Your costliest ten minutes');
 });
+
+// Catches: standing play-account stops omitted from replay-plug/MobileTicket, or public addresses showing fake "no stop" warnings.
+test('replay-plug and MobileTicket surface standing stops honestly and suppress fake no-stop warnings on public addresses', async () => {
+  const withStop: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-with-stop',
+    source: 'practice',
+    orders: [
+      {
+        id: 'stop-1',
+        symbol: 'BTC-PERP',
+        side: 'sell',
+        kind: 'stop',
+        price: '44000',
+        triggerPrice: '48800',
+        size: '2.5',
+        reduceOnly: true,
+      },
+    ],
+  };
+  const publicAddr: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'addr-no-orders',
+    source: 'address',
+    address: '0xeb2c29a8917422b3ff466f74539b206318c40118',
+    orders: [],
+  };
+
+  // 1. Practice scenario with a standing stop exposes stop + armed guard on Desk plug and only warns on truly unprotected ETH.
+  const plugWithStop = createReplayPlug({ scenario: withStop, onDecision: async () => ({ ok: true }) });
+  const posKnown = plugWithStop.positions.read();
+  expect(posKnown.is).toBe('known');
+  if (posKnown.is === 'known') {
+    const btc = posKnown.value.find((p) => p.market === 'BTC-PERP');
+    expect(btc?.stop?.trigger).toBe('48800');
+    expect(btc?.guards?.length).toBe(1);
+    expect(btc?.guards?.[0]?.state).toBe('armed');
+    expect(btc?.guardsRead).toBe('known');
+  }
+  const dangersKnown = plugWithStop.dangers.read();
+  expect(dangersKnown.is).toBe('known');
+  if (dangersKnown.is === 'known') {
+    expect(dangersKnown.value.some((d) => d.market === 'BTC-PERP')).toBe(false);
+    expect(dangersKnown.value.some((d) => d.market === 'ETH-PERP')).toBe(true);
+  }
+
+  // 2. Public Hyperliquid scenario suppresses fake "no stop" dangers while keeping guardsRead: 'known' so Desk protect stays editable.
+  const plugAddr = createReplayPlug({ scenario: publicAddr, onDecision: async () => ({ ok: true }) });
+  const addrDangers = plugAddr.dangers.read();
+  expect(addrDangers.is).toBe('known');
+  if (addrDangers.is === 'known') {
+    expect(addrDangers.value).toHaveLength(0);
+  }
+  const addrPos = plugAddr.positions.read();
+  expect(addrPos.is).toBe('known');
+  if (addrPos.is === 'known') {
+    expect(addrPos.value.every((p) => p.guardsRead === 'known')).toBe(true);
+  }
+
+  // 3. MobileTicket displays standing stop + Remove stop action (sending stopAction: 'none') on practice, and plain note on public addresses.
+  const sent: ReplayDecision[] = [];
+  await act(async () => {
+    root.render(<MobileTicket scenario={withStop} selectedSymbol="BTC-PERP" running={false} onRun={(d) => sent.push(d)} />);
+  });
+  expect(document.body.textContent ?? '').toContain('Standing stop at this minute:');
+  expect(document.body.textContent ?? '').toContain('$48,800');
+  const removeBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Remove stop'));
+  expect(removeBtn).toBeDefined();
+  await act(async () => removeBtn?.click());
+  const runBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Run both futures'));
+  await act(async () => runBtn?.click());
+  expect(sent).toEqual([
+    { kind: 'protect', symbol: 'BTC-PERP', stopAction: 'none', stopPrice: null, targetAction: 'keep', targetPrice: null },
+  ]);
+
+  await act(async () => {
+    root.render(<MobileTicket key="addr-ticket" scenario={publicAddr} selectedSymbol="BTC-PERP" running={false} onRun={() => {}} />);
+  });
+  expect(document.body.textContent ?? '').toContain('Unfilled stops aren’t in public Hyperliquid history.');
+
+  // 4. Waiting entry trigger (reduceOnly: false, buy-stop above a long) must NOT look like a protective stop or silence "no stop".
+  const withEntryTrigger: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-entry-trigger',
+    source: 'practice',
+    orders: [
+      {
+        id: 'entry-stop-1',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        kind: 'stop',
+        price: '51000',
+        triggerPrice: '50500',
+        size: '1',
+        reduceOnly: false,
+      },
+    ],
+  };
+  const plugEntry = createReplayPlug({ scenario: withEntryTrigger, onDecision: async () => ({ ok: true }) });
+  const entryPos = plugEntry.positions.read();
+  expect(entryPos.is).toBe('known');
+  if (entryPos.is === 'known') {
+    const btc = entryPos.value.find((p) => p.market === 'BTC-PERP');
+    expect(btc?.stop).toBeNull();
+    expect(btc?.guards).toEqual([]);
+  }
+  const entryDangers = plugEntry.dangers.read();
+  expect(entryDangers.is).toBe('known');
+  if (entryDangers.is === 'known') {
+    expect(entryDangers.value.some((d) => d.market === 'BTC-PERP')).toBe(true);
+  }
+  const entryOrders = plugEntry.orders.read();
+  expect(entryOrders.is).toBe('known');
+  if (entryOrders.is === 'known') {
+    expect(entryOrders.value).toHaveLength(1);
+  }
+  await act(async () => {
+    root.render(<MobileTicket key="entry-ticket" scenario={withEntryTrigger} selectedSymbol="BTC-PERP" running={false} onRun={() => {}} />);
+  });
+  const entryTicketText = document.body.textContent ?? '';
+  expect(entryTicketText).toContain('Set stop');
+  expect(entryTicketText).not.toContain('Standing stop');
+  expect(entryTicketText).not.toContain('Remove stop');
+
+  // 5. Practice scenario with omitted legacy orders does not falsely raise "no stop" dangers.
+  const incompleteLegacy: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-incomplete-orders',
+    source: 'practice',
+    orders: [],
+    gaps: ['1 older order has incomplete lifecycle history and was left out of the starting book.'],
+  };
+  const plugIncomplete = createReplayPlug({ scenario: incompleteLegacy, onDecision: async () => ({ ok: true }) });
+  const incompleteDangers = plugIncomplete.dangers.read();
+  expect(incompleteDangers.is).toBe('known');
+  if (incompleteDangers.is === 'known') {
+    expect(incompleteDangers.value).toHaveLength(0);
+  }
+});
