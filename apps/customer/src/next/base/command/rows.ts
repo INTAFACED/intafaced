@@ -1609,7 +1609,9 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
     act('alias', r.word ? 'Change its short word…' : 'Give it a short word…', { to: 'ask', ask: askAlias(s, r) });
     if (r.word) act('unword', 'Forget its short word', { to: 'stay', run: () => s.mine.drop(r.word!) });
   }
-  if (s.mine.points(r.id) > 0) act('forget', 'Forget that I use this', { to: 'stay', run: () => s.mine.forget(r.id) });
+  // An answer is no habit: beside it Enter would throw something away instead of doing nothing.
+  if (r.id !== 'question' && s.mine.points(r.id) > 0)
+    act('forget', 'Forget that I use this', { to: 'stay', run: () => s.mine.forget(r.id) });
   const keys = ['enter', 'mod+enter', 'alt+enter'] as const;
   const shown = out.map((a, i) => (i < 3 && !a.key ? { ...a, key: keys[i]! } : a));
   return r.gone ? shown.map((a) => ({ ...a, off: GONE })) : shown;

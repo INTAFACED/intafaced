@@ -608,3 +608,15 @@ it('says what can still hurt, and not what today already cost', () => {
   const reached = { ...offer, words: 'You’ve lost $62,000 today, past your $61,900 limit.', button: 'OK', press: null };
   expect(said({ line: reached, positions: both, orders: [], walk })).toBe('No. You’ve lost $62,000 today, past your $61,900 limit.');
 });
+
+// Catches: "Forget that I use this" on Enter beside "If both stops are hit, …", once an earlier answer had been followed (seen on the beta).
+it('offers nothing to press beside an answer that leads nowhere', () => {
+  const seen = partial<Seen>({
+    plug: basePlug(),
+    mine: partial<Seen['mine']>({ points: () => 3 }),
+    host: { here: () => null, open: () => undefined },
+  });
+  const of = (id: string) => actsOf(seen, partial<Row>({ id, thing: { is: 'step' }, acts: [] })).map((one) => one.id);
+  expect(of('question')).toEqual([]);
+  expect(of('do:other')).toContain('forget');
+});
