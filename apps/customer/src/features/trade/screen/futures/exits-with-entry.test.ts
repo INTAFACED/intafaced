@@ -5,8 +5,7 @@ import type { OrderIntent, VenueLegOutcome, VenueMarket, VenueOrder } from '../.
 import { exitOf } from './exit-figures';
 import { entryAnswer, entryKeyOf, exitWorstPrice, readExitsNow, sentTogether, signsExitsWithEntry, type ExitLeg } from './exits-with-entry';
 import { stopOf } from './position-urgency';
-import { riskOf } from './risk-strip';
-import { stopsLost } from './stop-cover';
+import { isStopOf } from './stop-cover';
 
 const market = { symbol: 'BTC-PERP', kind: 'perpetual', tickSize: '1', triggerSources: ['mark'] } as VenueMarket;
 const VENUE = 'hyperliquid';
@@ -224,8 +223,5 @@ it('an exit that waits for its order is no protection anywhere the desk counts i
   const waits = stop({ waitsForEntry: true, venueClientOrderId: '0x52' });
   expect(stopOf(position, { resting: [waits], protections: [], fills: [] })).toEqual({ kind: 'none' });
   expect(exitOf(position, [waits], 'stop_loss')).toBeNull();
-  expect(riskOf([position], [waits], () => '-500').noStop).toEqual(['BTC-PERP']);
-  const lost = (openOrders: VenueOrder[]) => stopsLost({ positions: [position], openOrders, leaving: new Set(['0x51']) });
-  expect(lost([stop({}), waits])).toEqual([{ position, covers: null }]);
-  expect(lost([stop({}), stop({ venueClientOrderId: '0x52' })])).toEqual([]);
+  expect([isStopOf(position, waits), isStopOf(position, stop({}))]).toEqual([false, true]);
 });

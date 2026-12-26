@@ -1,33 +1,6 @@
-import { netIfClosedAt, openingOf } from '@intafaced/venue-contracts';
+import { netIfClosedAt } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, ZERO, type Scaled } from '../../../../data/decimal';
-import type { VenueFill, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../venue-api';
-
-const withOurs = (rate: VenueMarket['takerFeeBps'] | undefined, status: Pick<VenueUp, 'builder'>): Scaled | null => {
-  if (!rate?.known || !status.builder) return null;
-  const theirs = dec(rate.value);
-  const ours = dec(status.builder.feeBps);
-  return theirs === null || ours === null ? null : add(theirs, ours);
-};
-export function closeFeeBpsOf(market: Pick<VenueMarket, 'takerFeeBps'> | undefined, status: Pick<VenueUp, 'builder'>): Scaled | null {
-  return withOurs(market?.takerFeeBps, status);
-}
-
-function opening(position: VenuePosition, fills: readonly VenueFill[]): { fees: Scaled; trade: string | null } | null {
-  const size = dec(position.size);
-  if (size === null) return null;
-  const mine = fills
-    .filter((f) => f.symbol === position.symbol)
-    .map((f) => ({
-      side: f.side,
-      amount: dec(f.amount) ?? ZERO,
-      venueFee: dec(f.venueFee) ?? ZERO,
-      builderFee: dec(f.builderFee) ?? ZERO,
-      filledAt: new Date(f.filledAt),
-      ...(dec(f.positionBefore ?? null) === null ? {} : { positionBefore: dec(f.positionBefore!)! }),
-    }));
-  const found = openingOf({ side: position.side, size }, mine);
-  return found && { fees: found.fees, trade: found.openedAt?.toISOString() ?? null };
-}
+import type { VenueOrder, VenuePosition } from '../../venue-api';
 
 export type FeeBasis =
   | {
@@ -39,20 +12,6 @@ export type FeeBasis =
       readonly trade: string | null;
     }
   | { readonly ok: false; readonly missing: 'fees' | 'history' };
-
-export function feeBasis(
-  position: VenuePosition,
-  fills: readonly VenueFill[],
-  market: (Pick<VenueMarket, 'takerFeeBps'> & Partial<Pick<VenueMarket, 'makerFeeBps'>>) | undefined,
-  status: Pick<VenueUp, 'builder'>,
-): FeeBasis {
-  const closeFeeBps = closeFeeBpsOf(market, status);
-  if (closeFeeBps === null) return { ok: false, missing: 'fees' };
-  const paid = opening(position, fills);
-  if (paid === null) return { ok: false, missing: 'history' };
-  const restingFeeBps = withOurs(market?.makerFeeBps, status) ?? undefined;
-  return { ok: true, openingFees: paid.fees, closeFeeBps, restingFeeBps, trade: paid.trade };
-}
 
 export function netAt(position: VenuePosition, price: string, basis: FeeBasis, slice?: { size: string; before: string }): string | null {
   if (!basis.ok) return null;
