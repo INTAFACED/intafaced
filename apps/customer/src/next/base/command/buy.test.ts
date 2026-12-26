@@ -134,6 +134,16 @@ it('offers signing in to a visitor who types what only an account can do, and ne
       false,
     ]);
   }
+  // Beside an account that they only look at, the same step says what it brings along.
+  const note = (plug: Plug) => {
+    const box = new Command(plug, { here: () => null, open: () => undefined, owns: true });
+    box.open('stop on everything 5%');
+    return box.read().rows.find((r) => r.id === 'do:in')?.note;
+  };
+  expect(note(out)).toBe('This needs your account.');
+  expect(note({ ...out, mode: 'watching', borrowed: partial<NonNullable<Plug['borrowed']>>({ address: null }) })).toBe(
+    'A new account starts with a copy of this one.',
+  );
 });
 
 // Catches: "ETH isolated", the very words our refusal tells people to type, read as a search, so that Enter puts "eth leverage" there instead (daily run 51675835453).

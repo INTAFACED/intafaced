@@ -262,10 +262,13 @@
     display: inline-flex;
     gap: 3px;
   }
+  /* What it says stands on one line: where the keys don't fit beside it, they go below. */
   & .commandFoot {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    justify-content: flex-end;
+    gap: 4px 8px;
     flex: none;
     min-height: 47px;
     font-size: var(--body);
@@ -273,7 +276,8 @@
     padding: 5px;
   }
   & .commandFoot > span {
-    flex: 1;
+    flex: 1 1 auto;
+    max-width: calc(100% - 24px);
     font-size: var(--sm);
     color: var(--soft);
     overflow-wrap: anywhere;
