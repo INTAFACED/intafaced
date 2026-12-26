@@ -4,8 +4,10 @@
  */
 import { flushSync } from 'react-dom';
 
-type Fold = (change: () => void, whole: boolean) => boolean;
+type Fold = (change: () => void, there?: string) => boolean;
 let fold: Fold | null = null;
+/** What came of a decision, on Home. */
+export const RESULT = '.glass :is(.rp-done-grid, .rp-race-grid)';
 /** For the page alone. */
 export function lendFold(one: Fold): () => void {
   fold = one;
@@ -15,9 +17,10 @@ export function lendFold(one: Fold): () => void {
 }
 /**
  * `change` takes the desk away and brings what comes, at once. It is called exactly once, also where nothing moves (less movement asked for, no desk there).
- * `whole`: all 420 ms of it, for a moment that is seen once. Without it, only the first time in a visit, and short after that.
+ * `there`: what has to stand below it before the desk goes. Such a moment is seen once and takes all 420 ms. Without it they are for the first time in a
+ * visit, and it is short after that.
  */
-export function foldDesk(change: () => void, whole = false): void {
+export function foldDesk(change: () => void, there?: string): void {
   const now = (): void => flushSync(change);
-  if (!fold?.(now, whole)) now();
+  if (!fold?.(now, there)) now();
 }

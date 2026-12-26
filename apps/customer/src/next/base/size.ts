@@ -75,33 +75,14 @@ function choose(name: string, size: number | null): void {
   }
 }
 /** `vw` and `vh` don't follow the size, so the styles take the window's width and height from here. */
-function wear({ style }: HTMLElement, size: number, zoom = size): void {
-  style.zoom = String(zoom);
-  style.setProperty('--vw', `calc(1vw / ${size})`);
-  style.setProperty('--vh', `calc(1vh / ${size})`);
-}
-const bare = ({ style }: HTMLElement): void => {
-  for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
-};
 function dress(doc: Document): void {
-  if (now === null) bare(doc.documentElement);
-  else wear(doc.documentElement, now);
-}
-/** What a page would open at. */
-const opensAt = (name: string, first: First): number => own(name) ?? first[monitor()];
-/**
- * The page takes the size of the one that comes next, and `el` keeps the one it has: nothing on the screen changes. A picture the browser takes of the
- * page (`startViewTransition`) is dropped when the page changes its size in it. Returns what gives `el` back to the page.
- */
-export function sizeAhead(el: HTMLElement, name: string, first: First): () => void {
-  const is = sizeOf(el.ownerDocument),
-    next = opensAt(name, first);
-  if (is === next) return () => undefined;
-  wear(el, is, is / next);
-  wear(el.ownerDocument.documentElement, next);
-  // Laid out here, or the browser would still count the old size as the one the picture began with.
-  void el.offsetWidth;
-  return () => bare(el);
+  const { style } = doc.documentElement;
+  if (now === null) for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
+  else {
+    style.zoom = String(now);
+    style.setProperty('--vw', `calc(1vw / ${now})`);
+    style.setProperty('--vh', `calc(1vh / ${now})`);
+  }
 }
 /** A window of our own beside this one is drawn at the same size. */
 export const dressed = (win: Window): Window => {
@@ -109,7 +90,7 @@ export const dressed = (win: Window): Window => {
   return win;
 };
 function draw(): void {
-  now = kept && opensAt(kept.name, kept.first);
+  now = kept && (own(kept.name) ?? kept.first[monitor()]);
   dress(document);
   for (const win of beside) if (!win.closed) dress(win.document);
   // As when the browser itself zooms: whoever measured the page measures it again.

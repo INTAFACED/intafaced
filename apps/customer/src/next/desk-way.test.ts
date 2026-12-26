@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { way as moves } from './base/way';
 import { openWay } from './desk-way';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -255,6 +256,41 @@ describe('openWay (instant Desk entry)', () => {
       expect(painted).toBeLessThanOrEqual(30);
       expect(hidden.getAttribute('style')).toBe('display: none !important;');
       expect([desk.className, desk.inert, desk.hasAttribute('aria-hidden')]).toEqual(['summit', false, false]);
+    } finally {
+      way.close();
+    }
+  });
+
+  // Catches: the desk of a recorded trade was gone before its result had come, and for a moment nobody saw anything but an empty Home.
+  it.each([
+    ['as soon as the result is there', true],
+    ['after 900 ms, if it never comes', false],
+  ])('keeps the desk until what it is told to wait for stands, and lets it go %s', (_, comes) => {
+    const way = openWay();
+    try {
+      const desk = mountFakeDesk(),
+        change = vi.fn(() => {
+          desk.style.setProperty('display', 'none', 'important');
+          document.body.insertAdjacentHTML('beforeend', '<main class="glass"><button class="door"></button></main>');
+        });
+      expect(way.go('out', change, '.glass .result')).toBe(true);
+      const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!,
+        gone = () => desk.style.clipPath;
+      tick();
+      const whole = gone();
+      for (let i = 1; i < 50; i += 1) tick();
+      // Neither a key nor a press lets anybody look below it yet.
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      over.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      expect([over.hidden, desk.style.display, gone(), moves.runs]).toEqual([false, '', whole, true]);
+      if (comes) document.querySelector('.glass')!.insertAdjacentHTML('beforeend', '<div class="result"></div>');
+      let painted = 0;
+      while (!over.hidden && painted < 90 && tick()) painted += 1;
+      const wait = comes ? 0 : 900 / 16 - 50;
+      expect(painted).toBeGreaterThanOrEqual(20 + Math.floor(wait));
+      expect(painted).toBeLessThanOrEqual(32 + Math.ceil(wait));
+      expect([over.hidden, desk.style.display, moves.runs]).toEqual([true, 'none', false]);
+      expect(change).toHaveBeenCalledTimes(1);
     } finally {
       way.close();
     }

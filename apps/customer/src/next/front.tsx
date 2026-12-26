@@ -29,9 +29,8 @@ import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
-import { lendFold } from './base/fold-desk';
+import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
-import { fold } from './enter/fold';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -279,7 +278,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay(),
-      lent = lendFold((change, whole) => it.go('out', change, whole));
+      lent = lendFold((change, there) => it.go('out', change, there));
     between.current = it;
     return () => {
       lent();
@@ -351,8 +350,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
       // A key normally ends the reveal. If it arrived during the import, or the browser itself already showed the way there, nothing is left to animate.
-      if (way === 'out' && !shown && outcomeWaits() && fold(change, FIRST.home)) return;
-      if (!between.current?.go(shown || entry?.hasSide() ? null : way, change)) change();
+      // What came of a recorded trade stands there before the desk goes: nobody looks at an empty Home.
+      const there = way === 'out' && outcomeWaits() ? RESULT : undefined;
+      if (!between.current?.go(shown || entry?.hasSide() ? null : way, change, there)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
     if (here[target]) {
