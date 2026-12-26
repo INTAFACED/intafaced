@@ -41,9 +41,10 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
   `test/e2e/practice.test.ts`). The switches that the tests use are shut there.
 - **Nobody has to wait for the night.** The leader presses **Close today now**, and within seconds the day so far stands there with its exact pay
   and its members. It is the same count that closes the day at night, only without the hour it otherwise waits. What is traded afterwards is
-  counted when the whole day closes, and that takes the place of the first count, so every trade is in it once. It works once for each group and
-  UTC day, so no leader can cut a day into minutes and read a single trade out of it. The service and the database hold both limits, and outside
-  practice the service refuses it (`statement.closes_by_itself`, `test/e2e/close-today.test.ts`).
+  counted when the whole day closes, and that takes the place of the first count, so every trade is in it once. Until then the hours of that
+  day say nothing more. It works once for each group and UTC day, so no leader can cut a day into minutes and read a single trade out of it.
+  The service and the database hold both limits, and outside practice the service refuses it (`statement.closes_by_itself`,
+  `test/e2e/close-today.test.ts`).
 - **Times are the reader's own.** A day stays a UTC day for everybody, because the exchange counts by it, and the page says when that is on their
   clock.
 - **One person can play both sides in one window.** The browser keeps a wallet for the leader and one for the member of each group, and changes
