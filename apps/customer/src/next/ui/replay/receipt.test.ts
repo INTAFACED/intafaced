@@ -8,7 +8,17 @@ import type {
   ReplayScenarioPublic,
   ReplayStepMarks,
 } from '../../plug/replay';
-import { cents, displayedChange, fillTotals, lostInThem, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
+import {
+  cents,
+  displayedChange,
+  fillTotals,
+  lostInThem,
+  marketRows,
+  receiptView,
+  stepBreakdown,
+  theTrades,
+  visibleStepMarkets,
+} from './receipt';
 
 // A one-cent chart mismatch and a one-cent public rebate mismatch both appeared on the recorded walkthrough.
 it('subtracts the same displayed balances on the chart and labels the cent left by a rebate', () => {
@@ -26,11 +36,12 @@ it('says of the trades the very sum that the result says of doing nothing', () =
 });
 
 // Catches: "its trades lost $1,623.54" about an account that lost $3,790.97, because it traded in the middle (a lent one on the beta, 27 Dec 2026).
-it('names no sum where the account itself came out elsewhere, or nobody knows where', () => {
+it('says that the sum is of trades left alone where the account itself came out elsewhere, or nobody knows where', () => {
   const held = { trades: 4, startMs: 0, endMs: 600_000, way: [], from: '91260.584', to: '89637.048' };
-  expect(lostInThem({ ...held, traded: '-3790.969688' })).toBeNull();
-  expect(lostInThem({ ...held, traded: null })).toBeNull();
-  expect(lostInThem({ ...held, traded: '-1623.53605' })).toBe('1623.53');
+  expect(lostInThem({ ...held, traded: '-3790.969688' })).toBe('1623.53');
+  expect(theTrades({ ...held, traded: '-3790.969688' }, 'Its')).toBe('Left alone, its 4 trades');
+  expect(theTrades({ ...held, traded: null }, 'your')).toBe('left alone, your 4 trades');
+  expect(theTrades({ ...held, traded: '-1623.53605' }, 'Its')).toBe('Its 4 trades');
 });
 
 // Catches: the receipt passing a wrong row or column just because the net difference matches.

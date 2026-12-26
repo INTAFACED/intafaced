@@ -59,7 +59,7 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
       </p>
       {began ? (
         <button type="button" className={look} disabled={turns} onClick={turn}>
-          {turns ? 'Opening…' : `Go back to ${clockTime(began, 'device', { bare: true })}`}
+          {turns ? 'Opening…' : 'Replay these ten minutes'}
         </button>
       ) : again ? (
         <button type="button" className={look} onClick={again}>
@@ -113,7 +113,7 @@ function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs 
         {fault || `This desk goes back to ${at}. What would you have done?`}
       </p>
       <button type="button" className="primary lead" disabled={turns} onClick={turn}>
-        {turns ? 'Opening…' : `Go back to ${at}`}
+        {turns ? 'Opening…' : 'Replay these ten minutes'}
       </button>
     </>
   );

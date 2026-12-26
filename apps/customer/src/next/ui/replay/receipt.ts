@@ -5,20 +5,24 @@ import type { ReplayFutureOutcome, ReplayHeld, ReplayPosition, ReplayRunResult, 
 export const cents = (value: string) => round(value, 2, 'half-up');
 export const displayedChange = (end: string, start: string) => sub(cents(end), cents(start));
 
-/** Somebody who traded in the middle of it came out elsewhere. Up to this share of it that is a fee or a fill, and the trades did lose what is said. */
 const SAME = '0.01';
-/**
- * What the trades of that moment lost in the ten minutes, to the cent as the result will say it. Null: they lost nothing, nobody knows, or the account
- * itself came out elsewhere, because it closed or added something on the way.
- */
+/** What the trades of that moment lose in the ten minutes when nobody touches them, to the cent as the result will say it. Null: nothing, or nobody knows. */
 export function lostInThem(held: ReplayHeld | null | undefined): Dec | null {
-  if (!held || held.traded === null) return null;
+  if (!held) return null;
   const by = displayedChange(held.to, held.from);
-  return cmp(by, '0') < 0 && cmp(abs(sub(held.traded, by)), mul(abs(by), SAME, 'half-up')) <= 0 ? abs(by) : null;
+  return cmp(by, '0') < 0 ? abs(by) : null;
 }
-/** "Its 4 trades", and "Its trade" where it had only one. */
-export const theTrades = (held: ReplayHeld, whose: 'Its' | 'its' | 'your'): string =>
-  held.trades === 1 ? `${whose} trade` : `${whose} ${held.trades} trades`;
+/** The account did just that: it came out where they did. */
+function leftThem({ from, to, traded }: ReplayHeld): boolean {
+  const by = displayedChange(to, from);
+  return traded !== null && cmp(abs(sub(traded, by)), mul(abs(by), SAME, 'half-up')) <= 0;
+}
+/** "Its 4 trades", and "Its trade" where it had only one. Where the account closed or added something on the way it says whose sum this is: "Left alone, its 4 trades". */
+export function theTrades(held: ReplayHeld, whose: 'Its' | 'its' | 'your' | 'these'): string {
+  const them = held.trades === 1 ? (whose === 'these' ? 'this trade' : `${whose} trade`) : `${whose} ${held.trades} trades`;
+  if (leftThem(held)) return them;
+  return `${whose === 'Its' ? 'Left' : 'left'} alone, ${them.replace('Its', 'its')}`;
+}
 
 /** A negative fee is a rebate. Keep the rounded net and expose any cent left by the two displayed inputs. */
 export function fillTotals(gross: string, fee: string) {

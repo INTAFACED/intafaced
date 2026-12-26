@@ -7,7 +7,7 @@ import type { Dec, Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { cash, costs, farOff, price, tone, units, usePlug } from '../core';
 import type { RecordedDesk } from './now';
-import { lostInThem } from '../../replay/receipt';
+import { lostInThem, theTrades } from '../../replay/receipt';
 import { roomOf, roundUp, type Rung } from './steps';
 import { Worth, type Way } from './Worth';
 
@@ -145,6 +145,7 @@ export function Decide({
     theirs = now.scenario.source !== 'recorded',
     /** Of a real account it isn't hidden: they came for this very sum. */
     lost = lostInThem(now.held),
+    said = now.held ? theTrades(now.held, 'these') : '',
     room = useMemo(() => roomOf(now.scenario, r), [now.scenario, r]),
     closes = p.preview({ do: 'close', market: r.market, share: '1', kind: 'market' }),
     everything = many ? p.preview({ do: 'close all' }) : null,
@@ -233,8 +234,8 @@ export function Decide({
       <h2>
         {lost ? (
           <>
-            {many ? `These ${all.length} trades lose` : 'This trade loses'} <span className="neg">{cash(lost)}</span> in the next ten
-            minutes.
+            {said.charAt(0).toUpperCase() + said.slice(1)} {many ? 'lose' : 'loses'} <span className="neg">{cash(lost)}</span> in the next
+            ten minutes.
           </>
         ) : (
           holds(now.scenario)
