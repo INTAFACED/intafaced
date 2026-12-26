@@ -20,12 +20,20 @@ export const WORDS = {
   works: { todo: 'Stop it, or wait until it is done.' },
 };
 
+/** The judge counts with the forced close at the end of the night, its fees paid. The one of now can still lie behind every stop. */
+const beforeForcedNow = ({ open, loose, pos }: Row): boolean => {
+  const { forced } = open;
+  return forced !== null && loose.length > 0 && loose.every(({ price }) => BigInt(pos.dir) * (price - forced) > 0n);
+};
+
 function whatIsWrong(r: Row): string {
   const name = shortName(r.open.market);
   switch (r.what) {
     case 'small stop':
       return `The ${name} ${r.outs.length === 1 ? 'stop covers' : 'stops cover'} only ${num(min(r.open.size, sum(r.outs.map(({ size }) => size))))} of ${num(r.open.size)}.`;
     case 'late stop':
+      if (r.upTo === null && beforeForcedNow(r))
+        return `The ${name} stop is only just ahead of the forced close, and a day of fees can put the forced close first.`;
       return r.upTo === null
         ? `The ${name} stop comes too late. The exchange closes you first.`
         : `The ${name} stop holds until ${pct(r.upTo - (r.upTo % (ONE / 1000n)))} past its price. In a crash it can fill worse, and the exchange closes you first.`;
