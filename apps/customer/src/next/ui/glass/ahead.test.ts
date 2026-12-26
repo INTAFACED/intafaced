@@ -150,7 +150,7 @@ it('a list of the hidden Home holds all of its lines before anybody sees it', as
   const root = createRoot(document.body.firstElementChild!),
     home = h('div', { className: 'glass' }, h(List)),
     show = (mode: 'hidden' | 'visible') =>
-      act(async () => root.render(h(BoxesAhead, null, h(Activity, { mode }, h('canvas', { className: 'pool' }), home))));
+      act(async () => root.render(h(BoxesAhead, { children: h(Activity, { mode }, h('canvas', { className: 'pool' }), home) })));
   alone(true);
   await show('hidden');
   const lines = (): number => document.querySelectorAll('.glass p').length,
