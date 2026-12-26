@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
 import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
+import type { Me } from '../plug/person.ts';
 import type { Agent, Rules } from '../plug/rest.ts';
 import type { SafeMoneyStatus } from '../plug/safe-money.ts';
 import type { Leaving } from '../plug/waits.ts';
@@ -626,4 +627,30 @@ test('Enter on Back is left to that button, which goes back and does nothing els
   } finally {
     vi.useRealTimers();
   }
+});
+// Catches: "Review" on a button that does it at once, and "Open" on one that asks first.
+test('the button says whether a press asks first or does it at once', () => {
+  const { rest } = agentStop(),
+    unread = cell<never>(),
+    { type } = search(true, false, null, {
+      rest,
+      person: partial<NonNullable<Plug['person']>>({
+        can: (what) => what === 'be findable',
+        me: cell(known(partial<Me>({ handle: 'nia', findable: false, handleChanges: null }))),
+        before: () => ({ takes: [], refused: null }),
+        standing: unread,
+        security: unread,
+        devices: unread,
+        keys: unread,
+        traders: unread,
+        telling: unread,
+        settings: unread,
+      }),
+    }),
+    word = () => box.querySelector('.main-do')?.textContent ?? '';
+  type('stop all agents');
+  expect(word()).toMatch(/^Review/);
+  type('find me by my handle');
+  expect(box.textContent).toContain('Let others find me by my handle');
+  expect(word()).toMatch(/^Do it/);
 });

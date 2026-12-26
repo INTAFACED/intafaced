@@ -1191,8 +1191,12 @@ const firstOf = (all: readonly Entry[], i: number, text: string): number => {
   const next = all[i]?.off && !/\s/.test(text.trim()) ? all.findIndex((e) => !e.off && e.row?.thing.is === 'market') : -1;
   return next >= 0 ? next : i;
 };
-/** What it does is worked out at the press, and read before anything happens. */
-const confirms = (r: Found | undefined): boolean => (r?.do ?? r?.acts?.[0]?.do)?.to === 'late';
+/** What the press really does: it opens something to be read first, or it does it at once. Working it out only reads. */
+const lands = (r: Found | undefined): string => {
+  const d = r?.do ?? r?.acts?.[0]?.do,
+    now = d?.to === 'late' ? d.make() : d;
+  return now?.to === 'ask' ? 'Review' : now?.to === 'work' || now?.to === 'stay' ? 'Do it' : 'Open';
+};
 const verb = (e: Entry, plug: Plug): string => {
   const p = e.page;
   return e.say
@@ -1209,9 +1213,9 @@ const verb = (e: Entry, plug: Plug): string => {
               ? 'Review'
               : p?.k === 'people'
                 ? 'Choose who'
-                : !p && confirms(e.row)
-                  ? 'Review'
-                  : 'Open';
+                : p
+                  ? 'Open'
+                  : lands(e.row);
 };
 // ---- what the chosen one is, or would do
 const Plain = ({ sign, title, words }: { sign: string; title: string; words: string }): JSX.Element => (
