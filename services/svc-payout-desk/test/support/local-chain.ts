@@ -2,7 +2,6 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { sleep } from '@intafaced/contracts/sleep';
 import {
   createTestClient,
   encodeFunctionData,
@@ -72,8 +71,8 @@ function anvilPath(): string {
 export type LocalClient = TestClient<'anvil', HttpTransport, typeof CHAIN, HDAccount> &
   PublicActions<HttpTransport, typeof CHAIN, HDAccount> &
   WalletActions<typeof CHAIN, HDAccount>;
-function chainClient(url: string): LocalClient {
-  return createTestClient({ mode: 'anvil', chain: CHAIN, transport: http(url), account: localAccount(9), pollingInterval: 50 })
+function chainClient(url: string, patience = {}): LocalClient {
+  return createTestClient({ mode: 'anvil', chain: CHAIN, transport: http(url, patience), account: localAccount(9), pollingInterval: 50 })
     .extend(publicActions)
     .extend(walletActions);
 }
@@ -107,13 +106,11 @@ export async function startAnvil({
   finalAfter,
   command = [anvilPath()],
   more = [],
-  withinMs = 60_000,
 }: {
   port: number;
   finalAfter: number;
   command?: readonly string[];
   more?: readonly string[];
-  withinMs?: number;
 }): Promise<Anvil> {
   const url = `http://127.0.0.1:${port}`;
   const [program = '', ...before] = command;
@@ -136,18 +133,15 @@ export async function startAnvil({
     { stdio: 'ignore' },
   );
   let stopping = false;
-  let ended = false;
   // Also when the tests end by an error or are told to stop.
   const last = () => child.kill('SIGKILL');
   process.once('exit', last);
   const gone = new Promise<void>((resolve) => {
     child.once('error', (err) => {
       process.stderr.write(`THE LOCAL CHAIN DID NOT START: ${err.message}\n`);
-      ended = true;
       resolve();
     });
     child.once('exit', (code, signal) => {
-      ended = true;
       // Everything after this fails in odd ways, so say what it was.
       if (!stopping)
         process.stderr.write(`THE LOCAL CHAIN DIED: code ${code}, signal ${signal}
@@ -156,18 +150,18 @@ export async function startAnvil({
     });
   });
   const client = chainClient(url);
-  const answers = () =>
-    client.getChainId().then(
-      () => true,
-      () => false,
-    );
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- another program is starting, and it says nothing until it answers
-  for (const end = Date.now() + withinMs; !(await answers()); await sleep(100)) {
-    if (ended) throw new Error('the local chain ended before it answered');
-    if (Date.now() > end) {
-      last();
-      throw new Error('the local chain did not answer in time');
-    }
+  // Its first question is asked again for most of a minute, each time after twice as long.
+  const answers = chainClient(url, { retryCount: 9, retryDelay: 100 }).getChainId();
+  try {
+    await Promise.race([
+      answers,
+      gone.then(() => {
+        throw new Error('the local chain ended before it answered');
+      }),
+    ]);
+  } catch (err) {
+    last();
+    throw err;
   }
   return {
     url,
