@@ -226,17 +226,22 @@ const poll = async (what, ms, done) => {
  * Moves `parts` (in their start order) from the version that runs to the one that lies beside it. The new processes load first,
  * while the old ones serve. Then `pause` shuts the door, the first part of `drain` stops and so finishes what it was asked,
  * every other old process stops, the `steps` (processes that change the tables and end) run, and the new ones are let in. No old
- * part ever runs next to a new one.
+ * part ever runs next to a new one. `host`: the process that several parts share, where that one is new too. It loads them beside
+ * the old one as well (`load`), takes its place once that one is gone (`enter`), and ends if the switch doesn't get that far
+ * (`drop`). A part in it has its own `letIn`.
  */
 export async function switchParts(
   parts,
-  { dir, spawn, alive, stop, keep, pause, gone = [], steps = [], migrated, healthy, drain, loadMs = 240_000 },
+  { dir, spawn, alive, stop, keep, pause, gone = [], steps = [], migrated, healthy, drain, host = null, loadMs = 240_000 },
 ) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const at = (part) => path.join(dir, part.name);
-  const loading = [...steps, ...parts].filter((part) => !part.rust);
+  const loading = [...steps, ...parts].filter((part) => !part.rust && !part.letIn);
   const started = new Map();
   let shut = false;
+  let entered = false;
+  const hostLoads = host?.load();
+  hostLoads?.catch(() => {});
   try {
     for (const part of loading)
       started.set(
@@ -252,16 +257,20 @@ export async function switchParts(
         if (!alive(started.get(part))) throw new Error(`${part.name}: the new version ended while it loaded`);
         return fs.existsSync(`${at(part)}.ready`);
       });
+    await hostLoads;
     shut = true;
     const t0 = Date.now();
     await pause();
     for (const part of parts.filter((p) => p.name === drain)) await stop(part);
     await Promise.all([...parts.filter((p) => p.name !== drain), ...gone].map(stop));
+    await host?.enter();
+    entered = true;
     const run = (part) => (part.rust ? started.set(part, spawn(part, part.argv, part.env)) : fs.writeFileSync(`${at(part)}.go`, ''));
     steps.forEach(run);
     for (const step of steps) await poll(`${step.name}: changing the tables`, loadMs, () => !alive(started.get(step)));
     await migrated();
     const letIn = async (part) => {
+      if (part.letIn) return healthy(part, await part.letIn());
       run(part);
       keep(part, started.get(part));
       await healthy(part, started.get(part));
@@ -277,6 +286,7 @@ export async function switchParts(
     return Date.now() - t0;
   } catch (err) {
     for (const [part, rec] of started) if (!fs.existsSync(`${at(part)}.go`) && alive(rec)) process.kill(rec.pid, 'SIGKILL');
+    if (!entered) host?.drop();
     err.shut = shut;
     throw err;
   } finally {

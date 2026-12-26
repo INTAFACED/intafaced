@@ -38,6 +38,8 @@ export const HOST_SCRIPT = fileURLToPath(import.meta.url);
 const REPO = path.resolve(path.dirname(HOST_SCRIPT), '..', '..');
 
 export const hostSocketPath = (stateDir) => path.join(stateDir, 'run', 'host.sock');
+/** Where a host answers that loads beside the one in charge. Its own name: a socket's first path is unlinked when it closes. */
+export const besideSocketPath = (stateDir, pid) => path.join(stateDir, 'run', `host-${pid}.sock`);
 export const hostArgv = (stateDir, execPath = process.execPath) => [execPath, HOST_SCRIPT, stateDir];
 
 export function isHostArgv(argv, repo, stateDir) {
@@ -48,6 +50,16 @@ export function isHostArgv(argv, repo, stateDir) {
     argv[2] === stateDir
   );
 }
+
+const HELPER_FILES = {
+  invitation: './local-test-site.mjs',
+  apex: './local-test-site.mjs',
+  'rail-statements': './local-test-rail-statements.mjs',
+  'test-wallet-provider': './local-test-wallet-provider.mjs',
+  'test-venue': './local-test-venue.mjs',
+  'test-venue-b': './local-test-venue.mjs',
+  chain: './local-test-chain.mjs',
+};
 
 const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\//i;
 
@@ -216,7 +228,9 @@ function readJsonBody(req) {
 }
 
 function runHost(stateDir) {
-  const sockPath = hostSocketPath(stateDir);
+  // A new version loads in a host beside the one that serves, and takes its place only once that one is gone (`/enter`).
+  let sockPath = process.env.STACK_HOST_BESIDE ? besideSocketPath(stateDir, process.pid) : hostSocketPath(stateDir);
+  delete process.env.STACK_HOST_BESIDE;
   const logsDir = path.join(stateDir, 'logs');
   const hostStartedAt = new Date().toISOString();
   const hostKernelStart = readKernelStart(process.pid) ?? undefined;
@@ -392,7 +406,20 @@ function runHost(stateDir) {
     }
     return servicePrefixes.get(name);
   };
+  /** Entries that load without running: their imports are done, their own first line waits until the unit is let in. */
+  const held = new Map();
+  const HOLD = 'intafacedHostHold';
+  globalThis[HOLD] = (url) => {
+    const { reached, letIn } = held.get(url);
+    held.delete(url);
+    reached();
+    return letIn;
+  };
   registerHooks({
+    load(url, context, nextLoad) {
+      const loaded = nextLoad(url, context);
+      return held.has(url) ? { ...loaded, source: `await globalThis.${HOLD}(import.meta.url);${loaded.source}` } : loaded;
+    },
     resolve(specifier, context, nextResolve) {
       const res = nextResolve(specifier, context);
       const parent = context.parentURL;
@@ -528,24 +555,14 @@ function runHost(stateDir) {
     return 'stopped';
   }
 
-  async function startUnit({ name, kind = 'service', entry, env = {}, helperArgs = {} }) {
-    if (!name || typeof name !== 'string') throw new Error('name is required');
-    if (env.OTEL_ENABLED === 'true') {
-      if (otelOwner && otelOwner !== name) {
-        throw new Error(`OTEL_ENABLED=true already owned by ${otelOwner}; cannot enable for ${name} in shared host`);
-      }
-      otelOwner = name;
-    }
-    if (units.has(name)) await stopUnit(name);
-
-    const gen = ++genCounter;
+  function newUnit(name, env) {
     let exitResolve;
     const exitPromise = new Promise((resolve) => {
       exitResolve = resolve;
     });
-    const ctx = {
+    return {
       name,
-      gen,
+      gen: ++genCounter,
       env: { ...env },
       logSink: createLogSink(path.join(logsDir, `${name}.log`)),
       signals: { SIGTERM: [], SIGINT: [], beforeExit: [] },
@@ -558,35 +575,83 @@ function runHost(stateDir) {
       exitPromise,
       exitResolve,
     };
+  }
+  const entryUrl = (ctx, entry) => `${pathToFileURL(entry).href}?svc=${encodeURIComponent(ctx.name)}&gen=${ctx.gen}`;
+
+  /** Loaded and not running: what `loadUnit` made ready for `startUnit`. */
+  const waiting = new Map();
+
+  /** Loads all that a unit imports, so that letting it in later costs only its own start. */
+  async function loadUnit({ name, kind = 'service', entry, env = {} }) {
+    if (!name || typeof name !== 'string') throw new Error('name is required');
+    if (kind === 'helper') {
+      if (HELPER_FILES[name]) await loadHelperModule(HELPER_FILES[name]);
+      return { ok: true };
+    }
+    const ctx = newUnit(name, env),
+      url = entryUrl(ctx, entry);
+    let open;
+    const letIn = new Promise((resolve) => {
+      open = resolve;
+    });
+    const reached = new Promise((resolve) => held.set(url, { reached: resolve, letIn }));
+    const ran = svcAls.run(ctx, () => import(url));
+    ran.catch(() => {});
+    try {
+      await Promise.race([reached, ran]);
+    } catch (err) {
+      held.delete(url);
+      ctx.logSink.write(`host: ${name} failed to load: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
+      ctx.logSink.close();
+      throw err;
+    }
+    waiting.set(name, { ctx, open, ran });
+    return { ok: true };
+  }
+
+  async function startUnit({ name, kind = 'service', entry, env = {}, helperArgs = {} }) {
+    if (!name || typeof name !== 'string') throw new Error('name is required');
+    if (env.OTEL_ENABLED === 'true') {
+      if (otelOwner && otelOwner !== name) {
+        throw new Error(`OTEL_ENABLED=true already owned by ${otelOwner}; cannot enable for ${name} in shared host`);
+      }
+      otelOwner = name;
+    }
+    if (units.has(name)) await stopUnit(name);
+
+    const loaded = waiting.get(name);
+    waiting.delete(name);
+    const ctx = loaded?.ctx ?? newUnit(name, env);
+    ctx.env = { ...env };
     units.set(name, ctx);
 
     try {
       if (kind === 'service') {
-        const url = `${pathToFileURL(entry).href}?svc=${encodeURIComponent(name)}&gen=${gen}`;
-        await svcAls.run(ctx, () => import(url));
+        loaded?.open();
+        await (loaded?.ran ?? svcAls.run(ctx, () => import(entryUrl(ctx, entry))));
       } else if (kind === 'helper') {
         await svcAls.run(ctx, async () => {
           if (name === 'invitation' || name === 'apex') {
-            const site = await loadHelperModule('./local-test-site.mjs');
+            const site = await loadHelperModule(HELPER_FILES[name]);
             const server = await listening(site.serveCustomer(helperArgs.port, site.SITES[name]));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'rail-statements') {
-            const rail = await loadHelperModule('./local-test-rail-statements.mjs');
+            const rail = await loadHelperModule(HELPER_FILES[name]);
             const server = await listening(rail.serveRailStatements(helperArgs));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'test-wallet-provider') {
-            const wallet = await loadHelperModule('./local-test-wallet-provider.mjs');
+            const wallet = await loadHelperModule(HELPER_FILES[name]);
             const started = await wallet.serveTestWalletProvider(helperArgs);
             ctx.customClose = () => closeServer(started.server);
           } else if (name === 'test-venue' || name === 'test-venue-b') {
-            const venue = await loadHelperModule('./local-test-venue.mjs');
+            const venue = await loadHelperModule(HELPER_FILES[name]);
             const started = await venue.serveTestVenue(helperArgs);
             ctx.customClose = async () => {
               if (typeof started.close === 'function') await started.close();
               else if (started.server) await closeServer(started.server);
             };
           } else if (name === 'chain') {
-            const chain = await loadHelperModule('./local-test-chain.mjs');
+            const chain = await loadHelperModule(HELPER_FILES[name]);
             const started = await chain.serveChain(env);
             ctx.customClose = () => started.close();
           } else {
@@ -658,6 +723,14 @@ function runHost(stateDir) {
           bootUrlValues,
           memory: process.memoryUsage(),
         });
+      }
+      if (req.method === 'POST' && url.pathname === '/load') {
+        return send(200, await loadUnit(await readJsonBody(req)));
+      }
+      if (req.method === 'POST' && url.pathname === '/enter') {
+        fs.renameSync(sockPath, hostSocketPath(stateDir));
+        sockPath = hostSocketPath(stateDir);
+        return send(200, { ok: true });
       }
       if (req.method === 'POST' && url.pathname === '/start') {
         const payload = await readJsonBody(req);
