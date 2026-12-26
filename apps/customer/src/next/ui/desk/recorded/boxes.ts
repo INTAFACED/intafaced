@@ -6,7 +6,7 @@
 import { cmp, mul } from '../../../base/dec.ts';
 import type { MarketId } from '../../../plug.ts';
 import type { ReplayScenarioPublic } from '../../../plug/replay.ts';
-import { type Box, type Desk, type Kinds, knows, type Ready, ready, type Width, widthOf } from '../boxes/desks.ts';
+import { type Box, type Desk, type Kinds, knows, ready, type Width, widthOf } from '../boxes/desks.ts';
 import { groupOf, ids, type Id, isGroup, type Node, stand } from '../boxes/layout.ts';
 
 const OTHERS = /^chart[2-9]$/;
@@ -47,8 +47,9 @@ function chartWide(d: Desk, w: number, h: number, kinds: Kinds): number {
   const at = groupOf(d.tree, 'chart1');
   return (at && stand(d.tree, { x: 0, y: 0, w, h }, knows(d.boxes, kinds)).groups.get(at.g)?.w) ?? 0;
 }
-export function recordedDesk(w: number, h: number, kinds: Kinds, main: MarketId, second: MarketId | null, like: Ready = 'open'): Desk {
-  const now = ready(like, w, h, kinds),
+export function recordedDesk(w: number, h: number, kinds: Kinds, main: MarketId, second: MarketId | null): Desk {
+  // Also for whoever sits at another desk, as after the film: beside its book and its tape the hour would have no room for its question.
+  const now = ready('open', w, h, kinds),
     other = second !== null && chartWide(now, w, h, kinds) >= ENOUGH ? second : null,
     tree = turned(now.tree, other !== null) ?? now.tree;
   const boxes: Record<Id, Box> = {};
@@ -70,8 +71,6 @@ export function recordedDesks(
   h: number,
   kinds: Kinds,
   { primaryMarket: main, markets, positions }: ReplayScenarioPublic,
-  /** The desk they sit at, so that nothing moves when it turns. */
-  like: Ready = 'open',
 ): unknown {
   // Beside the trade in front stands the largest of the others, and where there is only one trade, the other market of the hour.
   const others = positions.filter((p) => p.symbol !== main).map((p) => ({ id: p.symbol, value: mul(p.size, p.markPrice, 'half-up') })),
@@ -80,7 +79,7 @@ export function recordedDesks(
     at = Object.fromEntries(
       (Object.keys(USUAL) as Width[]).map((width) => {
         const [a, b] = widthOf(w) === width ? [w, h] : USUAL[width];
-        return [width, recordedDesk(a, b, kinds, main, second, like)];
+        return [width, recordedDesk(a, b, kinds, main, second)];
       }),
     );
   return { v: 2, on: 'recorded', all: [{ id: 'recorded', name: 'Recorded', made: null, at }], gone: [], links: {} };
