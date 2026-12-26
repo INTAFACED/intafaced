@@ -8,21 +8,23 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freePort, until } from '@intafaced/feature-test-kit';
+import { freePort, throughout, until } from '@intafaced/feature-test-kit';
 import type { Approval, Payout, TypedData } from '@intafaced/payout-desk-contract';
+import { createPublicClient, http } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { furnish, startAnvil } from '../support/local-chain.js';
 import { migrate, ServerProcess } from '../support/world.js';
 
 const folder = mkdtempSync(join(tmpdir(), 'payout-desk-keys-'));
 const keys = join(folder, 'keys.json');
 let databaseUrl = '';
-let network: ChildProcess;
-let service: ServerProcess;
+let network: ChildProcess | undefined;
+let service!: ServerProcess;
 
 async function startNetwork(): Promise<{ epoch: string; contract: string; url: string }> {
   const port = await freePort();
-  network = spawn(process.execPath, ['--import', 'tsx', 'test/practice-chain/server.ts'], {
+  const child = spawn(process.execPath, ['--import', 'tsx', 'test/practice-chain/server.ts'], {
     cwd: fileURLToPath(new URL('../..', import.meta.url)),
     env: { ...process.env, PRACTICE_PORT: String(port), PRACTICE_KEEP: join(folder, 'chain'), PRACTICE_ANVIL_IMAGE: '' },
     stdio: ['ignore', 'pipe', 'inherit'],
@@ -30,7 +32,8 @@ async function startNetwork(): Promise<{ epoch: string; contract: string; url: s
     detached: true,
   });
   let said = '';
-  network.stdout?.setEncoding('utf8').on('data', (text: string) => (said += text));
+  network = child;
+  child.stdout.setEncoding('utf8').on('data', (text: string) => (said += text));
   const line = await until('the practice network', async () => /^READY (.+)$/m.exec(said)?.[1], {
     good: (x) => x !== undefined,
     seconds: 180,
@@ -64,9 +67,12 @@ async function start() {
 }
 /** As the box can lose them: at once, and in the middle of whatever they do. */
 async function crash(): Promise<void> {
-  if (network.exitCode === null && network.signalCode === null && network.pid !== undefined) {
-    const gone = new Promise((resolve) => network.once('exit', resolve));
-    process.kill(-network.pid, 'SIGKILL');
+  // The first one of a run finds nothing yet.
+  const running = network;
+  if (running === undefined) return;
+  if (running.exitCode === null && running.signalCode === null && running.pid !== undefined) {
+    const gone = new Promise((resolve) => running.once('exit', resolve));
+    process.kill(-running.pid, 'SIGKILL');
     await gone;
   }
   await service.kill();
@@ -179,3 +185,40 @@ it('a file that cannot be read is set aside, and another network begins under an
   const { epoch } = await startNetwork();
   expect(Number(epoch)).toBeGreaterThanOrEqual(before);
 }, 300_000);
+
+it('a network that was away tells the right time again, so the service is ready all through a quiet minute', async () => {
+  await crash();
+  // What was kept ten minutes ago, as after a night with some restarts.
+  const old = await startAnvil({
+    port: await freePort(),
+    finalAfter: 20,
+    more: ['--timestamp', String(Math.floor(Date.now() / 1000) - 600)],
+  });
+  const { contract } = await furnish(old.client);
+  await old.client.mine({ blocks: 25 });
+  const state = await old.client.request({ method: 'anvil_dumpState' } as never);
+  const at = { epoch: '600', contract, block: Number(await old.client.getBlockNumber({ cacheTime: 0 })) };
+  await old.stop();
+  writeFileSync(join(folder, 'chain'), JSON.stringify({ ...at, state }));
+  await migrate(databaseUrl);
+
+  const { epoch, url } = await start();
+  expect(epoch, 'what was kept goes on').toBe(at.epoch);
+  const network = createPublicClient({ transport: http(url) });
+  await until('the service to be ready', async () => (await call('GET', '/ready')).status, { good: (s) => s === 200, seconds: 60 });
+  // Its blocks come every two seconds for a minute, and then one a minute: long enough to see two of those.
+  const ages = await throughout(
+    200_000,
+    async () => {
+      const age = Date.now() / 1000 - Number((await network.getBlock()).timestamp);
+      const { status, body } = await call('GET', '/ready');
+      expect(status, `${JSON.stringify(body)}, the newest block is ${Math.round(age)} seconds old`).toBe(200);
+      return age;
+    },
+    1_000,
+  );
+  const oldest = Math.max(...ages);
+  // It was really quiet, and no block was older than the time between two of them.
+  expect(oldest).toBeGreaterThan(50);
+  expect(oldest).toBeLessThan(75);
+}, 600_000);

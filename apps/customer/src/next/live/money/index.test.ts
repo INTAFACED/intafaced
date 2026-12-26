@@ -41,6 +41,7 @@ vi.mock('../services', () => {
     api: w.api,
     userId: w.userId,
     owner: w.owner,
+    probably: w.store(null),
     signIn: w.store({ session: null, restoring: false, restoreFailed: false }),
     firstStep: w.store(null),
     me: w.store(null),

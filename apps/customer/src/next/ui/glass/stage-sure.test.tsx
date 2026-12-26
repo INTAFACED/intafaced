@@ -172,6 +172,7 @@ test.each([
       markets: cell([partial<Market>({ id: market, base: 'HYPE', kind, priceStep: () => '0.001' })]),
       book: () => cell(null) as never,
       quote: () => cell(null) as never,
+      preview: () => preview,
       review: async () => partial<Reviewed>({ id: 'r', draft, words: 'TEST', until: Date.now() + 30_000, preview }),
     });
     await act(async () => {});

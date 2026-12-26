@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
-import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
@@ -181,6 +181,21 @@ export function useReview<D, R extends { until: number; id: string }>(
     awake: awake && good,
     again: () => next((n) => n + 1),
   };
+}
+/**
+ * The figures of a review. While it is read, and while something has to be allowed first, what they asked for stands there as the form before it counted it,
+ * and nothing can be sent from it: the page has its place at once, and the answer only makes it certain. A refusal takes them away.
+ */
+export function useFigures(
+  draft: Draft,
+  { r, no, step, retired }: { r: Reviewed | null; no: string | null; step: Step | undefined; retired: boolean },
+): Preview | undefined {
+  const plug = usePlug(),
+    counts = !r && !retired && draft.do !== 'cancel',
+    waits = counts && !no,
+    key = JSON.stringify(draft),
+    asWritten = useMemo(() => (waits ? plug.preview(JSON.parse(key) as Draft) : undefined), [plug, waits, key]);
+  return r?.preview ?? (counts && no && step ? plug.preview(draft) : asWritten);
 }
 /** What a review of a stop or a target has to say first: nothing stands at the exchange yet. Null: it takes one away, or is about something else. */
 export const notYet = (d: Draft): string | null => {
