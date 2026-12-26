@@ -17,7 +17,8 @@ import { Exposure } from './Exposure';
 import { AtLevels, Profile } from './Levels';
 import { DepthCost } from './DepthCost';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { TicketOneLine, useDeskOneLine } from '../one-line';
+import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
+import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market } from '../../../plug';
 import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
@@ -499,7 +500,23 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
   const emptySize = t.sizeText === '' && t.issue === 'Enter a size above zero';
   const resolvedOrderLine = orderLine ?? (deskLine ? <TicketOneLine line={deskLine} /> : null);
-  const line = !t.next && !t.warning && (!t.issue || emptySize) ? resolvedOrderLine : null;
+  const candidateLine = !t.next && !t.warning && (!t.issue || emptySize) ? resolvedOrderLine : null;
+  const candidateImpact = candidateLine == null && !t.next && !t.issue && !t.warning ? impactNotice : null;
+  const ticketLineRank =
+    candidateLine != null
+      ? orderLine != null
+        ? DESK_URGENCY_RANK['safe-money']
+        : deskLine
+          ? DESK_URGENCY_RANK[urgencyOf(deskLine)]
+          : DESK_URGENCY_RANK['safe-money']
+      : candidateImpact != null
+        ? (v?.impact?.tradesInDanger.length ?? 0) > 0
+          ? DESK_URGENCY_RANK.forced
+          : DESK_URGENCY_RANK['safe-money']
+        : null;
+  const showTicketLine = useDeskTicketGate(ticketLineRank);
+  const line = showTicketLine ? candidateLine : null;
+  const shownImpact = showTicketLine ? candidateImpact : null;
   const go = useMeant(t.next?.words ?? '', false, () => void t.next?.start());
   return (
     <section className="panel ticket" data-market={m.id}>
@@ -933,8 +950,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                   ? deskLine?.unread && orderLine == null
                     ? 'draftImpact unknown'
                     : 'draftImpact'
-                  : !t.next && !t.issue && !t.warning && impactNotice
-                    ? impactNotice.warn
+                  : !t.next && !t.issue && !t.warning && shownImpact
+                    ? shownImpact.warn
                       ? 'draftImpact'
                       : 'draftImpact unknown'
                     : ''
@@ -948,9 +965,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               dollars(t.issue)
             ) : t.warning && dollars(t.warning) ? (
               dollars(t.warning)
-            ) : !t.next && impactNotice ? (
+            ) : !t.next && shownImpact ? (
               <>
-                {impactNotice.parts.map((part, idx) => {
+                {shownImpact.parts.map((part, idx) => {
                   const text = hidden ? cover(part.text) : part.text;
                   return part.red ? (
                     <span key={idx} className="impactMark">
@@ -960,7 +977,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                     text
                   );
                 })}
-                {impactNotice.cutLabel && impactNotice.safeBase && (
+                {shownImpact.cutLabel && shownImpact.safeBase && (
                   <>
                     {' '}
                     <button
@@ -969,10 +986,10 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                       onClick={() => {
                         if (byLoss) t.stopTo(t.stopValue);
                         t.unitTo('base');
-                        t.sizeTo(impactNotice.safeBase!);
+                        t.sizeTo(shownImpact.safeBase!);
                       }}
                     >
-                      {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+                      {hidden ? cover(shownImpact.cutLabel) : shownImpact.cutLabel}
                     </button>
                   </>
                 )}

@@ -150,7 +150,8 @@ function GlassBody({
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
     visits = useVisits(under) && !reading,
     rawOneLine = useHomeOneLine(plug),
-    oneLine = reading?.snapshot || visits ? null : rawOneLine,
+    oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
+    oneLine = oneLineMode ? rawOneLine : null,
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -229,28 +230,43 @@ function GlassBody({
       <div className="aside">
         {visits ? null : (
           <>
-            {reading ? (
-              <Pane className="ft-focus" label="What needs you">
-                <Finding />
-              </Pane>
-            ) : first.visible && !trades.length && !need.length ? (
-              <Pane label="Your money">
-                <Balance />
-              </Pane>
-            ) : null}
-            {trades.length || expected ? (
-              <Pane className="needs trade-risks" label={repairs.size ? 'Needs you' : 'Risk by trade'}>
-                <TradeRisks repairs={repairs} onLead={onLead} />
-                <Holds name="risks" waits={unsure} />
-              </Pane>
-            ) : null}
-            {!reading?.snapshot ? (
+            {oneLineMode ? (
               <>
-                {oneLine || need.length || (!first.visible && calm) ? <Needs all={need} oneLine={oneLine} /> : null}
+                {oneLine ? <OneLineNeed line={oneLine} /> : need.length || (!first.visible && calm) ? <Needs all={need} /> : null}
+                {first.visible && !trades.length && !need.length && !oneLine ? (
+                  <Pane label="Your money">
+                    <Balance />
+                  </Pane>
+                ) : null}
                 <Received />
                 <While />
               </>
-            ) : null}
+            ) : (
+              <>
+                {reading ? (
+                  <Pane className="ft-focus" label="What needs you">
+                    <Finding />
+                  </Pane>
+                ) : first.visible && !trades.length && !need.length ? (
+                  <Pane label="Your money">
+                    <Balance />
+                  </Pane>
+                ) : null}
+                {trades.length || expected ? (
+                  <Pane className="needs trade-risks" label={repairs.size ? 'Needs you' : 'Risk by trade'}>
+                    <TradeRisks repairs={repairs} onLead={onLead} />
+                    <Holds name="risks" waits={unsure} />
+                  </Pane>
+                ) : null}
+                {!reading?.snapshot ? (
+                  <>
+                    {need.length || (!first.visible && calm) ? <Needs all={need} /> : null}
+                    <Received />
+                    <While />
+                  </>
+                ) : null}
+              </>
+            )}
             {!reading?.snapshot ? <Coming all={next} short={quiet} from={last?.from} /> : null}
           </>
         )}
@@ -444,9 +460,14 @@ function CalmLeaving({ why }: { why: string | null }): JSX.Element {
 }
 function OneLineNeed({ line }: { line: Line }): JSX.Element {
   const plug = usePlug();
+  const open = useOpen();
   const house = useContext(HouseIs);
   const page = pageForLine(plug, line);
-  const press = (): void => {
+  const act = (): void => {
+    if (page) {
+      open('', page);
+      return;
+    }
     if (!line.press || (isOpen(line.press) && line.press.open === 'dismiss')) {
       plug.lines?.dismiss(line);
       return;
@@ -456,7 +477,7 @@ function OneLineNeed({ line }: { line: Line }): JSX.Element {
     }
   };
   return (
-    <Pane className="needs warm" needs label="Needs you">
+    <Pane className="needs warm one-line-pane" needs label="Needs you">
       <Title
         more={
           urgencyOf(line) !== 'forced' && line.press !== null ? (
@@ -468,24 +489,22 @@ function OneLineNeed({ line }: { line: Line }): JSX.Element {
       >
         Needs you
       </Title>
-      <div className="list">
-        <Item {...(page ? { to: page } : { press })} className="need">
-          {line.market ? <Face of={baseOf(plug, line.market)} share={share(plug, line.market)} /> : <Sign of="between" />}
-          <span className="name">
-            <b>{line.words}</b>
-          </span>
-          {line.button ? <em>{line.button}</em> : null}
-        </Item>
+      <div className="one-line-body">
+        <p className="one-line-copy">{line.words}</p>
+        {line.button ? (
+          <button type="button" className="press one-line-cta" onClick={act}>
+            {line.button}
+          </button>
+        ) : null}
       </div>
     </Pane>
   );
 }
-function Needs({ all, oneLine }: { all: readonly Need[]; oneLine?: Line | null }): JSX.Element {
+function Needs({ all }: { all: readonly Need[] }): JSX.Element {
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
-  if (oneLine) return <OneLineNeed line={oneLine} />;
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">

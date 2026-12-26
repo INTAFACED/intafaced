@@ -2,13 +2,14 @@
 import type { Answer } from '../../night/answer.ts';
 import type { Danger, Dec, MarketId, Order, Position } from '../../plug.ts';
 import type { Move, Sums } from '../../plug/money.ts';
-import type { Line } from '../../plug/lines.ts';
+import type { Line, WorstDayMove } from '../../plug/lines.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
 import { atStake } from '../at-stake.ts';
 import { money } from '../format.ts';
-import { coverOf } from '../cover.ts';
+import { coverOf, shareCovered } from '../cover.ts';
 import { abs, cmp, isDec, mul, plain, sign } from '../dec.ts';
+import { maxRealLossForPosition, unprotectedLine } from '../worst-day.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
 
@@ -30,6 +31,10 @@ export interface QuestionFacts {
   sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind'> | null;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: { short: Dec; through: string | null } | null;
+  /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
+  worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
+  /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
+  backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
 }
 
 export interface Reply {
@@ -46,7 +51,11 @@ const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string
   todo,
   market,
 });
-const coin = (id: string) => id.replace(/-PERP$/, '');
+const coin = (id: string) =>
+  id
+    .split(':')
+    .pop()!
+    .replace(/-PERP$/, '');
 const amount = (x: Dec, de: boolean) => (de ? `${plain(x).replace('.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${abs(x)}`);
 const cost = (x: Dec, de: boolean): string => {
   const magnitude = abs(x);
@@ -56,6 +65,46 @@ const cost = (x: Dec, de: boolean): string => {
 };
 const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
+const trimEnd = (text: string) => text.trim().replace(/[.!?]+$/, '');
+
+/** Shared unprotected-position sentence (same function as Home, desk, and Raycast) when `facts.line` was not passed in. */
+function unprotectedReason(market: MarketId | null, f: QuestionFacts): string | null {
+  if (!market || !f.positions) return null;
+  const targetCoin = coin(market);
+  const pos =
+    f.positions.find((p) => p.market === market || p.market.replace(/-PERP$/, '') === market.replace(/-PERP$/, '')) ??
+    f.positions.find((p) => coin(p.market) === targetCoin);
+  if (!pos || pos.guardsRead === 'unknown' || pos.guardsRead === 'old') return null;
+  const cover = coverOf(pos);
+  if (cover.is !== 'none' && cover.is !== 'late' && cover.is !== 'part') return null;
+  const danger = f.dangers?.find(
+    (d) =>
+      !d.draft &&
+      d.market !== null &&
+      (d.market === pos.market || coin(d.market) === targetCoin) &&
+      (d.kind === 'no stop' || d.kind === 'late stop'),
+  );
+  const liqCap =
+    danger && danger.when?.startsWith('at worst') && danger.cost !== null && isDec(danger.cost) && sign(danger.cost) > 0
+      ? danger.cost
+      : null;
+  const bareSize = cover.is === 'part' ? cover.bare : pos.size;
+  const hasMarketBacking = f.backingEquity !== undefined && f.backingEquity !== null && Object.hasOwn(f.backingEquity, pos.market);
+  const marketEquity = hasMarketBacking ? (f.backingEquity![pos.market] ?? null) : (f.equity ?? null);
+  const maxLoss = maxRealLossForPosition(pos, bareSize, marketEquity, liqCap, hasMarketBacking ? true : !pos.market.includes(':'));
+  const kind = cover.is === 'late' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
+  const result = unprotectedLine({
+    coin: targetCoin,
+    side: pos.side,
+    bareSize,
+    mark: pos.mark,
+    kind,
+    ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
+    maxLoss,
+    worstDay: f.worstDay?.[pos.market] ?? f.worstDay?.[market] ?? null,
+  });
+  return trimEnd(result.words);
+}
 
 function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
   const no = direct ? (de ? 'Nein' : 'No') : de ? 'Handlungsbedarf' : 'Needs attention';
@@ -65,7 +114,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   if (line && line.moment !== 'win' && !setup) {
     if (line.until !== null && line.until <= f.now) return unknown;
     const uncertain = line.unread;
-    const reason = first(line.words);
+    // The start line's second question is already answered by its button. Keep the loss estimate for a trade.
+    const reason = line.moment === 'start' ? first(line.words) : trimEnd(line.words);
     if (de && line.market && /has no stop/i.test(reason))
       return reply(
         uncertain ? unknown.words : no,
@@ -92,15 +142,20 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
           : de
             ? 'Positionen prüfen'
             : 'Check open trades';
-    return reply(no, 'no', first(walk.line), action, market);
+    const shared = !de && fix?.do === 'protect' ? unprotectedReason(market, f) : null;
+    return reply(no, 'no', shared ?? first(walk.line), action, market);
   }
   if (night?.is === 'not yet' && night.why[0]) {
     const why = night.why[0];
-    return reply(no, 'no', first(why.words), why.todo, why.market);
+    const shared =
+      !de && (why.what === 'no stop' || why.what === 'late stop' || why.what === 'small stop') ? unprotectedReason(why.market, f) : null;
+    return reply(no, 'no', shared ?? first(why.words), why.todo, why.market);
   }
   const urgent = f.dangers?.find((d) => ['near liquidation', 'no stop', 'late stop', 'stop fired'].includes(d.kind));
   if (urgent) {
-    const reason = de && urgent.market && urgent.kind === 'no stop' ? coin(urgent.market) + ' hat keinen Stopp' : first(urgent.words);
+    const shared = !de && (urgent.kind === 'no stop' || urgent.kind === 'late stop') ? unprotectedReason(urgent.market, f) : null;
+    const reason =
+      de && urgent.market && urgent.kind === 'no stop' ? coin(urgent.market) + ' hat keinen Stopp' : (shared ?? first(urgent.words));
     return reply(no, 'no', reason, de ? 'Position prüfen' : 'Check this trade', urgent.market);
   }
   if (walk?.is === 'cant tell' || night?.doubts.length)

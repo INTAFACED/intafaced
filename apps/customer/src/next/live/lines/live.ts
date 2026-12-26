@@ -28,7 +28,7 @@ import type {
   Time,
   Trade,
 } from '../../plug.ts';
-import type { Facts, Line, Lines, MoneyMove, Silence, Speaker } from '../../plug/lines.ts';
+import type { Facts, Line, Lines, MoneyMove, Silence, Speaker, WorstDayMove } from '../../plug/lines.ts';
 import type { Way } from '../../plug/markets.ts';
 import type { Gap, Place } from '../../plug/money.ts';
 import type { Rules } from '../../plug/rest.ts';
@@ -70,6 +70,8 @@ export interface LinesDeps {
   readonly rules?: Live<Rules>;
   readonly leaving?: Live<Leaving>;
   readonly walk?: Live<Walk>;
+  /** Each open market's worst 24-hour adverse move over the past year from daily prices. */
+  readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
   /** Exact venue risk inputs for BEST CUT (`moment: 'open'`, `urgency: 'forced'`), subscribed only when `one-line` is on. */
   readonly risked?: Store<Answer<HurtAccount>>;
   readonly venueMarkets?: Store<Answer<readonly ImpactVenueMarket[]>>;
@@ -201,6 +203,7 @@ export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly 
       ...(deps.rules ? { rules: get(deps.rules) } : {}),
       ...(deps.leaving ? { leaving: get(deps.leaving) } : {}),
       ...(deps.walk ? { walk: get(deps.walk) } : {}),
+      ...(deps.worstDay ? { worstDay: readVal(get(deps.worstDay), {}) } : {}),
       dayLimitOffered,
       ...extra,
     };
@@ -291,6 +294,7 @@ export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly 
     lines: {
       on: true,
       now: liveNow,
+      ...(deps.worstDay ? { worstDay: deps.worstDay } : {}),
       withDraft,
       ignore,
       dismiss,

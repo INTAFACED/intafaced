@@ -143,6 +143,8 @@ describe('day ("On a bad day")', () => {
     expect(offer).not.toBeNull();
     expect(isValidLine(offer!, NOW)).toBe(true);
     expect(offer!.id).toBe('day:offer');
+    expect(offer!.words).toBe('You’ve lost $250 today with no daily limit.');
+    expect(offer!.words).not.toContain('?');
     expect(offer!.button).toBe('Set $500 limit');
     expect(offer!.press).toEqual({ open: 'day-limit', most: '500' });
     expect(offer!.stake).toBe('250');
