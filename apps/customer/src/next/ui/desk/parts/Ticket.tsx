@@ -234,7 +234,7 @@ function WatchTicket({ m }: { m: Market }) {
 }
 function focusSize(form: HTMLFormElement | null) {
   const input = form?.querySelector<HTMLInputElement>(
-    '[data-label="Size"] input, [data-label="Risk $"] input, [data-label="How much can you lose?"] input',
+    `[data-label="Size"] input, [data-label="Risk $"] input, [data-label="${LOSS_QUESTION}"] input`,
   );
   if (!input) return;
   input.focus();
