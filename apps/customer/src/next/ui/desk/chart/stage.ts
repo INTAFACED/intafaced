@@ -7,6 +7,7 @@ import { onBlank } from '../../../base/blank.ts';
 import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
 import { sameKnown } from '../../../base/known.ts';
+import { curtainOf, minuteOf } from './curtain.ts';
 import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
 import type { Candle, Dec, Draft, Fill, Known, Level, Market, MarketId, Order, Plug, Position, Quote, Time } from '../../../plug.ts';
 import type { Hands, Held } from '../parts.ts';
@@ -647,25 +648,38 @@ export class Stage implements Drawn {
     return Number.isFinite(value) && value > 0 ? stepped(this.exact(value), this.market.priceStep(value.toFixed(12))) : '–';
   }
   private homeRight(bar = this.barTo): number {
-    return this.feed.list.length - 1 + 0.5 + (this.ahead || Math.max(0.6, 11 / bar));
+    return this.feed.list.length - 1 + 0.5 + (this.curtain ? this.curtain / bar : this.ahead || Math.max(0.6, 11 / bar));
   }
   /** How many candles of a recorded time nobody has shown them yet. */
   private get ahead(): number {
     const { replayAt: at, replayUntil: until } = this.plug;
-    return at === undefined || until === undefined ? 0 : (until - at) / lasts(this.setup.iv);
+    if (at === undefined || until === undefined) return 0;
+    const list = this.feed.list;
+    let came = 0;
+    while (came < list.length && (list[list.length - 1 - came] as Candle).t >= at) came++;
+    return Math.max(0, (until - at) / lasts(this.setup.iv) - came);
+  }
+  /** The room behind the last candle that the question about them takes. Each minute comes out from under it. */
+  private get curtain(): number {
+    return this.plug.replayAsks === this.market.id && this.X > PAD ? curtainOf(this.X) : 0;
   }
   /** How wide a candle is at first. A recorded hour fills the chart, together with the room of the minutes that are hidden. */
   private get firstBar(): number {
     const n = this.feed.list.length;
+    if (this.curtain) return minuteOf(this.X - PAD - this.curtain);
     return this.ahead && n && this.X > PAD ? Math.max(THIN, Math.min(WIDE, (this.X - PAD) / (n + this.ahead))) : FIRST;
   }
   private filled = '';
   /** Another width or another step: the recorded hour fills the chart again. Whoever moved it by hand keeps what they look at. */
   private fill(): void {
-    if (!this.ahead || !this.follow || !this.feed.list.length) return;
-    const key = `${this.X}|${this.feed.list.length}|${this.setup.iv}`;
+    const { curtain } = this;
+    if (!(curtain || this.ahead) || !this.follow || !this.feed.list.length) return;
+    // Beside the curtain a new minute moves the chart on, as at now.
+    const key = `${this.X}|${curtain ? '' : this.feed.list.length}|${this.setup.iv}`;
     if (key === this.filled) return;
     this.filled = key;
+    if (curtain) this.host.style.setProperty('--curtain', `${curtain}px`);
+    if (curtain) this.host.style.setProperty('--prices', `${this.gutter}px`);
     this.bar = this.barTo = this.firstBar;
     this.right = this.homeRight(this.bar);
     this.back = this.live = this.over = true;
@@ -972,7 +986,8 @@ export class Stage implements Drawn {
       hi = Math.max(hi, e + 0.03 * span);
     }
     // In a recorded hour the price that ends it all belongs in the picture too.
-    const ends = this.ahead && this.setup.mine ? Number(this.mine.position?.liquidation ?? Number.NaN) : Number.NaN;
+    const ends =
+      this.plug.replayUntil !== undefined && this.setup.mine ? Number(this.mine.position?.liquidation ?? Number.NaN) : Number.NaN;
     if (ends === ends) {
       lo = Math.min(lo, ends);
       hi = Math.max(hi, ends);
@@ -1044,7 +1059,7 @@ export class Stage implements Drawn {
     if (!n || !this.range) return;
     const from = Math.max(0, Math.floor(this.placeOfX(PAD)) - 1),
       to = Math.min(n - 1, Math.ceil(this.right));
-    if (this.ahead) this.unseen(c, n);
+    if (this.ahead && !this.curtain) this.unseen(c, n);
     this.clip(c, 0, this.foot, () => {
       this.bodies(c, from, Math.min(to, n - 2));
       if (this.plain) this.path(c, from, to);

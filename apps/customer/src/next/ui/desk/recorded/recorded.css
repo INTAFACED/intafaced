@@ -78,63 +78,128 @@
   & .rungs .level span:not(:first-of-type) {
     text-align: right;
   }
-  /* Four choices beside each other. All of them look the same, because none is advised. */
-  & .decide {
-    display: grid;
-    flex: 1 0 auto;
-    grid-template-columns: minmax(190px, 1.15fr) repeat(4, minmax(0, 1fr));
-    border-top: 1px solid var(--line);
+  /* The curtain in front of the minutes nobody has shown. Its bright edge is now, and the minutes come out from under it. */
+  & .curtain {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    bottom: 25px;
+    right: var(--prices, 131px);
+    width: var(--curtain, 36%);
+    container: curtain / size;
+    background: var(--panel);
+    box-shadow: inset var(--one, 1px) 0 #dce7e480;
+    cursor: default;
     outline: none;
   }
-  & .decideWords {
+  & .curtainIn {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 11px 12px;
+    justify-content: center;
+    height: 100%;
+    padding: 18px 20px 46px;
+    animation: curtainIn 0.24s cubic-bezier(0.22, 0.78, 0.18, 1);
   }
-  & .decideWords h3 {
+  & .curtain h2 {
     color: var(--fg);
-    font-size: var(--mid);
-    font-weight: 580;
-    line-height: 1.3;
+    font-size: 21px;
+    font-weight: 560;
+    letter-spacing: -0.012em;
+    line-height: 1.25;
+    text-wrap: balance;
   }
-  & .decideWords small:empty {
-    display: none;
+  & .curtain h2 > span {
+    white-space: nowrap;
+  }
+  & .curtain p {
+    margin-top: 7px;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+  & .curtain p.warn {
+    color: var(--warn);
+  }
+  & .picks {
+    display: grid;
+    gap: 7px;
+    margin-top: 20px;
   }
   & .choice {
-    padding: 11px 12px;
-    border-left: 1px solid var(--line);
+    position: relative;
   }
-  & .choiceHead {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  & .choiceHead > button {
-    flex: 1 1 auto;
-    height: 28px;
-    padding: 0 10px;
+  & .choice > button {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 3px 10px;
+    width: 100%;
+    height: auto;
+    padding: 10px 13px 11px 12px;
     border-radius: var(--corner);
-    color: var(--fg);
-    font-weight: 570;
-    box-shadow: inset 0 0 0 var(--one, 1px) #ffffff57;
+    color: var(--soft);
+    text-align: start;
+    box-shadow: inset 0 0 0 var(--one, 1px) #ffffff4d;
+    transition:
+      background-color 0.12s,
+      box-shadow 0.12s;
   }
-  & .choice[data-chosen] .choiceHead > button {
-    box-shadow: inset 0 0 0 var(--one, 1px) var(--fg);
+  & .choice > button:enabled:hover,
+  & .choice > button:focus-visible,
+  & .choice[data-chosen] > button {
+    background: #ffffff0d;
+    box-shadow: inset 0 0 0 var(--one, 1px) #ffffffa6;
+  }
+  & .choice > button:enabled:active {
+    background: #ffffff17;
+  }
+  & .choice kbd {
+    grid-row: 1;
+    align-self: center;
+    justify-self: start;
+  }
+  & .choice b {
+    color: var(--fg);
+    font-size: 15px;
+    font-weight: 580;
+    line-height: 20px;
+  }
+  & .choice > button > span {
+    display: contents;
+  }
+  & .choice > button > span > span:first-child {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .choice > button > span > span:last-child {
+    grid-row: 1;
+    grid-column: 3;
+    align-self: center;
+    color: var(--text);
+    font-size: 13px;
+  }
+  & .choice i {
+    font-style: normal;
   }
   & .stopPick {
+    position: absolute;
+    top: 7px;
+    left: 128px;
     display: flex;
-    flex: 0 1 118px;
     align-items: center;
-    height: 28px;
+    width: 122px;
+    height: 26px;
     border-radius: var(--corner);
-    background: var(--inset);
+    background: var(--glass);
     box-shadow: var(--hair);
   }
   & .stopPick button {
     flex: none;
-    width: 24px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
     color: var(--soft);
   }
   & .stopPick input {
@@ -143,36 +208,281 @@
     color: var(--fg);
     font-weight: 560;
   }
-  & .choice dl {
-    display: grid;
-    gap: 3px;
-    margin-top: 8px;
-    font-size: var(--sm);
-  }
-  & .choice dl > div {
+  & .curtainFoot {
+    position: absolute;
+    inset: auto 12px 10px 20px;
     display: flex;
+    align-items: center;
+    gap: 4px;
     justify-content: space-between;
-    gap: 8px;
+    color: var(--dim);
+  }
+  & .curtainFoot .grow {
+    flex: 1;
+  }
+  & .curtain[data-at='over'] .curtainFoot {
+    inset-inline-start: 12px;
+  }
+  & .leave {
+    gap: 7px;
+    height: 26px;
+    padding: 0 8px;
+    color: var(--soft);
+  }
+  & .runTime {
+    color: var(--fg);
+    font-size: 30px;
+    font-weight: 540;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  & .two {
+    display: grid;
+    gap: 7px;
+    margin-top: 16px;
+  }
+  & .two > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 104px;
+    gap: 10px;
+    align-items: baseline;
+    color: var(--soft);
+    font-size: 13px;
+  }
+  & .two dt::before {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 2px;
+    margin-inline-end: 9px;
+    vertical-align: middle;
+    background: var(--fg);
+  }
+  & .two .other dt::before {
+    height: 0;
+    border-top: 2px dotted var(--dim);
+    background: none;
+  }
+  & .two dd {
+    text-align: end;
+  }
+  & .two .mine :is(dt, dd:nth-of-type(1)) {
+    color: var(--fg);
+    font-weight: 560;
+  }
+  & .race {
+    flex: 0 1 170px;
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    margin-top: 14px;
+  }
+  & .race :is(path, line) {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+  }
+  & .race line {
+    stroke: var(--edge);
+    stroke-width: 1;
+  }
+  & .race .mine {
+    stroke: var(--fg);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+  }
+  & .race .other {
+    stroke: var(--dim);
+    stroke-width: 1.6;
+    stroke-dasharray: 1.6 3.4;
+    stroke-linejoin: round;
+  }
+  /* Their own account, on the desk they already know. */
+  & .ownTrades {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  & .ownTrades h3 {
+    color: var(--fg);
+    font-size: var(--mid);
+    font-weight: 570;
+  }
+  & .ownField {
+    display: flex;
+    gap: 7px;
+    margin-top: 10px;
+  }
+  & .ownField input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: var(--corner);
+    background: var(--inset);
+    box-shadow: var(--tick);
+    color: var(--fg);
+    font-size: 13px;
+  }
+  & .ownTrades .primary {
+    flex: none;
+    width: auto;
+    height: 34px;
+    padding: 0 14px;
+  }
+  & .ownTrades .minor {
+    width: auto;
+    margin-top: 11px;
+  }
+  /* How much room is left to the price that ends it. */
+  & .runway {
+    flex: 1 0 auto;
+    padding: 30px 16px 10px;
+    border-top: 1px solid var(--line);
+  }
+  & .way {
+    position: relative;
+    height: 2px;
+    margin-bottom: 26px;
+    background: var(--line);
+  }
+  & .way .gone {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: linear-gradient(90deg, var(--risk), #ffffff80);
+    transition: width 0.18s linear;
+  }
+  & .way span {
+    color: var(--dim);
+    font-size: var(--sm);
     white-space: nowrap;
   }
-  & .choice dt {
-    overflow: hidden;
-    color: var(--dim);
-    text-overflow: ellipsis;
+  & .way span b {
+    color: var(--text);
+    font-weight: 540;
   }
-  & .choice dd {
+  & .way .ends {
+    position: absolute;
+    left: 0;
+    top: 9px;
+  }
+  & .way .ends b {
+    color: var(--risk);
+  }
+  & .way .tick {
+    position: absolute;
+    top: -3px;
+    width: 1px;
+    height: 8px;
+    background: var(--soft);
+  }
+  & .way .tick > span {
+    position: absolute;
+    top: 12px;
+    left: 0;
+    transform: translateX(-50%);
+  }
+  & .way .here {
+    position: absolute;
+    top: -4px;
+    width: 2px;
+    height: 10px;
+    background: var(--fg);
+    transition: left 0.18s linear;
+  }
+  & .way .here b {
+    position: absolute;
+    bottom: 13px;
+    left: 0;
+    transform: translateX(-12%);
+    color: var(--fg);
+    font-size: 13px;
+    font-weight: 570;
+  }
+  & .runway ul {
+    display: grid;
+    gap: 4px;
+  }
+  & .runway li {
+    display: flex;
+    gap: 12px;
     color: var(--text);
   }
-  @container desk (max-width: 1100px) {
-    & .decide {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+  & .runway time {
+    color: var(--dim);
+  }
+  /* While somebody makes up their mind, the desk steps back behind the question. A hand on a box brings it to the front again. */
+  & .box > .boxHost,
+  & .topbar > :is(.search, .status),
+  & .foot {
+    transition: opacity 0.36s cubic-bezier(0.22, 0.78, 0.18, 1);
+  }
+  @container curtain (max-height: 470px) {
+    & .curtainIn {
+      padding-block: 10px 40px;
     }
-    & .decideWords {
-      grid-column: 1 / -1;
-      padding-bottom: 0;
+    & .curtain h2 {
+      font-size: 18px;
+    }
+    & .picks {
+      gap: 5px;
+      margin-top: 11px;
+    }
+    & .choice > button {
+      padding-block: 6px 7px;
     }
     & .stopPick {
+      top: 3px;
+    }
+    & .ownTrades {
+      margin-top: 11px;
+      padding-top: 11px;
+    }
+    & .race {
+      margin-top: 9px;
+    }
+  }
+  @container curtain (max-height: 360px) {
+    & .choice > button > span > span:first-child {
       display: none;
+    }
+  }
+  @container curtain (max-width: 380px) {
+    & .choice b + span > span:last-child {
+      display: none;
+    }
+    & .curtainIn {
+      padding-inline: 14px;
+    }
+  }
+}
+.hourAt {
+  display: contents;
+}
+.hourAt[data-at='asks'] {
+  & .box:not([data-box='chart1'], :hover, :focus-within) > .boxHost,
+  & .topbar > :is(.search, .status):not(:hover, :focus-within),
+  & .foot:not(:hover, :focus-within) {
+    opacity: 0.38;
+  }
+  & .box:is([data-box='strip1'], [data-box='positions1']):not(:hover, :focus-within) > .boxHost {
+    opacity: 0.78;
+  }
+}
+@keyframes curtainIn {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .summit {
+    & .curtainIn {
+      animation: none;
+    }
+    & .way :is(.gone, .here),
+    & .box > .boxHost,
+    & .topbar > :is(.search, .status),
+    & .foot {
+      transition: none;
     }
   }
 }

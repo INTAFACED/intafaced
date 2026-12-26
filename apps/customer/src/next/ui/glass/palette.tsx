@@ -105,7 +105,7 @@ export function useCommand({ plug, go, room, here }: Props) {
           if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
           else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;
-          else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room);
+          else if (v.room === 'desk' || v.room === 'replay') now.current.room(v.room, v.part);
           else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
           else if (v.room === 'account' || v.room === 'help') to(pageAt(v) ?? { k: 'account' });
           else if (v.room === 'door') now.current.room('door', v.part);

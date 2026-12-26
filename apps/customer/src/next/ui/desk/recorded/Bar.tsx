@@ -4,7 +4,7 @@ import { Icon } from '../core';
 import type { RecordedDesk } from './now';
 
 export function RecordedBar({ now }: { now: RecordedDesk }) {
-  const { startMs } = now.scenario;
+  const { time } = now;
   return (
     <div className="recordedBar">
       <button type="button" onClick={now.back} title="Esc">
@@ -13,7 +13,7 @@ export function RecordedBar({ now }: { now: RecordedDesk }) {
       </button>
       <span role="status">
         <b>
-          {dayHeading(startMs, 'device')}, {clockTime(startMs, 'device')}
+          {dayHeading(time, 'device')}, {clockTime(time, 'device')}
         </b>
         <span>Recorded prices. Not your money.</span>
       </span>

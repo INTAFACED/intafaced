@@ -19,7 +19,7 @@ import { AfterLine } from '../after';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { TakeOver, useGuest } from './TakeOver';
-import { Decide } from '../recorded/Decide';
+import { Runway } from '../recorded/Runway';
 import { useRecorded } from '../recorded/now';
 import {
   base,
@@ -445,7 +445,11 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
           ) : guest && !isPositions && !os ? (
             <FirstSteps orders />
           ) : type === 'Positions' ? (
-            ps && !ps.length ? (
+            recorded && ps && !ps.length ? (
+              <div className="guestLine">
+                <span>No open position</span>
+              </div>
+            ) : ps && !ps.length ? (
               <FirstSteps orders={false} age={account.is === 'known' ? <State of={visible} /> : null} />
             ) : openThen ? (
               <LastVisit now={visible} none="No positions" table={openThen.value.length > 0 && <LastPositions rows={openThen.value} />} />
@@ -533,7 +537,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : null}
         </div>
-        {recorded && isPositions && !!ps?.length && <Decide />}
+        {recorded && isPositions && <Runway />}
         {remainder && !recorded && (
           <div className="scroll remainder">
             <FirstSteps orders={false} held={remainder} />

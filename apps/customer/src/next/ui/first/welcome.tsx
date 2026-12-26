@@ -1,6 +1,7 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
 import { useRef, useState, type ReactNode } from 'react';
 import { offeredOf } from '../../base/first-look.ts';
+import { isPublicAddress, mayBecomeAddress, ONLY_PUBLIC } from '../../base/public-address.ts';
 import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
@@ -46,8 +47,8 @@ export function Welcome({
   const paste = (text: string) => {
     if (!input.current) return;
     input.current.value = '';
-    if (!/^0x[a-f0-9]{40}$/i.test(text.trim())) {
-      warn('Use only the public address, starting with 0x. Never paste a key or recovery words.');
+    if (!isPublicAddress(text.trim())) {
+      warn(ONLY_PUBLIC);
       return;
     }
     warn('');
@@ -55,7 +56,7 @@ export function Welcome({
   };
   const read = () => {
     const v = input.current?.value.trim() ?? '';
-    if (!/^0x[a-f0-9]{40}$/i.test(v)) {
+    if (!isPublicAddress(v)) {
       paste(v);
       return;
     }
@@ -113,7 +114,7 @@ export function Welcome({
               }}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v && !/^(?:0|0x[0-9a-f]{0,40})$/i.test(v)) paste(v);
+                if (!mayBecomeAddress(v)) paste(v);
                 else warn('');
               }}
             />

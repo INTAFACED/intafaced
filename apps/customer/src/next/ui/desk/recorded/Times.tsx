@@ -2,8 +2,30 @@
  * One desk, two times. The desk of now and the desk of the recorded hour stand on each other, in the same boxes at the same size. One of them is
  * drawn and hears the keys; the other one is hidden and at rest. Nothing of the recorded hour can reach an account: it has a plug of its own.
  */
-import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { backToNow, doneRecorded, handOver, recordedAt, recordedSession, runRecorded, watchRecordedAt } from '../../../base/recorded';
+import {
+  Activity,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import {
+  backToNow,
+  doneRecorded,
+  handOver,
+  mayTurn,
+  recordedAt,
+  recordedSession,
+  runRecorded,
+  seenRecorded,
+  turnTo,
+  watchRecordedAt,
+} from '../../../base/recorded';
 import { roomOf } from '../../../base/size';
 import type { ProductProps } from '../../../base/house';
 import type { Dec, Live, Plug } from '../../../plug';
@@ -11,7 +33,9 @@ import type { ReplayDecision, ReplayScenarioPublic } from '../../../plug/replay'
 import { kinds } from '../boxes/Boxes';
 import { useFeed, val } from '../core';
 import { recordedDesks } from './boxes';
-import { RecordedContext, type RecordedDesk } from './now';
+import { chosenOf, fillsOf, momentOf, otherOf, plays, shows } from './moments';
+import { RecordedContext, type RecordedDesk, type Run } from './now';
+import { playing } from './playing';
 import { calm, drawn, sweep, type Sweep } from './sweep';
 import './recorded.css';
 
@@ -26,24 +50,89 @@ type Leave = ProductProps['leave'];
 type Ahead = ProductProps['ahead'];
 /** Within this time of its first picture the desk only settles. */
 const JUST_CAME = 250;
+/** So long the desk of now is theirs before it turns by itself, and so long the hand has to rest before anything changes under it. */
+const STANDS_MS = 2_400,
+  RESTS_MS = 700;
+/** A minute of the market in a second. */
+const RUN_MS = 10_000;
+
+/**
+ * Whoever comes for the first time and asks for nothing sees the desk of now, and then the same desk turns to the recorded hour. Only once in this browser,
+ * only while nobody has touched anything, and never for somebody who is signed in.
+ */
+function useTurn({
+  live,
+  ready,
+  id,
+}: {
+  live: RefObject<HTMLDivElement | null>;
+  ready: boolean;
+  id: string | undefined;
+}): 'asked' | 'first' | null {
+  const [why, may] = useState(() => mayTurn(location)),
+    moved = useRef(0);
+  useEffect(() => {
+    if (!why) return;
+    const busy = (e: Event): void => {
+        // Their own hand is on the desk. It stays theirs, and the recorded hour stays where it is offered.
+        if (e.isTrusted) may(null);
+      },
+      moves = (): void => void (moved.current = performance.now()),
+      acts = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+    for (const act of acts) window.addEventListener(act, busy, { capture: true, passive: true });
+    window.addEventListener('pointermove', moves, { capture: true, passive: true });
+    return () => {
+      for (const act of acts) window.removeEventListener(act, busy, true);
+      window.removeEventListener('pointermove', moves, true);
+    };
+  }, [why]);
+  useEffect(() => {
+    if (!why || !ready || !id || !live.current) return;
+    let gone = false,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    const turn = (): void => {
+      if (gone) return;
+      const rests = performance.now() - moved.current;
+      if (document.hidden || rests < RESTS_MS) return void (timer = setTimeout(turn, Math.max(120, RESTS_MS - rests)));
+      may(null);
+      if (document.querySelector('dialog[open], :popover-open, [role=menu], .later.over')) return;
+      turnTo(id);
+    };
+    void drawn(live.current, 6_000).then(() => {
+      if (!gone) timer = setTimeout(turn, STANDS_MS);
+    });
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [why, ready, id, live]);
+  return why;
+}
 
 function Hour({
   plug,
   scenario,
   make,
   leave,
+  settled,
   children,
 }: {
   plug: Plug;
   scenario: ReplayScenarioPublic;
   make: Make;
   leave: Leave;
+  /** It stands alone: no line runs over it. */
+  settled: boolean;
   children: (plug: Plug, market: string) => ReactNode;
 }) {
-  const [running, run] = useState(false),
+  const [running, works] = useState(false),
     [stop, askStop] = useState<Dec | null>(null),
+    [run, stand] = useState<Run | null>(null),
     sending = useRef(false),
-    here = useRef(true);
+    here = useRef(true),
+    // Another plug comes when somebody reads an account from here. The recorded hour stays the one it is.
+    all = useRef({ plug, leave });
+  all.current = { plug, leave };
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
@@ -52,40 +141,112 @@ function Hour({
     async (decision: ReplayDecision): ReturnType<RecordedDesk['decide']> => {
       if (sending.current) return { ok: false, words: 'The ten minutes are running already.' };
       sending.current = true;
-      run(true);
-      const it = await runRecorded(plug.replay!, scenario, decision);
+      works(true);
+      const it = await runRecorded(all.current.plug.replay!, scenario, decision);
       sending.current = false;
-      run(false);
+      works(false);
       if (!it.ok) return it;
       // They went back meanwhile: nothing opens over what they look at now.
       if (!here.current) return { ok: true };
-      handOver({ scenario, decision, result: it.value });
       doneRecorded();
-      leave?.({ room: 'replay' });
+      if (shows(scenario, decision) && plays(scenario, it.value))
+        stand({
+          result: it.value,
+          decision,
+          mine: chosenOf(it.value, decision),
+          other: otherOf(it.value, decision),
+          at: 0,
+          over: false,
+        });
+      else {
+        handOver({ scenario, decision, result: it.value });
+        all.current.leave?.({ room: 'replay' });
+      }
       return { ok: true };
     },
-    [plug, scenario, leave],
+    [scenario],
   );
   const own = useMemo(() => {
     const room = roomOf(window),
-      other = scenario.markets.find((m) => m.symbol !== scenario.primaryMarket)?.symbol ?? null;
-    return make({
-      scenario,
-      onDecision: decide,
-      boxes: recordedDesks(
-        Math.max(300, Math.round(room.w - 8)),
-        Math.max(200, Math.round(room.h - 62)),
-        kinds,
-        scenario.primaryMarket,
-        other,
-      ),
-    });
+      w = Math.max(300, Math.round(room.w - 8)),
+      h = Math.max(200, Math.round(room.h - 62));
+    return playing(make, { scenario, onDecision: decide, boxes: recordedDesks(w, h, kinds, scenario) });
   }, [make, scenario, decide]);
+  // The whole desk stands at one moment of the run before React draws it.
+  const at = run?.at;
+  useLayoutEffect(() => {
+    if (!run || at === undefined) return own.show(null);
+    own.show({
+      session: momentOf(scenario, run.result, run.mine, run.decision, at),
+      run: run.result,
+      at,
+      fills: fillsOf(run.mine, at),
+    });
+    // The run itself changes only with a new decision.
+  }, [own, scenario, run?.result, at]);
+  const runs = run !== null && !run.over;
+  const last = (run?.result.stepMarks.length ?? 1) - 1;
+  const skip = useCallback(() => stand((was) => was && { ...was, at: was.result.stepMarks.length - 1, over: true }), []);
+  useEffect(() => {
+    if (!runs || !run) return;
+    if (calm()) return skip();
+    const marks = run.result.stepMarks,
+      from = scenario.startMs,
+      long = scenario.endMs - from;
+    let passed = 0,
+      before = performance.now(),
+      stood = 0,
+      next = 0;
+    const step = (t: number): void => {
+      // While the page is out of sight nothing runs, and it goes on where it was.
+      passed += Math.min(120, Math.max(0, t - before));
+      before = t;
+      const till = from + (passed / RUN_MS) * long;
+      let to = stood;
+      while (to < marks.length - 1 && marks[to + 1]!.atMs <= till) to++;
+      if (to !== stood) {
+        stood = to;
+        stand((was) => was && { ...was, at: to });
+      }
+      if (passed >= RUN_MS) return skip();
+      next = requestAnimationFrame(step);
+    };
+    next = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(next);
+  }, [runs, run?.result, scenario, skip]);
+  const again = useCallback(() => {
+    stand(null);
+    askStop(null);
+  }, []);
+  const dollars = useCallback(() => {
+    if (!run) return;
+    handOver({ scenario, decision: run.decision, result: run.result });
+    all.current.leave?.({ room: 'replay' });
+  }, [run, scenario]);
   const now = useMemo<RecordedDesk>(
-    () => ({ scenario, decide, running, stop, askStop, back: backToNow }),
-    [scenario, decide, running, stop],
+    () => ({
+      scenario,
+      time: !run ? scenario.startMs : run.over && run.at === last ? scenario.endMs : run.result.stepMarks[run.at]!.atMs,
+      decide,
+      running,
+      run,
+      skip,
+      again,
+      dollars,
+      stop,
+      askStop,
+      back: backToNow,
+      live: plug,
+    }),
+    [scenario, decide, running, run, last, skip, again, dollars, stop, plug],
   );
-  return <RecordedContext.Provider value={now}>{children(own, scenario.primaryMarket)}</RecordedContext.Provider>;
+  return (
+    <RecordedContext.Provider value={now}>
+      <div className="hourAt" data-at={!settled ? undefined : !run ? 'asks' : run.over ? 'over' : 'runs'}>
+        {children(own.plug, scenario.primaryMarket)}
+      </div>
+    </RecordedContext.Provider>
+  );
 }
 
 export function Times({
@@ -103,8 +264,10 @@ export function Times({
   children: ReactNode;
 }) {
   const asked = useSyncExternalStore(watchRecordedAt, recordedAt, () => null),
+    visits = val(useFeed(plug.who))?.as === 'visitor' && plug.mode !== 'watching',
     // Whoever has an account is never offered it, so nothing of it is loaded for them until they ask.
-    wants = val(useFeed(plug.who))?.as === 'visitor' || asked !== null,
+    [invited] = useState(() => mayTurn(location) === 'asked'),
+    wants = visits || invited || asked !== null,
     source = wants ? recordedSession(plug.replay!, asked ?? undefined) : NOTHING,
     session = useFeed(source),
     scenario = val(session) ?? null,
@@ -130,9 +293,21 @@ export function Times({
     const t = setTimeout(() => build(true), 700);
     return () => clearTimeout(t);
   }, [ahead, scenario, make, visit]);
+  const live = useRef<HTMLDivElement>(null);
+  useTurn({ live, ready: (visits || invited) && ahead && asked === null && stands === 'now', id: scenario?.id });
+  // However somebody came here, they have seen it now.
+  useEffect(() => {
+    if (open) seenRecorded();
+  }, [open]);
+  // They read an account from here. Its desk stands behind this one, and the line runs back over it.
+  const looks = plug.mode === 'watching',
+    looked = useRef(looks);
+  useEffect(() => {
+    if (looks && !looked.current && recordedAt() !== null) backToNow();
+    looked.current = looks;
+  }, [looks]);
   const outer = useRef<HTMLDivElement>(null),
     inner = useRef<HTMLDivElement>(null),
-    live = useRef<HTMLDivElement>(null),
     way = useRef<Sweep | null>(null),
     wanted = useRef(open);
   wanted.current = open;
@@ -196,7 +371,7 @@ export function Times({
     if (!moved || (document.activeElement && document.activeElement !== document.body)) return;
     const at =
       stands === 'then'
-        ? outer.current?.querySelector<HTMLElement>('.decide')
+        ? outer.current?.querySelector<HTMLElement>('.curtain')
         : live.current?.querySelector<HTMLElement>('.takeOver button.primary');
     at?.focus({ preventScroll: true });
   }, [stands]);
@@ -232,7 +407,7 @@ export function Times({
         <Activity key={`then:${visit}`} mode={stands === 'now' ? 'hidden' : 'visible'}>
           <div className="otherTime" ref={outer} inert={stands === 'both'}>
             <div className="otherTimeIn" ref={inner}>
-              <Hour plug={plug} scenario={scenario} make={make} leave={leave}>
+              <Hour plug={plug} scenario={scenario} make={make} leave={leave} settled={stands === 'then'}>
                 {recorded}
               </Hour>
             </div>

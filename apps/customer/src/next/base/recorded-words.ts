@@ -17,5 +17,12 @@ export function holds(s: ReplayScenarioPublic): string {
 /** "24 December, 18:15", in the person's own time. */
 export const whenOf = (s: Pick<ReplayScenarioPublic, 'startMs'>): string =>
   `${dayHeading(s.startMs, 'device')}, ${clockTime(s.startMs, 'device')}`;
+/** What it is called in every search, and other words somebody may look for it with. */
+export const FIRST_MINUTE = {
+  id: 'first-minute',
+  title: 'The first minute',
+  called: ['first minute', 'show me the first minute', 'onboarding', 'intro'],
+  also: 'start again introduction tutorial tour welcome new here learn beginning begin how does this work show me around recorded trade hidden ten minutes what do you do bitcoin no stop',
+} as const;
 /** What the first recorded trade is known to say, so that its words stand while it is on its way. The loaded session's own take their place. */
 export const FIRST_WORDS = { startMs: Date.UTC(2026, 11, 24, 18, 15), holds: 'You hold 2.5 BTC and have no stop.' } as const;

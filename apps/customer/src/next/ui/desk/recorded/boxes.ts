@@ -1,10 +1,12 @@
 /**
  * The boxes of the recorded hour, each in the very place the desk has it at now, so that only the prices change. What was not recorded gives its
- * place to what was: the other market stands where the small charts are, and the prices of the position where the order book is.
+ * place to what was: the prices of the position stand where the order book is. The hour itself is the picture, so where a window is no wider than a
+ * laptop its chart takes the place of the small ones, with the curtain of the hidden minutes in the middle of the desk. A wide desk keeps both.
  */
 import type { MarketId } from '../../../plug.ts';
-import { type Box, type Desk, type Kinds, ready, type Width, widthOf } from '../boxes/desks.ts';
-import { ids, type Id, isGroup, type Node } from '../boxes/layout.ts';
+import type { ReplayScenarioPublic } from '../../../plug/replay.ts';
+import { type Box, type Desk, type Kinds, knows, ready, type Width, widthOf } from '../boxes/desks.ts';
+import { groupOf, ids, type Id, isGroup, type Node, stand } from '../boxes/layout.ts';
 
 const OTHERS = /^chart[2-9]$/;
 /** Between two boxes. */
@@ -29,8 +31,15 @@ function turned(n: Node, other: boolean): Node | null {
   });
   return parts.length ? { ...n, parts, sizes } : null;
 }
-export function recordedDesk(w: number, h: number, kinds: Kinds, main: MarketId, other: MarketId | null): Desk {
+/** So wide is a chart that keeps enough of the hour beside the question. A narrower one gets the place of the small charts too. */
+const ENOUGH = 1150;
+function chartWide(d: Desk, w: number, h: number, kinds: Kinds): number {
+  const at = groupOf(d.tree, 'chart1');
+  return (at && stand(d.tree, { x: 0, y: 0, w, h }, knows(d.boxes, kinds)).groups.get(at.g)?.w) ?? 0;
+}
+export function recordedDesk(w: number, h: number, kinds: Kinds, main: MarketId, second: MarketId | null): Desk {
   const now = ready('open', w, h, kinds),
+    other = second !== null && chartWide(now, w, h, kinds) >= ENOUGH ? second : null,
     tree = turned(now.tree, other !== null) ?? now.tree;
   const boxes: Record<Id, Box> = {};
   for (const id of ids(tree)) {
@@ -46,12 +55,13 @@ export function recordedDesk(w: number, h: number, kinds: Kinds, main: MarketId,
 }
 /** For the window as it is, and for the others it can become. */
 const USUAL: Record<Width, readonly [number, number]> = { half: [1000, 700], laptop: [1432, 838], wide: [2400, 1300], ultra: [4400, 1500] };
-export function recordedDesks(w: number, h: number, kinds: Kinds, main: MarketId, other: MarketId | null): unknown {
-  const at = Object.fromEntries(
-    (Object.keys(USUAL) as Width[]).map((width) => {
-      const [a, b] = widthOf(w) === width ? [w, h] : USUAL[width];
-      return [width, recordedDesk(a, b, kinds, main, other)];
-    }),
-  );
+export function recordedDesks(w: number, h: number, kinds: Kinds, { primaryMarket: main, markets }: ReplayScenarioPublic): unknown {
+  const second = markets.find((m) => m.symbol !== main)?.symbol ?? null,
+    at = Object.fromEntries(
+      (Object.keys(USUAL) as Width[]).map((width) => {
+        const [a, b] = widthOf(w) === width ? [w, h] : USUAL[width];
+        return [width, recordedDesk(a, b, kinds, main, second)];
+      }),
+    );
   return { v: 2, on: 'recorded', all: [{ id: 'recorded', name: 'Recorded', made: null, at }], gone: [], links: {} };
 }

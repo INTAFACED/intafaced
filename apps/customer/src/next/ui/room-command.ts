@@ -3,6 +3,8 @@ import { pageForLine } from './columns/one-line.ts';
 import { Command, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
+import { FIRST, recordedOn, recordedOnPhone } from '../base/recorded.ts';
+import { FIRST_MINUTE } from '../base/recorded-words.ts';
 import { REPLAY_ALSO, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
@@ -79,6 +81,8 @@ export function createRoomCommand({
     ],
   ] as [string, string, string[], string, Page][])
     places.push({ id, title, called, also, kind: 'room', go: () => to(page) });
+  if (plug.replay && (phone ? recordedOnPhone() : recordedOn()))
+    places.push({ ...FIRST_MINUTE, kind: 'room', go: () => visit({ room: 'desk', part: FIRST }, to, looking) });
   places.push({
     id: 'replay',
     title: REPLAY_TITLE,

@@ -2,7 +2,7 @@
  * Exact display formatting and plain trader wording for ten-minute twin-future replays.
  * Every cent rounding uses exact 18-decimal bigint math from `base/dec.ts`.
  */
-import { abs, cmp, div, places, round } from '../../base/dec';
+import { abs, cmp, div, places, round, sub } from '../../base/dec';
 import { utcDay } from '../../base/shared';
 import type { Dec } from '../../plug';
 import type { ReplayDecision } from '../../plug/replay';
@@ -168,7 +168,32 @@ export function decisionGerund(decision: ReplayDecision, fallback?: string): str
   }
 }
 
-/** Removes any internal "A · " or "B · " prefixes from engine event wording for trader-facing copy. */
+/**
+ * What a decision came to, in one sentence: who, what it did, and the sum. Doing nothing is held against closing, so its sentence is that one turned
+ * round. `sum` is null where nothing changed.
+ */
+export function verdictOf(
+  decision: ReplayDecision,
+  difference: Dec,
+  gerund = decisionGerund(decision),
+): { readonly who: string; readonly did: string; readonly sum: Dec | null; readonly good: boolean } {
+  const made = decision ? difference : sub('0', difference),
+    c = cmp(round(made, 2, 'half-up'), '0'),
+    who = !decision
+      ? 'Doing nothing'
+      : decision.kind === 'close'
+        ? 'Closing'
+        : decision.kind === 'flip'
+          ? 'Reversing'
+          : decision.kind === 'protect' && decision.stopAction === 'set' && decision.stopPrice
+            ? `Your stop at ${px(decision.stopPrice)}`
+            : gerund;
+  return c === 0
+    ? { who, did: 'made no difference', sum: null, good: true }
+    : { who, did: c > 0 ? 'saved you' : 'cost you', sum: abs(made), good: c > 0 };
+}
+
+/** Removes any internal "A · or "B · " prefixes from engine event wording for trader-facing copy. */
 export function plainEventWords(words: string): string {
   return plainNames(words.replace(/^(?:Future\s+)?[AB]\s*·\s*/i, ''));
 }

@@ -4,6 +4,8 @@ import type { CopyPart } from '../../plug/copy.ts';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { firstLook, pageNow } from '../../base/first-look.ts';
+import { FIRST, recordedOn } from '../../base/recorded.ts';
+import { FIRST_MINUTE } from '../../base/recorded-words.ts';
 import { useNow } from '../../base/use-live.ts';
 import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -643,7 +645,7 @@ function Borrow({ borrow, home }: { borrow: NonNullable<CopyPart['borrow']>; hom
 }
 /** `apart`: who may act for them stands in a card of its own beside this one. */
 export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Element {
-  const { plug, home } = useContext(HouseIs),
+  const { plug, home, leave } = useContext(HouseIs),
     who = useKnown(plug.who),
     copy = plug.copy;
   const look = useLook(),
@@ -660,6 +662,14 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
           {copy.borrow ? <Borrow borrow={copy.borrow} home={home} /> : null}
           <Row face="eye" name="First look" more="Open the starting screen on Home" press={() => firstLook(copy, home)} />
         </>
+      ) : null}
+      {plug.replay && leave && recordedOn() ? (
+        <Row
+          face="clock"
+          name={FIRST_MINUTE.title}
+          more="ten real minutes on the desk, hidden until you decide"
+          press={() => leave({ room: 'desk', part: FIRST })}
+        />
       ) : null}
       {p?.keys && !apart ? (
         <Row

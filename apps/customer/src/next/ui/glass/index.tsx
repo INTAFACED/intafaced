@@ -213,7 +213,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       if (r === 'door') return leave?.({ room: 'door', ...(part ? { part } : {}) });
       if (r === 'desk') {
         set([]);
-        leave?.({ room: r });
+        leave?.({ room: r, ...(part ? { part } : {}) });
         return;
       }
       if (leave && gated({ room: r })) {

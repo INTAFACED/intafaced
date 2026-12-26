@@ -29,6 +29,7 @@ import {
   usd,
   clock,
   dateWindow,
+  verdictOf,
 } from './format';
 import { Happened } from './happened';
 import { displayedChange, fillTotals, marketRows, receiptView, stepBreakdown, visibleStepMarkets } from './receipt';
@@ -240,35 +241,21 @@ function Scrub({
     </div>
   );
 }
-/** Doing nothing is compared with closing, so its sentence is that one turned round. */
-function Decided({
-  decision,
-  difference,
-  gerund,
-}: {
-  readonly decision: ReplayDecision;
-  readonly difference: string;
-  readonly gerund: string;
-}) {
-  const made = decision ? difference : sub('0', difference),
-    c = cmp(round(made, 2, 'half-up'), '0'),
-    who = !decision
-      ? 'Doing nothing'
-      : decision.kind === 'close'
-        ? 'Closing'
-        : decision.kind === 'flip'
-          ? 'Reversing'
-          : decision.kind === 'protect' && decision.stopAction === 'set' && decision.stopPrice
-            ? `Your stop at ${px(decision.stopPrice)}`
-            : gerund;
-  if (c === 0) return <>{who} made no difference</>;
-  const sum = splitUsd(usd(abs(made)));
+function Decided(props: { readonly decision: ReplayDecision; readonly difference: string; readonly gerund: string }) {
+  const { who, did, sum, good } = verdictOf(props.decision, props.difference, props.gerund);
+  if (sum === null)
+    return (
+      <>
+        {who} {did}
+      </>
+    );
+  const parts = splitUsd(usd(sum));
   return (
     <>
-      {who} {c > 0 ? 'saved you' : 'cost you'}{' '}
-      <span className={c > 0 ? 'up' : 'down'}>
-        {sum.head}
-        <span className="rp-cents">{sum.cents}</span>
+      {who} {did}{' '}
+      <span className={good ? 'up' : 'down'}>
+        {parts.head}
+        <span className="rp-cents">{parts.cents}</span>
       </span>
     </>
   );

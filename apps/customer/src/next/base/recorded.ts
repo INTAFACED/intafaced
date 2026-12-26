@@ -55,6 +55,23 @@ interface Session extends Live<ReplayScenarioPublic> {
   again(): void;
 }
 const sessions = new WeakMap<ReplayPart, Map<string, Session>>();
+/** The part that `recordedOnly` was made from. An hour that is loaded stays the same one, whoever's account the desk shows. */
+const whole = new WeakMap<ReplayPart, ReplayPart>(),
+  only = new WeakMap<ReplayPart, ReplayPart>();
+/** The recorded hours and nothing that knows an account: what the desk of an account somebody only looks at may have. */
+export function recordedOnly(replay: ReplayPart): ReplayPart {
+  const had = only.get(replay);
+  if (had) return had;
+  const it: ReplayPart = {
+    scenarios: () => replay.scenarios(),
+    scenario: (id) => replay.scenario(id),
+    run: (args) => replay.run(args),
+    fromAddress: async () => ({ ok: false, words: 'Open this from Home.' }),
+  };
+  only.set(replay, it);
+  whole.set(it, replay);
+  return it;
+}
 const KEPT = 'intafaced:recorded:';
 /** A reload in the middle finds the same recorded hour at once. These are published prices and an example position, so nothing of a person's is in it. */
 function kept(id: string): Known<ReplayScenarioPublic> {
@@ -74,8 +91,9 @@ function keep(session: ReplayScenarioPublic): void {
   }
 }
 
-export function recordedSession(replay: ReplayPart, id: string = FIRST): Session {
-  const all = sessions.get(replay) ?? new Map<string, Session>();
+export function recordedSession(part: ReplayPart, id: string = FIRST): Session {
+  const replay = whole.get(part) ?? part,
+    all = sessions.get(replay) ?? new Map<string, Session>();
   sessions.set(replay, all);
   const had = all.get(id);
   if (had) return had;
@@ -163,6 +181,16 @@ export function takeOver(id: string): void {
   const url = new URL(location.href);
   url.searchParams.set(ASKED, id);
   history.pushState({ fromNow: true } satisfies Step, '', url);
+  seenRecorded();
+  tell();
+}
+/** The desk turned by itself. Nobody pressed anything, so Back leads to where they came from and not to a desk they never left. */
+export function turnTo(id: string): void {
+  const url = new URL(location.href);
+  url.searchParams.set(ASKED, id);
+  url.searchParams.delete(AS_NEW);
+  history.replaceState(null, '', url);
+  seenRecorded();
   tell();
 }
 /** Back to now, without another step for the browser's back to walk through. */
@@ -244,6 +272,35 @@ export async function runRecorded(
     return FAILED;
   }
 }
+
+/** `?first-minute`: the desk does once more what it does for somebody who comes for the first time, whoever asks for it. */
+const AS_NEW = 'first-minute';
+/** What an address may say beside where the desk stands. With anything else in it somebody came for that, and nothing turns under them. */
+const BESIDE = /^(?:first-minute|try|ten-minutes(?:-phone)?|ref|from|place|layout|exit|utm_[a-z]+)$/;
+const SEEN = 'intafaced.next.recorded.seen';
+/** Why the desk may turn to the recorded hour by itself: somebody asked for it, or they come for the first time and ask for nothing. Null: it may not. */
+export function mayTurn({ search, hash }: Pick<Location, 'search' | 'hash'>): 'asked' | 'first' | null {
+  const said = [...new URLSearchParams(search).keys()];
+  if (!recordedOn() || said.includes(ASKED)) return null;
+  if (said.includes(AS_NEW)) return 'asked';
+  return !hash && said.every((k) => BESIDE.test(k)) && !recordedSeen() && !recordedDone() ? 'first' : null;
+}
+/** Once the desk has turned to it, by itself or by a press, it never comes uninvited again. */
+export const recordedSeen = (): boolean => {
+  try {
+    return store('local')?.getItem(SEEN) != null;
+  } catch {
+    // A browser that keeps nothing would turn at every visit.
+    return true;
+  }
+};
+export const seenRecorded = (): void => {
+  try {
+    store('local')?.setItem(SEEN, '1');
+  } catch {
+    // Nothing can be kept here, and `recordedSeen` knows that.
+  }
+};
 
 const DONE = 'intafaced.next.recorded.done';
 /** Once somebody saw how it ended, nobody offers it to them again. They still find it. */

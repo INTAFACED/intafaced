@@ -459,7 +459,7 @@ function Footer() {
         <span className="sayAll">
           {p.replayAt === undefined
             ? told.say
-            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
+            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(recorded?.time ?? p.replayAt, 'device')}, ${clockTime(recorded?.time ?? p.replayAt, 'device')}`}
         </span>
         <span className="sayShort">
           {p.replayAt !== undefined ? (recorded ? 'Recorded prices' : 'Replay') : online ? 'Reconnecting…' : 'Offline'}

@@ -47,6 +47,7 @@ import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
+import { Curtain } from '../recorded/Curtain';
 import { useFinish } from '../look/finish';
 import { keys } from '../../../base/keys.ts';
 
@@ -465,6 +466,7 @@ function View({
             {writing && <Note key={writing.id} stage={stage} d={writing} done={() => write(null)} />}
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
             {played && <Replay key={played.id} trade={played} stage={stage} m={m} close={() => play(null)} />}
+            {plug.replayAsks === m.id && <Curtain />}
           </>
         ) : (
           <div className="pending" role="status">
