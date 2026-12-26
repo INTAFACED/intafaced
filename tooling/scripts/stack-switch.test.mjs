@@ -93,6 +93,26 @@ new Worker(process.env.THREAD).once('message', () => server.listen(process.env.S
     assert.equal(await asked, 'kept', 'an answer that was promised still comes');
     assert.deepEqual(lines().slice(4), ['stopped old door', 'stopped old money', 'new tables', 'running new money', 'running new door']);
 
+    // Parts that share one process: it loads beside the old one too, and takes over once everything old is gone.
+    const steps = [];
+    const did = (what) => async () => void steps.push(what);
+    const shared = {
+      ...seams,
+      steps: [],
+      spawn: () => assert.fail('a part of the shared process has none of its own'),
+      stop: async (p) => did(`stop ${p.name}`)(),
+      pause: did('shut'),
+      healthy: async (p, rec) => did(`${p.name} ${rec}`)(),
+      host: { load: did('load'), enter: did('enter'), drop: did('drop') },
+    };
+    const inHost = ['money', 'door'].map((name) => ({ name, after: name === 'door' ? ['money'] : [], letIn: async () => 'answers' }));
+    await switchParts(inHost, shared);
+    assert.deepEqual(steps, ['load', 'shut', 'stop door', 'stop money', 'enter', 'money answers', 'door answers']);
+    steps.length = 0;
+    const load = () => Promise.reject(new Error('money: /load refused'));
+    const stays = await switchParts(inHost, { ...shared, host: { ...shared.host, load } }).catch((e) => e);
+    assert.deepEqual([stays.shut, steps], [false, ['drop']], 'one that can’t load ends, and the door never shut');
+
     const bad = { ...parts[0], argv: [process.execPath, put('bad.mjs', `import './none.mjs';`)] };
     const refused = await switchParts([bad, parts[1]], { ...seams, pause: () => assert.fail('the door shut for a version that cannot load') }).catch((e) => e); // prettier-ignore
     assert.match(refused.message, /money: the new version ended while it loaded/);

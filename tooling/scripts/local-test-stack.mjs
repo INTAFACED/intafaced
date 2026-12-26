@@ -138,6 +138,7 @@ import {
 } from './local-test-site.mjs';
 import {
   addressesIn,
+  besideSocketPath,
   encodeHostSpawnEnv,
   extractUrlValues,
   hostArgv,
@@ -582,8 +583,7 @@ export const hostMarkNow = () =>
 let cachedHostMark;
 const currentHostMark = () => (cachedHostMark ??= hostMarkNow());
 
-async function hostHealth() {
-  const sock = hostSocketPath(STATE);
+async function hostHealth(sock = hostSocketPath(STATE)) {
   if (!fs.existsSync(sock)) return null;
   try {
     const r = await hostRequest(sock, 'GET', '/health', null, 3000);
@@ -726,6 +726,74 @@ export async function shutdownHost() {
   }
 }
 
+/** `planned`: every unit it may run, because it has to know all their addresses from its start. */
+function spawnHost(planned, env = {}) {
+  const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
+  const nodeOptions = mergeV8NodeOptions(process.env.NODE_OPTIONS, {
+    maxSemiSpaceMb: 2,
+    maxOldSpaceMb: Number.isFinite(maxOldMb) && maxOldMb >= 256 ? maxOldMb : undefined,
+  });
+  const hostBase = {
+    ...baseEnv(),
+    ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
+  };
+  const argv = hostArgv(STATE);
+  const fd = fs.openSync(path.join(P.logs, 'host.log'), 'a', 0o600);
+  const child = spawn(argv[0], argv.slice(1), {
+    cwd: REPO,
+    env: { ...encodeHostSpawnEnv(hostBase, planned), ...env },
+    detached: true,
+    stdio: ['ignore', fd, fd],
+  });
+  child.unref();
+  fs.closeSync(fd);
+  return child;
+}
+
+async function hostAnswers(pid, sock = hostSocketPath(STATE)) {
+  for (const until = Date.now() + 20_000; Date.now() < until; await sleep(25)) {
+    const h = await hostHealth(sock);
+    if (h && h.pid === pid) {
+      return {
+        pid: h.pid,
+        argv: h.argv,
+        startedAt: h.startedAt,
+        kernelStart: h.kernelStart,
+        hostMark: currentHostMark(),
+        bootUrlValues: h.bootUrlValues ?? [],
+      };
+    }
+    if (!readKernelStart(pid) && !psCommand(pid))
+      throw new Error(`local-test-host exited during start. Log ${path.join(P.logs, 'host.log')}:\n${logTail('host')}`);
+  }
+  throw new Error(`local-test-host did not answer on ${sock} within 20s. Log ${path.join(P.logs, 'host.log')}:\n${logTail('host')}`);
+}
+
+/** A host that loads `units` beside the one in charge and takes its place once that one is gone. */
+function hostBeside(units, secrets) {
+  const child = spawnHost(collectPlannedHostUnits(secrets), { STACK_HOST_BESIDE: '1' });
+  const sock = besideSocketPath(STATE, child.pid);
+  const ask = async (what, body, ms) => {
+    const res = await hostRequest(sock, 'POST', what, body, ms);
+    if (res.status !== 200 || !res.body?.ok) throw new Error(`${body.name ?? 'host'}: ${what} refused: ${res.body?.error ?? res.status}`);
+  };
+  let host;
+  return {
+    load: async () => {
+      host = await hostAnswers(child.pid, sock);
+      await Promise.all(units.map((unit) => ask('/load', unit, 240_000)));
+    },
+    enter: async () => {
+      await ask('/enter', {}, 15_000);
+      activeHost = host;
+    },
+    drop: () => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      fs.rmSync(sock, { force: true });
+    },
+  };
+}
+
 let activeHost = null;
 let ensureHostLock = null;
 async function ensureHost(requiredUnit = null, secrets = null) {
@@ -766,41 +834,12 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     }
     await shutdownHost();
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
-    const planned = collectPlannedHostUnits(sec, requiredUnit);
-    const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
-    const nodeOptions = mergeV8NodeOptions(process.env.NODE_OPTIONS, {
-      maxSemiSpaceMb: 2,
-      maxOldSpaceMb: Number.isFinite(maxOldMb) && maxOldMb >= 256 ? maxOldMb : undefined,
-    });
-    const hostBase = {
-      ...baseEnv(),
-      ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
-    };
-    const spawnEnv = encodeHostSpawnEnv(hostBase, planned);
-    const argv = hostArgv(STATE);
-    const logPath = path.join(P.logs, 'host.log');
-    const fd = fs.openSync(logPath, 'a', 0o600);
-    const child = spawn(argv[0], argv.slice(1), { cwd: REPO, env: spawnEnv, detached: true, stdio: ['ignore', fd, fd] });
-    child.unref();
-    fs.closeSync(fd);
-    for (const until = Date.now() + 20_000; Date.now() < until; await sleep(25)) {
-      const h = await hostHealth();
-      if (h && h.pid === child.pid) {
-        activeHost = {
-          pid: h.pid,
-          argv: h.argv,
-          startedAt: h.startedAt,
-          kernelStart: h.kernelStart,
-          hostMark: wantMark,
-          bootUrlValues: h.bootUrlValues ?? [],
-        };
-        return activeHost;
-      }
-      if (!readKernelStart(child.pid) && !psCommand(child.pid)) {
-        fail(`local-test-host exited during start. Log ${logPath}:\n${logTail('host')}`);
-      }
+    const child = spawnHost(collectPlannedHostUnits(sec, requiredUnit));
+    try {
+      return (activeHost = await hostAnswers(child.pid));
+    } catch (err) {
+      fail(err.message);
     }
-    fail(`local-test-host did not answer on ${hostSocketPath(STATE)} within 20s. Log ${logPath}:\n${logTail('host')}`);
   } finally {
     const done = release;
     ensureHostLock = null;
@@ -3346,96 +3385,43 @@ async function cmdSwitch(flags) {
   };
   const behind = await schemasLeft(schemas);
   const identityPart = parts.find((p) => p.name === 'identity');
-  if (hostedSwitch && parts.some(isHostedPart)) {
-    let shut = false;
-    try {
-      shut = true;
-      const t0 = Date.now();
-      writePrivate(pauseFile, `${new Date().toISOString()}\n`);
-      await sleep(300);
-      const drainEdge = parts.find((p) => p.name === 'edge');
-      if (drainEdge && procs.edge) await stopProc('edge', procs.edge);
-      if (recycleHost) {
-        await shutdownHost();
-        await Promise.all(
-          // A part that still runs as a process of its own didn't stop with the host.
-          [...parts.filter((p) => p.name !== 'edge' && !isHostedRec(procs[p.name])), ...gone]
-            .filter((p) => procs[p.name])
-            .map((p) => stopProc(p.name, procs[p.name])),
-        );
-      } else {
-        await Promise.all(
-          [...parts.filter((p) => p.name !== 'edge'), ...gone].filter((p) => procs[p.name]).map((p) => stopProc(p.name, procs[p.name])),
-        );
-      }
-      if (behind.length) {
-        const rustSet = new Set(rustServices());
-        await inPool(behind, os.availableParallelism(), (s) => {
-          if (dbMods && !rustSet.has(s)) return migrateTsSchemaInProcess(secrets, s, dbMods);
-          const step = migrationStep(s, secrets);
-          return runPnpmAsync(step.argv.slice(1), step.name, step.env, step.argv[0]);
-        });
-        const left = await schemasLeft(behind);
-        if (left.length) throw new Error(`new tables missing: ${left.join(', ')} (${P.logs}/migrate-<name>.log)`);
-      }
-      if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
-      const serviceSet = new Set(defs.map((d) => d.name));
-      const up = new Map();
-      for (const part of parts) {
-        const before = (part.after ?? []).map((name) => up.get(name)).filter(Boolean);
-        const startOne = async () => {
-          if (isHostedPart(part)) {
-            const isSvc = serviceSet.has(part.name);
-            const rec = await startHostedUnit({
-              name: part.name,
-              kind: isSvc ? 'service' : 'helper',
-              entry: isSvc ? part.argv[1] : undefined,
-              env: part.env,
-              helperArgs: isSvc ? {} : helperArgsFor(part.name, part.env),
-              extra: part.extra,
-              secrets,
-            });
-            await waitHealthy(part.name, part.url, rec.pid, 45_000, 50);
-          } else {
-            const rec = spawnProc(part.name, part.argv, part.env, part.cwd, part.extra);
-            keepProc(part.name, rec);
-            await waitHealthy(part.name, part.url, rec.pid, 45_000, 50);
-          }
-        };
-        const mine = Promise.all(before).then(startOne);
-        mine.catch(() => {});
-        up.set(part.name, mine);
-      }
-      await Promise.all(up.values());
-      if (recycleHost && procs.apex && isHostedRec(procs.apex) && ownedAlive(procs.apex)) await startApex();
-      const ms = Date.now() - t0;
-      say(`  switch: the door was shut for ${(ms / 1000).toFixed(1)} s${behind.length ? `, new tables: ${behind.join(', ')}` : ''}`);
-      return;
-    } catch (err) {
-      fail(`switch: ${err instanceof Error ? err.message : String(err)}`, shut ? 1 : 3);
-    }
-  }
+  const serviceSet = new Set(defs.map((d) => d.name));
+  const unitOf = (part) =>
+    serviceSet.has(part.name)
+      ? { name: part.name, kind: 'service', entry: part.argv[1], env: part.env }
+      : { name: part.name, kind: 'helper', env: part.env, helperArgs: helperArgsFor(part.name, part.env) };
+  const hosted = parts.filter(isHostedPart);
+  const letIn = (part) => ({ ...part, letIn: () => startHostedUnit({ ...unitOf(part), extra: part.extra, secrets }) });
+  const apexToo = recycleHost && isHostedRec(procs.apex) && ownedAlive(procs.apex);
+  let hostGone;
+  const stopHost = () => (hostGone ??= shutdownHost());
+  const beside = recycleHost ? hostBeside(hosted.map(unitOf), secrets) : null;
   try {
-    const ms = await switchParts(parts, {
-      dir: path.join(P.run, 'warm'),
-      drain: 'edge',
-      spawn: (part, argv, env) => spawnProc(part.name, argv, env, part.cwd, part.extra),
-      alive: stillRuns,
-      stop: (part) => stopProc(part.name, procs[part.name]),
-      keep: (part, rec) => keepProc(part.name, rec),
-      pause: async () => {
-        writePrivate(pauseFile, `${new Date().toISOString()}\n`);
-        await sleep(300);
+    const ms = await switchParts(
+      parts.map((part) => (isHostedPart(part) ? letIn(part) : part)),
+      {
+        dir: path.join(P.run, 'warm'),
+        drain: 'edge',
+        spawn: (part, argv, env) => spawnProc(part.name, argv, env, part.cwd, part.extra),
+        alive: stillRuns,
+        stop: (part) => (recycleHost && isHostedRec(procs[part.name]) ? stopHost() : stopProc(part.name, procs[part.name])),
+        host: beside && { ...beside, enter: () => stopHost().then(beside.enter) },
+        keep: (part, rec) => keepProc(part.name, rec),
+        pause: async () => {
+          writePrivate(pauseFile, `${new Date().toISOString()}\n`);
+          await sleep(300);
+        },
+        gone,
+        steps: behind.map((s) => migrationStep(s, secrets)),
+        migrated: async () => {
+          const left = await schemasLeft(behind);
+          if (left.length) throw new Error(`new tables missing: ${left.join(', ')} (${P.logs}/migrate-<name>.log)`);
+          if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
+        },
+        healthy: (part, rec) => waitHealthy(part.name, part.url, rec.pid, 45_000, 50),
       },
-      gone,
-      steps: behind.map((s) => migrationStep(s, secrets)),
-      migrated: async () => {
-        const left = await schemasLeft(behind);
-        if (left.length) throw new Error(`new tables missing: ${left.join(', ')} (${P.logs}/migrate-<name>.log)`);
-        if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
-      },
-      healthy: (part, rec) => waitHealthy(part.name, part.url, rec.pid, 45_000, 100),
-    });
+    );
+    if (apexToo) await startApex();
     say(`  switch: the door was shut for ${(ms / 1000).toFixed(1)} s${behind.length ? `, new tables: ${behind.join(', ')}` : ''}`);
   } catch (err) {
     fail(`switch: ${err.message}`, err.shut ? 1 : 3);

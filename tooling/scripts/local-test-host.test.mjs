@@ -9,6 +9,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  besideSocketPath,
   HOST_SCRIPT,
   encodeHostSpawnEnv,
   extractUrlValues,
@@ -321,6 +322,79 @@ test('a restarted service leaves no idle connection for the next request to be l
     child.kill('SIGKILL');
     identity.closeAllConnections();
     identity.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// Catches: a new version that is loaded only once the old one is gone. The beta's door stood shut for 21 s on 26 December, and an order waits for 8.
+test('a new version loads in a host beside the one that serves, and runs only once it is let in', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-host-beside-'));
+  const stateDir = path.join(tmp, 'state');
+  const told = path.join(tmp, 'told');
+  const lines = () => fs.readFileSync(told, 'utf8').trim().split('\n');
+  fs.writeFileSync(told, '');
+  fs.writeFileSync(
+    path.join(tmp, 'part.mjs'),
+    `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(told)}, 'loaded ' + process.env.NAME + '\\n');\n`,
+  );
+  const entryOf = (name) => {
+    const entry = path.join(tmp, `${name}.mjs`);
+    fs.writeFileSync(
+      entry,
+      `import './part.mjs?${name}'; import fs from 'node:fs'; import http from 'node:http';
+const server = http.createServer((q, a) => a.end(process.env.NAME));
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+process.once('SIGTERM', () => server.close(() => process.exit(0)));
+fs.appendFileSync(${JSON.stringify(told)}, 'runs ' + process.env.NAME + ' ' + server.address().port + '\\n');\n`,
+    );
+    return entry;
+  };
+  const host = async (extra = {}) => {
+    const child = spawn(process.execPath, [HOST_SCRIPT, stateDir], {
+      cwd: REPO,
+      env: { PATH: process.env.PATH, HOME: os.homedir(), LOCAL_STACK_STATE: stateDir, ...extra },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    child.gone = new Promise((resolve) => child.once('exit', resolve));
+    await new Promise((resolve) => child.stdout.once('data', resolve));
+    return child;
+  };
+  const children = [];
+  const ok = async (sock, what, body) => {
+    const res = await hostRequest(sock, 'POST', what, body);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  };
+  try {
+    children.push(await host());
+    const sock = hostSocketPath(stateDir);
+    const one = { name: 'one', entry: entryOf('one') };
+    await ok(sock, '/start', { ...one, env: { NAME: 'old-one' } });
+    children.push(await host({ STACK_HOST_BESIDE: '1' }));
+    const beside = besideSocketPath(stateDir, children[1].pid);
+    const units = [one, { name: 'two', entry: entryOf('two') }].map((unit) => ({ ...unit, env: { NAME: `new-${unit.name}` } }));
+    await Promise.all(units.map((unit) => ok(beside, '/load', unit)));
+    assert.deepEqual(lines().slice(2).sort(), ['loaded new-one', 'loaded new-two'], 'loaded, each with its own settings, and none runs');
+    const broken = await hostRequest(beside, 'POST', '/load', { name: 'bad', entry: path.join(tmp, 'none.mjs') });
+    assert.equal(broken.status, 500, 'a version that can’t load says so while the old one still serves');
+    assert.equal((await hostRequest(sock, 'GET', '/health')).body.pid, children[0].pid, 'the old host is still the one in charge');
+
+    await hostRequest(sock, 'POST', '/shutdown', {});
+    await children[0].gone;
+    await ok(beside, '/enter', {});
+    await Promise.all(units.map((unit) => ok(sock, '/start', unit)));
+    const running = lines().slice(4).sort();
+    assert.match(running.join(), /^runs new-one \d+,runs new-two \d+$/);
+    const says = (line) => fetch(`http://127.0.0.1:${line.split(' ')[2]}/`).then((r) => r.text());
+    assert.deepEqual(await Promise.all(running.map(says)), ['new-one', 'new-two'], 'each still reads its own settings after its wait');
+
+    // The next host waits under a name of its own: when this one ends, it takes only its own socket along.
+    children.push(await host({ STACK_HOST_BESIDE: '1' }));
+    await hostRequest(sock, 'POST', '/shutdown', {});
+    await children[1].gone;
+    await ok(besideSocketPath(stateDir, children[2].pid), '/enter', {});
+    assert.equal((await hostRequest(sock, 'GET', '/health')).body.pid, children[2].pid);
+  } finally {
+    for (const child of children) child.kill('SIGKILL');
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
