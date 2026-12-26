@@ -1094,7 +1094,7 @@ const ALSO: Readonly<Record<string, string>> = {
 const TRADES = /:(long|short|half|part|close|flip|add)$/;
 /** What sells or buys, and the words that ask for it. "Take profit link", "take profit off eth" and "stop on half of link" don't, so nothing of the kind stands under them. */
 const ENDS = new Set(['long', 'short', 'half', 'half entry', 'part', 'close', 'flip', 'add']),
-  WAITS = /\b(?:stops?|stop ?loss|sl|auto-?(?:sell|close)|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
+  WAITS = /\b(?:stops?|stop ?loss|sl|auto[- ]?(?:sell|close)|protect|targets?|tp|take (?:\S+ )*profits?|alerts?|alarm)\b/,
   NEGATED =
     /^not\b|\b(?:don['’]?t|doesn['’]?t|didn['’]?t|do not|does not|did not|never|won['’]?t|wouldn['’]?t|shouldn['’]?t|can['’]?t|cannot|not to|no longer)\b/;
 const actRow = (s: Seen, from: Row, id: string, a: Act): Row => ({

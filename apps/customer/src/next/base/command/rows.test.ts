@@ -50,6 +50,7 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
       places: live([]),
       ways: live([]),
       people: live([]),
+      statements: live([]),
       mayLeave: live('0'),
     }),
     watchlist: { ...live([]), set: () => undefined },
@@ -954,6 +955,7 @@ it('says what can still hurt, and not what today already cost', () => {
         places: live([]),
         ways: live([]),
         people: live([]),
+        statements: live([]),
         mayLeave: live('0'),
       }),
       lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
@@ -964,6 +966,40 @@ it('says what can still hurt, and not what today already cost', () => {
     expect(gapBox.read().rows[0]?.title, gap.id).not.toContain('Nothing is invested');
     gapBox.close();
   }
+
+  // A limit-price stop is flagged as kind:'no stop' danger, yet coverOf(pos) is 'whole': keep the danger's real reason, never claim no auto-sell.
+  const limitStopPos = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'long',
+    size: '0.2',
+    entry: '90000',
+    mark: '90000',
+    stop: partial<Exit>({ orderId: 's1', trigger: '85000', result: null, open: null }),
+    guardsRead: 'known',
+  });
+  const limitDanger = partial<Danger>({
+    kind: 'no stop',
+    market: 'BTC-PERP',
+    words: 'BTC stop is a limit order, so a fast move can jump over it.',
+    cost: '1000',
+    fix: null,
+  });
+  const limitReplyEn = answerQuestion(questionOf('Am I safe?')!, {
+    now: 1,
+    positions: [limitStopPos],
+    orders: [],
+    dangers: [limitDanger],
+  });
+  expect(sentence(limitReplyEn)).toBe('No. BTC stop is a limit order, so a fast move can jump over it.');
+  expect(limitReplyEn.todo).toBe('Check this trade');
+  const limitReplyDe = answerQuestion(questionOf('Bin ich sicher?')!, {
+    now: 1,
+    positions: [limitStopPos],
+    orders: [],
+    dangers: [limitDanger],
+  });
+  expect(sentence(limitReplyDe)).toBe('Nein. BTC stop is a limit order, so a fast move can jump over it.');
+  expect(limitReplyDe.todo).toBe('Position prüfen');
   const stop = (cost: string) => partial<Danger>({ kind: 'stop', cost });
   const walk = partial<Walk>({ is: 'go', covered: true });
   const both = [partial<Position>({}), partial<Position>({})];

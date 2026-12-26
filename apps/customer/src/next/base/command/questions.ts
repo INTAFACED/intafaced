@@ -217,10 +217,15 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     // The walk is often a moment later than the dangers. Both name the same trade, or the answer would change under an Enter.
     const market = urgent.kind === 'no stop' ? dearest(urgent.market, f) : urgent.market;
     const side = sideOf(market, f);
+    const pos = market ? f.positions?.find((p) => p.market === market) : undefined;
+    const confirmedBare = Boolean(pos && coverOf(pos).is === 'none');
     const shared = !de && (urgent.kind === 'no stop' || urgent.kind === 'late stop') ? unprotectedReason(market, f) : null;
     const reason =
-      market && urgent.kind === 'no stop' ? (shared ?? askNoStopReason(coin(market), side, de)) : (shared ?? first(urgent.words));
-    const todo = market && urgent.kind === 'no stop' ? askNoStopButton(side, de) : de ? 'Position prüfen' : 'Check this trade';
+      market && urgent.kind === 'no stop' && confirmedBare
+        ? (shared ?? askNoStopReason(coin(market), side, de))
+        : (shared ?? first(urgent.words));
+    const todo =
+      market && urgent.kind === 'no stop' && confirmedBare ? askNoStopButton(side, de) : de ? 'Position prüfen' : 'Check this trade';
     return reply(no, 'no', reason, todo, market);
   }
   if (walk?.is === 'cant tell' || night?.doubts.length)

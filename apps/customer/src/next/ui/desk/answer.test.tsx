@@ -91,6 +91,7 @@ const plug = partial<Plug>({
     places: live([]),
     ways: live([]),
     people: live([]),
+    statements: live([]),
     mayLeave: live('0'),
   }),
   watchlist: { ...live([]), set: () => undefined },
