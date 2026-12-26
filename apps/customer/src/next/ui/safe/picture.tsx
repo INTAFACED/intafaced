@@ -237,13 +237,14 @@ function Lines({
       ))}
       <div className="ap-scale" aria-hidden>
         {told ? (
-          apart(marksOf(told, end, move, ink)).map((tag) => (
+          apart(marksOf(told, end, move, ink)).map((tag, n) => (
             <i
               key={tag.map((m) => m.what).join()}
               className="ap-tag"
               data-end={tag[0]!.at < 0.14 ? 'start' : tag.at(-1)!.at > 0.86 ? 'end' : undefined}
               style={{ insetInlineStart: at((tag[0]!.at + tag.at(-1)!.at) / 2) }}
             >
+              {n === 0 && x.rows.length > 1 ? <b>{told.name}</b> : null}
               {tag.map((m) => (
                 <span key={m.what}>
                   {m.what} <b>{m.price}</b>

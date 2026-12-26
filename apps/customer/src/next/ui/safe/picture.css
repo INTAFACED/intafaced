@@ -253,6 +253,9 @@
 .ap .ap-row[data-on] {
   background: var(--ap-lead);
 }
+.ap .ap-rows:has([data-on]) .ap-row:not([data-on]) .ap-way {
+  opacity: 0.35;
+}
 .ap .ap-row:is([data-cover='none'], [data-cover='late'], [data-cover='part']) .ap-open {
   background: repeating-linear-gradient(-45deg, var(--ap-down) 0 1px, color-mix(in srgb, var(--ap-down) 30%, transparent) 1px 4px);
 }
@@ -272,7 +275,7 @@
   & [data-far='far'] {
     display: none;
   }
-  & span {
+  & > span {
     position: absolute;
     inset-inline-end: 0;
   }
