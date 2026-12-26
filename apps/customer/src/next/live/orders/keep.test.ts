@@ -457,6 +457,72 @@ describe('cancelling the rest of an order that filled in part', () => {
     expect((await reviewed(tab, cancel(small!))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no stop.');
   });
 
+  describe('of a position with several stops', () => {
+    async function two(first = '0.4', second = '0.2') {
+      const x = exchange();
+      const tab = x.tab();
+      await press(tab, buys(first, { kind: 'market', price: undefined, target: 'none' }));
+      await press(tab, buys(second, { kind: 'market', price: undefined, target: 'none' }));
+      const [large, small] = exits(x, 'stop_loss').map((o) => o.venueClientOrderId!);
+      x.cancels.length = 0;
+      return { x, tab, large: large!, small: small!, before: x.state.submits };
+    }
+
+    // Catches: the service turning down one of two stops that the person read about and confirmed (#18646).
+    it('takes one off with a single request that says so', async () => {
+      const { x, tab, large, before } = await two();
+      expect(await press(tab, cancel(large))).toMatchObject({ result: 'accepted' });
+      expect([x.cancels, x.state.submits - before, stands(x)]).toEqual([[true], 1, ['stop_loss 0.2 at 48000']]);
+    });
+
+    it('says nothing of a stop where the others keep covering all of it', async () => {
+      const { x, tab, before } = await two();
+      const more = exit(x, 'stop_loss', '47500', '0.6').venueClientOrderId!;
+      const made = await reviewed(tab, cancel(more));
+      expect(made.words).toBe('Cancel your BTC stop at 47,500.');
+      expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
+      expect([x.cancels, x.state.submits - before]).toEqual([[false], 1]);
+    });
+
+    it('says nothing of a stop where one larger than the position still covers it', async () => {
+      const { x, tab, large } = await two();
+      await press(tab, { do: 'close', market: BTC, share: '0.75', kind: 'market', orders: 'keep' });
+      const before = x.state.submits;
+      expect([x.held(BTC), stands(x)]).toEqual(['0.15', ['stop_loss 0.4 at 48000', 'stop_loss 0.2 at 48000']]);
+      const made = await reviewed(tab, cancel(large));
+      expect(made.words).toBe('Cancel your BTC stop at 48,000.');
+      expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
+      expect([x.cancels, x.state.submits - before]).toEqual([[false], 1]);
+    });
+
+    // Catches: more left without a stop than the sentence said, because another one filled or went between the review and the press.
+    it('sends nothing when another stop went since the review, and says how it stands now', async () => {
+      const { x, tab, large, small, before } = await two();
+      const made = await reviewed(tab, cancel(large));
+      x.orders.set(small, { ...x.orders.get(small)!, status: 'canceled' });
+      expect(await sent(tab, made)).toEqual({
+        result: 'refused',
+        code: 'next.account_changed',
+        words:
+          'Your stops have changed since your review. Your BTC position would now have no stop at all. Nothing was sent. Review it again.',
+      });
+      expect([x.cancels, x.state.submits - before]).toEqual([[], 0]);
+      expect((await reviewed(tab, cancel(large))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no stop.');
+      expect(await press(tab, cancel(large))).toMatchObject({ result: 'accepted' });
+      expect([x.cancels, x.state.submits - before]).toEqual([[true], 1]);
+    });
+
+    it('still takes it off where the position only became smaller and is covered', async () => {
+      const { x, tab, large, before } = await two();
+      const made = await reviewed(tab, cancel(large));
+      // Closed at the exchange, not from this page.
+      x.place({ symbol: BTC, side: 'sell', type: 'market', price: '49000', amount: '0.45', timeInForce: 'IOC', reduceOnly: true });
+      expect(x.held(BTC)).toBe('0.15');
+      expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
+      expect([x.cancels, x.state.submits - before]).toEqual([[true], 1]);
+    });
+  });
+
   // Catches: any mix of an older part, our engine, a late fill and a lost answer that ends in a false word or a stop too many.
   it('holds whatever comes together: a stop it calls there is there, and never for more than what filled', async () => {
     let seed = 7;

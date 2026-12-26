@@ -1,4 +1,4 @@
-import { add, compare, dec, div2, str, ZERO, type Scaled } from './amounts';
+import { add, compare, dec, div2, str, sub, ZERO, type Scaled } from './amounts';
 import { freed } from './aside';
 import {
   canonical,
@@ -607,7 +607,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const left = position ? protectionIn({ ...f, orders: others }, position) : [];
   // One of several stops can go, and the others keep their own size.
   const then = position && stopsOn(position, others);
-  const less = position && compare(then!.closes, stopsOn(position, f.orders).closes) < 0;
+  const less = position !== null && compare(then!.closes, stopsOn(position, f.orders).closes) < 0;
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
   const rests = restsOf(f, wanted);
   const keeps = rests.flatMap(amongWords);
@@ -641,7 +641,8 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       ...(keeps.length > 0 ? { keeps } : {}),
       steps: [
         ...batches(ids, f).map((some) => ({
-          ...cancelStep(f, some, cancelled(some), removes.includes('stop')),
+          // The review says word for word how much is left without a stop, and that is what they confirm.
+          ...cancelStep(f, some, cancelled(some), removes.includes('stop') || less),
           asked: true as const,
         })),
         ...holds,
@@ -650,9 +651,33 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       closes: false,
       again: (now) => {
         const open = now.orders.filter((o) => ids.includes(o.venueClientOrderId ?? '') || ids.includes(o.venueOrderId ?? ''));
-        return open.length === 0 ? { refused: 'next.no_such_order', words: 'That order is no longer open. Nothing was sent.' } : null;
+        if (open.length === 0) return { refused: 'next.no_such_order', words: 'That order is no longer open. Nothing was sent.' };
+        return less && !removes.includes('stop')
+          ? coversLess(
+              then!,
+              now.orders.filter((o) => !open.includes(o)),
+              now,
+            )
+          : null;
       },
     },
+  };
+}
+/** Another stop filled or went since the review, so this cancel would leave more without one than was confirmed. Null: it keeps what was said. */
+function coversLess(said: ReturnType<typeof stopsOn>, others: readonly VenueOrder[], now: Facts): Refusal | null {
+  const position = positionIn(now);
+  if (!position) return null;
+  const left = stopsOn(position, others);
+  const bare = sub(left.of, left.closes);
+  if (bare <= ZERO || (compare(left.closes, said.closes) >= 0 && compare(bare, sub(said.of, said.closes)) <= 0)) return null;
+  const coin = coinOf(now.market.symbol);
+  const words =
+    left.closes > ZERO
+      ? `Your stops would now cover ${shown(str(left.closes))} of ${shown(str(left.of))} ${coin}, and the rest would have no stop.`
+      : `Your ${coin} position would now have no stop at all.`;
+  return {
+    refused: 'next.account_changed',
+    words: `Your stops have changed since your review. ${words} Nothing was sent. Review it again.`,
   };
 }
 
