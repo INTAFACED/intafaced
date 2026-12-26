@@ -256,7 +256,7 @@ describe('device push setup and cross-user isolation', () => {
       [{ channel: 'push', muted: false }],
       [],
     );
-    const telegram: Told['telegram'] = { state: 'off', bot: null, test: false, linkedAt: null, handle: null, profitTarget: null };
+    const telegram: Told['telegram'] = { state: 'off', reason: 'notify.out_of_app_off' };
     const rows: Told['rows'] = [];
 
     const iphoneSafari: PushHost = {
