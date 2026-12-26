@@ -92,7 +92,7 @@ export const TOLD: Record<Ready, { name: string; words: string }> = {
   frames: { name: 'Timeframes', words: 'One market from the day down to minutes' },
   majors: { name: 'Four markets', words: 'Yours first, then the most traded' },
   manage: { name: 'Open risk', words: 'Positions and orders first' },
-  flow: { name: 'Order flow', words: 'Book, tape and order in the middle, charts around them' },
+  flow: { name: 'Order flow', words: 'Book, tape and order between the charts' },
 };
 const clamp = (low: number, x: number, high: number): number => Math.round(Math.min(high, Math.max(low, x)));
 const box = (kind: string, more: Partial<Box> = {}): Box => ({ kind, link: 1, market: null, chosen: undefined, ...more });
