@@ -136,10 +136,12 @@ it('stands on their own last figure, says from when it is, and never goes back t
 
 // Catches: the way to the costliest ten minutes gone from Home while an account is only read, as for somebody signed out who borrows one. The house
 // around such an account has no rooms, so the line has to ask the house outside it.
-it('an account that is only read still leads to its costliest ten minutes', () => {
+it('an account that is only read still leads to its costliest ten minutes, and says that it had some only once they were found', () => {
   const went: string[] = [],
+    began = cell<number | null>({ is: 'loading' }),
+    asked: unknown[] = [],
     plug = partial<Plug>({
-      replay: partial<NonNullable<Plug['replay']>>({}),
+      replay: partial<NonNullable<Plug['replay']>>({ ahead: (from) => (asked.push(from), began) }),
       quotes: cell(known({})),
       markets: cell(known([])),
       who: cell(known(partial<Extract<ReturnType<Plug['who']['read']>, { is: 'known' }>['value']>({ as: 'visitor' }))),
@@ -150,6 +152,7 @@ it('an account that is only read still leads to its costliest ten minutes', () =
     }),
     found = partial<Found>({
       address: null,
+      book: 'public-1',
       at: READ,
       others: [],
       there: '5100',
@@ -184,7 +187,15 @@ it('an account that is only read still leads to its costliest ten minutes', () =
     ),
   );
   const line = box.querySelector('button');
-  expect(line?.textContent).toContain('ten costly minutes');
+  // Catches: "You had ten costly minutes" over an account that never had any, 26 Dec 2026.
+  expect(asked).toEqual([{ book: 'public-1' }]);
+  expect(line?.textContent).toContain('Looking for the ten minutes');
+  act(() => began.set(known<number | null>(null)));
+  expect(line?.textContent).toContain('No costly ten minutes to show here');
+  act(() => began.set({ is: 'unknown', why: '' }));
+  expect(line?.textContent).toBe('This account had ten costly minutes. What would you have done?↗');
+  act(() => began.set(known<number | null>(READ)));
+  expect(line?.textContent).toMatch(/^This account had ten costly minutes: .+, \d\d:\d\d\. What would you have done\?/);
   act(() => line!.click());
   expect(went).toEqual(['replay']);
   act(() => root.unmount());

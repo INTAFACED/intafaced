@@ -17,14 +17,15 @@ import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
-import type { Plug } from '../../plug.ts';
+import { still } from '../../base/known.ts';
+import type { Known, Live, Plug, Time } from '../../plug.ts';
 import type { Asked } from '../../plug/copy.ts';
 import { Before } from './before.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';
-import { useNow, usePart } from '../../base/use-live.ts';
+import { useLive, useNow, usePart } from '../../base/use-live.ts';
 import { isOwn } from './own.ts';
 import { openedHere, ownFirst } from './opened-here.ts';
 import { Opens } from '../phone/opens.ts';
@@ -935,7 +936,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
         </>
       )}
       {!snapshot && focus ? <Follow phone={phone} /> : null}
-      {!empty && there ? <CostliestTenMinutes /> : null}
+      {there ? <CostliestTenMinutes past={empty} /> : null}
       {!empty && there ? <Tonight /> : null}
       <Acceptance />
       <Holds name={phone ? 'warning-phone' : 'warning'} waits={!there && !empty} />
@@ -946,17 +947,39 @@ export function Finding({ phone = false }: { phone?: boolean }) {
 /** An amount never leaves its sign on the line before: a word joiner stands between them. */
 const together = (amount: string): string => amount.replace(/^[+−-]/, '$&\u2060');
 
-/** Under a read or copied account whose trades are already known: enter Both futures for that exact account. */
-export function CostliestTenMinutes() {
+const NOBODY_LOOKED: Live<Time | null> = still<Time | null>({ is: 'unknown', why: '' });
+/** The ten minutes of an account that was only read are looked for as soon as it stands here: whoever asks for them has them at once. */
+function useAhead(): Known<Time | null> {
+  const { original, state } = useReading()!;
+  const found = state?.at === 'read' ? state.found : null,
+    [address, book, replay] = [found?.address ?? null, found?.book ?? null, original.replay];
+  const [looking, look] = useState<Live<Time | null>>(NOBODY_LOOKED);
+  useEffect(() => {
+    const from = address ? { address } : book ? { book } : null;
+    look((from && replay?.ahead?.(from)) || NOBODY_LOOKED);
+  }, [address, book, replay]);
+  return useLive(looking);
+}
+
+/** Under a read or copied account whose trades are already known: enter Both futures for that exact account. `past`: nothing is open there any more, so this stands here only once such minutes were found. */
+export function CostliestTenMinutes({ past = false }: { past?: boolean }) {
   const { info, borrowed, replay } = useReading()!;
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
-  if (!replay) return null;
+  const ahead = useAhead();
+  const began = ahead.is === 'known' ? ahead.value : null,
+    none = ahead.is === 'known' && ahead.value === null;
+  if (!replay || (past && !began && !seen)) return null;
+  const when = began ? `: ${dateTime(began)}` : '';
   // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
   const line = seen
     ? `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${dateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
-    : borrowed
-      ? 'This account had ten costly minutes. What would you have done?'
-      : 'You had ten costly minutes. What would you do differently?';
+    : ahead.is === 'loading'
+      ? `Looking for the ten minutes that cost ${borrowed ? 'this account' : 'you'} most…`
+      : none
+        ? 'No costly ten minutes to show here. Try a recorded trade.'
+        : borrowed
+          ? `This account had ten costly minutes${when}. What would you have done?`
+          : `You had ten costly minutes${when}. What would you do differently?`;
   return (
     <button type="button" className="ft-query" onClick={replay}>
       <span>{line}</span>
