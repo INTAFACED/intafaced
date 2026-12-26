@@ -629,6 +629,7 @@ it('runs Allow alerts on this device directly from command line and handles 6-di
   const hostPerson = vi.fn();
   const plug = basePlug({
     person: partial<NonNullable<Plug['person']>>({
+      me: { read: () => ({ is: 'loading' }), watch: () => () => {} },
       standing: { read: () => ({ is: 'loading' }), watch: () => () => {} },
       devices: { read: () => ({ is: 'loading' }), watch: () => () => {} },
       security: { read: () => ({ is: 'loading' }), watch: () => () => {} },
