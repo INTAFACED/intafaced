@@ -651,7 +651,7 @@ it('keeps the answer, its button and its Enter while the walk is still on its wa
       { kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix: fix(ETH.id, '1528.8') },
     ]),
     lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
-    walkAway: { ...live(null), read: () => walk } as unknown as NonNullable<Plug['walkAway']>,
+    walkAway: partial<NonNullable<Plug['walkAway']>>({ ...live(null), read: () => walk }),
   });
   let at = 0;
   const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop }, { now: () => at });
