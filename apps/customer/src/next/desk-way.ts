@@ -215,7 +215,9 @@ export function openWay(): Way {
       if (to === 'out') {
         // Home stands behind the desk already: what came in when it was first opened doesn't come in once more.
         for (const one of document.querySelector('.glass')?.getAnimations?.({ subtree: true }) ?? [])
-          if (one instanceof CSSAnimation && one.effect?.getComputedTiming().endTime !== Infinity) one.finish();
+          // One that never ends goes on, and so does one that follows a list as it is scrolled.
+          if (one instanceof CSSAnimation && one.timeline === document.timeline && one.effect?.getComputedTiming().endTime !== Infinity)
+            one.finish();
         const desk = stay?.() ?? null,
           at = door(),
           home = bare(at).door;
