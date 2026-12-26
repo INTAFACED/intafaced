@@ -30,10 +30,10 @@ beforeEach(() => {
   root = createRoot(document.getElementById('root')!);
 });
 afterEach(() => act(async () => root.unmount()));
-async function openMenu(mode: Plug['mode'], away?: typeof leave) {
+async function openMenu(mode: Plug['mode'], away?: typeof leave, as: 'person' | 'visitor' = 'person') {
   const plug = partial<Plug>({
     mode,
-    who: live({ as: 'person', name: 'TEST', blocked: null }),
+    who: live(as === 'visitor' ? { as, name: null, blocked: null } : { as, name: 'TEST', blocked: null }),
     account: NOT_YET,
     positions: live([]),
     orders: live([]),
@@ -70,4 +70,26 @@ test.each([
   await openMenu(mode, away);
   expect(document.querySelector('dialog')!.textContent).toContain('What can hurt me?');
   expect([line('Withdraw'), line('Send')]).toEqual([undefined, undefined]);
+});
+
+// Catches: the panel telling a visitor to sign in while its big button leads to money they don't have.
+test.each([
+  ['Sign in', { room: 'door' }],
+  ['Create an account', { room: 'door', part: 'new' }],
+] as const)('a visitor gets the door there: %s', async (words, to) => {
+  await openMenu('test', leave, 'visitor');
+  expect([line('Money and activity'), line('Withdraw'), line('Send')]).toEqual([undefined, undefined, undefined]);
+  await act(async () => line(words)!.click());
+  expect(leave.mock.calls).toEqual([[to]]);
+});
+
+// Catches: "Sign in to see it." with nothing to press, for a visitor who asks what could hurt them.
+test('a visitor who asks what can hurt them gets the door too', async () => {
+  await openMenu('test', leave, 'visitor');
+  await act(async () => line('What can hurt me?')!.click());
+  // The panel's code comes with the press.
+  await act(async () => void (await import('./Review')));
+  expect(document.querySelector('dialog')?.textContent).toContain('you have no account open');
+  await act(async () => line('Sign in')!.click());
+  expect(leave.mock.calls).toEqual([[{ room: 'door' }]]);
 });

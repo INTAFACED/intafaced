@@ -39,7 +39,7 @@ import {
   plain,
   priced,
   stepOf,
-  useWayIn,
+  useStepOf,
   tone,
   typedNumber,
   useAsset,
@@ -279,8 +279,8 @@ export function TradeForm({
   const v: Preview | null = draft ? plug.preview(draft) : null,
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
-    wayIn = useWayIn('Sign in to trade.'),
-    trouble = draft ? (wayIn ?? worst(v?.problems)) : undefined,
+    trouble = worst(v?.problems),
+    asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
@@ -552,7 +552,7 @@ export function TradeForm({
         </div>
       ) : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
-      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
+      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={asks}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
       {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
@@ -697,8 +697,8 @@ function Exchange({
   const s = ask && plug.daily ? plug.daily.swap(ask as never) : null,
     hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
-    wayIn = useWayIn(buys ? 'Sign in to buy.' : 'Sign in to sell.'),
-    trouble = s ? (wayIn ?? worst(s.problems)) : undefined,
+    trouble = worst(s?.problems),
+    asks = useStepOf(trouble),
     ready = !!s?.draft && !(kind === 'at' && !good(at)),
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     inCoinMode = inCoins || Boolean(word),
@@ -886,7 +886,7 @@ function Exchange({
           ) : null}
         </div>
       ) : null}
-      <Press press={go} off={!ready} step={stepOf(trouble)}>
+      <Press press={go} off={!ready} step={asks}>
         {n ? <Fresh market={a?.own}>Review</Fresh> : 'Type how much'}
       </Press>
       {!n ? (

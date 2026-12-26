@@ -65,6 +65,7 @@ import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
+import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
 import { LookOnly } from './parts/Borrowed';
 import { Watch } from './parts/Markets';
@@ -184,7 +185,7 @@ const ListsModal = modalLater<ComponentProps<typeof import('./parts/Lists').List
 
 function Settings() {
   const { settings, setSettings, popup } = useShell();
-  const labels: Partial<Record<keyof DeskOptions, string>> = { volume: 'Volume bars', levels: 'Show positions and orders on chart' };
+  const labels: Partial<Record<keyof DeskOptions, string>> = { volume: 'Volume bars', levels: 'Positions and orders on chart' };
   return (
     <Card title="Desk settings">
       {(Object.keys(labels) as (keyof DeskOptions)[]).map((k) => (
@@ -233,30 +234,35 @@ function AccountBox() {
     a = val(s),
     lies = a && inTrading(a),
     { go, popup, connected, out } = useShell(),
-    name = val(useFeed(p.who))?.name;
+    name = val(useFeed(p.who))?.name,
+    visits = useVisits();
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
     <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
-      <Buffered of={s}>
-        {a && (
-          <>
-            <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
-            {lies!.parts.map(({ name, of, cents }) => (
-              <Pair key={name} name={name}>
-                <Cash of={of} says={cents} />
-              </Pair>
-            ))}
-            <Pair name="Available">{cash(a.free)}</Pair>
-            <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
-            <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
-            {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
-            {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
-          </>
-        )}
-      </Buffered>
+      {visits ? (
+        <GuestDoor says="No account open. Prices, charts and books here are live." />
+      ) : (
+        <Buffered of={s}>
+          {a && (
+            <>
+              <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
+              {lies!.parts.map(({ name, of, cents }) => (
+                <Pair key={name} name={name}>
+                  <Cash of={of} says={cents} />
+                </Pair>
+              ))}
+              <Pair name="Available">{cash(a.free)}</Pair>
+              <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
+              <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
+              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
+              {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
+            </>
+          )}
+        </Buffered>
+      )}
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
-      {p.mode !== 'watching' && p.replayAt === undefined && connected && (
+      {p.mode !== 'watching' && p.replayAt === undefined && connected && !visits && (
         <>
           <button className="primary" onClick={() => go('money')}>
             Money and activity

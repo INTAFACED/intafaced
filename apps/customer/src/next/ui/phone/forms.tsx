@@ -56,7 +56,7 @@ import {
   plain,
   priced,
   stepOf,
-  useWayIn,
+  useStepOf,
   tone,
   typedNumber,
   useAsset,
@@ -615,8 +615,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   const v: Preview | null = draft ? plug.preview(draft) : null,
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
-    wayIn = useWayIn('Sign in to trade.'),
-    trouble = draft ? (wayIn ?? worst(v?.problems)) : undefined,
+    trouble = worst(v?.problems),
+    asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
@@ -903,7 +903,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       </div>
       <GoBar
         off={!ready}
-        step={stepOf(trouble)}
+        step={asks}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         begins={() => beginReview(plug, draft)}
         beside={
@@ -1052,8 +1052,8 @@ export function SwapForm({
   const s = ask && plug.daily ? plug.daily.swap(ask) : null,
     hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
-    wayIn = useWayIn(buys ? 'Sign in to buy.' : 'Sign in to sell.'),
-    trouble = s ? (wayIn ?? worst(s.problems)) : undefined,
+    trouble = worst(s?.problems),
+    asks = useStepOf(trouble),
     ready = !!s?.draft,
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     swapSizingPx = limit ?? (buys ? (swapPreview?.worst ?? swapPreview?.price ?? mark ?? null) : (swapPreview?.price ?? mark ?? null)),
@@ -1130,7 +1130,7 @@ export function SwapForm({
       </div>
       <GoBar
         off={!ready}
-        step={stepOf(trouble)}
+        step={asks}
         press={() => s?.draft && open({ k: 'sure', draft: s.draft }, at)}
         begins={() => beginReview(plug, s?.draft)}
         beside={
