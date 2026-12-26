@@ -417,14 +417,14 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
           ? {
               ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps),
               orderId: stopOrd.id,
-              ...(stopPart ?? {}),
+              ...stopPart,
             }
           : null,
         target: targetOrd?.triggerPrice
           ? {
               ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps),
               orderId: targetOrd.id,
-              ...(targetPart ?? {}),
+              ...targetPart,
             }
           : null,
         guards,
