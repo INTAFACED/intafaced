@@ -23,8 +23,8 @@ interface Trip {
 export function closedOf(fills: readonly RealFill[]): AccountClosedTrade[] {
   const open = new Map<string, Trip>();
   const closed: AccountClosedTrade[] = [];
-  const begin = (coin: string, held: Amount, made: Amount, whole: boolean): Trip => {
-    const trip: Trip = { side: held > ZERO ? 'long' : 'short', held, made, whole };
+  const begin = (coin: string, from: Omit<Trip, 'side'>): Trip => {
+    const trip: Trip = { ...from, side: from.held > ZERO ? 'long' : 'short' };
     open.set(coin, trip);
     return trip;
   };
@@ -33,12 +33,12 @@ export function closedOf(fills: readonly RealFill[]): AccountClosedTrade[] {
     const after = before + (side === 'buy' ? size : -size);
     const dollars = feeCoin === ASSET;
     if (before === ZERO) {
-      begin(coin, after, -fee, dollars);
+      begin(coin, { held: after, made: -fee, whole: dollars });
       continue;
     }
     const was = open.get(coin);
     // It holds something else than the fills before this one say: one of them is missing.
-    const trip = was?.held === before ? was : begin(coin, before, ZERO, false);
+    const trip = was?.held === before ? was : begin(coin, { held: before, made: ZERO, whole: false });
     trip.whole &&= dollars;
     const turns = after !== ZERO && after > ZERO !== before > ZERO;
     const own = turns ? div(mul(fee, abs(before)), size, 'half-up') : fee;
@@ -50,7 +50,7 @@ export function closedOf(fills: readonly RealFill[]): AccountClosedTrade[] {
     open.delete(coin);
     if (trip.whole) closed.push({ symbol: symbolOf(coin), side: trip.side, result: trip.made, closedAt: new Date(atMs) });
     // What was paid for the other half belongs to the trade that begins with it.
-    if (turns) begin(coin, after, own - fee, dollars);
+    if (turns) begin(coin, { held: after, made: own - fee, whole: dollars });
   }
   return closed;
 }

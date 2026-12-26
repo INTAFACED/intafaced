@@ -5,6 +5,7 @@ import {
   type RealAccount,
   type RealCoins,
   type RealFill,
+  type RealLines,
   type RealFunding,
   type RealMove,
   type RealOrder,
