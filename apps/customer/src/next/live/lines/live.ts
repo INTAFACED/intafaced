@@ -36,7 +36,7 @@ import type { Leaving, Walk } from '../../plug/waits.ts';
 import type { Depth } from '../orders/cost.ts';
 import type { ImpactVenueMarket } from '../risk/impact-adapter.ts';
 import { derive, has, type Answer, type Get, type Store } from '../store.ts';
-import { makeCutSpeaker } from './cut/adapter.ts';
+import { makeCutSpeaker, reviewCutForDraft, type LiveCutInputs } from './cut/adapter.ts';
 import {
   barsFromPastPrices,
   barsFromVenueCandles,
@@ -177,7 +177,13 @@ export function createLines(deps: LinesDeps): {
     return bars;
   };
 
-  let lastCutReview: { readonly draft: Draft; readonly words: string } | null = null;
+  const recentCutReviews: { readonly draft: Draft; readonly words: string }[] = [];
+  const rememberCutReview = (draft: Draft, words: string): void => {
+    const existing = recentCutReviews.findIndex((entry) => sameCutDraft(entry.draft, draft));
+    if (existing !== -1) recentCutReviews.splice(existing, 1);
+    recentCutReviews.unshift({ draft, words });
+    if (recentCutReviews.length > 16) recentCutReviews.length = 16;
+  };
 
   const symbolsForCut = (account: HurtAccount): readonly MarketId[] => {
     const set = new Set<MarketId>();
@@ -188,69 +194,82 @@ export function createLines(deps: LinesDeps): {
     return [...set];
   };
 
+  /**
+   * Read live inputs for BEST CUT.
+   * Stays completely silent (`null`) while full past-year OHLC (`pastDaily`) or venue market metadata is still loading —
+   * NEVER falls back to shorter close-only `marketDays` when `pastDaily` is wired, so figures never jump mid-load.
+   */
+  const readCutInputs = (facts?: Pick<Facts, 'now' | 'holds' | 'markets'>): LiveCutInputs | null => {
+    if (!deps.risked) return null;
+    const riskedAns = deps.risked.read();
+    if (!has(riskedAns)) return null;
+
+    const venueAns = deps.venueMarkets?.read();
+    if (venueAns && 'missing' in venueAns && venueAns.missing === 'loading') return null;
+    const venueMarkets = venueAns && has(venueAns) ? venueAns.value : null;
+
+    const booksBySymbol = deps.depth
+      ? new Map<MarketId, Depth | null>(riskedAns.value.positions.map((p) => [p.symbol, deps.depth!(p.symbol)]))
+      : undefined;
+
+    let dailyBars: Record<MarketId, readonly DailyPriceBar[]> | null = null;
+    let marketDays: Readonly<Record<MarketId, MarketDays>> | null = null;
+    let stillLoadingHistory = false;
+
+    if (deps.pastDaily) {
+      const syms = symbolsForCut(riskedAns.value);
+      const map: Record<MarketId, readonly DailyPriceBar[]> = {};
+      for (const sym of syms) {
+        const ans = deps.pastDaily(sym).read();
+        if (has(ans)) {
+          map[sym] = parsePastDaily(ans.value);
+        } else if ('missing' in ans && ans.missing === 'loading') {
+          // Wait until ALL required symbols' 1-year daily OHLC bars have loaded before speaking at all.
+          return null;
+        }
+      }
+      if (Object.keys(map).length > 0) dailyBars = map;
+    } else if (deps.marketDays) {
+      const daysAns = deps.marketDays.read();
+      if (has(daysAns)) marketDays = daysAns.value;
+      else if ('missing' in daysAns && daysAns.missing === 'loading') stillLoadingHistory = true;
+    }
+
+    const blockedSymbols = new Set<MarketId>();
+    const holds = facts?.holds ?? deps.holds?.read();
+    if (holds) {
+      if ('value' in holds) {
+        for (const hold of holds.value) blockedSymbols.add(hold.market);
+      } else if (holds.is === 'unknown') {
+        for (const pos of riskedAns.value.positions) blockedSymbols.add(pos.symbol);
+      }
+    }
+    const markets = facts?.markets ?? deps.markets.read();
+    if ('value' in markets) {
+      for (const m of markets.value) {
+        if (m.closed !== null) blockedSymbols.add(m.id);
+      }
+    }
+
+    return {
+      account: riskedAns.value,
+      venueMarkets,
+      ...(booksBySymbol ? { booksBySymbol } : {}),
+      platformFeeBps: deps.platformFeeBps ? deps.platformFeeBps() : null,
+      ...(dailyBars ? { dailyBars } : {}),
+      ...(marketDays ? { marketDays } : {}),
+      ...(blockedSymbols.size > 0 ? { blockedSymbols } : {}),
+      now: facts?.now ?? now(),
+      quietOnUnknown: stillLoadingHistory,
+    };
+  };
+
   const cutSpeaker: Speaker | null = deps.risked
     ? makeCutSpeaker(
-        (facts) => {
-          const riskedAns = deps.risked!.read();
-          if (!has(riskedAns)) return null;
-          const venueAns = deps.venueMarkets?.read();
-          const daysAns = deps.marketDays?.read();
-          const venueMarkets = venueAns && has(venueAns) ? venueAns.value : null;
-          const marketDays = daysAns && has(daysAns) ? daysAns.value : null;
-          const booksBySymbol = deps.depth
-            ? new Map<MarketId, Depth | null>(riskedAns.value.positions.map((p) => [p.symbol, deps.depth!(p.symbol)]))
-            : undefined;
-
-          let dailyBars: Record<MarketId, readonly DailyPriceBar[]> | null = null;
-          let stillLoadingPastDaily = false;
-          if (deps.pastDaily) {
-            const map: Record<MarketId, readonly DailyPriceBar[]> = {};
-            let anyLoaded = false;
-            for (const sym of symbolsForCut(riskedAns.value)) {
-              const ans = deps.pastDaily(sym).read();
-              if (has(ans)) {
-                map[sym] = parsePastDaily(ans.value);
-                anyLoaded = true;
-              } else if ('missing' in ans && ans.missing === 'loading') {
-                stillLoadingPastDaily = true;
-              }
-            }
-            if (anyLoaded) dailyBars = map;
-          }
-
-          const blockedSymbols = new Set<MarketId>();
-          if (facts.holds) {
-            if ('value' in facts.holds) {
-              for (const hold of facts.holds.value) blockedSymbols.add(hold.market);
-            } else if (facts.holds.is === 'unknown') {
-              for (const pos of riskedAns.value.positions) blockedSymbols.add(pos.symbol);
-            }
-          }
-          if ('value' in facts.markets) {
-            for (const m of facts.markets.value) {
-              if (m.closed !== null) blockedSymbols.add(m.id);
-            }
-          }
-
-          const stillLoadingHistory =
-            stillLoadingPastDaily || (!dailyBars && Boolean(daysAns && 'missing' in daysAns && daysAns.missing === 'loading'));
-          return {
-            account: riskedAns.value,
-            venueMarkets,
-            ...(booksBySymbol ? { booksBySymbol } : {}),
-            platformFeeBps: deps.platformFeeBps ? deps.platformFeeBps() : null,
-            ...(dailyBars ? { dailyBars } : {}),
-            marketDays,
-            ...(blockedSymbols.size > 0 ? { blockedSymbols } : {}),
-            now: facts.now,
-            quietOnUnknown: stillLoadingHistory,
-          };
-        },
+        (facts) => readCutInputs(facts),
         (assessed) => {
           if (assessed && assessed.cut.status === 'cut' && assessed.reviewWords) {
-            lastCutReview = { draft: assessed.cut.best.draft, words: assessed.reviewWords };
-          } else {
-            lastCutReview = null;
+            rememberCutReview(assessed.cut.best.draft, assessed.reviewWords);
           }
         },
       )
@@ -293,8 +312,9 @@ export function createLines(deps: LinesDeps): {
     if (deps.venueMarkets) get(deps.venueMarkets);
     if (deps.pastDaily && riskedAns && has(riskedAns)) {
       for (const sym of symbolsForCut(riskedAns.value)) get(deps.pastDaily(sym));
+    } else if (deps.marketDays) {
+      get(deps.marketDays);
     }
-    if (deps.marketDays) get(deps.marketDays);
     const facts = snapshot(get);
     const picked = pick(facts, speakers, silence);
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
@@ -372,8 +392,16 @@ export function createLines(deps: LinesDeps): {
 
   function reviewNote(draft: Draft): string | null {
     if (draft.do !== 'close' && draft.do !== 'close all') return null;
-    liveNow.read();
-    return lastCutReview && sameCutDraft(draft, lastCutReview.draft) ? lastCutReview.words : null;
+    // Compute directly for the exact `draft` against live risk + 1-year OHLC so live price ticks during
+    // `waiting.review(draft)` or 20s review auto-refreshes NEVER drop the sentence.
+    const inputs = readCutInputs();
+    if (inputs) {
+      const liveSentence = reviewCutForDraft(inputs, draft);
+      if (liveSentence) return liveSentence;
+    }
+    // Fallback to recently emitted BEST CUT drafts if `risked` is momentarily reloading.
+    const cached = recentCutReviews.find((entry) => sameCutDraft(draft, entry.draft));
+    return cached?.words ?? null;
   }
 
   return {

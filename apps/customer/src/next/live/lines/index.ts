@@ -52,6 +52,8 @@ export {
   makeCutSpeaker,
   ordinaryFall,
   poolLiquidationDrop,
+  poolLiquidationDropForCuts,
+  reviewCutForDraft,
   reviewCutSentence,
   worstDayTogether,
   worstWeekTogether,

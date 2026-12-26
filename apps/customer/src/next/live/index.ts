@@ -774,7 +774,8 @@ const plug: Plug = {
       if ('refused' in res) return res;
       const note = oneLine.reviewNote(draft);
       if (!note) return res;
-      const withNote: Reviewed = Object.freeze({ ...res, words: `${res.words.trimEnd()} ${note}` });
+      const rest = res.words.trimStart();
+      const withNote: Reviewed = Object.freeze({ ...res, words: rest ? `${note} ${rest}` : note });
       wrappedReviews.set(withNote, res);
       return withNote;
     });
