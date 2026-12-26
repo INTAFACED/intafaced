@@ -2,7 +2,7 @@
 import { TINT } from 'made:look';
 import { startLiquid, type Liquid } from 'app:glass/liquid.ts';
 const canvas = document.querySelector<HTMLCanvasElement>('canvas.pool')!,
-  phone = matchMedia('(max-width: 820px)');
+  phone = matchMedia('(max-width: 1180px)');
 let liquid: Liquid | null = null,
   until = 0;
 const read = (): void => {

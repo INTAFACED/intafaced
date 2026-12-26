@@ -559,11 +559,7 @@ export function makeBeside() {
       'div.body',
       null,
       Can('Leader'),
-      h(
-        'p.told',
-        null,
-        'Before they join, they read who is paid, by the whole address, what it costs them, and what you can see of them: a number, how far they are, and about what they bring in.',
-      ),
+      h('p.told', null, 'Before they join, they read who leads, who is paid, what it costs them and what you see of them.'),
     ),
   );
 
@@ -572,7 +568,6 @@ export function makeBeside() {
       placeholder: 'Night Shift',
       maxlength: '60',
       'aria-label': 'Name of your group',
-      onkeydown: (e) => e.key === 'Enter' && make.querySelector('.main-do')?.click(),
     }),
     nameField = h('div.field.tall', null, name),
     known = h('input', { placeholder: '@nightshift', maxlength: '40', 'aria-label': 'Your name or handle, as your members know it' }),
@@ -667,6 +662,8 @@ export function makeBeside() {
       make,
     ),
   );
+  // Enter in any of its fields is the press.
+  makePane.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.tagName === 'INPUT' && make.querySelector('.main-do')?.click());
   const needPane = Pane(
     '.need',
     'What it takes them',

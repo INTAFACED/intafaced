@@ -57,7 +57,8 @@ const service = startService({
   PARTNER_DESK_EARLY_SHARE: '70000',
   PARTNER_DESK_EARLY_MOST: '8',
   PARTNER_DESK_EARLY_DAYS: '365',
-  VENUE_WEIGHT_PER_MINUTE: '1100',
+  // On an exchange of our own nobody else asks, so there is room for a crowd, as the beta starts it.
+  VENUE_WEIGHT_PER_MINUTE: PRACTICE ? '100000' : '1100',
   // To try the early leader's part: the wallet the page shows, before its first desk.
   PARTNER_DESK_EARLY_LEADERS: process.env.PARTNER_DESK_EARLY_LEADERS ?? '',
   ...(venueUrl ? { HL_API_URL: venueUrl } : {}),

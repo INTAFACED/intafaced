@@ -108,7 +108,10 @@ export function climb({ days, base = 0, credited = null, said = '', soon = null,
   };
 }
 
-/** The first day, when nothing is counted yet: how far it is, and when the first amount stands here. `from` is when the link was made. */
+/**
+ * The first day, when nothing is counted yet: how far it is, and when the first amount stands here. `from` is when the link was made, or
+ * midnight UTC if nobody traded on that day.
+ */
 export function firstDay({ from, now }) {
   return (w, y) => {
     const DAY = 86_400_000,
@@ -130,7 +133,7 @@ export function firstDay({ from, now }) {
       T(0, 9, 'Your first day'),
       s('line', { x1: 6, x2: X(counted), y1: line, y2: line, stroke: 'rgba(var(--t3),.28)', 'stroke-width': 1.5 }),
       s('line', { x1: 6, x2: at, y1: line, y2: line, stroke: W.line, 'stroke-width': 1.5 }),
-      mark(from, 'link made', clock(from), 'start', true),
+      mark(from, from % DAY ? 'link made' : 'the day began', clock(from), 'start', true),
       s('circle', { cx: X(ends), cy: line, r: 2.6, fill: 'rgb(var(--g1))', stroke: 'rgba(var(--t2),.7)' }),
       w > 420 ? [T(X(ends) - gap * 0.5 - 4, line - 14, `the day ends ${clock(ends)}`, { 'text-anchor': 'end' })] : null,
       mark(counted, 'counted, to the last decimal', `about ${clock(counted)}, ${wait}`, 'end', false),
