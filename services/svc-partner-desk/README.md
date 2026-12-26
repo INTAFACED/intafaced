@@ -48,6 +48,8 @@ real, prices move, and what happened is kept over restarts, so a leader sees the
   clock.
 - **One person can play both sides in one window.** The browser keeps a wallet for the leader and one for the member of each group, and changes
   between them without asking (`page/person.test.ts`).
+- **One person can see a full group.** The leader lets six made-up people join, once for each group. They go the way of every member through the
+  same calls, five of them trade, and their keys are gone afterwards (`page/crew.js`, `test/e2e/practice.test.ts`). The service knows nothing of it.
 - It has a database of its own. A line `PARTNER_DESK_PRACTICE=` in `~/.intafaced/beta/rooms/desks.env` brings Hyperliquid's test network back,
   with everything that was done on it.
 
