@@ -27,8 +27,9 @@ const nameOf = (d: ReplayDecision): string =>
         : d.kind === 'protect' && d.stopPrice
           ? `Your stop at ${figure(d.stopPrice)}`
           : 'Your decision';
-/** The two accounts beside each other, at the moment the desk stands at. */
+/** The two accounts beside each other, at the moment the desk stands at. The question counted from the entry; from here on it counts from the decision. */
 function Two({ run }: { run: Run }) {
+  const at = (i: number): string => clockTime(run.mine.frames[i]!.atMs, 'device', { bare: true });
   const row = (one: Run['mine'], name: string, kind: 'mine' | 'other') => {
     const f = one.frames[run.at]!,
       made: Dec = sub(f.equity, one.startEquity);
@@ -42,6 +43,11 @@ function Two({ run }: { run: Run }) {
   };
   return (
     <dl className="two">
+      <div className="heads">
+        <dt>At {at(run.at)}</dt>
+        <dd>Account</dd>
+        <dd>Since {at(0)}</dd>
+      </div>
       {row(run.mine, nameOf(run.decision), 'mine')}
       {row(run.other, run.decision ? 'Had you done nothing' : 'Had you closed', 'other')}
     </dl>
