@@ -1,12 +1,12 @@
 import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, times, ZERO } from '../../data/decimal';
-import { exitsOf, type HurtAccount } from '../../features/trade/risk/hurt';
+import { exitsOf } from '../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import type { Known, MarketId, Short, WhatIf } from '../plug';
 import { account, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars, summary } from './account';
 import { opensWith, standsAt, standsWith, type Standing } from './figures';
 import { setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
-import { marginOnTheWay, opensIn } from './risk/margin';
+import { marginOnTheWay, opensIn, type MarginThen, type Risked } from './risk/margin';
 import { derive, perObject, type Get } from './store';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
@@ -25,7 +25,7 @@ type Row = Standing & { readonly market: MarketId; readonly mark: string; readon
 
 /** The same positions once a draft has gone through, as its review shows them. */
 export interface After {
-  readonly account: HurtAccount;
+  readonly account: Risked;
   readonly sums: Short;
 }
 const rowsOf = ({ account: own }: After): Row[] =>
@@ -61,7 +61,7 @@ class Ground {
     readonly sums: Short,
     readonly soFars: ReadonlyMap<MarketId, SoFar> | null,
     readonly own: { readonly positions: readonly VenuePosition[] | null; readonly orders: readonly VenueOrder[] | null },
-    readonly risk: HurtAccount | null,
+    readonly risk: Risked | null,
     readonly bps: ReadonlyMap<MarketId, bigint | null>,
   ) {
     this.ownByMarket = own.positions ? positionsBySymbol(own.positions) : null;
@@ -135,10 +135,17 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
     const gap = stop === null ? null : ratio(distance(there.price, stop), dec(there.price) ?? ZERO);
     return { market: one.market, there, whole, toStop: decOrNull(gap), met };
   });
-  const opened = risk ? opensIn(risk, prices).flatMap(({ symbol, mark, to }) => opensWith(symbol, own.orders ?? [], mark, to) ?? []) : [];
+  const fresh: MarginThen[] = [];
+  const opened = (risk ? opensIn(risk, prices) : []).flatMap(({ symbol, mark, to, margin }) => {
+    const one = opensWith(symbol, own.orders ?? [], mark, to);
+    if (!one || one.profit === null || !margin) return one ?? [];
+    fresh.push(margin);
+    const ends = 'liquidation' as const;
+    return margin.is === 'runs out' ? { ...one, met: [...one.met, { what: ends, price: to }], ends } : one;
+  });
   const openProfit = sumOf([...then.map((row) => row.there.profit), ...opened.map((one) => dec(one.profit) ?? ZERO)]);
   const change = sub(openProfit, sumOf(held.map((one) => dec(one.profit) ?? ZERO)));
-  const all = [...new Set(margins?.values() ?? [])];
+  const all = [...new Set(margins?.values() ?? []), ...fresh];
   const kept = all.flatMap((one) => (one.is === 'runs out' ? [one.kept] : []));
   const unsure = margins ? all.some(({ is }) => is === 'unknown') : change < ZERO;
   const [equity, free] = [now.equity, now.free].map((one) => {

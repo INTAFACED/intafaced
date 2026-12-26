@@ -352,24 +352,32 @@ it('gives an order that opens a trade on the way a row of its own, so that the r
       </>
     );
   }
-  const home = (priced: boolean) => {
+  const home = (priced: boolean, forced = false) => {
+    const held = forced ? [] : TRADES;
     const plug = partial<Plug>({
       ...mixed,
       dangers: cell(known([])),
-      positions: cell(known(TRADES.map((p) => ({ ...p, room: null, stop: null, guardsRead: 'known' as const })))),
+      positions: cell(known(held.map((p) => ({ ...p, room: null, stop: null, guardsRead: 'known' as const })))),
       quotes: cell(known<Readonly<Record<string, Quote>>>(priced ? { 'XRP-PERP': partial<Quote>({ mark: '0.8085' }) } : {})),
       orders: cell(
         known([partial<Order>({ id: 'x1', market: 'XRP-PERP', side: 'buy', kind: 'limit', size: '657', filled: '0', price: '0.76' })]),
       ),
       whatIf: (prices) => {
-        const there = mixed.whatIf(prices);
+        const there = forced ? { ...mixed.whatIf({}), change: '0', positions: [] } : mixed.whatIf(prices);
         if (!prices['XRP-PERP']) return there;
-        const profit = '-14.9796',
+        const profit = forced ? '-12.70' : '-14.9796',
+          ends = forced ? 'liquidation' : 'stop',
           met = [
             { what: 'buy', price: '0.76' },
-            { what: 'stop', price: '0.7372' },
-          ] as const;
-        return { ...there, change: add(there.change!, profit), opened: [{ market: 'XRP-PERP', profit, met, ends: 'stop' }] };
+            { what: ends, price: forced ? '0.7407' : '0.7372' },
+          ] as const,
+          change = add(there.change!, profit);
+        return {
+          ...there,
+          change,
+          ...(forced ? { worst: add(change, '-12.27') } : {}),
+          opened: [{ market: 'XRP-PERP', profit, met, ends }],
+        };
       },
     });
     const line = new Line(),
@@ -400,6 +408,8 @@ it('gives an order that opens a trade on the way a row of its own, so that the r
   expect(counted.words).toContain('Change by trade−$375.04');
   expect(counted.rows).toEqual(['−$300.06', '−$60.00', '−$14.98']);
   expect(counted.trades).toBe('−$353.40');
+  // Closed by force: at which price, and what it costs if the exchange keeps the rest of its margin too (#19187). 12.70 + 12.27 + 125.02
+  expect(home(true, true).words).toContain('XRP buy at 0.76, liquidation at 0.74 −$12.70At worst −$149.99');
   const without = home(false);
   expect(without.words).toContain('−$485.08');
   expect(without.words).toContain('XRP: the waiting order isn’t counted');
