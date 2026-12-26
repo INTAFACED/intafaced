@@ -18,6 +18,7 @@ import {
   named,
   personKey,
   readList,
+  sameThing,
   spoken,
   withReferences,
   type Alone,
@@ -179,7 +180,8 @@ export async function aloneWith(
  * somebody it came back from. `payoutId`: the one that asks, which is left out.
  */
 const alive = (tx: Db, firmId: string, payoutId: string) => tx`
-  SELECT v.payout_id, v.version, v.list_hash, v.pays_again_for, p.title, p.created_at, p.final, g.block_time, g.payout_id IS NOT NULL AS landed
+  SELECT v.payout_id, v.version, v.list_hash, v.pays_again_for, p.title, p.created_at, p.final, p.withdrawn_at IS NOT NULL AS withdrawn,
+    g.block_time, g.payout_id IS NOT NULL AS landed
   FROM payouts p LEFT JOIN landings g ON g.payout_id = p.id JOIN payout_versions v ON v.payout_id = p.id
   WHERE p.firm_id = ${firmId} AND p.id <> ${payoutId} AND (v.version = g.version OR (NOT p.final AND v.valid_before > coalesce(p.clear_until, 0)))`;
 
@@ -200,23 +202,44 @@ async function check(
     SELECT c.reference, p.title FROM reference_claims c JOIN payouts p ON p.id = c.payout_id
     WHERE c.firm_id = ${firm.id} AND c.payout_id <> ${payoutId} AND c.reference = ANY(${references})`;
   const others = alive(tx, firm.id, payoutId);
-  const earlier = await tx<{ address: Address; amount: string; title: string; block_time: bigint }[]>`
-    SELECT DISTINCT ON (l.address, l.amount) l.address, l.amount, a.title, a.block_time
+  const paid = tx`
+    SELECT l.address, l.amount, l.name, a.payout_id, a.title, a.block_time, a.created_at
     FROM (${others}) a JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version
     LEFT JOIN landing_lines o ON o.payout_id = a.payout_id AND o.idx = l.idx
-    WHERE a.landed AND l.address = ANY(${addresses}) AND l.amount IS NOT NULL AND (NOT a.final OR o.outcome = 'paid')
-    ORDER BY l.address, l.amount, a.created_at DESC`;
+    WHERE a.landed AND l.address = ANY(${addresses}) AND l.amount IS NOT NULL AND (NOT a.final OR o.outcome = 'paid')`;
+  // Each line, and what a payout gave a person with all of their lines.
+  const earlier = await tx<{ address: Address; amount: string; title: string; block_time: bigint }[]>`
+    WITH paid AS (${paid}) SELECT DISTINCT ON (address, amount) address, amount, title, block_time FROM (
+      SELECT address, amount, title, block_time, created_at FROM paid
+      UNION ALL SELECT address, sum(amount), title, block_time, created_at FROM paid GROUP BY address, payout_id, title, block_time, created_at
+    ) all_of ORDER BY address, amount, created_at DESC`;
+  // What is for the same thing as this one, by its title and by what it was said to be for.
+  const [mine] = await tx<{ title: string }[]>`SELECT title FROM payouts WHERE id = ${payoutId}`;
+  const theirs = await tx<{ payout_id: string; title: string; pays_again_for: string | null }[]>`
+    SELECT DISTINCT a.payout_id, a.title, a.pays_again_for FROM (${others}) a
+    JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version WHERE l.address = ANY(${addresses})`;
+  const alike = theirs.filter((t) => [t.title, t.pays_again_for ?? ''].some((words) => sameThing(sure(mine).title, words)));
+  const sameIds = [...new Set(alike.map((t) => t.payout_id))];
+  const got = await tx<{ address: Address; amount: string; name: string | null; title: string; block_time: bigint }[]>`
+    WITH paid AS (${paid}) SELECT address, sum(amount) AS amount, max(name) AS name, title, block_time FROM paid
+    WHERE payout_id = ANY(${sameIds}::uuid[]) GROUP BY address, payout_id, title, block_time, created_at ORDER BY created_at DESC`;
+  const paidForThis = new Map<string, Array<{ title: string; name: string | null; amount: Amount; paid: true; paidAt: string }>>();
+  for (const { address, title, name, amount, block_time } of got)
+    paidForThis.set(address, [
+      ...(paidForThis.get(address) ?? []),
+      { title, name, amount: parseAmount(amount), paid: true, paidAt: iso(block_time) },
+    ]);
   // Of several versions of a payout only one can be paid, so the one that gives this address most counts.
-  const waiting = await tx<{ address: Address; title: string; name: string | null; amount: string }[]>`
-    SELECT address, title, name, amount FROM (
-      SELECT DISTINCT ON (l.address, a.payout_id) l.address, a.title, max(l.name) AS name, sum(l.amount) AS amount, a.created_at
+  const waiting = await tx<{ payout_id: string; address: Address; title: string; name: string | null; amount: string }[]>`
+    SELECT payout_id, address, title, name, amount FROM (
+      SELECT DISTINCT ON (l.address, a.payout_id) a.payout_id, l.address, a.title, max(l.name) AS name, sum(l.amount) AS amount, a.created_at
       FROM (${others}) a JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version
       WHERE NOT a.landed AND l.address = ANY(${addresses}) AND l.amount IS NOT NULL
       GROUP BY l.address, a.payout_id, a.version, a.title, a.created_at ORDER BY l.address, a.payout_id, sum(l.amount) DESC
     ) most ORDER BY created_at`;
-  const open = new Map<string, Array<{ title: string; name: string | null; amount: Amount }>>();
-  for (const { address, title, name, amount } of waiting)
-    open.set(address, [...(open.get(address) ?? []), { title, name, amount: parseAmount(amount) }]);
+  const open = new Map<string, Array<{ title: string; name: string | null; amount: Amount; sameThing: boolean }>>();
+  for (const { payout_id, address, title, name, amount } of waiting)
+    open.set(address, [...(open.get(address) ?? []), { title, name, amount: parseAmount(amount), sameThing: sameIds.includes(payout_id) }]);
   const same = await tx<{ list_hash: Hex; title: string }[]>`
     SELECT list_hash, title FROM (${others}) a WHERE list_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1000`;
   return checkList(lines, {
@@ -228,7 +251,13 @@ async function check(
     blocked: chain.blocked,
     contracts: chain.contracts,
     takenReferences: new Map(taken.map((t) => [t.reference, t.title])),
-    earlier: new Map(earlier.map((e) => [personKey(e.address, parseAmount(e.amount)), { title: e.title, paidAt: iso(e.block_time) }])),
+    earlier: new Map(
+      earlier.map(({ address, title, amount, block_time }) => {
+        const it = parseAmount(amount);
+        return [personKey(address, it), { title, amount: formatAmount(it), paidAt: iso(block_time) }];
+      }),
+    ),
+    paidForThis,
     open,
     alone: await aloneWith(app, { db: tx, firm, payoutId, approvers: chain.signatures ?? (firm.second_approver === null ? 1 : 2) }),
     sameListAs: (hash) => same.find((s) => s.list_hash === hash)?.title ?? null,
@@ -289,27 +318,34 @@ async function storeVersion(
   for (let i = 0; i < rows.length; i += 1_000) await tx`INSERT INTO payout_lines ${tx(rows.slice(i, i + 1_000))}`;
 }
 
-/** The one line of the refusal when somebody is about to be paid the same amount a second time. */
+/** The one line of the refusal when somebody is about to be paid a second time for the same thing, or the same amount. */
 const again = (why: string) => new Refusal('payout_desk.pays_again', why);
 /**
- * Whoever got the same amount before is paid again only for something new, and the firm says what. `lines`: those people. What it says is held
+ * Whoever was paid for the same thing before, or got the same amount, is paid again only for something new, and the firm says what. `lines`: those people. What it says is held
  * against every payout that gives one of them anything: its title, and what that one was for.
  */
 async function newReason(
   tx: Db,
   { firmId, payoutId, lines, said }: { firmId: string; payoutId: string; lines: readonly ReadLine[]; said: string | undefined },
 ): Promise<string> {
-  const people = `${lines.length} ${lines.length === 1 ? 'person of this list already gets' : 'people of this list already get'}`;
+  const people = `${lines.length} ${lines.length === 1 ? 'person of this list was paid before' : 'people of this list were paid before'}`;
   const paidFor = clean(said ?? '');
   const words = spoken(paidFor);
-  if (words === '') throw again(`${people} the same amount from an earlier payout. To pay them again, say what the new payment is for.`);
+  if (words === '')
+    throw again(`${people}, or can still be paid by an earlier payout. To pay them again, say what the new payment is for.`);
   if (words.length < 3) throw again('Say what the new payment is for, so that everybody knows it later. For example "January 2027".');
-  const before = await tx<{ title: string; pays_again_for: string | null }[]>`
-    SELECT DISTINCT a.title, a.pays_again_for, a.created_at FROM (${alive(tx, firmId, payoutId)}) a
+  const before = await tx<{ title: string; pays_again_for: string | null; withdrawn: boolean; landed: boolean }[]>`
+    SELECT DISTINCT a.title, a.pays_again_for, a.withdrawn, a.landed, a.created_at FROM (${alive(tx, firmId, payoutId)}) a
     JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version
     LEFT JOIN landing_lines o ON o.payout_id = a.payout_id AND o.idx = l.idx
     WHERE l.address = ANY(${lines.map((l) => sure(l.address))}) AND (NOT a.landed OR NOT a.final OR o.outcome = 'paid') ORDER BY a.created_at DESC`;
-  const same = before.find((b) => [b.title, b.pays_again_for ?? ''].some((t) => ` ${spoken(t)} `.includes(` ${words} `)));
+  const alike = before.filter((b) => [b.title, b.pays_again_for ?? ''].some((t) => ` ${spoken(t)} `.includes(` ${words} `)));
+  // One that was withdrawn is only the reason when there is no other.
+  const same = alike.find((b) => b.landed || !b.withdrawn) ?? alike[0];
+  if (same?.withdrawn && !same.landed)
+    throw again(
+      `"${same.title}" was withdrawn, and until its approval has ended somebody who saved it could still pay it. Go on with that payout, or say what this new payment is for.`,
+    );
   if (same)
     throw again(`"${same.title}" was already for "${paidFor}". Nobody is paid twice for the same thing: say what this new payment is for.`);
   return paidFor;
@@ -587,6 +623,30 @@ export async function withdraw(app: App, holder: KeyHolder, id: string): Promise
   });
   if (!stopped) throw alreadySent('It can no longer be stopped.');
 }
+/**
+ * Goes on with a withdrawn payout: the same list as a new version, which nobody has approved. What was signed for it before may still be used, and
+ * the contract pays a payout once, whichever of its lists comes. So it needs no wait, where a new payout for the same thing does.
+ */
+export async function takeUp(app: App, holder: KeyHolder, id: string): Promise<void> {
+  const seen = await own(app.sql, { holder, id });
+  await notStopped(app.sql);
+  await notPaidMeanwhile(app, seen, ['withdrawn']);
+  const lines = (await linesOf(app.sql, id, seen.version)).map(asRead);
+  const firm = await firmById(app.sql, holder.firmId);
+  const chain = await askChain(app, firm, lines);
+  await transact(app.sql, async (tx) => {
+    const payout = await own(tx, { holder, id, lock: true });
+    // Pressed twice, or in two tabs.
+    if (payout.state === 'draft' && payout.version > 1) return;
+    if (payout.state === 'closed') throw notNow('This payout is over for good. Make a new one.');
+    if (payout.state !== 'withdrawn' || payout.version !== seen.version) throw notNow('This payout is not withdrawn.');
+    if (payout.version >= MOST_VERSIONS) throw notNow(`This list was changed ${MOST_VERSIONS} times. Make a new payout.`);
+    const version = payout.version + 1;
+    await storeVersion(tx, { payoutId: id, version, lines, checked: await check(app, { tx, firm, payoutId: id, lines, chain }) });
+    await tx`UPDATE payouts SET version = ${version}, withdrawn_at = NULL WHERE id = ${id}`;
+    await settle(app, tx, { ids: [id] });
+  });
+}
 const alreadySent = (so: string) => notNow(`The chain already has this payout: somebody has sent it. ${so}`);
 /**
  * Whether the contract has paid this payout by this block of ours. Null when it could not be asked. Only one that somebody could sign is
@@ -602,9 +662,13 @@ async function paidMeanwhile(app: App, payout: PayoutRow, by: () => Promise<Bloc
  * Before a list is changed or approval is asked for again. Every approval that was ever given for this payout could have been used, and the
  * logs need not have shown it. So the contract has to say that none was, at a block that is not old.
  */
-async function notPaidMeanwhile(app: App, payout: PayoutRow): Promise<void> {
+async function notPaidMeanwhile(
+  app: App,
+  payout: PayoutRow,
+  states: readonly PayoutState[] = ['draft', 'awaiting_approval', 'approved', 'expired'],
+): Promise<void> {
   // Once it is on its way, over or withdrawn, it is refused anyway, and with another reason.
-  if (!['draft', 'awaiting_approval', 'approved', 'expired'].includes(payout.state)) return;
+  if (!states.includes(payout.state)) return;
   const paid = await paidMeanwhile(app, payout, () => ownHead(app.sql));
   if (paid === null) throw chainUnavailable();
   if (!paid) return;

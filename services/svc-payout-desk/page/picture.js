@@ -96,7 +96,7 @@ function Steps(p) {
         ? p.errors && !lacksSecond(p)
           ? `${p.errors} to fix`
           : p.warnings
-            ? `${p.warnings} to read`
+            ? `${new Set(p.problems.filter((x) => x.level === 'warning').map((x) => x.line)).size} to read`
             : 'checked'
         : `checked, ${some(p.people, 'person', 'people')}`,
     ),

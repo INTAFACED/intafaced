@@ -140,7 +140,7 @@ it('a paid list pasted again: who was paid what and when, and only a step of its
   await page.sees('The network confirms', '.now');
 
   await check(page, 'Pasted again', list);
-  await page.sees('Paid the same before', '.now');
+  await page.sees('Paid before', '.now');
   for (const p of people) expect(page.text('.now .got')).toMatch(new RegExp(`${p.name}${p.amount}paid \\d+ \\w+, \\d\\d:\\d\\d, April`));
   // There is nothing to tick in passing, and the button by itself asks for nothing.
   expect(page.all('.now input[type=checkbox]')).toEqual([]);
@@ -159,6 +159,71 @@ it('a paid list pasted again: who was paid what and when, and only a step of its
   const received = await w.received();
   for (const p of people) expect(received.get(p.address)).toEqual([usdc(p.amount), usdc(p.amount)]);
   expect(await w.balance(wallets[0]!.address)).toBe(usdc(10_000) - 2n * usdc(formatAmount(total(people))));
+});
+
+it('the same title with every amount a cent higher: what each got is said, and one changed amount doesn’t pass by itself', async () => {
+  const { page } = await firm('Cents');
+  const people = w.people(3);
+  await check(page, 'July 2098', csv(people));
+  await approve(page);
+  await page.press('Approve');
+  await page.sees(/^Paid/, '.now');
+  await page.press('Back to the desk');
+  await page.sees('The network confirms', '.now');
+
+  const more = people.map((p) => ({
+    ...p,
+    reference: `${p.reference}-b`,
+    amount: formatAmount(parseAmount(p.amount) + parseAmount('0.01')),
+  }));
+  await check(page, 'July 2098', csv([...more, { ...more[0]!, reference: 'second-line', amount: '1' }]));
+  await page.sees('Paid before', '.now');
+  await page.sees('3 of 3', '.now');
+  await page.sees('All of them are in an earlier payout already', '.now');
+  for (const p of people) {
+    expect(page.text('.now .got')).toMatch(new RegExp(`${p.name}${p.amount}paid \\d+ \\w+, \\d\\d:\\d\\d, July 2098`));
+    expect(page.text('.the-list')).toContain(`"July 2098" (${p.name}, ${p.amount} USDC, paid)`);
+  }
+  page.all('.now input[type=checkbox]')[0].click();
+  await page.press('Ask for approval');
+  await page.sees('Say first what the new payment is for', '.now .err');
+
+  // Under another title it is a payment like any other. What they got stands beside the line and asks for nothing.
+  const stranger = w.people(1);
+  await check(page, 'Taxi', csv([{ ...people[0]!, reference: 'taxi', amount: '3' }, ...stranger]));
+  await page.sees('The list is right', '.now');
+  expect(page.text('.the-list')).toContain(`got ${people[0]!.amount} today, July 2098`);
+  expect(page.all('.the-list .lately')).toHaveLength(1);
+});
+
+it('something new in the list since it was opened: the answer stays to be read, and a withdrawn payout goes on', async () => {
+  const { page } = await firm('Two Tabs');
+  const people = w.people(2);
+  await check(page, 'Hats', csv(people));
+  await page.sees('The list is right', '.now');
+  // Another tab asks for approval of a payout with the same people. This list was right when it was opened.
+  const key = JSON.parse(page.window.sessionStorage.getItem('payout-desk:session') ?? 'null');
+  const lines = people.map(({ name, address }) => ({ name, address, amount: '5' }));
+  const other = await w.ok('POST', '/v1/payouts', {
+    key,
+    idempotencyKey: 'other-tab',
+    body: { title: 'Shoes', list: { lines } },
+  });
+  await w.ok('POST', `/v1/payouts/${other.id}/request`, { key, body: { version: 1, acceptWarnings: 0 } });
+  await page.press('Ask for approval');
+  await page.sees('something has changed since you opened this list', '.now .err');
+  await page.sees('This address is also in "Shoes"', '.now');
+  // Something else happens at the desk, and the room is drawn again with it.
+  await w.ok('POST', '/v1/payouts', { key, idempotencyKey: 'third', body: { title: 'Scarves', list: { lines } } });
+  await page.sees('Scarves', '.all');
+  expect(page.text('.now .err')).toContain('something has changed since you opened this list');
+  expect(await w.sql`SELECT 1 FROM payouts WHERE title = 'Hats' AND state = 'draft'`).toHaveLength(1);
+
+  await w.ok('POST', `/v1/payouts/${other.id}/withdraw`, { key });
+  page.window.location.hash = `#/${other.id}`;
+  await page.press('Take it up again');
+  await page.sees('The list is right', '.now');
+  expect(await w.sql`SELECT 1 FROM payouts WHERE title = 'Shoes' AND state = 'draft' AND version = 2`).toHaveLength(1);
 });
 
 it('amounts with a comma from a spreadsheet: one press reads all of them, with the total said before it', async () => {
@@ -206,7 +271,7 @@ it('the same people for the next month: new references by themselves, every link
   await tab.press('Sign in with wallet');
   await check(tab, 'From the other tab', csv(w.people(1)));
   await page.press('Check the list');
-  await page.sees('Paid the same before', '.now');
+  await page.sees('Paid before', '.now');
   expect(await w.sql`SELECT 1 FROM payouts WHERE title IN ('From the other tab', 'January 2099')`).toHaveLength(2);
   await approve(page);
   await page.press('Approve');

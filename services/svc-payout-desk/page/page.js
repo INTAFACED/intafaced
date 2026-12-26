@@ -102,8 +102,14 @@ export function show(el, is = '') {
     y = same ? root.scrollTop : 0,
     was = same ? document.activeElement : null,
     label = body.contains(was) ? was.getAttribute('aria-label') : null,
-    at = label && was.type !== 'checkbox' ? [was.selectionStart, was.selectionEnd] : null;
+    at = label && was.type !== 'checkbox' ? [was.selectionStart, was.selectionEnd] : null,
+    said = same ? [...body.querySelectorAll('[data-said]')].filter((e) => e.firstChild) : [];
   put(body, el);
+  // An answer that somebody is reading stays until the next press, whatever else has changed around it.
+  for (const old of said) {
+    const box = [...el.querySelectorAll('[data-said]')].find((e) => e.dataset.said === old.dataset.said && e.dataset.of === old.dataset.of);
+    if (box && !box.firstChild) put(box, ...old.childNodes);
+  }
   shownIs = is;
   for (const e of el.querySelectorAll('[data-keep]')) if (kept.has(e.dataset.keep)) e.scrollTop = kept.get(e.dataset.keep);
   root.scrollTop = y;
