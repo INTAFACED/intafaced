@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,6 +43,25 @@ export function refuseLiveFilesUnderTest(dir) {
 // The front and the build archiver both need an explicit opt-in on a test stack.
 export function rewindOptedIn(env = process.env) {
   return env.BETA_REWIND === '1' && env.INTAFACED_MONEY_MODE === 'test' && env.APP_ENV === 'beta';
+}
+
+/** What the beta's host writes into its front's unit, so that setting up the box again can't switch the recorder off unseen. */
+export const REWIND_SETTINGS = Object.freeze({ BETA_REWIND: '1', INTAFACED_MONEY_MODE: 'test', APP_ENV: 'beta' });
+
+/** Whether this machine's beta records. Its own environment overrules the settings: real money, production or BETA_REWIND=0 there refuse. */
+export function hostRecords(env = process.env) {
+  return rewindOptedIn({ ...REWIND_SETTINGS, ...env });
+}
+
+const WALLET_ADDRESS_RE = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g;
+
+/** Anyone can look a wallet address up, so a tape holds a stand-in: the same one for the same address in this folder. The empty address stays. */
+export function standInAddresses(salt, text) {
+  return text.replace(WALLET_ADDRESS_RE, (address) =>
+    /^0x0+$/.test(address)
+      ? address
+      : `0x${createHmac('sha256', salt).update(`address:${address.toLowerCase()}`).digest('hex').slice(0, 40)}`,
+  );
 }
 
 /**
@@ -520,13 +539,23 @@ export class RewindStore {
 
     if (lines.length === 0) return { written: 0, bytes: 0 };
 
-    const ndjson = `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`;
-    const eventCheck = this._checkCanary(ndjson, canaryContext, { allowedSessionId: sessionId });
+    const said = `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`;
+    const eventCheck = this._checkCanary(said, canaryContext, { allowedSessionId: sessionId });
     if (!eventCheck.ok) {
       return { written: 0, bytes: 0, tripped: true, categories: eventCheck.categories };
     }
 
-    const row = { sessionId, actor, startMs, endMs, servedCommit, lastRoute, events: lines.length, faults };
+    const ndjson = standInAddresses(this.getSalt(), said);
+    const row = {
+      sessionId,
+      actor,
+      startMs,
+      endMs,
+      servedCommit,
+      lastRoute: lastRoute && standInAddresses(this.getSalt(), lastRoute),
+      events: lines.length,
+      faults,
+    };
     // Keep browser time for replay. The host's receipt time determines expiry.
     const result = this._appendTape(ndjson, row, [], canaryContext, ts);
     if (result.tripped) return { written: 0, ...result };
@@ -617,7 +646,7 @@ export class RewindStore {
     let inlineBody;
 
     if (exchanged.mode !== 'meta_only' && exchanged.resBody !== undefined) {
-      const serializedRes = JSON.stringify(exchanged.resBody);
+      const serializedRes = standInAddresses(salt, JSON.stringify(exchanged.resBody));
       const resCheck = this._checkCanary(serializedRes, canaryContext);
       if (!resCheck.ok) {
         return { stored: false, tripped: true, categories: resCheck.categories };
@@ -625,7 +654,7 @@ export class RewindStore {
       // Short, changing replies compress with their neighbours. Avoid a separate
       // disk allocation per tick. Large replies still share content-addressed blobs.
       if (this._batchWrites && Buffer.byteLength(serializedRes) <= 4096) {
-        inlineBody = exchanged.resBody;
+        inlineBody = JSON.parse(serializedRes);
       } else {
         bodyRef = createHash('sha256').update(serializedRes, 'utf8').digest('hex');
         allowedBodyRefs.push(bodyRef);
@@ -634,7 +663,7 @@ export class RewindStore {
     }
 
     if (exchanged.mode !== 'meta_only' && exchanged.reqBody !== undefined) {
-      const serializedReq = JSON.stringify(exchanged.reqBody);
+      const serializedReq = standInAddresses(salt, JSON.stringify(exchanged.reqBody));
       const reqCheck = this._checkCanary(serializedReq, canaryContext);
       if (!reqCheck.ok) {
         return { stored: false, tripped: true, categories: reqCheck.categories };
@@ -649,7 +678,7 @@ export class RewindStore {
       ts,
       ...(safeRid ? { rid: safeRid } : {}),
       method: safeMethod,
-      url: exchanged.url,
+      url: standInAddresses(salt, exchanged.url),
       status: safeStatus,
       ok: safeOk,
       mode: exchanged.mode,

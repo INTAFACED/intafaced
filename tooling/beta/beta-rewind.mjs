@@ -551,30 +551,27 @@ export function resolveDistDir({
   if (against === 'today') {
     const today = findToday();
     if (!today) throw new Error(`today's customer build was not found (checked ${todayCandidates.join(', ')})`);
-    return { distDir: today, label: 'today', fallbackFromRecorded: false };
+    return { distDir: today, label: 'today' };
   }
 
   if (against === 'recorded') {
     if (typeof servedCommit === 'string' && SAFE_COMMIT_RE.test(servedCommit)) {
       const archived = path.join(path.resolve(rewindDir), 'builds', servedCommit);
       if (fs.existsSync(path.join(archived, 'index.html'))) {
-        return { distDir: archived, label: `recorded:${servedCommit.slice(0, 8)}`, fallbackFromRecorded: false };
+        return { distDir: archived, label: `recorded:${servedCommit.slice(0, 8)}` };
       }
     }
-    const today = findToday();
-    if (!today) {
-      throw new Error(
-        `archived build for commit ${servedCommit ?? 'unknown'} not found in ${path.join(rewindDir, 'builds')} and today's apps/customer/dist is missing`,
-      );
-    }
-    return { distDir: today, label: 'today (fallback from recorded)', fallbackFromRecorded: true };
+    // Another build would look like the moment and not be it (project-state#5648).
+    throw new Error(
+      `cannot show this moment without the archived build it was recorded on (${servedCommit ?? 'unknown'}, looked in ${path.join(rewindDir, 'builds')}). To replay it on this folder's own build: --against today`,
+    );
   }
 
   const custom = path.resolve(against);
   if (!fs.existsSync(path.join(custom, 'index.html'))) {
     throw new Error(`--against folder "${custom}" does not contain index.html`);
   }
-  return { distDir: custom, label: custom, fallbackFromRecorded: false };
+  return { distDir: custom, label: custom };
 }
 
 /**
@@ -1128,8 +1125,12 @@ export async function replayTape({
           { seq: ev.seq, tMs: ev.tMs },
         );
         // Give slow controls time to settle, reserving the last few seconds for artifacts.
-        const timeout = isPaced ? 5000 : Math.max(1, Math.min(5000, 55_000 - (Date.now() - startedWall)));
-        await drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout);
+        const timeout = isPaced ? 5000 : Math.max(2000, Math.min(5000, 55_000 - (Date.now() - startedWall)));
+        // A press that can't be made is told as a difference. It never costs the picture of the moment (project-state#5648).
+        await drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout).catch((err) => {
+          if (page.isClosed()) throw err;
+          uiDivergences.push({ kind: 'ui_action_failed', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
+        });
         const faultCheck = await page.evaluate(
           async (check) => {
             await globalThis.__rewindDriver.flushMicrotasks(10);
@@ -1406,6 +1407,7 @@ export function formatReport(result) {
     lines.push(`  Blocked external requests: ${result.blockedExternalRequests.length}`);
   }
   if (result.artifactsDir) {
+    if (result.screenshots.end) lines.push(`  The moment: ${result.screenshots.end}`);
     lines.push(`  Artifacts: ${result.artifactsDir}`);
   }
   return lines.join('\n');
@@ -1431,7 +1433,7 @@ Options:
   --who <email|actor>          Filter sessions by viewer email or hashed actor id
   --latest                     Pick the latest session across all actors
   --at <ISO|10m>               Stop at this time across all viewers, or limit with --who or --session
-  --against <recorded|today|dir> Target build directory (default: recorded, falling back to today)
+  --against <recorded|today|dir> Target build directory (default: recorded; refuses when that build was not kept)
   --compare                    Replay against both recorded and today's build side-by-side
   --speed <number|max>         Virtual clock speed multiplier or "max" (default: max)
   --window <seconds>           Warm-start window for sessions > 180s (default: 120)
@@ -1503,7 +1505,6 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
 
   if (args.compare) {
     const recDist = resolveDistDir({ against: 'recorded', servedCommit: resolved.tape.servedCommit, rewindDir, repoRoot });
-    if (recDist.fallbackFromRecorded) throw new Error('Cannot compare builds without the archived recording build.');
     const todayDist = resolveDistDir({ against: 'today', servedCommit: resolved.tape.servedCommit, rewindDir, repoRoot });
     const cmp = await runCompare({
       tape: resolved.tape,
@@ -1562,20 +1563,17 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
       verdict: result.verdict,
       outPath: typeof args.emitTest === 'string' ? args.emitTest : null,
       rewindDir,
-      recordedBuild: args.against === 'recorded' && !targetDist.fallbackFromRecorded ? targetDist.distDir : null,
-      targetBuild: args.against !== 'recorded' || targetDist.fallbackFromRecorded ? targetDist.distDir : null,
+      recordedBuild: args.against === 'recorded' ? targetDist.distDir : null,
+      targetBuild: args.against !== 'recorded' ? targetDist.distDir : null,
     });
   }
 
   if (args.json) {
-    const printable = { ...result, emitted, fallbackFromRecorded: targetDist.fallbackFromRecorded };
+    const printable = { ...result, emitted };
     delete printable.tape;
     process.stdout.write(`${JSON.stringify(printable, null, 2)}\n`);
   } else {
     process.stdout.write(`${formatReport(result)}\n`);
-    if (targetDist.fallbackFromRecorded) {
-      process.stdout.write(`  Note: archived build for ${resolved.tape.servedCommit} was absent; replayed against today's build.\n`);
-    }
     if (emitted) process.stdout.write(`  Emitted test: ${emitted.outPath}\n`);
   }
   return 0;
