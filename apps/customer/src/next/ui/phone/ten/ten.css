@@ -222,6 +222,11 @@
 }
 .ph .pane.tn-hold {
   flex: 1;
+  & .rp-ph-swipe {
+    flex: none;
+    margin: 12px -14px 0;
+    padding-inline: 14px;
+  }
   & dl {
     display: flex;
     justify-content: space-between;

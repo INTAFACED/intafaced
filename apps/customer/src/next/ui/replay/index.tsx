@@ -32,6 +32,7 @@ import type {
 import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
+import { AskOf } from '../phone/ten/ask';
 import { T0CandleChart } from './charts';
 import { Estimated } from './estimated';
 import { toOwnTrades } from './own-trades';
@@ -761,11 +762,40 @@ export function ReplayRoom({
   // =========================================================================
   // HOME / PHONE GLASS ROOM (Loading, Error, Picker, Phone T0, Race, Receipt)
   // =========================================================================
+  // What an account holds at that minute, without a stop of its own: the four choices of the first minute. Everything else has the whole ticket.
+  const four =
+      phone &&
+      !!scenario &&
+      !result &&
+      !loading &&
+      !lookingUp &&
+      !!activePosition &&
+      !activeStop &&
+      activeLead.filter((c) => c.openMs < scenario.startMs).length > 1,
+    positionsHeld =
+      scenario && scenario.positions.length > 1 ? (
+        <div className="rp-ph-swipe" role="tablist" aria-label="Open positions">
+          {scenario.positions.map((p) => (
+            <button
+              key={p.symbol}
+              type="button"
+              role="tab"
+              className="rp-ph-chip"
+              aria-selected={selectedSymbol === p.symbol}
+              onClick={() => setSelectedSymbol(p.symbol)}
+            >
+              <Face of={coinOf(p.symbol)} />
+              <span className="rp-chip-sym">{coinOf(p.symbol)}</span>
+              <span className={deltaTone(p.unrealisedPnl)}>{signedUsd(p.unrealisedPnl)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null;
   const WrapPane = phone ? PhonePane : GlassPane;
   const wrapRadius = phone ? 14 : 12;
 
   return (
-    <div className={phone ? 'rp-ph-room' : 'rp-glass-room'}>
+    <div className={phone ? `rp-ph-room${four ? ' tn-room' : ''}` : 'rp-glass-room'}>
       {/* One quiet room line */}
       <div className={phone ? 'rp-ph-top' : 'rp-quiet-top'}>
         <div className="rp-quiet-left">
@@ -945,6 +975,16 @@ export function ReplayRoom({
           onOwn={ownAccount || ownAddress || scenario.source === 'address' ? undefined : toOwn}
           onTryAgain={handed ? () => history.back() : returned ? () => leave?.({ room: 'desk', part: returned.id }) : () => setResult(null)}
         />
+      ) : four ? (
+        <AskOf
+          key={`${scenario.id}:${selectedSymbol}`}
+          hour={scenario}
+          market={selectedSymbol}
+          own={ownAccount}
+          running={running}
+          onRun={(d) => void runDecision(d, null)}
+          others={positionsHeld}
+        />
       ) : (
         /* Phone Pick-a-Decision (before running) inside ui/phone Night liquid glass */
         <div className="rp-ph-stack">
@@ -997,24 +1037,7 @@ export function ReplayRoom({
             ) : null}
           </PhonePane>
 
-          {scenario.positions.length > 1 ? (
-            <div className="rp-ph-swipe" role="tablist" aria-label="Open positions">
-              {scenario.positions.map((p) => (
-                <button
-                  key={p.symbol}
-                  type="button"
-                  role="tab"
-                  className="rp-ph-chip"
-                  aria-selected={selectedSymbol === p.symbol}
-                  onClick={() => setSelectedSymbol(p.symbol)}
-                >
-                  <Face of={coinOf(p.symbol)} />
-                  <span className="rp-chip-sym">{coinOf(p.symbol)}</span>
-                  <span className={deltaTone(p.unrealisedPnl)}>{signedUsd(p.unrealisedPnl)}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+          {positionsHeld}
 
           <PhonePane className="rp-ph-pane" r={14}>
             <MobileTicket
