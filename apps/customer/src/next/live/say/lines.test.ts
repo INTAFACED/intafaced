@@ -902,6 +902,25 @@ describe('is right, and has to stay right', () => {
   reads('stop on everything 5%', stops(...every));
   reads('5% stop on everything', stops(...every));
   reads('set a stop on everything 5%', stops(...every));
+  // the same wish in other words
+  for (const line of [
+    'put a 5% stop on everything',
+    'stop on all my trades 5%',
+    'stop on every open position at 5%',
+    '5 percent stop loss on all my positions',
+    'set stops of 5% on all of them',
+    'stop everything 5 percent',
+    'protect everything 5%',
+  ])
+    reads(line, stops(...every));
+  reads('put a 5% stop on all my longs', stops(...every.filter((one) => one !== 'ETH-PERP' && one !== 'HYPE-PERP')));
+  reads('stop on btc 5%', { do: 'protect', market: 'BTC-PERP', stop: '42796', target: 'keep' });
+  reads('put a 5% stop on eth', { do: 'protect', market: 'ETH-PERP', stop: '1543.6', target: 'keep' });
+  refuses('put a 5% stop on everything if btc falls', /./);
+  refuses('stop on both 5%', /both/i);
+  refuses('stop on all my trades 1,000%', /./);
+  refuses('stop on all my winners 5%', /./);
+  refuses('stop btc and eth 5%', /one at a time/i);
   reads('stop on all shorts 5%', stops('ETH-PERP', 'HYPE-PERP'));
   reads('stop on everything except btc 5%', stops(...every.filter((one) => one !== 'BTC-PERP')));
   reads(

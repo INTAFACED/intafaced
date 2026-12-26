@@ -719,7 +719,7 @@ function Confirm({
             'Sending…'
           ) : (
             <>
-              {d.do === 'protect' ? pressed(d) : <Confirms what={pressed(d)} side={!!opens} />} <kbd>{ENTER}</kbd>
+              {d.do === 'protect' || d.do === 'protect all' ? pressed(d) : <Confirms what={pressed(d)} side={!!opens} />} <kbd>{ENTER}</kbd>
             </>
           )}
         </button>

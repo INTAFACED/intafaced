@@ -30,6 +30,7 @@ import {
   type Look,
   type Mine,
 } from './seen';
+import { onEvery } from './on-every';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
@@ -405,7 +406,8 @@ function meantIn(all: readonly Market[], line: string): readonly Market[] {
 
 function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: string, here0: MarketId | null, how1: SayOptions = {}): Said {
   const how0 = WHOLE.test(typedLine) ? { ...how1, whole: true } : how1;
-  const line = wished(typedLine, (w) => names(every).exact.has(w));
+  const coin = (w: string): boolean => names(every).exact.has(w);
+  const line = onEvery(wished(typedLine, coin), coin, s.pos.length);
   // "Give me 500 dollars of eth" goes on as "buy 500 dollars of eth", and whoever reads the words again is told so.
   if (line !== typedLine) {
     const said = saySingle(s, look, every, line, here0, how0);
