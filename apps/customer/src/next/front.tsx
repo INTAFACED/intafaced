@@ -580,7 +580,7 @@ export function begin(): void {
   // Whoever is signed in keeps the desk they have, and goes to their own account where a visitor stands at the door.
   if (came && signedIn) {
     if (came.signedIn) history.replaceState(null, '', came.signedIn);
-    film = { ...came, seat: { ...came.seat, desk: null, box: null } };
+    film = { ...came, seat: { ...came.seat, desk: null, box: null, charts: [] } };
   }
   const door = doorBefore(location, signedIn);
   if (door) history.replaceState(null, '', door);

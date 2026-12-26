@@ -18,6 +18,8 @@ export interface Seat {
   /** The desk, and the box in front of its tabs, for a visitor who kept no desk of their own. */
   readonly desk: string | null;
   readonly box: string | null;
+  /** The coins of the small charts they looked at there, in their places. */
+  readonly charts: readonly string[];
   /** What they pressed there, to open over the desk. Whoever asks first gets it, and nobody after that. */
   take(): Popup | null;
 }
