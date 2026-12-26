@@ -26,6 +26,7 @@ function cloneAccountState(s: AccountState): AccountState {
       ...o,
       parent: o.parent ? { ...o.parent } : null,
       ...(o.triggerHistory ? { triggerHistory: o.triggerHistory.slice() } : {}),
+      ...(o.amountHistory ? { amountHistory: o.amountHistory.slice() } : {}),
     });
   }
   const settings = new Map<string, { x: number; mode: VenueMarginMode }>();
@@ -120,6 +121,11 @@ export class AccountChange {
   }
 
   update(o: PlacedOrder, order: Partial<UserVenueOrder>): void {
+    if (order.amount !== undefined && order.amount !== o.order.amount) {
+      const base =
+        o.amountHistory && o.amountHistory.length > 0 ? o.amountHistory : [{ atMs: o.placedAt.getTime(), amount: o.order.amount }];
+      o.amountHistory = [...base, { atMs: this.now.getTime(), amount: order.amount }];
+    }
     o.order = { ...o.order, ...order };
     this.touched.add(orderKey(o));
   }

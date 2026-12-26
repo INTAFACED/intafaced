@@ -538,4 +538,94 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     const sumCents = run.receipt.reduce((sum, line) => add(sum, line.cents), ZERO);
     expect(sumCents).toBe(run.differenceCents);
   });
+
+  // Catches: a partial close after T0 causing a fired stop to rewrite `order.amount` and replay only the shrunk size at T0.
+  it('restores full pre-reduction stop size via amountHistory and omits unverified legacy shrunk stops', async () => {
+    const base = Date.parse('2026-12-26T09:00:00Z');
+    const w = world({ now: '2026-12-26T09:00:10Z', start: '25000' });
+    worlds.push(w);
+    const trader = person('partial-close-stop');
+
+    // Open 1 BTC long and place a full 1 BTC stop at 49,400 before T0 (09:01:00)
+    w.live('BTC', { bid: '50000', ask: '50000', mark: '50000' });
+    await send(w, trader, market('buy', { amount: '1', price: '51000' }));
+    const openedAt = w.now;
+    w.now = Date.parse('2026-12-26T09:00:25Z');
+    await send(w, trader, exit('stop_loss', 'sell', { amount: '1', at: '49400' }));
+
+    // After T0 (09:02:00), manually sell 0.6 BTC -> 0.4 BTC remains
+    w.now = Date.parse('2026-12-26T09:02:00Z');
+    w.live('BTC', { bid: '49700', ask: '49700', mark: '49700' });
+    await send(w, trader, market('sell', { amount: '0.6', price: '49000', reduceOnly: true }));
+
+    // At 09:04:00, market drops to 49,300 -> the 1 BTC stop fires and the engine rewrites `order.amount` to 0.4 BTC!
+    w.now = Date.parse('2026-12-26T09:04:00Z');
+    w.live('BTC', { bid: '49300', ask: '49300', mark: '49300' });
+    const closedAt = w.now;
+
+    w.opens.push(
+      ...makeBtcCandles(base - 60 * MINUTE_MS, 60, () => ({ o: '50000', h: '50020', l: '49980', c: '50000' })),
+      ...makeBtcCandles(base, 25, (i) => {
+        const step = Math.max(0, i - 1);
+        const o = 50_000 - step * 150;
+        const c = i < 1 ? 50_000 : 50_000 - (step + 1) * 150;
+        return { o: String(o), h: String(o + 10), l: String(c - 10), c: String(c) };
+      }),
+    );
+    w.now = Date.parse('2026-12-26T09:20:00Z');
+
+    // 1. With amountHistory stored, T0 (09:01) restores the FULL 1 BTC stop (NOT 0.4 BTC) and Do nothing closes all 1 BTC flat!
+    await w.venue.replayOwnAccount('own:u7:full', trader.account, {
+      kind: 'start',
+      trade: { symbol: 'BTC-PERP', openedAt, closedAt },
+    });
+    const full = await waitDone(() => w.venue.replayOwnAccount('own:u7:full', trader.account, { kind: 'poll' }));
+    expect(full.state).toBe('done');
+    expect(full.outcome?.ok).toBe(true);
+    if (!full.outcome || !full.outcome.ok) return;
+
+    const scFull = full.outcome.scenario;
+    expect(scFull.startMs).toBe(Date.parse('2026-12-26T09:01:00Z'));
+    expect(scFull.orders).toHaveLength(1);
+    expect(scFull.orders[0]?.size).toBe(a('1'));
+    expect(scFull.orders[0]?.triggerPrice).toBe(a('49400'));
+
+    const run = (await w.venue.replayRun('own:u7:full', { scenarioId: scFull.id, decisionB: null })).value;
+    expect(run).not.toBeNull();
+    if (run) {
+      expect(run.baseline.endPositions).toHaveLength(0);
+      expect(run.baseline.events.some((e) => e.what === 'stop' && e.size === a('1'))).toBe(true);
+    }
+
+    // 2. Legacy row without `amountHistory` or `endedAt` after a post-T0 partial close must NOT replay the shrunk 0.4 BTC size!
+    w.restart(() => {
+      const db = new DatabaseSync(w.path);
+      try {
+        const rows = db.prepare('SELECT account, cloid, body FROM orders').all();
+        for (const r of rows) {
+          if (typeof r.account !== 'number' || typeof r.cloid !== 'string' || typeof r.body !== 'string') continue;
+          if (!r.body.includes('"stop_loss"')) continue;
+          const parsed: unknown = JSON.parse(r.body);
+          if (parsed === null || typeof parsed !== 'object') continue;
+          const stripped = Object.fromEntries(
+            Object.entries(parsed).filter(([k]) => k !== 'endedAt' && k !== 'amountHistory'),
+          );
+          db.prepare('UPDATE orders SET body = ? WHERE account = ? AND cloid = ?').run(JSON.stringify(stripped), r.account, r.cloid);
+        }
+      } finally {
+        db.close();
+      }
+    });
+
+    await w.venue.replayOwnAccount('own:u7:legacy', trader.account, {
+      kind: 'start',
+      trade: { symbol: 'BTC-PERP', openedAt, closedAt },
+    });
+    const legacy = await waitDone(() => w.venue.replayOwnAccount('own:u7:legacy', trader.account, { kind: 'poll' }));
+    expect(legacy.state).toBe('done');
+    expect(legacy.outcome?.ok).toBe(true);
+    if (!legacy.outcome || !legacy.outcome.ok) return;
+    expect(legacy.outcome.scenario.orders).toHaveLength(0);
+    expect(legacy.outcome.scenario.gaps.join(' ')).toContain('incomplete lifecycle history');
+  });
 });

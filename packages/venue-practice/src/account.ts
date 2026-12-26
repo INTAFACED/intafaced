@@ -40,6 +40,11 @@ export interface TriggerRevision {
   readonly price: Amount;
 }
 
+export interface AmountRevision {
+  readonly atMs: number;
+  readonly amount: Amount;
+}
+
 export interface PlacedOrder {
   order: UserVenueOrder;
   readonly seq: number;
@@ -51,6 +56,8 @@ export interface PlacedOrder {
   endedAt?: Date;
   /** Historical trigger prices before each move, oldest first, so replay can restore the trigger that stood at an earlier minute. */
   triggerHistory?: readonly TriggerRevision[];
+  /** Historical order amounts before each engine rewrite (e.g. firing after partial close or fitClosing), oldest first. */
+  amountHistory?: readonly AmountRevision[];
 }
 
 export interface OwedFunding {

@@ -335,9 +335,13 @@ function reconstructOrdersAtT0(args: {
   readonly positionsAtT0: ReadonlyMap<string, ReplayInitialPosition>;
   readonly validSymbols: ReadonlySet<string>;
   readonly startMs: number;
-}): { readonly initialOrders: readonly ReplayInitialOrder[]; readonly unknownLegacyCancels: number } {
+}): {
+  readonly initialOrders: readonly ReplayInitialOrder[];
+  readonly unknownLegacyOrders: number;
+  readonly legacyUnrecordedMoves: boolean;
+} {
   const { orders, fills, realFills, positionsAtT0, validSymbols, startMs } = args;
-  if (orders.length === 0) return { initialOrders: [], unknownLegacyCancels: 0 };
+  if (orders.length === 0) return { initialOrders: [], unknownLegacyOrders: 0, legacyUnrecordedMoves: false };
 
   const orderByKey = new Map<string, PlacedOrder>();
   for (const o of orders) orderByKey.set(orderKey(o).toLowerCase(), o);
@@ -391,14 +395,20 @@ function reconstructOrdersAtT0(args: {
     return true;
   };
 
+  const positionReducedIn = (symbol: string, fromMs: number, untilMs: number, posSizeAtT0: Amount): boolean => {
+    const coin = perpCoinOf(symbol);
+    const closingSide: 'buy' | 'sell' = posSizeAtT0 > ZERO ? 'sell' : 'buy';
+    return realFills.some((f) => f.coin === coin && f.atMs >= fromMs && f.atMs < untilMs && f.side === closingSide);
+  };
+
   const initialOrders: ReplayInitialOrder[] = [];
-  let unknownLegacyCancels = 0;
+  let unknownLegacyOrders = 0;
+  let legacyUnrecordedMoves = false;
 
   for (const o of orders) {
     const { order } = o;
     if (!validSymbols.has(order.symbol)) continue;
     if (o.placedAt.getTime() >= startMs) continue;
-    if (order.status === 'rejected') continue;
 
     const kind: ReplayInitialOrder['kind'] | null =
       order.trigger?.role === 'stop_loss'
@@ -409,6 +419,8 @@ function reconstructOrdersAtT0(args: {
             ? 'limit'
             : null;
     if (kind === null) continue;
+    // Non-trigger rejections never rested; trigger rejections can stand at T0 and fail only when triggered later.
+    if (order.status === 'rejected' && kind === 'limit') continue;
 
     let armedAtMs = o.placedAt.getTime();
     if (o.parent !== null) {
@@ -420,12 +432,6 @@ function reconstructOrdersAtT0(args: {
     }
 
     if (order.trigger?.triggeredAt && order.trigger.triggeredAt.getTime() < startMs) continue;
-
-    const filledBeforeT0 = fillsOf(o)
-      .filter((f) => f.filledAt.getTime() < startMs)
-      .reduce((sum, f) => add(sum, f.amount), ZERO);
-    const remainingAtT0 = sub(order.amount, filledBeforeT0);
-    if (remainingAtT0 <= ZERO) continue;
 
     const posAtT0 = positionsAtT0.get(order.symbol);
     if (order.reduceOnly) {
@@ -441,6 +447,17 @@ function reconstructOrdersAtT0(args: {
       stoodAtT0 = o.endedAt.getTime() >= startMs;
     } else if (order.status === 'filled') {
       stoodAtT0 = true;
+    } else if (order.status === 'rejected') {
+      // Legacy trigger failure without `endedAt`: only certain if triggeredAt >= startMs; otherwise disclose and omit.
+      if (order.trigger?.triggeredAt && order.trigger.triggeredAt.getTime() >= startMs) {
+        stoodAtT0 = true;
+      } else {
+        const relevant = order.reduceOnly
+          ? posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size)
+          : startMs - armedAtMs <= 24 * HOUR_MS;
+        if (relevant) unknownLegacyOrders += 1;
+        stoodAtT0 = false;
+      }
     } else if (order.status === 'canceled') {
       const reason = order.cancelReason;
       if (reason === 'entry_ended' || reason === 'self_trade') {
@@ -462,11 +479,46 @@ function reconstructOrdersAtT0(args: {
         const relevant = order.reduceOnly
           ? posAtT0 !== undefined && stayedOpenSameSide(order.symbol, armedAtMs, posAtT0.size)
           : startMs - armedAtMs <= 24 * HOUR_MS;
-        if (relevant) unknownLegacyCancels += 1;
+        if (relevant) unknownLegacyOrders += 1;
         stoodAtT0 = false;
       }
     }
     if (!stoodAtT0) continue;
+
+    // Resolve the order amount that stood at T0: engine firing (`goOff`) and `fitClosing` rewrite `order.amount` later.
+    let amountAtT0 = order.amount;
+    if (o.amountHistory && o.amountHistory.length > 0) {
+      let rev = o.amountHistory[0];
+      for (const item of o.amountHistory) {
+        if (item.atMs < startMs) rev = item;
+      }
+      if (!rev) continue;
+      amountAtT0 = rev.amount;
+    } else if (o.endedAt === undefined) {
+      // Legacy row saved before `amountHistory`: if a triggered stop/target or reduce-only limit saw a post-T0 reduction before firing/ending,
+      // `order.amount` may have been shrunk to the smaller post-reduction size; refuse to guess and disclose honestly.
+      const trigMs = order.trigger?.triggeredAt?.getTime() ?? null;
+      const firedAfterReduction =
+        (kind === 'stop' || kind === 'target') &&
+        trigMs !== null &&
+        posAtT0 !== undefined &&
+        positionReducedIn(order.symbol, startMs, trigMs, posAtT0.size);
+      const limitAfterReduction =
+        kind === 'limit' &&
+        order.reduceOnly &&
+        posAtT0 !== undefined &&
+        positionReducedIn(order.symbol, startMs, Number.POSITIVE_INFINITY, posAtT0.size);
+      if (firedAfterReduction || limitAfterReduction) {
+        unknownLegacyOrders += 1;
+        continue;
+      }
+    }
+
+    const filledBeforeT0 = fillsOf(o)
+      .filter((f) => f.filledAt.getTime() < startMs)
+      .reduce((sum, f) => add(sum, f.amount), ZERO);
+    const remainingAtT0 = sub(amountAtT0, filledBeforeT0);
+    if (remainingAtT0 <= ZERO) continue;
 
     let triggerPrice: Amount | null = null;
     let price = order.price;
@@ -481,6 +533,9 @@ function reconstructOrdersAtT0(args: {
         price = rev.price;
       } else if (order.trigger) {
         triggerPrice = order.trigger.price;
+        if (o.endedAt === undefined && order.status !== 'open' && order.status !== 'partially_filled') {
+          legacyUnrecordedMoves = true;
+        }
       } else {
         continue;
       }
@@ -501,7 +556,7 @@ function reconstructOrdersAtT0(args: {
     });
   }
 
-  return { initialOrders, unknownLegacyCancels };
+  return { initialOrders, unknownLegacyOrders, legacyUnrecordedMoves };
 }
 
 /**
@@ -888,7 +943,7 @@ export async function buildScenarioFromPractice(args: {
 
     const positionsAtT0 = new Map(initialPositions.map((p) => [p.symbol, p]));
     const validSymbols = new Set(validCoins.map((c) => symbolOf(c.coin)));
-    const { initialOrders, unknownLegacyCancels } = reconstructOrdersAtT0({
+    const { initialOrders, unknownLegacyOrders, legacyUnrecordedMoves } = reconstructOrdersAtT0({
       orders: snapshot.orders ?? [],
       fills: snapshot.fills,
       realFills,
@@ -907,10 +962,13 @@ export async function buildScenarioFromPractice(args: {
         ? `Included ${initialOrders.length} standing ${initialOrders.length === 1 ? 'order' : 'orders'} from your play account at that minute in the starting book, so Do nothing runs with the protection you had set.`
         : 'Standing stops, targets, and limit orders from your play account at that minute are included in the starting book (none stood at this minute).',
     ];
-    if (unknownLegacyCancels > 0) {
+    if (unknownLegacyOrders > 0) {
       gaps.push(
-        `${unknownLegacyCancels} older manually cancelled ${unknownLegacyCancels === 1 ? 'order has' : 'orders have'} no stored cancel timestamp and ${unknownLegacyCancels === 1 ? 'was' : 'were'} left out of the starting book.`,
+        `${unknownLegacyOrders} older ${unknownLegacyOrders === 1 ? 'order has' : 'orders have'} incomplete lifecycle history (cancel, failure, or resize time not stored) and ${unknownLegacyOrders === 1 ? 'was' : 'were'} left out of the starting book.`,
       );
+    }
+    if (legacyUnrecordedMoves) {
+      gaps.push('Older stops saved before trigger-move tracking use their last recorded trigger price.');
     }
     if (skippedNotes.length > 0) {
       gaps.push(

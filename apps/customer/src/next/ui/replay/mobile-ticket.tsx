@@ -167,7 +167,9 @@ export function MobileTicket({
 
   const coin = coinOf(pos.symbol);
   const isIso = pos.marginMode === 'isolated';
-  const existingStop = scenario.orders.find((o) => o.symbol === pos.symbol && o.kind === 'stop' && o.triggerPrice !== null) ?? null;
+  const existingStops = scenario.orders.filter((o) => o.symbol === pos.symbol && o.kind === 'stop' && o.triggerPrice !== null);
+  const existingStop = existingStops[0] ?? null;
+  const multiStops = existingStops.length > 1;
   const stopsUnavailable = scenario.source === 'address' || scenario.source === 'borrowed';
 
   function reviewRemoveStop() {
@@ -182,8 +184,12 @@ export function MobileTicket({
         targetAction: 'keep',
         targetPrice: null,
       },
-      summary: `Remove ${coin} stop at ${px(existingStop.triggerPrice, market.tickSize)}`,
-      detail: `Removes the standing ${px(existingStop.triggerPrice, market.tickSize)} stop on your ${quantity(pos.size)} ${coin} ${pos.side} while the other version keeps it.`,
+      summary: multiStops
+        ? `Remove all ${existingStops.length} ${coin} stops`
+        : `Remove ${coin} stop at ${px(existingStop.triggerPrice, market.tickSize)}`,
+      detail: multiStops
+        ? `Removes all ${existingStops.length} standing stops on your ${quantity(pos.size)} ${coin} ${pos.side} while the other version keeps them.`
+        : `Removes the standing ${px(existingStop.triggerPrice, market.tickSize)} stop on your ${quantity(pos.size)} ${coin} ${pos.side} while the other version keeps it.`,
     });
   }
 
@@ -227,10 +233,14 @@ export function MobileTicket({
           targetAction: 'keep',
           targetPrice: null,
         },
-        summary: `${verb} ${coin} stop ${prep} ${px(accepted, step)}`,
-        detail: existingStop?.triggerPrice
-          ? `Moves the standing ${px(existingStop.triggerPrice, market.tickSize)} stop on the ${quantity(pos.size)} ${coin} ${pos.side} to ${px(accepted, step)} while the other version keeps the original stop. Stops fill at the trigger within a modeled minute or at the opening quote after a gap.`
-          : `Protects the ${quantity(pos.size)} ${coin} ${pos.side} while the other version does nothing. Stops fill at the trigger within a modeled minute or at the opening quote after a gap.`,
+        summary: multiStops
+          ? `Replace ${existingStops.length} ${coin} stops with ${px(accepted, step)}`
+          : `${verb} ${coin} stop ${prep} ${px(accepted, step)}`,
+        detail: multiStops
+          ? `Replaces the ${existingStops.length} standing stops on the ${quantity(pos.size)} ${coin} ${pos.side} with one stop at ${px(accepted, step)} while the other version keeps the original stops. Stops fill at the trigger within a modeled minute or at the opening quote after a gap.`
+          : existingStop?.triggerPrice
+            ? `Moves the standing ${px(existingStop.triggerPrice, market.tickSize)} stop on the ${quantity(pos.size)} ${coin} ${pos.side} to ${px(accepted, step)} while the other version keeps the original stop. Stops fill at the trigger within a modeled minute or at the opening quote after a gap.`
+            : `Protects the ${quantity(pos.size)} ${coin} ${pos.side} while the other version does nothing. Stops fill at the trigger within a modeled minute or at the opening quote after a gap.`,
       });
       return;
     }
@@ -346,7 +356,12 @@ export function MobileTicket({
         <div className="rp-m-body">
           {tab === 'stop' ? (
             <>
-              {existingStop?.triggerPrice ? (
+              {multiStops ? (
+                <p className="rp-m-note">
+                  Standing stops at this minute:{' '}
+                  <b>{existingStops.map((s) => px(s.triggerPrice ?? '0', market.tickSize)).join(', ')}</b>
+                </p>
+              ) : existingStop?.triggerPrice ? (
                 <p className="rp-m-note">
                   Standing stop at this minute: <b>{px(existingStop.triggerPrice, market.tickSize)}</b>
                 </p>
@@ -415,7 +430,7 @@ export function MobileTicket({
           <div className="rp-m-actions">
             {tab === 'stop' && existingStop?.triggerPrice ? (
               <button type="button" className="press quiet" disabled={running} onClick={reviewRemoveStop}>
-                Remove stop
+                {multiStops ? 'Remove all stops' : 'Remove stop'}
               </button>
             ) : null}
             <button type="button" className="press" disabled={running} onClick={openReview}>
