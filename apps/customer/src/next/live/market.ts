@@ -26,6 +26,7 @@ import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Qu
 import { answered, api, firstStep, listing, polled, read, venue, type Reading } from './services';
 import { keepCandles, keptCandles } from './candles-kept';
 import { keptList } from './lists-kept';
+import { PRICE_LIVES_MS } from './orders/facts';
 import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
@@ -347,8 +348,9 @@ const wholeBook = perKey((symbol) =>
 );
 const plain = (rows: readonly { price: string; amount: string }[]): Level[] => rows.map((one) => ({ price: one.price, size: one.amount }));
 /** The whole book of a market that somebody has on the screen, for what a size would cost. Asking reads nothing. */
-export const depth = (market: MarketId): Pick<Book, 'bids' | 'asks'> | null => {
-  const { data } = wholeBook(market).read();
+export const depth = (market: MarketId, fresh = false): Pick<Book, 'bids' | 'asks'> | null => {
+  const { data, failure, unsure, at } = wholeBook(market).read();
+  if (fresh && (failure || unsure || Date.now() - at >= PRICE_LIVES_MS)) return null;
   return data && { bids: plain(data.value.bids), asks: plain(data.value.asks) };
 };
 /** What rests far from the price is there to look at: often enough to see a wall come or go. Where nobody offers it, seldom asked. */

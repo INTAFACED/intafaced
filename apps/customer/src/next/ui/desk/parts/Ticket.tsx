@@ -330,7 +330,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   );
   const byLoss = !selected && t.unit === 'loss';
   const [details, expand] = useState(false);
-  const loss = v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop;
+  const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {

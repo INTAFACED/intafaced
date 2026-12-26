@@ -31,6 +31,7 @@ import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
+import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
@@ -527,6 +528,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     byLoss = by === 'loss' && !against,
     lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
     byRisk = (by === 'risk' || byLoss) && !against;
+  useLive(byLoss && kind === 'now' ? plug.book(market) : NOT_YET);
   // A close ending elsewhere must not put the default risk back on the button.
   useEffect(() => {
     if (less) count('worth');
@@ -611,7 +613,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       (byLoss && risk && kind === 'at' && !limit ? 'Enter a limit price above zero.' : null) ??
       (byLoss && risk && stop === null && !stopAt ? NO_RANGE : null) ??
       (unread ? `This ${unread} can’t be read as a price.` : trouble?.weight === 'stops' ? plain(trouble.words) : null);
-  const loss = v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop;
+  const loss = v?.filled?.ifStop ?? (v?.ownIfStop === undefined ? v?.ifStop : v.ownIfStop);
   const lossLine =
     byLoss && !impactNotice && !trouble && m && v?.size && loss && stopAt ? (
       <LossLine
