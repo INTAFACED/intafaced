@@ -20,6 +20,7 @@ import {
   theirsAre,
 } from '../../../base/recorded';
 import { coverOf, shareCovered } from '../../../base/cover';
+import { aStop, stopNoun } from '../../../base/stop-words';
 import { cmp } from '../../../base/dec';
 import { still } from '../../../base/known';
 import { byLoss, DEFAULT_MOVE } from '../../../base/trade-risk';
@@ -71,15 +72,16 @@ export const readingAt = (plug: Plug): string | null =>
 
 /** Something of it can go without any stop in the way. One whose orders nobody could read isn't meant. */
 export const isBare = (p: Position): boolean => !['whole', 'unread'].includes(coverOf(p).is);
+const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 /** What stands against it, in the words of the trade itself. */
 export function lacks(r: Position, coin: string): string {
   const cover = coverOf(r),
     its = `${coin} ${r.side}`;
   return cover.is === 'part'
-    ? `A stop covers only ${shareCovered(cover, r.size)} of its ${its}`
+    ? `${capital(aStop(r.side))} covers only ${shareCovered(cover, r.size)} of its ${its}`
     : cover.is === 'late'
-      ? `The stop of its ${its} comes after the liquidation`
-      : `Its ${its} has no stop`;
+      ? `The ${stopNoun(r.side)} of its ${its} comes after the liquidation`
+      : `Its ${its} has no ${stopNoun(r.side)}`;
 }
 /** The trade that says the most: the one that isn't covered and loses most, and where every trade is, simply the one that loses most. */
 export function firstTrade(plug: Plug): Position | undefined {

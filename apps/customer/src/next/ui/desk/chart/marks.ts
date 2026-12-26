@@ -1,5 +1,6 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
 import { madeInCents } from '../../../base/total.ts';
+import { stopNoun } from '../../../base/stop-words.ts';
 import type { Alert } from '../../../plug/markets.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { add, cmp, div, mul, sub } from '../../../base/dec.ts';
@@ -127,7 +128,7 @@ export function marksOf(m: Mine): Mark[] {
         id: e.orderId,
         kind,
         value: e.trigger,
-        name: (kind === 'stop' ? (e.orderId.startsWith(TRIED) ? 'Tried stop' : 'Stop') : 'Target') + (sure ? '' : '?'),
+        name: (kind === 'stop' ? (e.orderId.startsWith(TRIED) ? `Tried ${stopNoun(p.side)}` : 'Stop') : 'Target') + (sure ? '' : '?'),
         ...(e.covers ? { extra: m.share(e.covers) } : {}),
         ink: kind === 'target' ? 'up' : e.orderId.startsWith(TRIED) ? 'text' : 'warn',
         firm: sure,

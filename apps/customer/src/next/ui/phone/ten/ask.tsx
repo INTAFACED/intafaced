@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { add, cmp, div, isZero, max, min, mul, sub, toStep } from '../../../base/dec.ts';
 import { coin, figure } from '../../../base/recorded-words.ts';
+import { stopNoun, withA } from '../../../base/stop-words.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { ReplayDecision, ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { firstStop, roundUp } from '../../desk/recorded/steps.ts';
@@ -84,6 +85,7 @@ export function Ask({
     line: Stop | null = at ? { at, from: near, to: far, step, set: askStop } : null,
     size = `${figure(r.size)} ${coin(p)}`,
     exit = long ? 'Sells' : 'Buys',
+    guard = stopNoun(p.side),
     closes = book.preview({ do: 'close', market: r.market, share: '1', kind: 'market' }),
     turns = book.preview({ do: 'flip', market: r.market }),
     guards = at ? book.preview({ do: 'protect', market: r.market, stop: at, target: 'keep' }) : null,
@@ -129,21 +131,21 @@ export function Ask({
         </dl>
         <Hour of={hour} position={p} stop={pulls ? line : null} />
       </Pane>
-      <Pane className="tn-ask" label={pulls ? 'Where does the stop stand?' : says.asks} r={14}>
+      <Pane className="tn-ask" label={pulls ? `Where does the ${guard} stand?` : says.asks} r={14}>
         {pulls && at ? (
           <>
             <div className="tn-q">
               <h2 ref={say} tabIndex={-1}>
-                Where does your stop stand?
+                Where does your {guard} stand?
               </h2>
               <small role={fault ? 'alert' : 'status'}>{fault || (busy ? 'Running the ten minutes…' : 'Pull the line')}</small>
             </div>
             <div className="tn-pick">
-              <button type="button" aria-label="Lower the stop" disabled={busy} onClick={() => move('floor')}>
+              <button type="button" aria-label={`Lower the ${guard}`} disabled={busy} onClick={() => move('floor')}>
                 −
               </button>
               <output aria-live="polite">{figure(at)}</output>
-              <button type="button" aria-label="Raise the stop" disabled={busy} onClick={() => move('ceil')}>
+              <button type="button" aria-label={`Raise the ${guard}`} disabled={busy} onClick={() => move('ceil')}>
                 +
               </button>
             </div>
@@ -174,7 +176,7 @@ export function Ask({
                   })
                 }
               >
-                Set this stop
+                Set this {guard}
               </button>
             </div>
           </>
@@ -198,7 +200,7 @@ export function Ask({
                   </>,
                 ],
               )}
-              {Choice('stop', 'Set a stop', () => pull(true), [
+              {Choice('stop', `Set ${withA(guard)}`, () => pull(true), [
                 at ? `${exit} at ${figure(at)}` : `${exit} at a price`,
                 <>
                   <em className={tone(guards?.ifStop)}>{cash(guards?.ifStop, true)}</em> there

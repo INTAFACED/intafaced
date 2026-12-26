@@ -7,6 +7,7 @@ import { onBlank } from '../../../base/blank.ts';
 import { cmp, fromPixel, toPixel, toStep } from '../../../base/dec.ts';
 import { money, percent, price as stepped, short } from '../../../base/format.ts';
 import { sameKnown } from '../../../base/known.ts';
+import { stopCap } from '../../../base/stop-words.ts';
 import { curtainOf, minuteOf } from './curtain.ts';
 import { boxOf, pointOf, rollOf, sharpOf } from '../../../base/size.ts';
 import type { Candle, Dec, Draft, Fill, Known, Level, Market, MarketId, Order, Plug, Position, Quote, Time } from '../../../plug.ts';
@@ -593,7 +594,7 @@ export class Stage implements Drawn {
         key: 'moving-stop',
         kind: 'stop',
         value: this.pickedStop,
-        name: this.roomy ? 'Stop to try' : 'Stop · if hit',
+        name: this.roomy ? `${stopCap(m.position?.side)} to try` : `${stopCap(m.position?.side)} · if hit`,
         ink: this.plug.replayAsks || this.roomy ? 'text' : 'warn',
         firm: false,
         drag: false,
@@ -1826,7 +1827,7 @@ export class Stage implements Drawn {
         if (extra && fw + this.width(`${name} ${extra}`, nameFont) + 29 <= room) name = `${name} ${extra}`;
         while ((name.length > 6 || name.includes(' ')) && fw + this.width(name, nameFont) + 29 > room)
           name = name.includes(' ') ? name.slice(0, name.lastIndexOf(' ')) : name.slice(0, -1);
-        // "Stop to try" becomes "Stop", and never "Stop to".
+        // "… to try" loses both words, and never only the last one.
         name = name.replace(/(?: (?:·|if|to))+$/, '');
       }
       const close = hot && l.gone && !this.drag ? 15 : 0;

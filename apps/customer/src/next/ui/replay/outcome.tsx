@@ -4,8 +4,9 @@
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { abs, add, cmp, mul, places, round, sub } from '../../base/dec';
-import type { Dec } from '../../plug';
+import type { Dec, Side } from '../../plug';
 import { against } from '../../base/recorded';
+import { stopCap, stopNoun } from '../../base/stop-words';
 import { way } from '../../base/way';
 import type { ReplayDecision, ReplayEvent, ReplayRunResult, ReplayScenarioPublic } from '../../plug/replay';
 import { Face } from '../columns/kit';
@@ -24,6 +25,7 @@ import {
   plainNames,
   px,
   quantity,
+  sideIn,
   signedUsd,
   splitUsd,
   usd,
@@ -131,7 +133,7 @@ function missedStop(result: ReplayRunResult, decision: ReplayDecision, scenario:
   }, pos.markPrice);
   const distance = sub(extreme, decision.stopPrice);
   if ((long ? cmp(distance, '0') : cmp('0', distance)) <= 0) return null;
-  return `The ${coinOf(pos.symbol)} stop at ${px(decision.stopPrice)} was never reached. The ${long ? 'low' : 'high'} was ${px(extreme)}, ${px(abs(distance))} away.`;
+  return `The ${coinOf(pos.symbol)} ${stopNoun(pos.side)} at ${px(decision.stopPrice)} was never reached. The ${long ? 'low' : 'high'} was ${px(extreme)}, ${px(abs(distance))} away.`;
 }
 
 function rowLabel(key: string, fallback: string): string {
@@ -150,6 +152,7 @@ function VerdictSentence({
   identical,
   ownAccount,
   decided,
+  side,
 }: {
   readonly gerund: string;
   readonly changedName: string;
@@ -158,8 +161,9 @@ function VerdictSentence({
   readonly ownAccount: boolean;
   /** What they decided on the desk themselves. It speaks to them, and to what they did. */
   readonly decided?: ReplayDecision | undefined;
+  readonly side: Side | undefined;
 }) {
-  if (decided !== undefined && !identical) return <Decided decision={decided} difference={difference} gerund={gerund} />;
+  if (decided !== undefined && !identical) return <Decided decision={decided} difference={difference} side={side} gerund={gerund} />;
   if (identical) {
     return <>Running {changedName.toLowerCase()} twice gave the exact same result.</>;
   }
@@ -241,8 +245,13 @@ function Scrub({
     </div>
   );
 }
-function Decided(props: { readonly decision: ReplayDecision; readonly difference: string; readonly gerund: string }) {
-  const { who, did, sum, good } = verdictOf(props.decision, props.difference, props.gerund);
+function Decided(props: {
+  readonly decision: ReplayDecision;
+  readonly difference: string;
+  readonly side: Side | undefined;
+  readonly gerund: string;
+}) {
+  const { who, did, sum, good } = verdictOf(props.decision, props.difference, props.side, props.gerund);
   if (sum === null)
     return (
       <>
@@ -282,14 +291,14 @@ function priceLine(
   position: ReplayScenarioPublic['positions'][number] | null,
 ) {
   if (!changed.refused && lastDecision?.kind === 'protect' && lastDecision.symbol === symbol && lastDecision.stopPrice) {
-    return { price: lastDecision.stopPrice, label: `Stop ${px(lastDecision.stopPrice)}` };
+    return { price: lastDecision.stopPrice, label: `${stopCap(position?.side)} ${px(lastDecision.stopPrice)}` };
   }
   const fill = changed.events.find(
     (e) => e.symbol === symbol && e.atMs <= atMs && (e.what === 'fill' || e.what === 'stop' || e.what === 'target') && e.price,
   );
   if (fill?.price) {
     let verb = 'Filled';
-    if (fill.what === 'stop') verb = 'Stop filled';
+    if (fill.what === 'stop') verb = `${stopCap(fill.side === 'buy' ? 'short' : 'long')} filled`;
     else if (fill.what === 'target') verb = 'Target filled';
     else if (lastDecision?.kind === 'close_all' || (lastDecision?.kind === 'close' && lastDecision.symbol === symbol)) {
       verb = 'Closed';
@@ -420,16 +429,17 @@ export function OutcomeView({
     return fillTotals(gross, fees);
   }, [result.actualEvents]);
 
-  const baselineName = result.identical ? decisionLabel(lastDecision, plainNames(result.baseline.label)) : 'Do nothing';
-  const changedName = decisionLabel(lastDecision, plainNames(result.changed.label));
-  const changedGerund = decisionGerund(lastDecision, plainNames(result.changed.label));
+  const side = sideIn(lastDecision, scenario.positions);
+  const baselineName = result.identical ? decisionLabel(lastDecision, plainNames(result.baseline.label), side) : 'Do nothing';
+  const changedName = decisionLabel(lastDecision, plainNames(result.changed.label), side);
+  const changedGerund = decisionGerund(lastDecision, plainNames(result.changed.label), side);
   const shortChangedCol =
     changedName.length <= 16
       ? changedName
       : lastDecision?.kind === 'close_all'
         ? 'Close all'
         : lastDecision?.kind === 'protect' && lastDecision.stopAction === 'set' && lastDecision.stopPrice
-          ? `Stop ${px(lastDecision.stopPrice)}`
+          ? `${stopCap(side)} ${px(lastDecision.stopPrice)}`
           : `${changedName.slice(0, 14)}…`;
 
   const visibleMarkets = useMemo(() => visibleStepMarkets(step.markets, DESKTOP_VISIBLE_MARKETS), [step.markets]);
@@ -657,6 +667,7 @@ export function OutcomeView({
         identical={result.identical}
         ownAccount={ownAccount}
         decided={recorded ? decided : undefined}
+        side={side}
       />
     );
     const markNow = activeRaceMarket?.markPrice ?? null,
@@ -1190,6 +1201,7 @@ export function OutcomeView({
                 identical={result.identical}
                 ownAccount={ownAccount}
                 decided={recorded ? decided : undefined}
+                side={side}
               />
             </h1>
             <div className="rp-done-actions">

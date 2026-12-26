@@ -3,12 +3,14 @@
  * advised. Then the minutes come out from under its edge while the whole desk goes with them, and what the choice came to stands in the same place.
  */
 import { useEffect, useEffectEvent, useState } from 'react';
+import { coverOf } from '../../../base/cover';
 import { isZero, sub } from '../../../base/dec';
 import { figure } from '../../../base/recorded-words';
 import { clockTime } from '../../../base/shared';
-import type { Dec, Market } from '../../../plug';
+import { stopNoun } from '../../../base/stop-words';
+import type { Dec, Market, Side } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
-import { coinOf, pastOf, usd, verdictOf } from '../../replay/format';
+import { coinOf, pastOf, sideIn, usd, verdictOf } from '../../replay/format';
 import { displayedChange, tradedInThem } from '../../replay/receipt';
 import { cash, day, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import { Decide } from './Decide';
@@ -20,7 +22,7 @@ import { Own, OwnNext, TakeAlong } from './Own';
 import { Race } from './Race';
 import { firstStop, roomOf } from './steps';
 
-const nameOf = (d: ReplayDecision, many: boolean): string =>
+const nameOf = (d: ReplayDecision, many: boolean, side: Side | undefined): string =>
   !d
     ? 'You did nothing'
     : d.kind === 'close' || d.kind === 'close_all'
@@ -30,7 +32,7 @@ const nameOf = (d: ReplayDecision, many: boolean): string =>
       : d.kind === 'flip'
         ? 'You reversed'
         : d.kind === 'protect' && d.stopPrice
-          ? `Your stop at ${figure(d.stopPrice)}`
+          ? `Your ${stopNoun(side)} at ${figure(d.stopPrice)}`
           : 'Your decision';
 /** What it has made since the decision. Of the sums that stand there, so that whoever subtracts them finds the same. */
 const madeOf = (one: Run['mine'], at: number): Dec => displayedChange(one.frames[at]!.equity, one.startEquity);
@@ -39,11 +41,13 @@ function Two({
   run,
   time,
   many,
+  side,
   really,
 }: {
   run: Run;
   /** What the desk's own clock says. */ time: number;
   many: boolean;
+  /** The side of the trade it was decided about. */ side: Side | undefined;
   /** What the trader came to who did something else in them. Null: just that, or nobody knows. */ really: Dec | null;
 }) {
   const apart = sub(madeOf(run.mine, run.at), madeOf(run.other, run.at));
@@ -65,7 +69,7 @@ function Two({
         <dd>Account</dd>
         <dd>Since {clockTime(run.mine.frames[0]!.atMs, 'device', { bare: true })}</dd>
       </div>
-      {row(run.mine, nameOf(run.decision, many), 'mine')}
+      {row(run.mine, nameOf(run.decision, many, side), 'mine')}
       {row(run.other, run.decision ? 'Doing nothing' : many ? 'Closing everything' : 'Closing', 'other')}
       {/* The sum above, and the two it comes from. While the minutes run it would look like the end. */}
       {run.over && (
@@ -99,7 +103,9 @@ function sofar(run: Run, list: readonly Market[] | undefined): string {
       it.price,
       list?.find((x) => x.id === it.symbol),
     )}`;
-  return it.what === 'fill' ? `You ${did} ${what}` : `${it.what === 'stop' ? 'Your stop' : 'The exchange'} ${did} ${what}`;
+  return it.what === 'fill'
+    ? `You ${did} ${what}`
+    : `${it.what === 'stop' ? `Your ${stopNoun(it.side === 'buy' ? 'short' : 'long')}` : 'The exchange'} ${did} ${what}`;
 }
 function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
   const list = val(useFeed(usePlug().markets));
@@ -129,9 +135,19 @@ function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
   );
 }
 /** The words of the end. They come where the clock stood. */
-function Verdict({ run, theirs, many }: { run: Run; /** The hour of a real account. */ theirs: boolean; many: boolean }) {
+function Verdict({
+  run,
+  theirs,
+  many,
+  side,
+}: {
+  run: Run;
+  /** The hour of a real account. */ theirs: boolean;
+  many: boolean;
+  side: Side | undefined;
+}) {
   const d = run.decision,
-    { who, did, sum, good } = theirs ? pastOf(d, run.result.differenceCents, many) : verdictOf(d, run.result.differenceCents),
+    { who, did, sum, good } = theirs ? pastOf(d, run.result.differenceCents, many, side) : verdictOf(d, run.result.differenceCents, side),
     lost = endedOf(run.mine),
     without = run.decision ? endedOf(run.other) : null;
   return (
@@ -170,8 +186,9 @@ function Next({ now }: { now: RecordedDesk }) {
       const r = lent && live.borrowed?.tried && !val(live.borrowed.tried.read()) ? firstTrade(live) : undefined;
       if (!r || !isBare(r)) return null;
       const it = lacks(r, coinOf(r.market)),
+        none = coverOf(r).is === 'none',
         when = day(now.scenario.endMs) === day(Date.now()) ? 'Now' : 'Today';
-      return { asks: `${when} ${it.charAt(0).toLowerCase()}${it.slice(1)}.`, says: it.endsWith(' no stop') ? 'Try one' : 'Try another' };
+      return { asks: `${when} ${it.charAt(0).toLowerCase()}${it.slice(1)}.`, says: none ? 'Try one' : 'Try another' };
     }),
     { today } = now;
   if (visits && live.copy) return <Own copy={live.copy} opens={now.opens} ahead={now.ahead} />;
@@ -230,7 +247,8 @@ export function Curtain() {
     at = !run ? 'asks' : run.over ? 'over' : 'runs';
   if (!run && (!r || isZero(r.size))) return null;
   const many = now.scenario.positions.length > 1,
-    theirs = now.scenario.source !== 'recorded';
+    theirs = now.scenario.source !== 'recorded',
+    side = sideIn(run?.decision ?? null, now.scenario.positions);
   return (
     <section
       ref={here}
@@ -243,12 +261,12 @@ export function Curtain() {
       <div className="curtainIn" key={run ? 'runs' : 'asks'}>
         {run ? (
           <>
-            {run.over ? <Verdict run={run} theirs={theirs} many={many} /> : <Runs now={now} run={run} />}
+            {run.over ? <Verdict run={run} theirs={theirs} many={many} side={side} /> : <Runs now={now} run={run} />}
             {/* It opens between the words and the two accounts once the minutes are over, so the next press stands right under the sum. */}
             <div className="nextRoom" inert={!run.over}>
               <div>{run.over && <Next now={now} />}</div>
             </div>
-            <Two run={run} time={now.time} many={many} really={theirs ? tradedInThem(now.held) : null} />
+            <Two run={run} time={now.time} many={many} side={side} really={theirs ? tradedInThem(now.held) : null} />
             <Race of={now.scenario} mine={run.mine} other={run.other} at={run.at} />
             {run.over && <Ways now={now} />}
           </>

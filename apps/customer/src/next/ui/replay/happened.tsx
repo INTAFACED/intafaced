@@ -1,5 +1,6 @@
 /** What each of the two outcomes did, minute by minute. Every size, price and fee is the engine's own; a run says "estimated" because nobody stood in the queue. */
 import { add, cmp, sub } from '../../base/dec';
+import { stopCap } from '../../base/stop-words';
 import type { ReplayFutureOutcome, ReplayRunResult } from '../../plug/replay';
 import { clock, coinOf, px, quantity, signedUsd, usd } from './format';
 import { cents } from './receipt';
@@ -9,7 +10,11 @@ interface Did {
   readonly words: string;
   readonly fee: string | null;
 }
-const DOES = { fill: ['Bought', 'Sold'], stop: ['Stop bought', 'Stop sold'], target: ['Target bought', 'Target sold'] } as const;
+const DOES = {
+  fill: ['Bought', 'Sold'],
+  stop: [`${stopCap('short')} bought`, `${stopCap('long')} sold`],
+  target: ['Target bought', 'Target sold'],
+} as const;
 
 /** Parts of one order at one price in one second are one line. */
 export function did(outcome: ReplayFutureOutcome, untilMs: number): readonly Did[] {

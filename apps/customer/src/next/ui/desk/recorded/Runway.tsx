@@ -5,11 +5,17 @@
 import type { CSSProperties } from 'react';
 import { abs, cmp, sub, toPixel } from '../../../base/dec';
 import { clockTime } from '../../../base/shared';
+import { stopCap } from '../../../base/stop-words';
 import type { ReplayEvent } from '../../../plug/replay';
 import { base, cash, costs, price, tone, units, useFeed, useMarket, usePlug, val } from '../core';
 import { useRecorded } from './now';
 
-const DID = { fill: '', stop: 'Stop · ', target: 'Target · ', liquidation: 'Liquidation · ' } as const;
+const DID = {
+  fill: () => '',
+  stop: (e: ReplayEvent) => `${stopCap(e.side === 'buy' ? 'short' : 'long')} · `,
+  target: () => 'Target · ',
+  liquidation: () => 'Liquidation · ',
+} as const;
 
 const madeOf = (e: ReplayEvent) => e.realisedPnl && sub(e.realisedPnl, e.fee ?? '0');
 
@@ -40,7 +46,7 @@ export function Runway() {
       .map((e, i) => ({
         key: `${e.atMs}:${i}`,
         time: clockTime(e.atMs, 'device', { seconds: true, bare: true }),
-        did: `${DID[e.what as keyof typeof DID]}${e.side === 'sell' ? 'Sold' : 'Bought'} ${units(e.size)} ${base(e.symbol)} at ${price(
+        did: `${DID[e.what as keyof typeof DID](e)}${e.side === 'sell' ? 'Sold' : 'Bought'} ${units(e.size)} ${base(e.symbol)} at ${price(
           e.price,
           list?.find((x) => x.id === e.symbol),
         )}${e.fee && cmp(e.fee, '0') !== 0 ? ` · fee ${costs(e.fee)}` : ''}`,
@@ -67,7 +73,7 @@ export function Runway() {
           {stop && (
             <span className="tick stop" style={{ left: `${at(stop)}%` }}>
               <span>
-                Stop <b>{price(stop, m)}</b>
+                {stopCap(r.side)} <b>{price(stop, m)}</b>
               </span>
             </span>
           )}

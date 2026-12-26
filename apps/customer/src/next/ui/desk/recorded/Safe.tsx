@@ -7,6 +7,7 @@ import { coverOf } from '../../../base/cover';
 import { abs, add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { pageNow } from '../../../base/first-look';
 import { didBefore, FIRST, recordedDone, takeOver, type Came } from '../../../base/recorded';
+import { stopFor, stopNoun, withA } from '../../../base/stop-words';
 import { against, DEFAULT_MOVE, moveOf } from '../../../base/trade-risk';
 import type { Dec, Live, Market, Plug, Position } from '../../../plug';
 import type { Tried } from '../../../plug/copy';
@@ -95,8 +96,8 @@ function Then({ missed }: { missed: Came | null }) {
   );
 }
 /** They decided and went before the end. What it came to waits for them here. */
-function Missed({ of: { decision, difference, many } }: { of: Came }) {
-  const { who, did, sum, good } = pastOf(decision, difference, many);
+function Missed({ of: { decision, difference, many, side } }: { of: Came }) {
+  const { who, did, sum, good } = pastOf(decision, difference, many, side);
   return (
     <h3 className="missed" role="status">
       {who} {did} {sum !== null && <span className={good ? 'pos' : 'neg'}>{usd(sum)}</span>} in those ten minutes.
@@ -216,7 +217,7 @@ function NoneFound({ look }: { look: 'primary' | 'minor' }) {
     <div className="ownTrades">
       <h3>No costly ten minutes to show here.</h3>
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
-        {fault || (another ? 'Another public account may have some.' : 'A recorded trade has some: 2.5 BTC, and no stop.')}
+        {fault || (another ? 'Another public account may have some.' : `A recorded trade has some: 2.5 BTC, and no ${stopNoun('long')}.`)}
       </p>
       <button
         type="button"
@@ -264,6 +265,7 @@ function Bare({
     [typing, type] = useState(false),
     [typed, write] = useState<string | null>(null),
     long = r.side === 'long',
+    guard = stopNoun(r.side),
     room = liveRoom(r),
     finest = m.priceStep(r.mark),
     // It is theirs once they press. Until then it only stands there, and the price may go on.
@@ -336,12 +338,12 @@ function Bare({
           : less
             ? `A ${move} now costs ${cash(abs(after))}, not ${cash(abs(before))}.`
             : before === null
-              ? `The stop stands at ${price(here, m)}.`
-              : `A ${move} still costs ${cash(abs(before))}. The stop stands farther away.`}
+              ? `The ${guard} stands at ${price(here, m)}.`
+              : `A ${move} still costs ${cash(abs(before))}. The ${guard} stands farther away.`}
       </Today>
       <div className="picks">
         <Choice
-          name={here === null ? 'Try a stop' : 'Take the stop off'}
+          name={here === null ? `Try ${withA(guard)}` : `Take the ${guard} off`}
           busy={false}
           off={!!wrong}
           chosen={here !== null}
@@ -359,6 +361,7 @@ function Bare({
           }
         >
           <StopPick
+            word={guard}
             value={shown}
             fits={valid}
             nudge={nudge}
@@ -382,9 +385,9 @@ function Bare({
         room={room}
         ways={[
           { name: 'As it is', on: here === null, at: (x) => there(asRead, x.price) },
-          { name: 'With a stop', on: here !== null, at: (x) => there(withIt, x.price) },
+          { name: `With ${withA(guard)}`, on: here !== null, at: (x) => there(withIt, x.price) },
         ]}
-        says="From now, before fees. A jump past a stop fills worse."
+        says={`From now, before fees. A jump past ${withA(guard)} fills worse.`}
       />
     </>
   );
@@ -457,10 +460,10 @@ export function Safe({ m }: { m: Market }) {
               {!list.length
                 ? 'Nothing is open here now.'
                 : unread
-                  ? 'Its stops couldn’t be read.'
+                  ? 'Its orders couldn’t be read.'
                   : bare.length
-                    ? `${leads ? 'And now?' : 'No.'} ${bare.length} of ${list.length} trades aren’t covered by a stop.`
-                    : 'Every trade here has a stop.'}
+                    ? `${leads ? 'And now?' : 'No.'} ${bare.length} of ${list.length} trades aren’t covered by ${withA(stopFor(bare.map((x) => x.side)))}.`
+                    : `Every trade here has ${withA(stopFor(list.map((x) => x.side)))}.`}
             </Today>
             {bare.length > 0 && <NextBare r={bare[0]!} />}
             {theirs.lived ? <Then missed={theirs.lived.missed} /> : !leads && <Costliest theirs={theirs} first={!bare.length} drawn />}

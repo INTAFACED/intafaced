@@ -2,7 +2,7 @@
  * The recorded trade somebody can take over without an account: ten real minutes of the market, with the next ten hidden until they decide.
  * Here is what every room of it needs and no screen of its own: the switch, the session once it is loaded, and whether somebody has done it.
  */
-import type { Dec, Known, Live } from '../plug.ts';
+import type { Dec, Known, Live, Side } from '../plug.ts';
 import type { ReplayCallResult, ReplayDecision, ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../plug/replay.ts';
 
 /** On for everybody. `?ten-minutes=0` turns it off for this tab, also after the address has moved on, and here it goes off for all. */
@@ -115,6 +115,7 @@ export interface Came {
   readonly decision: ReplayDecision;
   readonly difference: Dec;
   /** The account held more than one trade. */ readonly many: boolean;
+  /** The side of the trade it was decided about. */ readonly side?: Side | undefined;
 }
 /** Somebody has decided. `missed`: they went back before the end, so nobody has told them yet what it came to. */
 export interface Lived {

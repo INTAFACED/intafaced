@@ -4,8 +4,9 @@
  */
 import { abs, cmp, div, places, round, sub } from '../../base/dec';
 import { utcDay } from '../../base/shared';
-import type { Dec } from '../../plug';
-import type { ReplayDecision } from '../../plug/replay';
+import { aStop, stopNoun } from '../../base/stop-words';
+import type { Dec, Side } from '../../plug';
+import type { ReplayDecision, ReplayPosition } from '../../plug/replay';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
@@ -97,17 +98,21 @@ export function coinOf(symbol: string): string {
 /** The service's own sentences name such a market with the place it came from: "Bought 3 xyz:ANT". Here it is ANT too. */
 export const plainNames = (words: string): string => words.replace(/\b[a-z][a-z0-9]*:(?=[A-Za-z0-9])/g, '');
 
+/** The side of the trade that a decision is about. */
+export const sideIn = (decision: ReplayDecision, held: readonly ReplayPosition[]): Side | undefined =>
+  decision && 'symbol' in decision ? held.find((p) => p.symbol === decision.symbol)?.side : undefined;
+
 /** Natural trader label for a decision — never "Future B" or "B". */
-export function decisionLabel(decision: ReplayDecision, fallback?: string): string {
+export function decisionLabel(decision: ReplayDecision, fallback?: string, side?: Side): string {
   if (!decision) return 'Do nothing';
   switch (decision.kind) {
     case 'close_all':
       return 'Close everything';
     case 'protect': {
       const c = coinOf(decision.symbol);
-      if (decision.stopAction === 'set' && decision.stopPrice) return `${c} stop at ${px(decision.stopPrice)}`;
-      if (decision.stopAction === 'entry') return `${c} stop at entry`;
-      if (decision.stopAction === 'none') return `Remove ${c} stop`;
+      if (decision.stopAction === 'set' && decision.stopPrice) return `${c} ${stopNoun(side)} at ${px(decision.stopPrice)}`;
+      if (decision.stopAction === 'entry') return `${c} ${stopNoun(side)} at entry`;
+      if (decision.stopAction === 'none') return `Remove ${c} ${stopNoun(side)}`;
       if (decision.targetAction === 'set' && decision.targetPrice) return `${c} target at ${px(decision.targetPrice)}`;
       if (decision.targetAction === 'none') return `Remove ${c} target`;
       return fallback || `Update ${c} exits`;
@@ -133,17 +138,17 @@ export function decisionLabel(decision: ReplayDecision, fallback?: string): stri
   }
 }
 
-/** Natural gerund phrase for the receipt's leading sentence: "Closing everything", "Setting a stop on BTC at $49,754". */
-export function decisionGerund(decision: ReplayDecision, fallback?: string): string {
+/** Natural gerund phrase for the receipt's leading sentence: "Closing everything". `side` is the side of the trade that the decision was about. */
+export function decisionGerund(decision: ReplayDecision, fallback?: string, side?: Side): string {
   if (!decision) return 'Doing nothing';
   switch (decision.kind) {
     case 'close_all':
       return 'Closing everything';
     case 'protect': {
       const c = coinOf(decision.symbol);
-      if (decision.stopAction === 'set' && decision.stopPrice) return `Setting a stop on ${c} at ${px(decision.stopPrice)}`;
-      if (decision.stopAction === 'entry') return `Moving the ${c} stop to entry`;
-      if (decision.stopAction === 'none') return `Removing the ${c} stop`;
+      if (decision.stopAction === 'set' && decision.stopPrice) return `Setting ${aStop(side)} on ${c} at ${px(decision.stopPrice)}`;
+      if (decision.stopAction === 'entry') return `Moving the ${c} ${stopNoun(side)} to entry`;
+      if (decision.stopAction === 'none') return `Removing the ${c} ${stopNoun(side)}`;
       if (decision.targetAction === 'set' && decision.targetPrice) return `Setting a target on ${c} at ${px(decision.targetPrice)}`;
       if (decision.targetAction === 'none') return `Removing the ${c} target`;
       return fallback || `Updating ${c} exits`;
@@ -175,7 +180,8 @@ export function decisionGerund(decision: ReplayDecision, fallback?: string): str
 export function verdictOf(
   decision: ReplayDecision,
   difference: Dec,
-  gerund = decisionGerund(decision),
+  side?: Side,
+  gerund = decisionGerund(decision, undefined, side),
 ): { readonly who: string; readonly did: string; readonly sum: Dec | null; readonly good: boolean } {
   const made = decision ? difference : sub('0', difference),
     c = cmp(round(made, 2, 'half-up'), '0'),
@@ -186,7 +192,7 @@ export function verdictOf(
         : decision.kind === 'flip'
           ? 'Reversing'
           : decision.kind === 'protect' && decision.stopAction === 'set' && decision.stopPrice
-            ? `Your stop at ${px(decision.stopPrice)}`
+            ? `Your ${stopNoun(side)} at ${px(decision.stopPrice)}`
             : gerund;
   return c === 0
     ? { who, did: 'made no difference', sum: null, good: true }
@@ -194,12 +200,17 @@ export function verdictOf(
 }
 
 /** The same about a real account that somebody only looks at. What became of it is its past, and nobody saved it anything. */
-export function pastOf(decision: ReplayDecision, difference: Dec, many: boolean): ReturnType<typeof verdictOf> {
-  const it = verdictOf(decision, difference);
+export function pastOf(decision: ReplayDecision, difference: Dec, many: boolean, side?: Side): ReturnType<typeof verdictOf> {
+  const it = verdictOf(decision, difference, side);
   return {
     ...it,
     // Of several trades it says which one was closed.
-    who: many && decision?.kind === 'close' ? `Closing ${coinOf(decision.symbol)}` : decision?.kind === 'protect' ? 'That stop' : it.who,
+    who:
+      many && decision?.kind === 'close'
+        ? `Closing ${coinOf(decision.symbol)}`
+        : decision?.kind === 'protect'
+          ? `That ${stopNoun(side)}`
+          : it.who,
     did: it.sum === null ? it.did : it.good ? 'would have saved' : 'would have cost',
   };
 }

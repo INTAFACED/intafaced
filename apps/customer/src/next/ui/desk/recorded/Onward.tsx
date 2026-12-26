@@ -5,6 +5,7 @@
  */
 import { useMemo } from 'react';
 import { coverOf } from '../../../base/cover';
+import { aStop, stopNoun } from '../../../base/stop-words';
 import { dateTime } from '../../replay/format';
 import { lostInThem, theTrades } from '../../replay/receipt';
 import { cash, useFeed, usePlug, useShell, val } from '../core';
@@ -36,7 +37,7 @@ export function Onward({ again = false }: { /** The trades may stand beside it, 
           <span>
             <b>
               {bare.market.replace(/^[^:]*:/, '').replace(/-PERP$/, '')} {bare.side}{' '}
-              {coverOf(bare).is === 'none' ? 'has no stop' : 'isn’t covered by a stop'}.
+              {coverOf(bare).is === 'none' ? `has no ${stopNoun(bare.side)}` : `isn’t covered by ${aStop(bare.side)}`}.
             </b>{' '}
             What would one change?
           </span>

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cmp } from '../../base/dec';
 import { still } from '../../base/known';
+import { aStop, stopNoun } from '../../base/stop-words';
 import { openVeil } from '../../base/veil';
 import { createReplay } from '../../live/replay';
 import type { Store } from '../../live/store';
@@ -306,7 +307,7 @@ test('an account’s ten minutes on the phone: each of the four choices sends ex
       await act(async () => button.click());
     };
     expect(document.querySelector('h1')?.textContent).toBe('This account was short 2.5 BTC.');
-    expect(document.body.textContent).not.toMatch(/no stop/i);
+    expect(document.body.textContent).not.toMatch(/no (?:stop|auto-)/i);
     await press('Close');
     await press('Reverse');
     await press('Do nothing');
@@ -315,10 +316,10 @@ test('an account’s ten minutes on the phone: each of the four choices sends ex
       { kind: 'flip', symbol: 'BTC-PERP' },
       null,
     ]);
-    await press('Set a stop');
+    await press(`Set ${aStop('short')}`);
     expect(sent).toHaveLength(0);
     const said = document.querySelector('.tn-pick output')?.textContent?.replace(',', '');
-    await press('Set this stop');
+    await press(`Set this ${stopNoun('short')}`);
     const [stop] = sent.splice(0);
     if (stop?.kind !== 'protect' || !stop.stopPrice) throw new Error('No stop was sent');
     expect(stop.stopPrice).toBe(said);

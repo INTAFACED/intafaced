@@ -25,6 +25,19 @@ export const stopNoun = (side?: ExitSide | null): 'auto-sell' | 'auto-close' => 
 /** Capitalized noun: "Auto-sell" for longs/coins, "Auto-close" for shorts. */
 export const stopCap = (side?: ExitSide | null): 'Auto-sell' | 'Auto-close' => (isShortSide(side) ? 'Auto-close' : 'Auto-sell');
 
+/** With its article, for the middle of a sentence. */
+export const withA = (word: string): string => `${/^[aeio]/i.test(word) ? 'an' : 'a'} ${word}`;
+export const aStop = (side?: ExitSide | null): string => withA(stopNoun(side));
+
+/** One word for several trades together. Where long and short ones have a word each, both of them. */
+export const stopFor = (sides: readonly (ExitSide | null | undefined)[]): string =>
+  [
+    ...new Set([
+      ...(sides.length && sides.every(isShortSide) ? [] : [stopNoun('long')]),
+      ...(sides.some(isShortSide) ? [stopNoun('short')] : []),
+    ]),
+  ].join(' or ');
+
 /** Form label shown once inside stop forms so beginners understand it and traders still find "stop loss". */
 export const stopFormLabel = (side?: ExitSide | null): 'Auto-sell (stop loss)' | 'Auto-close (stop loss)' =>
   isShortSide(side) ? 'Auto-close (stop loss)' : 'Auto-sell (stop loss)';

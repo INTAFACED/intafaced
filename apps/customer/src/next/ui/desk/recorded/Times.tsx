@@ -41,6 +41,7 @@ import type { Book } from '../../../plug/copy';
 import type { ReplayDecision, ReplayPart, ReplayScenarioPublic } from '../../../plug/replay';
 import { kinds } from '../boxes/Boxes';
 import { useFeed, val } from '../core';
+import { sideIn } from '../../replay/format';
 import { recordedDesks } from './boxes';
 import { chosenOf, fillsOf, momentOf, otherOf, plays, shows } from './moments';
 import { bringAccount, bringsAccount, goFirst, RecordedContext, type RecordedDesk, type Run } from './now';
@@ -209,7 +210,14 @@ function Hour({
       if (scenario.source !== 'recorded')
         liveTheirs(
           all.current.hours,
-          runs ? { decision, difference: it.value.differenceCents, many: scenario.positions.length > 1 } : null,
+          runs
+            ? {
+                decision,
+                difference: it.value.differenceCents,
+                many: scenario.positions.length > 1,
+                side: sideIn(decision, scenario.positions),
+              }
+            : null,
         );
       if (runs) {
         stand(FROM_NOW);

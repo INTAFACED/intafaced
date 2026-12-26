@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type CSSPr
 import { moved } from '../../../base/at-price';
 import { add, cmp, div, isDec, mul, neg, sub } from '../../../base/dec';
 import { holds } from '../../../base/recorded-words';
+import { stopCap, stopNoun, withA } from '../../../base/stop-words';
 import type { Dec, Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { cash, costs, farOff, price, tone, units, usePlug } from '../core';
@@ -73,6 +74,7 @@ export function Choice({
 const Sum = ({ of }: { of: Dec | null }) => <i className={tone(of ?? undefined)}>{cash(of, true)}</i>;
 /** The price of a stop, on the row that sets it. */
 export function StopPick({
+  word,
   value,
   off = false,
   fits,
@@ -81,6 +83,7 @@ export function StopPick({
   typing,
   enter,
 }: {
+  /** What it is called on this side. */ word: string;
   value: string;
   off?: boolean;
   /** It is a price. */
@@ -97,11 +100,11 @@ export function StopPick({
     };
   return (
     <span className="stopPick">
-      <button type="button" aria-label="Lower the stop" disabled={off || !fits} onClick={() => nudge(-1)}>
+      <button type="button" aria-label={`Lower the ${word}`} disabled={off || !fits} onClick={() => nudge(-1)}>
         −
       </button>
       <input
-        aria-label="Stop price"
+        aria-label={`Price of the ${word}`}
         inputMode="decimal"
         autoComplete="off"
         value={value}
@@ -128,7 +131,7 @@ export function StopPick({
           nudge(e.key === 'ArrowUp' ? 1 : -1);
         }}
       />
-      <button type="button" aria-label="Raise the stop" disabled={off || !fits} onClick={() => nudge(1)}>
+      <button type="button" aria-label={`Raise the ${word}`} disabled={off || !fits} onClick={() => nudge(1)}>
         +
       </button>
     </span>
@@ -167,6 +170,7 @@ export function Decide({
     guards = valid ? p.preview({ do: 'protect', market: r.market, stop, target: 'keep' }) : null,
     wrong = guards?.problems.find((x) => x.weight === 'stops')?.words,
     exit = long ? 'Sells' : 'Buys',
+    guard = stopNoun(r.side),
     /** "both" of two, and a number of more. */
     each = all.length === 2 ? 'both' : `all ${all.length}`,
     whole = `${units(r.size)} ${m.base}`,
@@ -225,7 +229,7 @@ export function Decide({
     ways: readonly Way[] = [
       { name: many ? 'Close all' : 'Close', on: near === 'close', at: () => (many ? brings : closed), spare: 1 },
       {
-        name: many ? `${m.base} stop` : 'Stop',
+        name: many ? `${m.base} ${guard}` : stopCap(r.side),
         on: near === 'stop',
         at: (x) =>
           !guards || wrong || guards.ifStop === null
@@ -283,7 +287,7 @@ export function Decide({
           sum={!lost && <Sum of={many ? brings : closed} />}
         />
         <Choice
-          name={many ? `${m.base} stop` : 'Set a stop'}
+          name={many ? `${m.base} ${guard}` : `Set ${withA(guard)}`}
           nth={2}
           busy={now.running}
           off={!valid || !!wrong}
@@ -296,6 +300,7 @@ export function Decide({
           sum={!wrong && !lost && <Sum of={together(guards?.ifStop ?? null)} />}
         >
           <StopPick
+            word={guard}
             value={shown}
             off={now.running}
             fits={valid}
@@ -343,8 +348,8 @@ export function Decide({
         ways={ways}
         says={
           many
-            ? 'Since entry. The other trades go by the same percent. A jump past a stop fills worse.'
-            : 'Since entry, with the fees of what closes. A jump past a stop fills worse.'
+            ? `Since entry. The other trades go by the same percent. A jump past ${withA(guard)} fills worse.`
+            : `Since entry, with the fees of what closes. A jump past ${withA(guard)} fills worse.`
         }
       />
       <div className="curtainFoot">

@@ -2,6 +2,7 @@
 import { useMemo, useRef, type CSSProperties } from 'react';
 import { cmp, div, sub, toPixel } from '../../../base/dec';
 import { clockTime } from '../../../base/shared';
+import { stopNoun } from '../../../base/stop-words';
 import type { Market, Position } from '../../../plug';
 import { displayedChange } from '../../replay/receipt';
 import { useBox } from '../chart';
@@ -35,7 +36,7 @@ function Row({
     );
   const kind = `level ${cmp(one.profit, '0') < 0 ? 'loses' : 'gains'}`;
   return pick ? (
-    <button type="button" className={kind} title={`Set the stop at ${price(one.price, m)}`} onClick={() => pick(one.price)}>
+    <button type="button" className={kind} title={`Set the ${stopNoun(r.side)} at ${price(one.price, m)}`} onClick={() => pick(one.price)}>
       {said}
     </button>
   ) : (

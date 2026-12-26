@@ -6,6 +6,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type JSX, type Keyboa
 import { add, cmp, fromPixel, max, min, sub, toPixel } from '../../../base/dec.ts';
 import { coin, figure } from '../../../base/recorded-words.ts';
 import { clockTime } from '../../../base/shared.ts';
+import { stopNoun } from '../../../base/stop-words.ts';
 import type { Dec } from '../../../plug.ts';
 import type { ReplayCandle, ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay.ts';
 import { tick } from '../touch.ts';
@@ -210,7 +211,7 @@ export const Hour = memo(function Hour({
           style={{ transform: `translateY(${y(at).toFixed(1)}px)` }}
           role="slider"
           tabIndex={0}
-          aria-label="Stop price"
+          aria-label={`Price of the ${stopNoun(p.side)}`}
           aria-orientation="vertical"
           aria-valuemin={toPixel(min(stop.from, stop.to))}
           aria-valuemax={toPixel(max(stop.from, stop.to))}
