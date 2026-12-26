@@ -284,7 +284,11 @@ function read(s: Seen, q: Question): Row {
   // The amount the sentence brought along, where Home's own line speaks for that trade. Else both take it from the same place.
   const spoke = line && !line.unread && line.moment === 'leave' && line.market === answer.market ? line.stake : null;
   const picture = PICTURED.has(q.intent)
-    ? stopsPicture(facts, { market: answer.market, stake: spoke, leads: stop !== null }, reads && answer.is === 'cant tell')
+    ? stopsPicture(
+        facts,
+        { market: answer.market, stake: spoke, leads: stop !== null },
+        answer.is !== 'cant tell' ? 'said' : reads ? 'reading' : 'unknown',
+      )
     : null;
   // Every trade has its stop and nothing is left to do about it: the next thing one asks, with the same picture.
   const asks =

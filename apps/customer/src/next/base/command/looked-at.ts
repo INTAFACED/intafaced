@@ -65,7 +65,7 @@ export function lookedAtAnswer(p: Plug, q: Question, now: number): Row | null {
     picture = stopsPicture(
       { now, positions: open, equity: worth?.inTrading ?? accountAmount(worth, 'equity') },
       { market: null, stake: null, leads: false },
-      false,
+      'said',
     ),
     drawn = (title: string): Row => ({ ...said(title), ...(picture && { picture }) });
   if (q.intent === 'liquidation') return drawn(whose + sentence(answerQuestion(q, { now, positions: open })));
