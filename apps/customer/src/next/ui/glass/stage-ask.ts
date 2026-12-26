@@ -12,11 +12,12 @@ import { amountOf, describe } from '../../base/command/words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { isOld } from '../../base/old.ts';
+import { madeInCents } from '../../base/total.ts';
 import type { Dec, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { inWallet, isUnread, payFrom, placesOf, sells as canSell, sendable, staysHome, unreadHere } from '../columns/can.ts';
 import { nameAt } from '../columns/called.tsx';
-import { cash, many, marketsBy } from '../columns/kit.tsx';
+import { cash, many, marketsBy, whole } from '../columns/kit.tsx';
 import { short } from '../columns/outcome.ts';
 import { SOME, leftOut } from '../columns/state.tsx';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
@@ -617,7 +618,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       `Open ${nameOf(x)}`,
     );
   const stands = (p: Position): string =>
-      `${p.side === 'long' ? 'Long' : 'Short'} ${p.leverage}×, ${cash(p.value).split('.')[0]}, ${cash(p.profit, true)} now.`,
+      `${p.side === 'long' ? 'Long' : 'Short'} ${p.leverage}×, ${whole(p.value)}, ${cash(madeInCents(p), true)} now.`,
     /** Who says half is never offered all of it first. */ half = /\bhalf\b/.test(rest);
   /**
    * The review of a trade that ends holds back nothing: one press, and it goes at the price there is. So it opens only for a sentence that says no more
@@ -722,7 +723,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
             'close',
             a,
             `Close ${half ? 'half of ' : ''}your ${p.side} in ${nameOf(a)}`,
-            `${p.side === 'short' ? 'That buys it back. ' : ''}It is worth ${cash(p.value).split('.')[0]}, and it makes ${cash(p.profit, true)} now.`,
+            `${p.side === 'short' ? 'That buys it back. ' : ''}It is worth ${whole(p.value)}, and it makes ${cash(madeInCents(p), true)} now.`,
             { k: 'sure', draft: { do: 'close', market: p.market, share: half ? '0.5' : '1', kind: 'market' } },
             'Review',
           ),
