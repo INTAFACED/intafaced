@@ -591,6 +591,73 @@ interface AccountPrep {
   readonly malformedBillReasons: readonly string[];
 }
 
+const parsedMarkets = new WeakMap<ImpactMarket, ParsedMarket>();
+/** The figures of a market, read once for as long as it is the same market. Several trials ask about all of them at every price. */
+function parsedMarket(m: ImpactMarket): ParsedMarket {
+  const had = parsedMarkets.get(m);
+  if (had) return had;
+  let tiers: ParsedTier[] | null = null;
+  if (m.tiers && m.tiers.length > 0) {
+    const parsed: ParsedTier[] = [];
+    let ok = true;
+    for (const t of m.tiers) {
+      const rate = parseDec(t.maintenanceRate);
+      const deduction = parseDec(t.maintenanceDeduction);
+      if (rate === null || deduction === null || rate < 0n || rate >= SCALE) {
+        ok = false;
+        break;
+      }
+      parsed.push({ rate, deduction });
+    }
+    if (ok) tiers = parsed;
+  }
+  let bookMalformed = false;
+  const parseLevels = (levels: readonly BookLevel[] | undefined): ParsedBookLevel[] | null => {
+    if (!levels) return null;
+    const out: ParsedBookLevel[] = [];
+    for (const lv of levels) {
+      const p = parseDec(lv.price);
+      const s = parseDec(lv.size);
+      if (p === null || p <= 0n || s === null || s <= 0n) {
+        bookMalformed = true;
+      } else {
+        out.push({ price: p, size: s });
+      }
+    }
+    return out;
+  };
+  const hasBook = m.book !== null && m.book !== undefined;
+  const bids = hasBook ? parseLevels(m.book!.bids) : null;
+  const asks = hasBook ? parseLevels(m.book!.asks) : null;
+  const rawTick = parseDec(m.tickSize);
+  const rawLot = parseDec(m.lotSize);
+  const rawFloor = parseDec(m.crossWithdrawalFloorRate);
+  const rawMark = parseDec(m.mark);
+  const made: ParsedMarket = {
+    raw: m,
+    symbol: m.symbol,
+    kind: m.kind,
+    dex: m.dex,
+    collateralAsset: m.collateralAsset,
+    mark: rawMark !== null && rawMark > 0n ? rawMark : null,
+    tickSize: rawTick !== null && rawTick > 0n ? rawTick : null,
+    lotSize: rawLot !== null && rawLot > 0n ? rawLot : null,
+    minOrderNotional: parseDec(m.minOrderNotional),
+    maxLeverage: m.maxLeverage,
+    tiers,
+    takerFeeRate: parseDec(m.takerFeeRate),
+    makerFeeRate: parseDec(m.makerFeeRate),
+    hourlyFundingRate: parseDec(m.hourlyFundingRate),
+    crossWithdrawalFloorRate: rawFloor !== null && rawFloor >= 0n ? rawFloor : null,
+    hasBook,
+    bookMalformed,
+    bids,
+    asks,
+  };
+  parsedMarkets.set(m, made);
+  return made;
+}
+
 const prepCache = new WeakMap<ImpactAccount, AccountPrep>();
 
 function prepareAccount(account: ImpactAccount): AccountPrep {
@@ -603,67 +670,7 @@ function prepareAccount(account: ImpactAccount): AccountPrep {
   let anyInvalidCrossPosPool = false;
 
   const marketsBySymbol = new Map<string, ParsedMarket>();
-  for (const m of account.markets) {
-    let tiers: ParsedTier[] | null = null;
-    if (m.tiers && m.tiers.length > 0) {
-      const parsed: ParsedTier[] = [];
-      let ok = true;
-      for (const t of m.tiers) {
-        const rate = parseDec(t.maintenanceRate);
-        const deduction = parseDec(t.maintenanceDeduction);
-        if (rate === null || deduction === null || rate < 0n || rate >= SCALE) {
-          ok = false;
-          break;
-        }
-        parsed.push({ rate, deduction });
-      }
-      if (ok) tiers = parsed;
-    }
-    let bookMalformed = false;
-    const parseLevels = (levels: readonly BookLevel[] | undefined): ParsedBookLevel[] | null => {
-      if (!levels) return null;
-      const out: ParsedBookLevel[] = [];
-      for (const lv of levels) {
-        const p = parseDec(lv.price);
-        const s = parseDec(lv.size);
-        if (p === null || p <= 0n || s === null || s <= 0n) {
-          bookMalformed = true;
-        } else {
-          out.push({ price: p, size: s });
-        }
-      }
-      return out;
-    };
-    const hasBook = m.book !== null && m.book !== undefined;
-    const bids = hasBook ? parseLevels(m.book!.bids) : null;
-    const asks = hasBook ? parseLevels(m.book!.asks) : null;
-    const rawTick = parseDec(m.tickSize);
-    const rawLot = parseDec(m.lotSize);
-    const rawFloor = parseDec(m.crossWithdrawalFloorRate);
-    const rawMark = parseDec(m.mark);
-    const pm: ParsedMarket = {
-      raw: m,
-      symbol: m.symbol,
-      kind: m.kind,
-      dex: m.dex,
-      collateralAsset: m.collateralAsset,
-      mark: rawMark !== null && rawMark > 0n ? rawMark : null,
-      tickSize: rawTick !== null && rawTick > 0n ? rawTick : null,
-      lotSize: rawLot !== null && rawLot > 0n ? rawLot : null,
-      minOrderNotional: parseDec(m.minOrderNotional),
-      maxLeverage: m.maxLeverage,
-      tiers,
-      takerFeeRate: parseDec(m.takerFeeRate),
-      makerFeeRate: parseDec(m.makerFeeRate),
-      hourlyFundingRate: parseDec(m.hourlyFundingRate),
-      crossWithdrawalFloorRate: rawFloor !== null && rawFloor >= 0n ? rawFloor : null,
-      hasBook,
-      bookMalformed,
-      bids,
-      asks,
-    };
-    marketsBySymbol.set(m.symbol, pm);
-  }
+  for (const m of account.markets) marketsBySymbol.set(m.symbol, parsedMarket(m));
 
   const orders: ParsedOrder[] = [];
   const ordersBySymbolMut = new Map<string, ParsedOrder[]>();
