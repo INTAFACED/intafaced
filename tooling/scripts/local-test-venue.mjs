@@ -25,6 +25,8 @@ export function venuePackages(kind) {
   const hyperliquid = 'packages/venue-hyperliquid';
   return kind === 'hl-recorded' || kind === 'hl-testnet' ? [hyperliquid] : ['packages/venue-sim', hyperliquid];
 }
+/** What the TEST venue loads of whichever kind: a process that may be asked for one while it runs counts them all. */
+export const everyVenuePackage = () => [...new Set(['practice', 'hl-recorded', 'on'].flatMap((kind) => venuePackages(kind)))];
 
 const TEST_APP_CHAIN_ID = TEST_CHAIN_ID;
 

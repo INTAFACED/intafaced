@@ -101,17 +101,18 @@ import { packScripts } from './static-encoding.mjs';
 import { serveRailStatements } from './local-test-rail-statements.mjs';
 import { recordOwnReport } from './local-test-own-reports.mjs';
 import {
+  everyVenuePackage,
   hlSource,
+  LIVE_TEST_NETWORK_SWITCH,
+  liveTestNetworkRefusal,
   practiceAccountsFile,
   serveTestVenue,
+  startedVenueKind,
   testVenueChainId,
   testVenueId,
   testVenueKind,
   userVenueCount,
-  startedVenueKind,
   userVenueKind,
-  liveTestNetworkRefusal,
-  LIVE_TEST_NETWORK_SWITCH,
   userVenueSwitchOn,
   venuePackages,
   venueSimStrictOn,
@@ -559,16 +560,19 @@ const BUSY_PARTS = ['edge', 'trade', 'test-venue', 'test-venue-b'];
 const runsInHost = (name) => useSingleHost() && name !== 'customer' && !([...BUSY_PARTS, 'chain'].includes(name) && publicOrigin());
 const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
 
-let cachedHostMark;
-function currentHostMark() {
-  cachedHostMark ??= (marks ??= buildMarks(REPO)).host(
+/**
+ * The same for every call on one version: a walk switches the TEST venue on for a single restart, and a mark that followed
+ * that switch took the whole host down, edge with it (#18826).
+ */
+export const hostMarkNow = () =>
+  (marks ??= buildMarks(REPO)).host(
     serviceDefs(PLAN_SECRETS)
       .filter((d) => !d.rust && runsInHost(d.name))
       .map((d) => d.name),
-    userVenueOn() && runsInHost('test-venue') ? venuePackages(startedVenueKind(process.env.LOCAL_STACK_USER_VENUE)) : [],
+    runsInHost('test-venue') ? everyVenuePackage() : [],
   );
-  return cachedHostMark;
-}
+let cachedHostMark;
+const currentHostMark = () => (cachedHostMark ??= hostMarkNow());
 
 async function hostHealth() {
   const sock = hostSocketPath(STATE);

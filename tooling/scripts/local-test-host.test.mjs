@@ -275,6 +275,21 @@ test('a switch and the start after it agree on when the shared host has to go, s
   assert.match(why({ units: ['identity', 'ops'] }), /broke off \(ops\)/);
 });
 
+test('the shared host stays when one call switches the TEST venue on or off (#18826)', async () => {
+  const { hostMarkNow } = await import('./local-test-stack.mjs');
+  const was = process.env.LOCAL_STACK_USER_VENUE;
+  try {
+    const marks = ['off', 'on', 'practice'].map((venue) => {
+      process.env.LOCAL_STACK_USER_VENUE = venue;
+      return hostMarkNow();
+    });
+    assert.deepEqual(marks, [marks[0], marks[0], marks[0]]);
+  } finally {
+    if (was === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+    else process.env.LOCAL_STACK_USER_VENUE = was;
+  }
+});
+
 test('a restarted service leaves no idle connection for the next request to be lost on (#17388)', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-host-idle-'));
   const stateDir = path.join(tmp, 'state');
