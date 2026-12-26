@@ -1243,14 +1243,17 @@
     & :is(.y-log, .y-acting) {
       max-height: 240px;
     }
-    & .y-doors {
-      grid-auto-flow: row;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      & .press.quiet {
-        --bh: auto;
-        min-height: 66px;
-        padding-block: 9px;
-      }
+  }
+}
+/* The two ways out of trouble stand under each other where they have no room for their words beside each other. */
+@media (max-width: 1340px) {
+  .you.room:not(.out) .y-doors {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    & .press.quiet {
+      --bh: auto;
+      min-height: 66px;
+      padding-block: 9px;
     }
   }
 }
