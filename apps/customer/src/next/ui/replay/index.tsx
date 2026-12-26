@@ -275,6 +275,8 @@ export function ReplayRoom({
 
       const target = targetRef.current;
       if (target?.kind === 'waiting') {
+        // Show the picker while the wallet is locked or still restoring; the effect re-runs automatically once targetKey resolves.
+        setLoading(false);
         return;
       }
 

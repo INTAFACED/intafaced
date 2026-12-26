@@ -16,12 +16,13 @@ const COINS: RealCoins = {
 async function waitDone(
   poll: () => Promise<{ readonly value: ReplayLookupState | null }>,
 ): Promise<ReplayLookupState> {
-  for (let i = 0; i < 60; i += 1) {
+  return vi.waitFor(async () => {
     const res = (await poll()).value;
-    if (res && res.state !== 'waiting' && res.state !== 'reading') return res;
-    await new Promise((r) => setTimeout(r, 5));
-  }
-  throw new Error('own-account replay lookup did not settle in time');
+    if (!res || res.state === 'waiting' || res.state === 'reading') {
+      throw new Error('still running');
+    }
+    return res;
+  });
 }
 
 function makeBtcCandles(startMs: number, count: number, priceAt: (idx: number) => { o: string; h: string; l: string; c: string }) {
@@ -193,10 +194,12 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     };
     const realFill: RealFill = {
       id: 'f1',
+      orderId: 'o1',
       coin: 'BTC',
       side: 'buy',
       size: a('1'),
       price: a('50000'),
+      taker: true,
       fee: a('22.5'),
       feeCoin: 'USDC',
       made: null,
@@ -245,12 +248,9 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
 
     // Read & auto-copy the public address onto copier's fresh play account
     await w.venue.readForCopy(copier.account, { address: COPIED_PUBLIC });
-    for (let i = 0; i < 40; i += 1) {
-      const view = (await w.venue.accountCopy(copier.account)).value;
-      if (view.copy?.address === COPIED_PUBLIC) break;
-      await new Promise((r) => setTimeout(r, 5));
-    }
-    expect((await w.venue.accountCopy(copier.account)).value.copy?.address).toBe(COPIED_PUBLIC);
+    await vi.waitFor(async () => {
+      expect((await w.venue.accountCopy(copier.account)).value.copy?.address).toBe(COPIED_PUBLIC);
+    });
 
     await w.venue.replayOwnAccount('own:u3:v3', copier.account, { kind: 'start' });
     const settled = await waitDone(() => w.venue.replayOwnAccount('own:u3:v3', copier.account, { kind: 'poll' }));

@@ -85,7 +85,7 @@ function formatReadyUtc(readyAtMs: number, nowMs: number): string {
 
 export type PracticeEligibility =
   | { readonly ok: true; readonly baseFrom: number; readonly maxEndMs: number; readonly perpFills: readonly UserVenueFill[] }
-  | { readonly ok: false; readonly outcome: BuiltAddressScenario };
+  | { readonly ok: false; readonly outcome: Extract<BuiltAddressScenario, { readonly ok: false }> };
 
 /**
  * Synchronous check of whether a practice account has enough local history for a ten-minute replay.
@@ -171,10 +171,12 @@ function toRealFills(
       if (!f) continue;
       out.push({
         id: f.fillId,
+        orderId: f.venueOrderId ?? f.venueClientOrderId ?? f.fillId,
         coin,
         side: f.side,
         size: f.amount,
         price: f.price,
+        taker: f.role === 'taker',
         fee: add(f.venueFee, f.builderFee),
         feeCoin: f.feeAsset,
         made: f.settledPnl ?? f.realisedPnl,
