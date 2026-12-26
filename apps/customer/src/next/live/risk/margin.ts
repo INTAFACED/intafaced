@@ -208,6 +208,19 @@ const known = perObject((account: HurtAccount) => {
   };
 });
 
+/** The markets without a trade where an order waits that would open one, of those that move here: from which price, null when that isn't known, and to which. */
+export function opensIn(
+  account: HurtAccount,
+  prices: Readonly<Record<string, string>>,
+): { symbol: string; mark: string | null; to: string }[] {
+  const { opening, marketOf } = known(account);
+  return opening.flatMap((symbol) => {
+    const to = prices[symbol],
+      mark = marketOf(symbol)?.mark;
+    return to === undefined ? [] : [{ symbol, mark: mark?.known ? mark.value : null, to }];
+  });
+}
+
 /** The margin of every open trade on the way to these prices, by market. A market without a price here stays where it is. */
 export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<string, string>>): ReadonlyMap<string, MarginThen> {
   const all = new Map<string, MarginThen>();

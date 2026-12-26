@@ -3,10 +3,10 @@ import { exitsOf, type HurtAccount } from '../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import type { Known, MarketId, Short, WhatIf } from '../plug';
 import { account, heldPositions, leaveBps, openOrders, orNull, positions, risked, soFars, summary } from './account';
-import { standsAt, standsWith, type Standing } from './figures';
+import { opensWith, standsAt, standsWith, type Standing } from './figures';
 import { setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
-import { marginOnTheWay } from './risk/margin';
+import { marginOnTheWay, opensIn } from './risk/margin';
 import { derive, perObject, type Get } from './store';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
@@ -135,7 +135,8 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
     const gap = stop === null ? null : ratio(distance(there.price, stop), dec(there.price) ?? ZERO);
     return { market: one.market, there, whole, toStop: decOrNull(gap), met };
   });
-  const openProfit = sumOf(then.map((row) => row.there.profit));
+  const opened = risk ? opensIn(risk, prices).flatMap(({ symbol, mark, to }) => opensWith(symbol, own.orders ?? [], mark, to) ?? []) : [];
+  const openProfit = sumOf([...then.map((row) => row.there.profit), ...opened.map((one) => dec(one.profit) ?? ZERO)]);
   const change = sub(openProfit, sumOf(held.map((one) => dec(one.profit) ?? ZERO)));
   const all = [...new Set(margins?.values() ?? [])];
   const kept = all.flatMap((one) => (one.is === 'runs out' ? [one.kept] : []));
@@ -162,6 +163,7 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
       price: there.price,
       toStop,
     })),
+    ...(opened.length > 0 ? { opened } : {}),
   };
 }
 
