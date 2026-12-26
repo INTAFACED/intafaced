@@ -73,21 +73,21 @@ test('J-home-ia-01 #9 Home counts on the stop only while the open trade has it, 
   await position();
   await home.bringToFront();
   // Removing the stop drops the line that counts on it immediately; for a non-liquidating trade (~$300 on $15,000),
-  // proactive Needs you stays quiet while Open trades shows "No stop" and "Am I safe?" still says no.
-  await expect(trades).toContainText(/ETH.*No stop/i, wait);
+  // proactive Needs you stays quiet while Open trades shows "No auto-sell"/"No auto-close" and "Am I safe?" still says no.
+  await expect(trades).toContainText(/ETH.*No auto-(?:sell|close)/i, wait);
   await expect(home.getByText('1 stop stays at the exchange')).toHaveCount(0, wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   await home.reload();
   await expectFront(home, 'next');
-  await expect(trades).toContainText(/ETH.*No stop/i, wait);
+  await expect(trades).toContainText(/ETH.*No auto-(?:sell|close)/i, wait);
   await expect(home.getByText('1 stop stays at the exchange')).toHaveCount(0, wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   await home.keyboard.press('Control+k');
   const ask = home.getByRole('combobox', { name: 'Search or say what to do' });
   await ask.fill('Am I safe?');
-  await expect(home.getByText(/No\.\s*ETH has no stop/i)).toBeVisible(wait);
+  await expect(home.getByText(/No\.\s*Your ETH trade has no auto-(?:sell|close)/i)).toBeVisible(wait);
   await position();
   expect(await exits()).toEqual([]);
 });

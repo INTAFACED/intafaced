@@ -960,7 +960,7 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
         } else {
           const expectedDip = depAmt < independentTarget - after ? depAmt : independentTarget - after;
           if (dCheck.is !== 'dip' || parseDec(dCheck.dipAmount) !== expectedDip) centViolations += 1;
-          if (dCheck.line?.button !== 'Leave it') centViolations += 1;
+          if (dCheck.line?.button !== 'Cancel move') centViolations += 1;
           if (dCheck.afterLoss) {
             lossDipAfterLoss += 1;
             if (dCheck.holdMs !== SAFE_DIP_AFTER_LOSS_HOLD_MS) centViolations += 1;

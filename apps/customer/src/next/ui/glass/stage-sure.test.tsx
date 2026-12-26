@@ -599,7 +599,7 @@ test('an order that waited tells what filled of it since, and how much of the tr
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'known' })]),
   );
-  expect(box.textContent).toContain('Protected nownothing, it has no stop');
+  expect(box.textContent).toContain('Protected nownothing, it has no auto-sell');
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'unknown' })]),
   );

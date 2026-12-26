@@ -3,6 +3,7 @@ import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
 import { isWithout } from '../../base/fired.ts';
+import { stopAction, stopCap } from '../../base/stop-words.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
@@ -1288,7 +1289,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     <Swipe
       acts={[
         [
-          p.stop ? 'Stop' : 'Set stop',
+          p.stop ? stopCap(p.side) : stopAction(false, p.side),
           { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
           isWithout(p) || isPart(p) ? 'warn' : '',
         ],

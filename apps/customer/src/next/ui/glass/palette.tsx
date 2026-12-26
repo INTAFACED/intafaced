@@ -22,6 +22,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { useVoice, type Row as Found, type SoundAlike } from '../../base/command/index.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
+import { stopAction } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
@@ -228,7 +229,7 @@ function starts(plug: Plug): Entry[] {
       look: <CoinLook id={id} />,
       more: [
         ['All of this trade', { k: 'deal', market: p.market, id: null }],
-        ['Move the stop', { k: 'exit', id, market: p.market, what: 'stop' }],
+        [stopAction(Boolean(p.stop), p.side), { k: 'exit', id, market: p.market, what: 'stop' }],
         ['Close half', { k: 'sure', draft: { do: 'close', market: p.market, share: '0.5', kind: 'market' } }],
       ],
     });
@@ -423,7 +424,7 @@ function found(
           more: id
             ? [
                 ['All of this trade', { k: 'deal', market: t.position.market, id: null }],
-                ['Move the stop', { k: 'exit', id, market: t.position.market, what: 'stop' }],
+                [stopAction(Boolean(t.position.stop), t.position.side), { k: 'exit', id, market: t.position.market, what: 'stop' }],
                 ['Close half', { k: 'sure', draft: { do: 'close', market: t.position.market, share: '0.5', kind: 'market' } }],
               ]
             : [],

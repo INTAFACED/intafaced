@@ -3,6 +3,7 @@ import type { Danger, Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Po
 import { coverOf, type Cover } from './cover.ts';
 import { cmp, mul, neg, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
+import { stopCap, stopNoun } from './stop-words.ts';
 
 /** A cached position keeps its last prices but cannot certify today's exits. */
 export const aged = (p: Position): Position => (p.guardsRead === 'known' ? { ...p, guardsRead: 'old' } : p);
@@ -80,7 +81,11 @@ export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec |
   const part = cover?.is === 'part' ? cover : null;
   const changed = !!price && (!previous || !!part || cmp(price, previous) !== 0);
   const action =
-    changed || !previous ? 'Review' : stale ? `${what === 'stop' ? 'Stop' : 'Target'} not checked` : `Your ${what} stands here`;
+    changed || !previous
+      ? 'Review'
+      : stale
+        ? `${what === 'stop' ? stopCap(p?.side) : 'Target'} not checked`
+        : `Your ${what === 'stop' ? stopNoun(p?.side) : 'target'} stands here`;
   return { part, changed, action, now: stale ? undefined : previous };
 }
 /** The risk reader checks which exits can actually fill before liquidation. Its cost can differ from the nearest displayed exit. */

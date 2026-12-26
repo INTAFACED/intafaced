@@ -85,6 +85,15 @@ const plug = partial<Plug>({
   orders: live([]),
   dangers: { read: () => dangers, watch: () => () => {} },
   holdings: live([]),
+  money: partial<import('../../plug/money').Money>({
+    gaps: live([]),
+    moves: live([]),
+    places: live([]),
+    ways: live([]),
+    people: live([]),
+    statements: live([]),
+    mayLeave: live('0'),
+  }),
   watchlist: { ...live([]), set: () => undefined },
   quotes: live({}),
   account: live(partial<Account>({})),
@@ -181,7 +190,7 @@ test('the question in the empty line is asked with Tab, and with a press', async
   expect(field().placeholder).toBe('Am I safe?');
   await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })));
   expect(field().value).toBe('Am I safe?');
-  await vi.waitFor(() => expect(says()).toContain('You have no open trades or orders right now'));
+  await vi.waitFor(() => expect(says()).toContain('Yes. Nothing is invested now, so price drops can’t lower your dollars'));
   await act(async () => root.unmount());
   root = createRoot(document.getElementById('root')!);
   await type('');
