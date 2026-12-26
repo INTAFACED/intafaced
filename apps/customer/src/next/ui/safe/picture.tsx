@@ -179,7 +179,7 @@ function Lines({ x, ink, act, press }: { x: AccountPicture; ink: Ink; act: strin
             </>
           ) : (
             <>
-              <span role="cell" className="ap-stop" data-name="Stop">
+              <span role="cell" className="ap-stop" data-name={r.stop === null ? '' : 'Stop'}>
                 <Stop r={r} ink={ink} act={act} />
               </span>
               <span role="cell" data-name="Liq.">
