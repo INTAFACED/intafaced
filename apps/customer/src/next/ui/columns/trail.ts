@@ -295,6 +295,8 @@ function sent(plug: Plug): Need[] {
     ),
   ];
 }
+/** News of an order whose fate they don't know. It stands before every other sentence, or they may send it again. */
+export const isLost = (n: Need): boolean => n.page.k === 'lost';
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {
