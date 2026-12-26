@@ -508,7 +508,9 @@
   }
   /* Where the sums find no place, the choices take it. */
   & .worth[data-none] {
-    display: none;
+    flex: none;
+    height: 0;
+    margin: 0;
   }
   & .curtainIn:has(> .worth[data-none]) .picks:has(.choice + .choice) {
     flex: 0 1 380px;

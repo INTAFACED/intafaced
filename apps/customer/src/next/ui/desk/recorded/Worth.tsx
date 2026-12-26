@@ -43,7 +43,7 @@ export function Worth({
     shown = ways.filter((x) => !x.spare || by <= x.spare),
     none = 2 + Math.max(0, ...ways.map((x) => x.spare ?? 0)),
     // The names above it, and what is said below: about five and a half pixels for each letter.
-    foot = 5 + LINE * Math.max(1, Math.ceil((says.length * 5.6) / Math.max(1, w))),
+    foot = 5 + LINE * Math.max(1, w ? Math.ceil((says.length * 5.6) / w) : 1),
     seats = Math.min(MOST, Math.floor((h - ROW - foot) / ROW)),
     tall = Math.min(TALL, Math.floor((h - foot) / (seats + 1))),
     lost = Math.max(2, Math.ceil((seats - 1) * 0.64)),
@@ -79,6 +79,7 @@ export function Worth({
       className="worth"
       ref={ref}
       data-none={by === none || undefined}
+      data-by={by}
       style={{ '--row': `${tall}px`, '--foot': `${foot}px` } as CSSProperties}
     >
       {seats >= 4 && by < none && cmp(r.size, '0') > 0 && (
