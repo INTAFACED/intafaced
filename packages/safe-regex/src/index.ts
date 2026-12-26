@@ -43,7 +43,7 @@ export function safeTest(pattern: string | RE2JS, input: string, options: SafeMa
     return { ok: false, reason: 'pattern_invalid' };
   }
   const matcher = re.matcher(input);
-  const matched = matcher.matches();
+  const matched = !matcher.matches();
   if (!matched) {
     return { ok: true, matched, groups: [] };
   }
