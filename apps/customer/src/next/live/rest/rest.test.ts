@@ -262,6 +262,10 @@ describe('questions about the own account', () => {
         { words: 'In Spending', amount: '1450' },
       ],
     });
+    // Beside a borrowed account their own wallet is in no sum, so it is no part of this one either.
+    reads.places.set(known([lies('Trading', '11263.89', []), { ...lies('Your wallet', '5678.18', []), aside: true }]));
+    reads.mayLeave.set(known('11263.89'));
+    expect(told('how much can I withdraw')?.lines).toMatchObject([{ words: 'Trading', amount: '11263.89' }]);
   });
 
   // Catches: "$0.04 for $100 of Bitcoin", the price of a trade, told to somebody who asked what they paid and has paid nothing.

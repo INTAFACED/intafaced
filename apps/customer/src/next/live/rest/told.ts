@@ -130,9 +130,10 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
   const about = { kind: 'move', id: null } as const;
   if (places && all !== null) {
     // first what makes up the sum, then what stays and why. A place nothing can leave is only in the second part: "Spending $0.00" would read as empty.
+    const counted = places.filter((place) => !place.aside);
     const lines: Line[] = [
-      ...places.filter((place) => isAbove(place.mayLeave)).map((place) => ({ words: place.name, amount: place.mayLeave })),
-      ...places.flatMap((place) => place.stuck.map((one) => ({ words: one.words, amount: one.amount, bad: true }))),
+      ...counted.filter((place) => isAbove(place.mayLeave)).map((place) => ({ words: place.name, amount: place.mayLeave })),
+      ...counted.flatMap((place) => place.stuck.map((one) => ({ words: one.words, amount: one.amount, bad: true }))),
     ];
     return { title: `${usd(all)} can leave now`, lines: laid(lines), go: MONEY, topic, about };
   }

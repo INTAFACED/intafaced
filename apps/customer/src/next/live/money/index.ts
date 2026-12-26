@@ -295,16 +295,18 @@ export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
 export const flying: Live<Have['flying']> = part((now) => now.flying);
 
 const UNSAID = 'What may leave can’t be read right now.';
-/** All that may leave now. Where one place didn't say, nobody knows the sum. */
+/** All that may leave now of the total above it: beside a borrowed account the person's own wallet is in neither. Where one place didn't say, nobody knows the sum. */
 export const mayLeave: Live<Dec> = live(account.whose, (get) => {
   const now = asAnswer(get(have));
   if (!has(now)) return now;
-  const unsaid = now.value.gaps.some((one) => one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending');
+  const unsaid = now.value.gaps.some(
+    (one) => !one.aside && (one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending'),
+  );
   if (unsaid) return { missing: 'unread', why: UNSAID };
-  const sum = sumOf(written(now.value).places.map((one) => dec(one.mayLeave) ?? ZERO));
+  const counted = written(now.value).places.filter((one) => !one.aside);
+  const sum = sumOf(counted.map((one) => dec(one.mayLeave) ?? ZERO));
   // A separate account with no price makes trading's total unknown, but the main account still says what may leave.
-  if (sum === ZERO && now.value.places.some((one) => one.where !== 'trading' && one.read === 'unknown'))
-    return { missing: 'unread', why: UNSAID };
+  if (sum === ZERO && counted.some((one) => one.where !== 'trading' && one.read === 'unknown')) return { missing: 'unread', why: UNSAID };
   // what a place said before it fell silent is no promise for now: the sum is of that time
   const { stands } = now.value;
   return { ...now, value: str(sum), ...(stands && stands.without.length > 0 ? { at: stands.since, late: true } : {}) };
