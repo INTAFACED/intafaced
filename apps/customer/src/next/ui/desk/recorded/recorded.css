@@ -878,6 +878,30 @@
       margin-top: 9px;
     }
   }
+  /* On a low window the way down goes first, then the sentence that the row under it says as well. What still doesn't fit is a scroll away, never under the way out. */
+  @container curtain (max-height: 470px) {
+    & .curtain[data-at='safe'] .curtainIn {
+      height: calc(100% - 38px);
+      padding-bottom: 0;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    & .race.fall:has(~ .lead) {
+      display: none;
+    }
+    & .curtain .lead {
+      margin-top: 9px;
+    }
+    & .curtain .today {
+      margin-top: 11px;
+      padding-top: 9px;
+    }
+  }
+  @container curtain (max-height: 430px) {
+    & .curtain .today p {
+      display: none;
+    }
+  }
   /* The words and the ways on go before a line that says the same. */
   @container curtain (max-height: 380px) {
     & .race.fall {
