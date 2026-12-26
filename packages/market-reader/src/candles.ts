@@ -36,8 +36,11 @@ const RECENT_MS = 30_000;
 const MOST_BARS = 1_000;
 const KEPT_BARS = 500;
 const PAGED_BACK_MS = 600_000;
-/** About 120 MB. */
-const MOST_ROWS = 600_000;
+/**
+ * About 250 MB. With less than all of the charts together (800,000 rows on 26 Dec 2026) markets were let go of and read again without end, and that
+ * took all of what nobody waits for.
+ */
+const MOST_ROWS = 1_200_000;
 const SAVE_EVERY_MS = 5_000;
 const SAVE_CHARTS_PER_TICK = 12;
 const SAVE_BARS_PER_TICK = 2_000;
@@ -48,6 +51,17 @@ const AHEAD_BARS = 240;
 const AHEAD_INTERVALS = ['1h', '15m', '5m', '1m', '4h', '1w', '30m', '2h', '12h', '3m'];
 const AHEAD_MARKETS = 100;
 const AHEAD_AGAIN_MS = 600_000;
+
+/**
+ * The search for the costliest ten minutes of an account goes through 4,800 minutes of each of its markets. Read anew for every account they weigh 100
+ * a market, and six markets had somebody wait for the next minute's room. So the most traded markets keep them, and live trades carry them on: of
+ * these many they are read before anybody asks, of the others of `AHEAD_MARKETS` by the first search that needs them.
+ */
+const SEARCH_MARKETS = 60;
+const SEARCH_INTERVAL = '1m';
+const SEARCH_BARS = 4_850;
+const SEARCH_KEPT_BARS = 4_900;
+const SEARCH_MOST_BARS = 6_000;
 
 interface Chart {
   readonly interval: string;
@@ -143,6 +157,7 @@ type Read = (want: CandleWindow) => Promise<RealCandle[]>;
 const dayOf = (timeMs: number): number => Math.floor(timeMs / DAY_MS) * DAY_MS;
 const minuteOf = (timeMs: number): number => Math.floor(timeMs / MINUTE_MS) * MINUTE_MS;
 const before = (rows: readonly RealCandle[], openMs: number): RealCandle[] => rows.filter((row) => row.openMs < openMs);
+const backKey = (coin: string, interval: string): string => `${coin} ${interval} back`;
 const isBusy = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'busy';
 const isAborted = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'aborted';
 const openOf = (chart: Chart) => openOfBars(chart.barMs, chart.rows[0]?.openMs);
@@ -163,6 +178,9 @@ export class Candles {
   private readonly replaySlices = new Map<string, ReplaySliceEntry[]>();
   private readonly failed = new Map<string, { readonly atMs: number; readonly error: unknown }>();
   private readingAhead = false;
+  private ranked: readonly string[] = [];
+  /** The markets that keep the minutes a search goes through. */
+  private searched: ReadonlySet<string> = new Set();
   private savedAtMs = Number.NEGATIVE_INFINITY;
 
   constructor(
@@ -248,9 +266,14 @@ export class Candles {
 
   /** Once a second. `coins` are the markets the reader follows, the most traded first. */
   tick(coins: readonly string[]): void {
+    if (coins !== this.ranked) {
+      this.ranked = coins;
+      this.searched = new Set(coins.slice(0, AHEAD_MARKETS));
+    }
     if (this.clock() - this.savedAtMs >= SAVE_EVERY_MS) {
       this.flush({ charts: SAVE_CHARTS_PER_TICK, bars: SAVE_BARS_PER_TICK });
     }
+    this.readForSearches(coins);
     if (this.readingAhead) return;
     this.readingAhead = true;
     void this.readAhead(coins).finally(() => {
@@ -281,8 +304,9 @@ export class Candles {
     for (const { coin, charts } of this.markets.values()) {
       for (const chart of charts.values()) {
         if (chart.live) chart.wholeToMs = Math.max(chart.wholeToMs, now - HEARD_LATE_MS);
-        if (chart.rows.length > MOST_BARS && now - chart.pagedMs >= PAGED_BACK_MS) {
-          chart.rows = chart.rows.slice(-KEPT_BARS);
+        const long = this.isSearched(coin, chart.interval);
+        if (chart.rows.length > (long ? SEARCH_MOST_BARS : MOST_BARS) && now - chart.pagedMs >= PAGED_BACK_MS) {
+          chart.rows = chart.rows.slice(long ? -SEARCH_KEPT_BARS : -KEPT_BARS);
           chart.fromMs = chart.rows[0]?.openMs ?? chart.fromMs;
         }
         all.push({ coin, chart });
@@ -415,7 +439,9 @@ export class Candles {
   }
 
   private async until(ask: CandleAsk, giveUpMs: number): Promise<readonly RealCandle[]> {
-    if (ask.turn === 'replay') return this.replaySlice(ask, giveUpMs);
+    // A long piece of a much traded market is read for whoever searches next, too.
+    const staysHere = this.isSearched(ask.coin, ask.interval) && ask.endMs - ask.startMs >= DAY_MS;
+    if (ask.turn === 'replay' && !staysHere) return this.replaySlice(ask, giveUpMs);
     const market = this.market(ask.coin);
     const { startMs } = ask;
     for (;;) {
@@ -536,7 +562,7 @@ export class Candles {
         this.put(market, this.hold(charts, interval, nothing), { rows, askedMs });
       });
     if (startMs < chart.fromMs)
-      return this.job(`${key} back`, async (read) => {
+      return this.job(backKey(coin, interval), async (read) => {
         const older =
           chart.fromMs <= oldestMs ? [] : await read({ coin, interval, startMs: Math.max(startMs, oldestMs), endMs: chart.fromMs - 1 });
         const prevFromMs = chart.fromMs;
@@ -694,6 +720,27 @@ export class Candles {
     } finally {
       if (timer !== undefined) clearTimeout(timer);
       if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  private isSearched(coin: string, interval: string): boolean {
+    return interval === SEARCH_INTERVAL && this.searched.has(coin);
+  }
+
+  /** Whatever a search would still have to read of the most traded markets stands in line behind everything somebody waits for. */
+  private readForSearches(coins: readonly string[]): void {
+    const now = this.clock();
+    const startMs = minuteOf(now) - SEARCH_BARS * MINUTE_MS;
+    for (const coin of coins.slice(0, SEARCH_MARKETS)) {
+      const market = this.markets.get(coin);
+      const chart = market?.charts.get(SEARCH_INTERVAL);
+      if (!market || !chart?.live || chart.fromMs <= startMs || now < market.aheadAgainMs) continue;
+      if (this.jobs.has(backKey(coin, SEARCH_INTERVAL))) continue;
+      const job = this.missing(market, chart, { coin, interval: SEARCH_INTERVAL, startMs, endMs: now });
+      job?.want('later');
+      job?.done.catch((error: unknown) => {
+        if (!isBusy(error)) market.aheadAgainMs = this.clock() + AHEAD_AGAIN_MS;
+      });
     }
   }
 

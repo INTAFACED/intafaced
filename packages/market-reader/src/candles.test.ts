@@ -382,3 +382,68 @@ it('serves replay slices from live charts at zero cost and fetches only the exac
   await hanging;
   expect(asked[2]?.aborted()).toBe(true);
 });
+
+// Catches: the search in a pasted account standing still for up to a minute, because the same 80 hours of minutes were read from the exchange again
+// for every account and every try, or were let go of ten minutes after the last one.
+it('reads the minutes a search needs once for the most traded markets, and carries them on with live trades', async () => {
+  const MINUTE = 60_000;
+  const SEARCH = 4_800 * MINUTE;
+  const asked: { readonly coin: string; readonly turn: string; readonly startMs: number; readonly endMs: number }[] = [];
+  const source: CandleSource = {
+    ask: ({ coin, interval, startMs, endMs }, turn) => {
+      if (interval !== '1m') return { answer: Promise.reject(new Error('only the minutes count here')), want() {} };
+      asked.push({ coin, turn, startMs, endMs });
+      const rows: RealCandle[] = [];
+      for (let t = Math.ceil(startMs / MINUTE) * MINUTE; t <= endMs; t += MINUTE) rows.push(bar(t));
+      return { answer: Promise.resolve(rows), want() {} };
+    },
+    waitMs: () => 1_000,
+  };
+  const candles = new Candles(source, Date.now, null);
+  const inFront = Array.from({ length: 59 }, (_, i) => `NOT HEARD ${i}`);
+  const ranked = ['BTC', ...inFront, 'NEXT'];
+  const coins = ['BTC', 'NEXT', 'SMALL'];
+  const openChart = (coin: string) =>
+    candles.rows({ coin, interval: '1m', startMs: Date.now() - 240 * MINUTE, endMs: Date.now(), turn: 'later' });
+  const search = (coin: string) => {
+    const endMs = Math.floor(Date.now() / MINUTE) * MINUTE;
+    return candles.rows({ coin, interval: '1m', startMs: endMs - SEARCH, endMs: endMs - 1, turn: 'replay' });
+  };
+  for (const coin of coins) {
+    candles.hears(coin, Date.now());
+    await openChart(coin);
+  }
+  expect(asked.splice(0)).toHaveLength(3);
+
+  // Nobody has searched yet: of the most traded one the older minutes are read, once, and no minute that is held is read again.
+  candles.tick(ranked);
+  candles.tick(ranked);
+  await vi.advanceTimersByTimeAsync(0);
+  candles.tick(ranked);
+  expect(asked).toEqual([{ coin: 'BTC', turn: 'later', startMs: TODAY - 4_850 * MINUTE, endMs: TODAY + 1 - 240 * MINUTE - 1 }]);
+  asked.length = 0;
+  await expect(search('BTC')).resolves.toHaveLength(4_800);
+  expect(asked).toEqual([]);
+
+  // A short piece of the past is still read alone. A whole search stays here for the next one, in a market traded much but not the most.
+  await candles.rows({ coin: 'NEXT', interval: '1m', startMs: TODAY - SEARCH, endMs: TODAY - SEARCH + 30 * MINUTE, turn: 'replay' });
+  expect(asked.splice(0)).toMatchObject([{ startMs: TODAY - SEARCH, endMs: TODAY - SEARCH + 30 * MINUTE }]);
+  await search('NEXT');
+  expect(asked.splice(0)).toMatchObject([{ coin: 'NEXT', turn: 'replay', startMs: TODAY - SEARCH }]);
+  await search('SMALL');
+  expect(asked.splice(0)).toHaveLength(1);
+
+  // Half a day later nothing of it has gone, and the trades since then are in it.
+  for (let i = 1; i <= 720; i += 1) {
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    for (const coin of coins) candles.grow(coin, [{ id: `${coin}${i}`, takerSide: 'buy', px: '3', sz: '1', timeMs: Date.now() }]);
+    candles.tick(ranked);
+  }
+  asked.length = 0;
+  for (const coin of ['BTC', 'NEXT']) {
+    const rows = await search(coin);
+    expect(rows).toHaveLength(4_800);
+    expect(rows.at(-1)).toMatchObject({ close: '3' });
+  }
+  expect(asked).toEqual([]);
+});
