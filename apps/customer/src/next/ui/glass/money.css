@@ -378,12 +378,36 @@
   }
 }
 /* What can leave stands at the top of the page too. Where its name would be cut for it, it goes. */
-.money .vessel.trading .v-in {
-  container: trading / inline-size;
+.money .vessel .v-in {
+  container: vessel / inline-size;
 }
-@container trading (max-width: 420px) {
-  .money .v-head .v-may {
+@container vessel (max-width: 420px) {
+  .money .trading .v-head .v-may {
     display: none;
+  }
+}
+/* What comes or goes stands under the name while it is typed, where the words were: beside it the name would be cut. */
+@container vessel (max-width: 420px) {
+  .money .v-head:has(.v-tag) {
+    position: relative;
+    & small {
+      visibility: hidden;
+    }
+    & .v-tag {
+      position: absolute;
+      inset-inline-start: 46px;
+      top: 31px;
+      line-height: 17px;
+      padding-inline: 6px;
+      font-size: 11px;
+    }
+  }
+}
+/* No room for the words beside the sum: they go on in a second line. */
+@container vessel (max-width: 270px) {
+  .money .v-head small {
+    white-space: normal;
+    line-height: 13px;
   }
 }
 .money .trading .v-head strong {
@@ -418,6 +442,18 @@
   display: flex;
   flex-direction: column;
   container-type: inline-size;
+}
+/* Coins and trades beside each other in a narrow box: every name stays whole, and the sums over them stand at the top of the page. */
+@container vessel (max-width: 420px) {
+  .money .v-two:not(.one) {
+    & .v-why,
+    & .v-held .v-group .n {
+      display: none;
+    }
+    & .v-held :is(.item, .v-group) {
+      gap: 6px;
+    }
+  }
 }
 .money .v-group {
   flex: none;
@@ -1058,6 +1094,9 @@
   & .o-in:hover {
     background: var(--wash);
   }
+  & .o-in {
+    container: outside / inline-size;
+  }
   & span {
     flex: 1;
     min-width: 0;
@@ -1076,6 +1115,12 @@
     color: var(--w3);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+/* The name before the arrow, which says the same. */
+@container outside (max-width: 236px) {
+  .money .outside .o-in > .face {
+    display: none;
   }
 }
 .money .people {
