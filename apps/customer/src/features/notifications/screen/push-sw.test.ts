@@ -113,9 +113,13 @@ describe('the push worker opens only this site', () => {
     const handlers: Record<string, (event: unknown) => void> = {};
     const pending: Promise<unknown>[] = [];
     const opened: string[] = [];
+    let skipped = false;
     let claimed = false;
     const self = {
       location: { origin: ORIGIN },
+      skipWaiting: () => {
+        skipped = true;
+      },
       addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
       registration: { showNotification: async () => {} },
       clients: {
@@ -142,6 +146,9 @@ describe('the push worker opens only this site', () => {
     const waitUntil = (p: Promise<unknown>) => {
       pending.push(p);
     };
+
+    handlers.install!({});
+    expect(skipped).toBe(true);
 
     handlers.activate!({ waitUntil });
     await Promise.all(pending.splice(0));
