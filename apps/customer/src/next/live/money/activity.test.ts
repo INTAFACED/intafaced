@@ -189,6 +189,37 @@ describe('the list of what happened', () => {
     expect(activityFile({ lines, sums, gaps, more: false })).toContain(',SOL,3,not known,not known,');
   });
 
+  // Catches: the file naming USDC for funding and a result that were booked in the other dollar that market settles in.
+  it('names the coin a future’s result and its funding came in', () => {
+    const paid = {
+      paymentId: 'one',
+      symbol: 'km:US500-PERP',
+      side: 'short',
+      size: '19',
+      markPrice: null,
+      rate: '0.00001',
+      amount: '-43.068455',
+      asset: 'USDH',
+      periodAt: new Date(ago(3)).toISOString(),
+    } as const;
+    const fills = [
+      { ...fill('km:US500-PERP', 'buy', '1', '6000', 2, '12.5', '0.1'), feeAsset: 'USDH' },
+      fill('BTC-PERP', 'sell', '0.01', '92000', 1, '20', '0.1'),
+    ];
+    const { lines } = ask(
+      {},
+      rowsOf(movedOf({ ...none, fills, funding: [paid, { ...paid, paymentId: 'two', symbol: 'BTC-PERP', asset: 'USDC-PERP' }] }), () =>
+        dec('1')!,
+      ),
+    );
+    expect(lines.map((one) => [one.market, one.asset, one.amount]).sort()).toEqual([
+      ['BTC-PERP', 'USDC', '-43.068455'],
+      ['BTC-PERP', 'USDC', '20'],
+      ['km:US500-PERP', 'USDH', '-43.068455'],
+      ['km:US500-PERP', 'USDH', '12.5'],
+    ]);
+  });
+
   it('writes no cell that a spreadsheet would run', () => {
     const line = { ...ask({}).lines[0]!, words: '=HYPERLINK("x")', more: '-cmd', amount: '-30' };
     const text = activityFile({ lines: [line], sums: sumsOf([]), gaps: [], more: false });

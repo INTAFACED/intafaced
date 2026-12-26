@@ -266,7 +266,8 @@ function ifEverythingMoves({ trades, coins, lying, opening, whatIf }: Open): Fin
     .map((by) => ({ move: by, ...ifMoved(whatIf, trades, lying ?? coins, by, opening) }))
     .reduce((a, b) => ((dec(b.change) ?? ZERO) < (dec(a.change) ?? ZERO) ? b : a));
   const lost = dec(x.change);
-  if (lost === null || lost > -SCALE) return null;
+  // an order that nobody can count could make the other way the one that hurts
+  if (lost === null || lost > -SCALE || x.opened.some((q) => q.profit === null)) return null;
   const count = (is: 'stop' | 'target' | 'liquidation') => x.ends.filter((q) => q.ends === is).length;
   const without = coins.some((one) => one.value === null && (dec(one.amount) ?? ZERO) > ZERO);
   return found({

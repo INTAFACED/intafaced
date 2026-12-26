@@ -79,6 +79,7 @@ interface Waiting {
   readonly askedMs: number;
   turn: ReadTurn;
   wantedMs: number;
+  sentMs: number | null;
   readonly signal?: AbortSignal | undefined;
   detach?: (() => void) | undefined;
   readonly take: (answer: Json) => void;
@@ -87,6 +88,8 @@ interface Waiting {
 
 export interface Asked {
   readonly answer: Promise<Json>;
+  /** When it went out, the last time if it had to go twice. Null: it still waits. */
+  sentMs(): number | null;
   /** Somebody asks for the same thing again: it moves to the front of their turn. With `later` it keeps its place. */
   want(turn: ReadTurn): void;
 }
@@ -181,7 +184,7 @@ export class InfoLine {
   private queue({ request, weight, askedMs, signal }: Pick<Waiting, 'request' | 'weight' | 'askedMs' | 'signal'>, turn: ReadTurn): Asked {
     let one: Waiting;
     const answer = new Promise<Json>((take, refuse) => {
-      one = { request, weight, askedMs, turn, wantedMs: this.clock(), signal, take, refuse };
+      one = { request, weight, askedMs, turn, wantedMs: this.clock(), sentMs: null, signal, take, refuse };
       if (this.closed) {
         refuse(new MarketReaderError('closed', 'the reader is closed'));
         return;
@@ -210,7 +213,7 @@ export class InfoLine {
       this.send();
     };
     want(turn);
-    return { answer, want };
+    return { answer, want, sentMs: () => one.sentMs };
   }
 
   /** How long until a chart would be read. */
@@ -328,8 +331,14 @@ export class InfoLine {
     went.asked += 1;
     went.weight += one.weight;
     went.waitedMs = Math.max(went.waitedMs, now - one.askedMs);
-    if (one.request === null) one.take(null);
-    else void this.read(one, one.request);
+    one.sentMs = now;
+    const { request } = one;
+    if (request === null) one.take(null);
+    else
+      void this.read(
+        one,
+        request.type === 'candleSnapshot' && request.toNow ? { ...request, endMs: Math.max(request.endMs, now) } : request,
+      );
   }
 
   private async read(one: Waiting, request: InfoRequest): Promise<void> {

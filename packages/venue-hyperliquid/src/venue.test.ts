@@ -1846,6 +1846,25 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(await wholeOf(recorded.accounts[3]!)).toEqual({ equity: a('6187.520981'), whole: undefined });
   });
 
+  // Catches: an account whose coins stand behind its futures told that it can use and take out what its futures state alone says: mostly
+  // $0, where the exchange itself offered hundreds of thousands.
+  it('accountSummary: portfolio_margin says neither what a trade may use nor what may leave', async () => {
+    const fake = fakeVenue();
+    const cross = { accountValue: '44260.33', totalMarginUsed: '20000', totalNtlPos: '100000' };
+    fake.info.clearinghouseState = () => ({
+      marginSummary: cross,
+      crossMarginSummary: cross,
+      crossMaintenanceMarginUsed: '5000',
+      withdrawable: '5.62',
+      assetPositions: [],
+      time: NOW,
+    });
+    fake.info.userAbstraction = () => 'portfolioMargin';
+    const summary = (await venueWith(fake).accountSummary(account)).value;
+    expect(summary.free).toBeNull();
+    expect('withdrawable' in summary).toBe(false);
+  });
+
   // Catches: portfolio-margin accounts dividing main-DEX maintenance margin by the main-DEX accountValue slice (producing bogus 100%+ marginRatio false alarms) instead of reporting marginRatio as unknown while whole account equity is unknown.
   it('accountSummary: portfolio_margin leaves marginRatio unknown alongside whole: { known: false }', async () => {
     const fake = fakeVenue();
@@ -1952,11 +1971,11 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     });
 
     // Catches: the futures state's own `withdrawable` added to what may leave the one balance, which counts the same 500 twice:
-    // that balance's `hold` is the state's value less its `withdrawable`, here 8500 - 500.
+    // that balance's `hold` is what the positions keep, here 7000, and 101% of the 1000 that resting orders hold.
     it('one balance: what may leave it is its total less the hold, and the futures withdrawable is not added', async () => {
       const state = stateOf({ ...mixed, accountValue: '8500' }, '500', alt, btc);
-      const spot = { balances: [{ coin: 'USDC', token: 0, total: '20000', hold: '8000', entryNtl: '0' }] };
-      expect(await read(state, 'unifiedAccount', spot)).toEqual({ free: a('15000'), withdrawable: a('12000') });
+      const spot = { balances: [{ coin: 'USDC', token: 0, total: '20000', hold: '8010', entryNtl: '0' }] };
+      expect(await read(state, 'unifiedAccount', spot)).toEqual({ free: a('15000'), withdrawable: a('11990') });
     });
   });
 
@@ -2828,6 +2847,34 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(pos!.liquidationPrice).toEqual({ known: true, value: a('1850.123456789012345678') });
   });
 
+  // Catches: a position's value worked out from the rounded price, which was a cent beside what the exchange itself says.
+  it('positions: what one is worth is the exchange’s own figure to the last digit, for a long and a short', async () => {
+    const fake = fakeVenue();
+    const position = (coin: string, szi: string, positionValue: string) => ({
+      position: {
+        coin,
+        szi,
+        positionValue,
+        entryPx: '150',
+        unrealizedPnl: '0',
+        marginUsed: '100',
+        liquidationPx: null,
+        leverage: { type: 'cross', value: 10 },
+      },
+    });
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100' },
+      withdrawable: '100',
+      time: NOW,
+      assetPositions: [position('BTC', '19622.55', '3043457.5049999999'), position('ETH', '-3', '100')],
+    });
+    const read = (await venueWith(fake).positions(account)).value;
+    expect(read.map((one) => [one.side, one.markPrice, one.value])).toEqual([
+      ['long', a('155.1'), a('3043457.5049999999')],
+      ['short', a('33.333333'), a('100')],
+    ]);
+  });
+
   it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
     const fake = fakeVenue();
     const fill = (over: Record<string, unknown>) => ({
@@ -3008,6 +3055,48 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(starts).toEqual([NOW, NOW + (VENUE_FUNDING_CAP - 1) * 3_600_000]);
   });
 
+  // Catches: funding of a market that settles in another coin booked as USDC, so the file of moves names a coin that never moved, and neither
+  // the daily loss limit nor the trade journal sees that it isn't dollars. The amounts are real ones.
+  it('funding payments name the coin the market settles in, also on a perp DEX this venue does not list', async () => {
+    const fake = fakeVenue();
+    const metaAsked: unknown[] = [];
+    const mainMeta = fake.info.meta!;
+    fake.info.spotMeta = () => ({
+      ...SPOT_META,
+      tokens: [...SPOT_META.tokens, { name: 'USDH', szDecimals: 2, weiDecimals: 8, index: 360 }],
+    });
+    fake.info.meta = (b) => {
+      if (b.dex === undefined) return mainMeta(b);
+      metaAsked.push(b.dex);
+      if (b.dex === 'km') return { universe: [], collateralToken: 360 };
+      if (b.dex === 'para') return { universe: [], collateralToken: 0 };
+      return { universe: [], collateralToken: 9_999 };
+    };
+    const paid = (coin: string, i: number, usdc: string) => ({
+      time: NOW + i * 3_600_000,
+      hash: '0x0',
+      delta: { type: 'funding', coin, usdc, szi: '-19', fundingRate: '0.00001' },
+    });
+    fake.info.userFunding = () => [
+      paid('BTC', 0, '-1'),
+      paid('km:US500', 0, '-43.068455'),
+      paid('km:US500', 1, '3.904831'),
+      paid('para:TOTAL2', 1, '0.5'),
+    ];
+    const payments = await fundingRead(fake, new Date(NOW));
+    expect(payments.map((p) => [p.symbol, p.amount, p.asset])).toEqual([
+      ['BTC-PERP', a('-1'), PERP_COLLATERAL_ASSET],
+      ['km:US500-PERP', a('-43.068455'), 'USDH'],
+      ['km:US500-PERP', a('3.904831'), 'USDH'],
+      ['para:TOTAL2-PERP', a('0.5'), PERP_COLLATERAL_ASSET],
+    ]);
+    expect(metaAsked.filter((dex) => dex === 'km')).toHaveLength(1);
+
+    // a coin nobody can name is no USDC
+    fake.info.userFunding = () => [paid('odd:X', 0, '-1')];
+    await expect(fundingRead(fake, new Date(NOW))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+  });
+
   // Catches: daily-aggregated Hyperliquid userFunding rows (nSamples >= 2) losing their sample count while hourly/1-sample rows stay backwards-compatible.
   it('funding payments preserve nSamples >= 2 as samples and omit samples on hourly or 1-sample rows', async () => {
     const fake = fakeVenue();
@@ -3064,6 +3153,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       size: a('0.5'),
       entryPrice: a('2000'),
       markPrice: a('2010'),
+      value: a('1005'),
       unrealisedPnl: a('-5'),
       marginMode: 'isolated',
       margin: a('105'),
@@ -3897,18 +3987,18 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     fake.info.spotMeta = () => ({ ...SPOT_META, tokens });
     fake.info.perpDexs = () => [null, { name: 'one' }, { name: 'two' }];
     fake.info.metaAndAssetCtxs = ({ dex }) => [{ universe: [], collateralToken: dex === 'one' ? 0 : 1 }, []];
-    const state = (accountValue: string) => ({
+    const state = (accountValue: string, withdrawable: string) => ({
       marginSummary: { accountValue, totalMarginUsed: '2' },
       crossMaintenanceMarginUsed: '1',
       crossMarginSummary: { accountValue },
-      withdrawable: '8',
+      withdrawable,
       assetPositions: [],
       time: NOW,
     });
     let down = false;
     fake.info.clearinghouseState = ({ dex }) => {
       if (down && dex === 'two') throw new Error('unavailable');
-      return state(dex === 'one' ? '3.1' : dex === 'two' ? '-0.000000000000000001' : '10');
+      return dex === 'one' ? state('3.1', '3') : dex === 'two' ? state('-0.000000000000000001', '0') : state('10', '8');
     };
     const read = async (perpDexs: string[]) => {
       const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, perpDexs, warn: () => undefined });
@@ -3925,14 +4015,87 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
           { dex: 'two', asset: 'PURR', equity: '-0.000000000000000001' },
         ],
       },
+      freeOn: [
+        { dex: 'one', free: '3' },
+        { dex: 'two', free: '0' },
+      ],
     });
     down = true;
-    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false } });
+    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false }, freeOn: [] });
     down = false;
     fake.info.spotMeta = () => SPOT_META;
-    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false } });
+    expect(await read(dexs)).toEqual({ ...main, dexEquity: { known: false }, freeOn: [] });
     fake.info.userAbstraction = () => 'portfolioMargin';
     expect((await read(dexs)).dexEquity).toBeUndefined();
+  });
+
+  // Catches: an account that has orders against an open position told the figure of its other markets there, and one whose orders couldn't be
+  // read told it as if they had been.
+  it('accountSummary: names the markets where own orders rest against a position, on every list', async () => {
+    const fake = fakeVenue();
+    const state = (coin: string) => ({
+      marginSummary: { accountValue: '1000', totalMarginUsed: '10' },
+      crossMarginSummary: { accountValue: '1000', totalMarginUsed: '10', totalNtlPos: '100' },
+      crossMaintenanceMarginUsed: '1',
+      withdrawable: '957',
+      assetPositions: [{ position: { coin, szi: '1', positionValue: '100', marginUsed: '10', leverage: { type: 'cross', value: 10 } } }],
+      time: NOW,
+    });
+    fake.info.spotMeta = () => ({ ...SPOT_META, tokens: SPOT_META.tokens.map((t) => ({ ...t, tokenId: `test-token-${t.index}` })) });
+    fake.info.perpDexs = () => PERP_DEXS;
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz' ? [XYZ_META, XYZ_CTXS] : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    fake.info.clearinghouseState = (b) => state(b.dex === 'xyz' ? 'xyz:TSLA' : 'BTC');
+    const against = (coin: string) => [{ coin, side: 'A', limitPx: '110', sz: '5', reduceOnly: false, isTrigger: false }];
+    let down = false;
+    fake.info.frontendOpenOrders = (b) => {
+      if (b.dex !== 'xyz') return against('BTC');
+      if (down) throw new Error('unavailable');
+      return against('xyz:TSLA');
+    };
+    const heldAt = async () => {
+      const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, perpDexs: ['xyz'], warn: () => undefined });
+      return venueAccountSummarySchema.parse(encodeVenueWire((await venue.accountSummary(account)).value)).heldAt;
+    };
+    // 33 is held now: 55 less 22. With a new order it is 35: 55 less 10 and less 10.
+    expect(await heldAt()).toEqual([
+      { symbol: 'BTC-PERP', heldMore: '2' },
+      { symbol: 'xyz:TSLA-PERP', heldMore: '2' },
+    ]);
+    down = true;
+    expect(await heldAt()).toEqual([
+      { symbol: 'BTC-PERP', heldMore: '2' },
+      { symbol: 'xyz:TSLA-PERP', heldMore: null },
+    ]);
+  });
+
+  // Catches: the margin in use on another list left inside what a trade may use: $167,596 where the exchange said $92,043.
+  it('accountSummary: one balance, all of it held back: what is free is the balance less the margin in use on every list', async () => {
+    const fake = fakeVenue();
+    const state = (margin: string, notional: string) => {
+      const cross = { accountValue: margin, totalMarginUsed: margin, totalNtlPos: notional };
+      return {
+        marginSummary: cross,
+        crossMarginSummary: cross,
+        crossMaintenanceMarginUsed: '0',
+        withdrawable: '0',
+        assetPositions: [],
+        time: NOW,
+      };
+    };
+    fake.info.perpDexs = () => PERP_DEXS;
+    fake.info.metaAndAssetCtxs = (b) =>
+      b.dex === 'xyz' ? [XYZ_META, XYZ_CTXS] : [META, [{ markPx: '60000' }, { markPx: '2010' }, { markPx: '1' }]];
+    fake.info.clearinghouseState = (b) => (b.dex === 'xyz' ? state('75.5', '755') : state('575.5', '7565'));
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '743', hold: '743', entryNtl: '0' }] });
+    fake.info.userAbstraction = () => 'unifiedAccount';
+    const venue = () =>
+      new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs: 50, perpDexs: ['xyz'] });
+    const free = async () => (await venue().accountSummary(account)).value.free;
+    expect(await free()).toBe(a('92'));
+    // An order that rests on the other list holds margin of the same balance.
+    fake.info.frontendOpenOrders = (b) => (b.dex === 'xyz' ? [{ coin: 'xyz:TSLA', reduceOnly: false }] : []);
+    expect(await free()).toBeNull();
   });
 
   // Catches: unified accountSummary ignoring USDC HIP-3 DEX margin (under-reporting usedMargin, maintenanceMargin, and marginRatio), summing non-USDC DEX margin into USDC, or silently swallowing a failed USDC HIP-3 DEX read and returning main-only margin.
@@ -4015,6 +4178,10 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
     });
     expect(clearinghouseDexs).not.toContain('flx');
     expect(unified.dexEquity).toBeUndefined();
+
+    // One pool of margin behind both lists, whose size nobody names: what is in use in either counts there too.
+    fake.info.userAbstraction = () => 'portfolioMargin';
+    expect((await venue.accountSummary(account)).value).toMatchObject({ usedMargin: a('200'), maintenanceMargin: a('100') });
 
     // Standard margin stays on the main DEX.
     fake.info.userAbstraction = () => 'default';

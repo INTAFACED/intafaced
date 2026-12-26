@@ -16,14 +16,16 @@ import type { SafeMoneyPart, SafeMoneyStatus, SafeMoveCheck } from '../../../plu
 import type { Have } from '../../money/have.ts';
 import { isVenueOrderWorking } from '../../orders/order-status.ts';
 import { mmOf } from '../../risk/draft-impact.ts';
-import { derive, type Get } from '../../store.ts';
+import { derive, type Get, type Pace } from '../../store.ts';
 import { assessSafeStatus, checkSafeMove, safeLine } from './engine.ts';
 import { divCeil, formatDec, parseExactDec, SCALE } from './math.ts';
+import { spareOffer } from './spare.ts';
 import { EMPTY_SAFE_SETTING, type SafeMoneyStore } from './store.ts';
 import type { SafeAccountFacts, SafeMarketFact, SafeOrderFact, SafePositionFact, SafeWithdrawWayFact } from './types.ts';
 
 const BPS_DIV = 10_000n;
 const HOUR_SECONDS = 3_600n;
+const PRICES_COUNT_EVERY_MS = 2_000;
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 
@@ -153,6 +155,8 @@ export interface SafeMoneyLiveDeps {
   readonly trades: Live<readonly Trade[]>;
   readonly platformFeeBps: () => string | null;
   readonly moneyPreview: (draft: MoneyMove) => { readonly amount: Dec | null };
+  /** Whether "Can I walk away?" would still pass once that much has left. Null: it doesn't now, or nobody can tell. */
+  readonly goesWithout?: () => ((out: Dec) => boolean) | null;
   readonly saveError?: Live<string | null>;
   readonly retry?: () => void;
   readonly now?: () => number;
@@ -177,7 +181,9 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
   const haveVal = haveKnown.is === 'known' || haveKnown.is === 'old' ? haveKnown.value : null;
   const haveFresh = haveKnown.is === 'known' && !haveKnown.value.stands;
   const risked = deps.risked(get);
-  const markets = mapMarkets(deps.venueMarkets(get), deps.platformFeeBps());
+  // Only those of their trades and orders count here. Told for all two hundred at every new price, this took longer than the check itself.
+  const theirs = new Set([...(risked?.positions ?? []), ...(risked?.orders ?? [])].map(({ symbol }) => symbol));
+  const markets = mapMarkets(deps.venueMarkets(get)?.filter(({ symbol }) => theirs.has(symbol)) ?? null, deps.platformFeeBps());
   const marketsBySymbol = new Map(markets.map((m) => [m.symbol, m]));
 
   const positions: readonly SafePositionFact[] | null = risked
@@ -256,6 +262,29 @@ export function buildSafeFacts(get: Get, deps: SafeMoneyLiveDeps): SafeAccountFa
 /** Create the live `SafeMoneyPart` attached to `Plug.safeMoney`. */
 export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
   const reading: Get = (store) => store.read();
+  /**
+   * What somebody has is worth something else at each new price, and safe money then nearly always says the same. What they set, sent or traded, and
+   * what was read for the first time, counts at once.
+   */
+  const pace: Pace = {
+    everyMs: PRICES_COUNT_EVERY_MS,
+    but: derive((get): readonly unknown[] => {
+      const haveNow = get(deps.have);
+      const value = valueOf(haveNow);
+      const settled = get(deps.trades);
+      const told = [deps.who, deps.bills, deps.store, deps.store.silence, deps.ways, deps.moves].map((one) => get<unknown>(one));
+      const read = [
+        haveNow.is,
+        value?.stands,
+        value?.copied,
+        settled.is,
+        valueOf(settled)?.length,
+        deps.tradingStays(get),
+        deps.tradingComing?.(get),
+      ];
+      return [told, read, deps.risked(get)?.orders];
+    }),
+  };
 
   const status: Live<SafeMoneyStatus> = derive((get): Known<SafeMoneyStatus> => {
     const whoNow = get(deps.who);
@@ -284,7 +313,7 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
         haveNow.is === 'old' ||
         (value.moveOffer === null && (get(deps.ways).is === 'loading' || deps.tradingComing?.(get) === true)));
     return { is: 'known', value: coming ? { ...value, coming } : value, at };
-  });
+  }, pace);
 
   const line: Live<Line | null> = derive((get): Known<Line | null> => {
     const whoNow = get(deps.who);
@@ -306,7 +335,7 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
     const silKnown = get(deps.store.silence);
     const silence = silKnown.is === 'known' || silKnown.is === 'old' ? silKnown.value : { ignored: {} };
     return { is: 'known', value: safeLine(facts, silence), at };
-  });
+  }, pace);
 
   return {
     setting: deps.store,
@@ -331,6 +360,10 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
         from: draft.from,
         to: draft.to,
       });
+    },
+    spare() {
+      const holds = deps.goesWithout?.() ?? null;
+      return holds && spareOffer(buildSafeFacts(reading, deps), holds);
     },
     dismiss: (l) => deps.store.dismiss(l, (deps.now ?? Date.now)()),
     markWinHandled: (at) => deps.store.markWinHandled(at ?? (deps.now ?? Date.now)()),

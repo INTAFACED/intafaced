@@ -26,18 +26,39 @@ async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<v
   answered();
 }
 
+/** What a browser keeps for a person carries their own number in its name. */
+const SOMEBODYS = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
+/**
+ * Whoever comes from the film sees the desk at once. Where nobody was ever signed in it is drawn before the server has said who this is, as it stands behind
+ * the door: the answer is a whole way to the server and back, and a page that Chrome opens out of sight while the film stands at its end can't even ask yet,
+ * because nobody gives it a turn between the tabs. The question is asked as always, and a sign-in that turns up after all changes that desk as one at the
+ * door does.
+ */
+function standsAtOnce(): boolean {
+  if (new URLSearchParams(location.search).get('from') !== 'film') return false;
+  try {
+    return !Object.keys(localStorage).some((key) => SOMEBODYS.test(key));
+  } catch {
+    return true;
+  }
+}
+const says = () => () => undefined;
+
 /**
  * Asks who this is and opens the app for them, or for a visitor. The files come while the server is still asked. A file that doesn't come is told by
  * `stopped`, which loads the page again once and never in a circle.
  */
 export async function openTheApp(): Promise<void> {
+  const atOnce = standsAtOnce();
   const files = import('../next/boot');
   // The page that this address opens comes with them. A failed fetch is told below, where it is waited for.
   files.then((next) => next.comeAlong()).catch(() => undefined);
   try {
-    await pageSession.start();
-    if (unsaid()) await untilSaid((await files).standBy);
-    (await files).open();
+    const answered = pageSession.start();
+    if (atOnce) (await files).open(true);
+    await answered;
+    if (unsaid()) await untilSaid(atOnce ? says : (await files).standBy);
+    if (!atOnce) (await files).open();
     // Somebody else's sign-in, found here without a step of theirs: nothing that was read for the one before them may stay. At the door they lead themselves on.
     pageSession.subscribe(() => {
       if (changedHands() && pageAt(location.pathname) !== 'door') location.reload();

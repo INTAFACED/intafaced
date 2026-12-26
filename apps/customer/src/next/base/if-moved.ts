@@ -47,6 +47,7 @@ export interface IfMoved {
   readonly worst?: Dec | null;
   /** Each open trade there: at its stop, at its target, closed by force, or still open. */
   readonly ends: WhatIf['positions'];
+  /** Where a waiting order opens a trade on the way. What it makes is in `trades`. */ readonly opened: NonNullable<WhatIf['opened']>;
   /** The coins of which something is sold or bought on the way. */
   readonly own: readonly CoinThere[];
 }
@@ -60,6 +61,11 @@ export const resting = (orders: readonly Order[]): { market: MarketId; side: Ord
       ? [{ market: o.market, side: o.side, price: o.price, size: waitingSize(o) }]
       : [],
   );
+/** An order that would open a trade, or add to one: it closes nothing, and waits for no other order. */
+export const entry = (o: Order): boolean => (o.role ?? 'entry') === 'entry' && !o.closesOnly && !o.waitsFor;
+/** What the open trades alone make there: what a waiting order's trade makes is in `trades`, and stands in no row of them. */
+export const heldOnly = ({ opened }: Pick<IfMoved, 'opened'>, trades: Dec): Dec =>
+  sub(trades, add('0', ...opened.flatMap((one) => one.profit ?? [])));
 export const guarding = (owned: readonly Owned[] | null): { market: MarketId; price: Dec; size: Dec }[] =>
   (owned ?? []).flatMap((x) =>
     (x.guards ?? (x.stop ? [{ price: x.stop.trigger, size: mul(x.size, x.stop.covers ?? '1', 'floor') }] : [])).map((one) => ({
@@ -166,13 +172,14 @@ export function ifMoved(
   trades: readonly Pick<Position, 'market' | 'mark'>[],
   coins: readonly Coin[],
   move: Dec,
-  opening: readonly Pick<Position, 'market' | 'mark'>[] = [],
+  opening: readonly { readonly market: MarketId; readonly mark: Dec | null }[] = [],
   to: Dec | null = null,
 ): IfMoved {
   const at = add('1', move);
-  const there = trades.length
-    ? whatIf(Object.fromEntries([...opening, ...trades].map((one) => [one.market, mul(one.mark, at, 'half-up')])))
-    : null;
+  const goes = [...opening, ...trades].flatMap(({ market, mark }) => (mark === null ? [] : [[market, mul(mark, at, 'half-up')] as const]));
+  const there = goes.length ? whatIf(Object.fromEntries(goes)) : null;
+  // Without a price nobody can ask what the order makes, so it is told as one that isn't counted.
+  const unpriced = opening.flatMap(({ market, mark }) => (mark === null ? [{ market, profit: null, met: [], ends: null }] : []));
   const own = coins.filter((one) => one.asset !== 'USDC' && one.value !== null).map((one) => coinThere(one, move, to));
   const made = there ? (there.change ?? null) : '0';
   const held = add('0', ...own.map((one) => one.change));
@@ -181,6 +188,7 @@ export function ifMoved(
     trades: made,
     coins: held,
     ends: there?.positions ?? [],
+    opened: [...(there?.opened ?? []), ...unpriced],
     own: own.filter((one) => one.met.length > 0),
     unsure: there?.unsure === true,
     ...(there?.worst === undefined ? {} : { worst: there.worst === null ? null : add(there.worst, held) }),

@@ -3,10 +3,10 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
-import type { Dec, Known, Live, Market, MarketId, Plug, Position, Quote, Range } from '../../plug.ts';
+import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
-import { coinIn, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
+import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
@@ -387,6 +387,8 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
       if (!read.positions) return { title: read.title, note: '' };
       ms = held.flatMap((p) => names.by.get(p.market) ?? []);
       if (ms.length !== held.length) return { title: 'Not all your markets could be read', note: '' };
+      // An order that waits in another market fills on the way, and what it opens goes with everything else.
+      ms.push(...opensIn(val(s.plug.orders.read()) ?? [], held, names));
       all = true;
       if (!ms.length && !lying?.length) {
         if (!lying || unreadOf(gaps).length) return { title: 'What you own can’t be read right now', note: '' };
@@ -412,6 +414,12 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
     ],
   });
 }
+/** The markets where an order waits that would open a trade, and none stands yet. */
+const opensIn = (orders: readonly Order[], held: readonly Position[], names: Shelf): Market[] =>
+  [...new Set(orders.flatMap((o) => (entry(o) ? [o.market] : [])))].flatMap((id) => {
+    const m = names.by.get(id);
+    return m && m.kind !== 'spot' && !held.some((p) => p.market === id) ? [m] : [];
+  });
 function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: string, coins?: Coins, here?: Position): Said {
   const now = s.plug.account.read(),
     of = Object.keys(prices);
@@ -430,6 +438,13 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ...ends.map(
       (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
     ),
+    ...(w.opened ?? []).map(({ market, met, profit }) => {
+      const m = names.by.get(market),
+        name = m?.base ?? market;
+      return profit === null
+        ? `the order that waits in ${name} isn’t counted`
+        : `${name} ${met.map((x) => `${x.what} at ${m ? at(m, x.price) : x.price}`).join(', ')}: ${usd(profit, true)}`;
+    }),
     ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
@@ -439,8 +454,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     held = here ? null : positionsNow(s).positions?.value,
     /** Drawn only where a move of prices was asked about, and never beside a sum that leaves something out. */
     drawn = (from: Dec | null | undefined, change: Dec, own: Dec | null): { picture?: AccountPicture } => {
-      const picture =
-        held && from != null ? movePicture(held, w.positions, { now: from, change, says: words, coins: own, to: prices }) : null;
+      const picture = held && from != null ? movePicture(held, w, { now: from, change, says: words, coins: own, to: prices }) : null;
       return picture ? { picture } : {};
     };
   if (coins && !isZero(coins.change)) {

@@ -172,12 +172,15 @@ export const Field = memo(function Field({
             ))}
             <i style={{ left: all.cx, bottom: FOOT }} />
             <i className="ground" style={{ top: all.base }} />
-            {all.sides.map((s) => (
-              <em key={s.v} style={{ left: s.x }}>
-                {s.v < 0 ? '−' : '+'}
-                {Math.abs(Math.round(s.v * 100))}%
-              </em>
-            ))}
+            {/* In a narrow field the nearest of them would lie on the words in the middle. */}
+            {all.sides
+              .filter((s) => Math.abs(s.x - all.cx) >= 46)
+              .map((s) => (
+                <em key={s.v} style={{ left: s.x }}>
+                  {s.v < 0 ? '−' : '+'}
+                  {Math.abs(Math.round(s.v * 100))}%
+                </em>
+              ))}
             <em style={{ left: all.cx }}>no change</em>
           </div>
           {all.drops.map(({ d, x, y, r }) => (
@@ -214,11 +217,17 @@ export const Field = memo(function Field({
     </div>
   );
 });
+const CARD = { w: 226, h: 146 } as const;
 /** What the hand lies on: its day as a line, and how that compares. */
 function Card({ l, w, h, path }: { l: Laid; w: number; h: number; path: readonly PathPoint[] | undefined }): JSX.Element {
   const { a, day, times, volume, usual } = l.d,
-    left = l.x + l.r + 12 + 226 > w ? l.x - l.r - 12 - 226 : l.x + l.r + 12,
-    top = Math.max(4, Math.min(h - 146, l.y - 62));
+    after = l.x + l.r + 12,
+    before = l.x - l.r - 12 - CARD.w,
+    /** In a narrow field neither side has room for it: then it stands over or under what the hand lies on. */
+    beside = after + CARD.w <= w ? after : before >= 0 ? before : null,
+    left = beside ?? Math.max(4, Math.min(w - CARD.w - 4, l.x - CARD.w / 2)),
+    at = beside !== null ? l.y - 62 : l.y - l.r - 10 - CARD.h >= 4 ? l.y - l.r - 10 - CARD.h : l.y + l.r + 10,
+    top = Math.max(4, Math.min(h - CARD.h, at));
   return (
     <div className="f-card" style={{ transform: `translate(${left.toFixed(0)}px,${top.toFixed(0)}px)` }}>
       <p>

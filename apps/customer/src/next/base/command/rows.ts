@@ -115,8 +115,10 @@ export interface Row {
   gone?: boolean;
   /** What Enter would mean. When this changes under the finger, the press doesn't count. */
   means: string;
-  /** The price its button leads to, where only the review shows it. It follows the market: a small step of it is no change of meaning. */
+  /** The figure its button leads to and only the review shows: a price, or the share of a trade. It follows the market: a small step of it is no change of meaning. */
   offers?: string;
+  /** The amount its button names. It follows the market too, and is drawn anew, but only a real step of it is a change of meaning. */
+  costs?: string;
   /** For a `step`: what it does. */
   do?: Do;
   /** For a `step` with several things to do: the first is Enter. */
@@ -835,7 +837,15 @@ export function find(s: Seen, raw: string): readonly Group[] {
   }
   for (const next of typedNow?.next ?? [])
     if (next.trim().toLowerCase() !== typed)
-      hits.push({ part: 'more', row: row(s, `more:${next}`, next.trim(), '', { is: 'more', line: next }), tier: -2, weight: 0 });
+      hits.push({
+        part: 'more',
+        row: row(s, `more:${next}`, next.trim(), typedNow?.id === 'limit' ? (typedRow(s, names, next)?.note ?? '') : '', {
+          is: 'more',
+          line: next,
+        }),
+        tier: -2,
+        weight: 0,
+      });
   const offers = deeds(s, names);
   // Somebody who isn't signed in has no trades that could be read in a moment: there is one step to take.
   const signIn =

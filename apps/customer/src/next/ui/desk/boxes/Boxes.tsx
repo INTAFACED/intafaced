@@ -36,8 +36,9 @@ import { useKeys } from './keys';
 import { useWaits } from '../waits';
 import './boxes.css';
 import './narrow.css';
-import { DeskSeat } from '../../../base/desk-entry';
+import { DeskSeat, DeskSize } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
+import { nextFrame } from '../../../base/windows';
 
 function MarketBar({ market }: { market: string }) {
   const preview = usePreviewMarket(),
@@ -85,20 +86,25 @@ function useSome<T>(pick: (n: Now) => T): T {
 export function Bench({ children, bolder }: { children: ReactNode; bolder?: boolean }) {
   const p = usePlug(),
     came = useContext(DeskSeat),
+    size = useContext(DeskSize),
     seat = p.borrowed ? null : came;
-  const initialOn = useRef(bolder ? 'open' : undefined);
+  const initialOn = useRef(bolder ? 'open' : undefined),
+    opens = useRef(size);
   const bench = useMemo<Bench>(() => {
     const top = () => {
       const all = val(p.markets.read()),
         quotes = val(p.quotes.read());
-      // What is open comes first, the largest in front; then the most traded.
-      const held = [...(val(p.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)).map((x) => x.market);
+      // What is open comes first, the largest in front; then what the film showed them; then the most traded.
+      const held = [...(val(p.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)).map((x) => x.market),
+        traded = (all ?? [])
+          .filter((m) => m.open && m.kind === 'perp' && quotes?.[m.id]?.volume24h)
+          .sort((a, b) => Number(quotes?.[b.id]?.volume24h) - Number(quotes?.[a.id]?.volume24h));
       return [
         ...new Set([
           ...held,
-          ...(all ?? [])
-            .filter((m) => m.open && m.kind === 'perp' && m.group === 'crypto' && quotes?.[m.id]?.volume24h)
-            .sort((a, b) => Number(quotes?.[b.id]?.volume24h) - Number(quotes?.[a.id]?.volume24h))
+          ...(seat?.charts ?? []).flatMap(({ coin }) => traded.find((m) => m.base === coin)?.id ?? []),
+          ...traded
+            .filter((m) => m.group === 'crypto')
             .slice(0, 24)
             .map((m) => m.id),
         ]),
@@ -113,7 +119,7 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       room: () => {},
       second: (on) => make(new Store(kinds, kept, undefined, top, { desks: store.read().desks, on })),
     });
-    const room = typeof window !== 'undefined' ? roomOf(window) : null;
+    const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
     const initialArea =
       room && room.w > 8 && room.h > 62
         ? { w: Math.max(300, Math.round(room.w - 8)), h: Math.max(200, Math.round(room.h - 62)) }
@@ -127,7 +133,14 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
         undefined,
         seat?.desk ?? initialOn.current,
         initialArea,
-        (p.replayAt === undefined && seat?.box) || undefined,
+        seat
+          ? {
+              box: p.replayAt === undefined ? seat.box : null,
+              steps: seat.charts.map((c) => c.step),
+              // In a recorded minute nobody gets up from their own desk.
+              ...(p.replayAt === undefined ? { sits: seat.sits, gotUp: seat.gotUp } : {}),
+            }
+          : undefined,
       ),
     );
   }, [p, seat]);
@@ -351,8 +364,7 @@ const Content = memo(function Content({
   useEffect(() => {
     if (ready || !shown) return;
     const win = hand.slots.get(id)?.ownerDocument.defaultView ?? window;
-    const raf = win.requestAnimationFrame(() => startTransition(() => hydrate(true)));
-    return () => win.cancelAnimationFrame(raf);
+    return nextFrame(() => startTransition(() => hydrate(true)), win);
   }, [ready, shown, hand, id]);
   const tabs = g && g.tabs.length > 1;
   const frame = useMemo(

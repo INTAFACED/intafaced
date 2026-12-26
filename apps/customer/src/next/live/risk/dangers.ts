@@ -23,6 +23,7 @@ import { exitWrongSide } from '../../../features/trade/screen/futures/venue-prot
 import { priceStepOf } from '../../../features/trade/screen/perps/price-step';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
+import { owedTo } from '../../base/draft-impact-words';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
 import type { Danger, Draft, DraftImpact, Fired, MarketId, Quote, Time } from '../../plug';
@@ -384,6 +385,7 @@ const sameLiq = (a: VenuePosition['liquidationPrice'], b: VenuePosition['liquida
 
 function rankedBillDangers(impact?: DraftImpact): Ranked[] {
   return (impact?.billsInDanger ?? []).map((b) => {
+    const { names, together } = owedTo(impact!, b);
     const shortVal = dec(b.shortfallAfter) ?? ZERO;
     const when = b.dueDays < 0 ? 'overdue' : b.dueDays === 0 ? 'due today' : b.dueDays === 1 ? 'due tomorrow' : `due in ${b.dueDays}d`;
     return {
@@ -391,10 +393,10 @@ function rankedBillDangers(impact?: DraftImpact): Ranked[] {
       weight: shortVal,
       kind: 'bill',
       market: null,
-      title: `${b.name}: ${cash(shortVal)} short`,
+      title: `${names}: ${cash(shortVal)} short`,
       when: b.beforeLiquidation ? `${when}, before any liquidation` : when,
       cost: b.shortfallAfter,
-      words: `With this trade: ${b.name} (${when}) is ${cash(shortVal)} short${b.beforeLiquidation ? ' — before any liquidation' : ''}.`,
+      words: `With this trade: ${together ? `${names} are ${cash(shortVal)} short together (${when})` : `${b.name} (${when}) is ${cash(shortVal)} short`}${b.beforeLiquidation ? ' — before any liquidation' : ''}.`,
       fix: null,
       draft: true as const,
     };

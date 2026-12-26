@@ -1,3 +1,4 @@
+import { pageAway } from './page-away';
 import type { Loadable, Refused } from './types';
 import type { Source } from './source';
 import { readArrived, watchLink, type LinkEvent } from './feed-link';
@@ -138,7 +139,7 @@ function hashUnit(text: string): number {
 
 export function documentVisibility(): VisibilitySource {
   return {
-    isVisible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+    isVisible: () => !pageAway(),
     subscribe(listener) {
       if (typeof document === 'undefined') return () => undefined;
       document.addEventListener('visibilitychange', listener);

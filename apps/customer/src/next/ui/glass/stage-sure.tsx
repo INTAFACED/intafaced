@@ -3,8 +3,10 @@ import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { missingSays } from '../../base/aside.ts';
 import { cmp } from '../../base/dec.ts';
+import { whatGoes } from '../../base/reviews.ts';
 import { did } from '../../base/command/did.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
+import { takeReview } from '../../base/warm-review.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -13,6 +15,7 @@ import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../col
 import { costs, exact, gets, makes, afterwards } from '../columns/cents.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { useStands } from '../columns/stands.ts';
+import { takesAway, useWaiting } from '../columns/waiting.ts';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
@@ -262,7 +265,7 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', 0, notYet(draft) ?? undefined);
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
   const guards = m?.kind === 'spot' && draft.do === 'protect',
     danger = useDanger(plug, draft, m, state !== 'read');
@@ -290,7 +293,7 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
     ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v, m?.kind === 'spot'),
-    title = cuts ?? draftTitle(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
+    title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
     sized = draft.do !== 'protect' && draft.do !== 'cancel',
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
@@ -320,7 +323,7 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
         words={r && !old ? plain(r.words) : waits}
         changed={r?.changed}
       >
-        {v?.removes?.length ? <Say warn>{`This takes your ${v.removes.join(' and your ')} away.`}</Say> : null}
+        {takesAway(v) ? <Say warn>{takesAway(v)}</Say> : null}
         {r?.preview.problems.map((p) => (
           <Say key={p.words} warn>
             {plain(p.words)}
@@ -651,6 +654,8 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     turned = useTurned(draft, since),
     [sent] = useState(() => since ?? Date.now()),
     now = useStands(draft, out, sent, made),
+    after = useAfter(),
+    waiting = useWaiting(draft, out).left,
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result !== 'accepted')
     return (
@@ -767,6 +772,12 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
         )}
       </Slip>
       <CloseRest rest={rest} />
+      {waiting ? (
+        <>
+          <Say warn>{waiting.words}</Say>
+          <Press press={() => after({ k: 'sure', draft: waiting.cancel }, null)}>{waiting.name}</Press>
+        </>
+      ) : null}
       <div className="from-here">
         {again ? <Line press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}

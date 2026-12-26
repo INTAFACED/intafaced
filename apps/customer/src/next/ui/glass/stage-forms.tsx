@@ -15,12 +15,14 @@ import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base
 import { stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
+import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
 import { mostLost, withoutStop } from '../columns/no-stop.ts';
-import { buysWith, sells } from '../columns/can.ts';
+import { buysWith } from '../../base/free-in.ts';
+import { sells, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -46,6 +48,7 @@ import {
   usePlug,
   useSaleBalance,
   when,
+  useFreeIn,
 } from '../columns/kit.tsx';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
@@ -234,7 +237,8 @@ export function TradeForm({
       pick(null);
       write(v);
     },
-    lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5);
+    lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
+    free = useFreeIn(account, m, same?.marginMode);
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
     weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },
@@ -410,7 +414,7 @@ export function TradeForm({
         under={
           <>
             <span>{v?.size ? `${many(v.size)} ${a?.symbol ?? ''}` : ' '}</span>
-            <span>You can use {cash(account?.free)}</span>
+            <span>{youCanUse(account, free)}</span>
           </>
         }
       />
@@ -546,7 +550,7 @@ export function TradeForm({
         </div>
       ) : null}
       {stopAt === 'none' && !less ? <Say warn>Without a stop all of it can go.</Say> : null}
-      <Press press={go} off={!ready} step={stepOf(trouble)}>
+      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
         {draft || unread || blocked ? <Fresh market={market}>Review</Fresh> : 'Type how much'}
       </Press>
       {a && good(text) && !against ? <Could a={a} worth={good(text)!} short={!up} least={mostLost(account)} /> : null}
@@ -782,7 +786,7 @@ function Exchange({
                 ' '
               )}
             </span>
-            <span>{buys ? `You can use ${cash(buysWith(account))}` : balance}</span>
+            <span>{buys ? youCanUse(account, buysWith(account)) : balance}</span>
           </>
         }
       />
@@ -1190,7 +1194,7 @@ function One({
               : `Its ${stopNoun(p.coin ? 'coin' : p.side)} can’t be read right now, so it may have one already.`}
         </Say>
       ) : null}
-      <Press press={go} off={!ready} step={stepOf(trouble)}>
+      <Press press={go} begins={() => beginReview(plug, draft)} off={!ready} step={stepOf(trouble)}>
         <Fresh market={market}>{action}</Fresh>
       </Press>
       {a && p.value ? <Could a={a} worth={p.value} short={!up} least={p.coin ? null : mostLost(account, held)} /> : null}
@@ -1338,7 +1342,7 @@ function Behind({
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
-      <Press press={go} off={!f.ready} step={stepOf(trouble)}>
+      <Press press={go} begins={() => beginReview(plug, f.draft)} off={!f.ready} step={stepOf(trouble)}>
         Review
       </Press>
       <TradeCard market={market} a={a} quiet />

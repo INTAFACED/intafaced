@@ -1,6 +1,6 @@
 import { COOL_DOWN_GET } from '@intafaced/contracts/trade-cool-down-procedures';
 import { DAILY_LOSS_GET } from '@intafaced/contracts/trade-daily-loss-procedures';
-import { add, compare, dec, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import {
   withOwnRates,
   type VenueAccountSummary,
@@ -15,6 +15,7 @@ import {
   type VenueUp,
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { freeIn, modeIn } from '../../base/free-in';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
 import { metIn } from '../rest/met';
@@ -64,15 +65,39 @@ export interface Facts {
   readonly at: number;
 }
 
+/** The position at another size or price: what the exchange said it is worth was for the old one. */
+export function changed(one: VenuePosition, to: Partial<Pick<VenuePosition, 'size' | 'markPrice'>>): VenuePosition {
+  const { value: _before, ...rest } = one;
+  return { ...rest, ...to };
+}
+
 /** The same moment with one market's price changed. */
 export const shifted = (f: Facts, price: string): Facts => ({
   ...f,
   market: { ...f.market, mark: { known: true, value: price } },
   best: { symbol: f.market.symbol, bid: price, ask: price },
-  positions: f.positions.map((one) => (one.symbol === f.market.symbol ? { ...one, markPrice: price } : one)),
+  positions: f.positions.map((one) => (one.symbol === f.market.symbol ? changed(one, { markPrice: price }) : one)),
 });
 
 export const positionIn = (f: Facts): VenuePosition | null => f.positions.find((p) => p.symbol === f.market.symbol) ?? null;
+
+type Mode = VenuePosition['marginMode'];
+/** What an order in this market may use. `mode`: the margin it would have, where that isn't what is set there now. Null: it isn't known. */
+export function freeFor(f: Facts, mode?: Mode): string | null {
+  const [only, ...more] = f.market.marginModes ?? [];
+  const set = mode ?? modeIn({ isolatedOnly: only === 'isolated' && more.length === 0 }, positionIn(f)?.marginMode, f.leverage?.marginMode);
+  return f.summary && freeIn(f.summary, f.market.symbol, set);
+}
+/** The account with this much more to use, in each figure that says it. One that isn't known stays unknown. */
+export function withMoreFree(now: VenueAccountSummary, by: Scaled): VenueAccountSummary {
+  const more = (was: string | null) => (was === null ? null : str(add(dec(was)!, by)));
+  return {
+    ...now,
+    free: more(now.free),
+    ...(now.freeIsolated === undefined ? {} : { freeIsolated: more(now.freeIsolated) }),
+    ...(now.freeOn ? { freeOn: now.freeOn.map((one) => ({ ...one, free: more(one.free) })) } : {}),
+  };
+}
 
 /** How much is open: above zero a long, below it a short. */
 const openIn = (one: VenuePosition | null): Scaled | null => {

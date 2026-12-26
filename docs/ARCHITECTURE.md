@@ -28,6 +28,8 @@ One Postgres schema and role per service. Three are Rust under `crates/`: `svc-b
 | `svc-pay`           | Merchant payments and settlement into the ledger.                                                                                                        |
 | `svc-notify`        | Bus events to inbox rows and channels; price alerts.                                                                                                     |
 | `svc-support`       | Tickets and knowledge base.                                                                                                                              |
+| `svc-payout-desk`   | A firm pays a list of people from its own wallet, each exactly once. Holds no money; Base's test network only.                                           |
+| `svc-partner-desk`  | Leaders share a link and get a part of the app fee their members pay at the exchange. Holds no money and no key; Hyperliquid's test network only.        |
 | `svc-trader-record` | A signed record of a public trading account. Reads only; one instance.                                                                                   |
 | `svc-ops`           | Invitation enquiries, Home's owner values, valuation prices, and the staff desks for holds, reversals, restore, alerts and compliance; not a money book. |
 | `svc-protocol`      | Non-custodial smart accounts and Solidity; the venue contract stays `audited: false`.                                                                    |

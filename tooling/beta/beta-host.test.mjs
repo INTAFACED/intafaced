@@ -11,6 +11,7 @@ import identityService from '../scripts/local-stack-services/identity.mjs';
 import protocolService, { venueConnectionTtl } from '../scripts/local-stack-services/protocol.mjs';
 import tradeService from '../scripts/local-stack-services/trade.mjs';
 import { AGENTS_INVITE_PREFIX } from './beta-invited.mjs';
+import { ROOMS } from './beta-rooms-list.mjs';
 import { paidSignaturesLimit } from './beta-limits.mjs';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -516,6 +517,25 @@ test('one setting puts the beta on practice and back, and only the exchange chan
   assert.equal(JSON.stringify(stackSettings(paths)), JSON.stringify(before), 'back is the very same line of settings');
   fs.writeFileSync(paths.userVenue, 'something else\n');
   assert.equal(stackSettings(paths).LOCAL_STACK_USER_VENUE, 'hl-testnet');
+});
+
+// Catches: orders on the desk that begin to carry a leader's part before somebody said so, or that can't be stopped again.
+test("one setting puts the leaders' parts on and off, and it is off until then", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-leaders-part-'));
+  const paths = betaPaths(home);
+  const host = path.join(import.meta.dirname, 'beta-host.mjs');
+  const say = (...args) =>
+    spawnSync(process.execPath, [host, 'leaders-part', ...args], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
+  const before = stackSettings(paths);
+  assert.equal(before.LOCAL_STACK_PARTNER_DESK_URL, undefined);
+  assert.match(say().stdout, /leaders-part: off/);
+  assert.equal(say('on').status, 0);
+  const { port } = ROOMS.find((room) => room.service === 'svc-partner-desk');
+  assert.deepEqual(stackSettings(paths), { ...before, LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${port}` });
+  assert.notEqual(say('perhaps').status, 0);
+  assert.match(say().stdout, /leaders-part: on/, 'a refused word changes nothing');
+  assert.equal(say('off').status, 0);
+  assert.deepEqual(stackSettings(paths), before);
 });
 
 test('status shows this month’s paid signatures against the ceiling, from svc-protocol’s log', async () => {

@@ -19,7 +19,8 @@ const live = <T,>(now: Known<T>): Live<T> => ({ read: () => now, watch: () => ()
 const known = <T,>(value: T): Live<T> => live({ is: 'known', value, at: 0 });
 const account = (sum: string) =>
   partial<Account>({ equity: sum, free: sum, inTrading: sum, marginUsed: '0', openProfit: '0', withdrawable: sum });
-const AT = Date.now() - 5 * 60_000;
+// Always earlier today: five minutes ago was yesterday shortly after midnight, and a time of yesterday is told with its date.
+const AT = new Date().setHours(0, 0, 0, 0);
 const btc = partial<Position>({
   market: 'BTC-PERP',
   side: 'long',
@@ -263,4 +264,37 @@ test.each(['Watchlist', 'First steps'])('%s opens markets through a stalled batc
     vi.restoreAllMocks();
     vi.useRealTimers();
   }
+});
+
+// Catches: the prices came a moment after the markets, and half the watchlist stood empty until the markets were read again (27 Dec 2026).
+test('the busiest markets fill the watchlist as soon as the prices are there', async () => {
+  const markets = ['BTC-PERP', 'HYPE-PERP', 'ZEC-PERP'].map((id) =>
+      partial<Market>({ id, base: id.split('-')[0]!, kind: 'perp', open: true, group: 'crypto', priceStep: () => '1' }),
+    ),
+    quotes = cell<Readonly<Record<string, Quote>>>(),
+    plug = partial<Plug>({
+      mode: 'watching',
+      watchlist: Object.assign(known(['BTC-PERP']), { set: vi.fn() }),
+      markets: known(markets),
+      quotes,
+      quote: () => known(partial<Quote>({ mark: '10', change24h: '0' })),
+      candles: () => ({ ...known([]), older: async () => false }),
+      lately: known({}),
+    }),
+    names = () => [...document.querySelectorAll('.watch button')].map((one) => one.textContent!.match(/BTC|HYPE|ZEC/)?.[0]).filter(Boolean);
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: 'BTC-PERP', go: () => {} } as never}>
+          <Watch />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect(names()).toEqual(['BTC']);
+  const traded = (volume24h: string) => partial<Quote>({ mark: '10', volume24h });
+  await act(async () =>
+    quotes.set({ is: 'known', at: 1, value: { 'BTC-PERP': traded('9'), 'HYPE-PERP': traded('2'), 'ZEC-PERP': traded('5') } }),
+  );
+  expect(names()).toEqual(['BTC', 'ZEC', 'HYPE']);
 });

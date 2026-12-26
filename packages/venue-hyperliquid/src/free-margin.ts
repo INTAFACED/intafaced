@@ -1,0 +1,186 @@
+import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import type { UserVenueAccountSummary } from '@intafaced/venue-contracts';
+import { amt, arr, int, obj, type Json } from './wire-json.js';
+
+/**
+ * External: what a new order may use. The venue names it per market (`activeAssetData.availableToTrade`), and these rules gave that figure
+ * for about a thousand accounts, 26 December 2026, where both were read at one moment to the cent:
+ *
+ * - The one balance of a unified account holds back (`hold`) the margin its positions keep, 101% of what resting futures orders keep, and what
+ *   resting buys of coins cost. An order in the same list of markets counts those orders at 100% only.
+ * - In the main list a cross position keeps back a tenth of its value where that is more than its margin. A new order may use the difference
+ *   if it is cross and in that list. One with margin of its own may not, and neither may one in another list.
+ */
+type State = { readonly [key: string]: Json };
+/** The venue's own list. Every other one has the name of its DEX. */
+export const MAIN_LIST = '';
+const TENTH = parseAmount('10');
+const HUNDRED = parseAmount('100');
+const HELD_FOR_ORDERS = parseAmount('1.01');
+const CENT = parseAmount('0.01');
+
+/** The one balance of a unified account: all of it, what is held back, and what of it may leave. */
+export interface OneBalance {
+  readonly total: Amount;
+  readonly hold: Amount;
+  readonly leaves: Amount;
+}
+
+/** What rests in one list and would open a trade or buy something. */
+export interface Resting {
+  readonly futures: boolean;
+  readonly any: boolean;
+}
+
+export type FreeMargin = Pick<UserVenueAccountSummary, 'free' | 'freeIsolated' | 'freeOn'>;
+
+/**
+ * External: the venue takes the larger of margin and tenth for each cross position apart and adds them up, so one position's high margin never
+ * covers another's tenth. A position with margin of its own keeps back exactly that margin and isn't counted.
+ */
+function keptBackPerPosition(state: State): Amount {
+  if (!Array.isArray(state.assetPositions)) return ZERO;
+  let kept = ZERO;
+  for (const ap of state.assetPositions) {
+    const p = obj(obj(ap, 'assetPosition').position, 'position');
+    if (amt(p.szi, 'szi') === ZERO) continue;
+    if (p.leverage !== undefined && obj(p.leverage, 'position leverage').type === 'isolated') continue;
+    const tenth = div(abs(amt(p.positionValue, 'positionValue')), TENTH, 'floor');
+    kept = add(kept, max(amt(p.marginUsed, 'marginUsed'), tenth));
+  }
+  return kept;
+}
+
+/** The cross margin of one list: what it is worth, what its positions use, and what the venue keeps back for them. Null: it isn't said. */
+function crossOf(state: State, list: string): { readonly worth: Amount; readonly used: Amount; readonly kept: Amount } | null {
+  const cross = state.crossMarginSummary === undefined ? null : obj(state.crossMarginSummary, 'crossMarginSummary');
+  if (cross?.totalMarginUsed === undefined || cross.totalNtlPos === undefined) return null;
+  const used = amt(cross.totalMarginUsed, 'cross totalMarginUsed');
+  const tenth = div(amt(cross.totalNtlPos, 'cross totalNtlPos'), TENTH, 'floor');
+  const kept = list === MAIN_LIST ? max(max(used, tenth), keptBackPerPosition(state)) : used;
+  return { worth: amt(cross.accountValue, 'cross accountValue'), used, kept };
+}
+
+/** An account whose lists each have money of their own: an order may use what lies in its own list, and nothing there is counted at 101%. */
+export async function freeOfSeparate(state: State, rests: (list: string) => Promise<Resting>): Promise<FreeMargin> {
+  const leaves = amt(state.withdrawable, 'withdrawable');
+  const cross = crossOf(state, MAIN_LIST);
+  if (!cross) return { free: leaves };
+  const free = max(min(add(leaves, sub(cross.kept, cross.used)), sub(cross.worth, cross.used)), leaves);
+  if (free === leaves) return { free };
+  // Once all of it is held back, the figures no longer tell the margin of the orders from the rest.
+  if (leaves === ZERO && (await rests(MAIN_LIST)).any) return { free: null, freeIsolated: ZERO };
+  return { free, freeIsolated: leaves };
+}
+
+/** One list of an account with one balance. */
+interface Kept {
+  readonly list: string;
+  readonly used: Amount;
+  /** What the venue keeps back for its positions above the margin they use. */
+  readonly extra: Amount;
+  /** What its resting orders hold, or where that isn't `exact`, the least they hold. */
+  readonly least: Amount;
+  readonly exact: boolean;
+}
+function keptIn(list: string, state: State): Kept {
+  const used = amt(obj(state.marginSummary, 'marginSummary').totalMarginUsed, 'totalMarginUsed');
+  const cross = crossOf(state, list) ?? { worth: ZERO, used: ZERO, kept: ZERO };
+  const leaves = amt(state.withdrawable, 'withdrawable');
+  // What a list is worth and neither keeps for its positions nor lets go lies in its orders. Where it lets go nothing, they hold at least that.
+  // One that is worth nothing holds nothing for them: with such an order it was worth something on every account that was read.
+  const least = max(sub(sub(cross.worth, cross.kept), leaves), ZERO);
+  return { list, used, extra: sub(cross.kept, cross.used), least, exact: leaves > ZERO || cross.worth === ZERO };
+}
+
+interface Unified {
+  /** The venue's own list. */
+  readonly state: State;
+  /** Each list that shares its balance. */
+  readonly others: readonly (readonly [dex: string, state: State])[];
+  readonly one: OneBalance;
+  readonly rests: (list: string) => Promise<Resting>;
+}
+/** An account with one balance behind all its lists. */
+export async function freeOfUnified({ state, others, one, rests }: Unified): Promise<FreeMargin> {
+  const main = keptIn(MAIN_LIST, state);
+  const beside = others.map(([dex, theirs]) => keptIn(dex, theirs));
+  const all = [main, ...beside];
+  const held = ({ least }: Kept) => mul(least, HELD_FOR_ORDERS, 'floor');
+  const everywhere = all.reduce((sum, { used }) => add(sum, used), ZERO);
+  // What of `hold` isn't there for a position, nor for an order that is known of.
+  const open = all.reduce((left, kept) => sub(left, add(add(kept.used, kept.extra), held(kept))), one.hold);
+  /** The hundredth that a new order in this list gets back. Null: the venue's figures don't say it to the cent. */
+  const hundredth = async (kept: Kept): Promise<Amount | null> => {
+    const most = kept.exact ? kept.least : div(max(add(open, held(kept)), ZERO), HELD_FOR_ORDERS, 'ceil');
+    const [low, high] = [div(kept.least, HUNDRED, 'floor'), div(most, HUNDRED, 'ceil')];
+    if (sub(high, low) < CENT) return low;
+    return (await rests(kept.list)).futures ? null : ZERO;
+  };
+  /** What an order may use that gets nothing of the tenth. Once nothing may leave, the venue no longer says how much is held back too much. */
+  const plain = async (kept: Kept): Promise<Amount | null> => {
+    const part = await hundredth(kept);
+    if (part === null) return null;
+    if (one.leaves > ZERO) return add(one.leaves, part);
+    return part < CENT ? ZERO : null;
+  };
+  const most = sub(one.total, everywhere);
+  const cross = async (apart: Amount | null): Promise<Amount | null> => {
+    if (one.leaves > ZERO) return apart === null ? null : max(min(add(apart, main.extra), most), one.leaves);
+    const left = max(min(main.extra, most), ZERO);
+    if (left === ZERO) return apart;
+    const orders = await Promise.all(all.map(({ list }) => rests(list)));
+    return orders.some(({ any }) => any) ? null : left;
+  };
+  const freeIsolated = await plain(main);
+  const free = await cross(freeIsolated);
+  const freeOn = await Promise.all(beside.map(async (kept) => ({ dex: kept.list, free: await plain(kept) })));
+  return { free, ...(freeIsolated === free ? {} : { freeIsolated }), freeOn };
+}
+
+/**
+ * External: what an order in a market holds more than `hold` and `withdrawable` say, by coin, for each open position of one list with own orders
+ * against it. For a new order the venue takes the position off such orders once at the mark and once as the margin it uses. In those figures it
+ * takes it off twice at one price: the orders' average limit above a long, and under a short the mark of when they last changed, which it never
+ * names. Held to 15 accounts at one moment, 27 December 2026: the plain figure was up to $1,212 off.
+ * `orders`: what rests in that list. Null: it couldn't be read, and then no open position's market is known.
+ */
+export function heldApart(list: string, state: State, orders: readonly State[] | null): (readonly [coin: string, more: Amount | null])[] {
+  if (!Array.isArray(state.assetPositions)) return [];
+  // External: a coin's market reads "@107", or "PURR/USDC". An order that waits for its trigger holds nothing.
+  const resting = orders?.filter((one) => one.reduceOnly !== true && one.isTrigger !== true && !/^@|\//.test(String(one.coin)));
+  const kept = keptIn(list, state);
+  // Where one market alone has orders, what the list holds for orders is held there.
+  const alone = kept.exact && new Set(resting?.map((one) => one.coin)).size === 1 ? kept.least : null;
+  return state.assetPositions.flatMap((ap): (readonly [string, Amount | null])[] => {
+    const p = obj(obj(ap, 'assetPosition').position, 'position');
+    const size = amt(p.szi, 'szi');
+    if (size === ZERO || typeof p.coin !== 'string') return [];
+    if (!resting) return [[p.coin, null]];
+    const long = compare(size, ZERO) > 0;
+    const own = resting.filter((one) => one.coin === p.coin);
+    const against = own.filter((one) => (one.side === 'A') === long);
+    if (against.length === 0) return [];
+    const worth = (rows: readonly State[]) =>
+      rows.reduce((sum, one) => add(sum, mul(amt(one.sz, 'order size'), amt(one.limitPx, 'order limit'), 'ceil')), ZERO);
+    const times = parseAmount(String(int(obj(p.leverage, 'position leverage').value, 'leverage value')));
+    const amount = against.reduce((sum, one) => add(sum, amt(one.sz, 'order size')), ZERO);
+    const [beside, all] = [div(worth(own.filter((one) => !against.includes(one))), times, 'ceil'), worth(against)];
+    const byAverage = div(sub(all, div(mul(all, add(abs(size), abs(size)), 'floor'), amount, 'floor')), times, 'floor');
+    const taken = add(div(abs(amt(p.positionValue, 'positionValue')), times, 'floor'), amt(p.marginUsed, 'marginUsed'));
+    const anew = sub(div(all, times, 'ceil'), taken);
+    if (max(byAverage, anew) <= beside) return [];
+    const said = alone ?? (long ? max(beside, byAverage) : null);
+    if (said === null) return [[p.coin, null]];
+    const more = sub(max(beside, anew), said);
+    return more === ZERO ? [] : [[p.coin, more]];
+  });
+}
+
+export function oneBalanceOf(spot: State, coin: string): OneBalance {
+  const held = arr(spot.balances, 'spot balances').map((row) => obj(row, 'spot balance'));
+  const row = held.find((one) => one.coin === coin);
+  if (!row) return { total: ZERO, hold: ZERO, leaves: ZERO };
+  const [total, hold] = [amt(row.total, 'spot total'), amt(row.hold, 'spot hold')];
+  return { total, hold, leaves: max(sub(total, hold), ZERO) };
+}

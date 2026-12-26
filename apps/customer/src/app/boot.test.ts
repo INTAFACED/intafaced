@@ -53,12 +53,12 @@ it.each([
 const KEPT = 'intafaced.next.visitor.desk:boxes';
 const HERS = 'intafaced.next.0f6c.desk:boxes';
 it.each<[string, string, number | null, string, { width?: number; signedIn?: boolean; kept?: string }?]>([
-  ['/trade/futures', '?try=x&from=film&place=order&layout=2', 12, 'The desk'],
+  ['/trade/futures', '?try=x&from=film&place=order&layout=2', 15, 'The desk'],
   ['/', '?from=film', 9, 'The desk'],
   ['/trade/futures', '?from=film&place=focus&layout=2', 4, 'The desk'],
   ['/trade/futures', '?from=film&place=order&layout=2', 1, 'The desk', { kept: KEPT }],
   ['/trade/futures', '?from=film&place=order&layout=2', 1, 'The desk', { kept: HERS }],
-  ['/trade/futures', '?from=film&place=order&layout=2', 12, 'The desk', { kept: HERS, signedIn: false }],
+  ['/trade/futures', '?from=film&place=order&layout=2', 15, 'The desk', { kept: HERS, signedIn: false }],
   ['/trade/futures', '?from=film&place=order&layout=2', 1, 'The desk', { kept: HERS, signedIn: true }],
   ['/trade/futures', '?from=film&place=order&layout=2', 9, 'The desk', { kept: KEPT, signedIn: true }],
   ['/', '?from=film&place=home&layout=2', 0, 'This page'],
@@ -101,6 +101,28 @@ it.each<[string, string, number | null, string, { width?: number; signedIn?: boo
   await vi.advanceTimersByTimeAsync(17_500);
   expect(document.querySelector('.opening')!.textContent).toBe(held ? `${what} isn’t opening.Try again` : 'Opening');
   localStorage.clear();
+  vi.useRealTimers();
+});
+
+// Catches: somebody who rests at the film's end for a while, and at the crossing reads that the desk isn't opening although nobody had waited for it yet.
+it('is late only once somebody waits for it, not while Chrome holds it out of sight', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname: '/trade/futures', search: '?from=film&place=charts&layout=2' });
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  Object.assign(document, { prerendering: true });
+  document.body.innerHTML = '<div class="opening"><img />Opening</div>';
+  const says = () => document.querySelector('.opening')!.textContent;
+  new Function(bootScript(FILES))();
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(says()).toBe('Opening the desk…');
+  Object.assign(document, { prerendering: false });
+  document.dispatchEvent(new Event('prerenderingchange'));
+  await vi.advanceTimersByTimeAsync(17_400);
+  expect(says()).toBe('Opening the desk…');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(says()).toBe('The desk isn’t opening.Try again');
+  Reflect.deleteProperty(document, 'prerendering');
   vi.useRealTimers();
 });
 

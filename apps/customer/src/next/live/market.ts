@@ -133,7 +133,25 @@ function awaySince(get: Get, state: VenueMarketState | undefined, own: VenueMark
   return last && get(prices) === 'real' ? Date.parse(last) : null;
 }
 
+type Listed = Pick<VenueMarket, 'maxLeverageBps' | 'minOrderNotional' | 'priceSignificantFigures' | 'marginModes'>;
+const madeOnce = new WeakMap<VenueMarketState, { readonly own: Listed | undefined; readonly away: boolean; readonly is: Market }>();
+const sameListed = (a: Listed | undefined, b: Listed | undefined): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.maxLeverageBps === b.maxLeverageBps &&
+    a.minOrderNotional === b.minOrderNotional &&
+    a.priceSignificantFigures === b.priceSignificantFigures &&
+    a.marginModes === b.marginModes);
+/** Its own listing is another object at every new price, and nothing here is about the price: what it was made from is looked at, and then it stays what it is. */
 function marketOf(state: VenueMarketState, own: VenueMarket | undefined, away: boolean): Market {
+  const known = madeOnce.get(state);
+  if (known && known.away === away && sameListed(known.own, own)) return known.is;
+  const is = makeMarket(state, own, away);
+  madeOnce.set(state, { own, away, is });
+  return is;
+}
+function makeMarket(state: VenueMarketState, own: Listed | undefined, away: boolean): Market {
   const mode = venueModeOf(away && state.status === 'cancel_only' ? { ...state, status: 'trading' } : state);
   // a market somebody else runs at the same exchange carries their name in front: `abc:GOLD` is gold
   const base = state.baseAsset.replace(/^[a-z0-9]+:/, '');
@@ -178,6 +196,10 @@ export const prices = derive((get): 'real' | 'test' => {
   const now = get(states);
   return has(now) && now.value.value.venue.practice === true ? 'real' : 'test';
 });
+
+/** A list from before may name a funding that was long ago, and its rate is not the coming one. The list of now is read every half minute. */
+const comingFunding = (state: VenueMarketState | undefined): NonNullable<VenueMarketState['funding']> | null =>
+  state?.funding && Date.parse(state.funding.nextFundingAt) > Date.now() - 60_000 ? state.funding : null;
 
 const everywhere = () => '';
 export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
@@ -241,7 +263,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       continue;
     }
     const held = listed?.openInterest?.known ? dec(listed.openInterest.value.size) : null;
-    const funding = listed?.funding.known ? listed.funding.value : null;
+    const funding = listed ? (listed.funding.known ? listed.funding.value : null) : comingFunding(state);
     value[symbol] = {
       mark,
       last: row?.last ?? null,

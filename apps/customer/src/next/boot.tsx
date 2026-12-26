@@ -38,10 +38,12 @@ export function standBy(askNow: () => void): () => void {
   return () => root.unmount();
 }
 
-/** Draws the app in the page and starts its reads. */
-export function open(): void {
+/** Draws the app in the page and starts its reads. `visitor`: the server hasn't answered yet, and nobody was ever signed in here. */
+export function open(visitor = false): void {
   const root = emptyPage();
   document.documentElement.toggleAttribute('data-bars', !isApple());
+  // The colour of what is selected is worked out for every element, so the sheets say it only once there is a selection (`ui/glass/glass.css`).
+  addEventListener('selectstart', () => document.documentElement.toggleAttribute('data-selects', true), { capture: true, once: true });
   const leave = (to: string): void => history.replaceState(null, '', to),
     link = takeMailLink(location, leave, createApiClient),
     letter = link ? null : takeGuestLetter(location, leave, createApiClient);
@@ -50,7 +52,7 @@ export function open(): void {
     return;
   }
   begin();
-  const { plug, door } = openPlug();
+  const { plug, door } = openPlug(visitor);
   attachRewindBelief(plug);
   const wants = plug.person?.settings;
   openVeil({

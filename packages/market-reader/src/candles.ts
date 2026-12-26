@@ -34,7 +34,8 @@ const CHECKED_AFTER_MS = 120_000;
 /** Whatever is older than this has been heard, or the reader knows that it hears nothing. */
 const HEARD_LATE_MS = 30_000;
 const REPAIR_REACH_MS = 3 * DAY_MS;
-const OWN_MINUTES = 5;
+/** As long as the exchange's list can be late. */
+const OWN_MINUTES = SETTLED_MS / MINUTE_MS;
 const RECENT_MS = 30_000;
 /**
  * The app reads at most 720 bars at once. A chart keeps only its newest once nobody has read further back lately. Our own services count
@@ -152,7 +153,12 @@ export interface CandlesSoFar {
 }
 
 export interface CandleSource {
-  ask(want: CandleWindow, turn: ReadTurn, signal?: AbortSignal): { readonly answer: Promise<RealCandle[]>; want(turn: ReadTurn): void };
+  /** With `toNow` the answer goes up to the moment the question went out: `sentMs`, null while it waits for its turn. */
+  ask(
+    want: CandleWindow & { readonly toNow?: true },
+    turn: ReadTurn,
+    signal?: AbortSignal,
+  ): { readonly answer: Promise<RealCandle[]>; sentMs(): number | null; want(turn: ReadTurn): void };
   waitMs(): number;
 }
 interface Taken {
@@ -161,7 +167,11 @@ interface Taken {
   readonly exact?: boolean;
   readonly late?: boolean;
 }
-type Read = (want: CandleWindow) => Promise<RealCandle[]>;
+interface Read {
+  (want: CandleWindow): Promise<RealCandle[]>;
+  /** Everything since then, and up to when that is: a question can wait minutes for its turn, and what was traded meanwhile is in the answer. */
+  toNow(want: Omit<CandleWindow, 'endMs'>): Promise<{ readonly rows: RealCandle[]; readonly askedMs: number }>;
+}
 
 const dayOf = (timeMs: number): number => Math.floor(timeMs / DAY_MS) * DAY_MS;
 const minuteOf = (timeMs: number): number => Math.floor(timeMs / MINUTE_MS) * MINUTE_MS;
@@ -586,8 +596,7 @@ export class Candles {
     const oldestMs = now - intervalMsOf(interval) * OLDEST_BARS;
     if (!chart)
       return this.job(key, async (read) => {
-        const askedMs = this.clock();
-        const rows = await read({ coin, interval, startMs: Math.max(startMs, oldestMs), endMs: askedMs });
+        const { rows, askedMs } = await read.toNow({ coin, interval, startMs: Math.max(startMs, oldestMs) });
         const nothing = { rows: [], fromMs: startMs, wholeToMs: startMs, savedMs: Number.NEGATIVE_INFINITY };
         this.put(market, this.hold(charts, interval, nothing), { rows, askedMs });
       });
@@ -610,9 +619,8 @@ export class Candles {
       return null;
     } else if (this.repairable(market, chart) && [...charts.values()].filter((one) => !one.live).length > 1) return this.repair(market);
     return this.job(key, async (read) => {
-      const askedMs = this.clock();
       const sureMs = chart.rows.findLast((row) => row.openMs + chart.barMs <= sureToOf(chart))?.openMs ?? chart.fromMs;
-      const newest = await read({ coin, interval, startMs: sureMs, endMs: askedMs });
+      const { rows: newest, askedMs } = await read.toNow({ coin, interval, startMs: sureMs });
       this.put(market, chart, { rows: [...before(chart.rows, sureMs), ...newest], askedMs });
     });
   }
@@ -656,8 +664,7 @@ export class Candles {
     );
     if (!Number.isFinite(fromMs)) return null;
     return this.job(`${coin} repair ${fromMs}`, async (read) => {
-      const askedMs = this.clock();
-      const listed = await read({ coin, interval: '1m', startMs: fromMs, endMs: askedMs });
+      const { rows: listed, askedMs } = await read.toNow({ coin, interval: '1m', startMs: fromMs });
       if (market.heardSinceMs === null || market.heardSinceMs > askedMs) return;
       // A minute that was heard from its first moment is exact: from there on the heard ones count, and nothing is on its way.
       const minuteMs = minuteOf(askedMs);
@@ -695,10 +702,16 @@ export class Candles {
     const controller = new AbortController();
     let pinnedByLive = false;
     let replayWaiters = 0;
-    const read: Read = (want) => {
-      asked = this.source.ask(want, turn, pinnedByLive ? undefined : controller.signal);
-      return asked.answer;
-    };
+    const ask = (want: Parameters<CandleSource['ask']>[0]) =>
+      (asked = this.source.ask(want, turn, pinnedByLive ? undefined : controller.signal));
+    const read: Read = Object.assign((want: CandleWindow) => ask(want).answer, {
+      toNow: async (want: Omit<CandleWindow, 'endMs'>) => {
+        const askedMs = this.clock();
+        const one = ask({ ...want, endMs: askedMs, toNow: true });
+        const rows = await one.answer;
+        return { rows, askedMs: one.sentMs() ?? askedMs };
+      },
+    });
     const work = async () => {
       try {
         // Whoever asks says first whose turn it is.

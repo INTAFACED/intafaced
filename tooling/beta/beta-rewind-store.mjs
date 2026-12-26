@@ -189,7 +189,8 @@ export function decompressBounded(
   }
 }
 
-function dirStats(dir) {
+/** `seen` counts a file once however many builds share it as a hard link. */
+function dirStats(dir, seen = new Set()) {
   let bytes = 0;
   let newestMtimeMs = 0;
   let entries;
@@ -201,13 +202,14 @@ function dirStats(dir) {
   for (const e of entries) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) {
-      const sub = dirStats(full);
+      const sub = dirStats(full, seen);
       bytes += sub.bytes;
       if (sub.newestMtimeMs > newestMtimeMs) newestMtimeMs = sub.newestMtimeMs;
     } else {
       try {
         const st = fs.statSync(full);
-        bytes += st.size;
+        if (st.nlink === 1 || !seen.has(st.ino)) bytes += st.size;
+        if (st.nlink > 1) seen.add(st.ino);
         if (st.mtimeMs > newestMtimeMs) newestMtimeMs = st.mtimeMs;
       } catch {}
     }
@@ -237,9 +239,48 @@ function pruneSubdir(subDir, now, retentionMs) {
   return deleted;
 }
 
+/** The kept builds with the time each was last served, the oldest first. */
+export function keptBuilds(rewindDir) {
+  const builds = [];
+  let entries = [];
+  try {
+    entries = fs.readdirSync(path.join(rewindDir, 'builds'), { withFileTypes: true });
+  } catch {}
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+    const full = path.join(rewindDir, 'builds', entry.name);
+    let servedMs = NaN;
+    try {
+      servedMs = Date.parse(JSON.parse(fs.readFileSync(path.join(full, 'meta.json'), 'utf8'))?.archivedAt ?? '');
+    } catch {}
+    try {
+      if (!Number.isFinite(servedMs)) servedMs = fs.statSync(full).mtimeMs;
+    } catch {
+      continue;
+    }
+    builds.push({ name: entry.name, full, servedMs });
+  }
+  return builds.sort((a, b) => a.servedMs - b.servedMs);
+}
+
+/** Builds that no recording was made on, the oldest first. The newest may be on people's screens, and so may one from the last hour. */
+function spareBuilds(rewindDir, now) {
+  const named = new Set();
+  for (const hour of fs.readdirSync(rewindDir)) {
+    if (hourStartMs(hour) === null) continue;
+    try {
+      for (const [, sha] of fs.readFileSync(path.join(rewindDir, hour, 'index.ndjson'), 'utf8').matchAll(/"servedCommit":"([0-9a-f]+)"/gi))
+        named.add(sha);
+    } catch {}
+  }
+  return keptBuilds(rewindDir)
+    .slice(0, -1)
+    .filter((build) => build.servedMs + HOUR_MS <= now && !named.has(build.name));
+}
+
 /**
  * Deletes hourly folders whose hour end + retentionMs <= now, expired files under artifacts/ and tests/,
- * and oldest hourly folders if total size exceeds maxBytes.
+ * and, while the total size exceeds maxBytes, first the builds nobody was recorded on, then the oldest hourly folders.
  */
 export function pruneExpired(rewindDir, { now = Date.now(), retentionMs = RETENTION_MS, maxBytes = MAX_TOTAL_BYTES } = {}) {
   refuseLiveFilesUnderTest(rewindDir);
@@ -248,7 +289,7 @@ export function pruneExpired(rewindDir, { now = Date.now(), retentionMs = RETENT
   try {
     entries = fs.readdirSync(rewindDir, { withFileTypes: true });
   } catch {
-    return { deletedHours, deletedArtifacts: [], deletedTests: [], totalBytes: 0 };
+    return { deletedHours, deletedBuilds: [], deletedArtifacts: [], deletedTests: [], totalBytes: 0 };
   }
 
   const remainingHours = [];
@@ -261,7 +302,7 @@ export function pruneExpired(rewindDir, { now = Date.now(), retentionMs = RETENT
       fs.rmSync(full, { recursive: true, force: true });
       deletedHours.push(e.name);
     } else {
-      remainingHours.push({ name: e.name, full, startMs, bytes: dirStats(full).bytes });
+      remainingHours.push({ name: e.name, full, startMs });
     }
   }
 
@@ -270,14 +311,18 @@ export function pruneExpired(rewindDir, { now = Date.now(), retentionMs = RETENT
 
   let totalBytes = dirStats(rewindDir).bytes;
   remainingHours.sort((a, b) => a.startMs - b.startMs);
-  while (totalBytes > maxBytes && remainingHours.length > 0) {
-    const oldest = remainingHours.shift();
-    fs.rmSync(oldest.full, { recursive: true, force: true });
-    deletedHours.push(oldest.name);
-    totalBytes = Math.max(0, totalBytes - oldest.bytes);
+  const deletedBuilds = [];
+  let spare = totalBytes > maxBytes ? spareBuilds(rewindDir, now) : [];
+  while (totalBytes > maxBytes && spare.length + remainingHours.length > 0) {
+    const build = spare.shift();
+    const { full, name } = build ?? remainingHours.shift();
+    fs.rmSync(full, { recursive: true, force: true });
+    (build ? deletedBuilds : deletedHours).push(name);
+    if (!build) spare = spareBuilds(rewindDir, now);
+    totalBytes = dirStats(rewindDir).bytes;
   }
 
-  return { deletedHours, deletedArtifacts, deletedTests, totalBytes };
+  return { deletedHours, deletedBuilds, deletedArtifacts, deletedTests, totalBytes };
 }
 
 function readGzipNdjson(filePath) {
@@ -410,6 +455,9 @@ function parseJsonBuffer(buf) {
     return { ok: false, value: undefined };
   }
 }
+
+/** The browser stamps some events and the front others. */
+const CLOCKS_APART_MS = 10_000;
 
 export class RewindStore {
   constructor({
@@ -673,6 +721,13 @@ export class RewindStore {
       blobsToWrite.push({ hash: reqBodyRef, serialized: serializedReq });
     }
 
+    // Which questions a large bundle answers in full, so that a replay finds the last answer to each without opening them all.
+    const { questions: asked, answers } = exchanged.resBody ?? {};
+    const questions =
+      Array.isArray(asked) && Array.isArray(answers)
+        ? JSON.parse(standInAddresses(salt, JSON.stringify(asked.filter((one, i) => one && answers[i]?.body !== undefined))))
+        : null;
+
     const eventRecord = {
       type: exchanged.mode === 'meta_only' ? 'http_meta' : 'http_body',
       ts,
@@ -684,6 +739,7 @@ export class RewindStore {
       mode: exchanged.mode,
       ...(exchanged.reason ? { reason: exchanged.reason } : {}),
       ...(bodyRef ? { bodyRef } : {}),
+      ...(bodyRef && questions ? { questions } : {}),
       ...(inlineBody !== undefined ? { body: inlineBody } : {}),
       ...(reqBodyRef ? { reqBodyRef } : {}),
       ...(bodyOmitted ? { bodyOmitted } : {}),
@@ -840,7 +896,12 @@ export class RewindStore {
     return results;
   }
 
-  loadSessionTape(sessionId) {
+  /**
+   * A whole visit, or the events of a whole visit with only the large bodies that a moment needs: those of the last
+   * `bodiesForMs` before `untilMs`, and of everything older the last answer to each question. A visit of an hour has more
+   * bodies than fit in memory.
+   */
+  loadSessionTape(sessionId, { untilMs = Infinity, bodiesForMs = Infinity } = {}) {
     if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) {
       throw new Error('invalid rewind sessionId');
     }
@@ -852,6 +913,7 @@ export class RewindStore {
     }
     const hourDirs = entries.filter((e) => e.isDirectory() && hourStartMs(e.name) !== null).sort((a, b) => a.name.localeCompare(b.name));
 
+    const lines = [];
     const events = [];
     const httpByRid = {};
     let actor = null;
@@ -873,26 +935,37 @@ export class RewindStore {
       if (!fs.existsSync(tapePath)) continue;
       found = true;
       const blobsDir = path.join(hourDir, 'blobs');
-      for (const ev of readGzipNdjson(tapePath)) {
-        if (ev.type === 'header') {
-          header = ev;
-          if (!actor && typeof ev.actor === 'string') actor = ev.actor;
-        }
-        const hydrated = { ...ev };
-        if (typeof ev.bodyRef === 'string') {
-          hydrated.body = readBlob(blobsDir, ev.bodyRef);
-        }
-        if (typeof ev.reqBodyRef === 'string') {
-          hydrated.reqBody = readBlob(blobsDir, ev.reqBodyRef);
-        }
-        if ((hydrated.type === 'http_body' || hydrated.type === 'http_meta') && typeof hydrated.rid === 'string') {
-          httpByRid[hydrated.rid] = hydrated;
-        }
-        events.push(hydrated);
-      }
+      for (const ev of readGzipNdjson(tapePath)) lines.push({ ev, blobsDir });
     }
 
     if (!found) return null;
+
+    const fromMs = bodiesForMs === Infinity ? -Infinity : untilMs - bodiesForMs;
+    const answered = new Set();
+    const wanted = new Set();
+    for (const line of [...lines].reverse()) {
+      const { ts, bodyRef, questions, url } = line.ev;
+      if (untilMs === Infinity || !Number.isFinite(ts) || (ts >= fromMs && ts <= untilMs + CLOCKS_APART_MS)) wanted.add(line);
+      else if (ts < fromMs && typeof bodyRef === 'string') {
+        const names = questions ?? [url];
+        if (names.some((name) => !answered.has(name))) wanted.add(line);
+        for (const name of names) answered.add(name);
+      }
+    }
+    for (const line of lines) {
+      const { ev, blobsDir } = line;
+      if (ev.type === 'header') {
+        header = ev;
+        if (!actor && typeof ev.actor === 'string') actor = ev.actor;
+      }
+      const hydrated = { ...ev };
+      if (typeof ev.bodyRef === 'string' && wanted.has(line)) hydrated.body = readBlob(blobsDir, ev.bodyRef);
+      if (typeof ev.reqBodyRef === 'string' && wanted.has(line)) hydrated.reqBody = readBlob(blobsDir, ev.reqBodyRef);
+      if ((hydrated.type === 'http_body' || hydrated.type === 'http_meta') && typeof hydrated.rid === 'string') {
+        httpByRid[hydrated.rid] = hydrated;
+      }
+      events.push(hydrated);
+    }
 
     // Join server HTTP bodies onto client HTTP events sharing the same `rid`.
     const joinedEvents = events.map((ev) => {

@@ -13,12 +13,12 @@ import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
-import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug, whole } from '../columns/kit.tsx';
+import { HouseIs, cash, pct, rough, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
-import { dollars } from '../sheet/figures.ts';
+import { dollars, gained } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
 import { gainsIn } from '../glass/hero-ink.ts';
@@ -595,13 +595,13 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
       'Nothing was recorded then'
     ) : (
       <>
-        <span className={up(made ?? total - was)}>{dollars(made ?? total - was, 0, true)}</span>
-        <span>since then{added && added > 1 ? `, and ${dollars(added, 0)} added` : ''}</span>
+        <span className={up(made ?? total - was)}>{gained(made ?? total - was)}</span>
+        <span>since then{added && added > 1 ? `, and ${dollars(added, added >= 100 ? 0 : 2)} added` : ''}</span>
       </>
     )
   ) : change !== null && total !== null ? (
     <>
-      <span className={up(change)}>{dollars(change, 0, true)}</span>
+      <span className={up(change)}>{gained(change)}</span>
       {total ? (
         <span className={up(change)}>
           {change > 0 ? '+' : ''}
@@ -632,7 +632,7 @@ function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
     long = span === 'day' ? null : of;
-  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long : null,
+  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
     t = today.did;
   if (!t || (!Number(t) && !more)) return <> </>;
   return (
@@ -644,8 +644,8 @@ function Gains({ span }: { span: Span }): JSX.Element {
       </span>
       {more ? (
         <span className="t-gain more">
-          <b>{whole(more.did, true)}</b>
-          {more.word}
+          <b>{rough(more)}</b>
+          {of.word}
         </span>
       ) : null}
     </>
@@ -654,17 +654,20 @@ function Gains({ span }: { span: Span }): JSX.Element {
 function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const n = readNow(plug),
     base = (id: string): string => n.markets.get(id)?.base ?? id,
-    of = (e: string): string[] => i.ends.filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
+    of = (e: string): string[] =>
+      [...i.ends, ...i.opened].filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
   const met = (what: 'stop' | 'sell' | 'buy'): string[] => i.own.flatMap((c) => c.met.flatMap((x) => (x.what === what ? [c.asset] : [])));
   const stops = [...of('stop'), ...met('stop')],
     targets = [...of('target'), ...met('sell')],
     buys = met('buy'),
+    opens = i.opened.filter((q) => q.met.length > 0),
+    unsaid = i.opened.filter((q) => q.profit === null).map((q) => base(q.market)),
     gone = of('liquidation'),
     bare = [...n.positions.values()].filter((q) => isWithout(q) && (q.side === 'long') === move < 0).map((q) => base(q.market));
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !bare.length)
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
     return 'No stop and no target is reached';
   return [
     gone.length ? `${list(gone)} closed by force` : '',
@@ -672,6 +675,8 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
     stops.length ? `${count(stops.length, 'stop')} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
+    opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
+    unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',
     bare.length ? `${list(bare)} without a stop` : '',
   ]
     .filter(Boolean)

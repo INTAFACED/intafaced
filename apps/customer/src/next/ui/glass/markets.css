@@ -167,6 +167,7 @@
       box-shadow: inset 0 0 0 1.25px rgba(var(--ink), 0.88);
     }
     &.mine::after {
+      box-sizing: border-box;
       content: '';
       position: absolute;
       inset: -3px;
@@ -174,6 +175,7 @@
       border: 1.25px solid rgba(var(--t1), 0.72);
     }
     &.on::after {
+      box-sizing: border-box;
       content: '';
       position: absolute;
       inset: -4px;
@@ -607,6 +609,24 @@
       border-radius: 50%;
       background: rgb(var(--t2));
       box-shadow: 0 0 0 2px rgba(var(--g3), 0.9);
+    }
+  }
+}
+/* In a narrow window the sum stands under the sentence, or the sentence takes the room of the picture. */
+@media (max-width: 860px) {
+  .glass .w-head {
+    flex-direction: column;
+    gap: 2px;
+    & h1,
+    & strong {
+      font-size: 13.5px;
+      line-height: 18px;
+    }
+    & .w-sum {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      text-align: start;
     }
   }
 }

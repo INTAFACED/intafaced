@@ -83,13 +83,27 @@ export const toStep = (a: Dec, step: Dec, rounding: Rounding): Dec => {
   const s = parse(step);
   return text(divide(parse(a), s, rounding) * s);
 };
+/** What one unit of the last of so many decimals is in the whole numbers above. */
+const UNITS = Array.from({ length: DECIMALS + 1 }, (_, places) => 10n ** BigInt(DECIMALS - places));
+const unitOf = (places: number): bigint => UNITS[places] ?? 10n ** BigInt(DECIMALS - places);
 /** To a number of decimals, 0 to 18. */
 export const round = (a: Dec, places: number, rounding: Rounding): Dec => {
-  const unit = 10n ** BigInt(DECIMALS - places);
+  const unit = unitOf(places);
   return text(divide(parse(a), unit, rounding) * unit);
 };
+/** The same, as a count of the smallest step that is shown: "1.005" to 2 decimals is 101. For writing an amount without reading it again and again. */
+export const inUnits = (a: Dec, places: number, rounding: Rounding): bigint => divide(parse(a), unitOf(places), rounding);
+const stepPlaces = new Map<Dec, number>();
 /** The number of decimals in a step: "0.01" has 2, "10" has 0. */
-export const places = (step: Dec): number => plain(step).split('.')[1]?.length ?? 0;
+export function places(step: Dec): number {
+  let count = stepPlaces.get(step);
+  if (count === undefined) {
+    count = plain(step).split('.')[1]?.length ?? 0;
+    if (stepPlaces.size > 200) stepPlaces.clear();
+    stepPlaces.set(step, count);
+  }
+  return count;
+}
 
 /** From a float that is only for drawing, such as a height in the chart, to an exact price on its step. */
 export const fromPixel = (value: number, step: Dec): Dec => toStep(value.toFixed(Math.min(DECIMALS, places(step) + 2)), step, 'half-up');

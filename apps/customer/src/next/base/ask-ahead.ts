@@ -1,0 +1,48 @@
+/**
+ * What a room shows first that anybody may read, such as the candles of its chart. A hidden room asks for nothing, so its chart would begin to ask only once
+ * somebody opened it. Its component says here what it will need. A room that stands asks by itself, and is taken off the list in the same commit.
+ */
+import { useLayoutEffect } from 'react';
+import type { Live } from '../plug.ts';
+
+/** The rooms are built one after the other, and what they ask for goes out together. */
+const TOGETHER_MS = 400;
+/** Nobody waits for it, so it isn't waited for either. */
+const MOST_MS = 6_000;
+
+const wanted = new Set<Live<unknown>>();
+let soon: ReturnType<typeof setTimeout> | null = null;
+
+/** Listens until the answer is here, and no longer. Who keeps it is up to whoever read it (`live/candles-kept.ts`). */
+function ask(feed: Live<unknown>): void {
+  let off: (() => void) | null = null;
+  const end = (): void => {
+      clearTimeout(late);
+      off?.();
+      off = null;
+    },
+    late = setTimeout(end, MOST_MS),
+    look = (): void => {
+      if (feed.read().is !== 'loading') end();
+    };
+  off = feed.watch(look);
+  look();
+}
+function askAll(): void {
+  soon = null;
+  const all = [...wanted];
+  wanted.clear();
+  for (const feed of all) if (feed.read().is === 'loading') ask(feed);
+}
+
+/** Only for what anybody may read: an answer about somebody's own account is never asked for before they look. */
+export function useAskAhead(feed: Live<unknown>): void {
+  if (feed.read().is === 'loading' && !wanted.has(feed)) {
+    wanted.add(feed);
+    soon ??= setTimeout(askAll, TOGETHER_MS);
+  }
+  // Effects run only where somebody sees the room.
+  useLayoutEffect(() => {
+    wanted.delete(feed);
+  }, [feed]);
+}

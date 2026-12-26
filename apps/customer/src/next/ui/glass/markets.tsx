@@ -141,6 +141,7 @@ const ORDER: readonly Key[] = [
   'listed',
 ];
 const NAME = 132,
+  /** Beside the price alone: a list of names without one says little. */ SHORT = 76,
   GAP = 12;
 const fits = (w: number): readonly Column[] => {
   let left = w - 36 - 14 - 18 - 2 * GAP - NAME;
@@ -148,13 +149,13 @@ const fits = (w: number): readonly Column[] => {
   for (const k of ORDER) {
     const c = COLUMNS.find((x) => x.k === k)!;
     left -= c.w + GAP;
-    if (left < 0) break;
+    if (left < (k === 'price' ? SHORT - NAME : 0)) break;
     take.add(k);
   }
   return COLUMNS.filter((c) => take.has(c.k));
 };
 
-export function MarketsRoom({ trail, back, shut }: RoomProps): JSX.Element {
+export function MarketsRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element {
   const plug = usePlug(),
     house = useContext(HouseIs),
     was = useRef<string | null>(null),
@@ -167,7 +168,7 @@ export function MarketsRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const pick = useCallback((id: string) => house.open('home', 0, '', { k: 'coin', id }), [house]),
     still = trail.length < 2 && (!first || first.k === 'coin');
   // Mount the right-hand coin chart/stats dock one frame after the market list so Frame 1 paints immediately with identical pane geometry.
-  const [dockReady, setDockReady] = useState(() => trail.length > 0);
+  const [dockReady, setDockReady] = useState(() => trail.length > 0 || !!ahead);
   useEffect(() => {
     if (dockReady) return;
     const raf = requestAnimationFrame(() => startTransition(() => setDockReady(true)));
@@ -541,7 +542,7 @@ function List({
       ref={box}
       style={
         {
-          '--cols': `14px 18px minmax(${NAME}px,1.7fr) ${cols.map((c) => `minmax(${c.w}px,${c.k === 'range' ? 1.5 : 1}fr)`).join(' ')}`,
+          '--cols': `14px 18px minmax(${cols.length > 1 ? NAME : SHORT}px,1.7fr) ${cols.map((c) => `minmax(${c.w}px,${c.k === 'range' ? 1.5 : 1}fr)`).join(' ')}`,
         } as CSSProperties
       }
     >

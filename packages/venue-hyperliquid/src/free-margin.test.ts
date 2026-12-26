@@ -1,0 +1,205 @@
+import { describe, expect, it } from 'vitest';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
+import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, type Resting } from './free-margin.js';
+
+const a = parseAmount;
+const NOTHING: Resting = { futures: false, any: false };
+const FUTURES: Resting = { futures: true, any: true };
+
+interface Held {
+  /** What the list is worth to its cross positions. */
+  readonly worth?: string;
+  readonly leaves?: string;
+  /** Each open position: its margin, what it is worth, and whether that margin is its own. */
+  readonly open?: readonly (readonly [margin: string, value: string, own?: 'isolated'])[];
+}
+/** One list of markets, as the exchange answers for it. */
+function list({ worth = '0', leaves = '0', open = [] }: Held = {}) {
+  const sum = (rows: typeof open, at: 0 | 1) => formatAmount(rows.reduce((all, row) => all + a(row[at]), 0n));
+  const cross = open.filter((row) => !row[2]);
+  return {
+    marginSummary: { totalMarginUsed: sum(open, 0) },
+    crossMarginSummary: { accountValue: worth, totalMarginUsed: sum(cross, 0), totalNtlPos: sum(cross, 1) },
+    withdrawable: leaves,
+    assetPositions: open.map(([marginUsed, positionValue, own]) => ({
+      position: { szi: '1', marginUsed, positionValue, leverage: { type: own ?? 'cross' } },
+    })),
+  };
+}
+const balance = (total: string, hold: string) => ({ total: a(total), hold: a(hold), leaves: a(total) > a(hold) ? a(total) - a(hold) : 0n });
+const shown = (value: bigint | null | undefined) =>
+  value === null || value === undefined ? value : formatAmount(value).replace(/(\.\d\d)\d*$/, '$1');
+
+async function unified(
+  lists: Readonly<Record<string, Held>>,
+  total: string,
+  hold: string,
+  resting: Readonly<Record<string, Resting>> = {},
+) {
+  const asked: string[] = [];
+  const { [MAIN_LIST]: main = {}, ...others } = lists;
+  const states = Object.entries(others).map(([dex, held]) => [dex, list(held)] as const);
+  const rests = async (name: string) => {
+    asked.push(name);
+    return resting[name] ?? NOTHING;
+  };
+  const found = await freeOfUnified({ state: list(main), others: states, one: balance(total, hold), rests });
+  const on = Object.fromEntries((found.freeOn ?? []).map(({ dex, free }) => [dex, shown(free)]));
+  // Not there: the same as `free`.
+  return { cross: shown(found.free), isolated: 'freeIsolated' in found ? shown(found.freeIsolated) : shown(found.free), on, asked };
+}
+
+// Every figure is what the exchange answered for one account in the same second, 26 December 2026, and the one it named itself for that market.
+describe('one balance behind all lists: what a new order may use is the figure the exchange names for that market', () => {
+  // Catches: the 1% that the exchange holds back above the margin of resting orders taken off a new order too: $795,428.38 shown for $798,587.13.
+  it('orders that rest: a new one in the same list gets the hundredth back', async () => {
+    const main = { worth: '431005.828642', leaves: '6980.947029', open: [['108143.781363', '324431.344089']] } as const;
+    const found = await unified({ [MAIN_LIST]: main, xyz: {} }, '1222612.0785304401', '427183.692615');
+    expect(found).toMatchObject({ cross: '798587.19', isolated: '798587.19', on: { xyz: '795428.38' } });
+  });
+
+  // Catches: $9,030.00 offered on a stock, or with margin of its own, where the exchange takes $5,329.92.
+  it('the tenth that a position keeps back: only a cross order in the main list may use it', async () => {
+    const main = { worth: '1500', open: [['1233.36', '49334.4']] } as const;
+    const found = await unified({ [MAIN_LIST]: main, xyz: {} }, '10263.360788', '4933.44');
+    expect(found).toEqual({ cross: '9030.00', isolated: '5329.92', on: { xyz: '5329.92' }, asked: [] });
+  });
+
+  it('orders on another list give their hundredth back there and nowhere else', async () => {
+    const xyz = { worth: '1500', leaves: '100', open: [['400', '4000']] } as const;
+    const found = await unified({ xyz, io: {} }, '5000', '1410');
+    expect(found).toEqual({ cross: '3590', isolated: '3590', on: { xyz: '3600', io: '3590' }, asked: [] });
+  });
+
+  // Catches: a figure up to $425.10 off said as if it were known: the exchange named $383,875.53, and its other answers don't add up to it.
+  it('orders that take all of a list: not known, in that list only', async () => {
+    const main = {
+      worth: '1479210.550002',
+      open: [
+        ['524433.333333', '6293200'],
+        ['718792.823627', '19072931.03', 'isolated'],
+      ],
+    } as const;
+    const read = (resting: Resting) =>
+      unified({ [MAIN_LIST]: main, xyz: {} }, '2519601.690332', '2249537.823627', { [MAIN_LIST]: resting });
+    expect(await read(FUTURES)).toEqual({ cross: null, isolated: null, on: { xyz: '270063.86' }, asked: [MAIN_LIST] });
+    // What is held back beside the positions is then for something else: a coin somebody buys.
+    expect(await read({ futures: false, any: true })).toMatchObject({ cross: '374950.53', isolated: '270063.86' });
+  });
+
+  it('nothing may leave: a cross order still has the balance less the margin in use, any other one nothing', async () => {
+    const main = { worth: '100000', open: [['60000', '1600000']] } as const;
+    const read = (resting: Resting) => unified({ [MAIN_LIST]: main, xyz: {} }, '153292.89', '153292.89', { [MAIN_LIST]: resting });
+    expect(await read(NOTHING)).toMatchObject({ cross: '93292.89', isolated: '0', on: { xyz: '0' } });
+    expect(await read(FUTURES)).toMatchObject({ cross: null, on: { xyz: '0' } });
+  });
+});
+
+describe('money of its own in each list', () => {
+  const read = async (held: Held, resting = NOTHING) => {
+    const { free, ...more } = await freeOfSeparate(list(held), async () => resting);
+    return { cross: shown(free), isolated: 'freeIsolated' in more ? shown(more.freeIsolated) : shown(free) };
+  };
+  // Catches: the tenth of a cross position offered to an order with margin of its own.
+  it('with margin of its own an order may use only what may leave', async () => {
+    expect(await read({ worth: '1000', leaves: '600', open: [['100', '4000']] })).toEqual({ cross: '900', isolated: '600' });
+    expect(await read({ worth: '300', leaves: '0', open: [['100', '4000']] }, FUTURES)).toEqual({ cross: null, isolated: '0' });
+    expect(await read({ worth: '500', leaves: '400', open: [['100', '500']] })).toEqual({ cross: '400', isolated: '400' });
+  });
+});
+
+// Every figure is what the exchange answered for one account in the same second, 27 December 2026. It names a size in whole steps, so its own
+// figure lies less than one step under ours.
+describe('own orders that rest against an open position: a new order in that market', () => {
+  type Row = readonly [side: 'A' | 'B', limitPx: string, sz: string, more?: { readonly reduceOnly?: true; readonly isTrigger?: true }];
+  type Open = readonly [szi: string, positionValue: string, marginUsed: string, type: 'cross' | 'isolated', value: number];
+  const COIN = 'COIN';
+  /** `worth` is what the list is worth to its cross positions, `leaves` what may leave it. */
+  const state = ([szi, positionValue, marginUsed, type, value]: Open, worth = '0', leaves = '0') => {
+    const cross =
+      type === 'cross' ? { totalMarginUsed: marginUsed, totalNtlPos: positionValue } : { totalMarginUsed: '0', totalNtlPos: '0' };
+    return {
+      marginSummary: { totalMarginUsed: marginUsed },
+      crossMarginSummary: { accountValue: worth, ...cross },
+      withdrawable: leaves,
+      assetPositions: [{ position: { coin: COIN, szi, positionValue, marginUsed, leverage: { type, value } } }],
+    };
+  };
+  const rows = (orders: readonly Row[], coin = COIN) => orders.map(([side, limitPx, sz, more]) => ({ coin, side, limitPx, sz, ...more }));
+  /** Orders in another market of the same list. */
+  const elsewhere = rows([['B', '1', '1']], 'OTHER');
+  const left = (free: string, [found]: ReturnType<typeof heldApart>) => shown(a(free) - (found?.[1] ?? 0n));
+  const apart = (...asked: Parameters<typeof heldApart> extends [string, ...infer Rest] ? Rest : never) => heldApart('xyz', ...asked);
+
+  // Catches: $86,761.76 shown where the exchange takes $86,757.43 in steps of $0.79.
+  it('sells above a long with margin of its own', () => {
+    const orders = rows([
+      ['A', '1593.9', '0.191'],
+      ['A', '1594.6', '19.137'],
+      ['B', '1593.6', '0.191'],
+    ]);
+    const long: Open = ['5.932', '9455.608', '4727.231597', 'isolated', 2];
+    expect(left('86761.763372', apart(state(long), [...orders, ...elsewhere]))).toBe('86757.67');
+  });
+
+  // Catches: $209,845.84 shown for $209,918.90. Much of this position's margin is more than it needs, and a sell sets it free.
+  it('a position with more margin of its own than it needs: a new order may use more', () => {
+    const orders = rows([
+      ['A', '13.134', '31.12'],
+      ['A', '13.194', '124.46'],
+      ['A', '13.345', '311.15'],
+      ['A', '13.572', '466.73'],
+      ['A', '13.874', '622.3'],
+      ['B', '13.039', '30.15'],
+    ]);
+    const long: Open = ['38.3', '500.9257', '127.217332', 'isolated', 10];
+    expect(left('209845.843889', apart(state(long), [...orders, ...elsewhere]))).toBe('209918.91');
+  });
+
+  // Catches: $178,270.77 shown for $178,204.66, four cents of which are a price that moved between the two answers.
+  it('sells above a long that shares its margin', () => {
+    const orders = rows([
+      ['A', '0.029824', '337000'],
+      ['A', '0.030061', '1010000'],
+    ]);
+    const long: Open = ['531654', '15785.338914', '3157.067782', 'cross', 5];
+    expect(left('178270.774073', apart(state(long), [...orders, ...elsewhere]))).toBe('178204.69');
+  });
+
+  // Catches: $156,116.15 shown for $156,132.04, and a figure up to $46 off said as if it were known.
+  it('buys under a short: known only where no other market of the list has orders', () => {
+    const orders = rows([
+      ['B', '148.42', '50'],
+      ['B', '131', '3'],
+      ['B', '120', '8.33'],
+      ['B', '106', '94.33'],
+    ]);
+    const short = state(['-6.26', '983.8842', '115.591074', 'isolated', 10], '1700.036161', '16.832041');
+    expect(left('156116.153072', apart(short, orders))).toBe('156132.07');
+    expect(apart(short, [...orders, ...elsewhere])).toEqual([[COIN, null]]);
+    // Nor where nothing may leave: then nobody can tell how much is held for them.
+    expect(apart({ ...short, withdrawable: '0' }, orders)).toEqual([[COIN, null]]);
+    // An order for a coin holds nothing of what futures hold.
+    expect(left('156116.153072', apart(short, [...orders, ...rows([['B', '1', '1']], '@107')]))).toBe('156132.07');
+  });
+
+  it('nothing is apart without such orders, or where the ones beside the position hold more', () => {
+    const long = state(['1', '100', '10', 'cross', 10], '1000', '900');
+    expect(apart(long, rows([['B', '90', '4']]))).toEqual([]);
+    const held = [
+      ['A', '110', '1', { reduceOnly: true }],
+      ['A', '110', '9', { isTrigger: true }],
+    ] as const;
+    expect(apart(long, rows(held))).toEqual([]);
+    const both = [
+      ['A', '110', '3'],
+      ['B', '90', '4'],
+    ] as const;
+    expect(apart(long, rows(both))).toEqual([]);
+    expect(apart(state(['0', '0', '0', 'cross', 10]), rows([['A', '110', '3']]))).toEqual([]);
+  });
+
+  it('orders that could not be read: not known in the market of an open position', () => {
+    expect(apart(state(['1', '100', '10', 'cross', 10]), null)).toEqual([[COIN, null]]);
+  });
+});

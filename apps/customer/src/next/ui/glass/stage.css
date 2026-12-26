@@ -402,11 +402,14 @@
 }
 .glass .s-do {
   display: flex;
+  /* Four of them beside each other in the narrowest side; with wider letters the last one goes under the others instead of out of the box. */
+  flex-wrap: wrap;
   gap: 6px;
   padding: 0 0 6px;
   & button {
     flex: 1;
     --bh: 32px;
+    --bp: 8px;
     --bf: 12.5px;
   }
   & .bell {
@@ -686,6 +689,17 @@
 .glass .warm .s-line .n.b {
   width: auto;
   color: var(--down);
+}
+/* What needs somebody is a sentence with a number in it, so all of it is read. */
+.glass .warm .s-line {
+  height: auto;
+  min-height: 30px;
+  padding-block: 6px;
+  & .name {
+    white-space: normal;
+    text-wrap: pretty;
+    line-height: 17px;
+  }
 }
 .glass .usual {
   & > div {
@@ -1251,6 +1265,7 @@
   }
   & .small-field {
     flex: 1;
+    min-width: 0;
     height: 32px;
   }
 }
@@ -1271,6 +1286,8 @@
     color: var(--w3);
   }
   & input {
+    /* Safari counts a field's own width too, and pushed it out of its row. */
+    width: 74px;
     flex: 0 1 74px;
     min-width: 0;
     text-align: right;
@@ -1413,6 +1430,19 @@
     inset: -12px -18px -22px;
     background: linear-gradient(transparent, #0c0f10 16px);
     pointer-events: none;
+  }
+}
+/* Safari can't tell when it stands at the foot. In a window where it may, it always has its ground: without it the figures shine through the button. */
+@supports not (container-type: scroll-state) {
+  @media (max-height: 900px) {
+    .glass .r-foot::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -12px -18px -22px;
+      background: linear-gradient(transparent, #0c0f10 16px);
+      pointer-events: none;
+    }
   }
 }
 /* Beside Home the panel is as tall as the window. There the foot stays near its words. */
@@ -1629,9 +1659,12 @@
 .glass .lists {
   display: flex;
   flex-direction: column;
+  /* In a narrow panel the spans stand under the name: the last of them would be cut away beside it. */
   & .f-head {
     min-height: 30px;
     margin-bottom: 2px;
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
   & .f-head .lens {
     --bp: 9px;
@@ -1931,6 +1964,7 @@
     position: relative;
     opacity: 0.9;
     &::after {
+      box-sizing: border-box;
       content: '';
       position: absolute;
       right: 0;

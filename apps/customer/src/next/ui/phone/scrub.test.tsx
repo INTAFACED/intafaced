@@ -1,0 +1,86 @@
+// @vitest-environment happy-dom
+/** What stands under the total on the phone. TEST figures. */
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+import { still } from '../../base/known.ts';
+import type { Account, Change, Dec, Plug } from '../../plug.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { useHead, type Times } from '../columns/times.tsx';
+import { Line, type Moment } from '../sheet/moment.ts';
+import { Scrub } from './scrub.tsx';
+
+vi.mock('./add.tsx', () => ({ AddMoney: () => null }));
+vi.mock('./lens.tsx', () => ({ Lens: () => null }));
+const partial = <T,>(fields: Partial<T>) => fields as T;
+const live = <T,>(value: T) => still<T>({ is: 'known', value, at: 0 });
+const made = (coins: Dec): Change => ({
+  from: '10000',
+  to: '9997.44',
+  deposits: '0',
+  withdrawals: '0',
+  trading: '0',
+  coins,
+  funding: '0',
+  fees: '0',
+});
+
+/** What Home says on the phone, and beside it what the laptop's head says of the same moment. */
+function home({ day, longer, at = { is: 'now' }, since }: { day: Dec; longer: Dec; at?: Moment; since?: number }) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const box = document.createElement('div'),
+    root = createRoot(box),
+    line = new Line();
+  line.span = 'month';
+  line.moment = at;
+  const plug = partial<Plug>({
+    account: live(partial<Account>({ everything: '9997.44' })),
+    holdings: live([]),
+    positions: live([]),
+    orders: live([]),
+    quotes: live({}),
+    markets: live([]),
+    worth: () => live([]),
+    change: (range) => live(made(range === '1D' ? day : longer)),
+  });
+  const times = partial<Times>({
+    line,
+    at,
+    watch: () => () => undefined,
+    whole: () => 10_000,
+    word: () => 'then',
+    since: () => (since === undefined ? null : { made: since, added: 12.5 }),
+    engine: partial<Times['engine']>({ now: partial<Times['engine']['now']>({ all: 9997.44 }) }),
+  });
+  const Laptop = () => <i data-laptop="">{useHead()?.more}</i>;
+  try {
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times })}>
+          <Scrub />
+          <Laptop />
+        </HouseIs.Provider>,
+      ),
+    );
+    return { phone: box.querySelector('.t-more')!.textContent!, laptop: box.querySelector('[data-laptop]')!.textContent! };
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+}
+
+// Catches: "−$3 since you began" on the phone where the laptop says −$2.56, and "−$0" for a loss under half a dollar (seen on the beta, #19145).
+it('counts the cents of a gain or a loss under a hundred dollars', () => {
+  expect(home({ day: '-0.66', longer: '-2.56' }).phone).toMatch(/^−\$0\.66.*−\$2\.56 ?in a month$/);
+  expect(home({ day: '-0.66', longer: '-0.31' }).phone).toContain('−$0.31');
+  expect(home({ day: '-0.66', longer: '-250.99' }).phone).toContain('−$251');
+});
+// Catches: the same loss rounded away while the thumb stands on a moment of the past.
+it('counts them since a moment of the past as well, on both screens', () => {
+  const at = { is: 'then', t: Date.now() - 86_400_000 } as const;
+  expect(home({ day: '0', longer: '0', at, since: -2.56 })).toEqual({
+    phone: '−$2.56since then, and $12.50 added',
+    laptop: '−$2.56 since then',
+  });
+  expect(home({ day: '0', longer: '0', at, since: 250.99 }).laptop).toBe('+$251 since then');
+});

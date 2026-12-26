@@ -9,7 +9,7 @@ import * as account from '../account';
 import { answered, api, owner, read, userId, venueSays } from '../services';
 import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import { paidElsewhere } from './copied';
-import { movedOf, namedIn, type Apart, type Cost, type Departed, type Moved, type Passed } from './moved';
+import { movedOf, namedIn, type Apart, type Cost, type Departed, type Left, type Moved, type Passed } from './moved';
 import { names } from './named';
 import type { Names } from './names';
 import { credits, depositRoute, intoSpending, mine, spending, takenName } from './reads';
@@ -176,6 +176,30 @@ export function passages(get: Get): { name: string; chainId: number; now: Answer
     const key = [chainId, address, takenName(up?.deposit), ...new Set(sure.map(low))].join(' ');
     return { name: networkLabel(chainId).name, chainId, now: answered(get(passageOn(key))) };
   });
+}
+
+/**
+ * Which of these withdrawals the wallet's own list shows as arrived, by number. The exchange says so later, with some bridges by minutes, and until
+ * then a page that is opened anew finds the money in the wallet and still on its way. `asks`: that list is still being read.
+ */
+export function landedIn(get: Get, left: readonly Left[]): { readonly has: ReadonlySet<string>; readonly asks: boolean } {
+  const lists = passages(get).map((one) => one.now);
+  const none = {
+    fills: [],
+    funding: [],
+    arrivals: [],
+    landings: [],
+    departed: [],
+    apart: [],
+    own: [],
+    door: null,
+    till: null,
+    credits: [],
+  };
+  const passed = lists.flatMap((one) => (has(one) ? one.value.rows : []));
+  const moved = passed.length > 0 ? movedOf({ ...none, address: low(get(owner).address), left, passed }) : [];
+  const there = left.filter(({ nonce }) => moved.some((one) => one.id === `withdrawal:${nonce}` && one.state === 'done'));
+  return { has: new Set(there.map((one) => one.nonce)), asks: lists.some((one) => !has(one) && one.missing === 'loading') };
 }
 
 // ---------------------------------------------------------------- Spending

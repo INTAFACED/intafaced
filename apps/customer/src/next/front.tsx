@@ -23,7 +23,7 @@ import { stopped } from '../app/stopped';
 import { changedHands, pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { useBorrowed } from './base/borrowed';
-import { DeskEntry, DeskSeat, listenForSearch, listenForSide, searchLine, type Entry } from './base/desk-entry';
+import { DeskEntry, DeskSeat, DeskSize, listenForSearch, listenForSide, searchLine, type Entry, type Seat } from './base/desk-entry';
 import { letSee } from './base/first-picture';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
@@ -31,12 +31,15 @@ import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
+import { onceSeen } from './base/windows';
 import { Settled } from './base/way';
 import { BoxesAhead } from './base/boxes-ahead';
+import { freeMoments, thinLine } from './base/free';
 import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
-import { takeFromFilm, type FromFilm } from './enter/from-film';
+import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
+import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -108,6 +111,8 @@ const productOf = (at: Visit, back = at.room === 'door' ? backFrom(location) : n
 const staysUnder = (at: Visit, was: Product | undefined): was is Product => at.room === 'door' && !!was && (was === 'phone') === small();
 /** Somebody who comes from the film, or null for everybody else. */
 let film: FromFilm | null = null;
+/** The desk they sit at because of it, also once the page has loaded again. */
+let seat: Seat | null = null;
 /** The first thing the app does with its address, so that nothing else reads what the film's link says. */
 const hearFilm = (): FromFilm | null => (film ??= takeFromFilm(location, (to) => history.replaceState(null, '', to), small()));
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
@@ -299,13 +304,40 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         // An empty one would fill in the middle of the way there.
         await publicRead(plug, FIGURES_MS, over.signal);
         if (!over.signal.aborted) startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
-      },
+      };
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const seen = onceSeen(() => {
       soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()).catch(() => undefined), REST_AFTER_MS);
+    });
     return () => {
       over.abort();
+      seen();
       clearTimeout(soon);
     };
   }, [readies, visitor, plug]);
+  // And the desk behind Home, for the same reason: its first opening waited for its files and then for all of it to be built, one to four seconds.
+  const buildsDesk = now.is === 'home' && !missing && !atDoor && !nextDesk && visits.is === 'known';
+  useEffect(() => {
+    if (!buildsDesk || thinLine()) return;
+    const over = new AbortController(),
+      free = freeMoments(over.signal);
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const desk = async (): Promise<void> => {
+        await free();
+        if (over.signal.aborted) return;
+        await bring('desk');
+        await free();
+        if (!over.signal.aborted) startTransition(() => setKept((was) => (was.home && !was.desk ? { ...was, desk: true } : was)));
+      },
+      seen = onceSeen(() => {
+        soon = setTimeout(() => void desk().catch(() => undefined), REST_AFTER_MS);
+      });
+    return () => {
+      over.abort();
+      seen();
+      clearTimeout(soon);
+    };
+  }, [buildsDesk]);
   const waitsBelow = readies && nextHome;
   useEffect(() => {
     if (!waitsBelow) return;
@@ -514,18 +546,20 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             {keptNow.desk && Desk ? (
               <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
-                  <DeskSeat.Provider value={film?.seat ?? null}>
-                    <Desk
-                      {...house}
-                      plug={borrowed ?? plug}
-                      scope={scope}
-                      version={1}
-                      bolder
-                      at={lastDeskAt.current}
-                      here={moved}
-                      ahead={ahead}
-                      under={now.is === 'desk' && atDoor}
-                    />
+                  <DeskSeat.Provider value={seat}>
+                    <DeskSize.Provider value={now.is === 'desk' ? null : sizeThen('desk', FIRST.desk)}>
+                      <Desk
+                        {...house}
+                        plug={borrowed ?? plug}
+                        scope={scope}
+                        version={1}
+                        bolder
+                        at={lastDeskAt.current}
+                        here={moved}
+                        ahead={ahead}
+                        under={now.is === 'desk' && atDoor}
+                      />
+                    </DeskSize.Provider>
                   </DeskSeat.Provider>
                 </DeskEntry.Provider>
               </Activity>
@@ -572,16 +606,16 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 export function begin(): void {
   const signedIn = pageSession.getState().session !== null,
     came = hearFilm();
-  // Whoever is signed in keeps the desk they have, and goes to their own account where a visitor stands at the door.
-  if (came && signedIn) {
-    if (came.signedIn) history.replaceState(null, '', came.signedIn);
-    film = { ...came, seat: { ...came.seat, desk: null, box: null } };
-  }
+  seat = came?.seat ?? seatAgain();
+  // Whoever is signed in goes to their own account where a visitor stands at the door.
+  if (signedIn && came?.signedIn) history.replaceState(null, '', came.signedIn);
   const door = doorBefore(location, signedIn);
   if (door) history.replaceState(null, '', door);
   const at = visitAt(location),
     is = productOf(at);
   setUp(is);
   if (is === 'desk' && at.room !== 'door') early = listenForSearch(came?.searches ? '' : null);
+  // The door stands there before the room behind it, and its first press is meant for it.
+  if (came && at.room !== 'door') lastOfTheFilm();
   comeAlong();
 }

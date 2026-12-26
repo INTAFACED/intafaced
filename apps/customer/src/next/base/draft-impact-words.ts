@@ -184,6 +184,28 @@ function tradeParts(t: DraftImpact['tradesInDanger'][number], extraTrades: strin
 
 const DAY0_EPS = '0.005';
 
+/**
+ * Whom the missing dollars belong to. One bill's name never stands beside a sum that also holds other bills or safe money: then all of
+ * them are named, and `together` says that the figures are for them in all.
+ */
+export function owedTo(
+  impact: DraftImpact,
+  b: DraftImpact['billsInDanger'][number],
+): { readonly names: string; readonly together: boolean } {
+  const reserve = impact.reserve != null && cmp(impact.reserve, '0') > 0 ? impact.reserve : '0';
+  const others = cmp(sub(b.cumulativeNeeded ?? b.amount, add(b.amount, reserve)), '0') > 0;
+  const safe = cmp(reserve, '0') > 0;
+  const names =
+    others && safe
+      ? `${b.name}, what else is due by then and safe money`
+      : others
+        ? `${b.name} and what else is due by then`
+        : safe
+          ? `${b.name} and safe money`
+          : b.name;
+  return { names, together: others || safe };
+}
+
 function billDetail(
   impact: DraftImpact,
   b: DraftImpact['billsInDanger'][number],
@@ -192,9 +214,8 @@ function billDetail(
   if (b.availableAfter == null) {
     return { shortfall: b.shortfallAfter, note: '' };
   }
-  const billAmtCents = round(b.amount, 2, 'ceil');
   const needCents = round(b.cumulativeNeeded ?? b.amount, 2, 'ceil');
-  const earlierBills = cmp(needCents, billAmtCents) > 0;
+  const { together } = owedTo(impact, b);
   const outsideRaw = impact.outsideCash != null && cmp(impact.outsideCash, '0') > 0 ? impact.outsideCash : '0';
   const outsideCents = cmp(outsideRaw, '0') > 0 ? round(outsideRaw, 2, 'floor') : '0';
 
@@ -215,8 +236,8 @@ function billDetail(
     const usableCents = cmp(rawUsable, '0') > 0 ? rawUsable : '0';
     const rawShort = sub(needCents, usableCents);
     const shortfall = cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
-    if (earlierBills) {
-      return { shortfall, note: ` (${usd(needCents)} due, ${usd(usableCents)} left)` };
+    if (together) {
+      return { shortfall, note: ` (${usd(needCents)} in all, ${usd(usableCents)} left)` };
     }
     if (cmp(fundingCents, '0') === 0 && cmp(outsideCents, '0') === 0) {
       return { shortfall, note: '' };
@@ -236,10 +257,13 @@ function billDetail(
   const usableCents = cmp(availFloor, '0') > 0 ? availFloor : '0';
   const rawShort = sub(needCents, usableCents);
   const shortfall = cmp(rawShort, '0') > 0 ? rawShort : b.shortfallAfter != null && cmp(b.shortfallAfter, '0') > 0 ? '0.01' : '0';
-  if (earlierBills) {
-    return { shortfall, note: ` (${usd(needCents)} due, ${usd(usableCents)} left)` };
+  // Beside another figure for what is free, "left" would say that one of the two is wrong.
+  const differs = ticketShown != null && cmp(usableCents, ticketNonNeg) !== 0;
+  if (together) {
+    const label = !differs ? 'left' : cmp(outsideCents, '0') > 0 ? 'can go to them' : 'can leave';
+    return { shortfall, note: ` (${usd(needCents)} in all, ${usd(usableCents)} ${label})` };
   }
-  if (ticketShown != null && cmp(usableCents, ticketNonNeg) !== 0) {
+  if (differs) {
     const label = cmp(outsideCents, '0') > 0 ? 'can go to it' : 'can leave';
     return { shortfall, note: ` (${usd(usableCents)} ${label})` };
   }
@@ -255,17 +279,18 @@ function billParts(
 ): ImpactPart[] {
   const verb = leading ? 'Leaves ' : ' and leaves ';
   const detail = billDetail(impact, b, opts);
+  const { names } = owedTo(impact, b);
   if (detail.shortfall && cmp(detail.shortfall, '0') > 0) {
     return [
       { text: verb },
       { text: shortUsd(detail.shortfall), red: true },
-      { text: ` too little for ${b.name}${extraBills}${detail.note}.` },
+      { text: ` too little for ${names}${detail.note}${extraBills}.` },
     ];
   }
   return [
     { text: leading ? 'Leaves too little for ' : ' and leaves too little for ' },
-    { text: b.name, red: true },
-    { text: `${extraBills}${detail.note}.` },
+    { text: names, red: true },
+    { text: `${detail.note}${extraBills}.` },
   ];
 }
 
@@ -300,7 +325,9 @@ export function impactLine(impact: DraftImpact | undefined, opts: ImpactWordOpti
   const firstTrade = trades[0];
   const firstBill = bills[0];
   const extraTrades = trades.length > 1 ? ` and ${trades.length - 1} more ${trades.length - 1 === 1 ? 'trade' : 'trades'}` : '';
-  const extraBills = bills.length > 1 ? ` and ${bills.length - 1} more ${bills.length - 1 === 1 ? 'bill' : 'bills'}` : '';
+  // The missing dollars are the first bill's alone, so the other bills stand behind them and not beside its name.
+  const extraBills =
+    bills.length > 1 ? (bills.length === 2 ? ', and 1 more bill falls short' : `, and ${bills.length - 1} more bills fall short`) : '';
   const cut = cutChoice(impact, opts);
 
   const parts: ImpactPart[] =

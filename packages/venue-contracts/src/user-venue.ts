@@ -696,6 +696,8 @@ export interface UserVenuePosition {
   readonly size: Amount;
   readonly entryPrice: Amount;
   readonly markPrice: Amount;
+  /** What it is worth, where the venue says so itself. Size times `markPrice` can be a cent beside it, because that price is rounded. */
+  readonly value?: Amount;
   readonly unrealisedPnl: Amount;
   readonly marginMode: VenueMarginMode;
   readonly margin: Amount;
@@ -744,8 +746,23 @@ export interface UserVenueAccountSummary {
   readonly whole?: MaybeKnown<Amount>;
   /** Separate futures accounts outside `equity` and every trading and withdrawal limit. Unknown if any configured account couldn't be read. */
   readonly dexEquity?: MaybeKnown<readonly { readonly dex: string; readonly asset: string; readonly equity: Amount }[]>;
-  /** What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal. */
-  readonly free: Amount;
+  /**
+   * What the next order may use. `withdrawable` is what may leave, and is less where the venue keeps more back from a withdrawal.
+   * Null: what the venue says isn't enough to know it. `withdrawable` is then left out where that isn't known either.
+   */
+  readonly free: Amount | null;
+  /** The same for an order with margin of its own, where the venue lets it use less than a cross one. Not there: `free` holds for both. */
+  readonly freeIsolated?: Amount | null;
+  /**
+   * The same for an order in a list of markets beside the venue's own, which has a figure of its own. Not there: `free` holds in every list.
+   * A list that is missing here isn't known.
+   */
+  readonly freeOn?: readonly { readonly dex: string; readonly free: Amount | null }[];
+  /**
+   * Markets where the venue holds more for a new order than the figures above say, or less where that is below zero: those with an open
+   * trade and own orders that rest against it. Null: it isn't known. A market that isn't named has nothing apart.
+   */
+  readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null }[];
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
@@ -1091,15 +1108,15 @@ export interface UserVenueDeparture {
   readonly nonce?: string;
 }
 
-/** Money between the account and a sub-account of its owner, or a vault: it left or reached the account, and nobody else got it or sent it. */
+/** Between the account and a sub-account of its owner, a vault or its owner's stake: it left or reached the account, and nobody else got it or sent it. */
 export interface UserVenueOwnMove {
   readonly moveId: string;
-  readonly with: 'sub_account' | 'vault';
+  readonly with: 'sub_account' | 'vault' | 'staking';
   /** `in`: it reached the account that was asked about. */
   readonly direction: 'in' | 'out';
   readonly asset: string;
   readonly amount: Amount;
-  /** The address of the other account or of the vault. */
+  /** The address of the other account or of the vault. Empty for a stake, which has none. */
   readonly place: string;
   readonly movedAt: Date;
   /** What the venue kept on top of `amount`, in `asset`. */

@@ -1,12 +1,31 @@
+import fs from 'node:fs';
+
+/**
+ * The beta's own test fee account. It is written down in one place, where svc-trade reads it too. Should that be gone, it is blank and the room
+ * says so: the front of the whole beta reads this list as well, and it has to start.
+ */
+const testValue = (name) => {
+  try {
+    const file = new URL('../profiles/test-owner-values/trade.json', import.meta.url);
+    return JSON.parse(fs.readFileSync(file, 'utf8')).values[name].value;
+  } catch {
+    return '';
+  }
+};
+
 /**
  * The pages that stand beside the app on the beta, each a service of its own under a name of its own. The front (beta-front.mjs) and what
  * starts them (beta-rooms.mjs) both read this list, so a room is added here and nowhere else.
  *
  * `settings` are the owner's words for the beta's TEST money (project-state#5680). Blank is off: the room says so by name. A line of the same
  * name in `~/.intafaced/beta/rooms/<name>.env` on the box wins, without a restart of anything else.
+ * `shares` are secrets of the stack for one call between a service and that room. A room gets no other.
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
  * `off`, if a room has it, names settings that have to stay blank for now, and why. Then nothing can fill them, the box's own file neither.
+ * `practice`, if a room has it, is a program of ours beside it that plays the network it would trade or pay on, with money that isn't real, so
+ * that a guest without a wallet can do all of it. While its `setting` says `on`, the room starts with it, on `settings`, and on a database of
+ * its own: what people really did on a test network stays where it is, and comes back when the box's own file leaves that setting blank.
  */
 export const ROOMS = Object.freeze([
   {
@@ -35,5 +54,80 @@ export const ROOMS = Object.freeze([
       TRADER_RECORD_OUR_SPOT_FEE_BPS: '',
     },
     files: { TRADER_RECORD_SIGNING_KEY_FILE: 'testSigningKey' },
+  },
+  {
+    name: 'payouts',
+    is: 'The payout desk',
+    host: 'payouts.intafaced.com',
+    listen: 6241,
+    port: 6240,
+    service: 'svc-payout-desk',
+    schema: 'payout_desk',
+    connections: 4,
+    heapMb: 384,
+    door: 'PAYOUT_DESK_FRONT_DOOR',
+    reaches: ['payouts.intafaced.com', 'sepolia.base.org'],
+    settings: {
+      // Base's free node for its test network, where the money has no value. The service refuses any other network.
+      PAYOUT_DESK_RPC_URL: 'https://sepolia.base.org',
+      PAYOUT_DESK_CONTRACT: '0xF4D7ecC629EAe41247BE56e5EeD72c1f999DB00E',
+      PAYOUT_DESK_PUBLIC_URL: 'https://payouts.intafaced.com',
+      PAYOUT_DESK_MAX_PEOPLE: '50',
+      PAYOUT_DESK_MAX_USDC_PER_PERSON: '500',
+      PAYOUT_DESK_MAX_USDC_PER_PAYOUT: '5000',
+      PAYOUT_DESK_TWO_APPROVERS_FROM: '1000',
+      PAYOUT_DESK_NEW_DESKS_PER_DAY: '1',
+      PAYOUT_DESK_SIGN_IN_REQUESTS_PER_HOUR: '30',
+      PAYOUT_DESK_PAID_AFTER_SECONDS: '10',
+      // Blank: we send nothing and hold no key. The firm's own wallet sends the payout.
+      PAYOUT_DESK_RELAYER_KEY_FILE: '',
+      PAYOUT_DESK_ACCOUNTS_ONLY: 'off',
+    },
+    files: { PAYOUT_DESK_SECRET_FILE: 'serverSecret' },
+  },
+  {
+    name: 'desks',
+    is: 'Partner desks',
+    host: 'desks.intafaced.com',
+    listen: 6251,
+    port: 6250,
+    service: 'svc-partner-desk',
+    schema: 'partner_desk',
+    connections: 4,
+    heapMb: 512,
+    door: 'PARTNER_DESK_FRONT_DOOR',
+    // The desk of the beta asks it for a member's terms and tells it of their orders. Without this word it refuses both.
+    shares: { INTERNAL_SERVICE_SECRET: 'tradePartnerDesk' },
+    // Its exchange is the test network, and the service refuses any other.
+    reaches: ['desks.intafaced.com'],
+    settings: {
+      PARTNER_DESK_PRACTICE: 'on',
+      VENUE_WEIGHT_PER_MINUTE: '700',
+      PARTNER_DESK_BUILDER_ADDRESS: testValue('TRADE_USER_VENUE_BUILDER_ADDRESS'),
+      // 0.025%, in tenths of a basis point.
+      PARTNER_DESK_APP_FEE_TENTHS_BP: '25',
+      PARTNER_DESK_LEADER_SHARE_MAX: '60000',
+      PARTNER_DESK_EARLY_SHARE: '70000',
+      PARTNER_DESK_EARLY_DAYS: '365',
+      PARTNER_DESK_EARLY_MOST: '8',
+      // Blank: nobody is named yet, so nobody is one.
+      PARTNER_DESK_EARLY_LEADERS: '',
+      PUBLIC_ORIGIN: 'https://desks.intafaced.com',
+    },
+    practice: {
+      setting: 'PARTNER_DESK_PRACTICE',
+      port: 6252,
+      run: ['--import', 'tsx', 'test/fake-venue/server.ts'],
+      told: ({ port, keep }) => ({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
+      // Nobody counts requests there.
+      settings: { HL_API_URL: 'http://127.0.0.1:6252', VENUE_WEIGHT_PER_MINUTE: '100000' },
+    },
+    off: ({ venue }) =>
+      venue === 'practice'
+        ? {}
+        : {
+            VENUE_WEIGHT_PER_MINUTE:
+              "the beta's own desk trades on the exchange's test network, or is on its way there or back, and may take 1,150 of the 1,200 points a minute that one address gets there. Partner desks need 700, so they ask nothing until it trades on practice",
+          },
   },
 ]);

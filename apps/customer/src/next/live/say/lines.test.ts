@@ -84,7 +84,7 @@ function account({ as = 'full', first = [], lastRisk }: Here): Mine {
     return { market, dir, size, cost: mul(size, parse(P[market]![0])), lev: 5n * ONE, iso: null, stop: null, target: null };
   });
   const coin = { where: 'trading' as const, market: 'HYPE-USDC', amount: parse('12') };
-  const money = { equity: parse(as === 'full' ? '29212.63' : '10000'), free: parse(as === 'full' ? '22051.96' : '10000') };
+  const money = { equity: parse(as === 'full' ? '29212.63' : '10000'), free: () => parse(as === 'full' ? '22051.96' : '10000') };
   return {
     pos,
     coins: as === 'full' || as === 'owner' ? [coin] : [],
@@ -888,6 +888,52 @@ describe('is right, and has to stay right', () => {
     target: 'none',
   });
   refuses('stop everything', /which market/i);
+  // Catches: "Which market?" as the whole answer to one stop for everything (beta, 26 Dec 2026), a short's stop below its price, and one price for all.
+  const five = {
+    'BTC-PERP': '42796',
+    'ETH-PERP': '1543.6',
+    'SOL-PERP': '54.627',
+    'LINK-PERP': '7.1749',
+    'AVAX-PERP': '5.3021',
+    'HYPE-PERP': '67.984',
+  };
+  const stops = (...of: (keyof typeof five)[]) => ({ do: 'protect all', stops: of.map((market) => ({ market, stop: five[market] })) });
+  const every = Object.keys(five) as (keyof typeof five)[];
+  reads('stop on everything 5%', stops(...every));
+  reads('5% stop on everything', stops(...every));
+  reads('set a stop on everything 5%', stops(...every));
+  // the same wish in other words
+  for (const line of [
+    'put a 5% stop on everything',
+    'stop on all my trades 5%',
+    'stop on every open position at 5%',
+    '5 percent stop loss on all my positions',
+    'set stops of 5% on all of them',
+    'stop everything 5 percent',
+    'protect everything 5%',
+  ])
+    reads(line, stops(...every));
+  reads('put a 5% stop on all my longs', stops(...every.filter((one) => one !== 'ETH-PERP' && one !== 'HYPE-PERP')));
+  reads('stop on btc 5%', { do: 'protect', market: 'BTC-PERP', stop: '42796', target: 'keep' });
+  reads('put a 5% stop on eth', { do: 'protect', market: 'ETH-PERP', stop: '1543.6', target: 'keep' });
+  refuses('put a 5% stop on everything if btc falls', /./);
+  refuses('stop on both 5%', /both/i);
+  refuses('stop on all my trades 1,000%', /./);
+  refuses('stop on all my winners 5%', /./);
+  refuses('stop btc and eth 5%', /one at a time/i);
+  reads('stop on all shorts 5%', stops('ETH-PERP', 'HYPE-PERP'));
+  reads('stop on everything except btc 5%', stops(...every.filter((one) => one !== 'BTC-PERP')));
+  reads(
+    'stop on everything 5%',
+    { do: 'protect', market: 'BTC-PERP', stop: '42796', target: 'keep' },
+    { as: 'new', first: [{ market: 'BTC-PERP', side: 'long' }] },
+  );
+  refuses('stop on everything 5%', /no open position/i, [], { as: 'new' });
+  refuses('stop on everything 44000', /one price/i, [stops(...every)]);
+  refuses('stop on everything 100%', /can’t fall/i);
+  refuses('stop on everything 0%', /./);
+  refuses('no stop on everything', /one trade at a time/i);
+  refuses('stop on everything except doge 5%', /no doge/i);
   reads('btc stop to entry, half off', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: 'entry' });
   reads('half of btc off, stop 44500', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: '44500' });
   reads('cancel all', { do: 'cancel', orders: 'all' });
@@ -1191,9 +1237,9 @@ describe('read against the account the exchange gives', () => {
 
   // Catches: a bare number read as dollars, or as coins, without asking, because it is small or the other way is under the smallest order.
   it.each([
-    ['short doge 13 stop 0.05205', '$13, or 13 DOGE for 0.62 USDC.', { in: 'quote', amount: '13' }, { in: 'base', amount: '13' }],
-    ['long sol 9 stop 57', '$9, or 9 SOL for 517.52 USDC.', { in: 'quote', amount: '9' }, { in: 'base', amount: '9' }],
-    ['long btc 5 stop 44100', '$5, or 5 BTC for 225,240.00 USDC.', { in: 'quote', amount: '5' }, { in: 'base', amount: '5' }],
+    ['short doge 13 stop 0.05205', '$13, or 13 DOGE ($0.62).', { in: 'quote', amount: '13' }, { in: 'base', amount: '13' }],
+    ['long sol 9 stop 57', '$9, or 9 SOL ($517.52).', { in: 'quote', amount: '9' }, { in: 'base', amount: '9' }],
+    ['long btc 5 stop 44100', '$5, or 5 BTC ($225,240).', { in: 'quote', amount: '5' }, { in: 'base', amount: '5' }],
   ])('asks whether the number in “%s” is dollars or coins, and either way goes on once', (line, words, dollars, coins) => {
     const type = (typed: string) => createSay({ ...deps, positions: now([]) })(typed, null);
     const { draft, problems, next } = type(line);
@@ -1213,8 +1259,8 @@ describe('read against the account the exchange gives', () => {
 
   // Catches: "buy 100 btc" taken for 100 bitcoin, millions of dollars, from somebody with a few thousand who meant $100.
   it.each([
-    ['long 100 btc stop 44100', '$100, or 100 BTC for 4,504,800.00 USDC.', '100'],
-    ['short 50000 sol stop 60', '$50,000, or 50,000 SOL for 2,875,100.00 USDC.', '50000'],
+    ['long 100 btc stop 44100', '$100, or 100 BTC ($4,504,800).', '100'],
+    ['short 50000 sol stop 60', '$50,000, or 50,000 SOL ($2,875,100).', '50000'],
   ])('asks about “%s”, which nothing they have could pay for, and either answer goes on once', (line, words, amount) => {
     const type = (typed: string) => createSay({ ...deps, positions: now([]) })(typed, null);
     const { draft, problems, next } = type(line);

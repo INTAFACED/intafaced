@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import { still } from '../../base/known.ts';
-import type { Account, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Holding, Live, Market, Order, Plug, Position, Quote } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { makeSpot, There, ThereActs, ThereSays } from './there.tsx';
@@ -102,4 +102,51 @@ it('a price on the chart moves only the coins included in the balance', () => {
   } finally {
     act(() => root.unmount());
   }
+});
+
+// Catches: a price on a coin's chart that says nothing of the order that waits there and opens a trade on the way (#19144).
+it('counts an order that opens a trade before that price, and only once it fills', () => {
+  const market = 'XRP-PERP',
+    a = partial<Asset>({ id: 'XRP', symbol: 'XRP', main: market }),
+    spot = makeSpot(),
+    box = document.createElement('div'),
+    root = createRoot(box),
+    quote = live(partial<Quote>({ mark: '0.8' }));
+  const plug = partial<Plug>({
+    markets: live([partial<Market>({ id: market, base: 'XRP', kind: 'perp', priceStep: () => '0.0001' })]),
+    quote: () => quote,
+    positions: live([]),
+    holdings: live([]),
+    account: live(partial<Account>({ everything: '1000' })),
+    orders: live([partial<Order>({ id: 'x1', market, side: 'buy', kind: 'limit', size: '657', filled: '0', price: '0.76' })]),
+    whatIf: (prices) => {
+      const fills = Number(prices[market]) <= 0.76;
+      return {
+        change: fills ? '-14.98' : '0',
+        equity: null,
+        openProfit: '0',
+        free: null,
+        positions: [],
+        opened: fills ? [{ market, profit: '-14.98', met: [], ends: 'stop' }] : [],
+      };
+    },
+    preview: () => partial<ReturnType<Plug['preview']>>({ problems: [], fromEntry: '-10' }),
+    book: () => still({ is: 'loading' }),
+    candles: () => ({ ...still<never>({ is: 'loading' }), older: async () => false }),
+  });
+  const at = (price: string) => {
+    act(() => spot.set(price));
+    return box.textContent;
+  };
+  act(() =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <There a={a} market={market} spot={spot} />
+      </HouseIs.Provider>,
+    ),
+  );
+  expect(at('0.72')).toContain('$985.02');
+  expect(at('0.72')).toContain('Your order that waits fills on the way, and its stop closes it.');
+  expect(at('0.78')).not.toContain('Everything you’d have');
+  act(() => root.unmount());
 });

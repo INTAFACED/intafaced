@@ -61,6 +61,7 @@ import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import {
+  beginAsVisitor,
   answered,
   api,
   firstStep,
@@ -490,6 +491,10 @@ const ownRules = createRules({
     const now = access.now.read();
     return !('value' in now && now.value.missing.some(({ what }) => what === 'stops'));
   },
+  borrowed() {
+    const now = ownCopy.now.read();
+    return 'value' in now && now.value.at === 'copied';
+  },
 });
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
@@ -572,6 +577,7 @@ const safeMoney = createSafeMoneyPart({
   trades,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
+  goesWithout: risk.goesWithout,
   saveError: safeMoneyRemote.saveError,
   retry: safeMoneyRemote.retry,
 });
@@ -855,8 +861,12 @@ function startPushOwnerGuard(): () => void {
   };
 }
 
-/** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
-export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
+/**
+ * Opens the contract for whoever is signed in, and the door for who isn't yet. `visitor`: it opens before anybody has said who this is, for somebody
+ * who was never signed in here. `stop` ends everything it started.
+ */
+export function openPlug(visitor = false): { plug: Plug; door: AtDoor; stop(): void } {
+  if (visitor) beginAsVisitor();
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
   const stops = [

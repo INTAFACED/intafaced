@@ -22,6 +22,7 @@ export {
   clearSilence,
   compareLines,
   deskSlotOf,
+  isDayLimitOffer,
   isDraft,
   isMoneyMove,
   isOpen,
@@ -35,7 +36,8 @@ export {
   urgencyOf,
   type SwitchEnv,
 } from '../../base/one-line.ts';
-export { day, suggestDayLimit } from './day.ts';
+export { suggestDayLimit } from '../../base/day-limit.ts';
+export { day } from './day.ts';
 export { leave } from './leave.ts';
 export { createLines, type KeptValue, type LinesDeps } from './live.ts';
 export { SPEAKERS, lineId, pick } from './speakers.ts';

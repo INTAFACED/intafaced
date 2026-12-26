@@ -189,6 +189,7 @@ const hasFee = ({ steps }: Plan, facts: Facts): boolean =>
 const surelyHasFee = (draft: Draft): boolean =>
   draft.do === 'close' ||
   draft.do === 'close all' ||
+  draft.do === 'protect all' ||
   draft.do === 'flip' ||
   draft.do === 'ladder' ||
   (draft.do === 'open' && !(tradesCoins(draft.market) && draft.side === 'long')) ||
@@ -244,7 +245,17 @@ const refused = ({ refused: code, words }: Refusal): Outcome => ({ result: 'refu
 const nothingSent = (why: Refusal): Outcome => refused({ ...why, words: `${why.words} Nothing was sent.` });
 const NOT_FILLED = refusal('next.not_filled', 'The price moved before the exchange could fill it. Nothing was bought or sold.');
 /** What is about something that is open or waits already, and not about something new. */
-const ABOUT_OPEN = new Set<Draft['do']>(['close', 'protect', 'flip', 'margin', 'change order', 'move orders', 'cancel', 'close all']);
+const ABOUT_OPEN = new Set<Draft['do']>([
+  'close',
+  'protect',
+  'flip',
+  'margin',
+  'change order',
+  'move orders',
+  'cancel',
+  'close all',
+  'protect all',
+]);
 /** What needs to know what the open trade made or lost so far. */
 const SUMMED = new Set<Draft['do']>(['close', 'protect', 'flip']);
 const turnedDown = (why: Refusal): Extract<Sent, { is: 'refused' }> => ({ is: 'refused', refusal: why });
@@ -915,7 +926,7 @@ export function createOrders(deps: OrdersDeps) {
             (held.marginMode !== 'cross' && before !== dec(held.margin))
           )
             return no(CHANGED, facts);
-          plan = { ...plan, preview: leveragePreview(facts, v.difference) };
+          plan = { ...plan, preview: leveragePreview(facts, ask.marginMode, v.difference) };
         }
       }
     } else if (!plan.closes)

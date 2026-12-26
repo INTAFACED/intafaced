@@ -1,13 +1,15 @@
 /** What the search says where no row fits the words: a question about the person's own account gets its answer, everything else "No matches". */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { questionsOn } from '../../base/command/account-question.ts';
 import { soundsLikeQuestion } from '../../base/command/question-words.ts';
-import type { Live, Plug } from '../../plug';
+import type { Change, Live, Plug } from '../../plug';
+import type { Away } from '../../plug/markets';
 import type { Told } from '../../plug/rest';
 import { dollars } from '../../base/dollars.ts';
 import { notPaid, paidThen } from '../../base/paid-then.ts';
-import { asksSafe, namedIn } from '../glass/stage-ask.ts';
+import { asksMissed, asksSafe, namedIn } from '../glass/stage-ask.ts';
 import type { toldOf } from '../glass/stage-told.ts';
+import { useMissed } from './after/Line';
 import { cash, Pair, tone, useFeed, usePlug, val } from './core';
 
 const LOADING = { is: 'loading' } as const;
@@ -26,11 +28,10 @@ function answerOf(p: Plug, text: string): Told | null {
   return !about || JSON.stringify([told.title, told.lines]).includes(about.symbol) ? told : null;
 }
 
-/** "Am I safe?": the same answer as on Home, in the same words. It comes when somebody asks, so that the desk opens without it. */
-function Safe({ asked, clear }: { asked: string; clear: () => void }) {
-  const p = usePlug(),
-    [home, setHome] = useState<{ toldOf: typeof toldOf } | 'missing' | null>(null);
-  for (const feed of [p.positions, p.orders, p.dangers, p.holdings]) useFeed<unknown>(feed);
+type Home = { toldOf: typeof toldOf } | 'missing' | null;
+/** Home's own answers. They come when somebody asks, so that the desk opens without them. */
+function useHome(): Home {
+  const [home, setHome] = useState<Home>(null);
   useEffect(() => {
     let here = true;
     import('../glass/stage-told.ts').then(
@@ -39,9 +40,10 @@ function Safe({ asked, clear }: { asked: string; clear: () => void }) {
     );
     return () => void (here = false);
   }, []);
-  if (!home) return <div className="pending">Searching…</div>;
-  const told = home === 'missing' ? null : home.toldOf(p, asked);
-  if (!told) return <NoMatches asked={asked} clear={clear} />;
+  return home;
+}
+
+function Said({ told, children }: { told: NonNullable<ReturnType<typeof toldOf>>; children?: ReactNode }) {
   return (
     <div className="inkAnswer" role="status">
       <b>{told.title}</b>
@@ -53,10 +55,64 @@ function Safe({ asked, clear }: { asked: string; clear: () => void }) {
       {told.topic?.text.map((words) => (
         <span key={words}>{words}</span>
       ))}
+      {children}
       {told.foot ? <small>{told.foot}</small> : null}
     </div>
   );
 }
+
+/** "Am I safe?": the same answer as on Home, in the same words. */
+function Safe({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    home = useHome();
+  for (const feed of [p.positions, p.orders, p.dangers, p.holdings]) useFeed<unknown>(feed);
+  if (!home) return <div className="pending">Searching…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  return told ? <Said told={told} /> : <NoMatches asked={asked} clear={clear} />;
+}
+
+const DAY = 86_400_000;
+/** "What happened while I was away?": Home's sum in Home's words, and under it what the desk's own line tells: what closed, filled or was refused. */
+function Missed({ asked, clear }: { asked: string; clear: () => void }) {
+  const p = usePlug(),
+    home = useHome(),
+    [now] = useState(Date.now),
+    left = val(useFeed<Away | null>(p.daily?.away ?? NEVER))?.since ?? null,
+    sum = useFeed<Change>(useMemo(() => (left === null ? p.change('1D', 'everything') : p.changeSince?.(left)) ?? NEVER, [p, left]));
+  useFeed<unknown>(p.holdings);
+  useFeed<unknown>(p.daily?.assets ?? NEVER);
+  const happened = useMissed(left ?? now - DAY, now).filter((x) => x.id !== 'move' && x.id !== 'funding');
+  if (!home || sum.is === 'loading') return <div className="pending">Reading your account…</div>;
+  const told = home === 'missing' ? null : home.toldOf(p, asked);
+  if (!told && sum.is === 'unknown')
+    return (
+      <div className="inkAnswer" role="status">
+        <b>I can’t tell right now</b>
+        <small>{sum.why}</small>
+      </div>
+    );
+  if (!told) return <NoMatches asked={asked} clear={clear} />;
+  return (
+    <Said told={told}>
+      {told.page?.[1].k === 'away' && happened.length > 0 && (
+        <>
+          <small>
+            {left === null ? 'In these 24 hours' : 'In the meantime'}
+            {/* a trade can have made more than the account did since then, or less: it began before */}
+            {happened.some((x) => x.trade) && ', each trade since it opened'}
+          </small>
+          {happened.slice(0, SHOWN).map((x) => (
+            <Pair key={x.id} name={x.words}>
+              {x.figure && <span className={tone(x.figure.sign)}>{x.figure.text}</span>}
+            </Pair>
+          ))}
+          {happened.length > SHOWN && <small>{happened.length - SHOWN} more in History</small>}
+        </>
+      )}
+    </Said>
+  );
+}
+const SHOWN = 5;
 
 function NoMatches({ asked, clear }: { asked: string; clear: () => void }) {
   const p = usePlug();
@@ -100,5 +156,11 @@ export function Answer({ text, clear }: { text: string; clear: () => void }) {
         ))}
       </div>
     );
-  return asksSafe(asked) ? <Safe asked={asked} clear={clear} /> : <NoMatches asked={asked} clear={clear} />;
+  if (asksSafe(asked)) return <Safe asked={asked} clear={clear} />;
+  // Of an account somebody only looks at, nobody knows when they left it.
+  return asksMissed(asked) && val(p.who.read())?.as === 'person' && p.mode !== 'watching' ? (
+    <Missed asked={asked} clear={clear} />
+  ) : (
+    <NoMatches asked={asked} clear={clear} />
+  );
 }

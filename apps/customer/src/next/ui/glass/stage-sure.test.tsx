@@ -357,7 +357,7 @@ test('several orders of one press: one without an answer is no tick, and says wh
   const part = (market: string, state: string) => ({ market, state, words: `Close ${market}` });
   show(
     { do: 'close all' } as Draft,
-    { result: 'accepted', filled: '0', parts: [part('BTC-PERP', 'done'), part('ETH-PERP', 'unanswered')] } as never,
+    { result: 'accepted', filled: '0', orders: [], parts: [part('BTC-PERP', 'done'), part('ETH-PERP', 'unanswered')] } as never,
     filtered(),
   );
   expect(box.textContent).toContain('Not every answer is here yet');

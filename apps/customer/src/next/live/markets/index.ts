@@ -2,7 +2,7 @@
 import type { Candle, Known, Live, Market, MarketId, Position, Quote, Time, Trade } from '../../plug';
 import type { Asset, Back, Board, Facts, MarketsPart, Moved, Paths } from '../../plug/markets';
 import { asKnown } from '../market';
-import { all, has, live, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { all, derive, has, live, LOADING, perKey, type Answer, type Get, type Pace, type Store } from '../store';
 import { farthestDays, type FarthestDays } from '../../base/worst-day';
 import type { Untold } from '../trades-of';
 import { assetsOf, find } from './assets';
@@ -100,31 +100,46 @@ export function createMarkets(reads: MarketReads): MarketPart {
   const boarded = paced<Board>(5_000, reads.now);
   let lastBoardKey: { list: unknown; days: unknown; slices: unknown; prices: unknown; markets: unknown; without: unknown } | null = null;
   let boardToken = 0;
-  const board: Live<Board> = live(everywhere, (get) => {
-    const [pasts, prices, markets] = [past(get), get(reads.prices), asKnown(get(reads.markets))];
-    const days = get(reads.days);
-    const without = has(days) ? undefined : days.missing === 'loading' ? 'reading' : 'unread';
-    return all([everything(get), quoted(get)], (list, quotes) => {
-      const mVal = has(markets) ? markets.value : null;
-      if (
-        !lastBoardKey ||
-        lastBoardKey.list !== list ||
-        lastBoardKey.days !== pasts.days ||
-        lastBoardKey.slices !== pasts.slices ||
-        lastBoardKey.prices !== prices ||
-        lastBoardKey.markets !== mVal ||
-        lastBoardKey.without !== without
-      ) {
-        lastBoardKey = { list, days: pasts.days, slices: pasts.slices, prices, markets: mVal, without };
-        boardToken += 1;
-      }
-      return boarded(boardToken, () => {
-        const by = new Map(mVal ? mVal.map((one) => [one.id, one]) : []);
-        const made = boardOf(list, quotes, { market: (id) => by.get(id), pasts, now: reads.now(), prices });
-        return without ? { ...made, without } : made;
+  /**
+   * Its lists, prices and past days come one after the other while the app opens, and for each of them four hundred markets were worked out again, in the
+   * same second in which a person waits for their own figures. Now that is done at most twice a second, and at once when there was no board yet.
+   */
+  const boardPace: Pace = {
+    everyMs: 500,
+    but: derive((get) => {
+      const days = get(reads.days);
+      return `${has(everything(get)) && has(quoted(get))} ${has(days) || days.missing}`;
+    }),
+  };
+  const board: Live<Board> = live(
+    everywhere,
+    (get) => {
+      const [pasts, prices, markets] = [past(get), get(reads.prices), asKnown(get(reads.markets))];
+      const days = get(reads.days);
+      const without = has(days) ? undefined : days.missing === 'loading' ? 'reading' : 'unread';
+      return all([everything(get), quoted(get)], (list, quotes) => {
+        const mVal = has(markets) ? markets.value : null;
+        if (
+          !lastBoardKey ||
+          lastBoardKey.list !== list ||
+          lastBoardKey.days !== pasts.days ||
+          lastBoardKey.slices !== pasts.slices ||
+          lastBoardKey.prices !== prices ||
+          lastBoardKey.markets !== mVal ||
+          lastBoardKey.without !== without
+        ) {
+          lastBoardKey = { list, days: pasts.days, slices: pasts.slices, prices, markets: mVal, without };
+          boardToken += 1;
+        }
+        return boarded(boardToken, () => {
+          const by = new Map(mVal ? mVal.map((one) => [one.id, one]) : []);
+          const made = boardOf(list, quotes, { market: (id) => by.get(id), pasts, now: reads.now(), prices });
+          return without ? { ...made, without } : made;
+        });
       });
-    });
-  });
+    },
+    boardPace,
+  );
 
   const paths = perKey((back): Live<Paths> => {
     const kept: Kept = new Map();

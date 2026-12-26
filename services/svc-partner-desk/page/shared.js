@@ -1,0 +1,249 @@
+/** What more than one room uses: the state of the page, its panes and presses, signing in, and what a member and a leader may do. */
+import { h, put, s, short, utc } from './kit.js';
+import { go, root } from './page.js';
+import { browserWallet, hasBrowserWallet, madeWallet, person, signIn, signOut } from './person.js';
+import { D, isPractice, now } from './service.js';
+
+export const HOST = location.host,
+  DAY = 86_400_000,
+  HOUR = 3_600_000;
+export const state = { room: 'beside', desk: null, part: 60_000, day: null, lit: null, invite: null, post: null };
+export const cents = (v) => Number(D.say(typeof v === 'bigint' ? v : D.of(v)));
+export const today = () => utc(now()).slice(0, 10),
+  after = (d) => utc(Date.parse(d) + DAY).slice(0, 10);
+
+export const toast = (words) => {
+  document.querySelector('.toast')?.remove();
+  const t = h('div.toast', { role: 'status' }, words);
+  root.append(t);
+  setTimeout(() => t.remove(), 2600);
+};
+export async function copy(text, words) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const a = h('textarea', { style: 'position:fixed;opacity:0' });
+    a.value = text;
+    document.body.append(a);
+    a.select();
+    document.execCommand('copy');
+    a.remove();
+  }
+  toast(words);
+}
+export const Pane = (cls, title, beside, ...kids) =>
+  h(
+    `section.pane${cls}`,
+    { 'data-pane': '' },
+    title
+      ? h('div.title', null, h('h2', null, title), beside ? (typeof beside === 'string' ? h('span.dim', null, beside) : beside) : null)
+      : null,
+    ...kids,
+  );
+export const KV = (name, value, cls = '') => h(`div.kv${cls}`, null, h('span', null, name), h('b', null, value));
+export const Press = (words, onclick, cls = '.press.quiet') => h(`button${cls}`, { type: 'button', onclick }, words);
+/** On a phone a long list begins short. */
+export const AllOf = () =>
+  h(
+    'button.press.quiet.phone-only.all-of',
+    {
+      type: 'button',
+      onclick: (e) => {
+        e.currentTarget.previousSibling.classList.add('all');
+        e.currentTarget.remove();
+      },
+    },
+    'Show all of them',
+  );
+/** One press, one answer: what went wrong stands where it was pressed. */
+export function Act(words, run, box, cls = '.main-do') {
+  const b = h(
+    `button${cls}`,
+    {
+      type: 'button',
+      onclick: async () => {
+        if (b.disabled) return;
+        b.disabled = true;
+        b.setAttribute('aria-busy', 'true');
+        put(box);
+        try {
+          await run();
+        } catch (e) {
+          if (e?.message) put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+        } finally {
+          b.disabled = false;
+          b.removeAttribute('aria-busy');
+        }
+      },
+    },
+    words,
+  );
+  return b;
+}
+/** The window of a wallet that was made in this browser: it says what is signed, and nothing happens without a yes. Any other wallet has its own. */
+function asks({ title, address, raw, rows = [], yes = 'Sign' }) {
+  return new Promise((ok, no) => {
+    const done = (f) => {
+        over.remove();
+        removeEventListener('keydown', key);
+        f();
+      },
+      key = (e) => e.key === 'Escape' && done(() => no(new Error('')));
+    const sign = Press(yes, () => done(ok), '.main-do');
+    const over = h(
+      'div.sheet-over',
+      { onclick: (e) => e.target === over && done(() => no(new Error(''))) },
+      h(
+        'div.sheet',
+        { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+        h('h3', null, title),
+        h('p.from', null, `${short(address)} on ${HOST}`),
+        raw ? h('div.raw', null, raw) : null,
+        rows.map(([a, b]) => KV(a, b)),
+        h(
+          'div.acts',
+          null,
+          Press('Not now', () => done(() => no(new Error(''))), '.press.quiet'),
+          sign,
+        ),
+      ),
+    );
+    root.append(over);
+    addEventListener('keydown', key);
+    sign.focus();
+  });
+}
+/** One of the two wallets of this browser: a leader can't trade in their own group, so each side has its own. */
+const made = (side) => madeWallet(side, asks);
+/** The press that signs in and then does something, and beside it the way for somebody without a wallet. `side`: leader or member. */
+export function Enter(words, side, run, box) {
+  // A wallet made here leads or trades, never both: with the other one signed in, this press changes over.
+  if (person.wallet && (person.wallet.own || person.wallet.side === side))
+    return [
+      Act(words, run, box),
+      box,
+      h(
+        'p.small',
+        { style: 'margin-top:11px' },
+        `Signed in with ${short(person.wallet.address)}. `,
+        h(
+          'button.text',
+          {
+            type: 'button',
+            onclick: async () => {
+              await signOut();
+              go(state.room);
+            },
+          },
+          'Use another wallet',
+        ),
+      ),
+    ];
+  const own = Act(
+    words,
+    async () => {
+      await signIn(await browserWallet());
+      await run();
+    },
+    box,
+  );
+  const here = async () => {
+    put(box);
+    try {
+      await signIn(made(side));
+      put(box, h('p.small', { role: 'status', style: 'margin-top:9px' }, 'One moment…'));
+      await run();
+      put(box);
+    } catch (e) {
+      if (e?.message) put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+    }
+  };
+  if (isPractice())
+    return [
+      Act(
+        words,
+        async () => {
+          await signIn(made(side));
+          await run();
+        },
+        box,
+      ),
+      box,
+      h(
+        'p.small',
+        { style: 'margin-top:11px' },
+        'The page makes you a wallet, with $5,000 in it that isn’t real. It lies in this browser only, so never send money to it.',
+        hasBrowserWallet()
+          ? [
+              ' Or ',
+              h(
+                'button.text',
+                {
+                  type: 'button',
+                  onclick: () =>
+                    browserWallet()
+                      .then(signIn)
+                      .then(run)
+                      .catch((e) => e?.message && put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message))),
+                },
+                'use your own',
+              ),
+              '.',
+            ]
+          : null,
+      ),
+    ];
+  return [
+    own,
+    box,
+    h(
+      'p.small',
+      { style: 'margin-top:11px' },
+      hasBrowserWallet() ? 'Or only look around, ' : 'No wallet in this browser? ',
+      h('button.text', { type: 'button', onclick: here }, 'use one made here'),
+      '. It lies in this browser only, so never send money to it.',
+    ),
+  ];
+}
+/** The link into a group. With the mark of a post, the leader sees how many came by that post. */
+export const linkFor = (desk, post) => `${location.origin}/#invite=${desk.inviteCode}${post ? `&post=${post}` : ''}`;
+
+/** What a leader is told about somebody, said once and drawn as it stands in the leader's list. Two sentences: what they see, and what nobody can hide. */
+/** The service's own sentence, with the group's name in it. */
+export const Told = (group) => group.terms.words.find((w) => w.startsWith('Your leader sees'))?.replace('Your leader', group.name) ?? null;
+export const AsSeen = (name) =>
+  h(
+    'div.as-seen',
+    null,
+    h('small', null, `All ${name} sees of a member:`),
+    h(
+      'div.item',
+      null,
+      h('span.name', null, 'Member 7'),
+      h('span.state', null, h('i.far', { 'aria-hidden': 'true' }, h('i.on'), h('i.on'), h('i.on')), 'trades'),
+      h('span.n', null, 'about $12'),
+    ),
+  );
+/** Who can do what. The question every member has, in one picture. */
+export function Can(leader) {
+  const y = () =>
+      h(
+        'span.yes',
+        null,
+        s('svg', { viewBox: '0 0 16 16', role: 'img', 'aria-label': 'yes' }, s('path', { d: 'M3.5 8.300 6.700 11.500 12.700 4.900' })),
+      ),
+    n = () => h('span.nope', null, s('svg', { viewBox: '0 0 16 16', role: 'img', 'aria-label': 'no' }, s('path', { d: 'M4.500 8h7' }))),
+    rows = [
+      ['Take money out', y, n, n],
+      ['Trade in your name', y, n, n],
+      ['Raise the fee', y, n, n],
+      ['See your trades', y, n, y],
+    ];
+  return h(
+    'div.can',
+    null,
+    h('span.what'),
+    ['You', leader, 'INTAFACED'].map((x) => h('span.top-of', null, h('span', { title: x }, x))),
+    rows.flatMap(([t, ...c]) => [h('span.rule'), h('span.what', null, t), ...c.map((f) => h('span', null, f()))]),
+  );
+}

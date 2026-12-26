@@ -190,7 +190,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     unread = x?.change == null || !owns || (bare.length > 0 && bare.length === owns.length),
     wait = counted === 'unread' || x?.change === null ? 'Can’t be read now' : 'Reading…',
     // What ends or fills on the way is said with the sum it belongs to, and not alone.
-    ends = x?.ends ?? [],
+    ends = [...(x?.ends ?? []), ...(x?.opened ?? [])],
     own = x?.own ?? [],
     of = (e: string): string =>
       ends
@@ -200,7 +200,8 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     stops = [of('stop'), ...ownAt(own, 'stop')].filter(Boolean).join(', '),
     targets = [of('target'), ...ownAt(own, 'target')].filter(Boolean).join(', '),
     gone = forced(of('liquidation') ? [of('liquidation')] : [], x?.unsure ?? false),
-    fills = onTheWay(plug, ends, own),
+    fills = x ? onTheWay(plug, x) : '',
+    unsaid = x ? notCounted(plug, x) : '',
     // The coin share is the difference between displayed dollars, including at negative half dollars.
     all = unread ? null : round(x.change, 0, 'half-up'),
     trades = x?.trades == null ? null : round(x.trades, 0, 'half-up'),
@@ -224,6 +225,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
+      {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}
       {gone ? (
         <Pair name="Closed by force" t="down">
           {gone}
@@ -238,10 +240,10 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   );
 }
 /** What fills before the prices are there: "BTC buy at 46,860". A stop or a target that closes only a part stands here too, because the trade doesn’t end at it. */
-export const onTheWay = (plug: Plug, ends: If['ends'], own: If['own']): string => {
+export const onTheWay = (plug: Plug, { ends, own, opened }: Pick<If, 'ends' | 'own' | 'opened'>): string => {
   const at = (market: string | null, price: Dec): string => priced(market ? (marketsBy(plug).get(market) ?? null) : null, price);
   return [
-    ...ends.flatMap((e) =>
+    ...[...ends, ...opened].flatMap((e) =>
       (e.met ?? []).flatMap((x) => (x.what !== e.ends ? [`${baseOf(plug, e.market)} ${x.what} at ${at(e.market, x.price)}`] : [])),
     ),
     ...own.flatMap((c) =>
@@ -249,6 +251,9 @@ export const onTheWay = (plug: Plug, ends: If['ends'], own: If['own']): string =
     ),
   ].join(', ');
 };
+/** The markets where an order waits that would open a trade, and nobody can say what that makes. */
+export const notCounted = (plug: Plug, { opened }: Pick<If, 'opened'>): string =>
+  opened.flatMap((o) => (o.profit === null ? [baseOf(plug, o.market)] : [])).join(', ');
 /** The coins that are all sold on the way there: at a stop, or by a sale that waited. */
 export const ownAt = (own: If['own'], e: 'stop' | 'target'): string[] => own.flatMap((c) => (c.ends === e ? [`${c.asset} you own`] : []));
 /** The words for a way down and a way up, as they are typed. */

@@ -37,6 +37,8 @@ export interface QuestionFacts {
   cover?: { short: Dec; through: string | null } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
   safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer'> | null;
+  /** What can still leave for safe money although a forced close comes nearer. Worked out only when the answer is about that. */
+  spare?: () => SafeMoneyStatus['moveOffer'];
   /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
   /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
@@ -51,7 +53,7 @@ export interface Reply {
   market: MarketId | null;
   /** It is about safe money that is short, so Money's own offer goes with it. */
   safe?: true;
-  /** The trade is too large for one order: a single stop would not close it, so none is offered with this. */
+  /** No single stop is offered with this, because the trade is too large for one order or its market takes too little of it. The button shows the trade. */
   large?: true;
 }
 const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string | null = null, market: MarketId | null = null): Reply => ({
@@ -195,15 +197,22 @@ function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
 
 /** Safe money that Money calls short, and how much of it Money offers to move. */
 function shortSafe(f: QuestionFacts, no: string, de: boolean): Reply | null {
-  const { shortfall = null, inTransitToSafe = null, moveOffer = null } = f.safe ?? {};
+  const { shortfall = null, inTransitToSafe = null } = f.safe ?? {};
   if (!valid(shortfall) || sign(shortfall) <= 0) return null;
   const short = cents(shortfall, de, 'ceil');
   const leaving = valid(inTransitToSafe) && sign(inTransitToSafe) > 0 ? cents(inTransitToSafe, de, 'floor') : null;
-  const why = de
+  const said = de
     ? `Deinem sicheren Geld fehlen ${short}` + (leaving ? `, ${leaving} sind schon unterwegs` : '')
     : `Your safe money is ${short} short` + (leaving ? `, with ${leaving} already on its way` : '');
-  const move = moveOffer && valid(moveOffer.amount) ? cents(moveOffer.amount, de, 'floor') : null;
-  return { ...reply(no, 'no', why, move && (de ? `${move} verschieben` : `Move ${move}`)), safe: true };
+  const [free, spare] = [f.safe?.moveOffer ?? null, f.spare?.() ?? null];
+  const offer = free ?? spare;
+  const move = offer && valid(offer.amount) ? cents(offer.amount, de, 'floor') : null;
+  // Home never offers this one, because a forced close comes nearer. Whoever asks gets it, with what it does.
+  const cost = de
+    ? `${move} herauszunehmen lässt weniger Geld hinter deinen Trades, aber jeder Stopp hält noch`
+    : `Moving ${move} out leaves less money behind your trades, but every stop still holds`;
+  const todo = de ? (move ? `${move} verschieben` : 'Sicheres Geld zeigen') : move ? `Move ${move}` : 'Show safe money';
+  return { ...reply(no, 'no', move && !free ? `${said}. ${cost}` : said, todo), safe: true };
 }
 
 function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Reply {
@@ -255,6 +264,13 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
         ? `Der Trade ist zu groß für einen Auftrag und braucht ${parts} ${side === 'short' ? 'Auto-Ausstiege' : 'Auto-Verkäufe'} über je ${grouped(each, '.', ',')} ${name}`
         : `It is too large for one order, so it needs ${parts} ${stopNoun(side)}s of ${grouped(each, ',', '.')} ${name} each`;
       return { ...reply(no, 'no', `${bare}. ${many}`, de ? `${name} zeigen` : `Show ${name}`, market), large: true };
+    }
+    // No stop can be named for it now, for example because its market takes too little at once. What it can cost is known all the same.
+    const nameless = !fix && /^(\S+) has no (?:stop|auto-(?:sell|close))/i.exec(walk.line)?.[1];
+    const bare = nameless ? f.positions?.find((p) => coin(p.market) === nameless)?.market : undefined;
+    if (bare) {
+      const words = first((!de && unprotectedReason(bare, f)) || askNoStopReason(coin(bare), sideOf(bare, f), de));
+      return { ...reply(no, 'no', words, de ? `${coin(bare)} zeigen` : `Show ${coin(bare)}`, bare), large: true };
     }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const side = sideOf(market, f);
@@ -414,7 +430,9 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
         );
       const name = coin(closest.market),
         price = amount(closest.liquidation!, de),
-        distance = mul(closest.room!, '100', 'half-up').replace('.', de ? ',' : '.');
+        // Never farther than it is.
+        room = mul(closest.room!, '100', 'floor'),
+        distance = grouped(round(room, cmp(room, '1') < 0 ? 2 : 1, 'floor'), de ? '.' : ',', de ? ',' : '.');
       return reply(
         say(
           `${name} is closest to a forced close at ${price}, ${distance}% away`,

@@ -192,11 +192,14 @@ export class Liquid {
   private lose = (e: Event): void => {
     e.preventDefault();
     this.lost = true;
+    // Chrome paints a canvas without graphics white.
+    this.canvas.style.visibility = 'hidden';
   };
   private back = (): void => {
     this.lost = false;
     this.tex = [];
     this.build();
+    this.canvas.style.visibility = '';
     this.fresh = false;
     this.touch();
   };

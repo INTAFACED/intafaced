@@ -220,15 +220,22 @@ export function isValidLine(line: Line, now: Time): boolean {
   return true;
 }
 
+/** True for the optional one-time suggestion to set a daily limit after a loss (not a reached/unread limit). */
+export const isDayLimitOffer = (line: Pick<Line, 'moment' | 'press'>): boolean =>
+  line.moment === 'day' && isOpen(line.press) && line.press.open === 'day-limit';
+
+const effectiveRank = (line: Pick<Line, 'moment' | 'urgency' | 'press'>): number =>
+  isDayLimitOffer(line) ? URGENCY_RANK['safe-money'] + 0.5 : URGENCY_RANK[urgencyOf(line)];
+
 /**
  * Deterministic ordering between two valid lines (negative means `a` speaks before `b`):
- * 1. Higher urgency tier (`forced` < `unprotected` < `day-limit` < `safe-money` < `win`)
+ * 1. Higher urgency tier (`forced` < `unprotected` < reached `day-limit` < `safe-money` < optional `day:offer` < `win`)
  * 2. More pressing moment within the same tier (`loss` before `before` before `start`)
  * 3. Larger exact `Dec` `stake` (never floats)
  * 4. Deterministic `id` order so the same set of candidates always yields the same winner
  */
 export function compareLines(a: Line, b: Line): -1 | 0 | 1 {
-  const tierDiff = URGENCY_RANK[urgencyOf(a)] - URGENCY_RANK[urgencyOf(b)];
+  const tierDiff = effectiveRank(a) - effectiveRank(b);
   if (tierDiff !== 0) return tierDiff < 0 ? -1 : 1;
   const momentDiff = MOMENT_RANK[a.moment] - MOMENT_RANK[b.moment];
   if (momentDiff !== 0) return momentDiff < 0 ? -1 : 1;

@@ -5,10 +5,12 @@
  */
 export const HELD = 'film-held';
 export const STILL = 'film-still';
-let first = false;
+let first = false,
+  at: number | null = null;
 
 /** Before anything on the page is measured. Does nothing for everybody else. */
 export function letSee(): void {
+  at ??= performance.now();
   const waits = [HELD, STILL].flatMap((id) => document.getElementById(id) ?? []);
   if (!waits.length) return;
   for (const one of waits) one.remove();
@@ -17,3 +19,5 @@ export function letSee(): void {
 }
 /** Whether what is drawn right now is the first picture they see of us. It stands there at once, and nothing comes in from an edge. */
 export const firstPicture = (): boolean => first;
+/** When ours began to stand here. Null: they still look at the picture before it. */
+export const stoodAt = (): number | null => at;

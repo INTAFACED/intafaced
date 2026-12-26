@@ -123,7 +123,7 @@ function mine(profile: 'full' | 'empty' | 'multi_yesterday' = 'full'): Mine {
     lastRisk: null,
     money: {
       equity: parse(profile === 'empty' ? '10000' : '29212.63'),
-      free: parse(profile === 'empty' ? '10000' : '22051.96'),
+      free: () => parse(profile === 'empty' ? '10000' : '22051.96'),
     },
     trades,
     now: NOW,
@@ -144,6 +144,20 @@ function run(line: string, opts: { profile?: 'full' | 'empty' | 'multi_yesterday
   const { profile = 'full', here = null, ...how } = opts;
   return say(mine(profile), look, listed, line, here, how);
 }
+
+// Catches: a part of what somebody can use worked out from nothing, where the exchange doesn't say how much that is.
+it('a part of what isn’t known is no size, and it says so', () => {
+  const line = 'long btc 10% stop 44000';
+  const [known, unknown] = [mine('full'), { ...mine('full'), money: { equity: parse('29212.63'), free: () => null } }];
+  expect(say(known, look, listed, line, null, {}).draft).toMatchObject({ do: 'open', size: { in: 'quote', amount: '2205.2' } });
+  const said = say(unknown, look, listed, line, null, {});
+  expect(said.draft).toBeNull();
+  expect(said.problems).toMatchObject([
+    { field: 'size', words: 'What you can use isn’t known right now, so a part of it can’t be worked out.', weight: 'stops' },
+  ]);
+  // The size of the loss is a part of what the account is worth, and that is known.
+  expect(say(unknown, look, listed, 'long btc risk 1% stop 44000', null, {}).draft).toMatchObject({ size: { in: 'risk' } });
+});
 
 describe('spoken trades', () => {
   describe('zero-wrong-trade safety invariants', () => {

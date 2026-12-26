@@ -262,6 +262,11 @@ function read(s: Seen, q: Question): Row {
       reads ||= never || [p.dangers, p.lines?.now, safe].some(coming);
       const own = current(safe);
       facts.safe = own;
+      let spared: ReturnType<NonNullable<typeof facts.spare>> | undefined;
+      facts.spare = () => {
+        if (own?.moveOffer || facts.walk?.is !== 'go') return null;
+        return (spared ??= p.safeMoney?.spare?.() ?? null);
+      };
       const { target = null, outsideSafe = null } = own ?? {};
       unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
     }
@@ -310,15 +315,16 @@ function read(s: Seen, q: Question): Row {
       : null;
   // Home may be speaking of something else, or was told "Later". Whoever asks still gets Money's own offer, the same one Home would make.
   const shortBy = answer.safe ? facts.safe : null;
+  const moves = shortBy && (shortBy.moveOffer ?? facts.spare?.() ?? null);
   const moving: Line | null =
-    shortBy?.moveOffer && shortBy.shortfall
+    moves && shortBy?.shortfall
       ? {
           id: 'start:safe-shortfall',
           moment: 'start',
           urgency: 'safe-money',
           words: answer.why,
           button: answer.todo,
-          press: shortBy.moveOffer.draft,
+          press: moves.draft,
           stake: shortBy.shortfall,
           until: null,
         }
@@ -391,14 +397,21 @@ function read(s: Seen, q: Question): Row {
   ) {
     acts.push({ id: 'review', title: answer.todo, do: sendMoney(s, press) });
   }
-  const offers = stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined;
-  const offer = offers ? { ...press, stop: null } : canShrink ? shrinkDraft : press;
+  // Nothing can leave now, or nobody can tell how much. What there is to know about it stands with the safe money itself.
+  const { visit } = s.host;
+  if (answer.safe && !moves && answer.todo && visit)
+    acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => visit({ room: 'money', part: 'safe' }) } });
+  const share = canShrink ? shrinkDraft.share : null;
+  const offers = share ?? (stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined);
+  const offer = share !== null ? { ...shrinkDraft, share: null } : offers ? { ...press, stop: null } : press;
+  // A button that names what the stop would cost names it anew with every price. That alone is no other offer.
+  const closer = stop && facts.walk?.is === 'not yet' && facts.walk.fix?.do === 'protect' && facts.walk.fix.market === answer.market;
+  const costs = closer ? facts.walk?.fixLoss : undefined;
+  const says = costs ? `closer|${facts.walk?.tighten?.length ?? 1}` : todo;
   // The same stop on the same market is one offer, whichever reader it came from: the walk is often there a moment before the line Home shows.
   const means =
     `question|${q.intent}` +
-    (acts.length && (offered || canShrink)
-      ? '|' + (stop ? todo : canShrink ? answer.todo! : offered!.id) + '|' + JSON.stringify(offer)
-      : '');
+    (acts.length && (offered || canShrink) ? '|' + (stop ? says : canShrink ? 'cut' : offered!.id) + '|' + JSON.stringify(offer) : '');
   // The amount the sentence brought along, where Home's own line speaks for that trade. Else both take it from the same place.
   const spoke = line && !line.unread && line.moment === 'leave' && line.market === answer.market ? line.stake : null;
   const picture = PICTURED.has(q.intent)
@@ -423,6 +436,7 @@ function read(s: Seen, q: Question): Row {
     note: '',
     means: asks ? `${means}|fall` : means,
     ...(offers && { offers }),
+    ...(costs && { costs }),
     ...(picture && { picture }),
     word: null,
     thing: { is: 'step' },

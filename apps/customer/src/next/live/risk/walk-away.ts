@@ -1,15 +1,31 @@
 /** Loaded only for the 24-hour answer or shared-money stop sizing, keeping the home bundle light. */
 import type { WorstDay } from '../../night/rows';
-import type { Dec, MarketId } from '../../plug';
+import type { Dec, Draft, MarketId } from '../../plug';
 import type { Walk } from '../../plug/waits';
 import type { Get } from '../store';
 import type { Around } from './dangers';
 import { lightReading, reading } from './own';
-import { testedStopsOf, walkOf } from './walk';
+import { goesWithout, testedStopsOf, walkOf } from './walk';
 
-export function check(get: Get, about: Around, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Walk | undefined {
+/** `was`: what the last check of the same account offered. */
+export function check(
+  get: Get,
+  about: Around,
+  worstDay?: Readonly<Record<MarketId, WorstDay>> | null,
+  was?: Draft | null,
+): Walk | undefined {
   const own = reading(get, about);
-  return own ? walkOf(own, worstDay) : undefined;
+  return own ? walkOf(own, worstDay, was) : undefined;
+}
+
+/** Null: it doesn't say "You can go" now. Else whether it still would once that much has left trading. */
+export function checkWithout(
+  get: Get,
+  about: Around,
+  worstDay?: Readonly<Record<MarketId, WorstDay>> | null,
+): ((out: Dec) => boolean) | null {
+  const own = reading(get, about);
+  return own && walkOf(own, worstDay).is === 'go' ? (out) => goesWithout(own, out) : null;
 }
 
 export function checkStops(get: Get, about: Around, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Record<MarketId, Dec> {

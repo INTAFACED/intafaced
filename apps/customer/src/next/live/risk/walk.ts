@@ -447,6 +447,21 @@ export function testedStopsOf(own: Own, worstDay?: Readonly<Record<MarketId, Wor
   return collectStops(own, account, answer.why, markets, ready, worstDay);
 }
 
+/**
+ * Whether nothing would be missing once `out` dollars have left the money its trades share, asked of the same judge. The exchange still
+ * shows the forced closes of now, so the judge doubts its own of then. That doubt is ours: only what is missing counts.
+ */
+export function goesWithout(own: Own, out: Dec): boolean {
+  const less = (amount: string): string => text(of(amount) - of(out));
+  const then: Own = {
+    ...own,
+    crossEquity: own.crossEquity === null ? null : less(own.crossEquity),
+    dollars: own.dollars && { ...own.dollars, total: less(own.dollars.total) },
+  };
+  const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
+  return judged(then, accountOf(then, coins)).answer.why.length === 0;
+}
+
 /** A trade on money of its own can't cost more than that money. Whoever hears that its stop may not hold hears that too, rounded up to a cent. */
 function atWorst(one: VenuePosition | undefined): string | null {
   if (one?.marginMode !== 'isolated') return null;
@@ -454,7 +469,20 @@ function atWorst(one: VenuePosition | undefined): string | null {
   return left > ZERO ? ` At worst you lose the $${money(round(text(left), 2, 'ceil'))} set aside for it.` : null;
 }
 
-export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Walk {
+/**
+ * A stop is worked out in steps of a fifth, and a cent of the price can be enough for the next one. So the one that was offered last stays
+ * the offer for as long as the same trade needs one, no step lies between the two, and it still repairs what is missing.
+ */
+function offeredBefore(one: VenuePosition | undefined, was: Extract<Draft, { do: 'protect' }> | null, now: Dec): Dec | null {
+  if (!one || !was || was.market !== one.symbol || was.stop === now) return null;
+  const mark = of(one.markPrice);
+  const away = (stop: Dec): Scaled => (one.side === 'long' ? mark - of(stop) : of(stop) - mark);
+  const [before, then] = [away(was.stop), away(now)];
+  return before > ZERO && before * 4n >= then * 3n && before * 3n <= then * 4n ? was.stop : null;
+}
+
+/** `was`: what the last look at this account offered. */
+export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>> | null, was: Draft | null = null): Walk {
   const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
   const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
   const bare = unbacked(own, coins);
@@ -517,10 +545,21 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       const market = first.market === null ? undefined : markets.get(first.market);
       // More than one order of it would be needed, or it has to be made smaller first: then a price alone repairs nothing.
       if (market && first.price && !first.each && ready(market)) {
-        const stop = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
-        if (repairs(own, account, stop, { id: first.id, coin: first.market! }, worstDay)) {
+        const fresh = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
+        const before =
+          first.what === 'late stop' && !first.wide && was?.do === 'protect'
+            ? offeredBefore(
+                own.positions.find((one) => one.symbol === market),
+                was,
+                first.price,
+              )
+            : null;
+        const works = (one: typeof fresh): boolean => repairs(own, account, one, { id: first.id, coin: first.market! }, worstDay);
+        const kept = before === null ? null : { ...fresh, stop: before };
+        const stop = kept !== null && works(kept) ? kept : fresh;
+        if (stop === kept || works(fresh)) {
           if (first.what === 'late stop') {
-            const after = lossAfterStop(own, account, first.market!, first.price);
+            const after = lossAfterStop(own, account, first.market!, stop.stop);
             if (after) {
               fixLoss = after.loss;
               fixLossCount = after.count;

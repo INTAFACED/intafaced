@@ -619,6 +619,17 @@
     text-overflow: ellipsis;
   }
 }
+.glass .found .a-says {
+  padding: 2px 0 10px;
+  display: grid;
+  gap: 5px;
+  & p {
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--w2);
+    text-wrap: pretty;
+  }
+}
 .glass .found .a-none {
   padding: 15px 17px 16px;
   & p {
@@ -850,5 +861,30 @@
   & .look-do .main-do {
     --bh: 40px;
     --bf: 13px;
+  }
+}
+/* On half a screen the list and what the chosen line does get the room's whole width, wider than the line they hang from. */
+@media (max-width: 1020px) {
+  .glass .palette.open:has(.answer, .none) {
+    width: calc(100vw - 404px);
+  }
+  .glass .found {
+    right: auto;
+    width: min(680px, 100vw - 98px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+    & .hint {
+      max-width: calc(54% - 20px);
+    }
+  }
+}
+/* What is typed needs the line more than the names of the keys. */
+@media (max-width: 760px) {
+  .glass .palette.open {
+    & label > kbd {
+      display: none;
+    }
+    & .ghost {
+      overflow: hidden;
+    }
   }
 }

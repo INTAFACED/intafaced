@@ -74,16 +74,18 @@ const heldBook = perKey((market) =>
   read(`next-held-book:${market}`, (signal) => venue.read().book(market, BOOK_LINES, signal), 2 * MINUTE, undefined, VENUE_POLL_MS),
 );
 
-/** The same joined in steps of four leading figures, which reaches much further. Asked for only where the nearest lines don't hold the position. */
-const widerBook = perKey((symbol) =>
-  read(
-    `next-held-book-wide:${symbol}`,
-    (signal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures: '4' }, signal }),
-    2 * MINUTE,
-    undefined,
-    VENUE_POLL_MS,
-  ),
-);
+/** The same joined in steps of four leading figures, and of three, each of which reaches much further. Asked for only where the lines before don't hold the position. */
+const joinedBook = (name: string, figures: '4' | '3') =>
+  perKey((symbol) =>
+    read(
+      `${name}:${symbol}`,
+      (signal) => api.read().rest('/venue/book', venueBookReadSchema, { query: { symbol, figures }, signal }),
+      2 * MINUTE,
+      undefined,
+      VENUE_POLL_MS,
+    ),
+  );
+const WIDER = [joinedBook('next-held-book-wide', '4'), joinedBook('next-held-book-widest', '3')];
 type Lines = readonly { readonly price: string; readonly amount: string }[];
 const inAll = (lines: Lines) => lines.reduce((sum, { amount }) => add(sum, dec(amount) ?? ZERO), ZERO);
 /** The nearest lines, and behind the last of them the joined ones. The first of those may hold a part of what is there already, so it is left out. */
@@ -95,11 +97,17 @@ export function reaching(near: Lines, far: Lines, side: 'bids' | 'asks'): Lines 
 }
 function bookFor(get: Get, { symbol, side, size }: Pick<VenuePosition, 'symbol' | 'side' | 'size'>) {
   const near = answered(get(heldBook(symbol)));
+  if (!has(near)) return near;
   const against = side === 'long' ? 'bids' : 'asks';
-  if (!has(near) || inAll(near.value[against]) >= (dec(size) ?? ZERO)) return near;
-  const far = answered(get(widerBook(symbol)));
-  if (loading(far)) return far;
-  return has(far) ? { ...near, value: { ...near.value, [against]: reaching(near.value[against], far.value[against], against) } } : near;
+  let lines: Lines = near.value[against];
+  for (const wider of WIDER) {
+    if (inAll(lines) >= (dec(size) ?? ZERO)) break;
+    const far = answered(get(wider(symbol)));
+    if (loading(far)) return far;
+    if (!has(far)) break;
+    lines = reaching(lines, far.value[against], against);
+  }
+  return lines === near.value[against] ? near : { ...near, value: { ...near.value, [against]: lines } };
 }
 
 const loading = (one: Answer<unknown>): boolean => !has(one) && one.missing === 'loading';

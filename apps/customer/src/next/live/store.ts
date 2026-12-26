@@ -14,19 +14,68 @@ function unchanged(from: ReadonlyMap<Store<unknown>, unknown>): boolean {
   return true;
 }
 
+type Sources = ReadonlyMap<Store<unknown>, unknown>;
+/** For the `read` of each value that is worked out: the sources below it, and what they said when it came out as `seen`. Null: that isn't known. */
+const restsOn = new WeakMap<() => unknown, (seen: unknown) => Sources | null>();
+/**
+ * The sources below all of these. A figure of the account rests on a few of them along hundreds of ways, and at each new price every way was walked to
+ * see whether anything had changed. Now each source is asked once. Null: one of them changed in between, so only the whole way can tell.
+ */
+function sourcesOf(from: Sources): Sources | null {
+  const all = new Map<Store<unknown>, unknown>();
+  for (const [one, seen] of from) {
+    const below = restsOn.get(one.read);
+    const its = below ? below(seen) : new Map([[one, seen]]);
+    if (!its) return null;
+    for (const [source, said] of its) {
+      if (all.has(source) && all.get(source) !== said) return null;
+      all.set(source, said);
+    }
+  }
+  return all;
+}
+
+/**
+ * For a judgement over everything somebody has, such as whether their stops hold together on the worst day. It takes longer than all their figures, and at the
+ * next price it nearly always says the same. `but`: what it has to hear of at once, such as a trade, a stop or an order. For everything else, which is the
+ * prices, it is judged again at most once in `everyMs` while somebody watches. Whoever asks when nobody watches gets it as of now.
+ */
+export interface Pace {
+  readonly everyMs: number;
+  readonly but: Store<unknown>;
+}
+
 /**
  * A value worked out from other stores. It watches what `work` asked for the last time, so what it reads may depend on
  * what it read: first who is signed in, then that person's wallet, then the wallet's positions.
  */
-export function derive<T>(work: (get: Get) => T): Store<T> {
-  let made: { value: T; from: Map<Store<unknown>, unknown> } | null = null;
+export function derive<T>(work: (get: Get) => T, pace?: Pace): Store<T> {
+  let made: { value: T; from: Map<Store<unknown>, unknown>; sources: Sources | null } | null = null;
   /** The value changed and its watchers haven't heard yet: somebody else can read it first, so `made` can't tell. */
   let owed = false;
   const watchers = new Set<() => void>();
   const links = new Map<Store<unknown>, () => void>();
 
+  let paced: { readonly at: number; readonly but: unknown } | null = null;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  let hears: (() => void) | null = null;
+  /** How long what was judged last still stands. Nought: it is judged again now. */
+  const stands = (): number => {
+    if (!pace || !paced || !made || watchers.size === 0 || pace.but.read() !== paced.but) return 0;
+    const left = paced.at + pace.everyMs - performance.now();
+    return left > pace.everyMs ? 0 : Math.max(0, left);
+  };
+
   const read = (): T => {
-    if (made && unchanged(made.from)) return made.value;
+    if (made && stands() > 0) return made.value;
+    if (made) {
+      if (made.sources && unchanged(made.sources)) return made.value;
+      if (unchanged(made.from)) {
+        // a source says something else, and what stands on it came out the same
+        made.sources = sourcesOf(made.from);
+        return made.value;
+      }
+    }
     const from = new Map<Store<unknown>, unknown>();
     const value = work((one) => {
       if (!from.has(one)) from.set(one, one.read());
@@ -34,7 +83,8 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
     });
     const next = made ? (share(made.value, value) as T) : value;
     owed ||= made !== null && next !== made.value;
-    made = { value: next, from };
+    made = { value: next, from, sources: sourcesOf(from) };
+    if (pace) paced = { at: performance.now(), but: pace.but.read() };
     if (watchers.size > 0) link(from);
     return made.value;
   };
@@ -49,12 +99,22 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
   };
   const changed = () => {
     if (watchers.size === 0) return;
+    const left = stands();
+    if (left > 0) {
+      later ??= setTimeout(() => {
+        later = undefined;
+        changed();
+      }, left);
+      return;
+    }
     read();
     if (!owed) return;
     owed = false;
     for (const watcher of watchers) watcher();
   };
 
+  // one with a pace of its own can say something else than its sources, so whoever stands on it asks it itself
+  if (!pace) restsOn.set(read, (seen) => (made && made.value === seen ? made.sources : null));
   return {
     read,
     watch(onChange) {
@@ -64,12 +124,17 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
         read();
         owed = false;
         if (made) link(made.from);
+        if (pace) hears = pace.but.watch(changed);
       }
       return () => {
         watchers.delete(own);
         if (watchers.size > 0) return;
         for (const unlink of links.values()) unlink();
         links.clear();
+        hears?.();
+        hears = null;
+        clearTimeout(later);
+        later = undefined;
       };
     },
   };
@@ -277,7 +342,7 @@ export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: bool
  * as `old`, with the time it was true. `whose` says what it is about (a person's wallet, a market): when that changes,
  * the last answer was about something else and is gone.
  */
-export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>): Live<T> {
+export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<T>, pace?: Pace): Live<T> {
   let last: { whose: string; value: T; at: Time } | null = null;
   return derive<Known<T>>((get) => {
     const about = whose(get);
@@ -289,7 +354,7 @@ export function live<T>(whose: (get: Get) => string, work: (get: Get) => Answer<
     }
     if (last) return { is: 'old', value: last.value, at: last.at };
     return now.missing === 'loading' ? { is: 'loading' } : { is: 'unknown', why: now.why };
-  });
+  }, pace);
 }
 
 /** The same answer, about something worked out from it. */

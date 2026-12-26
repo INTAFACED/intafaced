@@ -9,7 +9,7 @@ import test from 'node:test';
 import { betaPaths, syncRooms } from './beta-host.mjs';
 import { frontRoom, viewerToken } from './beta-front.mjs';
 import { revokeInvited } from './beta-invited.mjs';
-import { envOf, keep, nextWait, roleSql, roomPaths, settingsOf } from './beta-rooms.mjs';
+import { envOf, keep, nextWait, offIn, pageOf, practiceOf, practiceUrl, roleSql, roomPaths, settingsOf } from './beta-rooms.mjs';
 import { ROOMS } from './beta-rooms-list.mjs';
 
 const folder = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beta-rooms-${name}-`));
@@ -124,10 +124,169 @@ test("a room gets nothing of the beta's own, and nobody can point it anywhere el
   assert.throws(() => envOf(ROOMS[0], { paths, dbPort: 18460, env }), /names elsewhere\.net/);
 });
 
+// Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.
+test('partner desks get the one word they share with the desk, and no other room and no other word', () => {
+  const paths = roomPaths(folder('shares'));
+  const all = () => ROOMS.map((one) => [one.name, envOf(one, { paths, dbPort: 18460, env: {} })]);
+  for (const [, own] of all()) assert.equal(own.INTERNAL_SERVICE_SECRET, undefined);
+  fs.mkdirSync(path.dirname(paths.stackSecrets), { recursive: true });
+  fs.writeFileSync(paths.stackSecrets, JSON.stringify({ internalService: 'TEST-the-whole-beta', tradePartnerDesk: 'TEST-these-two' }));
+  for (const [name, own] of all()) {
+    assert.equal(own.INTERNAL_SERVICE_SECRET, name === 'desks' ? 'TEST-these-two' : undefined);
+    assert.equal(own.INTERNAL_SERVICE_BODY_BIND, name === 'desks' ? 'require' : undefined, 'without it the service refuses to start');
+    assert.ok(!Object.values(own).includes('TEST-the-whole-beta'));
+  }
+});
+
+// Catches: practice that reaches a real network, a room that practises without the word that makes it the beta, a pretend network that lives on
+// without its room or the room without it, and tables that speak of a network that is gone.
+test('a room that practises stands on a network of our own, on a database of its own, and both begin and end together', async () => {
+  const paths = roomPaths(folder('practice'));
+  const url = 'postgres://svc_x:p@127.0.0.1:1/intafaced_local_test';
+  for (const one of ROOMS.filter((r) => r.practice)) {
+    assert.equal(one.settings[one.practice.setting], 'on');
+    const own = envOf(one, { paths, dbPort: 1, env: {} });
+    assert.equal(own.INTAFACED_BETA_POSTURE, 'test-networks');
+    for (const [name, value] of Object.entries(one.practice.settings)) {
+      assert.equal(own[name], value);
+      if (/^https?:/.test(value)) assert.equal(new URL(value).hostname, '127.0.0.1');
+    }
+    assert.deepEqual(offIn(one, paths), {});
+    assert.equal(new URL(practiceUrl(one, { epoch: '20261227010203004', url })).pathname, `/practice_${one.schema}_20261227010203004`);
+    fs.writeFileSync(path.join(paths.rooms, `${one.name}.env`), `${one.practice.setting}=\n`);
+    const real = envOf(one, { paths, dbPort: 1, env: {} });
+    assert.equal(real.INTAFACED_BETA_POSTURE, undefined, 'blank on the box brings the real test network back');
+    for (const [name, value] of Object.entries(one.practice.settings)) assert.notEqual(real[name], value);
+  }
+  assert.throws(() => practiceUrl(ROOMS[0], { epoch: '1; DROP', url }));
+
+  const repo = folder('practice-repo');
+  fs.mkdirSync(path.join(repo, 'services', ROOMS[0].service), { recursive: true });
+  const program = (script) =>
+    room('plays', {
+      settings: { PLAYS: 'on' },
+      practice: {
+        setting: 'PLAYS',
+        port: 1,
+        run: ['-e', script],
+        told: ({ keep: file }) => ({ KEPT: file }),
+        settings: {},
+        tells: ['contract'],
+      },
+    });
+  const plays = program(
+    'console.log("READY " + JSON.stringify({ epoch: "20261227000000000", contract: "0x1", DATABASE_URL: "other" })); setInterval(() => {}, 1000)',
+  );
+  const networks = [];
+  const rooms = [];
+  const one = keep(plays, {
+    paths,
+    say: () => undefined,
+    version: () => 'v1',
+    practise: () => (networks.push(practiceOf(plays, { paths, repo })), networks.at(-1)),
+    prepare: (_env, practice) => practice(),
+    sleep: () => turn(),
+    start: (env) => {
+      const runs = Object.assign(child(), { env });
+      runs.kill = () => setImmediate(() => runs.emit('exit', 0, null));
+      rooms.push(runs);
+      return runs;
+    },
+  });
+  await until(() => rooms.length === 1);
+  assert.match(rooms[0].env.DATABASE_URL, /\/practice_trader_record_20261227000000000$/, 'and no word of the network can name another one');
+  assert.equal(rooms[0].env.contract, '0x1');
+  assert.match(one.state.last, /in practice/);
+  networks[0].child.kill('SIGKILL');
+  await until(() => rooms.length === 2);
+  await one.stop();
+  assert.notEqual(networks[1].child.signalCode ?? networks[1].child.exitCode, null, 'none is left behind');
+
+  // One that never gets ready is an ordinary failure of this room, and ends with it.
+  for (const script of ['setInterval(() => {}, 1000)', 'process.exit(3)', 'console.log("READY nonsense"); setInterval(() => {}, 1000)']) {
+    const bad = program(script);
+    let last;
+    const lacks = keep(bad, {
+      paths,
+      say: () => undefined,
+      version: () => 'v1',
+      practise: () => (last = practiceOf(bad, { paths, repo, withinMs: 300 })),
+      prepare: (_env, practice) => practice(),
+      start: () => assert.fail('started without its network'),
+    });
+    await until(() => lacks.state.last.startsWith('not started') && (last.child.exitCode ?? last.child.signalCode) !== null);
+    await lacks.stop();
+  }
+});
+
+test("partner desks ask the exchange only while the beta's own desk trades elsewhere", async () => {
+  const paths = roomPaths(folder('share'));
+  const listed = ROOMS.find((one) => one.name === 'desks');
+  const desks = { ...listed, settings: { ...listed.settings, PARTNER_DESK_PRACTICE: '' } };
+  const share = () => envOf(desks, { paths, dbPort: 18460, env: {} }).VENUE_WEIGHT_PER_MINUTE;
+  const trades = (wanted, runsOn) => {
+    fs.writeFileSync(paths.userVenue, `${wanted}\n`);
+    fs.writeFileSync(paths.stackSettings, `LOCAL_STACK_PROFILE=x LOCAL_STACK_USER_VENUE=${runsOn} LOCAL_STACK_Y=1\n`);
+  };
+  assert.equal(share(), '', 'nothing known is not practice');
+  trades('practice', 'practice');
+  assert.equal(share(), '700');
+  const child_ = [];
+  const one = keep(desks, {
+    paths,
+    say: () => undefined,
+    version: () => 'v1',
+    prepare: async () => undefined,
+    start: (env) => {
+      const runs = Object.assign(child(), { share: env.VENUE_WEIGHT_PER_MINUTE });
+      runs.kill = () => setImmediate(() => runs.emit('exit', 0, null));
+      child_.push(runs);
+      return runs;
+    },
+  });
+  await until(() => child_.length === 1);
+  // Somebody asks for the test network. The stack still runs on practice, and the beta is taking a version: off at once.
+  trades('hl-testnet', 'practice');
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'updating' }));
+  one.look();
+  await until(() => child_.length === 2);
+  assert.deepEqual([child_[0].share, child_[1].share], ['700', '']);
+  assert.match(one.state.last, /VENUE_WEIGHT_PER_MINUTE is blank: the beta's own desk trades on the exchange's test network/);
+  trades('hl-testnet', 'hl-testnet');
+  fs.mkdirSync(paths.rooms, { recursive: true });
+  fs.writeFileSync(path.join(paths.rooms, 'desks.env'), 'VENUE_WEIGHT_PER_MINUTE=700\n');
+  assert.equal(share(), '', "the box's own file can't fill it either");
+  trades('practice', 'practice');
+  one.look();
+  await until(() => child_.length === 3);
+  assert.equal(child_[2].share, '700');
+  await one.stop();
+});
+
+test("a room is built here with everything that its service's own build makes", () => {
+  const repo = path.resolve(import.meta.dirname, '../..');
+  for (const { service } of ROOMS) {
+    const { scripts } = JSON.parse(fs.readFileSync(path.join(repo, 'services', service, 'package.json'), 'utf8'));
+    const page = pageOf(service);
+    const known = ['node ../../tooling/scripts/tsc.mjs -p tsconfig.json', ...(page === null ? [] : [`node ${page.join(' ')}`])];
+    assert.equal(scripts.build, known.join(' && '), service);
+  }
+  assert.equal(pageOf('svc-partner-desk')[0], 'page/make.mjs');
+});
+
 test('the names, ports and roles of the rooms are their own', () => {
   for (const of of [(r) => r.host, (r) => r.schema, (r) => r.service, (r) => r.name])
     assert.equal(new Set(ROOMS.map(of)).size, ROOMS.length);
-  const ports = [6210, 6211, 6220, 6221, 6290, 6291, 6295, ...ROOMS.flatMap((r) => [r.port, r.listen])];
+  const ports = [
+    6210,
+    6211,
+    6220,
+    6221,
+    6290,
+    6291,
+    6295,
+    ...ROOMS.flatMap((r) => [r.port, r.listen, ...(r.practice ? [r.practice.port] : [])]),
+  ];
   assert.equal(new Set(ports).size, ports.length);
   // The database has 60 connections, and the beta's own services and tools need most of them.
   assert.ok(ROOMS.reduce((sum, r) => sum + r.connections + 2, 0) <= 18);

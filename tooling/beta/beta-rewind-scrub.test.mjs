@@ -358,6 +358,139 @@ test('HTTP endpoint classification is allowlist-first and scrubs /api/v1/togethe
   assertZeroLeaks(text, { viewerEmail: s.realEmail, viewerToken: s.viewerSlug });
 });
 
+// Catches: a market's trading hours blanked like a sign-in, so that the replayed app refuses every list of markets; and a
+// sign-in, code or token slipping through under the names that stay (project-state#5648).
+test('trading hours and the decimals of a coin stay, and nothing else called session or token does', () => {
+  const s = buildPlantedSecrets();
+  const hours = {
+    known: true,
+    value: {
+      state: 'closed',
+      homeMarket: 'TEST exchange',
+      offHoursMode: { known: false },
+      offHoursBand: { known: false },
+      offHoursMaxLeverageBps: null,
+      reopensAt: '2026-12-28T14:30:00.000Z',
+      offHoursRule: { known: true, value: 'TEST rule' },
+    },
+  };
+  const kept = (session) => scrubDeep({ session }).session;
+  assert.deepEqual(kept(hours), hours);
+  assert.deepEqual(kept({ known: false }), { known: false });
+  assert.deepEqual(scrubDeep({ tokenDecimals: 6 }), { tokenDecimals: 6 });
+
+  for (const planted of [
+    s.jwt,
+    s.mailedCode,
+    { id: s.jwt },
+    { known: false, value: s.jwt },
+    { known: false, id: s.jwt },
+    { known: true, value: s.jwt },
+    { known: true, value: { state: s.jwt } },
+    { known: true, value: { ...hours.value, id: s.mailedCode } },
+    { known: true, value: { ...hours.value, token: s.jwt } },
+    [hours],
+  ]) {
+    assert.equal(kept(planted), REDACTED, JSON.stringify(planted));
+  }
+  // What stands inside the hours is scrubbed like everything else.
+  assert.equal(kept({ known: true, value: { ...hours.value, homeMarket: s.realEmail } }).value.homeMarket, REDACTED);
+  assert.equal(kept({ known: true, value: { ...hours.value, schedule: { token: s.mailedCode } } }).value.schedule.token, REDACTED);
+  for (const planted of [Number(s.mailedCode), s.mailedCode, '6', 19, -1, 1.5]) {
+    assert.equal(scrubDeep({ tokenDecimals: planted }).tokenDecimals, REDACTED, String(planted));
+  }
+  assert.equal(scrubDeep({ token: '6' }).token, REDACTED);
+});
+
+// Catches: the address or the name of an account somebody copied on a tape (project-state#5648).
+test('of the copied account a tape keeps only that there is none', () => {
+  const s = buildPlantedSecrets();
+  const none = { reading: null, stands: PUBLIC_WALLET_ADDR, traded: true, copy: null, refused: null };
+  const source = { address: '0x' + 'c'.repeat(40), name: 'TEST source' };
+  const url = '/api/trade/trpc/accountCopy.get';
+  const kept = (data, status = 200) => {
+    const body = data && { result: { data } };
+    const alone = scrubHttpExchange({ method: 'GET', rawUrl: url, resBody: body, salt: randomBytes(32) });
+    const options = { salt: randomBytes(32), sessionId: 's' };
+    const [shared] = scrubTogetherResponse('/api/v1/together?ask=' + url, { answers: [{ status, body }] }, options).answers;
+    return [alone.resBody, shared.body];
+  };
+  assert.deepEqual(kept({ ...none, paidElsewhere: [source.address], chart: { a: 1 } }), [
+    { result: { data: none } },
+    { result: { data: none } },
+  ]);
+  for (const planted of [
+    { ...none, copy: source },
+    { ...none, reading: source },
+    { ...none, refused: 'TEST' },
+    { ...none, stands: s.realEmail },
+    { ...none, traded: s.jwt },
+    undefined,
+  ]) {
+    assert.deepEqual(kept(planted), [undefined, undefined], JSON.stringify(planted));
+  }
+  assert.equal(kept(none, 503)[1], undefined);
+});
+
+// Catches: a person's settings or the name of a list on a tape; and starred markets missing, so that a press hits another row
+// (project-state#5648).
+test('of the settings a tape keeps only the starred markets', () => {
+  const s = buildPlantedSecrets();
+  const part = { id: s.userPwd, title: s.realEmail, collapsed: false, symbols: ['BTC-PERP', 'flx:TSLA-USDC', s.jwt, s.realEmail, 7] };
+  const lists = [{ id: 'watchlist', name: s.userPwd, flag: 'red', sections: [part], note: s.mailedCode }];
+  const answer = (namespace, value) => ({ result: { data: { namespace, version: 3, value } } });
+  const kept = (names, body) => {
+    const rawUrl = '/api/identity/trpc/' + names;
+    return scrubHttpExchange({ method: 'GET', rawUrl, resBody: body, salt: randomBytes(32) });
+  };
+  const none = { stars: { namespace: 'trade.watchlists', version: 3, value: null } };
+  const me = { result: { data: { userId: s.realUserId, handle: s.userPwd } } };
+  assert.deepEqual(kept('preferences.get', answer('trade.watchlists', null)).resBody, none);
+  assert.deepEqual(kept('me,preferences.get', [me, answer('trade.watchlists', null)]).resBody, none);
+  const full = kept('preferences.get,preferences.get', [answer('ui.view', { note: s.jwt }), answer('trade.watchlists', lists)]).resBody;
+  assert.deepEqual(full.stars.value, [
+    {
+      id: 'watchlist',
+      name: 'List 1',
+      flag: null,
+      sections: [{ id: 'part-0', title: 'Part 1', collapsed: false, symbols: ['BTC-PERP', 'flx:TSLA-USDC'] }],
+    },
+  ]);
+  assertZeroLeaks(JSON.stringify(full), { viewerEmail: s.realEmail });
+  for (const [names, body] of [
+    ['preferences.get', answer('money.safe', { a: s.jwt })],
+    ['me,preferences.get', [me, answer('protocol.address-watches', [PUBLIC_WALLET_ADDR])]],
+    ['me,preferences.get', me],
+    ['preferences.get', undefined],
+  ]) {
+    const { mode, resBody } = kept(names, body);
+    assert.deepEqual([mode, resBody], ['meta_only', undefined], names);
+  }
+});
+
+// Catches: the name of a question carrying what the tape may not hold, or a question of another person's kind of data.
+test('a bundled answer keeps the name of its question without its secrets', () => {
+  const s = buildPlantedSecrets();
+  const ask = (url) => 'ask=' + encodeURIComponent(url);
+  const url =
+    '/api/v1/together?' +
+    [
+      ask('/api/v1/venue/candles?symbol=ETH-PERP&interval=1h&limit=240&token=' + s.mailLinkToken),
+      ask('/api/trade/trpc/facts.pastPrices?input=' + encodeURIComponent(JSON.stringify({ email: s.realEmail }))),
+      ask('/api/identity/trpc/auth.login?input=' + s.userPwd + '&code=' + s.mailedCode),
+      ask('/api/../' + s.userPwd),
+    ].join('&');
+  const answers = Array.from({ length: 4 }, () => ({ status: 200, body: {} }));
+  const { questions } = scrubTogetherResponse(url, { answers }, { salt: randomBytes(32), canaryContext: { viewerEmail: s.realEmail } });
+  assert.equal(questions[0], '/api/v1/venue/candles symbol=ETH-PERP interval=1h limit=240');
+  assert.match(questions[1], /^\/api\/trade\/trpc\/facts\.pastPrices input=/);
+  assert.equal(questions[2], '/api/identity/trpc/auth.login');
+  assert.equal(questions[3], null);
+  const text = JSON.stringify(questions);
+  for (const secret of [s.mailLinkToken, s.realEmail, s.userPwd, s.mailedCode]) assert.equal(text.includes(secret), false);
+  assertZeroLeaks(text, { viewerEmail: s.realEmail });
+});
+
 // Catches: a free-form validator or clock value being retained in a cached reply.
 test('cached answers keep only session-local validator equality and valid freshness stamps', () => {
   const s = buildPlantedSecrets();
@@ -882,6 +1015,47 @@ test('pruneExpired deletes hourly folders and artifacts older than 7 days while 
   // Enforcing a tight maxBytes cap deletes oldest remaining hourly folder first.
   const capped = pruneExpired(dir, { now, retentionMs: RETENTION_MS, maxBytes: 1 });
   assert.ok(capped.deletedHours.includes(hourKeyOf(surviveTs)));
+});
+
+// Catches: every recorded visit gone within minutes, because the size rule counted the files the kept builds share once per
+// build and could only delete recordings (#19191).
+test('kept builds count their shared files once, and an unused one goes before any recording', (t) => {
+  const dir = makeTempDir(t);
+  const store = new RewindStore({ dir });
+  const now = Date.UTC(2026, 11, 27, 1);
+  const shared = path.join(makeTempDir(t), 'app.js');
+  fs.writeFileSync(shared, 'x'.repeat(50_000));
+  const build = (sha, minutesAgo) => {
+    const at = path.join(dir, 'builds', sha);
+    fs.mkdirSync(at, { recursive: true });
+    fs.linkSync(shared, path.join(at, 'app.js'));
+    fs.writeFileSync(path.join(at, 'own.js'), 'y'.repeat(1_000));
+    fs.writeFileSync(path.join(at, 'meta.json'), JSON.stringify({ sha, archivedAt: new Date(now - minutesAgo * 60_000).toISOString() }));
+  };
+  const [recorded, unused, justLeft, served] = ['aaaaaaaaaaaa', 'bbbbbbbbbbbb', 'cccccccccccc', 'dddddddddddd'];
+  build(recorded, 300);
+  build(unused, 200);
+  build(justLeft, 20);
+  build(served, 10);
+  const ts = now - 3 * 60 * 60 * 1000;
+  store.appendEvents({
+    sessionId: 'sess_kept',
+    actor: actorHash(store.getSalt(), 'tester-kept'),
+    ts,
+    header: { servedCommit: recorded, route: '/desk' },
+    events: [{ kind: 'ui.press', ts }],
+  });
+  const builds = () => fs.readdirSync(path.join(dir, 'builds')).sort();
+
+  const roomy = pruneExpired(dir, { now, maxBytes: 60_000 });
+  assert.deepEqual([roomy.deletedHours, roomy.deletedBuilds], [[], []], 'four builds share one file of 50 kB');
+  const tight = pruneExpired(dir, { now, maxBytes: roomy.totalBytes - 1 });
+  assert.deepEqual([tight.deletedHours, tight.deletedBuilds], [[], [unused]]);
+  assert.deepEqual(builds(), [recorded, justLeft, served]);
+  // The recording goes last, and the build it needed goes with it.
+  const least = pruneExpired(dir, { now, maxBytes: tight.totalBytes - 1_100 });
+  assert.deepEqual([least.deletedHours, least.deletedBuilds], [[hourKeyOf(ts)], [recorded]]);
+  assert.deepEqual(builds(), [justLeft, served]);
 });
 
 // Catches: viewer revocation leaving behind a revoked viewer's tapes/blobs or deleting another viewer's tapes (project-state#5648).

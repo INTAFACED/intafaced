@@ -161,7 +161,7 @@ function world() {
           watch: [],
           setting: () => ({ lev: 5n * ONE, mode: 'cross' }),
           lastRisk: null,
-          money: { equity: amount('10000'), free: amount('10000') },
+          money: { equity: amount('10000'), free: () => amount('10000') },
         },
         look: {
           market: (id) => markets.find((one) => one.id === id) ?? null,

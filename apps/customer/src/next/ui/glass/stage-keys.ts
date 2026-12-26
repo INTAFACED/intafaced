@@ -8,6 +8,8 @@ export interface RoomProps {
   trail: readonly Page[];
   back(to: number): void;
   shut(): void;
+  /** It is built before anybody goes there: all of it at once, and nothing kept for a second frame. */
+  ahead?: true;
 }
 
 export const brief = (v: Dec): string => {

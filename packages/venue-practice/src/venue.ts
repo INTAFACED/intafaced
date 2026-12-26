@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { RealRecord } from '@intafaced/address-reader';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
@@ -136,7 +137,7 @@ import {
 import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
-import { BorrowedBooks, type BookReads } from './books.js';
+import { BorrowedBooks, type BookReads, type Weighed } from './books.js';
 import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
@@ -275,6 +276,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly joinFundings = joiner<UserVenueFundingPayment>();
   private readonly copies: AccountCopies | null;
   private readonly books: BorrowedBooks | null;
+  /** Under this name the lent accounts are looked at ahead. Nobody else can ask under it, because no reply of ours holds it. */
+  private readonly lending = `lent:${randomUUID()}`;
   private readonly pasts: AccountPasts | null;
   private readonly replays: ReplayManager;
   private readonly markListeners = new Set<VenueMarksListener>();
@@ -326,6 +329,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           now: () => this.clock().getTime(),
           ours: (address) => this.store.knows(address) || (this.copies?.pasted(address) ?? false),
           look: (source) => this.writeCopy(nobody(), source),
+          saves: (address) => this.savedIn(address),
           warn: (message) => options.warn?.(message),
         })
       : null;
@@ -1547,7 +1551,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }, ...coins]);
   }
 
-  async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
+  /** Here every figure is our own, so what is free is always known. */
+  async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary & { readonly free: Amount }>> {
     const s = this.of(account);
     const r = this.risk(s);
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
@@ -2002,6 +2007,22 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   // Isolated ten-minute twin-future replay
+
+  /** Of an account that we lend: the same search and the same sum that a visitor gets, one at a time, so that a place stays free for whoever waits. */
+  private async savedIn(address: string): Promise<Weighed | null> {
+    const looked = await this.replays.fromAddress(this.lending, { address });
+    if (!looked.ok) return null;
+    const closed = await this.replays.run(this.lending, {
+      scenarioId: looked.scenario.id,
+      decisionB: { kind: 'close_all' },
+      decisionA: null,
+    });
+    if (!closed || closed.changed.refused !== null) return null;
+    const { change } = closed.baseline,
+      its = closed.traderChangeBeforeFunding;
+    // A fee or a fill is less than a hundredth of it. More than that, and the account traded in the middle.
+    return { saves: closed.difference, heldOn: its !== undefined && abs(sub(its, change)) * 100n <= abs(change) };
+  }
 
   async replayScenarios(): Promise<AsOf<readonly ReplayScenarioSummary[]>> {
     return this.asOf(this.replays.list());

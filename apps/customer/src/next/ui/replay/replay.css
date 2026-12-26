@@ -162,6 +162,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: none;
+  white-space: nowrap;
   height: 24px;
   padding: 0 9px;
   border-radius: 5px;
@@ -170,6 +172,23 @@
   color: var(--w2);
   font: 540 11.5px/16px inherit;
   cursor: pointer;
+}
+
+/* In half a window the three don't fit beside each other: what is asked gets a line of its own. */
+@media (max-width: 1100px) {
+  .rp-desk-quiet {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 6px;
+    row-gap: 5px;
+  }
+  .rp-desk-quiet > .rp-quiet-left {
+    flex: 1;
+  }
+  .rp-desk-quiet > .rp-desk-ask {
+    order: 1;
+    flex: 0 0 100%;
+  }
 }
 
 .rp-desk-quiet .back-to:hover {
@@ -267,7 +286,8 @@
   flex: 1;
   min-height: 240px;
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, auto);
+  place-content: center;
   padding: 28px 24px;
 }
 
@@ -292,8 +312,9 @@
 
 .rp-state-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   margin-top: 6px;
 }
 

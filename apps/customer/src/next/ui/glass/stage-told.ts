@@ -45,8 +45,8 @@ import { baseOf, known, leadsTo, needs, type Need, type Page } from '../columns/
 import { became, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
-import { onTheWay, ownAt } from './sums.tsx';
-import { asksSafe, formsOf, namedIn, type Deed } from './stage-ask.ts';
+import { notCounted, onTheWay, ownAt } from './sums.tsx';
+import { asksMissed, asksSafe, formsOf, namedIn, type Deed } from './stage-ask.ts';
 
 const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
@@ -408,7 +408,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     const no = notSure('balances', plug.account) ?? (plug.money?.places && notSure('balances', plug.money.places));
     if (no) return no;
     return say(
-      `You can use ${usd(account.free, false)} in trading`,
+      account.free === null ? 'What you can use in trading isn’t known right now' : `You can use ${usd(account.free, false)} in trading`,
       places.map((p) => {
         const may = leavesOf(p, known(plug.money?.gaps.read()) ?? []);
         return says(
@@ -1272,7 +1272,7 @@ function person(plug: Plug, t: string): Asked | null {
 
 /** "What happened while I was away": the sum of the card on Home. */
 function missed(plug: Plug, t: string): Asked | null {
-  if (!/\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what is new$/.test(t)) return null;
+  if (!asksMissed(t)) return null;
   const away = known(plug.daily?.away.read()),
     from = away?.since ?? null,
     b = became(plug, from === null ? '1D' : spanFrom(from), from);
@@ -1359,7 +1359,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     const unread = unreadHere(plug).filter((g) => !g.aside),
       parts = splitCents(x.trades, x.coins),
       of = (e: string): string =>
-        x.ends
+        [...x.ends, ...x.opened]
           .filter((q) => q.ends === e)
           .map((q) => baseOf(plug, q.market))
           .join(', ');
@@ -1367,13 +1367,14 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       `If everything ${way}, you ${cmp(parts.change, '0') < 0 ? 'lose' : 'make'} ${usd(abs(parts.change), false)}${unread.length ? ' on what could be read' : ''}`,
       [
         gain('Your coins', parts.coins),
-        ...(known(plug.positions.read())?.length ? [gain('Your trades', parts.trades)] : []),
+        ...(known(plug.positions.read())?.length || x.opened.length ? [gain('Your trades', parts.trades)] : []),
         ...(['stop', 'target'] as const).flatMap((e) =>
           of(e) || ownAt(x.own, e).length
             ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', [of(e), ...ownAt(x.own, e)].filter(Boolean).join(', '))]
             : [],
         ),
-        ...(onTheWay(plug, x.ends, x.own) ? [says('Fill on the way', onTheWay(plug, x.ends, x.own))] : []),
+        ...(onTheWay(plug, x) ? [says('Fill on the way', onTheWay(plug, x))] : []),
+        ...(notCounted(plug, x) ? [says('Waiting order, not counted', notCounted(plug, x))] : []),
         ...out(of('liquidation'), x.unsure, x.worst),
         ...unpriced((known(plug.holdings.read()) ?? []).filter((h) => h.value === null && cmp(h.amount, '0') > 0).map((h) => h.asset)),
       ],

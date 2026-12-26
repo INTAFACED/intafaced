@@ -8,7 +8,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { inCents } from '../../base/total.ts';
 import { pressedEnter } from '../columns/meant.ts';
-import { buysWith } from '../columns/can.ts';
+import { buysWith } from '../../base/free-in.ts';
 import { NOT_SAID, usePlaces, useLeaves } from '../columns/leaves.ts';
 import { booked, listed } from '../columns/cents.ts';
 import { Brings, Made, sharesOf, shareText, swapOf, byTime, useSoon, waitingFor, type Soon } from '../columns/home.tsx';
@@ -286,7 +286,13 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)),
     done = useKnown(plug.trades) ?? [],
     coins = mine.some((h) => h.asset !== 'USDC');
-  if (!p || !may) return <Head name={NAME[where]} more="Reading…" />;
+  if (!p || !may)
+    return (
+      <div className="lists">
+        <Head name={NAME[where]} />
+        <Said className="say-so" what={NAME[where]} of={[plug.money?.places]} none="Nothing of yours is kept here." />
+      </div>
+    );
   const act = (w: string, page: Page): JSX.Element => (
       <button key={w} type="button" onClick={() => go(page)}>
         {w}

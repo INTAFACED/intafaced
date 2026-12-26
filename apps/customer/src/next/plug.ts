@@ -131,8 +131,14 @@ export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
   equity: Dec;
-  /** What a new trade may use. */
-  free: Dec;
+  /** What a new trade may use. Null: the exchange says too little to know it. For one market, ask `freeIn` (`base/free-in.ts`). */
+  free: Dec | null;
+  /** The same for a trade with margin of its own, where the exchange lets it use less. */
+  freeIsolated?: Dec | null;
+  /** The same in a list of markets beside the exchange's own. A list that is missing isn't known. Not there: `free` holds in all of them. */
+  freeOn?: readonly { dex: string; free: Dec | null }[];
+  /** Markets where a new trade may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
+  heldAt?: readonly { symbol: MarketId; heldMore: Dec | null }[];
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;
@@ -681,7 +687,10 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'flip'; market: MarketId }
   /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
-  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep' }
+  /** `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
+  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true }
+  /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
+  | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
   /**
    * Every order that waits at its price in one market, or one side of them, moved by the same step: `by` above zero is up, "0.001" of
@@ -824,6 +833,11 @@ export interface Preview {
   stopReach?: { price: Dec; makes: Dec | null; forced?: true; whole?: true };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
+  /**
+   * For `protect all`: each trade that gets its stop, the one that stood for all of it until then, and what the trade makes from the price of now to the new
+   * one, the fee of leaving paid. `was` null: none did. Null there: it can't be told. A trade that isn't in it stays as it is, and `problems` says why.
+   */
+  guards?: readonly { market: MarketId; side: Side; stop: Dec; was: Dec | null; makes: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
   earns?: { amount: Dec; whole: boolean };
   /** The size being exited, from entry, net of its entry fees, funding and actual exit order fee. */
@@ -866,6 +880,8 @@ export interface DraftImpact {
   readonly withdrawableAfter: Dec | null;
   /** Fresh cash outside trading (wallet / spending par dollars) that may also pay bills. */
   readonly outsideCash?: Dec | null;
+  /** Safe money kept on top of the bills. Every `cumulativeNeeded` already counts it, so it is never one bill's own amount. */
+  readonly reserve?: Dec | null;
   readonly tradesInDanger: readonly {
     readonly market: MarketId;
     readonly side: Side;
@@ -1065,6 +1081,16 @@ export interface WhatIf {
     /** The price it left at, or stands at there; and how far that is from its stop: "0.031" is 3.1 %. */
     price?: Dec;
     toStop?: Dec | null;
+  }[];
+  /**
+   * The markets without a trade where a waiting order fills on the way there. What each makes is in `change`. `met` and `ends` as above. `profit`: null
+   * where it can't be worked out; then it is in no sum, and whoever shows the sum says so.
+   */
+  opened?: readonly {
+    market: MarketId;
+    profit: Dec | null;
+    met: readonly { what: 'buy' | 'sell' | 'stop' | 'target'; price: Dec }[];
+    ends: 'stop' | 'target' | null;
   }[];
 }
 

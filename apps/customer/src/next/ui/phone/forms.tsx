@@ -35,11 +35,13 @@ import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/hel
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
+import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
-import { buysWith, placesOf } from '../columns/can.ts';
+import { buysWith } from '../../base/free-in.ts';
+import { placesOf, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -64,6 +66,7 @@ import {
   useSaleBalance,
   useStep,
   type Step,
+  useFreeIn,
 } from '../columns/kit.tsx';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
@@ -307,6 +310,7 @@ const Say = ({ of }: { of: { words: string; weight: string } | undefined }): JSX
 export function GoBar({
   off,
   press,
+  begins,
   children,
   note,
   answer,
@@ -315,6 +319,7 @@ export function GoBar({
 }: {
   off: boolean;
   press(): void;
+  /** The finger is down on it: what the next page asks can go out now. */ begins?: () => void;
   children: ReactNode;
   step?: Step | undefined;
   note?: ReactNode;
@@ -341,6 +346,7 @@ export function GoBar({
         onPointerDown={(e) => {
           e.preventDefault();
           go.onPointerDown();
+          if (begins && !step && !go['aria-disabled'] && e.isPrimary) begins();
         }}
       >
         {step ? step.words : children}
@@ -542,8 +548,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     less = !!against,
     byLoss = by === 'loss' && !against,
     lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
-    byRisk = (by === 'risk' || byLoss) && !against;
-  useLive(byLoss && kind === 'now' ? plug.book(market) : NOT_YET);
+    byRisk = (by === 'risk' || byLoss) && !against,
+    free = useFreeIn(account, m, same?.marginMode);
+  // Its book, for what an order now would pay. It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
+  useLive(byLoss ? plug.book(market) : NOT_YET);
   // A close ending elsewhere must not put the default risk back on the button.
   useEffect(() => {
     if (less) count('worth');
@@ -560,7 +568,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       } else if (edit === 'price') turn('stop');
     };
   // A loss that was typed decides the size, so there the usual distance stays.
-  const adds = byRisk ? null : (amount ?? (share && account ? mul(mul(account.free, share, 'floor'), lever, 'floor') : null)),
+  const adds = byRisk ? null : (amount ?? (share && free ? mul(mul(free, share, 'floor'), lever, 'floor') : null)),
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
     offered = stopAway('0.03', weighs),
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
@@ -895,6 +903,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         off={!ready}
         step={stepOf(trouble)}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
+        begins={() => beginReview(plug, draft)}
         beside={
           impactNotice ? (
             <>
@@ -936,7 +945,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ) : byLoss && impactNotice ? null : byLoss ? (
             <span className="lossSummary">{lossLine}</span>
           ) : (
-            <>You can use {cash(account?.free)}</>
+            <>{youCanUse(account, free)}</>
           )
         }
         answer={
@@ -1120,6 +1129,7 @@ export function SwapForm({
         off={!ready}
         step={stepOf(trouble)}
         press={() => s?.draft && open({ k: 'sure', draft: s.draft }, at)}
+        begins={() => beginReview(plug, s?.draft)}
         beside={
           impactNotice ? (
             <p className={`f-say impact${impactNotice.warn ? '' : ' unknown'}`} role="status">
@@ -1150,7 +1160,7 @@ export function SwapForm({
             </p>
           ) : null
         }
-        note={buys ? <>You can use {cash(buysWith(account))}</> : balance}
+        note={buys ? <>{youCanUse(account, buysWith(account))}</> : balance}
         answer={
           trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>{`You get ${limit ? '' : 'about '}${sum(s.gets)}`}</> : null
         }
@@ -1344,16 +1354,16 @@ export function ExitForm({
                 ? 'Move the target'
                 : 'Set a target'
           }
-          sub={[
-            stops ? stopFormLabel(p.coin ? 'coin' : p.side) : '',
+          sub={
             p.coin
               ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
-              : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' '),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+              : [`${stops ? (a?.symbol ?? id) : (a?.name ?? id)} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)]
+                  .filter(Boolean)
+                  .join(' ')
+          }
           market={market}
         />
+        {stops ? <div className="f-kind">{stopFormLabel(p.coin ? 'coin' : p.side)}</div> : null}
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
           <span>{endLabel(what, up, !p.coin)}</span>
           <input
@@ -1441,6 +1451,7 @@ export function ExitForm({
         off={!ready}
         step={stepOf(trouble)}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
+        begins={() => beginReview(plug, draft)}
         answer={
           trouble?.weight === 'stops' ? (
             plain(trouble.words)
@@ -1572,6 +1583,7 @@ export function MarginForm({
         off={!f.ready}
         step={stepOf(trouble)}
         press={() => f.draft && f.ready && open({ k: 'sure', draft: f.draft }, at)}
+        begins={() => beginReview(plug, f.draft)}
         note={
           own ? (
             <>
@@ -1855,6 +1867,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
         off={!ready}
         step={stepOf(trouble)}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
+        begins={() => beginReview(plug, draft)}
         answer={
           trouble?.weight === 'stops' ? (
             plain(trouble.words)

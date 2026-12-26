@@ -52,9 +52,7 @@
   -webkit-font-smoothing: antialiased;
   user-select: none;
   cursor: default;
-  & *,
-  & *::before,
-  & *::after {
+  & * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
@@ -163,6 +161,7 @@
   border-bottom: 1px solid var(--line);
   position: relative;
   &::before {
+    box-sizing: border-box;
     content: '';
     position: absolute;
     inset: 0 0 auto 0;

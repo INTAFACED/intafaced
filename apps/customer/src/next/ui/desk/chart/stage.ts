@@ -201,8 +201,6 @@ export class Stage implements Drawn {
   private restLate = 0;
   private wallsEnd: (() => void) | null = null;
   private price = Number.NaN;
-  private pulse = -1e9;
-  private stood: Dec | null = null;
   /** The fill that came in just now: one line of light runs along its price. */
   private landed: { at: number; price: number; up: boolean } | null = null;
 
@@ -543,8 +541,6 @@ export class Stage implements Drawn {
   private remark(): void {
     const m = this.mine,
       stands = this.stands;
-    if (stands && this.stood && stands.at !== this.stood) this.pulse = performance.now();
-    this.stood = stands?.at ?? null;
     const name = (v: Dec) => stepped(v, this.market.sizeStep);
     this.marks = this.setup.mine
       ? marksOf({
@@ -785,7 +781,6 @@ export class Stage implements Drawn {
       else more = true;
       this.live = true;
     }
-    if (now - this.pulse < 700 && !this.ears.still) more = this.live = true;
     if (this.landed) {
       if (now - this.landed.at < LANDS) more = this.live = true;
       else {

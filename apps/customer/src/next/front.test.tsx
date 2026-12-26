@@ -54,6 +54,7 @@ vi.mock('./ui/glass', async () => {
           <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
           <button onClick={() => leave?.({ room: 'money' })}>Money</button>
           <button onClick={() => leave?.({ room: 'activity' })}>Activity</button>
+          <button onClick={() => leave?.({ room: 'desk' })}>Desk</button>
         </main>
       );
     },
@@ -113,6 +114,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  localStorage.clear();
+  sessionStorage.clear();
 });
 
 // Catches: Home behind the form for somebody who pressed "Sign in" on the desk, a desk that begins anew afterwards, and one that takes keys meanwhile.
@@ -191,7 +194,7 @@ async function arrive(href: string, who: 'a visitor' | 'signed in'): Promise<voi
 }
 const here = () => location.pathname + location.search + location.hash;
 
-// Catches: somebody's own desk or account that gives way to the film's, a film that plays again after a reload, and any change for whoever comes without it.
+// Catches: an arrival that a reload plays again, another desk than the film's after it, and any change for whoever comes without the film.
 it('whoever comes from the film sits at the desk, and the words are gone from the address', async () => {
   const film = `${DESK}&from=film&place=history&exit=target&layout=2`;
   // The head script hides the page for them. It is shown together with the desk, and before the desk measures itself.
@@ -208,13 +211,20 @@ it('whoever comes from the film sits at the desk, and the words are gone from th
   root = createRoot(document.getElementById('root')!);
   await arrive(here(), 'a visitor');
   expect(here()).toBe('/trade/futures');
-  expect(stands()?.dataset['seat']).toBeUndefined();
+  expect(stands()?.dataset).toMatchObject({ seat: 'flow null' });
 
   await act(async () => root.unmount());
   root = createRoot(document.getElementById('root')!);
   await arrive(film, 'signed in');
   expect(here()).toBe('/trade/futures');
-  expect(stands()?.dataset).toMatchObject({ seat: 'null null' });
+  expect(stands()?.dataset).toMatchObject({ seat: 'flow history' });
+
+  await act(async () => root.unmount());
+  root = createRoot(document.getElementById('root')!);
+  localStorage.clear();
+  sessionStorage.clear();
+  await arrive(DESK, 'a visitor');
+  expect(stands()?.dataset['seat']).toBeUndefined();
 });
 
 it('"Search" in the film is the search from the press on, and "Me" is the door for a visitor and the account for whoever has one', async () => {
@@ -250,6 +260,27 @@ it('Home stands ready, hidden, once somebody sits on the desk, and the way there
   await press('Home');
   expect(document.querySelector('main[data-home]')).toBe(home);
   expect(home?.style.display).toBe('');
+});
+
+// Catches: the first way to the desk waited one to four seconds for its files and for all of it to be built.
+it('the desk stands ready, hidden, once Home rests, and the way there shows that same one', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  await open('/home');
+  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  expect(stands()).toBeNull();
+  // The files of the desk come outside of the clock, so each step of it gets a turn.
+  for (let step = 0; step < 20; step++) {
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    await settled();
+  }
+  vi.useRealTimers();
+  const desk = stands();
+  expect(desk?.style.display).toBe('none');
+  expect(document.querySelector<HTMLElement>('main[data-home]')?.style.display).toBe('');
+  expect(location.pathname).toBe('/home');
+  await press('Desk');
+  expect(stands()).toBe(desk);
+  expect(desk?.style.display).toBe('');
 });
 
 // Catches: a desk that is hidden and stood up again around Home's first measuring. The browser then lays all of it out anew, 25 to 40 ms inside the press.

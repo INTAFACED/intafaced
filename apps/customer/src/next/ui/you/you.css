@@ -18,14 +18,17 @@
   grid-template: auto minmax(0, 1fr) / minmax(0, 1.08fr) minmax(0, 1fr) 404px;
   grid-template-areas: 'hero hero hand' '. . hand';
 }
-.you.room > .y-hero {
+.you.room > .y-left {
+  display: contents;
+}
+.you.room .y-hero {
   grid-area: hero;
 }
 .you.room > .y-hand {
   grid-area: hand;
   animation-delay: 0.06s;
 }
-.you.room > .y-side {
+.you.room .y-side {
   display: flex;
   flex-direction: column;
   gap: 11px;
@@ -71,7 +74,7 @@
   grid-template-areas: 'hero';
   place-content: center;
   &:has(> .y-hand) {
-    grid-template: auto / minmax(0, 500px) 404px;
+    grid-template: auto / minmax(0, 500px) minmax(0, 404px);
     grid-template-areas: 'hero hand';
   }
   & .y-hero {
@@ -344,6 +347,7 @@
     opacity: 0.85;
   }
   & > i:not(.gate)::after {
+    box-sizing: border-box;
     content: '';
     position: absolute;
     left: 50%;
@@ -877,6 +881,7 @@
     color: var(--w2);
   }
   & li::before {
+    box-sizing: border-box;
     content: '';
     position: absolute;
     inset-inline-start: 1px;
@@ -1201,12 +1206,75 @@
   }
 }
 
+/* Half a window: how safe it is and every list stand in one column that scrolls, and what is done stays beside it. */
+@media (max-width: 1160px) {
+  .you.room:not(.out) {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(300px, 47%, 404px);
+    grid-template-areas: 'left hand';
+    & > .y-left {
+      grid-area: left;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    & .y-hero {
+      flex: none;
+      flex-direction: column;
+      gap: 20px;
+    }
+    & .y-safe {
+      flex: none;
+      max-width: none;
+    }
+    & .y-far {
+      --name: clamp(140px, 52%, 206px);
+      flex: none;
+    }
+    & .y-side {
+      flex: none;
+      overflow: visible;
+    }
+    & :is(.y-ways, .y-you, .y-log, .y-acting) {
+      flex: none;
+    }
+    & :is(.y-log, .y-acting) {
+      max-height: 240px;
+    }
+  }
+}
+/* The two ways out of trouble stand under each other where they have no room for their words beside each other. */
+@media (max-width: 1340px) {
+  .you.room:not(.out) .y-doors {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    & .press.quiet {
+      --bh: auto;
+      min-height: 66px;
+      padding-block: 9px;
+    }
+  }
+}
+@media (max-width: 860px) {
+  .you.room:not(.out) {
+    & .y-far header small {
+      font-size: 10.5px;
+      line-height: 13px;
+    }
+    & .y-run .y-mark {
+      display: none;
+    }
+  }
+}
+
 /* The wide screen: the picture stands tall at the left with the way out of trouble under it, and every list keeps a width that can be read. */
 @media (min-width: 2500px) and (min-height: 900px) {
   .you.room {
     grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.86fr);
     grid-template-areas: 'hero ways in hand' 'hero ways acting hand' 'hero you log hand' 'wrong you log hand';
-    & > .y-side {
+    & .y-side {
       display: contents;
     }
     & .y-ways {

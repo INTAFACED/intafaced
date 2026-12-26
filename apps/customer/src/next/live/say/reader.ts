@@ -30,6 +30,7 @@ import {
   type Look,
   type Mine,
 } from './seen';
+import { onEvery } from './on-every';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
 import { wished } from '../../base/command/wished';
@@ -199,6 +200,9 @@ export const called = (w: string, book: Names): readonly Market[] | undefined =>
   book.exact.get(w) ?? (KNOWN.includes(w) ? undefined : book.said.get(plain(w).replaceAll(' ', '')));
 
 /** What decorates a line and says nothing. The letters keep their place, so that a screen can still colour them. */
+/** Short enough to stand in one line beside what was typed: its end is where it asks. */
+const dollarsOrCoins = (many: Amount, coin: string, worth: Amount): string =>
+  `Dollars or coins? $${num(many)}, or ${num(many)} ${coin} ($${usd(worth).replace(/(?:\.00)? USDC$/, '')}).`;
 const blank = (x: string): string => ' '.repeat(x.length);
 const clean = (line: string): string =>
   line
@@ -405,7 +409,8 @@ function meantIn(all: readonly Market[], line: string): readonly Market[] {
 
 function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: string, here0: MarketId | null, how1: SayOptions = {}): Said {
   const how0 = WHOLE.test(typedLine) ? { ...how1, whole: true } : how1;
-  const line = wished(typedLine, (w) => names(every).exact.has(w));
+  const coin = (w: string): boolean => names(every).exact.has(w);
+  const line = onEvery(wished(typedLine, coin), coin, s.pos.length);
   // "Give me 500 dollars of eth" goes on as "buy 500 dollars of eth", and whoever reads the words again is told so.
   if (line !== typedLine) {
     const said = saySingle(s, look, every, line, here0, how0);
@@ -1582,6 +1587,46 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (!except && s.pos.length > 1 && share === null) on(`except ${shortName(s.pos[0]!.market).toLowerCase()}`);
     return done({ do: 'close all', ...(ids.length ? { except: [...new Set(ids)] } : {}), ...shareField });
   }
+  // "stop on everything 5%": as far from its own price for each of them. One price fits one trade, a distance fits all.
+  if ((everything || only) && !named.length && verb === null && stopAim !== undefined && targetAim === undefined) {
+    // "stop on everything 5%": the word between them left the distance without its job.
+    const apart = stopAim === null && size?.unit === '%' ? size : null,
+      aim = apart ?? stopAim;
+    if (!spare(apart ? 'stop all except size' : 'stop all except')) return done(null);
+    for (const t of apart?.uses ?? []) t.means = 'stop, that far away';
+    const kept: MarketId[] = [];
+    for (const f of spared) {
+      const mine = f.ms.filter((m) => posOf(s, m.id));
+      if (!mine.length) return no('market', lacks(`You hold no ${f.ms[0]!.base}, so nothing is set.`));
+      kept.push(...mine.map((m) => m.id));
+    }
+    if (except && !kept.length) return no('market', 'Except what?', ...s.pos.map((p) => `${base} ${shortName(p.market).toLowerCase()}`));
+    const those = s.pos.filter((p) => (!only || (p.dir === 1) === (only === 'long')) && !kept.includes(p.market));
+    if (!those.length)
+      return no('market', lacks(only ? `You have no ${only} open.` : `You have no${kept.length ? ' other' : ''} open position.`));
+    const far = `stop on ${only ? `all ${only}s` : 'everything'} 5%`;
+    if (aim === null) return no('stop', 'Which market? Or say how far for all of them, such as 5%.', far);
+    if (aim === 'none' || aim === 'entry')
+      return no(
+        'stop',
+        aim === 'none' ? 'A stop is taken away one trade at a time.' : 'A stop goes to its entry one trade at a time.',
+        ...those.slice(0, 5).map((p) => `${shortName(p.market).toLowerCase()} ${aim === 'none' ? 'no stop' : 'stop to entry'}`),
+      );
+    if (aim.unit !== '%') return no('stop', 'One price can’t fit every trade. Say how far away, such as 5%.', far);
+    const away = aim.n / 100n;
+    if (away <= 0n) return no('stop', 'Enter a distance above zero.', far);
+    if (away >= ONE && those.some((p) => p.dir === 1)) return no('stop', 'That far the price can’t fall.', far);
+    const stops: { market: MarketId; stop: Dec }[] = [];
+    for (const p of those) {
+      const m = look.market(p.market),
+        from = look.mark(p.market);
+      if (!m || from === null) return no('market', `No price for ${shortName(p.market)} yet.`);
+      stops.push({ market: p.market, stop: text(toStep(m, from - BigInt(p.dir) * mul(from, away))) });
+    }
+    const [one] = stops;
+    // One trade has its own review, which also asks before it moves a stop further away.
+    return done(stops.length === 1 ? { do: 'protect', ...one!, target: 'keep' } : { do: 'protect all', stops });
+  }
   if (named.length > 1)
     return no(
       'market',
@@ -1902,8 +1947,11 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   let how: Size | null = null;
   if (!free && (risk ?? size)?.unit === '%')
     return no('size', 'Your account can’t be read right now, so a part of it can’t be worked out.');
+  const may = size?.unit === '%' && !risk ? (free?.free(m) ?? null) : null;
+  if (size?.unit === '%' && !risk && may === null)
+    return no('size', 'What you can use isn’t known right now, so a part of it can’t be worked out.');
   if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? round(mul(free!.equity, risk.n / 100n), 2) : risk.n) };
-  else if (size && size.unit === '%' && free) how = { in: 'quote', amount: text(round(mul(free.free, size.n / 100n), 2)) };
+  else if (size && may !== null) how = { in: 'quote', amount: text(round(mul(may, size.n / 100n), 2)) };
   else if (size && size.unit === '$') how = { in: 'quote', amount: text(size.n) };
   // Nobody means cents.
   else if (size && (size.coins || size.n < ONE)) {
@@ -1912,12 +1960,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       most = mostOf(m),
       all = free && s.coins.reduce((sum, one) => sum + mul(one.amount, look.mark(one.market) ?? 0n), free.equity + (s.beside ?? 0n));
     if (size.n >= ONE && !exactly && all && all > 0n && most !== null && worth > all * most)
-      return no(
-        'size',
-        `Dollars or coins? $${num(size.n)}, or ${num(size.n)} ${m.base} for ${usd(worth)}.`,
-        swap(t0!, `$${num(size.n)}`),
-        swap(t0!, `exactly ${t0!.text}`),
-      );
+      return no('size', dollarsOrCoins(size.n, m.base, worth), swap(t0!, `$${num(size.n)}`), swap(t0!, `exactly ${t0!.text}`));
     how = { in: 'base', amount: text(size.n) };
   } else if (size) {
     // "long btc 500" can't mean 500 bitcoin for somebody with 10,000 dollars. "long sol 20" can mean both, and so can "short doge 13":
@@ -1930,7 +1973,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
           swap(t0!, `$${num(size.n)}`),
           f ? cut(new Set([t0!]), { t: f, w: `${num(size.n)} ${f.text.toLowerCase()}` }) : swap(t0!, `${num(size.n)} ${coin}`),
         ];
-      return no('size', `Dollars or coins? $${num(size.n)}, or ${num(size.n)} ${m.base} for ${usd(worth)}.`, ...ways);
+      return no('size', dollarsOrCoins(size.n, m.base, worth), ...ways);
     }
     how = { in: 'quote', amount: text(size.n) };
     t0!.means = 'size in dollars';

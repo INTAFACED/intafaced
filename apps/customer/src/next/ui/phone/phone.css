@@ -65,9 +65,8 @@ body {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-  & *,
-  & *::before,
-  & *::after {
+  /* `::before` and `::after`: as in glass.css. */
+  & * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
@@ -594,7 +593,10 @@ body {
 .ph .lens {
   --bh: 32px;
 }
-/* the ground a thumb hits is 44 tall, whatever is drawn */
+/* the ground a thumb hits is 44 tall, whatever is drawn. It belongs to its button: one that isn't placed would give it the whole sheet. */
+:where(.ph :is(.lens, .top, .t-head, .groups, .f-chips, .f-tabs, .tabs, .chips, .acts, .risk, .ans, .quick, .f-say) button) {
+  position: relative;
+}
 .ph :is(.lens, .top, .t-head, .groups, .f-chips, .f-tabs, .tabs, .chips, .acts, .risk, .ans, .quick, .f-say) button::before {
   content: '';
   position: absolute;
@@ -1796,6 +1798,10 @@ body {
   flex-direction: column-reverse;
 }
 /* one answer: what was meant, its few figures, one bright press */
+/* Several lines to read before one press stand close together, under its name. */
+.ph .ans > .words:is(.words + *, :has(+ .words)) {
+  padding: 3px 0;
+}
 .ph .ans {
   padding: 4px 14px 3px 16px;
   animation: come 0.18s var(--ease) backwards;
@@ -2211,11 +2217,14 @@ body {
   &.idea {
     min-height: 44px;
     & .fn {
-      flex-direction: row;
+      flex-flow: row wrap;
       align-items: baseline;
-      gap: 9px;
+      gap: 0 9px;
     }
+    /* The sentence is what gets typed, so all of it is read: what it is for goes under it when both have no room. */
     & .fn b {
+      flex: none;
+      max-width: 100%;
       font-weight: 530;
     }
     & .face svg {
@@ -2464,6 +2473,14 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The fee stands at the end of this line, so it gets a second one before anything of it is cut. */
+  & header .title p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-wrap: pretty;
   }
   & header .figure {
     text-align: right;
@@ -3273,6 +3290,13 @@ body {
 }
 
 /* ---- the forms: one amount, what it costs and brings, the press at the bottom */
+.ph .f-kind {
+  margin-top: -2px;
+  padding: 0 var(--pad) 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--w3);
+}
 .ph .f-amount {
   display: flex;
   align-items: center;

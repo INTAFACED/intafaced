@@ -53,7 +53,7 @@ function Shade({ children, ...rest }: ComponentProps<'div'>): JSX.Element {
 const Blocks = memo(function Blocks({ of, k, base }: { of: readonly Trade[]; k: number; base(m: string): string }): JSX.Element {
   const lit = useLamp(shining(of));
   return (
-    <span className="a-blocks" style={of.length > 16 ? { gap: 1 } : undefined}>
+    <span className={`a-blocks${of.length > 40 ? ' crowd' : ''}`} style={of.length > 16 ? { gap: 1 } : undefined}>
       {of.map((t) => {
         const v = Number(t.result),
           s = block(v, k);
@@ -146,7 +146,7 @@ export function inRoom(of: Dec, letters: number): string {
   return tenth!.length <= letters ? tenth! : none!;
 }
 /** To the cent as long as that has room, and always for whoever comes to it. */
-const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} />;
+const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} least={inRoom(of, 7)} />;
 export interface Shown {
   from: number;
   rows: number;
