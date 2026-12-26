@@ -1,9 +1,13 @@
 /**
- * Home, made ready while somebody sits on the desk. The page builds it hidden (`front.tsx`). A browser fetches, measures and draws only what is shown, so the
- * first way Home paid for all of that at once, in the middle of the fold: its typeface and signs came and moved every line again, each letter was measured
- * for the first time, and the liquid was drawn for the first time. Here it is all done once before, in small steps, whenever the desk leaves a moment free
- * and the hand rests. Nothing of it is seen, and Home stays as hidden as it was.
+ * Home, made ready while somebody sits on the desk. The page builds it hidden (`front.tsx`). But a browser fetches, measures and draws only what it shows, so
+ * the first way Home paid for all of that at once, in the middle of the fold: its typeface and signs came and moved every line again, each letter was
+ * measured for the first time, every kind of drawing was translated for the graphics chip, and the liquid was drawn for the first time. Here all of it is
+ * done once before, in small steps, whenever the desk leaves a moment free and the hand rests.
+ *
+ * What is drawn is a copy: Home itself stays hidden and untouched. The copy lies in a closed frame of its own, so that nobody sees, presses, finds or hears
+ * it, and no other code meets it.
  */
+import { sleep } from '@intafaced/contracts/sleep';
 import { drawAhead, stands } from './liquid.ts';
 import { look } from './tone.ts';
 
@@ -14,37 +18,49 @@ const HAND = ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const;
 
 const idle = (): Promise<unknown> =>
   new Promise((go) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(go) : setTimeout(go, 60)));
-const wait = (ms: number): Promise<unknown> => new Promise((go) => setTimeout(go, ms));
+const picture = (): Promise<unknown> => new Promise((go) => requestAnimationFrame(go));
+const hidden = (el: Element): boolean => (el as HTMLElement).style.display === 'none';
 
-/**
- * Lays one part of the hidden Home out as it will stand, and hides it again before anything else runs: nothing is drawn of it, and no other code ever sees it
- * standing there. From then on the browser knows its letters and has asked for its signs. `zoom`: Home's size, seen from that of the desk.
- */
-function layOut(root: HTMLElement, part: HTMLElement, size: number, zoom: number): void {
-  const was = new Map<HTMLElement, string | null>(),
-    set = (el: HTMLElement, name: string, value: string): void => {
-      if (!was.has(el)) was.set(el, el.getAttribute('style'));
-      el.style.setProperty(name, value, 'important');
-    };
-  for (let el = part; el !== root; el = el.parentElement!)
-    for (const one of el.parentElement!.children) if (one !== el && one instanceof HTMLElement) set(one, 'display', 'none');
-  set(root, 'visibility', 'hidden');
-  set(root, 'zoom', String(zoom));
-  set(root, '--vw', `calc(1vw / ${size})`);
-  set(root, '--vh', `calc(1vh / ${size})`);
-  root.style.removeProperty('display');
-  part.getBoundingClientRect();
-  for (const [el, style] of was) {
-    if (style === null) el.removeAttribute('style');
-    else el.setAttribute('style', style);
-  }
-}
 /** The bar, the rail, the door, and each card of the room. */
-const partsOf = (root: HTMLElement): HTMLElement[] =>
-  [...root.children].flatMap((el) => {
-    const cards = [...(el.querySelector('.home')?.children ?? [])];
-    return (cards.length ? cards : [el]).filter((one): one is HTMLElement => one instanceof HTMLElement);
-  });
+const partsOf = (home: HTMLElement): Element[] =>
+  [...home.children]
+    .flatMap((el) => {
+      const cards = [...(el.querySelector('.home')?.children ?? [])];
+      return cards.length ? cards : [el];
+    })
+    .filter((el) => !hidden(el));
+
+/** `size`: how large Home will be drawn, `now`: how large the page is drawn at this moment. */
+function copyOf(
+  home: HTMLElement,
+  size: number,
+  now: number,
+): { frame: HTMLElement; copy: HTMLElement; parts: readonly Element[]; dressed: Promise<unknown> } {
+  const frame = document.createElement('div'),
+    within = frame.attachShadow({ mode: 'closed' }),
+    copy = home.cloneNode(true) as HTMLElement,
+    [w, h] = [Math.round(innerWidth / size), Math.round(innerHeight / size)];
+  frame.inert = true;
+  frame.setAttribute('aria-hidden', 'true');
+  // Nothing at all would not be drawn. A thousandth of it is, and changes no dot of the screen. Its edge is cut as that of the desk that is folded away.
+  frame.style.cssText = `position:fixed;inset:0;z-index:98;opacity:0.001;pointer-events:none;contain:strict;zoom:${size / now};--vw:calc(1vw / ${size});--vh:calc(1vh / ${size});clip-path:path("M0 0H1V1H0ZM2 0H${w}V${h}H2Z")`;
+  const sheets = [...document.querySelectorAll('link[rel=stylesheet], style')].map((sheet) => sheet.cloneNode(true) as HTMLElement);
+  const parts = partsOf(copy);
+  copy.style.removeProperty('display');
+  for (const el of copy.children) (el as HTMLElement).style.display = 'none';
+  within.append(...sheets, copy);
+  document.body.append(frame);
+  // Their files are here already: the page itself is dressed with them.
+  const come = sheets
+    .filter((sheet) => sheet instanceof HTMLLinkElement)
+    .map((sheet) => new Promise((go) => ['load', 'error'].forEach((what) => sheet.addEventListener(what, go, { once: true }))));
+  return { frame, copy, parts, dressed: Promise.all(come) };
+}
+/** Of the whole copy only this part stands. */
+function showOnly(copy: HTMLElement, part: Element): void {
+  for (let el = part; el !== copy; el = el.parentElement!)
+    for (const one of el.parentElement!.children) (one as HTMLElement).style.display = one === el ? '' : 'none';
+}
 
 /** `size`: how large Home will be drawn. It ends when somebody goes there, whatever is left: the page then does the rest itself, as it always did. */
 export async function getReady(size: number, over: AbortSignal): Promise<void> {
@@ -54,25 +70,42 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
   const free = async (): Promise<void> => {
       const since = performance.now();
       do await (over.aborted ? null : idle());
-      while (!over.aborted && performance.now() - hand < RESTS_MS && performance.now() - since < AT_MOST && (await wait(50)) === undefined);
+      while (
+        !over.aborted &&
+        performance.now() - hand < RESTS_MS &&
+        performance.now() - since < AT_MOST &&
+        (await sleep(50)) === undefined
+      );
     },
     gone = (): boolean => over.aborted || document.hidden;
   // The page builds the hidden Home bit by bit, whenever the desk leaves it time.
   let ink = document.querySelector<HTMLCanvasElement>('canvas.pool');
   while (!ink && !over.aborted) {
-    await wait(100);
+    await sleep(100);
     ink = document.querySelector<HTMLCanvasElement>('canvas.pool');
   }
-  const root = ink?.parentElement?.querySelector<HTMLElement>(':scope > .glass');
+  const home = ink?.parentElement?.querySelector<HTMLElement>(':scope > .glass');
   // Whoever has been there once has all of it.
-  if (!ink || !root || stands(ink)) return;
+  if (!ink || !home || stands(ink)) return;
   await document.fonts?.load('500 14px Glass').catch(() => undefined);
-  for (const part of partsOf(root)) {
+  await free();
+  if (gone()) return;
+  const { frame, copy, parts, dressed } = copyOf(home, size, Number(document.documentElement.style.zoom) || 1),
+    away = (): void => frame.remove();
+  over.addEventListener('abort', away, { once: true });
+  await Promise.race([dressed, sleep(1_000)]);
+  for (const part of parts) {
     await free();
-    if (gone() || root.style.display !== 'none') return;
-    if (part.isConnected) layOut(root, part, size, size / (Number(document.documentElement.style.zoom) || 1));
+    if (gone()) break;
+    showOnly(copy, part);
+    // One picture to draw it, and one more until that has reached the screen.
+    await picture();
+    await picture();
   }
+  away();
   await free();
   if (gone() || !ink.isConnected) return;
-  await drawAhead(ink, { tone: look.read(), w: Math.round(innerWidth / size), h: Math.round(innerHeight / size), free, gone });
+  const w = Math.round(innerWidth / size),
+    h = Math.round(innerHeight / size);
+  await drawAhead(ink, { tone: look.read(), calm: Number(ink.dataset['calm']) || 0, w, h, free, gone });
 }
