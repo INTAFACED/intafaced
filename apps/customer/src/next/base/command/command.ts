@@ -668,7 +668,7 @@ export class Command {
       case 'late':
         return this.do(d.make());
       case 'work':
-        return this.work(d.run);
+        return this.work(d.run, d.words);
       case 'told':
         return this.tell(d);
       case 'save':
@@ -714,10 +714,10 @@ export class Command {
     }
   }
   /** Runs once, whatever is pressed meanwhile. When the box is closed before it answers, the product says what came of it. */
-  private work(run: () => Promise<Do>): void {
+  private work(run: () => Promise<Do>, words = 'One moment.'): void {
     if (this.s.working) return;
     const turn = ++this.turn;
-    this.put({ working: true, menu: null, hint: 'One moment.' });
+    this.put({ working: true, menu: null, hint: words });
     const end = (d: Do): void => {
       const here = turn === this.turn && this.s.open;
       if (here) this.put({ working: false, hint: null });

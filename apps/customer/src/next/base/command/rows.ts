@@ -166,7 +166,7 @@ export type Do =
   /** Worked out at the press and not before. */
   | { to: 'late'; make(): Do }
   /** Something that takes a moment and says what came of it. */
-  | { to: 'work'; run(): Promise<Do> }
+  | { to: 'work'; run(): Promise<Do>; /** What it does meanwhile, where that takes some seconds. */ words?: string }
   /** `over`: no answer, and nothing to press again, so the window it was sent from closes. */
   | { to: 'told'; words: string; good: boolean; field?: string; undo?: Undo; stays?: true; over?: true }
   | { to: 'save'; name: string; type: string; text: string };
@@ -996,6 +996,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
   }
+  // "Again" says nothing new beside the very thing it would do again.
+  const again = hits.find((h) => h.row.id === 'step:again');
+  if (again && hits.some((h) => again.row.means === `again|${h.row.means}|${h.row.acts?.[0]?.id}`)) hits.splice(hits.indexOf(again), 1);
   const best = new Map<Part, number>();
   for (const h of hits) best.set(h.part, Math.min(best.get(h.part) ?? 9, h.tier));
   // A market that begins with these letters stands above what they led to before: one "borrow" once put eight actions above Bitcoin at every "b".

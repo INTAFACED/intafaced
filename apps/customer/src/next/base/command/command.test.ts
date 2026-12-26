@@ -876,6 +876,7 @@ it('borrows a public account by what somebody types, and goes Home before it sho
     expect(box.read().rows[0], text).toMatchObject({ title: 'Borrow a public account' });
   }
   box.run(box.read().rows[0]!);
+  expect(box.read().hint).toContain('takes a few seconds');
   await vi.waitFor(() => expect(done).toEqual(['home', 'shown']));
   expect(borrow).toHaveBeenCalledWith('/trade/futures?symbol=ETH-PERP');
   expect(box.read().open).toBe(false);
@@ -883,10 +884,15 @@ it('borrows a public account by what somebody types, and goes Home before it sho
   for (const [text, title] of [
     ['first look', 'First look'],
     ['public address', 'See any account'],
+    ['again', 'Again: Borrow a public account, do it'],
   ]) {
     box.open();
     box.type(text!);
     expect(box.read().rows[0], text).toMatchObject({ title });
   }
+  // The second time it stands there once, not a second time as "Again".
+  box.open();
+  box.type('borrow');
+  expect(box.read().rows.map((r) => r.title)).not.toContain('Again: Borrow a public account, do it');
   vi.unstubAllGlobals();
 });
