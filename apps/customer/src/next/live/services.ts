@@ -433,12 +433,16 @@ export const passkeyHere = {
   set: (address: string): void => keptPasskey.set(address.toLowerCase()),
 };
 
+const keptAddress = keeper(userId, { visitor: false })<string | null>('made-wallet', null);
 export const madeWallet = (user: string) =>
   read(
     `next-made-wallet:${user}`,
     async (signal) => {
       const now = await createEmbeddedWalletApi(api.read()).status(signal);
-      return now.ok ? { ok: true, data: { value: now.data, asOf: new Date().toISOString() } } : now;
+      if (!now.ok) return now;
+      const address = now.data.wallet?.address.toLowerCase() ?? null;
+      if (userId.read() === user && lastAddress((one) => one.read()) !== address) keptAddress.set(address);
+      return { ok: true, data: { value: now.data, asOf: new Date().toISOString() } };
     },
     60_000,
     undefined,
@@ -449,6 +453,22 @@ export const madeWallet = (user: string) =>
 export const made = derive((get) => {
   const user = get(userId);
   return user === null ? null : (get(madeWallet(user)).data?.value ?? null);
+});
+
+const lastAddress = (get: Get): string | null => {
+  const was = get(keptAddress);
+  return 'value' in was ? was.value : null;
+};
+/**
+ * The address of the last visit, for as long as nobody has said yet which one it is: what their account needs is asked for meanwhile. Only to ask: no
+ * answer about it counts, is shown or goes into an order before `owner` names the same address.
+ */
+export const probably = derive((get): string | null => {
+  const user = get(userId);
+  const { status, wallets } = get(walletNow);
+  if (user === null || status !== 'disconnected' || chosenOf(wallets, get(choice))) return null;
+  const { data, failure } = get(madeWallet(user));
+  return data || failure ? null : lastAddress(get);
 });
 
 /**
