@@ -48,7 +48,7 @@ function Two({
   /** What the desk's own clock says. */ time: number;
   many: boolean;
   /** The side of the trade it was decided about. */ side: Side | undefined;
-  /** What the trader came to who did something else in them. Null: just that, or nobody knows. */ really: Dec | null;
+  /** What the trader came to in them. Null: nobody knows. */ really: Dec | null;
 }) {
   const apart = sub(madeOf(run.mine, run.at), madeOf(run.other, run.at));
   const row = (one: Run['mine'], name: string, kind: 'mine' | 'other') => {

@@ -34,7 +34,9 @@ import {
 } from '../../../base/recorded';
 import { cmp } from '../../../base/dec';
 import { offeredOf } from '../../../base/first-look';
+import { stoodAt } from '../../../base/first-picture';
 import { roomOf } from '../../../base/size';
+import { onceSeen } from '../../../base/windows';
 import type { ProductProps } from '../../../base/house';
 import type { Dec, Live, Plug } from '../../../plug';
 import type { Book } from '../../../plug/copy';
@@ -68,6 +70,10 @@ const JUST_CAME = 250;
  */
 const STANDS_MS = 2_700,
   RESTS_MS = 700;
+/** A wheel that somebody turned on the page before goes on for a moment here, and slows down notch by notch. So early it isn't meant for this desk. */
+const COASTS_MS = 1_500,
+  NOTCH_MS = 450,
+  AT_MOST_MS = 3_500;
 const isSeen = (): boolean => !(document as Document & { prerendering?: boolean }).prerendering && document.visibilityState === 'visible';
 /** Their own trade is the first thing they see of their desk, so its chart gets this long to come. */
 const THEIRS_MS = 2_800;
@@ -92,18 +98,31 @@ function useTurn({
     moved = useRef(0);
   useEffect(() => {
     if (!why) return;
+    let seen: number | null = null,
+      turned = -Infinity;
+    const later = onceSeen(() => (seen = performance.now())),
+      coasts = (e: Event): boolean => {
+        if (e.type !== 'wheel') return false;
+        const now = performance.now(),
+          since = seen === null ? 0 : now - Math.max(seen, stoodAt() ?? 0),
+          still = since < COASTS_MS || (now - turned < NOTCH_MS && since < AT_MOST_MS);
+        if (still) turned = now;
+        return still;
+      };
     const busy = (e: Event): void => {
         if (!e.isTrusted) return;
         moves();
         // Their own hand is on the desk. It stays theirs, and the recorded hour stays where it is offered. Whoever asked for it still gets it.
-        // A key that is still held from the page before this one isn't meant for the desk.
-        if (why === 'first' && !(e instanceof KeyboardEvent && e.repeat)) may(null);
+        // A key that is still held from the page before this one isn't meant for the desk, and neither is the end of a scroll.
+        const before = coasts(e) || (e instanceof KeyboardEvent && e.repeat);
+        if (why === 'first' && !before) may(null);
       },
       moves = (): void => void (moved.current = performance.now()),
       acts = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
     for (const act of acts) window.addEventListener(act, busy, { capture: true, passive: true });
     window.addEventListener('pointermove', moves, { capture: true, passive: true });
     return () => {
+      later();
       for (const act of acts) window.removeEventListener(act, busy, true);
       window.removeEventListener('pointermove', moves, true);
     };

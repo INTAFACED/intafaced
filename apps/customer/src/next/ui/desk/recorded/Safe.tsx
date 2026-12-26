@@ -116,9 +116,12 @@ function useLeads(p: Plug, theirs: Theirs, tried: Tried | null): boolean {
   }, [found]);
   return leads && found && !theirs.stops && !theirs.been && !theirs.lived && !tried && !!p.borrowed && p.borrowed.address === null;
 }
+/** The trade before it was an example. Whose this is, nobody has to guess. */
+const REAL = 'A real account · ';
 function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs }) {
   const lost = lostInThem(held),
     at = clockTime(began!, 'device', { bare: true }),
+    when = held ? `${dateTime(began!)} to ${clockTime(held.endMs, 'device', { bare: true })}` : '',
     [did] = useState(didBefore);
   // They have decided about the recorded trade a moment ago. Here it says what the same would have come to, and nobody asks them again.
   if (did && lost && held?.closing) {
@@ -128,7 +131,7 @@ function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs 
     if (same.sum !== null)
       return (
         <>
-          <small className="kicker">{`${dateTime(began!)} to ${clockTime(held.endMs, 'device', { bare: true })}`}</small>
+          <small className="kicker">{REAL + when}</small>
           <h2 role="status">
             You {did === 'nothing' ? 'did nothing' : 'closed'}. Here that {same.did}{' '}
             <span className={same.good ? 'pos' : 'neg'}>{usd(same.sum)}</span>.
@@ -149,9 +152,7 @@ function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs 
   }
   return (
     <>
-      <small className="kicker">
-        {lost && held ? `${dateTime(began!)} to ${clockTime(held.endMs, 'device', { bare: true })}` : 'Look back first'}
-      </small>
+      <small className="kicker">{lost && held ? REAL + when : 'Look back first'}</small>
       <h2 role="status">
         {lost && held ? (
           <>

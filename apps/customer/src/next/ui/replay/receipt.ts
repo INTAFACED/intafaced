@@ -17,8 +17,9 @@ function leftThem({ from, to, traded }: ReplayHeld): boolean {
   const by = displayedChange(to, from);
   return traded !== null && cmp(abs(sub(traded, by)), mul(abs(by), SAME, 'half-up')) <= 0;
 }
-/** What the account itself came to in them, where it did something else than hold on. Null: it did just that, or nobody knows. */
-export const tradedInThem = (held: ReplayHeld | null | undefined): Dec | null => (held && !leftThem(held) ? held.traded : null);
+/** What the account itself came to in them. Where it held on, that is the sum of doing nothing, to the cent. Null: nobody knows. */
+export const tradedInThem = (held: ReplayHeld | null | undefined): Dec | null =>
+  !held ? null : leftThem(held) ? displayedChange(held.to, held.from) : held.traded;
 /** "Its 4 trades", and "Its trade" where it had only one. Where the account closed or added something on the way it says whose sum this is: "Left alone, its 4 trades". */
 export function theTrades(held: ReplayHeld, whose: 'Its' | 'its' | 'your' | 'these'): string {
   const them = held.trades === 1 ? (whose === 'these' ? 'this trade' : `${whose} trade`) : `${whose} ${held.trades} trades`;

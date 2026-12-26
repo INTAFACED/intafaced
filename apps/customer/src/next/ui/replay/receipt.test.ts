@@ -45,9 +45,9 @@ it('says that the sum is of trades left alone where the account itself came out 
   expect(theTrades({ ...held, traded: '-3790.969688' }, 'Its')).toBe('Left alone, its 4 trades');
   expect(theTrades({ ...held, traded: null }, 'your')).toBe('left alone, your 4 trades');
   expect(theTrades({ ...held, traded: '-1623.53605' }, 'Its')).toBe('Its 4 trades');
-  // And only then the result has more to say about the trader.
+  // What the trader came to is said either way: one that held on lost what doing nothing loses, to the cent.
   expect(tradedInThem({ ...held, traded: '-3790.969688' })).toBe('-3790.969688');
-  expect(tradedInThem({ ...held, traded: '-1623.53605' })).toBeNull();
+  expect(tradedInThem({ ...held, traded: '-1623.53605' })).toBe('-1623.53');
   expect(tradedInThem({ ...held, traded: null })).toBeNull();
 });
 

@@ -54,6 +54,11 @@ function Opens() {
 const passes = async (ms: number): Promise<void> => {
   for (let t = 0; t < ms; t += 100) await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
 };
+const does = async (type: string): Promise<void> => {
+  const e = new Event(type, { bubbles: true });
+  Object.defineProperty(e, 'isTrusted', { value: true });
+  await act(async () => void document.body.dispatchEvent(e));
+};
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'Date'] });
   // With less movement the desk changes at once, and all else is the same.
@@ -90,17 +95,45 @@ test('whoever comes for the first time sees the desk of now, and then it turns b
 });
 
 test('a key, a press or a wheel says that the desk is theirs, and then nothing turns under them', async () => {
-  for (const type of ['keydown', 'pointerdown', 'wheel']) {
+  for (const [type, after] of [
+    ['keydown', 1_000],
+    ['pointerdown', 1_000],
+    ['wheel', 2_000],
+  ] as const) {
     await draw(plugOf('visitor'));
-    await passes(1_000);
-    const e = new Event(type, { bubbles: true });
-    Object.defineProperty(e, 'isTrusted', { value: true });
-    await act(async () => void document.body.dispatchEvent(e));
+    await passes(after);
+    await does(type);
     await passes(12_000);
     expect(recordedAt(), type).toBe(null);
     await act(async () => root.unmount());
     root = createRoot(host);
   }
+});
+
+// Catches: somebody scrolls through the page before this one, the wheel goes on for a second when the desk already stands, and the desk never turns
+// (27 Dec 2026).
+test('a wheel that only comes to rest on the desk isn’t theirs yet, and one that is turned again is', async () => {
+  const coast = async (): Promise<void> => {
+    await draw(plugOf('visitor'));
+    for (const rest of [200, 400, 400, 400, 400]) {
+      await passes(rest);
+      await does('wheel');
+    }
+  };
+  await coast();
+  await passes(9_000);
+  expect(recordedAt()).toBe(FIRST);
+  await act(async () => root.unmount());
+  history.replaceState(null, '', '/trade/futures');
+  sessionStorage.clear();
+  localStorage.clear();
+  askAgain();
+  root = createRoot(host);
+  await coast();
+  await passes(600);
+  await does('wheel');
+  await passes(12_000);
+  expect(recordedAt()).toBe(null);
 });
 
 test('nothing turns for somebody who is signed in, unless they ask for it', async () => {
