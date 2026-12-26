@@ -11,6 +11,7 @@ import { AGENTS_INVITE_PREFIX, TOKEN_RE, invitedPaths, readInvited, readRevoked,
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { ROOMS } from './beta-rooms-list.mjs';
+import { roomsOnly } from './beta-rooms-parts.mjs';
 import { DEFAULT_PUSH_GATEWAY_PORT, ensurePushSecrets } from './beta-push-gateway.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
@@ -219,7 +220,7 @@ function settingsChanged(paths, ceiling) {
   }
 }
 
-const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
+export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
 const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
 const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
 
@@ -1256,10 +1257,12 @@ export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = wal
         fs.existsSync(path.join(root, dist)),
       );
     const tested = distsIn(from);
+    const rooms = roomsOnly(paths.checkout);
     // From here the folders no longer hold what the note says, so a way back takes or builds its own files again.
     fs.writeFileSync(noteFile, JSON.stringify({ ...note, head: null }, null, 2), { mode: 0o600 });
     // The old version may still serve from these folders: each is gone for a moment only, and the deleting comes last.
     for (const old of distsIn(paths.checkout)) {
+      if (!tested.includes(old) && rooms.has(path.dirname(old))) continue;
       fs.mkdirSync(path.join(from, 'old', path.dirname(old)), { recursive: true });
       fs.renameSync(path.join(paths.checkout, old), path.join(from, 'old', old));
       if (tested.includes(old)) fs.renameSync(path.join(from, old), path.join(paths.checkout, old));

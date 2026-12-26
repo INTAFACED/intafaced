@@ -10,6 +10,21 @@ export const EXPLORER = 'https://sepolia.basescan.org';
  */
 export const PUBLIC_NODE = 'https://sepolia.base.org';
 
+export interface Place {
+  readonly name: string;
+  readonly rpcUrl: string;
+  readonly explorerUrl: string;
+  readonly practice: boolean;
+}
+export const TEST_NETWORK: Place = { name: CHAIN.name, rpcUrl: PUBLIC_NODE, explorerUrl: EXPLORER, practice: false };
+/** Our own network on this machine: no wallet and no explorer elsewhere knows it, so the pages show its transactions themselves. */
+export const practicePlace = (publicUrl: string): Place => ({
+  name: 'Practice',
+  rpcUrl: '',
+  explorerUrl: `${publicUrl}/practice`,
+  practice: true,
+});
+
 /** Circle's test USDC on Base Sepolia: https://developers.circle.com/stablecoins/usdc-contract-addresses */
 export const TOKEN = '0x036cbd53842c5426634e7929541ec2318f3dcf7e' as const;
 export const TOKEN_DECIMALS = 6;

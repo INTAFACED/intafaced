@@ -18,10 +18,14 @@ import {
   type Pool,
 } from '../../../features/trade/risk/hurt';
 import { fillOf, isOwnExit } from '../../../features/trade/screen/futures/pointed-path';
-import type { VenueOrder } from '../../../features/trade/venue-api';
+import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { maintenanceMarginOf } from '@intafaced/venue-contracts';
 import { perObject } from '../store';
 
+/** The account, with what they set for the markets where an order waits that would open a trade. One that isn't in it couldn't be read. */
+export interface Risked extends HurtAccount {
+  readonly set?: ReadonlyMap<string, Pick<VenuePosition, 'leverageBps' | 'marginMode'>>;
+}
 export interface MarginThen {
   /** `unknown`: it can't be ruled out that it runs out. */
   readonly is: 'holds' | 'runs out' | 'unknown';
@@ -208,17 +212,44 @@ const known = perObject((account: HurtAccount) => {
   };
 });
 
-/** The markets without a trade where an order waits that would open one, of those that move here: from which price, null when that isn't known, and to which. */
-export function opensIn(
-  account: HurtAccount,
-  prices: Readonly<Record<string, string>>,
-): { symbol: string; mark: string | null; to: string }[] {
+/** A market without a trade where an order waits that would open one. */
+interface Opening {
+  readonly symbol: string;
+  /** Null: not known. */
+  readonly mark: string | null;
+  /** Where its price goes, or where the exchange closes the trade by force if that comes first. */
+  readonly to: string;
+  /** Null: its margin isn't its own, or nobody could read whether it is. */
+  readonly margin: MarginThen | null;
+}
+/** Those of them that move here. */
+export function opensIn(account: Risked, prices: Readonly<Record<string, string>>): Opening[] {
   const { opening, marketOf } = known(account);
-  return opening.flatMap((symbol) => {
+  return opening.flatMap((symbol): Opening[] => {
     const to = prices[symbol],
       mark = marketOf(symbol)?.mark;
-    return to === undefined ? [] : [{ symbol, mark: mark?.known ? mark.value : null, to }];
+    if (to === undefined) return [];
+    const margin = aloneOnTheWay(account, symbol, to);
+    return [{ symbol, mark: mark?.known ? mark.value : null, to: margin?.at.get(symbol) ?? to, margin }];
   });
+}
+/** The margin of a trade that isn't there yet, in a market that they set apart: nothing until an order fills, and then what that order brings. */
+function aloneOnTheWay(account: Risked, symbol: string, price: string): MarginThen | null {
+  const set = account.set?.get(symbol);
+  const market = known(account).marketOf(symbol);
+  const [mark, to] = [market?.mark.known ? dec(market.mark.value) : null, dec(price)];
+  if (set?.marginMode !== 'isolated' || mark === null || to === null) return null;
+  const brings = ratio(dec('10000')!, BigInt(set.leverageBps) * SCALE);
+  const leg: Leg = { symbol, member: null, mark, to, tiers: tiersOf(market), brings, left: ZERO, result: ZERO, touched: false };
+  const { out, blind } = walk({ key: `own:${symbol}`, shared: false, members: [], equity: ZERO }, [leg], account, true);
+  if (out === null) return { is: blind ? 'unknown' : 'holds', at: new Map(), kept: null };
+  return { is: 'runs out', at: new Map([[symbol, stepped(market, leg, out)]]), kept: keptAt(leg, out) };
+}
+const keptAt = (leg: Leg, way: Scaled): Scaled => maintenanceMarginOf(leg.tiers ?? [], size(times(leg.left, priceAt(leg, way))));
+/** The price at which the exchange closes it, on a step of its market. */
+function stepped(market: NonNullable<HurtAccount['markets']>[number] | null, leg: Leg, way: Scaled): string {
+  const price = str(priceAt(leg, way));
+  return way === ZERO || way === SCALE || !market || leg.to === leg.mark ? price : nearestStep(price, priceStepOf(market, price), 'near');
 }
 
 /** The margin of every open trade on the way to these prices, by market. A market without a price here stays where it is. */
@@ -272,15 +303,8 @@ export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<str
     if (out !== null) {
       kept = mine.some((leg) => leg.left !== ZERO && leg.tiers === null)
         ? null
-        : mine.reduce((sum, leg) => add(sum, maintenanceMarginOf(leg.tiers ?? [], size(times(leg.left, priceAt(leg, out))))), ZERO);
-      for (const leg of mine) {
-        const market = marketOf(leg.symbol);
-        const price = str(priceAt(leg, out));
-        at.set(
-          leg.symbol,
-          out === ZERO || out === SCALE || !market || leg.to === leg.mark ? price : nearestStep(price, priceStepOf(market, price), 'near'),
-        );
-      }
+        : mine.reduce((sum, leg) => add(sum, keptAt(leg, out)), ZERO);
+      for (const leg of mine) at.set(leg.symbol, stepped(marketOf(leg.symbol), leg, out));
     }
     // One and the same for all of them: whoever adds up what goes counts it once.
     const then: MarginThen = { is, at, kept };

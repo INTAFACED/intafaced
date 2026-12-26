@@ -612,6 +612,14 @@ export interface Step {
   start(): Promise<void>;
 }
 export const stepOf = (p: Problem | undefined): Step | undefined => (p?.weight === 'stops' ? p.next : undefined);
+/** The same, and for whoever isn't signed in it is the sign-in, where this house has a door. */
+export function useStepOf(p: Problem | undefined): Step | undefined {
+  const { leave, plug } = useContext(HouseIs),
+    visitor = useKnown(plug.who)?.as === 'visitor';
+  return visitor && leave && p?.weight === 'stops' && p.field === 'account'
+    ? { words: 'Sign in', start: async () => void leave({ room: 'door' }) }
+    : stepOf(p);
+}
 /** What is missing before anything can leave; `wallet`: only when the wallet itself isn't open, which is all that a move of money needs. */
 export function useStep(wallet?: 'wallet'): Step | undefined {
   const next = useKnown(usePlug().who)?.next;

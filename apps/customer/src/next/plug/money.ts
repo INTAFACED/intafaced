@@ -531,7 +531,7 @@ export interface Money {
   sale?: { look(ask: SaleAsk): Sale; review(ask: SaleAsk): Promise<SaleReviewed | Refused>; send(r: SaleReviewed): Promise<SaleOutcome> };
   places: Live<readonly Place[]>;
   pieces?: Live<readonly Piece[]>;
-  /** The sum of `Place.mayLeave`. */
+  /** The sum of `Place.mayLeave`, without what lies beside a copied account (`Place.aside`). */
   mayLeave: Live<Dec>;
   gaps: Live<readonly Gap[]>;
   ways: Live<readonly Way[]>;

@@ -17,7 +17,7 @@ import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
 import type { Landing } from '../chain/chain.js';
 import { readCursor } from '../chain/cursor.js';
-import { CHAIN, EXPLORER, PUBLIC_NODE, TOKEN } from '../chain/network.js';
+import { CHAIN, TOKEN } from '../chain/network.js';
 import { approversOf, toSign, type ApprovalRow } from '../domain/approvals.js';
 import { firmById, type FirmRow } from '../domain/firms.js';
 import { alsoInNewer, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
@@ -50,9 +50,9 @@ type LandingLine = { idx: number; outcome: 'paid' | 'returned'; log_index: numbe
 
 /** ETH has as many decimals as our exact amounts, so wei is already the scaled number. */
 const eth = (wei: bigint): string => formatAmount(wei);
-const transaction = (hash: Hex, block: bigint | null) => ({
+const transaction = ({ settings }: App, hash: Hex, block: bigint | null) => ({
   hash,
-  url: `${EXPLORER}/tx/${hash}`,
+  url: `${settings.place.explorerUrl}/tx/${hash}`,
   block: block === null ? null : block.toString(),
 });
 
@@ -106,6 +106,10 @@ export const NOTES: Record<NoteCode, string> = {
   used_for_another_list:
     "The firm's wallet had the contract pay another list under this payout's number. This list was not paid and cannot be any more.",
 };
+
+/** Our own network makes a block final within a minute. */
+const noteOf = ({ settings }: App, code: NoteCode): string =>
+  settings.place.practice ? NOTES[code].replace(/about 15 minutes/i, (said) => `${said.slice(0, 5)} a minute`) : NOTES[code];
 
 function noteCodeOf(app: App, p: PayoutRow, v: VersionRow): NoteCode | null {
   switch (p.state) {
@@ -166,9 +170,9 @@ function summary(app: App, { p, v, g, sent }: { p: PayoutRow; v: VersionRow; g: 
     errors: v.errors,
     warnings: v.warnings,
     noteCode,
-    note: noteCode && NOTES[noteCode],
+    note: noteCode && noteOf(app, noteCode),
     approveUrl: v.requested_at === null ? null : `${app.settings.publicUrl}/approve/${p.approval_code}`,
-    transaction: g ? transaction(g.tx_hash, g.block_number) : sent ? transaction(sent, null) : null,
+    transaction: g ? transaction(app, g.tx_hash, g.block_number) : sent ? transaction(app, sent, null) : null,
     result: g && {
       version: g.version,
       paidPeople: v.people - g.returned_people,
@@ -358,9 +362,7 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
     firm: { name: firm.name, wallet: getAddress(firm.wallet), walletKind: firm.wallet_kind },
     network: {
       chainId: CHAIN.id,
-      name: CHAIN.name,
-      rpcUrl: PUBLIC_NODE,
-      explorerUrl: EXPLORER,
+      ...app.settings.place,
       token: getAddress(TOKEN),
       contract: getAddress(app.chain.contract),
     },
@@ -402,9 +404,10 @@ export async function receiptView(app: App, code: string): Promise<Receipt> {
       amount: wire(l.amount),
       state,
       final: p.final,
-      transaction: g && paid ? transaction(g.tx_hash, g.block_number) : null,
+      transaction: g && paid ? transaction(app, g.tx_hash, g.block_number) : null,
       paidAt: g && state === 'paid' ? iso(g.block_time) : null,
-      network: CHAIN.name,
+      network: app.settings.place.name,
+      practice: app.settings.place.practice,
     };
   });
 }
@@ -466,7 +469,7 @@ export async function statement(app: App, { id }: Pick<PayoutRow, 'id'>): Promis
     version: g.version,
     state: p.state === 'paid' ? 'paid' : 'seen',
     final: p.final,
-    transaction: transaction(g.tx_hash, g.block_number),
+    transaction: transaction(app, g.tx_hash, g.block_number),
     paidAt: iso(g.block_time),
     taken: wire(g.taken),
     paid: wire(g.paid),

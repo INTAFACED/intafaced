@@ -5,6 +5,7 @@ import { question, usePriceCommand } from '../first/scenario.tsx';
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
  */
 import { add } from '../../base/dec.ts';
+import { borrowedNow } from '../../base/borrowed.ts';
 import {
   useContext,
   useEffect,
@@ -122,6 +123,13 @@ export function useCommand({ plug, go, room, here }: Props) {
 /** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
 const LIST = 'found-list';
 /** One line of the list. `page` and `say` are what Enter does; `more` are the other things, the first of them on ⌘↵. */
+/** The words that all of these lines begin with. In a narrow list they give way, so that what sets the lines apart is still read. */
+export const beginning = (lines: readonly string[]): string => {
+  const [first = '', ...rest] = lines;
+  let n = rest.length ? first.length : 0;
+  for (const x of rest) while (!x.startsWith(first.slice(0, n))) n -= 1;
+  return first.slice(0, first.slice(0, n).lastIndexOf(' ') + 1);
+};
 interface Entry {
   key: string;
   group: string;
@@ -530,7 +538,7 @@ function found(
             ? { sum: <MoneySum page={page} /> }
             : r.picture && !out.length
               ? { sum: <Drawn of={r.picture} /> }
-              : whatIf(text) !== null && !out.length
+              : /* that sum is of their own account */ whatIf(text) !== null && !out.length && !borrowedNow(plug)
                 ? { sum: <WhatSum move={whatIf(text)!} /> }
                 : {}),
         look: draft ? (
@@ -631,6 +639,8 @@ export function Palette({
     cmd.c.type(text);
     field.current?.focus();
   });
+  // A limit that was asked for: what it does is read here, and one more press sets it.
+  const asking = s.open ? cmd.reads() : null;
   const query = s.open && s.rows[0]?.id !== 'question' ? s.text : '';
   const time = useAskedTime(plug, query);
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
@@ -653,7 +663,8 @@ export function Palette({
   };
   // The list skips a market that stands twice, so the chosen one is found by its name and not by its place.
   // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
-  const disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
+  const alike = beginning(entries.flatMap((e) => (e.row?.thing.is === 'more' ? [e.title] : []))),
+    disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
     disambigTitle = disambig && entries[0]?.row?.thing.is === 'more' ? entries[0].row.thing.ask : undefined;
   const at = disambig
       ? own?.text === s.text
@@ -765,6 +776,13 @@ export function Palette({
       }
       return;
     }
+    // On a button Enter presses that button, so "Back" goes back.
+    if (asking && (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !(el instanceof HTMLButtonElement))))) {
+      e.preventDefault();
+      e.stopPropagation();
+      cmd.c.key(e);
+      return;
+    }
     if (mine && (e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
@@ -807,8 +825,8 @@ export function Palette({
             : entries.length - 1
           : Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))),
       );
-    } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
-      // the sentences of an answer are pressed too, so Tab goes on to them
+    } else if (e.key === 'Tab' && !e.shiftKey && (asking || document.querySelector('.palette .a-read button'))) {
+      // the sentences of an answer and the two buttons of a question are pressed too, so Tab goes on to them
       return;
     } else if (e.key === 'Tab' && !entries.length) {
       // Nothing to choose from: Tab goes on to what stands there, and out of the line.
@@ -960,17 +978,51 @@ export function Palette({
         </Pane>
         {s.open && (move === null || !home) ? (
           <div
-            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
+            className={`found sheet${asking || answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
             ref={lens.ref}
             style={ends === null ? lens.style : { ...lens.style, right: `max(0px, calc(50% - ${ends}px))` }}
           >
             {lens.filter}
-            {answer ? (
+            {asking ? (
+              <>
+                <div className="a-top">
+                  <Sign of="check" />
+                  <h4 aria-live="polite">{plain(asking.title)}</h4>
+                  <button
+                    type="button"
+                    className="main-do"
+                    disabled={s.working}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => cmd.c.submit()}
+                  >
+                    {plain(asking.go ?? 'Set it')}
+                    <kbd>{asking.grave ? keys('mod+enter') : ENTER}</kbd>
+                  </button>
+                </div>
+                <div className="a-says">
+                  {asking.note?.split('\n').map((x) => (
+                    <p key={x}>{plain(x)}</p>
+                  ))}
+                </div>
+                <div className="a-more">
+                  <span>Nothing changes before you confirm it.</span>
+                  <button type="button" disabled={s.working} onPointerDown={(e) => e.preventDefault()} onClick={() => cmd.c.back()}>
+                    Back
+                  </button>
+                </div>
+              </>
+            ) : answer ? (
               <>
                 <div className="a-top" data-question={s.rows[0]?.id === 'question' || undefined}>
                   {move === null ? on!.face : <Sign of="line" />}
                   <h4 aria-live="polite">
-                    {move === null ? on!.title : reviewing ? 'Finish the review first' : home ? 'Price scenario' : question(move)}
+                    {move === null
+                      ? on!.title
+                      : reviewing
+                        ? 'Finish the review first'
+                        : home
+                          ? 'Price scenario'
+                          : question(move, borrowedNow(plug) !== null)}
                   </h4>
                   {move === null && on!.soundAlike ? (
                     <button
@@ -987,7 +1039,7 @@ export function Palette({
                       {on!.soundAlike.label}
                     </button>
                   ) : null}
-                  {move === null ? <small>{on!.note}</small> : null}
+                  {move === null || (!home && !on!.sum) ? <small>{on!.note}</small> : null}
                   {on!.verb === null ? null : (
                     <button type="button" className="main-do" onPointerDown={(e) => e.preventDefault()} onClick={() => take(on)}>
                       {move !== null ? (home ? 'Keep it so' : 'Close') : (on!.verb ?? 'Review')}
@@ -1050,7 +1102,7 @@ export function Palette({
                         role="option"
                         aria-selected={i === at}
                         aria-disabled={!!e.off || undefined}
-                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}`}
+                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}${e.group === 'Answer' ? ' says' : ''}`}
                         data-on={i === at || undefined}
                         tabIndex={-1}
                         onPointerMove={() => {
@@ -1061,7 +1113,14 @@ export function Palette({
                       >
                         {e.face}
                         <span className="name">
-                          {e.title}
+                          {alike && e.row?.thing.is === 'more' ? (
+                            <span className="f-ends">
+                              <span>{alike}</span>
+                              <span>{e.title.slice(alike.length)}</span>
+                            </span>
+                          ) : (
+                            e.title
+                          )}
                           {e.note ? <small>{e.note}</small> : null}
                         </span>
                         {e.end ?? null}
@@ -1154,6 +1213,12 @@ const firstOf = (all: readonly Entry[], i: number, text: string): number => {
   const next = all[i]?.off && !/\s/.test(text.trim()) ? all.findIndex((e) => !e.off && e.row?.thing.is === 'market') : -1;
   return next >= 0 ? next : i;
 };
+/** What the press really does: it opens something to be read first, or it does it at once. Working it out only reads. */
+const lands = (r: Found | undefined): string => {
+  const d = r?.do ?? r?.acts?.[0]?.do,
+    now = d?.to === 'late' ? d.make() : d;
+  return now?.to === 'ask' ? 'Review' : now?.to === 'work' || now?.to === 'stay' ? 'Do it' : 'Open';
+};
 const verb = (e: Entry, plug: Plug): string => {
   const p = e.page;
   return e.say
@@ -1170,7 +1235,9 @@ const verb = (e: Entry, plug: Plug): string => {
               ? 'Review'
               : p?.k === 'people'
                 ? 'Choose who'
-                : 'Open';
+                : p
+                  ? 'Open'
+                  : lands(e.row);
 };
 // ---- what the chosen one is, or would do
 const Plain = ({ sign, title, words }: { sign: string; title: string; words: string }): JSX.Element => (

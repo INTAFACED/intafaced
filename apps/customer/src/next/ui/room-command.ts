@@ -1,9 +1,10 @@
 /** Shared room command setup and result-to-page resolver for desktop palette and phone dock. */
 import { pageForLine } from './columns/one-line.ts';
-import { Command, type Place, type Row as Found } from '../base/command/index.ts';
+import { Command, type Ask, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
-import { REPLAY_ALSO, REPLAY_TITLE } from '../base/replay-of.ts';
+import { borrowedNow } from '../base/borrowed.ts';
+import { REPLAY_ALSO, REPLAY_THEIRS, REPLAY_TITLE } from '../base/replay-of.ts';
 import type { MarketId, Plug } from '../plug.ts';
 import { coinOf, idOf, nowherePage, repairs, type Page } from './columns/trail.ts';
 
@@ -81,7 +82,9 @@ export function createRoomCommand({
     places.push({ id, title, called, also, kind: 'room', go: () => to(page) });
   places.push({
     id: 'replay',
-    title: REPLAY_TITLE,
+    get title() {
+      return borrowedNow(plug) ? REPLAY_THEIRS : REPLAY_TITLE;
+    },
     also: REPLAY_ALSO,
     kind: 'room',
     go: () => visit({ room: 'replay' }, to, looking),
@@ -114,6 +117,11 @@ export function createRoomCommand({
     person: (act) => to({ k: 'account', act }),
     visit: (v) => visit(v, to, looking),
   });
+  /** What stands to be read and confirmed once, such as a day limit. Null: nothing does. */
+  const reads = (): Ask | null => {
+    const { step, ask } = c.read();
+    return step === 'ask' && ask && !ask.ask.fields.length ? ask.ask : null;
+  };
   const lead = (r: Found | undefined): Page | null => {
     if (!r || r.gone) return null;
     const t = r.thing;
@@ -154,5 +162,5 @@ export function createRoomCommand({
     }
     return null;
   };
-  return { c, lead };
+  return { c, lead, reads };
 }

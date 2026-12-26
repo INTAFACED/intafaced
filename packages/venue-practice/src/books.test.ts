@@ -65,8 +65,15 @@ describe('which accounts are lent', () => {
   // Catches: an account in front whose ten minutes cost it $3,790.97 while what it held lost $1,623.54, so that no sum could be named (the beta, 27 Dec 2026).
   it('offers one that only held on in its ten minutes before one that traded in the middle, and that one before one without any', async () => {
     const [trader, holder, none] = [account('50000', '90000'), account('50000', '40000'), account('50000', '95000')];
-    const now = offered({ trader, holder, none }, { trader: '900', holder: '80' }, undefined, undefined, '', ['trader']);
+    const now = offered({ trader, holder, none }, { trader: '900', holder: '700' }, undefined, undefined, '', ['trader']);
     await vi.waitFor(() => expect(now()).toEqual(['holder', 'trader', 'none']));
+  });
+
+  // Catches: an account in front whose ten minutes cost it $63.73 of $7,785, before one that lost $1,546.35 (the beta, 27 Dec 2026). Two of two strangers passed it by.
+  it('puts one that lost next to nothing behind one that traded in the middle, although it only held on', async () => {
+    const [trader, crumb, none] = [account('50000', '40000'), account('50000', '90000'), account('50000', '95000')];
+    const now = offered({ crumb, trader, none }, { trader: '900', crumb: '499.99' }, undefined, undefined, '', ['trader']);
+    await vi.waitFor(() => expect(now()).toEqual(['trader', 'crumb', 'none']));
   });
 
   it('offers the one whose costliest ten minutes have the most to tell first, and one that has none last', async () => {

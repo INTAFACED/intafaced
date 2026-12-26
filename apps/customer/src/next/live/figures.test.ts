@@ -199,6 +199,49 @@ describe('an order that waits where no position stands', () => {
       expect(then).not.toHaveProperty('opened');
     }
   });
+  // Catches: a loss up to a stop that the trade never reaches, because the exchange has closed it by force before that (#19187).
+  it('ends where its own margin is gone, before a stop that lies beyond that', () => {
+    const tiers = {
+      known: true,
+      value: [{ minNotional: '0', maxLeverageBps: 200_000, maintenanceRate: '0.025', maintenanceDeduction: '0' }],
+    };
+    const set = (marginMode: 'isolated' | 'cross', leverageBps: number, orders: VenueOrder[], price = '0.7281') =>
+      whatIf(
+        { [XRP]: price },
+        {
+          account: {
+            ...account,
+            positions: [],
+            orders,
+            markets: [{ ...market, tickSize: '0.0001', marginTiers: tiers } as typeof market],
+            set: new Map([[XRP, { marginMode, leverageBps }]]),
+          },
+          sums: { equity: '1000', free: '500', marginUsed: '0' },
+        },
+      );
+    const stopped = { ...its, parentClientOrderId: '0xa1' };
+    // 20 times: 0.038 of margin for each, of which 2.5 % of the price must stay. 0.76 − 0.038 = 0.975 × 0.74051
+    for (const orders of [[buy, stopped], [buy]]) {
+      const then = set('isolated', 200_000, orders);
+      expect(then.opened).toMatchObject([
+        {
+          ends: 'liquidation',
+          met: [
+            { what: 'buy', price: '0.76' },
+            { what: 'liquidation', price: expect.stringMatching(/^0\.7405/) },
+          ],
+        },
+      ]);
+      expect(Number(then.change)).toBeCloseTo(-657 * (0.76 - 0.7405), 1);
+      // The exchange may keep the rest of the margin, and never more than that margin: 657 × 0.76 / 20
+      expect(Number(then.worst)).toBeCloseTo(-24.97, 1);
+    }
+    // It holds until there, and with less leverage its stop comes first.
+    expect(set('isolated', 200_000, [buy, stopped], '0.75').opened).toMatchObject([{ profit: '-6.57', ends: null }]);
+    expect(set('isolated', 100_000, [buy, stopped]).opened).toMatchObject([{ profit: '-14.9796', ends: 'stop' }]);
+    // With all of the account behind it the stop comes first as well.
+    expect(set('cross', 200_000, [buy, stopped])).toMatchObject({ change: '-14.9796', opened: [{ ends: 'stop' }] });
+  });
   it('says it isn’t counted where nobody knows whose the stop is, or what the price is now', () => {
     for (const then of [at('0.7281', [buy, its]), at('0.7281', [buy], { known: false } as never)]) {
       expect(then.change).toBe('0');

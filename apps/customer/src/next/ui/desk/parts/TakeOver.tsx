@@ -18,11 +18,15 @@ const NONE: Live<ReplayScenarioPublic> = { read: () => NOT_HERE, watch: () => ()
 const NOT_HERE = { is: 'unknown', why: '' } as const;
 const MINUTE = 60_000;
 
-/** Nobody is signed in here, and the desk has a better word for that than "Sign in to see it." */
-export function useGuest(): boolean {
+/** They look around without an account of their own, at the desk as it is now. */
+export function useVisits(): boolean {
   const p = usePlug(),
     who = val(useFeed(p.who));
-  return recordedOn() && p.mode !== 'watching' && p.replayAt === undefined && who?.as === 'visitor';
+  return p.mode !== 'watching' && p.replayAt === undefined && who?.as === 'visitor';
+}
+/** Nobody is signed in here, and the desk has a better word for that than "Sign in to see it." */
+export function useGuest(): boolean {
+  return useVisits() && recordedOn();
 }
 
 /** The hour before, minute by minute, and the room of the ten that are still hidden. */
@@ -207,6 +211,25 @@ export function TakeOver() {
       </div>
       <Hour of={s} position={first} />
     </div>
+  );
+}
+
+/** What a panel about their own account says to somebody who has none here: the door, never "Sign in to see it." with nothing to press. */
+export function GuestDoor({ says }: { says: string }) {
+  const { go } = useShell();
+  return (
+    <>
+      <p className="muted">{says}</p>
+      <button type="button" className="primary" onClick={() => go('door')}>
+        Sign in
+      </button>
+      <div className="moneyLines">
+        <button type="button" className="spread" onClick={() => go('door', undefined, 'new')}>
+          Create an account
+          <Icon name="arrow" size={13} />
+        </button>
+      </div>
+    </>
   );
 }
 

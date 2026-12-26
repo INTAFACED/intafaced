@@ -56,6 +56,7 @@ export function LookOnly() {
       </b>
       <span>Look only</span>
       <span className="lookRead">{says}</span>
+      <span className="lookShort">Read {hour(at)}</span>
       <button disabled={busy} aria-label="Leave this account" onClick={() => void look(null)}>
         Leave
       </button>

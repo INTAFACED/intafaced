@@ -47,17 +47,24 @@ const sumsOf = (s: Sums): string[] =>
     isZero(s.out) ? '' : `${cash(neg(s.out))} went out`,
     isZero(s.fees) ? '' : `${booked(neg(s.fees))} in fees`,
   ].filter(Boolean);
-const inOut = (s: Sums): string => sumsOf(s).join(', ');
+/** Each sum whole, or not at all: `.l-sums` hides what has no room on its line. */
+const Whole = ({ of }: { of: readonly string[] }): JSX.Element => (
+  <>
+    {of.map((x, i) => (
+      <i key={x}>{i ? `, ${x}` : x}</i>
+    ))}
+  </>
+);
 /** What came before the lines that have room, with its own sums. */
 function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
   const open = useOpen(),
     a = useKnown(usePlug().money?.activity({ what: 'money', to }));
   return (
-    <button type="button" className="item" onClick={() => open('', { k: 'activity' })}>
+    <button type="button" className="item l-before" onClick={() => open('', { k: 'activity' })}>
       <Sign of="line" />
       <span className="name">
         {n} earlier
-        <small>{a?.sums ? inOut(a.sums) : ''}</small>
+        <small className="l-sums">{a?.sums ? <Whole of={sumsOf(a.sums)} /> : null}</small>
       </span>
     </button>
   );
@@ -84,9 +91,7 @@ export function Lately(): JSX.Element {
         more={
           a?.sums ? (
             <span className="dim l-sums">
-              {sumsOf(a.sums).map((x, i) => (
-                <i key={x}>{i ? `, ${x}` : x}</i>
-              ))}
+              <Whole of={sumsOf(a.sums)} />
             </span>
           ) : null
         }

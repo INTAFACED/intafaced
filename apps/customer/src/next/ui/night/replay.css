@@ -49,14 +49,11 @@
   & #calendar i.forced {
     background: var(--down);
   }
-  & #calendar i.ring {
-    background: var(--warn);
-  }
   & #calendar i.stop {
     background: var(--accent);
   }
   & #calendar i.target {
-    background: var(--alarm);
+    background: var(--target);
   }
   & #calendar i.selected {
     height: 18px;
@@ -94,107 +91,6 @@
   & #sample strong {
     font-size: 12px;
   }
-}
-.night .alarm,
-.night .report {
-  display: grid;
-  gap: 9px;
-  padding: 12px;
-  justify-items: start;
-  & .between,
-  & .ruler,
-  & .timeline {
-    width: 100%;
-  }
-  & .ruler {
-    display: grid;
-    gap: 6px;
-  }
-  & .scale,
-  & .timeline {
-    position: relative;
-    height: 5px;
-    margin: 5px 4px;
-    background: var(--control);
-  }
-  & .needle,
-  & .spot,
-  & .timeline b {
-    position: absolute;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: 3px;
-    height: 17px;
-    background: var(--warn);
-  }
-  & .needle,
-  & .spot {
-    left: calc(var(--at) * 100%);
-  }
-  & .spot {
-    border: 2px solid var(--panel);
-    border-radius: 50%;
-    width: 12px;
-    height: 12px;
-    background: var(--fg);
-  }
-  & .levels {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 7px;
-    font-size: var(--sm);
-    color: var(--soft);
-  }
-  & .levels span:nth-child(2) {
-    text-align: center;
-  }
-  & .levels span:last-child {
-    text-align: right;
-  }
-  & .levels b {
-    display: block;
-    font-size: var(--heading);
-    margin-top: 3px;
-  }
-  & .levels .amber b {
-    color: inherit;
-  }
-  & .timeline {
-    height: 8px;
-    margin: 5px 0;
-    background: var(--accent);
-  }
-  & .timeline i {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    background: repeating-linear-gradient(120deg, var(--panel) 0 3px, var(--control) 3px 6px);
-  }
-  & ul {
-    list-style: none;
-  }
-  & li {
-    display: flex;
-    gap: 10px;
-    margin: 4px 0;
-    color: var(--soft);
-  }
-  & li b {
-    flex: none;
-  }
-}
-.night .alarm {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 22px;
-}
-.night .alarm .ruler {
-  flex: 1 1 600px;
-}
-.night .alarm .acknowledge {
-  margin-left: auto;
-  min-width: 105px;
 }
 @media (max-width: 1390px) {
   .night .replay {
@@ -252,8 +148,5 @@
       justify-content: center;
       flex: 1;
     }
-  }
-  .night .alarm {
-    gap: 9px;
   }
 }

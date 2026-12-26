@@ -112,6 +112,19 @@ export interface StartOptions {
 
 const newAccount = (): PrivateKeyAccount => privateKeyToAccount(generatePrivateKey());
 
+/** Empties a database of this test run and gives it the service's tables. */
+export async function migrate(databaseUrl: string): Promise<void> {
+  const admin = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
+  await admin.unsafe('DROP SCHEMA IF EXISTS payout_desk CASCADE');
+  await admin.end();
+  const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+    cwd: ROOT,
+    env: { ...process.env, DATABASE_URL: databaseUrl },
+    encoding: 'utf8',
+  });
+  if (done.status !== 0) throw new Error(`migrations failed:\n${done.stdout}${done.stderr}`);
+}
+
 export class World {
   readonly sql: postgres.Sql;
   readonly servers = new Set<ServerProcess>();
@@ -135,15 +148,7 @@ export class World {
    * `PAYOUT_DESK_TEST_CHAIN=pretend` the one in memory, which needs no Foundry.
    */
   static async create(databaseUrl: string, chain: Parameters<typeof startLocalChain>[0] = {}): Promise<World> {
-    const admin = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
-    await admin.unsafe('DROP SCHEMA IF EXISTS payout_desk CASCADE');
-    await admin.end();
-    const migrate = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
-      cwd: ROOT,
-      env: { ...process.env, DATABASE_URL: databaseUrl },
-      encoding: 'utf8',
-    });
-    if (migrate.status !== 0) throw new Error(`migrations failed:\n${migrate.stdout}${migrate.stderr}`);
+    await migrate(databaseUrl);
     const firmServer = new FirmServer();
     await firmServer.start();
     const serverSecret = randomBytes(32).toString('hex');

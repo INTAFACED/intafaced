@@ -55,7 +55,7 @@ export function Picture({
         <div className="ap-head" role="row">
           {(move
             ? ['Trade', 'Price now', 'Price then', 'How it ends', 'Change']
-            : ['Trade', 'Price now', stopCol, 'Liquidation', 'Cost']
+            : ['Trade', 'Price now', stopCol, 'Liquidation', x.beforeFees ? 'Cost before fees' : 'Cost']
           ).map((w) => (
             <span key={w} role="columnheader">
               {w}
@@ -124,6 +124,7 @@ function Strip({ x, now, ink }: { x: AccountPicture; now: Dec; ink: Ink }): JSX.
         <div className="ap-change" data-way={up ? 'up' : 'down'} style={{ '--ap-at': at(up ? of(now) : stays) } as CSSProperties}>
           <b>{written(ink, x.change, x.parts[0]?.at ?? null)}</b>
           {share === null ? null : <span>{ink.far(share)} of the account</span>}
+          {x.beforeFees ? <span className="ap-fees">before fees</span> : null}
         </div>
       )}
     </div>

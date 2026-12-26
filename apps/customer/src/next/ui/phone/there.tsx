@@ -280,7 +280,9 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
         <p className={x.opens.profit === null ? 'warn' : ''}>
           {x.opens.profit === null
             ? 'The order that waits here isn’t counted.'
-            : `Your order that waits fills on the way${x.opens.ends ? `, and its ${x.opens.ends} closes it` : ''}.`}
+            : x.opens.ends === 'liquidation'
+              ? `Your order that waits fills on the way, and the exchange closes it by force at ${priced(m, x.opens.met.at(-1)!.price)}. This is the least it costs${there?.worst ? `, at worst ${cash(there.worst, true)}` : ''}.`
+              : `Your order that waits fills on the way${x.opens.ends ? `, and its ${x.opens.ends} closes it` : ''}.`}
         </p>
       ) : null}
       {there?.own.flatMap((one) =>

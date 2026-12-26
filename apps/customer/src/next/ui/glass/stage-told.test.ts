@@ -876,7 +876,7 @@ it('rounds half-cent amounts half-up and keeps carry negation exact without scie
       { words: 'Your open trades', text: '+$1.01', good: true },
       { words: 'Your coins', text: '−$1.01', good: false },
       { words: 'Funding', text: '−$0.01', good: false },
-      { words: 'Fees', text: '$0.00', good: true },
+      { words: 'Fees', text: '$0.00' },
     ]),
   );
 
@@ -884,8 +884,8 @@ it('rounds half-cent amounts half-up and keeps carry negation exact without scie
   expect(cost?.title).toBe('Your BTC long has cost you $1.01 so far');
   expect(cost?.lines).toEqual([
     { words: 'Fees', text: '−$1.01', good: false },
-    { words: 'Funding', text: '$0.00', good: true },
-    { words: 'Funding in a day, at the rate of now', text: '$0.00', good: true },
+    { words: 'Funding', text: '$0.00' },
+    { words: 'Funding in a day, at the rate of now', text: '$0.00' },
   ]);
 
   expect(neg('0.00000024')).toBe('-0.00000024');

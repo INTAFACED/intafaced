@@ -53,18 +53,13 @@ const DAY = 86_400_000,
 type Line = Asked['lines'][number] & { good?: boolean };
 const MINE = 'From your own account, as it is now.';
 const usd = (v: number | Dec, plus = true): string => cash(typeof v === 'string' ? v : v.toFixed(2), plus);
-const gain = (words: string, v: number | Dec): Line => {
-  const text = usd(v);
-  return { words, text, good: !text.startsWith('−') };
-};
+/** Gain or loss as it is written. Nothing gained and nothing lost has no colour. */
+const toned = (words: string, text: string): Line => ({ words, text, ...(/[1-9]/.test(text) ? { good: !text.startsWith('−') } : {}) });
+const gain = (words: string, v: number | Dec): Line => toned(words, usd(v));
 /** The same of what was booked, in as many digits as let the lines come to their sum. */
-const made = (words: string, v: Dec, digits: number): Line => {
-  const text = booked(v, true, digits);
-  return { words, text, good: !text.startsWith('−') };
-};
+const made = (words: string, v: Dec, digits: number): Line => toned(words, booked(v, true, digits));
 const says = (words: string, text: string): Line => ({ words, text }),
-  share = (words: string, v: Dec | null | undefined): Line =>
-    v === null || v === undefined ? says(words, '–') : { words, text: pct(v), good: Number(v) >= 0 };
+  share = (words: string, v: Dec | null | undefined): Line => (v === null || v === undefined ? says(words, '–') : toned(words, pct(v)));
 const say = (title: string, lines: readonly Line[], page: readonly [string, Page] | null, foot?: string): Asked => ({
   ...NOTHING,
   title,

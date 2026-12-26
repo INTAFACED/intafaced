@@ -56,6 +56,7 @@ import {
   plain,
   priced,
   stepOf,
+  useStepOf,
   tone,
   typedNumber,
   useAsset,
@@ -615,6 +616,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
+    asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
@@ -901,7 +903,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       </div>
       <GoBar
         off={!ready}
-        step={stepOf(trouble)}
+        step={asks}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         begins={() => beginReview(plug, draft)}
         beside={
@@ -1051,6 +1053,7 @@ export function SwapForm({
     hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
+    asks = useStepOf(trouble),
     ready = !!s?.draft,
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     swapSizingPx = limit ?? (buys ? (swapPreview?.worst ?? swapPreview?.price ?? mark ?? null) : (swapPreview?.price ?? mark ?? null)),
@@ -1127,7 +1130,7 @@ export function SwapForm({
       </div>
       <GoBar
         off={!ready}
-        step={stepOf(trouble)}
+        step={asks}
         press={() => s?.draft && open({ k: 'sure', draft: s.draft }, at)}
         begins={() => beginReview(plug, s?.draft)}
         beside={
@@ -1355,21 +1358,15 @@ export function ExitForm({
                 : 'Set a target'
           }
           sub={
-            stops
-              ? [
-                  p.coin
-                    ? `${many(p.size, 6)} ${a?.symbol ?? id}`
-                    : [`${a?.symbol ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' '),
-                  stopFormLabel(p.coin ? 'coin' : p.side),
-                ]
+            p.coin
+              ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
+              : [`${stops ? (a?.symbol ?? id) : (a?.name ?? id)} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)]
                   .filter(Boolean)
-                  .join(' · ')
-              : p.coin
-                ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
-                : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')
+                  .join(' ')
           }
           market={market}
         />
+        {stops ? <div className="f-kind">{stopFormLabel(p.coin ? 'coin' : p.side)}</div> : null}
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
           <span>{endLabel(what, up, !p.coin)}</span>
           <input

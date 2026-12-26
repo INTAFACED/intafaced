@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
 import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
+import type { Me } from '../plug/person.ts';
+import type { Agent, Rules } from '../plug/rest.ts';
 import type { SafeMoneyStatus } from '../plug/safe-money.ts';
 import type { Leaving } from '../plug/waits.ts';
 import { useMarks } from './columns/coin.tsx';
@@ -504,4 +506,151 @@ test.each([false, true])('a partial fill immediately changes what is waiting on 
   act(() => orders.set(known([])));
   expect(box.querySelector('output')?.textContent).toBe('');
   expect(box.textContent).toContain('No order waits');
+});
+
+// Catches: Home and the phone offering "Day limit $500" with a button that did nothing, because only the desk had a place for the question that follows.
+test.each([
+  ['Home', true],
+  ['the phone', false],
+])('a day limit said on %s is read first, and set once by one more press', async (_, laptop) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const set = vi.fn(async () => ({ result: 'done' as const, words: 'Day limit 500 USDC.' })),
+      rules = partial<Rules>({
+        dayLoss: { now: null, coming: null },
+        pause: { now: null, coming: null },
+        count: { now: null, coming: null },
+        done: null,
+        met: null,
+        today: { lost: '0', trades: null, until: Date.now() + 9e6 },
+      }),
+      { open, type, key } = search(laptop, false, null, {
+        rest: partial<NonNullable<Plug['rest']>>({
+          find: () => [],
+          asks: cell(known([])),
+          rules: cell(known(rules)),
+          before: () => ({ takes: ['When today’s loss reaches 500 USDC, new trades wait.', 'Nothing lost today.'], refused: null }),
+          do: set,
+        }),
+      }),
+      later = () => vi.setSystemTime(Date.now() + 2_000);
+    type('day limit 500');
+    later();
+    key('Enter');
+    expect(box.textContent).toContain('When today’s loss reaches $500, new trades wait.');
+    // A doubled press of the Enter that opened it confirms nothing.
+    key('Enter');
+    expect(set).not.toHaveBeenCalled();
+    later();
+    key('Enter');
+    key('Enter');
+    await act(async () => {});
+    expect(set).toHaveBeenCalledOnce();
+    expect(set).toHaveBeenCalledWith({ do: 'rule', dayLoss: { most: '500', hard: true } });
+    expect(open.mock.calls.at(-1)![0]).toMatchObject({ k: 'told', good: true });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+/** An account with one agent at work, whose stop is asked for in the search. */
+const agentStop = () => {
+  const stop = vi.fn(async () => ({ result: 'done' as const, words: 'No agent works any more.' }));
+  return {
+    stop,
+    rest: partial<NonNullable<Plug['rest']>>({
+      find: () => [],
+      asks: cell(known([])),
+      agents: cell(
+        known([
+          partial<Agent>({
+            id: 'a',
+            name: 'Regular buy',
+            state: 'runs',
+            result: '0',
+            limits: partial<Agent['limits']>({ lossADay: '50' }),
+            wishes: [],
+          }),
+        ]),
+      ),
+      before: () => ({ takes: ['Every agent stops now.'], refused: null }),
+      do: stop,
+    }),
+  };
+};
+// Catches: a second Enter on the phone confirming what can't be taken back, because its search confirmed every question the same way.
+test.each([
+  ['Home', true],
+  ['the phone', false],
+])('what loses something is not confirmed by a plain Enter on %s', async (_, laptop) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const { stop, rest } = agentStop(),
+      { type, key } = search(laptop, false, null, { rest }),
+      later = () => vi.setSystemTime(Date.now() + 2_000);
+    type('stop all agents');
+    later();
+    key('Enter');
+    expect(box.textContent).toContain('Every agent stops now.');
+    later();
+    key('Enter');
+    await act(async () => {});
+    expect(stop).not.toHaveBeenCalled();
+    const button = [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Stop all agents'))!;
+    act(() => button.click());
+    await act(async () => {});
+    expect(stop).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+// Catches: Enter on "Back" confirming what somebody just decided against.
+test('Enter on Back is left to that button, which goes back and does nothing else', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const { stop, rest } = agentStop(),
+      { type, key } = search(true, false, null, { rest });
+    type('stop all agents');
+    vi.setSystemTime(Date.now() + 2_000);
+    key('Enter');
+    const back = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Back')!,
+      press = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      back.focus();
+      back.dispatchEvent(press);
+    });
+    // The browser presses the button by itself, as long as nobody takes the key away from it.
+    expect(press.defaultPrevented).toBe(false);
+    act(() => back.click());
+    expect(box.textContent).not.toContain('Every agent stops now.');
+    expect(stop).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+// Catches: "Review" on a button that does it at once, and "Open" on one that asks first.
+test('the button says whether a press asks first or does it at once', () => {
+  const { rest } = agentStop(),
+    unread = cell<never>(),
+    { type } = search(true, false, null, {
+      rest,
+      person: partial<NonNullable<Plug['person']>>({
+        can: (what) => what === 'be findable',
+        me: cell(known(partial<Me>({ handle: 'nia', findable: false, handleChanges: null }))),
+        before: () => ({ takes: [], refused: null }),
+        standing: unread,
+        security: unread,
+        devices: unread,
+        keys: unread,
+        traders: unread,
+        telling: unread,
+        settings: unread,
+      }),
+    }),
+    word = () => box.querySelector('.main-do')?.textContent ?? '';
+  type('stop all agents');
+  expect(word()).toMatch(/^Review/);
+  type('find me by my handle');
+  expect(box.textContent).toContain('Let others find me by my handle');
+  expect(word()).toMatch(/^Do it/);
 });

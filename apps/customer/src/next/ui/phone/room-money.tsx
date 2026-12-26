@@ -403,22 +403,22 @@ function PhoneBills(): JSX.Element | null {
               ) : null}
             </>
           ) : null}
-          {winLine && safeStatus?.covered ? (
-            <div className="ph-s-offer" role="status">
-              <p className="ph-s-status">{winLine.words}</p>
-              {winLine.button ? (
-                <button
-                  type="button"
-                  className="ph-b-save"
-                  onClick={() => open({ k: 'suremoney', draft: winLine.press as Extract<typeof winLine.press, { do: 'move' }> }, -1)}
-                >
-                  {winLine.button}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </div>
       )}
+      {winLine && (!configured || safeStatus?.covered) ? (
+        <div className="ph-s-offer" role="status">
+          <p className="ph-s-status">{winLine.words}</p>
+          {winLine.button ? (
+            <button
+              type="button"
+              className="ph-b-save"
+              onClick={() => open({ k: 'suremoney', draft: winLine.press as Extract<typeof winLine.press, { do: 'move' }> }, -1)}
+            >
+              {winLine.button}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div className="ph-s-sub">
         <div className="ph-s-sub-head">
           <span>Upcoming bills</span>
@@ -462,7 +462,9 @@ export function MoneyRoom(): JSX.Element {
     done = moves.filter((m) => m.endedAt).slice(0, 6);
   // The same sum as on the Mac and in the search line, and under it the places it lies in.
   const left = useAllLeaves(),
-    says = places.map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount })),
+    /** Beside a borrowed account their own wallet is in no sum. */ says = places
+      .filter((p) => !p.aside)
+      .map((p) => ({ where: p.where, amount: leavesOf(p, gaps).amount })),
     ready = says.flatMap((x) => (x.amount !== null && cmp(x.amount, '0') > 0 ? [[x.where, x.amount] as const] : [])),
     /** Its money is there, and only what may leave of it was not said. */ unsaid = says.filter(
       (x) => x.amount === null && places.some((p) => p.where === x.where && p.read !== 'unknown'),

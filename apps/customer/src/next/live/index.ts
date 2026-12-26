@@ -491,6 +491,10 @@ const ownRules = createRules({
     const now = access.now.read();
     return !('value' in now && now.value.missing.some(({ what }) => what === 'stops'));
   },
+  borrowed() {
+    const now = ownCopy.now.read();
+    return 'value' in now && now.value.at === 'copied';
+  },
 });
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);

@@ -634,7 +634,7 @@
     font-size: 11px;
   }
   & .fig {
-    width: 78px;
+    width: max(78px, calc(var(--fig, 0) * 7.1px));
   }
   &.on,
   &[aria-pressed='true'] {

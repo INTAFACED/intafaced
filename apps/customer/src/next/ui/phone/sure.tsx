@@ -114,9 +114,9 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
       cut ? undefined : said,
       title,
       () => put('sending'),
-      (out, words, d, since) => {
+      (out, words, d, times) => {
         put('sent');
-        afterLift(() => open({ k: 'done', draft: d, out, words, since }, at));
+        afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
       },
     );
   };

@@ -19,6 +19,7 @@ import { buildNext, thinLine } from '../../base/free.ts';
 import { recordedAt, recordedOnPhone } from '../../base/recorded.ts';
 import { isOwn } from '../../places.ts';
 import type { MarketId, Plug } from '../../plug.ts';
+import { askChart } from '../columns/chart.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';
@@ -311,13 +312,14 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         return;
       }
       Sheets.near();
+      if (page.k === 'coin') askChart(plug, known(plug.daily?.asset(page.id).read())?.main, '1D');
       // A coin rises out of the line that was pressed.
       const line = page.k === 'coin' ? pressed() : null,
         // Read here: once the page under it rests, nothing on it has the focus any more.
         back = document.activeElement as HTMLElement | null;
       setStack((s): readonly Sheet[] => applyOpen(s, page, at, fromId, (p) => ({ id: ids++, page: p, out: false, line, back }) as Sheet));
     },
-    [visit, shut, shutAbove, elsewhere, leave],
+    [plug, visit, shut, shutAbove, elsewhere, leave],
   );
   useArrives(
     plug,

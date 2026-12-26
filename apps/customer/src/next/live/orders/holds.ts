@@ -210,9 +210,12 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
   return `${orderWords(market, { ...order, trigger: order.trigger ?? undefined }, stands)}${unsent}`;
 }
 
+/** Words that were kept before an average had six figures still hold all its decimals. */
+const shorter = (words: string): string =>
+  words.replace(/ at ([\d,]+\.\d{7,})/g, (_, price: string) => ` at ${averaged(price.replace(/,/g, ''))}`);
 /** The same, also for what today's desk found out: it keeps no words. One from before its order was kept can't be looked up, so it never says "rests". */
 export const toldWords = ({ market, since, words, reached, order }: Told): string =>
-  (order ? words : words.replace(/^(Your order did reach the exchange) and rests there:/, '$1:')) ||
+  shorter(order ? words : words.replace(/^(Your order did reach the exchange) and rests there:/, '$1:')) ||
   (reached
     ? `What was sent in ${coinOf(market)} at ${clock(since)} did reach the exchange.`
     : `What was sent in ${coinOf(market)} at ${clock(since)} bought and sold nothing.`);

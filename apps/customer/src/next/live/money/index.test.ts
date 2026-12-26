@@ -253,6 +253,26 @@ describe('whose money it is', () => {
     expect(money.holdings.read()).toMatchObject({ value: [{ where: 'trading' }, { where: 'wallet', amount: '99' }] });
   });
 
+  // Catches: "$665,958.43 can leave now" on a borrowed account of which $665,880.08 could, right above "Your own wallet, $78.35, isn't counted here".
+  it('says of a borrowed account only what can leave that account, whatever lies in their own wallet', async () => {
+    account('0xann', 'ann', '900');
+    // It pays the network's fee itself, so its dollars may leave.
+    const gas = [{ symbol: 'ETH', token: null, amount: '1' }];
+    w.answers.set('wallet', ok({ rows: [...gas, { symbol: 'USDC', token: '0xdollar', amount: '99' }], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    const up = { venue: { id: 'v', displayName: 'Hyperliquid', practice: true }, chainId: 84532, deposit };
+    w.venueStatus.set({ up, closed: null });
+    w.venueSays.set({ value: up, at: 2 });
+    const which = w.store({ is: 'known', value: { account: '1', copy: false, paidElsewhere: [] }, at: 1 });
+    (await import('./copied')).asksWhich(which as never);
+    const money = await import('./index');
+    expect(money.mayLeave.read()).toMatchObject({ value: '999' });
+    which.set({ is: 'known', value: { account: '2', copy: true, paidElsewhere: [] }, at: 2 });
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '900' } });
+    expect(money.mayLeave.read()).toMatchObject({ value: '900' });
+  });
+
   // Catches: "You can use $0.00" and "Withdrawable $5.62" for somebody whose coins stand behind their futures too, taken from the futures alone,
   // and what lies free as dollars there told as what may leave.
   it('says that it isn’t known what may be used and what may leave where the exchange doesn’t name it', async () => {

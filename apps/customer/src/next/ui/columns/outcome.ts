@@ -22,7 +22,13 @@ export const sumIn = (asset: string, x: Dec): string => (asset === 'USDC' ? exac
 const AT = { wallet: 'your wallet', trading: 'trading', spending: 'Spending' } as const;
 /** An end as it stands in the middle of a sentence. */
 export const endWords = (e: End): string =>
-  e.where === 'somebody' ? (e.name ?? short(e.address)) : e.where === 'outside' ? (e.address ? short(e.address) : 'outside') : AT[e.where];
+  e.where === 'somebody'
+    ? (e.name ?? short(e.address))
+    : e.where === 'outside'
+      ? e.address
+        ? short(e.address)
+        : 'an outside address'
+      : AT[e.where];
 const big = (w: string): string => (w.startsWith('0x') ? w : w.charAt(0).toUpperCase() + w.slice(1));
 
 /** "including the $1.00 fee". A wallet pays its network in that network's own coin, which no amount here holds. */
@@ -84,6 +90,7 @@ export function moveAmounts(m: Move): MoveAmount[] {
 export function outcomeOf(m: Move): Outcome {
   const out = m.to.where === 'somebody' || m.to.where === 'outside',
     to = endWords(m.to),
+    there = `${out ? 'at' : 'in'} ${to}`,
     from = endWords(m.from),
     left = sumIn(m.asset, m.amount),
     got = m.arrives === null ? null : sumIn(m.asset, m.arrives),
@@ -106,12 +113,12 @@ export function outcomeOf(m: Move): Outcome {
         return { lead: sentFrom, figure: left, under: `It arrived. How much of it isn’t known`, line: `${left} to ${to}, arrived` };
       return paid
         ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${got}` }
-        : { lead: `Arrived ${out ? 'at' : 'in'} ${to}`, figure: got, under: gone, line: `${got} arrived ${out ? 'at' : 'in'} ${to}` };
+        : { lead: `Arrived ${there}`, figure: got, under: gone, line: `${got} arrived ${there}` };
     case 'moving':
       if (got === null)
         return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${left} to ${to}` };
       return {
-        lead: paid ? `${big(to)} should receive` : `Should arrive in ${to}`,
+        lead: paid ? `${big(to)} should receive` : `Should arrive ${there}`,
         figure: got,
         under: hasLeft(m) ? gone : goes,
         line: `${got} to ${to}`,
@@ -126,7 +133,7 @@ export function outcomeOf(m: Move): Outcome {
         lead: m.now.where === 'not known' ? 'It didn’t go through' : `Still in ${liesIn(m) ?? from}`,
         // all of it lies there, also what the fee would have been
         figure: left,
-        under: paid ? `${big(to)} received nothing` : `Nothing arrived in ${to}`,
+        under: paid ? `${big(to)} received nothing` : `Nothing arrived ${there}`,
         line: `Not ${paid ? 'sent' : 'moved'}: ${sum} to ${to}`,
       };
     default:
