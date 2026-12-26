@@ -28,7 +28,7 @@ function editing(e: KeyboardEvent) {
     e.repeat ||
     e.defaultPrevented ||
     e.isComposing ||
-    !!document.querySelector('.summit dialog[open], .summit :popover-open, .summit [role=menu]') ||
+    !!document.querySelector('.summit dialog[open], .summit :popover-open, .summit [role=menu], .summit .workArea[inert]') ||
     (e.target instanceof Element && !!e.target.closest('input,textarea,select,[contenteditable=true],[role=listbox]'))
   );
 }
