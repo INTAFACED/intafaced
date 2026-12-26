@@ -548,16 +548,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
       const res = await enablePushDevice(api(), owner());
       reads.told.again();
       if (res.kind === 'answer') return res.answer;
-      return asks(
-        'Confirm this device',
-        ['code'],
-        async ({ code = '' }) => {
-          const answer = await verifyPushCode(api(), code);
-          reads.told.again();
-          return answer;
-        },
-        { because: res.words },
-      );
+      return refused('push_needs_code', res.words, { field: 'code' });
     },
     'tell me about': async ({ id: what, way, on }) => {
       const answer = await tellAbout(api(), now('told'), what, way, on);

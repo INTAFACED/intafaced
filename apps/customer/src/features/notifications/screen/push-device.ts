@@ -26,7 +26,7 @@ type PushRegistration = {
   active?: unknown;
   pushManager: {
     getSubscription(): Promise<PushSubscriptionLike | null>;
-    subscribe(options: { userVisibleOnly: true; applicationServerKey: Uint8Array }): Promise<PushSubscriptionLike>;
+    subscribe(options: { userVisibleOnly: true; applicationServerKey: Uint8Array<ArrayBuffer> }): Promise<PushSubscriptionLike>;
   };
 };
 
@@ -122,12 +122,15 @@ export function pushDeviceGuidance(kind: PushGuidanceKind): string {
   }
 }
 
-function keyBytes(key: string): Uint8Array {
+function keyBytes(key: string): Uint8Array<ArrayBuffer> {
   const base64 = (key + '='.repeat((4 - (key.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const raw = atob(base64);
+  const bytes = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
 }
 
-function sameKey(held: ArrayBuffer | null | undefined, wanted: Uint8Array): boolean {
+function sameKey(held: ArrayBuffer | null | undefined, wanted: Uint8Array<ArrayBuffer>): boolean {
   if (!held) return true;
   const bytes = new Uint8Array(held);
   return bytes.length === wanted.length && bytes.every((byte, at) => byte === wanted[at]);

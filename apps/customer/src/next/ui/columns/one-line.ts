@@ -9,7 +9,7 @@ import { still } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
-import type { Ask, Telling } from '../../plug/person.ts';
+import type { Telling } from '../../plug/person.ts';
 import { coinOf, idOf, leadsTo, type Page } from './trail.ts';
 
 const NO_LINE: Live<Line | null> = still<Line | null>({ is: 'known', value: null, at: 0 });
@@ -31,7 +31,7 @@ export interface PushOfferState {
   readonly open: boolean;
   readonly busy: boolean;
   readonly words: string;
-  readonly ask: Ask | null;
+  readonly needsCode: boolean;
   readonly note: string | null;
   /** Called right when the user clicks "Later" on a one-line card. Offers device alerts once for unprotected trades. */
   afterLater(line: Line): void;
@@ -62,7 +62,7 @@ export function usePushOffer(plug: Plug): PushOfferState {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [words, setWords] = useState(DEFAULT_OFFER_WORDS);
-  const [ask, setAsk] = useState<Ask | null>(null);
+  const [needsCode, setNeedsCode] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   const afterLater = useCallback(
@@ -70,7 +70,7 @@ export function usePushOffer(plug: Plug): PushOfferState {
       if (!canOffer || urgencyOf(line) !== 'unprotected') return;
       offeredStore.set(true);
       setWords(DEFAULT_OFFER_WORDS);
-      setAsk(null);
+      setNeedsCode(false);
       setNote(null);
       setOpen(true);
     },
@@ -87,11 +87,11 @@ export function usePushOffer(plug: Plug): PushOfferState {
       .then((answer) => {
         if (answer.result === 'done') {
           setOpen(false);
-          setAsk(null);
-        } else if (answer.result === 'asks') {
-          setAsk(answer.ask);
-          setWords(answer.ask.because ?? 'Type the 6-digit code from the notification we just sent to this device.');
-        } else {
+          setNeedsCode(false);
+        } else if (answer.result === 'refused' && answer.code === 'push_needs_code') {
+          setNeedsCode(true);
+          setWords(answer.words);
+        } else if ('words' in answer) {
           setWords(answer.words);
         }
       })
@@ -101,36 +101,35 @@ export function usePushOffer(plug: Plug): PushOfferState {
   const confirm = useCallback(
     (code: string) => {
       const person = plug.person;
-      if (!person || !ask || busy) return;
+      if (!person || busy) return;
       setBusy(true);
       setNote(null);
       void person
-        .prove(ask, { with: 'code', code: code.trim() })
+        .do({ do: 'tell me by', way: 'push', to: code.trim() })
         .then((answer) => {
           if (answer.result === 'done') {
             setOpen(false);
-            setAsk(null);
-          } else if (answer.result === 'refused') {
+            setNeedsCode(false);
+          } else if ('words' in answer) {
             setNote(answer.words);
           }
         })
         .finally(() => setBusy(false));
     },
-    [plug.person, ask, busy],
+    [plug.person, busy],
   );
 
   const dismiss = useCallback(() => {
-    if (ask) plug.person?.over(ask);
-    setAsk(null);
+    setNeedsCode(false);
     setNote(null);
     setOpen(false);
-  }, [ask, plug.person]);
+  }, []);
 
   return {
     open: open && pushWay?.state !== 'on',
     busy,
     words,
-    ask,
+    needsCode,
     note,
     afterLater,
     allow,

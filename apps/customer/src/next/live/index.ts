@@ -841,18 +841,19 @@ const door = createDoor({
 
 /** Keeps this browser's Web Push subscription isolated across sign-out and account switches. */
 function startPushOwnerGuard(): () => void {
+  const telling = person.telling;
   const sync = (): void => {
     const uid = userId.read();
-    const toldNow = person.telling.read();
-    const pushWay = 'value' in toldNow ? (toldNow.value.ways.find((w) => w.way === 'push') ?? null) : null;
+    const toldNow = telling?.read();
+    const pushWay = toldNow && 'value' in toldNow ? (toldNow.value.ways.find((w) => w.way === 'push') ?? null) : null;
     void reconcilePushOwner(uid, pushWay);
   };
   sync();
   const stopUser = userId.watch(sync);
-  const stopTelling = person.telling.watch(sync);
+  const stopTelling = telling?.watch(sync);
   return () => {
     stopUser();
-    stopTelling();
+    stopTelling?.();
   };
 }
 

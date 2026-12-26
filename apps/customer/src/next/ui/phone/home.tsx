@@ -756,7 +756,7 @@ function PushOfferPhoneNeed({ offer }: { offer: PushOfferState }): JSX.Element {
       <div className="one-line-body">
         <p className="one-line-copy">{offer.words}</p>
         {offer.note ? <p className="words">{offer.note}</p> : null}
-        {offer.ask ? (
+        {offer.needsCode ? (
           <form
             className="one-line-body"
             onSubmit={(e) => {

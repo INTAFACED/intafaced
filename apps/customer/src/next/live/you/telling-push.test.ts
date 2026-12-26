@@ -17,7 +17,14 @@ function fakeApi(handlers: Record<string, (input: unknown) => unknown>): ApiClie
     if (!fn) return { ok: false, code: 'unexpected', message: proc.name };
     return fn(input);
   });
-  return { call } as ApiClient;
+  return {
+    canWrite: () => true,
+    call: call as ApiClient['call'],
+    rest: vi.fn(),
+    prime: vi.fn(),
+    scopedRest: vi.fn(),
+    plain: vi.fn(),
+  };
 }
 
 describe('device push setup and cross-user isolation', () => {

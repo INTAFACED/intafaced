@@ -3,7 +3,7 @@
  * sentence at the top, so that nobody counts on a mail that never comes.
  */
 import { useState, type FormEvent, type JSX } from 'react';
-import type { Ask, Telling as Told } from '../../plug/person.ts';
+import type { Telling as Told } from '../../plug/person.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
 import { Press, type MarkOf } from './bits.tsx';
@@ -48,7 +48,7 @@ export function Telling(): JSX.Element {
     [said, say] = useState<Readonly<Record<string, string>>>({}),
     [pushBusy, setPushBusy] = useState(false),
     [pushNote, setPushNote] = useState<string | null>(null),
-    [pushAsk, setPushAsk] = useState<Ask | null>(null),
+    [pushNeedsCode, setPushNeedsCode] = useState(false),
     [pushCode, setPushCode] = useState('');
   if (!t) return <Why what="What we tell you" of={[p?.telling]} />;
   const pushWay = t.ways.find((w) => w.way === 'push');
@@ -72,14 +72,34 @@ export function Telling(): JSX.Element {
       .do({ do: 'tell me by', way: 'push', to: pushOn ? null : 'this-device' })
       .then((answer) => {
         if (answer.result === 'done') {
-          setPushAsk(null);
+          setPushNeedsCode(false);
           setPushCode('');
           setPushNote(answer.words);
-        } else if (answer.result === 'asks') {
-          setPushAsk(answer.ask);
-          setPushNote(answer.ask.because ?? 'Type the 6-digit code from the notification we just sent to this device.');
-        } else {
-          setPushAsk(null);
+        } else if (answer.result === 'refused' && answer.code === 'push_needs_code') {
+          setPushNeedsCode(true);
+          setPushNote(answer.words);
+        } else if ('words' in answer) {
+          setPushNeedsCode(false);
+          setPushNote(answer.words);
+        }
+      })
+      .finally(() => setPushBusy(false));
+  };
+
+  const submitCode = (): void => {
+    if (!p || pushBusy) return;
+    const code = pushCode.trim();
+    if (code.length < 6) return;
+    setPushBusy(true);
+    setPushNote(null);
+    void p
+      .do({ do: 'tell me by', way: 'push', to: code })
+      .then((answer) => {
+        if (answer.result === 'done') {
+          setPushNeedsCode(false);
+          setPushCode('');
+          setPushNote(answer.words);
+        } else if ('words' in answer) {
           setPushNote(answer.words);
         }
       })
@@ -88,23 +108,7 @@ export function Telling(): JSX.Element {
 
   const confirmCode = (e: FormEvent): void => {
     e.preventDefault();
-    if (!p || pushBusy) return;
-    const code = pushCode.trim();
-    if (!code) return;
-    setPushBusy(true);
-    setPushNote(null);
-    const run = pushAsk ? p.prove(pushAsk, { with: 'code', code }) : p.do({ do: 'tell me by', way: 'push', to: code });
-    void run
-      .then((answer) => {
-        if (answer.result === 'done') {
-          setPushAsk(null);
-          setPushCode('');
-          setPushNote(answer.words);
-        } else if (answer.result === 'refused') {
-          setPushNote(answer.words);
-        }
-      })
-      .finally(() => setPushBusy(false));
+    submitCode();
   };
 
   return (
@@ -131,7 +135,7 @@ export function Telling(): JSX.Element {
               press={togglePush}
             />
           </div>
-          {pushAsk || pushWay?.state === 'asked' ? (
+          {pushNeedsCode || pushWay?.state === 'asked' ? (
             <form className="y-form" onSubmit={confirmCode}>
               <input
                 type="text"
@@ -144,7 +148,7 @@ export function Telling(): JSX.Element {
                 onChange={(e) => setPushCode(e.target.value)}
                 disabled={pushBusy}
               />
-              <Press submit disabled={pushBusy || pushCode.trim().length < 6}>
+              <Press press={submitCode} off={pushBusy || pushCode.trim().length < 6}>
                 {pushBusy ? 'Confirming…' : 'Confirm this device'}
               </Press>
             </form>
