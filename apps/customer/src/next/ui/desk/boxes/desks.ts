@@ -247,8 +247,12 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
             [tabs('orders', 'orders1', 'history1'), beside * share],
           )
         : tabs('foot', ...lists, 'watchlist1', 'account1');
-    const desk = col([market, BIG], [foot, wide ? size.foot : 192]);
-    tree = col(bar, [seen ? row([side, railW], [desk, BIG]) : desk, BIG]);
+    // Lower than this, the recorded trade loses its button (`TakeOver.tsx`).
+    const desk: [Node, number][] = [
+      [market, BIG],
+      [foot, wide ? size.foot : 192],
+    ];
+    tree = seen ? col(bar, [row([side, railW], [col(...desk), BIG]), BIG]) : col(bar, ...desk);
   } else if (which === 'focus' || which === 'open') {
     drop('book1', 'trades1', 'watchlist1', 'account1');
     tree = under(col(bar, [chart, BIG]), tabs('foot', ...lists));
