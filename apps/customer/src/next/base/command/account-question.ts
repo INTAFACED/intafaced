@@ -3,15 +3,16 @@ import type { Live, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { dayDate, shownZone } from '../shared.ts';
-import { oneLineOn } from '../one-line.ts';
+import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
+import { sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
-import type { Row, Seen } from './rows.ts';
+import type { Act, Row, Seen } from './rows.ts';
 
 const current = <T>(source?: Live<T>): T | null => {
   const read = source?.read();
@@ -163,8 +164,26 @@ function read(s: Seen, q: Question): Row {
     s.host.prepareStop
       ? line
       : null;
-  const acts: Row['acts'] = stop ? [{ id: 'stop', title: answer.todo!, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
-  const means = `question|${q.intent}` + (stop ? '|' + stop.id + '|' + JSON.stringify(stop.press) : '');
+  const acts: Act[] = stop ? [{ id: 'stop', title: answer.todo!, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
+  // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.
+  if (
+    line?.moment === 'start' &&
+    urgencyOf(line) === 'safe-money' &&
+    answer.is === 'no' &&
+    answer.todo &&
+    press &&
+    'do' in press &&
+    press.do === 'move' &&
+    press.from === 'trading' &&
+    (press.to === 'wallet' || press.to === 'spending') &&
+    press.asset === 'USDC' &&
+    isDec(press.amount) &&
+    cmp(press.amount, '0') > 0 &&
+    p.money
+  ) {
+    acts.push({ id: 'review', title: answer.todo, do: sendMoney(s, press) });
+  }
+  const means = `question|${q.intent}` + (line && acts.length ? '|' + line.id + '|' + JSON.stringify(press) : '');
   return { id: 'question', title, note: '', means, word: null, thing: { is: 'step' }, off: null, acts, from };
 }
 
