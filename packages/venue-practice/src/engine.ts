@@ -31,6 +31,7 @@ export class DuplicateClientOrderIdError extends VenueRefusalError {
 }
 import {
   atLeastZero,
+  behind,
   bookFill,
   freeCoin,
   holdsOf,
@@ -46,6 +47,8 @@ import {
   takenKey,
   walkBook,
   type AccountState,
+  type FarBook,
+  type FarBooks,
   type Level,
   type OpenLiquidation,
   type OwedFunding,
@@ -60,6 +63,11 @@ import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, t
 import { settleOwed, withOwed, type HourTerms } from './owed.js';
 import type { RatesByMarket } from './rates.js';
 import type { PointRow, PracticeStore } from './store.js';
+
+/** A step of ten dollars and one of a hundred, for a coin at 50,000: ten and forty times as deep as the live book. */
+const FAR_FIGURES = [4, 3] as const;
+/** A large order waits no longer than this for what rests behind the nearest steps. */
+const FAR_BOOK_MS = 1_500;
 
 export interface RealLevel {
   readonly px: string;
@@ -111,7 +119,7 @@ interface RealBar {
 
 /** The real market's own history, asked for only when something here needs it. */
 export interface RealHistory {
-  /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
+  /** What rests far from the price, in wide steps. Only the part of a market order that the nearest steps can't hold is filled from it. */
   wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
   candles(want: CandleWant): Promise<readonly RealBar[]>;
   /** What is known of them after at most `patienceMs`, and until when nothing is missing from it. At once if that is no more than the last `goodForMs`. */
@@ -702,8 +710,51 @@ export class PracticeEngine {
 
   // Orders
 
-  private against(m: Market, side: 'buy' | 'sell'): readonly Level[] {
-    return (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
+  private against(m: Market, side: 'buy' | 'sell', far: FarBooks = new Map()): readonly Level[] {
+    const near = (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
+    return (far.get(m.symbol) ?? []).reduce<readonly Level[]>(
+      (levels, joined) => [...levels, ...behind(levels, side === 'buy' ? joined.asks : joined.bids, side)],
+      near,
+    );
+  }
+
+  /** What an order at the market gets, once `far` is read for it. */
+  protected reach(m: Market, want: Parameters<typeof walkBook>[1], far: FarBooks, taken: ReadonlyMap<string, Amount> = new Map()): Level[] {
+    return walkBook(this.against(m, want.side, far), want, taken);
+  }
+
+  /**
+   * The live book shows its twenty nearest steps, and on the real exchange an order at the market also gets what rests behind them. For one that
+   * needs more than half of what is near (the book moves meanwhile) the joined books are read. Without them it gets what is near, as before.
+   */
+  protected async farFor(orders: readonly PlaceUserOrderIntent[]): Promise<FarBooks> {
+    const large = orders.filter(({ symbol, type, trigger, side, price, amount }) => {
+      const m = type === 'market' && !trigger ? this.traded.get(tradedAs(symbol)) : undefined;
+      if (!m?.book || m.away) return false;
+      const last = this.against(m, side).at(-1);
+      if (!last || (side === 'buy' ? compare(last.price, price) >= 0 : compare(last.price, price) <= 0)) return false;
+      const want = add(amount, amount);
+      return this.reach(m, { side, limit: price, size: want }, new Map()).reduce((sum, t) => add(sum, t.size), ZERO) < want;
+    });
+    const markets = [...new Set(large.map(({ symbol }) => tradedAs(symbol)))];
+    const read = await Promise.all(markets.map(async (symbol) => [symbol, await this.joinedBooks(this.traded.get(symbol)!)] as const));
+    return new Map(read);
+  }
+
+  private async joinedBooks({ coin }: Market): Promise<readonly FarBook[]> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, refuse) => {
+      timer = setTimeout(() => refuse(new Error(`no answer within ${FAR_BOOK_MS} ms`)), FAR_BOOK_MS);
+    });
+    try {
+      const read = FAR_FIGURES.map((figures) => this.options.history.wideBook({ coin, figures }));
+      return (await Promise.race([Promise.all(read), late])).map(({ bids, asks }) => ({ bids: levelsOf(bids), asks: levelsOf(asks) }));
+    } catch (error) {
+      this.warn(`a large order got only the nearest steps of ${coin}: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   protected closable(state: AccountState, o: Pick<UserVenueOrder, 'symbol' | 'side'>): Amount {
@@ -832,7 +883,7 @@ export class PracticeEngine {
   /** What an order gets from the real book at once. Refused: one that may only wait and wouldn't, and one that may only trade now and can't. */
   private takesNow(tx: AccountChange, m: Market, want: Pick<PlaceUserOrderIntent, 'side' | 'price' | 'amount' | 'type' | 'timeInForce'>) {
     const { side, price, amount, timeInForce } = want;
-    const levels = this.against(m, side);
+    const levels = this.against(m, side, want.type === 'market' ? tx.far : undefined);
     const best = levels[0]?.price;
     if (timeInForce === 'ALO') {
       if (best !== undefined && (side === 'buy' ? compare(best, price) <= 0 : compare(best, price) >= 0))

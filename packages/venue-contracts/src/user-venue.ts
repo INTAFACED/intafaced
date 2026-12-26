@@ -1743,7 +1743,7 @@ export interface UserVenue {
 
   watchBook?(symbol: string, depth: number, listener: VenueBookListener): () => void;
 
-  /** What rests far from the price, joined by the venue in wide steps. A look at the market, never what an order would meet. */
+  /** What rests far from the price, joined by the venue in wide steps. A look at the market, and not the prices an order would meet. */
   wideBook?(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>>;
 
   preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>>;

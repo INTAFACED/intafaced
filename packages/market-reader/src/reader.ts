@@ -302,7 +302,7 @@ export class MarketReader {
     return { coin, interval, startMs, endMs, turn, ...(signal ? { signal } : {}) };
   }
 
-  /** The book joined in wide steps. No order here is ever filled from it: `onBook` has the one that counts. */
+  /** The book joined in wide steps. `onBook` has the one that counts, and only what a large market order needs behind it is taken from here. */
   async wideBook(q: { readonly coin: string; readonly figures: BookFigures }): Promise<RealBook> {
     this.mustBeOpen();
     const coin = coinOf(q.coin);

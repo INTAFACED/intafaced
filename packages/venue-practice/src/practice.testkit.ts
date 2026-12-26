@@ -74,6 +74,8 @@ export interface World {
   book(coin: string, at: { readonly bid: string; readonly ask: string; readonly size?: string }): void;
   prices(coin: string, mark: string, oracle?: string): void;
   live(coin: string, at: { readonly bid: string; readonly ask: string; readonly mark?: string }): void;
+  /** What rests behind the live book: `at` gives a price so far from the middle, and each step holds `size`. The first one holds the live book too. */
+  behind(coin: string, at: (away: number) => string, size: string): void;
   trade(coin: string, print: Omit<RealTrade, 'id' | 'timeMs'> & { readonly id?: string }): void;
 }
 
@@ -177,6 +179,14 @@ export function world(
     live(coin, { bid, ask, mark = bid }) {
       w.book(coin, { bid, ask });
       w.prices(coin, mark);
+    },
+    behind(coin, at, size) {
+      const steps = (sign: 1 | -1, by: number) => [1, 2, 3].map((n) => ({ px: at(sign * n * by), sz: size }));
+      for (const [figures, by] of [
+        [4, 0.002],
+        [3, 0.01],
+      ] as const)
+        w.wide.set(`${coin} ${figures}`, { coin, timeMs: w.now, bids: steps(-1, by), asks: steps(1, by) });
     },
     trade(coin, print) {
       w.now += 1;

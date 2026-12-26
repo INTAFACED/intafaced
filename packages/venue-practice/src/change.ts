@@ -8,7 +8,7 @@ import type {
   UserVenueOrder,
   VenueMarginMode,
 } from '@intafaced/venue-contracts';
-import type { AccountState, OpenLiquidation, PlacedOrder, Position } from './account.js';
+import type { AccountState, FarBooks, OpenLiquidation, PlacedOrder, Position } from './account.js';
 import type { Change, CoinEntry, Entry, Unreached, Withdrawn } from './store.js';
 
 export const orderKey = (o: PlacedOrder): string => String(o.order.venueClientOrderId ?? o.order.venueOrderId);
@@ -87,6 +87,8 @@ export class AccountChange {
   joined = new Map<string, Amount | null>();
   action: Change['action'] = null;
   dirty = false;
+  /** What a large order at the market finds behind the nearest steps, read before this change began. */
+  far: FarBooks = new Map();
 
   constructor(
     before: AccountState,

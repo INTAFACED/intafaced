@@ -127,8 +127,8 @@ import {
   moneyIn,
   newAccount,
   settingOf,
-  walkBook,
   type AccountState,
+  type FarBooks,
   type Level,
   type PlacedOrder,
   type PositionRisk,
@@ -954,11 +954,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
     if (intent?.kind !== 'place_order') this.refuse('not_offered', 'a preview takes one order');
-    const state = this.of(account);
+    this.of(account);
     const m = this.shownBy(intent.symbol);
     this.checkOrder(m, intent);
+    const far = await this.farFor([intent]);
+    // Read after the wait: the account may have changed meanwhile.
+    const state = this.of(account);
     const coin = coinOf(intent.symbol);
-    if (coin !== null) return this.asOf(this.coinPreview(state, m, { intent, coin }));
+    if (coin !== null) return this.asOf(this.coinPreview(state, m, { intent, coin, far }));
     const waits = isTriggerEntry(intent);
     if (intent.trigger && !waits) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
     const { side, price } = intent;
@@ -966,14 +969,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const held = this.closable(state, intent);
     const amount = intent.reduceOnly ? min(intent.amount, held) : intent.amount;
     const rests = intent.type !== 'market' && intent.timeInForce !== 'IOC';
-    const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
+    const takes = this.reach(m, { side, limit: price, size: amount }, far);
     const posted = intent.timeInForce === 'ALO';
     // One that waits for its price is worked out as if all of it filled at its own price then.
     const now: readonly Part[] = waits && intent.trigger ? [{ price, size: amount, mark: intent.trigger.price }] : posted ? [] : takes;
     const filled = now.reduce((sum, t) => add(sum, t.size), ZERO);
     const later = rests ? sub(amount, filled) : ZERO;
 
-    const refusal = this.wouldRefuse(state, intent);
+    const refusal = this.wouldRefuse(state, intent, far);
     const tier = tierAt(volumeOf(state.volume, this.clock()));
     const feesAt = (taker: Amount, maker: Amount): Amount =>
       add(
@@ -1033,11 +1036,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private coinPreview(
     state: AccountState,
     m: Market,
-    { intent, coin }: { readonly intent: PlaceUserOrderIntent; readonly coin: string },
+    { intent, coin, far }: { readonly intent: PlaceUserOrderIntent; readonly coin: string; readonly far: FarBooks },
   ): VenueOrderPreview {
     const { side, price, amount } = intent;
-    const against = (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
-    const takes = intent.timeInForce === 'ALO' ? [] : walkBook(against, { side, limit: price, size: amount }, new Map());
+    const takes = intent.timeInForce === 'ALO' ? [] : this.reach(m, { side, limit: price, size: amount }, far);
     const sumBy = (of: (t: Level) => Amount, over: readonly Level[] = takes) => over.reduce((sum, t) => add(sum, of(t)), ZERO);
     const filled = sumBy((t) => t.size);
     const { coinTaker, coinMaker } = tierAt(volumeOf(state.volume, this.clock()));
@@ -1070,14 +1072,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
                 ),
         },
       },
-      refusal: this.wouldRefuse(state, intent),
+      refusal: this.wouldRefuse(state, intent, far),
       perpetual: null,
     };
   }
 
-  private wouldRefuse(state: AccountState, intent: PlaceUserOrderIntent): VenueRefusal | null {
+  private wouldRefuse(state: AccountState, intent: PlaceUserOrderIntent, far: FarBooks): VenueRefusal | null {
     try {
       return this.rehearse(state, (tx) => {
+        tx.far = far;
         // A person sees the preview first and approves the fee after it.
         if (intent.builderFee) tx.state.builderApprovals.set(intent.builderFee.builder.toLowerCase(), intent.builderFee.feeBps);
         return this.placeOrderDirect(tx, intent, 'tell').short;
@@ -1283,6 +1286,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       this.refuse('signature_mismatch', 'what was signed is not what was prepared');
     if ((await signerOf(digest, signature.signature)) !== prepared.signer.address.toLowerCase())
       this.refuse('signature_mismatch', 'the signature was not made by the wallet or the session it names');
+    const { intent } = prepared;
+    const far = await this.farFor(
+      intent.kind === 'place_order'
+        ? [intent]
+        : intent.kind === 'place_orders'
+          ? intent.orders
+          : intent.kind === 'replace_order'
+            ? [intent.order]
+            : [],
+    );
     // From here to the end nothing waits: two copies of one signed action can never both be applied.
     const { no } = this.of(prepared.account);
     const seen = this.store.action(no, prepared.nonce);
@@ -1296,6 +1309,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (prepared.signedExpiryMs !== undefined && now.getTime() >= prepared.signedExpiryMs)
       return this.refused({ venueId: this.venue.id, code: 'venue_rejected', detail: 'the action arrived after its signed expiry' });
     return this.change(no, (tx) => {
+      tx.far = far;
       let outcome: VenueSubmitOutcome;
       try {
         outcome = tx.attemptFromStart(() => {

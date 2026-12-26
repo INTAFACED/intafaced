@@ -85,7 +85,9 @@ async function play(seed: number, pays: 'at once' | 'late', steps: number): Prom
   const unpublished: (typeof w.rates)[number][] = [];
   const price = (c: (typeof COINS)[number], away: number) => Number((at.get(c.coin)! * (1 + away)).toPrecision(5)).toString();
   const show = (c: (typeof COINS)[number]) => {
-    w.book(c.coin, { bid: price(c, -0.0002), ask: price(c, 0.0002), size: c.size(d.up(60)) });
+    const size = c.size(d.up(60));
+    w.book(c.coin, { bid: price(c, -0.0002), ask: price(c, 0.0002), size });
+    w.behind(c.coin, (away) => price(c, away), size);
     const now = { mark: price(c, 0), oracle: price(c, 0.0001), funding: rate };
     w.venue.onPrices({ coin: c.coin, ...now, dayOpen: null, openInterest: null, dayBaseVolume: null, dayVolume: null });
   };
