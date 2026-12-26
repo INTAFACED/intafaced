@@ -365,8 +365,8 @@ function priceIn(rest: string): { at: string | null; meets: boolean; left: strin
     left: `${rest.slice(0, hit.index)} ${rest.slice(hit.index + hit[0].length)}`.trim(),
   };
 }
-const IN_DOLLARS = 'Amounts here are in dollars, so say how many dollars.';
-/** "100 euros of bitcoin" is no $100: a form leaves that amount open and asks for it. Of the euro's own market, "500 eur" is a size. */
+const IN_DOLLARS = 'Amounts and prices here are in dollars. Fill them in again.';
+/** "100 euros of bitcoin" is no $100, and "0.5 btc at 70000 euros" no sale at once: with other money in it, a form takes no amount and no price from a sentence, and says so. Of the euro's own market, "500 eur" is a size. */
 const amountsOf = (x: Asset, rest: string): string => (withoutForeign(`1 ${x.symbol}`) ? withoutForeign(rest) : rest);
 const callsIt = (a: Asset | null, w: string): boolean => !!a && [a.symbol, ...(a.name ?? '').split(' ')].some((n) => n.toLowerCase() === w);
 /** The price of a stop, a target or an alert. "On 20 link" or "half" is no price, and "5%" none either: then the form asks. */
@@ -494,6 +494,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       );
     // The engine reads what was said of it; without a stop in the sentence the form asks for one.
     const mine = amountsOf(x, rest),
+      foreign = mine !== rest,
       typed = saidOf(mine),
       name = whereOf(plug, x) ? market : x.symbol.toLowerCase(),
       say = (words: string) => plug.say(`${side} ${name} ${words}${/\b(stop|sl)\b/.test(words) ? '' : ' no stop'}`, null),
@@ -516,8 +517,16 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       // No amount yet: the rest is read beside one that isn't shown.
       more = d ?? (said && !dollars && !coins && !said.includes('$') ? read(`$100 ${said}`) : null),
       worth = /\$\s?(\d+(?:\.\d+)?)(k)?/.exec(dollars ?? said),
-      amount = d ? (d.size.in === 'quote' ? d.size.amount : plug.preview(d).value) : worth && !coins ? amountIn(worth[1]!, worth[2]) : null,
-      at = more?.kind === 'limit' ? more.price : null,
+      amount = foreign
+        ? null
+        : d
+          ? d.size.in === 'quote'
+            ? d.size.amount
+            : plug.preview(d).value
+          : worth && !coins
+            ? amountIn(worth[1]!, worth[2])
+            : null,
+      at = !foreign && more?.kind === 'limit' ? more.price : null,
       stop = more && more.stop !== 'none' ? more.stop : null;
     const form = of(
       side,
@@ -551,12 +560,13 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       },
       amount ? 'Go on' : 'Say how much',
     );
-    return mine === rest || amount ? form : { ...form, note: IN_DOLLARS, asks: true };
+    return foreign ? { ...form, note: IN_DOLLARS, asks: true } : form;
   };
   /** A coin of his own, or one he wants to own: how much, and the price it waits for. */
   const swap = (x: Asset, way: 'buy' | 'sell', note: string): Opens => {
     // The price of a stop is no price to buy at: "500 of eth with a stop at 1400". Whoever sells with a target waits for that price.
     const mine = amountsOf(x, rest),
+      foreign = mine !== rest,
       said = priceIn(way === 'buy' ? mine.replace(STOP_SAID, ' ').replace(TARGET_SAID, ' ') : mine),
       secondPrice = TO_PRICE.test(said.left),
       cleanLeft = (secondPrice ? said.left.replace(TO_PRICES, ' ') : said.left)
@@ -568,13 +578,13 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       mark = x.own ? known(plug.quotes.read())?.[x.own]?.mark : null,
       // "Buy it when it rises to 60" is an order that chases the price. For a coin there is none, and one at 60 would buy at once.
       chases = !secondPrice && said.meets && !!mark && !!said.at && cmp(mark, '0') > 0 && cmp(said.at, mark) === (way === 'buy' ? 1 : -1),
-      price = secondPrice || chases ? null : said.at,
+      price = foreign || secondPrice || chases ? null : said.at,
       dollars = !counts && (way === 'buy' || !!first?.[1] || /^(?:\$|usdc?|dollars?|bucks)$/.test(first?.[4] ?? '')),
       exits = [...(rest.match(STOP_SAID) ? ['stop'] : []), ...(rest.match(TARGET_SAID) ? ['target'] : [])].join(' and the '),
       lies = holdings.filter((h) => h.asset === x.symbol && h.where === 'trading').reduce<Dec>((all, h) => add(all, h.amount), '0'),
       part = way === 'sell' && price && !/\d/.test(cleanLeft) ? (half ? '0.5' : /\ball\b/.test(cleanLeft) ? '1' : null) : null,
       amount =
-        much && (way === 'buy' || x === a)
+        !foreign && much && (way === 'buy' || x === a)
           ? way === 'buy'
             ? `${much}${dollars ? '' : ` ${x.symbol.toLowerCase()}`}`
             : `${dollars ? '$' : ''}${much}`
@@ -601,7 +611,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',
     );
-    return mine === rest || amount ? form : { ...form, note: IN_DOLLARS, asks: true };
+    return foreign ? { ...form, note: IN_DOLLARS, asks: true } : form;
   };
   const eachTrade = (d: Deed, make: (p: Position, x: Asset) => Opens): Opens[] =>
     positions
