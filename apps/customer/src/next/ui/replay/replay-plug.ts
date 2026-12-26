@@ -1095,7 +1095,7 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
   return {
     mode: 'practice',
     replayAt: scenario.startMs,
-    ...(boxes === undefined ? {} : { replayUntil: scenario.endMs }),
+    replayUntil: scenario.endMs,
     who: fresh(who),
     markets: fresh(markets),
     quotes: fresh(quotesRecord),
