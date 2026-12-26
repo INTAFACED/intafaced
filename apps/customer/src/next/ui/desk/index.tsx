@@ -75,9 +75,10 @@ import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
 import { RecordedBar } from './recorded/Bar';
-import { useRecorded } from './recorded/now';
+import { bringsAccount, HoursContext, useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
+import { byLoss } from '../../base/trade-risk';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { useWake } from '../glass/wake.ts';
@@ -543,7 +544,8 @@ function WorkspaceApp({
   const reader = useDeskReader();
   const [place, setPlace] = useState<Place>(() => {
     const asked = val(p.borrowed?.asked.read() ?? NOWHERE)?.market;
-    return { page: 'desk', market: at?.market ?? asked ?? mostTraded(p) };
+    const theirs = p.borrowed && bringsAccount() ? byLoss(p.whatIf, val(p.positions.read()) ?? [], 5)[0]?.trade.market : null;
+    return { page: 'desk', market: theirs ?? at?.market ?? asked ?? mostTraded(p) };
   });
   // The address says which market, also when somebody comes back to a desk that was already open; and it follows the desk.
   const asked = useRef(at?.market);
@@ -952,7 +954,7 @@ function AccountScope({
   return <WorkspaceApp key={scope} {...props} looking={state} />;
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
-export default function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
+export default function Desktop({ plug, version, recorded, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
   useWake();
   useLayoutEffect(() => {
     finish.set(version);
@@ -962,9 +964,11 @@ export default function Desktop({ plug, version, ...rest }: ProductProps & { ver
       <DeskEntrance>{plug.looking ? <AccountScope source={plug.looking} {...rest} /> : <WorkspaceApp {...rest} />}</DeskEntrance>
     </Engine.Provider>
   );
-  return plug.replay && plug.replayAt === undefined && recordedOn() ? (
+  const hours = recorded ?? plug.replay;
+  return hours && plug.replayAt === undefined && recordedOn() ? (
     <Times
       plug={plug}
+      hours={hours}
       leave={rest.leave}
       ahead={rest.ahead}
       recorded={(then, market) => (
@@ -975,7 +979,7 @@ export default function Desktop({ plug, version, ...rest }: ProductProps & { ver
         </Engine.Provider>
       )}
     >
-      {now}
+      <HoursContext.Provider value={hours}>{now}</HoursContext.Provider>
     </Times>
   ) : (
     now

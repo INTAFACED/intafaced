@@ -2,6 +2,7 @@
  * One house, three products: the desk (`ui/desk`), the rest of the desktop (`ui/app`) and the phone (`ui/phone-a`, `ui/phone-b`).
  * This is how one of them opens a room of another. Nobody draws a room of another product.
  */
+import type { ReplayPart } from '../plug/replay.ts';
 import type { MarketId, Plug } from '../plug.ts';
 
 /** Every room there is. The address, the bar and ⌘K all read this one list, so that a new room is never forgotten. */
@@ -52,6 +53,8 @@ export interface ProductProps {
   under?: boolean;
   /** Leads to where somebody signs in, in the way of whoever opened the product. Absent where nobody signs in. */
   enter?(): void;
+  /** The recorded hours anybody may see. They come beside the plug: the desk of an account somebody only looks at has nothing of the person's own. */
+  recorded?: ReplayPart | undefined;
   /** Increments on sign-out or account switch so hidden sibling rooms in <Activity> unmount synchronously while an active sign-out finishes. */
   scope?: number;
 }

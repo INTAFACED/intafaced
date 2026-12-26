@@ -6,7 +6,6 @@
  */
 import { abs, cmp } from '../../base/dec.ts';
 import { leaveReading, lookedAt, lookOnlyWords } from '../../base/borrowed.ts';
-import { recordedOnly } from '../../base/recorded.ts';
 import type { Danger, Draft, Fill, Known, Live, Plug, Preview, Range, Refused } from '../../plug.ts';
 import type { Before, Found } from '../../plug/copy.ts';
 import { cell, type Cell } from '../cell.ts';
@@ -104,7 +103,6 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     candles: plug.candles,
     ...(plug.lately ? { lately: plug.lately } : {}),
     ...(plug.glass ? { glass: plug.glass } : {}),
-    ...(plug.replay ? { replay: recordedOnly(plug.replay) } : {}),
     watchlist: plug.watchlist,
     kept,
 

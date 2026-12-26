@@ -4,16 +4,20 @@ import type { ReplayPart, ReplayPosition, ReplayRunResult, ReplayScenarioPublic,
 import {
   askAgain,
   backToNow,
+  doneRecorded,
   handedOver,
   handOver,
+  mayTurn,
   outcomeHere,
   outcomeWaits,
   recordedAt,
   recordedOn,
   recordedSession,
   runRecorded,
+  seenRecorded,
   standOn,
   takeOver,
+  turnTo,
 } from './recorded.ts';
 
 /** The part of it that is read here, each field checked. */
@@ -97,6 +101,32 @@ test('the address says which time the desk stands in', () => {
   history.replaceState(null, '', location.href);
   backToNow();
   expect(recordedAt()).toBe(null);
+});
+
+// Catches: a desk that turns under somebody who came for a market or a shared link, and one that turns at every visit.
+test('the desk turns by itself once, and only for somebody who asked for nothing', () => {
+  const at = (search: string, hash = '') => mayTurn({ search, hash });
+  expect(at('')).toBe('first');
+  expect(at('?try=first-minute&utm_source=x')).toBe('first');
+  for (const search of ['?symbol=SOL-PERP', '?stop=1', '?recorded=btc-dec24-1815', '?something=new']) expect(at(search)).toBe(null);
+  expect(at('', '#there')).toBe(null);
+  turnTo(HOUR.id);
+  expect(recordedAt()).toBe(HOUR.id);
+  backToNow();
+  expect(recordedAt()).toBe(null);
+  expect(at('')).toBe(null);
+  // Whoever asks for it by its own address sees it again, and the address doesn't ask a second time.
+  history.replaceState(null, '', '/trade/futures?first-minute&symbol=BTC-PERP');
+  expect(mayTurn(location)).toBe('asked');
+  turnTo(HOUR.id);
+  expect(new URLSearchParams(location.search).has('first-minute')).toBe(false);
+  localStorage.clear();
+  expect(at('')).toBe('first');
+  doneRecorded();
+  expect(at('')).toBe(null);
+  localStorage.clear();
+  seenRecorded();
+  expect(at('')).toBe(null);
 });
 
 test('an outcome is handed over once, and its page still knows it after a reload', () => {

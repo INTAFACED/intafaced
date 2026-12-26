@@ -48,6 +48,7 @@ import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
 import { Curtain } from '../recorded/Curtain';
+import { useRecorded } from '../recorded/now';
 import { useFinish } from '../look/finish';
 import { keys } from '../../../base/keys.ts';
 
@@ -300,8 +301,11 @@ function View({
   });
   // A stage lives as long as its market; the setup is given to it in the effects below.
   useLayoutEffect(() => build(), [plug, m.id, hands]);
-  const { move } = useStopMove();
-  const proposed = move?.row.market === m.id ? move.price : null;
+  const { move } = useStopMove(),
+    recorded = useRecorded();
+  // In the recorded hour the stop they are weighing stands in the chart for as long as their hand is on it.
+  const proposed =
+    move?.row.market === m.id ? move.price : recorded?.weighs && !recorded.run && plug.replayAsks === m.id ? recorded.stop : null;
   useLayoutEffect(() => {
     stage?.moveStop(proposed);
   }, [stage, proposed]);
