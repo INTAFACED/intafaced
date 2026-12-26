@@ -520,9 +520,12 @@ export function MiniCandleChart({
           return (
             <g key={i}>
               <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(var(--t3), 0.065)" strokeWidth="1" />
-              <text x={w - padR + 6} y={y + 3.5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
-                {veiled ? DOTS : compactPrice(p)}
-              </text>
+              {/* The price of now stands on the same axis, and one of two on each other can't be read. */}
+              {markNum !== null && Math.abs(yOf(markNum) - y) < 14 ? null : (
+                <text x={w - padR + 6} y={y + 3.5} fill="rgba(var(--t3), 0.42)" fontSize="9.5" fontFamily="Glass, system-ui, sans-serif">
+                  {veiled ? DOTS : compactPrice(p)}
+                </text>
+              )}
             </g>
           );
         })}
