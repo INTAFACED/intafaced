@@ -215,7 +215,7 @@ const [MADE_ANEW, EXIT_COSTS] = [`0x${'0'.repeat(40)}`, dec('2')!];
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
 
 /** The coin a future's result came in. External: Hyperliquid takes the fee in the coin that market settles in, which is another dollar (`USDH`) on some. */
-const settledIn = ({ feeAsset }: VenueFill): string => (/^USD/.test(feeAsset) ? coinName(feeAsset) : 'USDC');
+const settledIn = ({ feeAsset }: VenueFill): string => (feeAsset.startsWith('USD') ? coinName(feeAsset) : 'USDC');
 
 // What one row of the exchange says never changes, so it is worked out once for that row: months of trades are thousands of them.
 const tradeOf = perObject((one: VenueFill): Moved => {

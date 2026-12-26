@@ -3056,7 +3056,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
   });
 
   // Catches: funding of a market that settles in another coin booked as USDC, so the file of moves names a coin that never moved, and neither
-  // the daily loss limit nor the trade journal sees that it isn't dollars (project-state#5647: 18 payments of a real account).
+  // the daily loss limit nor the trade journal sees that it isn't dollars. The amounts are real ones.
   it('funding payments name the coin the market settles in, also on a perp DEX this venue does not list', async () => {
     const fake = fakeVenue();
     const metaAsked: unknown[] = [];
