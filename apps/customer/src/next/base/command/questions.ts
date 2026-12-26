@@ -267,20 +267,6 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   }
   if (night?.is === 'not yet' && night.why[0]) {
     const named = night.why[0];
-    if (named.what === 'together' && named.tighten?.stops.length) {
-      const firstStop = named.tighten.stops[0]!;
-      const covered = named.tighten.covered ?? Math.max(named.tighten.stops.length, night.rows.length);
-      return reply(
-        no,
-        'no',
-        first(named.words),
-        tightenButton(coin(firstStop.market), named.tighten.loss, covered, named.tighten.stops.length, de),
-        firstStop.market,
-      );
-    }
-    if ((named.what === 'together' || named.what === 'late stop') && named.shrink) {
-      return reply(no, 'no', trimEnd(named.words), shrinkButton(coin(named.shrink.market), named.shrink.share, de), named.shrink.market);
-    }
     const most = named.what === 'no stop' ? dearest(named.market, f) : null;
     const why = night.why.find((one) => one.what === 'no stop' && sameMarket(one.market, most)) ?? named;
     const shared =
