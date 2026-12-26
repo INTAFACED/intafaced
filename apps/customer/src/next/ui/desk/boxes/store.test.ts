@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { Known } from '../../../plug.ts';
 import { first, type Kinds, READY } from './desks.ts';
+import { groups } from './layout.ts';
 import { Store } from './store.ts';
 
 // Which desk stands when somebody opens the page: "Open charts" for whoever kept nothing, for everybody else the one they left.
@@ -51,6 +52,30 @@ test('a new ready desk is offered at the end, and everybody stays on the desk th
   expect(desks.on).toBe('scalp');
   expect(desks.all.map((s) => s.id)).toEqual([...older.all.map((s) => s.id), 'flow']);
   expect(READY.at(-1)).toBe('flow');
+});
+
+// Catches: a layout that is kept because somebody came from the film, and one that replaces what a person set up themselves.
+test('whoever comes from the film sits at its desk, and only a hand keeps anything', () => {
+  const seated = (kept: ReturnType<typeof account>) =>
+    new Store(kinds, kept, undefined, () => [], undefined, 'flow', { w: 1200, h: 668 }, 'history');
+  const front = (store: Store) => groups(store.read().desk.tree).find((g) => g.tabs.includes('history1'))!.on;
+  const kept = account(null),
+    set = vi.spyOn(kept, 'set'),
+    store = seated(kept);
+  store.listen();
+  store.measure(1180, 660);
+  store.face('BTC');
+  expect(store.read()).toMatchObject({ setUp: { id: 'flow', at: {} }, undo: null });
+  expect(front(store)).toBe('history1');
+  expect(set).not.toHaveBeenCalled();
+  store.show('positions1');
+  expect(front(store)).toBe('positions1');
+
+  const own = seated(account({ ...first(), on: 'scalp' })),
+    plain = opens(account({ ...first(), on: 'scalp' }));
+  plain.measure(1200, 668);
+  expect(own.read().desk).toEqual(plain.read().desk);
+  expect(own.read().desks).toEqual(plain.read().desks);
 });
 
 // ---- what the small charts show

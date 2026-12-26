@@ -85,9 +85,12 @@ function fixForPosition(
   if (cover.is === 'fired') return { open: 'desk', market: pos.market };
   const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
   const tested = walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market ? walk.fix : null;
-  // For bare trades under the forced-close sentence, prefill min(0.5 × worst day, 0.85 × room) where the trade stands alone on its
-  // money and the coin's worst day is readable; otherwise keep the proposal that was worked out for the whole account.
+  const jointStop = walk?.stops?.[pos.market] ?? facts.stops?.[pos.market] ?? null;
+  // For bare trades under the forced-close sentence, prefer the judge-verified wide stop worked out jointly across
+  // all trades on the same money (`min(0.5 × worst day, 0.85 × room)` shrunk by one common factor until the judge
+  // agrees). When none exists or the judge has not run, fall back to `offeredStop` (alone) or today's proposal.
   if (kindTag === 'no-stop' && (!market || market.open)) {
+    if (jointStop !== null) return { do: 'protect', market: pos.market, stop: jointStop, target: 'keep' };
     const tick = market ? market.priceStep(pos.mark) : '0.01';
     const stop = offeredStop({
       side: pos.side,

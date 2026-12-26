@@ -15,6 +15,7 @@ const ABOUT_ACCOUNT = {
   role: 'userRole',
   money: 'userAbstraction',
   state: 'clearinghouseState',
+  spot: 'spotClearinghouseState',
   volume: 'userFees',
   total: 'portfolio',
   others: 'subAccounts',
@@ -116,7 +117,7 @@ export function questionBody(question: Question): string {
 }
 
 /** External: one internet address may spend 1,200 of these a minute. */
-export const weightOf = ({ of }: Question): number => (of === 'role' ? 60 : of === 'state' ? 2 : 20);
+export const weightOf = ({ of }: Question): number => (of === 'role' ? 60 : of === 'state' || of === 'spot' ? 2 : 20);
 /** External: how many lines one answer of these holds at most. A full one says that there is more. */
 export const LINES_MOST = {
   fills: 2_000,

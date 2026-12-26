@@ -1,5 +1,5 @@
 /** Adapt a live account to the same read-only questions a standalone client can ask. */
-import type { Live, Market, Plug } from '../../plug.ts';
+import type { Dec, Live, Market, MarketId, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { coverOf } from '../cover.ts';
@@ -98,38 +98,42 @@ function billCover(p: Plug, now: number): QuestionFacts['cover'] {
 }
 
 /**
- * The stop for a trade the answer names: for a bare trade without a stop the same one as Home (`offeredStop`),
- * otherwise the trade's warning or walk-away proposal.
+ * The stop for a trade the answer names: for a bare trade without a stop the same judge-verified price as Home
+ * (`walk.stops` / `lines.stops`, else `offeredStop`), otherwise the trade's warning or walk-away proposal.
  */
 function stopOf(
   market: string,
   words: string,
   { dangers, walk, positions, worstDay }: QuestionFacts,
   markets: readonly Market[] | null,
+  sharedStops?: Readonly<Record<MarketId, Dec>> | null,
 ): Line | null {
   const danger = dangers?.find((d) => !d.draft && d.market === market && (d.kind === 'no stop' || d.kind === 'late stop'));
-  const baseFix = danger?.fix ?? (walk?.is === 'not yet' ? walk.fix : null);
+  const pos = positions?.find((p) => p.market === market);
+  const listed = markets?.find((m) => m.id === market);
+  const bareOpen = Boolean(pos && coverOf(pos).is === 'none' && (!listed || listed.open));
+  const jointStop = danger?.kind !== 'late stop' && bareOpen ? (walk?.stops?.[market] ?? sharedStops?.[market] ?? null) : null;
+  const baseFix =
+    jointStop !== null
+      ? ({ do: 'protect', market, stop: jointStop, target: 'keep' } as const)
+      : (danger?.fix ?? (walk?.is === 'not yet' ? walk.fix : null));
   if (baseFix?.do !== 'protect' || baseFix.market !== market || !isDec(baseFix.stop)) return null;
   const button = danger?.kind === 'late stop' ? 'Move stop' : 'Add a stop';
   let fix = baseFix;
-  if (danger?.kind !== 'late stop') {
-    const pos = positions?.find((p) => p.market === market);
-    const listed = markets?.find((m) => m.id === market);
-    if (pos && coverOf(pos).is === 'none' && (!listed || listed.open)) {
-      const tick = listed ? listed.priceStep(pos.mark) : '0.01';
-      const tested = walk?.is === 'not yet' ? walk.fix : null;
-      const stop = offeredStop({
-        side: pos.side,
-        mark: pos.mark,
-        liquidation: pos.liquidation,
-        room: pos.room,
-        worstDay: worstDay?.[pos.market] ?? null,
-        tick,
-        alone: standsAlone(pos, positions ?? null),
-        tested: tested?.do === 'protect' && tested.market === market ? tested.stop : null,
-      });
-      if (stop !== null) fix = { do: 'protect', market: pos.market, stop, target: 'keep' };
-    }
+  if (danger?.kind !== 'late stop' && jointStop === null && bareOpen && pos) {
+    const tick = listed ? listed.priceStep(pos.mark) : '0.01';
+    const tested = walk?.is === 'not yet' ? walk.fix : null;
+    const stop = offeredStop({
+      side: pos.side,
+      mark: pos.mark,
+      liquidation: pos.liquidation,
+      room: pos.room,
+      worstDay: worstDay?.[pos.market] ?? null,
+      tick,
+      alone: standsAlone(pos, positions ?? null),
+      tested: tested?.do === 'protect' && tested.market === market ? tested.stop : null,
+    });
+    if (stop !== null) fix = { do: 'protect', market: pos.market, stop, target: 'keep' };
   }
   return { id: `ask:${market}:stop`, moment: 'leave', words, button, press: fix, stake: danger?.cost ?? '0', until: null, market };
 }
@@ -231,7 +235,7 @@ function read(s: Seen, q: Question): Row {
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
   const own =
     answer.is === 'no' && answer.market && line?.market !== answer.market
-      ? stopOf(answer.market, answer.why, facts, current(p.markets))
+      ? stopOf(answer.market, answer.why, facts, current(p.markets), current(p.lines?.stops))
       : null;
   const offered = own ?? line;
   const press = offered?.press;

@@ -1,6 +1,6 @@
 /** What "Can I walk away?" rests on, from the reads the rest of this front already makes. The exchange isn't asked for the account twice. */
 import { venueBookReadSchema } from '@intafaced/contracts/trade-venue-door';
-import { add, dec, str, ZERO } from '../../../data/decimal';
+import { add, dec, SCALE, str, times, ZERO } from '../../../data/decimal';
 import { createTradingSessionApi } from '../../../features/protocol/plain';
 import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import type { VenueAccountSummary, VenueBalance, VenuePosition } from '../../../features/trade/venue-api';
@@ -159,6 +159,55 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     ours: new Set(orNull(ours) ?? []),
     subAccountsInUse: orNull(subs),
     ...untold(get(venueStatus).up?.venue.practice === true, listed.value),
+    silent,
+    closed,
+  };
+}
+
+/**
+ * Lightweight account snapshot for sizing shared-money stops on Home/desk/phone using only already-subscribed feeds.
+ * Never polls order books, trading keys, sub-accounts, or order history; only used for stop-price math, never to certify "You can go".
+ */
+export function lightReading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
+  const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
+  const [money, sums] = [balances(get), summary(get)];
+  if ([positions, orders, how].some(loading) || !has(positions) || !has(orders) || !has(listed)) return null;
+  const open = positions.value.filter((one) => (dec(one.size) ?? ZERO) > ZERO);
+  if (open.length === 0) return null;
+  const shares = has(how) && how.value.mode === 'unified';
+  if (loading(sums) || (shares && loading(money))) return null;
+  const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
+  const needs = has(sums) ? dec(sums.value.maintenanceMargin) : null;
+  const parts = [positions, orders, ...(shares && has(money) ? [money] : []), ...(has(sums) ? [sums] : [])];
+  const indexByMarket = new Map(open.map((one) => [one.symbol, valueOf(get(quote(one.symbol)))?.index ?? null]));
+  const onePot = get(venueStatus).up?.venue.practice === true;
+  return {
+    now,
+    at: parts.some((one) => one.late) ? null : Math.min(...parts.map((one) => one.at)),
+    positions: open,
+    orders: orders.value,
+    placedAt: new Map(),
+    markets: listed.value,
+    pricedAt: listed.late ? null : listed.at,
+    index: (market) => indexByMarket.get(market) ?? valueOf(quote(market).read())?.index ?? null,
+    book: (market) => {
+      const pos = open.find((one) => one.symbol === market);
+      const listedMarket = listed.value.find((one) => one.symbol === market);
+      const markStr = listedMarket?.mark.known ? listedMarket.mark.value : (pos?.markPrice ?? null);
+      if (!pos || !markStr) return null;
+      const ample = str(times(dec(pos.size) ?? ZERO, 100n * SCALE));
+      return { bids: [{ price: markStr, size: ample }], asks: [{ price: markStr, size: ample }], at: listed.at };
+    },
+    how: has(how) ? { mode: how.value.mode } : null,
+    crossEquity: cross === null || needs === null ? null : str(add(cross, needs)),
+    dollars: shares ? sharedDollars(sums, money) : null,
+    programs: [],
+    ours: new Set(),
+    subAccountsInUse: 0,
+    loans: '0',
+    onePot,
+    full: [],
+    sliced: [],
     silent,
     closed,
   };

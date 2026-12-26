@@ -93,6 +93,8 @@ export interface Walk {
   line: string;
   /** The one press that repairs it. After that the answer names the next. */
   fix: Draft | null;
+  /** Judge-verified wide stop prices for each bare market that holds jointly on its money (`short === 0`). */
+  stops?: Readonly<Record<MarketId, Dec>>;
   /** `go`: a stop in time closes all of every open trade. Not so where one can't be closed by force without it. */
   covered?: boolean;
 }
