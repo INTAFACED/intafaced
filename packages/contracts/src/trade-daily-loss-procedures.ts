@@ -22,6 +22,7 @@ export const dailyLossViewSchema = z.object({
     .object({
       /** Closed trades, fees, funding and what open positions moved since the day began. Null: it couldn't be read. */
       loss: decimal.nullable(),
+      /** What `loss` counts from: 00:00 UTC, or the moment a copy of an account was made after it. */
       since: z.string(),
       asOf: z.string().nullable(),
       resetsAt: z.string(),

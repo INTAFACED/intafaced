@@ -201,7 +201,7 @@ export class VenueDailyLossLimits {
       pending: rec?.pending ? { terms: termsOut(rec.pending.terms), effectiveAt: rec.pending.effectiveAt.toISOString() } : null,
       today: {
         loss: loss === null ? null : formatAmount(loss),
-        since: since.toISOString(),
+        since: (day?.from ?? since).toISOString(),
         asOf: day?.asOf.toISOString() ?? null,
         resetsAt: nextUtcDay(since).toISOString(),
         reached: over || reachedAt !== null,

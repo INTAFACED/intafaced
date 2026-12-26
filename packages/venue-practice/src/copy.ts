@@ -215,7 +215,7 @@ export const toldOf = ({ futures: _ours, ...made }: KeptCopy): Omit<AccountCopyM
 export const keptOf = (
   { dollars: _now, history: _before, ...found }: AccountFound,
   { record, shown }: Beside,
-  made: Pick<KeptCopy, 'reading' | 'copiedAt'>,
+  made: Pick<KeptCopy, 'reading' | 'copiedAt' | 'openResult'>,
 ): KeptCopy => ({
   ...found,
   // of a borrowed book it would say whose it is

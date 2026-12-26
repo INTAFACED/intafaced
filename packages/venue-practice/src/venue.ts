@@ -1922,7 +1922,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const found = this.writeCopy(tx, source);
     // A copy nobody touched is not what a person wants back.
     if (!found) return;
-    this.succeed(no, tx, { before: traded ? no : (before ?? no), body: keptOf(found, source, { reading, copiedAt: tx.now }) });
+    const openResult = this.riskIn(tx.state)?.positions.reduce((sum, p) => add(sum, p.unrealised), ZERO);
+    const made = { reading, copiedAt: tx.now, ...(openResult === undefined ? {} : { openResult }) };
+    this.succeed(no, tx, { before: traded ? no : (before ?? no), body: keptOf(found, source, made) });
     this.pasts?.wake();
   }
 
