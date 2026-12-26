@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
-import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 import { until } from '@intafaced/feature-test-kit';
 import { Person, addressOf, call, newWallet } from '../support/client.js';
 import { freePort, migrate, startFakeVenue, startService, type Running } from '../support/processes.js';
@@ -98,6 +98,33 @@ it('somebody with nothing but a wallet made in the page leads, joins and trades,
   expect(await member.order(first.id)).toMatchObject({ state: 'filled', fills: first.fills, paid: first.paid });
   // Joined, allowed and with its key, as before.
   expect((await buy('order:2')).fills[0]!.tradeId).not.toBe(first.fills[0]!.tradeId);
+});
+
+it('six made-up people join and trade at one press, and whoever leads closes the day and reads them all, paid to the last digit', async () => {
+  const leader = await new Person(base).signIn();
+  const desk = await leader.createDesk('Full', [{ address: leader.address, share: 60_000 }]);
+  // The page's own code, with nothing of a browser but the way to the service. That it keeps nothing here is part of what is tested.
+  const [real, kept] = [fetch, vi.fn()];
+  vi.stubGlobal('document', { hidden: false });
+  vi.stubGlobal('localStorage', { setItem: kept });
+  vi.stubGlobal('fetch', (path: string, init: RequestInit) => real(new URL(path, base), init));
+  const through: number[] = [];
+  try {
+    const { bringIn } = await import('../../page/crew.js');
+    await bringIn(desk.inviteCode, (n) => through.push(n));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(through).toEqual([0, 1, 2, 3, 4, 5]);
+  expect(kept).not.toHaveBeenCalled();
+  const statement = await until('the close', () => leader.closeToday(desk.id), { good: (s) => s.state === 'closed', seconds: 60 });
+  expect(statement).toMatchObject({ result: 'matched', recipients: [{ address: leader.address, difference: '0' }] });
+  // About $102,300 were traded in five trades. The app fee is 0.025% of it, and 60% of that is the leader's.
+  expect(Number(statement.earned)).toBeGreaterThan(15.2);
+  expect(Number(statement.earned)).toBeLessThan(15.45);
+  const view = await leader.desk(desk.id);
+  expect(view.group).toEqual({ members: 6, feeSigned: 5, trading: 5 });
+  expect(view.earned.total).toBe(statement.earned);
 });
 
 it('from outside there are prices and the trading key, and none of the switches or anybody’s account', async () => {
