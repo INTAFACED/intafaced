@@ -4,6 +4,7 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import {
   REPLAY_FROM_ADDRESS,
   REPLAY_LOOKUP,
+  REPLAY_OWN,
   REPLAY_RUN,
   REPLAY_SCENARIO,
   REPLAY_SCENARIOS,
@@ -27,8 +28,9 @@ import {
 } from '@intafaced/venue-contracts';
 import { Lookers } from './account-copy.js';
 import { UserVenueDoorError, type ConnectedUserVenue, type UserVenueDoor } from './user-venue-door.js';
+import { venueChecks } from './venue-trade-clear.js';
 
-export type ReplayDoor = Pick<UserVenueDoor, 'venue'>;
+export type ReplayDoor = Pick<UserVenueDoor, 'venue' | 'account'>;
 
 type ReplayErrorCode = 'trade.replay_unavailable' | 'trade.replay_request_invalid' | 'trade.replay_not_found';
 
@@ -278,6 +280,7 @@ const unavailable = (venue: ConnectedUserVenue | null): never => {
 
 const connected = async (door: ReplayDoor | null | undefined): Promise<ConnectedUserVenue> => (door ?? unavailable(null)).venue();
 const scopeOf = (visitor: string): string => `visitor:${visitor}`;
+const ownScopeOf = (userId: string, visitor: string): string => `own:${userId}:${visitor}`;
 
 const TOO_OFTEN_REPLY = {
   ok: false as const,
@@ -291,6 +294,7 @@ const TOO_OFTEN_REPLY = {
  */
 export function replayRouter(door: ReplayDoor | null | undefined, lookers: Lookers = new Lookers()) {
   const guards = { refusalOf };
+  const ownGuards = { refusalOf, checks: venueChecks };
   return router({
     scenarios: mountRecord(
       REPLAY_SCENARIOS,
@@ -303,9 +307,13 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
     ),
     scenario: mountRecord(
       REPLAY_SCENARIO,
-      async ({ input }) => {
+      async ({ input, ctx }) => {
         const venue = await connected(door);
-        const found = (await venue.replayScenario?.(scopeOf(input.visitor), input.scenarioId)) ?? unavailable(venue);
+        if (!venue.replayScenario) return unavailable(venue);
+        const own = ctx.principal?.userId
+          ? await venue.replayScenario(ownScopeOf(ctx.principal.userId, input.visitor), input.scenarioId)
+          : null;
+        const found = own?.value ? own : await venue.replayScenario(scopeOf(input.visitor), input.scenarioId);
         if (!found.value) throw new ReplayError('that ten-minute replay is no longer available', 'trade.replay_not_found');
         return { scenario: scenarioOf(found.value) };
       },
@@ -347,14 +355,36 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
       },
       guards,
     ),
+    own: mountRecord(
+      REPLAY_OWN,
+      async ({ input, ctx }) => {
+        const venue = await connected(door);
+        if (input.start === true && input.cancel === true) {
+          throw new ReplayError('pass either start or cancel, not both', 'trade.replay_request_invalid');
+        }
+        const account = await (door ?? unavailable(venue)).account(input.owner);
+        const scope = ownScopeOf(ctx.principal.userId, input.visitor);
+        const req =
+          input.cancel === true
+            ? ({ kind: 'cancel' } as const)
+            : input.start === true
+              ? ({ kind: 'start' } as const)
+              : ({ kind: 'poll' } as const);
+        const res = (await venue.replayOwnAccount?.(scope, account, req)) ?? unavailable(venue);
+        return { lookup: res.value ? lookupOf(res.value) : null };
+      },
+      ownGuards,
+    ),
     run: mountRecord(
       REPLAY_RUN,
-      async ({ input }) => {
+      async ({ input, ctx }) => {
         const venue = await connected(door);
+        if (!venue.replayRun) return unavailable(venue);
         const decisionB = parseDecision(input.decisionB);
         const decisionA = parseDecision(input.decisionA);
-        const res =
-          (await venue.replayRun?.(scopeOf(input.visitor), { scenarioId: input.scenarioId, decisionB, decisionA })) ?? unavailable(venue);
+        const req = { scenarioId: input.scenarioId, decisionB, decisionA };
+        const own = ctx.principal?.userId ? await venue.replayRun(ownScopeOf(ctx.principal.userId, input.visitor), req) : null;
+        const res = own?.value ? own : await venue.replayRun(scopeOf(input.visitor), req);
         if (!res.value) throw new ReplayError('that ten-minute replay is no longer available', 'trade.replay_not_found');
         return runResultOf(res.value);
       },

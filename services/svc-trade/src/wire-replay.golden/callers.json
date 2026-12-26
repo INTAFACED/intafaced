@@ -101,6 +101,7 @@
   { "path": "profitLock.set", "type": "mutation", "caller": "scope" },
   { "path": "replay.fromAddress", "type": "mutation", "caller": "public" },
   { "path": "replay.lookup", "type": "mutation", "caller": "public" },
+  { "path": "replay.own", "type": "mutation", "caller": "scope" },
   { "path": "replay.run", "type": "mutation", "caller": "public" },
   { "path": "replay.scenario", "type": "mutation", "caller": "public" },
   { "path": "replay.scenarios", "type": "query", "caller": "public" },

@@ -3,6 +3,8 @@ import { defineProcedure, type Refusals } from './procedure.js';
 import { decimal, signedDecimal } from './trade-call-schemas.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
+const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
+const owner = z.string().max(64);
 const amount = z.string();
 
 export const REPLAY_ADDRESS_FAILURES = [
@@ -71,7 +73,7 @@ export const replayScenarioSummarySchema = z.object({
   id: z.string(),
   title: z.string(),
   subtitle: z.string(),
-  source: z.enum(['recorded', 'address', 'borrowed']),
+  source: z.enum(['recorded', 'address', 'borrowed', 'practice']),
   startMs: z.number().int(),
   endMs: z.number().int(),
   markets: z.array(z.string()),
@@ -82,7 +84,7 @@ export const replayScenarioPublicSchema = z.object({
   id: z.string(),
   title: z.string(),
   subtitle: z.string(),
-  source: z.enum(['recorded', 'address', 'borrowed']),
+  source: z.enum(['recorded', 'address', 'borrowed', 'practice']),
   address: z.string().nullable(),
   startMs: z.number().int(),
   endMs: z.number().int(),
@@ -256,6 +258,7 @@ const refusals: Refusals = Object.freeze({
 });
 
 const VISITOR = '11111111-1111-4111-8111-111111111111';
+const OWNER = '0x1111111111111111111111111111111111111111';
 const PUBLIC = '0x2222222222222222222222222222222222222222';
 
 /** Lists built-in recorded ten-minute replay scenarios. */
@@ -334,6 +337,30 @@ export const REPLAY_LOOKUP = defineProcedure({
     { verdict: 'accept', input: { visitor: VISITOR, cancel: true } },
     { verdict: 'refuse', input: {} },
     { verdict: 'refuse', input: { visitor: 'not-a-uuid' } },
+  ],
+});
+
+/** Non-blocking start, poll, or cancel for the signed-in person's own play account (or the public address a copied account came from). */
+export const REPLAY_OWN = defineProcedure({
+  ...base,
+  name: 'trade.replay.own',
+  kind: 'mutation',
+  path: 'replay.own',
+  access: READ,
+  refusals,
+  input: z.strictObject({
+    visitor: z.string().guid(),
+    owner,
+    start: z.boolean().optional(),
+    cancel: z.boolean().optional(),
+  }),
+  output: z.object({ lookup: replayLookupStateSchema.nullable() }),
+  samples: [
+    { verdict: 'accept', input: { visitor: VISITOR, owner: OWNER, start: true } },
+    { verdict: 'accept', input: { visitor: VISITOR, owner: OWNER } },
+    { verdict: 'accept', input: { visitor: VISITOR, owner: OWNER, cancel: true } },
+    { verdict: 'refuse', input: { visitor: VISITOR } },
+    { verdict: 'refuse', input: { owner: OWNER } },
   ],
 });
 

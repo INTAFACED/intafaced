@@ -32,6 +32,7 @@ import {
   type ReplayFrom,
   type ReplayLookupRequest,
   type ReplayLookupState,
+  type ReplayOwnLookupRequest,
   type ReplayRunRequest,
   type ReplayRunResult,
   type ReplayScenarioPublic,
@@ -156,6 +157,7 @@ import {
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES, symbolOf } from './market.js';
+import { CANDLE_REACH_MS } from './replay/from-address.js';
 import { ReplayManager } from './replay/manager.js';
 import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
@@ -1964,6 +1966,40 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async replayLookup(scope: string, req: ReplayLookupRequest): Promise<AsOf<ReplayLookupState | null>> {
     return this.asOf(this.replays.lookup(scope, req));
+  }
+
+  async replayOwnAccount(
+    scope: string,
+    account: UserVenueAccount,
+    req: ReplayOwnLookupRequest,
+  ): Promise<AsOf<ReplayLookupState | null>> {
+    const s = this.of(account);
+    if (req.kind !== 'start') return this.asOf(this.replays.lookup(scope, req));
+    const copy = this.store.copyOf<KeptCopy>(s.no);
+    if (copy !== null && copy.body.address !== null) {
+      return this.asOf(this.replays.lookup(scope, { kind: 'start', from: { address: copy.body.address } }));
+    }
+    const nowMs = this.clock().getTime();
+    const no = s.no;
+    const positions = new Map([...s.positions.entries()].map(([symbol, p]) => [symbol, { size: p.size, cost: p.cost, margin: p.margin }]));
+    const settings = new Map([...s.settings.entries()].map(([symbol, cfg]) => [symbol, { x: cfg.x, mode: cfg.mode }]));
+    const liqFillIds = new Set(this.store.liquidations(no, 0).flatMap((l) => l.parts.map((p) => p.partId)));
+    const points = this.store
+      .line(no, nowMs - CANDLE_REACH_MS, 1_500)
+      .map((pt) => ({ atMs: pt.at.getTime(), value: pt.value, pnl: pt.pnl }));
+    return this.asOf(
+      this.replays.lookupPractice(scope, {
+        accountStartMs: copy ? copy.body.copiedAt.getTime() : s.createdAt.getTime(),
+        isCopy: copy !== null,
+        fills: this.store.fills(no, 0),
+        liqFillIds,
+        positions,
+        settings,
+        volume14d: volumeOf(s.volume, new Date(nowMs)),
+        points,
+        bookedBefore: (beforeMs) => this.store.bookedBefore(no, beforeMs),
+      }),
+    );
   }
 
   async replayRun(scope: string, request: ReplayRunRequest): Promise<AsOf<ReplayRunResult | null>> {
