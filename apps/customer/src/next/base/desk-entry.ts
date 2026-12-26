@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { Step } from '../plug';
 
 /** What was pressed before the desk stood. Never replay a key event. */
 export interface Entry {
@@ -18,8 +19,8 @@ export interface Seat {
   /** The desk, and the box in front of its tabs, for a visitor who kept no desk of their own. */
   readonly desk: string | null;
   readonly box: string | null;
-  /** The coins of the small charts they looked at there, in their places. */
-  readonly charts: readonly string[];
+  /** The charts they looked at there, the main one first: each coin and the time of its candles. */
+  readonly charts: readonly { readonly coin: string; readonly step: Step }[];
   /** What they pressed there, to open over the desk. Whoever asks first gets it, and nobody after that. */
   take(): Popup | null;
 }

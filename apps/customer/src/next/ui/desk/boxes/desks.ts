@@ -215,7 +215,7 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
     // The columns stay narrow until the charts have their room.
     const ultra = w >= 3000,
       seen = w >= 1800,
-      [bookW, tapeW, ticketW] = w >= 2100 ? [size.book, size.tape, size.ticket] : [195, 185, 264],
+      [bookW, tapeW, ticketW] = w >= 2100 ? [size.book, size.tape, size.ticket] : [195, seen ? 200 : 185, 264],
       railW = seen && w < 2100 ? 214 : size.rail;
     const beside = w - bookW - tapeW - ticketW - (seen ? railW : 0) - 16;
     // Beside the main one: two below it and four at the right, only two at the right, or none.
