@@ -25,7 +25,7 @@ import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, named
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
 import { ownMoney } from './own-money.ts';
-import { typedRow } from './typed.ts';
+import { typedRow, WHAT_IF } from './typed.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -740,6 +740,21 @@ function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { 
   return { title: raw.trim(), note: named(raw, names) };
 }
 
+/** "What if everything falls 10%", asked by somebody who is signed in nowhere and looks at no account: there is nothing to read, so nothing waits for it. */
+function nothingYet(s: Seen, text: string): Row | null {
+  if (!WHAT_IF.test(text.trim()) || val(s.plug.who.read())?.as !== 'visitor' || borrowedNow(s.plug)) return null;
+  return {
+    id: 'question',
+    title: 'You have no trades here yet. Borrow a public account on Home, or sign in.',
+    note: '',
+    word: null,
+    thing: { is: 'step' },
+    off: null,
+    means: 'question|nothing yet',
+    acts: [{ id: 'in', title: 'Sign in', do: room(s, 'door') }],
+  };
+}
+
 export function find(s: Seen, words: string): readonly Group[] {
   const raw = ownMoney(words),
     text = reads(s, raw),
@@ -748,6 +763,8 @@ export function find(s: Seen, words: string): readonly Group[] {
     hits: Hit[] = [];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
+  const first = nothingYet(s, text);
+  if (first) return [{ title: 'Answer', rows: [first] }];
   if (ADDRESS.test(text.trim()))
     return [
       {
