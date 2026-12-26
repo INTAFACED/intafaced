@@ -1,10 +1,10 @@
 /**
  * Plain-English one-line + button + review-sentence formatter for BEST CUT (`moment: 'open'`, `urgency: 'forced'`).
  *
- * Leads with the real drop that closes the trade(s) right now (never hiding an 8.8% cliff behind a 24.2% past day),
- * cites the real historical worst day and date as the reason ("SOL closes if it falls 8.8%. On 4 December it fell
- * 24.2%. Sell $52,307?"), and explains on the review screen in plain words what the press buys
- * ("Now an 8.8% drop closes SOL. Afterwards it takes 24.8%.").
+ * Leads with the real drop/rise that force-sells/force-closes the trade(s) right now (never hiding an 8.8% cliff behind
+ * a 24.2% past day), cites the real historical worst day and date as the reason ("SOL force-sells on an 8.8% drop.
+ * On 4 December it fell 24.2%. Sell $52,307?"), and explains on the review screen in plain words what the press buys
+ * ("Now an 8.8% drop force-sells SOL. After this, a 24.8% drop does.").
  */
 import { dec, SCALE, ZERO, type Scaled } from '../../../../data/decimal.ts';
 import type { Dec, MarketId, Time } from '../../../plug.ts';
@@ -96,7 +96,16 @@ function exactSharePct(shareDec: Dec): string {
   return tenthsUp % 10n === 0n ? `${tenthsUp / 10n}%` : `${tenthsUp / 10n}.${tenthsUp % 10n}%`;
 }
 
-/** Lead sentence naming the real drop that closes the trade(s) right now (never hiding e.g. 8.8% behind 24.2%). */
+function forcedVerb(direction: OrdinaryFallDirection | undefined, plural: boolean): string {
+  if (direction === 'drop') return plural ? 'force-sell' : 'force-sells';
+  return plural ? 'force-close' : 'force-closes';
+}
+
+function forcedBaseVerb(direction: OrdinaryFallDirection | undefined): string {
+  return direction === 'drop' ? 'force-sell' : 'force-close';
+}
+
+/** Lead sentence naming the real move that force-sells/force-closes the trade(s) right now (never hiding e.g. 8.8% behind 24.2%). */
 function realDangerLead(savesSymbols: readonly MarketId[], benefit: PoolDropBenefit): string {
   const beforePct = formatTenthsPct(benefit.beforeDrop, 'nearest');
   const single = savesSymbols.length === 1;
@@ -108,15 +117,11 @@ function realDangerLead(savesSymbols: readonly MarketId[], benefit: PoolDropBene
     return `All ${savesSymbols.length} trades are at forced close right now.`;
   }
 
-  if (single) {
-    if (benefit.direction === 'drop') return `${coin} closes if it falls ${beforePct}.`;
-    if (benefit.direction === 'rise') return `${coin} closes if it rises ${beforePct}.`;
-    return `${coin} closes on ${articleFor(beforePct).toLowerCase()} ${beforePct} move.`;
-  }
-
-  const subject = savesSymbols.length === 2 ? 'Both trades' : `All ${savesSymbols.length} trades`;
+  const art = articleFor(beforePct).toLowerCase();
   const noun = benefit.direction === 'rise' ? 'rise' : benefit.direction === 'drop' ? 'drop' : 'move';
-  return `${subject} close on ${articleFor(beforePct).toLowerCase()} ${beforePct} ${noun}.`;
+  const verb = forcedVerb(benefit.direction, !single);
+  const subject = single ? coin : savesSymbols.length === 2 ? 'Both trades' : `All ${savesSymbols.length} trades`;
+  return `${subject} ${verb} on ${art} ${beforePct} ${noun}.`;
 }
 
 /** Historical reason sentence naming the actual past worst day and date (e.g. "On 4 December it fell 24.2%."). */
@@ -142,7 +147,7 @@ function singleCutPhrasing(plan: SingleTradeCut, omitCoinInPartial: boolean): { 
   const coin = coinOf(plan.symbol);
   const full = plan.share === '1';
   const verb = plan.side === 'long' ? 'Sell' : 'Buy back';
-  const shortVerb = plan.side === 'long' ? 'Sell' : 'Close';
+  const shortVerb = plan.side === 'long' ? 'Sell' : 'Buy';
   if (full) {
     return {
       ask: `Close ${coin}?`,
@@ -206,8 +211,9 @@ function figuresOf(
 
 /**
  * Plain one-thought explanation shown on the review screen saying exactly what the press buys:
- * e.g. `"Now a 7.6% drop closes both trades. Afterwards it takes 10%."`
- * Rounds `afterDrop` conservatively DOWN so the review never overstates how much drop the cut buys.
+ * e.g. `"Now a 7.6% drop force-sells both trades. After this, a 10% drop does."`
+ * Avoids the `"it takes X%"` idiom (which non-native beginners read as a fee) and rounds `afterDrop`
+ * conservatively DOWN so the review never overstates how much drop the cut buys.
  */
 export function reviewCutSentence(
   savesSymbolsOrPlan: readonly MarketId[] | Pick<PoolCutPlan, 'savesSymbols'>,
@@ -216,6 +222,8 @@ export function reviewCutSentence(
   if (!benefit) return null;
   const savesSymbols: readonly MarketId[] = 'savesSymbols' in savesSymbolsOrPlan ? savesSymbolsOrPlan.savesSymbols : savesSymbolsOrPlan;
   const noun = benefit.direction === 'rise' ? 'rise' : benefit.direction === 'drop' ? 'drop' : 'move';
+  const verb3p = forcedVerb(benefit.direction, false);
+  const baseVerb = forcedBaseVerb(benefit.direction);
   const affected = tradesAffected(savesSymbols);
   const beforePct = formatTenthsPct(benefit.beforeDrop, 'nearest');
 
@@ -226,35 +234,37 @@ export function reviewCutSentence(
     else beforeClause = `All ${savesSymbols.length} trades are at forced close right now.`;
   } else {
     const art = articleFor(beforePct).toLowerCase();
-    beforeClause = `Now ${art} ${beforePct} ${noun} closes ${affected}.`;
+    beforeClause = `Now ${art} ${beforePct} ${noun} ${verb3p} ${affected}.`;
   }
 
   if (benefit.closedAllInPool) {
-    if (savesSymbols.length === 1) return `${beforeClause} Afterwards ${affected} is closed.`;
-    return `${beforeClause} Afterwards all of them are closed.`;
+    if (savesSymbols.length === 1) return `${beforeClause} After this, ${affected} is closed.`;
+    return `${beforeClause} After this, all of them are closed.`;
   }
 
   if (benefit.afterSurvivesFull) {
-    return `${beforeClause} Afterwards even a 100% ${noun} won’t close what’s left.`;
+    return `${beforeClause} After this, even a 100% ${noun} won’t ${baseVerb} what’s left.`;
   }
 
   if (benefit.afterMoreThan !== null) {
     const bound = formatTenthsPct(benefit.afterMoreThan, 'floor');
     if (!bound) return null;
-    return `${beforeClause} Afterwards it takes more than ${bound}.`;
+    const art = articleFor(bound).toLowerCase();
+    const target = savesSymbols.length === 1 ? affected : 'what’s left';
+    return `${beforeClause} After this, even ${art} ${bound} ${noun} won’t ${baseVerb} ${target}.`;
   }
 
   if (benefit.afterDrop === null) return null;
   const afterPct = formatTenthsPct(benefit.afterDrop, 'floor');
   if (!afterPct) return null;
+  const afterArt = articleFor(afterPct).toLowerCase();
 
   if (benefit.singleRemainingSymbol !== null) {
     const coin = coinOf(benefit.singleRemainingSymbol);
-    const art = articleFor(afterPct).toLowerCase();
-    return `${beforeClause} Afterwards ${coin} takes ${art} ${afterPct} ${noun}.`;
+    return `${beforeClause} After this, ${afterArt} ${afterPct} ${noun} ${verb3p} ${coin}.`;
   }
 
-  return `${beforeClause} Afterwards it takes ${afterPct}.`;
+  return `${beforeClause} After this, ${afterArt} ${afterPct} ${noun} does.`;
 }
 
 /** Convert a `BestCutResult` into the single ONE LINE contract `Line | null`. */
@@ -278,6 +288,7 @@ export function bestCutLine(result: BestCutResult, options: CutWordsOptions = {}
   }
 
   const leadFallback = fallLead(options.fall);
+  const fallbackVerb = forcedBaseVerb(options.fall?.direction);
 
   if (result.status === 'blocked') {
     const affected = tradesAffected(result.symbols);
@@ -285,7 +296,7 @@ export function bestCutLine(result: BestCutResult, options: CutWordsOptions = {}
       id: lineId('open', `blocked:${result.symbols.join(',')}`),
       moment: 'open',
       urgency: 'forced',
-      words: `${leadFallback} would close ${affected}. Orders are paused there right now.`,
+      words: `${leadFallback} would ${fallbackVerb} ${affected}. Orders are paused there right now.`,
       button: null,
       press: null,
       stake: result.stake,
@@ -300,7 +311,7 @@ export function bestCutLine(result: BestCutResult, options: CutWordsOptions = {}
       id: lineId('open', `all:${result.symbols.join(',')}`),
       moment: 'open',
       urgency: 'forced',
-      words: `${leadFallback} would close ${affected}. Closing open trades isn’t enough while resting orders stay.`,
+      words: `${leadFallback} would ${fallbackVerb} ${affected}. Closing open trades isn’t enough while resting orders stay.`,
       button: null,
       press: null,
       stake: result.stake,
@@ -320,7 +331,7 @@ export function bestCutLine(result: BestCutResult, options: CutWordsOptions = {}
     const reason = pastReasonSentence(best.savesSymbols, options.fall);
     if (reason) prefixParts.push(reason);
   } else {
-    prefixParts.push(`${leadFallback} would close ${affected}.`);
+    prefixParts.push(`${leadFallback} would ${fallbackVerb} ${affected}.`);
   }
   const prefix = prefixParts.join(' ');
 

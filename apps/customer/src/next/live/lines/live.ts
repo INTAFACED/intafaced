@@ -162,7 +162,7 @@ function sameCutDraft(a: Draft, b: Draft): boolean {
 export function createLines(deps: LinesDeps): {
   readonly lines: Lines;
   readonly start: () => () => void;
-  /** Plain one-sentence explanation of what a BEST CUT press buys ("Now a 7.6% drop closes both trades. Afterwards it takes 10%."). */
+  /** Plain one-sentence explanation of what a BEST CUT press buys ("Now a 7.6% drop force-sells both trades. After this, a 10% drop does."). */
   readonly reviewNote: (draft: Draft) => string | null;
 } {
   const on = deps.on ?? oneLineOn();
