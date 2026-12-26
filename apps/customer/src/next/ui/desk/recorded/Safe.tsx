@@ -275,15 +275,17 @@ function Bare({
     here = tried?.market === r.market ? tried.stop : null,
     weighed = theirs.weighs?.market === r.market ? theirs.weighs.stop : null,
     stop = typed ?? here ?? weighed ?? first ?? '',
-    valid = isDec(stop) && cmp(stop, '0') > 0,
     // Behind the price of now, and before the one that ends the trade.
-    wrong = !valid
-      ? 'Name a price.'
-      : (long ? cmp(stop, r.mark) >= 0 : cmp(stop, r.mark) <= 0)
-        ? `It has to stand ${long ? 'below' : 'above'} ${price(r.mark, m)}.`
-        : r.liquidation !== null && (long ? cmp(stop, r.liquidation) <= 0 : cmp(stop, r.liquidation) >= 0)
-          ? 'The exchange would close it before that.'
-          : null,
+    wrongAt = (at: string): string | null =>
+      !isDec(at) || cmp(at, '0') <= 0
+        ? 'Name a price.'
+        : (long ? cmp(at, r.mark) >= 0 : cmp(at, r.mark) <= 0)
+          ? `It has to stand ${long ? 'below' : 'above'} ${price(r.mark, m)}.`
+          : r.liquidation !== null && (long ? cmp(at, r.liquidation) <= 0 : cmp(at, r.liquidation) >= 0)
+            ? 'The exchange would close it before that.'
+            : null,
+    valid = isDec(stop) && cmp(stop, '0') > 0,
+    wrong = wrongAt(stop),
     step = roundUp(mul(room, '0.05', 'ceil'), finest),
     // Both by the same sums as everywhere on this desk: the account as it was read, and the same one with this stop in it.
     { asRead, withIt } = useMemo(() => {
@@ -302,10 +304,13 @@ function Bare({
     if (isDec(next) && cmp(next, '0') > 0) set(next);
     write(next);
   };
+  // Whoever moves its price has begun to try it. Two of three did just that, and nothing answered them (27 Dec 2026).
   const nudge = (by: 1 | -1): void => {
     if (!valid) return;
+    const next = by > 0 ? add(stop, step) : sub(stop, step);
     write(null);
-    set(by > 0 ? add(stop, step) : sub(stop, step));
+    if (wrongAt(next)) set(next);
+    else p.borrowed?.tried?.set({ market: r.market, stop: next });
   };
   // The chart shows where it would stand, from the first look on.
   const weigh = theirs.weigh;
@@ -330,6 +335,7 @@ function Bare({
               {before === null ? '' : `If ${m.base} ${long ? 'falls' : 'rises'} 5%, it loses ${cash(abs(before))}.`}
               {before !== null && joins ? ` ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way.` : ''}
               {more > 0 ? ` ${more} more ${more === 1 ? 'trade isn’t covered' : 'trades aren’t covered'} either.` : ''}
+              {' Trying one sends nothing.'}
             </p>
           )
         }

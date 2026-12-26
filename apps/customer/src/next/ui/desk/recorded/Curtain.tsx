@@ -7,7 +7,7 @@ import { coverOf } from '../../../base/cover';
 import { isZero, sub } from '../../../base/dec';
 import { figure } from '../../../base/recorded-words';
 import { clockTime } from '../../../base/shared';
-import { stopNoun } from '../../../base/stop-words';
+import { aStop, stopNoun } from '../../../base/stop-words';
 import type { Dec, Market, Side } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { coinOf, pastOf, sideIn, usd, verdictOf } from '../../replay/format';
@@ -188,7 +188,7 @@ function Next({ now }: { now: RecordedDesk }) {
       const it = lacks(r, coinOf(r.market)),
         none = coverOf(r).is === 'none',
         when = day(now.scenario.endMs) === day(Date.now()) ? 'Now' : 'Today';
-      return { asks: `${when} ${it.charAt(0).toLowerCase()}${it.slice(1)}.`, says: none ? 'Try one' : 'Try another' };
+      return { asks: `${when} ${it.charAt(0).toLowerCase()}${it.slice(1)}.`, says: none ? `Try ${aStop(r.side)}` : 'Try another' };
     }),
     { today } = now;
   if (visits && live.copy) return <Own copy={live.copy} opens={now.opens} ahead={now.ahead} />;
