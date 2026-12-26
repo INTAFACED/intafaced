@@ -1,0 +1,167 @@
+/**
+ * What the beta's guests do: a firm with nothing but a wallet made in the page pays people, on the network and the service as
+ * tooling/beta/beta-rooms.mjs starts them. It needs Anvil, so CI doesn't run it: `pnpm test:practice`.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { freePort, until } from '@intafaced/feature-test-kit';
+import type { Approval, Payout, TypedData } from '@intafaced/payout-desk-contract';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { migrate, ServerProcess } from '../support/world.js';
+
+const folder = mkdtempSync(join(tmpdir(), 'payout-desk-keys-'));
+const keys = join(folder, 'keys.json');
+let databaseUrl = '';
+let network: ChildProcess;
+let service: ServerProcess;
+
+async function startNetwork(): Promise<{ epoch: string; contract: string; url: string }> {
+  const port = await freePort();
+  network = spawn(process.execPath, ['--import', 'tsx', 'test/practice-chain/server.ts'], {
+    cwd: fileURLToPath(new URL('../..', import.meta.url)),
+    env: { ...process.env, PRACTICE_PORT: String(port), PRACTICE_KEEP: join(folder, 'chain'), PRACTICE_ANVIL_IMAGE: '' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+    // A group of its own, so that Anvil dies in the same moment.
+    detached: true,
+  });
+  let said = '';
+  network.stdout?.setEncoding('utf8').on('data', (text: string) => (said += text));
+  const line = await until('the practice network', async () => /^READY (.+)$/m.exec(said)?.[1], {
+    good: (x) => x !== undefined,
+    seconds: 180,
+  });
+  const { epoch, PAYOUT_DESK_CONTRACT: contract } = JSON.parse(line ?? '') as Record<string, string>;
+  return { epoch: epoch ?? '', contract: contract ?? '', url: `http://127.0.0.1:${port}` };
+}
+async function start() {
+  const { epoch, contract, url } = await startNetwork();
+  service = await ServerProcess.start({
+    APP_ENV: 'dev',
+    DATABASE_URL: databaseUrl,
+    PAYOUT_DESK_PRACTICE: 'on',
+    PAYOUT_DESK_RPC_URL: url,
+    PAYOUT_DESK_CONTRACT: contract,
+    PAYOUT_DESK_MAX_PEOPLE: '50',
+    PAYOUT_DESK_MAX_USDC_PER_PERSON: '500',
+    PAYOUT_DESK_MAX_USDC_PER_PAYOUT: '5000',
+    PAYOUT_DESK_PAID_AFTER_SECONDS: '10',
+    PAYOUT_DESK_TEST_FINAL_SECONDS: '30',
+    PAYOUT_DESK_SIGN_IN_REQUESTS_PER_HOUR: '100',
+    PAYOUT_DESK_NEW_DESKS_PER_DAY: '20',
+    PAYOUT_DESK_SECRET_FILE: keys,
+    PAYOUT_DESK_RELAYER_KEY_FILE: keys,
+    PAYOUT_DESK_RELAY_MAX_GAS: '15000000',
+    PAYOUT_DESK_RELAY_MAX_ETH_PER_DAY: '10',
+    PAYOUT_DESK_RELAY_MAX_ETH_PER_FIRM_PER_DAY: '1',
+    PAYOUT_DESK_POLL_MS: '1000',
+  });
+  return { epoch };
+}
+/** As the box can lose them: at once, and in the middle of whatever they do. */
+async function crash(): Promise<void> {
+  if (network.exitCode === null && network.signalCode === null && network.pid !== undefined) {
+    const gone = new Promise((resolve) => network.once('exit', resolve));
+    process.kill(-network.pid, 'SIGKILL');
+    await gone;
+  }
+  await service.kill();
+}
+
+beforeAll(async () => {
+  writeFileSync(keys, JSON.stringify({ serverSecret: randomBytes(32).toString('hex'), payout_relayer: generatePrivateKey() }));
+  databaseUrl = inject('postgres');
+  await migrate(databaseUrl);
+});
+afterAll(async () => {
+  await crash();
+  rmSync(folder, { recursive: true, force: true });
+});
+
+const call = async <T>(method: 'GET' | 'POST', path: string, { body, key, once }: { body?: unknown; key?: string; once?: string } = {}) => {
+  const answer = await fetch(service.url + path, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(key ? { authorization: `Bearer ${key}` } : {}),
+      ...(once ? { 'idempotency-key': once } : {}),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  return { status: answer.status, body: (await answer.json()) as T };
+};
+const ok = async <T>(...asked: Parameters<typeof call>): Promise<T> => {
+  const { status, body } = await call<T>(...asked);
+  if (status !== 200) throw new Error(`${asked[1]}: ${status} ${JSON.stringify(body)}`);
+  return body;
+};
+
+class Firm {
+  readonly wallet = privateKeyToAccount(generatePrivateKey());
+  key = '';
+  async signIn(): Promise<this> {
+    const { message } = await ok<{ message: string }>('POST', '/v1/sign-in', { body: { wallet: this.wallet.address } });
+    const signature = await this.wallet.signMessage({ message });
+    this.key = (await ok<{ sessionKey: string }>('POST', '/v1/firms', { body: { name: 'Practice', message, signature } })).sessionKey;
+    return this;
+  }
+  read = (id: string) => ok<Payout>('GET', `/v1/payouts/${id}`, { key: this.key });
+  async ask(amounts: readonly string[], once: string): Promise<{ payout: Payout; code: string }> {
+    const lines = amounts.map((amount) => ({ address: `0x${randomBytes(20).toString('hex')}`, amount }));
+    const made = await ok<Payout>('POST', '/v1/payouts', { key: this.key, once, body: { title: once, list: { lines } } });
+    const body = { version: made.version, acceptWarnings: made.warnings };
+    const payout = await ok<Payout>('POST', `/v1/payouts/${made.id}/request`, { key: this.key, body });
+    return { payout, code: payout.approveUrl?.split('/').at(-1) ?? '' };
+  }
+  async approve(code: string): Promise<void> {
+    const seen = await ok<Approval>('GET', `/v1/approvals/${code}`);
+    const data: TypedData | undefined = seen.toSign[0]?.typedData;
+    const signature = await this.wallet.signTypedData(data as never);
+    await ok('POST', `/v1/approvals/${code}`, { body: { version: seen.payout.version, wallet: this.wallet.address, signature } });
+  }
+  paid = (id: string) =>
+    until('the payout to be paid', () => this.read(id), { good: (p) => p.state === 'paid', seconds: 120, told: () => service.output });
+  holds = async (code: string) => (await ok<Approval>('GET', `/v1/approvals/${code}`)).walletHolds;
+}
+
+it('a firm with a wallet made in the page pays its people once, and all of it is still there after a crash', async () => {
+  const { epoch } = await start();
+  const firm = await new Firm().signIn();
+  const first = await firm.ask(['420.50', '180.25', '75.10'], 'first');
+  await until('the money that is not real', () => firm.holds(first.code), { good: (x) => x === '10000', seconds: 60 });
+  await firm.approve(first.code);
+  const paid = await firm.paid(first.payout.id);
+  expect(paid).toMatchObject({ result: { paid: '675.85', paidPeople: 3, returnedPeople: 0 } });
+  const page = await (await fetch(paid.transaction?.url.replace(/^.*(?=\/practice)/, service.url) ?? '')).text();
+  for (const amount of ['675.85', '420.5', '180.25', '75.1']) expect(page).toContain(`>${amount}<`);
+
+  // Approved, and gone in the same moment: whatever the network had of it by then, these people are paid once.
+  const second = await firm.ask(['400', '99.999999'], 'second');
+  await firm.approve(second.code);
+  await crash();
+  expect((await start()).epoch, 'the same network goes on').toBe(epoch);
+  await firm.signIn();
+  expect(await firm.read(first.payout.id)).toMatchObject({ state: 'paid', transaction: { hash: paid.transaction?.hash } });
+  await firm.paid(second.payout.id);
+  expect(await firm.holds(second.code)).toBe('8824.150001');
+
+  // Somebody else has a wallet, a desk and money of their own, and sees nothing of this one.
+  const other = await new Firm().signIn();
+  expect(await ok('GET', '/v1/payouts', { key: other.key })).toEqual({ payouts: [] });
+  expect((await call('GET', `/v1/payouts/${first.payout.id}`, { key: other.key })).status).toBe(404);
+  // What the network can do for us, nobody can ask for from outside.
+  for (const path of ['/practice/tx/0x12', '/practice', '/practice/fund', '/practice/mint'])
+    expect((await fetch(service.url + path)).status, path).toBe(404);
+}, 600_000);
+
+it('a file that cannot be read is set aside, and another network begins under another name', async () => {
+  await crash();
+  const before = Date.now();
+  writeFileSync(join(folder, 'chain'), '{"epoch":"1","contr');
+  const { epoch } = await startNetwork();
+  expect(Number(epoch)).toBeGreaterThanOrEqual(before);
+}, 300_000);

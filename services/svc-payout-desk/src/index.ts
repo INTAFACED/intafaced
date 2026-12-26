@@ -7,6 +7,7 @@ import { Relayer } from './chain/relayer.js';
 import { readCursor } from './chain/cursor.js';
 import { readChain, sameContract, searchMissing } from './chain/scanner.js';
 import { readSettings } from './env.js';
+import { Practice } from './practice.js';
 import { readiness } from './readiness.js';
 import { registerApi } from './routes/api.js';
 import { registerPages } from './routes/pages.js';
@@ -14,7 +15,7 @@ import { armStopPoint } from './stop-point.js';
 import { openDatabase } from './store/db.js';
 import { Webhooks } from './webhooks/deliver.js';
 
-const { env, node, relayer: relayerAccount, contract, settings } = readSettings();
+const { env, node, practice, relayer: relayerAccount, contract, settings } = readSettings();
 armStopPoint(env.PAYOUT_DESK_STOP_AT, env.APP_ENV);
 
 const server = Fastify({
@@ -27,12 +28,14 @@ const server = Fastify({
 });
 const chain = new Chain(node, env.PAYOUT_DESK_LOG_RANGE, contract);
 await chain.checkAtBoot();
+const practised = practice ? await Practice.begin(node, relayerAccount?.address) : null;
 
 const app: App = {
   sql: openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX),
   chain,
   lines: new Lines(chain),
   settings,
+  practice: practised,
   log: server.log,
   head: 0n,
   synced: false,
@@ -92,7 +95,7 @@ server.get('/ready', async (_req, reply) => {
   });
 });
 registerApi(server, app);
-registerPages(server, env.PAYOUT_DESK_TEST_WALLET_RPC);
+registerPages(server, { testWalletRpc: env.PAYOUT_DESK_TEST_WALLET_RPC, practice: practised });
 
 const loops = [
   // One after the other: the relayer only works on a fresh picture, and in a loop of its own it would hardly ever meet one on a slow node.
@@ -114,7 +117,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const)
       stopping = true;
       await server.close();
       await Promise.all(loops);
-      await Promise.all([webhooks.idle(), relayer?.idle()]);
+      await Promise.all([webhooks.idle(), relayer?.idle(), practised?.idle()]);
       await app.sql.end({ timeout: 5 });
       process.exit(0);
     })();

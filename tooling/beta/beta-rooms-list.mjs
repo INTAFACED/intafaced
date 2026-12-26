@@ -26,6 +26,7 @@ const testValue = (name) => {
  * `practice`, if a room has it, is a program of ours beside it that plays the network it would trade or pay on, with money that isn't real, so
  * that a guest without a wallet can do all of it. While its `setting` says `on`, the room starts with it, on `settings`, and on a database of
  * its own: what people really did on a test network stays where it is, and comes back when the box's own file leaves that setting blank.
+ * `tells` names the settings that only that program knows, and `files` are secrets of practice alone.
  */
 export const ROOMS = Object.freeze([
   {
@@ -69,6 +70,7 @@ export const ROOMS = Object.freeze([
     reaches: ['payouts.intafaced.com', 'sepolia.base.org'],
     settings: {
       // Base's free node for its test network, where the money has no value. The service refuses any other network.
+      PAYOUT_DESK_PRACTICE: 'on',
       PAYOUT_DESK_RPC_URL: 'https://sepolia.base.org',
       PAYOUT_DESK_CONTRACT: '0xF4D7ecC629EAe41247BE56e5EeD72c1f999DB00E',
       PAYOUT_DESK_PUBLIC_URL: 'https://payouts.intafaced.com',
@@ -84,6 +86,29 @@ export const ROOMS = Object.freeze([
       PAYOUT_DESK_ACCOUNTS_ONLY: 'off',
     },
     files: { PAYOUT_DESK_SECRET_FILE: 'serverSecret' },
+    // Anvil with Circle's own code and our real contract. Its contract has an address of its own, which it tells.
+    practice: {
+      setting: 'PAYOUT_DESK_PRACTICE',
+      port: 6242,
+      run: ['--import', 'tsx', 'test/practice-chain/server.ts'],
+      told: ({ port, keep, anvil }) => ({ PRACTICE_PORT: String(port), PRACTICE_KEEP: keep, PRACTICE_ANVIL_IMAGE: anvil }),
+      tells: ['PAYOUT_DESK_CONTRACT'],
+      settings: {
+        // packages/config lets only this one stand on a chain of this machine. It opens nothing here: a room is told what is in this list alone.
+        APP_ENV: 'dev',
+        PAYOUT_DESK_RPC_URL: 'http://127.0.0.1:6242',
+        PAYOUT_DESK_POLL_MS: '1000',
+        // A block there is final after 40 seconds, not after 15 minutes.
+        PAYOUT_DESK_TEST_FINAL_SECONDS: '30',
+        // Each browser makes a wallet of its own, so a person's laptop and phone are two firms behind one address.
+        PAYOUT_DESK_NEW_DESKS_PER_DAY: '20',
+        // The made-up wallet only signs, so we send, and pay with ETH that isn't real either.
+        PAYOUT_DESK_RELAY_MAX_GAS: '15000000',
+        PAYOUT_DESK_RELAY_MAX_ETH_PER_DAY: '10',
+        PAYOUT_DESK_RELAY_MAX_ETH_PER_FIRM_PER_DAY: '1',
+      },
+      files: { PAYOUT_DESK_RELAYER_KEY_FILE: 'practiceRelayer' },
+    },
   },
   {
     name: 'desks',
@@ -119,8 +144,13 @@ export const ROOMS = Object.freeze([
       port: 6252,
       run: ['--import', 'tsx', 'test/fake-venue/server.ts'],
       told: ({ port, keep }) => ({ FAKE_VENUE_PORT: String(port), PRACTICE_KEEP: keep }),
-      // Nobody counts requests there.
-      settings: { HL_API_URL: 'http://127.0.0.1:6252', VENUE_WEIGHT_PER_MINUTE: '100000' },
+      settings: {
+        // Only with this word it knows that it is the beta, and practises nowhere else.
+        INTAFACED_BETA_POSTURE: 'test-networks',
+        HL_API_URL: 'http://127.0.0.1:6252',
+        // Nobody counts requests there.
+        VENUE_WEIGHT_PER_MINUTE: '100000',
+      },
     },
     off: ({ venue }) =>
       venue === 'practice'
