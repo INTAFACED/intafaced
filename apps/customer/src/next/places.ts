@@ -155,8 +155,9 @@ export function hrefOf(to: Visit): string {
           .join('/')}`
       : PATHS.home;
   if (to.room === 'desk') {
-    // `part`: the recorded trade the desk stands on (base/recorded.ts).
-    const said = new URLSearchParams({ ...(to.market ? { symbol: to.market } : {}), ...(to.part ? { recorded: to.part } : {}) });
+    // `part`: `'stop'` opens the stop editor (`?stop=1`), any other value is a recorded trade (`base/recorded.ts`).
+    const extra = to.part === 'stop' ? { stop: '1' } : to.part ? { recorded: to.part } : {};
+    const said = new URLSearchParams({ ...(to.market ? { symbol: to.market } : {}), ...extra });
     return said.size > 0 ? `${DESK}?${said.toString()}` : DESK;
   }
   if (to.room === 'door')

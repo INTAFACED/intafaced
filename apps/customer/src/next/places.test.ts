@@ -141,10 +141,13 @@ describe('the address of one trade', () => {
     for (const to of [
       { room: 'deal', market: 'ETH-PERP', part: '0xab' },
       { room: 'deal', market: 'xyz:GOLD-PERP' },
+      { room: 'desk', market: 'BTC-PERP', part: 'stop' },
     ] as const) {
       const href = hrefOf(to);
-      expect(visitAt({ pathname: href, search: '' })).toEqual(to);
+      const parsed = new URL(href, origin);
+      expect(visitAt({ pathname: parsed.pathname, search: parsed.search })).toEqual(to);
     }
+    expect(hrefOf({ room: 'desk', market: 'BTC-PERP', part: 'stop' })).toBe('/trade/futures?symbol=BTC-PERP&stop=1');
     expect(visitAt({ pathname: '/deal/%E0%A4%A/x', search: '' })).toEqual({ room: 'home' });
   });
 });
