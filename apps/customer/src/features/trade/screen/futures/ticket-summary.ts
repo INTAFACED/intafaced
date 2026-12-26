@@ -36,16 +36,6 @@ function partOf(notional: string, bps: string): FeePart | null {
   return { bps, amount: formatAmount(upTo(n * r, per) / per) };
 }
 
-export function feeDrawn(amount: string): string {
-  const [whole = '0', fraction = ''] = formatAmount(upTo(parseAmount(amount), parseAmount('0.0001'))).split('.');
-  return `${whole}.${fraction.padEnd(2, '0')}`;
-}
-
-export function ratePercent(bps: string): string {
-  const [whole = '0', fraction = ''] = formatAmount(parseAmount(bps) / 100n).split('.');
-  return `${whole}.${fraction.padEnd(3, '0')}`;
-}
-
 export interface BookTop {
   readonly bestBid: string | null;
   readonly bestAsk: string | null;
@@ -86,10 +76,6 @@ export function openingFeeBps(
   const rate = rateOf(market, feeRoleOf(type, side, price, book));
   return rate.known ? formatAmount(parseAmount(rate.value) + parseAmount(builderFeeBps ?? '0')) : null;
 }
-
-/** Where the ticket thinks the exchange closes this trade by force. Null while a part of that isn't known. */
-export const liquidationEstimateOf = (summary: TicketSummary | null): string | null =>
-  summary && summary.liquidationGap === null ? (summary.liquidation ?? summary.liquidationOnAccount) : null;
 
 export function ticketSummary(input: {
   crossAvailable?: string | null;
