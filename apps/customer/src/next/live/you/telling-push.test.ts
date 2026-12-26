@@ -11,6 +11,8 @@ import type { ApiClient } from '../../../shared/api';
 import { buildChannels } from '../../../features/notifications/screen/channels';
 import { channelState } from '../../../features/notifications/screen/prefs';
 import { clearPushOwner, readPushOwner, writePushOwner, type PushHost } from '../../../features/notifications/screen/push-device';
+import { createAlerts } from '../alerts';
+import { cell } from '../cell';
 import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, reconcilePushOwner, tellingOf, type Told } from './telling';
 
 const VAPID_KEY = Buffer.alloc(65, 9).toString('base64url');
@@ -161,7 +163,7 @@ describe('device push setup and cross-user isolation', () => {
     expect(readPushOwner()).toBeNull();
   });
 
-  it('unlocks device push setup only when svc-notify reports push configured and available, and hides non-urgent category toggles for push', () => {
+  it('unlocks device push setup only when svc-notify reports push configured and available, and hides non-urgent category toggles for push', async () => {
     const rows: Told['rows'] = (['security', 'orders', 'price_alerts', 'promotions'] as const).flatMap((category) =>
       (['in_app', 'email', 'push', 'sms'] as const).map((channel) => ({
         category,
@@ -216,5 +218,31 @@ describe('device push setup and cross-user isolation', () => {
     for (const item of told.about) {
       expect(item.can).not.toContain('push');
     }
+
+    // Price alerts never claim push delivery and refuse turning push on, even when device push is verified and available.
+    const storeOf = <T>(value: T) => ({ read: () => value, watch: () => () => {} });
+    const loading = storeOf({ missing: 'loading' as const });
+    const alerts = createAlerts({
+      api: () => fakeApi({}),
+      userId: storeOf<string | null>('user-a'),
+      kept: loading,
+      rang: loading,
+      quota: loading,
+      ways: storeOf({
+        value: [
+          { channel: 'email' as const, facts: verified.email.facts, wanted: true },
+          { channel: 'push' as const, facts: verified.push.facts, wanted: true },
+          { channel: 'sms' as const, facts: verified.sms.facts, wanted: false },
+        ],
+        at: 1,
+      }),
+      again: () => {},
+      markets: cell({ is: 'known' as const, value: [], at: 1 }),
+      quote: () => cell({ is: 'loading' as const }),
+      permission: () => 'granted',
+    });
+    const alertWays = alerts.ways.read();
+    expect('value' in alertWays ? alertWays.value.map((w) => w.id) : []).toEqual(['here', 'email']);
+    expect(await alerts.turn('push', true)).toMatchObject({ refused: 'next.alert_way' });
   });
 });
