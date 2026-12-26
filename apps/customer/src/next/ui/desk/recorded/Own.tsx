@@ -60,13 +60,24 @@ export function Own({ copy, opens, ahead }: Asks & { copy: CopyPart }) {
   );
 }
 /** The same from the desk of an account that the app lent: that one ends, and theirs comes. */
-export function OwnNext({ live, opens, ahead, today }: Asks & { live: Plug; /** What stands open on it right now. */ today?: Or | null }) {
+export function OwnNext({
+  live,
+  opens,
+  ahead,
+  today,
+  look,
+}: Asks & {
+  live: Plug;
+  /** What stands open on it right now. */ today?: Or | null;
+  /** Quieter where something else on the panel comes first. */ look?: 'primary' | 'minor' | undefined;
+}) {
   const [reads, wait] = useState(false),
     [fault, tell] = useState(''),
     { go } = useShell();
   return (
     <Ask
       title="Now with your own trades"
+      look={look}
       opens={opens}
       reads={reads}
       says={reads ? 'Reading the account…' : fault}
@@ -113,6 +124,7 @@ function Ask({
   failed,
   read,
   or,
+  look = 'primary',
 }: {
   title: string;
   opens: boolean;
@@ -122,6 +134,7 @@ function Ask({
   read: (address: string) => void;
   /** For whoever has none at hand. */
   or?: Or | undefined;
+  look?: 'primary' | 'minor' | undefined;
 }) {
   const field = useRef<HTMLInputElement>(null),
     [why, warn] = useState(''),
@@ -176,7 +189,7 @@ function Ask({
             else take(e.target.value);
           }}
         />
-        <button type="submit" className="primary" disabled={busy}>
+        <button type="submit" className={look} disabled={busy}>
           {opens ? 'Opening…' : busy ? 'Reading…' : 'Show my trades'}
         </button>
       </div>

@@ -108,6 +108,13 @@
     padding: clamp(12px, 4.4cqh, 34px) 20px 42px;
     animation: curtainIn 0.24s cubic-bezier(0.22, 0.78, 0.18, 1);
   }
+  /* What doesn't fit here is a scroll away, never under the way out. */
+  & .curtain[data-at='safe'] .curtainIn {
+    height: calc(100% - 38px);
+    padding-bottom: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
   & .curtain h2 {
     color: var(--fg);
     font-size: 21px;
@@ -896,14 +903,8 @@
       margin-top: 9px;
     }
   }
-  /* On a low window the way down goes first, then the sentence that the row under it says as well. What still doesn't fit is a scroll away, never under the way out. */
+  /* On a low window the way down goes first, then the sentence that the row under it says as well. */
   @container curtain (max-height: 470px) {
-    & .curtain[data-at='safe'] .curtainIn {
-      height: calc(100% - 38px);
-      padding-bottom: 0;
-      overflow-y: auto;
-      scrollbar-width: none;
-    }
     /* The headline says the difference as well. */
     & .two:has(.really) .apart {
       display: none;
@@ -974,6 +975,16 @@
     }
     & .ownTrades .primary {
       padding: 0 10px;
+    }
+    /* The line that is pressed says it alone. */
+    & .ownTrades .borrow > span {
+      display: none;
+    }
+  }
+  /* The press goes before a line of what the headline over it says. */
+  @container curtain (max-width: 320px) and (max-height: 580px) {
+    & .ownTrades > .race.fall {
+      display: none;
     }
   }
   @container curtain (max-width: 270px) {

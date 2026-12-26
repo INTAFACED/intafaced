@@ -81,14 +81,14 @@ function Costliest({
   );
 }
 /** After the ten minutes nobody is asked into them again. What comes then is their own trades, and where these are theirs, to take them along. */
-function Then({ missed }: { missed: Came | null }) {
+function Then({ missed, look }: { missed: Came | null; look?: 'primary' | 'minor' }) {
   const p = usePlug(),
     hours = useContext(HoursContext);
   return (
     <>
       {missed && <Missed of={missed} />}
       {p.borrowed?.address === null && p.look ? (
-        <OwnNext live={p} opens={false} ahead={(from) => void hours?.ahead?.(from)} />
+        <OwnNext live={p} opens={false} look={look} ahead={(from) => void hours?.ahead?.(from)} />
       ) : (
         <TakeAlong look="minor" />
       )}
@@ -375,7 +375,7 @@ function Bare({
         </Choice>
       </div>
       {theirs.lived ? (
-        <Then missed={theirs.lived.missed} />
+        <Then missed={theirs.lived.missed} look={here === null ? 'minor' : 'primary'} />
       ) : (
         !under && <Costliest theirs={theirs} first={here !== null && !theirs.been} drawn={here === null} />
       )}
