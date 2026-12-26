@@ -50,7 +50,7 @@ const rows = async (wide: number): Promise<(string | null)[][]> => {
     markets: known([eth]),
     quote: () => known(partial<Quote>({ mark: '1575.3', last: '1575.3' })),
     candles: () => ({ ...known([]), older: async () => false }),
-    trades: () => known([]),
+    trades: known([]),
     book: () =>
       known(
         partial<Depth>({
