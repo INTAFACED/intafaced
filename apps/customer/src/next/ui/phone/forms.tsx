@@ -718,7 +718,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         />
         {byLoss && <div className="lossQuestion">{LOSS_QUESTION}</div>}
         <Amount
-          label={byLoss ? LOSS_QUESTION : byRisk ? 'Loss at the stop' : 'Worth'}
+          label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : 'Worth'}
           unit="$"
           text={text}
           set={(value) => {
@@ -866,10 +866,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
               <Fact
                 name={
                   stopAt !== 'none'
-                    ? `If the stop fires, ${far(stopAt, from)}`
+                    ? `If the ${stopNoun(side)} fires, ${far(stopAt, from)}`
                     : end
-                      ? 'Without a stop, at its liquidation'
-                      : 'Without a stop'
+                      ? `Without an ${stopNoun(side)}, at its liquidation`
+                      : `Without an ${stopNoun(side)}`
                 }
                 warn={stopAt === 'none'}
               >
@@ -965,13 +965,13 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             <>
               {stopAt === 'none' ? (
                 end ? (
-                  `Without a stop ${makes(end)} or more at its liquidation`
+                  `Without an ${stopNoun(side)} ${makes(end)} or more at its liquidation`
                 ) : all ? (
-                  `Without a stop all of ${cash(all)} can go`
+                  `Without an ${stopNoun(side)} all of ${cash(all)} can go`
                 ) : null
               ) : s ? (
                 <>
-                  If the stop fires <i className={tone(s)}>{makes(s)}</i>
+                  If the {stopNoun(side)} fires <i className={tone(s)}>{makes(s)}</i>
                 </>
               ) : null}
               {t ? (

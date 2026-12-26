@@ -7,6 +7,7 @@ import type { Dec, MarketId, Position, WhatIf } from '../../plug.ts';
 import { coverOf, type Cover } from '../cover.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sign, sub } from '../dec.ts';
 import { noLess } from '../dollars.ts';
+import { stopNoun } from '../stop-words.ts';
 import { centsTo } from '../total.ts';
 import { unprotected, type QuestionFacts } from './questions.ts';
 
@@ -161,6 +162,10 @@ export function stopsPicture(
   const shown = counted ? rows : first && first.makes !== null ? [first] : [],
     change = shown.length ? add('0', ...shown.map((r) => r.makes!)) : null,
     left = now !== null && change !== null ? add(now, change) : null;
+  const allShort = rows.length > 0 && rows.every((r) => r.side === 'short'),
+    hasShort = rows.some((r) => r.side === 'short'),
+    sg = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell',
+    pl = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
   return {
     of: 'stops',
     now,
@@ -171,14 +176,14 @@ export function stopsPicture(
         ? 'No limit'
         : 'Not known',
     says: reading
-      ? `If ${theirs ? 'the' : 'your'} stops are hit`
+      ? `If ${theirs ? 'the' : 'your'} ${pl} are hit`
       : covered
-        ? `If ${rows.length === 1 ? `${theirs ? 'the' : 'your'} stop is` : rows.length === 2 ? 'both stops are' : `all ${rows.length} stops are`} hit`
+        ? `If ${rows.length === 1 ? `${theirs ? 'the' : 'your'} ${sg} is` : rows.length === 2 ? `both ${pl} are` : `all ${rows.length} ${pl} are`} hit`
         : first?.at === 'worst day'
           ? `After ${first.name}’s worst day`
           : first?.at === 'ten'
             ? `If ${first.name} ${first.side === 'long' ? 'falls' : 'rises'} 10%`
-            : 'With no stop',
+            : `With no ${first ? stopNoun(first.side) : sg}`,
     change,
     parts: shown.map((r) => ({ key: r.market, name: r.name, makes: r.makes!, at: r.at })),
     rows,

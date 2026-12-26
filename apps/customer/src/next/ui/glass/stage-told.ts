@@ -6,6 +6,7 @@ import { alertStateLabel } from '../../base/alerts.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
 import { coverAll, openPart, several } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold } from '../../base/total.ts';
@@ -163,8 +164,8 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
   ],
   close: ['How you close a trade', 'Open it, press Close or Close half, read the review, then hold the button.'],
   stop: [
-    'How you set a stop',
-    'Choose the price at which your trade ends by itself. It stands at the exchange, also when this page is closed.',
+    'How you set an auto-sell or auto-close',
+    'Choose the price at which your trade ends by itself (auto-sell for a long or coin, auto-close for a short — stop loss). It stands at the exchange, also when this page is closed.',
   ],
   margin: ['How a trade gets more margin', 'Open the margin of the trade and say how much goes in, read the review, then hold the button.'],
   target: [
@@ -192,7 +193,7 @@ function howTo(plug: Plug, t: string): Asked | null {
     return read(
       'How you undo',
       [
-        'Type “undo” in this line. A stop, a target, an order that waits, an alert and a withdrawal that hasn’t left go back. What was bought, sold or sent can’t.',
+        'Type “undo” in this line. An auto-sell or auto-close, a target, an order that waits, an alert and a withdrawal that hasn’t left go back. What was bought, sold or sent can’t.',
       ],
       null,
     );
@@ -215,12 +216,12 @@ const WORDS: readonly (readonly [RegExp, string, string])[] = [
   [
     /\bliquidat/,
     'Liquidation',
-    'If a trade loses so much that your money no longer covers it, the exchange closes it by force. A stop that comes earlier keeps that from happening.',
+    'If a trade loses so much that your money no longer covers it, the exchange closes it by force. An auto-sell or auto-close that comes earlier keeps that from happening.',
   ],
   [
-    /\bstop(s|[- ]?loss)?\b/,
-    'A stop',
-    'It ends your trade by itself when the price gets there, so that a loss stays small. In a fast market the price you get can be a little worse.',
+    /\b(stop(s|[- ]?loss)?|auto[- ]?(?:sell|close)s?)\b/,
+    'Auto-sell / auto-close (stop loss)',
+    'It ends your trade by itself when the price gets there, so that a loss stays small (auto-sell on a long or coin, auto-close on a short). In a fast market the price you get can be a little worse.',
   ],
   [/\b(target|take ?profit)s?\b/, 'A target', 'It ends your trade by itself when the price gets there, and you keep what it made.'],
   [/\blimit( order)?s?\b/, 'A limit order', 'It waits until the price is as good as you said, or better. It may never be filled.'],
@@ -239,7 +240,7 @@ const WORDS: readonly (readonly [RegExp, string, string])[] = [
     'Perps',
     'Trades on a price that never run out. You own the trade, not the coin, and you can go long or short.',
   ],
-  [/\bspot\b/, 'Spot', 'Buying the coin itself. It is yours, without leverage. It can have a stop and a target too.'],
+  [/\bspot\b/, 'Spot', 'Buying the coin itself. It is yours, without leverage. It can have an auto-sell and a target too.'],
 ];
 const wordIs = (t: string): Asked | null => {
   if (!/^(what('?s| is| are| does)|whats|explain|define|meaning of|how (do|does|is))\b/.test(t) || /\b(i|my|me)\b/.test(t)) return null;
@@ -856,11 +857,17 @@ function walkAway(plug: Plug, t: string): Asked | null {
   const w = l.walk;
   if (!w) return read('Your account is still being read', [l.words], next, MINE);
   const fix = w.fix?.do === 'protect' && w.fix.stop !== 'keep' && w.fix.stop !== 'none' && w.fix.stop !== 'entry' ? w.fix : null,
-    to = fix && leadsTo(plug, fix.market, fix);
+    to = fix && leadsTo(plug, fix.market, fix),
+    fixPos = fix ? positionsWithExits(plug.positions.read())?.find((p) => p.market === fix.market) : undefined;
   return read(
     w.words,
     [w.line],
-    fix ? [to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a stop for ${baseOf(plug, fix.market)}`, to!.page] : next,
+    fix
+      ? [
+          to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set an ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,
+          to!.page,
+        ]
+      : next,
     'For the next 24 hours, from your own account as it is now.',
   );
 }
@@ -884,11 +891,13 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
       words = [...first.map(line), ...other, ...then.map(line)];
     return five(words.length === 1 ? 'One thing to know' : `${words.length} things to know`, words);
   }
-  if (!all.length && rest.length)
+  if (!all.length && rest.length) {
+    const hasShort = Boolean(positionsWithExits(plug.positions.read())?.some((p) => p.side === 'short'));
     return five(
-      'Only what your stops would cost',
+      hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost',
       rest.map((d) => plain(d.words)),
     );
+  }
   return say(
     all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',
     all.slice(0, 5).map((n) => says(n.words, n.cost ? costOf(n) : n.market ? 'not known' : 'waits')),
@@ -928,17 +937,17 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
     ) {
       bare.push(h);
     } else if (!x || x.stopsRead !== 'known' || cmp(x.size, h.amount) !== 0) {
-      loose.push(says(name, 'its stop can’t be confirmed'));
+      loose.push(says(name, 'its auto-sell can’t be confirmed'));
     } else if (!x.stop) {
-      if (x.failed) loose.push(says(name, 'its stop fired but didn’t sell'));
+      if (x.failed) loose.push(says(name, 'its auto-sell fired but didn’t sell'));
       else bare.push(h);
     } else if (x.stop.covers !== undefined && cmp(x.stop.covers, '1') < 0) {
-      loose.push(says(name, 'its stop doesn’t sell all of it'));
+      loose.push(says(name, 'its auto-sell doesn’t sell all of it'));
     } else if (h.value === null || x.value === null || cmp(x.value, h.value) !== 0) {
-      loose.push(says(name, 'what its stop costs isn’t known'));
+      loose.push(says(name, 'what its auto-sell costs isn’t known'));
     } else {
       const sale = coinAtStops(x);
-      if (!sale || cmp(sale.change, '0') > 0) loose.push(says(name, 'what its stops sell isn’t confirmed'));
+      if (!sale || cmp(sale.change, '0') > 0) loose.push(says(name, 'what its auto-sells sell isn’t confirmed'));
       else guarded.push({ asset: x.asset, ...sale });
     }
   }
@@ -1000,47 +1009,63 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (holdings.is !== 'known') unconfirmed.push(says('Your coins', 'not counted, balance unconfirmed'));
   /** The first of which one press covers the rest. */
   const rest = partly.map((p) => ({ market: p.market, draft: coverAll(p) })).find((x) => x.draft);
+  const plOf = (list: readonly Position[]): string =>
+    list.length > 0 && list.every((p) => p.side === 'long')
+      ? 'auto-sells'
+      : list.length > 0 && list.every((p) => p.side === 'short')
+        ? 'auto-closes'
+        : 'auto-exits';
+  const sgOf = (list: readonly Position[]): string =>
+    list.length > 0 && list.every((p) => p.side === 'long')
+      ? 'auto-sell'
+      : list.length > 0 && list.every((p) => p.side === 'short')
+        ? 'auto-close'
+        : 'auto-exit';
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     title = !all.length
       ? guarded.length
-        ? `From now, your ${theirs} can lose about ${usd(abs(lost), false)} at ${guarded.length === 1 ? 'its stop' : 'their stops'}`
+        ? `From now, your ${theirs} can lose about ${usd(abs(lost), false)} at ${guarded.length === 1 ? 'its auto-sell' : 'their auto-sells'}`
         : unconfirmed.length || (missing.length && !owned.length)
           ? `What your ${a?.symbol ?? 'coins'} could lose isn’t known right now`
           : owned.length
             ? a
-              ? `The ${a.symbol} you own has no stop`
-              : 'Your coins have no stop'
+              ? `The ${a.symbol} you own has no auto-sell`
+              : 'Your coins have no auto-sell'
             : `You have no open trade${a ? ` in ${nameOf(a)}` : ''} that can lose`
       : held.length
-        ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(abs(v), false)} at ${held.length === 1 ? 'the stop' : 'their stops'}`
+        ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(abs(v), false)} at ${held.length === 1 ? `the ${stopNoun(held[0]!.p.side)}` : `their ${plOf(held.map((x) => x.p))}`}`
         : unsafe.length || unpricedStops.length
-          ? 'What your stops cost isn’t known right now'
+          ? `What your ${plOf(all)} cost isn’t known right now`
           : dark.length
-            ? `${mine.replace(/ trades?$/, '')} stop${dark.length === 1 ? '' : 's'} can’t be read right now`
+            ? `${mine.replace(/ trades?$/, '')} ${dark.length === 1 ? stopNoun(dark[0]!.side) : plOf(dark)} can’t be read right now`
             : all.length === 1 && firing[0]
-              ? `Your ${baseOf(plug, all[0]!.market)} stop fired, ${firing[0].goes}`
+              ? `Your ${baseOf(plug, all[0]!.market)} ${stopNoun(all[0]!.side)} fired, ${firing[0].goes}`
               : all.length === 1 && partly[0] && currentStop(partly[0]).is === 'late'
-                ? `Your ${baseOf(plug, partly[0].market)} ${partly[0].side} closes by force before its stop`
+                ? `Your ${baseOf(plug, partly[0].market)} ${partly[0].side} closes by force before its ${stopNoun(partly[0].side)}`
                 : all.length === 1
-                  ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? 'a stop that doesn’t close all of it' : 'no stop'}`
-                  : `None of your trades has a stop${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
+                  ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? `an ${stopNoun(all[0]!.side)} that doesn’t close all of it` : `no ${stopNoun(all[0]!.side)}`}`
+                  : `None of your trades has an ${sgOf(all)}${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
   const lose = held.sort((x, y) => cmp(x.change, y.change)),
     /** What nobody can count on: each by itself, or, where there is no room, how many they are. */ loose: readonly Line[] = [
       ...unsafe,
-      ...unpricedStops.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, 'what its stop costs isn’t known')),
-      ...dark.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, 'its stop can’t be read')),
-      ...firing.map(({ p, goes }): Line => ({ words: `${baseOf(plug, p.market)} ${p.side}, its stop fired`, text: goes, good: false })),
+      ...unpricedStops.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, `what its ${stopNoun(p.side)} costs isn’t known`)),
+      ...dark.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, `its ${stopNoun(p.side)} can’t be read`)),
+      ...firing.map(({ p, goes }): Line => ({
+        words: `${baseOf(plug, p.market)} ${p.side}, its ${stopNoun(p.side)} fired`,
+        text: goes,
+        good: false,
+      })),
       ...partly.map((p): Line => ({
         words: `${baseOf(plug, p.market)} ${p.side}`,
         text: ((c) =>
-          c.is === 'part' ? `${openPart(c, p.size, baseOf(plug, p.market), many)} has no stop` : 'closed by force before its stop')(
-          currentStop(p),
-        ),
+          c.is === 'part'
+            ? `${openPart(c, p.size, baseOf(plug, p.market), many)} has no ${stopNoun(p.side)}`
+            : `closed by force before its ${stopNoun(p.side)}`)(currentStop(p)),
         good: false,
       })),
       // a price can fall to nothing and no further, and rise without end
       ...bare.map((p): Line => ({
-        words: `${baseOf(plug, p.market)} ${p.side} has no stop`,
+        words: `${baseOf(plug, p.market)} ${p.side} has no ${stopNoun(p.side)}`,
         text: p.side === 'long' ? `up to ${usd(p.value, false)}` : 'no limit',
         good: false,
       })),
@@ -1050,8 +1075,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ? [
             says(
               a
-                ? `The ${a.symbol} ${guarded.length || unconfirmed.length ? 'outside trading' : 'you own'} has no stop`
-                : `Your ${guarded.length || unconfirmed.length ? 'other ' : ''}coins have no stop, worth`,
+                ? `The ${a.symbol} ${guarded.length || unconfirmed.length ? 'outside trading' : 'you own'} has no auto-sell`
+                : `Your ${guarded.length || unconfirmed.length ? 'other ' : ''}coins have no auto-sell, worth`,
               coins === null ? 'not known' : priced.length < owned.length ? `${usd(coins, false)} counted` : usd(coins, false),
             ),
           ]
@@ -1071,14 +1096,14 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...upTo(
         room[1]!,
         lose,
-        ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, change),
-        (more, rest) => gain(`${more} trades, to their stops`, tot(rest.map((x) => x.change))),
+        ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, change),
+        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, tot(rest.map((x) => x.change))),
       ),
       ...upTo(
         room[2]!,
         guarded,
-        (x) => gain(`${x.asset} you own, to its stop`, x.change),
-        (more, rest) => gain(`${more} coins, to their stops`, tot(rest.map((x) => x.change))),
+        (x) => gain(`${x.asset} you own, to its auto-sell`, x.change),
+        (more, rest) => gain(`${more} coins, to their auto-sells`, tot(rest.map((x) => x.change))),
       ),
       ...upTo(
         room[3]!,

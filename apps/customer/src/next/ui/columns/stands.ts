@@ -57,7 +57,7 @@ function guards({ stop, target }: Extract<Draft, { do: 'protect' }>, { b, coin, 
   if (!read) return accepted;
   if (!held)
     return coin
-      ? { ...OPEN, title: `No ${b} is left here`, words: 'It was sold or moved, so its stop has nothing left to sell.' }
+      ? { ...OPEN, title: `No ${b} is left here`, words: 'It was sold or moved, so its auto-sell has nothing left to sell.' }
       : { ...OPEN, title: `${b} is closed`, words: 'The trade has ended, and its protection with it.' };
   if (held.read !== 'known') return accepted;
   const { gone, left } = otherwise({ stop, target }, held);

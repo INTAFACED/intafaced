@@ -109,7 +109,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   const asked = new Set();
   await review(ticket, asked);
   const entry = await confirm('long BTC', asked);
-  await expect(entry.dialog.getByText(/^Stop at 57,000/)).toBeVisible();
+  await expect(entry.dialog.getByText(/^Auto-sell at 57,000/)).toBeVisible();
   await expect(entry.dialog.getByText(/^Target at 63,000/)).toBeVisible();
   await expect(reviewedSize(entry.dialog)).toHaveText('0.01 BTC');
   const submitted = '**/api/v1/venue/submit';
@@ -215,7 +215,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     );
     const { hold, dialog } = await confirm('set the ' + what, edited);
     await expect(
-      dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop' : 'Target') + ' at ' + BigInt(price).toLocaleString('en-US'))),
+      dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Auto-sell' : 'Target') + ' at ' + BigInt(price).toLocaleString('en-US'))),
     ).toBeVisible();
     await hold.click({ delay: 1200 });
     await expect(page.getByRole('heading', { name: 'Your ' + what + ' stands', exact: true })).toBeVisible(wait);

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { cmp, div, round, sub, toStep } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
+import { stopFormLabel, stopNoun } from '../../../base/stop-words';
 import type { Draft, Market, Position, Side } from '../../../plug';
 import { useMeant } from '../../columns/meant.ts';
 import { base, makes, Pair, pct, price, stamp, tone, units, useFeed, usePlug, useQuote, useShell, val } from '../core';
@@ -180,7 +181,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           Their stop covers only {units(t.stop.part.covers)} of {units(t.stop.part.of)} {m.base}.
         </p>
       )}
-      {t.stop?.late && <p className="warn">Their position would be closed by force before it reaches that stop.</p>}
+      {t.stop?.late && <p className="warn">Their position would be closed by force before it reaches that {stopNoun(t.side)}.</p>}
       {taking.is === 'no' ? (
         <>
           <p className="warn">{dollars(taking.words)}</p>
@@ -220,7 +221,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             />
             {own && (
               <Field
-                label="Stop price"
+                label={stopFormLabel(t.side)}
                 value={stop}
                 change={(x) => {
                   move(x);
@@ -232,7 +233,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             )}
             <div className="facts">
               <Pair name="Order size">{v?.size ? units(v.size) + ' ' + m.base : '—'}</Pair>
-              <Pair name="At stop · after fees">
+              <Pair name={`At ${stopNoun(t.side)} · after fees`}>
                 <span className={tone(v?.ifStop)}>{v ? makes(v.ifStop) : '—'}</span>
               </Pair>
             </div>
@@ -416,7 +417,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         }}
       >
         <Field label="Risk" value={risk} step="1" change={set} unit="USDC" />
-        <Field label="Stop price" value={stop} change={move} step={step(stop)} unit={m.quote}>
+        <Field label={stopFormLabel(side)} value={stop} change={move} step={step(stop)} unit={m.quote}>
           {!stop && now && (
             <button type="button" onClick={() => move(stopPrice(m, now, side))}>
               2%
@@ -426,10 +427,10 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         <Field label="Target price" value={target} change={aim} step={step(target)} unit={m.quote} />
         <div className="facts">
           <Pair name="Order size">{v?.size ? units(v.size) + ' ' + m.base : '—'}</Pair>
-          <Pair name="At stop · after fees">
+          <Pair name={`At ${stopNoun(side)} · after fees`}>
             <span className={tone(loss)}>{makes(loss)}</span>
           </Pair>
-          {v?.ownIfStop != null && <Pair name="Whole position at stop">{makes(v.ifStop)}</Pair>}
+          {v?.ownIfStop != null && <Pair name={`Whole position at ${stopNoun(side)}`}>{makes(v.ifStop)}</Pair>}
         </div>
         {problem || missing ? (
           <p className="warn">{dollars(problem ?? missing ?? '')}</p>
