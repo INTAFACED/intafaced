@@ -102,7 +102,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(email.sent).toHaveLength(0);
     expect(sms.sent).toHaveLength(0);
     expect(push.sent[0]?.address).toBe('https://push.example.invalid/alice-device-token');
-    expect(push.sent[0]?.title).toBe('BTC has no stop');
+    expect(push.sent[0]?.title).toBe('BTC has no auto-sell');
     expect(push.sent[0]?.body).toBe('BTC’s worst day this year would close your trade, costing $687.');
     expect(push.sent[0]?.href).toBe('/trade/futures?symbol=BTC-PERP&stop=1');
 
@@ -172,16 +172,25 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       makeUrgent({
         alertKey: 'urgent:late:0',
         danger: 'late_stop',
+        side: 'short',
         cost: '687',
         basis: 'worst_day',
       }),
     );
 
     expect(push.sent).toHaveLength(4);
+    expect(push.sent[0]?.title).toBe('BTC is near liquidation');
     expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. That would cost you $4,189.41.');
+    expect(push.sent[1]?.title).toBe('BTC has no auto-close');
     expect(push.sent[1]?.body).toBe('A 10% rise would close your BTC trade, costing $500.');
-    expect(push.sent[2]?.body).toBe('BTC stop only covers 40%. Its worst day this year would cost you $320 on the rest.');
-    expect(push.sent[3]?.body).toBe('BTC stop comes after liquidation. Its worst day this year would cost you $687.');
+    expect(push.sent[2]?.title).toBe('BTC auto-sell is partial');
+    expect(push.sent[2]?.body).toBe('BTC auto-sell only covers 40%. Its worst day this year would cost you $320 on the rest.');
+    expect(push.sent[3]?.title).toBe('BTC auto-close comes after liquidation');
+    expect(push.sent[3]?.body).toBe('BTC auto-close comes after liquidation. Its worst day this year would cost you $687.');
+    // Never say "auto-sell" on a short trade.
+    expect(push.sent[1]?.title.toLowerCase()).not.toContain('auto-sell');
+    expect(push.sent[3]?.title.toLowerCase()).not.toContain('auto-sell');
+    expect(push.sent[3]?.body.toLowerCase()).not.toContain('auto-sell');
   });
 
   it('removes dead push subscriptions on upstream 404 or 410 so future notices do not retry them', async () => {
@@ -380,9 +389,9 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       channel: 'push',
       kind: 'trade.urgent.no_stop',
       severity: 'action',
-      titleKey: 'notify.trade.urgent.no_stop.title',
+      titleKey: 'notify.trade.urgent.no_stop.title_long',
       bodyKey: 'notify.trade.urgent.no_stop.body_worst_day',
-      title: 'BTC has no stop',
+      title: 'BTC has no auto-sell',
       body: 'BTC’s worst day this year would close your trade, costing $687.',
       href: '/trade/futures?symbol=BTC-PERP&stop=1',
       locale: 'en',

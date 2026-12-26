@@ -12,6 +12,8 @@ import type { SafeAccountFacts } from './types.ts';
 /** At a tenth the app calls a forced close near. So much more stays that the next price doesn't make it one. */
 const ROOM_LEFT = (12n * SCALE) / 100n;
 const HALVINGS = 12;
+/** A part smaller than a twentieth of what is missing changes nothing about the answer: $10 of $8,251 isn't worth a fee and a signature. */
+const PART_LEAST = 20n;
 
 /** Whether each trade on the shared money is still that far from its forced close once `out` has left. What isn't read is a no. */
 function keepsRoom(facts: SafeAccountFacts, out: bigint): boolean {
@@ -81,7 +83,7 @@ export function spareOffer(facts: SafeAccountFacts, holds: (out: Dec) => boolean
     out = rounded(low);
   }
   const arrives = out - fee;
-  if (arrives <= 0n || out < least) return null;
+  if (arrives <= 0n || out < least || arrives * PART_LEAST < missing) return null;
   return {
     amount: formatDec(out),
     fee: formatDec(fee),

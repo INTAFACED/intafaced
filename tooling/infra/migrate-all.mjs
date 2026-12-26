@@ -11,6 +11,8 @@ const SERVICES = [
   ['svc-notify', 'notify'],
   ['svc-support', 'support'],
   ['svc-ops', 'ops', 'src/db/migrate.ts'],
+  ['svc-payout-desk', 'payout_desk'],
+  ['svc-partner-desk', 'partner_desk'],
   ['svc-trader-record', 'trader_record'],
 ];
 

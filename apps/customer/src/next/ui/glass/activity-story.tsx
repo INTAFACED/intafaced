@@ -139,8 +139,14 @@ function Path({ c }: { c: Course }): JSX.Element {
       },
       inR = left > w - 120,
       outR = end > w - 110;
-    const inTop = over(inR ? left - 90 : left, inR ? left : left + 90, E) ? y + 6 : y - 20,
+    let inTop = over(inR ? left - 90 : left, inR ? left : left + 90, E) ? y + 6 : y - 20,
       outTop = over(outR ? end - 90 : end, outR ? end : end + 90, O) ? Y(O) + 7 : Y(O) - 20;
+    // A trade of a few minutes begins and ends at one spot: then the higher price stands above both, and the lower one under them.
+    const [inFrom, outFrom] = [inR ? left - 110 : left, outR ? end - 110 : end + 8];
+    if (Math.abs(inFrom - outFrom) < 110 && Math.abs(inTop - outTop) < 16) {
+      const [above, under] = [Math.min(y, Y(O)) - 20, Math.max(y, Y(O)) + 7];
+      [inTop, outTop] = O > E ? [under, above] : [above, under];
+    }
     tags = (
       <>
         <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: Math.max(-2, Math.min(h - 14, inTop)) }}>

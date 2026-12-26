@@ -1,6 +1,6 @@
 import type { AddressReader } from '@intafaced/address-reader';
 import type { AccountFound, BorrowedBook } from '@intafaced/venue-contracts';
-import { abs, mul, parseAmount } from '@intafaced/ledger-client/money';
+import { abs, mul, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { CopySource } from './copy.js';
 
 export type BookReads = Pick<AddressReader, 'account' | 'coins' | 'traders'>;
@@ -20,10 +20,14 @@ export interface BooksDeps {
   /** Somebody of ours: they have an account here, or it is an address that one of them pasted. */
   readonly ours: (address: string) => boolean;
   readonly look: (source: CopySource) => AccountFound | null;
+  /** What closing everything would have saved in the ten minutes that cost it most. Null: it has none, or nobody can say now. Found once, it is there at once for whoever asks. */
+  readonly saves: (address: string) => Promise<Amount | null>;
   readonly warn: (message: string) => void;
 }
 
 const BOOKS = 3;
+/** Of so many the costliest ten minutes are looked for, one after the other, and the three that have the most to tell are lent. */
+const WEIGHED = 5;
 const KEPT_MS = 30 * 60_000;
 /** Whoever borrowed one looks at it for longer than it is offered, and asks more about the same one. */
 const GIVEN_MS = 2 * 3_600_000;
@@ -48,9 +52,11 @@ export const suits = ({ positions, orders, here, steady, leftInAll }: AccountFou
   here >= SMALLEST &&
   here <= LARGEST;
 
+/** What its open trades are worth together. */
+const atStake = ({ positions }: AccountFound): bigint => positions.reduce((all, { value }) => all + value, 0n);
 /** Its trades are what the account is about: three of them are more than a crumb, and together they are at least half of what it is worth. */
-const matters = ({ positions, here }: AccountFound): boolean =>
-  positions.filter(({ value }) => value * 200n >= here).length >= 3 && positions.reduce((all, { value }) => all + value, 0n) * 2n >= here;
+const matters = (one: AccountFound): boolean =>
+  one.positions.filter(({ value }) => value * 200n >= one.here).length >= 3 && atStake(one) * 2n >= one.here;
 
 /**
  * Nobody quotes at the price on it. The price passes an order that waits a hair away every minute, and each time all that is said about "if it falls"
@@ -67,6 +73,7 @@ const calm = ({ positions, orders }: AccountFound): boolean =>
     ),
   );
 
+const larger = (a: bigint, b: bigint): number => (a < b ? 1 : a > b ? -1 : 0);
 const withoutStop = ({ positions, orders }: AccountFound): number =>
   positions.filter(({ symbol }) => !orders.some((o) => o.symbol === symbol && o.kind === 'stop')).length;
 
@@ -118,26 +125,45 @@ export class BorrowedBooks {
     this.picking = true;
     try {
       const [coins, traders] = await Promise.all([this.reads.coins(), this.reads.traders(WHERE)]);
-      const found: ((typeof this.books)[number] & { readonly good: boolean })[] = [];
-      const best = () => [...found.filter(({ good }) => good), ...found.filter(({ good }) => !good)].slice(0, BOOKS);
+      const found: ((typeof this.books)[number] & { readonly good: boolean; readonly stake: bigint })[] = [];
+      // The first in the list is the one the app offers: what may happen to it is worth looking at only where a lot is open.
+      const best = (many: number) => [...found].sort((a, b) => Number(b.good) - Number(a.good) || larger(a.stake, b.stake)).slice(0, many);
       // Nobody waits for the end of the round while there is nothing to offer.
       const none = this.books.length === 0;
       let better = BETTER_MOST;
-      const enough = () => found.filter(({ good }) => good).length >= BOOKS || (found.length >= BOOKS && better-- <= 0);
-      const left = traders.filter((address) => !this.deps.ours(address)).slice(0, LOOKED_AT_MOST);
+      const enough = () => found.filter(({ good }) => good).length >= WEIGHED || (found.length >= WEIGHED && better-- <= 0);
+      // Those that were lent until now are looked at again first: a good one stays for as long as it is one, and the choice gets better with each round.
+      const before = [...this.books.map(({ address }) => address), ...[...this.given.values()].reverse().map(({ address }) => address)];
+      const left = [...new Set([...before, ...traders])].filter((address) => !this.deps.ours(address)).slice(0, LOOKED_AT_MOST);
       const lookOn = async (): Promise<void> => {
         for (let address = left.shift(); address !== undefined && !enough(); address = left.shift()) {
           const real = await this.reads.account(address).catch(() => null);
           const one = real && this.deps.look({ address, shown: false, real, coins, volume: null, record: null });
           if (!one || !suits(one)) continue;
           const markets = one.positions.map(({ symbol }) => symbol);
-          const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
-          found.push({ address, book, good: matters(one) && calm(one) });
-          if (none) this.books = best();
+          // Whoever looks at it already is offered another one, so it keeps the number it has.
+          const id = [...this.given.values()].find((one) => one.address === address)?.id ?? `${this.since}-${++this.named}`;
+          const book = { id, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
+          found.push({ address, book, good: matters(one) && calm(one), stake: atStake(one) });
+          if (none) this.books = best(BOOKS);
         }
       };
       await Promise.all(Array.from({ length: AT_ONCE }, lookOn));
-      if (found.length > 0) this.books = best();
+      // What it did in its costliest ten minutes is what a visitor is asked about next, and one that has none leads nowhere.
+      const saves = new Map<(typeof found)[number], bigint>();
+      const candidates = best(WEIGHED);
+      const tells = (one: (typeof found)[number]): number => {
+        const much = saves.get(one);
+        return much === undefined ? 1 : much > 0n ? (one.good ? 3 : 2) : 0;
+      };
+      for (const one of candidates) {
+        saves.set(one, (await this.deps.saves(one.address).catch(() => null)) ?? 0n);
+        // Until the last one is weighed those of before stand there. Where none did, what is known already counts at once.
+        if (none || saves.size === candidates.length)
+          this.books = [...candidates]
+            .sort((a, b) => tells(b) - tells(a) || larger(saves.get(a) ?? 0n, saves.get(b) ?? 0n))
+            .slice(0, BOOKS);
+      }
     } catch (error) {
       this.deps.warn(`no borrowed book was picked: ${error instanceof Error ? error.message : String(error)}`);
     }

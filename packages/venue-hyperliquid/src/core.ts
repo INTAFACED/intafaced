@@ -303,6 +303,8 @@ export abstract class HyperliquidCore {
   protected readonly readBackGapMs: number;
   protected readonly nonceSource: HyperliquidNonceSource;
   private marketsCache: { index: MarketIndex; loadedAtMs: number } | null = null;
+  /** What each perp DEX settles in, by its name. */
+  private readonly dexCoins = new Map<string, string>();
   private readsHeldUntilMs = 0;
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private marketsFailed: { error: VenueRefusalError; untilMs: number } | null = null;
@@ -800,6 +802,31 @@ export abstract class HyperliquidCore {
 
   protected async marketOfCoin(coin: string): Promise<HlMarket | undefined> {
     return (await this.loadMarkets()).byCoin.get(coin) ?? (await this.loadMarkets(true)).byCoin.get(coin);
+  }
+
+  /**
+   * The coin a perpetual pays its funding in. External: every market of a perp DEX settles in that DEX's own collateral (`USDH`, `USDE`),
+   * and `userFunding` still calls the amount `usdc`. An account may have traded on a DEX that isn't listed here, so that one is asked for.
+   */
+  protected async settlesIn(coin: string): Promise<string> {
+    const dex = /^([^:]+):/.exec(coin)?.[1];
+    if (dex === undefined) return PERP_COLLATERAL_ASSET;
+    const asset = this.dexCoins.get(dex) ?? (await this.loadMarkets()).dexCollateral.get(dex) ?? (await this.collateralOf(dex));
+    this.dexCoins.set(dex, asset);
+    return asset === PERP_QUOTE ? PERP_COLLATERAL_ASSET : asset;
+  }
+
+  private async collateralOf(dex: string): Promise<string> {
+    const [meta, spot] = await Promise.all([
+      this.info({ type: 'meta', dex }, { forAll: true }),
+      this.info({ type: 'spotMeta' }, { forAll: true }),
+    ]);
+    const index = obj(meta, `meta ${dex}`).collateralToken;
+    const token = arr(obj(spot, 'spotMeta').tokens, 'spotMeta.tokens').find(
+      (one) => typeof index === 'number' && obj(one, 'token').index === index,
+    );
+    if (token === undefined) throw refusal(this.venue.id, 'venue_down', `the coin that the perp DEX ${dex} settles in is not known`);
+    return str(obj(token, 'token').name, 'token name');
   }
 
   /** A read the venue was asked and failed is remembered. One held back here (it says for how long) cost nothing, so the next caller may ask. */

@@ -1704,7 +1704,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         markPrice: null,
         rate: amt(delta.fundingRate, 'fundingRate'),
         amount: amt(delta.usdc, 'funding usdc'),
-        asset: PERP_COLLATERAL_ASSET,
+        asset: await this.settlesIn(coin),
         periodAt: new Date(time),
         ...(samples === undefined ? {} : { samples }),
       });

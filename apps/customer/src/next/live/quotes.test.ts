@@ -38,3 +38,34 @@ it('updates quotes when any of the three sources changes and drops the signed-in
   feed.firstStep.set('sign-in');
   check('90', '-0.1', '88', '17', 1);
 });
+
+// Catches: two empty tables and no rate in the bar for whoever isn't signed in, though the exchange tells it to everybody; and an old rate shown as the coming one.
+it('tells everybody the coming funding, and somebody signed in what their own list says', () => {
+  const next = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const markets = (nextFundingAt: string) =>
+    feed.markets.set({
+      value: { value: { markets: [{ symbol: 'AAA', funding: { rate: '-0.0000125', intervalSeconds: 3_600, nextFundingAt } }] } },
+      at: 1,
+    });
+  const funding = () => {
+    const now = quotes.read();
+    return 'value' in now ? now.value['AAA']?.funding : undefined;
+  };
+  feed.firstStep.set('sign-in');
+  feed.prices.set({ value: { value: { AAA: { mark: '90', bid: '89', open: '100' } } }, at: 1 });
+  const soon = next(600_000);
+  markets(soon);
+  expect(funding()).toEqual({ rate: '-0.0000125', everyHours: 1, next: Date.parse(soon) });
+  markets(next(-3_600_000));
+  expect(funding()).toBeNull();
+
+  markets(soon);
+  feed.firstStep.set(null);
+  feed.listing.set({
+    data: {
+      value: [{ symbol: 'AAA', mark: { known: true, value: '90' }, feed: { known: false }, funding: { known: false, unread: true } }],
+    },
+    at: 2,
+  });
+  expect(funding()).toBeNull();
+});

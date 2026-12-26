@@ -131,7 +131,14 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
         undefined,
         seat?.desk ?? initialOn.current,
         initialArea,
-        seat ? { box: p.replayAt === undefined ? seat.box : null, steps: seat.charts.map((c) => c.step) } : undefined,
+        seat
+          ? {
+              box: p.replayAt === undefined ? seat.box : null,
+              steps: seat.charts.map((c) => c.step),
+              // In a recorded minute nobody gets up from their own desk.
+              ...(p.replayAt === undefined ? { sits: seat.sits, gotUp: seat.gotUp } : {}),
+            }
+          : undefined,
       ),
     );
   }, [p, seat]);
