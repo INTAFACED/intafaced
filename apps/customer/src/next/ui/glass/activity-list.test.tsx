@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../base/known.ts';
-import type { Known, Live, Plug } from '../../plug.ts';
+import type { Known, Live, Plug, Trade } from '../../plug.ts';
 import type { Activity, Day, Line, Money } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Lead } from './activity-best.tsx';
@@ -123,6 +123,70 @@ test('a day can be opened only while it is there, by keyboard or pointer', () =>
   expect(opened).toBe(all[0]!.at);
   show([]);
   expect(slider()).toBeNull();
+});
+
+// Catches: "Trading made −$6.07" over blocks and "and 4 more" that come to −$5.39, because a coin that was sold is in the figure and in no block (seen on the
+// beta, #19153).
+test('the blocks of what ended come to the figure above them, coins that were sold included', () => {
+  const at = midnight(Date.now()),
+    trade = (id: string, result: string): Trade =>
+      partial<Trade>({ id, market: 'BTC-PERP', side: 'long', result, closedAt: at + Number(id) * HOUR, openedAt: at, ended: 'by hand' }),
+    ended = ['-3.004', '-2.668', '0.1', '0.1', '0.05', '0.034'].map((made, i) => trade(String(i + 1), made)),
+    day = (cents: string, booked = cents): Day =>
+      partial<Day>({
+        at,
+        closed: booked,
+        funding: '0',
+        fees: '0',
+        booked,
+        cents,
+        soFar: booked,
+        won: 4,
+        lost: 2,
+        markets: [{ market: 'HYPE/USDC', booked: '-0.677', sold: true }],
+      });
+  // Room for so many blocks.
+  const wide = (blocks: number) => vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(blocks * 78);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly tell: () => void) {}
+      observe(): void {
+        this.tell();
+      }
+      disconnect(): void {}
+    },
+  );
+  const stands = (blocks: number, days: Day[], trades = ended) => {
+    wide(blocks);
+    act(() => root.unmount());
+    root = createRoot(box);
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({ markets: still({ is: 'known', value: [], at: 0 }) }) })}>
+          <RoomIs.Provider value={{ look: NOTHING, lamp, put: () => {} }}>
+            <Lead read days={days} trades={new Map([['today', trades]])} name="Trading made" left={[]} />
+          </RoomIs.Provider>
+        </HouseIs.Provider>,
+      ),
+    );
+    // Without the letters that stand for a coin's picture.
+    return [...box.querySelectorAll('.a-few button')].map((one) => one.textContent.replace(/^[A-Z]+(?=[−+])/, ''));
+  };
+  try {
+    // −3.00 − 2.67 − 0.40 is −6.07
+    expect(stands(3, [day('-6.07', '-6.065')])).toEqual(['−$3.00', '−$2.67', 'and 5 more−$0.40']);
+    // With room for all of them the coin has a block of its own.
+    expect(stands(9, [day('-6.07', '-6.065')])).toEqual(['−$0.68', '−$3.00', '−$2.67', '+$0.10', '+$0.10', '+$0.05', '+$0.03']);
+    // Funding of a trade that is still open is in the figure as well: it is said, and it takes no block away in silence.
+    expect(stands(9, [day('-6.17', '-6.165')]).at(-1)).toBe('open trades, fees−$0.10');
+    expect(stands(3, [day('-6.17', '-6.165')])).toEqual(['−$3.00', '−$2.67', 'and 5 more, fees−$0.50']);
+    expect(stands(3, [day('-0.68', '-0.677')], [])).toEqual(['−$0.68']);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });
 
 // Catches: a tall screen that stops at "Earlier" less than half-way down, because the next lines came while the last reading still ran (#17933).
