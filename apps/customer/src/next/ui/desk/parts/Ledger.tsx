@@ -16,6 +16,7 @@ import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
+import { TakeOver, useGuest } from './TakeOver';
 import {
   base,
   Buffered,
@@ -267,6 +268,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     [],
   );
   const keep = useKeep(isPositions);
+  const guest = useGuest();
   const [rows, extend] = useState(32);
   const [held, freeze] = useState<string[] | null>(null);
   const watching = p.mode === 'watching',
@@ -373,7 +375,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               stopKeys.status
             ) : (
               <>
-                {!then && (
+                {!then && !guest && (
                   <>
                     <small>Open P&amp;L</small>
                     {(pnl != null || account.is === 'known') && <b className={tone(pnl)}>{cash(pnl, true)}</b>}
@@ -425,6 +427,10 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
         >
           {!online && !(type === 'Positions' ? ps : os) ? (
             <SavedHours orders={type === 'Open orders'} />
+          ) : guest && isPositions && !ps ? (
+            <TakeOver />
+          ) : guest && !isPositions && !os ? (
+            <FirstSteps orders />
           ) : type === 'Positions' ? (
             ps && !ps.length ? (
               <FirstSteps orders={false} age={account.is === 'known' ? <State of={visible} /> : null} />

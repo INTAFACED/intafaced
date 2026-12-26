@@ -29,6 +29,7 @@ import { booked, listed } from '../../columns/cents.ts';
 import { later } from '../../columns/later.tsx';
 import { usePlayed, Picture, Why } from '../after';
 import { pressRow } from '../look/walk';
+import { useGuest } from './TakeOver';
 
 const NO_RESULTS: Live<Results> = still({ is: 'unknown', why: '' });
 
@@ -83,9 +84,11 @@ function MarketLink({ id }: { id: MarketId }) {
   );
 }
 const HISTORY_PAGE = 50;
+const EMPTY = { is: 'known', value: null, at: 0 } as const;
 function Table<T>({ source, cols, empty, row }: { source: Live<readonly T[]>; cols: string[]; empty: string; row: (x: T) => ReactNode }) {
   const live = useFeed(source),
     items = val(live),
+    guest = useGuest(),
     [limit, extend] = useState(HISTORY_PAGE);
   useEffect(() => {
     extend(HISTORY_PAGE);
@@ -101,8 +104,11 @@ function Table<T>({ source, cols, empty, row }: { source: Live<readonly T[]>; co
         if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) extend((n) => Math.min(total, n + HISTORY_PAGE));
       }}
     >
-      <Buffered of={live}>
-        {items?.length ? (
+      {/* Nobody is signed in: what anybody may know about these markets stands here, and no word about an account. */}
+      <Buffered of={guest && !items ? EMPTY : live}>
+        {guest && !items ? (
+          <FundingRates />
+        ) : items?.length ? (
           <table>
             <thead>
               <tr>
@@ -132,6 +138,7 @@ function Funding() {
   const p = usePlug(),
     s = useFeed(p.events),
     items = val(s)?.filter((e) => e.what === 'funding'),
+    guest = useGuest(),
     [limit, extend] = useState(HISTORY_PAGE);
   const total = items?.length ?? 0;
   return (
@@ -144,8 +151,10 @@ function Funding() {
         if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) extend((n) => Math.min(total, n + HISTORY_PAGE));
       }}
     >
-      <Buffered of={s}>
-        {items?.length ? (
+      <Buffered of={guest && !items ? EMPTY : s}>
+        {guest && !items ? (
+          <FundingRates />
+        ) : items?.length ? (
           <table>
             <thead>
               <tr>

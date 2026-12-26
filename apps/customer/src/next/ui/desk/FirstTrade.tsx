@@ -23,6 +23,7 @@ import {
 } from './core';
 import { NO_DAYS, snapped, Spark, trendInk, useBars, useLastDay } from './chart';
 import { useChartPriority } from './parts/MarketPeek';
+import { useGuest } from './parts/TakeOver';
 import { shifted, stopPrice } from './parts/plan';
 import { keys } from '../../base/keys';
 
@@ -196,7 +197,8 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
     { at } = useShell();
   const source = useQuote(m.id),
     mark = val(source)?.mark,
-    watching = usePlug().mode === 'watching';
+    watching = usePlug().mode === 'watching',
+    guest = useGuest();
   const periods = useMemo(() => {
     if (!bars?.length) return [];
     const hour = 3600000,
@@ -223,7 +225,8 @@ function LimitStudy({ m, age }: { m: Market; age?: ReactNode }) {
   return (
     <div className="study">
       <div className="studyHead">
-        <b>No open orders</b>
+        {/* Whose orders they are is not known here, so nothing says that there are none. */}
+        <b>{guest ? 'Price ranges' : 'No open orders'}</b>
         <small>
           {m.base} · {watching ? 'Price ranges' : 'Pick a limit'}
         </small>

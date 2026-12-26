@@ -3,6 +3,7 @@ export { numberFormatter } from '@intafaced/i18n/display';
 export {
   clockTime,
   dayDate,
+  dayHeading,
   dayIn,
   monthLong,
   monthShort,

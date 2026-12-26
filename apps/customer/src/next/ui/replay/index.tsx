@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { still } from '../../base/known';
+import { doneRecorded, recordedSession, takenOver } from '../../base/recorded';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
 import type { Book as BorrowedBook, CopyNow } from '../../plug/copy';
@@ -120,12 +121,18 @@ export function ReplayRoom({
   targetRef.current = accountTarget;
 
   const [summaries, setSummaries] = useState<readonly ReplayScenarioSummary[]>([]);
-  const [scenario, setScenario] = useState<ReplayScenarioPublic | null>(null);
+  /** The trade somebody took over on the desk. It is loaded already, so this room begins on it. */
+  const [handed] = useState<ReplayScenarioPublic | null>(() => {
+    const id = replay ? takenOver() : null,
+      session = replay && id ? recordedSession(replay).read() : null;
+    return session && 'value' in session && session.value.id === id ? session.value : null;
+  });
+  const [scenario, setScenario] = useState<ReplayScenarioPublic | null>(handed);
   const [ownAccount, setOwnAccount] = useState<boolean>(false);
-  const [selectedSymbol, setSelectedSymbol] = useState<string>('BTC-PERP');
+  const [selectedSymbol, setSelectedSymbol] = useState<string>(handed?.primaryMarket ?? 'BTC-PERP');
   const [result, setResult] = useState<ReplayRunResult | null>(null);
   const [lastDecision, setLastDecision] = useState<ReplayDecision>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(!handed);
   const [lookingUp, setLookingUp] = useState<boolean>(false);
   const [lookupPhase, setLookupPhase] = useState<string>('');
   const [showProgress, setShowProgress] = useState<boolean>(false);
@@ -134,7 +141,7 @@ export function ReplayRoom({
   const [addrWarn, setAddrWarn] = useState<string>('');
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
   const [addressDraft, setAddressDraft] = useState<string>('');
-  const selectedByVisitor = useRef(false);
+  const selectedByVisitor = useRef(handed !== null);
   const loadedTargetKey = useRef<string | null>(null);
   const prevTargetKey = useRef<string>(targetKey);
   const requestGen = useRef(0);
@@ -520,6 +527,7 @@ export function ReplayRoom({
           ...(res.value.traderChangeBeforeFunding !== undefined ? { traderChangeBeforeFunding: res.value.traderChangeBeforeFunding } : {}),
         });
       }
+      if (scenario.source === 'recorded') doneRecorded();
       setLastDecision(decisionB);
       setResult(res.value);
       return { ok: true as const };
