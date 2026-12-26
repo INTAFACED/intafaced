@@ -95,6 +95,8 @@ export interface Walk {
   fix: Draft | null;
   /** Judge-verified wide stop prices for each bare market that holds jointly on its money (`short === 0`). */
   stops?: Readonly<Record<MarketId, Dec>>;
+  /** The stop the check names for each trade without one, also where it wouldn't hold in a crash: the public page and Raycast say the same price. */
+  named?: Readonly<Record<MarketId, Dec>>;
   /** `go`: a stop in time closes all of every open trade. Not so where one can't be closed by force without it. */
   covered?: boolean;
 }

@@ -10,7 +10,7 @@ import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '.
 import { factsOf } from '../../night/facts';
 import { judge, NONE, type Judged } from '../../night/judge';
 import type { WorstDay } from '../../night/rows';
-import type { Look, Price, Rules } from '../../night/sums';
+import { text, type Look, type Price, type Rules } from '../../night/sums';
 import type { Dec, Draft, MarketId, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
 import { firedWay } from '../../base/fired';
@@ -335,7 +335,7 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       );
   }
   const account = accountOf(own, coins);
-  const { answer, opens } = judged(own, account, worstDay);
+  const { answer, opens, repairs: repairsBy } = judged(own, account, worstDay);
   const ready = (market: MarketId): boolean => own.closed(market) === null && !own.silent(market);
   const [first] = answer.why;
   if (answer.is === 'not yet' && first) {
@@ -358,7 +358,14 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
     const more = answer.why.length - 1;
     const rest = more === 0 ? '' : more === 1 ? ' One more thing is missing.' : ` ${more} more things are missing.`;
     const out = say('not yet', `${first.words}${rest}`, fix);
-    return Object.keys(stops).length > 0 ? { ...out, stops } : out;
+    const named = Object.fromEntries(
+      answer.why.flatMap(({ what, market }) => {
+        const id = market === null ? undefined : markets.get(market);
+        const price = market === null ? undefined : repairsBy.get(market)?.price;
+        return what === 'no stop' && id && price && ready(id) ? [[id, text(price)] as const] : [];
+      }),
+    );
+    return { ...out, ...(Object.keys(stops).length > 0 ? { stops } : {}), ...(Object.keys(named).length > 0 ? { named } : {}) };
   }
   if (answer.is !== 'go' && answer.is !== 'empty') return say('cant tell', answer.doubts[0]?.words ?? 'I can’t see the account now.');
   const waiting = [...coins.keys(), ...own.positions.map((one) => one.symbol)].find((market) => own.silent(market));
