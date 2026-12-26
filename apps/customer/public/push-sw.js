@@ -9,6 +9,24 @@ function sameSite(href) {
   }
 }
 
+async function openTarget(target) {
+  if (typeof self.clients?.matchAll === 'function') {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const win of windows) {
+      if (!win || typeof win.url !== 'string') continue;
+      try {
+        if (new URL(win.url).origin !== self.location.origin) continue;
+      } catch {
+        continue;
+      }
+      if (typeof win.navigate === 'function') await win.navigate(target).catch(() => {});
+      if (typeof win.focus === 'function') await win.focus().catch(() => {});
+      return;
+    }
+  }
+  await self.clients.openWindow(target);
+}
+
 self.addEventListener('push', (event) => {
   let notice = {};
   try {
@@ -19,10 +37,21 @@ self.addEventListener('push', (event) => {
   const title = typeof notice.title === 'string' && notice.title ? notice.title : 'Notification';
   const body = typeof notice.body === 'string' ? notice.body : '';
   const brand = { icon: '/brand/icon-192.png', badge: '/brand/badge-96.png' };
-  event.waitUntil(self.registration.showNotification(title, { body, ...brand, data: { href: sameSite(notice.href) } }));
+  const tasks = [self.registration.showNotification(title, { body, ...brand, data: { href: sameSite(notice.href) } })];
+  if (!notice.href && /\b\d{6}\b/.test(body) && typeof self.clients?.matchAll === 'function') {
+    tasks.push(
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((windows) => {
+          for (const win of windows) win?.postMessage?.({ type: 'intafaced:push-verify', body });
+        })
+        .catch(() => {}),
+    );
+  }
+  event.waitUntil(Promise.all(tasks));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  event.waitUntil(self.clients.openWindow(sameSite(event.notification.data?.href)));
+  event.waitUntil(openTarget(sameSite(event.notification.data?.href)));
 });

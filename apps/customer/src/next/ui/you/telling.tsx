@@ -2,11 +2,11 @@
  * What we tell somebody, one line each with its switch, and by which way it reaches them. A way we can't send by has no switch: it is said once, in the
  * sentence at the top, so that nobody counts on a mail that never comes.
  */
-import { useState, type JSX } from 'react';
-import type { Telling as Told } from '../../plug/person.ts';
+import { useState, type FormEvent, type JSX } from 'react';
+import type { Ask, Telling as Told } from '../../plug/person.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
-import type { MarkOf } from './bits.tsx';
+import { Press, type MarkOf } from './bits.tsx';
 import { Row, Switch } from './parts.tsx';
 
 type Way = Told['ways'][number]['way'];
@@ -45,8 +45,16 @@ export function reachOf(ways: Told['ways']): string {
 export function Telling(): JSX.Element {
   const p = usePlug().person,
     t = useKnown(p?.telling),
-    [said, say] = useState<Readonly<Record<string, string>>>({});
+    [said, say] = useState<Readonly<Record<string, string>>>({}),
+    [pushBusy, setPushBusy] = useState(false),
+    [pushNote, setPushNote] = useState<string | null>(null),
+    [pushAsk, setPushAsk] = useState<Ask | null>(null),
+    [pushCode, setPushCode] = useState('');
   if (!t) return <Why what="What we tell you" of={[p?.telling]} />;
+  const pushWay = t.ways.find((w) => w.way === 'push');
+  const canPush = Boolean(p?.can('tell me by') && pushWay && pushWay.state !== 'off');
+  const pushOn = pushWay?.state === 'on';
+
   const turn = (id: string, way: Way, on: boolean): void => {
     const key = `${id}:${way}`;
     if (said[key] === '…') return;
@@ -55,14 +63,99 @@ export function Telling(): JSX.Element {
       .do({ do: 'tell me about', id, way, on })
       .then((a) => say((was) => ({ ...was, [key]: a.result === 'done' || !('words' in a) ? '' : a.words })));
   };
+
+  const togglePush = (): void => {
+    if (!p || pushBusy) return;
+    setPushBusy(true);
+    setPushNote(null);
+    void p
+      .do({ do: 'tell me by', way: 'push', to: pushOn ? null : 'this-device' })
+      .then((answer) => {
+        if (answer.result === 'done') {
+          setPushAsk(null);
+          setPushCode('');
+          setPushNote(answer.words);
+        } else if (answer.result === 'asks') {
+          setPushAsk(answer.ask);
+          setPushNote(answer.ask.because ?? 'Type the 6-digit code from the notification we just sent to this device.');
+        } else {
+          setPushAsk(null);
+          setPushNote(answer.words);
+        }
+      })
+      .finally(() => setPushBusy(false));
+  };
+
+  const confirmCode = (e: FormEvent): void => {
+    e.preventDefault();
+    if (!p || pushBusy) return;
+    const code = pushCode.trim();
+    if (!code) return;
+    setPushBusy(true);
+    setPushNote(null);
+    const run = pushAsk ? p.prove(pushAsk, { with: 'code', code }) : p.do({ do: 'tell me by', way: 'push', to: code });
+    void run
+      .then((answer) => {
+        if (answer.result === 'done') {
+          setPushAsk(null);
+          setPushCode('');
+          setPushNote(answer.words);
+        } else if (answer.result === 'refused') {
+          setPushNote(answer.words);
+        }
+      })
+      .finally(() => setPushBusy(false));
+  };
+
   return (
     <div className="y-form">
       <p className="y-lead">{reachOf(t.ways)}</p>
+      {canPush ? (
+        <section>
+          <h3>On this device</h3>
+          <div className="y-rows y-told">
+            <Row
+              face="bell"
+              name="Alerts on this device"
+              more={
+                pushBusy
+                  ? pushOn
+                    ? 'Turning off…'
+                    : 'Turning on…'
+                  : (pushNote ??
+                    (pushOn
+                      ? 'Urgent warnings reach you even when the app is closed.'
+                      : 'Get urgent warnings about a bare trade or a near forced close when the app is closed.'))
+              }
+              end={<Switch on={pushOn} />}
+              press={togglePush}
+            />
+          </div>
+          {pushAsk || pushWay?.state === 'asked' ? (
+            <form className="y-form" onSubmit={confirmCode}>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="6-digit code"
+                aria-label="6-digit verification code"
+                value={pushCode}
+                onChange={(e) => setPushCode(e.target.value)}
+                disabled={pushBusy}
+              />
+              <Press submit disabled={pushBusy || pushCode.trim().length < 6}>
+                {pushBusy ? 'Confirming…' : 'Confirm this device'}
+              </Press>
+            </form>
+          ) : null}
+        </section>
+      ) : null}
       {t.ways
         .filter((w) => t.about.some((a) => a.can.includes(w.way)))
         .map((w, _, all) => (
           <section key={w.way}>
-            {all.length > 1 ? <h3>{BY[w.way].replace(/^./, (c) => c.toUpperCase())}</h3> : null}
+            {all.length > 1 || canPush ? <h3>{BY[w.way].replace(/^./, (c) => c.toUpperCase())}</h3> : null}
             <div className="y-rows y-told">
               {t.about
                 .filter((a) => a.can.includes(w.way))

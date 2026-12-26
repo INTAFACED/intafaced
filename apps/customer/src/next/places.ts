@@ -100,8 +100,10 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
 export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'search'>): Visit {
   const path = pathname.replace(/(.)\/+$/, '$1');
   if (DESK_PATHS.has(path)) {
-    const market = new URLSearchParams(search).get('symbol');
-    return { room: 'desk', ...(market ? { market } : {}) };
+    const params = new URLSearchParams(search);
+    const market = params.get('symbol');
+    const part = params.get('stop') === '1' ? 'stop' : undefined;
+    return { room: 'desk', ...(market ? { market } : {}), ...(part ? { part } : {}) };
   }
   if (path.startsWith(NEXT_COIN)) {
     try {

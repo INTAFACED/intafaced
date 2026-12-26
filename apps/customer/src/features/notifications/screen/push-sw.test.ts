@@ -23,8 +23,9 @@ function press(href: unknown): string {
 }
 
 describe('the push worker opens only this site', () => {
-  it('opens the notice room on this site', () => {
+  it('opens the notice room and stop deep-link on this site', () => {
     expect(press('/notice/n-1?x=1#top')).toBe(`${ORIGIN}/notice/n-1?x=1#top`);
+    expect(press('/trade/futures?symbol=BTC-PERP&stop=1')).toBe(`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`);
   });
 
   it('opens the inbox for a link that would leave the site, however it is spelled', () => {
@@ -39,5 +40,60 @@ describe('the push worker opens only this site', () => {
       expect(new URL(press(href)).origin).toBe(ORIGIN);
     }
     expect(press('//evil.example/x')).toBe(`${ORIGIN}/notifications`);
+  });
+
+  it('forwards 6-digit verification notices to open same-origin windows without extra payload fields', async () => {
+    const handlers: Record<string, (event: unknown) => void> = {};
+    const pending: Promise<unknown>[] = [];
+    const posted: unknown[] = [];
+    const navigated: string[] = [];
+    let focused = false;
+    const self = {
+      location: { origin: ORIGIN },
+      addEventListener: (name: string, handler: (event: unknown) => void) => (handlers[name] = handler),
+      registration: { showNotification: async () => {} },
+      clients: {
+        matchAll: async () => [
+          {
+            url: `${ORIGIN}/home`,
+            postMessage: (msg: unknown) => posted.push(msg),
+            navigate: async (url: string) => {
+              navigated.push(url);
+            },
+            focus: async () => {
+              focused = true;
+            },
+          },
+        ],
+        openWindow: async () => {},
+      },
+    };
+    runInNewContext(source, { self, URL });
+    const waitUntil = (p: Promise<unknown>) => {
+      pending.push(p);
+    };
+
+    handlers.push!({ data: { json: () => ({ title: 'Confirm device', body: 'Your code is 482913.' }) }, waitUntil });
+    await Promise.all(pending.splice(0));
+    expect(posted).toEqual([{ type: 'intafaced:push-verify', body: 'Your code is 482913.' }]);
+
+    // Trade warning with an href never triggers verification postMessage.
+    handlers.push!({
+      data: {
+        json: () => ({ title: 'BTC has no stop', body: 'Worst day could cost $123456.', href: '/trade/futures?symbol=BTC-PERP&stop=1' }),
+      },
+      waitUntil,
+    });
+    await Promise.all(pending.splice(0));
+    expect(posted).toHaveLength(1);
+
+    // Clicking the notification navigates and focuses an existing same-origin tab when one is open.
+    handlers.notificationclick!({
+      notification: { close: () => {}, data: { href: `${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1` } },
+      waitUntil,
+    });
+    await Promise.all(pending.splice(0));
+    expect(navigated).toEqual([`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`]);
+    expect(focused).toBe(true);
   });
 });

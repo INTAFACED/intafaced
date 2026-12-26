@@ -172,8 +172,8 @@ function Picking({ plug }: { plug: Plug }) {
 }
 const reload = (): void => location.reload();
 /** Nobody stays in a room that holds only what is somebody's own. */
-const leaveAccount = (): void =>
-  void signOut().then(() => {
+const leaveAccount = (plug: Plug): void =>
+  void (plug.person?.can('sign out') ? plug.person.do({ do: 'sign out' }) : signOut()).then(() => {
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
@@ -419,6 +419,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     if (at.market) {
       const url = new URL(location.href);
       url.searchParams.set('symbol', at.market);
+      if (at.part !== 'stop') url.searchParams.delete('stop');
       history.replaceState(history.state, '', url);
     }
     stand((was) => ({ ...was, at }));
@@ -442,7 +443,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       window.removeEventListener('resize', resized);
     };
   }, [go]);
-  const house = useMemo(() => ({ plug, leave, out: leaveAccount }), [plug, leave]);
+  const out = useCallback(() => leaveAccount(plug), [plug]);
+  const house = useMemo(() => ({ plug, leave, out }), [plug, leave, out]);
   return (
     <>
       {late ? <Waiting files askNow={reload} /> : null}

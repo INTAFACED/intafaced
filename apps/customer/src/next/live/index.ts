@@ -83,7 +83,7 @@ import { connect, connected, pick, sign, startWallet, suggested } from './wallet
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
-import { alertWaysOf, readNotifyChannels } from './you/telling';
+import { alertWaysOf, readNotifyChannels, reconcilePushOwner } from './you/telling';
 
 const access = createAccess(
   {
@@ -839,6 +839,23 @@ const door = createDoor({
   fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
 });
 
+/** Keeps this browser's Web Push subscription isolated across sign-out and account switches. */
+function startPushOwnerGuard(): () => void {
+  const sync = (): void => {
+    const uid = userId.read();
+    const toldNow = person.telling.read();
+    const pushWay = 'value' in toldNow ? (toldNow.value.ways.find((w) => w.way === 'push') ?? null) : null;
+    void reconcilePushOwner(uid, pushWay);
+  };
+  sync();
+  const stopUser = userId.watch(sync);
+  const stopTelling = person.telling.watch(sync);
+  return () => {
+    stopUser();
+    stopTelling();
+  };
+}
+
 /** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
 export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
@@ -854,6 +871,7 @@ export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
     day.start(),
     sending.start(),
     oneLine.start(),
+    startPushOwnerGuard(),
   ];
   return {
     plug,

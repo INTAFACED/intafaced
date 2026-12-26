@@ -575,6 +575,22 @@ function WorkspaceApp({
   useEffect(() => {
     if (came) show((now) => now ?? { trade: came });
   }, [came]);
+  // A push notification deep-link (`/trade/futures?symbol=BTC-PERP&stop=1`) opens the stop editor for that position once loaded.
+  const positions = val(useFeed(p.positions));
+  const stopLink = at?.room === 'desk' && at.part === 'stop' ? (at.market ?? place.market) : null;
+  const openedStop = useRef<string | null>(null);
+  useEffect(() => {
+    if (!stopLink) {
+      openedStop.current = null;
+      return;
+    }
+    if (openedStop.current === stopLink || modal || p.mode === 'watching' || !positions?.length) return;
+    const match = positions.find((pos) => pos.market === stopLink || base(pos.market) === base(stopLink));
+    if (!match) return;
+    openedStop.current = stopLink;
+    show({ edit: match });
+    here?.({ room: 'desk', market: match.market });
+  }, [stopLink, positions, modal, p.mode, here]);
   // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
   const told = val(useFeed(toldOf(p)))?.[0],
     heard = useRef(Date.now()),

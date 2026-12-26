@@ -9,12 +9,32 @@ import {
   categoryPrefs,
   channelStatus,
   mutePrefs,
+  pushKey,
+  registerTarget,
+  removeTarget,
   setCategoryPref,
+  setMute,
   targets,
+  verifyTarget,
   type CategoryId,
   type CategoryPrefRow,
 } from '../../../features/notifications/screen/notify-api';
 import { channelState, OUT_OF_APP, type ChannelState, type OutOfApp } from '../../../features/notifications/screen/prefs';
+import {
+  askPermission,
+  browserHost,
+  clearPushOwner,
+  currentDeviceEndpoint,
+  deviceAddress,
+  isIosNonStandalone,
+  pushDeviceGuidance,
+  readPermission,
+  readPushOwner,
+  unsubscribeDevice,
+  waitForVerifyCode,
+  writePushOwner,
+  type PushHost,
+} from '../../../features/notifications/screen/push-device';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Answer, Telling, Way } from '../../plug/person';
 import { done, failed, refused } from './parts';
@@ -114,4 +134,158 @@ export async function tellAbout(api: ApiClient, now: Told | null, id: string, wa
   if (!answer.data.rows.some((r) => r.category === id && r.channel === channel && r.enabled === on))
     return refused('not_taken', 'The service didn’t take that. It is as it was.');
   return done(on ? 'You are told again from now on.' : 'You aren’t told about it any more.');
+}
+
+function endpointFromAddress(address: string | null | undefined): string | null {
+  if (!address) return null;
+  try {
+    const parsed = JSON.parse(address) as { endpoint?: unknown };
+    return typeof parsed.endpoint === 'string' && parsed.endpoint.length > 0 ? parsed.endpoint : null;
+  } catch {
+    return null;
+  }
+}
+
+let enablingForUser: string | null = null;
+
+export type EnablePushResult =
+  { readonly kind: 'answer'; readonly answer: Answer } | { readonly kind: 'needs_code'; readonly words: string };
+
+/** Subscribes this browser for Web Push, sends the real verification push, and auto-confirms when `push-sw.js` hears it. */
+export async function enablePushDevice(
+  api: ApiClient,
+  userId: string,
+  host: PushHost = browserHost(),
+  { verifyWaitMs = 12_000 }: { verifyWaitMs?: number } = {},
+): Promise<EnablePushResult> {
+  if (isIosNonStandalone(host)) {
+    return { kind: 'answer', answer: refused('iphone_home_screen', pushDeviceGuidance('iphone')) };
+  }
+  const initialPerm = readPermission(host);
+  if (initialPerm === 'unsupported') {
+    return { kind: 'answer', answer: refused('push_unsupported', pushDeviceGuidance('unsupported')) };
+  }
+  if (initialPerm === 'denied') {
+    return { kind: 'answer', answer: refused('push_denied', pushDeviceGuidance('denied')) };
+  }
+  const keyRes = await pushKey(api);
+  if (!keyRes.ok) return { kind: 'answer', answer: failed(keyRes) };
+  if (!keyRes.data.publicKey) {
+    return { kind: 'answer', answer: refused('push_unavailable', 'Device alerts aren’t available on this server yet.') };
+  }
+  const perm = await askPermission(host);
+  if (perm !== 'granted') {
+    return { kind: 'answer', answer: refused('push_denied', pushDeviceGuidance('denied')) };
+  }
+
+  enablingForUser = userId;
+  const waiting = waitForVerifyCode(host, verifyWaitMs);
+  try {
+    const sub = await deviceAddress(host, keyRes.data.publicKey);
+    if (!sub.ok) {
+      waiting.cancel();
+      return { kind: 'answer', answer: refused(sub.code, sub.words) };
+    }
+    writePushOwner(userId);
+    const reg = await registerTarget(api, { channel: 'push', address: sub.address });
+    if (!reg.ok) {
+      waiting.cancel();
+      return { kind: 'answer', answer: failed(reg) };
+    }
+    if (reg.data.status !== 'sent') {
+      waiting.cancel();
+      return {
+        kind: 'answer',
+        answer: refused(reg.data.code ?? 'push_not_sent', 'Could not reach this device yet. Try again.'),
+      };
+    }
+    const code = await waiting.promise;
+    if (code) {
+      const confirmed = await verifyPushCode(api, code);
+      return { kind: 'answer', answer: confirmed };
+    }
+    return {
+      kind: 'needs_code',
+      words: 'Type the 6-digit code from the notification we just sent to this device.',
+    };
+  } finally {
+    waiting.cancel();
+    if (enablingForUser === userId) enablingForUser = null;
+  }
+}
+
+export async function verifyPushCode(api: ApiClient, code: string): Promise<Answer> {
+  const clean = code.trim();
+  if (!/^\d{6}$/.test(clean)) return refused('code', 'Type the 6-digit code from the notification.', { field: 'code' });
+  const ver = await verifyTarget(api, { channel: 'push', code: clean });
+  if (!ver.ok) return failed(ver, 'code');
+  if (!ver.data.verified) {
+    return refused(ver.data.code ?? 'invalid_code', 'That code didn’t match. Try again.', { field: 'code' });
+  }
+  await setMute(api, 'push', false).catch(() => {});
+  return done('Alerts are on for this device.');
+}
+
+/** Turns off push alerts on this device and removes the browser subscription. */
+export async function disablePushDevice(api: ApiClient, host: PushHost = browserHost()): Promise<Answer> {
+  const removed = await removeTarget(api, 'push');
+  await unsubscribeDevice(host);
+  clearPushOwner();
+  if (!removed.ok) return failed(removed);
+  return done('Alerts are off for this device.');
+}
+
+/**
+ * Best-effort cleanup before signing out: if this browser holds a push subscription for the outgoing user,
+ * remove it both on `svc-notify` and in the browser so another person signing in afterwards never receives their alerts.
+ */
+export async function disconnectPushForSignOut(api: ApiClient, userId: string, host: PushHost = browserHost()): Promise<void> {
+  const ownedHere = readPushOwner() === userId;
+  const endpoint = await currentDeviceEndpoint(host);
+  if (ownedHere || endpoint !== null) {
+    await Promise.race([removeTarget(api, 'push').catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, 1_500))]);
+  }
+  await unsubscribeDevice(host);
+  clearPushOwner();
+}
+
+/**
+ * Keeps browser push ownership isolated across sign-out and account switches:
+ * - Signed out (`userId === null`): unsubscribes any browser push subscription owned by a prior user.
+ * - Signed in as User B when User A owned this browser's subscription (or when User B's server target doesn't match this browser's endpoint):
+ *   immediately unsubscribes the stale browser subscription so User A's pushes never arrive on User B's session.
+ */
+export async function reconcilePushOwner(
+  currentUserId: string | null,
+  serverPush?: { readonly state: Telling['ways'][number]['state']; readonly to: string | null } | null,
+  host: PushHost = browserHost(),
+): Promise<void> {
+  const owner = readPushOwner();
+  if (currentUserId === null) {
+    if (owner !== null || (await currentDeviceEndpoint(host)) !== null) {
+      await unsubscribeDevice(host);
+      clearPushOwner();
+    }
+    return;
+  }
+  if (enablingForUser === currentUserId) return;
+  if (owner !== null && owner !== currentUserId) {
+    await unsubscribeDevice(host);
+    clearPushOwner();
+    return;
+  }
+  if (!serverPush || serverPush.state === 'asked') return;
+  const localEndpoint = await currentDeviceEndpoint(host);
+  if (!localEndpoint) {
+    if (owner === currentUserId) clearPushOwner();
+    return;
+  }
+  const serverEndpoint = endpointFromAddress(serverPush.to);
+  if (serverPush.state === 'on' && serverEndpoint === localEndpoint) {
+    writePushOwner(currentUserId);
+    return;
+  }
+  // This browser has a leftover PushSubscription that does not match the signed-in user's verified push target.
+  await unsubscribeDevice(host);
+  clearPushOwner();
 }
