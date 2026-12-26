@@ -1,6 +1,7 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { AddressReader, AddressReaderError, type RealAccount, type RealRecord } from '@intafaced/address-reader';
 import type {
+  AccountBefore,
   AccountCopyForget,
   AccountCopyFrom,
   AccountCopyMade,
@@ -13,9 +14,10 @@ import type {
   AccountWorthThen,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
+import { beforeOf } from './before.js';
 import { besideOf, historyOf, type CopySource } from './copy.js';
 
-export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others'>;
+export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others' | 'fills'>;
 
 /** The account a person has here right now. */
 export interface Standing {
@@ -68,7 +70,7 @@ const DOLLAR_WORTH = parseAmount('1');
  * Somebody without an account here is read after everybody with one, and never takes more than this of what the exchange allows us. The reading
  * itself comes over the open line. What it was worth before costs weight, so only the first of a minute get it.
  */
-const VISITORS = { atOnce: 2, line: 40, kept: 300, inMinute: 30, recordsInMinute: 10 } as const;
+const VISITORS = { atOnce: 2, line: 40, kept: 300, inMinute: 30, recordsInMinute: 10, pastsInMinute: 4 } as const;
 const MINUTE_MS = 60_000;
 
 interface Job {
@@ -88,6 +90,8 @@ interface Job {
   source: CopySource | null;
   found: AccountFound | null;
   refused: AccountCopyRefusal | null;
+  /** What the account did before. Null: nobody has asked for it. */
+  before: AccountBefore | null;
 }
 
 /**
@@ -101,7 +105,7 @@ export class AccountCopies {
   private readingNow = 0;
   private visitorsNow = 0;
   /** When a visitor was read in the last minute, and when one was told what the account was worth before. */
-  private readonly lately: Record<'read' | 'record', number[]> = { read: [], record: [] };
+  private readonly lately: Record<'read' | 'record' | 'past', number[]> = { read: [], record: [], past: [] };
 
   constructor(
     private readonly reads: AddressReads,
@@ -137,10 +141,11 @@ export class AccountCopies {
   }
 
   /** Whether the last minute has room for one more visitor. Asking counts. */
-  private roomFor(what: 'read' | 'record'): boolean {
+  private roomFor(what: 'read' | 'record' | 'past'): boolean {
     const now = this.deps.now();
     const lately = (this.lately[what] = this.lately[what].filter((at) => now - at < MINUTE_MS));
-    if (lately.length >= (what === 'read' ? VISITORS.inMinute : VISITORS.recordsInMinute)) return false;
+    const most = { read: VISITORS.inMinute, record: VISITORS.recordsInMinute, past: VISITORS.pastsInMinute }[what];
+    if (lately.length >= most) return false;
     lately.push(now);
     return true;
   }
@@ -183,6 +188,35 @@ export class AccountCopies {
     return job && this.readingOf(job);
   }
 
+  /** Null: another account was asked for since, or this reading is forgotten. */
+  before(owner: string, reading: string): AccountBefore | null {
+    const job = this.jobOf(owner);
+    if (job?.id !== reading || job.state !== 'done' || !job.source) return null;
+    return job.before ?? this.askBefore(job, job.source);
+  }
+
+  beforeFor(visitor: string, reading: string): AccountBefore | null {
+    return this.before(nameOf(visitor), reading);
+  }
+
+  /** It costs many times what the account itself does. So it is read only for whoever wants to see it, once, and behind all that anybody waits for. */
+  private askBefore(job: Job, { address, coins, real, shown }: CopySource): AccountBefore {
+    const told = (state: AccountBefore['state']): AccountBefore => ({ state, lent: !shown, from: null, closed: [], fills: [] });
+    if (job.visitor && !this.roomFor('past')) return told('too_often');
+    job.before = told('coming');
+    this.reads.fills(address, 'past').then(
+      (lines) => {
+        job.before = beforeOf(lines, { coins, lent: !shown, untilMs: real.atMs });
+      },
+      (error: unknown) => {
+        job.before = told('missing');
+        setTimeout(() => (job.before = null), MINUTE_MS).unref();
+        this.deps.warn(`what a public account did before was not read: ${error instanceof Error ? error.message : String(error)}`);
+      },
+    );
+    return job.before;
+  }
+
   private ask(owner: string, from: AccountCopyFrom, visitor: boolean): void {
     const book = 'book' in from ? from.book : null;
     const address = 'book' in from ? this.deps.bookOf(from.book) : AddressReader.address(from.address);
@@ -205,6 +239,7 @@ export class AccountCopies {
       source: null,
       found: null,
       refused: null,
+      before: null,
     });
     this.forgetOldest(true, VISITORS.kept);
     this.forgetOldest(false, KEPT_MOST);

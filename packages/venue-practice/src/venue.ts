@@ -18,6 +18,7 @@ import {
   venueClientOrderId,
   type AccountCopyForget,
   type AccountCopyFrom,
+  type AccountBefore,
   type AccountReading,
   type AccountCopyPast,
   type AccountCopyUndo,
@@ -1938,6 +1939,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async visitorReading(visitor: string, from: AccountCopyFrom | null): Promise<AsOf<AccountReading | null>> {
     const copies = this.copying();
     return this.asOf(from === null ? copies.readingFor(visitor) : copies.readFor(visitor, from));
+  }
+
+  async visitorBefore(visitor: string, reading: string): Promise<AsOf<AccountBefore | null>> {
+    return this.asOf(this.copying().beforeFor(visitor, reading));
+  }
+
+  async accountBefore(account: UserVenueAccount, reading: string): Promise<AsOf<AccountBefore | null>> {
+    return this.asOf(this.copying().before(this.of(account).owner, reading));
   }
 
   async borrowedBooks(): Promise<AsOf<readonly BorrowedBook[]>> {
