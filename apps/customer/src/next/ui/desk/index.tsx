@@ -73,6 +73,7 @@ import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
 import { LeftToday } from './Moved';
+import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { useWake } from '../glass/wake.ts';
 import './desk.css';
@@ -425,7 +426,7 @@ function Footer() {
     online = useOnline(),
     q = useQuote(market),
     s = useFeed(p.holds);
-  const waits = val(s),
+  const waits = useOverdue(val(s)),
     // Desk only displays trading state: never wait on wallet chains, Spending, or indexer passages to call prices live.
     told = usePrices(q, useUnsure({ who: p.who, account: p.account, positions: p.positions, orders: p.orders })),
     live = useFeed(p.markets).is === 'known',
@@ -444,16 +445,15 @@ function Footer() {
       </span>
       {p.mode === 'watching' && !p.borrowed && <span>View only</span>}
       <LeftToday />
-      {waits &&
-        (waits.length > 1 ? (
-          <span className="warn">Finding out what happened to {waits.length} orders.</span>
-        ) : (
-          waits.map((h) => (
-            <span className="warn" key={h.market} title={dollars(h.words)}>
-              {base(h.market)} · sent at {clock(h.since)}, waiting for the exchange. Don't send it again.
-            </span>
-          ))
-        ))}
+      {waits.length > 1 ? (
+        <span className="warn">Finding out what happened to {waits.length} orders.</span>
+      ) : (
+        waits.map((h) => (
+          <span className="warn" key={h.market} title={dollars(h.words)}>
+            {base(h.market)} · sent at {clock(h.since)}, waiting for the exchange. Don't send it again.
+          </span>
+        ))
+      )}
       <i className="grow" />
       <button onClick={() => popup('watch')}>↑ ↓ Markets</button>
       <button onClick={() => popup('search')}>{keys('mod K')} Search</button>

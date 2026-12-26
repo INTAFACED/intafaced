@@ -5,7 +5,7 @@ import { showLine } from '../first/entry.ts';
 import { everyTrade, useKnown, usePlug } from './kit.tsx';
 import { known } from './trail.ts';
 
-export const TRADING_ASK = 'What do my trades say about me?';
+export const TRADING_ASK = 'How am I trading?';
 /** With fewer closed trades the answer is hardly more than a list of them. From twenty on it also says how they trade, and it says so itself. */
 const ENOUGH = 5;
 export const tellsTrading = (plug: Plug): boolean =>

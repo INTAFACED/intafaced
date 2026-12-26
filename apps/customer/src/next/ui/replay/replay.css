@@ -148,6 +148,16 @@
   color: var(--w2);
 }
 
+.rp-desk-ask {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--w1);
+}
+
 .rp-desk-quiet .back-to {
   display: inline-flex;
   align-items: center;

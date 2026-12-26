@@ -714,6 +714,8 @@ export const appRouter = createTradeRouter(
       })
     : null,
   async (copy) => {
+    // A day that was over on the copy isn't over on the person's own account, which comes back here.
+    await dailyLossStore.forgetReached(copy, new Date(copy.copiedAt));
     await bus.publish('venueCopyClosed', copy, { idempotencyKey: `${copy.copyKey}:${copy.userId}` });
   },
   new SqlKeptMonthsStore(sql),

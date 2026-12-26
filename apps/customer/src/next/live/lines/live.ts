@@ -4,19 +4,7 @@
  *
  * Behind the off-by-default switch `one-line`: when off, subscribes to nothing and returns `still(null)`.
  */
-import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
-import type { HurtAccount } from '../../../features/trade/risk/hurt.ts';
-import {
-  bestCutOn,
-  chooseLine,
-  EMPTY_SILENCE,
-  isDraft,
-  isMoneyMove,
-  oneLineOn,
-  recordDismiss,
-  recordIgnore,
-  urgencyOf,
-} from '../../base/one-line.ts';
+import { chooseLine, EMPTY_SILENCE, isDraft, isMoneyMove, oneLineOn, recordDismiss, recordIgnore, urgencyOf } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import type {
   Account,
@@ -43,17 +31,7 @@ import type { Way } from '../../plug/markets.ts';
 import type { Gap, Place } from '../../plug/money.ts';
 import type { Rules } from '../../plug/rest.ts';
 import type { Leaving, Walk } from '../../plug/waits.ts';
-import type { Depth } from '../orders/cost.ts';
-import type { ImpactVenueMarket } from '../risk/impact-adapter.ts';
-import { derive, has, type Answer, type Get, type Store } from '../store.ts';
-import { makeCutSpeaker, reviewCutForDraft, type LiveCutInputs } from './cut/adapter.ts';
-import {
-  barsFromPastPrices,
-  barsFromVenueCandles,
-  type DailyPriceBar,
-  type PastDailyPrices,
-  type VenueDailyCandle,
-} from './cut/ordinary-fall.ts';
+import { derive, type Get } from '../store.ts';
 import { SPEAKERS } from './speakers.ts';
 import {
   deliverBrowserNotice,
@@ -89,17 +67,6 @@ export interface LinesDeps {
   readonly walk?: Live<Walk>;
   /** Each open market's worst 24-hour adverse move over the past year from daily prices. */
   readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
-  /** Exact venue risk inputs for BEST CUT (`moment: 'open'`, `urgency: 'forced'`), subscribed only when `one-line` is on. */
-  readonly risked?: Store<Answer<HurtAccount>>;
-  readonly venueMarkets?: Store<Answer<readonly ImpactVenueMarket[]>>;
-  /** True while supporting fee-tier / venue-status / account-mode / summary reads are still in flight (never blocks on permanent unread). */
-  readonly cutLoading?: Store<boolean>;
-  /** Past-year daily OHLC candles (`market.pastPrices("SYMBOL 1d")`), subscribed only when `one-line` is on. */
-  readonly pastDaily?: (market: MarketId) => Store<Answer<PastDailyPrices | readonly VenueDailyCandle[]>>;
-  /** Close-only daily history fallback when `pastDaily` is absent. */
-  readonly marketDays?: Store<Answer<Readonly<Record<MarketId, MarketDays>>>>;
-  readonly depth?: (market: MarketId) => Depth | null;
-  readonly platformFeeBps?: () => string | null;
   /** Persistent silence memory per account. */
   readonly silence: KeptValue<Silence>;
   /** Persistent flag recording whether "On a bad day" already offered a daily limit once. */
@@ -115,8 +82,6 @@ export interface LinesDeps {
   /** Additional live line feeds (such as `safeMoney.line`) arbitrated through the same single `chooseLine` priority order. */
   readonly extraLines?: readonly Live<Line | null>[];
   readonly on?: boolean;
-  /** Separate switch for "Which trade to shrink" (BEST CUT); defaults to `bestCutOn()` (OFF everywhere by default). */
-  readonly cutOn?: boolean;
   readonly now?: () => Time;
 }
 
@@ -142,31 +107,15 @@ function sameLine(a: Line | null, b: Line | null): boolean {
   );
 }
 
-function sameCutDraft(a: Draft, b: Draft): boolean {
-  if (a.do === 'close' && b.do === 'close') {
-    return a.market === b.market && a.share === b.share && a.kind === b.kind && a.price === b.price;
-  }
-  if (a.do === 'close all' && b.do === 'close all') {
-    if (a.share !== b.share) return false;
-    const onlyA = [...(a.only ?? [])].sort();
-    const onlyB = [...(b.only ?? [])].sort();
-    return onlyA.length === onlyB.length && onlyA.every((sym, i) => sym === onlyB[i]);
-  }
-  return false;
-}
-
 /**
  * Create the live `Plug['lines']` service and its background urgent-notice watcher (`start`).
- * When `on` is `false` (default for everybody), subscribes to nothing and stays completely silent.
+ * When `on` is `false` (default outside test-money pages), subscribes to nothing and stays completely silent.
  */
 export function createLines(deps: LinesDeps): {
   readonly lines: Lines;
   readonly start: () => () => void;
-  /** Plain one-sentence explanation of what a BEST CUT press buys ("Now a 7.6% drop force-sells both trades. After this, a 10% drop does."). */
-  readonly reviewNote: (draft: Draft) => string | null;
 } {
   const on = deps.on ?? oneLineOn();
-  const cutOn = on && (deps.cutOn ?? bestCutOn());
   const now = deps.now ?? Date.now;
 
   if (!on) {
@@ -179,120 +128,10 @@ export function createLines(deps: LinesDeps): {
         dismiss: () => {},
       },
       start: () => () => {},
-      reviewNote: () => null,
     };
   }
 
-  const parsedBarsCache = new WeakMap<object, readonly DailyPriceBar[]>();
-  const parsePastDaily = (raw: PastDailyPrices | readonly VenueDailyCandle[]): readonly DailyPriceBar[] => {
-    const hit = parsedBarsCache.get(raw);
-    if (hit) return hit;
-    const bars = 'from' in raw ? barsFromPastPrices(raw) : barsFromVenueCandles(raw);
-    parsedBarsCache.set(raw, bars);
-    return bars;
-  };
-
-  const recentCutReviews: { readonly draft: Draft; readonly words: string }[] = [];
-  const rememberCutReview = (draft: Draft, words: string): void => {
-    const existing = recentCutReviews.findIndex((entry) => sameCutDraft(entry.draft, draft));
-    if (existing !== -1) recentCutReviews.splice(existing, 1);
-    recentCutReviews.unshift({ draft, words });
-    if (recentCutReviews.length > 16) recentCutReviews.length = 16;
-  };
-
-  const symbolsForCut = (account: HurtAccount): readonly MarketId[] => {
-    const set = new Set<MarketId>();
-    for (const p of account.positions) set.add(p.symbol);
-    for (const o of account.orders ?? []) {
-      if (!o.reduceOnly) set.add(o.symbol);
-    }
-    return [...set];
-  };
-
-  /**
-   * Read live inputs for BEST CUT.
-   * Stays completely silent (`null`) while full past-year OHLC (`pastDaily`), venue market metadata, or
-   * supporting fee-tier / venue-status / account-mode / summary reads are still loading — NEVER falls back
-   * to shorter close-only `marketDays` when `pastDaily` is wired, so figures never jump mid-load.
-   */
-  const readCutInputs = (facts?: Pick<Facts, 'now' | 'holds' | 'markets'>): LiveCutInputs | null => {
-    if (!cutOn || !deps.risked) return null;
-    if (deps.cutLoading?.read()) return null;
-    const riskedAns = deps.risked.read();
-    if (!has(riskedAns)) return null;
-
-    const venueAns = deps.venueMarkets?.read();
-    if (venueAns && 'missing' in venueAns && venueAns.missing === 'loading') return null;
-    const venueMarkets = venueAns && has(venueAns) ? venueAns.value : null;
-
-    const booksBySymbol = deps.depth
-      ? new Map<MarketId, Depth | null>(riskedAns.value.positions.map((p) => [p.symbol, deps.depth!(p.symbol)]))
-      : undefined;
-
-    let dailyBars: Record<MarketId, readonly DailyPriceBar[]> | null = null;
-    let marketDays: Readonly<Record<MarketId, MarketDays>> | null = null;
-    let stillLoadingHistory = false;
-
-    if (deps.pastDaily) {
-      const syms = symbolsForCut(riskedAns.value);
-      const map: Record<MarketId, readonly DailyPriceBar[]> = {};
-      for (const sym of syms) {
-        const ans = deps.pastDaily(sym).read();
-        if (has(ans)) {
-          map[sym] = parsePastDaily(ans.value);
-        } else if ('missing' in ans && ans.missing === 'loading') {
-          // Wait until ALL required symbols' 1-year daily OHLC bars have loaded before speaking at all.
-          return null;
-        }
-      }
-      if (Object.keys(map).length > 0) dailyBars = map;
-    } else if (deps.marketDays) {
-      const daysAns = deps.marketDays.read();
-      if (has(daysAns)) marketDays = daysAns.value;
-      else if ('missing' in daysAns && daysAns.missing === 'loading') stillLoadingHistory = true;
-    }
-
-    const blockedSymbols = new Set<MarketId>();
-    const holds = facts?.holds ?? deps.holds?.read();
-    if (holds) {
-      if ('value' in holds) {
-        for (const hold of holds.value) blockedSymbols.add(hold.market);
-      } else if (holds.is === 'unknown') {
-        for (const pos of riskedAns.value.positions) blockedSymbols.add(pos.symbol);
-      }
-    }
-    const markets = facts?.markets ?? deps.markets.read();
-    if ('value' in markets) {
-      for (const m of markets.value) {
-        if (m.closed !== null) blockedSymbols.add(m.id);
-      }
-    }
-
-    return {
-      account: riskedAns.value,
-      venueMarkets,
-      ...(booksBySymbol ? { booksBySymbol } : {}),
-      platformFeeBps: deps.platformFeeBps ? deps.platformFeeBps() : null,
-      ...(dailyBars ? { dailyBars } : {}),
-      ...(marketDays ? { marketDays } : {}),
-      ...(blockedSymbols.size > 0 ? { blockedSymbols } : {}),
-      now: facts?.now ?? now(),
-      quietOnUnknown: stillLoadingHistory,
-    };
-  };
-
-  const cutSpeaker: Speaker | null =
-    cutOn && deps.risked
-      ? makeCutSpeaker(
-          (facts) => readCutInputs(facts),
-          (assessed) => {
-            if (assessed && assessed.cut.status === 'cut' && assessed.reviewWords) {
-              rememberCutReview(assessed.cut.best.draft, assessed.reviewWords);
-            }
-          },
-        )
-      : null;
-  const speakers = deps.speakers ?? (cutSpeaker ? [cutSpeaker, ...SPEAKERS] : SPEAKERS);
+  const speakers = deps.speakers ?? SPEAKERS;
 
   function snapshot(get: Get, extra: Partial<Facts> = {}): Facts {
     const dayOfferedKnown = get(deps.dayOffered);
@@ -348,37 +187,7 @@ export function createLines(deps: LinesDeps): {
   let lastKnown: Known<Line | null> = { is: 'known', value: null, at: 0 };
   const liveNow: Live<Line | null> = derive((get) => {
     const silenceKnown = get(deps.silence);
-    const riskedAns = cutOn && deps.risked ? get(deps.risked) : null;
-    const venueAns = cutOn && deps.venueMarkets ? get(deps.venueMarkets) : null;
-    const auxCutLoading = cutOn && deps.cutLoading ? get(deps.cutLoading) : false;
-    let historyLoading = false;
-    if (cutOn && deps.pastDaily && riskedAns && has(riskedAns)) {
-      for (const sym of symbolsForCut(riskedAns.value)) {
-        const ans = get(deps.pastDaily(sym));
-        if ('missing' in ans && ans.missing === 'loading') historyLoading = true;
-      }
-    } else if (cutOn && deps.marketDays) {
-      const daysAns = get(deps.marketDays);
-      if ('missing' in daysAns && daysAns.missing === 'loading') historyLoading = true;
-    }
     const facts = snapshot(get);
-    const openCount = riskedAns && has(riskedAns) ? symbolsForCut(riskedAns.value).length : 0;
-    const cutInputsLoading =
-      cutOn &&
-      Boolean(deps.risked) &&
-      ((riskedAns !== null && 'missing' in riskedAns && riskedAns.missing === 'loading') ||
-        (openCount > 0 &&
-          (auxCutLoading ||
-            historyLoading ||
-            (venueAns !== null && 'missing' in venueAns && venueAns.missing === 'loading') ||
-            facts.account.is === 'loading')));
-    if (cutInputsLoading) {
-      // Say nothing while positions' full 1-year OHLC or venue risk figures are still loading,
-      // so neither BEST CUT nor lower-priority speakers flash a temporary figure and jump a second later.
-      if ('value' in lastKnown && lastKnown.value === null) return lastKnown;
-      lastKnown = { is: 'known', value: null, at: facts.now };
-      return lastKnown;
-    }
     const extras = deps.extraLines && facts.mode !== 'watching' ? deps.extraLines.map((feed) => readVal(get(feed), null)) : [];
     const next = pickAllowed(facts, extras, silenceKnown);
     if ('value' in lastKnown && sameLine(lastKnown.value, next)) return lastKnown;
@@ -456,21 +265,6 @@ export function createLines(deps: LinesDeps): {
     };
   }
 
-  function reviewNote(draft: Draft): string | null {
-    if (!cutOn) return null;
-    if (draft.do !== 'close' && draft.do !== 'close all') return null;
-    // Compute directly for the exact `draft` against live risk + 1-year OHLC so live price ticks during
-    // `waiting.review(draft)` or 20s review auto-refreshes NEVER drop the sentence.
-    const inputs = readCutInputs();
-    if (inputs) {
-      const liveSentence = reviewCutForDraft(inputs, draft);
-      if (liveSentence) return liveSentence;
-    }
-    // Fallback to recently emitted BEST CUT drafts if `risked` is momentarily reloading.
-    const cached = recentCutReviews.find((entry) => sameCutDraft(draft, entry.draft));
-    return cached?.words ?? null;
-  }
-
   return {
     lines: {
       on: true,
@@ -481,6 +275,5 @@ export function createLines(deps: LinesDeps): {
       dismiss,
     },
     start,
-    reviewNote,
   };
 }

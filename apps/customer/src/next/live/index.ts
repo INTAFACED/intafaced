@@ -11,7 +11,7 @@ import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Reviewed, Setting, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
 import { oneLineOn } from '../base/one-line';
 import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
 import { createAccess, partsOf, type Allow, type Offered } from './access';
@@ -44,7 +44,6 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
-import { everyDay } from './markets/pasts';
 import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
@@ -79,7 +78,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { connect, connected, pick, sign, startWallet, suggested } from './wallet';
+import { asksThem, connect, connected, pick, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
 import { withAnswers } from './you/answers';
@@ -125,6 +124,7 @@ const orders = createOrders({
   turnedDown: (what) => turnedDown(what),
   tradingFirst: async () => (await access.mayTrade()) === false,
   feeFirst: () => lacks('fee'),
+  asksThem,
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
   soFar: (one) => {
@@ -208,6 +208,7 @@ const {
   sending,
 } = createMoves({
   access,
+  asksThem,
   offer,
   turnedDown,
   changed: orders.lookAgain,
@@ -256,7 +257,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? (second ? bothFirst(access.status()).words : first.words),
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? (second ? bothFirst(access.status(), asksThem()).words : first.words),
       next: offer(what),
     },
   };
@@ -661,14 +662,6 @@ const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get
   return { is: 'known', value: byMarket, at };
 });
 const lineKept = keeper(riskScope, { visitor: false });
-const pastDaily = perKey((sym: MarketId) => derive((get) => answered(get(market.pastPrices(`${sym} 1d`)))));
-const isLoadingAnswer = <T>(ans: Answer<T>): boolean => 'missing' in ans && ans.missing === 'loading';
-const cutLoading = derive((get): boolean => {
-  const user = get(userId);
-  if (user !== null && isLoadingAnswer(answered(get(statusRead(user))))) return true;
-  return isLoadingAnswer(account.tier(get)) || isLoadingAnswer(account.mode(get)) || isLoadingAnswer(account.summary(get));
-});
-const wrappedReviews = new WeakMap<Reviewed, Reviewed>();
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
   account: money.ownAccount,
@@ -688,13 +681,6 @@ const oneLine = createLines({
   rules: ownRules.rules,
   leaving: risk.leaving,
   worstDay: liveWorstDay,
-  risked: account.risked,
-  venueMarkets: account.ownListing,
-  cutLoading,
-  pastDaily,
-  marketDays: everyDay,
-  depth: market.depth,
-  platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   silence: safeMoneyStore.silence,
   dayOffered: safeMoneyStore.dayOffered,
   noticed: lineKept<NoticeMemory>('one-line-noticed', EMPTY_NOTICE_MEMORY),
@@ -794,28 +780,17 @@ const plug: Plug = {
     if (topUps.isMine(draft)) return topUps.review(draft);
     if (coinStops.isMine(draft)) return coinStops.review(draft);
     if (coins.isMine(draft)) return coins.review(draft);
-    const pending = along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
-    if (!oneLine.lines.on) return pending;
-    return pending.then((res) => {
-      if ('refused' in res) return res;
-      const note = oneLine.reviewNote(draft);
-      if (!note) return res;
-      const rest = res.words.trimStart();
-      const withNote: Reviewed = Object.freeze({ ...res, words: rest ? `${note} ${rest}` : note });
-      wrappedReviews.set(withNote, res);
-      return withNote;
-    });
+    return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
   },
   send(reviewed, underway) {
-    const inner = wrappedReviews.get(reviewed) ?? reviewed;
-    if (topUps.made(inner)) return topUps.send(inner, underway);
-    if (coinStops.made(inner)) return coinStops.send(inner, underway);
-    const coin = coins.made(inner);
+    if (topUps.made(reviewed)) return topUps.send(reviewed, underway);
+    if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
+    const coin = coins.made(reviewed);
     // A coin's own way out can't be stopped from here.
     if (coin) underway?.left();
     const sentFor = riskScope.read();
-    return (coin ? coins.send(inner) : waiting.send(inner, underway)).then((answer) => {
-      const { draft } = inner;
+    return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
+      const { draft } = reviewed;
       if (
         answer.result === 'accepted' &&
         draft.do === 'open' &&

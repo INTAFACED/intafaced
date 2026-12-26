@@ -111,7 +111,9 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   const { line, walk, night } = f;
   // The invitation to choose a safe amount says nothing about the current risk. A known shortfall does.
   const setup = line?.moment === 'start' && line.press && 'open' in line.press && line.press.open === 'safe-money';
-  if (line && line.moment !== 'win' && !setup) {
+  // Nor does the offer of a day limit: today's loss is over, and what stands open is what can still hurt. A limit that was reached does speak.
+  const offer = line?.moment === 'day' && line.press && 'open' in line.press && line.press.open === 'day-limit';
+  if (line && line.moment !== 'win' && !setup && !offer) {
     if (line.until !== null && line.until <= f.now) return unknown;
     const uncertain = line.unread;
     // The start line's second question is already answered by its button. Keep the loss estimate for a trade.
