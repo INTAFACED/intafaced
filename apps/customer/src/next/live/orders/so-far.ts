@@ -1,5 +1,5 @@
 /** What a position's whole trade has made or lost so far, and what it makes when it leaves at a price. */
-import { breakevenAt, fillChainFrom, fundingMatchesTrade } from '@intafaced/venue-contracts';
+import { breakevenAt, fillChainFrom, fundingMatchesTrade, fundingUnclear } from '@intafaced/venue-contracts';
 import { priceStepOf, type VenueFill, type VenueFundingPayment, type VenuePosition, type VenueUp } from '../../../features/trade/plain';
 import { perObject } from '../store';
 import { dollarFee, feeForNext, groupRows } from '../trades-of';
@@ -130,12 +130,17 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
   // Pass 1 (fills only): find when the open trade began and the latest fill of any prior trade on this market.
   let openedAt: number | null = null;
   let heldCheck: Amount | null = null;
-  let lastPriorFillAt = Number.NEGATIVE_INFINITY;
+  // The latest fill of any other trade, by its side: only one of the same side can share a day's funding with the open one.
+  const lastPrior = { long: Number.NEGATIVE_INFINITY, short: Number.NEGATIVE_INFINITY };
+  const prior = (time: number, before: Amount) => {
+    if (before >= ZERO) lastPrior.long = time;
+    if (before <= ZERO) lastPrior.short = time;
+  };
   for (const [time, deals] of [...fillMoments].sort(([a], [b]) => a - b)) {
     let chain = inOrder(heldCheck, deals);
     if (chain === null) {
       openedAt = null;
-      lastPriorFillAt = time;
+      prior(time, ZERO);
       chain = inOrder(null, deals);
       heldCheck = null;
     }
@@ -146,27 +151,27 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
       heldCheck = after;
       if (!dollarFee(one, fee)) {
         openedAt = null;
-        lastPriorFillAt = time;
+        prior(time, ZERO);
         continue;
       }
       if (before === ZERO) {
         if (after === ZERO) {
           openedAt = null;
-          lastPriorFillAt = time;
+          prior(time, ZERO);
         } else {
           openedAt = time;
         }
       } else if (after !== ZERO && before > ZERO !== after > ZERO) {
-        lastPriorFillAt = time;
+        prior(time, before);
         openedAt = time;
       } else if (after === ZERO) {
         openedAt = null;
-        lastPriorFillAt = time;
+        prior(time, before);
       } else if (openedAt !== null && bare(after) <= bare(before) && one.made === null) {
         openedAt = null;
-        lastPriorFillAt = time;
+        prior(time, before);
       } else if (openedAt === null) {
-        lastPriorFillAt = time;
+        prior(time, before);
       }
     }
   }
@@ -187,9 +192,18 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
   for (const [time, paid] of hourlyPaid) at(time).hourly += paid;
   const openWindow = { side: heldCheck > ZERO ? ('long' as const) : ('short' as const), openedAt, closedAt: Number.POSITIVE_INFINITY };
   for (const row of dailyRows) {
-    if (lastPriorFillAt >= row.periodAtMs) continue;
-    if (!fundingMatchesTrade({ periodAtMs: row.periodAtMs, side: row.side, samples: row.samples }, openWindow, [])) continue;
-    at(Math.max(row.periodAtMs, openedAt)).daily += row.paid;
+    const { periodAtMs, side, samples, paid } = row;
+    if (paid === ZERO) continue;
+    const last = side === undefined ? Math.max(lastPrior.long, lastPrior.short) : lastPrior[side];
+    // Where another trade had a fill that day or later, it may have paid some of it: it counts as one that was open all day.
+    const others = last >= periodAtMs ? [{ openedAt: Number.NEGATIVE_INFINITY, closedAt: Number.POSITIVE_INFINITY }] : [];
+    if (fundingUnclear({ periodAtMs, side, samples }, openWindow, others)) {
+      // Some of that day's sum is this trade's and nobody can say how much, so nobody knows what it cost.
+      const unclear: WalkedSymbol = { open: null, held: heldCheck };
+      bySymbol.set(symbol, unclear);
+      return unclear;
+    }
+    if (fundingMatchesTrade({ periodAtMs, side, samples }, openWindow, others)) at(Math.max(periodAtMs, openedAt)).daily += paid;
   }
   let open: Open | null = null;
   let held: Amount | null = null;
@@ -248,7 +262,7 @@ function walkSymbol(symbol: string, fills: readonly VenueFill[], payments: reado
 }
 
 /**
- * Null: where this trade began, or a part of it, isn't in what was read. Then nobody knows what it cost, and no figure is said.
+ * Null: where this trade began, or a part of it, isn't in what was read, or a day's sum of funding is another trade's too. Then nobody knows what it cost, and no figure is said.
  * Only the exchange's own "held before this fill" proves a beginning, so older trades in the same market don't matter.
  */
 export function soFar(position: VenuePosition, fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): SoFar | null {

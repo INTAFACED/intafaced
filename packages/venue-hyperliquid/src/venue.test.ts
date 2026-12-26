@@ -269,6 +269,62 @@ describe('prepare builds exactly what the wallet signs', () => {
     expect(Object.keys(posted.signature as object)).toEqual(['r', 's', 'v']);
   });
 
+  // Catches: a leader who is never paid, because their part is not in what is signed or stands in another order than the venue hashes; and an
+  // order without a leader that is no longer signed as before.
+  it('the parts of the builder fee are signed and sent as b, f, s; without one every byte is as before', async () => {
+    const leader = `0x${'c'.repeat(40)}`;
+    const fee = { builder: BUILDER, feeBps: a('2.5') };
+    const fake = fakeVenue();
+    fake.info.maxBuilderFee = () => 25;
+    const venue = venueWith(fake);
+    const cloid = venueClientOrderId(HL_TESTNET_VENUE_ID, 'order:test-user:desk:1');
+    const place = async (builderFee: PlaceUserOrderIntent['builderFee']) => {
+      const prepared = await venue.prepare(account, ownerSigner, order({ builderFee }));
+      // As svc-trade has it: the prepared order crosses the wire and the database before it comes back signed.
+      const kept = decodeVenueWire<typeof prepared>(JSON.parse(JSON.stringify(encodeVenueWire(prepared))));
+      expect(kept).toEqual(prepared);
+      fake.exchange.push(orderStatus({ resting: { oid: 77, cloid } }));
+      await venue.submit(kept, await sign(ownerKey, prepared));
+      const body = fake.exchangeBodies.at(-1)!;
+      expect((prepared.typedData as L1TypedData).message.connectionId).toBe(
+        actionHash(body.action as MsgpackValue, null, BigInt(prepared.nonce)),
+      );
+      return { prepared, action: JSON.stringify(body.action) };
+    };
+    const text = (builder: string) =>
+      `{"type":"order","orders":[{"a":1,"b":true,"p":"2000","s":"0.5","r":false,"t":{"limit":{"tif":"Gtc"}},"c":"${cloid}"}],"grouping":"na","builder":${builder}}`;
+    const shares = [{ address: leader.toUpperCase().replace('0X', '0x'), perHundredThousand: 60_000 }];
+    const split = await place({ ...fee, shares });
+    expect(split.action).toBe(text(`{"b":"${BUILDER}","f":25,"s":[{"b":"${leader}","s":60000}]}`));
+    expect(split.prepared.builderFee).toEqual({ ...fee, shares: [{ address: leader, perHundredThousand: 60_000 }] });
+    for (const none of [fee, { ...fee, shares: [] }]) {
+      const plain = await place(none);
+      expect(plain.action).toBe(text(`{"b":"${BUILDER}","f":25}`));
+      expect(JSON.stringify(encodeVenueWire(plain.prepared.builderFee))).toBe(`{"builder":"${BUILDER}","feeBps":"2.5"}`);
+    }
+    const wrong = [
+      [[leader, 100_000]],
+      [[leader, 0]],
+      [[leader, 0.5]],
+      [[BUILDER, 1]],
+      [
+        [leader, 1],
+        [leader, 1],
+      ],
+      [['nobody', 1]],
+      [1, 2, 3, 4, 5, 6].map((n) => [`0x${String(n).repeat(40)}`, 1] as const),
+    ] as const;
+    for (const parts of wrong)
+      await refusedWith(
+        venue.prepare(
+          account,
+          ownerSigner,
+          order({ builderFee: { ...fee, shares: parts.map(([address, perHundredThousand]) => ({ address, perHundredThousand })) } }),
+        ),
+        'not_offered',
+      );
+  });
+
   // Catches: an order that can still land for two days after its owner was told it expired, because the expiry was not in the hash the venue checks or not in the body it reads.
   it('signs the instant an order must land by into the action, and sends the same instant', async () => {
     const fake = fakeVenue();
@@ -2772,6 +2828,34 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(pos!.liquidationPrice).toEqual({ known: true, value: a('1850.123456789012345678') });
   });
 
+  // Catches: a position's value worked out from the rounded price, which was a cent beside what the exchange itself says.
+  it('positions: what one is worth is the exchange’s own figure to the last digit, for a long and a short', async () => {
+    const fake = fakeVenue();
+    const position = (coin: string, szi: string, positionValue: string) => ({
+      position: {
+        coin,
+        szi,
+        positionValue,
+        entryPx: '150',
+        unrealizedPnl: '0',
+        marginUsed: '100',
+        liquidationPx: null,
+        leverage: { type: 'cross', value: 10 },
+      },
+    });
+    fake.info.clearinghouseState = () => ({
+      marginSummary: { accountValue: '100' },
+      withdrawable: '100',
+      time: NOW,
+      assetPositions: [position('BTC', '19622.55', '3043457.5049999999'), position('ETH', '-3', '100')],
+    });
+    const read = (await venueWith(fake).positions(account)).value;
+    expect(read.map((one) => [one.side, one.markPrice, one.value])).toEqual([
+      ['long', a('155.1'), a('3043457.5049999999')],
+      ['short', a('33.333333'), a('100')],
+    ]);
+  });
+
   it("liquidations: the account's own liquidation fills, one liquidation per venue order with each fill a part; a counterparty's fill is left out (#14473)", async () => {
     const fake = fakeVenue();
     const fill = (over: Record<string, unknown>) => ({
@@ -3008,6 +3092,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       size: a('0.5'),
       entryPrice: a('2000'),
       markPrice: a('2010'),
+      value: a('1005'),
       unrealisedPnl: a('-5'),
       marginMode: 'isolated',
       margin: a('105'),

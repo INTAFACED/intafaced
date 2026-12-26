@@ -5,6 +5,7 @@ import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHAIN_KEEP_BUDGET_MS, chainKeptPath, keepChainEvery } from './local-test-chain-kept.mjs';
 import { CHAIN_HOST, CHAIN_PORTS, GATE_URL, TEST_CHAIN_ID, chainRecordPath } from './local-test-facts.mjs';
 
 const HOST = CHAIN_HOST;
@@ -131,7 +132,19 @@ function makeGate(gatePort, anvilPort, { beforeConnect } = {}) {
 const DEFAULT_CHAIN_HISTORY = 100;
 
 export function anvilArgs(port, chainId, history = process.env.LOCAL_STACK_CHAIN_HISTORY) {
-  const args = ['--host', HOST, '--port', String(port), '--chain-id', String(chainId), '--accounts', '1', '--silent'];
+  // What it held is put back in one request, and after a day that is larger than the 2 MB it takes by itself.
+  const args = [
+    '--host',
+    HOST,
+    '--port',
+    String(port),
+    '--chain-id',
+    String(chainId),
+    '--accounts',
+    '1',
+    '--silent',
+    '--no-request-size-limit',
+  ];
   if (history === 'off') return args;
   const effective = history === undefined || history === '' ? DEFAULT_CHAIN_HISTORY : Number(history);
   if (!Number.isInteger(effective) || effective < 1)
@@ -184,6 +197,12 @@ export async function serveChain(env = process.env, { standalone = false } = {})
     return secondAnvilReady;
   };
 
+  const stopKeeping = keepChainEvery({
+    ask: (method, params) => anvilRpc(method, params, { timeoutMs: CHAIN_KEEP_BUDGET_MS }),
+    file: chainKeptPath(),
+    seeded: () => fs.existsSync(chainRecordPath()),
+  });
+
   const gate = makeGate(CHAIN_PORTS.gate, CHAIN_PORTS.anvil);
   const second = makeGate(SECOND_CHAIN_PORTS.gate, SECOND_CHAIN_PORTS.anvil, { beforeConnect: ensureSecondAnvil });
 
@@ -228,6 +247,7 @@ export async function serveChain(env = process.env, { standalone = false } = {})
   const close = () => {
     if (closePromise) return closePromise;
     stopping = true;
+    stopKeeping();
     closePromise = (async () => {
       await Promise.all([gate.close(), second.close(), closeHttp(controlServer), closeHttp(relayServer)]);
       const running = [...anvils];
@@ -291,12 +311,12 @@ function serve() {
     });
 }
 
-async function anvilRpc(method, params, port = CHAIN_PORTS.anvil) {
+async function anvilRpc(method, params, { port = CHAIN_PORTS.anvil, timeoutMs = 10_000 } = {}) {
   const res = await fetch(`http://${HOST}:${port}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const answer = await res.json();
   if (answer.error) throw new Error(answer.error.message ?? JSON.stringify(answer.error));

@@ -13,7 +13,9 @@ import type { WorstDay } from '../../night/rows';
 import { div as divScaled, feeOn, text, type Look, type Price, type Rules } from '../../night/sums';
 import type { Dec, Draft, MarketId, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
+import { round } from '../../base/dec';
 import { firedWay } from '../../base/fired';
+import { money } from '../../base/format';
 import { firedOf } from '../orders/guards';
 import { coinOf } from '../orders/words';
 import { num } from './words';
@@ -445,6 +447,13 @@ export function testedStopsOf(own: Own, worstDay?: Readonly<Record<MarketId, Wor
   return collectStops(own, account, answer.why, markets, ready, worstDay);
 }
 
+/** A trade on money of its own can't cost more than that money. Whoever hears that its stop may not hold hears that too, rounded up to a cent. */
+function atWorst(one: VenuePosition | undefined): string | null {
+  if (one?.marginMode !== 'isolated') return null;
+  const left = of(one.margin) + of(one.unrealisedPnl);
+  return left > ZERO ? ` At worst you lose the $${money(round(text(left), 2, 'ceil'))} set aside for it.` : null;
+}
+
 export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Walk {
   const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
   const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
@@ -523,7 +532,7 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       if (first.what === 'late stop' && first.shrink) {
         const shrunk = shrinkFix(first.shrink);
         if (shrunk) {
-          extraLine = ' Moving the stops closer isn’t enough.';
+          extraLine = atWorst(own.positions.find((one) => one.symbol === market)) ?? ' Moving the stops closer isn’t enough.';
           return shrunk;
         }
       }

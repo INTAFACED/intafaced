@@ -61,6 +61,8 @@ export interface World {
   readonly opens: { openMs: number; open: string; high: string; low: string; close: string; volume: string }[];
   /** The coins whose candles never come. */
   readonly silent: Set<string>;
+  /** Until when the candles held of a coin are whole; without one, up to now. */
+  readonly heldToMs: Map<string, number>;
   /** `between` gets the file while no venue has it. */
   restart(between?: () => void): void;
   close(): void;
@@ -72,6 +74,8 @@ export interface World {
   book(coin: string, at: { readonly bid: string; readonly ask: string; readonly size?: string }): void;
   prices(coin: string, mark: string, oracle?: string): void;
   live(coin: string, at: { readonly bid: string; readonly ask: string; readonly mark?: string }): void;
+  /** What rests behind the live book: `at` gives a price so far from the middle, and each step holds `size`. The first one holds the live book too. */
+  behind(coin: string, at: (away: number) => string, size: string): void;
   trade(coin: string, print: Omit<RealTrade, 'id' | 'timeMs'> & { readonly id?: string }): void;
 }
 
@@ -109,12 +113,13 @@ export function world(
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
-  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent'> = {
+  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent' | 'heldToMs'> = {
     warnings: [],
     rates: [],
     opens: [],
     wide: new Map(),
     silent: new Set(),
+    heldToMs: new Map(),
   };
   const open = () =>
     new PracticeVenue({
@@ -131,7 +136,8 @@ export function world(
       warn: (message) => kept.warnings.push(message),
       history: {
         candles: async ({ coin }) => (kept.silent.has(coin) ? new Promise(() => undefined) : kept.opens),
-        candlesSoFar: async ({ endMs }) => ({ rows: kept.opens, wholeToMs: endMs }),
+        candlesSoFar: async ({ coin, endMs }) =>
+          kept.silent.has(coin) ? new Promise(() => undefined) : { rows: kept.opens, wholeToMs: kept.heldToMs.get(coin) ?? endMs },
         fundingHistory: async ({ startMs }) => kept.rates.filter((r) => r.timeMs >= startMs),
         wideBook: async ({ coin, figures }) => {
           const book = kept.wide.get(`${coin} ${figures}`);
@@ -173,6 +179,14 @@ export function world(
     live(coin, { bid, ask, mark = bid }) {
       w.book(coin, { bid, ask });
       w.prices(coin, mark);
+    },
+    behind(coin, at, size) {
+      const steps = (sign: 1 | -1, by: number) => [1, 2, 3].map((n) => ({ px: at(sign * n * by), sz: size }));
+      for (const [figures, by] of [
+        [4, 0.002],
+        [3, 0.01],
+      ] as const)
+        w.wide.set(`${coin} ${figures}`, { coin, timeMs: w.now, bids: steps(-1, by), asks: steps(1, by) });
     },
     trade(coin, print) {
       w.now += 1;

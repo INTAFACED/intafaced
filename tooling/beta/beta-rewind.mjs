@@ -18,6 +18,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertHeadlessBrowserAllowed, findChromiumExecutable, headlessChromiumArgs } from '../uiproof/playwright-browsers.mjs';
+import { buildAnswers } from './beta-rewind-answers.mjs';
 import { emitRegressionTest } from './beta-rewind-emit-test.mjs';
 import { loadFlightEngine, readTapeFile, sessionRecordToFlightTape } from './beta-rewind-flight.mjs';
 import { actorHash, assertZeroLeaks } from './beta-rewind-scrub.mjs';
@@ -442,7 +443,9 @@ export function resolveSession({
   latest = false,
   at = null,
   nowMs = Date.now(),
+  windowMs = DEFAULT_WINDOW_SEC * 1000,
 } = {}) {
+  const around = (untilMs) => ({ untilMs, bodiesForMs: Math.max(windowMs, DEFAULT_MAX_FULL_SESSION_MS) + 60_000 });
   if (tapePath) {
     const resolved = path.resolve(tapePath);
     const tape = readTapeFile(resolved);
@@ -453,13 +456,10 @@ export function resolveSession({
   const store = new RewindStore({ dir: rewindDir });
 
   if (sessionId) {
-    const loaded = store.loadSessionTape(sessionId);
+    const sessionMeta = store.listSessions().find((s) => s.sessionId === sessionId) ?? null;
+    const loaded = store.loadSessionTape(sessionId, around(at ? parseRelativeTime(at, nowMs) : (sessionMeta?.endMs ?? Infinity)));
     if (!loaded) throw new Error(`rewind session "${sessionId}" not found in ${rewindDir}`);
-    return {
-      source: 'store',
-      tape: sessionRecordToFlightTape(loaded),
-      sessionMeta: store.listSessions().find((s) => s.sessionId === sessionId) ?? null,
-    };
+    return { source: 'store', tape: sessionRecordToFlightTape(loaded), sessionMeta };
   }
 
   const allSessions = store.listSessions();
@@ -486,6 +486,7 @@ export function resolveSession({
   }
 
   let chosen;
+  let others = [];
   if (at) {
     const targetMs = parseRelativeTime(at, nowMs);
     // A report can arrive just after the tab closed. Never reach back to a
@@ -496,7 +497,7 @@ export function resolveSession({
       const ranked = nearby.map((session) => {
         let fault = -1;
         let action = -1;
-        for (const ev of store.loadSessionTape(session.sessionId)?.events ?? []) {
+        for (const ev of store.loadSessionTape(session.sessionId, { untilMs: -Infinity })?.events ?? []) {
           if (!Number.isFinite(ev.ts) || ev.ts > targetMs || ev.ts < targetMs - 60_000) continue;
           if (ev.kind === 'fault') fault = Math.max(fault, ev.ts);
           if (['ui.press', 'ui.hold', 'ui.key', 'ui.input', 'ui.nav'].includes(ev.kind)) action = Math.max(action, ev.ts);
@@ -508,17 +509,19 @@ export function resolveSession({
         throw new Error('multiple recordings match this time equally well. Use --list and --session to choose one');
       }
       chosen = ranked[0].session;
+      others = ranked.slice(1).map((one) => one.session);
     } else chosen = nearby[0];
   } else {
     chosen = pool[0]; // listSessions() is already sorted newest endMs first
   }
 
-  const loaded = store.loadSessionTape(chosen.sessionId);
+  const loaded = store.loadSessionTape(chosen.sessionId, around(at ? parseRelativeTime(at, nowMs) : chosen.endMs));
   if (!loaded) throw new Error(`rewind session "${chosen.sessionId}" could not be loaded`);
   return {
     source: 'store',
     tape: sessionRecordToFlightTape(loaded),
     sessionMeta: chosen,
+    others,
   };
 }
 
@@ -551,30 +554,27 @@ export function resolveDistDir({
   if (against === 'today') {
     const today = findToday();
     if (!today) throw new Error(`today's customer build was not found (checked ${todayCandidates.join(', ')})`);
-    return { distDir: today, label: 'today', fallbackFromRecorded: false };
+    return { distDir: today, label: 'today' };
   }
 
   if (against === 'recorded') {
     if (typeof servedCommit === 'string' && SAFE_COMMIT_RE.test(servedCommit)) {
       const archived = path.join(path.resolve(rewindDir), 'builds', servedCommit);
       if (fs.existsSync(path.join(archived, 'index.html'))) {
-        return { distDir: archived, label: `recorded:${servedCommit.slice(0, 8)}`, fallbackFromRecorded: false };
+        return { distDir: archived, label: `recorded:${servedCommit.slice(0, 8)}` };
       }
     }
-    const today = findToday();
-    if (!today) {
-      throw new Error(
-        `archived build for commit ${servedCommit ?? 'unknown'} not found in ${path.join(rewindDir, 'builds')} and today's apps/customer/dist is missing`,
-      );
-    }
-    return { distDir: today, label: 'today (fallback from recorded)', fallbackFromRecorded: true };
+    // Another build would look like the moment and not be it (project-state#5648).
+    throw new Error(
+      `cannot show this moment without the archived build it was recorded on (${servedCommit ?? 'unknown'}, looked in ${path.join(rewindDir, 'builds')}). To replay it on this folder's own build: --against today`,
+    );
   }
 
   const custom = path.resolve(against);
   if (!fs.existsSync(path.join(custom, 'index.html'))) {
     throw new Error(`--against folder "${custom}" does not contain index.html`);
   }
-  return { distDir: custom, label: custom, fallbackFromRecorded: false };
+  return { distDir: custom, label: custom };
 }
 
 /**
@@ -986,6 +986,7 @@ export async function replayTape({
 
   let prepared = sessionRecordToFlightTape(tape);
   prepared = engine.normalizeTape(prepared);
+  const whole = prepared;
   prepared = engine.sliceWindow(prepared, {
     windowMs,
     maxFullSessionMs: Math.max(maxFullSessionMs, windowMs),
@@ -1066,8 +1067,17 @@ export async function replayTape({
       });
     }
 
+    // Answers from before the window still stand on the page at its start.
+    const cutMs = prepared.startedAtMs - whole.startedAtMs;
+    const before = whole.events.filter((ev) => ev.tMs < cutMs).map((ev) => ({ ...ev, tMs: ev.tMs - cutMs }));
+    const answers = buildAnswers([...before, ...prepared.events]);
+    // The page gets every body once, with its question.
+    if (answers) {
+      prepared = { ...prepared, events: prepared.events.map((ev) => (answers.rids[ev.rid] ? { ...ev, body: undefined } : ev)) };
+    }
     const initScript = buildSequencerInitScript({
       tape: prepared,
+      answers,
       barrierTimeoutMs,
       strict,
       throwawayWallet,
@@ -1128,8 +1138,12 @@ export async function replayTape({
           { seq: ev.seq, tMs: ev.tMs },
         );
         // Give slow controls time to settle, reserving the last few seconds for artifacts.
-        const timeout = isPaced ? 5000 : Math.max(1, Math.min(5000, 55_000 - (Date.now() - startedWall)));
-        await drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout);
+        const timeout = isPaced ? 5000 : Math.max(2000, Math.min(5000, 55_000 - (Date.now() - startedWall)));
+        // A press that can't be made is told as a difference. It never costs the picture of the moment (project-state#5648).
+        await drivePlaywrightUiEvent(page, ev, uiDivergences, held, timeout).catch((err) => {
+          if (page.isClosed()) throw err;
+          uiDivergences.push({ kind: 'ui_action_failed', seq: ev.seq, tMs: ev.tMs, eventKind: ev.kind, target: ev.target });
+        });
         const faultCheck = await page.evaluate(
           async (check) => {
             await globalThis.__rewindDriver.flushMicrotasks(10);
@@ -1253,6 +1267,7 @@ export async function replayTape({
       divergences: allDivergences,
       blockedExternalRequests: allBlocked,
       learnedIds: snap.learnedIds,
+      notKept: snap.notKept,
       throwawayAddress: throwawayWallet.address,
       screenshots,
       artifactsDir,
@@ -1390,22 +1405,41 @@ export async function runWhatIf({ tape, whatIf, perturbations = [], repoRoot = D
   return { engineSource: engine.engineSource, result };
 }
 
+/** What a reader may conclude. Without a recorded error there is nothing to reproduce: the picture is the answer. */
+function verdictLine({ verdict }) {
+  if (verdict.recordedFaultCount > 0) {
+    return `${verdict.reproduced ? 'REPRODUCED' : 'NOT REPRODUCED'} (${verdict.matchedReason}) — ${verdict.summary}`;
+  }
+  const last = Math.min(verdict.recordedBeliefCount, verdict.replayedBeliefCount) - 1;
+  const fields = (verdict.divergences ?? []).filter((d) => d.field && d.index === last).map((d) => d.field);
+  const known = fields.length > 0 ? `what the page knew last differs in: ${fields.join(', ')}` : 'what the page knew last is the same';
+  return `no error was recorded here, so judge the picture (${known})`;
+}
+
 export function formatReport(result) {
   const lines = [
     `REWIND ${result.sessionId} (${result.engineSource})`,
     `  Build:    ${result.distDir} (recorded commit: ${result.servedCommit})`,
-    `  Verdict:  ${result.verdict.reproduced ? 'REPRODUCED' : 'NOT REPRODUCED'} (${result.verdict.matchedReason}) — ${result.verdict.summary}`,
+    `  Verdict:  ${verdictLine(result)}`,
     `  Timing:   ${result.elapsedMs}ms wall / ${result.virtualEndMs}ms virtual${result.warmStart ? ' (warm-start window)' : ''}`,
     `  Faults:   ${result.faults.length} replayed / ${result.verdict.recordedFaultCount} recorded`,
     `  Beliefs:  ${result.beliefs.length} replayed / ${result.verdict.recordedBeliefCount} recorded`,
   ];
+  const elsewhere = result.divergences.find((d) => d.kind === 'other_page');
+  if (elsewhere) {
+    lines.push(
+      `  WRONG PAGE: a press hit something else (now ${elsewhere.replayed}, recorded ${elsewhere.recorded}). This picture is not the moment.`,
+    );
+  }
   if (result.divergences.length > 0) {
     lines.push(`  Divergences: ${result.divergences.length} (first: ${result.divergences[0].kind} at seq ${result.divergences[0].seq})`);
   }
+  if (result.notKept?.length > 0) lines.push(`  Not kept on the tape, so loading or missing in the picture: ${result.notKept.join(', ')}`);
   if (result.blockedExternalRequests.length > 0) {
     lines.push(`  Blocked external requests: ${result.blockedExternalRequests.length}`);
   }
   if (result.artifactsDir) {
+    if (result.screenshots.end) lines.push(`  The moment: ${result.screenshots.end}`);
     lines.push(`  Artifacts: ${result.artifactsDir}`);
   }
   return lines.join('\n');
@@ -1431,7 +1465,7 @@ Options:
   --who <email|actor>          Filter sessions by viewer email or hashed actor id
   --latest                     Pick the latest session across all actors
   --at <ISO|10m>               Stop at this time across all viewers, or limit with --who or --session
-  --against <recorded|today|dir> Target build directory (default: recorded, falling back to today)
+  --against <recorded|today|dir> Target build directory (default: recorded; refuses when that build was not kept)
   --compare                    Replay against both recorded and today's build side-by-side
   --speed <number|max>         Virtual clock speed multiplier or "max" (default: max)
   --window <seconds>           Warm-start window for sessions > 180s (default: 120)
@@ -1503,7 +1537,6 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
 
   if (args.compare) {
     const recDist = resolveDistDir({ against: 'recorded', servedCommit: resolved.tape.servedCommit, rewindDir, repoRoot });
-    if (recDist.fallbackFromRecorded) throw new Error('Cannot compare builds without the archived recording build.');
     const todayDist = resolveDistDir({ against: 'today', servedCommit: resolved.tape.servedCommit, rewindDir, repoRoot });
     const cmp = await runCompare({
       tape: resolved.tape,
@@ -1562,19 +1595,21 @@ export async function main(argv = process.argv.slice(2), { env = process.env, re
       verdict: result.verdict,
       outPath: typeof args.emitTest === 'string' ? args.emitTest : null,
       rewindDir,
-      recordedBuild: args.against === 'recorded' && !targetDist.fallbackFromRecorded ? targetDist.distDir : null,
-      targetBuild: args.against !== 'recorded' || targetDist.fallbackFromRecorded ? targetDist.distDir : null,
+      recordedBuild: args.against === 'recorded' ? targetDist.distDir : null,
+      targetBuild: args.against !== 'recorded' ? targetDist.distDir : null,
     });
   }
 
   if (args.json) {
-    const printable = { ...result, emitted, fallbackFromRecorded: targetDist.fallbackFromRecorded };
+    const printable = { ...result, emitted };
     delete printable.tape;
     process.stdout.write(`${JSON.stringify(printable, null, 2)}\n`);
   } else {
     process.stdout.write(`${formatReport(result)}\n`);
-    if (targetDist.fallbackFromRecorded) {
-      process.stdout.write(`  Note: archived build for ${resolved.tape.servedCommit} was absent; replayed against today's build.\n`);
+    for (const one of resolved.others ?? []) {
+      process.stdout.write(
+        `  Also open in that minute: ${one.sessionId} (${one.lastRoute ?? 'page unknown'}). Add --session ${one.sessionId} to see it.\n`,
+      );
     }
     if (emitted) process.stdout.write(`  Emitted test: ${emitted.outPath}\n`);
   }

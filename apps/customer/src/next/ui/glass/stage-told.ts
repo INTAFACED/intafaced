@@ -46,7 +46,7 @@ import { became, spanFrom, told as partsOf } from './since.ts';
 import { splitCents } from '../first/parts.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import { onTheWay, ownAt } from './sums.tsx';
-import { asksSafe, formsOf, namedIn, type Deed } from './stage-ask.ts';
+import { asksMissed, asksSafe, formsOf, namedIn, type Deed } from './stage-ask.ts';
 
 const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
@@ -1272,7 +1272,7 @@ function person(plug: Plug, t: string): Asked | null {
 
 /** "What happened while I was away": the sum of the card on Home. */
 function missed(plug: Plug, t: string): Asked | null {
-  if (!/\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what is new$/.test(t)) return null;
+  if (!asksMissed(t)) return null;
   const away = known(plug.daily?.away.read()),
     from = away?.since ?? null,
     b = became(plug, from === null ? '1D' : spanFrom(from), from);

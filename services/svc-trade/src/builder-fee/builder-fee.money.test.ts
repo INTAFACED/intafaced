@@ -121,7 +121,7 @@ beforeEach(() => {
 const venue = () => door.venue();
 const routedOrders = (venueId: string, ids: readonly string[]) => actions.builderFeeOrders(venueId, ids);
 const ourOrders = (venueId: string, acct: { owner: string; subAccount: string | null }, ids: readonly string[]) =>
-  actions.sentBuilderFeeOrders(venueId, acct, ids);
+  actions.builderFeeSharesOf(venueId, acct, ids);
 const deps = () => ({ venue, ledger, store, routedOrders, ourOrders, builder: BUILDER.address, now: () => new Date(TEST_NOW_MS) });
 const period = () => [start, new Date(TEST_NOW_MS + 60_000)] as const;
 const market = async (symbol: string) => (await (await venue()).markets(null)).value.find((m) => m.symbol === symbol)!;

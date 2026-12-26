@@ -19,6 +19,6 @@ export function useAgainAfter(market: MarketId | null, closedAt: Time | null): (
 }
 /** The same for a page that knows the trade by its steps. */
 export const lostOf = (d: Deal | null): Lost | null =>
-  d?.is === 'closed' && d.openedAt !== null && d.closedAt !== null
+  d?.is === 'closed' && d.openedAt !== null && d.closedAt !== null && d.net !== null
     ? { market: d.market, openedAt: d.openedAt, closedAt: d.closedAt, result: d.net }
     : null;

@@ -1,5 +1,6 @@
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import { answeredAgain, watchLink } from '../../../data/feed-link';
+import { pageAway } from '../../../data/page-away';
 import { paceStartsAfresh, pacedPaint, type PacedPaint } from '../../../data/paint-pace';
 import { clearsWithAccount } from '../../../shared/account-stands';
 import { accountMoved, watchAccountMoves, type AccountPart } from './account-moves';
@@ -199,8 +200,6 @@ function isAccountFlat(owner: string | null): boolean {
   );
 }
 
-const pageHidden = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden';
-
 type Kept = { readonly goodAt: number; readonly snapshot: SharedRead<unknown> };
 const lastAnswers = new Map<string, Kept>();
 type Ahead = { readonly controller: AbortController; readonly answer: Promise<ApiResult<unknown> | null> };
@@ -375,7 +374,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
 
 function scheduleNext(entry: Entry, waitMs: number) {
   clearTimeout(entry.timer);
-  if (pageHidden()) {
+  if (pageAway()) {
     entry.timer = undefined;
     entry.pausedHidden = true;
     return;
@@ -452,7 +451,7 @@ function standsFor({ read, heardAt }: NonNullable<Entry['live']>, entry: Entry):
 function park(entry: Entry, live: NonNullable<Entry['live']>, firstMs = QUIET_LIVE_MS) {
   entry.parked = true;
   clearTimeout(entry.timer);
-  if (pageHidden()) {
+  if (pageAway()) {
     entry.timer = undefined;
     entry.pausedHidden = true;
     return;
@@ -460,7 +459,7 @@ function park(entry: Entry, live: NonNullable<Entry['live']>, firstMs = QUIET_LI
   entry.pausedHidden = false;
   const readOnceQuiet = (ms: number) => {
     entry.timer = setTimeout(() => {
-      if (pageHidden()) {
+      if (pageAway()) {
         entry.timer = undefined;
         entry.pausedHidden = true;
         return;
@@ -819,9 +818,9 @@ function arm(entry: Entry) {
 
 let unlink: (() => void) | null = null;
 function watchTheLink(): () => void {
-  let hiddenAt: number | null = pageHidden() ? Date.now() : null;
+  let hiddenAt: number | null = pageAway() ? Date.now() : null;
   const visibilityChanged = () => {
-    if (pageHidden()) {
+    if (pageAway()) {
       hiddenAt ??= Date.now();
       for (const entry of entries.values()) {
         if (entry.timer !== undefined) {

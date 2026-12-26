@@ -1,0 +1,244 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, relative } from 'node:path';
+import { promisify } from 'node:util';
+import EmbeddedPostgres from 'embedded-postgres';
+import { until } from './wait.js';
+
+/** The folder of the package with the Postgres for this kind of computer. */
+function binaries(): string {
+  const embedded = createRequire(import.meta.url).resolve('embedded-postgres');
+  const name = `@embedded-postgres/${process.platform === 'win32' ? 'windows' : process.platform}-${process.arch}`;
+  return join(dirname(createRequire(embedded).resolve(name)), '..');
+}
+
+/**
+ * Makes `embedded-postgres` start on Linux when its install step was blocked. It does what that step does, by the package's own list, and
+ * nothing on Windows or where it has been done already.
+ */
+async function linkLibraries(): Promise<void> {
+  if (process.platform === 'win32') return;
+  const root = binaries();
+  const links: { source: string; target: string }[] = JSON.parse(await readFile(join(root, 'native', 'pg-symlinks.json'), 'utf8'));
+  for (const { source, target } of links) {
+    const at = join(root, target);
+    await symlink(relative(dirname(at), join(root, source)), at).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== 'EEXIST') throw err;
+    });
+  }
+}
+
+/** A port nobody uses at this moment. */
+export async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => (typeof address === 'object' && address ? resolve(address.port) : reject(new Error('no port'))));
+    });
+  });
+}
+
+export interface StartOptions {
+  /**
+   * Says on stderr which statement took more than three seconds, who waited more than two for a lock, and what a deadlock was about. A test on
+   * a fast computer passes in spite of them. Off, unless `POSTGRES_REPORTS=1` is set.
+   */
+  readonly reports?: boolean;
+}
+const REPORTS = ['log_min_duration_statement=3000', 'log_lock_waits=on', 'deadlock_timeout=2s'];
+
+export interface LocalPostgres {
+  /** The address of a new, empty database on this server. */
+  database(name: string): Promise<string>;
+  stop(): Promise<void>;
+}
+
+const OWNER = 'owner.pid';
+const run = promisify(execFile);
+const remove = (dir: string): Promise<void> => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+function alive(pid: number): boolean {
+  if (!(pid > 0)) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The number is the first thing in either file. */
+const pidIn = async (file: string): Promise<number> => parseInt(await readFile(file, 'utf8').catch(() => ''), 10);
+export const serverOf = (dir: string): Promise<number> => pidIn(join(dir, 'data', 'postmaster.pid'));
+
+export interface PostgresProcess {
+  readonly pid: number;
+  readonly parent: number;
+  readonly command: string;
+}
+/** Every Postgres process on this computer. The helpers of a server name no folder: only their parent says whose they are. */
+export async function postgresProcesses(): Promise<PostgresProcess[]> {
+  const [program, args]: [string, string[]] =
+    process.platform === 'win32'
+      ? [
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-Command',
+            `Get-CimInstance Win32_Process -Filter "Name='postgres.exe'" | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }`,
+          ],
+        ]
+      : ['ps', ['-A', '-o', 'pid=,ppid=,args=']];
+  const { stdout } = await run(program, args, { maxBuffer: 1 << 26, windowsHide: true });
+  return [...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*postgres.*)$/gim)].map(([, pid, parent, command = '']) => ({
+    pid: Number(pid),
+    parent: Number(parent),
+    command,
+  }));
+}
+
+/**
+ * Ends the server that runs on this folder, and its helpers. Postgres has a way of its own to do that, and only that ends all of them. By
+ * force, which is all that `embedded-postgres` knows on Windows, helpers can stay behind for ever.
+ */
+async function shutDown(dir: string): Promise<void> {
+  const pid = await serverOf(dir);
+  if (pid > 0) await askToStop(dir, pid);
+  // The program that makes the folder, and a server that has not written its number down yet, are only known by the folder in their command.
+  const none = (left: number): boolean => left === 0;
+  await until('every process on this folder to be gone', () => endAll(basename(dir), pid), { good: none, seconds: 30, everyMs: 20 });
+}
+
+/** The way of its own. By force only what that has left. */
+async function askToStop(dir: string, pid: number): Promise<void> {
+  if (alive(pid)) {
+    const control = join(binaries(), 'native', 'bin', process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl');
+    await run(control, ['stop', '-D', join(dir, 'data'), '-m', 'fast', '-w', '-t', '30'], { windowsHide: true }).catch(() => undefined);
+  }
+  end([pid]);
+}
+
+/** Ends by force what runs on this folder, helpers included, and says how many there were. */
+async function endAll(name: string, server: number): Promise<number> {
+  const left = await postgresProcesses().catch(() => null);
+  // This computer cannot start one more process now, so nobody knows. What `askToStop` did has to do.
+  if (left === null) return 0;
+  return end(left.filter((p) => p.pid !== process.pid && (p.parent === server || p.command.includes(name))).map((p) => p.pid));
+}
+function end(pids: number[]): number {
+  const left = pids.filter(alive);
+  for (const pid of left) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // It has just ended by itself.
+    }
+  }
+  return left.length;
+}
+
+/** A run that was killed, by a timeout for example, cannot clean up. The next one does: only folders of these tests whose run is gone. */
+async function sweep(prefix: string): Promise<void> {
+  for (const name of await readdir(tmpdir())) {
+    if (!name.startsWith(prefix)) continue;
+    const dir = join(tmpdir(), name);
+    const owner = await pidIn(join(dir, OWNER));
+    if (!(owner > 0) || alive(owner)) continue;
+    try {
+      // The number may belong to somebody else by now. Then there is nothing of ours to end.
+      const server = await serverOf(dir);
+      const taken = alive(server) && !(await postgresProcesses()).some((p) => p.pid === server && p.command.includes(name));
+      if (!taken) await shutDown(dir);
+      await remove(dir);
+    } catch {
+      // The run after this one tries again.
+    }
+  }
+}
+
+/**
+ * A Postgres of its own on a free port, in a folder of its own that is gone afterwards. Never the one that is already running on this machine.
+ * `feature`: whose it is, so that one feature never clears away what belongs to another.
+ */
+export async function startPostgres(
+  feature: string,
+  { reports = process.env.POSTGRES_REPORTS === '1' }: StartOptions = {},
+): Promise<LocalPostgres> {
+  const prefix = `${feature}-pg-`;
+  await sweep(prefix);
+  await linkLibraries();
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  await writeFile(join(dir, OWNER), String(process.pid));
+  const port = await freePort();
+  const server = new EmbeddedPostgres({
+    databaseDir: join(dir, 'data'),
+    user: 'postgres',
+    password: 'postgres',
+    port,
+    persistent: true,
+    initdbFlags: ['--encoding=UTF8', '--locale=C'],
+    // Nobody copies this database, so it need not write everything twice.
+    postgresFlags: [
+      'wal_level=minimal',
+      'max_wal_senders=0',
+      'max_wal_size=64MB',
+      'min_wal_size=32MB',
+      ...(reports ? REPORTS : []),
+    ].flatMap((flag) => ['-c', flag]),
+    onLog: (text: string) => {
+      if (!reports) return;
+      for (const line of text.split('\n'))
+        if (/duration:|still waiting|deadlock/.test(line)) process.stderr.write(`POSTGRES ${line.trim()}\n`);
+    },
+    onError: () => undefined,
+  });
+  let stopped: Promise<void> | undefined;
+  const cleanUp = async (): Promise<void> => {
+    // The library listens for the first Ctrl+C only. With nobody listening, a second one would end the program in the middle of this.
+    const hold = (): void => undefined;
+    process.on('SIGINT', hold);
+    try {
+      await shutDown(dir);
+      Reflect.set(server, 'process', undefined);
+      // `owner.pid` goes last. Without it the next start would not know that it may clear this folder away.
+      await remove(join(dir, 'data'));
+      await remove(dir);
+    } finally {
+      process.off('SIGINT', hold);
+    }
+  };
+  /** Once, however often and by whomever it is asked for. */
+  const stop = (): Promise<void> => (stopped ??= cleanUp());
+  /**
+   * This reaches into the library, so its version is pinned exactly: `embedded-postgres` 16.16.0-beta.19. Whoever updates it looks at both of
+   * these again, and runs the tests of Ctrl+C.
+   * - On Ctrl+C it calls `stop` of every server and ends the program when they are through, after five seconds at the latest. It does not wait
+   *   for anything else. So its `stop` has to be ours, or the folder stays.
+   * - `process` is the server it has started. It would end it once more, by its number, and wait for an exit that has passed.
+   */
+  let ending = false;
+  server.stop = () => {
+    ending = true;
+    return stop().catch(() => undefined);
+  };
+  try {
+    await server.initialise();
+    await server.start();
+  } catch (err) {
+    await stop().catch(() => undefined);
+    // On Ctrl+C the library ends the program now. An error would do that first, with a page of text about nothing.
+    if (ending) await new Promise(() => undefined);
+    throw err;
+  }
+  return {
+    database: async (name) => {
+      await server.createDatabase(name);
+      return `postgres://postgres:postgres@127.0.0.1:${port}/${name}`;
+    },
+    stop,
+  };
+}

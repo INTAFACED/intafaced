@@ -9,6 +9,9 @@ import {
   isTriggerEntry,
   triggerEntryProblem,
   venueClientOrderId,
+  triggerChangeRule,
+  builderFeeOnOrder,
+  builderFeeSharesProblem,
   type AsOf,
   type MaybeKnown,
   type PlaceUserOrderIntent,
@@ -27,7 +30,7 @@ import {
   type VenueTimeInForce,
   type VenueLegOutcome,
   type VenueAccountMode,
-  triggerChangeRule,
+  type OrderBuilderFee,
 } from '@intafaced/venue-contracts';
 import {
   BPS_PER_X,
@@ -506,22 +509,31 @@ function triggerWire(
   return { isMarket: intent.type === 'market', triggerPx: toWire(trigger.price), tpsl: trigger.role === 'take_profit' ? 'tp' : 'sl' };
 }
 
-type BuilderFee = NonNullable<PlaceUserOrderIntent['builderFee']>;
-
-function builderWire(venueId: string, fee: BuilderFee): Record<string, MsgpackValue> {
+/**
+ * External: the venue hashes `b, f, s`, and `b, s` inside each part, in this order: any other recovers a different signer (asked on its test
+ * network, 22 Dec 2026). Without parts the action is byte for byte `b, f`.
+ */
+function builderWire(venueId: string, fee: OrderBuilderFee): Record<string, MsgpackValue> {
   const f = bpsToTenths(fee.feeBps);
   if (f === null || f < 0) throw refusal(venueId, 'not_offered', 'the builder fee must be a whole number of tenths of a basis point');
-  return { b: fee.builder.toLowerCase(), f };
+  const problem = builderFeeSharesProblem(fee);
+  if (problem) throw refusal(venueId, 'not_offered', problem);
+  const { builder: b, shares } = builderFeeOnOrder(fee);
+  return shares ? { b, f, s: shares.map((one) => ({ b: one.address, s: one.perHundredThousand })) } : { b, f };
 }
 
-function togetherBuilderFee(venueId: string, orders: readonly PlaceUserOrderIntent[]): BuilderFee | null {
+const sharesText = (fee: OrderBuilderFee): string => JSON.stringify(builderFeeOnOrder(fee).shares ?? []);
+
+function togetherBuilderFee(venueId: string, orders: readonly PlaceUserOrderIntent[]): OrderBuilderFee | null {
   const first = orders[0]?.builderFee ?? null;
   for (const order of orders) {
     const fee = order?.builderFee ?? null;
     const same =
       fee === null || first === null
         ? fee === first
-        : fee.builder.toLowerCase() === first.builder.toLowerCase() && compare(fee.feeBps, first.feeBps) === 0;
+        : fee.builder.toLowerCase() === first.builder.toLowerCase() &&
+          compare(fee.feeBps, first.feeBps) === 0 &&
+          sharesText(fee) === sharesText(first);
     if (!same)
       throw refusal(venueId, 'not_offered', 'orders signed together carry one builder fee: these differ, so sign each order on its own');
   }
@@ -752,7 +764,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
                 : null,
       typedData: built.typedData,
       digest: typedDataDigest(built.typedData),
-      builderFee: fee ? { builder: fee.builder.toLowerCase(), feeBps: fee.feeBps } : null,
+      builderFee: fee ? builderFeeOnOrder(fee) : null,
       preparedAt: this.clock(),
       expiresAtMs: built.expiresAfter ?? Number(nonce) + NONCE_WINDOW_MS,
       ...(built.expiresAfter === undefined ? {} : { signedExpiryMs: built.expiresAfter }),

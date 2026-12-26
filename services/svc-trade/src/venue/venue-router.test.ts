@@ -63,8 +63,10 @@ function gate(): VenueRoutingGate {
   };
 }
 
-function router(published: { builder?: typeof BUILDER | null; builderAddress?: string | null } = {}) {
-  const store = new InMemoryPreparedActionStore();
+function router(
+  published: { builder?: typeof BUILDER | null; builderAddress?: string | null } = {},
+  store = new InMemoryPreparedActionStore(),
+) {
   const listings = gate();
   const doors = servers.map(
     (s) =>
@@ -131,5 +133,43 @@ describe('UserVenueRouter', () => {
     expect((await sim(A).builderFeeApproval(account, BUILDER.address)).value).toBe(0n);
     const again = await bd.prepare(USER, { owner, signer, intent: revoke, actionKey: `builder-revoke:${owner}:${A}:j30` });
     expect(again).toMatchObject({ actionKey: rv.actionKey, reused: true, signed: true, lastOutcome: { definite: true, accepted: true } });
+  });
+
+  // Catches: an app that asks for ever about an order at an exchange that was taken off, and never lets its market go (#19001, #19076).
+  it('an action for a venue that is no longer connected ends once, and is never judged by the one of today', async () => {
+    const { router: both, store } = router();
+    const b = await both.door(B);
+    const make = async (tag: string) => {
+      const clientOrderKey = `order:${owner}:former:${tag}`;
+      const intent = {
+        kind: 'place_order' as const,
+        symbol: 'BTC-USDC',
+        side: 'buy' as const,
+        type: 'limit' as const,
+        amount: parseAmount('0.01'),
+        price: parseAmount('50000'),
+        timeInForce: 'GTC' as const,
+        reduceOnly: false,
+        clientOrderKey,
+        builderFee: null,
+      };
+      return b.prepare(USER, { owner, signer: { role: 'owner', address: owner }, intent });
+    };
+    const lost = await make('lost');
+    await store.signOnce(USER.userId, lost.actionKey, await sign(lost.prepared), new Date(TEST_NOW_MS));
+    const unsigned = await make('unsigned');
+
+    const [a] = router({}, store).doors;
+    const only = new UserVenueRouter({ doors: [a!], store, now: () => new Date(TEST_NOW_MS) });
+    const state = async (key: string) => (await only.settle(USER, key)).state;
+    // Until it has told its name, the one that is there may still be the one that was asked.
+    const deaf = vi.spyOn(a!, 'venue').mockRejectedValue(new Error('unreachable'));
+    expect(await state(lost.actionKey)).toBe('waiting');
+    deaf.mockRestore();
+    expect(await state(lost.actionKey)).toBe('elsewhere');
+    expect(await state(unsigned.actionKey)).toBe('never_sent');
+    await expect(only.settle({ ...USER, userId: '22222222-2222-4222-8222-2222222228a2' }, lost.actionKey)).rejects.toMatchObject({
+      code: 'trade.venue_action_unknown',
+    });
   });
 });

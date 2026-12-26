@@ -13,5 +13,5 @@ it('takes coins that were sold for no part of a trade', () => {
   expect(closedParts({ closed: '-3', sold: '12.5' })).toBe(true);
 });
 it('never says that none ended where the exchange no longer lists them all', () => {
-  expect(noneEnded({ parts: true, untold: true, when: 'yet' })).toBe('The exchange no longer lists every trade');
+  expect(noneEnded({ parts: true, untold: true, when: 'yet' })).toBe('The exchange no longer lists every trade in full');
 });

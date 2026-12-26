@@ -2097,7 +2097,11 @@ export class UserVenueDoor {
     const symbols = [...new Set(ask.symbols)].filter((symbol) => shown.has(symbol));
     if (requestLane() === 'person') for (const symbol of symbols) this.lookedAt.set(symbol, now.getTime());
     try {
-      if (venue.pastPrices) return await venue.pastPrices(symbols, ask.every, ask.count);
+      if (venue.pastPrices) {
+        // after a break in the venue's line this is a while ago, and whoever counts with the last close has to know
+        const { asOf, reportedAt, value } = await venue.pastPrices(symbols, ask.every, ask.count);
+        return { asOf: reportedAt ?? asOf, value };
+      }
     } catch (err) {
       if (!(err instanceof VenueRefusalError)) throw err;
       if (err.refusal.code !== 'not_offered') return { asOf: now, value: [] };
@@ -3872,9 +3876,10 @@ export class UserVenueDoor {
 
   /**
    * What became of an action whose answer never came back. One that was never sent is withdrawn first, under the same claim
-   * as sending, so the answer `never_sent` stays true: a submit that arrives later finds it withdrawn.
+   * as sending, so the answer `never_sent` stays true: a submit that arrives later finds it withdrawn. `ofFormerVenue`: it was
+   * signed for a venue that is no longer connected here, so only what our own books say of it counts, and this venue isn't asked.
    */
-  async settleUnanswered(principal: Principal, actionKey: string): Promise<VenueActionSettled> {
+  async settleUnanswered(principal: Principal, actionKey: string, ofFormerVenue = false): Promise<VenueActionSettled> {
     const key = (actionKey ?? '').trim();
     const row = key ? await this.deps.store.find(principal.userId, key) : null;
     if (!row || !(await this.signedByThePerson(principal, row.prepared)))
@@ -3882,7 +3887,7 @@ export class UserVenueDoor {
     const unsent = await this.withdrawUnsent(principal, key);
     if (unsent === 'withdrawn' || unsent === 'refused') return { state: 'never_sent', detail: null };
     if (unsent !== 'signed') return { state: 'waiting', detail: null };
-    if (row.prepared.intent.kind === 'place_order') {
+    if (row.prepared.intent.kind === 'place_order' && !ofFormerVenue) {
       const { state, refusal } = await this.orderByKey(principal, key);
       if (state === 'refused') return refusal?.code === 'nonce_rejected' ? LAPSED : { state, detail: refusal?.detail ?? null };
       return { state: state === 'accepted' ? state : 'waiting', detail: null };
@@ -3893,6 +3898,7 @@ export class UserVenueDoor {
       const said = last.accepted ? saidOfOrders(signed.prepared.intent, last) : last;
       return said.accepted ? { state: 'accepted', detail: null } : { state: 'refused', detail: said.refusal.detail };
     }
+    if (ofFormerVenue) return { state: 'elsewhere', detail: null };
     // Asked for the time first: an order that isn't there after its deadline can't arrive any more.
     const over = await this.cannotLand(signed.prepared, this.deps.now());
     const stands = await this.actionStands(signed.prepared, over);

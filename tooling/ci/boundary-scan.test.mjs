@@ -11,6 +11,7 @@ import {
   checkReaderPackage,
   checkAsker,
   checkReaderUse,
+  checkRecorder,
   checkSchemaTs,
   checkSource,
   findCycles,
@@ -282,6 +283,26 @@ test('the reader of public prices can only read', () => {
   eq(checkReaderPackage(json), [], 'its package.json');
   eq(checkReaderPackage({ ...json, dependencies: { ...json.dependencies, viem: '2' } }).length, 1, 'one more dependency');
   eq(checkReaderPackage({ ...json, exports: { ...json.exports, './door': './dist/door.js' } }).length, 1, 'a second entry');
+});
+
+const RECORDER_CLIENT = 'services/svc-trader-record/src/venue/client.ts';
+test("the trader's record can only read: one file connects, one holds the key that seals a file, and nothing signs an order", () => {
+  const client = readFileSync(join(import.meta.dirname, '../..', RECORDER_CLIENT), 'utf8');
+  const elsewhere = 'services/svc-trader-record/src/domain/a.ts';
+  eq(checkRecorder(client, RECORDER_CLIENT), [], 'the file that connects, as it is');
+  for (const planted of [
+    "const { send } = await import(`${'viem'}`);",
+    "import { privateKeyToAccount } from 'viem/accounts';",
+    "import { secp256k1 } from '@noble/curves/secp256k1';",
+    "import { VenueUser } from '@intafaced/venue-hyperliquid';",
+    "import { request } from 'node:https';",
+    'await this.ask(`${this.places.venueUrl}/exchange`, { request });',
+    "const body = { method: 'eth_sendRawTransaction' };",
+  ])
+    eq(checkRecorder(`${client}\n${planted}`, RECORDER_CLIENT).length > 0, true, planted);
+  for (const planted of ['await fetch(url);', 'const f = globalThis["fet" + "ch"];', 'new WebSocket(url);', 'createPrivateKey(pem);'])
+    eq(checkRecorder(planted, elsewhere).length, 1, planted);
+  eq(checkRecorder("import { EXCHANGE } from '../exchange.js';\nBuffer.from('viem', 'utf8');", elsewhere), [], 'an ordinary file');
 });
 
 const ACCOUNT_DOOR = 'packages/account-reader/src/door.ts';

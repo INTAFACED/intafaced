@@ -38,6 +38,7 @@ import './boxes.css';
 import './narrow.css';
 import { DeskSeat } from '../../../base/desk-entry';
 import { keys } from '../../../base/keys';
+import { nextFrame } from '../../../base/windows';
 
 function MarketBar({ market }: { market: string }) {
   const preview = usePreviewMarket(),
@@ -351,8 +352,7 @@ const Content = memo(function Content({
   useEffect(() => {
     if (ready || !shown) return;
     const win = hand.slots.get(id)?.ownerDocument.defaultView ?? window;
-    const raf = win.requestAnimationFrame(() => startTransition(() => hydrate(true)));
-    return () => win.cancelAnimationFrame(raf);
+    return nextFrame(() => startTransition(() => hydrate(true)), win);
   }, [ready, shown, hand, id]);
   const tabs = g && g.tabs.length > 1;
   const frame = useMemo(

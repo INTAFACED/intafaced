@@ -19,17 +19,18 @@ We have no order book of our own: its server left the code on 23 December 2026 (
 
 One Postgres schema and role per service. Three are Rust under `crates/`: `svc-bank`, `svc-ledger` (the only balance store), `svc-tax`. The others are TypeScript under `services/`. The beta starts only the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`.
 
-| Service        | Owns (extend, do not copy)                                                                                                                               |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `svc-identity` | Accounts, sessions, passkeys, API keys, KYC, rank.                                                                                                       |
-| `svc-edge`     | Turns a bearer token into the signed principal every service requires.                                                                                   |
-| `svc-trade`    | Listings, the order lifecycle, the door to outside venues, and fees; matches nothing.                                                                    |
-| `svc-ws`       | Public depth and trade stream, plus the authenticated private channels.                                                                                  |
-| `svc-pay`      | Merchant payments and settlement into the ledger.                                                                                                        |
-| `svc-notify`   | Bus events to inbox rows and channels; price alerts.                                                                                                     |
-| `svc-support`  | Tickets and knowledge base.                                                                                                                              |
-| `svc-ops`      | Invitation enquiries, Home's owner values, valuation prices, and the staff desks for holds, reversals, restore, alerts and compliance; not a money book. |
-| `svc-protocol` | Non-custodial smart accounts and Solidity; the venue contract stays `audited: false`.                                                                    |
-| `svc-indexer`  | Chain read models; posts no ledger transaction.                                                                                                          |
+| Service             | Owns (extend, do not copy)                                                                                                                               |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `svc-identity`      | Accounts, sessions, passkeys, API keys, KYC, rank.                                                                                                       |
+| `svc-edge`          | Turns a bearer token into the signed principal every service requires.                                                                                   |
+| `svc-trade`         | Listings, the order lifecycle, the door to outside venues, and fees; matches nothing.                                                                    |
+| `svc-ws`            | Public depth and trade stream, plus the authenticated private channels.                                                                                  |
+| `svc-pay`           | Merchant payments and settlement into the ledger.                                                                                                        |
+| `svc-notify`        | Bus events to inbox rows and channels; price alerts.                                                                                                     |
+| `svc-support`       | Tickets and knowledge base.                                                                                                                              |
+| `svc-trader-record` | A signed record of a public trading account. Reads only; one instance.                                                                                   |
+| `svc-ops`           | Invitation enquiries, Home's owner values, valuation prices, and the staff desks for holds, reversals, restore, alerts and compliance; not a money book. |
+| `svc-protocol`      | Non-custodial smart accounts and Solidity; the venue contract stays `audited: false`.                                                                    |
+| `svc-indexer`       | Chain read models; posts no ledger transaction.                                                                                                          |
 
 Money: services reach balances only through `packages/ledger-client` (`ReadOnlyLedgerClient` has no write method) with a business key. Every post takes `FOR UPDATE` on the single `chain_tip` row, so posting is one serial line; a failed scheduled reconciliation writes the platform-wide posting freeze. Only a proven mismatch, or N consecutive incomplete proofs (`reconcile_unproven`, default 3), freezes posting.

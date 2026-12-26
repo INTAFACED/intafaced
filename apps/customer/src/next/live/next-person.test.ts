@@ -116,3 +116,19 @@ it('keeps the wallet of the same person: when their page opens again, and in ano
   again.pageSession.commit(person(ANN));
   await vi.waitFor(() => expect(again.owner.read()).toEqual({ address: HERS, unknown: false }));
 });
+
+// Catches: somebody who has a sign-in after all, and stays a visitor on the desk that Chrome drew for one before the server had answered. And a page of
+// anybody else that calls them a visitor while that is still being asked.
+it('is a visitor’s before the answer only where the page opened as one, and theirs as soon as they are in', async () => {
+  for (const ahead of [false, true]) {
+    const { owner, pageSession } = await opens(null);
+    const { who } = await import('./account');
+    if (ahead) (await import('./services')).beginAsVisitor();
+    expect(pageSession.getState().restoring).toBe(true);
+    expect(who.read()).toMatchObject(ahead ? { is: 'known', value: { as: 'visitor' } } : { is: 'loading' });
+    expect(owner.read()).toEqual({ address: null, unknown: !ahead });
+    pageSession.commit(person(ANN));
+    expect(who.read()).toMatchObject({ is: 'known', value: { as: 'person' } });
+    expect(owner.read()).toEqual({ address: null, unknown: true });
+  }
+});

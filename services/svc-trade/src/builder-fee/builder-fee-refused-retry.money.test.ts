@@ -58,7 +58,11 @@ describe('postBuilderFees: a refused fill is tried again on the next run (#10046
 
     const ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
     const store = new InMemoryBuilderFeeStore(() => [{ userId: USER, account, since: t0 }]);
-    const ourOrders = async () => new Set(['cloid-1', 'cloid-2']);
+    const ourOrders = async () =>
+      new Map([
+        ['cloid-1', []],
+        ['cloid-2', []],
+      ]);
 
     let newcoinUnknown = true;
     const flakyLedger = {
@@ -134,7 +138,7 @@ describe('postBuilderFees: a refused fill is tried again on the next run (#10046
         venue: async () => venue,
         ledger: tradeLedgerOver(retrying),
         store,
-        ourOrders: async () => new Set(['cloid-r']),
+        ourOrders: async () => new Map([['cloid-r', []]]),
         now: () => now,
       });
 

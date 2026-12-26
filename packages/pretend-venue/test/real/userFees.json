@@ -1,0 +1,55 @@
+{
+  "dailyUserVlm": [
+    {
+      "date": "2026-12-23",
+      "userCross": "52912.49",
+      "userAdd": "60.5",
+      "exchange": "9677128.7300000004"
+    }
+  ],
+  "feeSchedule": {
+    "cross": "0.00045",
+    "add": "0.00015",
+    "spotCross": "0.0007",
+    "spotAdd": "0.0004",
+    "tiers": {
+      "vip": [
+        {
+          "ntlCutoff": "5000000.0",
+          "cross": "0.0004",
+          "add": "0.00012",
+          "spotCross": "0.0006",
+          "spotAdd": "0.0003",
+          "trialMinAccountValue": "1000.0"
+        }
+      ],
+      "mm": [
+        {
+          "makerFractionCutoff": "0.005",
+          "add": "-0.00001",
+          "trialMinAccountValue": "300000.0"
+        }
+      ]
+    },
+    "referralDiscount": "0.04",
+    "stakingDiscountTiers": [
+      {
+        "bpsOfMaxSupply": "0.0",
+        "discount": "0.0"
+      }
+    ]
+  },
+  "userCrossRate": "0.00045",
+  "userAddRate": "0.00015",
+  "userSpotCrossRate": "0.0007",
+  "userSpotAddRate": "0.0004",
+  "activeReferralDiscount": "0.0",
+  "trial": null,
+  "tokenToFeeTrialEscrow": [],
+  "nextTrialAvailableTimestamp": null,
+  "stakingLink": null,
+  "activeStakingDiscount": {
+    "bpsOfMaxSupply": "0.0",
+    "discount": "0.0"
+  }
+}

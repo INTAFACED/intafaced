@@ -237,9 +237,10 @@ export class Candles {
 
   /**
    * What is held of a chart after at most `patienceMs`, and until when it is whole. What it still misses then is read for the next time.
-   * With nothing held it waits.
+   * With nothing held it waits. Whoever can do without the last `goodForMs` gets it at once, and what it misses is read behind everything
+   * somebody waits for: after a break in the live line, a list of twenty markets used up what the chart in front of a person needed.
    */
-  async soFar(ask: CandleAsk, patienceMs = 0): Promise<CandlesSoFar> {
+  async soFar(ask: CandleAsk, patienceMs = 0, goodForMs = 0): Promise<CandlesSoFar> {
     if (ask.signal?.aborted) throw new MarketReaderError('aborted', 'the read was cancelled');
     const market = this.market(ask.coin);
     const { chart, job, endMs } = this.heldFor(market, ask);
@@ -247,7 +248,11 @@ export class Candles {
       if (ask.turn === 'replay') throw new MarketReaderError('busy', 'this chart is on its way', this.source.waitMs());
       return { rows: await this.rows(ask), wholeToMs: endMs };
     }
-    if (job !== null && patienceMs > 0) {
+    // without the bar that was open then, nobody can tell a quiet time from one that wasn't kept
+    const openMs = openOf(chart)(chart.wholeToMs) ?? chart.fromMs;
+    const wholeToMs = job === null ? endMs : (chart.rows.at(-1)?.openMs ?? 0) >= openMs ? chart.wholeToMs : openMs;
+    const goodEnough = endMs - wholeToMs <= goodForMs;
+    if (job !== null && patienceMs > 0 && !goodEnough) {
       job.want(ask.turn);
       const detach = job.attach(ask.turn, ask.signal);
       try {
@@ -260,12 +265,8 @@ export class Candles {
       return this.soFar(ask);
     }
     if (ask.turn !== 'later' && ask.turn !== 'replay') chart.usedMs = this.clock();
-    const rows = chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
-    if (job === null) return { rows, wholeToMs: endMs };
-    job.want(ask.turn);
-    // without the bar that was open then, nobody can tell a quiet time from one that wasn't kept
-    const openMs = openOf(chart)(chart.wholeToMs) ?? chart.fromMs;
-    return { rows, wholeToMs: (chart.rows.at(-1)?.openMs ?? 0) >= openMs ? chart.wholeToMs : openMs };
+    job?.want(goodEnough ? 'later' : ask.turn);
+    return { rows: chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs), wholeToMs };
   }
 
   /** The chart held for this, null when it doesn't reach back that far, and the read it still misses. */
@@ -719,7 +720,8 @@ export class Candles {
     const want = (again: ReadTurn) => {
       if (again !== 'replay') pinnedByLive = true;
       if (asked) asked.want(again);
-      else turn = again;
+      // `later` never takes back that somebody waits for it
+      else if (again !== 'later') turn = again;
     };
     const attach = (waiterTurn: ReadTurn, signal?: AbortSignal): (() => void) => {
       if (waiterTurn !== 'replay') {

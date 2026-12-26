@@ -1,14 +1,28 @@
-import { formatAmount, refusedWith } from '@intafaced/ledger-client';
+import { formatAmount, refusedWith, type Amount } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
-import { VenueRefusalError, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
+import { splitBuilderFee, VenueRefusalError, type UserVenue, type UserVenueAccount, type UserVenueFill } from '@intafaced/venue-contracts';
 import type { AccountPace } from '../venue/account-pace.js';
+import type { BuilderFeeSharesByOrder } from '../venue/prepared-action-store.js';
 import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore } from './builder-fee-store.js';
+
+export type OurOrders = (
+  venueId: string,
+  account: UserVenueAccount,
+  venueClientOrderIds: readonly string[],
+) => Promise<BuilderFeeSharesByOrder>;
+
+/** What is ours of one fill's fee, by the order it belongs to. Null: not an order of ours. */
+export function ourPartOf(fill: Pick<UserVenueFill, 'builderFee' | 'venueClientOrderId'>, ours: BuilderFeeSharesByOrder): Amount | null {
+  const shares = fill.venueClientOrderId === null ? undefined : ours.get(fill.venueClientOrderId);
+  return shares ? splitBuilderFee(fill.builderFee, shares).kept : null;
+}
 
 export interface BuilderFeePosterDeps {
   readonly venue: () => Promise<UserVenue>;
   readonly ledger: RecipePoster;
   readonly store: BuilderFeeStore;
-  readonly ourOrders: (venueId: string, account: UserVenueAccount, venueClientOrderIds: readonly string[]) => Promise<ReadonlySet<string>>;
+  /** The orders of ours among these, each with the parts of its fee that the venue credits to others: only what is left is booked. */
+  readonly ourOrders: OurOrders;
   readonly onStop?: (stop: BuilderFeeStop) => void;
   readonly now: () => Date;
   readonly pace?: AccountPace;
@@ -128,25 +142,28 @@ async function postAll(
         userId,
         account,
         assetId: fill.feeAsset,
-        amount: fill.builderFee,
         filledAt: fill.filledAt,
       };
-      if (fill.venueClientOrderId === null || !ours.has(fill.venueClientOrderId)) {
-        await deps.store.record({ ...base, status: 'not_our_order', refusalCode: null, ledgerTxId: null }, deps.now());
+      const amount = ourPartOf(fill, ours);
+      if (amount === null) {
+        await deps.store.record(
+          { ...base, amount: fill.builderFee, status: 'not_our_order', refusalCode: null, ledgerTxId: null },
+          deps.now(),
+        );
         notOurOrder += 1;
         continue;
       }
       try {
         const tx = await deps.ledger.postRecipe({
           recipe: 'builderFeeEarn',
-          input: { venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: formatAmount(fill.builderFee), userId },
+          input: { venueId, venueAccount, fillId: fill.fillId, assetId: fill.feeAsset, amount: formatAmount(amount), userId },
         });
-        await deps.store.record({ ...base, status: 'posted', refusalCode: null, ledgerTxId: tx.id }, deps.now());
+        await deps.store.record({ ...base, amount, status: 'posted', refusalCode: null, ledgerTxId: tx.id }, deps.now());
         posted += 1;
       } catch (error) {
         const code = ledgerRefusalCode(error);
         if (code === null) throw error;
-        await deps.store.record({ ...base, status: 'refused', refusalCode: code, ledgerTxId: null }, deps.now());
+        await deps.store.record({ ...base, amount, status: 'refused', refusalCode: code, ledgerTxId: null }, deps.now());
         refused += 1;
       }
     }

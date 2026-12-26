@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,6 +43,25 @@ export function refuseLiveFilesUnderTest(dir) {
 // The front and the build archiver both need an explicit opt-in on a test stack.
 export function rewindOptedIn(env = process.env) {
   return env.BETA_REWIND === '1' && env.INTAFACED_MONEY_MODE === 'test' && env.APP_ENV === 'beta';
+}
+
+/** What the beta's host writes into its front's unit, so that setting up the box again can't switch the recorder off unseen. */
+export const REWIND_SETTINGS = Object.freeze({ BETA_REWIND: '1', INTAFACED_MONEY_MODE: 'test', APP_ENV: 'beta' });
+
+/** Whether this machine's beta records. Its own environment overrules the settings: real money, production or BETA_REWIND=0 there refuse. */
+export function hostRecords(env = process.env) {
+  return rewindOptedIn({ ...REWIND_SETTINGS, ...env });
+}
+
+const WALLET_ADDRESS_RE = /0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g;
+
+/** Anyone can look a wallet address up, so a tape holds a stand-in: the same one for the same address in this folder. The empty address stays. */
+export function standInAddresses(salt, text) {
+  return text.replace(WALLET_ADDRESS_RE, (address) =>
+    /^0x0+$/.test(address)
+      ? address
+      : `0x${createHmac('sha256', salt).update(`address:${address.toLowerCase()}`).digest('hex').slice(0, 40)}`,
+  );
 }
 
 /**
@@ -392,6 +411,9 @@ function parseJsonBuffer(buf) {
   }
 }
 
+/** The browser stamps some events and the front others. */
+const CLOCKS_APART_MS = 10_000;
+
 export class RewindStore {
   constructor({
     dir,
@@ -520,13 +542,23 @@ export class RewindStore {
 
     if (lines.length === 0) return { written: 0, bytes: 0 };
 
-    const ndjson = `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`;
-    const eventCheck = this._checkCanary(ndjson, canaryContext, { allowedSessionId: sessionId });
+    const said = `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`;
+    const eventCheck = this._checkCanary(said, canaryContext, { allowedSessionId: sessionId });
     if (!eventCheck.ok) {
       return { written: 0, bytes: 0, tripped: true, categories: eventCheck.categories };
     }
 
-    const row = { sessionId, actor, startMs, endMs, servedCommit, lastRoute, events: lines.length, faults };
+    const ndjson = standInAddresses(this.getSalt(), said);
+    const row = {
+      sessionId,
+      actor,
+      startMs,
+      endMs,
+      servedCommit,
+      lastRoute: lastRoute && standInAddresses(this.getSalt(), lastRoute),
+      events: lines.length,
+      faults,
+    };
     // Keep browser time for replay. The host's receipt time determines expiry.
     const result = this._appendTape(ndjson, row, [], canaryContext, ts);
     if (result.tripped) return { written: 0, ...result };
@@ -617,7 +649,7 @@ export class RewindStore {
     let inlineBody;
 
     if (exchanged.mode !== 'meta_only' && exchanged.resBody !== undefined) {
-      const serializedRes = JSON.stringify(exchanged.resBody);
+      const serializedRes = standInAddresses(salt, JSON.stringify(exchanged.resBody));
       const resCheck = this._checkCanary(serializedRes, canaryContext);
       if (!resCheck.ok) {
         return { stored: false, tripped: true, categories: resCheck.categories };
@@ -625,7 +657,7 @@ export class RewindStore {
       // Short, changing replies compress with their neighbours. Avoid a separate
       // disk allocation per tick. Large replies still share content-addressed blobs.
       if (this._batchWrites && Buffer.byteLength(serializedRes) <= 4096) {
-        inlineBody = exchanged.resBody;
+        inlineBody = JSON.parse(serializedRes);
       } else {
         bodyRef = createHash('sha256').update(serializedRes, 'utf8').digest('hex');
         allowedBodyRefs.push(bodyRef);
@@ -634,7 +666,7 @@ export class RewindStore {
     }
 
     if (exchanged.mode !== 'meta_only' && exchanged.reqBody !== undefined) {
-      const serializedReq = JSON.stringify(exchanged.reqBody);
+      const serializedReq = standInAddresses(salt, JSON.stringify(exchanged.reqBody));
       const reqCheck = this._checkCanary(serializedReq, canaryContext);
       if (!reqCheck.ok) {
         return { stored: false, tripped: true, categories: reqCheck.categories };
@@ -644,17 +676,25 @@ export class RewindStore {
       blobsToWrite.push({ hash: reqBodyRef, serialized: serializedReq });
     }
 
+    // Which questions a large bundle answers in full, so that a replay finds the last answer to each without opening them all.
+    const { questions: asked, answers } = exchanged.resBody ?? {};
+    const questions =
+      Array.isArray(asked) && Array.isArray(answers)
+        ? JSON.parse(standInAddresses(salt, JSON.stringify(asked.filter((one, i) => one && answers[i]?.body !== undefined))))
+        : null;
+
     const eventRecord = {
       type: exchanged.mode === 'meta_only' ? 'http_meta' : 'http_body',
       ts,
       ...(safeRid ? { rid: safeRid } : {}),
       method: safeMethod,
-      url: exchanged.url,
+      url: standInAddresses(salt, exchanged.url),
       status: safeStatus,
       ok: safeOk,
       mode: exchanged.mode,
       ...(exchanged.reason ? { reason: exchanged.reason } : {}),
       ...(bodyRef ? { bodyRef } : {}),
+      ...(bodyRef && questions ? { questions } : {}),
       ...(inlineBody !== undefined ? { body: inlineBody } : {}),
       ...(reqBodyRef ? { reqBodyRef } : {}),
       ...(bodyOmitted ? { bodyOmitted } : {}),
@@ -811,7 +851,12 @@ export class RewindStore {
     return results;
   }
 
-  loadSessionTape(sessionId) {
+  /**
+   * A whole visit, or the events of a whole visit with only the large bodies that a moment needs: those of the last
+   * `bodiesForMs` before `untilMs`, and of everything older the last answer to each question. A visit of an hour has more
+   * bodies than fit in memory.
+   */
+  loadSessionTape(sessionId, { untilMs = Infinity, bodiesForMs = Infinity } = {}) {
     if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) {
       throw new Error('invalid rewind sessionId');
     }
@@ -823,6 +868,7 @@ export class RewindStore {
     }
     const hourDirs = entries.filter((e) => e.isDirectory() && hourStartMs(e.name) !== null).sort((a, b) => a.name.localeCompare(b.name));
 
+    const lines = [];
     const events = [];
     const httpByRid = {};
     let actor = null;
@@ -844,26 +890,37 @@ export class RewindStore {
       if (!fs.existsSync(tapePath)) continue;
       found = true;
       const blobsDir = path.join(hourDir, 'blobs');
-      for (const ev of readGzipNdjson(tapePath)) {
-        if (ev.type === 'header') {
-          header = ev;
-          if (!actor && typeof ev.actor === 'string') actor = ev.actor;
-        }
-        const hydrated = { ...ev };
-        if (typeof ev.bodyRef === 'string') {
-          hydrated.body = readBlob(blobsDir, ev.bodyRef);
-        }
-        if (typeof ev.reqBodyRef === 'string') {
-          hydrated.reqBody = readBlob(blobsDir, ev.reqBodyRef);
-        }
-        if ((hydrated.type === 'http_body' || hydrated.type === 'http_meta') && typeof hydrated.rid === 'string') {
-          httpByRid[hydrated.rid] = hydrated;
-        }
-        events.push(hydrated);
-      }
+      for (const ev of readGzipNdjson(tapePath)) lines.push({ ev, blobsDir });
     }
 
     if (!found) return null;
+
+    const fromMs = bodiesForMs === Infinity ? -Infinity : untilMs - bodiesForMs;
+    const answered = new Set();
+    const wanted = new Set();
+    for (const line of [...lines].reverse()) {
+      const { ts, bodyRef, questions, url } = line.ev;
+      if (untilMs === Infinity || !Number.isFinite(ts) || (ts >= fromMs && ts <= untilMs + CLOCKS_APART_MS)) wanted.add(line);
+      else if (ts < fromMs && typeof bodyRef === 'string') {
+        const names = questions ?? [url];
+        if (names.some((name) => !answered.has(name))) wanted.add(line);
+        for (const name of names) answered.add(name);
+      }
+    }
+    for (const line of lines) {
+      const { ev, blobsDir } = line;
+      if (ev.type === 'header') {
+        header = ev;
+        if (!actor && typeof ev.actor === 'string') actor = ev.actor;
+      }
+      const hydrated = { ...ev };
+      if (typeof ev.bodyRef === 'string' && wanted.has(line)) hydrated.body = readBlob(blobsDir, ev.bodyRef);
+      if (typeof ev.reqBodyRef === 'string' && wanted.has(line)) hydrated.reqBody = readBlob(blobsDir, ev.reqBodyRef);
+      if ((hydrated.type === 'http_body' || hydrated.type === 'http_meta') && typeof hydrated.rid === 'string') {
+        httpByRid[hydrated.rid] = hydrated;
+      }
+      events.push(hydrated);
+    }
 
     // Join server HTTP bodies onto client HTTP events sharing the same `rid`.
     const joinedEvents = events.map((ev) => {

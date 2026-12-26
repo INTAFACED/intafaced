@@ -1,4 +1,5 @@
 /** The market, and the day around one person, joined from the reads that are there already. */
+import { pageAway } from '../../../data/page-away';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { Known } from '../../plug';
 import type { MarketsPart } from '../../plug/markets';
@@ -20,7 +21,7 @@ const rowsOf = <T>(one: Store<Known<readonly T[]>>): readonly T[] => {
   return 'value' in now ? now.value : [];
 };
 const page = {
-  hidden: () => document.hidden,
+  hidden: pageAway,
   watch(onChange: () => void) {
     document.addEventListener('visibilitychange', onChange);
     return () => document.removeEventListener('visibilitychange', onChange);

@@ -1,9 +1,13 @@
 import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  builderFeeOnOrder,
+  builderFeeSharesProblem,
   isTriggerEntry,
+  splitBuilderFee,
   triggerEntryProblem,
   VenueRefusalError,
   venueClientOrderId,
+  type OrderBuilderFee,
   type PlaceUserOrderIntent,
   type UserVenueFill,
   type UserVenueOrder,
@@ -27,6 +31,7 @@ export class DuplicateClientOrderIdError extends VenueRefusalError {
 }
 import {
   atLeastZero,
+  behind,
   bookFill,
   freeCoin,
   holdsOf,
@@ -42,6 +47,8 @@ import {
   takenKey,
   walkBook,
   type AccountState,
+  type FarBook,
+  type FarBooks,
   type Level,
   type OpenLiquidation,
   type OwedFunding,
@@ -56,6 +63,11 @@ import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, t
 import { settleOwed, withOwed, type HourTerms } from './owed.js';
 import type { RatesByMarket } from './rates.js';
 import type { PointRow, PracticeStore } from './store.js';
+
+/** A step of ten dollars and one of a hundred, for a coin at 50,000: ten and forty times as deep as the live book. */
+const FAR_FIGURES = [4, 3] as const;
+/** A large order waits no longer than this for what rests behind the nearest steps. */
+const FAR_BOOK_MS = 1_500;
 
 export interface RealLevel {
   readonly px: string;
@@ -107,12 +119,12 @@ interface RealBar {
 
 /** The real market's own history, asked for only when something here needs it. */
 export interface RealHistory {
-  /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
+  /** What rests far from the price, in wide steps. Only the part of a market order that the nearest steps can't hold is filled from it. */
   wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
   candles(want: CandleWant): Promise<readonly RealBar[]>;
-  /** What is known of them after at most `patienceMs`, and until when nothing is missing from it. */
+  /** What is known of them after at most `patienceMs`, and until when nothing is missing from it. At once if that is no more than the last `goodForMs`. */
   candlesSoFar(
-    want: CandleWant & { readonly patienceMs?: number },
+    want: CandleWant & { readonly patienceMs?: number; readonly goodForMs?: number },
   ): Promise<{ readonly rows: readonly RealBar[]; readonly wholeToMs: number }>;
   fundingHistory(want: {
     readonly coin: string;
@@ -698,8 +710,58 @@ export class PracticeEngine {
 
   // Orders
 
-  private against(m: Market, side: 'buy' | 'sell'): readonly Level[] {
-    return (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
+  private against(m: Market, side: 'buy' | 'sell', far: FarBooks = new Map()): readonly Level[] {
+    const near = (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
+    return (far.get(m.symbol) ?? []).reduce<readonly Level[]>(
+      (levels, joined) => [...levels, ...behind(levels, side === 'buy' ? joined.asks : joined.bids, side)],
+      near,
+    );
+  }
+
+  /** What an order at the market gets, once `far` is read for it. */
+  protected reach(m: Market, { far, ...want }: Parameters<typeof walkBook>[1] & { readonly far?: FarBooks }): Level[] {
+    return walkBook(this.against(m, want.side, far), want, new Map());
+  }
+
+  /**
+   * The live book shows its twenty nearest steps, and on the real exchange an order at the market also gets what rests behind them. For one that
+   * needs more than half of what is near (the book moves meanwhile) the joined books are read. Without them it gets what is near, as before.
+   */
+  protected async farFor(orders: readonly PlaceUserOrderIntent[]): Promise<FarBooks> {
+    const large = new Set<Market>();
+    for (const { symbol, type, trigger, side, price, amount } of orders) {
+      const m = type === 'market' && !trigger ? this.traded.get(tradedAs(symbol)) : undefined;
+      if (!m?.book || m.away) continue;
+      const last = this.against(m, side).at(-1);
+      if (!last || (side === 'buy' ? compare(last.price, price) >= 0 : compare(last.price, price) <= 0)) continue;
+      const size = add(amount, amount);
+      if (this.reach(m, { side, limit: price, size }).reduce((sum, t) => add(sum, t.size), ZERO) < size) large.add(m);
+    }
+    const far = new Map<string, readonly FarBook[]>();
+    await Promise.all(
+      [...large].map(async (m) => {
+        const joined = await this.joinedBooks(m);
+        if (joined) far.set(m.symbol, joined);
+      }),
+    );
+    return far;
+  }
+
+  /** Null: they didn't come in time. */
+  private async joinedBooks({ coin }: Market): Promise<readonly FarBook[] | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, refuse) => {
+      timer = setTimeout(() => refuse(new Error(`no answer within ${FAR_BOOK_MS} ms`)), FAR_BOOK_MS);
+    });
+    try {
+      const read = FAR_FIGURES.map((figures) => this.options.history.wideBook({ coin, figures }));
+      return (await Promise.race([Promise.all(read), late])).map(({ bids, asks }) => ({ bids: levelsOf(bids), asks: levelsOf(asks) }));
+    } catch (error) {
+      this.warn(`a large order got only the nearest steps of ${coin}: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   protected closable(state: AccountState, o: Pick<UserVenueOrder, 'symbol' | 'side'>): Amount {
@@ -748,7 +810,7 @@ export class PracticeEngine {
     const day = dayOf(tx.now);
     s.volume.set(day, add(s.volume.get(day) ?? ZERO, notional));
     for (const old of [...s.volume.keys()].sort().slice(0, -VOLUME_DAYS)) s.volume.delete(old);
-    if (o.builderFee) tx.builderEarned.set(o.builderFee.builder, add(tx.builderEarned.get(o.builderFee.builder) ?? ZERO, builderFee));
+    this.creditBuilder(tx, o.builderFee, builderFee);
 
     if (this.filledBy(tx, o, deal) === ZERO) {
       this.finish(tx, o);
@@ -828,7 +890,7 @@ export class PracticeEngine {
   /** What an order gets from the real book at once. Refused: one that may only wait and wouldn't, and one that may only trade now and can't. */
   private takesNow(tx: AccountChange, m: Market, want: Pick<PlaceUserOrderIntent, 'side' | 'price' | 'amount' | 'type' | 'timeInForce'>) {
     const { side, price, amount, timeInForce } = want;
-    const levels = this.against(m, side);
+    const levels = this.against(m, side, want.type === 'market' ? tx.far : undefined);
     const best = levels[0]?.price;
     if (timeInForce === 'ALO') {
       if (best !== undefined && (side === 'buy' ? compare(best, price) <= 0 : compare(best, price) >= 0))
@@ -869,7 +931,7 @@ export class PracticeEngine {
       realisedPnl: null,
       filledAt: tx.now,
     });
-    if (o.builderFee) tx.builderEarned.set(o.builderFee.builder, add(tx.builderEarned.get(o.builderFee.builder) ?? ZERO, builderFee));
+    this.creditBuilder(tx, o.builderFee, builderFee);
     if (this.filledBy(tx, o, { price, size }) === ZERO) this.finish(tx, o);
   }
 
@@ -1013,7 +1075,7 @@ export class PracticeEngine {
     const o: PlacedOrder = {
       seq,
       placedAt: tx.now,
-      builderFee: intent.builderFee ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps } : null,
+      builderFee: intent.builderFee ? builderFeeOnOrder(intent.builderFee) : null,
       parent: null,
       ...(intent.trigger ? { triggerHistory: [{ atMs: tx.now.getTime(), triggerPrice: intent.trigger.price, price: intent.price }] } : {}),
       order: {
@@ -1104,9 +1166,19 @@ export class PracticeEngine {
     return { order: o.order, short: lacks };
   }
 
+  /** Who gets the fee of one trade: each address the order names its part, and the builder what is left. */
+  private creditBuilder(tx: AccountChange, terms: OrderBuilderFee | null, fee: Amount): void {
+    if (!terms) return;
+    const { kept, given } = splitBuilderFee(fee, terms.shares);
+    for (const { address, amount } of [{ address: terms.builder, amount: kept }, ...given])
+      tx.builderEarned.set(address, add(tx.builderEarned.get(address) ?? ZERO, amount));
+  }
+
   protected checkBuilder(s: AccountState, intent: PlaceUserOrderIntent): void {
     if (!intent.builderFee) return;
     const { builder, feeBps } = intent.builderFee;
+    const problem = builderFeeSharesProblem(intent.builderFee);
+    if (problem) this.refuse('not_offered', problem);
     if (compare(feeBps, ZERO) < 0) this.refuse('venue_rejected', 'a builder fee cannot be below zero');
     if (compare(feeBps, BUILDER_FEE_CAP_BPS) > 0)
       this.refuse('builder_fee_above_cap', `a builder fee is at most ${formatAmount(BUILDER_FEE_CAP_BPS)} bps`);

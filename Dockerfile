@@ -97,6 +97,11 @@ COPY services/svc-trade/package.json         services/svc-trade/
 COPY services/svc-edge/package.json          services/svc-edge/
 COPY services/svc-indexer/package.json       services/svc-indexer/
 COPY services/svc-ws/package.json            services/svc-ws/
+COPY services/svc-trader-record/package.json services/svc-trader-record/
+COPY packages/trader-record-contract/package.json packages/trader-record-contract/
+COPY packages/feature-kit/package.json packages/feature-kit/
+COPY packages/feature-test-kit/package.json packages/feature-test-kit/
+COPY packages/pretend-venue/package.json packages/pretend-venue/
 
 
 # `--frozen-lockfile` is the point of this line: the image resolves to exactly

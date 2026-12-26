@@ -431,6 +431,33 @@ export function checkReaderPackage(json) {
   return out;
 }
 
+/**
+ * The trader's record reads public accounts of the real exchange for a signed file (project-state decision PR #5741). It is a whole service,
+ * so it is held by files: one names the addresses (its line in boundary-allow.json), one connects, one holds the key that seals a file, and
+ * nothing in it can sign or send what an exchange or a chain would take.
+ */
+const RECORDER = 'services/svc-trader-record/';
+const RECORDER_IMPORTS =
+  /^(?:\.{1,2}\/[\w./-]+|node:(?:crypto|fs|path|url|zlib)|fastify|postgres|zod|@intafaced\/(?:config|db|money-math|feature-kit|trader-record-contract|contracts\/(?:guards|sleep)))$/;
+const CONNECTS = /(?<![.\w])fetch\b|globalThis|\bWebSocket\b|\bXMLHttpRequest\b|\bEventSource\b/;
+/** Not `usdSend` and its like: the chain's explorer calls a past movement so, and this service reads those. */
+const TRADES = /\/exchange\b(?!\.js)|approve_?agent|mnemonic|secp256k1|keccak|msgpack|eth_send|raw_?transaction/i;
+export function checkRecorder(text, rel) {
+  const code = withoutComments(text);
+  const plain = joined(code);
+  // `Buffer.from('…')` loads nothing.
+  const out = [...code.replace(/\.from\(/g, '.of(').matchAll(SPECIFIERS)]
+    .filter(([, , spec]) => !RECORDER_IMPORTS.test(spec))
+    .map(([, , spec]) => `loads ${spec}, which is not on its list`);
+  if (HIDDEN_LOAD.test(code)) out.push('loads a module by a name the scan cannot read');
+  if (rel !== `${RECORDER}src/venue/client.ts` && CONNECTS.test(plain)) out.push('opens a connection outside src/venue/client.ts');
+  if (rel !== `${RECORDER}src/files/sign.ts` && /\bcreatePrivateKey\b|\bcreateSign\b|\bgenerateKey/.test(plain))
+    out.push('holds a key outside src/files/sign.ts');
+  const word = plain.match(TRADES);
+  if (word) out.push(`names ${word[0]}, and this service can only read`);
+  return out;
+}
+
 function* namedFiles(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (NAMED_SKIP.has(e.name)) continue;
@@ -457,6 +484,8 @@ function realExchange(root) {
       out.push(...checkReaderPackage(JSON.parse(text)).map((detail) => ({ rule: 'R-deps', file: rel, detail })));
     if (rel.startsWith(`${ASKER}src/`) && SOURCE.test(rel) && !TEST.test(rel))
       out.push(...checkAsker(text, rel).map((detail) => ({ rule: 'R-asker', file: rel, detail })));
+    if (rel.startsWith(`${RECORDER}src/`) && SOURCE.test(rel) && !TEST.test(rel))
+      out.push(...checkRecorder(text, rel).map((detail) => ({ rule: 'R-recorder', file: rel, detail })));
     // Not only code: a page and a settings file can lead to a file too.
     if (!reader) out.push(...checkReaderUse(text, rel).map((detail) => ({ rule: 'R-reader', file: rel, detail })));
     else if (SOURCE.test(rel) && !TEST.test(rel) && rel !== `${reader.root}vitest.config.ts`)

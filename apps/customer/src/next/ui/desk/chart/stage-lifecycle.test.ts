@@ -178,6 +178,46 @@ describe('Stage pause/resume lifecycle', () => {
     }
   });
 
+  // Catches: a desk that never rests, because each new price kept every chart drawing for 0.7 s for a glow that nobody could see (#19078).
+  it('shows a new price in the next frame and rests once the candle stands there', () => {
+    const at = Date.UTC(2026, 11, 20);
+    const said = <T>(value: T): Known<T> => ({ is: 'known', value, at });
+    const quoted = (mark: string) => said(partial<Quote>({ mark, last: mark, change24h: '0' }));
+    const quote = makeLive<Quote>(quoted('104'));
+    const candles = makeLive<readonly Candle[]>(said([{ t: at, o: 100, h: 110, l: 98, c: 104, v: 10 }]));
+    const plug = partial<Plug>({
+      candles: () => Object.assign(candles, { older: async () => false }),
+      quote: () => quote,
+      book: () => makeLive(said({ bids: [], asks: [], spread: '0', mid: '104' })),
+      positions: makeLive(said([])),
+      orders: makeLive(said([])),
+      fills: makeLive(said([])),
+    });
+    const market = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', priceStep: () => '0.01', sizeStep: '0.001' });
+    const setup: Setup = { iv: '1h', style: 'candles', scale: 'linear', volume: true, mine: true, studies: [], vs: [] };
+    const does = { say: vi.fn(), menu: vi.fn(), drawn: vi.fn(), tool: vi.fn(), write: vi.fn() };
+    const ears: Ears = { hands: partial<Hands>({ held: makeLive(said(null)), press: vi.fn() }), ...does, still: false };
+    const sheets = [makeCanvas(), makeCanvas(), makeCanvas()] as const;
+    const stage = new Stage(makeHost(), sheets, plug, market, setup, ears);
+    try {
+      let now = 100;
+      const untilRest = (): number => {
+        const from = now;
+        while (stage.frame((now += 16)) && now - from < 5_000);
+        return now - from;
+      };
+      untilRest();
+      const live = sheets[1].getContext('2d')!;
+      vi.mocked(live.fillText).mockClear();
+      quote.set(quoted('104.5'));
+      stage.frame((now += 16));
+      expect(vi.mocked(live.fillText).mock.calls.map(([words]) => words)).toContain('104.50');
+      expect(untilRest()).toBeLessThan(400);
+    } finally {
+      stage.end();
+    }
+  });
+
   it('clears pending stop-move confirmation state on pause so no phantom mark lingers after resume', () => {
     const host = makeHost();
     const baseT = Date.UTC(2026, 11, 20, 0, 0, 0);

@@ -184,6 +184,21 @@ it('says that a stop isn’t known, and not that there was none, where nobody li
   expect(dealOf(known([opened], [act('a', 1, order('0xopen', 'buy', '2'))]), null)!.asked).not.toHaveProperty('partly');
 });
 
+// Catches: an order the exchange cut to what was open, told as asked for in that size, or as if the part it cut off still waited.
+it('keeps what a cut order was sent for beside what the exchange cut it to', () => {
+  const at = { at: ms(5), side: 'sell', price: '62', closesOnly: true, market: M } as const;
+  const listed = [
+    { order: { ...at, id: '0xhalf', size: '1', sent: '7', filled: '1' }, state: 'filled' },
+    { order: { ...at, id: '0xrest', size: '1', sent: '3', filled: '0' }, state: 'waits' },
+  ] as Partial<Known['listed'][number]>[] as Known['listed'];
+  const steps = dealOf(known([opened, ...half], [], { listed }), null)!.steps.filter((one): one is DealOrder => one.what === 'order');
+  expect(steps.map((one) => [one.id, one.state, one.size, one.asked?.size, one.asked?.cutTo])).toEqual([
+    ['0xopen', 'done', '2', undefined, undefined],
+    ['0xhalf', 'done', '1', '7', '1'],
+    ['0xrest', 'waits', '0', '3', '1'],
+  ]);
+});
+
 // Catches: DealOrder.brings subtracting a non-dollar fee (such as HYPE) from USD realised PnL, diverging from OrderRecord.brings.
 it('sets DealOrder.brings to null on closing orders with a non-zero non-dollar fee, matching OrderRecord.brings', () => {
   const stepOf = (f: VenueFill, adds: boolean): Step => ({

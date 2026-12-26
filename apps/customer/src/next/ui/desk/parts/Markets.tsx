@@ -45,6 +45,7 @@ import { GuestAccount, useGuest } from './TakeOver';
 import { useRecorded } from '../recorded/now';
 import { Near } from '../recorded/Near';
 import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
+import { nextFrame } from '../../../base/windows';
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
     p = usePlug(),
@@ -378,8 +379,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   const [visible, more] = useState(() => Math.max(24, Math.ceil((typeof window !== 'undefined' ? window.innerHeight : 900) / 34)));
   useEffect(() => {
     if (visible >= 48) return;
-    const raf = requestAnimationFrame(() => startTransition(() => more((n) => (n < 48 ? 48 : n))));
-    return () => cancelAnimationFrame(raf);
+    return nextFrame(() => startTransition(() => more((n) => (n < 48 ? 48 : n))));
   }, [visible]);
   const panel = useRef<HTMLElement>(null),
     scroll = useRef<HTMLDivElement>(null),

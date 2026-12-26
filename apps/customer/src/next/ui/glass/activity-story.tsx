@@ -271,13 +271,13 @@ function Steps({
         />
       ) : null}
       {between.length ? before.slice(3).map(line) : null}
-      {funding.length || (own && !isZero(own.funding)) ? (
+      {funding.length || (own && (own.funding === null || !isZero(own.funding))) ? (
         <Fact
           n="Funding"
           more={complete && funding.length > 1 ? `${funding.length} times` : undefined}
           v={
             <>
-              <Did of={own?.funding ?? (complete ? summed(funding) : null)} />
+              <Did of={own ? own.funding : complete ? summed(funding) : null} />
               <em />
             </>
           }

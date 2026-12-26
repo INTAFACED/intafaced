@@ -2,7 +2,7 @@ import { madeInCents } from '../../../base/total.ts';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
-import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -260,14 +260,17 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
   const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
+  const aim = part && !own ? null : v?.effect === 'opens' || own ? targetOf(v) : null;
   const ifTarget =
     (selected && !coverage(selected, 'target').full) || !stands('target')
       ? null
       : part
         ? own
-          ? (v?.ownIfTarget ?? null)
+          ? v?.ownIfTarget != null
+            ? aim!.makes
+            : null
           : null
-        : atTarget(v);
+        : (aim?.makes ?? atTarget(v));
   const exitLabel = (what: 'stop' | 'target') => {
     const fromNow = !own && aheadAt(v, what) !== null;
     const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
@@ -948,6 +951,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                     <span>
                       {exitLabel('target')}
                       <b className={tone(ifTarget)}>{makes(ifTarget)}</b>
+                      {aim?.limit && <small>{makes(aim.limit.makes) + ' opened at ' + price(aim.limit.price, m)}</small>}
                     </span>
                   )}
                 </div>

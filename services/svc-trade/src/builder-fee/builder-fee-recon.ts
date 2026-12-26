@@ -7,6 +7,7 @@ import {
 } from '@intafaced/ledger-client';
 import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import { isTestVenue, VenueRefusalError, type UserVenue, type UserVenueBuilderClaim, type UserVenueFill } from '@intafaced/venue-contracts';
+import { ourPartOf, type OurOrders } from './builder-fee-poster.js';
 import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore, type LoggedBuilderFee } from './builder-fee-store.js';
 
 export type BuilderFeeLineStatus =
@@ -17,6 +18,7 @@ export interface BuilderFeeReconLine {
   readonly venueAccount: string;
   readonly userId: string | null;
   readonly assetId: string;
+  /** What the venue credited to us: the fee without the parts that the order gave to others. */
   readonly venueAmount: string | null;
   readonly ledgerAmount: string | null;
   readonly ledgerAssetId: string | null;
@@ -138,6 +140,8 @@ export interface BuilderFeeReconDeps {
   readonly ledger: Pick<LedgerClient, 'getTxByKey' | 'balances'>;
   readonly store: BuilderFeeStore;
   readonly routedOrders: (venueId: string, venueClientOrderIds: readonly string[]) => Promise<ReadonlyMap<string, Amount>>;
+  /** As in the poster: what the venue credited to others of an order's fee is never compared with our books as ours. */
+  readonly ourOrders: OurOrders;
   readonly builder: string | null;
   readonly now: () => Date;
   readonly readPace?: { wait(): Promise<void> };
@@ -191,7 +195,7 @@ function assertReconPeriod(from: Date, to: Date): void {
 interface Side {
   venueAccount: string;
   fillId: string;
-  venue: (UserVenueFill & { userId: string }) | null;
+  venue: (UserVenueFill & { userId: string; ourPart: Amount }) | null;
   logged: LoggedBuilderFee | null;
 }
 
@@ -209,7 +213,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
   }
 
   let venue: UserVenue;
-  const reported: (UserVenueFill & { userId: string; venueAccount: string })[] = [];
+  const reported: (UserVenueFill & { userId: string; venueAccount: string; ourPart: Amount })[] = [];
   const inPeriod: UserVenueFill[] = [];
   let asOf = now;
   let markets: ReadonlyMap<string, FeeMarket>;
@@ -221,10 +225,13 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
       await deps.readPace?.wait();
       const fills = await venue.fills(account, from);
       if (fills.asOf < asOf) asOf = fills.asOf;
-      for (const fill of fills.value) {
-        if (fill.filledAt < from || fill.filledAt >= to) continue;
+      const these = fills.value.filter((fill) => fill.filledAt >= from && fill.filledAt < to);
+      const ids = [...new Set(these.map((f) => f.venueClientOrderId).filter((id): id is string => id !== null))];
+      const ours = await deps.ourOrders(venue.venue.id, account, ids);
+      for (const fill of these) {
         inPeriod.push(fill);
-        if (fill.builderFee > 0n) reported.push({ ...fill, userId, venueAccount: builderFeeVenueAccount(account) });
+        const ourPart = ourPartOf(fill, ours) ?? fill.builderFee;
+        if (fill.builderFee > 0n) reported.push({ ...fill, ourPart, userId, venueAccount: builderFeeVenueAccount(account) });
       }
     }
     venueSide = await readVenueTotals(venue, deps.builder);
@@ -272,7 +279,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
     const tx = txs.get(id) ?? null;
     const ledgerAmount = tx ? earnedAmount(tx) : null;
     const ledgerAsset = tx ? earnedAsset(tx) : null;
-    const venueAmount = side.venue ? side.venue.builderFee : null;
+    const venueAmount = side.venue ? side.venue.ourPart : null;
     const assetId = side.venue?.feeAsset ?? ledgerAsset ?? side.logged!.assetId;
     let status: BuilderFeeLineStatus;
     if (venueAmount === null && ledgerAmount === null) {

@@ -161,12 +161,15 @@ describe('questions about the own account', () => {
         typeof untoldOf
       >[0][number];
     const seen = [fill('ETH-PERP', 'buy', '0'), fill('ETH-PERP', 'sell', '2'), fill('SOL-PERP', 'sell', '5')];
-    expect(untoldOf([...seen, { ...fill('HYPE-USDC', 'buy', '0'), positionBefore: undefined }])).toEqual([]);
-    const older = untoldOf([...seen, fill('BTC-PERP', 'sell', '2')]);
+    expect(untoldOf([...seen, { ...fill('HYPE-USDC', 'buy', '0'), positionBefore: undefined }], [])).toEqual([]);
+    const older = untoldOf([...seen, fill('BTC-PERP', 'sell', '2')], []);
     expect(older).toEqual([{ market: 'BTC-PERP', at }]);
     // one fill ends a long and begins a short: both are told. A fill that isn't here leaves the trade it was part of untold
     const turned = [fill('BTC-PERP', 'buy', '0'), fill('BTC-PERP', 'sell', '2', '3'), fill('BTC-PERP', 'buy', '-1', '1')];
-    expect([untoldOf(turned), untoldOf([turned[0]!, fill('BTC-PERP', 'sell', '3', '3')])]).toEqual([[], [{ market: 'BTC-PERP', at }]]);
+    expect([untoldOf(turned, []), untoldOf([turned[0]!, fill('BTC-PERP', 'sell', '3', '3')], [])]).toEqual([
+      [],
+      [{ market: 'BTC-PERP', at }],
+    ]);
 
     reads.untold.set(known(older));
     expect(told('how did I do yesterday')).toMatchObject({

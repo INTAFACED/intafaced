@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
+import type { OrderBuilderFee } from './builder-fee.js';
 import type {
   AccountCopyForget,
   AccountCopyFrom,
@@ -83,10 +84,7 @@ export interface PlaceUserOrderIntent {
   readonly trigger?: VenueTrigger | null;
   readonly parentClientOrderKey?: string | null;
   readonly clientOrderKey: string;
-  readonly builderFee: {
-    readonly builder: string;
-    readonly feeBps: Amount;
-  } | null;
+  readonly builderFee: OrderBuilderFee | null;
 }
 
 /**
@@ -420,7 +418,7 @@ export interface PreparedVenueAction {
   readonly venueClientOrderId: string | null;
   readonly typedData: unknown;
   readonly digest: string;
-  readonly builderFee: { readonly builder: string; readonly feeBps: Amount } | null;
+  readonly builderFee: OrderBuilderFee | null;
   readonly preparedAt: Date;
   /**
    * External: The instant, in milliseconds since 1970 on the venue's own clock, from which the venue never applies these signed
@@ -630,6 +628,8 @@ export interface UserVenueOrder {
   readonly timeInForce: VenueTimeInForce;
   readonly price: Amount;
   readonly amount: Amount;
+  /** The size it was sent with, where the venue made it smaller since, without a trade. Then `amount` is what traded and what is left. */
+  readonly sentAmount?: Amount;
   readonly filled: Amount;
   /** A reduction may include a cut by the venue. Only remaining is firm until the trades have been read. */
   readonly fillUnverified?: true;
@@ -696,6 +696,8 @@ export interface UserVenuePosition {
   readonly size: Amount;
   readonly entryPrice: Amount;
   readonly markPrice: Amount;
+  /** What it is worth, where the venue says so itself. Size times `markPrice` can be a cent beside it, because that price is rounded. */
+  readonly value?: Amount;
   readonly unrealisedPnl: Amount;
   readonly marginMode: VenueMarginMode;
   readonly margin: Amount;
@@ -1745,7 +1747,7 @@ export interface UserVenue {
 
   watchBook?(symbol: string, depth: number, listener: VenueBookListener): () => void;
 
-  /** What rests far from the price, joined by the venue in wide steps. A look at the market, never what an order would meet. */
+  /** What rests far from the price, joined by the venue in wide steps. A look at the market, and not the prices an order would meet. */
   wideBook?(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>>;
 
   preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>>;

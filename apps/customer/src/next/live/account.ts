@@ -32,7 +32,7 @@ import { evenAt, soFar, wayOutBps, type SoFar } from './orders/so-far';
 import type { Standing } from './orders/engine';
 import { byOrder } from './orders/record';
 import { feeOfFill } from './rest/fees';
-import { answered, api, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
+import { answered, api, asking, firstStep, listing, me, owner, read, signIn, userId, venue, venueStatus } from './services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
 
@@ -180,10 +180,10 @@ export const deposits = own(
 export const who = live<Who>(
   (get) => get(userId) ?? '',
   (get) => {
-    const { session, restoring, restoreFailed } = get(signIn);
+    const { session, restoreFailed } = get(signIn);
     const at = Date.now();
     if (!session) {
-      if (restoring) return LOADING;
+      if (get(asking)) return LOADING;
       if (restoreFailed) return { missing: 'unread', why: 'We could not check whether you are signed in.' };
       return { value: { as: 'visitor', name: null, blocked: 'Sign in to trade.' }, at };
     }
@@ -477,6 +477,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
     side: one.side,
     kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
     size: one.amount,
+    ...(one.sentAmount === undefined ? {} : { sent: one.sentAmount }),
     filled: orderFill(one),
     price: market ? null : one.price,
     trigger: one.trigger?.price ?? null,

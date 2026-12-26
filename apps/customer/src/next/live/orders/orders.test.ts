@@ -36,6 +36,8 @@ function world() {
     submits: 0,
     way: 'open' as 'open' | 'cut before' | 'cut after' | 'exchange silent',
     settle: true,
+    /** It went to an exchange that our service no longer has. */
+    former: false,
     reads: true,
     account: true,
     /** What the account says is set aside for all its trades. */
@@ -321,6 +323,7 @@ function world() {
     call: vi.fn(async (record: { name: string }, input: { actionKey: string }) => {
       if (record.name !== 'trade.venueAction.settle') return ok({ today: null, cooling: null });
       if (!state.settle) return lost;
+      if (state.former) return ok({ state: 'elsewhere', detail: null });
       const row = prepared.get(input.actionKey)!;
       if (row.signed === null) {
         row.withdrawn = true;
@@ -572,6 +575,28 @@ describe('an answer that is missing', () => {
     });
     expect(w.held.size).toBe(orders);
     expect(w.state.submits).toBe(1);
+    stop();
+  });
+
+  // Catches: "We are asking the exchange" for days, about an order at an exchange that we took off (#19076).
+  it('at an exchange that is gone: says that nobody can find out, and lets the market go without sending anything again', async () => {
+    const w = world();
+    const tab = w.tab();
+    w.state.way = 'cut before';
+    w.state.settle = false;
+    expect(await tab.send(await reviewed(tab))).toMatchObject({ result: 'unanswered' });
+    const reloaded = w.tab();
+    const stop = startIn(reloaded);
+    w.state.settle = true;
+    w.state.former = true;
+    w.state.way = 'open';
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(reloaded.holds.read()).toMatchObject({ value: [] });
+    expect(reloaded.told.read()).toMatchObject({
+      value: [{ reached: false, words: expect.stringContaining('went to an exchange we no longer trade on') }],
+    });
+    expect(w.state.submits).toBe(1);
+    expect(await reloaded.review(buy())).not.toHaveProperty('refused');
     stop();
   });
 
