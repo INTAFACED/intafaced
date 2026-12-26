@@ -250,18 +250,27 @@ describe('worst-day unprotected risk math', () => {
     };
 
     const homeDesk = leave(facts);
-    expect(homeDesk?.words).toBe('BTC has no stop. Its worst day this year would cost you $2,520.');
+    expect(homeDesk?.words).toBe('BTC’s worst day this year would close your trade, costing $2,520.');
 
-    // Search line with shared `line` keeps the full sentence verbatim.
+    // Search line with shared `line` keeps the full sentence verbatim (and German still recognizes no-stop).
     const askWithLine = answerQuestion({ intent: 'safety', de: false, when: 'week', direct: true }, { now: NOW, line: homeDesk });
     expect(`${askWithLine.why}.`).toBe(homeDesk!.words);
+    const askWithLineDe = answerQuestion({ intent: 'safety', de: true, when: 'week', direct: true }, { now: NOW, line: homeDesk });
+    expect(askWithLineDe.why).toBe('BTC hat keinen Stopp');
 
-    // Standalone search line without `line` uses the exact same function.
-    const askStandalone = answerQuestion(
+    // When a bare trade's worst day would NOT liquidate it (26% room vs 14% worst day), Home/Desk stay quiet
+    // (`no_stop_prod_wd_liq`), while "Am I safe?" STILL says it has no stop and what its worst day would cost!
+    const quietPos: Position = { ...pos, liquidation: '66600', room: '0.26' };
+    const quietFacts: Facts = { ...facts, positions: { is: 'known', at: NOW, value: [quietPos] } };
+    const quietLine = leave(quietFacts);
+    expect(quietLine).toBeNull();
+
+    const askQuietBare = answerQuestion(
       { intent: 'safety', de: false, when: 'week', direct: true },
       {
         now: NOW,
-        positions: [pos],
+        line: quietLine,
+        positions: [quietPos],
         equity: '10000',
         dangers: [
           { kind: 'no stop', market: 'BTC-PERP', words: 'old danger words', cost: '4189.41', when: 'at worst, if it falls 26%', fix: null },
@@ -269,6 +278,7 @@ describe('worst-day unprotected risk math', () => {
         worstDay,
       },
     );
-    expect(`${askStandalone.why}.`).toBe(homeDesk!.words);
+    expect(askQuietBare.is).toBe('no');
+    expect(askQuietBare.why).toBe('BTC has no stop. Its worst day this year would cost you $2,520');
   });
 });

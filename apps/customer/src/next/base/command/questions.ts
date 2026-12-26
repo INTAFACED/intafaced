@@ -118,7 +118,7 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     const uncertain = line.unread;
     // The start line's second question is already answered by its button. Keep the loss estimate for a trade.
     const reason = line.moment === 'start' ? first(line.words) : trimEnd(line.words);
-    if (de && line.market && /has no stop/i.test(reason))
+    if (de && line.market && /has no stop|would close your/i.test(reason))
       return reply(
         uncertain ? unknown.words : no,
         uncertain ? 'cant tell' : 'no',

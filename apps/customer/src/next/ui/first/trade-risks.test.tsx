@@ -62,6 +62,8 @@ it('keeps Needs mounted when positions are unread, blocks calm on stale empty or
     stop: { orderId: 's1', trigger: '58000', result: '-2000', open: '-2000' },
   });
   expect(renderCalm({ positions: fresh([covered]) })).toBe(true);
+  // A bare trade without a stop is never calm — Home must not say "You can leave it alone" even when one-line stays quiet under no_stop_prod_wd_liq.
+  expect(renderCalm({ positions: fresh([{ ...covered, stop: null }]) })).toBe(false);
   expect(renderCalm({ positions: fresh([{ ...covered, guardsRead: 'old' }]) })).toBe(false);
   expect(renderCalm({ positions: old([covered]) })).toBe(false);
   expect(renderCalm({ positions: fresh([covered]), orders: { is: 'loading' } })).toBe(false);
