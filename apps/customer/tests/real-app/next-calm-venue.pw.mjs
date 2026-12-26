@@ -22,7 +22,7 @@ const market = 'ETH-PERP';
 const wait = { timeout: 30_000 };
 
 // Catches Home continuing to count on a stop after the last working one disappeared, and an all clear that the full check behind "Am I safe?" doesn't give:
-// this TEST exchange closes a trade by its own formula, so that check can't tell here (#18861). With a "go" from it, `ui/columns/alone.test.tsx` holds the all clear.
+// this TEST exchange names no margin steps, so that check can't tell here (#18861). With a "go" from it, `ui/columns/alone.test.tsx` holds the all clear.
 test('J-home-ia-01 #9 Home counts on the stop only while the open trade has it, and gives no all clear that the full check does not', async ({
   page,
 }) => {
@@ -60,7 +60,8 @@ test('J-home-ia-01 #9 Home counts on the stop only while the open trade has it, 
   const clear = home.getByText('You can leave it alone', { exact: true });
   await expect(quiet).toContainText('Before you leave', wait);
   await expect(quiet).toContainText('1 stop stays at the exchange.', wait);
-  await expect(quiet).toContainText('I can’t work out the forced close of ETH', wait);
+  // The full check's own reason stands on the card too, not only that something is in the way.
+  await expect(quiet).toContainText('ETH isn’t a market I know.', wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   const remove = await anotherStop(page, market, '', '');
