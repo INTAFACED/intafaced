@@ -1,8 +1,0 @@
-import type { ReactNode } from 'react';
-import { requireModulePage } from '@/lib/module-page-guard';
-import '@/app/kit.css';
-
-export default function TradeOpsLayout({ children }: { children: ReactNode }) {
-  requireModulePage('tradeops');
-  return <div className="if-app min-h-[calc(100vh-64px)] bg-bg text-fg">{children}</div>;
-}

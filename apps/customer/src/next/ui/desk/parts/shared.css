@@ -1,4 +1,0 @@
-.summit {
-  & .review .sharedOrder{padding:0;font-size:var(--body);gap:var(--ticket-gap,7px)}
-  & .review .sharedOrder .field{height:var(--ticket-field,32px)}
-}
