@@ -3,6 +3,7 @@
  * and Home, with what came of the decision, is already there below it. Nothing in the picture moves, only its edge does, and the compositor moves it:
  * however long Home takes to be built for the first time, the edge never stutters. What counts its own time begins once it has gone (`way`).
  */
+import { sizeAhead, type First } from '../base/size';
 import { way } from '../base/way';
 import './fold.css';
 
@@ -29,8 +30,8 @@ const there = (): Promise<void> => {
   });
 };
 
-/** False: nothing was called, and the page changes at once. */
-export function fold(change: () => void): boolean {
+/** `home`: the size Home opens at. False: nothing was called, and the page changes at once. */
+export function fold(change: () => void, home: First): boolean {
   const doc = document as Shoots,
     root = document.documentElement,
     desk = document.querySelector<HTMLElement>('.otherTime');
@@ -41,18 +42,21 @@ export function fold(change: () => void): boolean {
       if (changed) return;
       changed = true;
       change();
+      // Its picture is taken: it is itself again before anybody comes back to it.
+      desk.style.removeProperty('view-transition-name');
+      sized();
     },
     skip = (): void => shot.skipTransition(),
     over = (): void => {
       way.runs = false;
       root.classList.remove('folds');
-      desk.style.removeProperty('view-transition-name');
       window.removeEventListener('keydown', skip, true);
       once();
     };
   way.runs = true;
   root.classList.add('folds');
   desk.style.setProperty('view-transition-name', 'desk-goes');
+  const sized = sizeAhead(desk, 'home', home);
   const shot = doc.startViewTransition(() => {
     once();
     return there();

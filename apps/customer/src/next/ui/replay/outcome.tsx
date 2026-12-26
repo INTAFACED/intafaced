@@ -678,7 +678,7 @@ export function OutcomeView({
               </div>
             ) : null}
 
-            {receipt.rows.map((line) => (
+            {rows.map((line) => (
               <div key={line.key} className="rp-ph-line">
                 <div className="rp-ph-line-top">
                   <span className="rp-ph-line-name">

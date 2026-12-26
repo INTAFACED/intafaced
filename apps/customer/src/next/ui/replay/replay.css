@@ -1146,6 +1146,13 @@
 .ph .rp-ph-pane {
   padding: 14px 16px;
 }
+.ph .rp-state-pane {
+  padding-bottom: 24px;
+}
+/* No dock stands here, so nothing fades out above it. */
+.ph .scene:has(.rp-mobile-ticket)::after {
+  display: none;
+}
 .rp-ph-room:has(.rp-mobile-ticket) {
   min-height: 100dvh;
   padding-bottom: calc(12px + env(safe-area-inset-bottom));

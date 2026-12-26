@@ -338,7 +338,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
       // A key normally ends the reveal. If it arrived during the import, there is nothing left to animate.
-      if (way === 'out' && outcomeWaits() && fold(change)) return;
+      if (way === 'out' && outcomeWaits() && fold(change, FIRST.home)) return;
       if (!way || entry?.hasSide() || !between.current?.go(way, change)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
