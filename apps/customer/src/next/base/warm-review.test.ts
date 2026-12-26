@@ -52,6 +52,16 @@ test('a hand that stayed for longer than a second gets a review of now', () => {
   vi.advanceTimersByTime(1_001);
   expect(takeReview(plug, long)).toBeNull();
 });
+test('a hand that rested on the button has begun it: the press asks no second time, unless that was a while ago', () => {
+  beginReview(plug, long);
+  vi.advanceTimersByTime(500);
+  beginReview(plug, long);
+  expect(asked).toHaveLength(1);
+  vi.advanceTimersByTime(300);
+  beginReview(plug, long);
+  expect(asked).toHaveLength(2);
+  expect(takeReview(plug, long)).not.toBeNull();
+});
 test('a hand that left before the click leaves nothing behind', () => {
   beginReview(plug, long)!();
   expect(takeReview(plug, long)).toBeNull();
