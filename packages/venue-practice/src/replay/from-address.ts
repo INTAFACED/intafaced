@@ -480,11 +480,23 @@ export function worstWindowWithMin(
     }
     compared++;
     const rankLoss: Amount = requiredCoin !== undefined ? requiredNet : loss;
-    const prevBest: CandidateWindow | null = best;
-    const bestRank: Amount | null = prevBest ? (prevBest.rankLoss ?? prevBest.loss) : null;
-    const better = prevBest === null || rankLoss < (bestRank ?? ZERO) || (rankLoss === (bestRank ?? ZERO) && loss < prevBest.loss);
-    if ((allowAnyChange || loss <= -minLoss) && better) {
-      best = { startMs, endMs, primaryCoin, held, loss, ...(requiredCoin !== undefined ? { rankLoss } : {}) };
+    if (allowAnyChange || loss <= -minLoss) {
+      const candidate: CandidateWindow = {
+        startMs,
+        endMs,
+        primaryCoin,
+        held,
+        loss,
+        ...(requiredCoin !== undefined ? { rankLoss } : {}),
+      };
+      if (best === null) {
+        best = candidate;
+      } else {
+        const bestRank: Amount = best.rankLoss ?? best.loss;
+        if (rankLoss < bestRank || (rankLoss === bestRank && loss < best.loss)) {
+          best = candidate;
+        }
+      }
     }
   }
   return { best, compared };
