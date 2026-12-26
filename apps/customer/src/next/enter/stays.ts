@@ -102,6 +102,8 @@ export function willStay(): () => Stays | null {
 function clipped(el: HTMLElement, size: number, end: () => void): Stays {
   el.classList.add(LEAVING);
   el.inert = true;
+  // Whoever reads the page by its names finds Home's buttons alone: both rooms have a "Close all".
+  el.setAttribute('aria-hidden', 'true');
   return {
     leave(places, k) {
       const at = (v: number): number => Math.round((v / k / size) * 1000) / 1000;
@@ -112,6 +114,7 @@ function clipped(el: HTMLElement, size: number, end: () => void): Stays {
       el.style.removeProperty('clip-path');
       el.classList.remove(LEAVING);
       el.inert = false;
+      el.removeAttribute('aria-hidden');
       end();
     },
   };

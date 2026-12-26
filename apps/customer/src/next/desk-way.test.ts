@@ -246,14 +246,15 @@ describe('openWay (instant Desk entry)', () => {
       expect(goHome(way, hidden)).toBe(true);
       const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
       expect(hidden.style.display).toBe('');
-      expect(desk.inert).toBe(true);
+      // Catches: for 0.4 seconds two buttons "Close all" were there, the one of Home and the one of the desk that leaves.
+      expect([desk.inert, desk.getAttribute('aria-hidden')]).toEqual([true, 'true']);
       let painted = 0;
       while (!over.hidden && painted < 60 && tick()) painted += 1;
       expect(over.hidden).toBe(true);
       expect(painted).toBeGreaterThanOrEqual(20);
       expect(painted).toBeLessThanOrEqual(30);
       expect(hidden.getAttribute('style')).toBe('display: none !important;');
-      expect([desk.className, desk.inert]).toEqual(['summit', false]);
+      expect([desk.className, desk.inert, desk.hasAttribute('aria-hidden')]).toEqual(['summit', false, false]);
     } finally {
       way.close();
     }
