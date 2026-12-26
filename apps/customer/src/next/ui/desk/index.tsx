@@ -927,6 +927,7 @@ export default function Desktop({ plug, version, ...rest }: ProductProps & { ver
     <Times
       plug={plug}
       leave={rest.leave}
+      ahead={rest.ahead}
       recorded={(then, market) => (
         <Engine.Provider value={then}>
           <DeskEntrance>

@@ -1078,12 +1078,13 @@ export class Stage implements Drawn {
     c.fillRect(from, 0, to - from, this.foot);
     c.fillStyle = thin(ink.last, 0.36);
     c.fillRect(from, 0, this.hair, this.foot);
-    const words = ['The next ten minutes', 'Hidden'].find((w) => this.width(w, ink.axis) + 20 < to - from);
+    const words = ['The next ten minutes', 'Next 10 min', 'Hidden'].find((w) => this.width(w, ink.axis) + 16 < to - from);
     if (!words) return;
     c.font = ink.axis;
     c.textAlign = 'center';
     c.fillStyle = ink.dim;
     c.fillText(words, (from + to) / 2, this.top - 2);
+    if (words !== 'Hidden') c.fillText('hidden', (from + to) / 2, this.top + 13);
   }
   private barWidth(): number {
     const b = this.bar;

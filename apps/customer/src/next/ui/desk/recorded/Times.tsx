@@ -23,6 +23,7 @@ const NOTHING: Live<ReplayScenarioPublic> = { read: () => UNREAD, watch: () => (
   UNREAD = { is: 'loading' } as const;
 type Stands = 'now' | 'both' | 'then';
 type Leave = ProductProps['leave'];
+type Ahead = ProductProps['ahead'];
 /** Within this time of its first picture the desk only settles. */
 const JUST_CAME = 250;
 
@@ -90,11 +91,13 @@ function Hour({
 export function Times({
   plug,
   leave,
+  ahead: near,
   recorded,
   children,
 }: {
   plug: Plug;
   leave: Leave;
+  ahead: Ahead;
   /** The same desk, on another plug. */
   recorded: (plug: Plug, market: string) => ReactNode;
   children: ReactNode;
@@ -175,6 +178,15 @@ export function Times({
       over.style.transform = '';
     };
   }, [stands, settle]);
+  // Every way out of the recorded hour leads through Home, so its files come while somebody makes up their mind.
+  useEffect(() => {
+    if (stands !== 'then') return;
+    const soon = setTimeout(() => {
+      near?.('home');
+      void import('../../replay/asked').catch(() => undefined);
+    }, 300);
+    return () => clearTimeout(soon);
+  }, [stands, near]);
   // Whoever came by the keyboard goes on from there, and a screen reader says where they are: at the choices, and back at the button that led to them.
   const was = useRef<Stands>(stands);
   useEffect(() => {

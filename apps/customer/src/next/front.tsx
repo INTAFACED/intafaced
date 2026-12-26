@@ -464,6 +464,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
                     bolder
                     at={lastDeskAt.current}
                     here={moved}
+                    ahead={ahead}
                     under={now.is === 'desk' && atDoor}
                   />
                 </DeskEntry.Provider>
