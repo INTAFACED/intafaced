@@ -156,6 +156,14 @@
     padding-top: 13px;
     border-top: 1px solid var(--line);
   }
+  & .curtain .missed {
+    margin-top: 16px;
+    color: var(--fg);
+    font-size: var(--mid);
+    font-weight: 570;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
   & .curtain .today h3 {
     color: var(--fg);
     font-size: var(--mid);

@@ -6,14 +6,14 @@ import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type 
 import { coverOf, shareCovered } from '../../../base/cover';
 import { abs, add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { pageNow } from '../../../base/first-look';
-import { FIRST, recordedDone, takeOver } from '../../../base/recorded';
+import { FIRST, recordedDone, takeOver, type Came } from '../../../base/recorded';
 import { against, DEFAULT_MOVE, moveOf } from '../../../base/trade-risk';
 import type { Dec, Live, Market, Plug, Position } from '../../../plug';
 import type { Tried } from '../../../plug/copy';
 import { still } from '../../../base/known';
 import { clockTime } from '../../../base/shared';
 import { cash, price, useFeed, usePlug, useShell, val } from '../core';
-import { dateTime } from '../../replay/format';
+import { dateTime, pastOf, usd } from '../../replay/format';
 import { lostInThem, theTrades } from '../../replay/receipt';
 import { Choice, StopPick } from './Decide';
 import { useKeysHere } from './keys';
@@ -79,13 +79,27 @@ function Costliest({
   );
 }
 /** After the ten minutes nobody is asked into them again. What comes then is their own trades, and where these are theirs, to take them along. */
-function Then() {
+function Then({ missed }: { missed: Came | null }) {
   const p = usePlug(),
     hours = useContext(HoursContext);
-  return p.borrowed?.address === null && p.look ? (
-    <OwnNext live={p} opens={false} ahead={(from) => void hours?.ahead?.(from)} />
-  ) : (
-    <TakeAlong look="minor" />
+  return (
+    <>
+      {missed && <Missed of={missed} />}
+      {p.borrowed?.address === null && p.look ? (
+        <OwnNext live={p} opens={false} ahead={(from) => void hours?.ahead?.(from)} />
+      ) : (
+        <TakeAlong look="minor" />
+      )}
+    </>
+  );
+}
+/** They decided and went before the end. What it came to waits for them here. */
+function Missed({ of: { decision, difference, many } }: { of: Came }) {
+  const { who, did, sum, good } = pastOf(decision, difference, many);
+  return (
+    <h3 className="missed" role="status">
+      {who} {did} {sum !== null && <span className={good ? 'pos' : 'neg'}>{usd(sum)}</span>} in those ten minutes.
+    </h3>
   );
 }
 /** So long after the panel has opened the ten minutes may still take its head. Later somebody is reading what stands there. */
@@ -322,7 +336,11 @@ function Bare({
           />
         </Choice>
       </div>
-      {theirs.lived ? <Then /> : !under && <Costliest theirs={theirs} first={here !== null && !theirs.been} drawn={here === null} />}
+      {theirs.lived ? (
+        <Then missed={theirs.lived.missed} />
+      ) : (
+        !under && <Costliest theirs={theirs} first={here !== null && !theirs.been} drawn={here === null} />
+      )}
       <Worth
         r={r}
         m={m}
@@ -408,7 +426,7 @@ export function Safe({ m }: { m: Market }) {
                     : 'Every trade here has a stop.'}
             </Today>
             {bare.length > 0 && <NextBare r={bare[0]!} />}
-            {theirs.lived ? <Then /> : !leads && <Costliest theirs={theirs} first={!bare.length} drawn />}
+            {theirs.lived ? <Then missed={theirs.lived.missed} /> : !leads && <Costliest theirs={theirs} first={!bare.length} drawn />}
           </>
         )}
         <div className="curtainFoot">

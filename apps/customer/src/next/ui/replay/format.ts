@@ -193,6 +193,17 @@ export function verdictOf(
     : { who, did: c > 0 ? 'saved you' : 'cost you', sum: abs(made), good: c > 0 };
 }
 
+/** The same about a real account that somebody only looks at. What became of it is its past, and nobody saved it anything. */
+export function pastOf(decision: ReplayDecision, difference: Dec, many: boolean): ReturnType<typeof verdictOf> {
+  const it = verdictOf(decision, difference);
+  return {
+    ...it,
+    // Of several trades it says which one was closed.
+    who: many && decision?.kind === 'close' ? `Closing ${coinOf(decision.symbol)}` : decision?.kind === 'protect' ? 'That stop' : it.who,
+    did: it.sum === null ? it.did : it.good ? 'would have saved' : 'would have cost',
+  };
+}
+
 /** Removes any internal "A · " or "B · " prefixes from engine event wording for trader-facing copy. */
 export function plainEventWords(words: string): string {
   return plainNames(words.replace(/^(?:Future\s+)?[AB]\s*·\s*/i, ''));

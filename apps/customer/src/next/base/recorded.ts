@@ -2,7 +2,7 @@
  * The recorded trade somebody can take over without an account: ten real minutes of the market, with the next ten hidden until they decide.
  * Here is what every room of it needs and no screen of its own: the switch, the session once it is loaded, and whether somebody has done it.
  */
-import type { Known, Live } from '../plug.ts';
+import type { Dec, Known, Live } from '../plug.ts';
 import type { ReplayCallResult, ReplayDecision, ReplayPart, ReplayRunResult, ReplayScenarioPublic } from '../plug/replay.ts';
 
 /** On for everybody. `?ten-minutes=0` turns it off for this tab, also after the address has moved on, and here it goes off for all. */
@@ -110,12 +110,22 @@ const whose = new WeakMap<ReplayPart, string>();
 export const theirsAre = (part: ReplayPart): string | null => whose.get(whole.get(part) ?? part) ?? null;
 /** One word for each reading of an account, the same in every room. */
 export const readingAs = (at: number, who: string | null | undefined): string => `${at}|${who ?? ''}`;
+/** What a decision came to. */
+export interface Came {
+  readonly decision: ReplayDecision;
+  readonly difference: Dec;
+  /** The account held more than one trade. */ readonly many: boolean;
+}
+/** Somebody has decided. `missed`: they went back before the end, so nobody has told them yet what it came to. */
+export interface Lived {
+  readonly missed: Came | null;
+}
 /** Whose ten minutes somebody has decided on this page. Like the names below it stays in the page's memory. */
-const livedHere = new Set<string>();
-export const livedTheirs = (who: string | null): boolean => who !== null && livedHere.has(who);
-export const liveTheirs = (part: ReplayPart): void => {
+const livedHere = new Map<string, Lived>();
+export const livedTheirs = (who: string | null): Lived | null => (who === null ? null : (livedHere.get(who) ?? null));
+export const liveTheirs = (part: ReplayPart, missed: Came | null): void => {
   const of = theirsAre(part);
-  if (of !== null) livedHere.add(of.slice(of.indexOf('|') + 1));
+  if (of !== null) livedHere.set(of.slice(of.indexOf('|') + 1), { missed });
 };
 /** The desk can turn to it from now on. It stays on this page only: nothing of it is kept, and a reload leads back to now. Null: the account was left. */
 export function bringTheirs(part: ReplayPart, hour: ReplayScenarioPublic | null, of?: string): void {

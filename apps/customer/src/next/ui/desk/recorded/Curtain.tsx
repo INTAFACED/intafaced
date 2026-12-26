@@ -8,7 +8,7 @@ import { figure } from '../../../base/recorded-words';
 import { clockTime } from '../../../base/shared';
 import type { Dec, Market } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
-import { coinOf, usd, verdictOf } from '../../replay/format';
+import { coinOf, pastOf, usd, verdictOf } from '../../replay/format';
 import { displayedChange } from '../../replay/receipt';
 import { cash, price, tone, units, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import { Decide } from './Decide';
@@ -112,17 +112,13 @@ function Runs({ now, run }: { now: RecordedDesk; run: Run }) {
 /** The words of the end. They come where the clock stood. */
 function Verdict({ run, theirs, many }: { run: Run; /** The hour of a real account. */ theirs: boolean; many: boolean }) {
   const d = run.decision,
-    // Of several trades it says which one was closed.
-    { who, did, sum, good } = verdictOf(d, run.result.differenceCents),
-    names = many && d?.kind === 'close' ? `Closing ${coinOf(d.symbol)}` : theirs && d?.kind === 'protect' ? 'That stop' : who,
-    // What became of a real account is its past. Nobody saved it anything.
-    came = theirs && sum !== null ? (good ? 'would have saved' : 'would have cost') : did,
+    { who, did, sum, good } = theirs ? pastOf(d, run.result.differenceCents, many) : verdictOf(d, run.result.differenceCents),
     lost = endedOf(run.mine),
     without = run.decision ? endedOf(run.other) : null;
   return (
     <div className="verdict">
       <h2 role="status">
-        {names} {came}
+        {who} {did}
         {sum !== null && (
           <>
             {' '}
@@ -137,7 +133,7 @@ function Verdict({ run, theirs, many }: { run: Run; /** The hour of a real accou
             ? `Without it the exchange would have closed ${many ? `the ${coinOf(without.symbol)} trade` : 'the position'} at ${clockTime(without.atMs, 'device', { bare: true })}.`
             : theirs
               ? // Both sums of the difference, because one of them is what brought them here.
-                `${names} came to ${cash(madeOf(run.mine, run.at), true)}, ${d ? 'doing nothing' : many ? 'closing everything' : 'closing'} to ${cash(madeOf(run.other, run.at), true)}.`
+                `${who} came to ${cash(madeOf(run.mine, run.at), true)}, ${d ? 'doing nothing' : many ? 'closing everything' : 'closing'} to ${cash(madeOf(run.other, run.at), true)}.`
               : 'The position was never liquidated.'}
       </p>
     </div>

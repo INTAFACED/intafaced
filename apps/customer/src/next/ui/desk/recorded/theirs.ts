@@ -9,6 +9,7 @@ import {
   accountWished,
   bringTheirs,
   livedTheirs,
+  type Lived,
   readingAs,
   recordedAt,
   seenAccount,
@@ -38,7 +39,7 @@ export interface Theirs {
   /** They have been in those ten minutes. */
   readonly been: boolean;
   /** And they decided there, wherever they came from. */
-  readonly lived: boolean;
+  readonly lived: Lived | null;
   /** What the search does meanwhile. */
   readonly phase: string;
   /** Nobody could look for them, and why. This looks again. */

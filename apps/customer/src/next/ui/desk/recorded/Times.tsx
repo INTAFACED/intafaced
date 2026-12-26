@@ -198,8 +198,13 @@ function Hour({
       // They went back meanwhile: nothing opens over what they look at now.
       if (!here.current) return { ok: true };
       doneRecorded();
-      if (scenario.source !== 'recorded') liveTheirs(all.current.hours);
-      if (shows(scenario, decision) && plays(scenario, it.value)) {
+      const runs = shows(scenario, decision) && plays(scenario, it.value);
+      if (scenario.source !== 'recorded')
+        liveTheirs(
+          all.current.hours,
+          runs ? { decision, difference: it.value.differenceCents, many: scenario.positions.length > 1 } : null,
+        );
+      if (runs) {
         stand(FROM_NOW);
         end({ result: it.value, decision, mine: chosenOf(it.value, decision), other: otherOf(it.value, decision) });
       } else {
@@ -254,6 +259,10 @@ function Hour({
     next = requestAnimationFrame(step);
     return () => cancelAnimationFrame(next);
   }, [marks, over, scenario, skip]);
+  // The end has told them. Whoever leaves before it finds the sum on the desk of now.
+  useEffect(() => {
+    if (ran && over && scenario.source !== 'recorded') liveTheirs(all.current.hours, null);
+  }, [ran, over, scenario]);
   const again = useCallback(() => {
     end(null);
     stand(FROM_NOW);
