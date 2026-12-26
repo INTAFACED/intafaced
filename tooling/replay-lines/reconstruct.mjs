@@ -11,7 +11,7 @@
  *   5. Explicit `unknowns` ledger (never treats missing candles, truncated fills, unknown margin
  *      mode, or unobservable cancelled stops as known/success).
  */
-import { abs, add, div, max, min, mul, parseDec, sub, ZERO } from './money.mjs';
+import { abs, add, div, max, min, mul, ONE, parseDec, sub, ZERO } from './money.mjs';
 
 const BEHIND_SHARE = parseDec('0.003'); // 0.3% matching `live/reading/facts.ts`
 const MINUTE_MS = 60_000;
@@ -188,6 +188,99 @@ export function expandBarSubPoints(bar) {
     { phase: bullish ? 'high' : 'low', price: bullish ? bar.high : bar.low, withinCandle: true },
     { phase: 'close', price: bar.close, withinCandle: true },
   ];
+}
+
+/**
+ * Estimate the entry price of a position that was already open before the first visible fill
+ * (clipped open at the 2,000-fill cutoff) using exact realized `f.made` on a reducing/closing fill.
+ * Shared single source of truth across baseline, Guardian, Plain Stop, and S2–S7 evaluators.
+ */
+export function inferClippedEntry(f) {
+  if (f && f.made !== null && f.made !== undefined && f.size > ZERO && f.before !== ZERO) {
+    const reducing = f.before > ZERO !== (f.side === 'buy');
+    if (reducing) {
+      const closedAmt = min(abs(f.before), f.size);
+      if (closedAmt > ZERO) {
+        const move = div(f.made, closedAmt, 'half-up');
+        const est = f.before > ZERO ? sub(f.price, move) : add(f.price, move);
+        if (est > ZERO) return est;
+      }
+    }
+  }
+  return f?.price ?? ZERO;
+}
+
+/**
+ * Scan chronological fills to infer all positions that were already open before the first visible fill.
+ * Looks ahead to the first reducing fill before any add to recover the exact pre-history entry price.
+ */
+function inferInitialOpenPositions(fills) {
+  const byCoin = new Map();
+  for (let i = 0; i < fills.length; i += 1) {
+    const f = fills[i];
+    if (!byCoin.has(f.coin)) byCoin.set(f.coin, []);
+    byCoin.get(f.coin).push(f);
+  }
+  const initial = [];
+  for (const [coin, list] of byCoin) {
+    const first = list[0];
+    if (!first || first.before === ZERO) continue;
+    let entry = first.price;
+    const initialSign = first.before > ZERO;
+    // Check first fill, and if it wasn't a reducing fill, scan until the first reducing fill before any add
+    for (let i = 0; i < list.length; i += 1) {
+      const f = list[i];
+      if (f.before === ZERO) break;
+      const reducing = f.before > ZERO !== (f.side === 'buy');
+      if (reducing && f.made !== null && f.size > ZERO) {
+        entry = inferClippedEntry(f);
+        break;
+      }
+      // Once an add changes the average entry price, stop looking further ahead
+      if (f.before > ZERO === initialSign && (f.side === 'buy') === initialSign) {
+        break;
+      }
+    }
+    initial.push({
+      coin,
+      size: first.before,
+      entry: entry > ZERO ? entry : first.price,
+      lastMark: first.price,
+    });
+  }
+  return initial;
+}
+
+/**
+ * Seed `positions` and `marks` with all pre-held positions so baseline and every strategy start
+ * with identical pre-history exposure and entry prices.
+ */
+export function seedInitialPositions(account, positions, marks, makePos) {
+  const init = account.initialOpenPositions ?? [];
+  for (let i = 0; i < init.length; i += 1) {
+    const item = init[i];
+    marks.set(item.coin, item.lastMark);
+    positions.set(item.coin, makePos(item));
+  }
+}
+
+/**
+ * Compute exact simulated funding cash flow matching baseline whenever a strategy has NOT
+ * altered, stopped out, or skipped the position on `fundingRow.coin`.
+ */
+export function resolveFundingCash(positions, fundingRow) {
+  const p = positions.get(fundingRow.coin);
+  if (!p) {
+    return fundingRow.amount;
+  }
+  if (p.skipped || p.stoppedOut || p.scale === ZERO) {
+    return ZERO;
+  }
+  if (p.size === ZERO) {
+    return fundingRow.amount;
+  }
+  const scale = p.scale ?? ONE;
+  return scale === ONE ? fundingRow.amount : mul(fundingRow.amount, scale, 'floor');
 }
 
 /**
@@ -417,6 +510,8 @@ export function reconstructAccount(rawAccount, { candlesByCoin, marketMap }) {
     .sort((a, b) => a.atMs - b.atMs);
 
   const { facts, stillOpen } = buildTradeFacts(fills);
+  const initialOpenPositions = inferInitialOpenPositions(fills);
+  const initialOpenSet = new Set(initialOpenPositions.map((p) => p.coin));
 
   // Group fills into distinct orders for accurate speaking-rate denominators (1 in 20 orders)
   const distinctOrderKeys = new Set();
@@ -471,7 +566,27 @@ export function reconstructAccount(rawAccount, { candlesByCoin, marketMap }) {
     equityAnchorKnown = rawAccount.initialCash !== undefined;
   }
 
-  // Merge all chronological events: moves, funding, fills (ordered deterministically at ties: move -> funding -> fill)
+  // Precompute baseline position timeline per coin to attribute 00:00 UTC daily funding rollups accurately
+  const fillsByCoin = new Map();
+  for (let i = 0; i < fills.length; i += 1) {
+    const f = fills[i];
+    if (!fillsByCoin.has(f.coin)) fillsByCoin.set(f.coin, []);
+    fillsByCoin.get(f.coin).push(f);
+  }
+  const baselineSizeAt = (coin, atMs) => {
+    let sz = initialOpenPositions.find((p) => p.coin === coin)?.size ?? ZERO;
+    const list = fillsByCoin.get(coin) ?? [];
+    for (let i = 0; i < list.length; i += 1) {
+      const f = list[i];
+      if (f.atMs > atMs) break;
+      const signedDelta = f.side === 'buy' ? f.size : -f.size;
+      sz = add(f.before, signedDelta);
+    }
+    return sz;
+  };
+  const firstDayStartMs = Math.floor(firstEventMs / DAY_MS) * DAY_MS;
+
+  // Merge all chronological events: moves, funding, fills (ordered deterministically at ties: move -> funding -> fill -> attributed daily funding)
   const events = [];
   for (let i = 0; i < moves.length; i += 1) {
     if (moves[i].atMs >= firstEventMs - DAY_MS) {
@@ -479,8 +594,32 @@ export function reconstructAccount(rawAccount, { candlesByCoin, marketMap }) {
     }
   }
   for (let i = 0; i < funding.length; i += 1) {
-    if (funding[i].atMs >= firstEventMs) {
-      events.push({ kind: 'funding', atMs: funding[i].atMs, order: 1, seq: i, data: funding[i] });
+    const r = funding[i];
+    if (r.atMs < firstDayStartMs) continue;
+    const isDailyRollup = (r.samples ?? 1) > 1 || r.atMs % DAY_MS === 0;
+    let eventAtMs = r.atMs;
+    let eventOrder = 1;
+    let matchedOpeningDay = false;
+    if (isDailyRollup && baselineSizeAt(r.coin, r.atMs) === ZERO) {
+      // Hyperliquid stamps older daily-aggregated funding at 00:00 UTC even when the position opened later that day.
+      // Attribute it immediately after that coin's first same-day opening fill so strategies see it while the position is open!
+      const list = fillsByCoin.get(r.coin) ?? [];
+      const dayEndMs = r.atMs + DAY_MS;
+      for (let j = 0; j < list.length; j += 1) {
+        const f = list[j];
+        if (f.atMs < r.atMs) continue;
+        if (f.atMs >= dayEndMs) break;
+        const after = add(f.before, f.side === 'buy' ? f.size : -f.size);
+        if (after !== ZERO) {
+          eventAtMs = f.atMs;
+          eventOrder = 3; // strictly after the opening fill (order 2), before any later close!
+          matchedOpeningDay = true;
+          break;
+        }
+      }
+    }
+    if (r.atMs >= firstEventMs || matchedOpeningDay || initialOpenSet.has(r.coin)) {
+      events.push({ kind: 'funding', atMs: eventAtMs, order: eventOrder, seq: i, data: r });
     }
   }
   for (let i = 0; i < fills.length; i += 1) {
@@ -519,6 +658,7 @@ export function reconstructAccount(rawAccount, { candlesByCoin, marketMap }) {
     recordPoints,
     facts,
     stillOpen,
+    initialOpenPositions,
     events,
     totalOrders,
     initialCash,

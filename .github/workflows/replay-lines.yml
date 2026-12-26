@@ -114,14 +114,7 @@ jobs:
       - name: Pack built reader outputs
         run: |
           mkdir -p "$RUNNER_TEMP/replay-prep"
-          tar -cf "$RUNNER_TEMP/replay-prep/reader-dist.tar" \
-            packages/ledger-client/dist \
-            packages/venue-contracts/dist \
-            packages/venue-hyperliquid/dist \
-            packages/venue-sim/dist \
-            packages/market-reader/dist \
-            packages/address-reader/dist \
-            packages/venue-practice/dist
+          tar -cf "$RUNNER_TEMP/replay-prep/reader-dist.tar" packages/*/dist
       - name: Fetch shared public candles & margin tiers
         env:
           CANDLE_COINS: ${{ inputs.candle_coins || '65' }}

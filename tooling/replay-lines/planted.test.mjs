@@ -697,4 +697,86 @@ describe('One-Line Replay Ruler — 10 Hand-Worked Planted Accounts', () => {
     assert.equal(owner1, owner2);
     assert.ok(owner1 >= 1 && owner1 <= 20);
   });
+
+  it('Planted #12: Pre-held clipped-open position + 00:00 UTC daily funding rollups produce exact zero delta when untouched, and skip attributed funding when blocked', () => {
+    // Regression for CI review findings on pre-held clipped opens and daily-aggregated 00:00 UTC funding:
+    //   1. Pre-held long 10 ETH from $1,000 before history starts; first visible fill sells 1 ETH @ $2,000 (made=$1,000), 9 ETH still open @ $2,000!
+    //      Funding row for ETH arrives at T0 + 1h (BEFORE its first visible fill at T0 + 8h).
+    //   2. Daily-aggregated SOL funding row stamped T0 (00:00 UTC, samples=14, amount=-$3), BEFORE SOL opens at T0 + 10h and closes at T0 + 18h!
+    //   3. Orphan funding row on DOGE (-$2) with zero fills in the visible window.
+    // Part A: With $100,000 cash, ZERO strategies trigger -> EVERY strategy MUST produce exact '0' delta!
+    const fillsA = [
+      fill({
+        orderId: 'eth_part',
+        coin: 'ETH',
+        side: 'sell',
+        price: 2000,
+        size: 1,
+        before: 10,
+        made: 1000,
+        fee: 0,
+        atMs: T0 + 8 * HOUR,
+      }),
+      fill({ orderId: 'sol_open', coin: 'SOL', side: 'buy', price: 100, size: 1, before: 0, fee: 0, atMs: T0 + 10 * HOUR }),
+      fill({ orderId: 'sol_close', coin: 'SOL', side: 'sell', price: 102, size: 1, before: 1, made: 2, fee: 0, atMs: T0 + 18 * HOUR }),
+    ];
+    const fundingA = [
+      { coin: 'SOL', size: '1', rate: '-0.0001', amount: '-3', atMs: T0, samples: 14 }, // 00:00 UTC daily rollup BEFORE 10:00 open!
+      { coin: 'ETH', size: '10', rate: '-0.0001', amount: '-5', atMs: T0 + HOUR, samples: 1 }, // BEFORE first visible ETH fill!
+      { coin: 'DOGE', size: '100', rate: '-0.0001', amount: '-2', atMs: T0 + 12 * HOUR, samples: 1 }, // Zero fills in window!
+    ];
+    const acctA = reconstructAccount(
+      { id: 'planted-12a', initialCash: '100000', fills: fillsA, funding: fundingA, moves: [] },
+      { candlesByCoin: new Map(), marketMap },
+    );
+
+    // Pre-held ETH entry must be inferred as exact $1,000
+    assert.equal(acctA.initialOpenPositions.length, 1);
+    assert.equal(acctA.initialOpenPositions[0].coin, 'ETH');
+    assert.equal(acctA.initialOpenPositions[0].entry, parseDec('1000'));
+
+    const g = evaluateGuardianOnAccount(acctA);
+    assert.equal(g.guardians.guardian_3pct_third.cautiousDelta, '0');
+    assert.equal(g.guardians.guardian_3pct_third.generousDelta, '0');
+    assert.equal(g.plainStops.pre_liq_stop_3pct.cautiousDelta, '0');
+    assert.equal(g.plainStops.pre_liq_stop_3pct.generousDelta, '0');
+
+    const s2 = evaluateS2Before(acctA, {
+      mode: 'high_risk_only',
+      maxRiskEquityShare: parseDec('0.10'),
+      stopDist: parseDec('0.05'),
+      leverageTrigger: parseDec('5'),
+    });
+    assert.equal(s2.cautiousDelta, '0');
+    assert.equal(s2.generousDelta, '0');
+
+    assert.equal(evaluateS3Open(acctA, { dropThreshold: parseDec('0.08'), multiOnly: false }).cautiousDelta, '0');
+    assert.equal(evaluateS3Open(acctA, { dropThreshold: parseDec('0.08'), multiOnly: true }).cautiousDelta, '0');
+    assert.equal(evaluateS4Day(acctA, { limitShare: parseDec('0.10') }).cautiousDelta, '0');
+    assert.equal(evaluateS5Loss(acctA, { windowHours: 24 }).cautiousDelta, '0');
+    assert.equal(evaluateS6Win(acctA, { gainThresholdShare: parseDec('0.20') }).cautiousDelta, '0');
+    assert.equal(evaluateS6Win(acctA, { gainThresholdShare: parseDec('0.20') }).generousDelta, '0');
+    assert.equal(evaluateS7Leave(acctA, { idleHours: 6, stopDist: parseDec('0.05') }).cautiousDelta, '0');
+
+    // Part B: When S4_day DOES block the 10:00 UTC SOL revenge trade (after a -$350 morning loss on $3,000 equity),
+    // the attributed 00:00 UTC SOL daily funding (-$3) is ALSO skipped -> saves exact $50 trade loss + $3 funding = $53!
+    const fillsB = [
+      fill({ orderId: 'm1', coin: 'ETH', side: 'buy', price: 1000, size: 1, before: 0, fee: 0, atMs: T0 + 2 * HOUR }),
+      fill({ orderId: 'm2', coin: 'ETH', side: 'sell', price: 650, size: 1, before: 1, made: -350, fee: 0, atMs: T0 + 3 * HOUR }),
+      fill({ orderId: 'r1', coin: 'SOL', side: 'buy', price: 100, size: 10, before: 0, fee: 0, atMs: T0 + 10 * HOUR }),
+      fill({ orderId: 'r2', coin: 'SOL', side: 'sell', price: 95, size: 10, before: 10, made: -50, fee: 0, atMs: T0 + 12 * HOUR }),
+    ];
+    const fundingB = [{ coin: 'SOL', size: '10', rate: '-0.0003', amount: '-3', atMs: T0, samples: 12 }];
+    const acctB = reconstructAccount(
+      { id: 'planted-12b', initialCash: '3000', fills: fillsB, funding: fundingB, moves: [] },
+      { candlesByCoin: new Map(), marketMap },
+    );
+    const s4Blocked = evaluateS4Day(acctB, { limitShare: parseDec('0.10') });
+    assert.equal(s4Blocked.spokenCount, 1);
+    assert.equal(
+      s4Blocked.cautiousDelta,
+      '53',
+      'Blocking the 10:00 SOL trade must skip both -$50 trade loss and -$3 attributed daily funding',
+    );
+  });
 });

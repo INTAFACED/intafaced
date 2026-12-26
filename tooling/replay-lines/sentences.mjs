@@ -31,7 +31,7 @@ import {
   sub,
   ZERO,
 } from './money.mjs';
-import { collectWindowBars, expandBarSubPoints } from './reconstruct.mjs';
+import { collectWindowBars, expandBarSubPoints, inferClippedEntry, resolveFundingCash, seedInitialPositions } from './reconstruct.mjs';
 import { applyFinalMarks, simulatePath } from './guardian.mjs';
 
 const DAY_MS = 86_400_000;
@@ -229,6 +229,15 @@ export function evaluateS2Before(
     let cash = initialCash;
     const positions = new Map();
     const marks = new Map();
+    seedInitialPositions(account, positions, marks, (item) => ({
+      size: item.size,
+      entry: item.entry,
+      origSize: item.size,
+      scale: ONE,
+      lastMark: item.lastMark,
+      stoppedOut: false,
+      stopPrice: null,
+    }));
     let spoken = 0;
     let firstTradeSeen = false;
     let prevMs = events.length > 0 ? events[0].atMs : 0;
@@ -311,8 +320,7 @@ export function evaluateS2Before(
         continue;
       }
       if (ev.kind === 'funding') {
-        const p = positions.get(ev.data.coin);
-        if (p && p.size !== ZERO) cash = add(cash, mul(ev.data.amount, p.scale, 'floor'));
+        cash = add(cash, resolveFundingCash(positions, ev.data));
         continue;
       }
 
@@ -365,7 +373,15 @@ export function evaluateS2Before(
 
       let p = positions.get(f.coin);
       if (!p) {
-        p = { size: f.before, entry: f.price, origSize: f.before, scale: ONE, lastMark: f.price, stoppedOut: false, stopPrice: null };
+        p = {
+          size: f.before,
+          entry: inferClippedEntry(f),
+          origSize: f.before,
+          scale: ONE,
+          lastMark: f.price,
+          stoppedOut: false,
+          stopPrice: null,
+        };
         positions.set(f.coin, p);
       }
       p.lastMark = f.price;
@@ -513,6 +529,14 @@ export function evaluateS3Open(account, { dropThreshold = parseDec('0.08'), mult
     let cash = initialCash;
     const positions = new Map();
     const marks = new Map();
+    seedInitialPositions(account, positions, marks, (item) => ({
+      size: item.size,
+      entry: item.entry,
+      origSize: item.size,
+      scale: ONE,
+      lastMark: item.lastMark,
+      trims: 0,
+    }));
     let spoken = 0;
     let prevMs = events.length > 0 ? events[0].atMs : 0;
 
@@ -588,8 +612,7 @@ export function evaluateS3Open(account, { dropThreshold = parseDec('0.08'), mult
         continue;
       }
       if (ev.kind === 'funding') {
-        const p = positions.get(ev.data.coin);
-        if (p && p.size !== ZERO) cash = add(cash, mul(ev.data.amount, p.scale, 'floor'));
+        cash = add(cash, resolveFundingCash(positions, ev.data));
         continue;
       }
       const f = ev.data;
@@ -605,7 +628,7 @@ export function evaluateS3Open(account, { dropThreshold = parseDec('0.08'), mult
       }
       let p = positions.get(f.coin);
       if (!p) {
-        p = { size: f.before, entry: f.price, origSize: f.before, scale: ONE, lastMark: f.price, trims: 0 };
+        p = { size: f.before, entry: inferClippedEntry(f), origSize: f.before, scale: ONE, lastMark: f.price, trims: 0 };
         positions.set(f.coin, p);
       }
       p.lastMark = f.price;
@@ -689,6 +712,12 @@ export function evaluateS4Day(account, { limitShare = parseDec('0.10'), useHabit
     let cash = initialCash;
     const positions = new Map(); // coin -> { size, entry, skipped }
     const marks = new Map();
+    seedInitialPositions(account, positions, marks, (item) => ({
+      size: item.size,
+      entry: item.entry,
+      lastMark: item.lastMark,
+      skipped: false,
+    }));
     let curDay = -1;
     let dayStartEq = initialCash;
     let dayRealizedPnl = ZERO;
@@ -734,10 +763,10 @@ export function evaluateS4Day(account, { limitShare = parseDec('0.10'), useHabit
         continue;
       }
       if (ev.kind === 'funding') {
-        const p = positions.get(ev.data.coin);
-        if (p && p.size !== ZERO && !p.skipped) {
-          cash = add(cash, ev.data.amount);
-          dayRealizedPnl = add(dayRealizedPnl, ev.data.amount);
+        const booked = resolveFundingCash(positions, ev.data);
+        if (booked !== ZERO) {
+          cash = add(cash, booked);
+          dayRealizedPnl = add(dayRealizedPnl, booked);
         }
         continue;
       }
@@ -768,7 +797,7 @@ export function evaluateS4Day(account, { limitShare = parseDec('0.10'), useHabit
 
       let p = positions.get(f.coin);
       if (!p) {
-        p = { size: f.before, entry: f.price, lastMark: f.price, skipped: false };
+        p = { size: f.before, entry: inferClippedEntry(f), lastMark: f.price, skipped: false };
         positions.set(f.coin, p);
       }
       p.lastMark = f.price;
@@ -838,6 +867,7 @@ export function evaluateS4Day(account, { limitShare = parseDec('0.10'), useHabit
           }
         } else if (after === ZERO) {
           p.size = ZERO;
+          p.scale = ONE;
         }
       }
     }
@@ -886,6 +916,12 @@ export function evaluateS5Loss(account, { windowHours = 72, drawdownTrigger = pa
     let keptSafe = ZERO;
     const positions = new Map();
     const marks = new Map();
+    seedInitialPositions(account, positions, marks, (item) => ({
+      size: item.size,
+      entry: item.entry,
+      lastMark: item.lastMark,
+      scale: ONE,
+    }));
     let peakEq = initialCash;
     let lastBigLossMs = -Infinity;
     let spoken = 0;
@@ -935,8 +971,7 @@ export function evaluateS5Loss(account, { windowHours = 72, drawdownTrigger = pa
       }
 
       if (ev.kind === 'funding') {
-        const p = positions.get(ev.data.coin);
-        if (p && p.size !== ZERO) cash = add(cash, mul(ev.data.amount, p.scale, 'floor'));
+        cash = add(cash, resolveFundingCash(positions, ev.data));
         continue;
       }
 
@@ -972,7 +1007,7 @@ export function evaluateS5Loss(account, { windowHours = 72, drawdownTrigger = pa
 
       let p = positions.get(f.coin);
       if (!p) {
-        p = { size: f.before, entry: f.price, lastMark: f.price, scale: ONE };
+        p = { size: f.before, entry: inferClippedEntry(f), lastMark: f.price, scale: ONE };
         positions.set(f.coin, p);
       }
       p.lastMark = f.price;
@@ -1020,6 +1055,7 @@ export function evaluateS5Loss(account, { windowHours = 72, drawdownTrigger = pa
           }
         } else if (after === ZERO) {
           p.size = ZERO;
+          p.scale = ONE;
         }
       }
 
@@ -1082,6 +1118,19 @@ export function evaluateS6Win(account, { gainThresholdShare = parseDec('0.20'), 
     const positions = new Map();
     const basePositions = new Map();
     const marks = new Map();
+    seedInitialPositions(account, positions, marks, (item) => ({
+      size: item.size,
+      entry: item.entry,
+      origSize: item.size,
+      scale: ONE,
+      lastMark: item.lastMark,
+      stoppedOut: false,
+    }));
+    seedInitialPositions(account, basePositions, marks, (item) => ({
+      size: item.size,
+      entry: item.entry,
+      lastMark: item.lastMark,
+    }));
     let spoken = 0;
     let earlierLiquidations = 0;
     let prevMs = events.length > 0 ? events[0].atMs : 0;
@@ -1152,8 +1201,7 @@ export function evaluateS6Win(account, { gainThresholdShare = parseDec('0.20'), 
       }
       if (ev.kind === 'funding') {
         baseCash = add(baseCash, ev.data.amount);
-        const p = positions.get(ev.data.coin);
-        if (p && p.size !== ZERO) cash = add(cash, mul(ev.data.amount, p.scale, 'floor'));
+        cash = add(cash, resolveFundingCash(positions, ev.data));
         continue;
       }
 
@@ -1167,7 +1215,7 @@ export function evaluateS6Win(account, { gainThresholdShare = parseDec('0.20'), 
       baseCash = add(baseCash, sub(f.made ?? ZERO, feeUsdc));
       let bp = basePositions.get(f.coin);
       if (!bp) {
-        bp = { size: f.before, entry: f.price, lastMark: f.price };
+        bp = { size: f.before, entry: inferClippedEntry(f), lastMark: f.price };
         basePositions.set(f.coin, bp);
       }
       if (f.before === ZERO && after !== ZERO) {
@@ -1202,7 +1250,7 @@ export function evaluateS6Win(account, { gainThresholdShare = parseDec('0.20'), 
 
       let p = positions.get(f.coin);
       if (!p) {
-        p = { size: f.before, entry: f.price, origSize: f.before, scale: ONE, lastMark: f.price, stoppedOut: false };
+        p = { size: f.before, entry: inferClippedEntry(f), origSize: f.before, scale: ONE, lastMark: f.price, stoppedOut: false };
         positions.set(f.coin, p);
       }
       p.lastMark = f.price;
@@ -1315,6 +1363,14 @@ export function evaluateS7Leave(account, { idleHours = 6, stopDist = parseDec('0
     let cash = initialCash;
     const positions = new Map();
     const marks = new Map();
+    seedInitialPositions(account, positions, marks, (item) => ({
+      size: item.size,
+      entry: item.entry,
+      lastMark: item.lastMark,
+      stoppedOut: false,
+      stopPrice: null,
+      idleArmed: false,
+    }));
     let spokenUpper = 0; // every idle risky hold (if none had a stop)
     let spokenProvablyUnprotected = 0; // idle risky holds that actually moved past stopDist or liquidated!
     let prevMs = events.length > 0 ? events[0].atMs : 0;
@@ -1407,8 +1463,7 @@ export function evaluateS7Leave(account, { idleHours = 6, stopDist = parseDec('0
         continue;
       }
       if (ev.kind === 'funding') {
-        const p = positions.get(ev.data.coin);
-        if (p && p.size !== ZERO && !p.stoppedOut) cash = add(cash, ev.data.amount);
+        cash = add(cash, resolveFundingCash(positions, ev.data));
         continue;
       }
 
@@ -1425,7 +1480,7 @@ export function evaluateS7Leave(account, { idleHours = 6, stopDist = parseDec('0
       }
       let p = positions.get(f.coin);
       if (!p) {
-        p = { size: f.before, entry: f.price, lastMark: f.price, stoppedOut: false, stopPrice: null, idleArmed: false };
+        p = { size: f.before, entry: inferClippedEntry(f), lastMark: f.price, stoppedOut: false, stopPrice: null, idleArmed: false };
         positions.set(f.coin, p);
       }
       p.lastMark = f.price;

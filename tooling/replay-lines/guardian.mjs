@@ -34,7 +34,14 @@ import {
   sub,
   ZERO,
 } from './money.mjs';
-import { collectWindowBars, expandBarSubPoints, lookupPriceAt } from './reconstruct.mjs';
+import {
+  collectWindowBars,
+  expandBarSubPoints,
+  inferClippedEntry,
+  lookupPriceAt,
+  resolveFundingCash,
+  seedInitialPositions,
+} from './reconstruct.mjs';
 
 const MAJOR_COINS = new Set(['BTC', 'ETH', 'SOL', 'HYPE', 'XRP', 'DOGE', 'BNB']);
 const RESCUE_HORIZON_MS = 24 * 3_600_000; // 24h candle walk for a position rescued past baseline liquidation
@@ -166,6 +173,19 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
     // Track per-trade episodes where Guardian/Stop acted so we can classify true rescue vs near-miss
     actedThisEpisode: new Map(), // coin -> { triggered: boolean, rescued: boolean }
   };
+
+  // Seed pre-held positions identically for BOTH baseline and strategies so pre-history open exposure matches!
+  seedInitialPositions(account, state.positions, state.marks, (item) => ({
+    size: item.size,
+    entry: item.entry,
+    origSize: item.size,
+    scale: ONE,
+    lastMark: item.lastMark,
+    stoppedOut: false,
+    trims: 0,
+    stopPrice: null,
+    rescuedUntilMs: null,
+  }));
 
   // Pre-index next opening fill timestamp per coin so rescued positions close before trader's next trade on same coin
   const nextOpenByFillIndex = new Map();
@@ -383,13 +403,10 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
 
     if (ev.kind === 'funding') {
       const f = ev.data;
-      const pos = state.positions.get(f.coin);
       if (strategy.kind === 'baseline') {
         state.cash = add(state.cash, f.amount);
-      } else if (pos && pos.size !== ZERO) {
-        // Scale funding proportionally to simulated remaining position size
-        const scaledFunding = mul(f.amount, pos.scale, 'floor');
-        state.cash = add(state.cash, scaledFunding);
+      } else {
+        state.cash = add(state.cash, resolveFundingCash(state.positions, f));
       }
       continue;
     }
@@ -423,15 +440,7 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
         continue;
       }
       if (!pos) {
-        const estEntry =
-          f.made !== null && f.size > ZERO && f.before !== ZERO
-            ? (() => {
-                const closedAmt = min(abs(f.before), f.size);
-                const move = div(f.made, closedAmt, 'half-up');
-                const e = f.before > ZERO ? sub(f.price, move) : add(f.price, move);
-                return e > ZERO ? e : f.price;
-              })()
-            : f.price;
+        const estEntry = inferClippedEntry(f);
         pos = {
           size: f.before,
           entry: estEntry,
@@ -524,15 +533,7 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
 
     // Position existed before history began (clipped open)
     if (!pos) {
-      const estEntry =
-        f.made !== null && f.size > ZERO && f.before !== ZERO
-          ? (() => {
-              const closedAmt = min(abs(f.before), f.size);
-              const move = div(f.made, closedAmt, 'half-up');
-              const e = f.before > ZERO ? sub(f.price, move) : add(f.price, move);
-              return e > ZERO ? e : f.price;
-            })()
-          : f.price;
+      const estEntry = inferClippedEntry(f);
       pos = {
         size: f.before,
         entry: estEntry,
