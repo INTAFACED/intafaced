@@ -1422,19 +1422,19 @@
 .rp-done-grid.is-single {
   grid-template-columns: minmax(0, 1fr) clamp(380px, 31%, 760px);
 }
-.is-single .rp-done-hero {
+.is-tall .rp-done-hero {
   flex: 1 1 0;
   min-height: 0;
 }
-.is-single .rp-done-chart {
+.is-tall .rp-done-chart {
   flex: 1 1 0;
   height: auto;
   min-height: 90px;
 }
-.is-single .rp-done-breakdown {
+.is-tall .rp-done-breakdown {
   flex: none;
 }
-.is-single .rp-done-hero-top {
+.is-tall .rp-done-hero-top {
   flex: none;
 }
 .rp-minutes {
@@ -1445,8 +1445,19 @@
   flex: 1 1 0;
   min-height: 150px;
 }
+/* Several markets: their list on top, and below it the minutes of the one that moved the difference most. */
+.rp-done-right .rp-mkt-list {
+  flex: 0 1 auto;
+  max-height: 34%;
+}
+.rp-done-right .rp-mkt-list + .title {
+  border-top: 1px solid var(--hair);
+}
 .rp-did {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 72px;
+  overflow-y: auto;
+  scrollbar-width: none;
   margin-top: 6px;
   border-top: 1px solid var(--hair);
 }

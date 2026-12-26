@@ -366,7 +366,9 @@ export function OutcomeView({
 
   const visibleMarkets = useMemo(() => visibleStepMarkets(step.markets, DESKTOP_VISIBLE_MARKETS), [step.markets]);
 
-  const activeRaceMarket = step.markets.find((m) => m.symbol === chartSymbol) ?? step.markets[0] ?? null;
+  // On the receipt it is the market that moved the difference most, the first of the list above it.
+  const shownSymbol = (finished ? namedMarkets[0]?.symbol : undefined) ?? chartSymbol;
+  const activeRaceMarket = step.markets.find((m) => m.symbol === shownSymbol) ?? step.markets[0] ?? null;
   const activeRaceSymbol = activeRaceMarket?.symbol ?? chartSymbol;
   const leadForSymbol = useMemo(
     () => scenario.leadCandles.find((s) => s.symbol === activeRaceSymbol)?.candles ?? [],
@@ -761,9 +763,9 @@ export function OutcomeView({
   // =========================================================================
   // DESKTOP LAYOUT (inside Home's Night liquid glass `main`)
   // =========================================================================
-  // One market: its minutes and what the two outcomes did stand beside the two lines, during the ten seconds and after them.
-  const minutes = single ? (
-    <Surface phone={false} className="rp-minutes">
+  // The minutes of a market and what the two outcomes did. With one market they stand beside the two lines during the ten seconds too.
+  const minutes = (
+    <>
       <div className="title">
         <h2>{coinOf(activeRaceSymbol)} · 1m</h2>
         <span className="dim">
@@ -786,8 +788,13 @@ export function OutcomeView({
         />
       </div>
       <Happened result={result} names={[changedName, baselineName]} step={stepIndex} atMs={finished ? result.endMs : step.atMs} />
+    </>
+  );
+  const beside = (
+    <Surface phone={false} className="rp-minutes">
+      {minutes}
     </Surface>
-  ) : null;
+  );
   if (!finished) {
     return (
       <div className={single ? 'rp-done-grid is-single' : 'rp-race-grid'}>
@@ -858,7 +865,9 @@ export function OutcomeView({
           </div>
         </Surface>
 
-        {minutes ?? (
+        {single ? (
+          beside
+        ) : (
           <aside className="rp-race-side">
             <Surface phone={false} className="rp-mini-pane">
               <div className="title">
@@ -943,7 +952,7 @@ export function OutcomeView({
   // Desktop Receipt (finished)
   const defaultActualCount = 7;
   return (
-    <div className={single ? 'rp-done-grid is-single' : 'rp-done-grid'}>
+    <div className={`rp-done-grid${single ? ' is-single' : ''}${groupedActual.length === 0 ? ' is-tall' : ''}`}>
       <div className="rp-done-left">
         <Surface phone={false} className="rp-done-hero">
           <div className="rp-done-hero-top">
@@ -1114,8 +1123,10 @@ export function OutcomeView({
         </Surface>
       </div>
 
-      {minutes ?? (
-        <Surface phone={false} className="rp-done-right">
+      {single ? (
+        beside
+      ) : (
+        <Surface phone={false} className="rp-done-right rp-minutes">
           <div className="title">
             <h2>By market</h2>
             <span className="dim">
@@ -1160,6 +1171,7 @@ export function OutcomeView({
               </div>
             ) : null}
           </div>
+          {minutes}
         </Surface>
       )}
     </div>
