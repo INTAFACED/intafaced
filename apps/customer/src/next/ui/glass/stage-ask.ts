@@ -11,6 +11,7 @@ import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
 import { several, shareCovered } from '../../base/cover.ts';
+import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
 import { madeInCents } from '../../base/total.ts';
 import type { Dec, Market, Plug, Position } from '../../plug.ts';
@@ -225,7 +226,7 @@ export function formsOf(plug: Plug, typed: string): readonly Opens[] {
     // "Withdraw 50 to 0x…" goes to whoever has that address.
     deed = to && said === 'withdraw' ? 'send' : said,
     later = /^(?:buy|sell|long|short|close|stop|target)$/.test(deed) ? laterIn(t) : [],
-    rest = later
+    told = later
       .reduce((left, one) => left.replace(one.text, ' '), t)
       .replace(re, '')
       // "A few hundred" is no amount: the form asks for it.
@@ -234,6 +235,10 @@ export function formsOf(plug: Plug, typed: string): readonly Opens[] {
       .replace(/\bnear (?=\$?\d)/g, only.has('near') && /^(?:buy|sell|long|short)$/.test(deed) ? 'at ' : '$&')
       .replace(/\s+/g, ' ')
       .trim(),
+    // "100 euros of bitcoin" is no $100: the coin stays, and the amount is asked for. "500 eur" alone may mean the euro's own market.
+    dry = /^(?:buy|sell|long|short)$/.test(deed) ? withoutForeign(told) : told,
+    foreign = dry !== told && namedIn(plug, dry, true, only).length > 0,
+    rest = foreign ? dry : told,
     [first = null, second] = namedIn(plug, rest, true, only),
     lost = first
       ? ''
@@ -290,12 +295,18 @@ export function formsOf(plug: Plug, typed: string): readonly Opens[] {
     his = ends ? all.filter((x) => open.has(x.id) || (deed === 'sell' && holds.has(x.symbol))) : [],
     // With nothing of it there is nothing to choose between: one line says so, however many markets carry the name.
     could = his.length ? his : ends && first ? [first] : all;
-  return could.length > 1
-    ? could
-        .slice(0, 5)
-        .flatMap((x) => opens(plug, t, deed, rest, x, '', to).slice(0, 1))
-        .map((o) => ({ ...o, which: true as const }))
-    : opens(plug, t, deed, rest, could[0] ?? first, could.length ? '' : lost, to);
+  const forms =
+    could.length > 1
+      ? could
+          .slice(0, 5)
+          .flatMap((x) => opens(plug, t, deed, rest, x, '', to).slice(0, 1))
+          .map((o) => ({ ...o, which: true as const }))
+      : opens(plug, t, deed, rest, could[0] ?? first, could.length ? '' : lost, to);
+  return foreign
+    ? forms.map((o) =>
+        o.page.k === 'swap' || o.page.k === 'trade' ? { ...o, note: 'Amounts here are in dollars, so say how many dollars.' } : o,
+      )
+    : forms;
 }
 const EXIT_IN = /\b(?:stop|stop-?loss|sl|target|tp|take ?profit)\b/;
 const TOPS = /\btop(?:s|ping)?[- ]?(?:\S+ )??(?:itself )?ups?\b|\btop-?ups?\b/;

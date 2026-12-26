@@ -618,6 +618,23 @@ it('opens what was meant, never what was taken back, and says it when a stop sta
     'buy 500 eth no wait forget it',
   ])
     expect([line, titles(line)]).toEqual([line, []]);
+  // Catches: "buy 100 euros of bitcoin" offered as $100, on every screen (seen on the beta, 26 Dec 2026). Other money is asked for in dollars.
+  for (const line of [
+    'buy bitcoin with 100 euros',
+    'buy 100 euros of bitcoin',
+    'buy €100 of bitcoin',
+    'buy bitcoin for 1,000 pounds',
+    'buy a hundred euros worth of bitcoin',
+    'buy 50 canadian dollars of bitcoin',
+    'buy 100€ of bitcoin',
+  ])
+    expect([line, formsOf(mine, line).map(({ title, note, verb, page }) => [title, note, verb, 'amount' in page])]).toEqual([
+      line,
+      [['Buy Bitcoin', 'Amounts here are in dollars, so say how many dollars.', 'Say how much', false]],
+    ]);
+  const long = formsOf(mine, 'long btc 500 euros stop 2%');
+  expect(long.map((one) => 'amount' in one.page)).toEqual([false]);
+  expect(titles('buy 100 dollars of bitcoin')).toEqual(['Buy Bitcoin, $100']);
   // No coin was named, so each of them is a question.
   expect(formsOf(mine, 'long 100 stop 5%').every((one) => one.which)).toBe(true);
 });
