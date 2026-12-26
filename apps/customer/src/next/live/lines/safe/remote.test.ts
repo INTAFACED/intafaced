@@ -891,7 +891,10 @@ describe('cross-device safe money, bills, and dismissals sync (remote.ts)', () =
       }),
       permission: () => 'granted',
       isHidden: () => true,
-      deliver: (n) => void delivered.push(n),
+      deliver: (n) => {
+        delivered.push(n);
+        return true;
+      },
       speakers: [() => noStopLine],
       extraLines: [makeStore<Known<Line | null>>({ is: 'known', value: unreadSafeLine, at: NOW })],
       on: true,
