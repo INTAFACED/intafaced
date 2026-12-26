@@ -256,6 +256,12 @@ export function createRisk({
     leaving,
     walkAway,
     sharedStops,
+    /** Whether "Can I walk away?" would still pass once that much has left trading. Null: it doesn't now, or nobody has asked it yet. */
+    goesWithout(): ((out: Dec) => boolean) | null {
+      const [mod, own] = [loader.loaded.read(), risked.read()];
+      if (mod.is !== 'known' || !has(own)) return null;
+      return mod.value.checkWithout(reading, around(reading, own.value), worstDay ? valueOf(worstDay.read()) : null);
+    },
     after,
     withImpact,
     /**

@@ -6,10 +6,11 @@ import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-ap
 import type { Draft, Known, Preview } from '../../plug';
 import type { Gap, Place } from '../../plug/money';
 import type { Have } from '../money/have';
-import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
+import { billDangersOf, dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { assessLiveDraft, buildImpactAccount, openOrdersMarginHoldOf, safeOutsideCashFromHave, safeOutsideCashOf } from './impact-adapter';
 import { supposed } from './suppose';
 
+const partial = <T>(some: Partial<T>): T => some as T;
 const position = (more: Partial<VenuePosition> = {}): VenuePosition => ({
   symbol: 'BTC-PERP',
   side: 'long',
@@ -786,6 +787,125 @@ describe('with the trade that is being drafted', () => {
     expect(Number(ethIsoImpact.withdrawableAfter)).toBeCloseTo(695.5304, 4);
     expect(Number(ethIsoImpact.billsInDanger[0]?.availableAfter)).toBeCloseTo(695.5304, 4);
     expect(Number(ethIsoImpact.billsInDanger[0]?.shortfallAfter)).toBeCloseTo(1104.4696, 4);
+  });
+});
+
+// Catches: "Cut to" pressed, and the warning back within seconds for $0.07, because the smaller order filled the account to the last cent
+// (seen on the beta, intafaced#19106). And Rent named with the safe money inside its amount.
+describe('the smaller order an impact warning offers', () => {
+  const [cash, sols, leverage, solEntry] = [10_000, 180, 20, 220];
+  const rule = (maintenanceRate: string) => ({
+    known: true as const,
+    value: [{ fromNotional: '0', maxLeverageBps: 200_000, maintenanceRate, maintenanceDeduction: '0' }],
+  });
+  const market = (symbol: string, mark: number, lotSize: string) => ({
+    symbol,
+    kind: 'perpetual' as const,
+    quoteAsset: 'USDC',
+    mark: { known: true as const, value: String(mark) },
+    funding: { known: true as const, value: { rate: '0', intervalSeconds: 3600, nextFundingAt: '2026-12-25T13:00:00Z' } },
+    tickSize: '0.01',
+    lotSize,
+    minOrderNotional: '10',
+    maxLeverageBps: 200_000,
+    takerFeeBps: { known: true as const, value: '4.5' },
+    makerFeeBps: { known: true as const, value: '1.5' },
+    listedBy: { known: true as const, value: { kind: 'venue' as const, name: 'Hyperliquid' } },
+    marginAccount: { known: true as const, value: { name: 'main', collateralAsset: 'USDC', marginMode: 'cross' as const } },
+    marginTiers: rule('0.025'),
+  });
+  /** The same account and the same order in dollars, with SOL at this price. `slip`: how much dearer than its price BTC is bought. */
+  const at = (sol: number, dollars: number, { side = 'long' as 'long' | 'short', held = sols, slip = 0 } = {}) => {
+    const [value, gain] = [held * sol, held * (side === 'long' ? sol - solEntry : solEntry - sol)];
+    const [equity, btc] = [cash + gain, 90_000];
+    const size = (Math.floor((dollars / btc) * 1e5) / 1e5).toFixed(5);
+    const [price, fee] = [btc * (1 + slip), (Number(size) * btc * (1 + slip) * 0.00045).toFixed(8)];
+    const markets = [market('BTC-PERP', btc, '0.00001'), market('SOL-PERP', sol, '0.01')];
+    return assessLiveDraft(
+      {
+        account: own(
+          held === 0
+            ? []
+            : [
+                position({
+                  symbol: 'SOL-PERP',
+                  side,
+                  size: String(held),
+                  entryPrice: String(solEntry),
+                  markPrice: String(sol),
+                  unrealisedPnl: gain.toFixed(8),
+                  marginMode: 'cross',
+                  margin: (value / leverage).toFixed(8),
+                  leverageBps: leverage * 10_000,
+                  liquidationPrice: { known: true, value: side === 'long' ? '170' : '270' },
+                }),
+              ],
+          { crossAvailable: (equity - value * 0.025).toFixed(8), markets: markets as never },
+        ),
+        venueMarkets: markets as never,
+        tradingWithdrawable: (equity - Math.max(value / leverage, value * 0.1)).toFixed(8),
+        safeOutsideCash: '0',
+        bills: [{ id: 'rent', name: 'Rent', amount: '1500', dueDays: 3 }],
+        safeMoneyTarget: '2500',
+        draftBook: { bids: [{ price: String(btc), size: '100' }], asks: [{ price: price.toFixed(2), size: '100' }] },
+        draftMarketId: 'BTC-PERP',
+        now: Date.parse('2026-12-25T12:00:00Z'),
+      },
+      {
+        do: 'open',
+        market: 'BTC-PERP',
+        side: 'long',
+        kind: 'market',
+        size: { in: 'quote', amount: String(dollars) },
+        stop: 'none',
+        target: 'none',
+      },
+      partial<Preview>({
+        problems: [],
+        size,
+        value: (Number(size) * price).toFixed(8),
+        margin: null,
+        price: price.toFixed(2),
+        worst: price.toFixed(2),
+        fee,
+      }),
+      { leverageBps: 50_000, marginMode: 'cross' },
+    )!;
+  };
+  /** The dollars "Cut to" writes into the order. */
+  const cutOf = (impact: ReturnType<typeof at>) => Math.ceil(Number(impact.smallestCut.maxSafeSize) * 90_000 * 100) / 100;
+
+  it.each(['long', 'short'] as const)('stays quiet while an open %s goes nearly a hundredth against the person', (side) => {
+    const now = at(220, 40_000, { side });
+    expect(now.status).toBe('danger');
+    expect(now.smallestCut.is).toBe('cut');
+    const cut = cutOf(now);
+    expect(cut).toBeGreaterThan(1_000);
+    const against = (share: number) => 220 * (1 + (side === 'long' ? -share : share));
+    for (const share of [0, 0.0001, 0.001, 0.005, 0.0099]) expect(at(against(share), cut, { side }).status, String(share)).toBe('safe');
+    // The room is that and no more: the warning itself is still judged to the cent.
+    expect(at(against(0.012), cut, { side }).status).toBe('danger');
+    expect(at(220, cut + 4_000, { side }).status).toBe('danger');
+  });
+
+  it('stays quiet without another trade, when the order costs a little more to get into', () => {
+    const cut = cutOf(at(220, 60_000, { held: 0 }));
+    expect(cut).toBeGreaterThan(30_000);
+    for (const slip of [0, 0.0002, 0.0009]) expect(at(220, cut, { held: 0, slip }).status, String(slip)).toBe('safe');
+  });
+
+  it('says to skip the order where no size of it has room', () => {
+    // $7,500 can leave less the $2,500 that stay: with 4 % less of SOL there is room for nothing.
+    const now = at(208, 40_000, { held: 230 });
+    expect(now.status).toBe('danger');
+    expect(now.smallestCut).toMatchObject({ is: 'skip_order', maxSafeSize: '0' });
+  });
+
+  it('tells how much of what is missing is safe money and not the bill', () => {
+    const impact = at(220, 40_000);
+    expect(impact).toMatchObject({ reserve: '1000', billsInDanger: [{ name: 'Rent', amount: '1500', cumulativeNeeded: '2500' }] });
+    expect(billDangersOf(impact)[0]!.title).toMatch(/^Rent and safe money: /);
+    expect(billDangersOf(impact)[0]!.words).toMatch(/^With this trade: Rent and safe money are \S+ short together \(due in 3d\)/);
   });
 });
 

@@ -19,6 +19,7 @@ import { mmOf } from '../../risk/draft-impact.ts';
 import { derive, type Get } from '../../store.ts';
 import { assessSafeStatus, checkSafeMove, safeLine } from './engine.ts';
 import { divCeil, formatDec, parseExactDec, SCALE } from './math.ts';
+import { spareOffer } from './spare.ts';
 import { EMPTY_SAFE_SETTING, type SafeMoneyStore } from './store.ts';
 import type { SafeAccountFacts, SafeMarketFact, SafeOrderFact, SafePositionFact, SafeWithdrawWayFact } from './types.ts';
 
@@ -153,6 +154,8 @@ export interface SafeMoneyLiveDeps {
   readonly trades: Live<readonly Trade[]>;
   readonly platformFeeBps: () => string | null;
   readonly moneyPreview: (draft: MoneyMove) => { readonly amount: Dec | null };
+  /** Whether "Can I walk away?" would still pass once that much has left. Null: it doesn't now, or nobody can tell. */
+  readonly goesWithout?: () => ((out: Dec) => boolean) | null;
   readonly saveError?: Live<string | null>;
   readonly retry?: () => void;
   readonly now?: () => number;
@@ -333,6 +336,10 @@ export function createSafeMoneyPart(deps: SafeMoneyLiveDeps): SafeMoneyPart {
         from: draft.from,
         to: draft.to,
       });
+    },
+    spare() {
+      const holds = deps.goesWithout?.() ?? null;
+      return holds && spareOffer(buildSafeFacts(reading, deps), holds);
     },
     dismiss: (l) => deps.store.dismiss(l, (deps.now ?? Date.now)()),
     markWinHandled: (at) => deps.store.markWinHandled(at ?? (deps.now ?? Date.now)()),

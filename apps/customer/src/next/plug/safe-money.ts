@@ -110,6 +110,11 @@ export interface SafeMoneyPart {
   setTarget(amount: Dec | null): boolean;
   /** Check an in-progress money transfer against safe money. Never blocks; never slows closing or withdrawing. */
   checkMove(draft: MoneyMove | null): SafeMoveCheck;
+  /**
+   * What can leave for safe money although it brings a forced close nearer, while "Can I walk away?" still says "You can go". Only for
+   * somebody who asks: it is worked out at that moment and never offered by itself. Null: nothing, or nobody can tell.
+   */
+  spare?(): SafeMoneyStatus['moveOffer'];
   /** Record that the person dismissed a line (3 ignores silence non-forced lines) or handled the current win offer. */
   dismiss(line: Pick<Line, 'id' | 'moment' | 'until' | 'urgency'>): void;
   /** Mark wins up to `at` handled (e.g. after opening or sending a win sweep). */
