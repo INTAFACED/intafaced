@@ -575,6 +575,15 @@ export async function play(
     // What this one opens, or the refusal it gives, stands there already.
     if (led.get(says) === before) return;
     if (new URL(page.url()).pathname === `/coin/${h.name.split(' ')[0]}`) return;
+    // The coin whose page stands open beside the lists already: a list says its name, the address its letters.
+    if (
+      /^\/coin\//.test(new URL(page.url()).pathname) &&
+      (await ask(
+        (name) => [...document.querySelectorAll('.c-head')].some((x) => x.innerText.trim().startsWith(name)),
+        h.name.split(/ [−+\d]/)[0],
+      ))
+    )
+      return;
     const refused = await ask(
       ([x, y]) => {
         const near = document.elementFromPoint(x, y)?.closest('form, [role="dialog"]')?.parentElement;
