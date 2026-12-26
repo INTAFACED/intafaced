@@ -264,9 +264,6 @@ function Confirm({
   const said = useRef<HTMLParagraphElement>(null),
     go = useRef<HTMLButtonElement>(null);
   useEffect(() => said.current?.focus({ preventScroll: true }), []);
-  useEffect(() => {
-    if (awake && document.activeElement === said.current) go.current?.focus({ preventScroll: true });
-  }, [awake]);
   const now = useNow(1000),
     remaining = over ? 0 : Math.max(1, Math.ceil((sealed.until - now) / 1000));
   const { draft: d, preview: v } = sealed,
@@ -305,6 +302,13 @@ function Confirm({
     (d.do === 'protect' && (!online || guardsMissing)) ||
     ((d.do === 'open' || d.do === 'ladder' || d.do === 'flip') &&
       (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
+  // A browser takes the keyboard from a button that goes off. Where that was only the wait for a price, it comes back with the button, unless the
+  // person has taken it somewhere else meanwhile.
+  const waits = stale || !remaining;
+  useEffect(() => {
+    const at = document.activeElement;
+    if (awake && !waits && (!at || at === document.body || at === said.current)) go.current?.focus({ preventScroll: true });
+  }, [awake, waits]);
   const held = val(holds)?.find((h) => h.market === market);
   const [holding, arm] = useState(!!hold && !hold.signal.aborted);
   /** As wide as it was when it was pressed: "Sending…" is shorter, and what stands around it would move. */
