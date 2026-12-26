@@ -16,16 +16,21 @@ export function useLossUnit(p: Plug, form: 'desk' | 'phone', perp: boolean) {
   const choice = saved.is === 'known' ? saved.value : null;
   const check = enabled && !choice && (!store || saved.is === 'known');
   const person = usePart(check ? p.who : NOT_YET, (who) => who.as === 'person');
-  const flat = usePart(check ? p.positions : NOT_YET, (positions) => positions.length === 0);
-  const empty = usePart(check ? p.fills : NOT_YET, (fills) => fills.length === 0);
-  const unfilled = usePart(check && p.past ? p.past : NOT_YET, (past) =>
+  // A borrowed account can already have positions, orders and fills. The venue
+  // knows which orders the person placed, even on an account they set aside.
+  const own = usePart(check && p.mode === 'practice' ? p.account : NOT_YET, (account) => account.hasPlacedOrder ?? null);
+  const signedIn = person.is === 'known' && person.value;
+  const history = signedIn && (p.mode !== 'practice' || (own.is === 'known' && own.value === null));
+  const flat = usePart(history ? p.positions : NOT_YET, (positions) => positions.length === 0);
+  const empty = usePart(history ? p.fills : NOT_YET, (fills) => fills.length === 0);
+  const unfilled = usePart(history && p.past ? p.past : NOT_YET, (past) =>
     past.every((one) => one.ended !== 'filled' && typeof one.order.filled === 'string' && isZero(one.order.filled)),
   );
   // The fast lists cover only seven days and the last hundred orders. A new device
   // must also see a fresh answer from the exchange going back to the first fill.
-  const recentEmpty = [person, flat, empty, unfilled].every((fact) => fact.is === 'known' && fact.value);
+  const recentEmpty = history && [flat, empty, unfilled].every((fact) => fact.is === 'known' && fact.value);
   const traded = useLive(recentEmpty ? (p.money?.hasTraded ?? NOT_YET) : NOT_YET);
-  const first = recentEmpty && traded.is === 'known' && traded.value === false;
+  const first = (signedIn && own.is === 'known' && own.value === false) || (recentEmpty && traded.is === 'known' && traded.value === false);
   const preferred: TicketUnit =
     choice === 'quote' || choice === 'base' || choice === 'percent' || choice === 'risk' || choice === 'loss'
       ? choice
