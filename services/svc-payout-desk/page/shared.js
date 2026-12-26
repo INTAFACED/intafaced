@@ -66,6 +66,22 @@ export function Act(words, run, box, cls = '.main-do') {
   );
   return b;
 }
+/** Gives a file to the person. */
+export function saveFile(name, blob) {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  root.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 20_000);
+  toast(`${name} is saved.`);
+}
+/** "2026-12-27 05:41:09 +08:00": the time that this computer shows, and with what stands behind it the same moment everywhere. */
+export const here = (iso) => {
+  const d = new Date(iso),
+    off = -d.getTimezoneOffset(),
+    by = Math.abs(off);
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${off < 0 ? '-' : '+'}${two(Math.floor(by / 60))}:${two(by % 60)}`;
+};
 /** "January 2027", for what somebody is paid. `on`: how many months from now. */
 export const monthOf = (on = 0, from = Date.now()) => {
   const d = new Date(from);

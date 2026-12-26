@@ -1,7 +1,7 @@
 import { parseAmount } from '@intafaced/money-math';
 import { describe, expect, it } from 'vitest';
 import { TOKEN } from '../chain/network.js';
-import { checkList, clean, readList, type Known } from './list.js';
+import { checkList, clean, HEADINGS, readList, type Known } from './list.js';
 
 const A = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
 const B = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
@@ -32,6 +32,35 @@ describe('reading a file', () => {
     expect(reads(`\ufeffName,Reference,Wallet,Amount (USDC)\r\n"Smith, ""Jo""",r1,${A},12.5\r\n\r\n`)).toEqual(want);
     expect(reads(`address;amount;name;reference\n${A};12.5;"Smith, ""Jo""";r1`)).toEqual(want);
     expect(reads(`address\tamount\tname\tid\n${A}\t12.5\t"Smith, ""Jo"""\tr1\n`)).toEqual(want);
+  });
+  it.each([
+    'Name;Wallet-Adresse;Referenz;Betrag (USDC)',
+    'Nom;Adresse;Référence;Montant en USDC',
+    'NOMBRE;Dirección;Número;Importe',
+    'Nome;Indirizzo;Riferimento;Importo',
+    'Nome;Endereço;Referência;Valor',
+    'Naam;Adres;Kenmerk;Bedrag',
+    'Nama;Alamat Dompet;Nomor;Jumlah USDC',
+    'Имя;Адрес;Номер;Сумма',
+    '姓名;钱包地址;编号;金额',
+    '名前;アドレス;番号;金額',
+    '이름;지갑 주소;번호;금액',
+    // As some programs write accents: the letter and its sign apart.
+    'Nom;Adresse;Référence;Montant'.normalize('NFD'),
+  ])('knows the columns in other languages: %s', (heading) => {
+    expect(reads(`${heading}\nZoë;${A};r1;12.5`)).toEqual([[A.toLowerCase(), parseAmount('12.5'), 'Zoë', 'r1']]);
+  });
+  it('no word names two columns', () => {
+    const words = Object.values(HEADINGS).flatMap((all) => [...all]);
+    expect(words.filter((w, i) => words.indexOf(w) !== i)).toEqual([]);
+    expect(words).not.toContain('');
+  });
+  it('a column that can be two things, or that is not in USDC, is not taken for either', () => {
+    for (const row of ['Konto;Betrag', 'Empfänger;Betrag', 'Adresse;Betrag EUR', 'Adresse;Betrag (EUR)'])
+      expect(() => readList({ csv: `${row}\n${A};1` }), row).toThrow('The first row must name the columns "address" and "amount"');
+    expect(() => readList({ csv: `Adresse;Wallet;Betrag\nBali;${A};1` })).toThrow(
+      'Two columns could be the address: "adresse" and "wallet".',
+    );
   });
   it('a list without a heading is refused, whatever the order, with a row to copy', () => {
     for (const s of [',', ';', '\t'])

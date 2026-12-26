@@ -33,6 +33,8 @@ const UNIT = 10n ** BigInt(TOKEN_DECIMALS);
 /** A firm that holds less than the most that one payout may cost is filled up, so that it can always make the next one. */
 const LOW = 5_000n * UNIT;
 const FULL = 10_000n * UNIT;
+/** The quick blocks go on for a minute after the last one was asked for. */
+const HURRY_MS = 50_000;
 const FOR_FEES = parseEther('100');
 
 const clientOf = (node: string) =>
@@ -56,6 +58,7 @@ export interface Transaction {
 export class Practice {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly waiting = new Set<Address>();
+  private hurried = 0;
 
   private constructor(private readonly client: ReturnType<typeof clientOf>) {}
 
@@ -84,6 +87,18 @@ export class Practice {
     if (holds >= LOW) return;
     const hash = await this.client.writeContract({ ...token, functionName: 'mint', args: [wallet, FULL - holds], account: MINTER });
     await this.client.waitForTransactionReceipt({ hash, timeout: 30_000 });
+  }
+  /**
+   * While nobody does anything this network makes a block a minute, and what has ended is certain only twenty blocks later. Whoever waits for that
+   * gets quick blocks for a minute, as after a payout. A payment of nothing is enough for it.
+   */
+  hurry(): void {
+    if (Date.now() - this.hurried < HURRY_MS) return;
+    this.hurried = Date.now();
+    this.queue = this.queue
+      .then(() => this.client.sendTransaction({ account: MINTER, to: MINTER, value: 0n }))
+      // Whoever still looks at it asks again.
+      .catch(() => undefined);
   }
   async idle(): Promise<void> {
     await this.queue;
