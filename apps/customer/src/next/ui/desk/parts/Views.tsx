@@ -1,6 +1,6 @@
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType } from 'react';
 import type { Market } from '../../../plug';
-import { Shell, useShell, useMarket, State, useFeed, usePlug, val } from '../core';
+import { useMarket, State, useFeed, usePlug, val } from '../core';
 import type { BoxProps } from '../parts';
 import { later } from '../../columns/later.tsx';
 import { BookBox, Trades } from './Book';
@@ -9,6 +9,7 @@ import { Wallet, Watch } from './Markets';
 import { Ticket } from './Ticket';
 import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
+import { Linked } from './linked';
 
 const Activity = later<{ funding?: boolean }>(() => import('./History').then((m) => m.Activity));
 const FeesSummary = later(() => import('./History').then((m) => m.FeesSummary));
@@ -26,15 +27,6 @@ function Missing() {
       <State of={looking ? prices : markets} />
       {val(markets) && !looking && 'Market unavailable'}
     </div>
-  );
-}
-/** Use the box's market and link even when two boxes disagree about the active market. */
-export function Linked({ market, show, children }: Pick<BoxProps, 'market' | 'show'> & { children: ReactNode }) {
-  const shell = useShell();
-  return (
-    <Shell.Provider value={{ ...shell, market, go: (page, id, part) => (page === 'desk' && id ? show(id) : shell.go(page, id, part)) }}>
-      {children}
-    </Shell.Provider>
   );
 }
 function linked<S = unknown>(Panel: ComponentType<{ m: Market; w: number; h: number; chosen: S; choose(next: S): void }>) {
