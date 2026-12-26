@@ -715,14 +715,19 @@
   &.says {
     height: auto;
     min-height: 35px;
-    padding-block: 8px;
+    padding-block: 7px;
     white-space: normal;
     & .name {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 8px;
       white-space: normal;
       line-height: 19px;
     }
     & .name small {
-      line-height: inherit;
+      margin: 0;
+      line-height: 17px;
     }
   }
   & .n {
