@@ -914,7 +914,7 @@ describe('LocalVoice in-page fallback (Brave out-of-the-box)', () => {
     expect(v.read().status).toBe('confirm-download');
     expect(v.read().langs).toEqual(['en-US', 'de-DE']);
     expect(v.read().downloadPrompt).toEqual({
-      text: 'Speaking needs a one-time download of about 190 MB (English & German). Your voice then stays on this computer.',
+      text: 'Speaking needs a one-time download of about 190\u00A0MB (English & German). Your voice then stays on this computer.',
       failed: false,
     });
 

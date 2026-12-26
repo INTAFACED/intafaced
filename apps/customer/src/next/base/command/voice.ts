@@ -343,7 +343,7 @@ export class LocalVoice {
   }
 
   private inPagePromptText(labelMb: number): string {
-    return `Speaking needs a one-time download of about ${labelMb} MB (English & German). Your voice then stays on this computer.`;
+    return `Speaking needs a one-time download of about ${labelMb}\u00A0MB (English & German). Your voice then stays on this computer.`;
   }
 
   read = (): VoiceState => this.state;
