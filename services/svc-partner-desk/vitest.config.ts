@@ -1,11 +1,16 @@
+import { createRequire } from 'node:module';
 import { defineConfig } from 'vitest/config';
 import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
+
+/** The page signs with the two small libraries of viem, which are no dependency of ours: found from viem's own folder, as in `page/make.mjs`. */
+const viem = createRequire(createRequire(import.meta.url).resolve('viem'));
 
 /**
  * What a change would break first, in less than ten minutes: the rules alone, the whole way, what a leader is told, what is refused, a lost order, a day that is
  * closed, a kill, and two copies side by side. `PARTNER_DESK_SHORT= pnpm test` stops the service at every point where it can stop.
  */
 export default defineConfig({
+  plugins: [{ name: 'signing as viem does', resolveId: (id) => (id.startsWith('@noble/') ? viem.resolve(id) : null) }],
   test: {
     ...TEST_BUDGET,
     include: [
