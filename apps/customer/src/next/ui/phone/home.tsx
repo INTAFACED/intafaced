@@ -26,6 +26,7 @@ import {
   type JSX,
   type ReactNode,
 } from 'react';
+import { heldOnly } from '../../base/if-moved.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
@@ -1155,7 +1156,7 @@ function Sum(): JSX.Element {
     a = useSaid(plug.account, (x) => x.openProfit);
   if (scenario) return <span className={tone(scenario.result?.profit)}>{cash(scenario.result?.profit, true)}</span>;
   if (reading?.project && reading.account && reading.answer?.trades) {
-    const amount = add(reading.account.openProfit, reading.answer.trades);
+    const amount = add(reading.account.openProfit, heldOnly({ trades: reading.answer.trades, ends: reading.answer.ends }));
     return <span className={tone(amount)}>{cash(amount, true)}</span>;
   }
   return (

@@ -13,6 +13,7 @@ import { Line } from '../sheet/moment.ts';
 import { Finding, FirstHome, ReadLine } from './book.tsx';
 import { PriceTotal, Scenario, useScenario, usePriceCommand } from './scenario.tsx';
 import type { First } from './entry.ts';
+import { TradeRisks } from './trade-risks.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -342,9 +343,20 @@ it('keeps what lies elsewhere when the stop sells the part in trading', () => {
 
 // Catches: "If every price falls 10%" without the order that waits, fills and hits its stop on the way (#19144), or silent about one nobody can count.
 it('counts an order that waits in a market without a trade, and names one it can’t count', () => {
+  function Rows() {
+    const s = useScenario();
+    return (
+      <>
+        <span data-open="">{cash(s?.result?.profit, true)}</span>
+        <TradeRisks repairs={new Map()} />
+      </>
+    );
+  }
   const home = (xrp: Partial<ReturnType<Plug['whatIf']>['positions'][number]> | null) => {
     const plug = partial<Plug>({
       ...mixed,
+      dangers: cell(known([])),
+      positions: cell(known(TRADES.map((p) => ({ ...p, room: null, stop: null, guardsRead: 'known' as const })))),
       quotes: cell(known({ 'XRP-PERP': partial<Quote>({ mark: '0.8085' }) })),
       orders: cell(
         known([partial<Order>({ id: 'x1', market: 'XRP-PERP', side: 'buy', kind: 'limit', size: '657', filled: '0', price: '0.76' })]),
@@ -368,21 +380,28 @@ it('counts an order that waits in a market without a trade, and names one it can
         <HouseIs.Provider value={partial<House>({ plug, times: { line } as Times })}>
           <FirstHome first={partial<First>({ active: false, copied: false, waits: false, now: { at: 'none' } })}>
             <HomePanel />
+            <Rows />
           </FirstHome>
         </HouseIs.Provider>,
       ),
     );
     act(() => line.put({ is: 'if', typed: true, move: -0.1 }, true));
-    const words = box.textContent!;
+    const words = box.textContent!,
+      rows = [...box.querySelectorAll('.risk-value')].map((x) => x.textContent),
+      trades = box.querySelector('[data-open]')?.textContent;
     act(() => root.unmount());
-    return words;
+    return { words, rows, trades };
   };
   // 360.066 in the two trades, 125.017 in the coins and 14.9796 of the order: the cents of both parts come to the −$500.06 above them.
   const counted = home({ profit: '-14.9796', ends: 'stop', price: '0.7372' });
-  expect(counted).toContain('−$500.06Trades −$375.04Coins −$125.02');
-  expect(counted).toContain('XRP order fills, stop hit −$14.98');
-  expect(counted).toContain('$1,750.11');
+  expect(counted.words).toContain('−$500.06Trades −$375.04Coins −$125.02');
+  expect(counted.words).toContain('XRP order fills, stop hit −$14.98');
+  expect(counted.words).toContain('$1,750.11');
+  // The rows come to the trades' part, and what stands above the open trades is without the order: 6.669 − 360.066.
+  expect(counted.words).toContain('Change by trade−$375.04');
+  expect(counted.rows).toEqual(['−$300.06', '−$60.00', '−$14.98']);
+  expect(counted.trades).toBe('−$353.40');
   const without = home(null);
-  expect(without).toContain('−$485.08');
-  expect(without).toContain('The waiting XRP order isn’t counted');
+  expect(without.words).toContain('−$485.08');
+  expect(without.words).toContain('The waiting XRP order isn’t counted');
 });

@@ -83,6 +83,9 @@ export const listed = (names: readonly string[]): string =>
 /** Which waiting orders a sum leaves out, in a few words. Empty: none. */
 export const leftOutWords = (names: readonly string[]): string =>
   names.length ? `the waiting ${listed(names)} order${names.length > 1 ? 's aren’t' : ' isn’t'} counted` : '';
+/** What the open trades alone make there: what a waiting order's trade makes is in `trades`, and stands in no row of them. */
+export const heldOnly = ({ trades, ends }: Pick<IfMoved, 'ends'> & { trades: Dec }): Dec =>
+  sub(trades, add('0', ...ends.flatMap((one) => (one.opens ? [one.profit] : []))));
 export const guarding = (owned: readonly Owned[] | null): { market: MarketId; price: Dec; size: Dec }[] =>
   (owned ?? []).flatMap((x) =>
     (x.guards ?? (x.stop ? [{ price: x.stop.trigger, size: mul(x.size, x.stop.covers ?? '1', 'floor') }] : [])).map((one) => ({
