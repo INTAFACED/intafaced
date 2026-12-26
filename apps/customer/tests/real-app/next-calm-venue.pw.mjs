@@ -60,6 +60,8 @@ test('J-home-ia-01 #9 Home counts on the stop only while the open trade has it, 
   const clear = home.getByText('You can leave it alone', { exact: true });
   await expect(quiet).toContainText('Before you leave', wait);
   await expect(quiet).toContainText('1 stop stays at the exchange.', wait);
+  // The full check's own reason stands on the card too, not only that something is in the way.
+  await expect(quiet).toContainText('ETH isn’t a market I know.', wait);
   await expect(clear).toHaveCount(0);
   await expect(warning).toHaveCount(0);
   const remove = await anotherStop(page, market, '', '');
