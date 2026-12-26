@@ -1553,8 +1553,12 @@
     overflow-y: auto;
     scrollbar-width: none;
   }
-  .rp-done-grid .rp-done-breakdown {
+  .rp-done-grid :is(.rp-done-hero, .rp-done-breakdown) {
     flex: none;
+  }
+  .rp-done-grid .rp-done-chart {
+    flex: none;
+    height: 200px;
   }
   .rp-done-grid > .rp-race-hero {
     min-height: 380px;
@@ -1566,5 +1570,23 @@
   .rp-done-grid .rp-mkt-list,
   .rp-done-grid .rp-did {
     max-height: none;
+  }
+  /* The race over the whole width, and under it the two charts beside each other over the list. */
+  .rp-race-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(370px, 1fr) auto;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .rp-race-side {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    & .rp-mini-pane {
+      height: 190px;
+    }
+    & .rp-movers-pane {
+      grid-column: 1 / -1;
+      max-height: none;
+    }
   }
 }
