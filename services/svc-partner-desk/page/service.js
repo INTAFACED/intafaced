@@ -16,12 +16,17 @@ export const D = {
 export const now = () => Date.now();
 
 const AWAY = 'INTAFACED can’t be reached right now. Try again in a moment.';
+const SHUT = 'Your sign-in to this page has ended. Load the page again, and it lets you in.';
 /** The session that speaks now. Only in this tab, and gone when it is closed or loaded again. */
 let token = null;
 export const setToken = (t) => (token = t);
 const ended = new Set();
 /** Tells who listens which session the service no longer knows. */
 export const onEnd = (f) => ended.add(f);
+
+let shut = false;
+/** Whether only loading the page again helps. */
+export const isShut = () => shut;
 
 /** `as`: the session that asks. What was begun for one wallet goes on for that wallet, also when another one speaks by now. */
 export async function api(method, path, body, headers = {}, as = token) {
@@ -31,10 +36,16 @@ export async function api(method, path, body, headers = {}, as = token) {
       method,
       headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(as ? { authorization: `Bearer ${as}` } : {}), ...headers },
       ...(body ? { body: JSON.stringify(body) } : {}),
+      redirect: 'manual',
       signal: AbortSignal.timeout(120_000),
     });
   } catch {
     throw new Error(AWAY);
+  }
+  // The service never sends anybody elsewhere. A door in front of it does, once a visitor's time there is over, and trying again won't help.
+  if (res.type === 'opaqueredirect') {
+    shut = true;
+    throw new Error(SHUT);
   }
   const answer = await res.json().catch(() => null);
   if (res.ok && answer !== null) return answer;
