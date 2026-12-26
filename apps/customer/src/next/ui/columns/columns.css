@@ -261,6 +261,16 @@
     color: var(--dim);
     margin-left: 7px;
   }
+  &:has(.name > .under) {
+    height: auto;
+    padding-block: 4px;
+  }
+  & .name > .under {
+    display: block;
+    margin-left: 0;
+    line-height: 16px;
+    white-space: normal;
+  }
   & .n {
     text-align: right;
     flex: none;
