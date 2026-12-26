@@ -903,4 +903,19 @@ test('replay-plug and MobileTicket surface standing stops honestly and suppress 
   expect(entryTicketText).toContain('Set stop');
   expect(entryTicketText).not.toContain('Standing stop');
   expect(entryTicketText).not.toContain('Remove stop');
+
+  // 5. Practice scenario with omitted legacy orders does not falsely raise "no stop" dangers.
+  const incompleteLegacy: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-incomplete-orders',
+    source: 'practice',
+    orders: [],
+    gaps: ['1 older order has incomplete lifecycle history and was left out of the starting book.'],
+  };
+  const plugIncomplete = createReplayPlug({ scenario: incompleteLegacy, onDecision: async () => ({ ok: true }) });
+  const incompleteDangers = plugIncomplete.dangers.read();
+  expect(incompleteDangers.is).toBe('known');
+  if (incompleteDangers.is === 'known') {
+    expect(incompleteDangers.value).toHaveLength(0);
+  }
 });

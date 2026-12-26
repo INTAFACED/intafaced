@@ -444,8 +444,10 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     },
   ];
 
-  const ordersKnown = scenario.source === 'practice' || scenario.source === 'recorded';
-  const dangers: readonly Danger[] = ordersKnown
+  const ordersComplete =
+    (scenario.source === 'practice' || scenario.source === 'recorded') &&
+    !scenario.gaps.some((g) => g.includes('left out of the starting book'));
+  const dangers: readonly Danger[] = ordersComplete
     ? positions
         .filter((p) => !p.stop)
         .map((p) => ({

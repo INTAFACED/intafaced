@@ -202,19 +202,21 @@ class ReplayEngine extends PracticeEngine {
       }
       for (const ord of scenario.initialOrders) {
         const cloid = venueClientOrderId(REPLAY_VENUE_ID, `replay:init:${ord.id}`);
+        const parentCloid = ord.parentId ? venueClientOrderId(REPLAY_VENUE_ID, `replay:init:${ord.parentId}`) : null;
+        const type = ord.orderType ?? (ord.triggerPrice ? 'market' : 'limit');
         const seq = tx.next();
         const placed: PlacedOrder = {
           seq,
           placedAt: new Date(scenario.startMs - 1),
           builderFee: null,
-          parent: null,
+          parent: parentCloid ? { cloid: parentCloid, live: true } : null,
           order: {
             venueOrderId: `replay-init-${seq}`,
             venueClientOrderId: cloid,
             symbol: ord.symbol,
             side: ord.side,
-            type: ord.triggerPrice ? 'market' : 'limit',
-            timeInForce: ord.triggerPrice ? 'IOC' : 'GTC',
+            type,
+            timeInForce: type === 'limit' ? 'GTC' : 'IOC',
             price: ord.price,
             amount: ord.size,
             filled: ZERO,
@@ -227,6 +229,7 @@ class ReplayEngine extends PracticeEngine {
             cancelReason: null,
             origin: ord.kind === 'stop' ? 'stop' : ord.kind === 'target' ? 'take_profit' : 'user',
             originRef: null,
+            ...(parentCloid ? { parentClientOrderId: parentCloid, waitsForEntry: true } : {}),
             ...(ord.triggerPrice
               ? {
                   trigger: {
@@ -264,7 +267,10 @@ class ReplayEngine extends PracticeEngine {
     const openProfit = r.positions.reduce((sum, p) => add(sum, p.unrealised), ZERO);
     const isolatedMargin = r.positions.reduce((sum, p) => (p.mode === 'isolated' ? add(sum, atLeastZero(p.position.margin)) : sum), ZERO);
     const marginUsed = add(add(r.crossInitial, isolatedMargin), r.held);
-    const orders = [...s.orders.values()].sort((a, b) => a.seq - b.seq).map(mapOrder);
+    const orders = [...s.orders.values()]
+      .filter((o) => o.parent?.live !== true)
+      .sort((a, b) => a.seq - b.seq)
+      .map(mapOrder);
     return {
       equity: r.equity,
       cash: s.cash,

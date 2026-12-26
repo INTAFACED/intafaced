@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RealAccount, RealCoins, RealFill, RealPosition, RealRecord } from '@intafaced/address-reader';
 import { add, ZERO } from '@intafaced/ledger-client/money';
 import type { ReplayLookupState } from '@intafaced/venue-contracts';
-import { a, exit, key, market, openOf, person, send, world, type World } from '../practice.testkit.js';
+import { a, exit, key, market, openOf, order, person, send, world, type World } from '../practice.testkit.js';
 import type { PublicReads } from '../venue.js';
 import type { ReplayAddressReads } from './from-address.js';
 import { MINUTE_MS } from './types.js';
@@ -627,5 +627,67 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     if (!legacy.outcome || !legacy.outcome.ok) return;
     expect(legacy.outcome.scenario.orders).toHaveLength(0);
     expect(legacy.outcome.scenario.gaps.join(' ')).toContain('incomplete lifecycle history');
+    expect(legacy.outcome.scenario.gaps.join(' ')).not.toContain('none stood at this minute');
+  });
+
+  // Catches: a resting limit buy entry seeded at T0 while its attached waiting stop is dropped, leaving the filled entry unprotected.
+  it('seeds attached waiting exits behind a resting parent entry so Do nothing arms the stop once the entry fills', async () => {
+    const base = Date.parse('2026-12-26T10:00:00Z');
+    const w = world({ now: '2026-12-26T10:00:10Z', start: '30000' });
+    worlds.push(w);
+    const trader = person('parent-child-entry');
+
+    // Open an existing 0.1 BTC long at 50,000 so the account holds a position at T0 (10:01:00).
+    w.live('BTC', { bid: '50000', ask: '50000', mark: '50000' });
+    await send(w, trader, market('buy', { amount: '0.1', price: '51000' }));
+    const openedAt = w.now;
+
+    // Place a resting limit buy at 49,500 WITH an attached stop at 49,100 before T0 (still resting at 10:01:00).
+    w.now = Date.parse('2026-12-26T10:00:25Z');
+    const actionKey = key('parent-group');
+    const parentKey = `${actionKey}:entry`;
+    const batchRes = await send(w, trader, {
+      kind: 'place_orders',
+      actionKey,
+      orders: [
+        order('buy', { amount: '0.4', price: '49500', clientOrderKey: parentKey }),
+        exit('stop_loss', 'sell', { amount: '0.4', at: '49100', clientOrderKey: `${actionKey}:stop`, parentClientOrderKey: parentKey }),
+      ],
+    });
+    expect(batchRes.definite && batchRes.accepted).toBe(true);
+
+    // Candles drop steadily from 50,000 -> 48,800 over 10:01..10:11 (fills resting 49,500 limit, then triggers attached 49,100 stop!).
+    w.opens.push(
+      ...makeBtcCandles(base - 60 * MINUTE_MS, 60, () => ({ o: '50000', h: '50020', l: '49980', c: '50000' })),
+      ...makeBtcCandles(base, 20, (i) => {
+        const step = Math.max(0, i - 1);
+        const o = 50_000 - step * 120;
+        const c = i < 1 ? 50_000 : 50_000 - (step + 1) * 120;
+        return { o: String(o), h: String(o + 10), l: String(c - 10), c: String(c) };
+      }),
+    );
+    w.now = Date.parse('2026-12-26T10:15:00Z');
+
+    await w.venue.replayOwnAccount('own:u8:parent', trader.account, {
+      kind: 'start',
+      trade: { symbol: 'BTC-PERP', openedAt, closedAt: Date.parse('2026-12-26T10:02:00Z') },
+    });
+    const settled = await waitDone(() => w.venue.replayOwnAccount('own:u8:parent', trader.account, { kind: 'poll' }));
+    expect(settled.state).toBe('done');
+    expect(settled.outcome?.ok).toBe(true);
+    if (!settled.outcome || !settled.outcome.ok) return;
+
+    const sc = settled.outcome.scenario;
+    // Public T0 snapshot shows the resting limit entry, NOT the unarmed waiting child as protection on the existing 0.1 long.
+    expect(sc.orders.map((o) => o.kind)).toEqual(['limit']);
+
+    // In Do nothing, the 0.4 limit buy fills and arms its attached 49,100 stop, which then triggers and closes the 0.4 BTC!
+    const run = (await w.venue.replayRun('own:u8:parent', { scenarioId: sc.id, decisionB: null })).value;
+    expect(run).not.toBeNull();
+    if (!run) return;
+    expect(run.baseline.events.some((e) => e.what === 'fill' && e.side === 'buy' && e.size === a('0.4'))).toBe(true);
+    expect(run.baseline.events.some((e) => e.what === 'stop' && e.side === 'sell' && e.size === a('0.4'))).toBe(true);
+    // Only the original unprotected 0.1 BTC remains open at the end (not 0.5 BTC!).
+    expect(run.baseline.endPositions[0]?.size).toBe(a('0.1'));
   });
 });
