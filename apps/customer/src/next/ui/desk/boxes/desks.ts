@@ -56,6 +56,8 @@ export interface SetUp {
 export interface Before {
   desk: Desk;
   around: string;
+  /** Nobody had saved anything here then: not a size and not an open tab either. */
+  came?: true;
 }
 export interface Desks {
   v: 2;
@@ -654,7 +656,7 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
         const raw = is(s['before']) ? s['before'][w] : undefined,
           stood = is(raw) && text(raw['around'], 6000) ? raw['around'] : null,
           d = is(raw) && stood && at[w] ? readDesk(raw['desk'], kinds) : null;
-        if (d && stood) before[w] = { desk: made ? ours(d) : d, around: stood };
+        if (d && stood) before[w] = { desk: made ? ours(d) : d, around: stood, ...(is(raw) && raw['came'] === true ? { came: true } : {}) };
       }
       if (made || Object.keys(at).length) out.push({ id: s['id'], name, made, at, ...(Object.keys(before).length ? { before } : {}) });
     }

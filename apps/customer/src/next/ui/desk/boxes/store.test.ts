@@ -293,6 +293,22 @@ test('the number of charts goes with the window to every width, and the ready de
   tried.measure(847, 918);
   expect(shown(tried)).toHaveLength(5);
 
+  // Sizes somebody gave the panels are theirs: a number tried after that brings them back.
+  const pulled = charts(account(null), () => twenty);
+  pulled.face('BTC');
+  pulled.open('trading');
+  pulled.measure(1432, 838);
+  pulled.edit('Size', (d) => {
+    if (!('sizes' in d.tree)) return null;
+    const [one = 0, two = 0, ...rest] = d.tree.sizes;
+    return { ...d, tree: { ...d.tree, sizes: [one - 40, two + 40, ...rest] } };
+  });
+  const mine = JSON.stringify(pulled.read().desk.tree);
+  pulled.count(2, fresh);
+  expect(JSON.stringify(pulled.read().desk.tree)).not.toBe(mine);
+  pulled.count(1, fresh);
+  expect(JSON.stringify(pulled.read().desk.tree)).toBe(mine);
+
   // Whoever closes every chart of a changed number still has a desk at every other width.
   const none = charts(account(null), () => twenty);
   none.measure(1432, 838);

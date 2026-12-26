@@ -432,7 +432,7 @@ export class Store {
       kept = setUp.at[width]
         ? setUp.before?.[width]
         : setUp.made
-          ? { desk: ready(setUp.made, w, h, this.kinds), around: around(d) }
+          ? { desk: ready(setUp.made, w, h, this.kinds), around: around(d), came: true as const }
           : undefined,
       from = kept?.around === around(setUp.at[width] ?? d) ? kept.desk : d,
       have = charts(d).map((id) => d.boxes[id]!),
@@ -443,13 +443,17 @@ export class Store {
     if (from !== d && charts(from).length === n) {
       if (have.length === n) return;
       this.commit(
-        this.untouched(n, { tree: from.tree, boxes }) ?? remember(save(desks, width, { tree: from.tree, boxes }), width, null),
+        (kept?.came && this.untouched(n, { tree: from.tree, boxes })) ||
+          remember(save(desks, width, { tree: from.tree, boxes }), width, null),
         why,
       );
       return;
     }
     const out = withCharts({ tree: from.tree, boxes }, n, w, h, this.kinds, (i) => have[i] ?? fresh(i - have.length));
-    this.commit(remember(save(desks, width, out), width, { desk: from, around: around(out) }), why);
+    this.commit(
+      remember(save(desks, width, out), width, { desk: from, around: around(out), ...(from !== d && kept?.came ? { came: true } : {}) }),
+      why,
+    );
   }
   /** Whoever only tried a number on a desk that stood as it came changed nothing: if it is `now` again, it goes on standing as it comes. */
   private untouched(n: number, now: Desk): Desks | null {
