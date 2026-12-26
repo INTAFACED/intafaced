@@ -58,6 +58,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
         throw new Error('public Hyperliquid record read must not be called for own play account');
       }),
       role: vi.fn(async () => ({ is: 'account' as const })),
+      others: vi.fn(async () => []),
       volume: vi.fn(async () => new Map()),
       coins: vi.fn(async () => COINS),
       active: vi.fn(async () => []),
@@ -187,7 +188,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
       steady: true,
       money: 'by list',
       coins: [{ token: 0, name: 'USDC', total: a('50000') }],
-      lists: [{ dex: null, token: 0, worth: a('50000'), positions: [pos] }],
+      lists: [{ list: '', token: 0, worth: a('50000'), positions: [pos] }],
       leverage: new Map([['BTC', { leverage: 10, isolated: false }]]),
       orders: [],
       sliced: [],
@@ -214,8 +215,8 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
         { atMs: t0 + 10 * MINUTE_MS, worth: a('48800'), made: a('-1200') },
       ],
       futures: [
-        { atMs: t0 - 10 * MINUTE_MS, worth: a('50000'), made: ZERO },
-        { atMs: t0 + 10 * MINUTE_MS, worth: a('48800'), made: a('-1200') },
+        { atMs: t0 - 10 * MINUTE_MS, made: ZERO },
+        { atMs: t0 + 10 * MINUTE_MS, made: a('-1200') },
       ],
     };
     const reads: PublicReads = {
@@ -225,6 +226,7 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
       fillsByTime: vi.fn(async () => ({ lines: [realFill], truncated: false })),
       record: vi.fn(async () => record),
       role: vi.fn(async () => ({ is: 'account' as const })),
+      others: vi.fn(async () => []),
       volume: vi.fn(async () => new Map()),
       coins: vi.fn(async () => COINS),
       active: vi.fn(async () => []),
