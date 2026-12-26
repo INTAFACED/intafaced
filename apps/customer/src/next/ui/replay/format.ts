@@ -90,9 +90,12 @@ export function deltaTone(value: Dec): 'up' | 'down' | 'flat' {
   return c > 0 ? 'up' : c < 0 ? 'down' : 'flat';
 }
 
+/** "xyz:ANT-PERP" is ANT, as everywhere else in the app. */
 export function coinOf(symbol: string): string {
-  return symbol.replace(/-PERP$/, '');
+  return symbol.replace(/^[^:]*:/, '').replace(/-PERP$/, '');
 }
+/** The service's own sentences name such a market with the place it came from: "Bought 3 xyz:ANT". Here it is ANT too. */
+export const plainNames = (words: string): string => words.replace(/\b[a-z][a-z0-9]*:(?=[A-Za-z0-9])/g, '');
 
 /** Natural trader label for a decision — never "Future B" or "B". */
 export function decisionLabel(decision: ReplayDecision, fallback?: string): string {
@@ -167,5 +170,5 @@ export function decisionGerund(decision: ReplayDecision, fallback?: string): str
 
 /** Removes any internal "A · " or "B · " prefixes from engine event wording for trader-facing copy. */
 export function plainEventWords(words: string): string {
-  return words.replace(/^(?:Future\s+)?[AB]\s*·\s*/i, '');
+  return plainNames(words.replace(/^(?:Future\s+)?[AB]\s*·\s*/i, ''));
 }
