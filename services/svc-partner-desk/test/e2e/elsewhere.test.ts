@@ -53,11 +53,15 @@ it('an order placed elsewhere and told here adds up with one placed here; told a
   expect((await world.venueState()).orderMessages).toBe(sent);
 });
 
-it('without a word about it the statement says that there is more than the trades explain', async () => {
+// Catches: money that was read before the trade was told of, and then stays somebody else's for good.
+it('without a word about it the statement says that there is more than the trades explain, and told late it adds up again', async () => {
   const { leader, desk, member } = await open({ tradesHere: true });
-  await sendElsewhere(world, { member, desk, leader });
+  const told = await sendElsewhere(world, { member, desk, leader });
   const view = await statement(leader, desk, (s) => s.result === 'mismatch');
   expect(view.totals.orders).toBe(1);
+  await tell(told);
+  const right = await statement(leader, desk, (s) => s.result === 'adds_up');
+  expect(right.totals).toMatchObject({ orders: 2, earned: '0.5' });
 });
 
 it('two orders under one signature, a lower fee than the desk has, and one whose answer never came: all of it adds up', async () => {
