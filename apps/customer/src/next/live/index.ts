@@ -205,7 +205,6 @@ const offer = (what: Offered) => {
 const {
   coins,
   stops: coinStops,
-  topUps,
   owned,
   sending,
 } = createMoves({
@@ -557,7 +556,6 @@ const safeMoney = createSafeMoneyPart({
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   trades,
-  topUp: topUps.of,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
   saveError: safeMoneyRemote.saveError,
@@ -748,13 +746,11 @@ const plug: Plug = {
   previewChanges,
   setting,
   preview(draft) {
-    if (topUps.isMine(draft)) return topUps.preview(draft);
     if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
     if (coins.isMine(draft)) return risk.withImpact(draft, opensFirst(coins.preview(draft)));
     return risk.withImpact(draft, opensFirst(orders.preview(draft)));
   },
   marginFor: orders.marginFor,
-  topUp: topUps.of,
   lasts: lasting.lasts,
   warmLasts: lasting.shown,
   usualStop,
@@ -781,13 +777,11 @@ const plug: Plug = {
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   ...whileLooking(withVisitors.now, {
     review(draft, along) {
-      if (topUps.isMine(draft)) return topUps.review(draft);
       if (coinStops.isMine(draft)) return coinStops.review(draft);
       if (coins.isMine(draft)) return coins.review(draft);
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (topUps.made(reviewed)) return topUps.send(reviewed, underway);
       if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
       const coin = coins.made(reviewed);
       // A coin's own way out can't be stopped from here.

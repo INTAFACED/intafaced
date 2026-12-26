@@ -72,8 +72,7 @@ import { SqlEngineProtectionStore } from './venue/protection-store.js';
 import { SqlEntryExitStore } from './venue/entry-exit-store.js';
 import { busEntryExitNotices, VenueEntryExits } from './venue/entry-exits.js';
 import { ServerAgentKeys, SqlServerAgentKeyStore } from './venue/server-agent-keys.js';
-import { VenueAutoTopUp } from './venue/auto-top-up.js';
-import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
+import { AutoTopUpEnded, busAutoTopUpEnded, endAutoTopUps } from './venue/auto-top-up-ended.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
 import { installRequestLane } from './venue/venue-lane.js';
 import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
@@ -298,7 +297,7 @@ const venueProtections: VenueProtections | null =
         entryExits: venueEntryExits,
         store: new SqlEngineProtectionStore(sql),
         keys: serverAgentKeys,
-        sharedWith: () => [venueSpotConditionals, venueAutoTopUp],
+        sharedWith: () => [venueSpotConditionals],
         waitingExits: (userId, owner) => venueEntryExits.waitingFor(userId, owner),
         keySeed: env.TRADE_AGENT_KEY_SEED,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -313,7 +312,7 @@ const venueSpotConditionals: VenueSpotConditionals | null = userVenue
       door: userVenue,
       store: new SqlSpotConditionalStore(sql),
       keys: serverAgentKeys,
-      sharedWith: () => [venueProtections, venueAutoTopUp],
+      sharedWith: () => [venueProtections],
       waitingExits: (userId, owner) => venueEntryExits?.waitingFor(userId, owner) ?? Promise.resolve(0),
       activeAlgoCount: (userId, owner) => venueAlgoRef?.activeCountForOwner(userId, owner) ?? Promise.resolve(0),
       cancelAlgosForOwner: (userId, owner, reason) => venueAlgoRef?.cancelForOwner(userId, owner, reason) ?? Promise.resolve(),
@@ -346,16 +345,7 @@ const venueAlgo =
       })
     : null;
 venueAlgoRef = venueAlgo;
-const venueAutoTopUp: VenueAutoTopUp | null = userVenue
-  ? new VenueAutoTopUp({
-      door: userVenue,
-      store: new SqlAutoTopUpStore(sql),
-      keys: serverAgentKeys,
-      keySeed: env.TRADE_AGENT_KEY_SEED,
-      freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
-      now: () => new Date(),
-    })
-  : null;
+if (userVenue) endAutoTopUps(new AutoTopUpEnded({ sql, door: userVenue, tell: busAutoTopUpEnded(bus), now: () => new Date() }));
 const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
 const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
@@ -455,7 +445,6 @@ if (venueProtections && protectionEngineMs > 0) {
       venueEntryExits?.tick(),
       venueSpotConditionals?.tick(),
       venueAlgo?.tick(),
-      venueAutoTopUp?.tick(),
       venueRiskAlerts?.tick(),
       venueProfitLocks?.tick(),
     ])
@@ -673,7 +662,6 @@ export const appRouter = createTradeRouter(
   agentDesk,
   quantHalts,
   recurringBuys,
-  venueAutoTopUp,
   {
     audit: (row, at) => writeOperatorAudit(sql, row, at),
     venue: userVenue ? () => userVenue.venue() : null,
@@ -741,7 +729,6 @@ const freezeConsumers = {
   agentOrders,
   ownAgentTrading,
   recurringBuys,
-  venueAutoTopUp,
   venueProtections,
   venueSpotConditionals,
   venueAlgo,

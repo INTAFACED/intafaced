@@ -676,7 +676,6 @@ describe('THE NUMBER: 30,000 made-up accounts and crashes', () => {
         positions,
         orders,
         markets,
-        activeTopUpReserve: rng.chance(15) ? formatDec(BigInt(rng.rangeInt(50, 500)) * SCALE) : '0',
         withdrawWay: {
           to: hasSpending && rng.chance(20) ? 'spending' : 'wallet',
           fee: formatDec(withdrawFee),

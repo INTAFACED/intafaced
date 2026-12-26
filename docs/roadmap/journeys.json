@@ -140,8 +140,7 @@
     "order": 1,
     "steps": [
       { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true }
+      { "n": 3, "money": true }
     ]
   },
   {

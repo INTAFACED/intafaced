@@ -6,7 +6,7 @@ import type { Principal } from '@intafaced/auth';
 import type { UserVenue, UserVenueAccount, UserVenueAgent } from '@intafaced/venue-contracts';
 import { UserVenueDoorError, type PreparedAnswer, type UserVenueDoor } from './user-venue-door.js';
 
-export type ServerAgentKeyKind = 'recurring-buys' | 'grid-bots' | 'auto-top-up' | 'protections' | 'spot-orders';
+export type ServerAgentKeyKind = 'recurring-buys' | 'grid-bots' | 'protections' | 'spot-orders';
 export type ServerAgentKeyStatus = 'active' | 'pending_renewal' | 'stopped';
 
 export interface ServerAgentKeyScope {
@@ -19,7 +19,6 @@ export interface ServerAgentKeyScope {
 const SERVER_AGENT_NAMES: Readonly<Record<ServerAgentKeyKind, string>> = {
   'recurring-buys': 'recurring-buys',
   'grid-bots': 'grid-bots',
-  'auto-top-up': 'auto-top-up',
   protections: 'protections',
   'spot-orders': 'spot-orders',
 };
@@ -27,7 +26,6 @@ const SERVER_AGENT_NAMES: Readonly<Record<ServerAgentKeyKind, string>> = {
 const SERVER_AGENT_PREFIXES: Readonly<Record<ServerAgentKeyKind, string>> = {
   'recurring-buys': 'intafaced recurring buy key',
   'grid-bots': 'intafaced grid bot key',
-  'auto-top-up': 'intafaced auto top-up key',
   protections: 'intafaced protection key',
   'spot-orders': 'intafaced spot order key',
 };
@@ -35,7 +33,6 @@ const SERVER_AGENT_PREFIXES: Readonly<Record<ServerAgentKeyKind, string>> = {
 const APPROVAL_KEY_PREFIX: Readonly<Record<ServerAgentKeyKind, string>> = {
   'recurring-buys': 'recurring-agent',
   'grid-bots': 'grid-agent',
-  'auto-top-up': 'auto-top-up-agent',
   protections: 'protection-agent',
   'spot-orders': 'spot-agent',
 };
@@ -43,7 +40,6 @@ const APPROVAL_KEY_PREFIX: Readonly<Record<ServerAgentKeyKind, string>> = {
 const REVOKE_KEY_PREFIX: Readonly<Record<ServerAgentKeyKind, string>> = {
   'recurring-buys': 'recurring-agent-revoke',
   'grid-bots': 'grid-agent-revoke',
-  'auto-top-up': 'auto-top-up-agent-revoke',
   protections: 'protection-agent-revoke',
   'spot-orders': 'spot-agent-revoke',
 };
@@ -188,7 +184,7 @@ const KeyRow = z.object({
   user_id: z.string(),
   venue_id: z.string(),
   owner: z.string(),
-  kind: z.enum(['recurring-buys', 'grid-bots', 'auto-top-up', 'protections', 'spot-orders']),
+  kind: z.enum(['recurring-buys', 'grid-bots', 'protections', 'spot-orders']),
   generation: z.number().int(),
   agent_address: z.string(),
   valid_until: when,

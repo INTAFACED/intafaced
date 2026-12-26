@@ -270,7 +270,7 @@ test('every step on the list has a walk, once, and says whether it is about mone
   const steps = journeys.flatMap((j) => j.steps.map((s) => ({ key: `${j.id}#${s.n}`, ...s })));
   assert.deepEqual(
     [journeys.length, steps.length, new Set(steps.map((s) => s.key)).size, steps.filter((s) => s.money === true).length],
-    [43, 105, 105, 44],
+    [43, 104, 104, 43],
   );
   assert.ok(steps.every((s) => typeof s.money === 'boolean'));
   assert.deepEqual([steps.filter((s) => s.waits).map((s) => s.key), journeys.filter((j) => j.after).map((j) => j.id)], [[], []]);

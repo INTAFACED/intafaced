@@ -348,7 +348,7 @@ function crossLongFundingReserve(notional: bigint, hourlyFunding: bigint): bigin
  * at least as far from a forced close as it was across ALL simultaneous price crashes and horizons.
  *
  * Returns `{ known: false, max: null }` whenever safety cannot be mathematically proven (portfolio margin,
- * unknown mode, unread positions/orders/withdrawable/fee, missing market rules, or unread top-ups).
+ * unknown mode, unread positions/orders/withdrawable/fee, or missing market rules).
  */
 export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdrawResult {
   if (facts.mode === 'watching') {
@@ -403,7 +403,6 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
 
   const mainCross: ParsedMainCross[] = [];
   const isolatedSymbols = new Map<string, { readonly side: 'long' | 'short'; readonly absSize: bigint; readonly leverage: number }>();
-  let hasIsolated = false;
 
   for (const p of facts.positions) {
     const absSize = parseExactDec(p.size, true);
@@ -413,7 +412,6 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
       return { known: false, max: null, why: `Leverage for ${p.symbol} is invalid.` };
     }
     if (p.marginMode === 'isolated') {
-      hasIsolated = true;
       isolatedSymbols.set(p.symbol, { side: p.side, absSize, leverage: p.leverage });
       continue;
     }
@@ -465,19 +463,6 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     });
   }
 
-  // Reserve remaining auto-top-up capacity promised to isolated positions.
-  let topUpReserve = 0n;
-  if (hasIsolated) {
-    if (facts.activeTopUpReserve === null) {
-      return { known: false, max: null, why: 'Auto top-up status couldn’t be read.' };
-    }
-    const parsedReserve = parseExactDec(facts.activeTopUpReserve, true);
-    if (parsedReserve === null) {
-      return { known: false, max: null, why: 'Auto top-up reserve couldn’t be read.' };
-    }
-    topUpReserve = parsedReserve;
-  }
-
   // Check working orders that could open or expand exposure on shared:USDC during a crash.
   let extraOrderReserve = 0n;
   for (const o of facts.orders) {
@@ -526,7 +511,7 @@ export function computeMaxSafeWithdrawal(facts: SafeAccountFacts): MaxSafeWithdr
     }
   }
 
-  let cap = minBig(withdrawable, wayMost) - topUpReserve - extraOrderReserve;
+  let cap = minBig(withdrawable, wayMost) - extraOrderReserve;
   if (cap <= 0n) {
     return { known: true, max: 0n, why: null };
   }

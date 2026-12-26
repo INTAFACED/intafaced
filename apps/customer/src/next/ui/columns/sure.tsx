@@ -40,7 +40,6 @@ import { costs, gets, makes, afterwards } from './cents.ts';
 import { Others, Soonest, Stops } from './below.tsx';
 import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
-import { topUpDone, topUpRows, topUpTitle } from './top-up.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { leave, useHeard } from './left.ts';
@@ -240,8 +239,6 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return 'Change the leverage';
     case 'margin':
       return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
-    case 'top up':
-      return topUpTitle(d, b);
     default:
       return 'Send it';
   }
@@ -390,7 +387,6 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const v = r?.preview,
     sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
-    tops = v ? topUpRows(draft, m, v) : null,
     stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -483,13 +479,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className={tone(past.target)}>{makes(past.target)}</span>
               </Fact>
             ) : null}
-            {tops ? (
-              tops.map(([name, value]) => (
-                <Fact key={name} name={name}>
-                  {value}
-                </Fact>
-              ))
-            ) : own ? (
+            {own ? (
               <BeforeAfter said rows={own} />
             ) : (
               <>
@@ -713,7 +703,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
-  const moved = marginDone(draft, m, p) ?? topUpDone(draft),
+  const moved = marginDone(draft, m, p),
     title = now.title ?? ofAll ?? moved?.title ?? doneTitle(draft, b, trade, filled, became, clear, r, `Bought ${many(got.size, 8)} ${b}`),
     winOffer = safeEnabled && closes && safeLine?.moment === 'win' && isMoneyMove(safeLine.press) ? safeLine : null;
   const next = (id: string, face: string, name: string, page: Page): JSX.Element => (
