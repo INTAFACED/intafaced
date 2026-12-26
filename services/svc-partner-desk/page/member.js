@@ -1,6 +1,6 @@
 /** What a member sees: the invitation, one step after the other, and their own trades with who was paid from each. */
 import { Coin, Lens, T, candles, cash, clock, cost, day, dollars, draws, exact, h, many, put, short } from './kit.js';
-import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, placesOf, priceOf } from './market.js';
+import { MARKETS as NAMES, candlesFor, candlesOf, onPrice, orderFor, placesOf, priceOf } from './market.js';
 import { inDoubt } from './last-order.js';
 import { go, lines, toTheName, watchPanes } from './page.js';
 import {
@@ -187,19 +187,7 @@ export function makeMember() {
     void again().catch(() => {});
   };
 
-  const orderOf = () => {
-    const price = priceOf(ordered.coin),
-      step = placesOf(ordered.coin);
-    if (price === null || step === null) return null;
-    return {
-      coin: ordered.coin,
-      side: ordered.side,
-      size: D.say(D.trim(D.per(D.of(ordered.usd || '0'), D.of(price)), step)),
-      limitPrice: String(Number((Number(price) * (ordered.side === 'buy' ? 1.01 : 0.99)).toPrecision(4))),
-      tif: 'Ioc',
-      reduceOnly: false,
-    };
-  };
+  const orderOf = () => orderFor(ordered);
   /** Always a fresh approval: one that Hyperliquid has seen once can never be used again. */
   const agree = async (version) => {
     const { approval } = await api('POST', `/v1/desks/${deskId()}/members/me/split`, { splitVersion: version, walletChainId: chain() });
