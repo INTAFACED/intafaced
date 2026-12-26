@@ -597,6 +597,7 @@ body {
   display: none;
 }
 .glass .track {
+  container: track / inline-size;
   position: relative;
   flex: 1;
   min-width: 90px;
@@ -669,6 +670,12 @@ body {
   }
   & small.warn {
     color: var(--warn);
+  }
+}
+/* Both don't fit into so short a line. That a stop is missing is what counts. */
+@container track (max-width: 126px) {
+  .glass .track small.warn + small.none {
+    display: none;
   }
 }
 
