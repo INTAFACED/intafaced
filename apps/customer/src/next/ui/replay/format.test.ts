@@ -1,15 +1,12 @@
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
+import { eightHoursAhead } from './ahead.testkit';
 import { clock, dateTime, dateWindow, inOwnTime } from './format';
 
-const zone = process.env.TZ;
-beforeAll(() => void (process.env.TZ = 'Asia/Makassar'));
-afterAll(() => {
-  if (zone === undefined) delete process.env.TZ;
-  else process.env.TZ = zone;
-});
+afterEach(() => void vi.restoreAllMocks());
 
 // Catches: a trade that Activity lists at 10:44 called "02:44 UTC" in its replay (seen on the beta on 26 Dec 2026), and the wrong day where the two differ.
 test('the replay tells the time as the rest of the app does, in the person’s own', () => {
+  eightHoursAhead();
   const at = Date.parse('2026-12-26T17:55:30Z');
   expect(clock(at)).toBe('01:55');
   expect(clock(at, true)).toBe('01:55:30');

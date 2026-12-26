@@ -24,10 +24,9 @@ import { ReplayRoom } from './index';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
 import { createReplayPlug } from './replay-plug';
+import { eightHoursAhead } from './ahead.testkit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-// Somebody eight hours ahead of UTC: every time in the room is theirs.
-process.env.TZ = 'Asia/Makassar';
 
 const SCENARIO: ReplayScenarioPublic = {
   id: 'btc-dec24-1815',
@@ -255,12 +254,14 @@ function mockReducedMotion(reduced: boolean) {
 }
 
 beforeEach(() => {
+  eightHoursAhead();
   origMatchMedia = window.matchMedia;
   document.body.innerHTML = '<div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   window.matchMedia = origMatchMedia as typeof window.matchMedia;
   return act(async () => root.unmount());
 });
