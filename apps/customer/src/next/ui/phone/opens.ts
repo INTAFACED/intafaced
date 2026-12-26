@@ -11,9 +11,10 @@ export type Any = Page | Extra;
 export type Open = (page: Any | null, at?: number, fromId?: number) => void;
 /** Whether the phone's form for a coin can hold what a sentence said of it. It counts dollars to pay and coins to sell: anything else would be left out in silence. */
 export const fills = (p: Page): boolean => p.k === 'swap' && !!(p.amount || p.at) && (!p.amount || isDec(p.amount));
-/** "Buy me some bitcoin": the coin is named and no number is, so its form opens and asks how much. A number it couldn't read would be left out in silence. */
-export const asksMuch = (f: { deed: string; page: Page }, text: string): boolean =>
-  f.deed === 'buy' && f.page.k === 'swap' && !/\d/.test(text);
+/** "Buy me some bitcoin": the coin is named and no number is, so its form opens and asks how much. A number it couldn't read would be left out in silence.
+ * `asks`: it was other money than dollars, and the form says so. */
+export const asksMuch = (f: { deed: string; page: Page; asks?: true }, text: string): boolean =>
+  f.asks === true || (f.deed === 'buy' && f.page.k === 'swap' && !/\d/.test(text));
 export const Opens = createContext<Open>(() => {});
 export const useOpens = (): Open => useContext(Opens);
 

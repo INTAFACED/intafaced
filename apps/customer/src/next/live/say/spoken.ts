@@ -9,8 +9,11 @@
  */
 import type { Market } from '../../plug';
 import { laterIn } from '../../base/command/lines';
+import { FOREIGN_WORDS } from '../../base/foreign-money';
 import { compileSpokenNumbers } from './numbers-spoken';
 import { corrects, eitherIn, restated } from './restate';
+
+const FOREIGN_AMOUNT = new RegExp(`(?:[€£¥₹₩]\\s*\\d|\\b\\d+(?:\\.\\d+)?\\s*(?:${FOREIGN_WORDS})\\b)`, 'i');
 
 export interface DictationFix {
   readonly from: string;
@@ -2285,9 +2288,7 @@ function scanSafetyVetoes(
 
   // 1. Foreign currency attached to a number OR non-US dollar currency anywhere in raw input (checked on BOTH pre-number and post-number text!)
   const fx =
-    /(?:[€£¥₹₩]\s*\d|\b\d+(?:\.\d+)?\s*(?:euros?|eur|gbp|pounds?|sterling|quid|pfund|chf|(?:swiss|schweizer)\s+francs?|francs?|franken|sfr|yen|jpy|aud|cad|nzd|sgd|hkd|idr|rupiah|rmb|cny|yuan|inr|rupees?|krw|won|brl|reais|mxn|pesos?|baht|thb|ringgit|myr|dirhams?|aed|riyal|sar|lira|rand|zar|krone[rn]?|kronor|forint|huf|zloty|złoty|shekels?|ils|twd|ntd|php|vnd|dong|rubles?|rub|koruna|czk|pln|sek|nok|dkk)\b)/i.exec(
-      rawBeforeRewrite,
-    ) ??
+    FOREIGN_AMOUNT.exec(rawBeforeRewrite) ??
     /\b(?:swiss|schweizer)\s+francs?\b|\b(?:canadian|australian|aussie|singapore|hong\s+kong|new\s+zealand|kiwi)\s+dollars?\b/i.exec(
       originalRaw,
     );
