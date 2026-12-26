@@ -8,10 +8,14 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 const w = vi.hoisted(() => {
   let spotUsdc = '100';
   const calls: string[] = [];
+  const asked: string[] = [];
+  const waits: unknown[] = [];
   const store = <T>(value: T) => ({ read: () => value, watch: () => () => {} });
   return {
     setSpot: (next: string) => void (spotUsdc = next),
     calls,
+    asked,
+    waits,
     owner: store({ address: '0x00000000000000000000000000000000000000aa' as string | null, unknown: false }),
     userId: store<string | null>('ann'),
     venue: store({
@@ -30,6 +34,13 @@ const w = vi.hoisted(() => {
           },
         };
       },
+      positions: async () => ({ ok: true as const, data: { value: [], asOf: new Date().toISOString() } }),
+      openOrders: async () => ({ ok: true as const, data: { value: waits, asOf: new Date().toISOString() } }),
+      leverage: async (_: string, symbol: string) => {
+        asked.push(symbol);
+        const value = { symbol, leverageBps: 200_000, marginMode: 'isolated' as const };
+        return { ok: true as const, data: { value, asOf: new Date().toISOString() } };
+      },
     }),
   };
 });
@@ -39,7 +50,8 @@ vi.mock('./services', async (importOriginal) => {
   return { ...actual, owner: w.owner, userId: w.userId, venue: w.venue };
 });
 
-import { eventsOf, mode } from './account';
+import { waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
+import { eventsOf, mode, risked } from './account';
 import { totalOf } from './moves/owned';
 import { derive, has } from './store';
 
@@ -165,4 +177,20 @@ describe('shared account.mode cadence', () => {
     expect(w.calls.length).toBeGreaterThanOrEqual(2);
     stop();
   });
+});
+
+// Catches: an order in a market that they set apart, counted as if the whole account stood behind it, because nobody read that setting (#19187).
+it('reads what they set for a market where an order waits to open a trade, and for no other', async () => {
+  const order = (symbol: string, over = {}) => waitingOrder({ symbol, side: 'buy', price: '0.76', remaining: '657', ...over });
+  w.waits.push(order('XRP-PERP'), order('SOL-PERP', { side: 'sell', reduceOnly: true }), order('ETH/USDC'));
+  const stop = risked.watch(() => {});
+  try {
+    await vi.waitFor(() => {
+      const now = risked.read();
+      expect(has(now) && now.value.set?.get('XRP-PERP')).toMatchObject({ leverageBps: 200_000, marginMode: 'isolated' });
+    });
+    expect([...new Set(w.asked)]).toEqual(['XRP-PERP']);
+  } finally {
+    stop();
+  }
 });
