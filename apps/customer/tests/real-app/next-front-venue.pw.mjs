@@ -210,7 +210,7 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
     await expect(row).toContainText('Short', { timeout: 30_000 });
     await expect(row.getByRole('cell').filter({ hasText: /^0\.010*\s*BTC$/ })).toBeVisible();
     const price = (n) => BigInt(n).toLocaleString('en-US');
-    await expect(exits).toHaveText((stop ? price(stop) : 'No auto-close') + ' / ' + (target ? price(target) : 'None'), { timeout: 30_000 });
+    await expect(exits).toHaveText((stop ? price(stop) : 'No stop') + ' / ' + (target ? price(target) : 'None'), { timeout: 30_000 });
   };
   const protectedAt = async (stop, target) => {
     const expected = [];

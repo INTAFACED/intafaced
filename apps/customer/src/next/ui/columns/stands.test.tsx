@@ -144,7 +144,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).not.toMatch(/isn’t there|Protected now|leave it alone/);
     later();
     expect(text()).toContain('Your stop isn’t there');
-    expect(text()).toContain('Protected nownothing, it has no auto-close');
+    expect(text()).toContain('Protected nownothing, it has no stop');
     expect(text()).not.toContain('auto-sell');
     expect(text()).not.toContain('You can leave it alone');
   });

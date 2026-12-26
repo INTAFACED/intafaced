@@ -16,14 +16,14 @@ const stop = (cost: string | null, more: Partial<Danger> = {}): Danger => ({
 // Catches: a loss said smaller than it is, or a sum that leaves out a trade.
 describe('what is at stake', () => {
   it('adds up every stop, rounded up, in English and German', () => {
-    expect(atStake([stop('4.201')], 1)).toBe('If your auto-sell is hit, your account drops by about $4.21 from here');
-    expect(atStake([stop('151.919'), stop('60.0001')], 2)).toBe('If both auto-sells are hit, your account drops by about $212 from here');
+    expect(atStake([stop('4.201')], 1)).toBe('If your stop is hit, your account drops by about $4.21 from here');
+    expect(atStake([stop('151.919'), stop('60.0001')], 2)).toBe('If both stops are hit, your account drops by about $212 from here');
     expect(atStake([stop('1000'), stop('1000'), stop('34.1')], 3, true)).toBe(
-      'Wenn alle 3 Auto-Verkäufe greifen, sinkt dein Kontowert von jetzt an um etwa 2.035 USD',
+      'Wenn alle 3 Stopps greifen, sinkt dein Kontowert von jetzt an um etwa 2.035 USD',
     );
-    expect(atStake([stop('50', { move: '0.05' })], 1)).toBe('If your auto-close is hit, your account drops by about $50.00 from here');
+    expect(atStake([stop('50', { move: '0.05' })], 1)).toBe('If your stop is hit, your account drops by about $50.00 from here');
     expect(atStake([stop('50', { move: '0.05' })], 1, true)).toBe(
-      'Wenn dein Auto-Ausstieg greift, sinkt dein Kontowert von jetzt an um etwa 50,00 USD',
+      'Wenn dein Stopp greift, sinkt dein Kontowert von jetzt an um etwa 50,00 USD',
     );
   });
   it('says nothing where one trade has no figure, or isn’t in the list', () => {
@@ -38,7 +38,7 @@ describe('what is at stake', () => {
       const { words, why, is } = answerQuestion(questionOf(text)!, { now: 0, walk, dangers: [stop('212')], positions: [{} as never] });
       return [is, words, why];
     };
-    const stake = 'If your auto-sell is hit, your account drops by about $212 from here';
+    const stake = 'If your stop is hit, your account drops by about $212 from here';
     expect(ask('am i safe', true)).toEqual(['yes', stake, 'a sudden jump can cost more']);
     for (const unsure of [ask('am i safe', false), ask('am i safe')]) {
       expect(unsure[1]).toBe('Check passed');
@@ -50,24 +50,24 @@ describe('what is at stake', () => {
 // Catches: a sentence only a trader reads, and a warning without its reason.
 it('says a danger in one plain sentence', () => {
   const say = (one: Partial<Danger>) => plainly(stop('2250', one), 'ETH', '2380.99');
-  expect(say({ kind: 'no stop', move: '-0.5', title: 'ETH has no auto-sell' })).toBe(
-    'If ETH halves, you can lose about $2,250 of your $2,380, because it has no auto-sell.',
+  expect(say({ kind: 'no stop', move: '-0.5', title: 'ETH has no stop' })).toBe(
+    'If ETH halves, you can lose about $2,250 of your $2,380, because it has no stop.',
   );
-  expect(say({ kind: 'late stop', move: '0.123', title: 'ETH: the auto-close comes too late', cost: '3000' })).toBe(
-    'If ETH rises 12.3%, you can lose about $3,000, because the auto-close comes too late.',
+  expect(say({ kind: 'late stop', move: '0.123', title: 'ETH: the stop comes too late', cost: '3000' })).toBe(
+    'If ETH rises 12.3%, you can lose about $3,000, because the stop comes too late.',
   );
-  expect(say({ kind: 'no stop', title: 'ETH has no auto-sell', cost: null })).toBe(
-    'I can’t work out what ETH can cost you, and it has no auto-sell.',
+  expect(say({ kind: 'no stop', title: 'ETH has no stop', cost: null })).toBe(
+    'I can’t work out what ETH can cost you, and it has no stop.',
   );
-  const { move: _move, ...there } = stop('6.99', { kind: 'no stop', title: 'ETH has no auto-sell' });
+  const { move: _move, ...there } = stop('6.99', { kind: 'no stop', title: 'ETH has no stop' });
   expect(plainly(there, 'ETH', '60')).toBe(
-    'The exchange can close ETH at any moment, and you can lose about $6.99 of your $60.00, because it has no auto-sell.',
+    'The exchange can close ETH at any moment, and you can lose about $6.99 of your $60.00, because it has no stop.',
   );
   expect(say({ kind: 'near liquidation', move: '-0.0001' })).toMatch(
-    /^If ETH falls less than 0\.1% and its auto-sell fails, the exchange closes it/,
+    /^If ETH falls less than 0\.1% and its stop fails, the exchange closes it/,
   );
   expect(say({ kind: 'one way', move: '-0.1', cost: '890' })).toBe(
-    'If every price falls 10% and no auto-sell helps, you can lose about $890 of your $2,380.',
+    'If every price falls 10% and no stop helps, you can lose about $890 of your $2,380.',
   );
   expect(say({ kind: 'funding', cost: '3.2' })).toBe('Keeping ETH open costs you about $3.20 a day.');
   expect(say({ kind: 'closed market', words: 'ETH takes no orders now.' })).toBe('ETH takes no orders now.');

@@ -637,7 +637,7 @@ const amountIn = (words: string | null, where: RegExp): number | null => {
 };
 /** The reasons whose advice somebody can carry out to the letter: a stop with its price, or money. */
 export const adviceIn = ({ why }: Answer): Answer['why'] =>
-  why.filter(({ todo }) => todo !== null && /(?:stop loss|auto-sell|auto-close).* at [\d,.]+|add about/i.test(todo));
+  why.filter(({ todo }) => todo !== null && /(?:stop loss|stop).* at [\d,.]+|add about/i.test(todo));
 /** The account once somebody has done everything it says, all of it together: what is made smaller, the stops, and the money that is missing. */
 export function followed(x: Exchange, answer: Answer): Exchange {
   const y = x.copy();

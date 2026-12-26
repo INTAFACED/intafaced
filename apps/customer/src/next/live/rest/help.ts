@@ -16,7 +16,7 @@ const TOPICS = [
     'stop',
     `How ${STOPS} work`,
     [
-      `${startA(stopNoun('long'))} (stop loss on a long or coin, or ${stopNoun('short')} on a short) sends an order that closes your position once the price gets there.`,
+      `${startA(stopNoun())} (a stop loss) sends an order that closes your position once the price gets there.`,
       'It rests at the exchange, so it works with this page closed.',
       'In a fast market it can fill at a worse price than the one you set.',
     ],

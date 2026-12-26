@@ -472,15 +472,15 @@ describe('the plan of a ladder', () => {
     const end = 'They are sent one after another; if one is refused or has no answer, the rest are not sent.';
     const { words } = planned(ladder({ stop: '48000', target: '52000' }));
     expect(words).toBe(
-      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own auto-sell at 48,000 and target at 52,000. ${end}`,
+      `Buy 0.03 BTC with 3 orders between 49,000 and 49,500. Each has its own stop at 48,000 and target at 52,000. ${end}`,
     );
     expect(words).not.toMatch(/average|margin|lose|loss|fees|leaps|USDC/);
     expect(planned(ladder({ size: { in: 'base', amount: '0.004' }, leverage: '3' })).words).toBe(
-      `Set your leverage in BTC to 3x, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no auto-sell. ${end}`,
+      `Set your leverage in BTC to 3x, cross margin. Buy 0.004 BTC with 3 orders between 49,000 and 49,500. They have no stop. ${end}`,
     );
     const sell = ladder({ side: 'short', from: '51000', to: '50500', target: '48000', lasts: 'maker only' });
     expect(planned(sell).words).toBe(
-      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own target at 48,000, with no auto-close. ${end}`,
+      `Sell 0.03 BTC with 3 orders between 50,500 and 51,000. Each is post only. Each has its own target at 48,000, with no stop. ${end}`,
     );
   });
 
@@ -1600,7 +1600,7 @@ describe('sending a ladder', () => {
       const { x, tab } = await holding();
       const targetOnly = await reviewed(tab, ladder({ target: '52000' }));
       expect(targetOnly.words).toContain(
-        'They bring no auto-sell of their own. Once they fill, the auto-sells cover 0.1 of 0.13 BTC. The rest has no auto-sell. Each has its own target at 52,000.',
+        'They bring no stop of their own. Once they fill, the stops cover 0.1 of 0.13 BTC. The rest has no stop. Each has its own target at 52,000.',
       );
       const made = await reviewed(tab, ladder({ cover: 'as meant' }));
       expect(made.preview).toMatchObject({
@@ -1611,7 +1611,7 @@ describe('sending a ladder', () => {
       });
       // 0.1 × 2,001 and 37.5 go, 5.5 in 10,000 of 5,000.1 and 2.5 of 1,477.5 were paid on the way in, and 5.5 of 6,240 on the way out.
       expect(made.preview.ifStop).toBe('-244.15143');
-      expect(made.words).toContain('Each has its own auto-sell at 48,000.');
+      expect(made.words).toContain('Each has its own stop at 48,000.');
       expect(made.words).not.toMatch(/lose|loss|USDC/);
       expect(await running(tab.send(made))).toMatchObject({ result: 'accepted' });
       expect(
@@ -1628,7 +1628,7 @@ describe('sending a ladder', () => {
       const made = await reviewed(tab, ladder({ cover: 'as meant' }));
       expect(made.preview.cover).toMatchObject({ taken: false, why: expect.stringContaining('48,500') });
       expect(made.words).toContain(
-        'They bring no auto-sell of their own. Once they fill, the auto-sells cover 0.1 of 0.13 BTC. The rest has no auto-sell.',
+        'They bring no stop of their own. Once they fill, the stops cover 0.1 of 0.13 BTC. The rest has no stop.',
       );
       expect(made.words).toContain(made.preview.cover!.why!);
       await running(tab.send(made));

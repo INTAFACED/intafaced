@@ -103,9 +103,9 @@ function whatToDo(r: Row, { among, repair, short, block, fit, alone, crowded, pa
     const name = shortName(r.open.market);
     const each = parts === null ? '' : `${split} of ${num(parts.each)} ${name}`;
     const cancel = `${crowded ? 'cancel some of the 1,000 waiting orders, and ' : ''}`;
-    return `First make ${which} smaller, to ${num(fit)} ${name} at the most, because the market takes no more at once. Then ${cancel}set ${withA(guard)} (stop loss) for all of it at ${num(repair.price)}${each}${repair.instead ? `, and cancel ${old}` : ''}.${holds ? '' : ` Also add ${more}.`} For more than that I can’t say at which price ${withA(guard)} fills.`;
+    return `First make ${which} smaller, to ${num(fit)} ${name} at the most, because the market takes no more at once. Then ${cancel}set ${withA(guard)} loss for all of it at ${num(repair.price)}${each}${repair.instead ? `, and cancel ${old}` : ''}.${holds ? '' : ` Also add ${more}.`} For more than that I can’t say at which price ${withA(guard)} fills.`;
   }
-  const set = `${which}, set ${withA(guard)} (stop loss) for the whole position at ${num(repair.price)}${split}${repair.instead ? `, and cancel ${old}` : ''}.`;
+  const set = `${which}, set ${withA(guard)} loss for the whole position at ${num(repair.price)}${split}${repair.instead ? `, and cancel ${old}` : ''}.`;
   if (holds) return `${first} ${set}`;
   // Without the money the exchange would close it before this stop.
   if (r.forced !== null && BigInt(r.pos.dir) * (repair.price - r.forced) <= 0n)

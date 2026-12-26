@@ -154,7 +154,7 @@ function warning({ kind, params }: Notification): Own | null {
     name = market && coin(market);
   if (!name) return null;
   if (kind === 'trade.exit_failed.stop_loss' || kind === 'trade.exit_failed.take_profit') {
-    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? `${stopNoun('short')} (stop loss)` : 'target'];
+    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? stopNoun() : 'target'];
     if (!price || !amount) return null;
     return {
       title: `${name}: your ${exit} didn’t work`,

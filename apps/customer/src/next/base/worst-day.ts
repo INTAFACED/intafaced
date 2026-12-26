@@ -262,7 +262,7 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
       ? `${coin} ${guard} comes after liquidation.`
       : kind === 'part-stop'
         ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
-        : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
+        : `Your ${coin} trade has no ${guard}.`;
 
   if (!posDec(bareSize) || !posDec(mark) || (maxLoss !== null && (!isDec(maxLoss) || sign(maxLoss) <= 0))) {
     const unreadTail =

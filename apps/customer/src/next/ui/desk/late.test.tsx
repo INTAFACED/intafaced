@@ -385,7 +385,7 @@ test.each([
   await press();
   await pass(1000);
   expect(said()).toContain(title);
-  expect(said()).toContain('Auto-sellChecking');
+  expect(said()).toContain('StopChecking');
   expect(document.querySelector('.receipt .warn')).toBeNull();
   expect(said()).not.toContain('Active');
   await pass(1000);
@@ -401,18 +401,18 @@ test.each([
     { do: 'protect', market: 'BTC-PERP', stop: '51000', target: 'keep' } as Draft,
     'Exit change accepted',
   ],
-])('the receipt of %s labels the exit Auto-close both before and after the fresh read', async (_, initialSide, draft, afterTitle) => {
+])('the receipt of %s labels the exit the same both before and after the fresh read', async (_, initialSide, draft, afterTitle) => {
   read('old', { side: initialSide });
   reads = { after: 1500, shows: { side: 'short', guards: [{ ...armed, trigger: '51000' }], guardsRead: 'known' } };
   await show(draft);
   await pass(1000);
   await press();
   await pass(1000);
-  expect(said()).toContain('Auto-closeChecking');
+  expect(said()).toContain('StopChecking');
   expect(said()).not.toContain('Auto-sell');
   await pass(1000);
   expect(said()).toContain(afterTitle);
-  expect(said()).toContain('Auto-close51,000 · Active');
+  expect(said()).toContain('Stop51,000 · Active');
   expect(said()).not.toContain('Auto-sell');
 });
 // Catches: "Done" pressed with Enter just after the receipt left by itself, and the review of a new order opening instead (met on the beta).
@@ -459,7 +459,7 @@ test('a stop that was read and is gone is said at once', async () => {
   await pass(1000);
   await press();
   await pass(500);
-  expect(document.querySelector('.receipt')?.textContent).toMatch(/no auto-sell/i);
+  expect(document.querySelector('.receipt')?.textContent).toMatch(/no stop/i);
 });
 
 // Catches: editing just the size on the desk also putting back a price changed while the drawer was open.

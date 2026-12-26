@@ -33,7 +33,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await button(page, 'Short').tap({ timeout: 30_000 });
   const field = (name) => page.getByRole('textbox', { name });
   await field(/^Worth/).fill('600');
-  await field('Auto-close, a price').fill('62000');
+  await field('Stop, a price').fill('62000');
   await field('Target, a price').fill('57000');
   await field('Target, a price').blur();
   const asked = new Set();
@@ -42,7 +42,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   const hold = button(page, /^Hold to short BTC$/i);
   await allow(page.getByRole('dialog', { name: 'Short BTC', exact: true }), hold, asked, browserWallet);
   const sheet = page.getByRole('dialog').filter({ has: hold });
-  await expect(sheet.getByText(/^Auto-close at 62,000/)).toBeVisible();
+  await expect(sheet.getByText(/^Stop at 62,000/)).toBeVisible();
   await expect(sheet.getByText(/^Target at 57,000/)).toBeVisible();
   const size = (await sheet.getByText('Size', { exact: true }).locator('..').locator('b').innerText()).split(' ')[0];
   expect(toUnits(size)).toBeGreaterThan(0n);

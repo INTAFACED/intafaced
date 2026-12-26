@@ -789,7 +789,7 @@ it('keeps the leverage and proposed stop when cutting a Loss entry to the safe s
         return { k: 'trade', market: 'SOL-PERP', id: 'SOL', side: 'long', risk: '15' };
       },
       (box, opened) => {
-        expect(box.querySelector('.f-ends input')?.getAttribute('aria-label')).toBe('Auto-sell, a price');
+        expect(box.querySelector('.f-ends input')?.getAttribute('aria-label')).toBe('Stop, a price');
         expect(box.querySelector<HTMLInputElement>('.f-ends input')!.value).toBe('48');
         act(() => box.querySelector<HTMLButtonElement>('.f-cut')!.click());
         expect(opened).toEqual([]);

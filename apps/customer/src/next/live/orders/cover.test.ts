@@ -110,8 +110,8 @@ describe('an order that adds to a position with a stop', () => {
       problems: [],
     });
     // 0.2 from 50,250 at worst to 48,000 and 5.5 in 10,000 each way
-    expect(made.words).toContain('The added 0.2 BTC gets your auto-sell at 48,000 too: if it fires there, this order loses about');
-    expect(made.words).toContain('The auto-sells cover all 0.6 BTC.');
+    expect(made.words).toContain('The added 0.2 BTC gets your stop at 48,000 too: if it fires there, this order loses about');
+    expect(made.words).toContain('The stops cover all 0.6 BTC.');
     const before = x.state.submits;
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });
     expect([x.state.submits - before, x.held(BTC), stops(x)]).toEqual([1, '0.6', ['0.4 at 48000', '0.2 at 48000']]);
@@ -124,7 +124,7 @@ describe('an order that adds to a position with a stop', () => {
     const tab = await holding(x);
     const made = await reviewed(tab, adds('no'));
     expect(made.preview.cover).toEqual({ stop: '48000', adds: '0.2', was: 'all', taken: false });
-    expect(made.words).toContain('The auto-sells cover 0.4 of 0.6 BTC. The rest has no auto-sell.');
+    expect(made.words).toContain('The stops cover 0.4 of 0.6 BTC. The rest has no stop.');
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted', protected: false });
     expect(stops(x)).toEqual(['0.4 at 48000']);
   });
@@ -135,7 +135,7 @@ describe('an order that adds to a position with a stop', () => {
     expect((await reviewed(tab, adds('as meant'))).preview.cover).toEqual({ stop: '48000', adds: '0.2', was: 'part', taken: false });
     const made = await reviewed(tab, adds('yes'));
     expect(made.preview).toMatchObject({ cover: { taken: true }, stops: { covers: '0.3', of: '0.6' } });
-    expect(made.words).toContain('The auto-sells cover 0.3 of 0.6 BTC. The rest has no auto-sell.');
+    expect(made.words).toContain('The stops cover 0.3 of 0.6 BTC. The rest has no stop.');
     // The exchange takes the order and turns its stop down: it is set on its own, for this order and not for what was left bare on purpose.
     x.state.onTheWay = () => {
       x.faults.set(BTC, 'stops');
@@ -151,7 +151,7 @@ describe('an order that adds to a position with a stop', () => {
     expect((await reviewed(tab, open('0.2', '48000', { cover: 'as meant' }))).preview.cover).toMatchObject({ taken: true });
     const other = await reviewed(tab, open('0.2', '49000', { cover: 'as meant' }));
     expect(other.preview).not.toHaveProperty('cover');
-    expect(other.words).toContain('Auto-sell at 49,000: if it fires there');
+    expect(other.words).toContain('Stop at 49,000: if it fires there');
     const silent = await reviewed(tab, open('0.2', 'none'));
     expect(silent.preview).not.toHaveProperty('cover');
   });
@@ -163,7 +163,7 @@ describe('an order that adds to a position with a stop', () => {
     await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'market' });
     const back = await reviewed(tab, adds('as meant'));
     expect(back.preview).not.toHaveProperty('cover');
-    expect(back.words).toContain('The auto-sells cover all 0.4 BTC.');
+    expect(back.words).toContain('The stops cover all 0.4 BTC.');
     const bare = exchange();
     const other = bare.tab();
     await press(other, open('0.4', 'none'));
@@ -201,7 +201,7 @@ describe('an order that adds to a position with a stop', () => {
     const x = exchange();
     const tab = await holding(x);
     const made = await reviewed(tab, adds('as meant', { kind: 'limit', price: '49000' }));
-    expect(made.words).toContain('Once it fills, the auto-sells cover all 0.6 BTC.');
+    expect(made.words).toContain('Once it fills, the stops cover all 0.6 BTC.');
     await sent(tab, made);
     x.priceTo(BTC, '49000');
     expect([x.held(BTC), stops(x)]).toEqual(['0.6', ['0.4 at 48000', '0.2 at 48000']]);

@@ -412,11 +412,11 @@ describe('what happened while somebody was away', () => {
       market: 'BTC-PERP',
     });
     expect(fill({ symbol: 'BTC-PERP', side: 'sell', qty: '1', price: '90000', exit: 'stop_loss' })).toMatchObject({
-      title: 'BTC: auto-sell hit',
+      title: 'BTC: stop hit',
       words: 'Sold 1 BTC at 90,000.',
     });
     expect(fill({ symbol: 'ETH-PERP', side: 'buy', qty: '1', price: '3200', exit: 'stop_loss' })).toMatchObject({
-      title: 'ETH: auto-close hit',
+      title: 'ETH: stop hit',
       words: 'Bought 1 ETH at 3,200.',
     });
     // The figure of the exchange leaves the fee out: a close that lost by its fee would read as won.
@@ -505,7 +505,7 @@ describe('what happened while somebody was away', () => {
       words: expect.stringContaining('Your trades held $805.10 of the $1,000.00 you had for trading then.'),
     });
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP', price: '64', amount: '1.2' }).words).toBe(
-      'Your auto-close (stop loss) at 64 didn’t go through, and 1.2 SOL was left without it. The page of SOL says what protects it now.',
+      'Your stop at 64 didn’t go through, and 1.2 SOL was left without it. The page of SOL says what protects it now.',
     );
     expect(warn('trade.exit_failed.stop_loss', { symbol: 'SOL-PERP' })).toMatchObject({ title: 'T', words: 'B' });
   });
