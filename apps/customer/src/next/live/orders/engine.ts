@@ -153,7 +153,7 @@ export interface OrdersDeps {
   /** Says when nothing from before speaks for now any more: the page is seen again, or its line is back. */
   readonly onLookAgain?: (hear: () => void) => () => void;
   /** The order book of a market, when one is on the screen: what a size costs is counted in it. */
-  readonly depth?: (market: string) => Depth | null;
+  readonly depth?: (market: string, fresh?: boolean) => Depth | null;
   /** The step that gives a permission the ticket asks for, so that a screen can offer it there. */
   readonly offer?: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was asked for last. */
@@ -707,6 +707,13 @@ export function createOrders(deps: OrdersDeps) {
       : facts;
   };
 
+  function depthFor(draft: Draft, market: string) {
+    // A live Loss order must wait for its book. Other units use depth for display only.
+    if (depth && draft.do === 'open' && draft.kind === 'market' && draft.size.in === 'risk' && draft.size.atReach === false)
+      return depth(market, true) ?? { bids: [], asks: [] };
+    return depth?.(market);
+  }
+
   function preview(draft: Draft): Preview {
     if (isWide(draft)) {
       const wide = previewWide(draft);
@@ -746,7 +753,7 @@ export function createOrders(deps: OrdersDeps) {
       }
       return judged(draft, withMargin(facts));
     }
-    return atMost(draft, judged(draft, summed, depth?.(market)));
+    return atMost(draft, judged(draft, summed, depthFor(draft, market)));
   }
 
   function judged(draft: Draft, facts: Facts, seen?: Depth | null): Preview {
@@ -851,7 +858,7 @@ export function createOrders(deps: OrdersDeps) {
     // What it would leave free and set aside is said before a trade is opened, and never as a blank that the next moment fills.
     const needed = unreadOpening(draft, facts);
     if (needed) return no(needed, facts);
-    const planned = planOf(draft, facts, depth?.(market));
+    const planned = planOf(draft, facts, depthFor(draft, market));
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
     const fee = feeRefusal(plan, facts);
