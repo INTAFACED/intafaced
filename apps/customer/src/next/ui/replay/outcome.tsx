@@ -1040,7 +1040,10 @@ export function OutcomeView({
           </div>
 
           {rows.map((line) => {
-            const detail = (line.key === 'price' && priceDetail && !single ? priceDetail : line.detail).replace(/(^| · )[AB] · /g, '$1');
+            const detail = (line.key === 'price' && priceDetail && !single ? priceDetail : line.detail)
+              .split(' · ')
+              .filter((part) => part !== 'A' && part !== 'B')
+              .join(' · ');
             return (
               <div key={line.key} className="rp-tbl-row">
                 <div>
