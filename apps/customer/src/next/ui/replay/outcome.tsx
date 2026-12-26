@@ -322,6 +322,7 @@ export function OutcomeView({
   recorded = false,
   settled = false,
   onOwn,
+  onReal,
   onTryAgain,
 }: {
   /** Somebody decided this on the desk, in the recorded hour. */
@@ -330,6 +331,8 @@ export function OutcomeView({
   readonly settled?: boolean;
   /** Leads to their own trades. Not there when these are theirs. */
   readonly onOwn?: (() => void) | undefined;
+  /** Leads whoever has no address at hand to an account that the app lends. */
+  readonly onReal?: (() => void) | undefined;
   readonly phone: boolean;
   readonly ownAccount: boolean;
   readonly scenario: ReplayScenarioPublic;
@@ -1211,6 +1214,11 @@ export function OutcomeView({
               <button type="button" className={onOwn ? 'press quiet' : 'press'} disabled={running} onClick={onTryAgain}>
                 Try another decision
               </button>
+              {onReal ? (
+                <button type="button" className="press quiet" onClick={onReal}>
+                  Look at a real account
+                </button>
+              ) : null}
               {onOwn ? (
                 <button type="button" className="press" onClick={onOwn}>
                   Now with my own trades

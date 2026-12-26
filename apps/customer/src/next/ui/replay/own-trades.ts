@@ -2,6 +2,7 @@
 import { flushSync } from 'react-dom';
 import { firstLook } from '../../base/first-look';
 import type { Plug } from '../../plug';
+import type { CopyPart } from '../../plug/copy';
 
 const FIELD = '.ft-input input';
 /** The field somebody can see, taken. */
@@ -11,6 +12,13 @@ export function takeField(phone: boolean, behavior: ScrollBehavior = 'auto'): bo
   if (phone) (field?.closest('.pane') ?? field)?.scrollIntoView({ block: 'start', behavior });
   field?.focus({ preventScroll: true });
   return !!field;
+}
+/** Whoever has no address at hand looks at the account that the app lends. It is read at once, and Home opens with it. */
+export function toRealAccount(copy: CopyPart, book: string, back: () => void): void {
+  const now = copy.now.read();
+  // One that stands open already is the one they mean.
+  if (now.is !== 'known' || now.value.at !== 'read') void copy.read({ book });
+  firstLook(copy, back);
 }
 export function toOwnTrades(plug: Plug, back: () => void, phone: boolean): void {
   const who = plug.who.read(),

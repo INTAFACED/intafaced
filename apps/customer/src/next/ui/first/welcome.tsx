@@ -155,7 +155,7 @@ export function Welcome({
         {(looking || book) && !others.length ? (
           <div className="ft-alt">
             {looking ? (
-              <small role="status">Finding a public account…</small>
+              <small role="status">Finding a real account…</small>
             ) : book ? (
               <button
                 type="button"
@@ -171,8 +171,15 @@ export function Welcome({
                   ))}
                 </span>
                 <span className="ft-offer">
-                  <b>Look at a public account</b>
-                  <small>{book.words}</small>
+                  <b>Look at a real account</b>
+                  <small>
+                    No address needed.{' '}
+                    {book.markets
+                      .slice(0, 3)
+                      .map((id) => baseOf(plug, id))
+                      .join(', ')}
+                    {book.markets.length > 3 ? ' and more' : ''}
+                  </small>
                 </span>
                 <span aria-hidden="true">→</span>
               </button>

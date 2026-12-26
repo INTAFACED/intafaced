@@ -2,13 +2,14 @@
  * What the desk shows whoever has no account yet, where their own trades would stand: one real trade of a recorded hour, and the ten minutes
  * after it that nobody has shown them. Every size, price and time here is read from the loaded session.
  */
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { firstLook } from '../../../base/first-look';
+import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { firstLook, offeredOf } from '../../../base/first-look';
 import { recordedDone, recordedOn, recordedSession, takeOver } from '../../../base/recorded';
 import { holds, whenOf } from '../../../base/recorded-words';
 import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { clockTime, dayHeading } from '../../../base/shared';
 import type { Live } from '../../../plug';
+import type { Book, CopyNow } from '../../../plug/copy';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay';
 import { spaced } from '../../glass/apart';
 import { cash, farOff, Icon, price, tone, useFeed, useMarket, usePlug, useShell, val } from '../core';
@@ -16,6 +17,8 @@ import './take-over.css';
 
 const NONE: Live<ReplayScenarioPublic> = { read: () => NOT_HERE, watch: () => () => {} };
 const NOT_HERE = { is: 'unknown', why: '' } as const;
+const NO_BOOKS: Live<readonly Book[]> = { read: () => NOT_HERE, watch: () => () => {} },
+  NO_COPY: Live<CopyNow> = { read: () => NOT_HERE, watch: () => () => {} };
 const MINUTE = 60_000;
 
 /** They look around without an account of their own, at the desk as it is now. */
@@ -134,6 +137,32 @@ function useOwnTrades(): () => void {
   return () => (p.copy ? firstLook(p.copy, () => go('home')) : go('home'));
 }
 
+/** They have seen the recorded trade. Without an address or an account of their own the next thing worth seeing here is somebody's real one. */
+function Lent({ own, children }: { own: () => void; children: ReactNode }) {
+  const { copy } = usePlug(),
+    book = offeredOf(val(useFeed(copy?.books ?? NO_BOOKS))),
+    now = val(useFeed(copy?.now ?? NO_COPY)),
+    reads = now?.at === 'reading';
+  return (
+    <div className="guestLine">
+      <span role="status" className={now?.at === 'failed' ? 'warn' : undefined}>
+        {now?.at === 'failed' ? now.words : reads ? 'Reading the account…' : 'Your trades stand here once you sign in.'}
+      </span>
+      <div className="guestActs">
+        {copy && book && (
+          <button type="button" className="primary" disabled={reads} onClick={() => void copy.read({ book: book.id })}>
+            Look at a real account
+          </button>
+        )}
+        <button type="button" className="minor" onClick={own}>
+          Use my own trades
+        </button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** Stands in the empty Positions box of a desk nobody is signed in to. */
 export function TakeOver() {
   const p = usePlug(),
@@ -156,19 +185,13 @@ export function TakeOver() {
   };
   if (!s || !first || done)
     return session.is === 'loading' && !late ? null : (
-      <div className="guestLine">
-        <span>Your trades stand here once you sign in.</span>
-        <div className="guestActs">
-          <button type="button" className="minor" onClick={own}>
-            Use my own trades
+      <Lent own={own}>
+        {s && first && (
+          <button type="button" className="minor" onClick={open}>
+            {dayHeading(s.startMs, 'device')} again
           </button>
-          {s && first && (
-            <button type="button" className="minor" onClick={open}>
-              {dayHeading(s.startMs, 'device')} again
-            </button>
-          )}
-        </div>
-      </div>
+        )}
+      </Lent>
     );
   const liq = first.liquidationPrice,
     room = liq && cmp(first.markPrice, '0') > 0 ? div(abs(sub(first.markPrice, liq)), first.markPrice, 'half-up') : null;

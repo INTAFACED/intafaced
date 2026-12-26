@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { foldDesk, RESULT } from '../../base/fold-desk';
+import { offeredOf } from '../../base/first-look';
 import { still } from '../../base/known';
 import {
   doneRecorded,
@@ -19,7 +20,7 @@ import {
 } from '../../base/recorded';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
-import type { CopyNow } from '../../plug/copy';
+import type { Book, CopyNow } from '../../plug/copy';
 import type {
   ReplayDecision,
   ReplayFrom,
@@ -35,7 +36,7 @@ import { Pane as PhonePane } from '../phone/pool';
 import { AskOf } from '../phone/ten/ask';
 import { T0CandleChart } from './charts';
 import { Estimated } from './estimated';
-import { toOwnTrades } from './own-trades';
+import { toOwnTrades, toRealAccount } from './own-trades';
 import { coinOf, deltaTone, px, quantity, signedUsd, clock, dateTime, dateWindow, inOwnTime, plainNames } from './format';
 import { MobileTicket } from './mobile-ticket';
 import { OutcomeView } from './outcome';
@@ -49,6 +50,7 @@ const ADDRESS_RE = /^0x[a-f0-9]{40}$/i;
 /** The reading outlived our service's memory of it. Another account in its place would be called "this account" on Home. */
 const NOT_KNOWN_ANY_MORE = 'This account was borrowed too long ago to find its ten minutes. Borrow one again on Home.';
 const NO_COPY: Live<CopyNow> = still({ is: 'known', value: { at: 'none' }, at: 0 });
+const NO_BOOKS: Live<readonly Book[]> = still({ is: 'known', value: [], at: 0 });
 const NO_WALLETS: Live<{ used: string | null }> = still({ is: 'known', value: { used: null }, at: 0 });
 const NO_OWN_OWNER: Live<ReplayOwnOwner> = still({ is: 'known', value: { address: null, unknown: false }, at: 0 });
 
@@ -582,6 +584,14 @@ export function ReplayRoom({
   );
 
   const toOwn = useCallback(() => toOwnTrades(plug, back, phone), [plug, back, phone]);
+  const who = useLive(plug.who),
+    visitor = who.is === 'known' && who.value.as === 'visitor',
+    lent = useLive(plug.copy?.books ?? NO_BOOKS),
+    book = visitor && !phone && lent.is === 'known' ? offeredOf(lent.value)?.id : undefined,
+    toReal = useMemo(() => {
+      const { copy } = plug;
+      return copy && book ? () => toRealAccount(copy, book, back) : undefined;
+    }, [plug, book, back]);
 
   const activePosition = useMemo(() => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? null, [scenario, selectedSymbol]);
   const activeStop = useMemo(() => {
@@ -975,7 +985,14 @@ export function ReplayRoom({
           recorded={fromDesk}
           settled={returned != null || handed?.seen === true}
           onOwn={ownAccount || ownAddress || scenario.source === 'address' ? undefined : toOwn}
-          onTryAgain={handed ? () => history.back() : returned ? () => leave?.({ room: 'desk', part: returned.id }) : () => setResult(null)}
+          onReal={scenario.source === 'recorded' ? toReal : undefined}
+          onTryAgain={
+            handed
+              ? () => (handed.again?.(), history.back())
+              : returned
+                ? () => leave?.({ room: 'desk', part: returned.id })
+                : () => setResult(null)
+          }
         />
       ) : four ? (
         <AskOf

@@ -278,6 +278,8 @@ export interface Outcome {
   readonly result: ReplayRunResult;
   /** The desk has shown them the ten minutes already: Home begins with where every dollar went. */
   readonly seen?: true;
+  /** The desk behind it asks once more. Whoever goes back without it finds what they left. */
+  readonly again?: () => void;
 }
 let handed: Outcome | null = null;
 export const handOver = (outcome: Outcome): void => void (handed = outcome);

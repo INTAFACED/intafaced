@@ -48,8 +48,8 @@ export function Own({ copy, opens, ahead }: Asks & { copy: CopyPart }) {
       }}
       or={
         book && {
-          asks: 'No address at hand?',
-          says: 'Look at a public account',
+          asks: 'No address needed:',
+          says: 'Look at a real account',
           take: () => {
             bringAccount(true);
             void copy.read({ book: book.id });
