@@ -235,6 +235,8 @@ export function draftTitle(d: Draft, b: string, spot: boolean, name: (market: Ma
       return `Turn ${b} around`;
     case 'close all':
       return closesWhat(d, name);
+    case 'protect all':
+      return `Set ${d.stops.length} stops`;
     case 'leverage':
       return 'Change the leverage';
     case 'margin':
@@ -324,23 +326,25 @@ export const doneTitle = (
   const buys = draft.do === 'open';
   return draft.do === 'protect'
     ? guarded(draft).done
-    : draft.do === 'cancel'
-      ? 'Cancelled'
-      : draft.do === 'change order'
-        ? 'Changed'
-        : filled
-          ? trade && (buys || draft.do === 'close')
-            ? becameWords(became, b, buys ? draft.side : '')
-            : buys
-              ? draft.side === 'long'
-                ? boughtWord
-                : 'Sold'
-              : draft.do === 'close'
-                ? 'Sold'
-                : draft.do === 'flip'
-                  ? turnedWords(became, b, clear, r)
-                  : 'Done'
-          : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done'));
+    : draft.do === 'protect all'
+      ? 'Your stops stand'
+      : draft.do === 'cancel'
+        ? 'Cancelled'
+        : draft.do === 'change order'
+          ? 'Changed'
+          : filled
+            ? trade && (buys || draft.do === 'close')
+              ? becameWords(became, b, buys ? draft.side : '')
+              : buys
+                ? draft.side === 'long'
+                  ? boughtWord
+                  : 'Sold'
+                : draft.do === 'close'
+                  ? 'Sold'
+                  : draft.do === 'flip'
+                    ? turnedWords(became, b, clear, r)
+                    : 'Done'
+            : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done'));
 };
 export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),

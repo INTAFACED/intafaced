@@ -1582,6 +1582,46 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (!except && s.pos.length > 1 && share === null) on(`except ${shortName(s.pos[0]!.market).toLowerCase()}`);
     return done({ do: 'close all', ...(ids.length ? { except: [...new Set(ids)] } : {}), ...shareField });
   }
+  // "stop on everything 5%": as far from its own price for each of them. One price fits one trade, a distance fits all.
+  if ((everything || only) && !named.length && verb === null && stopAim !== undefined && targetAim === undefined) {
+    // "stop on everything 5%": the word between them left the distance without its job.
+    const apart = stopAim === null && size?.unit === '%' ? size : null,
+      aim = apart ?? stopAim;
+    if (!spare(apart ? 'stop all except size' : 'stop all except')) return done(null);
+    for (const t of apart?.uses ?? []) t.means = 'stop, that far away';
+    const kept: MarketId[] = [];
+    for (const f of spared) {
+      const mine = f.ms.filter((m) => posOf(s, m.id));
+      if (!mine.length) return no('market', lacks(`You hold no ${f.ms[0]!.base}, so nothing is set.`));
+      kept.push(...mine.map((m) => m.id));
+    }
+    if (except && !kept.length) return no('market', 'Except what?', ...s.pos.map((p) => `${base} ${shortName(p.market).toLowerCase()}`));
+    const those = s.pos.filter((p) => (!only || (p.dir === 1) === (only === 'long')) && !kept.includes(p.market));
+    if (!those.length)
+      return no('market', lacks(only ? `You have no ${only} open.` : `You have no${kept.length ? ' other' : ''} open position.`));
+    const far = `stop on ${only ? `all ${only}s` : 'everything'} 5%`;
+    if (aim === null) return no('stop', 'Which market? Or say how far for all of them, such as 5%.', far);
+    if (aim === 'none' || aim === 'entry')
+      return no(
+        'stop',
+        aim === 'none' ? 'A stop is taken away one trade at a time.' : 'A stop goes to its entry one trade at a time.',
+        ...those.slice(0, 5).map((p) => `${shortName(p.market).toLowerCase()} ${aim === 'none' ? 'no stop' : 'stop to entry'}`),
+      );
+    if (aim.unit !== '%') return no('stop', 'One price can’t fit every trade. Say how far away, such as 5%.', far);
+    const away = aim.n / 100n;
+    if (away <= 0n) return no('stop', 'Enter a distance above zero.', far);
+    if (away >= ONE && those.some((p) => p.dir === 1)) return no('stop', 'That far the price can’t fall.', far);
+    const stops: { market: MarketId; stop: Dec }[] = [];
+    for (const p of those) {
+      const m = look.market(p.market),
+        from = look.mark(p.market);
+      if (!m || from === null) return no('market', `No price for ${shortName(p.market)} yet.`);
+      stops.push({ market: p.market, stop: text(toStep(m, from - BigInt(p.dir) * mul(from, away))) });
+    }
+    const [one] = stops;
+    // One trade has its own review, which also asks before it moves a stop further away.
+    return done(stops.length === 1 ? { do: 'protect', ...one!, target: 'keep' } : { do: 'protect all', stops });
+  }
   if (named.length > 1)
     return no(
       'market',

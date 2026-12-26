@@ -888,6 +888,33 @@ describe('is right, and has to stay right', () => {
     target: 'none',
   });
   refuses('stop everything', /which market/i);
+  // Catches: "Which market?" as the whole answer to one stop for everything (beta, 26 Dec 2026), a short's stop below its price, and one price for all.
+  const five = {
+    'BTC-PERP': '42796',
+    'ETH-PERP': '1543.6',
+    'SOL-PERP': '54.627',
+    'LINK-PERP': '7.1749',
+    'AVAX-PERP': '5.3021',
+    'HYPE-PERP': '67.984',
+  };
+  const stops = (...of: (keyof typeof five)[]) => ({ do: 'protect all', stops: of.map((market) => ({ market, stop: five[market] })) });
+  const every = Object.keys(five) as (keyof typeof five)[];
+  reads('stop on everything 5%', stops(...every));
+  reads('5% stop on everything', stops(...every));
+  reads('set a stop on everything 5%', stops(...every));
+  reads('stop on all shorts 5%', stops('ETH-PERP', 'HYPE-PERP'));
+  reads('stop on everything except btc 5%', stops(...every.filter((one) => one !== 'BTC-PERP')));
+  reads(
+    'stop on everything 5%',
+    { do: 'protect', market: 'BTC-PERP', stop: '42796', target: 'keep' },
+    { as: 'new', first: [{ market: 'BTC-PERP', side: 'long' }] },
+  );
+  refuses('stop on everything 5%', /no open position/i, [], { as: 'new' });
+  refuses('stop on everything 44000', /one price/i, [stops(...every)]);
+  refuses('stop on everything 100%', /can’t fall/i);
+  refuses('stop on everything 0%', /./);
+  refuses('no stop on everything', /one trade at a time/i);
+  refuses('stop on everything except doge 5%', /no doge/i);
   reads('btc stop to entry, half off', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: 'entry' });
   reads('half of btc off, stop 44500', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: '44500' });
   reads('cancel all', { do: 'cancel', orders: 'all' });

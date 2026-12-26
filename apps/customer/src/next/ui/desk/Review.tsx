@@ -58,6 +58,7 @@ import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
+import { Guarded, Guards } from './Guards';
 import { Laddered, placedWords, sizeRead } from './Laddered';
 import { Rungs } from './parts/Ladder';
 
@@ -75,6 +76,7 @@ const names: Record<Draft['do'], string> = {
   flip: 'Reverse position',
   'close all': 'Close all positions',
   protect: 'Edit exits',
+  'protect all': 'Set stops',
   'change order': 'Change order',
   'move orders': 'Move orders',
   cancel: 'Cancel order',
@@ -100,6 +102,7 @@ function headline(d: Draft) {
   if (d.do === 'open') return (d.side === 'long' ? 'Buy ' : 'Sell ') + base(d.market);
   // The button never says "all" when some stay open.
   if (d.do === 'ladder') return `${d.side === 'long' ? 'Buy' : 'Sell'} ${base(d.market)} with ${d.count} orders`;
+  if (d.do === 'protect all') return `Set ${d.stops.length} stops`;
   if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
   if (d.do === 'close all') {
     const part =
@@ -313,6 +316,7 @@ function Confirm({
       (last.guardsRead === 'old' && d.do === 'protect' && d.stop !== 'keep' && v.stood === undefined);
   const stale =
     (d.do === 'protect' && (!online || guardsMissing)) ||
+    (d.do === 'protect all' && !online) ||
     ((d.do === 'open' || d.do === 'ladder' || d.do === 'flip') &&
       (!online || val(account) == null || quote?.is !== 'known' || now - quote.at > 15000));
   // A browser takes the keyboard from a button that goes off. Where that was only the wait for a price, it comes back with the button, unless the
@@ -509,6 +513,7 @@ function Confirm({
             <SetAside v={v} />
           </>
         )}
+        {d.do === 'protect all' && v.guards && <Guards list={v.guards} />}
         {(opening(d) || d.do === 'protect') && (
           <>
             {stays && (
@@ -941,6 +946,7 @@ function Receipt({
     );
   if (d.do === 'ladder') return <Laddered out={out} sealed={sealed} close={close} />;
   if (d.do === 'move orders') return <Moved out={out} close={close} />;
+  if (d.do === 'protect all') return <Guarded out={out} list={sealed.preview.guards ?? []} close={close} />;
   // What filled is open, and the stop that came with it isn't there: the next step is that stop, not a list of answers.
   const lost =
     d.do === 'cancel' && fresh

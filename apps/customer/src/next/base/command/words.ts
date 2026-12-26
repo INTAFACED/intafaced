@@ -115,6 +115,16 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           .filter(Boolean)
           .join(' · '),
       };
+    case 'protect all': {
+      const each = d.stops.map(({ market, stop }) => {
+        const x = by.get(market);
+        return `${x?.base ?? market} ${x ? price(stop, x.priceStep(stop)) : comma(stop)}`;
+      });
+      return {
+        title: `Stop on ${d.stops.length} open trades`,
+        note: [...each.slice(0, 3), ...(each.length > 3 ? [`${each.length - 3} more`] : [])].join(' · '),
+      };
+    }
     case 'change order':
       return {
         title: 'Change the order',
@@ -192,6 +202,8 @@ export function answered(d: Draft, o: Extract<Outcome, { result: 'accepted' }>, 
       return d.change === 'add' ? 'The margin is in.' : 'The margin is out.';
     case 'withdraw':
       return 'Accepted. It is on its way out.';
+    case 'protect all':
+      return 'Every one of them has its stop.';
     case 'protect':
     case 'change order':
     case 'leverage':
@@ -207,6 +219,7 @@ export function meaning(d: Draft | null): string {
   if (d.do === 'open')
     return ['open', m, d.side, d.size.in, d.size.amount, d.kind, d.price ?? '', d.stop === 'none', d.leverage ?? ''].join('|');
   if (d.do === 'protect') return ['protect', m, d.stop === 'none', d.target === 'none'].join('|');
+  if (d.do === 'protect all') return ['protect all', ...d.stops.map((one) => one.market)].join('|');
   return JSON.stringify(d);
 }
 /** What a person types for one amount: "88,000", "88k", "0,5", "$1.5k". Null when it isn't one clear number. */

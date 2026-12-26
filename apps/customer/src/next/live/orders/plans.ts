@@ -31,8 +31,9 @@ export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Plan
 }
 
 /** A press that names no market: it is about every market where something is open or rests. */
-export type Wide = Extract<Draft, { do: 'close all' } | { do: 'cancel' }>;
-export const isWide = (draft: Draft): draft is Wide => draft.do === 'close all' || (draft.do === 'cancel' && !draft.market);
+export type Wide = Extract<Draft, { do: 'close all' } | { do: 'protect all' } | { do: 'cancel' }>;
+export const isWide = (draft: Draft): draft is Wide =>
+  draft.do === 'close all' || draft.do === 'protect all' || (draft.do === 'cancel' && !draft.market);
 
 /** The account at one moment. Null: that list couldn't be read. */
 export interface Whole {
@@ -59,6 +60,13 @@ export function onesOf(draft: Wide, { positions, orders, listed }: Whole): reado
   }
   if (positions === null) return refusal('next.account_unread', "Your positions can't be read right now. Nothing was sent.");
   const held = open(positions);
+  if (draft.do === 'protect all') {
+    if (held.length === 0) return refusal('next.nothing_open', 'You have no open position.');
+    // The same trade named twice would be two stops for it, and nobody could say which was meant.
+    if (draft.stops.length === 0 || new Set(draft.stops.map((one) => one.market)).size !== draft.stops.length)
+      return refusal('next.no_market', 'Which trades get a stop? Name each of them once.');
+    return draft.stops.map(({ market, stop }) => ({ do: 'protect', market, stop, target: 'keep', nearer: true }));
+  }
   const named = [...(draft.except ?? []), ...(draft.only ?? [])];
   if (named.some((one) => !one.trim())) return refusal('next.market_unknown', 'Except what? Name the position that stays.');
   // What is open is a market, also while the list of all of them can't be read.
@@ -125,6 +133,7 @@ export function together(
   quote: string,
 ): { readonly preview: Preview; readonly words: string } | Refusal {
   const closing = draft.do === 'close all';
+  const guarding = draft.do === 'protect all';
   const shareScaled = closing && draft.share !== undefined ? dec(draft.share) : null;
   const partial = shareScaled !== null && shareScaled < SCALE;
   const partLabel = partial ? (shareScaled === SCALE / 2n ? 'half of ' : `${shown(str(roundScaled(shareScaled * 100n, 2)))}% of `) : '';
@@ -147,30 +156,44 @@ export function together(
   const hasStops = (orders ?? []).some((o) => going.includes(o.symbol) && isExit(o));
   const earned = total(plans.map((one) => one.preview.earns?.amount));
   const whole = plans.every((one) => one.preview.earns?.whole === true);
-  const words = closing
+  const guards = !guarding
+    ? undefined
+    : plans.flatMap(({ market, preview: { exits, stood, aheadIfStop } }) => {
+        const side = held.find((one) => one.symbol === market)?.side;
+        return side && exits?.stop ? [{ market, side, stop: exits.stop, was: stood?.stop ?? null, makes: aheadIfStop ?? null }] : [];
+      });
+  const atStops = guards && total(guards.map((one) => one.makes));
+  const words = guards
     ? [
-        `Close ${partLabel}${some(plans.length, 'position')} at market: ${list(names)}.`,
-        ...(stays.length > 0 ? [`${list(stays.map((one) => coinOf(one.symbol)))} ${stays.length === 1 ? 'stays' : 'stay'} open.`] : []),
-        earned === null
-          ? "What that makes or loses can't be worked out right now."
-          : `At the prices now that ${earned.startsWith('-') ? 'loses' : 'makes'} about ${cents(earned).replace('-', '')} ${quote}, ${whole ? 'fees included' : 'the fees of closing included'}.`,
-        ...(resting > 0
-          ? [
-              partial
-                ? `${some(resting, 'resting order')} ${resting === 1 ? 'stays' : 'stay'}, and can open a new position.`
-                : `${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`,
-            ]
-          : []),
-        ...(partial ? (hasStops ? ['Your stops stay in place.'] : []) : ['Each stop stays until its position is closed.']),
+        `Set a stop on ${guards.length === 1 ? 'one open trade' : `${guards.length} open trades`}: ${list(guards.map((one) => `${coinOf(one.market)} ${one.side} at ${shown(one.stop)}`))}, each for all of it.`,
+        atStops == null
+          ? "What that would lose can't be worked out right now."
+          : `If ${guards.length === 1 ? 'it is' : 'all of them are'} hit, that ${atStops.startsWith('-') ? 'loses' : 'makes'} about ${cents(atStops).replace('-', '')} ${quote} from the prices now, the fees of closing included.`,
       ]
-    : [
-        draft.orders === 'all'
-          ? [
-              `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your stops and targets stay.`,
-              ...plans.flatMap((one) => one.keeps ?? []),
-            ].join(' ')
-          : plans.map((one) => one.words).join(' '),
-      ];
+    : closing
+      ? [
+          `Close ${partLabel}${some(plans.length, 'position')} at market: ${list(names)}.`,
+          ...(stays.length > 0 ? [`${list(stays.map((one) => coinOf(one.symbol)))} ${stays.length === 1 ? 'stays' : 'stay'} open.`] : []),
+          earned === null
+            ? "What that makes or loses can't be worked out right now."
+            : `At the prices now that ${earned.startsWith('-') ? 'loses' : 'makes'} about ${cents(earned).replace('-', '')} ${quote}, ${whole ? 'fees included' : 'the fees of closing included'}.`,
+          ...(resting > 0
+            ? [
+                partial
+                  ? `${some(resting, 'resting order')} ${resting === 1 ? 'stays' : 'stay'}, and can open a new position.`
+                  : `${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`,
+              ]
+            : []),
+          ...(partial ? (hasStops ? ['Your stops stay in place.'] : []) : ['Each stop stays until its position is closed.']),
+        ]
+      : [
+          draft.do === 'cancel' && draft.orders === 'all'
+            ? [
+                `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your stops and targets stay.`,
+                ...plans.flatMap((one) => one.keeps ?? []),
+              ].join(' ')
+            : plans.map((one) => one.words).join(' '),
+        ];
   return {
     words: [...words, ...problems.map((one) => (one.words.endsWith('.') ? one.words : `${one.words}.`))].join(' '),
     preview: {
@@ -183,11 +206,12 @@ export function together(
             return size === null ? [] : [{ market: one.market, size, brings: one.preview.earns?.amount ?? null }];
           })
         : undefined,
+      guards,
       removes: partial ? [] : [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
       // Clear single-market fields inherited from `first.preview` so one leg's exits never stand for all of them.
       restIfStop: undefined,
       restIfTarget: undefined,
-      aheadIfStop: undefined,
+      aheadIfStop: atStops,
       aheadIfTarget: undefined,
       stopReach: undefined,
       filled: undefined,
@@ -207,7 +231,7 @@ export function together(
       value: closing ? total(plans.map((one) => one.preview.value)) : null,
       fee: closing ? total(plans.map((one) => one.preview.fee)) : null,
       liquidation: { before: null, after: null },
-      exits: partial ? undefined : null,
+      exits: partial || guarding ? undefined : null,
       ifStop: null,
       ifTarget: null,
       earns: earned === null || !closing ? undefined : { amount: earned, whole },
