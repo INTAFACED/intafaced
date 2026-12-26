@@ -323,7 +323,7 @@ export function makeBeside() {
   const partLens = Lens(
     [
       [60_000, '60%'],
-      [70_000, '70%, first eight'],
+      [70_000, '70%, if named'],
     ],
     state.part,
     (v) => {
@@ -527,7 +527,7 @@ export function makeBeside() {
         [
           'yes',
           'Your part is written into the link',
-          'Only you can change it, and each member has to say yes. The first eight leaders get 70% for a year, then 60%.',
+          'Only you can change it, and each member has to say yes. You give out up to 60%. INTAFACED names eight early leaders itself: they give out up to 70% for a year.',
         ],
       ].map(([k, b, t]) => h('div.item', null, Mark(k), h('span', null, h('b', null, b), h('small', null, t)))),
     ),

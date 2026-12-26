@@ -1817,13 +1817,17 @@
     grid-auto-rows: auto;
   }
 }
+@media (max-height: 880px) and (min-width: 821px) {
+  .glass .compare {
+    overflow: hidden auto;
+    scrollbar-width: none;
+    grid-template-rows: minmax(476px, 1fr) auto;
+  }
+}
 @media (max-height: 760px) and (min-width: 821px) {
   .glass main {
     overflow: hidden auto;
     scrollbar-width: none;
-  }
-  .compare {
-    grid-template-rows: minmax(400px, 1fr) auto;
   }
   .group-room {
     grid-template-rows: 296px minmax(478px, 1fr);
@@ -1879,6 +1883,11 @@
   }
   .yours .y-nr {
     display: none;
+  }
+}
+@media (max-width: 1260px) and (min-width: 821px) {
+  .glass .earn .lens button {
+    padding: 0 7px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

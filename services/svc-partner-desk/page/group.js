@@ -14,7 +14,7 @@ const RESULT = {
 };
 /** The three steps to a first trade, as a leader can post them. They are the slow part, so the message says so. */
 const STEPS = (desk) =>
-  `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: get your dollars for it at app.hyperliquid-testnet.xyz with that wallet. Pay nothing in.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: ${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
+  `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: the dollars for it come from app.hyperliquid-testnet.xyz, which gives them only to a wallet that has used the real exchange before. Don’t pay anything in for this.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: ${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 /** Tells one post of a leader from another. It says nothing, and it is no secret. */
 const newMark = () => [...crypto.getRandomValues(new Uint8Array(4))].map((x) => LETTERS[x % LETTERS.length]).join('');
