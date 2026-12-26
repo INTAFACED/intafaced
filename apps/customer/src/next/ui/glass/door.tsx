@@ -1,14 +1,15 @@
 /**
  * The way to the desk, alone at the bottom left. It is the one thing here that isn't glass: a small piece of the desk itself, in the desk's own
- * black. Under the hand it says what waits there. What it looks like is one component, `DoorFace`; what a press does is shell.ts.
+ * black. Under the hand it says what waits there. What it looks like, says and answers to is `door-face.tsx`, which it shares with the button that leads
+ * back; what a press does is front.tsx.
  */
-import { useRef, useState, type JSX, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type JSX, type PointerEvent } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, MarketId, Plug } from '../../plug.ts';
 import { Price, Moved, cash, tone } from '../columns/kit.tsx';
 import { useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
-import { DoorFace } from './door-face.tsx';
+import { DoorFace, DOORS, usePress } from './door-face.tsx';
 
 /** Match the desk's default opening market without importing desk code. */
 function deskMarketOf(plug: Plug): MarketId {
@@ -31,11 +32,17 @@ export function Door({
 }): JSX.Element {
   const [on, set] = useState(false),
     warm = useRef<(() => void) | null>(null),
-    took = useRef(false);
+    { drop, ...presses } = usePress(go);
   const come = (): void => {
-    set(true);
-    near();
-  };
+      set(true);
+      near();
+    },
+    leave = (): void => {
+      drop();
+      set(false);
+    };
+  // Home is only hidden when somebody leaves it: what the button said goes with them.
+  useEffect(() => () => set(false), []);
   // Only on an actual press (never abandoned hover or focus): start the live book subscription ~50ms early so it arrives before click commits.
   // Keep it alive briefly past Door hide so Desk's BookBox takes over the shared entry without a 1->0->1 subscriber drop.
   const press = (e: PointerEvent<HTMLButtonElement>): void => {
@@ -71,38 +78,20 @@ export function Door({
       <button
         type="button"
         className="door"
-        aria-label="Open the desk"
+        aria-label={DOORS.desk.opens}
         onPointerDown={press}
-        onMouseDown={(e) => {
-          took.current = false;
-          if (
-            e.button ||
-            (e.nativeEvent as MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } }).sourceCapabilities?.firesTouchEvents
-          )
-            return;
-          e.preventDefault();
-          took.current = true;
-          go();
+        {...presses}
+        onPointerEnter={near}
+        // Whoever just came back from the desk has the hand on it already: it says nothing until a hand really comes.
+        onPointerMove={(e) => {
+          if (!on && !e.currentTarget.hasAttribute('data-here')) come();
         }}
-        onClick={(e) => {
-          if (e.detail === 0 || !took.current) go();
-          took.current = false;
-        }}
-        onPointerEnter={come}
-        onPointerLeave={() => {
-          took.current = false;
-          set(false);
-        }}
-        onPointerCancel={() => {
-          took.current = false;
-        }}
+        onPointerLeave={leave}
+        onPointerCancel={drop}
         onFocus={come}
-        onBlur={() => {
-          took.current = false;
-          set(false);
-        }}
+        onBlur={leave}
       >
-        <DoorFace on={on} />
+        <DoorFace to="desk" />
       </button>
       {on ? <Say plug={plug} /> : null}
     </>
@@ -117,7 +106,7 @@ function Say({ plug }: { plug: Plug }): JSX.Element {
     made: Dec | null = a?.openProfit ?? null;
   return (
     <div className="door-say" role="status">
-      <b>Your trading desk</b>
+      <b>{DOORS.desk.waits}</b>
       <span>
         BTC <Price id="BTC-PERP" /> <Moved id="BTC-PERP" />
       </span>

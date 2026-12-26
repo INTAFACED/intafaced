@@ -72,6 +72,7 @@ import mark from './mark.svg';
 import { LeftToday } from './Moved';
 import { ticketDraft } from './waits/typed';
 import { useWake } from '../glass/wake.ts';
+import { DoorFace, DOORS, DoorSign, usePress } from '../glass/door-face.tsx';
 import './desk.css';
 import './commands.css';
 import './after/after.css';
@@ -80,7 +81,7 @@ import { missingSays } from '../../base/aside';
 import { dollars } from '../../base/dollars';
 import type { ProductProps, Room } from '../../base/house';
 import { chosenName } from '../../base/named';
-import { pageSize, sharpOf } from '../../base/size';
+import { pageSize, sharpOf, sizeOn } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
 import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
@@ -364,6 +365,36 @@ function FlowBox() {
     </Card>
   );
 }
+/** The way home, where Home has its way here. It lies in the bar at the foot, because everything above that is the desk's, and comes up under the hand. */
+function HomeDoor() {
+  const { go, connected } = useShell(),
+    size = useSize(),
+    { drop, ...presses } = usePress(() => go('home'));
+  return connected ? (
+    <button
+      type="button"
+      className="homeDoor"
+      aria-label={DOORS.home.opens}
+      // Home opens at its full size unless somebody chose another one (`FIRST` in front.tsx).
+      style={{ '--door-k': (sizeOn('home') ?? 1) / (size ?? 1) } as CSSProperties}
+      {...presses}
+      onPointerLeave={drop}
+      onPointerCancel={drop}
+    >
+      <span className="d-chip">
+        <DoorSign to="home" />
+        {DOORS.home.word}
+      </span>
+      <span className="d-up">
+        <DoorFace to="home" />
+        <span className="d-says">
+          <b>{DOORS.home.waits}</b>
+          <span>{DOORS.home.also}</span>
+        </span>
+      </span>
+    </button>
+  ) : null;
+}
 function Footer() {
   const { market, popup } = useShell(),
     p = usePlug(),
@@ -380,6 +411,7 @@ function Footer() {
   }, [live]);
   return (
     <footer ref={foot} className={'foot ' + (told.live ? '' : told.quiet ? 'waking' : 'old')}>
+      <HomeDoor />
       <span role="status">
         <i className="dot" />
         <span className="sayAll">

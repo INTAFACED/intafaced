@@ -1,32 +1,26 @@
-/* The way to the desk is a piece of the desk: flat and black, no glass and no shadow. */
-.glass .door {
+/*
+ * The two buttons between Home and the desk (door-face.tsx). Each is a piece of the desk: flat and black, no glass and no shadow.
+ * Where both stand is said here once, in the size Home is drawn at. They answer to a press as far as the corner of the window.
+ */
+:root {
+  --door-x: 14px;
+  --door-y: 14px;
+  --door-w: 58px;
+  --door-h: 66px;
+}
+.d-face {
   position: absolute;
-  left: 14px;
-  bottom: 14px;
-  width: 58px;
-  height: 66px;
-  z-index: 6;
+  left: var(--door-x);
+  bottom: var(--door-y);
+  width: var(--door-w);
+  height: var(--door-h);
+  display: block;
   overflow: hidden;
-  contain: strict;
-  padding: 0;
   border-radius: 8px;
   color: rgba(233, 239, 237, 0.9);
-  &:is(:hover, :focus-visible) {
-    color: #fff;
-  }
-  &:focus-visible {
-    outline: 1px solid rgba(233, 239, 237, 0.8);
-    outline-offset: 2px;
-  }
-  & .d-face {
-    position: absolute;
-    inset: 0;
-    display: block;
-    border-radius: inherit;
-    background: #0a0c0b;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
-    transition: box-shadow 0.16s;
-  }
+  background: #0a0c0b;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+  transition: box-shadow 0.16s;
   & svg {
     position: absolute;
     left: 0;
@@ -47,31 +41,217 @@
     line-height: 12px;
     letter-spacing: 0.005em;
   }
-  /* Under the hand the plates light up one after another, as the desk will; the chart stays the brightest. */
-  & rect {
-    fill: #e9efed;
-    /* At rest it is as quiet as the rail above it: a white plate would lead in every room. */
-    opacity: calc(var(--o) * 0.56);
-    transition: opacity 0.16s calc(var(--i) * 30ms);
-  }
-  & .d-on rect {
-    opacity: calc(0.26 + var(--o) * 0.77);
-  }
-  & .d-on {
+}
+:is(.d-face, .d-sign) rect {
+  x: var(--x);
+  y: var(--y);
+  width: var(--w);
+  height: var(--h);
+  fill: #e9efed;
+  /* At rest it is as quiet as the rail above it: a white plate would lead in every room. */
+  opacity: calc(var(--o) * 0.56);
+  transition: opacity 0.16s calc(var(--i) * 30ms);
+}
+/* Under the hand the plates light up one after another, as the desk will; the first stays the brightest. */
+:is(.door, .homeDoor):is(:hover, :focus-visible, [data-here]) {
+  & .d-face {
+    color: #fff;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
   }
+  & rect {
+    opacity: calc(0.26 + var(--o) * 0.77);
+  }
+}
+:is(.door, .homeDoor):focus-visible .d-face {
+  outline: 1px solid rgba(233, 239, 237, 0.8);
+  outline-offset: 2px;
+}
+/* The hand that pressed one of them lies on the other one now: it turns from the first into the second. */
+[data-here] .d-face {
+  & rect {
+    animation: door-turns 0.26s calc(var(--i) * 16ms) cubic-bezier(0.3, 0, 0.1, 1) backwards;
+  }
+  & em {
+    animation: door-says 0.16s backwards;
+  }
+}
+@keyframes door-turns {
+  from {
+    x: var(--from-x);
+    y: var(--from-y);
+    width: var(--from-w);
+    height: var(--from-h);
+  }
+}
+@keyframes door-says {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- Desk, on Home */
+.glass .door {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--door-x) + var(--door-w));
+  height: calc(var(--door-y) + var(--door-h));
+  z-index: 6;
+  contain: layout size style;
+  padding: 0;
+  outline: 0;
 }
 /* What waits there comes out of the button: the two are one plate. */
-.glass .door:has(+ .door-say),
 .glass .door:has(+ .door-say) .d-face {
   border-radius: 8px 0 0 8px;
 }
 .glass .door + .door-say {
-  left: 71px;
+  left: calc(var(--door-x) + var(--door-w) - 1px);
+  bottom: var(--door-y);
+  height: var(--door-h);
   min-width: 188px;
   border-radius: 0 8px 8px 0;
   background: #0a0c0b;
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.34),
     0 18px 50px -6px #000;
+}
+
+/* ---------------------------------------------------------------- Home, on the desk */
+/*
+ * There every row of that corner belongs to somebody's trades, so it lies in the bar at the foot, as wide as the button it is, and comes up to its full
+ * size only for a hand or the keyboard. `--door-k`: how large Home is drawn against the desk, so that both buttons are the same to the dot.
+ */
+.summit .homeDoor {
+  align-self: stretch;
+  flex: none;
+  justify-content: flex-start;
+  margin-inline-start: -12px;
+  border-radius: 0;
+  outline: 0;
+  &:hover:enabled {
+    background: none;
+  }
+  & .d-chip {
+    zoom: var(--door-k);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: var(--door-w);
+    height: 15px;
+    margin-inline-start: var(--door-x);
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 12px;
+    color: rgba(233, 239, 237, 0.9);
+    background: #0a0c0b;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+    transition: opacity 0.08s 0.06s;
+  }
+  & .d-sign {
+    width: 14px;
+    height: 10px;
+  }
+  & .d-up {
+    zoom: var(--door-k);
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: calc(var(--door-x) + var(--door-w));
+    height: calc(var(--door-y) + var(--door-h));
+    z-index: 9;
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 450;
+    visibility: hidden;
+    opacity: 0;
+    translate: 0 11px;
+    clip-path: inset(51px -400px 0 0);
+    transition:
+      translate 0.12s ease-in,
+      clip-path 0.12s ease-in,
+      opacity 0.05s 0.08s,
+      visibility 0s 0.13s;
+  }
+  &:is(:hover, :focus-visible, [data-here]) {
+    & .d-chip {
+      opacity: 0;
+      transition: opacity 0.05s 0.06s;
+    }
+    & .d-up {
+      visibility: visible;
+      opacity: 1;
+      translate: 0 0;
+      clip-path: inset(-3px -400px -14px -3px);
+      transition:
+        translate 0.16s 0.04s cubic-bezier(0.2, 0.8, 0.2, 1),
+        clip-path 0.16s 0.04s cubic-bezier(0.2, 0.8, 0.2, 1),
+        opacity 0.04s 0.04s;
+    }
+  }
+  /* It stands where the other one stood a moment ago, so there is nothing to come up. */
+  &[data-here] :is(.d-chip, .d-up) {
+    transition: none;
+  }
+  /* What waits there: said to a hand that comes, not to the one that lies there after its press. */
+  & .d-says {
+    position: absolute;
+    left: calc(var(--door-x) + var(--door-w) - 1px);
+    bottom: var(--door-y);
+    height: var(--door-h);
+    width: max-content;
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: 1px;
+    padding: 0 18px 0 14px;
+    white-space: nowrap;
+    color: #a5adaa;
+    border-radius: 0 8px 8px 0;
+    background: #0a0c0b;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.34),
+      0 18px 50px -6px #000;
+    pointer-events: none;
+    opacity: 0;
+    & b {
+      font-size: 12px;
+      font-weight: 590;
+      color: #fff;
+    }
+  }
+  &:is(:hover, :focus-visible):not([data-here]) {
+    & .d-says {
+      opacity: 1;
+      transition: opacity 0.14s 0.14s;
+    }
+    & .d-face {
+      border-radius: 8px 0 0 8px;
+    }
+  }
+}
+/* The desk stands still while it leaves (enter/stays.ts), and in that corner Home’s own button is back already. */
+:is(.summit, :has(.summit)).leaving {
+  will-change: opacity;
+  z-index: 99;
+  pointer-events: none;
+  &,
+  & * {
+    animation: none !important;
+    transition: none !important;
+  }
+  & .homeDoor {
+    visibility: hidden;
+    & * {
+      visibility: hidden !important;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.door, .homeDoor) :is(.d-face, .d-face *, .d-chip, .d-up, .d-says) {
+    animation: none !important;
+    transition: none !important;
+  }
 }

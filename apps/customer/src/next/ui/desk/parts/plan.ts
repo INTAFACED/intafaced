@@ -179,25 +179,14 @@ export function usePlan(m: Market) {
   });
   // Apply the price before paint so the ticket can focus Size before the next digit.
   useLayoutEffect(() => takeOver(), [events.limit, m.id]);
-  // Reset any in-progress ticket draft when leaving the desk (including into hidden <Activity>) so returning starts fresh.
-  const resetDraft = useEffectEvent(() => {
-    sideTo(pos?.side ?? 'long');
-    kindTo(options.kind);
-    ladderTo(false);
-    sizeTo(null);
-    unitTo(null);
-    limitTo(null);
-    stopTo(null);
-    targetTo(null);
-    enableTarget(!!pos && coverage(pos, 'target').full);
-    waitFor(null);
-    lastsFor('rests');
-    expires('');
-    protectTo(null);
-    reduceTo(false);
-    restTo(null);
-  });
-  useEffect(() => () => resetDraft(), []);
+  // Who goes to Home and comes back finds what they typed. Only the prices that were proposed to them, and never touched, are worked out again.
+  useEffect(
+    () => () => {
+      restTo(null);
+      bandTo(null);
+    },
+    [],
+  );
   const mark = quote?.mark;
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
   const sizeText = size ?? (a && unit === 'quote' ? suggested(a.free, m) : '');

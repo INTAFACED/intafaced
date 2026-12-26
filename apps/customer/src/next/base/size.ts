@@ -63,6 +63,8 @@ function own(name: string): number | null {
   }
   return size >= LEAST && size <= MOST ? size : null;
 }
+/** The size somebody chose for that part of the app on this kind of monitor, also while another part stands. Null: its first one. */
+export const sizeOn = own;
 function choose(name: string, size: number | null): void {
   const key = keyOf(name);
   if (size === null) chosen.delete(key);
