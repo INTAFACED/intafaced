@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import { priceStepOf } from '../../../features/trade/plain';
 import { abs, add, cmp, div, mul, round, sub, toStep } from '../../base/dec';
+import { reviewStop } from '../../base/exits';
 import { lossStop } from '../../base/loss';
 import type { Draft, Side } from '../../plug';
 import { exchange, OWNER } from './exchange.testkit';
@@ -326,6 +327,15 @@ it('shows the current and limit losses, rechecks fees, and sends the reviewed lo
   const before = await tab.review(draft);
   if ('refused' in before) throw Error(before.words);
   expect(before.words).toContain('if you enter at');
+  expect(before.words.match(/ USDC/g)).toHaveLength(1);
+  const v = before.preview;
+  const loss = reviewStop(before.draft, v);
+  expect(loss.makes).toBe(v.filled!.ifStop);
+  expect(loss.other).toMatchObject({ price: v.worst, makes: v.ifStop });
+  expect(loss.other?.label('50,251')).toBe('At the entry limit of 50,251');
+  const risk = reviewStop({ ...draft, size: { in: 'risk', amount: '50' } }, v);
+  expect(risk.makes).toBe(v.ifStop);
+  expect(risk.other).toMatchObject({ price: v.price, makes: v.filled!.ifStop });
   x.state.taker = '20';
   expect((await tab.send(before)).result).toBe('refused');
   expect(x.took).toHaveLength(0);

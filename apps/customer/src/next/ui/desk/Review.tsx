@@ -3,7 +3,7 @@ import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
-import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
+import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
@@ -386,7 +386,7 @@ function Confirm({
   // An order that adds with a stop of its own: beside that price stands what this order makes there, and the whole position gets its own line.
   const adds = !!opens && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
-  const { near, reach } = stopOf(v);
+  const { makes: stopResult, other, reach } = reviewStop(d, v);
   const several = severalOf(current) > 1;
   // One key turns the stop of what is added off or on: it is asked again as a whole, so what is confirmed is always what was read.
   const swap = cover && !cover.why && !held && !busy ? () => instead({ stop: 'none', cover: cover.taken ? 'no' : 'yes' }) : null;
@@ -509,10 +509,8 @@ function Confirm({
               >
                 {at === 'none' ? (
                   <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
-                ) : adds ? (
-                  <span className={tone(v.ownIfStop)}>{makes(v.ownIfStop)}</span>
-                ) : atStop(v) != null ? (
-                  <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
+                ) : stopResult != null ? (
+                  <span className={tone(stopResult)}>{makes(stopResult)}</span>
                 ) : d.do === 'open' && !v.price ? (
                   'Unknown until fill'
                 ) : (
@@ -521,9 +519,9 @@ function Confirm({
               </Pair>
             )}
             {d.stop !== 'none' && since('stop')}
-            {near && (
-              <Pair name={STOP_SAYS.opened(price(v.price))}>
-                <span className={tone(near)}>{makes(near)}</span>
+            {other && (
+              <Pair name={other.label(price(other.price))}>
+                <span className={tone(other.makes)}>{makes(other.makes)}</span>
               </Pair>
             )}
             {reach && (

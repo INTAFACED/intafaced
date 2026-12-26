@@ -3,7 +3,7 @@
  * now to there: that is what somebody can still lose or win, and it stays the same figure when a part closes. What the trade made before is another
  * figure, and `sinceAt` says it under its own name. A trade that isn't open yet begins now, so there both are one.
  */
-import type { Dec, Exit, Preview } from '../plug.ts';
+import type { Dec, Draft, Exit, Preview } from '../plug.ts';
 import { round, sub } from './dec.ts';
 
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
@@ -57,6 +57,17 @@ export function stopOf(v: Preview | null | undefined): {
   };
 }
 /**
+ * Loss sizes from the current book. Lead with that estimate in Review and keep
+ * the adverse entry beside its own price. Other units still lead with the limit.
+ */
+export function reviewStop(draft: Draft, v: Preview | null | undefined) {
+  const { near, ...stop } = stopOf(v);
+  if (draft.do === 'open' && draft.kind === 'market' && draft.size.in === 'risk' && draft.size.atReach === false && near && v?.worst)
+    return { ...stop, makes: near, other: { price: v.worst, makes: stop.makes, label: STOP_SAYS.limit } };
+  return { ...stop, other: near ? { price: v?.price, makes: near, label: STOP_SAYS.opened } : null };
+}
+
+/**
  * What it makes at the target, and at which: the order alone where it adds to a trade and names one. `held`: the trade has a target that covers only the
  * part held before, so this order has nothing to say about it. A review then leaves it out; "none" would be wrong.
  */
@@ -73,6 +84,7 @@ export const STOP_SAYS = {
   at: (stop: string): string => `Stop at ${stop}, estimated`,
   ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, estimated from now`,
   since: 'From your entry',
+  limit: (price: string): string => `At the entry limit of ${price}`,
   opened: (price: string): string => `If you get in at ${price}`,
   reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string): string =>
     forced ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}` : `If the stop only fills at ${price}`,
