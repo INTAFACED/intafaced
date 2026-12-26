@@ -22,7 +22,7 @@ export interface Moved {
   readonly id: string;
   readonly at: Time;
   /**
-   * `own`: between the person's own places. `apart`: to or from a sub-account or a vault, which is theirs and counted in no total.
+   * `own`: between the person's own places. `apart`: to or from a sub-account, a vault or their stake, which is theirs and counted in no total.
    * `perp`: a futures trade or funding, whose result the exchange counts itself. `gas`: a transaction of the wallet that moved nothing listed here,
    * such as one that failed, and still cost something.
    */
@@ -111,10 +111,10 @@ export interface Departed {
   readonly accountFeeAsset?: string | undefined;
   readonly nonce?: string | undefined;
 }
-/** To or from a sub-account or a vault. `in`: it came back into the trading account. */
+/** To or from a sub-account, a vault or their stake. `in`: it came back into the trading account. */
 export interface Apart {
   readonly moveId: string;
-  readonly with: 'sub_account' | 'vault';
+  readonly with: 'sub_account' | 'vault' | 'staking';
   readonly direction: 'in' | 'out';
   readonly asset: string;
   readonly amount: string;
@@ -534,7 +534,8 @@ export function movedOf(all: Lists): Moved[] {
   // ---- between the trading account and what lies beside it
   for (const one of all.apart) {
     const [asset, amount, paid] = [coinName(one.asset), of(one.amount), of(one.accountFee)];
-    const [back, vault] = [one.direction === 'in', one.with === 'vault'];
+    const back = one.direction === 'in';
+    const beside = { sub_account: 'a sub-account', vault: 'a vault', staking: 'staking' }[one.with];
     const did = back ? amount : -amount;
     out.push({
       ...plain,
@@ -543,8 +544,8 @@ export function movedOf(all: Lists): Moved[] {
       kind: 'apart',
       what: 'transfer',
       state: 'done',
-      words: `${asset} moved ${back ? 'from' : 'to'} a ${vault ? 'vault' : 'sub-account'}`,
-      more: `${vault ? 'Vault' : 'Sub-account'} ${short(one.place)}`,
+      words: `${asset} moved ${back ? 'from' : 'to'} ${beside}`,
+      more: one.with === 'staking' ? null : `${one.with === 'vault' ? 'Vault' : 'Sub-account'} ${short(one.place)}`,
       asset,
       amount: str(did),
       where: 'trading',
