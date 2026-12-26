@@ -205,6 +205,7 @@ const FILES: Readonly<Record<string, string>> = {
   SNX: 'snx.webp',
   SOL: 'sol.svg',
   SOON: 'soon.svg',
+  SP500: 'sp500.svg',
   SPCX: 'share-spcx.svg',
   SPH: 'sph.svg',
   SPX: 'spx.webp',
