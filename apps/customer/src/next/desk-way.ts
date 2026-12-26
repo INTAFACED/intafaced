@@ -45,7 +45,7 @@ const DOORS = { in: '.homeDoor', out: '.glass .door' },
 /** On the button that took the other one's place under the hand: it stays up there, and turns from one into the other, until the hand goes. */
 const HERE = 'data-here',
   STAYS_MS = 3000;
-/** The second half of a double press belongs to the first: it never leads straight back. */
+/** The second half of a double press belongs to the first: it never leads straight back. Counted from when the hand came down, however late the page hears of it. */
 const ONE_PRESS = 350;
 const door = (): Place => {
   const r = document.querySelector('.glass .door .d-face')?.getBoundingClientRect();
@@ -167,7 +167,7 @@ export function openWay(): Way {
     // A press on a still-covered spot reveals the desk immediately without clicking unseen controls underneath.
     e.preventDefault();
     e.stopPropagation();
-    if (performance.now() - pressed < ONE_PRESS && run) {
+    if (e.timeStamp - pressed < ONE_PRESS && run) {
       const { door: spot, k } = run.stage;
       if (reaches({ x: spot.x / k, y: spot.y / k, w: spot.w / k, h: spot.h / k }, { x: e.clientX, y: e.clientY })) return;
     }
@@ -183,7 +183,7 @@ export function openWay(): Way {
     if (here && !reaches(place, hand)) gone();
   };
   const twice = (e: Event): void => {
-    if (performance.now() - pressed >= ONE_PRESS || !(e.target instanceof Element) || !e.target.closest(EITHER)) return;
+    if (e.timeStamp - pressed >= ONE_PRESS || !(e.target instanceof Element) || !e.target.closest(EITHER)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };

@@ -226,7 +226,6 @@ describe('openWay (instant Desk entry)', () => {
 
   /** Home with its button Desk, and what the app does when it goes there: the desk stays in the page, hidden. */
   const goHome = (way: ReturnType<typeof openWay>, desk: HTMLElement) => {
-    desk.getClientRects = () => [new DOMRect(0, 0, 900, 600)] as unknown as DOMRectList;
     desk.insertAdjacentHTML('beforeend', '<button class="homeDoor"></button>');
     return way.go('out', () => {
       desk.style.setProperty('display', 'none', 'important');
