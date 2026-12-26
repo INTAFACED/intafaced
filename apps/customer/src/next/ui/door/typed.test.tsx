@@ -30,16 +30,20 @@ const about = (email: string): Door => ({
   minAge: null,
   invite: null,
 });
-const show = async (at: Door, part: DoorPart | undefined = 'new'): Promise<ReturnType<typeof cell<Door>>> => {
+const show = async (
+  at: Door,
+  /** Null: signing in. */ part: DoorPart | null = 'new',
+  back: string | null = null,
+): Promise<ReturnType<typeof cell<Door>>> => {
   const door = cell<Door>({ is: 'known', value: at, at: 0 });
   root = createRoot(document.body.firstElementChild!);
   await act(async () =>
     root.render(
       <DoorSheet
         door={{ door, enter: async () => ({ result: 'done', words: '' }), removal: cell<string | null>() }}
-        part={part}
+        part={part ?? undefined}
         turn={vi.fn()}
-        back={null}
+        back={back}
         invite={null}
         goOn={vi.fn()}
         leave={vi.fn()}
@@ -78,11 +82,25 @@ it('keeps the answers of somebody who closed the form, but never their password,
 // Catches: an address typed under "Sign in" had to be typed again under "Create an account", or stood there for the next person after they were in.
 it('takes the address along from signing in to a new account, and forgets it once they are in', async () => {
   const name: Door = { at: 'name', invite: null, back: null };
-  await show(name, undefined);
+  await show(name, null);
   await type('username', 'a@example.com');
   await close();
   const door = await show(name);
   expect(field('username').value).toBe('a@example.com');
   await act(async () => door.set({ is: 'known', value: { at: 'in', new: true, back: null }, at: 1 }));
   expect(typed).toEqual({ name: '', about: null });
+});
+
+// Catches: Money pressed by somebody who only looks around, and a box that asks for their address without a word about what is behind it (27 Dec 2026).
+it('says what waits behind it to whoever pressed for a room of their own, and nothing of the kind to anybody else', async () => {
+  const told = async (back: string | null) => {
+    await show({ at: 'name', invite: null, back: null }, null, back);
+    const words = document.querySelector('.dr-head')!.textContent;
+    await close();
+    return words;
+  };
+  expect(await told('/money')).toContain('Sign in to see your money');
+  expect(await told('/money/activity')).toContain('Sign in to see your activity');
+  for (const other of [null, '/markets', '/trade/futures?symbol=BTC-PERP'])
+    expect(await told(other)).toBe('Sign inWe send you a code. No password needed.');
 });

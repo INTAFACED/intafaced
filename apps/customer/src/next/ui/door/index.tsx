@@ -9,12 +9,13 @@ import { useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';
 import { Sign } from '../columns/kit.tsx';
 import { Mark } from '../columns/mark.tsx';
+import { visitAt } from '../../places.ts';
 import { known } from '../columns/trail.ts';
 import { Over } from '../over/index.tsx';
 import type { Turn } from './back-in.tsx';
 import { LookOn, type Onward } from './look-on.tsx';
 import { SAFE } from './parts.tsx';
-import { Step } from './steps.tsx';
+import { Step, type Wants } from './steps.tsx';
 import { forgetTyped } from './typed.ts';
 import './door.css';
 
@@ -22,6 +23,14 @@ export type AtDoor = Pick<Person, 'door' | 'enter' | 'removal'>;
 /** The pages of the door beside signing in. The last five help somebody back in. */
 export type DoorPart = 'new' | 'help' | 'password' | 'handle' | 'second step' | 'frozen' | 'write';
 export type In = Extract<Door, { at: 'in' }>;
+
+const MONEY: Wants = { title: 'Sign in to see your money', holds: 'All of it in one place, with what came in and what went out.' },
+  ACTIVITY: Wants = { title: 'Sign in to see your activity', holds: 'Every trade on the day it ended, with what it made.' };
+/** Whoever only looks around pressed Money, met "Sign in" and no reason, and left. The words are ours: of the address only the room counts. */
+function wantsOf(back: string | null): Wants | null {
+  const room = back === null ? null : visitAt(new URL(back, 'https://here.invalid')).room;
+  return room === 'money' ? MONEY : room === 'activity' ? ACTIVITY : null;
+}
 
 export default function DoorSheet({
   door,
@@ -123,6 +132,7 @@ export default function DoorSheet({
             part={part}
             turn={turn}
             gotIn={back === SAFE.gotIn}
+            wants={wantsOf(back)}
             goOn={goOn}
             brings={brings}
             onward={onward ? <LookOn {...onward} /> : null}

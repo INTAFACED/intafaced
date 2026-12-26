@@ -3,11 +3,13 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askAgain } from '../../../base/recorded';
-import type { Event, Fill, Known, Live, Market, Plug, Quote, Range, Who } from '../../../plug';
+import type { Event, Fill, Known, Live, Market, Plug, Position, Quote, Range, Who } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
+import type { ReplayHeld, ReplayPosition } from '../../../plug/replay';
 import { Engine, Shell } from '../core';
 import { Head } from '../look';
+import { TheirsContext, type Theirs } from '../recorded/theirs';
 import { Activity, FeesSummary, FundingSummary } from './History';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -443,6 +445,51 @@ test('History of a lent account has closed trades with their day, and of a paste
     '$0.05',
     'Unknown',
   ]);
+});
+
+// Catches: 1.42 BTC in the ten minutes, 0.87 on the desk, and a History that only says "No trade closed" (three of the first who came, 27 Dec 2026).
+test('an empty History of a looked-at account says what became of the trades of its ten minutes', async () => {
+  const at = Date.parse('2026-12-26T03:48:00.000Z'),
+    then = (symbol: string, side: 'long' | 'short', size: string) => ({ of: partial<ReplayPosition>({ symbol, side, size }), made: null }),
+    holds = (market: string, side: 'long' | 'short', size: string) => partial<Position>({ market, side, size }),
+    held = partial<ReplayHeld>({
+      startMs: at,
+      each: [
+        then('BTC-PERP', 'long', '1.41892'),
+        then('SUI-PERP', 'short', '6126.4'),
+        then('ETH-PERP', 'long', '5'),
+        then('ADA-PERP', 'short', '10'),
+      ],
+    });
+  const rows = async (now: readonly Position[]) => {
+    const plug = partial<Plug>({
+      mode: 'watching',
+      who: IN,
+      positions: known(now),
+      borrowed: { address: null, at, asked: partial({}), before: known<Before>({ from: at, closed: [], fills: null }) },
+    });
+    await act(async () =>
+      root.render(
+        <Engine.Provider value={plug}>
+          <Shell.Provider value={{ go: () => undefined } as never}>
+            <TheirsContext.Provider value={partial<Theirs>({ held })}>
+              <Activity />
+            </TheirsContext.Provider>
+          </Shell.Provider>
+        </Engine.Provider>,
+      ),
+    );
+    return [...document.querySelectorAll('tbody tr')].map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent));
+  };
+  const same = [holds('SUI-PERP', 'short', '6126.4'), holds('ETH-PERP', 'long', '5'), holds('ADA-PERP', 'short', '10')];
+  expect(await rows([holds('BTC-PERP', 'long', '0.86714'), same[0]!, holds('ETH-PERP', 'short', '2')])).toEqual([
+    ['BTC', 'long', '1.41892', '0.86714', '−38.89%'],
+    ['SUI', 'short', '6,126.4', '6,126.4', 'Unchanged'],
+    ['ETH', 'long', '5', '2 short', 'Turned'],
+    ['ADA', 'short', '10', 'None', '−100.00%'],
+  ]);
+  // Nothing changed: then there is nothing to tell.
+  expect(await rows([holds('BTC-PERP', 'long', '1.41892'), ...same])).toEqual([]);
 });
 
 // Catches: on a wide screen, and beside a recorded trade, Open orders and an empty History stood next to each other with the same price ranges in both.

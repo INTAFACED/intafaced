@@ -26,13 +26,15 @@ import {
   useShell,
   val,
 } from '../core';
-import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
+import { abs, cmp, div, isDec, isZero, neg, sub } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
 import { booked, listed } from '../../columns/cents.ts';
 import { usePlayed, Picture, Why } from '../after';
+import { dateTime } from '../../replay/format';
 import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
+import { useTheirs } from '../recorded/theirs';
 import { useBusiest } from './busiest';
 import { useGuest } from './TakeOver';
 
@@ -96,9 +98,10 @@ interface TableOf<T> {
   source: Live<readonly T[]>;
   cols: string[];
   empty: string;
+  /** What there is to say all the same where the list is empty. */ instead?: ReactNode;
   row: (x: T) => ReactNode;
 }
-function Table<T>({ source, cols, empty, row }: TableOf<T>) {
+function Table<T>({ source, cols, empty, instead, row }: TableOf<T>) {
   const live = useFeed(source),
     items = val(live),
     guest = useGuest(),
@@ -136,6 +139,7 @@ function Table<T>({ source, cols, empty, row }: TableOf<T>) {
           // One quiet line: the price ranges to pick a limit from stand in Open orders, on a wide screen right beside it.
           <div className="historyEmpty">
             <small>{empty}</small>
+            {instead}
           </div>
         ) : null}
       </Buffered>
@@ -317,6 +321,47 @@ function Fills({ why }: { why?: string }) {
     />
   );
 }
+/**
+ * What became of the trades of its ten minutes. Three of the first who came had seen 1.42 BTC there and 0.87 on the desk, asked History for the rest and
+ * read "No trade closed": nothing was, it had only become smaller.
+ */
+function SinceThen() {
+  const now = val(useFeed(usePlug().positions)),
+    held = useTheirs()?.held;
+  if (!held || !now) return null;
+  const rows = held.each.map(({ of }) => {
+    const left = now.find((one) => one.market === of.symbol),
+      same = !left || left.side === of.side;
+    return { of, left, same, change: same ? div(sub(left?.size ?? '0', of.size), of.size, 'half-up') : null };
+  });
+  if (rows.every((one) => one.change !== null && isZero(one.change))) return null;
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Market</th>
+          <th>Side</th>
+          <th>{dateTime(held.startMs)}</th>
+          <th>Now</th>
+          <th>Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ of, left, same, change }) => (
+          <tr key={of.symbol}>
+            <td>
+              <b title={called(of.symbol)}>{base(of.symbol)}</b>
+            </td>
+            <td>{of.side}</td>
+            <td data-own>{units(of.size)}</td>
+            <td data-own>{!left ? 'None' : same ? units(left.size) : `${units(left.size)} ${left.side}`}</td>
+            <td>{change === null ? 'Turned' : isZero(change) ? 'Unchanged' : pct(change)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 const NOT_READ: Live<Before> = still({ is: 'loading' });
 const utcDay = (at: number): string => dayDate(at, 'UTC');
 /**
@@ -350,6 +395,7 @@ function BorrowedPast({ of, lent }: { of: Live<Before>; lent: boolean }) {
         <Table
           source={closed}
           empty={`No trade closed${since}`}
+          instead={<SinceThen />}
           cols={['Market', 'Side', 'Result', lent ? 'Day (UTC)' : 'Closed']}
           row={(r) => (
             <tr key={r.id}>

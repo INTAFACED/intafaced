@@ -83,7 +83,7 @@ test('a press beside a card that only shows something reaches what it was meant 
     await vi.waitFor(() => expect(document.querySelector('dialog')).toBeNull());
     await act(async () => vi.advanceTimersByTimeAsync(1));
   };
-  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.useFakeTimers();
   try {
     await openMenu('test', leave);
     const opener = document.querySelector('button[aria-label="Trading account"]')!,

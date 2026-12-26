@@ -54,16 +54,23 @@ function NameField({
 }
 
 type Help = (to: DoorPart) => void;
+/** What waits for them behind the door, where they pressed for a room that holds only what is theirs. */
+export interface Wants {
+  readonly title: string;
+  readonly holds: string;
+}
 type AtName = { at: Extract<Door, { at: 'name' }>; enter: Enter; turn: Turn };
 function Name({
   at,
   enter,
   turn,
   gotIn,
+  wants,
   onward,
 }: AtName & {
   onward?: ReactNode;
   /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean;
+  wants: Wants | null;
 }): JSX.Element {
   const [name, setName] = useState(() => typed.name),
     [password, setPassword] = useState(''),
@@ -81,12 +88,12 @@ function Name({
         if (!busy) void give(secret ? { do: 'use a password', name, password } : { do: 'send a code', to: name });
       })}
     >
-      <Head title={gotIn ? 'Someone else got in?' : 'Sign in'} back={secret ? () => choose('code') : undefined}>
+      <Head title={gotIn ? 'Someone else got in?' : (wants?.title ?? 'Sign in')} back={secret ? () => choose('code') : undefined}>
         {gotIn
           ? 'Sign in first. Then you throw everybody out and freeze your account in one go.'
           : secret
             ? 'With the password of your account.'
-            : 'We send you a code. No password needed.'}
+            : `${wants ? `${wants.holds} ` : ''}We send you a code. No password needed.`}
       </Head>
       <NameField
         value={name}
@@ -439,6 +446,7 @@ export function Step({
   part,
   turn,
   gotIn,
+  wants,
   goOn,
   brings,
   onward,
@@ -448,6 +456,7 @@ export function Step({
   part: DoorPart | undefined;
   turn: Turn;
   gotIn: boolean;
+  wants: Wants | null;
   goOn(at: In): void;
   brings: boolean;
   onward?: ReactNode;
@@ -465,7 +474,7 @@ export function Step({
       return part === 'new' ? (
         <Fresh at={at} enter={enter} turn={turn} brings={brings} onward={onward} />
       ) : (
-        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} onward={onward} />
+        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} wants={wants} onward={onward} />
       );
     case 'code':
       return <Code key={at.sentTo} at={at} enter={enter} fresh={part === 'new'} />;
