@@ -40,13 +40,14 @@ body {
 }
 /* A page that never moves under the thumb: what scrolls is inside it. Safari asks the root, not the body, whether a pull reloads the page. */
 html[data-phone] {
-  overscroll-behavior: none;
+  /* Only up and down: shut sideways as well, Safari takes away the swipe from the edge that leads one step back. */
+  overscroll-behavior: auto none;
   /* Two fingers enlarge the page, two quick taps don't. */
   touch-action: manipulation;
 }
 html[data-phone] body {
   position: fixed;
   inset: 0;
-  overscroll-behavior: none;
+  overscroll-behavior: auto none;
   -webkit-text-size-adjust: 100%;
 }
