@@ -458,6 +458,7 @@
     color: var(--dim);
     line-height: 15px;
     text-align: start;
+    white-space: normal;
   }
   & .worth :is(th, td) {
     height: var(--row);

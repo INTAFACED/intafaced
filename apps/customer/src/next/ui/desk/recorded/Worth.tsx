@@ -49,10 +49,6 @@ export function Worth({
     lost = Math.max(2, Math.ceil((seats - 1) * 0.64)),
     { above, below } = useMemo(() => rungs(r, lost * 2, m.priceStep(r.mark), room), [r, lost, m, room]);
   useLayoutEffect(() => {
-    if (table.current && ref.current) {
-      const g = globalThis as any;
-      (g.worthy ??= []).push([by, w, h, table.current.offsetWidth, ref.current.clientWidth, table.current.innerText.slice(0, 160)]);
-    }
     if (by < none && table.current && ref.current && table.current.offsetWidth > ref.current.clientWidth + 1) cut({ w, by: by + 1 });
   }, [by, none, w, seats, ways]);
   // A trade that falls loses downwards, and a short upwards: the side that hurts has more of the room.
@@ -83,7 +79,7 @@ export function Worth({
       className="worth"
       ref={ref}
       data-none={by === none || undefined}
-      data-by={by}
+
       style={{ '--row': `${tall}px`, '--foot': `${foot}px` } as CSSProperties}
     >
       {seats >= 4 && by < none && cmp(r.size, '0') > 0 && (
