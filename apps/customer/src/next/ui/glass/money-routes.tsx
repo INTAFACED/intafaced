@@ -530,11 +530,21 @@ function Says({
     <p
       key={t.id}
       className={`r-says ${s.side}`}
-      style={s.side === 'here' ? { top: s.y, left: s.x } : { top: y, left: s.x, maxWidth: `calc(100% - ${s.x}px)` }}
+      style={{ top: s.side === 'here' ? s.y : y, left: s.x, maxWidth: `calc(100% - ${s.x}px)` }}
       aria-hidden
     >
-      {b ? <b>{b} </b> : null}
-      {rest}
+      {s.side === 'here' ? (
+        // Beside its own line there is one line of room: without room for both, the name goes and the cost stays. The style turns the two around.
+        <>
+          <span>{rest}</span>
+          {b ? <b>{b}</b> : null}
+        </>
+      ) : (
+        <>
+          {b ? <b>{b} </b> : null}
+          {rest}
+        </>
+      )}
     </p>
   );
 }

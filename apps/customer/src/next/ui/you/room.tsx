@@ -35,7 +35,7 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
     <>
       <div className={outside ? 'you room out' : 'you room'}>
         {/* In half a window all of this is one column that scrolls beside the form. */}
-        <div className="y-left">
+        <div className="y-left" data-rolls>
           <Pane className="y-hero" edge={20} label="How safe your account is">
             {outside ? (
               <Outside />
@@ -47,7 +47,7 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
             )}
           </Pane>
           {outside ? null : (
-            <div className="y-side">
+            <div className="y-side" data-rolls>
               <Pane className="y-ways" label="How you get in">
                 <Title>How you get in</Title>
                 <div className="list">
@@ -67,7 +67,7 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
             </div>
           )}
           {outside ? null : (
-            <div className="y-side">
+            <div className="y-side" data-rolls>
               <Pane className="y-in" label="Who is signed in">
                 <Title more={<Others go={go} />}>Signed in now</Title>
                 <div className="list">

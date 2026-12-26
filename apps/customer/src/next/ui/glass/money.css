@@ -1015,6 +1015,12 @@
     color: var(--w1);
   }
   &.here {
+    display: flex;
+    flex-flow: row-reverse wrap;
+    justify-content: flex-end;
+    column-gap: 4px;
+    height: 28px;
+    overflow: hidden;
     padding: 6px 5px;
     white-space: nowrap;
     box-shadow: none;
@@ -2865,7 +2871,12 @@
   .money .costs .co-line small {
     display: none;
   }
-  .money .costs .title .n {
-    width: 74px;
+  .money .costs .title .n,
+  .money .costs .co-line .n:not(.wide) {
+    width: 70px;
+  }
+  /* Its words are short, so the name beside them keeps its last letters. */
+  .money .costs .co-two .n:first-child {
+    width: auto;
   }
 }
