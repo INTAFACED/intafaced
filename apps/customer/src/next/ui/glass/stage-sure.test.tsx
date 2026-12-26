@@ -446,7 +446,7 @@ test.each([
         ownAccount: async () => ({ ok: false, words: 'unused' }),
       }),
     }),
-    out = { result: 'accepted', filled: '0.3799', price: '1570.9', orders: ['0x1'], left: null, protected: false } as unknown as Outcome;
+    out = { result: 'accepted', filled: '0.3799', price: '1570.9', orders: ['0x1'], left: null, protected: false } as Outcome;
   act(() =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug, leave: (to) => void left.push(to.room) })}>
