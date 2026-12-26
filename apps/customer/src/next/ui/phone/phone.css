@@ -3222,16 +3222,18 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 58px;
+  min-height: 58px;
   margin: 4px 12px 0;
   padding: 0 16px;
+  /* What the figure means is read whole: a long one takes a second line, and the field grows before a third is cut off. */
   & span {
     flex: none;
     max-width: 58%;
+    padding: 6px 0;
     color: var(--w3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 18px;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
   }
   & input {
     flex: 1;
@@ -3255,7 +3257,7 @@ body {
     font-size: 14px;
   }
   &.note {
-    height: 44px;
+    min-height: 44px;
     margin-top: 8px;
     & input {
       height: 42px;
