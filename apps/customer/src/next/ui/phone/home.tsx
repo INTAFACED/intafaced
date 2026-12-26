@@ -70,7 +70,7 @@ import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, isLost, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
@@ -356,6 +356,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     last = reading ? null : lastTrades,
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    lost = need.filter(isLost),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug),
     stranger = useVisits(under),
@@ -460,6 +461,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!first.previewing ? <Presses /> : null}
         </>
       )}
+      {/* Above everything else, also while a sentence stands under it or was put off. */}
+      {oneLineMode && lost.length ? <Needs all={lost} trades={trades.length > 0} /> : null}
       {oneLineMode && phoneOneLine ? (
         <OneLinePhoneNeed
           line={phoneOneLine}
@@ -495,8 +498,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
           {oneLineMode ? (
-            !phoneOneLine && !pushOffer.open && need.length ? (
-              <Needs all={need} trades={trades.length > 0} />
+            !phoneOneLine && !pushOffer.open && need.length > lost.length ? (
+              <Needs all={need.filter((n) => !isLost(n))} trades={trades.length > 0} />
             ) : null
           ) : need.length || (!first.visible && calm) ? (
             <Needs all={need} trades={trades.length > 0} />
