@@ -1913,6 +1913,7 @@ body {
   margin: 5px 0 6px;
   padding-top: 10px;
   border-top: 1px solid var(--hair);
+  & .ap-row,
   & .ap-trade {
     align-items: center;
   }
