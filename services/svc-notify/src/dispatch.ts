@@ -301,7 +301,7 @@ export class NotificationDispatcher {
     }
 
     const adapter = this.channels.get(channel);
-    const copy = renderNotification(notification, locale);
+    const copy = renderNotification(notification, locale, channel);
 
     let receipt: { reference: string | null };
     try {
