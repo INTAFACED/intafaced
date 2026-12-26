@@ -6,7 +6,7 @@ import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { chainRpc, chainUsd } from './chain-node.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testVenue, venueForThisFile, venueRecord } from './venue.mjs';
-import { expectFront, openWallet, walletPress } from './next-front.mjs';
+import { expectFront, openWalletOnMoney } from './next-front.mjs';
 import { wallet } from './next-venue.mjs';
 import { fromUnits, toUnits, api, restartService } from './stack.mjs';
 
@@ -67,9 +67,8 @@ test('J-derivatives-25 #3 a cent over Spending cannot reach either the wallet or
   expect((await testVenue('/test/switches', { fastWithdrawals })).status).toBe(200);
   await page.goto('/money');
   await expectFront(page, 'next');
-  const connect = walletPress(page);
-  await expect(panel.getByRole('radiogroup', { name: 'From' }).or(connect).first()).toBeVisible(wait);
-  if (await connect.isVisible()) await openWallet(page);
+  await openWalletOnMoney(page);
+  await expect(panel.getByRole('radiogroup', { name: 'From' })).toBeVisible(wait);
   await select('From', 'Spending');
   const unchanged = async () => {
     expect(submissions).toEqual([]);

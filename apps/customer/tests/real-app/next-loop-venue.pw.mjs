@@ -10,7 +10,7 @@ import { totp } from './person-door.mjs';
 import { chainRpc, chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueForThisFile, venueRecord } from './venue.mjs';
-import { expectFront, openWallet, walletPress } from './next-front.mjs';
+import { expectFront, openWalletOnMoney } from './next-front.mjs';
 import { toUnits, api, restartService } from './stack.mjs';
 
 venueForThisFile(test);
@@ -49,11 +49,8 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   const connect = async () => {
     await page.goto('/money');
     await expectFront(page, 'next');
-    const ask = walletPress(page);
-    const ready = panel.getByRole('radiogroup', { name: 'From' });
-    await expect(ready.or(ask).first()).toBeVisible(wait);
-    if (await ask.isVisible()) await openWallet(page);
-    await expect(ready).toBeVisible(wait);
+    await openWalletOnMoney(page);
+    await expect(panel.getByRole('radiogroup', { name: 'From' })).toBeVisible(wait);
   };
   const cash = (exact) => {
     const n = exact + toUnits('0.005');

@@ -5,7 +5,7 @@ import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { chainRpc, chainUsd } from './chain-node.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
-import { expectFront, openWallet, walletPress } from './next-front.mjs';
+import { expectFront, openWalletOnMoney } from './next-front.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
 
@@ -46,10 +46,8 @@ test('J-wallet-24 #3 the last cent under the deposit minimum and the first over 
   const open = async (inbound) => {
     await page.goto('/money');
     await expectFront(page, 'next');
-    const connect = walletPress(page);
-    const ready = panel.getByRole('radiogroup', { name: 'From' });
-    await expect(ready.or(connect).first()).toBeVisible(wait);
-    if (await connect.isVisible()) await openWallet(page);
+    await openWalletOnMoney(page);
+    await expect(panel.getByRole('radiogroup', { name: 'From' })).toBeVisible(wait);
     await select('From', inbound ? 'Your wallet' : 'Trading');
     await select('To', inbound ? 'Trading' : 'Your wallet');
   };
