@@ -1,4 +1,4 @@
-import { parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { arr, int, obj, str, type Json } from '@intafaced/venue-hyperliquid/wire-json';
 import { readAddress } from './door.js';
 import type {
@@ -562,6 +562,12 @@ export function coinPricesOf(data: Json): RealCoins {
     const mark = marks.get(name);
     // The first pair for dollars is the coin's own; a coin nobody trades has no price, and that is never zero.
     if (paidIn === DOLLAR && typeof mark === 'string' && !prices.has(token)) prices.set(token, amountOf(mark, 'a price'));
+  }
+  // External: a few coins trade only against another dollar, and the exchange's total of an account counts them by that pair (read 26 Dec 2026).
+  const byDollars = new Map(prices);
+  for (const [name, { token, paidIn }] of pairs) {
+    const [mark, each] = [marks.get(name), byDollars.get(paidIn)];
+    if (each !== undefined && typeof mark === 'string' && !prices.has(token)) prices.set(token, mul(amountOf(mark, 'a price'), each));
   }
   return { prices, pairs, named };
 }

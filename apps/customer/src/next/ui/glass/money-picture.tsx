@@ -305,6 +305,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
   const plug = usePlug(),
     open = useOpen(),
     today = useMadeInADay('place', p?.value),
+    made = p && today && Number(today) ? today : null,
     may = useLeaves(p),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
@@ -321,12 +322,11 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
       lit={lit}
       more={
         <>
-          {p?.keptBy ? `Kept by ${p.keptBy}` : null}
-          {p && today && Number(today) ? (
-            <>
-              {p.keptBy ? ', ' : null}
-              <i className={tone(today)}>{cash(today, true)}</i> in 24h
-            </>
+          {p?.keptBy ? <span className="v-bit">{`Kept by ${p.keptBy}${made ? ', ' : ''}`}</span> : null}
+          {made ? (
+            <span className="v-bit">
+              <i className={tone(made)}>{cash(made, true)}</i> in 24h
+            </span>
           ) : null}
         </>
       }

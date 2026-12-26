@@ -215,7 +215,7 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
     // The columns stay narrow until the charts have their room.
     const ultra = w >= 3000,
       seen = w >= 1800,
-      [bookW, tapeW, ticketW] = w >= 2100 ? [size.book, size.tape, size.ticket] : [195, 185, 264],
+      [bookW, tapeW, ticketW] = w >= 2100 ? [size.book, size.tape, size.ticket] : [195, seen ? 200 : 185, 264],
       railW = seen && w < 2100 ? 214 : size.rail;
     const beside = w - bookW - tapeW - ticketW - (seen ? railW : 0) - 16;
     // Beside the main one: two below it and four at the right, only two at the right, or none.
@@ -247,8 +247,12 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
             [tabs('orders', 'orders1', 'history1'), beside * share],
           )
         : tabs('foot', ...lists, 'watchlist1', 'account1');
-    const desk = col([market, BIG], [foot, wide ? size.foot : 192]);
-    tree = col(bar, [seen ? row([side, railW], [desk, BIG]) : desk, BIG]);
+    // Lower than this, the recorded trade loses its button (`TakeOver.tsx`).
+    const desk: [Node, number][] = [
+      [market, BIG],
+      [foot, wide ? size.foot : 192],
+    ];
+    tree = seen ? col(bar, [row([side, railW], [col(...desk), BIG]), BIG]) : col(bar, ...desk);
   } else if (which === 'focus' || which === 'open') {
     drop('book1', 'trades1', 'watchlist1', 'account1');
     tree = under(col(bar, [chart, BIG]), tabs('foot', ...lists));

@@ -32,7 +32,15 @@ const INTERVAL_MS: Readonly<Record<string, number>> = {
 export type InfoRequest =
   | { readonly type: 'metaAndAssetCtxs'; readonly dex: string }
   | { readonly type: 'perpDexs' }
-  | { readonly type: 'candleSnapshot'; readonly coin: string; readonly interval: string; readonly startMs: number; readonly endMs: number }
+  | {
+      readonly type: 'candleSnapshot';
+      readonly coin: string;
+      readonly interval: string;
+      readonly startMs: number;
+      readonly endMs: number;
+      /** Up to the moment it goes out, however long it waited for its turn. */
+      readonly toNow?: true;
+    }
   | { readonly type: 'l2Book'; readonly coin: string; readonly figures: number }
   | { readonly type: 'fundingHistory'; readonly coin: string; readonly startMs: number; readonly endMs: number };
 

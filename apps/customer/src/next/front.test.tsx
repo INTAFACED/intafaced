@@ -113,6 +113,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  localStorage.clear();
+  sessionStorage.clear();
 });
 
 // Catches: Home behind the form for somebody who pressed "Sign in" on the desk, a desk that begins anew afterwards, and one that takes keys meanwhile.
@@ -191,7 +193,7 @@ async function arrive(href: string, who: 'a visitor' | 'signed in'): Promise<voi
 }
 const here = () => location.pathname + location.search + location.hash;
 
-// Catches: somebody's own desk or account that gives way to the film's, a film that plays again after a reload, and any change for whoever comes without it.
+// Catches: an arrival that a reload plays again, another desk than the film's after it, and any change for whoever comes without the film.
 it('whoever comes from the film sits at the desk, and the words are gone from the address', async () => {
   const film = `${DESK}&from=film&place=history&exit=target&layout=2`;
   // The head script hides the page for them. It is shown together with the desk, and before the desk measures itself.
@@ -208,13 +210,20 @@ it('whoever comes from the film sits at the desk, and the words are gone from th
   root = createRoot(document.getElementById('root')!);
   await arrive(here(), 'a visitor');
   expect(here()).toBe('/trade/futures');
-  expect(stands()?.dataset['seat']).toBeUndefined();
+  expect(stands()?.dataset).toMatchObject({ seat: 'flow null' });
 
   await act(async () => root.unmount());
   root = createRoot(document.getElementById('root')!);
   await arrive(film, 'signed in');
   expect(here()).toBe('/trade/futures');
-  expect(stands()?.dataset).toMatchObject({ seat: 'null null' });
+  expect(stands()?.dataset).toMatchObject({ seat: 'flow history' });
+
+  await act(async () => root.unmount());
+  root = createRoot(document.getElementById('root')!);
+  localStorage.clear();
+  sessionStorage.clear();
+  await arrive(DESK, 'a visitor');
+  expect(stands()?.dataset['seat']).toBeUndefined();
 });
 
 it('"Search" in the film is the search from the press on, and "Me" is the door for a visitor and the account for whoever has one', async () => {

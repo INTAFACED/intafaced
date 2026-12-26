@@ -1,7 +1,8 @@
 /**
  * Somebody presses something at the end of the film, and sits at the real desk. The film's link brings `place`, what they pressed, and `layout`, the
  * desk they sat at. Both are only looked up here, and nothing else in the address is read: no market, amount or order can come in this way. All of it
- * leaves the address before the page is drawn, so a reload and Back open the page they are on and never the arrival.
+ * leaves the address before the page is drawn, so a reload and Back open the page they are on and never the arrival. The desk they sit at stays the same
+ * one: after a reload in this tab, and for whoever has set up none in this browser, as after creating an account.
  */
 import { DESK_PATHS } from '../../app/desk-paths';
 import type { Popup, Seat } from '../base/desk-entry';
@@ -36,11 +37,61 @@ const PLACES: ReadonlyMap<string, Press> = new Map<string, Press>([
 ]);
 /** Of the film's three desks this one is ours too. Whoever sat at another one gets the desk that everybody begins on. */
 const DESKS: ReadonlyMap<string, string> = new Map([['2', 'flow']]);
-/** What stands around the film's chart of Bitcoin: two below it, four beside the order. */
-const CHARTS = ['ETH', 'SOL', 'HYPE', 'ZEC', 'XRP', 'GOLD'];
+/** The film's charts: Bitcoin, two below it, four beside the order. */
+const CHARTS: Seat['charts'] = [
+  { coin: 'BTC', step: '1m' },
+  { coin: 'ETH', step: '15m' },
+  { coin: 'SOL', step: '1h' },
+  { coin: 'HYPE', step: '15m' },
+  { coin: 'ZEC', step: '1h' },
+  { coin: 'XRP', step: '5m' },
+  { coin: 'GOLD', step: '4h' },
+];
 /** The film is about Bitcoin. On a phone its page is where they arrive, with Home behind it. */
 const COIN: Visit = { room: 'coin', part: 'BTC' };
 const DESK: Visit = { room: 'desk' };
+/** Nobody's name is in either. `HERE`, in this tab: the desk they still sit at. `BEGINS`, in this browser: the film's desk, for whoever has none of their own. */
+const HERE = 'intafaced.next.film.sits',
+  BEGINS = 'intafaced.next.film.desk';
+const OURS: ReadonlySet<string> = new Set([...DESKS.values(), ...[...PLACES.values()].flatMap((press) => press.desk ?? [])]);
+const kept = (key: string, where: () => Storage): string | null => {
+  try {
+    const desk = where().getItem(key);
+    return desk !== null && OURS.has(desk) ? desk : null;
+  } catch {
+    return null;
+  }
+};
+const keep = (key: string, where: () => Storage, desk: string | null): void => {
+  try {
+    if (desk === null) where().removeItem(key);
+    else where().setItem(key, desk);
+  } catch {
+    // it holds for this page
+  }
+};
+const inTab = (): Storage => sessionStorage,
+  inBrowser = (): Storage => localStorage;
+
+function seatAt(desk: string | null, box: string | null, take: Seat['take'], sits: boolean): Seat {
+  return {
+    desk,
+    box,
+    charts: desk === 'flow' ? CHARTS : [],
+    take,
+    sits: () => sits,
+    gotUp() {
+      if (sits) keep(HERE, inTab, null);
+      sits = false;
+    },
+  };
+}
+/** The page loads again, or somebody opens it later: the desk that the film ends on, without anything they pressed there. Null: they never came from there. */
+export function seatAgain(): Seat | null {
+  const here = kept(HERE, inTab),
+    desk = here ?? kept(BEGINS, inBrowser);
+  return desk === null ? null : seatAt(desk, null, () => null, here !== null);
+}
 
 export interface FromFilm {
   /** The address for whoever is signed in, where it is another one than for a visitor. */
@@ -69,11 +120,13 @@ export function takeFromFilm(
     pops = null;
     return it;
   };
+  keep(HERE, inTab, desk);
+  if (desk !== null && desk === DESKS.get(said.get('layout') ?? '')) keep(BEGINS, inBrowser, desk);
   // A visitor has no room of their own yet: "Me" is the door, and it leads back to where they sit, as "Sign in" on the desk does.
   leave(press.to === 'me' ? signInAt({ pathname: stands, search: '', hash: '' }) : press.to ? hrefOf({ room: press.to }) : stands);
   return {
     signedIn: press.to === 'me' ? hrefOf({ room: 'account' }) : null,
     searches: press.searches === true,
-    seat: { desk, box: press.box ?? null, charts: desk === 'flow' ? CHARTS : [], take },
+    seat: seatAt(desk, press.box ?? null, take, desk !== null),
   };
 }

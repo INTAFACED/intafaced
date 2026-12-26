@@ -1379,7 +1379,8 @@ body {
   & > span {
     display: inline-block;
   }
-  &.tight > span:first-child {
+  &.tight > span:first-child,
+  & > .gone {
     position: absolute;
     opacity: 0;
   }

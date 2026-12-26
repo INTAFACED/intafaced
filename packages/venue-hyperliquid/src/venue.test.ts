@@ -3055,6 +3055,48 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(starts).toEqual([NOW, NOW + (VENUE_FUNDING_CAP - 1) * 3_600_000]);
   });
 
+  // Catches: funding of a market that settles in another coin booked as USDC, so the file of moves names a coin that never moved, and neither
+  // the daily loss limit nor the trade journal sees that it isn't dollars. The amounts are real ones.
+  it('funding payments name the coin the market settles in, also on a perp DEX this venue does not list', async () => {
+    const fake = fakeVenue();
+    const metaAsked: unknown[] = [];
+    const mainMeta = fake.info.meta!;
+    fake.info.spotMeta = () => ({
+      ...SPOT_META,
+      tokens: [...SPOT_META.tokens, { name: 'USDH', szDecimals: 2, weiDecimals: 8, index: 360 }],
+    });
+    fake.info.meta = (b) => {
+      if (b.dex === undefined) return mainMeta(b);
+      metaAsked.push(b.dex);
+      if (b.dex === 'km') return { universe: [], collateralToken: 360 };
+      if (b.dex === 'para') return { universe: [], collateralToken: 0 };
+      return { universe: [], collateralToken: 9_999 };
+    };
+    const paid = (coin: string, i: number, usdc: string) => ({
+      time: NOW + i * 3_600_000,
+      hash: '0x0',
+      delta: { type: 'funding', coin, usdc, szi: '-19', fundingRate: '0.00001' },
+    });
+    fake.info.userFunding = () => [
+      paid('BTC', 0, '-1'),
+      paid('km:US500', 0, '-43.068455'),
+      paid('km:US500', 1, '3.904831'),
+      paid('para:TOTAL2', 1, '0.5'),
+    ];
+    const payments = await fundingRead(fake, new Date(NOW));
+    expect(payments.map((p) => [p.symbol, p.amount, p.asset])).toEqual([
+      ['BTC-PERP', a('-1'), PERP_COLLATERAL_ASSET],
+      ['km:US500-PERP', a('-43.068455'), 'USDH'],
+      ['km:US500-PERP', a('3.904831'), 'USDH'],
+      ['para:TOTAL2-PERP', a('0.5'), PERP_COLLATERAL_ASSET],
+    ]);
+    expect(metaAsked.filter((dex) => dex === 'km')).toHaveLength(1);
+
+    // a coin nobody can name is no USDC
+    fake.info.userFunding = () => [paid('odd:X', 0, '-1')];
+    await expect(fundingRead(fake, new Date(NOW))).rejects.toMatchObject({ refusal: { code: 'venue_down' } });
+  });
+
   // Catches: daily-aggregated Hyperliquid userFunding rows (nSamples >= 2) losing their sample count while hourly/1-sample rows stay backwards-compatible.
   it('funding payments preserve nSamples >= 2 as samples and omit samples on hourly or 1-sample rows', async () => {
     const fake = fakeVenue();

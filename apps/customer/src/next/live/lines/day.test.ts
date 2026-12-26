@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Rules } from '../../plug/rest.ts';
 import type { Facts } from '../../plug/lines.ts';
 import { isValidLine } from '../../base/one-line.ts';
-import { day, suggestDayLimit } from './day.ts';
+import { suggestDayLimit } from '../../base/day-limit.ts';
+import { day } from './day.ts';
 
 const NOW = Date.UTC(2026, 11, 26, 14, 0, 0);
 const TOMORROW = Date.UTC(2026, 11, 27, 0, 0, 0);

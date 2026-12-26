@@ -59,6 +59,11 @@ import type { Severity } from './store.js';
 const VENUE_DEPOSIT_KIND = 'trade.venue.deposit';
 const VENUE_DEPOSIT_AMOUNT = /^(?!0+(?:\.0+)?$)\d+(?:\.\d+)?$/;
 
+function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
+  if (payload.danger === 'forced_close') return 'notify.trade.urgent.forced_close.title';
+  return `notify.trade.urgent.${payload.danger}.title_${payload.side}`;
+}
+
 function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   if (payload.danger === 'forced_close') {
     return payload.cost !== null && payload.basis === 'liquidation'
@@ -66,10 +71,12 @@ function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
       : 'notify.trade.urgent.forced_close.body_unread';
   }
   if (payload.cost === null || payload.basis === 'unread') {
-    return `notify.trade.urgent.${payload.danger}.body_unread`;
+    return `notify.trade.urgent.${payload.danger}.body_unread_${payload.side}`;
   }
   if (payload.basis === 'worst_day') {
-    return `notify.trade.urgent.${payload.danger}.body_worst_day`;
+    return payload.danger === 'no_stop'
+      ? 'notify.trade.urgent.no_stop.body_worst_day'
+      : `notify.trade.urgent.${payload.danger}.body_worst_day_${payload.side}`;
   }
   return `notify.trade.urgent.${payload.danger}.body_ten_pct_${payload.side}`;
 }
@@ -972,12 +979,13 @@ export async function subscribeNotificationEvents(
 
   pendingAttachments.push(
     attach(bus, 'venueUrgentNotice', venueUrgentNotice.subject, 'notify-venue-urgent-notice', async (payload) => {
+      const titleKey = urgentNoticeTitleKey(payload);
       const bodyKey = urgentNoticeBodyKey(payload);
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
           kind: `trade.urgent.${payload.danger}`,
-          titleKey: `notify.trade.urgent.${payload.danger}.title`,
+          titleKey,
           bodyKey,
           params: {
             symbol: payload.symbol,

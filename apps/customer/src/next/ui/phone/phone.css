@@ -2211,11 +2211,14 @@ body {
   &.idea {
     min-height: 44px;
     & .fn {
-      flex-direction: row;
+      flex-flow: row wrap;
       align-items: baseline;
-      gap: 9px;
+      gap: 0 9px;
     }
+    /* The sentence is what gets typed, so all of it is read: what it is for goes under it when both have no room. */
     & .fn b {
+      flex: none;
+      max-width: 100%;
       font-weight: 530;
     }
     & .face svg {
@@ -2464,6 +2467,14 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The fee stands at the end of this line, so it gets a second one before anything of it is cut. */
+  & header .title p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    text-wrap: pretty;
   }
   & header .figure {
     text-align: right;

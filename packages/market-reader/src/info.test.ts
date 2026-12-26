@@ -310,3 +310,20 @@ it('at a full hour a chart comes at once however many markets are owed, and thos
   expect(full.owed).toBeLessThanOrEqual(24);
   expect(quiet.charts - full.charts).toBeLessThanOrEqual(full.owed);
 });
+
+// Catches: a chart without the minutes in which its question waited for its turn (26 Dec 2026).
+it('a question that goes up to now asks up to the moment it goes out', async () => {
+  const bodies: { req: { endTime: number } }[] = [];
+  const line = new InfoLine(async (url, init) => (bodies.push(JSON.parse(init.body)), fetchImpl(url, init)), Date.now);
+  const askedMs = Date.now();
+  line.held(20_000);
+  const want = { type: 'candleSnapshot', coin: 'BTC', interval: '1m', startMs: askedMs - 60_000, endMs: askedMs } as const;
+  const asked = line.ask({ ...want, toNow: true }, 'first');
+  const past = line.ask(want, 'first');
+  expect(asked.sentMs()).toBeNull();
+  await vi.advanceTimersByTimeAsync(25_000);
+  await Promise.all([asked.answer, past.answer]);
+  expect(asked.sentMs()).toBeGreaterThanOrEqual(askedMs + 20_000);
+  expect(bodies.map(({ req }) => req.endTime).sort((a, b) => a - b)).toEqual([askedMs, asked.sentMs()]);
+  line.close();
+});

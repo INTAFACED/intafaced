@@ -267,6 +267,27 @@
   &:not(:has(.item)) {
     flex: none;
   }
+  & .list {
+    container: offers / inline-size;
+  }
+}
+/* In a narrow column the figures stand closer, or the button would be cut. */
+@container offers (max-width: 360px) {
+  .money .offers .have {
+    gap: 8px;
+    & .way {
+      display: none;
+    }
+    & .n {
+      width: 62px;
+    }
+    & .far {
+      width: 52px;
+    }
+    & em {
+      margin-left: 0;
+    }
+  }
 }
 .money .flow.pulling {
   & .cannot {
@@ -329,6 +350,15 @@
   & small i {
     font-style: normal;
   }
+  /* Who keeps it and what the day made: beside each other, else under each other. Neither is cut. */
+  & small:has(.v-bit) {
+    white-space: normal;
+    line-height: 14px;
+  }
+  & .v-bit {
+    display: inline-block;
+    white-space: pre;
+  }
   & strong {
     font-size: 20px;
     font-weight: 570;
@@ -345,6 +375,15 @@
     font-size: 13px;
     font-weight: 560;
     line-height: 17px;
+  }
+}
+/* What can leave stands at the top of the page too. Where its name would be cut for it, it goes. */
+.money .vessel.trading .v-in {
+  container: trading / inline-size;
+}
+@container trading (max-width: 420px) {
+  .money .v-head .v-may {
+    display: none;
   }
 }
 .money .trading .v-head strong {
@@ -1817,6 +1856,17 @@
   line-height: 14px;
   color: var(--w3);
 }
+/* The heading is read whole, and the sums beside it give way. */
+.money .lately .title {
+  & h2 {
+    flex: none;
+  }
+  & > :not(h2) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 .money .mo-lines {
   display: contents;
 }
@@ -1834,6 +1884,7 @@
   & > i {
     position: relative;
     flex: 1;
+    min-width: 0;
     height: 100%;
     font-style: normal;
   }
@@ -1864,6 +1915,18 @@
       color: var(--w1);
       font-weight: 570;
     }
+  }
+}
+/* In a narrow box the sum it began with is worth more than the minute it began. */
+.money .months .mo-in {
+  container: months / inline-size;
+}
+@container months (max-width: 330px) {
+  .money .mo-line.last > i {
+    display: none;
+  }
+  .money .mo-line.last .name {
+    flex: 1;
   }
 }
 /* Under the last line, so the button never lies over a figure. */

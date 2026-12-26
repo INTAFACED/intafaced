@@ -282,6 +282,39 @@ it('reads everything else of an account that holds something without a number, a
   expect(pairs.get('#14881')).toEqual({ token: side, paidIn: 0 });
 });
 
+// Catches: an account told $89,968 too low, and the difference called vaults and staking, because one of its coins trades only against another dollar.
+it('prices a coin that has no pair for dollars by the coin it does trade against, as the exchange’s own total does', async () => {
+  const { exchange, reader } = reading();
+  exchange.answers['spotMetaAndAssetCtxs'] = [
+    {
+      tokens: [
+        { name: 'USDC', index: 0 },
+        { name: 'AXL', index: 300 },
+        { name: 'USDH', index: 360 },
+        { name: 'LOST', index: 301 },
+        { name: 'NOPRICE', index: 302 },
+      ],
+      universe: [
+        { name: '@252', tokens: [300, 360] },
+        { name: '@230', tokens: [360, 0] },
+        { name: '@400', tokens: [301, 302] },
+      ],
+    },
+    [
+      { coin: '@252', markPx: '0.057843' },
+      { coin: '@230', markPx: '0.99411' },
+      { coin: '@400', markPx: '5' },
+    ],
+  ];
+  const { prices } = await reader.coins();
+  expect([360, 300, 301, 302].map((token) => prices.get(token)).map((price) => price && formatAmount(price))).toEqual([
+    '0.99411',
+    '0.05750230473',
+    undefined,
+    undefined,
+  ]);
+});
+
 // Catches: every account refused for an hour, because the exchange opened a market list after its lists were asked.
 it('asks for the market lists again when somebody trades on one that is new, and passes over a new one nobody uses', async () => {
   const [all, empty] = [new FakeExchange([]).answers.allPerpMetas as object[], { universe: [], collateralToken: 0 }];
@@ -356,8 +389,30 @@ it('reads perp positions across main and builder market lists over HTTP and trac
   // Ascending by-time fills sharing the same millisecond keep their exact `before` chain (never reversed), including across TWAP slices.
   const usual = { coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true };
   exchange.answers.userFillsByTime = [
-    { ...usual, side: 'A', sz: '4.0', startPosition: '10.0', dir: 'Close Long', fee: '0.01', feeToken: 'USDC', tid: 101, oid: 101, time: 10_000 },
-    { ...usual, side: 'A', sz: '3.0', startPosition: '6.0', dir: 'Close Long', fee: '0.01', feeToken: 'USDC', tid: 102, oid: 102, time: 10_000 },
+    {
+      ...usual,
+      side: 'A',
+      sz: '4.0',
+      startPosition: '10.0',
+      dir: 'Close Long',
+      fee: '0.01',
+      feeToken: 'USDC',
+      tid: 101,
+      oid: 101,
+      time: 10_000,
+    },
+    {
+      ...usual,
+      side: 'A',
+      sz: '3.0',
+      startPosition: '6.0',
+      dir: 'Close Long',
+      fee: '0.01',
+      feeToken: 'USDC',
+      tid: 102,
+      oid: 102,
+      time: 10_000,
+    },
   ];
   exchange.answers.userTwapSliceFillsByTime = [
     {

@@ -20,6 +20,12 @@
 .glass .stage.sheet .m-form > .m-inside > .m-go {
   bottom: 0;
 }
+@supports not (container-type: scroll-state) {
+  .glass :is(.r-foot > :is(.press, .hold), .s-page > .form > .press:not(.quiet), .m-form > .m-inside > .m-go)::before {
+    --main-blur: blur(20px) saturate(0.35);
+    --under-foot: #0c0f10;
+  }
+}
 @container foot scroll-state(stuck: bottom) {
   .glass :is(.press, .m-go, .hold)::before {
     --main-blur: blur(20px) saturate(0.35);

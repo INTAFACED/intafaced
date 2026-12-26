@@ -1,0 +1,349 @@
+import { readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join as joinPath } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { formatAmount } from '@intafaced/money-math';
+import {
+  PARTNER_DESK_ACCEPT_SPLIT,
+  PARTNER_DESK_APPROVE,
+  PARTNER_DESK_CREATE,
+  PARTNER_DESK_JOIN,
+  PARTNER_DESK_LEAVE,
+  PARTNER_DESK_NEW_SPLIT,
+  PARTNER_DESK_PREPARE_ORDER,
+  PARTNER_DESK_SESSION_CHALLENGE,
+  PARTNER_DESK_SESSION_OPEN,
+  PARTNER_DESK_STATEMENT,
+  PARTNER_DESK_SUBMIT_ORDER,
+  type ReadyView,
+} from '@intafaced/partner-desk-contract';
+import { BETA_TESTNET_CHAIN_IDS } from '@intafaced/config';
+import { HL_TESTNET_API_URL } from '@intafaced/venue-hyperliquid';
+import type { z } from 'zod';
+import { personKey, sure, fieldOf, messageOf } from '@intafaced/feature-kit';
+import { openCalls } from './callers.js';
+import type { Context } from './context.js';
+import { shareTooSmall } from './env.js';
+import {
+  acceptSplit,
+  createDesk,
+  deskView,
+  join,
+  leave,
+  membershipOf,
+  newSplit,
+  ownDesk,
+  readInvite,
+  submitApproval,
+  waitingApproval,
+} from './domain/desks.js';
+import { leaderPart, leaderShares } from './domain/early.js';
+import { orderView, ownOrder, payerOf, prepareOrder, recentOrders, submitOrder, type AsCaller } from './domain/orders.js';
+import { accountOf, endSession, openChallenge, openSession } from './domain/sessions.js';
+import { settleAccount } from './domain/settle.js';
+import { feePercent, sharePercent } from './domain/split.js';
+import { statementCsv, statementFor } from './domain/for-leader.js';
+import { Refusal } from './errors.js';
+import { builderHasEnough, builderModeIsStandard, onBehalfOf } from './venue/client.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const PUBLIC_DIR = joinPath(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+
+function parsed<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const { success, data, error } = schema.safeParse(value ?? {});
+  if (success) return data;
+  const issue = sure(error.issues[0]);
+  throw new Refusal('request.invalid', `${issue.path.join('.') || 'request'}: ${issue.message}`);
+}
+
+function idOf({ params }: FastifyRequest, notFound: 'desk.not_found' | 'order.not_found' | 'approval.not_found'): string {
+  const id = String(fieldOf(params, 'id'));
+  if (!UUID.test(id)) throw new Refusal(notFound, 'There is nothing under this id.');
+  return id;
+}
+
+/** The session of a person: in `x-partner-desk-key`, or in `Authorization`, which INTAFACED's front door takes away. */
+const tokenOf = (req: FastifyRequest): string | undefined => personKey(req.headers, 'partner-desk');
+
+/** Every refusal has its name at the top as well: the app reads it there. */
+const refusalBody = (code: string, message: string, details?: Readonly<Record<string, unknown>>) => ({
+  code,
+  error: { code, message, ...(details ? { details } : {}) },
+});
+
+export async function readiness(ctx: Context): Promise<ReadyView> {
+  const checks: ReadyView['checks'] = [];
+  const check = async (name: string, run: () => Promise<string>, ok: (detail: string) => boolean = () => true) => {
+    try {
+      const detail = await run();
+      checks.push({ name, ok: ok(detail), detail });
+    } catch (error) {
+      checks.push({ name, ok: false, detail: error instanceof Refusal ? error.message : 'failed' });
+    }
+  };
+  const { PARTNER_DESK_BUILDER_ADDRESS: builder, PARTNER_DESK_APP_FEE_TENTHS_BP: fee } = ctx.env;
+  await check(
+    'database',
+    async () => ((await ctx.sql`SELECT 1 FROM partner_desk.__migrations LIMIT 1`).length === 1 ? 'migrated' : 'not migrated'),
+    (d) => d === 'migrated',
+  );
+  await check(
+    'app fee',
+    async () => (fee === undefined ? 'not set' : feePercent(fee)),
+    (d) => d !== 'not set',
+  );
+  const share = ctx.env.VENUE_WEIGHT_PER_MINUTE;
+  const small = share === undefined ? 'not set' : shareTooSmall(share);
+  checks.push({ name: 'request share', ok: small === null, detail: small ?? `${share} points a minute` });
+  await check("leader's part", async () => {
+    const { later, early, days, most, named } = leaderShares(ctx.env);
+    const [begun] = await ctx.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM partner_desk.early_leaders`;
+    return `up to ${sharePercent(later)}. Early leaders up to ${sharePercent(early)} for ${days} days: ${named.size} named, ${sure(begun).n} begun, at most ${most}`;
+  });
+  if (builder === undefined) checks.push({ name: 'fee account', ok: false, detail: 'not set' });
+  else {
+    const standing = ctx.venue.builderStanding(builder.toLowerCase());
+    let enough = false;
+    let standard = false;
+    await check(
+      'fee account balance',
+      async () => {
+        const { accountValue } = await standing;
+        enough = builderHasEnough(accountValue);
+        return `${formatAmount(accountValue)} USDC (needs 100)`;
+      },
+      () => enough,
+    );
+    await check(
+      'fee account mode',
+      async () => {
+        const { mode } = await standing;
+        standard = builderModeIsStandard(mode);
+        return mode;
+      },
+      () => standard,
+    );
+  }
+  return { ok: checks.every((c) => c.ok), network: networkOf(ctx), checks };
+}
+
+const networkOf = (ctx: Context): string =>
+  ctx.env.HL_API_URL === HL_TESTNET_API_URL ? 'Hyperliquid testnet' : 'FAKE venue on this machine';
+
+/** The page signs in the browser with the two small libraries viem itself uses. They are served from here, never from a CDN. */
+const viemRequire = createRequire(createRequire(import.meta.url).resolve('viem'));
+const LIBRARIES = {
+  curves: joinPath(dirname(realpathSync(viemRequire.resolve('@noble/curves/secp256k1'))), 'esm'),
+  hashes: joinPath(dirname(realpathSync(viemRequire.resolve('@noble/hashes/sha3'))), 'esm'),
+} as const;
+const libraryFile = (name: keyof typeof LIBRARIES, file: string): string =>
+  readFileSync(joinPath(LIBRARIES[name], file), 'utf8').replace(/from '@noble\/hashes\/(\w+)'/g, "from '/lib/hashes/$1.js'");
+
+const PAGE_FILES: Readonly<Record<string, readonly [string, string]>> = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/last-order.js': ['last-order.js', 'text/javascript; charset=utf-8'],
+  '/signing.js': ['signing.js', 'text/javascript; charset=utf-8'],
+  '/style.css': ['style.css', 'text/css; charset=utf-8'],
+};
+
+export async function buildApp(ctx: Context): Promise<FastifyInstance> {
+  const app = Fastify({ logger: { level: ctx.env.LOG_LEVEL }, bodyLimit: 32_768 });
+  /** Someone who never had a desk or a membership here, so nobody has checked that wallet yet. They have a small room of their own at the venue's limit. */
+  const isNew = async (account: string): Promise<boolean> =>
+    (
+      await ctx.sql`
+        SELECT 1 FROM partner_desk.desks WHERE leader = ${account}
+        UNION ALL SELECT 1 FROM partner_desk.members WHERE account = ${account} LIMIT 1`
+    ).length === 0;
+  /** A signed-in call. What it asks of the venue counts against this account's share, and preparing and placing orders have their own room. */
+  const signedIn =
+    <T>(run: (account: string, req: FastifyRequest, reply: FastifyReply) => Promise<T>, lane: 'person' | 'leaving' = 'person') =>
+    async (req: FastifyRequest, reply: FastifyReply): Promise<T> => {
+      const account = await accountOf(ctx, tokenOf(req));
+      const caller = lane !== 'leaving' && (await isNew(account)) ? ({ lane: 'stranger', account } as const) : { lane, account };
+      return onBehalfOf(caller, () => run(account, req, reply));
+    };
+  /** The room for orders is for those who can place one: nobody else can use it up. Finding out who that is can already be refused. */
+  const placing =
+    (account: string): AsCaller =>
+    async (run) =>
+      onBehalfOf((await isNew(account)) ? { lane: 'stranger', account } : await payerOf(ctx, account), run);
+  const lastRead = new Map<string, number>();
+
+  app.setErrorHandler((error, req, reply) => {
+    if (error instanceof Refusal) return reply.code(error.status).send(refusalBody(error.code, error.message, error.details));
+    const status = fieldOf(error, 'statusCode');
+    if (typeof status === 'number' && status < 500) return reply.code(status).send(refusalBody('request.invalid', messageOf(error)));
+    req.log.error({ err: error }, 'request failed');
+    return reply
+      .code(500)
+      .send(refusalBody('internal', 'Something went wrong here. Nothing about your order is assumed: read it again to see how it stands.'));
+  });
+  app.setNotFoundHandler((_req, reply) => reply.code(404).send(refusalBody('request.not_found', 'There is nothing at this address.')));
+  const open = openCalls(ctx);
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('cache-control', 'no-store').header('x-content-type-options', 'nosniff').header('referrer-policy', 'no-referrer');
+  });
+
+  app.get('/health', async () => ({ ok: true, service: ctx.env.SERVICE_NAME }));
+  app.get('/ready', async (_req, reply) => {
+    const ready = await readiness(ctx);
+    return reply.code(ready.ok ? 200 : 503).send(ready);
+  });
+  app.get('/v1/config', async () => ({
+    network: networkOf(ctx),
+    fake: ctx.env.HL_API_URL !== HL_TESTNET_API_URL,
+    venueUrl: ctx.env.HL_API_URL,
+    leaderShareMax: ctx.env.PARTNER_DESK_LEADER_SHARE_MAX ?? null,
+    testNetworks: [...BETA_TESTNET_CHAIN_IDS.keys()],
+  }));
+
+  app.post('/v1/session/challenge', async (req) => {
+    open(req);
+    return openChallenge(ctx, parsed(PARTNER_DESK_SESSION_CHALLENGE.input, req.body).address);
+  });
+  app.post('/v1/session', async (req) => {
+    open(req);
+    const input = parsed(PARTNER_DESK_SESSION_OPEN.input, req.body);
+    return openSession(ctx, input.nonce, input.signature);
+  });
+  app.post(
+    '/v1/session/end',
+    signedIn(async (_account, req) => {
+      await endSession(ctx, tokenOf(req));
+      return { ended: true };
+    }),
+  );
+  app.get(
+    '/v1/me',
+    signedIn(async (address) => {
+      const desks = await ctx.sql<{ id: string; name: string; inviteCode: string }[]>`
+        SELECT id, name, invite_code AS "inviteCode" FROM partner_desk.desks WHERE leader = ${address} ORDER BY created_ms`;
+      return {
+        address,
+        desks: [...desks],
+        leaderPart: await leaderPart(ctx, address),
+        ...(await membershipOf(ctx, address)),
+        approvalStillToSign: await waitingApproval(ctx, address),
+        orders: await recentOrders(ctx, address),
+      };
+    }),
+  );
+
+  app.post(
+    '/v1/desks',
+    signedIn(async (me, req) => createDesk(ctx, me, parsed(PARTNER_DESK_CREATE.input, req.body))),
+  );
+  app.get(
+    '/v1/desks/:id',
+    signedIn(async (me, req) => deskView(ctx, me, idOf(req, 'desk.not_found'))),
+  );
+  app.post(
+    '/v1/desks/:id/splits',
+    signedIn(async (me, req) =>
+      newSplit(ctx, { leader: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_NEW_SPLIT.input, req.body) }),
+    ),
+  );
+  app.get<{ Params: { code: string } }>('/v1/invites/:code', async (req) => {
+    open(req);
+    return readInvite(ctx, req.params.code);
+  });
+  app.post(
+    '/v1/desks/:id/members',
+    signedIn(async (me, req) =>
+      join(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_JOIN.input, req.body) }),
+    ),
+  );
+  app.post(
+    '/v1/desks/:id/members/me/split',
+    signedIn(async (me, req) =>
+      acceptSplit(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_ACCEPT_SPLIT.input, req.body) }),
+    ),
+  );
+  app.post(
+    '/v1/desks/:id/members/me/approval',
+    signedIn(async (me, req) =>
+      submitApproval(ctx, { account: me, deskId: idOf(req, 'approval.not_found'), input: parsed(PARTNER_DESK_APPROVE.input, req.body) }),
+    ),
+  );
+  app.post(
+    '/v1/desks/:id/members/me/leave',
+    signedIn(
+      async (me, req) =>
+        leave(ctx, { account: me, deskId: idOf(req, 'desk.not_found'), input: parsed(PARTNER_DESK_LEAVE.input, req.body) }),
+      'leaving',
+    ),
+  );
+
+  app.post(
+    '/v1/orders/prepare',
+    signedIn(async (me, req) => {
+      const key = req.headers['idempotency-key'];
+      const input = parsed(PARTNER_DESK_PREPARE_ORDER.input, req.body);
+      return prepareOrder(ctx, { account: me, key: typeof key === 'string' ? key : undefined, input, asCaller: placing(me) });
+    }),
+  );
+  app.post(
+    '/v1/orders/:id/submit',
+    signedIn(async (me, req) =>
+      submitOrder(ctx, {
+        account: me,
+        id: idOf(req, 'order.not_found'),
+        signed: parsed(PARTNER_DESK_SUBMIT_ORDER.input, req.body),
+        asCaller: placing(me),
+      }),
+    ),
+  );
+  app.get(
+    '/v1/orders/:id',
+    signedIn(async (account, req) => {
+      const id = idOf(req, 'order.not_found');
+      const order = await ownOrder(ctx, account, id);
+      const now = performance.now();
+      // However often a page or a bot asks, the venue is asked once in a while.
+      if (!order.settled && now - (lastRead.get(account) ?? Number.NEGATIVE_INFINITY) >= ctx.env.ORDER_READ_GAP_MS) {
+        if (lastRead.size > 10_000) lastRead.clear();
+        lastRead.set(account, now);
+        await settleAccount(ctx, account).catch((error: unknown) => ctx.warn('reading an order back failed', error));
+      }
+      return orderView(ctx, await ownOrder(ctx, account, id));
+    }),
+  );
+
+  app.get(
+    '/v1/desks/:id/statement',
+    signedIn(async (me, req, reply) => {
+      const desk = await ownDesk(ctx, me, idOf(req, 'desk.not_found'));
+      const query = parsed(PARTNER_DESK_STATEMENT.input, req.query);
+      const view = await statementFor(ctx, desk, query);
+      if (query.format !== 'csv') return view;
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', `attachment; filename="partner-desk-${view.from.slice(0, 10)}-to-${view.to.slice(0, 10)}.csv"`)
+        .send(statementCsv(view));
+    }),
+  );
+
+  for (const [path, [file, type]] of Object.entries(PAGE_FILES))
+    app.get(path, async (_req, reply) =>
+      reply
+        .header('content-type', type)
+        .header(
+          'content-security-policy',
+          `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' ${ctx.env.HL_API_URL}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+        )
+        .send(readFileSync(joinPath(PUBLIC_DIR, file))),
+    );
+  app.get<{ Params: { name: string; '*': string } }>('/lib/:name/*', async (req, reply) => {
+    const { name, '*': file } = req.params;
+    if ((name !== 'curves' && name !== 'hashes') || !/^(abstract\/)?[A-Za-z0-9_-]+\.js$/.test(file)) return reply.callNotFound();
+    try {
+      return reply.header('content-type', 'text/javascript; charset=utf-8').send(libraryFile(name, file));
+    } catch {
+      return reply.callNotFound();
+    }
+  });
+  return app;
+}

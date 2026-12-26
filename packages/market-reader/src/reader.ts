@@ -209,9 +209,9 @@ export class MarketReader {
     this.sends = new MinuteBudget(this.clock);
     this.charts = new Candles(
       {
-        ask: ({ coin, interval, startMs, endMs }, turn, signal) => {
-          const { answer, want } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, turn, signal);
-          return { answer: answer.then((rows) => this.rowsOf('candles', rows, candleOf)), want };
+        ask: (want, turn, signal) => {
+          const asked = this.info.ask({ type: 'candleSnapshot', ...want }, turn, signal);
+          return { ...asked, answer: asked.answer.then((rows) => this.rowsOf('candles', rows, candleOf)) };
         },
         waitMs: () => this.info.waitMs(),
       },
