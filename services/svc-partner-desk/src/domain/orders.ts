@@ -60,6 +60,8 @@ const silentSince = (order: OrderRow): Date | null => {
 
 /** What the member must know about an order whose story is not a simple one. */
 function noticeOf(ctx: Context, order: OrderRow): string | null {
+  if (order.state === 'unconfirmed' && order.placed_elsewhere)
+    return "This order went out from INTAFACED's own desk, and no clear answer came back. We are asking Hyperliquid about it. Please do not place it again.";
   if (order.state === 'unconfirmed' && order.signed_body === null)
     return 'This order was not signed in time, and nothing was sent from here. We only make sure that Hyperliquid does not have it either.';
   const silent = silentSince(order);
@@ -241,7 +243,7 @@ async function activeMember(tx: Tx, account: string) {
 
 async function mustHaveRoomForOne(ctx: Context, tx: Tx, account: string): Promise<void> {
   const [open] = await tx<{ n: number }[]>`
-    SELECT count(*)::int AS n FROM partner_desk.order_intents WHERE account = ${account} AND NOT settled AND signed_body IS NULL AND venue_order_id IS NULL`;
+    SELECT count(*)::int AS n FROM partner_desk.order_intents WHERE account = ${account} AND NOT settled AND NOT placed_elsewhere AND signed_body IS NULL AND venue_order_id IS NULL`;
   if (sure(open).n >= ctx.env.MAX_PREPARED_ORDERS)
     throw new Refusal(
       'order.too_many_prepared',

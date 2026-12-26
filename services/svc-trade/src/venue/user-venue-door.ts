@@ -105,6 +105,7 @@ import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
+import { partOf, withLeadersPart, type DeskAnswer, type LeaderPartNote, type LeaderParts } from '../partner-desk/desk-terms.js';
 import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
@@ -740,6 +741,8 @@ export interface UserVenueDoorDeps {
   readonly walletConnection?: VenueWalletConnectionGate;
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
   readonly guards?: ActionGuards;
+  /** What a leader's desk has of our fee. Absent: the switch is off (`TRADE_PARTNER_DESK_URL`), and every fee is ours alone. */
+  readonly leaderParts?: Pick<LeaderParts, 'of'>;
 }
 
 export interface BuilderFeeDiscounts {
@@ -752,6 +755,9 @@ export type BuilderFeeDiscount =
   | { readonly source: 'coupon'; readonly bps: number; readonly code: string; readonly voucherId: string }
   | { readonly source: 'rank'; readonly bps: number }
   | null;
+
+/** How old an answer about somebody's desk may be where it only shows a price. */
+const SHOWN_TERMS_MS = 10_000;
 
 /** External: A tenth of a basis point, scaled: the finest builder fee a venue takes (Hyperliquid's `f`). */
 const TENTH_BPS = parseAmount('0.1');
@@ -1088,15 +1094,14 @@ async function eachFee(intent: VenueIntent, fn: Parameters<typeof eachOrder>[1],
   return { ...intent, orders: [paid, ...rest.map((order) => ({ ...order, builderFee: paid.builderFee }))] };
 }
 
+function newOrdersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
+  if (intent.kind === 'place_order') return [intent];
+  if (intent.kind === 'replace_order') return [intent.order];
+  return intent.kind === 'place_orders' ? intent.orders : [];
+}
+
 function builderFeeBasesOf(intent: VenueIntent): Record<string, Amount> | null {
-  const orders =
-    intent.kind === 'place_order'
-      ? [intent]
-      : intent.kind === 'replace_order'
-        ? [intent.order]
-        : intent.kind === 'place_orders'
-          ? intent.orders
-          : [];
+  const orders = newOrdersOf(intent);
   const out: Record<string, Amount> = {};
   for (const o of orders) if (o.builderFee) out[o.clientOrderKey] = o.builderFee.feeBps;
   return Object.keys(out).length > 0 ? out : null;
@@ -1736,6 +1741,29 @@ export class UserVenueDoor {
       });
     }
     return { ...intent, builderFee: { builder: address, feeBps } };
+  }
+
+  /**
+   * Our fee as the owner's desk has it, and what is still to do about the leader's part. A desk is about perpetuals, and until real money is
+   * decided only a test network or a practice exchange carries a part. An action has one fee, so one that mixes coins and perpetuals can't.
+   */
+  private async forTheLeader(
+    venue: UserVenue,
+    intent: VenueIntent,
+    asked: Promise<DeskAnswer> | null,
+  ): Promise<{ intent: VenueIntent; leaderPart: LeaderPartNote | null }> {
+    const paying = newOrdersOf(intent).filter((order) => order.builderFee);
+    if (!asked || paying.length === 0 || !isTestVenue(venue.venue)) return { intent, leaderPart: null };
+    const kinds = await Promise.all(paying.map((order) => this.marketKind(venue, order.symbol)));
+    if (!kinds.includes('perpetual')) return { intent, leaderPart: null };
+    const answer = await asked;
+    const carried = kinds.includes('spot')
+      ? intent
+      : await eachOrder(intent, async (order) =>
+          order.builderFee ? { ...order, builderFee: withLeadersPart(order.builderFee, answer) } : order,
+        );
+    const fee = newOrdersOf(carried).find((order) => order.builderFee)?.builderFee ?? null;
+    return { intent: carried, leaderPart: partOf(fee, answer) };
   }
 
   async builderFeeFor(
@@ -2448,6 +2476,7 @@ export class UserVenueDoor {
   async preview(principal: Principal, owner: string, intent: VenueIntent) {
     if (intent?.kind !== 'place_order') invalid('preview takes an order intent (kind place_order)');
     assertPlaceIntent(intent);
+    const desk = this.deps.leaderParts?.of(owner, SHOWN_TERMS_MS) ?? null;
     const venue = await this.venue();
     const withFee = await this.withBuilderFee(venue, intent);
     let discountResult: { intent: PlaceUserOrderIntent; discount: BuilderFeeDiscount } | undefined;
@@ -2465,13 +2494,18 @@ export class UserVenueDoor {
       this.assertMarketProtection(venue, withFee),
       this.assertWithinReach(venue, withFee),
     ]);
-    const { intent: priced, discount } = discountResult ?? { intent: withFee, discount: null };
+    const { intent: discounted, discount } = discountResult ?? { intent: withFee, discount: null };
+    const feeOf = async (order: PlaceUserOrderIntent) => {
+      const { intent: carried } = await this.forTheLeader(venue, order, desk);
+      return carried.kind === 'place_order' ? carried : order;
+    };
+    const [priced, undiscounted] = [await feeOf(discounted), await feeOf(withFee)];
     const answered = await venue.preview(account ?? (await this.account(owner)), priced);
     return {
       ...answered,
       value: {
         ...answered.value,
-        builderFeeBps: withFee.builderFee ? withFee.builderFee.feeBps : null,
+        builderFeeBps: undiscounted.builderFee ? undiscounted.builderFee.feeBps : null,
         feeDiscount: discount,
       },
     };
@@ -3099,6 +3133,7 @@ export class UserVenueDoor {
       intent = { ...standing, destination, ...(chosen == null ? {} : { route: withdrawalRouteOf(chosen) }) };
     }
     this.assertWalletConnectionConfigured(intent, caller);
+    const desk = newOrdersOf(intent).length > 0 ? (this.deps.leaderParts?.of(ownerAddress) ?? null) : null;
 
     const parallelAdmission = intent.kind !== 'withdraw' && intent.kind !== 'usd_send';
     let sessionCheck: Promise<void> | null = null;
@@ -3265,6 +3300,8 @@ export class UserVenueDoor {
           (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take', identityGates?.rankFeeDiscountBps)).intent,
         true,
       );
+      const forLeader = await this.forTheLeader(venue, finalIntent, desk);
+      finalIntent = forLeader.intent;
       await this.assertConfirmed(confirmed(finalIntent), key);
       if (reviewedAt) {
         assertNotSentAlready(
@@ -3278,6 +3315,7 @@ export class UserVenueDoor {
         builderFeeBases: feeBases,
         guard,
         reviewedAt,
+        leaderPart: forLeader.leaderPart,
       });
     } catch (error) {
       await this.abandon(principal, key);

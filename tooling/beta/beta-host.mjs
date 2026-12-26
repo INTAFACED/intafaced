@@ -10,6 +10,7 @@ import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import { AGENTS_INVITE_PREFIX, TOKEN_RE, invitedPaths, readInvited, readRevoked, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
+import { ROOMS } from './beta-rooms-list.mjs';
 import { DEFAULT_PUSH_GATEWAY_PORT, ensurePushSecrets } from './beta-push-gateway.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
@@ -68,6 +69,7 @@ export function betaPaths(home = os.homedir()) {
     hold: path.join(root, 'hold.json'),
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
+    leadersPart: path.join(root, 'leaders-part'),
     voiceAssets: path.join(home, '.intafaced', 'voice-assets'),
     pushSecrets: path.join(root, 'state', 'push-gateway.json'),
     pushPid: path.join(root, 'state', 'run', 'push-gateway.json'),
@@ -89,6 +91,16 @@ export function betaUserVenue(paths) {
     return BETA_USER_VENUES[0];
   }
 }
+
+/** Whether an order on the desk carries the part of its owner's partner desk leader. Off until somebody says `leaders-part on` on the box. */
+const leadersPartOn = (paths) => {
+  try {
+    return fs.readFileSync(paths.leadersPart, 'utf8').trim() === 'on';
+  } catch {
+    return false;
+  }
+};
+const PARTNER_DESK = ROOMS.find((room) => room.service === 'svc-partner-desk');
 
 export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
 
@@ -151,7 +163,11 @@ function walkerEmail(raw) {
 }
 
 export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
-  const settings = { ...betaStackSettings(ceiling), LOCAL_STACK_USER_VENUE: betaUserVenue(paths) };
+  const settings = {
+    ...betaStackSettings(ceiling),
+    LOCAL_STACK_USER_VENUE: betaUserVenue(paths),
+    ...(PARTNER_DESK && leadersPartOn(paths) ? { LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${PARTNER_DESK.port}` } : {}),
+  };
   const email = ownerWalkEmail(paths);
   return email ? { ...settings, LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK: email } : settings;
 }
@@ -2699,6 +2715,15 @@ async function main(argv) {
     );
     return;
   }
+  if (cmd === 'leaders-part') {
+    const [want] = rest;
+    if (!want) return console.log(`leaders-part: ${leadersPartOn(paths) ? 'on' : 'off'}`);
+    if (want !== 'on' && want !== 'off') throw new Error(`leaders-part is on or off, not ${want}`);
+    fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(paths.leadersPart, `${want}\n`);
+    console.log(`leaders-part: ${want} from the next round, which restarts the stack`);
+    return;
+  }
   if (cmd === 'revoke') {
     const token = TOKEN_RE.test(rest[0] ?? '') ? rest[0] : viewerToken(rest[0]);
     if (!token) throw new Error("revoke needs the tester's Access email: beta-host.mjs revoke <email>");
@@ -2729,7 +2754,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | revoke <email>',
+    'usage: beta-host.mjs serve | round | move [<sha>] | back [<sha>] | hold [<sha> | --end] | check [--state <dir>] | status | fronts <folder> | testers [--json] | backup | stop | install | owner-walk <email> | owner-walk --clear | venue [hl-testnet|practice] | leaders-part [on|off] | revoke <email>',
   );
   process.exit(2);
 }

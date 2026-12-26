@@ -738,6 +738,7 @@ subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
 subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
 const venueMoneyJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'venue money job tick failed') });
 builderFeeWiring.scheduleJobs(venueMoneyJobs);
+userVenueWiring.partnerDesk?.schedule(venueMoneyJobs, userVenueDoors);
 const feedWatch = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'feed watch tick failed') });
 feedWatch.every('feed-watch', FEED_WATCH_INTERVAL_MS, async () => {
   const r = await runFeedWatchTick(sql);
