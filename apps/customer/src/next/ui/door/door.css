@@ -201,8 +201,16 @@
     gap: 8px;
   }
   & b {
+    flex: none;
     font-weight: 540;
     color: var(--w2);
+  }
+  /* What we ask takes more than a line: its name and its sign stand at the first one. */
+  & li:has(> span) {
+    align-items: start;
+  }
+  & span {
+    text-wrap: pretty;
   }
 }
 .dr .dr-two {

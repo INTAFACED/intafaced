@@ -24,7 +24,7 @@ import type { Visit } from './base/house';
 import { DeskEntry, listenForSide } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
-import { openSize } from './base/size';
+import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { openWay, type Way } from './desk-way';
@@ -71,6 +71,8 @@ const bring = <K extends NextPage>(is: K): Promise<void> => {
       delete loading[is];
     }));
 };
+/** The desk's own first reads and drawing go before it. */
+const DOOR_AFTER_MS = 1_500;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -81,7 +83,9 @@ const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 }
 const PHONE_PAGE = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 /** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
 const small = (): boolean => Math.min(screen.width, screen.height) < NARROW || innerWidth < NARROW;
-const productOf = (at: Visit): Product => (small() ? 'phone' : at.room === 'desk' ? 'desk' : 'home');
+/** `back`: where the door leads back to. It lies over that room, so whoever signs in from the desk still sees the desk. */
+const productOf = (at: Visit, back = at.room === 'door' ? backFrom(location) : null): Product =>
+  small() ? 'phone' : (at.room === 'door' ? behind(back, false) : at).room === 'desk' ? 'desk' : 'home';
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
 export function comeAlong(): void {
   const at = visitAt(location),
@@ -125,7 +129,15 @@ function next(at: Visit, was: Now | null): Now {
 }
 /** What goes away is drawn a moment longer, so that it can go. */
 const GOES_MS = 320;
-function Leaves({ on, children }: { on: boolean; children: ReactNode }) {
+function Leaves({
+  on,
+  size,
+  children,
+}: {
+  on: boolean;
+  /** The desk is drawn smaller than the door, which keeps its own size. */ size: number;
+  children: ReactNode;
+}) {
   const kept = useRef<ReactNode>(null),
     [stays, keep] = useState(on);
   if (on) kept.current = children;
@@ -138,7 +150,7 @@ function Leaves({ on, children }: { on: boolean; children: ReactNode }) {
     return () => clearTimeout(over);
   }, [on]);
   return on || stays ? (
-    <div className={on ? undefined : 'ov-gone'} inert={!on}>
+    <div className={on ? undefined : 'ov-gone'} inert={!on} style={size === 1 ? undefined : { zoom: size }}>
       {kept.current}
     </div>
   ) : null;
@@ -161,6 +173,7 @@ const leaveAccount = (): void =>
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
+  const size = useSyncExternalStore(pageSize.watch, pageSize.read);
   const [now, stand] = useState(() => next(visitAt(location), null)),
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
@@ -218,11 +231,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     }
   }, [kept.scope, kept.home, kept.desk, nextScope, nextHome, nextDesk, now.is]);
   const lastHomeRoom = useRef<Visit>(now.is === 'home' ? now.room : { room: 'home' });
-  const lastDeskAt = useRef<Visit>(now.is === 'desk' ? now.at : { room: 'desk' });
+  const lastDeskAt = useRef<Visit>({ room: 'desk' });
   if (now.is === 'home') lastHomeRoom.current = now.room;
-  if (now.is === 'desk') lastDeskAt.current = now.at;
-  // The list of markets says whether this is the practice exchange.
-  const known = usePart(plug.markets, (all) => all.length > 0);
+  if (now.is === 'desk') lastDeskAt.current = atDoor ? now.room : now.at;
   const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
@@ -241,6 +252,14 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       gone = true;
     };
   }, [first, missing]);
+  // Whoever isn't signed in may press "Sign in" next: the form's files come once the desk stands, and never before it.
+  const visits = usePart(plug.who, (who) => who.as === 'visitor'),
+    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known' && visits.value;
+  useEffect(() => {
+    if (!readies) return;
+    const soon = setTimeout(() => void bring('door').catch(() => undefined), DOOR_AFTER_MS);
+    return () => clearTimeout(soon);
+  }, [readies]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay();
@@ -287,9 +306,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [],
   );
-  const go = useCallback((at: Visit, step: () => void) => {
+  const go = useCallback((at: Visit, step: () => void, back?: string) => {
     const turn = ++nav.current,
-      is = productOf(at),
+      is = productOf(at, back),
       door = at.room === 'door',
       target = door ? 'door' : is;
     opening.current?.cancel();
@@ -341,8 +360,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const leave = useCallback(
     (to: Visit) => {
       // It leads back to where they are now.
-      if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)));
-      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)));
+      const from = location.pathname + location.search + location.hash;
+      if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)), from);
+      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)), from);
       const at = whereIs(to);
       go(at, () => history.pushState(null, '', hrefOf(at)));
     },
@@ -375,6 +395,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   );
   /** The address follows the desk's market. It stays one step of the browser's back, and whatever else it says stays in it. */
   const moved = useCallback((at: Visit) => {
+    // Under the door the address is the door's.
+    if (doorIs.current) return;
     if (at.market) {
       const url = new URL(location.href);
       url.searchParams.set('symbol', at.market);
@@ -412,7 +434,15 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             {keptNow.desk && Desk ? (
               <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
-                  <Desk {...house} scope={scope} version={1} bolder at={now.is === 'desk' ? now.at : lastDeskAt.current} here={moved} />
+                  <Desk
+                    {...house}
+                    scope={scope}
+                    version={1}
+                    bolder
+                    at={lastDeskAt.current}
+                    here={moved}
+                    under={now.is === 'desk' && atDoor}
+                  />
                 </DeskEntry.Provider>
               </Activity>
             ) : null}
@@ -433,7 +463,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         )}
         {atDoor ? null : <Picking plug={plug} />}
       </Suspense>
-      <Leaves on={atDoor && !missing}>
+      <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>
         <Suspense fallback={null}>
           <AtTheDoor
             door={door}
@@ -445,7 +475,6 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             leave={lookAround}
             alone={!stands}
             brings={brings.is === 'known' && brings.value}
-            asks={known.is === 'known' && plug.mode !== 'practice'}
           />
         </Suspense>
       </Leaves>

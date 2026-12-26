@@ -145,7 +145,7 @@ function Name({
 }
 
 /** Making an account begins like signing in, with an address and a code: only the right code says whether the address is new. */
-function Fresh({ at, enter, turn, brings, asks }: AtName & { brings: boolean; asks: boolean }): JSX.Element {
+function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.Element {
   const [email, setEmail] = useState(() => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? ''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
@@ -172,12 +172,11 @@ function Fresh({ at, enter, turn, brings, asks }: AtName & { brings: boolean; as
           <Icon of="mail" />
           <b>Your address</b> a code by mail shows it is yours
         </li>
-        {asks ? (
-          <li>
-            <Icon of="person" />
-            <b>About you</b> only what we need to know
-          </li>
-        ) : null}
+        <li>
+          <Icon of="person" />
+          <b>About you</b>
+          <span>full name, birth date, nationality, country, whether you are a US person, and a password you choose</span>
+        </li>
         <li>
           <Icon of="wallet" />
           <b>Your wallet</b> your own: we can’t open it
@@ -414,7 +413,6 @@ export function Step({
   gotIn,
   goOn,
   brings,
-  asks,
 }: {
   at: Door;
   door: AtDoor;
@@ -423,7 +421,6 @@ export function Step({
   gotIn: boolean;
   goOn(at: In): void;
   brings: boolean;
-  asks: boolean;
 }): JSX.Element | null {
   const { enter } = door,
     back = backIn(at, part, door, turn);
@@ -436,7 +433,7 @@ export function Step({
   switch (at.at) {
     case 'name':
       return part === 'new' ? (
-        <Fresh at={at} enter={enter} turn={turn} brings={brings} asks={asks} />
+        <Fresh at={at} enter={enter} turn={turn} brings={brings} />
       ) : (
         <Name at={at} enter={enter} turn={turn} gotIn={gotIn} />
       );

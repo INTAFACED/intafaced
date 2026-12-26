@@ -533,7 +533,7 @@ describe('places.ts routing, auth and open-redirect invariants (#17790, #17655, 
     expect(behind(hrefOf({ room: 'coin', part: 'SOL' }), false)).toEqual({ room: 'coin', part: 'SOL' });
     expect(behind(hrefOf({ room: 'money' }), false)).toEqual({ room: 'home' });
     expect(behind(hrefOf({ room: 'money' }), true)).toEqual({ room: 'money' });
-    expect(behind(hrefOf({ room: 'desk' }), true)).toEqual({ room: 'home' });
+    expect(behind(hrefOf({ room: 'desk', market: 'ETH-PERP' }), true)).toEqual({ room: 'desk', market: 'ETH-PERP' });
     expect(behind(null, false)).toEqual({ room: 'home' });
 
     expect(visitAt({ pathname: '/help', search: '' })).toEqual({ room: 'account', part: 'support' });

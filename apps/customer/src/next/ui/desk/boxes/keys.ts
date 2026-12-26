@@ -56,7 +56,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       if (
         e.defaultPrevented ||
         e.isComposing ||
-        globalThis.document.querySelector('.summit dialog[open]') ||
+        globalThis.document.querySelector('.summit dialog[open], .summit .workArea[inert]') ||
         document.querySelector('.summit dialog[open]')
       )
         return;
