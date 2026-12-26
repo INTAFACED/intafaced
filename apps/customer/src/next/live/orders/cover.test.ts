@@ -71,7 +71,12 @@ describe('an order that adds to a position with a stop', () => {
     const wide = (await reviewed(tab, open('0.1', '47000', { target: '56000' }))).preview;
     expect(wide.exits).toMatchObject({ stop: '48000' });
     expect(stopOf(wide)).toMatchObject({ at: '47000', makes: wide.ownIfStop });
-    expect(targetOf(wide)).toEqual({ at: '56000', makes: wide.ownIfTarget, held: false });
+    expect(targetOf(wide)).toEqual({
+      at: '56000',
+      makes: wide.filled!.ifTarget,
+      held: false,
+      limit: { price: wide.worst, makes: wide.ownIfTarget },
+    });
   });
 
   // Catches: the target of the part held before standing on the review of an order it doesn't belong to, with a dash for what it makes (#17746).
@@ -89,9 +94,9 @@ describe('an order that adds to a position with a stop', () => {
     });
     const { preview } = await reviewed(tab, open('0.1', '49500'));
     expect(preview.exits?.target).toBe('56000');
-    expect(targetOf(preview)).toEqual({ at: null, makes: null, held: true });
+    expect(targetOf(preview)).toEqual({ at: null, makes: null, held: true, limit: null });
     const alone = (await reviewed(await holding(exchange()), open('0.1', '49500'))).preview;
-    expect(targetOf(alone)).toEqual({ at: null, makes: null, held: false });
+    expect(targetOf(alone)).toEqual({ at: null, makes: null, held: false, limit: null });
   });
 
   // Catches: a part that is open without a stop although the person never chose that.

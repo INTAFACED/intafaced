@@ -111,6 +111,11 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
+        {target.limit ? (
+          <Pair name={STOP_SAYS.limit(priced(m, target.limit.price))} t={tone(target.limit.makes)}>
+            {makes(target.limit.makes)}
+          </Pair>
+        ) : null}
         {v.fee ? <Pair name="Fee">{costs(v.fee)}</Pair> : null}
         {v.arrives ? <Pair name="You get">{arrives(v.arrives)}</Pair> : null}
       </dl>

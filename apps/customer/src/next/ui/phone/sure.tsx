@@ -193,6 +193,12 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,
               )
             : null}
+          {target.limit
+            ? fact(
+                STOP_SAYS.limit(priced(m, target.limit.price)),
+                <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>,
+              )
+            : null}
           {past.target ? fact(STOP_SAYS.since, <span className={tone(past.target)}>{makes(past.target)}</span>) : null}
           {own ? (
             <>

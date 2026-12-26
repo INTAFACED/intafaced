@@ -474,6 +474,11 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
+            {target.limit ? (
+              <Fact name={STOP_SAYS.limit(priced(m, target.limit.price))}>
+                <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>
+              </Fact>
+            ) : null}
             {past.target ? (
               <Fact name={STOP_SAYS.since}>
                 <span className={tone(past.target)}>{makes(past.target)}</span>

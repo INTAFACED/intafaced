@@ -158,6 +158,7 @@ export function Ends({
               <Sentences
                 of={[
                   [`${near ? 'from now, ' : ''}at ${priced(m, t)}`],
+                  ...(target.limit ? [[STOP_SAYS.limit(priced(m, target.limit.price)), makes(target.limit.makes)] as const] : []),
                   ...(past.target ? [[STOP_SAYS.since, makes(past.target)] as const] : []),
                 ]}
               />
