@@ -133,7 +133,7 @@ export function decisionLabel(decision: ReplayDecision, fallback?: string): stri
   }
 }
 
-/** Natural gerund phrase for the receipt's leading sentence: "Closing everything", "Setting a BTC stop at $49,754". */
+/** Natural gerund phrase for the receipt's leading sentence: "Closing everything", "Setting a stop on BTC at $49,754". */
 export function decisionGerund(decision: ReplayDecision, fallback?: string): string {
   if (!decision) return 'Doing nothing';
   switch (decision.kind) {
@@ -141,10 +141,10 @@ export function decisionGerund(decision: ReplayDecision, fallback?: string): str
       return 'Closing everything';
     case 'protect': {
       const c = coinOf(decision.symbol);
-      if (decision.stopAction === 'set' && decision.stopPrice) return `Setting a ${c} stop at ${px(decision.stopPrice)}`;
+      if (decision.stopAction === 'set' && decision.stopPrice) return `Setting a stop on ${c} at ${px(decision.stopPrice)}`;
       if (decision.stopAction === 'entry') return `Moving the ${c} stop to entry`;
       if (decision.stopAction === 'none') return `Removing the ${c} stop`;
-      if (decision.targetAction === 'set' && decision.targetPrice) return `Setting a ${c} target at ${px(decision.targetPrice)}`;
+      if (decision.targetAction === 'set' && decision.targetPrice) return `Setting a target on ${c} at ${px(decision.targetPrice)}`;
       if (decision.targetAction === 'none') return `Removing the ${c} target`;
       return fallback || `Updating ${c} exits`;
     }

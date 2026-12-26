@@ -775,20 +775,22 @@ export function ReplayRoom({
     positionsHeld =
       scenario && scenario.positions.length > 1 ? (
         <div className="rp-ph-swipe" role="tablist" aria-label="Open positions">
-          {scenario.positions.map((p) => (
-            <button
-              key={p.symbol}
-              type="button"
-              role="tab"
-              className="rp-ph-chip"
-              aria-selected={selectedSymbol === p.symbol}
-              onClick={() => setSelectedSymbol(p.symbol)}
-            >
-              <Face of={coinOf(p.symbol)} />
-              <span className="rp-chip-sym">{coinOf(p.symbol)}</span>
-              <span className={deltaTone(p.unrealisedPnl)}>{signedUsd(p.unrealisedPnl)}</span>
-            </button>
-          ))}
+          {[...scenario.positions]
+            .sort((a, b) => Number(b.symbol === scenario.primaryMarket) - Number(a.symbol === scenario.primaryMarket))
+            .map((p) => (
+              <button
+                key={p.symbol}
+                type="button"
+                role="tab"
+                className="rp-ph-chip"
+                aria-selected={selectedSymbol === p.symbol}
+                onClick={() => setSelectedSymbol(p.symbol)}
+              >
+                <Face of={coinOf(p.symbol)} />
+                <span className="rp-chip-sym">{coinOf(p.symbol)}</span>
+                {four ? null : <span className={deltaTone(p.unrealisedPnl)}>{signedUsd(p.unrealisedPnl)}</span>}
+              </button>
+            ))}
         </div>
       ) : null;
   const WrapPane = phone ? PhonePane : GlassPane;
