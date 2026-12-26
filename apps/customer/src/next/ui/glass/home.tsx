@@ -49,7 +49,7 @@ import { AllEnds } from '../columns/all-ends.tsx';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useWhy } from '../columns/state.tsx';
-import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
+import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
@@ -404,9 +404,9 @@ const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean
     whole = known(usePart(seenOf(plug).account, () => true)) === true,
     all = whole && parts.every((x) => x.tenths !== null) ? parts : [],
     width = (x: (typeof all)[number]) => Number(x.tenths),
-    away = useAt(() => '–'),
     big = all.filter((x) => width(x) > 28),
-    rest = all.filter((x) => width(x) <= 28);
+    rest = all.filter((x) => width(x) <= 28),
+    away = useAt((t) => shareAt(t, ...rest.map((x) => x.id)));
   if (!all.length || (hideDollars && all.some((x) => x.id === 'USDC' && x.tenths === 1000n))) return null;
   return (
     <div className="vial">
@@ -440,12 +440,19 @@ function Part({ id, v, of }: { id: string; v: number; of: string }): JSX.Element
   return <i style={{ flexGrow: Math.max(0.0001, at === null ? v : Number(at)), '--of': of } as CSSProperties} />;
 }
 function Share({ id, now }: { id: string; now: string }): JSX.Element {
-  const at = useAt((t) => {
-    const v = t.of(id),
-      m = t.made();
-    return !m || v === null ? '–' : `${((v / m.sum) * 100).toFixed(1)}%`;
-  });
+  const at = useAt((t) => shareAt(t, id));
   return <>{at ?? now}</>;
+}
+/** How much of everything these were at another moment, together. */
+function shareAt(t: Pick<Times, 'of' | 'made'>, ...ids: readonly string[]): string {
+  const m = t.made();
+  let sum = 0;
+  for (const id of ids) {
+    const v = t.of(id);
+    if (v === null) return '–';
+    sum += v;
+  }
+  return m ? `${((sum / m.sum) * 100).toFixed(1)}%` : '–';
 }
 
 const NeedLine = ({ n }: { n: Need }): JSX.Element => {

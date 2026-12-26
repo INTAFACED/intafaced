@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { ifMoved, withWaits } from '../../base/if-moved.ts';
 import { toPixel } from '../../base/dec.ts';
 import type { Holding } from '../../plug.ts';
-import { coinsThere, sampleShare } from './times.tsx';
+import { coinsThere, leftFor, sampleShare } from './times.tsx';
 
 const btc = (where: Holding['where'], price = '100') => ({ asset: 'BTC', amount: '1', price, value: price, where });
 const noTrades = (): never => {
@@ -58,4 +58,15 @@ it('preserves a small place in a large historical balance and rejects an undefin
   expect(sampleShare(2e18, '0.49', '1000000000000000000')).toBe(0.98);
   expect(sampleShare(0, '0', '0')).toBe(0);
   expect(sampleShare(100, '0', '0')).toBeNull();
+});
+
+// Catches: rows of the past view that don't add up to the total above them, and a dash for the dollars in trading of a new account (#18908).
+it('gives the dollars in trading of then as what is left of the total, unless the record says that a piece is missing', () => {
+  expect(leftFor(8920.67, 125, 8792)).toBeCloseTo(8795.67, 6);
+  expect(leftFor(8920.67, 125, null)).toBeCloseTo(8795.67, 6);
+  expect(leftFor(8920.67, null, 8792)).toBe(8792);
+  expect(leftFor(null, 125, null)).toBeNull();
+  // A coin that nobody listed would hide in the dollars.
+  expect(leftFor(8920.67, 125, 8000)).toBe(8000);
+  expect(leftFor(100, 125, null)).toBeNull();
 });
