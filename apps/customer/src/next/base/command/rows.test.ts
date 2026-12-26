@@ -1184,6 +1184,7 @@ it('never offers price alerts on this device in the command list', () => {
 it('offers pulling stops closer with the new loss, or shrinking the heaviest trade when no stop set can hold, in "Am I safe?"', () => {
   const prepareStop = vi.fn();
   const review = vi.fn();
+  const BTC = partial<Market>({ ...ETH, id: 'BTC-PERP', base: 'BTC', name: 'Bitcoin' });
   const btcStop: Position = {
     ...ethPos,
     market: BTC.id,
@@ -1207,6 +1208,7 @@ it('offers pulling stops closer with the new loss, or shrinking the heaviest tra
 
   // Case 1: pulling stops closer fixes the pot -> button shows the new loss and opens the prefilled stop editor.
   const plugTighten = basePlug({
+    markets: live([ETH, BTC]),
     positions: live([btcStop, ethStop]),
     dangers: live([]),
     lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
@@ -1244,6 +1246,7 @@ it('offers pulling stops closer with the new loss, or shrinking the heaviest tra
 
   // Case 2: no set of stops can hold -> says so and offers shrinking the heaviest trade through the standard review.
   const plugShrink = basePlug({
+    markets: live([ETH, BTC]),
     positions: live([btcStop, ethStop]),
     dangers: live([]),
     lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),

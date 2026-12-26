@@ -503,9 +503,17 @@ function shareForClose(size: Amount, close: Amount, step: Amount): Amount {
  */
 export function shrinkHeaviestOf(pot: Pot, fits: Facts['fits']): ShrinkOffer | null {
   if (pot.rows.length === 0) return null;
+  const activeStopsOf = (r: Row): readonly Sure[] => (isCovered(r) ? r.outs : r.fell);
+  const weightOf = (r: Row): Amount => {
+    if (isCovered(r)) return takes(r);
+    if (r.fell.length > 0) {
+      return takes({ ...r, outs: r.fell, loose: r.loose.filter((x) => !r.fell.includes(x)) });
+    }
+    return takesAtWorst(r);
+  };
   const ranked = [...pot.rows].sort((a, b) => {
-    const wa = takesAtWorst(a);
-    const wb = takesAtWorst(b);
+    const wa = weightOf(a);
+    const wb = weightOf(b);
     if (wa !== wb) return wa > wb ? -1 : 1;
     const va = valueAt(a.pos, a.mark);
     const vb = valueAt(b.pos, b.mark);
@@ -519,8 +527,10 @@ export function shrinkHeaviestOf(pot: Pot, fits: Facts['fits']): ShrinkOffer | n
   const totalLots = size / step;
   const othersTakes = total(
     pot.rows.filter((r) => r !== heaviest),
-    takesAtWorst,
+    weightOf,
   );
+  const activeStops = activeStopsOf(heaviest);
+  const extraLoose = heaviest.loose.filter((x) => !activeStops.includes(x));
   const closeFee = (closeSize: Amount): Amount => feeOn(heaviest.market, mul(closeSize, heaviest.mark));
   const scaledTakes = (keepSize: Amount): Amount => {
     if (keepSize <= 0n) return 0n;
@@ -529,10 +539,10 @@ export function shrinkHeaviestOf(pot: Pot, fits: Facts['fits']): ShrinkOffer | n
       size: keepSize,
       cost: (heaviest.pos.cost * keepSize) / size,
     };
-    if (!isCovered(heaviest)) return valueAt(pos, heaviest.mark);
+    if (activeStops.length === 0) return valueAt(pos, heaviest.mark);
     // Reduce-only stops stay capped at the smaller position size.
-    const outs = heaviest.outs.map((o) => ({ ...o, size: min(o.size, keepSize) }));
-    const loose = heaviest.loose.map((o) => ({ ...o, size: min(o.size, keepSize) }));
+    const outs = activeStops.map((o) => ({ ...o, size: min(o.size, keepSize) }));
+    const loose = extraLoose.map((o) => ({ ...o, size: min(o.size, keepSize) }));
     const other = heaviest.other.map((o) => ({ ...o, size: min(o.size, keepSize) }));
     return takes({ ...heaviest, pos, outs, loose, other });
   };
