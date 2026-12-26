@@ -323,6 +323,10 @@ const wordRow = (s: Seen, w: Word): Row => ({
   word: w.word,
 });
 
+/** Whoever makes an account beside one that they only look at has a copy of it by itself (`live/copy/visitor.ts`). */
+const COMES_ALONG = 'A new account starts with a copy of this one.';
+const ORDERS =
+  /\b(?:buy|sell|long|short|close|flatten|exit|flip|reverse|cancel|stops?|auto-?(?:sell|close)|targets?|limit|alert|withdraw|send|move|leverage)\b/;
 const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what' } as const;
 const GONE = 'Not there any more.';
 
@@ -872,7 +876,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
       });
   if (signIn) {
     // Beside an account they only look at, the same step brings it along: whoever makes an account has a copy of it by itself.
-    const note = borrowedNow(s.plug)?.borrowed ? 'A new account starts with a copy of this one.' : 'This needs your account.';
+    const note = borrowedNow(s.plug)?.borrowed ? COMES_ALONG : 'This needs your account.';
     hits.push({ part: 'line', row: { ...signIn, note }, tier: -2, weight: 0 });
   } else if (line) {
     const t = line.thing as Line;
@@ -1049,6 +1053,13 @@ export function find(s: Seen, raw: string): readonly Group[] {
       const found = find(s, less);
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
+  }
+  // On the desk of an account that they only look at no order is read, because none can be sent. The words for one lead to where their own can be.
+  if (s.plug.borrowed && !hits.some((h) => h.part !== 'help') && ORDERS.test(typed) && !soundsLikeQuestion(text)) {
+    const enter = offers.find((x) => x.row.id === 'do:in')?.row,
+      leave = steps(s).find((x) => x.row.id === 'step:mine')?.row;
+    if (enter) hits.push({ part: 'line', row: { ...enter, note: COMES_ALONG }, tier: -2, weight: 0 });
+    else if (leave) hits.push({ part: 'line', row: { ...leave, note: 'Then your own orders can be sent.' }, tier: -2, weight: 0 });
   }
   // "Again" says nothing new beside the very thing it would do again.
   const again = hits.find((h) => h.row.id === 'step:again');
