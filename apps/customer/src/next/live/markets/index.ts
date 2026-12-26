@@ -3,6 +3,7 @@ import type { Candle, Known, Live, Market, MarketId, Position, Quote, Time, Trad
 import type { Asset, Back, Board, Facts, MarketsPart, Moved, Paths } from '../../plug/markets';
 import { asKnown } from '../market';
 import { all, has, live, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { farthestDays, type FarthestDays } from '../../base/worst-day';
 import type { Untold } from '../trades-of';
 import { assetsOf, find } from './assets';
 import { boardOf, factsOf, pathsOf, type Kept } from './board';
@@ -19,6 +20,8 @@ export interface MarketReads {
   slices: Store<Answer<Pasts['slices']>>;
   /** One market's own days, by the exchange. Asked only where our service keeps none. */
   candles(market: MarketId): Store<Known<readonly Candle[]>>;
+  /** One market's days of the past year, with their highest and lowest prices. */
+  year(market: MarketId): Store<Answer<Parameters<typeof farthestDays>[0]>>;
   positions: Store<Known<readonly Position[]>>;
   trades: Store<Known<readonly Trade[]>>;
   untold: Store<Known<readonly Untold[]>>;
@@ -149,8 +152,10 @@ export function createMarkets(reads: MarketReads): MarketPart {
         const kept = has(days) && pastOf(days.value, one.value) !== null;
         if (!kept && !has(days) && days.missing === 'loading') return LOADING;
         const own: Answer<readonly Candle[]> = kept ? { value: [], at: days.at } : asKnown(get(reads.candles(one.value.main)));
+        const year = get(reads.year(one.value.main));
+        const far: FarthestDays | null = has(year) ? farthestDays(year.value, reads.now()) : null;
         return all([own, list, quotes], (candles, every, now) =>
-          factsOf(one.value, every, now, { pasts: past(get), now: reads.now(), candles, prices: get(reads.prices) }),
+          factsOf(one.value, every, now, { pasts: past(get), now: reads.now(), candles, prices: get(reads.prices), far }),
         );
       },
     ),

@@ -2,12 +2,13 @@
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { Known } from '../../plug';
 import type { MarketsPart } from '../../plug/markets';
+import { dailyBars } from '../../base/worst-day';
 import * as account from '../account';
 import * as market from '../market';
 import { holdings } from '../money';
 import { everySold as sold, everyTrade as trades, everyUntold as untold } from '../money/rooms';
-import { owner, userId } from '../services';
-import { derive, type Store } from '../store';
+import { answered, owner, userId } from '../services';
+import { derive, has, perKey, type Store } from '../store';
 import { createAway } from './away';
 import { createMarkets, type MarketPart } from './index';
 import { everySlice, usualDays } from './pasts';
@@ -38,7 +39,13 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
   const { positions, fills, past } = account;
   const { markets, quotes, prices } = market;
   const candles = (id: string) => market.candles(id, '1d');
-  const pasts = { days: usualDays, slices: everySlice, candles };
+  const year = perKey((id) =>
+    derive((get) => {
+      const past = answered(get(market.pastPrices(`${id} 1d`)));
+      return has(past) ? { ...past, value: dailyBars(past.value) } : past;
+    }),
+  );
+  const pasts = { days: usualDays, slices: everySlice, candles, year };
   const part = createMarkets({ markets, quotes, prices, ...pasts, positions, trades, untold, sold, now: Date.now });
   const { away, start } = createAway({
     userId,

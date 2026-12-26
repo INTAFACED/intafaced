@@ -147,6 +147,7 @@ export interface Usual {
 }
 export interface Facts {
   usual: readonly Usual[]; // a day, a week, a month
+  /** The day of the past year on which its price went farthest up, and down, from the close before (`farthestDays` in `base/worst-day.ts`). */
   best: { at: Time; change: Dec } | null;
   worst: { at: Time; change: Dec } | null;
   /** What moves most like it, and what moves most against it. "0.84" is very alike. */

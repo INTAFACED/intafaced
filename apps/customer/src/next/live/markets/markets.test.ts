@@ -1,3 +1,4 @@
+import { worstDayFromBars, type DailyPriceBar } from '../../base/worst-day';
 import { describe, expect, it } from 'vitest';
 import { encodeCompactMarketDays, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
@@ -58,6 +59,7 @@ function shelf(
   quotes: Readonly<Record<MarketId, Quote>>,
   kept: Pasts['days'] = {},
   lines: Pasts['slices'] = {},
+  year: readonly DailyPriceBar[] = [],
 ) {
   const reads = {
     markets: cell<readonly Market[]>(known(markets)),
@@ -66,6 +68,7 @@ function shelf(
     days: { read: (): Answer<Pasts['days']> => ({ value: kept, at: NOW }), watch: () => () => undefined },
     slices: { read: (): Answer<Pasts['slices']> => ({ value: lines, at: NOW }), watch: () => () => undefined },
     candles: () => cell<readonly Candle[]>({ is: 'unknown', why: 'No candles.' }),
+    year: () => ({ read: (): Answer<readonly DailyPriceBar[]> => ({ value: year, at: NOW }), watch: () => () => undefined }),
     positions: cell<readonly Position[]>(known([])),
     trades: cell<readonly Trade[]>(known([])),
     untold: cell<readonly Untold[]>(known([])),
@@ -285,6 +288,29 @@ describe('finding a market', () => {
     expect(found('stx')).toHaveLength(2);
     expect(found('  ')).toEqual([]);
   });
+});
+
+// Catches: "Worst day −16.3%" on the page of a coin and 24% for the same coin in the search: one counted to the close, the other to the lowest price.
+it('counts the worst day of a coin’s page where the search counts it, from the close before to the lowest price', () => {
+  const year = Array.from({ length: 30 }, (_, i): DailyPriceBar => ({
+    t: TODAY - (30 - i) * DAY,
+    open: '100',
+    high: '103',
+    low: '98',
+    close: '100',
+  }));
+  year[12] = { ...year[12]!, low: '76', close: '84' };
+  year[13] = { ...year[13]!, open: '84', high: '100', low: '83' };
+  const kept = { 'BTC-PERP': days(year.map((one) => one.close)) };
+  const facts = valueOf(
+    shelf(THREE, { 'BTC-PERP': quote('110') }, kept, {}, year)
+      .part()
+      .facts('BTC')
+      .read(),
+  );
+  expect(facts?.worst).toEqual({ at: year[12]!.t, change: `-${worstDayFromBars(year, NOW).down}` });
+  expect(facts?.worst?.change).toBe('-0.24');
+  expect(facts?.best).toMatchObject({ at: year[13]!.t, change: worstDayFromBars(year, NOW).up });
 });
 
 describe('what one asset did for a person', () => {
