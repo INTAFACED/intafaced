@@ -17,7 +17,7 @@ const FAILED: Readonly<Record<NonNullable<Reading['failure']>, { readonly why: C
   nothing_there: { why: 'nothing there', words: 'Hyperliquid says there is nothing on this address.' },
   nothing_to_copy: {
     why: 'nothing to copy',
-    words: 'What this address holds is in vaults, in staking, in predictions or in coins we don’t have yet. None of it can be copied.',
+    words: 'What this address holds is in vaults, staking, predictions or coins we don’t have yet.',
   },
   no_answer: { why: 'no answer', words: 'Hyperliquid didn’t answer. Nothing has changed here. Try again.' },
   unreadable: { why: 'unreadable', words: 'Something in this account can’t be read yet. Nothing has changed here.' },
