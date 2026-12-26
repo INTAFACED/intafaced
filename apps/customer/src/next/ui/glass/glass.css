@@ -1066,13 +1066,20 @@ body {
     width: 62px;
     color: var(--w3);
   }
-  /* The price is what it waits for: where it has no room beside the name it stands whole under it. */
+  & .name {
+    font-weight: 480;
+  }
+  &.timed .far {
+    color: var(--w1);
+  }
+}
+/* The price is what it waits for: where it has no room beside the name it stands whole under it. */
+.home .coming .soon {
   & .name {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: 7px;
-    font-weight: 480;
     line-height: 15px;
   }
   & .name > span {
@@ -1085,12 +1092,9 @@ body {
     margin: 0;
     line-height: 13px;
   }
-  &.timed .far {
-    color: var(--w1);
-  }
 }
 @media (max-width: 1300px) {
-  .home .soon .far {
+  .home .coming .soon .far {
     width: auto;
     min-width: 40px;
   }
