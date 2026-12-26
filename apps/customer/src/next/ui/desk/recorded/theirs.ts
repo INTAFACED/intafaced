@@ -4,7 +4,17 @@
  * here. Whoever looks elsewhere finds it again under the positions.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { accountAsked, bringTheirs, seenAccount, takeOver, THEIRS } from '../../../base/recorded';
+import {
+  accountAsked,
+  accountWished,
+  bringTheirs,
+  readingAs,
+  recordedAt,
+  seenAccount,
+  takeOver,
+  THEIRS,
+  theirsAre,
+} from '../../../base/recorded';
 import { coverOf } from '../../../base/cover';
 import { cmp } from '../../../base/dec';
 import { still } from '../../../base/known';
@@ -42,7 +52,7 @@ const LOOKING: Live<Time | null> = still<Time | null>({ is: 'loading' }),
   SILENT: Live<string> = still<string>({ is: 'loading' });
 /** One word for each reading, for this tab only. */
 export const readingAt = (plug: Plug): string | null =>
-  plug.mode === 'watching' ? `${plug.borrowed?.at}|${plug.borrowed?.address ?? plug.borrowed?.book ?? ''}` : null;
+  plug.mode === 'watching' ? readingAs(plug.borrowed?.at ?? 0, plug.borrowed?.address ?? plug.borrowed?.book) : null;
 
 /** Something of it can go without any stop in the way. One whose orders nobody could read isn't meant. */
 export const isBare = (p: Position): boolean => !['whole', 'unread'].includes(coverOf(p).is);
@@ -68,6 +78,10 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     },
     [key, at],
   );
+  // They come from another room and asked for it there. An effect, because this desk may only have been out of sight.
+  useEffect(() => {
+    if (at !== null && accountWished(at)) show({ key, on: true });
+  }, [key, at]);
   // They have it before them now. A reload in the middle doesn't ask again what they have answered.
   const [looking, look] = useState<ReturnType<NonNullable<ReplayPart['ahead']>>>(LOOKING),
     phase = val(useFeed(looking.phase ?? SILENT)) ?? '',
@@ -87,11 +101,9 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     works(false);
   }, [key]);
   // Their hour leaves with the account it is about, once no desk shows it any more.
-  const held = useRef<string | null>(null);
   useEffect(() => {
-    if (!stands || held.current === null || held.current === key) return;
-    held.current = null;
-    bringTheirs(hours, null);
+    const of = theirsAre(hours);
+    if (stands && of !== null && of !== key && recordedAt() !== THEIRS) bringTheirs(hours, null);
   }, [stands, key, hours]);
   const why = found.is === 'unknown' ? found.why : '',
     renew = useCallback(
@@ -120,8 +132,7 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
         works(false);
         if (!it.ok) return tell(it.words);
         if (!it.value.ok) return tell(it.value.words);
-        held.current = key;
-        bringTheirs(hours, it.value.scenario);
+        bringTheirs(hours, it.value.scenario, key ?? undefined);
         set(false);
         takeOver(THEIRS);
       });

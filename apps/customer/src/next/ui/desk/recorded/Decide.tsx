@@ -221,10 +221,14 @@ export function Decide({
   return (
     <>
       <h2>{holds(now.scenario)}</h2>
-      <p>
-        {theirs
-          ? 'The ten minutes that cost this account most come next. What do you do?'
-          : 'The next ten minutes are hidden. What do you do?'}
+      <p className="asked">
+        <span>
+          {theirs
+            ? 'The ten minutes that cost this account most come next. What do you do?'
+            : 'The next ten minutes are hidden. What do you do?'}
+        </span>
+        {/* Over the amounts it is about. The run counts from the decision on, and says so in the same place. */}
+        <small>Since entry</small>
       </p>
       <div className="picks" role="group" aria-label="What do you do?" aria-busy={now.running}>
         <Choice
@@ -298,8 +302,8 @@ export function Decide({
         ways={ways}
         says={
           many
-            ? 'Since entry. The other trades go by the same percent. A jump past a stop fills worse.'
-            : 'Since entry, with the fees of what closes. A jump past a stop fills worse.'
+            ? 'The other trades go by the same percent. A jump past a stop fills worse.'
+            : 'With the fees of what closes. A jump past a stop fills worse.'
         }
       />
       <div className="curtainFoot">

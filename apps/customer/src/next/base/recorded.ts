@@ -105,9 +105,16 @@ const sessionsOf = (part: ReplayPart): Map<string, Session> => {
 export const THEIRS = 'account';
 const GONE: Session = { read: () => NOT_HERE, watch: () => () => undefined, again: () => undefined },
   NOT_HERE: Known<never> = { is: 'unknown', why: 'This account isn’t open any more.' };
+/** Which reading the hour is of, for as long as it stands here. */
+const whose = new WeakMap<ReplayPart, string>();
+export const theirsAre = (part: ReplayPart): string | null => whose.get(whole.get(part) ?? part) ?? null;
+/** One word for each reading of an account, the same in every room. */
+export const readingAs = (at: number, who: string | null | undefined): string => `${at}|${who ?? ''}`;
 /** The desk can turn to it from now on. It stays on this page only: nothing of it is kept, and a reload leads back to now. Null: the account was left. */
-export function bringTheirs(part: ReplayPart, hour: ReplayScenarioPublic | null): void {
+export function bringTheirs(part: ReplayPart, hour: ReplayScenarioPublic | null, of?: string): void {
+  whose.delete(whole.get(part) ?? part);
   if (!hour) return void sessionsOf(part).delete(THEIRS);
+  if (of) whose.set(whole.get(part) ?? part, of);
   const now: Known<ReplayScenarioPublic> = { is: 'known', value: hour, at: Date.now() };
   sessionsOf(part).set(THEIRS, { read: () => now, watch: () => () => undefined, again: () => undefined });
 }
@@ -334,6 +341,14 @@ export const accountAsked = (at: number): boolean => {
     return false;
   }
 };
+/** Somebody pressed in another room to have this account asked: its desk does so once more, whatever it was asked before. */
+let wished: number | null = null;
+export const askAccount = (at: number): void => void (wished = at);
+export function accountWished(at: number): boolean {
+  if (wished !== at) return false;
+  wished = null;
+  return true;
+}
 export const seenAccount = (at: number): void => {
   try {
     store('session')?.setItem(ACCOUNT, String(at));

@@ -350,6 +350,10 @@ export function Times({
     [opens, waitFor] = useState(false),
     comes = useRef(opens);
   comes.current = opens;
+  // Whatever was read while this desk was out of sight was read in another room, and nothing here waits for it.
+  const reads = useRef(looks);
+  reads.current = looks;
+  useLayoutEffect(() => void (looked.current = reads.current), []);
   useEffect(() => {
     // An account that is gone for a moment and comes back is the same one. Only at now it was really left.
     if (looks === null) {

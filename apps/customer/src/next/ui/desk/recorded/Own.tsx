@@ -1,7 +1,7 @@
 /** After the result: the same desk with a real account on it. Only the public address, read once, and nobody has to sign in for it. */
 import { useRef, useState } from 'react';
 import { offeredOf } from '../../../base/first-look';
-import { isPublicAddress, mayBecomeAddress, ONLY_PUBLIC } from '../../../base/public-address';
+import { isPublicAddress, mayBecomeAddress, notWhole, ONLY_PUBLIC } from '../../../base/public-address';
 import type { Live, Plug } from '../../../plug';
 import type { Book, CopyNow, CopyPart } from '../../../plug/copy';
 import { useFeed, useShell, val } from '../core';
@@ -131,6 +131,8 @@ function Ask({
   };
   const send = (): void => {
     const v = field.current?.value.trim() ?? '';
+    const short = notWhole(v);
+    if (short) return warn(short);
     if (!isPublicAddress(v)) return take(v);
     if (busy) return;
     warn('');

@@ -637,6 +637,13 @@ const TITLES = {
   past: 'Past trades',
 } as const;
 type Part = keyof typeof TITLES;
+/** On the desk of an account that somebody only looks at, nothing is theirs. */
+const titleOf = (s: Pick<Seen, 'plug'>, part: Part): string =>
+  part === 'yours' && s.plug.mode === 'watching'
+    ? 'In this account'
+    : part === 'said' && s.plug.mode === 'watching'
+      ? 'This desk'
+      : TITLES[part];
 const MOST: Record<Part, number> = {
   word: 5,
   answer: 1,
@@ -1037,7 +1044,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
           ? 'Do'
           : p === 'more' && (line?.thing as Line | undefined)?.said.problems.some((x) => x.field === 'market')
             ? 'Which one?'
-            : TITLES[p],
+            : titleOf(s, p),
     rows: hits
       .filter((h) => h.part === p)
       .sort((a, b) => a.tier - b.tier || b.weight - a.weight)
@@ -1265,7 +1272,7 @@ function start(s: Seen, names: Shelf): readonly Group[] {
   const add = (part: Part, rows: readonly (Row | null)[]): void => {
     const fresh = rows.filter((r): r is Row => !!r && !used.has(r.id)).slice(0, MOST[part]);
     for (const r of fresh) used.add(r.id);
-    if (fresh.length) out.push({ title: TITLES[part], rows: fresh });
+    if (fresh.length) out.push({ title: titleOf(s, part), rows: fresh });
   };
   const here = s.here ? names.by.get(s.here) : undefined,
     inHere = positions.find((p) => p.market === s.here),
