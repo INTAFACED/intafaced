@@ -4,6 +4,7 @@ import { Waits, type Context } from './context.js';
 import { readOldMaximums } from './domain/approval.js';
 import { lookAgain, looksFor, notePositions, settleAccount, unsettledAccounts } from './domain/settle.js';
 import { endEarlyTimes } from './domain/early.js';
+import { forgetUnseen } from './domain/elsewhere.js';
 import { keepTheHour } from './domain/for-leader.js';
 import { finishClosing, recipientsToRead, takeReadings } from './domain/statement.js';
 import { readEnv } from './env.js';
@@ -110,6 +111,7 @@ async function pass(): Promise<void> {
   });
   await step('reading old approvals', () => readOldMaximums(ctx));
   await step('looking again for orders', () => lookAgain(ctx));
+  await step('letting go of orders nobody ever saw', () => forgetUnseen(ctx));
   await step('closing statements', () => finishClosing(ctx));
 }
 

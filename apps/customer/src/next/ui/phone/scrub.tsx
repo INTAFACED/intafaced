@@ -18,7 +18,7 @@ import { nameOf, PriceTotal, useScenario } from '../first/scenario.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
-import { dollars } from '../sheet/figures.ts';
+import { dollars, gained } from '../sheet/figures.ts';
 import { REACH, moveWord, rangeOf, spanOf, stamp, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
 import { gainsIn } from '../glass/hero-ink.ts';
@@ -595,13 +595,13 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
       'Nothing was recorded then'
     ) : (
       <>
-        <span className={up(made ?? total - was)}>{dollars(made ?? total - was, 0, true)}</span>
-        <span>since then{added && added > 1 ? `, and ${dollars(added, 0)} added` : ''}</span>
+        <span className={up(made ?? total - was)}>{gained(made ?? total - was)}</span>
+        <span>since then{added && added > 1 ? `, and ${dollars(added, added >= 100 ? 0 : 2)} added` : ''}</span>
       </>
     )
   ) : change !== null && total !== null ? (
     <>
-      <span className={up(change)}>{dollars(change, 0, true)}</span>
+      <span className={up(change)}>{gained(change)}</span>
       {total ? (
         <span className={up(change)}>
           {change > 0 ? '+' : ''}
@@ -632,7 +632,7 @@ function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
     long = span === 'day' ? null : of;
-  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long : null,
+  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
     t = today.did;
   if (!t || (!Number(t) && !more)) return <> </>;
   return (
@@ -642,10 +642,10 @@ function Gains({ span }: { span: Span }): JSX.Element {
         {today.share && Number(t) ? <b className={tone(today.share, 4)}>{pct(today.share)}</b> : null}
         {today.word}
       </span>
-      {more?.did ? (
+      {more ? (
         <span className="t-gain more">
-          <b>{rough(more.did)}</b>
-          {more.word}
+          <b>{rough(more)}</b>
+          {of.word}
         </span>
       ) : null}
     </>

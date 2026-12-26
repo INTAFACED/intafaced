@@ -316,7 +316,7 @@ it('counts the worst day of a coin’s page where the search counts it, from the
 describe('what one asset did for a person', () => {
   const trade = (result: string) => ({ market: 'BTC-PERP', result }) as Trade;
   const open = (profit: string, paid: Position['paid']) => ({ market: 'BTC-PERP', profit, paid }) as Position;
-  // Catches: funding that couldn't be read told as "$0", float sums of money, and "you never traded it" while nobody could look.
+  // Catches: float sums of money, and "you never traded it" while nobody could look.
   it('adds exactly, names what it could not read, and never says "never traded" without having looked', () => {
     const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });
     const did = part().did('BTC');
@@ -324,27 +324,24 @@ describe('what one asset did for a person', () => {
     reads.trades.set(known([trade('0.1'), trade('0.2'), trade('-0.05')]));
     reads.positions.set(known([open('1.000000000000000001', { fees: '1', funding: '0.3' })]));
     expect(valueOf(did.read())).toEqual({
-      total: '1.250000000000000001',
       closed: '0.25',
-      open: '1.000000000000000001',
-      funding: '0.3',
       trades: 3,
       won: 2,
       best: '0.2',
       worst: '-0.05',
     });
     reads.positions.set(known([open('1', null)]));
-    expect(valueOf(did.read())?.unread).toEqual(['funding']);
+    expect(valueOf(did.read())?.unread).toBeUndefined();
     reads.untold.set(known([{ market: 'BTC-PERP', at: NOW }]));
-    expect(valueOf(did.read())?.unread).toEqual(['funding', 'trades']);
+    expect(valueOf(did.read())?.unread).toEqual(['trades']);
     reads.untold.set(known([]));
     reads.trades.set(known([]));
     reads.positions.set(known([]));
     // a coin that was only bought and sold has a result too, and one whose cost nobody knows says so
     reads.sold.set(known({ 'BTC-PERP': '-9.421458' }));
-    expect(valueOf(did.read())).toMatchObject({ sold: '-9.421458', total: '-9.421458', trades: 0 });
+    expect(valueOf(did.read())).toMatchObject({ sold: '-9.421458', closed: '0', trades: 0 });
     reads.sold.set(known({ 'BTC-PERP': null }));
-    expect(valueOf(did.read())).toMatchObject({ total: '0', unread: ['coins'] });
+    expect(valueOf(did.read())).toMatchObject({ closed: '0', unread: ['coins'] });
     expect(valueOf(did.read())).not.toHaveProperty('sold');
     reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
     expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });

@@ -6,7 +6,7 @@ import type { ExitLeg, VenueAccountSummary, VenuePosition } from '../../../featu
 import type { Preview } from '../../plug';
 import { add, dec, str, sub, times, ZERO } from './amounts';
 import type { Depth } from './cost';
-import { positionIn, type Facts } from './facts';
+import { positionIn, withMoreFree, type Facts } from './facts';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
 import { blank, judgeClose, standing, type CloseOrder } from './rules';
 import { toStep } from './so-far';
@@ -51,9 +51,8 @@ function onceClosed(f: Facts, { position, brings, result }: CloseOrder): Facts {
     summary:
       summary &&
       ({
-        ...summary,
+        ...withMoreFree(summary, back),
         equity: moved(summary.equity, more),
-        free: moved(summary.free, back),
         usedMargin: moved(summary.usedMargin, -margin),
         ...(cross?.known ? { crossAvailable: { known: true, value: moved(cross.value, isolated ? back : add(more, kept)) } } : {}),
       } as VenueAccountSummary),

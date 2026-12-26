@@ -197,6 +197,10 @@ export const prices = derive((get): 'real' | 'test' => {
   return has(now) && now.value.value.venue.practice === true ? 'real' : 'test';
 });
 
+/** A list from before may name a funding that was long ago, and its rate is not the coming one. The list of now is read every half minute. */
+const comingFunding = (state: VenueMarketState | undefined): NonNullable<VenueMarketState['funding']> | null =>
+  state?.funding && Date.parse(state.funding.nextFundingAt) > Date.now() - 60_000 ? state.funding : null;
+
 const everywhere = () => '';
 export const markets: Live<readonly Market[]> = live(everywhere, (get) => {
   const own = ownListing(get);
@@ -259,7 +263,7 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
       continue;
     }
     const held = listed?.openInterest?.known ? dec(listed.openInterest.value.size) : null;
-    const funding = listed?.funding.known ? listed.funding.value : null;
+    const funding = listed ? (listed.funding.known ? listed.funding.value : null) : comingFunding(state);
     value[symbol] = {
       mark,
       last: row?.last ?? null,

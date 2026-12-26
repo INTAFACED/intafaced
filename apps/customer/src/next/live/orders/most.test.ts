@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { Draft } from '../../plug';
-import type { Facts } from './facts';
+import { withMoreFree, type Facts } from './facts';
 import { judgeOpen } from './rules';
 
 const known = <T>(value: T) => ({ known: true as const, value });
@@ -158,4 +158,36 @@ it.each([
   expect(order?.size).toBe(figures.size);
   // The margin is a third, rounded up. It is asked for at the worst price, and set aside as the exchange counts it.
   expect(preview).toMatchObject({ ...figures, margin, after });
+});
+
+// Catches: a share or a warning worked out from what a cross order may use, for one with margin of its own or in another list of markets.
+describe('what is free in this market', () => {
+  const split = (over: object = {}) => {
+    const f = facts(10, { marginModes: ['cross', 'isolated'], ...over });
+    const summary = { ...f.summary!, freeIsolated: '400', freeOn: [{ dex: 'xyz', free: '100' }] };
+    return { ...f, summary } as Facts;
+  };
+  const half = (f: Facts, over: Partial<Open> = {}) => {
+    const { preview, problems } = judgeOpen(open('long', '0.5', over), f);
+    return { before: preview.before?.free, value: Number(preview.value), short: problems.some((one) => one.code === 'next.margin_short') };
+  };
+  it('a share is one of what the exchange lets this order use', () => {
+    const [cross, isolated, stock] = [half(split()), half(split(), { marginMode: 'isolated' }), half(split({ symbol: 'xyz:X-PERP' }))];
+    expect([cross.before, isolated.before, stock.before]).toEqual(['1000', '400', '100']);
+    expect(isolated.value / cross.value).toBeCloseTo(0.4, 2);
+    expect(stock.value / cross.value).toBeCloseTo(0.1, 1);
+  });
+  it('more than that is refused, with what is missing', () => {
+    const asks = (f: Facts, over: Partial<Open> = {}) => half(f, { size: { in: 'quote', amount: '6000' }, ...over }).short;
+    expect([asks(split()), asks(split(), { marginMode: 'isolated' }), asks(split({ symbol: 'xyz:X-PERP' }))]).toEqual([false, true, true]);
+  });
+  it('a cancelled order gives its margin back in each of them', () => {
+    const { summary } = split();
+    expect(withMoreFree(summary!, 5n * 10n ** 18n)).toMatchObject({
+      free: '1005',
+      freeIsolated: '405',
+      freeOn: [{ dex: 'xyz', free: '105' }],
+    });
+    expect(withMoreFree({ ...summary!, free: null }, 1n).free).toBeNull();
+  });
 });

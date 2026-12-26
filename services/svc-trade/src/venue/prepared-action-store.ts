@@ -14,6 +14,7 @@ import {
   type VenueSubmitOutcome,
   type BuilderFeeShare,
 } from '@intafaced/venue-contracts';
+import { leaderPartSchema, type LeaderPartNote, type LeaderPartState } from '../partner-desk/desk-terms.js';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 import { assertNotSentAlready } from './same-order.js';
 
@@ -28,12 +29,16 @@ export interface StoredVenueAction {
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
   readonly guard?: Guard | null;
   readonly reviewedAt?: Date | null;
+  /** The part of its fee that is a desk leader's, or that nobody could say whether one is due. Null: none is. */
+  readonly leaderPart?: LeaderPartNote | null;
 }
 
 export interface PreparedWith {
   readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
   readonly guard?: Guard | null;
   readonly reviewedAt?: Date | null;
+  /** The part of its fee that is a desk leader's, or that nobody could say whether one is due. Null: none is. */
+  readonly leaderPart?: LeaderPartNote | null;
 }
 
 export interface RecordedOutcome {
@@ -406,7 +411,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     businessKey: string,
     prepared: PreparedVenueAction,
     at: Date,
-    { builderFeeBases = null, guard = null, reviewedAt = null }: PreparedWith = {},
+    { builderFeeBases = null, guard = null, reviewedAt = null, leaderPart = null }: PreparedWith = {},
   ) {
     const id = this.id(userId, businessKey);
     const existing = this.rows.get(id);
@@ -421,6 +426,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       builderFeeBases: builderFeeBases ? { ...builderFeeBases } : null,
       guard,
       reviewedAt,
+      leaderPart,
     };
     this.rows.set(id, row);
     return row;
@@ -743,6 +749,8 @@ interface Row {
   builder_fee_bases?: unknown;
   guard?: unknown;
   reviewed_at?: Date | null;
+  leader_part?: unknown;
+  leader_part_state?: LeaderPartState | null;
 }
 
 function fromRow(row: Row): StoredVenueAction {
@@ -757,6 +765,7 @@ function fromRow(row: Row): StoredVenueAction {
     builderFeeBases: row.builder_fee_bases ? builderFeeBasesOf(row.builder_fee_bases) : null,
     guard: row.guard ? guardSchema.parse(row.guard) : null,
     reviewedAt: row.reviewed_at ? new Date(row.reviewed_at) : null,
+    leaderPart: row.leader_part_state ? { ...leaderPartSchema.parse(row.leader_part), state: row.leader_part_state } : null,
   };
 }
 
@@ -838,7 +847,7 @@ interface MarketTaking {
   readonly until: Date | null;
 }
 
-const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, builder_fee_bases, guard, reviewed_at`;
+const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, builder_fee_bases, guard, reviewed_at, leader_part, leader_part_state`;
 
 const signedActionsEpochs = new WeakMap<Sql, number>();
 
@@ -886,13 +895,14 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     businessKey: string,
     prepared: PreparedVenueAction,
     at: Date,
-    { builderFeeBases = null, guard = null, reviewedAt = null }: PreparedWith = {},
+    { builderFeeBases = null, guard = null, reviewedAt = null, leaderPart = null }: PreparedWith = {},
   ) {
     const json = encodeVenueWire(prepared) as Parameters<Sql['json']>[0];
     const bases = builderFeeBases ? Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])) : null;
+    const part = leaderPart && { basis: leaderPart.basis, terms: leaderPart.terms };
     const inserted = await this.sql<Row[]>`
-      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases, guard, reviewed_at)
-      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb, ${guard && this.sql.json(guard)}::jsonb, ${reviewedAt})
+      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases, guard, reviewed_at, leader_part, leader_part_state)
+      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb, ${guard && this.sql.json(guard)}::jsonb, ${reviewedAt}, ${part && this.sql.json(part)}::jsonb, ${leaderPart?.state ?? null})
       ON CONFLICT (user_id, business_key) DO NOTHING
       RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
     if (inserted[0]) return fromRow(inserted[0]);

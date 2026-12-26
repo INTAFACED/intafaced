@@ -52,6 +52,7 @@ import { parseVenueEligibilityLevel } from './venue-eligibility.js';
 import { signerRecoveryThreads } from './signer-recovery.js';
 import { SqlConvertQuoteStore, VenueConverts } from './venue-convert.js';
 import { readVenueLeft } from '../closure/venue-left.js';
+import { wirePartnerDesk } from '../partner-desk/wire.js';
 import { NO_DAY_LINES, parseDayLinesPace, SqlDayLineStore, VenueDayLines, type DayLinesReader } from './venue-day-lines.js';
 
 const SIGNER_RECOVERY_THREADS = 2;
@@ -131,6 +132,13 @@ export function wireUserVenue(deps: {
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: outS2s,
   });
+  const partnerDesk = wirePartnerDesk({
+    url: env.TRADE_PARTNER_DESK_URL,
+    sql,
+    ...(env.TRADE_PARTNER_DESK_SECRET
+      ? { internalSecret: env.TRADE_PARTNER_DESK_SECRET, s2s: undefined }
+      : { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: outS2s }),
+  });
   const protocolUrl = env.PROTOCOL_URL.trim();
   const walletConnection = protocolUrl
     ? createVenueWalletConnectionGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s })
@@ -167,6 +175,7 @@ export function wireUserVenue(deps: {
         coolDown,
         tradeLimit,
         tradingRestriction,
+        ...(partnerDesk ? { leaderParts: partnerDesk.leaderParts } : {}),
         liveSignIns,
         rememberSeconds: betaShortcuts().rememberSeconds,
         kycGates,
@@ -286,6 +295,7 @@ export function wireUserVenue(deps: {
 
   return {
     userVenueDoors,
+    partnerDesk,
     venueLeft: (userId: string) => readVenueLeft({ doors: userVenueDoors, wallets: walletConnection ?? signedWallets }, userId),
     ownWallets: new OwnWallets({
       doors: userVenueDoors,

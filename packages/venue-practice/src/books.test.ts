@@ -23,6 +23,8 @@ function offered(
   saved: Record<string, string> = {},
   now = () => 0,
   trade = () => Object.keys(accounts),
+  /** Its search never ends. */
+  hangs = '',
 ) {
   const books = new BorrowedBooks(
     {
@@ -36,7 +38,7 @@ function offered(
       now,
       ours: () => false,
       look: ({ address }) => accounts[address!] ?? null,
-      saves: async (address) => (saved[address] ? a(saved[address]) : null),
+      saves: async (address) => (address === hangs ? new Promise<never>(() => undefined) : saved[address] ? a(saved[address]) : null),
       warn: vi.fn(),
     },
   );
@@ -62,6 +64,17 @@ describe('which accounts are lent', () => {
     ];
     const now = offered({ none, crumbs, much, some }, { crumbs: '2.49', much: '4212.01', some: '116' });
     await vi.waitFor(() => expect(now()).toEqual(['much', 'some', 'crumbs']));
+  });
+
+  it('offers what it knows already while the others are still weighed, and one without such minutes goes behind them', async () => {
+    const now = offered(
+      { none: account('50000', '90000'), much: account('50000', '80000'), slow: account('50000', '30000') },
+      { much: '4212.01' },
+      undefined,
+      undefined,
+      'slow',
+    );
+    await vi.waitFor(() => expect(now()).toEqual(['much', 'slow', 'none']));
   });
 
   it('keeps a good one in the next round although others trade by then, until it has nothing open any more', async () => {

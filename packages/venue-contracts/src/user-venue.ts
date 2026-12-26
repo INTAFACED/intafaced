@@ -751,6 +751,13 @@ export interface UserVenueAccountSummary {
    * Null: what the venue says isn't enough to know it. `withdrawable` is then left out where that isn't known either.
    */
   readonly free: Amount | null;
+  /** The same for an order with margin of its own, where the venue lets it use less than a cross one. Not there: `free` holds for both. */
+  readonly freeIsolated?: Amount | null;
+  /**
+   * The same for an order in a list of markets beside the venue's own, which has a figure of its own. Not there: `free` holds in every list.
+   * A list that is missing here isn't known.
+   */
+  readonly freeOn?: readonly { readonly dex: string; readonly free: Amount | null }[];
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;

@@ -27,9 +27,8 @@ export function boxOf(el: Element): DOMRectReadOnly {
     size = sizeOf(el.ownerDocument);
   return size === 1 ? r : new DOMRectReadOnly(r.x / size, r.y / size, r.width / size, r.height / size);
 }
-/** How much room the window has. */
-export function roomOf(win: Window = window): { w: number; h: number } {
-  const size = sizeOf(win.document);
+/** How much room the window has, for a page drawn at `size`. */
+export function roomOf(win: Window = window, size = sizeOf(win.document)): { w: number; h: number } {
   return { w: win.innerWidth / size, h: win.innerHeight / size };
 }
 /** How many of the screen's pixels one of ours has: 1.52 at 76 % on a screen that has 2. */

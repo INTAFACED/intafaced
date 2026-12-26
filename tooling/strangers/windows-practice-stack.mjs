@@ -97,6 +97,7 @@ const SECRET_NAMES = [
   'identityPayQr',
   'tradeVipProofKey',
   'tradeAgentKeySeed',
+  'tradePartnerDesk',
 ];
 
 const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
