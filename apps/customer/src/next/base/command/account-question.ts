@@ -142,6 +142,7 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
       return [p.positions, p.orders];
     case 'stops':
     case 'liquidation':
+    case 'result':
       return [p.positions];
     case 'orders':
       return [p.orders];
