@@ -2,7 +2,7 @@ import { runDeskLinePress } from './one-line.tsx';
 import { suggestionFor } from '../../base/command/account-question.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
-import { draftExitSide, stopNoun } from '../../base/stop-words.ts';
+import { draftExitSide, MIXED_STOP, stopNoun } from '../../base/stop-words.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
@@ -124,7 +124,7 @@ function Effect({ draft }: { draft: Draft }) {
               ? ahead
                 ? STOP_SAYS.ahead('stop', price(stop.at), draftSide)
                 : STOP_SAYS.at(price(stop.at), draftSide)
-              : `At the ${draftSide ? stopNoun(draftSide) : 'auto-exit'}, ${ahead ? 'from now ' : ''}about`
+              : `At the ${draftSide ? stopNoun(draftSide) : MIXED_STOP}, ${ahead ? 'from now ' : ''}about`
           }
         >
           <span className={tone(stop.makes)}>{makes(stop.makes)}</span>

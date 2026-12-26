@@ -572,7 +572,7 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
       if (first.what === 'late stop' && first.shrink) {
         const shrunk = shrinkFix(first.shrink);
         if (shrunk) {
-          const g = own.positions.some((p) => p.side === 'short') ? 'auto-closes' : 'auto-sells';
+          const g = own.positions.some((p) => p.side === 'short') ? `${stopNoun('short')}s` : `${stopNoun('long')}s`;
           extraLine = atWorst(own.positions.find((one) => one.symbol === market)) ?? ` Moving the ${g} closer isn’t enough.`;
           return shrunk;
         }

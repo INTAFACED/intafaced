@@ -2,6 +2,7 @@
  * What happened while the person was away: our notices, newest first. The service writes one for every order that filled, every deposit and every
  * change to the account, whether or not a page was open. The first page is read again and again; older ones are fetched when they are asked for.
  */
+import { stopNoun } from '../../base/stop-words';
 import { compare, dec, fractionDigits, minOf, ratio, roundScaled, str, sub, sumOf, times } from '../../../data/decimal';
 import { fmtAmount, fmtPrice, fmtUsd } from '../../../data/format';
 import {
@@ -117,7 +118,8 @@ function fill({ params }: Notification): Own | null {
   const fills = parts
     ? { fills: parts.map(({ id, at: when, size, price: paid, left }) => ({ id, at: when, size, price: paid, left })) }
     : {};
-  const hitLabel = exit === 'stop' ? (sold ? 'auto-sell hit' : 'auto-close hit') : exit ? HIT[exit].toLowerCase() : null;
+  const hitLabel =
+    exit === 'stop' ? (sold ? `${stopNoun('long')} hit` : `${stopNoun('short')} hit`) : exit ? HIT[exit].toLowerCase() : null;
   const title = hitLabel ? `${coin(market)}: ${hitLabel}` : what,
     said = exit ? `${what} ${at}.` : `Your order filled ${at}.`;
   if (!result || !fee || !asset) return { title, words: said, ...fills };
@@ -152,7 +154,7 @@ function warning({ kind, params }: Notification): Own | null {
     name = market && coin(market);
   if (!name) return null;
   if (kind === 'trade.exit_failed.stop_loss' || kind === 'trade.exit_failed.take_profit') {
-    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? 'auto-close (stop loss)' : 'target'];
+    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? `${stopNoun('short')} (stop loss)` : 'target'];
     if (!price || !amount) return null;
     return {
       title: `${name}: your ${exit} didn’t work`,

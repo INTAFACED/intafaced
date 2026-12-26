@@ -1,7 +1,7 @@
 /** A question from the command line has one answer across the whole of Home. A chart scrub keeps its own pointer. */
 import { createContext, useContext, type ReactNode, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { add, isZero, mul, round, sub } from '../../base/dec.ts';
-import { stopCap, type ExitSide } from '../../base/stop-words.ts';
+import { MIXED_STOP_CAP, stopCap, type ExitSide } from '../../base/stop-words.ts';
 import { centsOf, splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
@@ -272,7 +272,7 @@ export const exitWord = (end: string | null | undefined, side?: ExitSide | null)
     : end === 'stop'
       ? side
         ? `${stopCap(side)} hit`
-        : 'Auto-exit hit'
+        : `${MIXED_STOP_CAP} hit`
       : end === 'target'
         ? 'Target hit'
         : 'Open';

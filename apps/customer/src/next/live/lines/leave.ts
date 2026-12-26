@@ -364,9 +364,10 @@ export function leave(facts: Facts): Line | null {
         const c = coinOf(id, markets);
         return (
           walk.line.startsWith(`${c} has no stop`) ||
-          walk.line.startsWith(`${c} has no auto-sell`) ||
-          walk.line.startsWith(`${c} has no auto-close`) ||
-          walk.line.startsWith(`Your ${c} trade has no auto-`)
+          walk.line.startsWith(`${c} has no ${stopNoun('long')}`) ||
+          walk.line.startsWith(`${c} has no ${stopNoun('short')}`) ||
+          walk.line.startsWith(`Your ${c} trade has no ${stopNoun('long')}`) ||
+          walk.line.startsWith(`Your ${c} trade has no ${stopNoun('short')}`)
         );
       })
     )

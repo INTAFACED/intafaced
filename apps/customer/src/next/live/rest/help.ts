@@ -1,4 +1,5 @@
 /** Answers for common questions, the same for everybody. A topic is here only when what it speaks of works here. */
+import { startA, stopNoun, STOPS } from '../../base/stop-words';
 import type { Topic } from '../../plug/rest';
 
 interface Known extends Topic {
@@ -13,9 +14,9 @@ const MONEY = { words: 'Open Money', to: 'money' } as const;
 const TOPICS = [
   topic(
     'stop',
-    'How auto-sell and auto-close work',
+    `How ${STOPS} work`,
     [
-      'An auto-sell (stop loss on a long or coin, or auto-close on a short) sends an order that closes your position once the price gets there.',
+      `${startA(stopNoun('long'))} (stop loss on a long or coin, or ${stopNoun('short')} on a short) sends an order that closes your position once the price gets there.`,
       'It rests at the exchange, so it works with this page closed.',
       'In a fast market it can fill at a worse price than the one you set.',
     ],

@@ -1,7 +1,7 @@
 /** What somebody stands to lose, for a person who doesn't trade. The figures are the dangers' own (`live/risk/dangers.ts`), and nothing is worked out twice. */
 import type { Danger, Dec, Side } from '../plug';
 import { abs, add, cmp, isDec, mul, round, sign } from './dec';
-import { stopNoun } from './stop-words';
+import { MIXED_STOP, stopDe, stopNoun, stopsDe, withA } from './stop-words';
 
 const known = (x: Dec | null | undefined): x is Dec => x != null && isDec(x) && sign(x) > 0;
 
@@ -35,7 +35,7 @@ export function atStake(
     sides && sides.length === open
       ? [...sides]
       : stopDangers.map((d) =>
-          (d.move !== undefined && sign(d.move) > 0) || d.title?.includes('auto-close') || d.words.includes('auto-close')
+          (d.move !== undefined && sign(d.move) > 0) || d.title?.includes(stopNoun('short')) || d.words.includes(stopNoun('short'))
             ? 'short'
             : 'long',
         );
@@ -43,12 +43,12 @@ export function atStake(
   const hasShort = inferred.some((s) => s === 'short');
   const drop = said(add(...costs), 'ceil', de);
   if (de) {
-    const sg = hasShort ? 'Auto-Ausstieg' : 'Auto-Verkauf';
-    const pl = hasShort ? 'Auto-Ausstiege' : 'Auto-Verkäufe';
+    const sg = stopDe(hasShort ? 'short' : 'long');
+    const pl = stopsDe(hasShort ? 'short' : 'long');
     return `Wenn ${open === 1 ? `dein ${sg} greift` : open === 2 ? `beide ${pl} greifen` : `alle ${open} ${pl} greifen`}, sinkt dein Kontowert von jetzt an um etwa ${drop}`;
   }
-  const sg = allShort ? 'auto-close' : hasShort ? 'auto-exit' : 'auto-sell';
-  const pl = allShort ? 'auto-closes' : hasShort ? 'auto-exits' : 'auto-sells';
+  const sg = allShort ? stopNoun('short') : hasShort ? MIXED_STOP : stopNoun('long');
+  const pl = allShort ? `${stopNoun('short')}s` : hasShort ? `${MIXED_STOP}s` : `${stopNoun('long')}s`;
   return `If ${open === 1 ? `your ${sg} is` : open === 2 ? `both ${pl} are` : `all ${open} ${pl} are`} hit, your account drops by about ${drop} from here`;
 }
 
@@ -70,7 +70,7 @@ export function plainly({ kind, cost, move, title = '', words }: Danger, name: s
   const lose = known(cost) ? lossOf(cost, have) : null;
   const more = known(cost) ? lossOf(cost, null) : null;
   const guard =
-    title.includes('auto-close') || words.includes('auto-close') || (move !== undefined && sign(move) > 0)
+    title.includes(stopNoun('short')) || words.includes(stopNoun('short')) || (move !== undefined && sign(move) > 0)
       ? stopNoun('short')
       : stopNoun('long');
   if (kind === 'funding' && more) return `Keeping ${name} open costs you ${more} a day.`;
@@ -92,7 +92,8 @@ export function plainly({ kind, cost, move, title = '', words }: Danger, name: s
       ? `${then}, its ${guard} closes it and your account drops by ${more} from here.`
       : `${then}, its ${guard} closes it. I can’t work out what that costs.`;
   if (kind === 'near liquidation' && lose) return `${then} and its ${guard} fails, the exchange closes it and you can lose ${lose}.`;
-  if (kind === 'weekend' && lose) return `${then} at once while its home market is closed, you can lose ${lose}, even with an ${guard}.`;
+  if (kind === 'weekend' && lose)
+    return `${then} at once while its home market is closed, you can lose ${lose}, even with ${withA(guard)}.`;
   if (kind === 'no stop' || kind === 'late stop' || kind === 'stop fired') {
     const why = kind === 'stop fired' ? `its ${guard} fired and the trade isn’t fully closed yet` : because(name, title);
     if (why && lose) return `${then}, you can lose ${lose}, because ${why}.`;

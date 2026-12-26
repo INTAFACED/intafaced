@@ -1,4 +1,5 @@
 /** Help, and questions answered from the person's own account. */
+import { stopNoun, STOPS } from '../../base/stop-words';
 import type { Known, Live, Plug } from '../../plug';
 import type { Rest } from '../../plug/rest';
 import * as account from '../account';
@@ -14,7 +15,7 @@ import { find } from './help';
 import { isAbove, isBare, isUnderWay, isWeak, told, uncounted, valueOf, type ToldReads } from './told';
 
 const MOST = 6;
-const ALWAYS = ['How do auto-sell and auto-close work?', 'What does a trade cost?', 'How do I take money out?', 'What is liquidation?'];
+const ALWAYS = [`How do ${STOPS} work?`, 'What does a trade cost?', 'How do I take money out?', 'What is liquidation?'];
 
 const moves = live(account.whose, (get) => map(get(passing), (rows) => movesOf(rows, Date.now())));
 
@@ -56,7 +57,7 @@ export function answersFrom(reads: ToldReads): Pick<Rest, 'find' | 'told' | 'pai
       const [who, open, account] = [now(reads.who), now(reads.positions) ?? [], now(reads.account)];
       if (who?.as !== 'person') return { is: 'known', value: ALWAYS, at: 0 };
       const bare = open.filter(isBare);
-      const bareAsk = bare.some((p) => p.side === 'short') ? 'Which have no auto-close?' : 'Which have no auto-sell?';
+      const bareAsk = bare.some((p) => p.side === 'short') ? `Which have no ${stopNoun('short')}?` : `Which have no ${stopNoun('long')}?`;
       const theirs = [
         who.blocked !== null && 'Why can’t I trade?',
         bare.length > 0 ? bareAsk : open.some(isWeak) && 'Are my positions protected?',

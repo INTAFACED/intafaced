@@ -4,7 +4,7 @@ import { useContext, type JSX } from 'react';
 import { timeWords } from '../columns/locale.ts';
 import { neg } from '../../base/dec.ts';
 import { isWithout } from '../../base/fired.ts';
-import { stopAction, stopNoun } from '../../base/stop-words.ts';
+import { aStop, stopAction } from '../../base/stop-words.ts';
 import { booked } from '../columns/cents.ts';
 import { cash, day, Face, HouseIs, long, many, Sign, tone, type Col } from '../columns/kit.tsx';
 import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
@@ -128,7 +128,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           <Group name="Now" more={`${many(p.size, 8)} ${b}, ${cash(p.value)}`}>
             <GuardedNow market={market} as={Tell} />
             {t.bare && p.stop ? (
-              <Tell name={`Without an ${stopNoun(p.side)}`}>
+              <Tell name={`Without ${aStop(p.side)}`}>
                 <span className="warn">
                   {many(t.bare, 8)} {b}
                 </span>
