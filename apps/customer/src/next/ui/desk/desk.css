@@ -2222,7 +2222,7 @@
   }
   @container order (max-height:812px) {
     /* A visitor has no figures of their own that would need the room. */
-    & .ticket .orderForm:not([data-loss='simple'], [data-guest]) .slips {
+    & .ticket .orderForm:not([data-loss='simple'], [data-guest]) :is(.slips, .marketSnapshot) {
       display: none;
     }
   }
@@ -2953,6 +2953,12 @@
   }
   /* Details only folds order fields above Review. The studies and position actions stay visible. */
   &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
+    display: none;
+  }
+}
+@container order (max-height: 1079.9px) {
+  /* Without an amount no level has a result yet: its place would stand blank under the last week. */
+  .summit .ticket .orderForm:has(> .marketSnapshot) > .ladderStudy:not(.expanded) {
     display: none;
   }
 }

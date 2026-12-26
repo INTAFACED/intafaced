@@ -88,7 +88,7 @@ function Ranges({ m }: { m: Market }) {
     </>
   );
 }
-/** Under the ticket of somebody who isn't signed in: their own figures would stand there. */
+/** Under the ticket for as long as nobody's own figures stand there: before they sign in, and until they type an amount or have a trade. */
 export function LastWeek({ m }: { m: Market }) {
   const hours = Math.min(168, val(useBars(m.id, '1h')[0])?.length ?? 0);
   if (!hours) return null;
