@@ -12,6 +12,17 @@ export interface Entry {
 }
 export const DeskEntry = createContext<Entry | null>(null);
 
+export type Popup = 'account' | 'settings' | 'desks' | 'add';
+/** How somebody who comes from the film sits down (`enter/from-film.ts`). It is only shown: nothing of it is kept. */
+export interface Seat {
+  /** The desk, and the box in front of its tabs, for a visitor who kept no desk of their own. */
+  readonly desk: string | null;
+  readonly box: string | null;
+  /** What they pressed there, to open over the desk. Whoever asks first gets it, and nobody after that. */
+  take(): Popup | null;
+}
+export const DeskSeat = createContext<Seat | null>(null);
+
 export const isSearchKey = (e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean =>
   (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
 
