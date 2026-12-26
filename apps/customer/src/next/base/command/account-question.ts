@@ -228,7 +228,9 @@ function read(s: Seen, q: Question): Row {
         // What a trade could cost is told by its coin's worst day. Said by 10% first, the amount would change under the reader.
         (worst !== null && facts.positions?.some((one) => !Object.hasOwn(worst, one.market)) === true);
       reads ||= never || [p.dangers, p.lines?.now, safe].some(coming);
-      const { target = null, outsideSafe = null } = current(safe) ?? {};
+      const own = current(safe);
+      facts.safe = own;
+      const { target = null, outsideSafe = null } = own ?? {};
       unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
     }
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
@@ -267,7 +269,22 @@ function read(s: Seen, q: Question): Row {
     answer.is === 'no' && answer.market && line?.market !== answer.market
       ? stopOf(answer.market, answer.why, facts, current(p.markets), current(p.lines?.stops))
       : null;
-  const offered = own ?? line;
+  // Home may be speaking of something else, or was told "Later". Whoever asks still gets Money's own offer, the same one Home would make.
+  const shortBy = answer.safe ? facts.safe : null;
+  const moving: Line | null =
+    shortBy?.moveOffer && shortBy.shortfall
+      ? {
+          id: 'start:safe-shortfall',
+          moment: 'start',
+          urgency: 'safe-money',
+          words: answer.why,
+          button: answer.todo,
+          press: shortBy.moveOffer.draft,
+          stake: shortBy.shortfall,
+          until: null,
+        }
+      : null;
+  const offered = answer.safe ? moving : (own ?? line);
   const press = offered?.press;
   const stop =
     offered &&
@@ -289,8 +306,8 @@ function read(s: Seen, q: Question): Row {
   const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.
   if (
-    line?.moment === 'start' &&
-    urgencyOf(line) === 'safe-money' &&
+    offered?.moment === 'start' &&
+    urgencyOf(offered) === 'safe-money' &&
     answer.is === 'no' &&
     answer.todo &&
     press &&
