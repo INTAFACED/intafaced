@@ -505,6 +505,12 @@
   font-size: 12px;
   line-height: 1.4;
   text-align: start;
+  & small {
+    display: block;
+    margin-top: 2px;
+    color: var(--w3);
+    font-size: 11.5px;
+  }
   & b {
     font-weight: 600;
     white-space: nowrap;

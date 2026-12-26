@@ -60,9 +60,9 @@ export function LookOn({ plug, go, phone }: Onward): JSX.Element | null {
           <>
             Go on with {found.address ? 'the account you read' : 'the borrowed account'}
             {cost ? (
-              <>
-                {' · '}ten minutes of holding on: <b className={tone(cost)}>{cash(cost, true)}</b>
-              </>
+              <small>
+                Ten minutes of holding on: <b className={tone(cost)}>{cash(cost, true)}</b>
+              </small>
             ) : null}
           </>
         )}
