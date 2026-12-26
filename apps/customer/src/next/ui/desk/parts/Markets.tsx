@@ -1,6 +1,17 @@
 import { madeInCents } from '../../../base/total.ts';
 import { EquityCurve } from './Equity';
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import { madeBy, madeUntil } from '../../../base/made';
@@ -370,9 +381,11 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   const selectMarket = useCallback((id: MarketId) => go('desk', id), [go]);
   const watch = useFeed(p.watchlist),
     positions = useFeed(mode === 'Held markets' ? p.positions : NO_POSITIONS),
-    markets = useFeed(p.markets);
+    markets = useFeed(p.markets),
+    // The busiest are picked again once the prices are there: they often come a moment after the markets. Only that, never each new price.
+    priced = useSyncExternalStore(p.quotes.watch, () => 'value' in p.quotes.read());
   const popular = useMemo(() => {
-    const quotes = val(p.quotes.read());
+    const quotes = priced ? val(p.quotes.read()) : undefined;
     return (val(markets) ?? [])
       .filter((m) => m.open && m.kind === 'perp' && m.base.length <= 8 && quotes?.[m.id]?.volume24h)
       .sort((a, b) => Number(quotes?.[b.id]?.volume24h) - Number(quotes?.[a.id]?.volume24h))
@@ -380,7 +393,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
       .filter((m, i, all) => all.findIndex((x) => x.base === m.base) === i) // the same share on two exchanges: the busier one
       .map((m) => m.id)
       .filter((id) => !val(watch)?.includes(id));
-  }, [markets, watch, p]);
+  }, [markets, watch, p, priced]);
   const tabs = useFrame()?.tabs;
   // Render the visible viewport slice on Frame 1 (sized to fill even tall monitors) and expand below-fold rows on the next frame.
   const [visible, more] = useState(() => Math.max(24, Math.ceil((typeof window !== 'undefined' ? window.innerHeight : 900) / 34)));
