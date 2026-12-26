@@ -517,12 +517,11 @@ body {
 /* Under what they own it is one small line with a hairline over it. */
 .glass .coins .beside {
   position: relative;
-  flex: 1;
+  padding-inline: 18px;
   min-height: 0;
   overflow: hidden;
   font-size: 10.5px;
   line-height: 14px;
-  color: var(--w4);
   white-space: nowrap;
   animation: here 0.4s;
   &::before {

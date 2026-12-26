@@ -91,8 +91,11 @@ function Shortcut({ keys }: { keys: string }) {
 function Effect({ draft }: { draft: Draft }) {
   const p = usePlug(),
     s = useFeed(p.account),
+    who = useFeed(p.who),
     { market } = useShell(),
     q = useQuote(('market' in draft && draft.market) || market);
+  // Nobody is signed in, so no balance will come. The foot says what to do.
+  if (s.is !== 'known' && who.is === 'known' && who.value.as !== 'person') return null;
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
   const v = p.preview(asMeant(draft)),
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],

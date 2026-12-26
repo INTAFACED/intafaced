@@ -3,7 +3,7 @@
  * the picture at once. Money that waits for the person stands above the form and is answered there.
  */
 import { leads } from '../columns/can.ts';
-import { useContext, useMemo, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
+import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { add, apportion, div, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
 import type { Dec } from '../../plug.ts';
@@ -62,9 +62,17 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
   useKnown(plug.money?.ways);
   useKnown(plug.holdings);
   // From a page beside the picture the next one opens after it; whatever rises over the room starts anew.
+  const hand = useRef<HTMLDivElement>(null),
+    now = side && keyOf(side);
   const inner = useMemo<House>(
-    () => ({ ...house, open: (lane, at, id, page, walk) => house.open(page && !BESIDE.has(page.k) ? 'home' : lane, at, id, page, walk) }),
-    [house],
+    () => ({
+      ...house,
+      open: (lane, at, id, page, walk) => {
+        house.open(page && !BESIDE.has(page.k) ? 'home' : lane, at, id, page, walk);
+        if (page && (FILLS.has(page.k) || keyOf(page) === now)) requestAnimationFrame(() => answer(hand.current));
+      },
+    }),
+    [house, now],
   );
   const col = useMemo<Col>(() => ({ ...HOME, ...(trail.length ? { lane: 'stage', at: trail.length - 1 } : {}) }), [trail.length]),
     typed = useWould((x) => x.money),
@@ -124,7 +132,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
                 {trail.length > 1 ? titleOf(plug, trail.at(-2)!) : 'Back'}
               </button>
             ) : null}
-            <div className="m-scroll" key={form ? 'form' : keyOf(side!)}>
+            <div className="m-scroll" ref={hand} key={form ? 'form' : keyOf(side!)}>
               <Guard>
                 {form ? (
                   <ColIs.Provider value={HOME}>{away ? <Doors /> : <Form t={t} set={set} />}</ColIs.Provider>
@@ -145,6 +153,12 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
       {over ? <Stage trail={trail} back={back} shut={shut} /> : null}
     </HouseIs.Provider>
   );
+}
+/** A press that leads to what stands open already still answers: the cursor goes to the amount, or the card lights up once. */
+function answer(hand: HTMLElement | null): void {
+  const field = hand?.querySelector<HTMLElement>('[data-main]');
+  if (field) field.focus({ preventScroll: true });
+  else hand?.animate?.({ opacity: [0.35, 1] }, 260);
 }
 /** The ways to move money, where another product of the house has them. */
 function Doors(): JSX.Element {

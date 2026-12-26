@@ -2666,6 +2666,24 @@
   }
   & .ledger .studyHead {
     white-space: nowrap;
+    & small {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & :is(b, button) {
+      flex: none;
+    }
+    /* In a narrow column it says how the sizes were made up whole, or not at all. */
+    & .fitHow {
+      flex: 1;
+      container: fit-how / inline-size;
+    }
+  }
+  @container fit-how (max-width: 150px) {
+    & .fitHow span {
+      display: none;
+    }
   }
   @container (max-width:930px) {
     & .ledger .fitRoom {

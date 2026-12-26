@@ -123,6 +123,13 @@ export function useCommand({ plug, go, room, here }: Props) {
 /** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
 const LIST = 'found-list';
 /** One line of the list. `page` and `say` are what Enter does; `more` are the other things, the first of them on ⌘↵. */
+/** The words that all of these lines begin with. In a narrow list they give way, so that what sets the lines apart is still read. */
+export const beginning = (lines: readonly string[]): string => {
+  const [first = '', ...rest] = lines;
+  let n = rest.length ? first.length : 0;
+  for (const x of rest) while (!x.startsWith(first.slice(0, n))) n -= 1;
+  return first.slice(0, first.slice(0, n).lastIndexOf(' ') + 1);
+};
 interface Entry {
   key: string;
   group: string;
@@ -656,7 +663,8 @@ export function Palette({
   };
   // The list skips a market that stands twice, so the chosen one is found by its name and not by its place.
   // On a spoken disambiguation ("$50 or $15?"), nothing is preselected so Enter alone cannot pick.
-  const disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
+  const alike = beginning(entries.flatMap((e) => (e.row?.thing.is === 'more' ? [e.title] : []))),
+    disambig = entries.length > 0 && entries.every((e) => e.row?.thing.is === 'more' && Boolean(e.row.thing.ask)),
     disambigTitle = disambig && entries[0]?.row?.thing.is === 'more' ? entries[0].row.thing.ask : undefined;
   const at = disambig
       ? own?.text === s.text
@@ -1094,7 +1102,7 @@ export function Palette({
                         role="option"
                         aria-selected={i === at}
                         aria-disabled={!!e.off || undefined}
-                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}`}
+                        className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}${e.group === 'Answer' ? ' says' : ''}`}
                         data-on={i === at || undefined}
                         tabIndex={-1}
                         onPointerMove={() => {
@@ -1105,7 +1113,14 @@ export function Palette({
                       >
                         {e.face}
                         <span className="name">
-                          {e.title}
+                          {alike && e.row?.thing.is === 'more' ? (
+                            <span className="f-ends">
+                              <span>{alike}</span>
+                              <span>{e.title.slice(alike.length)}</span>
+                            </span>
+                          ) : (
+                            e.title
+                          )}
                           {e.note ? <small>{e.note}</small> : null}
                         </span>
                         {e.end ?? null}
