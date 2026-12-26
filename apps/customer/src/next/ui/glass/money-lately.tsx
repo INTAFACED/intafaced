@@ -345,7 +345,7 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
           {fees?.next ? (
             <div className="co-line">
               <span className="name dim" data-open>
-                Cheaper from {cash(fees.next.volume).split('.')[0]}
+                Futures, from {cash(fees.next.volume).split('.')[0]}
               </span>
               <span className="n">{rate(fees.next.now)}</span>
               <span className="n">{rate(fees.next.waits)}</span>
