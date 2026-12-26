@@ -7,6 +7,7 @@ import { standsAt, standsWith, type Standing } from './figures';
 import { setAside } from './orders/aside';
 import { wholeAt, type SoFar } from './orders/so-far';
 import { marginOnTheWay } from './risk/margin';
+import { opened, opensIn } from './risk/opened';
 import { derive, perObject, type Get } from './store';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
@@ -101,8 +102,9 @@ function roundedOff({ side, size, entry, mark, profit }: Row): bigint {
   return sub(dec(profit) ?? ZERO, times(sub(dec(mark) ?? ZERO, dec(entry) ?? ZERO), side === 'long' ? all : -all));
 }
 /**
- * The open positions at other prices, each up to where it ends, with the orders that fill on the way. Whether they are closed by force is
- * worked out for all that share a margin together: each one's own liquidation price only holds while nothing else moves.
+ * The open positions at other prices, each up to where it ends, with the orders that fill on the way: also the trades that such an order opens.
+ * Whether they are closed by force is worked out for all that share a margin together: each one's own liquidation price only holds while nothing
+ * else moves.
  */
 export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After | null = null): WhatIf {
   const { held, sums: now, soFars: sums, own, ownByMarket, risk, bps: rates } = after ? groundAfter(after) : ground.read();
@@ -135,7 +137,19 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
     const gap = stop === null ? null : ratio(distance(there.price, stop), dec(there.price) ?? ZERO);
     return { market: one.market, there, whole, toStop: decOrNull(gap), met };
   });
-  const openProfit = sumOf(then.map((row) => row.there.profit));
+  const leftOut: MarketId[] = [];
+  const fresh = (risk ? opensIn(risk) : []).flatMap((market): WhatIf['positions'][number][] => {
+    const to = prices[market];
+    if (!risk || to === undefined) return [];
+    const mark = risk.markets?.find((one) => one.symbol === market)?.mark;
+    const margin = margins?.get(market);
+    const gone = margin?.is === 'runs out';
+    // Once the margin has run out nothing fills any more.
+    const one = mark?.known ? opened(risk, market, { mark: mark.value, to: (gone ? margin.at.get(market) : undefined) ?? to }) : 'unknown';
+    if (one === 'unknown') leftOut.push(market);
+    return one === null || one === 'unknown' ? [] : [gone && one.ends === null ? { ...one, ends: 'liquidation' } : one];
+  });
+  const openProfit = sumOf([...then.map((row) => row.there.profit), ...fresh.map((one) => dec(one.profit) ?? ZERO)]);
   const change = sub(openProfit, sumOf(held.map((one) => dec(one.profit) ?? ZERO)));
   const all = [...new Set(margins?.values() ?? [])];
   const kept = all.flatMap((one) => (one.is === 'runs out' ? [one.kept] : []));
@@ -151,17 +165,21 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
     ...(kept.length > 0
       ? { worst: kept.some((one) => one === null) ? null : str(sub(change, sumOf(kept.flatMap((one) => one ?? [])))) }
       : {}),
+    ...(leftOut.length > 0 ? { leftOut } : {}),
     free: free === null ? null : str(free < ZERO ? ZERO : free),
     openProfit: str(openProfit),
-    positions: then.map(({ market, there, whole, toStop, met }) => ({
-      market,
-      profit: str(there.profit),
-      ...(whole === null ? {} : { whole: str(whole) }),
-      ...(met ? { fills: met.fills, met: met.met } : {}),
-      ends: there.ends,
-      price: there.price,
-      toStop,
-    })),
+    positions: [
+      ...then.map(({ market, there, whole, toStop, met }) => ({
+        market,
+        profit: str(there.profit),
+        ...(whole === null ? {} : { whole: str(whole) }),
+        ...(met ? { fills: met.fills, met: met.met } : {}),
+        ends: there.ends,
+        price: there.price,
+        toStop,
+      })),
+      ...fresh,
+    ],
   };
 }
 

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import { add, mul, sub } from '../../base/dec.ts';
-import type { Account, Dec, Holding, Live, Market, Owned, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Dec, Holding, Live, Market, Order, Owned, Plug, Position, Quote } from '../../plug.ts';
 import type { Copied } from '../../plug/copy.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import { cash, HouseIs, type House } from '../columns/kit.tsx';
@@ -338,4 +338,51 @@ it('keeps what lies elsewhere when the stop sells the part in trading', () => {
   // The wallet's one falls to 900. The two in trading were sold at 950.
   expect([coins.get('ETH')!.amount, coins.get('ETH')!.value, dollars.get('trading'), total]).toEqual(['1', '900', '2400', '3300']);
   act(() => root.unmount());
+});
+
+// Catches: "If every price falls 10%" without the order that waits, fills and hits its stop on the way (#19144), or silent about one nobody can count.
+it('counts an order that waits in a market without a trade, and names one it can’t count', () => {
+  const home = (xrp: Partial<ReturnType<Plug['whatIf']>['positions'][number]> | null) => {
+    const plug = partial<Plug>({
+      ...mixed,
+      quotes: cell(known({ 'XRP-PERP': partial<Quote>({ mark: '0.8085' }) })),
+      orders: cell(
+        known([partial<Order>({ id: 'x1', market: 'XRP-PERP', side: 'buy', kind: 'limit', size: '657', filled: '0', price: '0.76' })]),
+      ),
+      whatIf: (prices) => {
+        const there = mixed.whatIf(prices);
+        if (!prices['XRP-PERP']) return there;
+        if (!xrp) return { ...there, leftOut: ['XRP-PERP'] };
+        return {
+          ...there,
+          change: add(there.change!, xrp.profit!),
+          positions: [...there.positions, { market: 'XRP-PERP', opens: true, profit: '0', ends: null, ...xrp }],
+        };
+      },
+    });
+    const line = new Line(),
+      box = document.createElement('div'),
+      root = createRoot(box);
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, times: { line } as Times })}>
+          <FirstHome first={partial<First>({ active: false, copied: false, waits: false, now: { at: 'none' } })}>
+            <HomePanel />
+          </FirstHome>
+        </HouseIs.Provider>,
+      ),
+    );
+    act(() => line.put({ is: 'if', typed: true, move: -0.1 }, true));
+    const words = box.textContent!;
+    act(() => root.unmount());
+    return words;
+  };
+  // 360.066 in the two trades, 125.017 in the coins and 14.9796 of the order: the cents of both parts come to the −$500.06 above them.
+  const counted = home({ profit: '-14.9796', ends: 'stop', price: '0.7372' });
+  expect(counted).toContain('−$500.06Trades −$375.04Coins −$125.02');
+  expect(counted).toContain('XRP order fills, stop hit −$14.98');
+  expect(counted).toContain('$1,750.11');
+  const without = home(null);
+  expect(without).toContain('−$485.08');
+  expect(without).toContain('The waiting XRP order isn’t counted');
 });

@@ -8,6 +8,8 @@ import { isWithout } from '../../base/fired.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
 import { abs, add, neg, sign, toPixel } from '../../base/dec.ts';
+import { waitingSize } from '../../base/distance.ts';
+import { leftOutWords } from '../../base/if-moved.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
@@ -178,6 +180,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   const own = usePart(plug.positions, (p) =>
       p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
     ),
+    rests = usePart(plug.orders, (l) => l.map((x) => `${x.id}|${x.price}|${x.trigger}|${waitingSize(x)}`).join()),
     lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
     base = useRef(0),
     counted = useCounted();
@@ -238,7 +241,18 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     };
   // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
   const right = useKept(
-    [w > 0, plug, total === null, counted, only, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
+    [
+      w > 0,
+      plug,
+      total === null,
+      counted,
+      only,
+      base.current,
+      'value' in own && own.value,
+      'value' in rests && rests.value,
+      'value' in lie && lie.value,
+      points,
+    ],
     () => {
       if (!w || total === null || counted !== 'all') return null;
       const n = readNow(plug),
@@ -264,10 +278,18 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
               ? (c.waits ?? []).map((x) => ({ move: toPixel(x.price) / now - 1, good: x.what === 'sell', buys: x.what === 'buy' }))
               : [];
           }),
+        // So does an order that would open a trade, and what comes with it.
+        opens = n.orders.flatMap((o) => {
+          const mark = n.quotes[o.market]?.mark,
+            price = o.trigger ?? o.price;
+          return mark && price && !n.positions.has(o.market) && !(only && !only.markets.includes(o.market))
+            ? [{ move: toPixel(price) / toPixel(mark) - 1 }]
+            : [];
+        }),
         met = [...stops, ...waits.filter((x) => !x.buys && Math.abs(x.move) <= REACH)],
         at = [
           ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
-          ...[...stops, ...waits].flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
+          ...[...stops, ...waits, ...opens].flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
         ]
           .filter((v) => Math.abs(v) <= REACH + 1e-9)
           .sort((a, b) => a - b);
@@ -488,12 +510,14 @@ function Told({
         [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
-            at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price;
+            at_ = e.opens ? e.price : e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price;
           return line(
-            `${name(e.market)} ${e.ends === 'liquidation' ? 'closed by force' : e.ends} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
+            `${name(e.market)}${e.opens ? ' order fills,' : ''} ${e.ends === 'liquidation' ? 'closed by force' : e.ends} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
             ifClosed(e),
           );
         }),
+        ...i.ends.flatMap((e) => (e.opens && !e.ends ? [line(`${name(e.market)} order fills`, e.profit)] : [])),
+        ...(i.leftOut.length ? [[leftOutWords(i.leftOut.map(name)), '', '', 'dim'].join('~')] : []),
         ...i.own.flatMap((c) => {
           const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
             last = c.met.at(-1)!;

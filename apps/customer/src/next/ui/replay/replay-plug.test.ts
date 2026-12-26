@@ -113,6 +113,17 @@ describe('createReplayPlug', () => {
     expect(plug.preview({ do: 'close all' }).fee).toBe('221.4');
   });
 
+  // Catches: a fall that silently lacks an order which would open a trade on the way.
+  it('names an order that would open a trade, once the price goes through it', () => {
+    const order = { id: 'x1', symbol: 'BTC-PERP', side: 'buy', kind: 'limit', price: '48000', size: '0.1', reduceOnly: false } as const;
+    const plug = createReplayPlug({
+      scenario: { ...SAMPLE, positions: [], orders: [{ ...order, triggerPrice: null }] },
+      onDecision: async () => ({ ok: true }),
+    });
+    expect(plug.whatIf({ 'BTC-PERP': '47000' }).leftOut).toEqual(['BTC-PERP']);
+    expect(plug.whatIf({ 'BTC-PERP': '48500' }).leftOut).toBeUndefined();
+  });
+
   // Catches: future candles leaking onto the desk chart before the user runs, or send failing to isolate decisions.
   it('hides candles at or after startMs and intercepts confirmed desk decisions cleanly', async () => {
     const received: ReplayDecision[] = [];

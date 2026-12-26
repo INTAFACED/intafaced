@@ -16,7 +16,7 @@ import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
-import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
+import { coinIn, guarding, ifMoved, leftOutWords, openingIn, resting, withWaits } from '../../base/if-moved.ts';
 import { still } from '../../base/known.ts';
 import type { Known, Live, Plug, Time } from '../../plug.ts';
 import type { Asked } from '../../plug/copy.ts';
@@ -226,12 +226,12 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
       },
       (market) => quotes?.[market]?.mark ?? null,
     );
-    const opening = every
-      ? (orders ?? []).flatMap(({ market }) => {
-          const mark = coinIn(byId.get(market)) || positions.some((p) => p.market === market) ? null : quotes?.[market]?.mark;
-          return mark ? [{ market, mark }] : [];
-        })
-      : [];
+    const opening = openingIn(
+      orders ?? [],
+      (market) => positions.some((p) => p.market === market) || !(every || one?.markets.includes(market)),
+      (market) => byId.get(market),
+      (market) => quotes?.[market]?.mark,
+    );
     return (n: number) => ifMoved(source.whatIf, affected, own, mul(String(n), '0.01', 'half-up'), opening);
   }, [there, empty, every, positions, holdings, orders, owned, markets, focus, one, symbol, source]);
   const answer = typed ? typed.result?.answer : calc?.(distance);
@@ -809,11 +809,14 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const urgent = focus?.room != null && cmp(focus.room, '0.10') <= 0;
   const cover = focus ? coverOf(focus) : null;
   const amount = every ? answer?.change : end ? answer?.trades : null;
-  const joins = joining(end);
+  // An order that opens a trade fills as well as one that joins a trade.
+  const fills = every ? (answer?.ends.reduce((n, p) => n + joining(p), 0) ?? 0) : joining(end);
+  const out = leftOutWords((answer?.leftOut ?? []).map((id) => baseOf(plug, id)));
   const borrowed = state?.at === 'read' && !state.found.address;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
   const typed = useScenario();
   if (typed) {
+    const opens = typed.result?.answer.ends.filter((p) => p.opens) ?? [];
     const row = focus ? typed.result?.ends.get(focus.market) : null;
     return (
       <div className="ft-first ft-finding">
@@ -844,6 +847,12 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <p>
             {!typed.result ? (
               'Reading your prices and trades…'
+            ) : typed.only && opens.length ? (
+              <>
+                No open trade in {typed.only.symbol} yet. The order that waits fills on the way and{' '}
+                {cmp(typed.result.parts.trades, '0') < 0 ? 'loses' : 'makes'}{' '}
+                <b className={tone(typed.result.parts.trades)}>{cash(abs(typed.result.parts.trades))}</b>.
+              </>
             ) : typed.only ? (
               <>
                 No open trade in {typed.only.symbol}. {snapshot ? 'What is owned of it' : 'What you own of it'}{' '}
@@ -851,7 +860,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
                 <b className={tone(typed.result.parts.coins)}>{cash(abs(typed.result.parts.coins))}</b>.
               </>
             ) : (
-              'No open trades at those prices.'
+              `No open trades now.${opens.length ? ` ${opens.length === 1 ? 'An order that waits opens one' : 'Orders that wait open some'} on the way.` : ''}`
             )}
           </p>
         )}
@@ -925,7 +934,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <small>
             {asOf(late) ? `${asOf(late)} · before fees` : 'From now · before fees'}
             {!every && end?.ends && end.ends !== 'liquidation' ? ' · ' + end.ends + ' at ' + priced(m, end.price) : ''}
-            {!every && joins ? ` · ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
+            {fills ? ` · ${fills} waiting ${fills === 1 ? 'order fills' : 'orders fill'} on the way` : ''}
+            {out ? ` · ${out}` : ''}
           </small>
           {held ? (
             <p>

@@ -9,6 +9,7 @@ import {
   adds,
   exitsOf,
   isLive,
+  MAIN,
   ownLiquidation,
   poolOf,
   poolsOf,
@@ -90,8 +91,10 @@ function met(leg: Leg, order: VenueOrder, rises: boolean, all: boolean): Fills[]
   // A stop with a limit may never fill.
   if (!all && isOwnExit(order) && order.trigger?.role === 'stop_loss' && /limit/i.test(order.type)) return [];
   const fill = fillOf(order, rises);
-  const way = fill && metAt(leg, fill.at);
-  if (!fill || way === null || (way === ZERO && !order.reduceOnly)) return [];
+  // One that would open a trade and rests a little beyond the price of now fills at once (`opened.ts`).
+  const atOnce = leg.member === null && !order.reduceOnly && fill !== null && (rises ? fill.at <= leg.mark : fill.at >= leg.mark);
+  const way = atOnce ? ZERO : fill && metAt(leg, fill.at);
+  if (!fill || way === null || (way === ZERO && !order.reduceOnly && !atOnce)) return [];
   return [{ leg, way, price: fill.at, buys: order.side === 'buy', size: fill.size, only: order.reduceOnly ? 'closes' : 'any', order }];
 }
 
@@ -168,9 +171,10 @@ function walk(pool: Pool, legs: readonly Leg[], account: HurtAccount, all: boole
     at = nearest.way;
     fill(nearest);
     if (isOut(at)) return { out: at, blind };
-    // The stop and target of an order come with its fill. Which part they close isn't sure, so only the kinder way counts them.
+    // The stop and target of an order come with its fill. Which part of an open trade they close isn't sure, so only the kinder way counts them
+    // there. Where the order opens the trade itself they close what it opened.
     const id = nearest.order?.reduceOnly === false ? nearest.order.venueClientOrderId?.toLowerCase() : undefined;
-    if (!all || !id) continue;
+    if ((!all && nearest.leg.member) || !id) continue;
     for (const order of account.orders ?? [])
       if (order.waitsForEntry === true && order.parentClientOrderId?.toLowerCase() === id)
         next.push(...met(nearest.leg, order, nearest.leg.to > nearest.leg.mark, all).filter(({ way }) => way >= at));
@@ -208,13 +212,38 @@ const known = perObject((account: HurtAccount) => {
   };
 });
 
-/** The margin of every open trade on the way to these prices, by market. A market without a price here stays where it is. */
+/** What a new trade puts behind each dollar of its size: what the exchange keeps aside for the order, or the least that the market asks. */
+function bringsOf(account: HurtAccount, symbol: string): Scaled | null {
+  for (const one of known(account).live.get(symbol) ?? []) {
+    const [kept, price, left] = [dec(one.locked), dec(one.price), dec(one.remaining)];
+    if (!one.reduceOnly && kept !== null && kept > ZERO && price !== null && left !== null) return ratio(kept, times(price, left));
+  }
+  const tiers = known(account).marketOf(symbol)?.marginTiers;
+  const most = tiers?.known ? tiers.value.reduce((top, one) => Math.max(top, one.maxLeverageBps), 0) : 0;
+  return most > 0 ? ratio(dec('10000')!, BigInt(most) * SCALE) : null;
+}
+
+/**
+ * The margin of every trade on the way to these prices, by market: of the open ones, and of those that a waiting order opens. A market without a
+ * price here stays where it is.
+ */
 export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<string, string>>): ReadonlyMap<string, MarginThen> {
   const all = new Map<string, MarginThen>();
   const { pools, marketOf, doubtful } = known(account);
   const goes = (symbol: string, mark: Scaled): Scaled => dec(prices[symbol] ?? null) ?? mark;
   const opening = known(account).opening.filter((one) => prices[one] !== undefined);
-  for (const pool of pools) {
+  const fresh = (symbol: string, brings: Scaled | null = null): Leg | null => {
+    const market = marketOf(symbol);
+    const mark = market?.mark.known ? dec(market.mark.value) : null;
+    if (mark === null) return null;
+    return { symbol, member: null, mark, to: goes(symbol, mark), tiers: tiersOf(market), brings, left: ZERO, result: ZERO, touched: false };
+  };
+  const sharedBy = (symbol: string): string => poolOf({ symbol, side: 'long', marginMode: 'cross' }, marketOf(symbol), account.mode);
+  // Where nothing is open yet that shares a margin, the first order that fills has all of it behind it.
+  const none = [...new Set(opening.map(sharedBy))]
+    .filter((key) => !pools.some((pool) => pool.key === key))
+    .map((key): Pool => ({ key, shared: true, members: [], equity: key === MAIN ? dec(account.crossAvailable) : null }));
+  for (const pool of [...pools, ...none]) {
     const legs = (): Leg[] =>
       pool.members.map((member) => ({
         symbol: member.position.symbol,
@@ -230,23 +259,8 @@ export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<str
     // An order that opens a trade in a market where none is: whether that shares this margin isn't known before it is there.
     const more = (): Leg[] =>
       opening.flatMap((symbol): Leg[] => {
-        const market = marketOf(symbol);
-        const mark = market?.mark.known ? dec(market.mark.value) : null;
-        if (mark === null || !pool.shared || poolOf({ symbol, side: 'long', marginMode: 'cross' }, market, account.mode) !== pool.key)
-          return [];
-        return [
-          {
-            symbol,
-            member: null,
-            mark,
-            to: goes(symbol, mark),
-            tiers: tiersOf(market),
-            brings: null,
-            left: ZERO,
-            result: ZERO,
-            touched: false,
-          },
-        ];
+        const leg = pool.shared && sharedBy(symbol) === pool.key ? fresh(symbol) : null;
+        return leg ? [leg] : [];
       });
     const mine = legs();
     const { out, blind } = walk(pool, mine, account, true);
@@ -260,7 +274,7 @@ export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<str
       kept = mine.some((leg) => leg.left !== ZERO && leg.tiers === null)
         ? null
         : mine.reduce((sum, leg) => add(sum, maintenanceMarginOf(leg.tiers ?? [], size(times(leg.left, priceAt(leg, out))))), ZERO);
-      for (const leg of mine) {
+      for (const leg of [...mine, ...others]) {
         const market = marketOf(leg.symbol);
         const price = str(priceAt(leg, out));
         at.set(
@@ -272,6 +286,14 @@ export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<str
     // One and the same for all of them: whoever adds up what goes counts it once.
     const then: MarginThen = { is, at, kept };
     for (const { position } of pool.members) all.set(position.symbol, then);
+    for (const { symbol } of others) all.set(symbol, then);
+  }
+  // It may just as well get a margin of its own, and lose no more than that: then the exchange closes it before the price is there.
+  for (const symbol of opening) {
+    const leg = fresh(symbol, bringsOf(account, symbol));
+    if (!leg || all.get(symbol)?.is !== 'holds') continue;
+    const { out, blind } = walk({ key: `own:${symbol}`, shared: false, members: [], equity: ZERO }, [leg], account, true);
+    if (out !== null || blind) all.set(symbol, { is: 'unknown', at: new Map(), kept: null });
   }
   return all;
 }

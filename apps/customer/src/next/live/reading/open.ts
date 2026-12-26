@@ -5,7 +5,7 @@
 import { add, dec, ratio, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import { currentStop } from '../../base/held';
 import { isWithout } from '../../base/fired';
-import { ifMoved, type Coin } from '../../base/if-moved';
+import { ifMoved, type Coin, type Opening } from '../../base/if-moved';
 import type { Dec, Holding, MarketId, Plug, Position } from '../../plug';
 import type { Figure, Finding } from '../../plug/reading';
 import { coinOf } from '../orders/words';
@@ -19,8 +19,8 @@ export interface Open {
   readonly coins: readonly Holding[] | null;
   /** The same with the stops and the orders that wait on them, for what a move does. */
   readonly lying?: readonly Coin[];
-  /** The markets where an order waits that would open a trade: when everything moves, that one needs margin too. */
-  readonly opening: readonly Pick<Position, 'market' | 'mark'>[];
+  /** The markets where an order waits that would open a trade: when everything moves, that one needs margin too, and makes or loses its part. */
+  readonly opening: readonly Opening[];
   readonly whatIf: Plug['whatIf'];
   /** Why the nearest stop of a trade doesn't count. Null: it does, there is none, or nobody can tell. */
   readonly weak: (market: MarketId) => { readonly why: 'late' | 'limit'; readonly price: Dec } | null;
@@ -266,8 +266,10 @@ function ifEverythingMoves({ trades, coins, lying, opening, whatIf }: Open): Fin
     .map((by) => ({ move: by, ...ifMoved(whatIf, trades, lying ?? coins, by, opening) }))
     .reduce((a, b) => ((dec(b.change) ?? ZERO) < (dec(a.change) ?? ZERO) ? b : a));
   const lost = dec(x.change);
-  if (lost === null || lost > -SCALE) return null;
-  const count = (is: 'stop' | 'target' | 'liquidation') => x.ends.filter((q) => q.ends === is).length;
+  // an order that nobody can count could make the other way the one that hurts
+  if (lost === null || lost > -SCALE || x.leftOut.length > 0) return null;
+  const count = (is: 'stop' | 'target' | 'liquidation') => x.ends.filter((q) => !q.opens && q.ends === is).length;
+  const orders = x.ends.filter((q) => q.opens);
   const without = coins.some((one) => one.value === null && (dec(one.amount) ?? ZERO) > ZERO);
   return found({
     id: 'if everything moves',
@@ -278,6 +280,7 @@ function ifEverythingMoves({ trades, coins, lying, opening, whatIf }: Open): Fin
       stops: count('stop'),
       targets: count('target'),
       gone: count('liquidation'),
+      orders: orders.map((q) => coinOf(q.market)),
       unsure: x.unsure,
     }),
     stands: '',

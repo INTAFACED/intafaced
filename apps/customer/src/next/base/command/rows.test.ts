@@ -102,6 +102,41 @@ it('distinguishes no position from an unlisted market and keeps the amount of a 
   expect(answer('eth profit', { positions: live([]) })?.title).toMatch(/no ETH position/i);
   expect(answer('eth profit', {})?.acts?.find((a) => a.id === 'copy')?.do).toEqual({ to: 'copy', text: '10' });
 });
+// Catches: a fall of everything that leaves out an order which waits, fills and hits its stop on the way (#19144), or that is silent about one it can't count.
+it('counts an order that waits in a market without a trade, and names the one it can’t count', () => {
+  const XRP = partial<Market>({ ...ETH, id: 'XRP-PERP', base: 'XRP', name: 'XRP' }),
+    waits = partial<Order>({ id: 'x1', market: XRP.id, side: 'buy', kind: 'limit', size: '657', filled: '0', price: '0.76' });
+  const asked: Record<string, string>[] = [];
+  const says = (more: Partial<ReturnType<Plug['whatIf']>>, quotes: Record<string, Quote>) =>
+    answer('what if everything falls 10%', {
+      markets: live([ETH, XRP]),
+      orders: live([waits]),
+      quotes: live(quotes),
+      account: live(partial<Account>({ equity: '1000' })),
+      whatIf: (prices) => {
+        asked.push(prices);
+        return { equity: null, openProfit: '0', free: null, positions: [{ market: ETH.id, profit: '-140', ends: null }], ...more };
+      },
+    });
+  const priced = { [XRP.id]: partial<Quote>({ mark: '0.8' }) };
+  const row = says(
+    {
+      change: '-164.98',
+      positions: [
+        { market: ETH.id, profit: '-140', ends: null },
+        { market: XRP.id, profit: '-14.98', ends: 'stop', opens: true },
+      ],
+    },
+    priced,
+  );
+  expect(asked.at(-1)).toEqual({ [ETH.id]: '1350', [XRP.id]: '0.72' });
+  expect(row?.title).toContain('164.98');
+  expect(row?.note).toContain('the waiting XRP order fills and ends at its stop');
+  expect(says({ change: '-150', leftOut: [XRP.id] }, priced)?.note).toContain('the waiting XRP order isn’t counted');
+  // Without a price nobody can ask what it makes.
+  expect(says({ change: '-150' }, {})?.note).toContain('the waiting XRP order isn’t counted');
+  expect(Object.keys(asked.at(-1)!)).toEqual([ETH.id]);
+});
 // Catches: the profit from a second forecast pasted over the account total of the first.
 it('reads one forecast for the amount and the total, and none on an old account', () => {
   const whatIf = vi.fn(() => ({

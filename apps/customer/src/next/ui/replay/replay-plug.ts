@@ -936,12 +936,21 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
       return { market: pos.symbol, profit: rawPnlAt, ends: null, price: px };
     });
 
+    // These ten minutes have no figure for an order that fills on the way. One that would open a trade is named.
+    const leftOut = scenario.orders.flatMap((o) => {
+      const [to, mark, at] = [prices[o.symbol], marketById.get(o.symbol)?.markPrice, o.triggerPrice ?? o.price];
+      if (o.reduceOnly || !to || !mark || !at || scenario.positions.some((p) => p.symbol === o.symbol)) return [];
+      return cmp(to, mark) < 0 === cmp(at, mark) < 0 && cmp(to, mark) !== 0 && (cmp(to, mark) < 0 ? cmp(to, at) <= 0 : cmp(to, at) >= 0)
+        ? [o.symbol]
+        : [];
+    });
     const nextEquity = max('0', add(scenario.startEquity, equityDelta));
     const nextFree = max('0', add(scenario.free, freeDelta));
     return {
       equity: nextEquity,
       change: sub(nextEquity, scenario.startEquity),
       ...(anyLiquidated ? { unsure: true } : {}),
+      ...(leftOut.length ? { leftOut: [...new Set(leftOut)] } : {}),
       openProfit,
       free: nextFree,
       positions: posOut,

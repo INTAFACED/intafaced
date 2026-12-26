@@ -45,8 +45,10 @@ export interface IfMoved {
   readonly unsure: boolean;
   /** Only where some are closed by force: `change` when the exchange keeps what was left behind them too. Null: not known. */
   readonly worst?: Dec | null;
-  /** Each open trade there: at its stop, at its target, closed by force, or still open. */
+  /** Each trade there: at its stop, at its target, closed by force, or still open. One that a waiting order opens on the way `opens`. */
   readonly ends: WhatIf['positions'];
+  /** The markets of waiting orders that would open a trade and are in none of these sums, because nobody can say what they make. */
+  readonly leftOut: readonly MarketId[];
   /** The coins of which something is sold or bought on the way. */
   readonly own: readonly CoinThere[];
 }
@@ -60,6 +62,27 @@ export const resting = (orders: readonly Order[]): { market: MarketId; side: Ord
       ? [{ market: o.market, side: o.side, price: o.price, size: waitingSize(o) }]
       : [],
   );
+/** A market where an order waits that would open a trade. `mark`: null where it has no price here, so nobody can say what the order does. */
+export interface Opening {
+  readonly market: MarketId;
+  readonly mark: Dec | null;
+}
+/** Those of a trader. A coin is bought and not opened, so it is no such market (`resting`), and neither is one where a trade is open already. */
+export const openingIn = (
+  orders: readonly Order[],
+  held: (market: MarketId) => boolean,
+  marketOf: (market: MarketId) => Market | undefined,
+  markOf: (market: MarketId) => Dec | null | undefined,
+): Opening[] =>
+  [...new Set(orders.flatMap((o) => ((o.role ?? 'entry') === 'entry' && !o.waitsFor && !o.closesOnly ? [o.market] : [])))].flatMap(
+    (market) => (held(market) || marketOf(market)?.kind === 'spot' ? [] : [{ market, mark: markOf(market) ?? null }]),
+  );
+/** "XRP", "XRP and SOL", "XRP, SOL and ETH". */
+export const listed = (names: readonly string[]): string =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+/** Which waiting orders a sum leaves out, in a few words. Empty: none. */
+export const leftOutWords = (names: readonly string[]): string =>
+  names.length ? `the waiting ${listed(names)} order${names.length > 1 ? 's aren’t' : ' isn’t'} counted` : '';
 export const guarding = (owned: readonly Owned[] | null): { market: MarketId; price: Dec; size: Dec }[] =>
   (owned ?? []).flatMap((x) =>
     (x.guards ?? (x.stop ? [{ price: x.stop.trigger, size: mul(x.size, x.stop.covers ?? '1', 'floor') }] : [])).map((one) => ({
@@ -159,20 +182,20 @@ export function coinAtStops(x: Owned): { change: Dec; fees: boolean } | null {
 }
 /**
  * `move`: "-0.1" is 10 % down. `trades` and `coins` are those that move with it, and `opening` the markets where an order waits that would open
- * a trade: that one needs margin too. `to`: the price that was named for one coin, so that an order at exactly that price is met.
+ * a trade: once its price is met it makes or loses like any other. `to`: the price that was named for one coin, so that an order at exactly that
+ * price is met.
  */
 export function ifMoved(
   whatIf: Plug['whatIf'],
   trades: readonly Pick<Position, 'market' | 'mark'>[],
   coins: readonly Coin[],
   move: Dec,
-  opening: readonly Pick<Position, 'market' | 'mark'>[] = [],
+  opening: readonly Opening[] = [],
   to: Dec | null = null,
 ): IfMoved {
   const at = add('1', move);
-  const there = trades.length
-    ? whatIf(Object.fromEntries([...opening, ...trades].map((one) => [one.market, mul(one.mark, at, 'half-up')])))
-    : null;
+  const goes = [...opening, ...trades].flatMap(({ market, mark }) => (mark === null ? [] : [[market, mul(mark, at, 'half-up')] as const]));
+  const there = goes.length ? whatIf(Object.fromEntries(goes)) : null;
   const own = coins.filter((one) => one.asset !== 'USDC' && one.value !== null).map((one) => coinThere(one, move, to));
   const made = there ? (there.change ?? null) : '0';
   const held = add('0', ...own.map((one) => one.change));
@@ -181,6 +204,7 @@ export function ifMoved(
     trades: made,
     coins: held,
     ends: there?.positions ?? [],
+    leftOut: [...opening.flatMap(({ market, mark }) => (mark === null ? [market] : [])), ...(there?.leftOut ?? [])],
     own: own.filter((one) => one.met.length > 0),
     unsure: there?.unsure === true,
     ...(there?.worst === undefined ? {} : { worst: there.worst === null ? null : add(there.worst, held) }),

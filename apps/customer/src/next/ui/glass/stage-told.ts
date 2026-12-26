@@ -9,7 +9,7 @@ import { stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { abs, add, cmp, div, isDec, mul, neg, round, sub } from '../../base/dec.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold } from '../../base/total.ts';
-import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
+import { coinAtStops, forced, ifMoved, listed, openingIn } from '../../base/if-moved.ts';
 import { madeBy } from '../../base/made.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
@@ -1343,6 +1343,9 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     ...(names || unsure ? [says('Closed by force', forced(names ? [names] : [], unsure))] : []),
     ...(worst == null ? [] : [gain('At worst', worst)]),
   ];
+  /** The waiting orders that are in none of the sums, by name. */
+  const without = (markets: readonly string[]): Line[] =>
+    markets.length ? [says('Waiting orders, not counted', listed(markets.map((id) => baseOf(plug, id))))] : [];
   const no = noCoins(plug) ?? noTrades(plug);
   if (no) return no;
   const CANT = 'Try again in a moment. Nothing happens to your money by asking.';
@@ -1367,7 +1370,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       `If everything ${way}, you ${cmp(parts.change, '0') < 0 ? 'lose' : 'make'} ${usd(abs(parts.change), false)}${unread.length ? ' on what could be read' : ''}`,
       [
         gain('Your coins', parts.coins),
-        ...(known(plug.positions.read())?.length ? [gain('Your trades', parts.trades)] : []),
+        ...(known(plug.positions.read())?.length || x.ends.some((q) => q.opens) ? [gain('Your trades', parts.trades)] : []),
         ...(['stop', 'target'] as const).flatMap((e) =>
           of(e) || ownAt(x.own, e).length
             ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', [of(e), ...ownAt(x.own, e)].filter(Boolean).join(', '))]
@@ -1375,6 +1378,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ),
         ...(onTheWay(plug, x.ends, x.own) ? [says('Fill on the way', onTheWay(plug, x.ends, x.own))] : []),
         ...out(of('liquidation'), x.unsure, x.worst),
+        ...without(x.leftOut),
         ...unpriced((known(plug.holdings.read()) ?? []).filter((h) => h.value === null && cmp(h.amount, '0') > 0).map((h) => h.asset)),
       ],
       ['Open everything', { k: 'worth' }],
@@ -1385,10 +1389,18 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     owned = known(plug.owned?.read())?.find((c) => c.asset === a!.symbol),
     at: Dec | null = zero ? '0' : mark ? (target ?? mul(mark, add('1', move), 'half-up')) : null,
     traded = x.ps.length > 0,
-    /** With what waits on it: a stop, a sale, or a buy of a coin that isn't theirs yet. */ lying = readNow(plug).lying.filter(
+    now = readNow(plug),
+    /** With what waits on it: a stop, a sale, or a buy of a coin that isn't theirs yet. */ lying = now.lying.filter(
       (c) => c.asset === a!.symbol,
     ),
-    w = ifMoved(plug.whatIf, x.ps, lying, round(move, 12, 'half-up'), [], zero ? '0' : mark ? target : null),
+    /** An order that waits where they have no trade in it opens one on the way. */ opening = openingIn(
+      now.orders,
+      (id) => now.positions.has(id) || !a!.markets.includes(id),
+      (id) => now.markets.get(id),
+      (id) => now.quotes[id]?.mark,
+    ),
+    w = ifMoved(plug.whatIf, x.ps, lying, round(move, 12, 'half-up'), opening, zero ? '0' : mark ? target : null),
+    opened = w.ends.filter((q) => q.opens),
     met = w.own.flatMap((c) => c.met.map((o) => ({ ...o, market: c.market, ends: c.ends }))),
     said = (o: { market: string | null; price: Dec }): string => priced(o.market ? (marketsBy(plug).get(o.market) ?? null) : null, o.price),
     /** The buys that wait, apart: they cost nothing unless they fill. */ buys = met.filter((o) => o.what === 'buy'),
@@ -1411,17 +1423,17 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then closed by force' : ''}`
         : ends(q?.ends ?? null);
     },
-    trade = w.trades ?? '0',
+    trade = sub(w.trades ?? '0', tot(opened.map((q) => q.profit))),
     bought = tot(buys.map((o) => o.makes ?? '0')),
     own = sub(w.coins, bought),
-    all = w.change ?? add(trade, w.coins),
+    all = w.change ?? add(w.trades ?? '0', w.coins),
     k = marketsBy(plug).get(a!.main) ?? null,
     p = zero ? 'at 0' : at ? `at ${priced(k, at)}` : 'not known now';
   if (
     (x.own && x.value === null) ||
     w.trades === null ||
     x.unread.some((g) => g.id === 'trading' || g.id === 'gaps') ||
-    (x.unread.length && !x.own && !traded && !buys.length)
+    (x.unread.length && !x.own && !traded && !buys.length && !opened.length)
   )
     return say(
       `What that does to your ${a!.symbol} can’t be counted right now`,
@@ -1429,7 +1441,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       coin(a!),
       [x.unread.length ? leftOut(x.unread) : '', CANT].filter(Boolean).join(' '),
     );
-  if (!x.own && !traded && !buys.length)
+  if (!x.own && !traded && !buys.length && !opened.length && !w.leftOut.length)
     return say(
       `If ${nameOf(a!)} ${way}, nothing changes for you`,
       [
@@ -1456,6 +1468,8 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
             ...x.ps.filter((p) => end(p.market)).map((p) => says(`The ${p.side} ${p.leverage}×`, end(p.market).slice(2))),
           ]
         : []),
+      ...opened.map((q) => gain(`Your order that waits${end(q.market)}`, q.profit)),
+      ...without(w.leftOut),
       ...out(
         // A trade in another coin on the same margin goes with it, though its own price never moved.
         w.ends

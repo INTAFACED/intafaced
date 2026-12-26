@@ -5,7 +5,9 @@ import { centsOf, splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { cash, tone, useKnown, seenOf, when } from '../columns/kit.tsx';
+import { leftOutWords } from '../../base/if-moved.ts';
+import { cash, tone, useKnown, usePlug, seenOf, when } from '../columns/kit.tsx';
+import { baseOf } from '../columns/trail.ts';
 import type { Ask, Line } from '../sheet/moment.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
 import './scenario.css';
@@ -98,7 +100,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   );
   const changes = deltas.map((_, i) => shares[moved.indexOf(i)] ?? '0');
   const rounded = only ? changes.map((c, i) => add(stood[i]!, c)) : centsOf(profits);
-  const ends = new Map<string, Pick<(typeof answer.ends)[number], 'ends' | 'price'> & { profit: Dec; change: Dec }>(
+  const ends = new Map<string, Pick<(typeof answer.ends)[number], 'ends' | 'price' | 'opens'> & { profit: Dec; change: Dec }>(
     answer.ends.map((e, i) => [e.market, { ...e, profit: rounded[i]!, change: changes[i]! }]),
   );
   for (const p of n.positions.values())
@@ -188,6 +190,32 @@ export function PriceNotice() {
   );
 }
 
+/** So many orders stand here one by one. More of them are one sum. */
+const EACH = 2;
+/** The orders that wait and fill on the way there. The sum of the trades counts them, and they stand in no row of the page. One that nobody can count is named. */
+function Waits({ of: { ends, answer } }: { of: NonNullable<View['result']> }) {
+  const plug = usePlug(),
+    all = [...ends].filter(([, end]) => end.opens),
+    out = leftOutWords(answer.leftOut.map((id) => baseOf(plug, id)));
+  return (
+    <>
+      {all.length > EACH ? (
+        <span>
+          {all.length} waiting orders fill <Gain of={add(...all.map(([, end]) => end.change))} />
+        </span>
+      ) : (
+        all.map(([id, end]) => (
+          <span key={id}>
+            {baseOf(plug, id)} order fills{end.ends ? `, ${exitWord(end.ends).toLowerCase()}` : ''} <Gain of={end.change} />
+          </span>
+        ))
+      )}
+      {out ? <span>{out[0]!.toUpperCase() + out.slice(1)}</span> : null}
+    </>
+  );
+}
+const Gain = ({ of }: { of: Dec }) => <b className={tone(of)}>{cash(of, true)}</b>;
+
 export function PriceTotal({ phone = false }: { phone?: boolean }) {
   const view = useScenario()!;
   const { result } = view;
@@ -209,6 +237,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
             <span>
               Coins <b className={tone(result.parts.coins)}>{cash(result.parts.coins, true)}</b>
             </span>
+            <Waits of={result} />
             {asOf(result.at) ? <span>{asOf(result.at)}</span> : null}
           </>
         ) : (

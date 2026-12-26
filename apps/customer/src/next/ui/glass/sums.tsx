@@ -11,7 +11,7 @@ import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '
 import { arrives } from '../columns/sure.tsx';
 import { feeAhead } from '../columns/outcome.ts';
 import { baseOf, known, type Page } from '../columns/trail.ts';
-import { forced } from '../../base/if-moved.ts';
+import { forced, listed } from '../../base/if-moved.ts';
 import { useCounted } from '../columns/state.tsx';
 import { projectAll, readNow, type If } from '../sheet/rows.ts';
 import { useOnLayout } from '../columns/kept.ts';
@@ -221,6 +221,9 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
+      {!unread && x.leftOut.length ? (
+        <Pair name="Waiting orders, not counted">{listed(x.leftOut.map((id) => baseOf(plug, id)))}</Pair>
+      ) : null}
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}

@@ -1,6 +1,7 @@
 /** Keeps the figures beside the timeline current and draws the account history when a header is mounted. */
 import { isWithout } from '../../base/fired.ts';
 import { toPixel } from '../../base/dec.ts';
+import { leftOutWords } from '../../base/if-moved.ts';
 import { exactGain } from '../../base/made.ts';
 import { away, onAway } from '../../base/windows.ts';
 import type { Candle, Plug } from '../../plug.ts';
@@ -363,6 +364,7 @@ export class Engine {
             ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
             : '',
           bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no stop and keep${bare.length > 1 ? '' : 's'} losing.` : '',
+          i.leftOut.length ? `${leftOutWords(i.leftOut.map((id) => n.markets.get(id)?.base ?? id)).replace(/^t/, 'T')}.` : '',
           !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
         ]
           .filter(Boolean)

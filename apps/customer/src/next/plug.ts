@@ -1060,10 +1060,14 @@ export interface WhatIf {
    * that is isn't known.
    */
   worst?: Dec | null;
+  /** Markets where a waiting order would open a trade on the way, and nobody can say what it makes. None of these figures counts it: name it. */
+  leftOut?: readonly MarketId[];
   openProfit: Dec;
   free: Dec | null;
   positions: readonly {
     market: MarketId;
+    /** There is no such trade now: an order that waits opens it on the way there. */
+    opens?: true;
     profit: Dec;
     /** What the trade makes from its first fill when it closes there: all fees, funding and what closed before. The same sum as `ifStop`. */
     whole?: Dec;

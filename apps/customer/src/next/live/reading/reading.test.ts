@@ -240,6 +240,12 @@ describe('what stands open', () => {
     expect(all({ unsure: true })?.words).toBe(
       'If everything falls 10%, you’d lose about $900. That the exchange closes a trade by force on the way can’t be ruled out.',
     );
+    // Catches: a stop of an order that waits told as the end of one of their trades, and a sum that is silent about an order it leaves out.
+    const ends = two.map(({ market }) => ({ market, profit: '-450', ends: null }));
+    expect(all({ positions: [...ends, { market: 'SOL-PERP', profit: '-15', ends: 'stop', opens: true }] })?.words).toBe(
+      'If everything falls 10%, you’d lose about $900. Your waiting SOL order would fill, and that is counted.',
+    );
+    expect(all({ leftOut: ['SOL-PERP'] })).toBeUndefined();
     const gone = all({ worst: '-1000', positions: two.map(({ market }) => ({ market, profit: '-450', ends: 'liquidation' })) });
     expect(gone?.words).toBe('If everything falls 10%, you’d lose about $900. Of your trades, two would be liquidated.');
     const some = { way: 'falls', percent: 10, lost: dec('-900')!, unsure: false } as const;

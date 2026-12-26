@@ -173,8 +173,9 @@ export const fromOf = kept(({ cut, came, ...lists }: Listed): From => {
 
 const openingIn = ({ orders, positions, markets }: HurtAccount): Open['opening'] =>
   [...new Set((orders ?? []).filter((one) => adds(one, positions)).map((one) => one.symbol))].flatMap((market) => {
-    const mark = positions.some((one) => one.symbol === market) ? null : markets?.find((one) => one.symbol === market)?.mark;
-    return mark?.known ? [{ market, mark: mark.value }] : [];
+    if (positions.some((one) => one.symbol === market)) return [];
+    const mark = markets?.find((one) => one.symbol === market)?.mark;
+    return [{ market, mark: mark?.known ? mark.value : null }];
   });
 const weakIn = (risk: HurtAccount, market: MarketId, fills: Parameters<typeof coverOf>[2]): ReturnType<Open['weak']> => {
   const position = risk.positions.find((one) => one.symbol === market);
@@ -250,11 +251,6 @@ export const readingOf = ({ at, borrowed = false, trades, coins, account: read, 
     () => '',
     (get) => {
       const [days, opening] = [get(everyDay), openingIn(read)];
-      const adding = (read.orders ?? []).filter(
-        (one) => adds(one, read.positions) && !read.positions.some((held) => held.symbol === one.symbol),
-      );
-      // an order that would open a trade where no price is known leaves out what becomes of everything
-      const whole = adding.every((one) => opening.some(({ market }) => market === one.symbol));
       const all = foundOpen(
         {
           borrowed,
@@ -267,7 +263,7 @@ export const readingOf = ({ at, borrowed = false, trades, coins, account: read, 
           moves: (market) => movesIn(days, market),
         },
         saidOf(trades),
-      ).filter((one) => whole || one.id !== 'if everything moves');
+      );
       saying(trades, all[0]);
       const past = { state: 'unread' as const, fills: 0, trades: 0, since: null, words: say.WITH_COPY };
       return { at, value: { first: all[0] ?? null, all, best: all.slice(0, 5), past } };

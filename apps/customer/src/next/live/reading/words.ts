@@ -6,6 +6,7 @@
 import { roundScaled, SCALE, str, ZERO, type Scaled } from '../../../data/decimal';
 import { dayDate } from '../../../shared/time';
 import * as format from '../../base/format';
+import { listed } from '../../base/if-moved';
 import type { Dec, Side, WhatIf } from '../../plug';
 import { shown } from '../orders/words';
 import { some } from '../risk/words';
@@ -124,6 +125,8 @@ export function everythingWords(one: {
   stops: number;
   targets: number;
   gone: number;
+  /** The coins of the orders that wait and open a trade on the way. The sum counts them. */
+  orders?: readonly string[];
   unsure: boolean;
 }): string {
   const would = (n: number, does: string, where: string) =>
@@ -136,7 +139,11 @@ export function everythingWords(one: {
     ...(one.stops ? targets.map((words) => words.replace(' would end', '')) : targets),
   ];
   const trades = ends.length ? ` Of your trades, ${ends.length > 1 ? `${ends.slice(0, -1).join(', ')} and ${ends.at(-1)}` : ends[0]}.` : '';
-  return `If everything ${one.way} ${one.percent}%, you’d lose ${about(one.lost)}.${trades}${one.unsure ? UNSURE : ''}`;
+  const orders = one.orders ?? [];
+  const fill = orders.length
+    ? ` Your waiting ${orders.length > 1 ? `orders in ${listed(orders)}` : `${orders[0]} order`} would fill, and that is counted.`
+    : '';
+  return `If everything ${one.way} ${one.percent}%, you’d lose ${about(one.lost)}.${trades}${fill}${one.unsure ? UNSURE : ''}`;
 }
 export const evenWords = (one: { coin: string; side: Side; lost: Scaled }) =>
   `Close your ${one.coin} ${one.side} at its entry and you’d still be down ${money(one.lost)}.`;

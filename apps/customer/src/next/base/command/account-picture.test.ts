@@ -104,3 +104,21 @@ it('what if: the trades and the coins come to the change, to the cent', () => {
   expect(add('0', ...x!.parts.map((p) => p.makes))).toBe('-5250');
   expect(x!.rows.map((r) => r.makes)).toEqual(['-5000', '-150']);
 });
+
+// Catches: no picture, or one whose parts miss the change, once an order that waits opens a trade on the way.
+it('what if: an order that opens a trade on the way is a part of the change', () => {
+  const x = movePicture(
+    [trade('BTC', '1', '50000', '0', null)],
+    [
+      { market: 'BTC-PERP', profit: '-5000', price: '45000', ends: null },
+      { market: 'XRP-PERP', profit: '-14.9796', price: '0.7372', ends: 'stop', opens: true },
+    ],
+    { now: '10000', change: '-5014.9796', says: 'Everything −10%', coins: null, to: { 'BTC-PERP': '45000', 'XRP-PERP': '0.7' } },
+  );
+  expect(x).toMatchObject({ change: '-5014.98', after: '4985.02' });
+  expect(x!.parts.map((p) => [p.name, p.makes, p.at])).toEqual([
+    ['BTC', '-5000', 'open'],
+    ['XRP order', '-14.98', 'stop'],
+  ]);
+  expect(x!.rows.map((r) => r.name)).toEqual(['BTC']);
+});

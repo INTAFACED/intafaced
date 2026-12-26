@@ -10,6 +10,8 @@ import { useBlank } from '../../base/blank.ts';
 import { SOME, Unread, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useUnread, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
+import { waitingSize } from '../../base/distance.ts';
+import { leftOutWords } from '../../base/if-moved.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Point } from '../../plug.ts';
@@ -170,180 +172,185 @@ export function Scrub(): JSX.Element {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
   const blank = useBlank(ink),
-    covered = useContext(BehindSheet);
-  useOn([w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered, one], () => {
-    const cv = ink.current;
-    if (covered || !cv || !w || total === null) return;
-    const s = devicePixelRatio || 1;
-    cv.width = Math.round(w * s);
-    cv.height = Math.round(H * s);
-    const g = cv.getContext('2d')!;
-    g.setTransform(s, 0, 0, s, 0, 0);
-    g.clearRect(0, 0, w, H);
-    const bottom = H - FOOT,
-      { lo, hi, y } = past,
-      mid = (TOP + bottom) / 2;
-    const path = (list: readonly (readonly [number, number])[]): void => {
-      list.forEach(([X, V], i) => (i ? g.lineTo(X, V) : g.moveTo(X, V)));
-    };
-    g.font = '500 11px Glass, sans-serif';
-    g.fontKerning = 'none';
-    g.textBaseline = 'alphabetic';
-    g.lineJoin = 'round';
-    g.lineCap = 'round';
-    const L = pts.map((p) => [Math.max(0, here - ((Date.now() - p.t) / ms) * here), y(p.v)] as const).concat([[here, past.end]]);
-    if (L.length > 2) {
-      const first = [-4, L[0]![1]] as const,
-        all_ = [first, ...L],
-        fill = g.createLinearGradient(0, TOP, 0, H);
-      fill.addColorStop(0, tint('t3', 0.24));
-      fill.addColorStop(1, tint('t3', 0));
-      g.beginPath();
-      path(all_);
-      g.lineTo(here, H);
-      g.lineTo(-4, H);
-      g.closePath();
-      g.fillStyle = fill;
-      g.fill();
-      const line = g.createLinearGradient(0, 0, here, 0);
-      line.addColorStop(0, tint('t3', 0.42));
-      line.addColorStop(1, '#fff');
-      g.beginPath();
-      path(all_);
-      g.strokeStyle = line;
-      g.lineWidth = 1.6;
-      g.stroke();
-      const taken: [number, number][] = [];
-      // Money that came in is not a win: it is written where it happened.
-      if (!away) {
-        const marks = came.flatMap((e) =>
-          e.what === 'deposit' && e.amount && e.at >= Date.now() - ms
-            ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }]
-            : [],
-        );
-        g.save();
-        g.setLineDash([2, 3]);
-        g.strokeStyle = tint('t3', 0.34);
-        g.lineWidth = 1;
-        for (const { x: X } of marks) {
-          g.beginPath();
-          g.moveTo(X, TOP);
-          g.lineTo(X, H - 14);
-          g.stroke();
-        }
-        g.restore();
-        g.textAlign = 'left';
-        g.fillStyle = tint('t3', 0.55);
-        for (const { said, from, to } of cameWords(marks, then, (words) => g.measureText(words).width)) {
-          g.fillText(said, from, H - 3);
-          taken.push([from, to]);
-        }
-      }
-      const top = pts.reduce((x, p) => (p.v > x.v ? p : x)),
-        low = pts.reduce((x, p) => (p.v < x.v ? p : x));
-      g.fillStyle = tint('t2', 0.62);
-      // A height that is the figure above, or a line that never moved, needs no second word.
-      const flat = top.v - low.v < total * 0.0005;
-      for (const [p, up] of [
-        [top, true],
-        [low, false],
-      ] as const) {
-        if (flat || (away && !up) || Math.abs(p.v - total) < (hi - lo) * 0.05) continue;
-        const X = Math.max(0, here - ((Date.now() - p.t) / ms) * here);
-        const said = dollars(p.v, 0),
-          half = g.measureText(said).width / 2,
-          mid_ = Math.max(20 + half, X);
-        g.textAlign = 'center';
-        const clash = !up && taken.some(([a, z]) => mid_ + half + 6 > a && mid_ - half - 6 < z);
-        g.fillText(said, Math.min(then - half, mid_), Math.min(H - 1, y(p.v) + (up || clash ? -8 : 16)));
-      }
-    } else if (points) {
-      g.fillStyle = tint('t3', 0.42);
-      g.textAlign = 'left';
-      g.fillText(noLine, 16, mid - 10);
-      g.fillRect(16, mid, here - 16, 1 / s);
-    }
-    // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
-    if (!ahead) {
-      curve.current = [];
-      return;
-    }
-    const n = readNow(plug),
-      moves: If[] = [],
-      flat: number[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH, one);
-      flat.push(x.change);
-      moves.push({ ...x, change: x.change + lean(i) });
-    }
-    const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
-    curve.current = moves;
-    // What would be has a scale of its own: from the largest loss to the largest win.
-    const far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
-      yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
-    bend.current = yr;
-    const X = (i: number): number => then + ROOM + (i / 40) * ahead;
-    g.fillStyle = tint('t3', 0.26);
-    g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
-    if (far > 1)
-      for (const [i, right] of [
-        [40, true],
-        [0, false],
-      ] as const) {
-        if (under === (right ? 1 : -1)) continue;
-        const v = moves[i]!.change;
-        g.fillStyle = v < 0 ? DOWN : UP;
-        g.textAlign = right ? 'right' : 'left';
-        g.fillText(dollars(v, 0, true), X(i), v < 0 ? Math.min(H - 6, yr(v) + 16) : yr(v) - 8);
-      }
-    if (leans) {
-      g.save();
-      g.setLineDash([1.5, 4]);
-      g.strokeStyle = tint('t2', 0.55);
-      g.lineWidth = 1.2;
-      g.beginPath();
-      path(flat.map((v, i) => [X(i), yr(v)] as const));
-      g.stroke();
-      g.restore();
-    }
-    if (far > 1)
-      for (const { up, part } of gainsIn(moves)) {
-        const col = up === null ? tint('t2', 0.55) : up ? UP : DOWN,
-          at = part.map((q) => [X(((q.move + REACH) / (2 * REACH)) * 40), yr(q.change)] as const);
-        if (up !== null) {
-          const f = g.createLinearGradient(0, up ? TOP : bottom, 0, mid);
-          f.addColorStop(0, `${col}4a`);
-          f.addColorStop(1, `${col}00`);
-          g.beginPath();
-          path(at);
-          g.lineTo(at.at(-1)![0], mid);
-          g.lineTo(at[0]![0], mid);
-          g.closePath();
-          g.fillStyle = f;
-          g.fill();
-        }
+    covered = useContext(BehindSheet),
+    // An order that waits bends the right side, and changes nothing of the total.
+    rests = usePart(plug.orders, (l) => l.map((x) => `${x.id}|${x.price}|${x.trigger}|${waitingSize(x)}`).join());
+  useOn(
+    ['value' in rests && rests.value, w, then, ahead, past, pts, plug, came, inked, turn, away, under, l, noLine, blank, covered, one],
+    () => {
+      const cv = ink.current;
+      if (covered || !cv || !w || total === null) return;
+      const s = devicePixelRatio || 1;
+      cv.width = Math.round(w * s);
+      cv.height = Math.round(H * s);
+      const g = cv.getContext('2d')!;
+      g.setTransform(s, 0, 0, s, 0, 0);
+      g.clearRect(0, 0, w, H);
+      const bottom = H - FOOT,
+        { lo, hi, y } = past,
+        mid = (TOP + bottom) / 2;
+      const path = (list: readonly (readonly [number, number])[]): void => {
+        list.forEach(([X, V], i) => (i ? g.lineTo(X, V) : g.moveTo(X, V)));
+      };
+      g.font = '500 11px Glass, sans-serif';
+      g.fontKerning = 'none';
+      g.textBaseline = 'alphabetic';
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      const L = pts.map((p) => [Math.max(0, here - ((Date.now() - p.t) / ms) * here), y(p.v)] as const).concat([[here, past.end]]);
+      if (L.length > 2) {
+        const first = [-4, L[0]![1]] as const,
+          all_ = [first, ...L],
+          fill = g.createLinearGradient(0, TOP, 0, H);
+        fill.addColorStop(0, tint('t3', 0.24));
+        fill.addColorStop(1, tint('t3', 0));
         g.beginPath();
-        path(at);
-        g.strokeStyle = col;
+        path(all_);
+        g.lineTo(here, H);
+        g.lineTo(-4, H);
+        g.closePath();
+        g.fillStyle = fill;
+        g.fill();
+        const line = g.createLinearGradient(0, 0, here, 0);
+        line.addColorStop(0, tint('t3', 0.42));
+        line.addColorStop(1, '#fff');
+        g.beginPath();
+        path(all_);
+        g.strokeStyle = line;
         g.lineWidth = 1.6;
         g.stroke();
-      }
-    // where something happens by itself
-    for (const p of n.positions.values())
-      for (const [e, col] of [
-        [p.stop, DOWN],
-        [p.target, UP],
-      ] as const)
-        if (e) {
-          const v = toPixel(e.trigger) / toPixel(p.mark) - 1;
-          if (Math.abs(v) <= REACH) {
+        const taken: [number, number][] = [];
+        // Money that came in is not a win: it is written where it happened.
+        if (!away) {
+          const marks = came.flatMap((e) =>
+            e.what === 'deposit' && e.amount && e.at >= Date.now() - ms
+              ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }]
+              : [],
+          );
+          g.save();
+          g.setLineDash([2, 3]);
+          g.strokeStyle = tint('t3', 0.34);
+          g.lineWidth = 1;
+          for (const { x: X } of marks) {
             g.beginPath();
-            g.arc(X(((v + REACH) / (2 * REACH)) * 40), mid, 2, 0, 7);
-            g.fillStyle = col;
-            g.fill();
+            g.moveTo(X, TOP);
+            g.lineTo(X, H - 14);
+            g.stroke();
+          }
+          g.restore();
+          g.textAlign = 'left';
+          g.fillStyle = tint('t3', 0.55);
+          for (const { said, from, to } of cameWords(marks, then, (words) => g.measureText(words).width)) {
+            g.fillText(said, from, H - 3);
+            taken.push([from, to]);
           }
         }
-  });
+        const top = pts.reduce((x, p) => (p.v > x.v ? p : x)),
+          low = pts.reduce((x, p) => (p.v < x.v ? p : x));
+        g.fillStyle = tint('t2', 0.62);
+        // A height that is the figure above, or a line that never moved, needs no second word.
+        const flat = top.v - low.v < total * 0.0005;
+        for (const [p, up] of [
+          [top, true],
+          [low, false],
+        ] as const) {
+          if (flat || (away && !up) || Math.abs(p.v - total) < (hi - lo) * 0.05) continue;
+          const X = Math.max(0, here - ((Date.now() - p.t) / ms) * here);
+          const said = dollars(p.v, 0),
+            half = g.measureText(said).width / 2,
+            mid_ = Math.max(20 + half, X);
+          g.textAlign = 'center';
+          const clash = !up && taken.some(([a, z]) => mid_ + half + 6 > a && mid_ - half - 6 < z);
+          g.fillText(said, Math.min(then - half, mid_), Math.min(H - 1, y(p.v) + (up || clash ? -8 : 16)));
+        }
+      } else if (points) {
+        g.fillStyle = tint('t3', 0.42);
+        g.textAlign = 'left';
+        g.fillText(noLine, 16, mid - 10);
+        g.fillRect(16, mid, here - 16, 1 / s);
+      }
+      // No right side: nothing there could move, or not everything is counted yet, and then no figure of it stands.
+      if (!ahead) {
+        curve.current = [];
+        return;
+      }
+      const n = readNow(plug),
+        moves: If[] = [],
+        flat: number[] = [];
+      for (let i = 0; i <= 40; i++) {
+        const x = ifAll(plug, n, -REACH + (i / 40) * 2 * REACH, one);
+        flat.push(x.change);
+        moves.push({ ...x, change: x.change + lean(i) });
+      }
+      const leans = moves.some((x, i) => Math.abs(x.change - flat[i]!) > 0.5);
+      curve.current = moves;
+      // What would be has a scale of its own: from the largest loss to the largest win.
+      const far = Math.max(...moves.map((x) => Math.abs(x.change)), ...flat.map(Math.abs), 1),
+        yr = (v: number): number => mid - (v / far) * ((bottom - TOP) / 2);
+      bend.current = yr;
+      const X = (i: number): number => then + ROOM + (i / 40) * ahead;
+      g.fillStyle = tint('t3', 0.26);
+      g.fillRect(X(0), mid, ahead, 1 / s); // What the two ends would bring, in the same words as when the thumb stands there.
+      if (far > 1)
+        for (const [i, right] of [
+          [40, true],
+          [0, false],
+        ] as const) {
+          if (under === (right ? 1 : -1)) continue;
+          const v = moves[i]!.change;
+          g.fillStyle = v < 0 ? DOWN : UP;
+          g.textAlign = right ? 'right' : 'left';
+          g.fillText(dollars(v, 0, true), X(i), v < 0 ? Math.min(H - 6, yr(v) + 16) : yr(v) - 8);
+        }
+      if (leans) {
+        g.save();
+        g.setLineDash([1.5, 4]);
+        g.strokeStyle = tint('t2', 0.55);
+        g.lineWidth = 1.2;
+        g.beginPath();
+        path(flat.map((v, i) => [X(i), yr(v)] as const));
+        g.stroke();
+        g.restore();
+      }
+      if (far > 1)
+        for (const { up, part } of gainsIn(moves)) {
+          const col = up === null ? tint('t2', 0.55) : up ? UP : DOWN,
+            at = part.map((q) => [X(((q.move + REACH) / (2 * REACH)) * 40), yr(q.change)] as const);
+          if (up !== null) {
+            const f = g.createLinearGradient(0, up ? TOP : bottom, 0, mid);
+            f.addColorStop(0, `${col}4a`);
+            f.addColorStop(1, `${col}00`);
+            g.beginPath();
+            path(at);
+            g.lineTo(at.at(-1)![0], mid);
+            g.lineTo(at[0]![0], mid);
+            g.closePath();
+            g.fillStyle = f;
+            g.fill();
+          }
+          g.beginPath();
+          path(at);
+          g.strokeStyle = col;
+          g.lineWidth = 1.6;
+          g.stroke();
+        }
+      // where something happens by itself
+      for (const p of n.positions.values())
+        for (const [e, col] of [
+          [p.stop, DOWN],
+          [p.target, UP],
+        ] as const)
+          if (e) {
+            const v = toPixel(e.trigger) / toPixel(p.mark) - 1;
+            if (Math.abs(v) <= REACH) {
+              g.beginPath();
+              g.arc(X(((v + REACH) / (2 * REACH)) * 40), mid, 2, 0, 7);
+              g.fillStyle = col;
+              g.fill();
+            }
+          }
+    },
+  );
   // ---- the thumb. The whole page follows it, so a scroll that only begins here must not: it counts once it goes sideways, or rests a moment.
   const latest = useRef({ momentAt, times });
   latest.current = { momentAt, times };
@@ -659,12 +666,14 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const stops = [...of('stop'), ...met('stop')],
     targets = [...of('target'), ...met('sell')],
     buys = met('buy'),
+    opens = i.ends.filter((q) => q.opens),
+    out = leftOutWords(i.leftOut.map(base)),
     gone = of('liquidation'),
     bare = [...n.positions.values()].filter((q) => isWithout(q) && (q.side === 'long') === move < 0).map((q) => base(q.market));
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !bare.length)
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !out && !bare.length)
     return 'No stop and no target is reached';
   return [
     gone.length ? `${list(gone)} closed by force` : '',
@@ -672,6 +681,8 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
     stops.length ? `${count(stops.length, 'stop')} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
+    opens.length ? `${opens.length === 1 ? base(opens[0]!.market) : opens.length} order${opens.length > 1 ? 's' : ''} filled` : '',
+    out,
     bare.length ? `${list(bare)} without a stop` : '',
   ]
     .filter(Boolean)

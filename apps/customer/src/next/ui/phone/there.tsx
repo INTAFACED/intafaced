@@ -5,7 +5,7 @@
 import { useEffect, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { atThat } from '../../base/at-price.ts';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
-import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
+import { coinIn, guarding, ifMoved, leftOutWords, openingIn, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
 import { countedIn, totalOf } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -83,11 +83,27 @@ function useThere({ a, market }: Where, price: Dec) {
     (x) =>
       cmp(x.amount ?? '0', '0') > 0 || (mark && cmp(price, mark) < 0 && x.waits?.some((w) => w.what === 'buy' && cmp(w.price, price) >= 0)),
   );
+  // An order that waits where they have no trade opens one, once the price is that far.
+  const waits = openingIn(
+    orders,
+    (each) => each !== market || !trades || !!row,
+    (each) => listed?.find((x) => x.id === each),
+    () => mark,
+  );
   // The trade is asked for at exactly this price, so that a finger on the line of a stop means that stop.
-  const there =
-    move && (row || coins.length)
-      ? ifMoved((prices) => plug.whatIf(row ? { ...prices, [row.market]: price } : prices), row ? [row] : [], coins, move, [], price)
+  const asked =
+    move && (row || coins.length || waits.length)
+      ? ifMoved(
+          (prices) => plug.whatIf(market && (row || waits.length) ? { ...prices, [market]: price } : prices),
+          row ? [row] : [],
+          coins,
+          move,
+          waits,
+          price,
+        )
       : null;
+  const opens = asked?.ends.find((x) => x.opens) ?? null,
+    there = row || coins.length || opens || asked?.leftOut.length ? asked : null;
   const mine = row ? (there?.ends.find((x) => x.market === row.market) ?? null) : null,
     way = mark && row ? onTheWay(orders, row.market, mark, price) : [],
     all = account && !part ? totalOf(account) : null;
@@ -115,6 +131,7 @@ function useThere({ a, market }: Where, price: Dec) {
     coins,
     there,
     mine,
+    opens,
     way,
     /** Everything they have there. Null: a part of it isn't known. */ worth: all && there?.change != null ? add(all, there.change) : null,
     current,
@@ -261,6 +278,13 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
             : `${x.way.length} of your orders fill on the way.`}
         </p>
       ) : null}
+      {x.opens ? (
+        <p>
+          Your waiting order fills on the way
+          {x.opens.ends === 'liquidation' ? ' and is liquidated' : x.opens.ends ? `, and its ${x.opens.ends} closes it` : ''}.
+        </p>
+      ) : null}
+      {there?.leftOut.length ? <p className="warn">T{leftOutWords([a.symbol]).slice(1)}.</p> : null}
       {there?.own.flatMap((one) =>
         one.met.map((w, i) => (
           <p key={`${w.what}:${w.price}:${i}`} className={w.what === 'stop' ? 'warn' : ''}>

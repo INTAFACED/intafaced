@@ -57,7 +57,14 @@ function timeline(check: (touch: ReturnType<typeof fingerOn>, put: Mock) => void
     root = createRoot(rootBox),
     put = vi.fn(),
     times = partial<Times>({ line: new Line(), put }),
-    plug = partial<Plug>({ account: NOT_YET, holdings: NOT_YET, positions: NOT_YET, worth: () => NOT_YET, change: () => NOT_YET });
+    plug = partial<Plug>({
+      account: NOT_YET,
+      holdings: NOT_YET,
+      positions: NOT_YET,
+      orders: NOT_YET,
+      worth: () => NOT_YET,
+      change: () => NOT_YET,
+    });
   try {
     act(() =>
       root.render(
