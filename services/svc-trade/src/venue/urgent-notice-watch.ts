@@ -278,11 +278,12 @@ export class UrgentNoticeWatch {
     const hit = this.worstDayCache.get(cacheKey);
     if (hit && nowMs < hit.expiresAtMs) return { move: hit.move, transientError: hit.transientError };
 
-    if (!venue.candles) return { move: UNKNOWN_WORST_DAY, transientError: false };
+    const readCandles = venue.candles;
+    if (!readCandles) return { move: UNKNOWN_WORST_DAY, transientError: false };
     try {
       // Shared 6h cache (1 read per unique coin): always use the reserved watch lane so idle-lane discovery
       // never falls into the low-priority background queue, times out, and poisons worst-day checks for active accounts.
-      const read = await inWatchLane(() => venue.candles!(symbol, '1d', DAILY_BARS_COUNT));
+      const read = await inWatchLane(() => readCandles.call(venue, symbol, '1d', DAILY_BARS_COUNT));
       const move = worstDayFromCandles(read.value, nowMs);
       const ttl = move.down !== null || move.up !== null ? WORST_DAY_TTL_MS : WORST_DAY_RETRY_MS;
       this.worstDayCache.set(cacheKey, { move, transientError: false, expiresAtMs: nowMs + ttl });
