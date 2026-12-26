@@ -1826,6 +1826,8 @@ export class Stage implements Drawn {
         if (extra && fw + this.width(`${name} ${extra}`, nameFont) + 29 <= room) name = `${name} ${extra}`;
         while ((name.length > 6 || name.includes(' ')) && fw + this.width(name, nameFont) + 29 > room)
           name = name.includes(' ') ? name.slice(0, name.lastIndexOf(' ')) : name.slice(0, -1);
+        // "Stop to try" becomes "Stop", and never "Stop to".
+        name = name.replace(/(?: (?:·|if|to))+$/, '');
       }
       const close = hot && l.gone && !this.drag ? 15 : 0;
       const wide = Math.ceil(fw + (name ? this.width(name, nameFont) + 29 : 14)) + close,
