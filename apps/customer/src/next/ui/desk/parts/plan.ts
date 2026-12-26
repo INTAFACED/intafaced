@@ -8,6 +8,7 @@ import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 're
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
 import { freeIn, modeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
+import { beginReview } from '../../../base/warm-review';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
@@ -397,7 +398,8 @@ export function usePlan(m: Market) {
                             (targetEnabled ? stepProblem('Target', targetValue) : null))
                           : null));
   const order = { market: m.id, kind, ...(kind === 'limit' ? { price: ref } : {}) };
-  useFeed(byLoss && !selected && kind === 'market' ? p.book(m.id) : NOT_YET);
+  // It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
+  useFeed(byLoss && !selected ? p.book(m.id) : NOT_YET);
   const requested: Size = byLoss
     ? { in: 'risk', amount: sizeValue, atReach: false }
     : unit === 'percent'
@@ -546,6 +548,10 @@ export function usePlan(m: Market) {
     warning,
     submit: () => {
       if (draft && !issue && preview) shell.review(draft);
+    },
+    /** The finger is down on that button: what the review asks goes out now. */
+    begins: () => {
+      if (draft && !issue && preview) beginReview(p, asMeant(draft), 'lasts');
     },
   };
 }

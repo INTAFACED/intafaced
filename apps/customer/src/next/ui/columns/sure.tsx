@@ -43,12 +43,14 @@ import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
+import { takeReview } from '../../base/warm-review.ts';
 import { leave, useHeard } from './left.ts';
 import { keepTyped } from './typed.ts';
 import { askReview, useOn, useSlow, waitsWords } from './kept.ts';
 import { AGAIN, useAgainAfter } from './again.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { useStands } from './stands.ts';
+import { takesAway, useWaiting } from './waiting.ts';
 import { GuardSoon, GuardedNow, OrderRows, figureOf, idleTitle, stopSent } from './record.tsx';
 
 /**
@@ -366,7 +368,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       awake,
       retired,
       step = retired ? undefined : first,
-    } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read', undefined, none ?? undefined);
+    } = useReview<Draft, Reviewed>(draft, (d) => takeReview(plug, d) ?? plug.review(d), state !== 'read', undefined, none ?? undefined);
   useWatchBook(market);
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
@@ -414,7 +416,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {x}
           </Words>
         ))}
-        {v?.removes?.length ? <Words warn>{`This takes your ${v.removes.join(' and your ')} away.`}</Words> : null}
+        {takesAway(v) ? <Words warn>{takesAway(v)}</Words> : null}
         {v?.problems.map((p) => (
           <Words key={p.words} warn>
             {plain(p.words)}
@@ -684,6 +686,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   const deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
     now = useStands(draft, out, since ?? at, made),
+    waiting = useWaiting(draft, out),
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result === 'unanswered')
     return (
@@ -784,6 +787,12 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           <GuardSoon as={Fact} />
         ) : null}
         <CloseRest rest={rest} />
+        {waiting.left ? (
+          <>
+            <Words warn>{waiting.left.words}</Words>
+            <Row id="waiting" to={{ k: 'sure', draft: waiting.left.cancel }} face={<Sign of="clock" />} name={waiting.left.name} />
+          </>
+        ) : null}
         <Others but={draft.do === 'protect' ? market : null} />
         {winOffer ? (
           <>
@@ -804,7 +813,9 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && now.stands && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
+        {!need && now.stands && waiting.none && (market ? clear : every) ? (
+          <Words>Nothing else needs you. You can leave it alone.</Words>
+        ) : null}
         <Soonest most={rows - 14} ended={became === 'closed' ? market : null} />
       </div>
     </>

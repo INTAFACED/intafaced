@@ -34,20 +34,27 @@ export interface Days {
   weekAgo: Scaled | null;
 }
 const worked = new WeakMap<MarketDays, Days>();
+/** The days that are over stay the same list when a new answer comes, which happens to four hundred markets at once just while the app opens. */
+const lines = new WeakMap<MarketDays['close'], Pick<Days, 'from' | 'closes' | 'moves'>>();
+function lineOf({ close, firstDay }: MarketDays): Pick<Days, 'from' | 'closes' | 'moves'> {
+  const from = Date.parse(firstDay);
+  const known = lines.get(close);
+  if (known?.from === from) return known;
+  const closes = close.map(dec);
+  const moves = closes.map((now, i) => {
+    const before = i > 0 ? closes[i - 1] : null;
+    return now !== null && before ? ratio(sub(now, before), before) : null;
+  });
+  const line = { from, closes, moves };
+  lines.set(close, line);
+  return line;
+}
 export function daysOf(one: MarketDays): Days {
   const known = worked.get(one);
   if (known) return known;
-  const closes = one.close.map(dec);
-  const moves = closes.map((close, i) => {
-    const before = i > 0 ? closes[i - 1] : null;
-    const share = close !== null && before ? ratio(sub(close, before), before) : null;
-    return share;
-  });
   const top = dec(one.top.price);
   const days = {
-    from: Date.parse(one.firstDay),
-    closes,
-    moves,
+    ...lineOf(one),
     since: Date.parse(one.since),
     top: top === null ? null : { at: Date.parse(one.top.at), price: top },
     weekAgo: dec(one.weekAgo?.price),

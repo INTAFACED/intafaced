@@ -39,6 +39,7 @@ import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
+import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -622,5 +623,7 @@ export function begin(): void {
     is = productOf(at);
   setUp(is);
   if (is === 'desk' && at.room !== 'door') early = listenForSearch(came?.searches ? '' : null);
+  // The door stands there before the room behind it, and its first press is meant for it.
+  if (came && at.room !== 'door') lastOfTheFilm();
   comeAlong();
 }

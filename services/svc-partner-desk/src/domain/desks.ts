@@ -157,6 +157,7 @@ export async function deskView(ctx: Context, leader: string, deskId: string): Pr
     leader: desk.leader,
     status: desk.status,
     inviteCode: desk.invite_code,
+    openedAt: instant(Number(desk.created_ms)),
     split: {
       version: split.version,
       feeTenthsBp: split.feeTenthsBp,
@@ -195,11 +196,16 @@ export async function membershipOf(ctx: Context, account: string) {
   >`
     SELECT m.desk_id, m.accepted_version, m.agreed_max_tenths_bp, m.venue_max_tenths_bp, m.venue_max_read_ms AS read, d.name, d.leader
     FROM partner_desk.members m JOIN partner_desk.desks d ON d.id = m.desk_id WHERE m.account = ${account} AND m.left_at IS NULL`;
-  if (!m) return { memberOf: null, termsToAccept: null, approvalNeeded: false, approvalHeld: null };
+  if (!m) return { memberOf: null, termsToAccept: null, approvalNeeded: false, approvalHeld: null, needsDeposit: false };
   const accepted = await splitOf(ctx.sql, m.desk_id, m.accepted_version);
   // The maximum can be changed at the venue without us. So the page says when it was read.
   const known = { most: m.venue_max_tenths_bp, readMs: m.read === null ? null : Number(m.read) };
-  const held = await maximumToShow(ctx, { account, builder: accepted.builder, known, agreed: m.agreed_max_tenths_bp });
+  // The dear question is not asked about a wallet that is nobody at the exchange: it holds no approval.
+  // While it can't be asked, that is no answer: the member still sees their desk, and can leave it.
+  const needsDeposit = known.readMs === null && !(await ctx.venue.hasAccount(account).catch(() => true));
+  const held = needsDeposit
+    ? known
+    : await maximumToShow(ctx, { account, builder: accepted.builder, known, agreed: m.agreed_max_tenths_bp });
   const current = await splitOf(ctx.sql, m.desk_id);
   const memberOf: InviteView = {
     deskId: m.desk_id,
@@ -215,7 +221,7 @@ export async function membershipOf(ctx: Context, account: string) {
   const approvalHeld =
     held.most === null || held.readMs === null ? null : { maximumFeePercent: feePercent(held.most), readAt: instant(held.readMs) };
   // The page names one maximum. Anything else at the venue, lower or higher, has to be signed right first.
-  return { memberOf, termsToAccept, approvalNeeded: held.most !== m.agreed_max_tenths_bp, approvalHeld };
+  return { memberOf, termsToAccept, approvalNeeded: held.most !== m.agreed_max_tenths_bp, approvalHeld, needsDeposit };
 }
 
 /** The wallet names the network it is on when it signs. Only a public test network may be named. */
@@ -310,12 +316,18 @@ export async function join(
     account,
     deskId,
     input,
-  }: { account: string; deskId: string; input: { inviteCode: string; splitVersion: number; walletChainId?: number | undefined } },
+  }: {
+    account: string;
+    deskId: string;
+    input: { inviteCode: string; splitVersion: number; walletChainId?: number | undefined; trade?: string | undefined };
+  },
 ): Promise<MembershipView> {
   const chain = walletChain(input.walletChainId);
   const invite = await readInvite(ctx, input.inviteCode);
   if (invite.deskId !== deskId) throw new Refusal('invite.not_found', 'This invite link is for another desk.');
-  await mustHaveAccount(ctx, account);
+  // Somebody new has no money at the exchange yet. They are in all the same, so their leader sees that they came. The fee approval, which
+  // the exchange takes only from an account, comes after the deposit: see `acceptSplit`.
+  const isThere = await ctx.venue.hasAccount(account);
   const now = await ctx.venue.time();
   return ctx.sql
     .begin(async (tx) => {
@@ -335,22 +347,24 @@ export async function join(
       let memberId = active?.id;
       if (memberId === undefined) {
         const [row] = await tx<{ id: string }[]>`
-          INSERT INTO partner_desk.members (desk_id, account, agreed_max_tenths_bp, accepted_version)
-          VALUES (${deskId}, ${account}, ${split.feeTenthsBp}, ${split.version}) RETURNING id`;
+          INSERT INTO partner_desk.members (desk_id, account, agreed_max_tenths_bp, accepted_version, came_by)
+          VALUES (${deskId}, ${account}, ${split.feeTenthsBp}, ${split.version}, ${input.trade ?? null}) RETURNING id`;
         memberId = sure(row).id;
       } else {
         await tx`UPDATE partner_desk.members SET agreed_max_tenths_bp = ${split.feeTenthsBp}, accepted_version = ${split.version} WHERE id = ${memberId}`;
       }
-      const approval = await newApproval(tx, now, {
-        memberId,
-        deskId,
-        account,
-        kind: 'approve',
-        builder: split.builder,
-        maxTenthsBp: split.feeTenthsBp,
-        walletChain: chain,
-      });
-      return { deskId, account, splitVersion: split.version, terms: termsOf(split), approval: approvalView(approval) };
+      const approval = isThere
+        ? await newApproval(tx, now, {
+            memberId,
+            deskId,
+            account,
+            kind: 'approve',
+            builder: split.builder,
+            maxTenthsBp: split.feeTenthsBp,
+            walletChain: chain,
+          })
+        : null;
+      return { deskId, account, splitVersion: split.version, terms: termsOf(split), approval: approval && approvalView(approval) };
     })
     .catch((error: unknown) => {
       if (isUniqueViolation(error, 'members_one_active_desk'))
@@ -376,6 +390,7 @@ export async function acceptSplit(
   { account, deskId, input }: { account: string; deskId: string; input: { splitVersion: number; walletChainId?: number | undefined } },
 ): Promise<MembershipView> {
   const chain = walletChain(input.walletChainId);
+  await mustHaveAccount(ctx, account);
   const [before] = await ctx.sql<{ agreed: number }[]>`
     SELECT agreed_max_tenths_bp AS agreed FROM partner_desk.members WHERE account = ${account} AND desk_id = ${deskId} AND left_at IS NULL`;
   const { most: held, readMs } = await readMaximum(ctx, {
@@ -429,6 +444,12 @@ export async function leave(
     if (!member || elsewhere) throw new Refusal('member.not_in_a_desk', 'You are not in this desk.');
     const [left] = await tx<{ left_at: Date }[]>`
       UPDATE partner_desk.members SET left_at = coalesce(left_at, now()) WHERE id = ${member.id} RETURNING left_at`;
+    const leftAt = instant(sure(left).left_at);
+    // Who left before they had money at the exchange has allowed nothing there, and it would refuse the end of nothing.
+    const [allowed] = await tx`
+      SELECT 1 FROM partner_desk.fee_approvals WHERE account = ${account}
+      UNION ALL SELECT 1 FROM partner_desk.members WHERE account = ${account} AND venue_max_read_ms IS NOT NULL LIMIT 1`;
+    if (!allowed) return { deskId, leftAt, approval: null };
     const split = await splitOf(tx, deskId);
     const approval = await newApproval(tx, now, {
       memberId: member.id,
@@ -439,7 +460,7 @@ export async function leave(
       maxTenthsBp: 0,
       walletChain: chain,
     });
-    return { deskId, leftAt: instant(sure(left).left_at), approval: approvalView(approval) };
+    return { deskId, leftAt, approval: approvalView(approval) };
   });
 }
 

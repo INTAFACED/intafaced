@@ -21,6 +21,8 @@ type J = any; // raw JSON from the wire
 const settings = {
   /** The venue's clock against ours. */
   clockOffsetMs: 0,
+  /** Somebody whom nobody gave anything has this much. Empty: they have no account. */
+  everybodyHas: '',
   /** What happens to the answer of the next orders. All but `lost_before_handling` handle the order all the same. */
   answer: 'normal' as 'normal' | 'dropped' | 'dropped_late' | 'html502' | 'lost_before_handling',
   /** How many orders the setting above still applies to. */
@@ -449,6 +451,7 @@ function serverTime(type: string): number {
 
 function info(q: J): J {
   const u = typeof q.user === 'string' ? q.user.toLowerCase() : '';
+  if (settings.everybodyHas && u && !users.has(u) && !agents.has(u)) user(u).value = parseAmount(settings.everybodyHas);
   const t = serverTime(q.type);
   const still = Math.min(t, blindSince);
   const there = orders.filter((o) => o.user === u && o.at <= t);
@@ -468,6 +471,23 @@ function info(q: J): J {
       };
     case 'allMids':
       return Object.fromEntries(COINS.map((c) => [c.name, formatAmount(c.price)]));
+    case 'candleSnapshot': {
+      const { coin, startTime, endTime } = q.req;
+      const price = Number(formatAmount(COINS.find((c) => c.name === coin)?.price ?? 0n));
+      const of = (i: number) => price * (1 + Math.sin(i / 7) / 90 + Math.sin(i / 2.3) / 400);
+      const count = Math.min(100, Math.floor((endTime - startTime) / 900_000));
+      return Array.from({ length: price ? count : 0 }, (_, i) => {
+        const [o, c] = [of(i - count), i === count - 1 ? price : of(i + 1 - count)];
+        return {
+          t: startTime + i * 900_000,
+          o: String(o),
+          c: String(c),
+          h: String(Math.max(o, c) * 1.001),
+          l: String(Math.min(o, c) * 0.999),
+          v: String(3 + (i % 5)),
+        };
+      });
+    }
     case 'userRole':
       return users.has(u) ? { role: 'user' } : agents.has(u) ? { role: 'agent', data: { user: agents.get(u) } } : { role: 'missing' };
     case 'extraAgents':

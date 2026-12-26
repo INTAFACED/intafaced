@@ -185,7 +185,9 @@ function Comparison({
   // Asked about one price, its trade stands first: the others keep their order and their figures below it.
   const shown = scenario?.only ? [...all.filter(asked), ...all.filter((row) => !asked(row))] : all;
   const lead = scenario?.only ? rows.find(asked) : worst;
-  const list = useRiskRows(inTrades ? '' : shown.map((row) => row.trade.market).join('|'));
+  /** The orders that wait and open a trade on the way: the figure above the rows counts them, so they are rows as well. */
+  const opens = (forecast?.answer.opened ?? []).map((one) => ({ ...one, change: one.profit === null ? null : target(one.market)!.change }));
+  const list = useRiskRows(inTrades ? '' : [...shown.map((row) => row.trade.market), ...opens.map((one) => one.market)].join('|'));
   const repairFor = (market: string) => {
     const repair = repairs.get(market);
     if (!repair) return null;
@@ -307,6 +309,20 @@ function Comparison({
               </div>
             );
           })}
+          {opens.map(({ market, ends, change }) => (
+            <div key={market} className="risk-row">
+              <button className="risk-pick" type="button" onClick={() => open('', coinOf(plug, market))}>
+                <Face of={baseOf(plug, market)} share={marketsBy(plug).get(market)?.group === 'stock'} />
+                <span>
+                  <strong>{baseOf(plug, market)}</strong> order that waits{' '}
+                  <small>{change === null ? 'Not counted' : ends ? exitWord(ends) : 'Fills'}</small>
+                </span>
+              </button>
+              <span className="risk-value">
+                <b className={tone(change)}>{change === null ? 'Unknown' : cash(change, true)}</b>
+              </span>
+            </div>
+          ))}
         </div>
       )}
       <p className="risk-note">

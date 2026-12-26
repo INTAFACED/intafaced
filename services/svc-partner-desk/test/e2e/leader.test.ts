@@ -4,7 +4,7 @@ import { PARTNER_DESK_PROCEDURES, type DeskView, type OrderView } from '@intafac
 import { afterEach, describe, expect, it } from 'vitest';
 import { sure } from '@intafaced/feature-kit';
 import type { ApiError } from '../support/api-error.js';
-import type { Person } from '../support/client.js';
+import { Person, newWallet } from '../support/client.js';
 import { SECRET, sendElsewhere, tell } from '../support/elsewhere.js';
 import { World } from '../support/world.js';
 
@@ -280,16 +280,51 @@ it('who joined, signed and left is told by the hour, and the service keeps that 
       (rows) => rows.length > 0,
     );
   const look = async () => (await leader.desk(desk.id)).members.map((m) => [m.member, m.here, m.feeSigned]);
+  const from = async () => (await leader.desk(desk.id)).joinedFrom;
+  expect(await from()).toEqual([]);
   await at(start);
   await kept(0);
   expect(await look()).toEqual([[1, true, true]]);
+  expect(await from()).toEqual([{ trade: null, joined: 1 }]);
   const { approval } = await member.leave(desk.id);
-  await member.approve(desk.id, approval);
+  await member.approve(desk.id, sure(approval));
   expect(await look(), 'somebody left in this hour').toEqual([[1, true, true]]);
   await world.restart();
   expect(await look(), 'a restart is no way to see it sooner').toEqual([[1, true, true]]);
+  await (await world.person()).join(desk.id, desk.inviteCode, { trade: 'k7Qd' });
   await at(start + HOUR);
   await kept(1);
-  expect(await look()).toEqual([[1, false, false]]);
-  expect((await leader.desk(desk.id)).group).toEqual({ members: 0, feeSigned: 0, trading: 0 });
+  expect(await look()).toEqual([
+    [1, false, false],
+    [2, true, false],
+  ]);
+  expect(await from()).toEqual([
+    { trade: 'k7Qd', joined: 1 },
+    { trade: null, joined: 1 },
+  ]);
+  expect((await leader.desk(desk.id)).group).toEqual({ members: 1, feeSigned: 0, trading: 0 });
+});
+
+it('somebody without money at the exchange is in at once, and allows the fee when it is there', async () => {
+  world = await World.open();
+  const { desk } = await world.desk();
+  const nobody = await new Person(world.serviceUrl, newWallet()).signIn();
+  expect((await nobody.join(desk.id, desk.inviteCode)).approval).toBeNull();
+  expect(await nobody.get('/v1/me')).toMatchObject({ memberOf: { deskId: desk.id }, needsDeposit: true, approvalStillToSign: null });
+  await expect(nobody.acceptSplit(desk.id, desk.split.version)).rejects.toMatchObject({ code: 'account.not_on_venue' });
+  // Out again, with nothing to end at the exchange, and in again.
+  expect((await nobody.leave(desk.id)).approval).toBeNull();
+  expect(await nobody.get('/v1/me')).toMatchObject({ memberOf: null, approvalStillToSign: null, needsDeposit: false });
+  await nobody.join(desk.id, desk.inviteCode);
+  await world.give(nobody.address, '500');
+  const { approval } = await until(
+    'the approval after the deposit',
+    () =>
+      nobody
+        .acceptSplit(desk.id, desk.split.version)
+        .catch((e: ApiError) => (e.code === 'account.not_on_venue' ? null : Promise.reject(e))),
+    (m) => m !== null,
+  ).then(sure);
+  expect(await nobody.approve(desk.id, sure(approval))).toMatchObject({ state: 'confirmed' });
+  expect(await nobody.get('/v1/me')).toMatchObject({ needsDeposit: false, approvalNeeded: false });
 });

@@ -127,6 +127,8 @@ const PRACTICE_MODE = /\bpractice\s+mode\b/gi;
 const ITS_NAME = /\b(?:the\s+)?practice\b/gi;
 /** Raw dotted service code (e.g. `trade.venue_down`) that has no human sentence yet. */
 const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
+/** The same in brackets behind a sentence: "That is already your handle [identity.handle_unchanged]". */
+const CODE_BEHIND = /\s*\[[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+\]/gi;
 
 /** Scrubs raw ISO-8601 timestamps and practice-venue wording from service refusal text without breaking real words. */
 export function scrubWords(words: string): string {
@@ -142,6 +144,7 @@ export function scrubWords(words: string): string {
     .replace(IN_PRACTICE_MODE, 'here')
     .replace(PRACTICE_MODE, 'this account')
     .replace(ITS_NAME, 'the exchange')
+    .replace(CODE_BEHIND, '')
     .replace(/\s{2,}/g, ' ')
     .replace(/\s+([.,!?;:])/g, '$1')
     .trim();

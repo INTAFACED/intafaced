@@ -9,7 +9,7 @@ import test from 'node:test';
 import { betaPaths, syncRooms } from './beta-host.mjs';
 import { frontRoom, viewerToken } from './beta-front.mjs';
 import { revokeInvited } from './beta-invited.mjs';
-import { envOf, keep, nextWait, roleSql, roomPaths, settingsOf } from './beta-rooms.mjs';
+import { envOf, keep, nextWait, pageOf, roleSql, roomPaths, settingsOf } from './beta-rooms.mjs';
 import { ROOMS } from './beta-rooms-list.mjs';
 
 const folder = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `beta-rooms-${name}-`));
@@ -178,6 +178,17 @@ test("partner desks ask the exchange only while the beta's own desk trades elsew
   await until(() => child_.length === 3);
   assert.equal(child_[2].share, '700');
   await one.stop();
+});
+
+test("a room is built here with everything that its service's own build makes", () => {
+  const repo = path.resolve(import.meta.dirname, '../..');
+  for (const { service } of ROOMS) {
+    const { scripts } = JSON.parse(fs.readFileSync(path.join(repo, 'services', service, 'package.json'), 'utf8'));
+    const page = pageOf(service);
+    const known = ['node ../../tooling/scripts/tsc.mjs -p tsconfig.json', ...(page === null ? [] : [`node ${page.join(' ')}`])];
+    assert.equal(scripts.build, known.join(' && '), service);
+  }
+  assert.equal(pageOf('svc-partner-desk')[0], 'page/make.mjs');
 });
 
 test('the names, ports and roles of the rooms are their own', () => {

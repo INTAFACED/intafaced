@@ -59,6 +59,33 @@ test('a pending press on Review cannot grant a fee, nor can a pending fee press 
   }
 });
 
+// The review reads twice before it stands, so it is asked when the finger comes down. A button that grants something first, or that can't be pressed, asks for nothing.
+test('the finger on Review begins it, and on a button that does something else it begins nothing', () => {
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box),
+    begins = vi.fn(),
+    fee = { words: 'Agree to the fee', start: async () => {} };
+  const down = (off: boolean, step?: typeof fee) => {
+    act(() =>
+      root.render(
+        <GoBar off={off} step={step} press={() => {}} begins={begins}>
+          Review
+        </GoBar>,
+      ),
+    );
+    act(() => void box.querySelector('button')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true })));
+    return begins.mock.calls.length;
+  };
+  try {
+    expect(down(false)).toBe(1);
+    expect(down(true)).toBe(1);
+    expect(down(false, fee)).toBe(1);
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+  }
+});
+
 function type(field: HTMLInputElement, text: string) {
   act(() => {
     field.dispatchEvent(new Event('beforeinput', { bubbles: true }));
