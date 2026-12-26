@@ -77,7 +77,7 @@ const REST_AFTER_MS = 1_500;
 /** The rooms of the rail and the account, in the order they are built. */
 const BESIDE = ['markets', 'money', 'activity', 'account'] as const;
 type Beside = (typeof BESIDE)[number];
-const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {} };
+const QUIET_WAY: RoomProps = { trail: [], back: () => {}, shut: () => {}, ahead: true };
 /** What opens the sheet: a press on Home, and one in what the line at the top found. */
 const OPENS = '.glass main button:not([type=submit]), .glass .found button';
 const nearRoom = (r: Room): void => (r === 'home' ? undefined : LATER[r].near());
