@@ -9,6 +9,7 @@ import { createReplay } from '../../live/replay';
 import type { Store } from '../../live/store';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Plug } from '../../plug';
+import type { Book, CopyNow, CopyPart, Found } from '../../plug/copy';
 import type {
   ReplayDecision,
   ReplayOwnLookupOptions,
@@ -961,4 +962,39 @@ test('replay-plug and MobileTicket surface standing stops honestly and suppress 
   if (incompleteDangers.is === 'known') {
     expect(incompleteDangers.value).toHaveLength(0);
   }
+});
+
+// Catches: the ten minutes of somebody else's account under "this account had ten costly minutes" (up to three others were tried, 26 Dec 2026).
+test('a borrowed account is replayed itself or not at all, whichever others are on offer', async () => {
+  const words = 'No complete ten minutes were found in this account.';
+  const fromAddress = vi.fn(async () => ({ ok: true as const, value: { ok: false as const, failure: 'no_window' as const, words } }));
+  const plugOf = (book: string | null) => {
+    const found = { address: null, book } as Found;
+    const plug: Plug = {
+      ...createReplayPlug({ scenario: SCENARIO, onDecision: async () => ({ ok: true }) }),
+      copy: {
+        now: still<CopyNow>({ is: 'known', value: { at: 'read', found, asks: null, refused: null, made: null }, at: 0 }),
+        books: still({ is: 'known', value: ['1', '2', '3'].map((id) => ({ id }) as Book), at: 0 }),
+      } as Partial<CopyPart> as CopyPart,
+      replay: {
+        scenarios: async () => ({ ok: true, value: [] }),
+        scenario: async () => ({ ok: false, words: 'unused' }),
+        fromAddress,
+        run: async () => ({ ok: false, words: 'unused' }),
+      },
+    };
+    return plug;
+  };
+  const open = async (book: string | null) => {
+    await act(async () => root.render(<ReplayRoom key={book} plug={plugOf(book)} back={() => {}} phone={false} />));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    return document.body.textContent ?? '';
+  };
+  expect(await open('7')).toContain(words);
+  expect(fromAddress.mock.calls.map(([from]: unknown[]) => from)).toEqual([{ book: '7' }]);
+
+  expect(await open(null)).toContain('This account was borrowed too long ago to find its ten minutes.');
+  expect(fromAddress).toHaveBeenCalledTimes(1);
 });

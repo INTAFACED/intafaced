@@ -59,6 +59,8 @@ export interface NotTheSame {
 }
 
 export interface Found {
+  /** Which of the lent ones it is (`Book.id`), so that the replay shows this account and no other. Null or absent: it is none, or nobody knows any more. */
+  readonly book?: string | null;
   /** Null for a borrowed book, and once they had it forgotten. */
   readonly address: string | null;
   /** The moment it was read, by the exchange's own clock. */
