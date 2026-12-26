@@ -2097,7 +2097,11 @@ export class UserVenueDoor {
     const symbols = [...new Set(ask.symbols)].filter((symbol) => shown.has(symbol));
     if (requestLane() === 'person') for (const symbol of symbols) this.lookedAt.set(symbol, now.getTime());
     try {
-      if (venue.pastPrices) return await venue.pastPrices(symbols, ask.every, ask.count);
+      if (venue.pastPrices) {
+        // after a break in the venue's line this is a while ago, and whoever counts with the last close has to know
+        const { asOf, reportedAt, value } = await venue.pastPrices(symbols, ask.every, ask.count);
+        return { asOf: reportedAt ?? asOf, value };
+      }
     } catch (err) {
       if (!(err instanceof VenueRefusalError)) throw err;
       if (err.refusal.code !== 'not_offered') return { asOf: now, value: [] };

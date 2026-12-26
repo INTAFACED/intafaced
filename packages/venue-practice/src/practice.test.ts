@@ -1325,6 +1325,17 @@ describe('a position', () => {
     expect(own.map((c) => c.openAt.getTime())).toEqual([at('07:00'), at('09:00')]);
   });
 
+  // Catches: twenty lines of a list each waiting for the few seconds a break in the live line cost them, and one that has stood still for hours told as new.
+  it('tells the past of a market that misses only its last minutes, says until when it is whole, and leaves out one that misses more', async () => {
+    const w = btc();
+    w.opens.push({ openMs: w.now - 7_200_000, open: '100500', high: '101000.5', low: '100000', close: '100900', volume: '3' });
+    w.live('HYPE', { bid: '30', ask: '30.1' });
+    w.heldToMs.set('BTC', w.now - 60_000).set('HYPE', w.now - 3_600_000);
+    const told = await w.venue.pastPrices(['HYPE-PERP', 'BTC-PERP'], '1h', 24);
+    expect(told.value.map((one) => one.symbol)).toEqual(['BTC-PERP']);
+    expect(told.reportedAt).toEqual(new Date(w.now - 60_000));
+  });
+
   // Catches: a quote taking extra margin despite an open gain (#18016). A valid difference can still disagree with the signed change.
   it('counts the open gain when lowering isolated leverage and quotes no transfer', async () => {
     const w = btc();

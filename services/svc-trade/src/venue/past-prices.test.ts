@@ -72,15 +72,22 @@ it('leaves out a market that can’t be read, and asks the exchange once where i
   const pastPrices: UserVenue['pastPrices'] = async (symbols, every) => {
     questions += 1;
     const bar = { openMs: day, open: '1.5', high: '2', low: '1', close: '1.25' };
-    const told = { venueId: 'x', asOf: new Date(kit.clock), value: symbols.map((symbol) => pastPricesOf(symbol, every, [bar])) };
+    const told = {
+      venueId: 'x',
+      asOf: new Date(kit.clock),
+      reportedAt: new Date(day + 3_600_000),
+      value: symbols.map((symbol) => pastPricesOf(symbol, every, [bar])),
+    };
     // As it comes from an exchange that runs elsewhere: a time that stays text there made every answer an error.
     return decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(told))));
   };
-  const { markets } = await asked(() =>
+  const { markets, asOf } = await asked(() =>
     withReads({ pastPrices, candles: async () => Promise.reject(new Error('asked one by one')) }),
   ).ask();
   expect(markets['ETH-PERP']).toEqual({ from: '2026-12-10T00:00:00.000Z', at: '0', open: '1.5', high: '2', low: '1', close: '1.25' });
   expect([Object.keys(markets).length, questions]).toEqual([2, 1]);
+  // whoever counts with the last close hears until when it is known, not when somebody asked
+  expect(asOf).toBe('2026-12-10T01:00:00.000Z');
 
   const gone: UserVenue['pastPrices'] = async () => Promise.reject(away);
   expect((await asked(() => withReads({ pastPrices: gone })).ask()).markets).toEqual({});
