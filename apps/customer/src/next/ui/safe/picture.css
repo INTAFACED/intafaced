@@ -280,6 +280,25 @@
     inset-inline-end: 0;
   }
 }
+/* Between the two, as in the desk's search: how far it goes stands under the cost where both don't fit side by side, so that no amount is cut off. */
+@container ap (max-width: 600px) {
+  .ap .ap-rows {
+    grid-template-columns: repeat(4, minmax(max-content, auto)) minmax(min-content, auto);
+  }
+  .ap :is(.ap-head, .ap-row) {
+    column-gap: 10px;
+  }
+  .ap .ap-cost {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+    align-self: start;
+    column-gap: 3px;
+  }
+  .ap[data-of='move'] .ap-scale [data-far='mid'] {
+    display: none;
+  }
+}
 /* Narrow: the trade and what it costs on one line, the prices under them. */
 @container ap (max-width: 470px) {
   .ap .ap-ends > span {
