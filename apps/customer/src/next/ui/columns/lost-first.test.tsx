@@ -191,6 +191,13 @@ test.each<[string, JSX.Element]>([
           ways: live([]),
           places: live([]),
           gaps: live([]),
+          people: live([]),
+          mayLeave: nothing,
+          statements: live([]),
+          trades: live([]) as never,
+          activity: () => ({ ...nothing, older: async () => false }) as never,
+          days: () => nothing as never,
+          results: () => nothing as never,
         }),
         quote: () => nothing,
         lines: partial<NonNullable<Plug['lines']>>({
