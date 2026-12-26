@@ -516,6 +516,21 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   expect(asked(two, risk, false)?.lines.map((l) => l.text)).toEqual(['up to $50,000.00', 'no limit']);
 });
 
+// Catches: somebody with coins and no trade of their own looks at a borrowed account, asks what a fall does, and reads "you lose $0.12" of their own.
+it('never answers a move with their own coins while another account is on screen', () => {
+  const own = plugWith('5000', {});
+  const theirs = partial<Plug>({ mode: 'watching' });
+  const found = { address: null, at: 1, here: '0', dollars: '100', trades: [] } as never;
+  const looking: Plug = {
+    ...own,
+    copy: partial<NonNullable<Plug['copy']>>({ now: live({ at: 'read', found, visiting: true } as never), desk: () => theirs }),
+  };
+  for (const says of ['what if everything falls 10%', 'what if everything falls 50%', 'what if btc falls 50%']) {
+    expect(asked(own, says, false)?.title, says).toMatch(/you (lose|make)/);
+    expect(asked(looking, says, false), says).toBeNull();
+  }
+});
+
 // Catches: a short told as ending at its target for all of the sum, while a buy that waits closes a part of it first, and a forced close that nobody can
 // rule out left unsaid.
 it('names what really fills, says that fees are not in it, and what can’t be ruled out', () => {

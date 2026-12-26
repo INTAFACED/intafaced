@@ -55,7 +55,10 @@ try {
   await wait(400);
   await b.shot('invitation');
   b.ok('the link opens the invitation at somebody’s first visit, and names who leads', /nightshift/.test(await b.text('.invite')), await b.text('.invite'));
-  if (process.env.WHO !== 'old') b.ok('it is the leader who sees something, and not the group', /@nightshift sees a number instead of you/.test(await b.text()) && !/Full House sees/.test(await b.text()), (await b.text()).slice(0, 1200));
+  if (process.env.WHO !== 'old') {
+    const told = `${await b.text('.steps')} ${await b.text('.may')}`;
+    b.ok('it is the leader who sees something, and not the group', /@nightshift sees a number instead of you/.test(told) && /All @nightshift sees of a member/.test(told) && !/Full House sees/.test(told), told);
+  }
   await b.buyReady();
   await b.main().click();
   const theirs = await receipt(b);
