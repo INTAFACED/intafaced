@@ -9,7 +9,14 @@ import { still } from '../../base/known';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
 import type { Book as BorrowedBook, CopyNow } from '../../plug/copy';
-import type { ReplayDecision, ReplayOwnOwner, ReplayRunResult, ReplayScenarioPublic, ReplayScenarioSummary } from '../../plug/replay';
+import type {
+  ReplayDecision,
+  ReplayOwnOwner,
+  ReplayRunResult,
+  ReplayScenarioPublic,
+  ReplayScenarioSummary,
+  ReplayTrade,
+} from '../../plug/replay';
 import { Face } from '../columns/kit';
 import { Pane as GlassPane } from '../glass/pool';
 import { Pane as PhonePane } from '../phone/pool';
@@ -40,12 +47,14 @@ export function ReplayRoom({
   phone,
   leave,
   onDeskOpen,
+  trade = null,
 }: {
   readonly plug: Plug;
   readonly back: () => void;
   readonly phone: boolean;
   readonly leave?: ProductProps['leave'];
   readonly onDeskOpen?: (open: boolean) => void;
+  readonly trade?: ReplayTrade | null;
 }) {
   const replay = plug.replay;
   const booksState = useLive(plug.copy?.books ?? NO_BOOKS);
@@ -55,10 +64,23 @@ export function ReplayRoom({
   const ownOwner: ReplayOwnOwner = 'value' in ownOwnerState ? ownOwnerState.value : { address: null, unknown: false };
   const walletUsed = 'value' in walletsState && walletsState.value.used && ADDRESS_RE.test(walletsState.value.used) ? walletsState.value.used : null;
   const ownAddress = ownOwner.address ?? walletUsed;
+  const ownAddressRef = useRef(ownAddress);
+  ownAddressRef.current = ownAddress;
+  const waitingForOwn = ownOwner.unknown && !ownAddress;
+  const waitingForOwnRef = useRef(waitingForOwn);
+  waitingForOwnRef.current = waitingForOwn;
   const books = 'value' in booksState ? booksState.value : EMPTY_BOOKS;
   const booksRef = useRef(books);
   booksRef.current = books;
   const hasBooks = books.length > 0;
+
+  const [clearedTradeKey, setClearedTradeKey] = useState<string | null>(null);
+  const [customLoaded, setCustomLoaded] = useState<boolean>(false);
+  const propTradeKey = trade ? `${trade.market}:${trade.openedAt}:${trade.closedAt}` : null;
+  const activeTrade = trade && propTradeKey !== clearedTradeKey ? trade : null;
+  const activeTradeKey = activeTrade ? `${activeTrade.market}:${activeTrade.openedAt}:${activeTrade.closedAt}` : null;
+  const activeTradeRef = useRef(activeTrade);
+  activeTradeRef.current = activeTrade;
 
   type AccountTarget =
     | { readonly kind: 'read'; readonly address: string }
@@ -79,7 +101,7 @@ export function ReplayRoom({
     if (ownAddress) return { kind: 'own', owner: ownAddress };
     return null;
   }, [copyState, ownOwner.unknown, ownAddress]);
-  const targetKey = !accountTarget
+  const accountKey = !accountTarget
     ? 'none'
     : accountTarget.kind === 'waiting'
       ? 'waiting'
@@ -88,6 +110,11 @@ export function ReplayRoom({
         : accountTarget.kind === 'own'
           ? `own:${accountTarget.owner}`
           : `${accountTarget.kind}:${accountTarget.address ?? ''}`;
+  const targetKey = activeTradeKey
+    ? waitingForOwn
+      ? `trade-waiting:${activeTradeKey}`
+      : `trade:${activeTradeKey}:${ownAddress ?? 'none'}`
+    : accountKey;
   const targetRef = useRef(accountTarget);
   targetRef.current = accountTarget;
 
@@ -166,6 +193,7 @@ export function ReplayRoom({
         return;
       }
       setOwnAccount(false);
+      setCustomLoaded(true);
       setScenario(res.value);
       setSelectedSymbol(res.value.primaryMarket);
     },
@@ -215,6 +243,7 @@ export function ReplayRoom({
         return;
       }
       setOwnAccount(isOwn);
+      setCustomLoaded(true);
       setResult(null);
       setInfoOpen(false);
       setAddressDraft('');
@@ -233,6 +262,7 @@ export function ReplayRoom({
       loadedTargetKey.current = null;
       selectedByVisitor.current = false;
       requestGen.current += 1;
+      setCustomLoaded(false);
       setScenario(null);
       setResult(null);
       setLastDecision(null);
@@ -274,9 +304,47 @@ export function ReplayRoom({
       }
 
       const target = targetRef.current;
-      if (target?.kind === 'waiting') {
+      const scopedTrade = activeTradeRef.current;
+      if (target?.kind === 'waiting' || (scopedTrade && waitingForOwnRef.current)) {
         // Show the picker while the wallet is locked or still restoring; the effect re-runs automatically once targetKey resolves.
         setLoading(false);
+        return;
+      }
+
+      if (scopedTrade) {
+        if (!ownAddressRef.current || !replay.ownAccount) {
+          loadedTargetKey.current = targetKey;
+          setLoading(false);
+          setError('Sign in with your play-money account to replay this trade.');
+          return;
+        }
+        lookupAbortRef.current?.abort();
+        const controller = new AbortController();
+        lookupAbortRef.current = controller;
+        setLookupPhase('');
+        setLookingUp(true);
+        const from = await replay.ownAccount({
+          trade: scopedTrade,
+          signal: controller.signal,
+          onProgress: (phase) => {
+            if (alive && requestGen.current === gen && !controller.signal.aborted) setLookupPhase(phase);
+          },
+        });
+        if (lookupAbortRef.current === controller) lookupAbortRef.current = null;
+        if (!alive || requestGen.current !== gen || selectedByVisitor.current || controller.signal.aborted) return;
+        loadedTargetKey.current = targetKey;
+        setLookingUp(false);
+        setLookupPhase('');
+        setLoading(false);
+        if (!from.ok) {
+          setError(from.words);
+        } else if (!from.value.ok) {
+          setError(from.value.words);
+        } else {
+          setOwnAccount(from.value.scenario.source === 'practice');
+          setScenario(from.value.scenario);
+          setSelectedSymbol(from.value.scenario.primaryMarket);
+        }
         return;
       }
 
@@ -497,9 +565,16 @@ export function ReplayRoom({
     void loadFromAddress(trimmed, false);
   };
 
-  const titleLead = ownAccount ? 'Your costliest ten minutes' : scenario?.source === 'recorded' ? scenario.title : 'Costliest ten minutes';
+  const showingTrade = activeTrade && !customLoaded ? activeTrade : null;
+  const titleLead = showingTrade
+    ? `Your ${coinOf(showingTrade.market)} trade`
+    : ownAccount
+      ? 'Your costliest ten minutes'
+      : scenario?.source === 'recorded'
+        ? scenario.title
+        : 'Costliest ten minutes';
   const windowLabel = scenario ? (result ? utcDateWindow(result.startMs, result.endMs) : utcDateTime(scenario.startMs)) : '';
-  const addrSuffix = scenario?.address ? ` · ${shortAddr(scenario.address)}` : '';
+  const addrSuffix = showingTrade ? '' : scenario?.address ? ` · ${shortAddr(scenario.address)}` : '';
 
   const allGaps = result ? result.gaps : (scenario?.gaps ?? []);
 
@@ -689,7 +764,17 @@ export function ReplayRoom({
               {addrSuffix}
             </span>
           ) : null}
-          {phone && scenario ? <span className="dim rp-sm">{windowLabel.replace(' UTC', '')}</span> : null}
+          {phone && scenario ? (
+            <span className="rp-quiet-crumb">
+              {showingTrade ? (
+                <>
+                  <b>{titleLead}</b> · {windowLabel.replace(' UTC', '')}
+                </>
+              ) : (
+                windowLabel.replace(' UTC', '')
+              )}
+            </span>
+          ) : null}
         </div>
         {scenario ? (
           <button type="button" className="rp-link-quiet" onClick={() => setInfoOpen(true)}>
@@ -702,7 +787,13 @@ export function ReplayRoom({
       {lookingUp || loading ? (
         <WrapPane className="rp-state-pane" r={wrapRadius}>
           <div className="rp-state-inner" role="status">
-            <h2>{lookingUp ? 'Finding the costliest ten minutes…' : 'Opening replay…'}</h2>
+            <h2>
+              {lookingUp
+                ? showingTrade
+                  ? `Finding ten minutes of your ${coinOf(showingTrade.market)} trade…`
+                  : 'Finding the costliest ten minutes…'
+                : 'Opening replay…'}
+            </h2>
             <p className="dim">
               {lookingUp && showProgress && lookupPhase
                 ? lookupPhase
@@ -718,14 +809,24 @@ export function ReplayRoom({
           </div>
         </WrapPane>
       ) : error && !scenario ? (
-        /* Too little history: one honest sentence saying from when it works, plus one press to try a recorded session */
+        /* Too little history or unavailable trade: one honest sentence + explicit next step, never silent fallback */
         <WrapPane className="rp-state-pane" r={wrapRadius}>
           <div className="rp-state-inner">
             <p className="rp-state-sentence" role="alert">
               {error}
             </p>
             <div className="rp-state-actions">
-              {summaries[0] ? (
+              {showingTrade ? (
+                <button
+                  type="button"
+                  className="press"
+                  onClick={() => {
+                    setClearedTradeKey(propTradeKey);
+                  }}
+                >
+                  Open your costliest ten minutes
+                </button>
+              ) : summaries[0] ? (
                 <button
                   type="button"
                   className="press"
@@ -740,7 +841,7 @@ export function ReplayRoom({
               <button type="button" className="press quiet" onClick={back}>
                 Back to Home
               </button>
-              {summaries.length > 0 ? (
+              {!showingTrade && summaries.length > 0 ? (
                 <button type="button" className="rp-link-quiet" onClick={() => setInfoOpen(true)}>
                   Try another public address
                 </button>

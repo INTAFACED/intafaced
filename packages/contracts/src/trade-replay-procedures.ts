@@ -80,12 +80,21 @@ export const replayScenarioSummarySchema = z.object({
   startEquity: amount,
 });
 
+export const replayTradeScopeSchema = z
+  .strictObject({
+    symbol: z.string().min(1).max(40),
+    openedAt: z.number().int().min(0),
+    closedAt: z.number().int().min(0),
+  })
+  .refine((t) => t.closedAt >= t.openedAt, { message: 'closedAt must be on or after openedAt' });
+
 export const replayScenarioPublicSchema = z.object({
   id: z.string(),
   title: z.string(),
   subtitle: z.string(),
   source: z.enum(['recorded', 'address', 'borrowed', 'practice']),
   address: z.string().nullable(),
+  tradeScoped: z.boolean().optional(),
   startMs: z.number().int(),
   endMs: z.number().int(),
   primaryMarket: z.string(),
@@ -353,14 +362,33 @@ export const REPLAY_OWN = defineProcedure({
     owner,
     start: z.boolean().optional(),
     cancel: z.boolean().optional(),
+    trade: replayTradeScopeSchema.optional(),
   }),
   output: z.object({ lookup: replayLookupStateSchema.nullable() }),
   samples: [
     { verdict: 'accept', input: { visitor: VISITOR, owner: OWNER, start: true } },
+    {
+      verdict: 'accept',
+      input: {
+        visitor: VISITOR,
+        owner: OWNER,
+        start: true,
+        trade: { symbol: 'ETH-PERP', openedAt: 1_766_599_200_000, closedAt: 1_766_599_800_000 },
+      },
+    },
     { verdict: 'accept', input: { visitor: VISITOR, owner: OWNER } },
     { verdict: 'accept', input: { visitor: VISITOR, owner: OWNER, cancel: true } },
     { verdict: 'refuse', input: { visitor: VISITOR } },
     { verdict: 'refuse', input: { owner: OWNER } },
+    {
+      verdict: 'refuse',
+      input: {
+        visitor: VISITOR,
+        owner: OWNER,
+        start: true,
+        trade: { symbol: 'ETH-PERP', openedAt: 1_766_599_800_000, closedAt: 1_766_599_200_000 },
+      },
+    },
   ],
 });
 
