@@ -51,6 +51,7 @@ export async function placedElsewhere(ctx: Context, told: OrdersPlacedElsewhere)
     await tx`INSERT INTO partner_desk.accounts (account) VALUES (${account}) ON CONFLICT DO NOTHING`;
     let recorded = 0;
     for (const order of told.orders) {
+      // No `prepared_no`: that number says that nothing was sent before it, and this order went out before anybody told us.
       const inserted = await tx`
         INSERT INTO partner_desk.order_intents
           (account, idempotency_key, request_hash, member_id, desk_id, split_version, cloid, coin, side, size, limit_price, tif, reduce_only,

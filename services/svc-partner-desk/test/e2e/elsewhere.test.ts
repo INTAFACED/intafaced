@@ -12,7 +12,17 @@ import { World } from '../support/world.js';
 
 let world: World;
 afterEach(() => world?.close());
-const open = async () => (world = await World.open({ INTERNAL_SERVICE_SECRET: SECRET }));
+/**
+ * A leader, their desk and a member, a minute after the desk began. Right after a start the service knows the time of its first reading of
+ * the exchange's total only as well as an answer can be old, and says so when an order from elsewhere falls into that.
+ */
+const open = async ({ tradesHere = false } = {}) => {
+  world = await World.open({ INTERNAL_SERVICE_SECRET: SECRET });
+  const people = await world.desk();
+  if (tradesHere) await people.member.trade('here');
+  await world.set({ clockOffsetMs: 60_000 });
+  return people;
+};
 
 const termsOf = (account: string, at?: string) =>
   asService<{ terms: { version: number; agreedMaxTenthsBp: number; recipients: unknown[] } | null }>(
@@ -30,9 +40,7 @@ const statement = (leader: Person, desk: DeskView, good: (view: FullStatement) =
 
 // Catches: a leader who reads that something is wrong with their money each time a member uses the better desk.
 it('an order placed elsewhere and told here adds up with one placed here; told again, nothing changes and nothing is sent', async () => {
-  await open();
-  const { leader, desk, member } = await world.desk();
-  await member.trade('here');
+  const { leader, desk, member } = await open({ tradesHere: true });
   const told = await sendElsewhere(world, { member, desk, leader });
   const sent = (await world.venueState()).orderMessages;
   expect(await tell(told)).toEqual({ recorded: 1, known: 0 });
@@ -46,17 +54,14 @@ it('an order placed elsewhere and told here adds up with one placed here; told a
 });
 
 it('without a word about it the statement says that there is more than the trades explain', async () => {
-  await open();
-  const { leader, desk, member } = await world.desk();
-  await member.trade('here');
+  const { leader, desk, member } = await open({ tradesHere: true });
   await sendElsewhere(world, { member, desk, leader });
   const view = await statement(leader, desk, (s) => s.result === 'mismatch');
   expect(view.totals.orders).toBe(1);
 });
 
 it('two orders under one signature, a lower fee than the desk has, and one whose answer never came: all of it adds up', async () => {
-  await open();
-  const { leader, desk, member } = await world.desk();
+  const { leader, desk, member } = await open();
   const told = await sendElsewhere(world, { member, desk, leader }, { fee: 20, count: 2 });
   const [first, second] = told.orders;
   await tell({ ...told, orders: [first!, { ...second!, venueOrderId: null, outcome: 'unknown' }] });
@@ -65,9 +70,7 @@ it('two orders under one signature, a lower fee than the desk has, and one whose
 });
 
 it('an order that never reached the exchange ends as not placed and is never sent from here', async () => {
-  await open();
-  const { leader, desk, member } = await world.desk();
-  await member.trade('here');
+  const { leader, desk, member } = await open({ tradesHere: true });
   const before = (await world.venueState()).orderMessages;
   const told = await sendElsewhere(world, { member, desk, leader });
   const lost = `0x${'f'.repeat(32)}`;
@@ -78,12 +81,13 @@ it('an order that never reached the exchange ends as not placed and is never sen
     (rows) => rows[0]?.state === 'not_placed',
   );
   expect((await world.venueState()).orderMessages).toBe(before + 1);
-  await expect(world.sql`UPDATE partner_desk.order_intents SET state = 'signed' WHERE cloid = ${lost}`).rejects.toThrow(/elsewhere/);
+  await expect(world.sql`UPDATE partner_desk.order_intents SET state = 'signed', signed_body = '{}' WHERE cloid = ${lost}`).rejects.toThrow(
+    /elsewhere/,
+  );
 });
 
 it('it says who is a member, now and then, and only to the service that asks for it', async () => {
-  await open();
-  const { leader, desk, member } = await world.desk();
+  const { leader, desk, member } = await open();
   expect((await termsOf(member.address)).terms).toEqual({
     deskId: desk.id,
     version: 1,
