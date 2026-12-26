@@ -74,6 +74,8 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
         partSince = null;
         tell();
       },
+      // Only with this does the reader hear that a coin was bought with the dollars behind the positions, and reads them again (`onAway`).
+      onFills: tell,
     }),
   ];
 
