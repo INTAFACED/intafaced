@@ -14,15 +14,19 @@ export interface Entry {
 export const DeskEntry = createContext<Entry | null>(null);
 
 export type Popup = 'account' | 'settings' | 'desks' | 'add';
-/** How somebody who comes from the film sits down (`enter/from-film.ts`). It is only shown: nothing of it is kept. */
+/** How somebody who comes from the film sits down (`enter/from-film.ts`). It is only shown: no desk of theirs changes by it. */
 export interface Seat {
-  /** The desk, and the box in front of its tabs, for a visitor who kept no desk of their own. */
+  /** The desk, and the box in front of its tabs. */
   readonly desk: string | null;
   readonly box: string | null;
   /** The charts they looked at there, the main one first: each coin and the time of its candles. */
   readonly charts: readonly { readonly coin: string; readonly step: Step }[];
   /** What they pressed there, to open over the desk. Whoever asks first gets it, and nobody after that. */
   take(): Popup | null;
+  /** They came from the film in this tab and still sit where it put them. Until then it stands before a desk of their own too, which stays as they left it. */
+  sits(): boolean;
+  /** They chose another desk or changed this one. */
+  gotUp(): void;
 }
 export const DeskSeat = createContext<Seat | null>(null);
 
