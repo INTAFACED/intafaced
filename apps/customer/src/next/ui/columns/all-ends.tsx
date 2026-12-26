@@ -2,6 +2,7 @@
  * All open trades together: what they still lose if every stop fills, what they make if every target does, and the way out of all of them at once.
  * On the Mac and the phone it is the last line under the trades. Each house gives it its own measures.
  */
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import type { JSX } from 'react';
 import { add, cmp } from '../../base/dec.ts';
 import { filteredAnswers } from '../../base/known.ts';
@@ -23,8 +24,8 @@ const endOf = (all: readonly Position[], what: 'stop' | 'target'): AllEnd => {
     figures = whole.map((x) => x.ahead ?? null),
     stay = all.length - whole.length;
   const hasShort = all.some((p) => p.side === 'short');
-  const noun = what === 'stop' ? (hasShort ? 'auto-close' : 'auto-sell') : 'target';
-  const capPlural = what === 'stop' ? (hasShort ? 'Auto-closes' : 'Auto-sells') : 'Targets';
+  const noun = what === 'stop' ? (hasShort ? stopNoun('short') : stopNoun('long')) : 'target';
+  const capPlural = what === 'stop' ? (hasShort ? `${stopCap('short')}s` : `${stopCap('long')}s`) : 'Targets';
   if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null)) return { sum: null, words: `${capPlural} not known` };
   if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? `No ${noun} to count on` : `No ${noun}` };
   return {

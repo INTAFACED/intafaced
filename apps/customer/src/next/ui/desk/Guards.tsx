@@ -1,4 +1,5 @@
 /** One press that sets a stop on several open trades: what each of them would lose, and what became of each. */
+import { MIXED_STOP, stopNoun } from '../../base/stop-words';
 import { useEffect, useRef } from 'react';
 import { dollars } from '../../base/dollars';
 import { ENTER } from '../../base/keys';
@@ -35,8 +36,8 @@ export function Guarded({ out, list, close }: { out: Extract<Outcome, { result: 
   }, [all]);
   const allLong = list.length > 0 && list.every((g) => g.side === 'long'),
     allShort = list.length > 0 && list.every((g) => g.side === 'short'),
-    sg = allLong ? 'auto-sell' : allShort ? 'auto-close' : 'auto-exit',
-    pl = allLong ? 'auto-sells' : allShort ? 'auto-closes' : 'auto-exits';
+    sg = allLong ? stopNoun('long') : allShort ? stopNoun('short') : MIXED_STOP,
+    pl = allLong ? `${stopNoun('long')}s` : allShort ? `${stopNoun('short')}s` : `${MIXED_STOP}s`;
   return (
     <div className="receipt" role={all ? 'status' : 'alert'}>
       {all && <Icon name="check" size={22} />}

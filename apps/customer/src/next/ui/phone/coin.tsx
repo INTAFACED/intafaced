@@ -125,7 +125,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     ends: [string, Any, string?][] = owned
       ? [
           [
-            `${held ? 'Move' : 'Set'} ${market ? `auto-sell of your ${a.symbol}` : 'auto-sell'}`,
+            market ? `${stopAction(Boolean(held), 'coin')} of your ${a.symbol}` : stopAction(Boolean(held), 'coin'),
             { k: 'exit', id: a.id, market: owned, what: 'stop' },
             held || read !== 'known' || market ? '' : 'main',
           ],
