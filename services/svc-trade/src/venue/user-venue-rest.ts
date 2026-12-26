@@ -519,6 +519,14 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return d.watchPublicBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20), listener);
     }),
   );
+  // The market's own prints, as the stream below sends them to anybody: a page begins with these and goes on with that.
+  app.get<{ Querystring: MarketQuery }>('/api/v1/venue/public-trades', publicRead, async (req, reply) => {
+    return answer(
+      reply,
+      async (d) => d.publicTrades(symbolOf(req.query.symbol), whole(req.query.limit, 'limit', 100, 50)),
+      req.query.venueId,
+    );
+  });
   app.get<{ Querystring: MarketQuery }>('/api/v1/venue/public-trades/stream', publicRead, async (req, reply) =>
     streamPublicBook(reply, publicTradesStreamCap, async (listener) => {
       if (!router)

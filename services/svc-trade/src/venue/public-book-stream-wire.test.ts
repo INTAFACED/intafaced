@@ -283,6 +283,49 @@ describe('public book SSE wire-text reuse', () => {
     }
   });
 
+  // Catches: a visitor who is asked to verify who they are for the market's own prints, which the stream beside this list already sends to anybody.
+  it('gives the prints of a listed market to somebody without an account, and of no other market', async () => {
+    const asked: [string, number][] = [];
+    const door = new UserVenueDoor({
+      connect: async () => {
+        const venue = await HttpUserVenue.connect({
+          baseUrl: 'http://venue.invalid',
+          timeoutMs: 2_000,
+          fetch: makeVenueFetch({ proofLevel: 'simulator', bookFrames: [] }),
+        });
+        venue.trades = async (symbol, limit) => {
+          asked.push([symbol, limit]);
+          const print = { price: parseAmount('63522'), amount: parseAmount('0.25'), takerSide: 'buy' as const, tradedAt: NOW };
+          return { venueId: VENUE_ID, value: [{ symbol, tradeId: 't-2', ...print }], asOf: NOW, reportedAt: null };
+        };
+        return venue;
+      },
+      appEnv: 'test',
+      store: new InMemoryPreparedActionStore(),
+      stepUp: createStepUpCheck({ service: 'svc-trade', approvals: null, skip: true }),
+      builder: null,
+      slippageCapBps: null,
+      spreadLimitBps: 100,
+      closeSlippageBps: 1000,
+      now: () => NOW,
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], VENUE_ID)),
+    });
+    const app = Fastify();
+    apps.push(app);
+    // Nobody is signed in, and nobody's country is known.
+    attachUserVenueRoutes(app, new UserVenueRouter({ doors: [door], store: new InMemoryPreparedActionStore(), now: () => NOW }), {
+      requirePrincipal: () => null,
+      requireTradeJurisdiction: () => false,
+    });
+    const ask = (query: string) => app.inject({ method: 'GET', url: `/api/v1/venue/public-trades?${query}` });
+    const answer = await ask('symbol=BTC-PERP&limit=60');
+    expect(answer.statusCode).toBe(200);
+    expect(answer.json()).toMatchObject({ test: true, value: [{ tradeId: 't-2', price: '63522', amount: '0.25', takerSide: 'buy' }] });
+    expect((await ask('symbol=ETH-PERP')).statusCode).toBeGreaterThanOrEqual(400);
+    expect((await ask('symbol=BTC-PERP&limit=5000')).statusCode).toBeGreaterThanOrEqual(400);
+    expect(asked).toEqual([['BTC-PERP', 60]]);
+  });
+
   // Catches: wire-text reuse bypassing decimal or date validation on /book-stream payloads.
   it('rejects malformed decimal and date book payloads in readVenueAnswer and watchBook', async () => {
     const validText = JSON.stringify(encodeVenueWire(BOOK_WITH_REPORTED));

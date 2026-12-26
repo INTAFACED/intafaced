@@ -1,5 +1,5 @@
-import { venueBookReadSchema, venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
-import { authoredRefusal, type ApiClient } from '../../../shared/api';
+import { venueBookReadSchema, venueChartCandlesReadSchema, venueTradesReadSchema } from '@intafaced/contracts/trade-venue-door';
+import type { ApiClient } from '../../../shared/api';
 import { venueApi, type VenueApi } from '../venue-api';
 
 export function publicVenueApi(api: ApiClient): VenueApi {
@@ -17,6 +17,7 @@ export function publicVenueApi(api: ApiClient): VenueApi {
       const value = { symbol, bid: bids[0]?.price ?? null, ask: asks[0]?.price ?? null };
       return { ok: true, data: { ...read.data, value, slippageCapBps: { known: false } } };
     },
-    trades: async () => authoredRefusal('forbidden', { key: 'verifyFirst' }),
+    trades: (symbol, limit, signal) =>
+      api.rest('/venue/public-trades', venueTradesReadSchema, { query: { symbol, limit: String(limit) }, signal }),
   };
 }
