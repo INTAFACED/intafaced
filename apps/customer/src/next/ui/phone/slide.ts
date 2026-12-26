@@ -4,7 +4,7 @@
  * every moment of it we know where the glass is, so a finger can take it out of the air.
  */
 /** How stiff the spring is, per ms. */
-const W = 0.021;
+const W = 0.034;
 const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const soft = (x: number): number => {
   const t = Math.max(0, Math.min(1, x));
