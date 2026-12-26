@@ -64,15 +64,13 @@ describe('what we tell somebody', () => {
     expect(reachOf([...none, way('telegram', 'off')])).toContain(
       'nothing reaches you: we can’t send mail, text messages or anything to your phone',
     );
-    const pushReady = reachOf([
-      way('app', 'on'),
-      way('email', 'off'),
-      way('push', 'not set up'),
-      way('sms', 'off'),
-      way('telegram', 'off'),
-    ]);
+    const notYet = [way('app', 'on'), way('email', 'off'), way('push', 'not set up'), way('sms', 'off'), way('telegram', 'off')];
+    const pushReady = reachOf(notYet, true);
     expect(pushReady).toContain('nothing reaches you: we can’t send mail or text messages.');
     expect(pushReady).not.toContain('anything to your phone');
+    // Its switch stands right below this sentence, and only where there is one does the sentence lead to it.
+    expect(pushReady).toContain('turn on alerts on this device below');
+    expect(reachOf(notYet)).not.toContain('alerts on this device');
     const deviceOnly = reachOf([way('app', 'on'), way('email', 'off'), way('push', 'on', true), way('sms', 'off'), way('telegram', 'off')]);
     expect(deviceOnly).toContain('On this device you hear only of a bare trade or a near forced close, and of nothing else.');
     expect(deviceOnly).not.toMatch(/reaches you|nothing reaches/);

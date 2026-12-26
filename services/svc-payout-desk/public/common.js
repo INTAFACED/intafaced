@@ -62,6 +62,8 @@ export const memory = {
 
 export const wallet = {
   get provider() {
+    // In practice the page brings a wallet of its own, also for whoever has one.
+    if (window.practice) return window.practice.provider;
     if (!window.ethereum)
       throw new ApiError('no_wallet', 'No wallet found in this browser. Install one, for example MetaMask, and reload this page.');
     return window.ethereum;
@@ -129,6 +131,8 @@ export function csvOf(p) {
   return rows.join('\n');
 }
 
+/** How long until nothing can change a payout any more. In practice our own network is quicker. */
+export const untilFinal = (practice) => (practice ? 'a minute' : '15 minutes');
 export const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 export const money = (amount) => `${amount} USDC`;
 /** Whether one decimal string is less than another, without turning them into numbers. Neither is ever below zero here. */

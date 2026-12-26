@@ -556,7 +556,7 @@ export async function retryReturned(app: App, holder: KeyHolder, id: string): Pr
     WHERE g.payout_id = ${id} AND o.outcome = 'returned' ORDER BY l.idx`;
   if (payout.state === 'paid' && !payout.final && back.length > 0)
     throw notNow(
-      'The network can still change this payout, and then these people may be paid after all. Try again about 15 minutes after it was paid.',
+      `The network can still change this payout, and then these people may be paid after all. Try again about ${app.settings.place.practice ? 'a minute' : '15 minutes'} after it was paid.`,
     );
   if (payout.state !== 'paid' || back.length === 0) throw new Refusal('payout_desk.nothing_came_back', 'Nothing of this payout came back.');
   // With a space, which no Idempotency-Key header can have.

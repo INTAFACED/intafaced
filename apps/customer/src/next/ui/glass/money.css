@@ -1934,16 +1934,28 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Each sum whole, or not at all. */
   & .l-sums {
-    display: flex;
-    flex-wrap: wrap;
     justify-content: end;
-    height: 1lh;
   }
-  & .l-sums i {
+}
+/* Each sum whole, or not at all. */
+.money .l-sums {
+  display: flex;
+  flex-wrap: wrap;
+  height: 1lh;
+  & i {
     font-style: normal;
     white-space: pre;
+  }
+}
+.money .l-before .name {
+  display: flex;
+  align-items: baseline;
+  & .l-sums {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    line-height: 16px;
   }
 }
 .money .mo-lines {

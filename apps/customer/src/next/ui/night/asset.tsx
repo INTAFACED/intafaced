@@ -75,14 +75,6 @@ export function Asset({ row: r, nights, pick, repair }: Props) {
             <b className="amber">{price(repair)}</b>
           </div>
         )}
-        {r.ring !== null && (
-          <div className="kv">
-            <span>
-              {r.ring.set ? 'Ring set' : 'Possible ring'} · {cash(r.ring.cost, true, 'cents')} from now
-            </span>
-            <b>{price(r.ring.price)}</b>
-          </div>
-        )}
         <div className="kv">
           <span>Forced close{r.room !== null && ' · ' + way(r.room) + ' away'}</span>
           <b>{r.forced === null ? 'Unavailable' : price(r.forced)}</b>

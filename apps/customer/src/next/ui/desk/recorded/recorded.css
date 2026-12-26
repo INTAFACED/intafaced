@@ -637,7 +637,8 @@
     flex: none;
     border-top: 1px solid var(--line);
   }
-  &:has(.onward:not(.again)) .onward.again {
+  /* A box behind another one stays on the page, unseen. */
+  &:has(.box:not([hidden]) .onward:not(.again)) .onward.again {
     display: none;
   }
   & .onward button {

@@ -227,6 +227,8 @@ export interface Borrowed {
   readonly book?: string | null;
   /** Of a lent one: another one is read, and only `show` puts it in the place of this. */
   another?(back: string): ReturnType<NonNullable<CopyPart['borrow']>>;
+  /** The ten minutes that cost it most can be looked for: the room for them finds this account by itself. */
+  readonly replays?: true;
 }
 export interface Tried {
   readonly market: MarketId;

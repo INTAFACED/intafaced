@@ -113,6 +113,7 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
       before,
       tried: tries.tried,
       book: found.book ?? null,
+      ...(plug.replay && { replays: true as const }),
       ...(found.book && copy?.borrow && { another: (back) => copy.borrow!(back) }),
     },
     looking: still({ is: 'known', value: { state: 'open', address: shared.key, words: null }, at }),

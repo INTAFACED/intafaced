@@ -519,7 +519,7 @@ describe.each(['person', 'one for all'] as const)('what leaves trading, %s', (ki
 // Catches: a second set of rules growing here, so that the night says "Not yet" and the desk says "You can go" about the same account.
 describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s', (kind) => {
   it('get the same answer here as in the night, and a repair takes its reason away', { timeout: 60_000 }, () => {
-    const seen = { go: 0, 'not yet': 0, 'cant tell': 0, ring: 0 };
+    const seen = { go: 0, 'not yet': 0, 'cant tell': 0 };
     let repaired = 0;
     for (let done = 0; done < 60;) {
       const any = random(kind);

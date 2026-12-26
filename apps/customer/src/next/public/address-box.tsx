@@ -1,6 +1,5 @@
 /** Where somebody gives an address: on the first page, and in the box over an open account. Only the field itself holds what was typed. */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { Watch } from '../night/answer';
 import { NAME } from '../ui/night';
 import { Icon, Mark } from '../ui/night/art';
 import { Sheet } from '../ui/night/dialog';
@@ -21,7 +20,7 @@ export const textOf = (e: ClipboardEvent): string => e.clipboardData?.getData('t
 interface FormProps {
   field: RefObject<HTMLInputElement | null>;
   /** The id of the words beside it that somebody should hear with it. */
-  about: string | undefined;
+  about?: string;
   /** Why the text that led here was refused. */
   wrong?: string | null;
   focus: boolean;
@@ -235,33 +234,19 @@ function LinkTo({ address }: { address: string }) {
 }
 
 interface ChangeProps {
-  /** The account that is open. It stays open, with its watch, until the person confirms another one. */
+  /** The account that is open. It stays open until the person confirms another one. */
   address: string;
   filled: string;
-  watch: Watch;
   look(address: string): void;
   close(): void;
 }
-export function ChangeAddress({ address, filled, watch, look, close }: ChangeProps) {
+export function ChangeAddress({ address, filled, look, close }: ChangeProps) {
   const field = useRef<HTMLInputElement>(null);
-  // An alarm that comes in goes before the box. Whoever opens the box while one rings still gets it.
-  const alarm = watch.open.length > 0;
-  const [rang] = useState(alarm);
-  const late = alarm && !rang;
-  useEffect(() => {
-    if (late) close();
-  }, [late, close]);
-  if (late) return null;
   return (
     <Sheet title="Change address" close={close}>
-      <AddressForm field={field} about={watch.on ? 'ends' : undefined} focus confirm filled={filled} look={look}>
-        {watch.on && (
-          <p id="ends" className="notice">
-            I’m watching the account that is open now. That watch ends when you open another one.
-          </p>
-        )}
+      <AddressForm field={field} focus confirm filled={filled} look={look}>
         <button type="submit" className="primary full">
-          {watch.on ? 'End the watch and check stops' : 'Check stops'} <Icon of="enter" />
+          Check stops <Icon of="enter" />
         </button>
       </AddressForm>
       <h3>Where your address goes</h3>

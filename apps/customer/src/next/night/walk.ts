@@ -203,8 +203,6 @@ export interface Way {
   from: Time;
   /** By the hour, one list for each market with an open position. */
   candles: ReadonlyMap<MarketId, readonly PublicCandle[]>;
-  /** More prices at which somebody wants to look. */
-  also(id: MarketId): readonly Amount[];
   /** After every moment in which something could happen. `hour` is set when an hour is over: the first one is 0. */
   seen(at: Look, happened: readonly Happened[], hour: number | null): void;
 }
@@ -215,7 +213,7 @@ interface Leg {
   b: Amount;
 }
 
-export function walk({ place, look: now, from, candles, also, seen }: Way): void {
+export function walk({ place, look: now, from, candles, seen }: Way): void {
   const settling = new Settling(place, from);
   const marks = new Map<MarketId, Amount>();
   const prices = new Map<MarketId, Price>();
@@ -258,7 +256,6 @@ export function walk({ place, look: now, from, candles, also, seen }: Way): void
   const levels = (id: MarketId): Amount[] => [
     ...place.pos.filter(({ market }) => market === id).flatMap(({ stop, target }) => [stop, target].flatMap((x) => x?.price ?? [])),
     ...place.parts.filter(({ market }) => market === id).map(({ price }) => price),
-    ...also(id),
   ];
 
   /** The next level that one of the prices meets, and how far along the stretch. */

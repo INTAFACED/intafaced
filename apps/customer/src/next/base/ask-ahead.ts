@@ -46,3 +46,8 @@ export function useAskAhead(feed: Live<unknown>): void {
     wanted.delete(feed);
   }, [feed]);
 }
+
+/** For a press that opens a chart: its question leaves with the press, and the page is drawn while the answer is on its way. */
+export function askNow(feed: Live<unknown> | undefined): void {
+  if (feed?.read().is === 'loading') ask(feed);
+}

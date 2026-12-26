@@ -750,6 +750,7 @@ function While(): JSX.Element {
     { from, away, came, is, last, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     big = innerHeight > 1300,
+    slim = innerWidth < 1300,
     t = is ? told(is, big ? 5 : 3) : null;
   const did = (lines ?? known(plug.events.read()) ?? [])
     .filter(
@@ -763,7 +764,7 @@ function While(): JSX.Element {
         more={
           is ? (
             <>
-              {last ? <span className="dim">{last} </span> : null}
+              {last ? <span className="dim">{slim ? last.replace(' the newest', '') : last} </span> : null}
               <span className={tone(is.made)}>{cash(is.made, true)}</span>
             </>
           ) : null

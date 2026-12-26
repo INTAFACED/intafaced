@@ -16,7 +16,7 @@ import { sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { lookedAtAnswer } from './looked-at.ts';
-import { stopsPicture } from './account-picture.ts';
+import { FALLS, stopsPicture } from './account-picture.ts';
 import type { Act, Row, Seen } from './rows.ts';
 
 const current = <T>(source?: Live<T>): T | null => {
@@ -427,8 +427,8 @@ function read(s: Seen, q: Question): Row {
   if (asks)
     acts.push({
       id: 'fall',
-      title: q.de ? 'Was, wenn alles 10 % fällt?' : 'What if everything falls 10%?',
-      do: { to: 'line', text: FALLS },
+      title: FALLS.says(q.de),
+      do: { to: 'line', text: FALLS.text },
     });
   return {
     id: 'question',
@@ -446,7 +446,6 @@ function read(s: Seen, q: Question): Row {
   };
 }
 
-const FALLS = 'what if everything falls 10%';
 /** Questions about what stands open: the answer is drawn trade by trade. */
 export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sleep', 'trouble', 'stops', 'liquidation']);
 

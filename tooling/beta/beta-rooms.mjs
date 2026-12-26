@@ -19,8 +19,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fastEmitProjects } from '../scripts/fast-emit-ts.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
-import { betaUserVenue, outsideAddresses } from './beta-host.mjs';
+import { ANVIL_IMAGE, betaUserVenue, outsideAddresses } from './beta-host.mjs';
 import { ROOMS } from './beta-rooms-list.mjs';
+import { partsOf, roomsOnly } from './beta-rooms-parts.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const REPO = path.resolve(path.dirname(SELF), '..', '..');
@@ -85,6 +86,8 @@ export const offIn = (room, paths) => (practises(room, paths) ? {} : (room.off?.
 const MAKES = {
   serverSecret: () => `${JSON.stringify({ serverSecret: crypto.randomBytes(32).toString('hex') })}\n`,
   password: () => crypto.randomBytes(24).toString('hex'),
+  /** Pays the fees on a practice network, where the service gives it what it needs. Nothing else ever knows it. */
+  practiceRelayer: () => `${JSON.stringify({ payout_relayer: `0x${crypto.randomBytes(32).toString('hex')}` })}\n`,
   testSigningKey: () => {
     const { privateKey } = crypto.generateKeyPairSync('ed25519');
     return `${JSON.stringify({ label: 'INTAFACED', test: true, privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }) })}\n`;
@@ -131,10 +134,12 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
     [room.door]: LOOPBACK,
     ...settingsOf(room, boxSettings(room, paths)),
     ...Object.fromEntries(Object.keys(offIn(room, paths)).map((name) => [name, ''])),
-    // Only with this word a service knows that it is the beta, and practises nowhere else.
-    ...(practises(room, paths) ? { ...room.practice.settings, INTAFACED_BETA_POSTURE: 'test-networks' } : {}),
+    ...(practises(room, paths) ? room.practice.settings : {}),
     ...Object.fromEntries(
-      Object.entries(room.files ?? {}).map(([name, what]) => [name, kept(path.join(own, `${what}.json`), MAKES[what])]),
+      Object.entries({ ...room.files, ...(practises(room, paths) ? room.practice.files : {}) }).map(([name, what]) => [
+        name,
+        kept(path.join(own, `${what}.json`), MAKES[what]),
+      ]),
     ),
   };
   // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
@@ -197,20 +202,6 @@ async function migrate(room, { paths, dbPort, env, repo }) {
   await as(env.DATABASE_URL, (sql) => applyMigrations(sql, { schema: room.schema, dir, log: () => undefined }));
 }
 
-/** The service's own folder and every workspace package it stands on. */
-export function partsOf(name, repo = REPO, group = 'services') {
-  const seen = new Set();
-  const visit = (dir) => {
-    if (seen.has(dir)) return;
-    seen.add(dir);
-    const { dependencies = {} } = readJson(path.join(repo, dir, 'package.json')) ?? {};
-    for (const [name, version] of Object.entries(dependencies))
-      if (String(version).startsWith('workspace:')) visit(`packages/${name.split('/').at(-1)}`);
-  };
-  visit(`${group}/${name}`);
-  return [...seen].sort();
-}
-
 const newest = (dir) =>
   Math.max(
     0,
@@ -225,17 +216,24 @@ const newest = (dir) =>
  * source. A package the beta stands on too comes with the beta's own build. It is never written from here, because the beta may be reading it.
  */
 export function toBuild(service, { repo = REPO, rooms = ROOMS } = {}) {
-  const ours = new Set(rooms.map((room) => room.service));
-  const theirs = ['services', 'apps'].flatMap((group) =>
-    fs.existsSync(path.join(repo, group))
-      ? fs.readdirSync(path.join(repo, group)).flatMap((name) => (ours.has(name) ? [] : partsOf(name, repo, group)))
-      : [],
-  );
+  const ours = roomsOnly(repo, rooms);
   const built = (dir) => fs.statSync(path.join(repo, dir, 'dist', 'index.js'), { throwIfNoEntry: false })?.mtimeMs ?? 0;
   const parts = partsOf(service, repo);
-  const waits = parts.filter((dir) => theirs.includes(dir) && built(dir) === 0);
+  const waits = parts.filter((dir) => !ours.has(dir) && built(dir) === 0);
   if (waits.length > 0) throw new Error(`waits for the beta's own build of ${waits.join(', ')}`);
-  return parts.filter((dir) => !theirs.includes(dir) && (dir.startsWith('services/') || built(dir) < newest(path.join(repo, dir, 'src'))));
+  return parts.filter((dir) => ours.has(dir) && (dir.startsWith('services/') || built(dir) < newest(path.join(repo, dir, 'src'))));
+}
+
+/** What was built here for a room. It reads some of it only when somebody asks for a page, so each file has to stay for as long as it runs. */
+function builtFor(service, repo) {
+  const ours = roomsOnly(repo);
+  return partsOf(service, repo).flatMap((dir) => {
+    if (!ours.has(dir)) return [];
+    const dist = path.join(repo, dir, 'dist');
+    if (!fs.existsSync(dist)) return [];
+    const files = fs.readdirSync(dist, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+    return files.map((entry) => path.join(entry.parentPath, entry.name));
+  });
 }
 
 /** How a service with a page of its own makes it, after its own code: the second half of its package's `build`, without `node`. Null: it has none. */
@@ -304,7 +302,8 @@ function startOf(room, { paths, repo, env }) {
   }
 }
 
-const PRACTICE_WITHIN_MS = 90_000;
+/** A chain that begins for the first time needs most of a minute for its first final block. */
+const PRACTICE_WITHIN_MS = 180_000;
 /**
  * The pretend network of a room, as a program of its own. It keeps what happened in the room's folder, says READY with the moment it began, and
  * ends with the room. `tells` is what it said.
@@ -317,7 +316,11 @@ export function practiceOf(room, { paths, repo = REPO, env = process.env, within
   try {
     child = spawn(process.execPath, run, {
       cwd: path.join(repo, 'services', room.service),
-      env: { ...plain(env), NODE_OPTIONS: '--max-old-space-size=256', ...told({ port, keep: path.join(own, 'practice-kept'), paths }) },
+      env: {
+        ...plain(env),
+        NODE_OPTIONS: '--max-old-space-size=256',
+        ...told({ port, keep: path.join(own, 'practice-kept'), anvil: ANVIL_IMAGE }),
+      },
       stdio: ['ignore', 'pipe', log],
     });
   } finally {
@@ -384,6 +387,8 @@ export function keep(
   let runsOn = null;
   let offNow = null;
   let seen = null;
+  /** The files built here that it was started on. */
+  let standsOn = [];
   const state = { tries: 0, last: 'not started yet' };
   const said = (line) => {
     if (line !== state.last) say(line);
@@ -432,6 +437,7 @@ export function keep(
         if (stopping) return;
         if (asked) continue;
         if (network !== null && network.child.exitCode !== null) throw new Error('the practice network ended (see practice.log)');
+        standsOn = builtFor(room.service, repo);
         child = start(env);
         const how = await new Promise((resolve) => {
           child.once('error', (err) => resolve(err.message));
@@ -440,7 +446,8 @@ export function keep(
           said(`runs on ${LOOPBACK}:${room.port}${network === null ? '' : ', in practice'}${without.join('')}`);
         });
         child = null;
-        if (!stopping) said(asked ? 'starts again on what is new' : `ended by itself (${how})`);
+        standsOn = [];
+        if (!stopping) said(asked ? 'starts again on what is there now' : `ended by itself (${how})`);
       } catch (err) {
         child = null;
         said(`not started: ${String(err?.message ?? err).slice(0, 300)}`);
@@ -459,16 +466,18 @@ export function keep(
   return {
     state,
     done,
-    /** After a new version of the beta stands, or when the box's settings changed. */
+    /** After a new version of the beta stands, when the box's settings changed, or when files it stands on are gone. */
     look: () => {
       if (runsOn === null) return;
+      const lost = served() !== null && standsOn.some((file) => !fs.existsSync(file));
       // What has to be off is off at once, also while the beta takes a new version.
-      if (offNow === off()) {
+      if (offNow === off() && !lost) {
         const glance = `${boxSettings(room, paths)}\0${served()}`;
         if (glance === seen || served() === null) return;
         seen = glance;
         if (now() === runsOn) return;
       }
+      standsOn = [];
       asked = true;
       wake();
       end();
@@ -486,7 +495,10 @@ const LOOK_EVERY_MS = 5_000;
 
 function serve() {
   const paths = roomPaths();
-  const mine = () => ['beta-rooms.mjs', 'beta-rooms-list.mjs'].map((name) => readText(path.join(path.dirname(SELF), name))).join('\0');
+  const mine = () =>
+    ['beta-rooms.mjs', 'beta-rooms-list.mjs', 'beta-rooms-parts.mjs']
+      .map((name) => readText(path.join(path.dirname(SELF), name)))
+      .join('\0');
   const began = mine();
   const kept = ROOMS.map((room) => keep(room, { paths }));
   let stopping = null;

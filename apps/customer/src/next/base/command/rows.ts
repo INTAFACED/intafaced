@@ -13,6 +13,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
+import { lookOnlyWords } from '../borrowed.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { dollars } from '../dollars.ts';
 import { KEEPS, lineOf, readFor } from './copied.ts';
@@ -222,8 +223,12 @@ export const placesOf = (h: Host): readonly Place[] => (typeof h.places === 'fun
 export function missing(plug: Plug): string[] {
   const out: string[] = [];
   // Somebody who isn't signed in has nothing here that failed: there is one step to take, and it is the first row.
-  if (val(plug.who.read())?.as === 'visitor')
-    return plug.markets.read().is === 'unknown' ? ['The markets can’t be read right now.'] : ['Sign in to see your positions and orders.'];
+  // Over an account that somebody only looks at, its trades stand right there: a sign-in shows no more of them.
+  const looks = plug.mode === 'watching' ? plug.borrowed : undefined;
+  if (looks || val(plug.who.read())?.as === 'visitor')
+    return plug.markets.read().is === 'unknown'
+      ? ['The markets can’t be read right now.']
+      : [looks ? lookOnlyWords(looks.address) : 'Sign in to see your positions and orders.'];
   for (const [name, live] of [
     ['markets', plug.markets],
     ['positions', plug.positions],

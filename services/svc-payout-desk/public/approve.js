@@ -1,4 +1,4 @@
-import { h, show, ApiError, api, memory, wallet, when, money, heading, short, txLink, action, isLess } from './common.js';
+import { h, show, ApiError, api, memory, wallet, when, money, heading, short, txLink, action, isLess, untilFinal } from './common.js';
 
 /** What an approver sees before signing. The wallet itself shows only the total and the contract, so the list has to be read here. */
 const code = /^\/approve\/([A-Za-z0-9_-]{6,40})$/.exec(location.pathname)?.[1] ?? null;
@@ -220,7 +220,10 @@ function draw() {
       ),
       view.walletHolds !== null && row('It holds', money(view.walletHolds)),
       p.networkCost &&
-        row('Network fee', `${p.networkCost.eth} test ETH${p.networkCost.estimated ? ', about. We pay it when we send the payout.' : ''}`),
+        row(
+          'Network fee',
+          `${p.networkCost.eth}${network.practice ? '' : ' test'} ETH${p.networkCost.estimated ? ', about. We pay it when we send the payout.' : ''}`,
+        ),
       p.approval &&
         row(
           'Approvals',
@@ -235,7 +238,7 @@ function draw() {
           ),
         ),
       p.approval && open && row('Until', when(p.approval.expiresAt)),
-      row('Network', `${network.name}, a test network. This money has no value.`),
+      !network.practice && row('Network', `${network.name}, a test network. This money has no value.`),
       p.approval &&
         row(
           'Check number of this list',
@@ -245,7 +248,7 @@ function draw() {
             { className: 'small' },
             firm.walletKind === 'safe'
               ? 'It belongs to exactly this list. The wallet of an owner of the Safe shows another number: see "Check it yourself".'
-              : 'It belongs to exactly this list. Your wallet must show the same one.',
+              : `It belongs to exactly this list.${network.practice ? '' : ' Your wallet must show the same one.'}`,
           ),
         ),
       p.transaction && row('Transaction', txLink(p.transaction)),
@@ -255,7 +258,7 @@ function draw() {
         row(
           'Not paid',
           `${money(p.result.returned)}. USDC refused ${p.result.returnedPeople} of the addresses${
-            p.final ? ', and the firm has that money back.' : '. In about 15 minutes that is certain.'
+            p.final ? ', and the firm has that money back.' : `. In about ${untilFinal(network.practice)} that is certain.`
           }`,
         ),
     ),
@@ -291,6 +294,7 @@ function draw() {
       ),
     open &&
       view.terms &&
+      !network.practice &&
       h(
         'details',
         {},
@@ -326,6 +330,7 @@ function draw() {
     return show(
       'action',
       h('p', { className: 'direct' }, `You have approved. Waiting for ${waitingFor(p.approval)}.`),
+      network.practice && h('p', { className: 'small' }, 'That is you as well: choose “A second approver” at the top of this page.'),
       // For two approvers at one computer.
       h(
         'div',

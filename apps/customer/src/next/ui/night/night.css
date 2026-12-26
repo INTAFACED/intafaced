@@ -16,7 +16,7 @@ body {
   --up: #7aff90;
   --down: #f38877;
   --warn: #f9d593;
-  --alarm: #a9c3ee;
+  --target: #a9c3ee;
   --panel: #121314;
   --wash: #ffffff06;
   --lift: #ffffff0d;
@@ -227,8 +227,7 @@ body {
     gap: 12px;
   }
   & .read-only,
-  & .until,
-  & .sound {
+  & .until {
     white-space: nowrap;
   }
   & .read-only {
@@ -237,9 +236,6 @@ body {
   }
   & .read-only svg {
     margin-right: 4px;
-  }
-  & .sound[aria-pressed='true'] {
-    color: var(--accent);
   }
   & .change {
     height: 26px;
@@ -291,7 +287,7 @@ body {
     gap: 4px;
     grid-template-columns: minmax(0, 1fr);
   }
-  & :is(.answer, .band, .asset, .preview, .replay, .alarm, .report, .waiting, .funds),
+  & :is(.answer, .band, .asset, .preview, .replay, .waiting, .funds),
   & #receipt,
   & #ledger {
     border-radius: 5px;
@@ -306,12 +302,6 @@ body {
   }
   & :is(.not-yet, .cant-tell) {
     --signal: var(--warn);
-  }
-  & :is(.ring, .morning) {
-    --signal: var(--alarm);
-  }
-  & .alerting {
-    --signal: var(--down);
   }
   & .answer {
     gap: 16px;
@@ -395,13 +385,6 @@ body {
   & .example p {
     flex: 1 1 340px;
     line-height: 17px;
-  }
-  & .watch .explanation p:first-child:not(:last-child) {
-    color: var(--fg);
-    font-size: 12px;
-  }
-  & .watch .explanation .amber[role='alert'] {
-    color: var(--warn);
   }
   & .uncertain h3 {
     color: var(--warn);
@@ -662,7 +645,6 @@ body {
     }
     & .brand h1,
     & .change kbd,
-    & .tools .sound span,
     & .until svg {
       display: none;
     }

@@ -24,8 +24,6 @@ const BOOK_AGAIN = MINUTE / 2;
  * again after a refusal. So many wait there at once, and the account somebody looks at now never stands behind all of another one.
  */
 const PAST_AT_ONCE = 4;
-/** More minutes than this don't come in one answer. */
-const MINUTES_IN_ONE = 3 * DAY;
 
 const YEAR = 365 * DAY;
 /** A year of one coin, to ask the reader for. */
@@ -146,15 +144,5 @@ export class Exchange {
   /** Null: still on its way. A refusal is no answer, and it is asked again. */
   hours(id: MarketId): readonly PublicCandle[] | null {
     return this.past.get(id, 3 * HOUR);
-  }
-  async between(id: MarketId, from: Time, to: Time): Promise<{ low: Amount; high: Amount } | null> {
-    const [length, step] = to - from < MINUTES_IN_ONE ? (['1m', MINUTE] as const) : (['1h', HOUR] as const);
-    const all = await this.reader.candles({ coin: id, length, fromMs: from - (from % step), toMs: to });
-    const [first] = all;
-    if (first === undefined) return null;
-    return all.reduce((so, { low, high }) => ({ low: low < so.low ? low : so.low, high: high > so.high ? high : so.high }), {
-      low: first.low,
-      high: first.high,
-    });
   }
 }

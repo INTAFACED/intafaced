@@ -695,6 +695,35 @@
     font-weight: 460;
     margin-left: 8px;
   }
+  /* Where lines begin with the same words, those give way and the ends that differ stay. */
+  & .f-ends {
+    display: inline-flex;
+    max-width: 100%;
+    vertical-align: bottom;
+    white-space: pre;
+    & span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    & span:last-child {
+      flex: none;
+      max-width: 75%;
+    }
+  }
+  /* An answer is read to its end, on a second line if it has to be. */
+  &.says {
+    height: auto;
+    min-height: 35px;
+    padding-block: 8px;
+    white-space: normal;
+    & .name {
+      white-space: normal;
+      line-height: 19px;
+    }
+    & .name small {
+      line-height: inherit;
+    }
+  }
   & .n {
     color: var(--w2);
   }
