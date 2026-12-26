@@ -929,8 +929,9 @@ export function CostliestTenMinutes() {
 
 /** The night watch reads a real public account by itself, in a tab that can stay open. It knows nothing of a copy, so it is offered only where the address is theirs. */
 export function Tonight() {
-  const { info, borrowed } = useReading()!;
-  if (borrowed || !info?.address) return null;
+  const { info, borrowed, focus } = useReading()!;
+  // With nothing open there is nothing to walk away from.
+  if (borrowed || !info?.address || !focus) return null;
   return (
     <a className="ft-query" href={`/walk-away#${info.address}`} target="_blank" rel="noreferrer">
       <span>Can I walk away from my real account tonight?</span>
