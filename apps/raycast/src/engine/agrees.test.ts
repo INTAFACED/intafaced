@@ -123,6 +123,9 @@ const bookIsShort = (x: Exchange) => x.held.some(({ book, size }) => book.reduce
 const OTHER_LIST = /^I couldn’t read the money behind your/;
 /** The same trades in another order are the same sentence. */
 const bare = (line: string) => line.replace(/ (?:One more thing is|\d+ more things are) missing\.$/, '').split(/[ ,]+/).sort().join(' '); // prettier-ignore
+/** Shared worst-day / 10%-fallback unprotected-trade sentence (same helper as Home, desk, and search line). */
+const SHARED_UNPROTECTED =
+  /^.+ (?:has no stop|stop comes after liquidation|stop only covers .+)\. (?:Its worst day this year|A 10% (?:fall|rise)|What (?:a bad move|the rest) would cost)/;
 
 describe('am I safe', () => {
   for (const kind of KINDS)
@@ -137,19 +140,37 @@ describe('am I safe', () => {
         if (OTHER_LIST.test(app.line) && x.held.some(({ id, shared }) => shared && id.includes(':'))) continue;
         seen[safe.is] += 1;
         const same = bare(app.line) === bare(safe.why);
+        // Unprotected trades share the exact same worst-day / 10%-fallback sentence across Home, desk, search line, and Raycast.
+        const sharedUnprotected = safe.is === 'no' && SHARED_UNPROTECTED.test(safe.why);
         // A trade without a whole stop is a no here, also where nobody can close it by force: ⌘K in the app puts it first in the same way.
-        const danger = safe.is === 'no' && hurt.list.some(({ words }) => words === safe.why);
+        const danger = safe.is === 'no' && (hurt.list.some(({ words }) => words === safe.why) || sharedUnprotected);
         const right =
           app.is === 'go'
             ? (safe.is === 'yes' && same) || danger
             : app.is === 'not yet'
-              ? safe.is === 'no' && (same || bookIsShort(x))
+              ? safe.is === 'no' && (same || sharedUnprotected || bookIsShort(x))
               : (safe.is === 'cant tell' && (same || bookIsShort(x))) || danger;
         if (!right) wrong.push({ i, safe, app });
       }
       expect(wrong).toEqual([]);
       expect(Math.min(seen.yes, seen.no)).toBeGreaterThan(0);
     });
+
+  it('uses the exact same unprotected-trade sentence as Home, desk, and search line (with and without daily history)', () => {
+    const x = new Exchange('person');
+    x.cash[''] = 4190;
+    x.held = [
+      { id: 'BTC', size: 0.16243333, mark: 90000, entry: 90000, leverage: 10, shared: true, own: 0, funding: 0, book: [[89999, 50]] },
+    ];
+    const reading = x.reading();
+    const withHistory = tell(reading, [], { 'BTC-PERP': { down: '0.1402', up: '0.185' } });
+    expect(withHistory.safe.is).toBe('no');
+    expect(withHistory.safe.why).toBe('BTC has no stop. Its worst day this year would cost you $2,050.');
+
+    const withoutHistory = tell(reading);
+    expect(withoutHistory.safe.is).toBe('no');
+    expect(withoutHistory.safe.why).toBe('BTC has no stop. A 10% fall would cost you $1,462.');
+  });
 
   // Catches: a yes that stands on something nobody read.
   it('is never a yes while a part of the account wasn’t read', () => {

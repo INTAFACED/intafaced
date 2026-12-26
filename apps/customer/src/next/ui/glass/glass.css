@@ -910,21 +910,29 @@ body {
     font-weight: 560;
     line-height: 17px;
   }
-  & .need.one-line-need {
-    height: auto;
-    padding-block: 8px;
-    align-items: center;
+  & .one-line-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 4px 18px 16px;
   }
-  & .need.one-line-need .name,
-  & .need.one-line-need .name b {
+  & .one-line-copy {
+    margin: 0;
+    width: 100%;
+    min-width: 0;
+    color: var(--w1);
+    font-size: 13.5px;
+    font-weight: 540;
+    line-height: 20px;
     white-space: normal;
-    overflow: visible;
-    text-overflow: clip;
     text-wrap: pretty;
+    overflow-wrap: anywhere;
   }
-  & .need.one-line-need > em {
-    flex: none;
-    white-space: nowrap;
+  & .one-line-cta {
+    --bh: 32px;
+    --bp: 14px;
+    --bf: 12px;
   }
   & .need .name small {
     display: block;

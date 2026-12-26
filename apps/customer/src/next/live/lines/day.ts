@@ -194,7 +194,7 @@ export function day(facts: Facts): Line | null {
     id: 'day:offer',
     moment: 'day',
     urgency: 'day-limit',
-    words: `You’ve lost ${usd(lostToday)} today with no daily limit. Pause new trades at ${usd(suggested)} a day?`,
+    words: `You’ve lost ${usd(lostToday)} today with no daily limit.`,
     button: `Set ${usd(suggested)} limit`,
     press: { open: 'day-limit', most: suggested },
     stake: lostToday,

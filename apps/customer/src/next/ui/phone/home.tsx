@@ -70,7 +70,6 @@ import { useKept } from '../columns/kept.ts';
 import { Today, useVisits } from '../columns/today.tsx';
 
 export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
-const NO_REPAIRS: ReadonlyMap<string, Need> = new Map();
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
 /** The four things done most, the same on Home, in Money and under the line. */
 export const PRESSES: readonly (readonly [string, string, Page])[] = [
@@ -338,7 +337,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     stranger = useVisits(under),
     visits = stranger && !reading,
     rawOneLine = useHomeOneLine(plug),
-    oneLine = visits || reading?.snapshot || first.previewing ? null : rawOneLine,
+    oneLineMode = Boolean(plug.lines?.on) && !visits && !reading?.snapshot && !first.previewing && !scenario,
+    oneLine = oneLineMode ? rawOneLine : null,
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && !holdings?.length && plug.holdings.read().is === 'unknown',
     noTrades = !shut && !last && plug.positions.read().is === 'unknown',
@@ -353,6 +353,19 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const trades = useKept([positions?.map((p) => p.market + p.size).join()], () =>
     [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
   );
+  // On Phone, the one-line card sits directly above "Open trades", so it arrives with the first picture of the page:
+  // if it turns up after the page has already painted without it, nothing shifts under a finger; it shows next time Home opens.
+  const [lineGate, setLineGate] = useState<'pending' | 'shown' | 'silent'>(() => (oneLine ? 'shown' : 'pending'));
+  useEffect(() => {
+    if (!oneLineMode) return;
+    if (lineGate === 'pending') {
+      if (oneLine) setLineGate('shown');
+      else if (positions !== null || holdings !== null) setLineGate('silent');
+    } else if (lineGate === 'shown' && !oneLine) {
+      setLineGate('silent');
+    }
+  }, [oneLineMode, lineGate, oneLine, positions, holdings]);
+  const phoneOneLine = lineGate === 'silent' ? null : oneLine;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -390,9 +403,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : reading ? (
         <>
           <ReadLine phone />
-          <Pane label="What needs you">
-            <Finding phone />
-          </Pane>
+          {!oneLineMode ? (
+            <Pane label="What needs you">
+              <Finding phone />
+            </Pane>
+          ) : null}
         </>
       ) : first.visible && !scenario ? (
         <>
@@ -409,14 +424,15 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {!first.previewing ? <Presses /> : null}
         </>
       )}
+      {oneLineMode && phoneOneLine ? <OneLinePhoneNeed line={phoneOneLine} /> : null}
       {trades.length || fresh || (expected && !visits) ? (
         <Pane className="trades" label="Open trades" style={{ '--ln': `${wideOf(plug, last?.all ?? trades)}px` } as CSSProperties}>
           <Title more={last ? <span className="dim">{last.from}</span> : <Sum />}>Open trades</Title>
           {fresh ? <Then id={fresh.fresh!.market} t={fresh} was={null} lever={fresh.fresh!.leverage || '1'} /> : null}
           {trades.length ? (
-            !visits && !first.previewing ? (
+            !visits && !first.previewing && !oneLineMode ? (
               <div className="trade-risks">
-                <TradeRisks repairs={oneLine ? NO_REPAIRS : repairs} inTrades={(rows) => <TradeRows rows={rows} />} />
+                <TradeRisks repairs={repairs} inTrades={(rows) => <TradeRows rows={rows} />} />
               </div>
             ) : (
               <TradeRows rows={trades.map((trade) => ({ trade, needs: false, priced: false, detail: null }))} />
@@ -432,7 +448,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
-          {oneLine || need.length || (!first.visible && calm) ? <Needs all={need} trades={trades.length > 0} oneLine={oneLine} /> : null}
+          {oneLineMode ? null : need.length || (!first.visible && calm) ? <Needs all={need} trades={trades.length > 0} /> : null}
           <Received />
         </>
       ) : null}
@@ -637,8 +653,16 @@ function OneLinePhoneNeed({ line }: { line: OneLine }): JSX.Element {
     }
   };
 
+  const act = (): void => {
+    if (page) {
+      open(page);
+      return;
+    }
+    onPress();
+  };
+
   return (
-    <Pane className="needs warm" needs label="Needs you">
+    <Pane className="needs warm one-line-pane" needs label="Needs you">
       <Title
         more={
           urgencyOf(line) !== 'forced' && line.press !== null && !confirmMost ? (
@@ -668,24 +692,24 @@ function OneLinePhoneNeed({ line }: { line: OneLine }): JSX.Element {
           <Line className="need" press={() => setConfirmMost(null)} name="Cancel" />
         </>
       ) : (
-        <Line
-          className="need one-line-need"
-          {...(page ? { to: page } : { press: onPress })}
-          face={line.market ? <Face of={baseOf(plug, line.market)} share={isShare(plug, line.market)} /> : <Sign of="between" />}
-          name={line.words}
-          mid={line.button ? <em className="press">{line.button}</em> : null}
-        />
+        <div className="one-line-body">
+          <p className="one-line-copy">{line.words}</p>
+          {line.button ? (
+            <button type="button" className="press one-line-cta" onClick={act}>
+              {line.button}
+            </button>
+          ) : null}
+        </div>
       )}
     </Pane>
   );
 }
 /** Amber glass: the only warm thing here. One press repairs each, and the first is the one bright press of the page. */
-function Needs({ all, trades, oneLine }: { all: readonly Need[]; trades: boolean; oneLine?: OneLine | null }): JSX.Element | null {
+function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.Element | null {
   const plug = usePlug(),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
     why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
-  if (oneLine) return <OneLinePhoneNeed line={oneLine} />;
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">

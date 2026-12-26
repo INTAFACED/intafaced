@@ -28,7 +28,19 @@ export function useMemory() {
   return m;
 }
 /** Without `done` it leaves by itself, and no key takes it away before. */
-function Strip({ children, done, label, head }: { children: ReactNode; done?: () => void; label: string; head?: boolean | undefined }) {
+function Strip({
+  children,
+  done,
+  label,
+  head,
+  oneLine,
+}: {
+  children: ReactNode;
+  done?: () => void;
+  label: string;
+  head?: boolean | undefined;
+  oneLine?: boolean | undefined;
+}) {
   useEffect(() => {
     if (!done) return;
     const key = (e: KeyboardEvent) => {
@@ -42,7 +54,7 @@ function Strip({ children, done, label, head }: { children: ReactNode; done?: ()
     return () => window.removeEventListener('keydown', key);
   }, [done]);
   return (
-    <div className={head ? 'after inHead' : 'after'} role="status" aria-label={label}>
+    <div className={head ? 'after inHead' : oneLine ? 'after oneLine' : 'after'} role="status" aria-label={label}>
       <div className="afterWords">{children}</div>
       {done && (
         <button className="afterDone" aria-label={'Dismiss: ' + label} onClick={done}>
@@ -92,12 +104,11 @@ function OneLineAfter({ line }: { line: Line }) {
   const shell = useShell();
   const positions = val(useFeed(p.positions));
   const tier = urgencyOf(line);
-  const urgent = tier === 'forced' || tier === 'unprotected';
   return (
-    <Strip label={line.words} done={tier === 'forced' ? undefined : () => p.lines?.ignore(line)}>
-      <b className={urgent ? 'warn' : ''}>{line.words}</b>
+    <Strip oneLine label={line.words} done={tier === 'forced' ? undefined : () => p.lines?.ignore(line)}>
+      <span className="oneLineText">{line.words}</span>
       {line.button && (
-        <button type="button" onClick={() => runDeskLinePress(line, p, shell, positions)}>
+        <button type="button" className="impactCut" onClick={() => runDeskLinePress(line, p, shell, positions)}>
           {line.button}
         </button>
       )}
