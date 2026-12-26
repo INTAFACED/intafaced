@@ -1,0 +1,44 @@
+# Throwaway: lives only on the branches proof/old-front-*, never merged. Builds the customer app twice and compares the files.
+name: Old front proof
+on:
+  push:
+    branches: ['proof/old-front-**']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - name: Stand on the side to build
+        run: |
+          . ./.old-front-proof
+          if [ "${{ matrix.side }}" = before ]; then git checkout --quiet --detach "$BEFORE"; else git checkout --quiet --detach "$AFTER"; fi
+          git log -1 --format='%H %s'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @intafaced/customer... build
+      - name: List every file with its size and hash
+        run: |
+          mkdir -p "$RUNNER_TEMP/list"
+          cd apps/customer/dist
+          find . -type f | LC_ALL=C sort | while read -r f; do printf '%s %s %s\n' "$(sed -E 's/-[A-Za-z0-9_-]{8}\.(js|css)/-HASH.\1/g; s/boot-[0-9a-f]{10}\.js/boot-HASH.js/g' "$f" | sha256sum | cut -d' ' -f1)" "$(stat -c %s "$f")" "$(printf '%s' "$f" | sed -E 's/-[A-Za-z0-9_-]{8}\.(js|css)$/-HASH.\1/; s/boot-[0-9a-f]{10}\.js$/boot-HASH.js/')"; done | LC_ALL=C sort -k3 -k1 > "$RUNNER_TEMP/list/${{ matrix.side }}.txt"
+          wc -l < "$RUNNER_TEMP/list/${{ matrix.side }}.txt"; du -sb .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: list-${{ matrix.side }}
+          path: ${{ runner.temp }}/list
+          retention-days: 14
