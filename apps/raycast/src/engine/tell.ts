@@ -90,6 +90,20 @@ export function tell(reading: Reading, known: readonly string[] = [], worstDay?:
     };
   });
   const equityRaw = equityOf(reading.account);
+  const { marginMode } = reading.account.terms;
+  const listOf = (coin: string): string => (coin.includes(':') ? coin.slice(0, coin.indexOf(':')) : '');
+  const backingEquity: Record<MarketId, string | null> = {};
+  for (const p of openIn(reading.account)) {
+    const market = symbolOf(p.coin);
+    if (marginMode === 'one for all') {
+      backingEquity[market] = equityRaw === null ? null : text(equityRaw);
+    } else if (marginMode === 'by list') {
+      const place = reading.account.places.find((x) => x.list === listOf(p.coin));
+      backingEquity[market] = place ? text(place.equity) : null;
+    } else {
+      backingEquity[market] = null;
+    }
+  }
 
   // The same words as in the app's own search, and the same order: what is wrong, then what can't be seen, then the good answer.
   const said = answerQuestion(
@@ -100,6 +114,7 @@ export function tell(reading: Reading, known: readonly string[] = [], worstDay?:
       dangers,
       positions,
       equity: equityRaw === null ? null : text(equityRaw),
+      backingEquity,
       worstDay: worstDay ?? null,
     },
   );

@@ -354,18 +354,20 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
   );
   // On Phone, the one-line card sits directly above "Open trades", so it arrives with the first picture of the page:
-  // if it turns up after the page has already painted without it, nothing shifts under a finger; it shows next time Home opens.
+  // wait for live positions + dangers (not remembered cache) before latching silent, and never suppress a forced close.
   const [lineGate, setLineGate] = useState<'pending' | 'shown' | 'silent'>(() => (oneLine ? 'shown' : 'pending'));
+  const positionsKnown = plug.positions.read().is === 'known';
+  const dangersKnown = plug.dangers.read().is === 'known';
   useEffect(() => {
     if (!oneLineMode) return;
     if (lineGate === 'pending') {
       if (oneLine) setLineGate('shown');
-      else if (positions !== null || holdings !== null) setLineGate('silent');
+      else if (positionsKnown && dangersKnown) setLineGate('silent');
     } else if (lineGate === 'shown' && !oneLine) {
       setLineGate('silent');
     }
-  }, [oneLineMode, lineGate, oneLine, positions, holdings]);
-  const phoneOneLine = lineGate === 'silent' ? null : oneLine;
+  }, [oneLineMode, lineGate, oneLine, positionsKnown, dangersKnown]);
+  const phoneOneLine = lineGate === 'silent' && (!oneLine || urgencyOf(oneLine) !== 'forced') ? null : oneLine;
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -448,7 +450,13 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
-          {oneLineMode ? null : need.length || (!first.visible && calm) ? <Needs all={need} trades={trades.length > 0} /> : null}
+          {oneLineMode ? (
+            !phoneOneLine && need.length ? (
+              <Needs all={need} trades={trades.length > 0} />
+            ) : null
+          ) : need.length || (!first.visible && calm) ? (
+            <Needs all={need} trades={trades.length > 0} />
+          ) : null}
           <Received />
         </>
       ) : null}
@@ -620,6 +628,7 @@ function CalmLeaving(): JSX.Element {
 }
 function OneLinePhoneNeed({ line }: { line: OneLine }): JSX.Element {
   const plug = usePlug();
+  const open = useOpens();
   const [confirmMost, setConfirmMost] = useState<Dec | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);

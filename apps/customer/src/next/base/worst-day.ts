@@ -148,10 +148,11 @@ export function worstDayFromVenueCandles(candles: readonly VenueDailyCandle[], n
  * - Liquidation cap: when the exchange risk model already computed a tighter liquidation ceiling (`liqCap`), respect it.
  */
 export function maxRealLossForPosition(
-  pos: Pick<Position, 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'>,
+  pos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'>,
   bareSize: Dec,
   equity: Dec | null,
   liqCap: Dec | null = null,
+  equityCoversMarket = !pos.market.includes(':'),
 ): Dec | null {
   if (!posDec(bareSize) || !posDec(pos.mark)) return null;
   const bareValue = mul(bareSize, pos.mark, 'ceil');
@@ -167,7 +168,7 @@ export function maxRealLossForPosition(
       if (sign(isoBacking) > 0) tighten(isoBacking);
       else if (sign(pos.margin) > 0) tighten(pos.margin);
     }
-  } else {
+  } else if (equityCoversMarket) {
     tighten(equity);
   }
 

@@ -20,12 +20,12 @@ const makeBars = (count: number, worstDropIdx: number, worstRiseIdx: number): Da
   Array.from({ length: count }, (_, i) => {
     const t = NOW - (count - i) * DAY_MS;
     if (i === worstDropIdx) {
-      // Exact 14.02% drop from 100000 to 85980
-      return { t, open: '100000', high: '100500', low: '85980', close: '88000' };
+      // Exact 14.02% intraday drop from 100000 to 85980, recovering to close at 100000
+      return { t, open: '100000', high: '100500', low: '85980', close: '100000' };
     }
     if (i === worstRiseIdx) {
-      // Exact 18.5% rise from 100000 to 118500
-      return { t, open: '100000', high: '118500', low: '99500', close: '116000' };
+      // Exact 18.5% intraday rise from 100000 to 118500, settling back to close at 100000
+      return { t, open: '100000', high: '118500', low: '99500', close: '100000' };
     }
     return { t, open: '100000', high: '102000', low: '98000', close: '100000' };
   });
@@ -79,7 +79,8 @@ describe('worst-day unprotected risk math', () => {
 
   it('produces the exact verifiable worst-day sentence for a 10x BTC trade and falls back explicitly to 10% when history is unread', () => {
     // 10x BTC long worth $14,619, $4,190 cross equity, liquidation cap $4,189.41.
-    const pos: Pick<Position, 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
+    const pos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
+      market: 'BTC-PERP',
       side: 'long',
       mark: '90000',
       marginMode: 'cross',
@@ -119,7 +120,8 @@ describe('worst-day unprotected risk math', () => {
 
   it('never reports a dollar figure above what the person can really lose (isolated, cross, and non-whole caps)', () => {
     // 25x isolated long ($14,619 notional, $600 isolated margin) with 14% worst day -> capped strictly at $600.
-    const isoPos: Pick<Position, 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
+    const isoPos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
+      market: 'BTC-PERP',
       side: 'long',
       mark: '90000',
       marginMode: 'isolated',
@@ -164,6 +166,35 @@ describe('worst-day unprotected risk math', () => {
       worstDay: null,
     });
     expect(shortFallback.words).toBe('SOL has no stop. A 10% rise would cost you $1,000.');
+  });
+
+  it('never caps a second-list (HIP-3) cross position with main-list equity', () => {
+    const secondListPos: Pick<Position, 'market' | 'side' | 'mark' | 'marginMode' | 'margin' | 'profit'> = {
+      market: 'xyz:NVDA-PERP',
+      side: 'long',
+      mark: '180',
+      marginMode: 'cross',
+      margin: '1800',
+      profit: '0',
+    };
+    // Main list only has $100 equity, while this xyz: position is backed by xyz's own margin account ($5,000).
+    // Default equityCoversMarket is false for colon-prefixed markets, so main-list $100 never understates the $1,800 10% fall.
+    const withoutListEquity = maxRealLossForPosition(secondListPos, '100', '100');
+    expect(withoutListEquity).toBe('18000');
+    const result = unprotectedLine({
+      coin: 'NVDA',
+      side: 'long',
+      bareSize: '100',
+      mark: '180',
+      kind: 'no-stop',
+      maxLoss: withoutListEquity,
+      worstDay: null,
+    });
+    expect(result.words).toBe('NVDA has no stop. A 10% fall would cost you $1,800.');
+
+    // When the caller explicitly provides xyz's own backing equity ($1,200), it caps honestly at $1,200.
+    const withOwnListEquity = maxRealLossForPosition(secondListPos, '100', '1200', null, true);
+    expect(withOwnListEquity).toBe('1200');
   });
 
   it('produces the exact same sentence across Home/Desk (leave) and Search line (answerQuestion)', () => {

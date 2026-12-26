@@ -294,6 +294,7 @@ export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly 
     lines: {
       on: true,
       now: liveNow,
+      ...(deps.worstDay ? { worstDay: deps.worstDay } : {}),
       withDraft,
       ignore,
       dismiss,

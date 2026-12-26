@@ -170,6 +170,8 @@ export interface Lines {
   readonly on: boolean;
   /** Single winning line for the current account state, or `null` when calm or when `on` is false. */
   readonly now: Live<Line | null>;
+  /** Each open market's worst 24-hour adverse move over the past year from daily prices, shared with search answers. */
+  readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
   /** Single winning line with an in-progress order or money draft included, or `null` when calm or off. */
   withDraft?(draft: Draft | MoneyMove | null, preview?: Preview | null): Line | null;
   /** Record that the person ignored or closed this line without acting (3 ignores silence non-forced lines). */

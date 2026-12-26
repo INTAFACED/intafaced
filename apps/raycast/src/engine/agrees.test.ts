@@ -191,6 +191,17 @@ describe('am I safe', () => {
     expect(withoutHistory.safe.why).toBe('BTC has no stop. A 10% fall would cost you $1,462');
   });
 
+  // Catches: main-list equity ($100) capping a cross position backed by a second list's own $5,000 margin pool.
+  it('caps a second-list cross position by its own list equity, never by the main list', () => {
+    const x = new Exchange('person');
+    x.cash[''] = 100;
+    x.cash['xyz'] = 5000;
+    x.held = [{ id: 'xyz:NVDA', size: 100, mark: 180, entry: 180, leverage: 10, shared: true, own: 0, funding: 0, book: [[179.9, 500]] }];
+    const result = tell(x.reading());
+    expect(result.safe.is).toBe('no');
+    expect(result.safe.why).toBe('NVDA has no stop. A 10% fall would cost you $1,800');
+  });
+
   // Catches: a yes that stands on something nobody read.
   it('is never a yes while a part of the account wasn’t read', () => {
     const x = new Exchange('person');

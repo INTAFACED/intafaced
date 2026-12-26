@@ -33,6 +33,8 @@ export interface QuestionFacts {
   cover?: { short: Dec; through: string | null } | null;
   /** Optional coin worst-day history for standalone unprotected-trade answers (same helper as Home, desk, and Raycast). */
   worstDay?: Readonly<Record<MarketId, WorstDayMove>> | null;
+  /** Optional per-market cross-margin backing equity (for multi-list accounts where main equity does not back second lists). */
+  backingEquity?: Readonly<Record<MarketId, Dec | null>> | null;
 }
 
 export interface Reply {
@@ -49,7 +51,11 @@ const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string
   todo,
   market,
 });
-const coin = (id: string) => id.replace(/-PERP$/, '');
+const coin = (id: string) =>
+  id
+    .split(':')
+    .pop()!
+    .replace(/-PERP$/, '');
 const amount = (x: Dec, de: boolean) => (de ? `${plain(x).replace('.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${abs(x)}`);
 const cost = (x: Dec, de: boolean): string => {
   const magnitude = abs(x);
@@ -65,7 +71,9 @@ const trimEnd = (text: string) => text.trim().replace(/[.!?]+$/, '');
 function unprotectedReason(market: MarketId | null, f: QuestionFacts): string | null {
   if (!market || !f.positions) return null;
   const targetCoin = coin(market);
-  const pos = f.positions.find((p) => p.market === market || coin(p.market) === targetCoin);
+  const pos =
+    f.positions.find((p) => p.market === market || p.market.replace(/-PERP$/, '') === market.replace(/-PERP$/, '')) ??
+    f.positions.find((p) => coin(p.market) === targetCoin);
   if (!pos || pos.guardsRead === 'unknown' || pos.guardsRead === 'old') return null;
   const cover = coverOf(pos);
   if (cover.is !== 'none' && cover.is !== 'late' && cover.is !== 'part') return null;
@@ -81,7 +89,9 @@ function unprotectedReason(market: MarketId | null, f: QuestionFacts): string | 
       ? danger.cost
       : null;
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
-  const maxLoss = maxRealLossForPosition(pos, bareSize, f.equity ?? null, liqCap);
+  const hasMarketBacking = f.backingEquity !== undefined && f.backingEquity !== null && Object.hasOwn(f.backingEquity, pos.market);
+  const marketEquity = hasMarketBacking ? (f.backingEquity![pos.market] ?? null) : (f.equity ?? null);
+  const maxLoss = maxRealLossForPosition(pos, bareSize, marketEquity, liqCap, hasMarketBacking ? true : !pos.market.includes(':'));
   const kind = cover.is === 'late' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   const result = unprotectedLine({
     coin: targetCoin,
