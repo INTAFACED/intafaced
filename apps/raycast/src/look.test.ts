@@ -49,6 +49,8 @@ function wrongWith(sent: readonly { url: string; text: string }[], mine: string)
 class Wire {
   readonly sent: { url: string; text: string }[] = [];
   stop: number | null = null;
+  /** A second one: 20 ETH at 2,000 each, whose worst day fell by 30%. */
+  two = false;
   refuses = false;
   silent = false;
   readonly weights: { at: number; weight: number }[] = [];
@@ -56,7 +58,7 @@ class Wire {
   get most(): number {
     return Math.max(0, ...this.weights.map(({ at: from }) => this.weights.reduce((sum, { at, weight }) => (at >= from && at < from + 60_000 ? sum + weight : sum), 0))); // prettier-ignore
   }
-  answer({ type }: { type: string }): unknown {
+  answer({ type, req, coin = req?.coin }: { type: string; coin?: string; req?: { coin: string } }): unknown {
     switch (type) {
       case 'userRole':
         return { role: 'user' };
@@ -71,28 +73,27 @@ class Wire {
         return [];
       case 'metaAndAssetCtxs':
         return [
-          { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 40 }], marginTables: [], collateralToken: 0 },
-          [this.price()],
+          { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40, marginTableId: 40 }, { name: 'ETH', szDecimals: 4, maxLeverage: 25, marginTableId: 25 }], marginTables: [], collateralToken: 0 }, // prettier-ignore
+          [this.price(), this.price('ETH')],
         ];
       case 'l2Book':
-        return { coin: 'BTC', time: Date.now(), levels: [[{ px: '99990', sz: '900' }], [{ px: '100010', sz: '900' }]] };
+        return coin === 'ETH'
+          ? { coin, time: Date.now(), levels: [[{ px: '1999', sz: '9000' }], [{ px: '2001', sz: '9000' }]] }
+          : { coin: 'BTC', time: Date.now(), levels: [[{ px: '99990', sz: '900' }], [{ px: '100010', sz: '900' }]] };
       case 'candleSnapshot':
-        // Its worst day fell from 100,000 to 86,000.
-        return Array.from({ length: 365 }, (_, i) => ({
-          t: NOW - (NOW % DAY) - (364 - i) * DAY,
-          o: '100000',
-          h: '101000',
-          l: i === 200 ? '86000' : '99000',
-          c: '100000',
-        }));
+        if (coin === 'ETH') return this.days(2_000, 1_400);
+        return this.days(100_000, 86_000);
       default:
         return null;
     }
   }
-  price = () => ({ markPx: '100000', oraclePx: '100000', funding: '0.00001', prevDayPx: '99000' });
+  /** A year at one price, with one day that fell to `low`. */
+  days = (price: number, low: number) => Array.from({ length: 365 }, (_, i) => ({ t: NOW - (NOW % DAY) - (364 - i) * DAY, o: String(price), h: String(price * 1.01), l: String(i === 200 ? low : price * 0.99), c: String(price) })); // prettier-ignore
+  price = (coin = 'BTC') => coin === 'ETH' ? { markPx: '2000', oraclePx: '2000', funding: '0.00001', prevDayPx: '1990' } : { markPx: '100000', oraclePx: '100000', funding: '0.00001', prevDayPx: '99000' }; // prettier-ignore
   account(user: string) {
-    const position = { coin: 'BTC', szi: '0.5', leverage: { type: 'cross', value: 10 }, entryPx: '98000', positionValue: '50000', unrealizedPnl: '1000', liquidationPx: '61000', marginUsed: '5000' }; // prettier-ignore
-    const state = { time: Date.now(), crossMarginSummary: { accountValue: '20000' }, marginSummary: { accountValue: '20000' }, assetPositions: [{ type: 'oneWay', position }] }; // prettier-ignore
+    const position = { coin: 'BTC', szi: '0.5', leverage: { type: 'cross', value: 10 }, entryPx: '98000', positionValue: '50000', unrealizedPnl: '1000', liquidationPx: this.two ? '62379.7' : '61000', marginUsed: '5000' }; // prettier-ignore
+    const eth = { ...position, coin: 'ETH', szi: '20', entryPx: '2000', positionValue: '40000', unrealizedPnl: '0', liquidationPx: '1052.3', marginUsed: '4000' }; // prettier-ignore
+    const state = { time: Date.now(), crossMarginSummary: { accountValue: '20000' }, marginSummary: { accountValue: '20000' }, assetPositions: [{ type: 'oneWay', position }, ...(this.two ? [{ type: 'oneWay', position: eth }] : [])] }; // prettier-ignore
     return { user, clearinghouseStates: [['', state]] };
   }
   orders(user: string) {
@@ -122,11 +123,11 @@ class FakeSocket {
     }
     if (method !== 'subscribe' || subscription === undefined) return;
     this.say('subscriptionResponse', { method, subscription });
-    const { type, user = '' } = subscription;
+    const { type, user = '', coin } = subscription;
     if (type === 'allDexsClearinghouseState') this.say(type, wire.account(user));
     if (type === 'openOrders') this.say(type, wire.orders(user));
     if (type === 'twapStates') this.say(type, { user, states: [] });
-    if (type === 'activeAssetCtx') this.say(type, { coin: 'BTC', ctx: wire.price() });
+    if (type === 'activeAssetCtx') this.say(type, { coin, ctx: wire.price(coin) });
   }
   close(): void {
     this.onclose?.();
@@ -165,6 +166,25 @@ describe('one look at a real account', () => {
     wire.stop = 95_000;
     const now = await shown();
     expect(words(now)).toMatch(/^# If your stop is hit, your account drops by about \$2,5\d\d from here\.\n\n.*\n\nYou have \$20,000\.00 there now\.$/); // prettier-ignore
+  });
+
+  // Catches: naming the bigger trade after a flat 10%, where the app names the one whose own worst day costs more.
+  it('of two trades without a stop it names the one the app names, once both histories are here', async () => {
+    await keepAddress(ME);
+    wire.two = true;
+    // 10% of each: BTC 5,000 and ETH 4,000. The first minute has room for one history.
+    expect(words(await shown())).toMatch(/^# No\n\n\*\*BTC has no stop\. Its worst day this year would cost you \$7,000\.\*\*/);
+    expect(wire.most).toBeLessThanOrEqual(220);
+    await pass(60_000);
+    // 30% of 40,000.
+    expect(words(await shown())).toMatch(
+      /^# No\n\n\*\*ETH has no stop\. Its worst day this year would cost you \$12,000\.\*\*\n\nOn your ETH long, set a stop/,
+    );
+    await pass(60_000);
+    wire.weights.length = 0;
+    expect(words(await shown())).toMatch(/ETH has no stop/);
+    expect(wire.weights.some(({ weight }) => weight === 27)).toBe(false);
+    expect(wrongWith(wire.sent, ME)).toEqual([]);
   });
 
   // Catches: an order, a signature, another host or somebody else's account, on the wire itself.
