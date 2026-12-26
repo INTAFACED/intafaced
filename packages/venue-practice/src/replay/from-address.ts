@@ -931,11 +931,12 @@ export async function buildScenarioFromAddress(args: {
     const selection = worstWindow(tapes, effectiveFrom, candleRes.pricedUntil);
     totalCompared += selection.compared;
     searchedRanges.push({ fromMs: effectiveFrom, untilMs: candleRes.pricedUntil });
-    if (!selection.best) continue;
-    scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best: selection.best });
-    if (record.points.some((pt) => pt.atMs <= selection.best.startMs && pt.worth > ZERO)) {
+    const best = selection.best;
+    if (!best) continue;
+    scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best });
+    if (record.points.some((pt) => pt.atMs <= best.startMs && pt.worth > ZERO)) {
       hasVerifiedWinner = true;
-      if (selection.best.loss < bestVerifiedLoss) bestVerifiedLoss = selection.best.loss;
+      if (best.loss < bestVerifiedLoss) bestVerifiedLoss = best.loss;
     }
   }
 
