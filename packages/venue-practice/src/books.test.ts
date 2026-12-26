@@ -17,18 +17,23 @@ const account = (here: string, each: string, order?: { price: string }): Account
       : [],
   });
 
-/** Which ones stand in the list now, by the names they have here. */
-function offered(accounts: Record<string, AccountFound>, saved: Record<string, string> = {}) {
+/** Which ones stand in the list now, by the names they have here. `trade`: who trades right now. */
+function offered(
+  accounts: Record<string, AccountFound>,
+  saved: Record<string, string> = {},
+  now = () => 0,
+  trade = () => Object.keys(accounts),
+) {
   const books = new BorrowedBooks(
     {
       account: async () => partial<RealAccount>({}),
       coins: async () => partial<RealCoins>({}),
-      traders: async () => Object.keys(accounts),
+      traders: async () => trade(),
     },
     {
       lent: [],
       keepLent: () => undefined,
-      now: () => 0,
+      now,
       ours: () => false,
       look: ({ address }) => accounts[address!] ?? null,
       saves: async (address) => (saved[address] ? a(saved[address]) : null),
@@ -57,5 +62,22 @@ describe('which accounts are lent', () => {
     ];
     const now = offered({ none, crumbs, much, some }, { crumbs: '2.49', much: '4212.01', some: '116' });
     await vi.waitFor(() => expect(now()).toEqual(['much', 'some', 'crumbs']));
+  });
+
+  it('keeps a good one in the next round although others trade by then, until it has nothing open any more', async () => {
+    const accounts = { much: account('50000', '30000'), late: account('9000', '9000') };
+    let [ms, trade] = [0, ['much']];
+    const now = offered(
+      accounts,
+      { much: '4212.01', late: '116' },
+      () => ms,
+      () => trade,
+    );
+    await vi.waitFor(() => expect(now()).toEqual(['much']));
+    [ms, trade] = [31 * 60_000, ['late']];
+    await vi.waitFor(() => expect(now()).toEqual(['much', 'late']));
+    accounts.much = { ...accounts.much, positions: [] };
+    ms = 62 * 60_000;
+    await vi.waitFor(() => expect(now()).toEqual(['late']));
   });
 });

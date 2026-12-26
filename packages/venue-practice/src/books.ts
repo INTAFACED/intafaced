@@ -132,14 +132,18 @@ export class BorrowedBooks {
       const none = this.books.length === 0;
       let better = BETTER_MOST;
       const enough = () => found.filter(({ good }) => good).length >= WEIGHED || (found.length >= WEIGHED && better-- <= 0);
-      const left = traders.filter((address) => !this.deps.ours(address)).slice(0, LOOKED_AT_MOST);
+      // Those that were lent until now are looked at again first: a good one stays for as long as it is one, and the choice gets better with each round.
+      const before = [...this.books.map(({ address }) => address), ...[...this.given.values()].reverse().map(({ address }) => address)];
+      const left = [...new Set([...before, ...traders])].filter((address) => !this.deps.ours(address)).slice(0, LOOKED_AT_MOST);
       const lookOn = async (): Promise<void> => {
         for (let address = left.shift(); address !== undefined && !enough(); address = left.shift()) {
           const real = await this.reads.account(address).catch(() => null);
           const one = real && this.deps.look({ address, shown: false, real, coins, volume: null, record: null });
           if (!one || !suits(one)) continue;
           const markets = one.positions.map(({ symbol }) => symbol);
-          const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
+          // Whoever looks at it already is offered another one, so it keeps the number it has.
+          const id = [...this.given.values()].find((one) => one.address === address)?.id ?? `${this.since}-${++this.named}`;
+          const book = { id, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
           found.push({ address, book, good: matters(one) && calm(one), stake: atStake(one) });
           if (none) this.books = best(BOOKS);
         }
