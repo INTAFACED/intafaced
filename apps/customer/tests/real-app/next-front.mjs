@@ -120,10 +120,27 @@ export async function readyToTrade(page) {
     .locator('.orderAction button.cta[type="button"]')
     .filter({ hasNotText: /^Waiting for your wallet$/ });
   const ready = ticket(page).locator('button[type="submit"]:enabled');
+  // A first order asks for Loss. After a reload the remembered coin unit also starts blank.
+  // Choose dollars for this unsent draft, as on the original $1,000 account with $100 suggested.
+  // Never replace an amount already entered by a walk, or count an empty ticket as ready.
+  const empty = ticket(page)
+    .filter({ has: page.locator('button[type="submit"]:disabled') })
+    .locator('.field:has(input[value=""]) .unitNow')
+    .filter({ hasNotText: /^USDC$/ });
+  let sized = false;
   // The wallet, trading in this tab, our fee and the stops: a fifth question would be a new one, or one that comes back.
-  for (let asked = 0; asked < 5; asked += 1) {
-    await expect(ready.or(next).first(), 'the page says that this person can trade, or what comes first').toBeVisible({ timeout: 30_000 });
+  const step = ready.or(next);
+  while (granted.size < 5) {
+    await expect((sized ? step : step.or(empty)).first(), 'the page says that this person can trade, or what comes first').toBeVisible({
+      timeout: 30_000,
+    });
     if (await ready.isVisible()) return;
+    if (!sized && (await empty.isVisible())) {
+      await sizeIn(ticket(page), 'quote');
+      await field(ticket(page), 'Size').fill('100');
+      sized = true;
+      continue;
+    }
     const words = await next.textContent();
     expect(granted.has(words), 'a permission granted in this tab is not asked twice').toBe(false);
     granted.add(words);
