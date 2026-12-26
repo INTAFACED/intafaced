@@ -8,10 +8,18 @@
  */
 import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { HurtAccount } from '../../../../features/trade/risk/hurt.ts';
-import type { MarketId, Time } from '../../../plug.ts';
+import type { Draft, MarketId, Time } from '../../../plug.ts';
 import type { Facts, Line, Speaker } from '../../../plug/lines.ts';
 import type { Depth } from '../../orders/cost.ts';
-import { parseDec, type CrashScenario, type ImpactAccount, type ImpactMarket, type ImpactPosition } from '../../risk/draft-impact.ts';
+import {
+  parseDec,
+  prepareCutContext,
+  SCALE,
+  type CrashScenario,
+  type ImpactAccount,
+  type ImpactMarket,
+  type ImpactPosition,
+} from '../../risk/draft-impact.ts';
 import { buildImpactAccount, type ImpactVenueMarket } from '../../risk/impact-adapter.ts';
 import { marginOnTheWay } from '../../risk/margin.ts';
 import {
@@ -28,7 +36,14 @@ import {
   type PastDailyPrices,
   type VenueDailyCandle,
 } from './ordinary-fall.ts';
-import { findBestCut, poolLiquidationDrop, type BestCutOptions, type BestCutResult, type PoolDropBenefit } from './solver.ts';
+import {
+  findBestCut,
+  poolLiquidationDrop,
+  poolLiquidationDropForCuts,
+  type BestCutOptions,
+  type BestCutResult,
+  type PoolDropBenefit,
+} from './solver.ts';
 import { bestCutLine, reviewCutSentence, type CutWordsOptions, type FallLabel } from './words.ts';
 
 export interface LiveCutInputs {
@@ -229,7 +244,12 @@ function solveByPoolHistory(
       fall,
       cut: scopedCut,
       scenario: fall.scenario,
-      fallLabel: { headlineMove: fall.headlineMove, direction: fall.direction, basis: fall.basis },
+      fallLabel: {
+        headlineMove: fall.headlineMove,
+        direction: fall.direction,
+        basis: fall.basis,
+        dateMs: fall.windowStartMs,
+      },
     });
   }
 
@@ -480,4 +500,146 @@ export function makeCutSpeaker(
     onAssessment?.(assessed);
     return assessed.line;
   };
+}
+
+/**
+ * Compute the exact plain review sentence ("Now an 8.8% drop closes SOL. Afterwards it takes 24.8%.")
+ * directly for ANY `close` or `close all` draft against the live account & past-year worst day.
+ *
+ * Immune to live mark-price ticks between button click and venue review round-trip, and works identically
+ * on Home, Desk, Phone, and 20s review auto-refreshes. Returns `null` when the touched pool is calm/safe
+ * or history isn't loaded yet.
+ */
+export function reviewCutForDraft(inputs: LiveCutInputs, draft: Draft): string | null {
+  if (draft.do !== 'close' && draft.do !== 'close all') return null;
+  if (inputs.account.positions.length === 0) return null;
+  if (inputs.account.mode === 'portfolio_margin' || inputs.account.mode === null || inputs.account.orders === null) return null;
+
+  const impactAccount: ImpactAccount = buildImpactAccount({
+    account: inputs.account,
+    venueMarkets: inputs.venueMarkets,
+    tradingWithdrawable: null,
+    safeOutsideCash: null,
+    platformFeeBps: inputs.platformFeeBps ?? null,
+    bills: [],
+    draftBook: null,
+    draftMarketId: '',
+    ...(inputs.booksBySymbol ? { booksBySymbol: inputs.booksBySymbol } : {}),
+    now: inputs.now,
+  });
+
+  const mktBySym = new Map(impactAccount.markets.map((m) => [m.symbol, m]));
+  const cutsByPool = new Map<string, { cuts: Map<MarketId, bigint>; members: ImpactPosition[] }>();
+
+  const posByPool = new Map<string, ImpactPosition[]>();
+  for (const p of impactAccount.positions) {
+    const sz = parseDec(p.size);
+    if (sz === null || sz <= 0n) continue;
+    const key = poolKeyForPosition(impactAccount.mode, p, mktBySym.get(p.symbol));
+    const list = posByPool.get(key) ?? [];
+    list.push(p);
+    posByPool.set(key, list);
+  }
+
+  const cutQtyFor = (p: ImpactPosition, rawShare: string | undefined): bigint => {
+    const absSize = parseDec(p.size);
+    if (absSize === null || absSize <= 0n) return 0n;
+    const share = rawShare === undefined ? SCALE : (parseDec(rawShare) ?? 0n);
+    if (share <= 0n) return 0n;
+    if (share >= SCALE) return absSize;
+    const lot = parseDec(mktBySym.get(p.symbol)?.lotSize);
+    const raw = (absSize * share) / SCALE;
+    if (lot !== null && lot > 0n) return (raw / lot) * lot;
+    return raw;
+  };
+
+  if (draft.do === 'close') {
+    const pos = impactAccount.positions.find((p) => p.symbol === draft.market);
+    if (!pos) return null;
+    const q = cutQtyFor(pos, draft.share);
+    if (q <= 0n) return null;
+    const key = poolKeyForPosition(impactAccount.mode, pos, mktBySym.get(pos.symbol));
+    const members = posByPool.get(key);
+    if (!members || members.length === 0) return null;
+    cutsByPool.set(key, { cuts: new Map([[pos.symbol, q]]), members });
+  } else {
+    const onlySet = draft.only ? new Set(draft.only) : null;
+    const exceptSet = draft.except ? new Set(draft.except) : null;
+    for (const [key, members] of posByPool) {
+      const cuts = new Map<MarketId, bigint>();
+      for (const p of members) {
+        if (onlySet && !onlySet.has(p.symbol)) continue;
+        if (exceptSet && exceptSet.has(p.symbol)) continue;
+        const q = cutQtyFor(p, draft.share);
+        if (q > 0n) cuts.set(p.symbol, q);
+      }
+      if (cuts.size > 0) cutsByPool.set(key, { cuts, members });
+    }
+  }
+
+  if (cutsByPool.size === 0) return null;
+
+  const dailyBars = resolveDailyBars(inputs.dailyBars, inputs.pastDailyBySymbol);
+  const sources: HistoricalMoveSources = {
+    dailyBars,
+    marketDays: inputs.marketDays ?? null,
+    history: inputs.history ?? null,
+  };
+
+  let best: { stake: bigint; sentence: string } | null = null;
+  for (const [poolKey, { cuts, members }] of cutsByPool) {
+    const shared = !poolKey.startsWith('own:');
+    const memberSyms = new Set(members.map((m) => m.symbol));
+    const extraSymbols = shared
+      ? impactAccount.orders
+          .filter((o) => !o.reduceOnly && !o.waitsForEntry && !memberSyms.has(o.symbol))
+          .filter((o) => {
+            const mkt = mktBySym.get(o.symbol);
+            if (!mkt || mkt.kind !== 'perp') return false;
+            const key =
+              impactAccount.mode === 'standard'
+                ? mkt.dex === ''
+                  ? 'shared:USDC'
+                  : `shared:dex:${mkt.dex}`
+                : `shared:${mkt.collateralAsset}`;
+            return key === poolKey;
+          })
+          .map((o) => ({ symbol: o.symbol, mark: mktBySym.get(o.symbol)?.mark ?? null }))
+      : [];
+
+    const scenario =
+      inputs.scenario ??
+      (() => {
+        const fall = historicalMove(
+          members.map((p) => ({
+            symbol: p.symbol,
+            side: p.side,
+            size: p.size,
+            mark: p.markPrice ?? mktBySym.get(p.symbol)?.mark ?? null,
+          })),
+          sources,
+          { basis: inputs.basis ?? 'worst-day', now: inputs.now, ...inputs.fallOptions, extraSymbols },
+        );
+        return fall.status === 'fall' ? fall.scenario : null;
+      })();
+    if (!scenario) continue;
+
+    const ctx = prepareCutContext(impactAccount, scenario);
+    const pool = ctx.pools.get(poolKey);
+    if (!ctx.modeSupported || !pool || pool.unknownEquity || pool.equity === null) continue;
+    if (!pool.liquidatedInMove && !pool.liquidatedByHorizon) continue;
+
+    const benefit = poolLiquidationDropForCuts(impactAccount, scenario, poolKey, cuts);
+    if (!benefit) continue;
+    const savesSymbols = pool.liquidatedSymbols.size > 0 ? [...pool.liquidatedSymbols].sort() : members.map((m) => m.symbol).sort();
+    const sentence = reviewCutSentence(savesSymbols, benefit);
+    if (!sentence) continue;
+
+    const stake = pool.equity > 0n ? pool.equity : 1n;
+    if (best === null || stake > best.stake) {
+      best = { stake, sentence };
+    }
+  }
+
+  return best?.sentence ?? null;
 }
