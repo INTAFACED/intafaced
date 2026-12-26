@@ -1,4 +1,5 @@
 /** The leader's group: what they earned, how each day was paid, how far their members are, and the message that brings them over. */
+import { CREW, bringIn } from './crew.js';
 import { bars, climb, fileOf, firstDay, wrong } from './days.js';
 import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, soon, utc } from './kit.js';
 import { go, lines, reach, toTheName } from './page.js';
@@ -175,6 +176,30 @@ export function makeGroup() {
     );
   /** Whether somebody bought on the member's side in this browser since a day was last counted. */
   const hasBought = () => (store.get(`bought.${desk.id}`) ?? 0) > Math.max(0, ...days.map((d) => Date.parse(d.view.to)));
+  /** One person alone sees a full group: others who aren't real join and trade. Once for each group. */
+  async function fill() {
+    const { id, inviteCode } = desk;
+    busy = nowPress.disabled = tryIt.disabled = true;
+    put(nowErr);
+    try {
+      await bringIn(inviteCode, (n) => desk?.id === id && put(r.nowNote, `They join and trade: ${n} of ${CREW} are through…`));
+      store.set(`crew.${id}`, true);
+      store.set(`bought.${id}`, now());
+    } catch (e) {
+      put(nowErr, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
+    } finally {
+      busy = nowPress.disabled = tryIt.disabled = false;
+      if (desk) byHand();
+    }
+  }
+  const Fill = () =>
+    store.get(`crew.${desk.id}`) === null
+      ? [
+          ' Or see a full group: ',
+          h('button.text', { type: 'button', onclick: () => void fill() }, 'let six made-up people join and trade'),
+          '.',
+        ]
+      : null;
   const tryIt = Press('Join it as a member', () => go('member', { code: desk.inviteCode }), '.main-do.slim');
   /** What a leader can do about today, and what they did. Only where the money isn't real: the service offers it, and refuses it everywhere else. */
   function byHand() {
@@ -198,8 +223,10 @@ export function makeGroup() {
         : is.state === 'closing'
           ? WAITS
           : isNext
-            ? 'Try it all here: join and buy something, then come back, close the day and read your pay.'
-            : 'The money isn’t real here, so you don’t have to wait until the day is over.',
+            ? ['Try it all here: join and buy something, then come back, close the day and read your pay.', Fill()]
+            : store.get(`crew.${desk.id}`)
+              ? 'Six made-up people are in, and five of them traded. Close the day to read what they brought you.'
+              : ['The money isn’t real here, so you don’t have to wait until the day is over.', which() === 'today' ? Fill() : null],
     );
   }
 
