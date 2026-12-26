@@ -38,6 +38,7 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
   const saved = new Map<string, unknown>();
   const plug = partial<Plug>({
     mode: 'test',
+    money: partial<NonNullable<Plug['money']>>({ hasTraded: live(false) }),
     who: live({ as: 'person', name: 'TEST', blocked: null }),
     account: live(partial<Account>({ equity: '1000', free: '1000' })),
     markets: live([market]),
@@ -94,6 +95,24 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     expect(unit()).toBe('USDC');
     await draw('returning', live([{ ended: 'filled' } as Past]));
     expect(unit()).toBe('USDC');
+    const history = plug.money!;
+    for (const hasTraded of [
+      live(true),
+      NOT_YET,
+      still({ is: 'old', value: false, at: 1 }),
+      still<boolean>({ is: 'unknown', why: 'unread' }),
+    ]) {
+      plug.money = { ...history, hasTraded };
+      await draw('older', live([]));
+      expect(unit()).toBe('USDC');
+      expect(box.querySelector<HTMLInputElement>('[data-label="Size"] input')!.value).not.toBe('');
+    }
+    await press('.unitNow');
+    await press('[data-unit="loss"]');
+    await draw('picked', live([{ ended: 'filled' } as Past]));
+    expect(unit()).toBe('Loss');
+    saved.clear();
+    plug.money = history;
     await draw('editing', NOT_YET);
     await type('50');
     await draw('editing', live([]));

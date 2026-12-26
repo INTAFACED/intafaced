@@ -560,6 +560,8 @@ export interface Money {
    * range begins at this very hour of it: that is all they can differ in.
    */
   days?(range: Range, by?: 'day' | 'week' | 'month'): Live<readonly Day[]>;
+  /** Any fill on this account, including older trades and ones that are still open. */
+  hasTraded?: Live<boolean>;
   /** Every trade that is over, newest first, as far back as the exchange lists them. `Plug.trades` has only those that began in the last seven days. */
   trades?: Live<readonly Trade[]>;
   /** Trades that ended in the same time and aren't in `trades`: the exchange no longer lists all of them, so nobody knows what they came to. The sums hold the part that is listed. */

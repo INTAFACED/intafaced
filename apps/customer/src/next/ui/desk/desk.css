@@ -2167,15 +2167,15 @@
     }
   }
   @container order (max-height:812px) {
-    & .ticket .slips {
+    & .ticket .orderForm:not([data-loss='simple']) .slips {
       display: none;
     }
   }
   @container order (max-height:740px) {
-    & .ticket .profile {
+    & .ticket .orderForm:not([data-loss='simple']) .profile {
       display: none;
     }
-    & .orderForm:has(> .ladderStudy:not(.expanded)) > .profile {
+    & .orderForm:not([data-loss='simple']):has(> .ladderStudy:not(.expanded)) > .profile {
       display: none;
     }
   }
@@ -2856,10 +2856,8 @@
     text-underline-offset: 3px;
     padding: 0;
   }
-  &[data-loss='simple'] > .orderAction {
-    background: transparent;
-  }
-  &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate, .profile, .levels, .slips, .exitChips) {
+  /* Details only folds order fields above Review. The studies and position actions stay visible. */
+  &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
     display: none;
   }
 }
