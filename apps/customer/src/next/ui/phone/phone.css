@@ -211,14 +211,15 @@ body {
 .ph .page > :not(.pool) {
   position: relative;
 }
+/* Where the liquid can't be drawn, or stalls in the middle of something, the page and its panes keep the colours it had: nothing turns lighter. */
 .ph .page.bare {
-  background: radial-gradient(120% 60vh at 20% 0, rgb(var(--g3)), rgb(var(--g1)) 70%);
+  background: radial-gradient(120% 60vh at 20% 0, rgb(var(--g1)), rgb(var(--g0)) 70%);
 }
 .ph .page.bare .pool {
   display: none;
 }
 .ph .page.bare .pane {
-  background: rgba(var(--g3), 0.85);
+  background: rgb(var(--g2));
 }
 .ph :is(.home, .markets, .money, .activity) {
   display: flex;
@@ -4133,6 +4134,9 @@ body {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: rgb(var(--g2));
+}
+.ph:has(.page[data-stalled]) .float::before {
+  background: rgb(var(--g1));
 }
 .ph:has(.page[data-stalled]) .lensed {
   display: none;
