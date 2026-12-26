@@ -58,7 +58,7 @@ export const STILL = `function (desk, narrow, W, H) {
     row(low - under, under, parts.map(function (part) { return part * (all + 4 - 4 * parts.length); }), 4, one.concat('12 16 History'));
     return out;
   }
-  var foot = wide ? fit(226, H * 0.19, 320) : seen ? 192 : 160;
+  var foot = wide ? fit(226, H * 0.19, 320) : 192;
   var high = low - foot - 4 - top, charts = room - middle - (share ? 16 : 12), main = charts * (1 - share), side = charts * share;
   var first = seen ? (high - 4) * 0.61 : high, x = left;
   out.push([left, top, main, first, '27 17 BTC'], [4, 39, w, bar, '32 23 BTC-PERP']);
