@@ -25,6 +25,7 @@ import { useLean } from '../glass/lean.ts';
 import { fits, useGain, useSpans } from '../glass/reach.ts';
 import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
 import { useWould } from '../glass/would.ts';
+import { cameWords } from './came.ts';
 import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
 import { EDGE, SWIPES, tick } from './touch.ts';
@@ -210,27 +211,30 @@ export function Scrub(): JSX.Element {
       g.stroke();
       const taken: [number, number][] = [];
       // Money that came in is not a win: it is written where it happened.
-      if (!away)
-        for (const e of came) {
-          if (e.what !== 'deposit' || !e.amount || e.at < Date.now() - ms) continue;
-          const X = here - ((Date.now() - e.at) / ms) * here;
-          g.save();
-          g.setLineDash([2, 3]);
-          g.strokeStyle = tint('t3', 0.34);
-          g.lineWidth = 1;
+      if (!away) {
+        const marks = came.flatMap((e) =>
+          e.what === 'deposit' && e.amount && e.at >= Date.now() - ms
+            ? [{ x: here - ((Date.now() - e.at) / ms) * here, amount: e.amount }]
+            : [],
+        );
+        g.save();
+        g.setLineDash([2, 3]);
+        g.strokeStyle = tint('t3', 0.34);
+        g.lineWidth = 1;
+        for (const { x: X } of marks) {
           g.beginPath();
           g.moveTo(X, TOP);
           g.lineTo(X, H - 14);
           g.stroke();
-          g.restore();
-          g.textAlign = X > then - 70 ? 'right' : 'left';
-          g.fillStyle = tint('t3', 0.55);
-          const said = `${dollars(toPixel(e.amount), 0, true)} added`,
-            tx = X > then - 70 ? X - 6 : Math.max(20, X + 6),
-            x0 = X > then - 70 ? tx - g.measureText(said).width : tx;
-          g.fillText(said, tx, H - 3);
-          taken.push([x0, x0 + g.measureText(said).width]);
         }
+        g.restore();
+        g.textAlign = 'left';
+        g.fillStyle = tint('t3', 0.55);
+        for (const { said, from, to } of cameWords(marks, then, (words) => g.measureText(words).width)) {
+          g.fillText(said, from, H - 3);
+          taken.push([from, to]);
+        }
+      }
       const top = pts.reduce((x, p) => (p.v > x.v ? p : x)),
         low = pts.reduce((x, p) => (p.v < x.v ? p : x));
       g.fillStyle = tint('t2', 0.62);

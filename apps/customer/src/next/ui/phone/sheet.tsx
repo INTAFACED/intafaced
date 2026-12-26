@@ -90,7 +90,8 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
   // The keyboard makes the sheet shorter: the field that is typed in stays whole, also above a button that is held at the bottom, and also when the next one is touched.
   useEffect(() => {
     if (!types || !top) return;
-    const see = (): void => {
+    /** `most`: only what was covered by less than that. Whoever scrolled away from the field stays where they are. */
+    const see = (most = Infinity): void => {
       const f = document.activeElement?.closest('label') ?? document.activeElement,
         body = el.current?.querySelector<HTMLElement>('.sh-body') ?? null;
       if (!body || !f || !body.contains(f)) return;
@@ -98,16 +99,27 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         r = f.getBoundingClientRect(),
         below = r.bottom - b.bottom + (body.querySelector<HTMLElement>('.hold-box')?.offsetHeight ?? 0) + 8,
         above = b.top + (body.scrollTop > NAME_UP ? 44 : 0) - r.top;
-      if (below > 0) body.scrollTop += below;
-      else if (above > 0) body.scrollTop -= above;
+      if (below > 0) body.scrollTop += below <= most ? below : 0;
+      else if (above > 0 && most === Infinity) body.scrollTop -= above;
     };
     see();
     const box = el.current!,
       on = (): void => {
-        requestAnimationFrame(see);
+        requestAnimationFrame(() => see());
       };
+    // A sentence that comes to the button at the bottom while somebody types takes its room from here (#18811).
+    const body = box.querySelector<HTMLElement>('.sh-body');
+    let tall = body?.offsetHeight ?? 0;
+    const less = new ResizeObserver(() => {
+      const by = tall - (tall = body!.offsetHeight);
+      if (by > 0) see(by + 8);
+    });
+    if (body) less.observe(body);
     box.addEventListener('focusin', on);
-    return () => box.removeEventListener('focusin', on);
+    return () => {
+      less.disconnect();
+      box.removeEventListener('focusin', on);
+    };
   }, [types, keys, top]);
   // The page is drawn again with every price; the finger's hold on the sheet outlives that.
   const latest = useRef({ close, stay, gone, under, out: sheet.out });

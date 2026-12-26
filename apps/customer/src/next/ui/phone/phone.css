@@ -594,7 +594,7 @@ body {
   --bh: 32px;
 }
 /* the ground a thumb hits is 44 tall, whatever is drawn */
-.ph :is(.lens, .top, .t-head, .groups, .f-chips, .f-tabs, .tabs, .chips, .acts, .risk, .ans, .quick) button::before {
+.ph :is(.lens, .top, .t-head, .groups, .f-chips, .f-tabs, .tabs, .chips, .acts, .risk, .ans, .quick, .f-say) button::before {
   content: '';
   position: absolute;
   inset: min(0px, (var(--bh, 28px) - 44px)/2) -2px;
@@ -3532,6 +3532,8 @@ body {
   font-weight: 560;
 }
 .ph .f-say .f-cut {
+  --bh: 17px;
+  position: relative;
   display: inline;
   margin-inline-start: 6px;
   padding: 0;
@@ -3839,6 +3841,10 @@ body {
   }
   & .f-note .warn {
     color: var(--warn);
+  }
+  /* It stands in line with what is over it: the bar already keeps 12 of the edge. */
+  & .f-say {
+    padding: 0 calc(var(--pad) - 12px) 8px;
   }
 }
 
