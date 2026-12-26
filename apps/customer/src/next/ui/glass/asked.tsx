@@ -358,12 +358,12 @@ const easy = (w: string): string =>
     .replace('Trading P&L before costs', 'Your trades, before that')
     .replace('Net P&L', 'It made')
     .replace('No declined orders found', 'No order of yours was refused')
-    .replace(/ · Est\. at stop$/, ', at its auto-exit')
+    .replace(/ · Est\. at stop$/, ', at its auto-sell or auto-close')
     .replace(/withdrawable$/, 'can leave now')
     .replace(/, with its coins$/, ' and its coins')
     .replace(
       /^Check stops · (.+)$/,
-      (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no auto-exit`,
+      (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no auto-sell or auto-close`,
     )
     .replace(/^(−?)(\$[\d.,]+) in 24 hours$/, (_, m: string, v: string) => `You are ${m ? 'down' : 'up'} ${v} in 24 hours`);
 

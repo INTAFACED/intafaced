@@ -1,4 +1,5 @@
 import { venueBound } from '@intafaced/contracts/venue-price';
+import { stopNoun } from '../../base/stop-words';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import {
   canonical,
@@ -786,7 +787,13 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     const makes = stops?.whole ?? (partly ? stops.part : null);
     const found: Found[] = [...problems];
     if (late.length > 0) found.push(behind.found(late, end!));
-    if (partly) found.push({ field: 'stop', code: 'next.part_without_stop', words: coverWords(stops, coin, rests), weight: 'warns' });
+    if (partly)
+      found.push({
+        field: 'stop',
+        code: 'next.part_without_stop',
+        words: coverWords(stops, coin, rests, 'it fills', held!.side),
+        weight: 'warns',
+      });
     return {
       ...plain,
       problems: found,
@@ -1271,10 +1278,17 @@ export function onceAdded(
 }
 
 /** What the stops of a position cover once this order is in. */
-export const coverWords = ({ closes, of }: Pick<Grown, 'closes' | 'of'>, coin: string, rests: boolean, fills = 'it fills'): string => {
-  const stops = `${rests ? `Once ${fills}, the` : 'The'} stops cover`;
+export const coverWords = (
+  { closes, of }: Pick<Grown, 'closes' | 'of'>,
+  coin: string,
+  rests: boolean,
+  fills = 'it fills',
+  side?: 'long' | 'short',
+): string => {
+  const noun = side ? stopNoun(side) : 'stop';
+  const stops = `${rests ? `Once ${fills}, the` : 'The'} ${noun}s cover`;
   return closes < of
-    ? `${stops} ${shown(str(closes))} of ${shown(str(of))} ${coin}. The rest has no stop.`
+    ? `${stops} ${shown(str(closes))} of ${shown(str(of))} ${coin}. The rest has no ${noun}.`
     : `${stops} all ${shown(str(of))} ${coin}.`;
 };
 

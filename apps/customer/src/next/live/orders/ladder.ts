@@ -24,6 +24,7 @@ import {
 } from '../../../features/trade/plain';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Draft, Preview, Problem } from '../../plug';
+import { stopNoun } from '../../base/stop-words';
 import { isCoin } from './coin';
 import { freeFor, positionIn, type Facts } from './facts';
 import {
@@ -501,7 +502,12 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
   const partly = stops !== null && stop === null && stops.closes > ZERO && stops.closes < stops.of;
   if (late.length > 0) problems.push(behind.found(late, end!));
   if (partly)
-    problems.push({ field: 'stop', code: 'next.part_without_stop', words: coverWords(stops, coin, true, 'they fill'), weight: 'warns' });
+    problems.push({
+      field: 'stop',
+      code: 'next.part_without_stop',
+      words: coverWords(stops, coin, true, 'they fill', draft.side),
+      weight: 'warns',
+    });
 
   const figures: Preview = {
     ...preview,
@@ -588,16 +594,19 @@ function wordsOf(draft: Ladder, { side, rungs, exits }: LadderOrder, made: Previ
   const [low, high] = compare(dec(near)!, dec(far)!) < 0 ? [near, far] : [far, near];
   const at = (role: ExitLeg[0]) => exits.find(([kind]) => kind === role)?.[1] ?? null;
   const [stop, target] = [at('stop_loss'), at('take_profit')];
+  const guard = stopNoun(draft.side);
   const { stops, cover } = made;
   const covers =
-    stops && dec(stops.covers)! > ZERO ? coverWords({ closes: dec(stops.covers)!, of: dec(stops.of)! }, coin, true, 'they fill') : null;
+    stops && dec(stops.covers)! > ZERO
+      ? coverWords({ closes: dec(stops.covers)!, of: dec(stops.of)! }, coin, true, 'they fill', draft.side)
+      : null;
   let protection: string;
-  if (stop && target) protection = `Each has its own stop at ${shown(stop)} and target at ${shown(target)}.`;
-  else if (stop) protection = `Each has its own stop at ${shown(stop)}.`;
-  else if (target && covers) protection = `They bring no stop of their own. ${covers} Each has its own target at ${shown(target)}.`;
-  else if (target) protection = `Each has its own target at ${shown(target)}, with no stop.`;
-  else if (covers) protection = `They bring no stop of their own. ${covers}`;
-  else protection = 'They have no stop.';
+  if (stop && target) protection = `Each has its own ${guard} at ${shown(stop)} and target at ${shown(target)}.`;
+  else if (stop) protection = `Each has its own ${guard} at ${shown(stop)}.`;
+  else if (target && covers) protection = `They bring no ${guard} of their own. ${covers} Each has its own target at ${shown(target)}.`;
+  else if (target) protection = `Each has its own target at ${shown(target)}, with no ${guard}.`;
+  else if (covers) protection = `They bring no ${guard} of their own. ${covers}`;
+  else protection = `They have no ${guard}.`;
   return [
     `${side === 'buy' ? 'Buy' : 'Sell'} ${shown(made.size!)} ${coin} with ${rungs.length} orders between ${shown(low)} and ${shown(high)}.`,
     ...(draft.lasts === 'maker only' ? ['Each is post only.'] : []),

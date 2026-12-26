@@ -211,8 +211,22 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     coins = all === null || trades === null ? null : sub(all, trades),
     sum = (v: Dec | null): string => (v === null ? wait : cash(v, true, 0));
   useLive(plug.account);
-  useLive(plug.positions);
+  const openPosList = known(useLive(plug.positions)) ?? [];
   useLive((plug.seen ?? plug).holdings);
+  const stopSides = [
+    ...ends.filter((q) => q.ends === 'stop').map((q) => openPosList.find((p) => p.market === q.market)?.side),
+    ...ownAt(own, 'stop').map(() => 'coin' as const),
+  ].filter((s): s is 'long' | 'short' | 'coin' => Boolean(s));
+  const stopEndName =
+    stopSides.length > 0 && stopSides.every((s) => s === 'long' || s === 'coin')
+      ? stopSides.length === 1
+        ? 'Ends at its auto-sell'
+        : 'End at their auto-sells'
+      : stopSides.length > 0 && stopSides.every((s) => s === 'short')
+        ? stopSides.length === 1
+          ? 'Ends at its auto-close'
+          : 'End at their auto-closes'
+        : 'End at their auto-sell or auto-close';
   return (
     <dl className="a-sum">
       <Pair name="Everything, before fees" t={tone(all)}>
@@ -225,7 +239,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
-      {stops ? <Pair name="End at their auto-exit">{stops}</Pair> : null}
+      {stops ? <Pair name={stopEndName}>{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {unsaid ? <Pair name="Waiting order, not counted">{unsaid}</Pair> : null}

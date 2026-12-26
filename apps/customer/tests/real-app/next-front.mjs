@@ -327,7 +327,7 @@ export async function fillTicket(page, { market, side, size, price = null, stop,
   await sizeIn(order, 'base');
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
-  await field(order, 'Stop price').fill(stop);
+  await field(order, side === 'long' ? 'Auto-sell price' : 'Auto-close price').fill(stop);
   if (target) {
     await order.getByRole('button', { name: '+ Target', exact: true }).click();
     await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);

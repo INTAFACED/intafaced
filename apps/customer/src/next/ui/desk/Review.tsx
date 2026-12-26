@@ -12,7 +12,7 @@ import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
-import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused } from '../../plug';
+import type { Dec, Draft, Live, Order, Outcome, Plug, Position, Preview, Quote, Reviewed, Refused, Side } from '../../plug';
 import {
   base,
   called,
@@ -766,7 +766,7 @@ function Late({ told, draft: d, close }: { told: Told; draft: Draft; close: () =
           <Pair name="Open position">
             {units(pos.size)} {base(pos.market)} {pos.side}
           </Pair>
-          <Pair name="Stop">
+          <Pair name={stopCap(pos.side)}>
             {status.full && status.trigger ? (
               <span className="pos">{price(status.trigger)} · Active</span>
             ) : (
@@ -793,6 +793,7 @@ function Receipt({
   sealed,
   close,
   since,
+  beforeSide,
   again,
   brought,
 }: {
@@ -800,6 +801,8 @@ function Receipt({
   sealed: Reviewed;
   close: () => void;
   since: number;
+  /** Position side held before this order was sent, used before the post-order position is read (especially for flip and protect). */
+  beforeSide?: Side | undefined;
   again?: () => void;
   /** The stops of the orders that are cancelled. */ brought?: readonly { market: string; stop: string }[];
 }) {
@@ -814,6 +817,12 @@ function Receipt({
   const coinStop = d.do === 'protect' && val(listed)?.some((m) => m.id === market && m.kind === 'spot');
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
+  const staleSide = val(positions)?.find((r) => r.market === market)?.side;
+  const receiptSide = coinStop
+    ? ('coin' as const)
+    : pos
+      ? pos.side
+      : draftExitSide(d, beforeSide ?? (fresh ? undefined : staleSide), false);
   const status = pos ? coverage(pos) : null;
   // The answer is there before the account was read again. For a moment that is no alarm: nothing is said about the stop until it was read.
   const [early, waits] = useState(true);
@@ -1005,7 +1014,7 @@ function Receipt({
       )}
       {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
-          <Pair name="Stop">
+          <Pair name={stopCap(receiptSide)}>
             {waiting ? (
               d.stop === 'none' && !sealed.preview.cover?.taken ? (
                 'Not requested'
@@ -1124,7 +1133,7 @@ function Rest({
         </Pair>
       ) : null}
       <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
-      <Pair name="Stop">{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
+      <Pair name={stopCap(left?.side ?? now?.side)}>{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
       <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
       {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
@@ -1420,7 +1429,8 @@ export function Review({
     { tell, popup } = useShell(),
     lock = useRef(false),
     quit = useRef<AbortController>(null),
-    sentAt = useRef(0);
+    sentAt = useRef(0),
+    heldSide = useRef<Side | undefined>(undefined);
   const [left, leaves] = useState(false),
     [asked, ask] = useState(false);
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
@@ -1597,6 +1607,7 @@ export function Review({
     setSealed(read);
     refuse(null);
     sentAt.current = Date.now();
+    heldSide.current = 'market' in d ? val(p.positions.read())?.find((r) => r.market === d.market)?.side : undefined;
     setBusy(true);
     leaves(false);
     ask(false);
@@ -1690,7 +1701,15 @@ export function Review({
       ) : late ? (
         <Late told={late} draft={draft} close={close} />
       ) : out ? (
-        <Receipt brought={brought} since={sentAt.current} out={out} sealed={sealed} close={close} again={again} />
+        <Receipt
+          brought={brought}
+          since={sentAt.current}
+          beforeSide={heldSide.current}
+          out={out}
+          sealed={sealed}
+          close={close}
+          again={again}
+        />
       ) : (
         <Confirm
           hold={revision === 0 ? hold : undefined}
