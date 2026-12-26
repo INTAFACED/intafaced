@@ -232,30 +232,48 @@ function AccountBox() {
     a = val(s),
     lies = a && inTrading(a),
     { go, popup, connected, out } = useShell(),
-    name = val(useFeed(p.who))?.name;
+    who = val(useFeed(p.who)),
+    name = who?.name,
+    // They look around without an account: what would open here is the door.
+    visits = who?.as === 'visitor' && p.mode !== 'watching';
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
     <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
-      <Buffered of={s}>
-        {a && (
-          <>
-            <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
-            {lies!.parts.map(({ name, of, cents }) => (
-              <Pair key={name} name={name}>
-                <Cash of={of} says={cents} />
-              </Pair>
-            ))}
-            <Pair name="Available">{cash(a.free)}</Pair>
-            <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
-            <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
-            {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
-            {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
-          </>
-        )}
-      </Buffered>
+      {visits ? (
+        <>
+          <p className="muted">No account open. Prices, charts and books here are live.</p>
+          <button className="primary" onClick={() => go('door')}>
+            Sign in
+          </button>
+          <div className="moneyLines">
+            <button className="spread" onClick={() => go('door', undefined, 'new')}>
+              Create an account
+              <Icon name="arrow" size={13} />
+            </button>
+          </div>
+        </>
+      ) : (
+        <Buffered of={s}>
+          {a && (
+            <>
+              <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
+              {lies!.parts.map(({ name, of, cents }) => (
+                <Pair key={name} name={name}>
+                  <Cash of={of} says={cents} />
+                </Pair>
+              ))}
+              <Pair name="Available">{cash(a.free)}</Pair>
+              <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
+              <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>
+              {!a.unread?.includes('withdrawable') && <Pair name="Withdrawable">{cash(a.withdrawable)}</Pair>}
+              {missingSays({ before: a, after: a }, cash) && <p className="warn">{missingSays({ before: a, after: a }, cash)}</p>}
+            </>
+          )}
+        </Buffered>
+      )}
       {p.mode === 'watching' && p.glance && <AccountGlance feed={p.glance} />}
-      {p.mode !== 'watching' && connected && (
+      {p.mode !== 'watching' && connected && !visits && (
         <>
           <button className="primary" onClick={() => go('money')}>
             Money and activity

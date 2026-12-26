@@ -1313,6 +1313,13 @@
   & .window .spread {
     white-space: nowrap;
   }
+  /* A panel can be as narrow as the order box: the words take a second line, the switch keeps its shape. */
+  & .window label.spread:has(> input[role='switch']) {
+    white-space: normal;
+    & > input {
+      flex: none;
+    }
+  }
   /* The last press before an order goes out: which way it goes is read in its word, and seen all along its edge. */
   & .window .primary:is(.long, .short):enabled {
     --main-rim: linear-gradient(
@@ -2453,6 +2460,14 @@
   }
   & .ticketPreferences .spread {
     gap: 4px;
+  }
+  /* On a narrow order box the four sizes stand under their name. */
+  & .ticketPreferences .sizeButtons {
+    flex-wrap: wrap;
+    & > span {
+      display: flex;
+      gap: 4px;
+    }
   }
   & .notice {
     position: absolute;
