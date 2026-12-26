@@ -29,6 +29,7 @@ import {
   priced,
   tone,
   useCol,
+  useDoor,
   useKnown,
   useMarket,
   useOpen,
@@ -99,7 +100,9 @@ export function useReview<D, R extends { until: number; id: string }>(
   awake: boolean;
   again(): void;
 } {
-  const retired = useReviewChanged(usePlug(), still) && !still;
+  const retired = useReviewChanged(usePlug(), still) && !still,
+    // Whoever isn't signed in has no wallet to connect here and nothing to hold: the one step is the sign-in, whatever the refusal names.
+    door = useDoor();
   const [kept, keep] = useState<{ key: string; is: R } | null>(null),
     [no, refuse] = useState<string | null>(null),
     [away, lose] = useState(false),
@@ -115,7 +118,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     // Once it is on its way its time doesn't matter any more: a sentence that nothing is sent would be wrong then.
     old = past && !still,
     good = !!r && !old,
-    said = retired ? 'The account changed. Open a new review.' : away && good ? null : no,
+    said = retired ? 'The account changed. Open a new review.' : away && good ? null : no && door ? 'This needs your account.' : no,
     slow = useSlow(!good && !said, turn),
     waits = waitsWords(slow, none);
   useOn([key, turn, still, retired], () => {
@@ -177,7 +180,7 @@ export function useReview<D, R extends { until: number; id: string }>(
     no: said,
     waits,
     slow,
-    step: said && !retired ? step : undefined,
+    step: said && !retired ? (door ?? step) : undefined,
     awake: awake && good,
     again: () => next((n) => n + 1),
   };
