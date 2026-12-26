@@ -767,7 +767,8 @@ export function Palette({
       }
       return;
     }
-    if (asking && (e.key === 'Enter' || e.key === 'Escape')) {
+    // On a button Enter presses that button, so "Back" goes back.
+    if (asking && (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !(el instanceof HTMLButtonElement))))) {
       e.preventDefault();
       e.stopPropagation();
       cmd.c.key(e);
@@ -815,8 +816,8 @@ export function Palette({
             : entries.length - 1
           : Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))),
       );
-    } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
-      // the sentences of an answer are pressed too, so Tab goes on to them
+    } else if (e.key === 'Tab' && !e.shiftKey && (asking || document.querySelector('.palette .a-read button'))) {
+      // the sentences of an answer and the two buttons of a question are pressed too, so Tab goes on to them
       return;
     } else if (e.key === 'Tab' && !entries.length) {
       // Nothing to choose from: Tab goes on to what stands there, and out of the line.

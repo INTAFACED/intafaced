@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../live/cell.ts';
 import type { Account, Known, Market, Order, Plug, Quote, Who } from '../plug.ts';
 import type { Asset } from '../plug/markets.ts';
-import type { Rules } from '../plug/rest.ts';
+import type { Agent, Rules } from '../plug/rest.ts';
 import type { SafeMoneyStatus } from '../plug/safe-money.ts';
 import type { Leaving } from '../plug/waits.ts';
 import { useMarks } from './columns/coin.tsx';
@@ -547,6 +547,82 @@ test.each([
     expect(set).toHaveBeenCalledOnce();
     expect(set).toHaveBeenCalledWith({ do: 'rule', dayLoss: { most: '500', hard: true } });
     expect(open.mock.calls.at(-1)![0]).toMatchObject({ k: 'told', good: true });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+/** An account with one agent at work, whose stop is asked for in the search. */
+const agentStop = () => {
+  const stop = vi.fn(async () => ({ result: 'done' as const, words: 'No agent works any more.' }));
+  return {
+    stop,
+    rest: partial<NonNullable<Plug['rest']>>({
+      find: () => [],
+      asks: cell(known([])),
+      agents: cell(
+        known([
+          partial<Agent>({
+            id: 'a',
+            name: 'Regular buy',
+            state: 'runs',
+            result: '0',
+            limits: partial<Agent['limits']>({ lossADay: '50' }),
+            wishes: [],
+          }),
+        ]),
+      ),
+      before: () => ({ takes: ['Every agent stops now.'], refused: null }),
+      do: stop,
+    }),
+  };
+};
+// Catches: a second Enter on the phone confirming what can't be taken back, because its search confirmed every question the same way.
+test.each([
+  ['Home', true],
+  ['the phone', false],
+])('what loses something is not confirmed by a plain Enter on %s', async (_, laptop) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const { stop, rest } = agentStop(),
+      { type, key } = search(laptop, false, null, { rest }),
+      later = () => vi.setSystemTime(Date.now() + 2_000);
+    type('stop all agents');
+    later();
+    key('Enter');
+    expect(box.textContent).toContain('Every agent stops now.');
+    later();
+    key('Enter');
+    await act(async () => {});
+    expect(stop).not.toHaveBeenCalled();
+    const button = [...box.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Stop all agents'))!;
+    act(() => button.click());
+    await act(async () => {});
+    expect(stop).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+// Catches: Enter on "Back" confirming what somebody just decided against.
+test('Enter on Back is left to that button, which goes back and does nothing else', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const { stop, rest } = agentStop(),
+      { type, key } = search(true, false, null, { rest });
+    type('stop all agents');
+    vi.setSystemTime(Date.now() + 2_000);
+    key('Enter');
+    const back = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Back')!,
+      press = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => {
+      back.focus();
+      back.dispatchEvent(press);
+    });
+    // The browser presses the button by itself, as long as nobody takes the key away from it.
+    expect(press.defaultPrevented).toBe(false);
+    act(() => back.click());
+    expect(box.textContent).not.toContain('Every agent stops now.');
+    expect(stop).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }

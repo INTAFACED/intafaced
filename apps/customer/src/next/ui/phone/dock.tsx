@@ -198,7 +198,8 @@ export function Dock({
       goes(form.page);
       return;
     }
-    if (!r) return;
+    // What isn't offered here is never done by an Enter either.
+    if (!r || endsHere(r)) return;
     const p = cmd.lead(r);
     if (p) {
       open(p, 99);
@@ -266,7 +267,9 @@ export function Dock({
                   title={plain(asking.title)}
                   go={plain(asking.go ?? 'Set it')}
                   press={() => cmd.c.submit()}
-                  foot={typed.hint ?? 'Nothing changes before you confirm it.'}
+                  foot={
+                    typed.hint ?? (asking.grave ? 'Nothing changes before you press the button.' : 'Nothing changes before you confirm it.')
+                  }
                 >
                   {asking.note?.split('\n').map((x) => (
                     <p key={x} className="words">
@@ -396,7 +399,8 @@ export function Dock({
                 if (composing(e.nativeEvent)) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  if (!e.repeat) take(on);
+                  // Where something is lost only the button confirms: the keyboard's own Go is pressed too easily.
+                  if (!e.repeat && !asking?.grave) take(on);
                 } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lists && !one && on) {
                   e.preventDefault();
                   // The list grows upwards from the field: the best line stands lowest, the next one above it.
