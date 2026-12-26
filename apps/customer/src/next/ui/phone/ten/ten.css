@@ -203,7 +203,7 @@
   padding-top: 6px;
 }
 /* No dock stands here, so nothing fades out above it. */
-.ph .scene:has(.tn-room)::after {
+.ph .scene:has(.tn-room, .tn-out)::after {
   display: none;
 }
 .ph .tn-room .rp-ph-top {
@@ -380,7 +380,7 @@
 }
 
 /* ---- the ten minutes ---- */
-.ph .tn-room[data-part='result'] {
+.ph .rp-ph-room:has(> .tn-out) {
   --bar: 114px;
   padding-bottom: calc(var(--bar) + max(12px, var(--bottom)) + 10px);
   /* Nothing is read through the bar, nor under it. */
@@ -506,7 +506,7 @@
     --head: 46px;
     --peek: 0px;
   }
-  .ph .tn-room[data-part='result'] {
+  .ph .rp-ph-room:has(> .tn-out) {
     --bar: 104px;
   }
   .ph .tn-bar {
@@ -549,5 +549,66 @@
   }
   .ph .tn-four button {
     min-height: 70px;
+  }
+}
+/* On its side: the chart beside what is decided, and beside what came of it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ph {
+    --least: 90px;
+  }
+  .ph .pane.tn-offer {
+    display: grid;
+    grid-template-columns: minmax(0, 290px) minmax(0, 1fr);
+    column-gap: 22px;
+    align-content: start;
+    & .ft-what,
+    & .tn-own {
+      display: none;
+    }
+    & .tn-hour {
+      grid-column: 2;
+      grid-row: 1 / span 5;
+      margin-top: 0;
+    }
+  }
+  .ph .tn-room:not([data-part='result']) {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 1fr);
+    & > .rp-ph-top,
+    & > .tn-wait {
+      grid-column: 1 / -1;
+    }
+    & .tn-ask {
+      min-height: 0;
+    }
+  }
+  .ph .tn-room .tn-four button {
+    min-height: 60px;
+  }
+  .ph .rp-ph-room:has(> .tn-out) {
+    --bar: 58px;
+  }
+  .ph .tn-out {
+    flex-direction: row;
+    & > .pane {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    & > .tn-lines {
+      height: auto;
+    }
+  }
+  .ph .tn-bar {
+    flex-wrap: nowrap;
+    align-items: center;
+    & .rp-scrubber {
+      flex: 1 1 0;
+    }
+    & .press {
+      flex: 0 0 auto;
+    }
+    & .rp-ph-own.press {
+      flex: 1 1 0;
+    }
   }
 }

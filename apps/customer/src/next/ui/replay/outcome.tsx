@@ -319,7 +319,9 @@ export function OutcomeView({
   const [elapsedMs, setElapsedMs] = useState<number>(() => (instant() ? DURATION_MS : 0));
   const [playing, setPlaying] = useState<boolean>(() => !instant());
   const [speed, setSpeed] = useState<1 | 2>(1);
-  const [chartSymbol, setChartSymbol] = useState<string>(scenario.primaryMarket);
+  // The phone has one chart, and it shows the market that was decided about.
+  const chartsAt = (phone && lastDecision && 'symbol' in lastDecision ? lastDecision.symbol : null) ?? scenario.primaryMarket;
+  const [chartSymbol, setChartSymbol] = useState<string>(chartsAt);
   const [selectedReceiptMarket, setSelectedReceiptMarket] = useState<string>(scenario.primaryMarket);
   const [showAllActual, setShowAllActual] = useState<boolean>(false);
   const [replayNonce, setReplayNonce] = useState(0);
@@ -337,10 +339,10 @@ export function OutcomeView({
     setElapsedMs(atOnce ? DURATION_MS : 0);
     setPlaying(!atOnce);
     setSpeed(1);
-    setChartSymbol(scenario.primaryMarket);
+    setChartSymbol(chartsAt);
     setSelectedReceiptMarket(scenario.primaryMarket);
     setShowAllActual(false);
-  }, [result, scenario.primaryMarket, settled]);
+  }, [result, scenario.primaryMarket, chartsAt, settled]);
 
   useEffect(() => {
     if (!playing) return;
@@ -370,7 +372,7 @@ export function OutcomeView({
    * On the phone the amount counts with the price: a third of the way to the next recorded moment is a third of the difference, and both outcomes
    * and what lies between them always belong together. Whoever stops it, and the end, stand at a recorded moment to the cent.
    */
-  const way01 = phone && recorded && playing && !finished ? progress * (totalSteps - 1) - stepIndex : 0;
+  const way01 = phone && playing && !finished ? progress * (totalSteps - 1) - stepIndex : 0;
   const goesOn = way01 > 0;
   const next = useMemo(() => (goesOn ? stepBreakdown(result, scenario, stepIndex + 1) : null), [goesOn, result, scenario, stepIndex]);
   const toward = (from: Dec, to: Dec | null | undefined, figures = 2): Dec =>
@@ -570,6 +572,55 @@ export function OutcomeView({
         ) : null}
       </Surface>
     );
+    const mattered =
+      matteredReceiptMarkets.length > 1 ? (
+        <div className="rp-ph-swipe" role="tablist" aria-label="Markets that mattered">
+          {matteredReceiptMarkets.map((m) => (
+            <button
+              key={m.symbol}
+              type="button"
+              role="tab"
+              className="rp-ph-chip"
+              aria-selected={selectedMkt?.symbol === m.symbol}
+              onClick={() => setSelectedReceiptMarket(m.symbol)}
+            >
+              <Face of={coinOf(m.symbol)} />
+              <span className="rp-chip-sym">{coinOf(m.symbol)}</span>
+              <span className={deltaTone(m.diff)}>{compactSignedUsd(m.diff)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null;
+    const actual =
+      groupedActual.length > 0 ? (
+        <Surface phone className="rp-ph-pane">
+          <div className="rp-sec-head">
+            <h2>What actually happened</h2>
+            {groupedActual.length > 4 ? (
+              <button type="button" className="rp-link-quiet" onClick={() => setShowAllActual((v) => !v)}>
+                {showAllActual ? 'Show fewer' : `Show all ${groupedActual.length}`}
+              </button>
+            ) : null}
+          </div>
+          {publicFills ? (
+            <div className="rp-ph-line-sub" style={{ marginBottom: 6 }}>
+              Realized {signedUsd(publicFills.gross)} · {cmp(publicFills.paid, '0') < 0 ? 'Rebate' : 'Fees'}{' '}
+              {signedUsd(sub('0', publicFills.paid))}
+              {cmp(publicFills.adjustment, '0') !== 0 ? ` · Rounding ${signedUsd(publicFills.adjustment)}` : ''} · After fees{' '}
+              {signedUsd(publicFills.net)}
+            </div>
+          ) : null}
+          <div className="rp-actual-list">
+            {(showAllActual ? groupedActual : groupedActual.slice(0, 4)).map((e, i) => (
+              <div key={i} className="rp-fill-row">
+                <span className="dim">{clock(e.atMs, true)}</span>
+                <span>{e.words}</span>
+                {e.realisedPnl ? <span className={`n ${deltaTone(e.realisedPnl)}`}>{signedUsd(e.realisedPnl)}</span> : <span />}
+              </div>
+            ))}
+          </div>
+        </Surface>
+      ) : null;
     const scrub = (
       <div className="rp-scrubber">
         <span>{clock(result.startMs)}</span>
@@ -614,7 +665,7 @@ export function OutcomeView({
         : null,
       racing = splitUsd(signedUsd(head ? displayedChange(head.b, head.a) : step.heroDiff));
     const lost = result.baseline.events.find((e) => e.what === 'liquidation');
-    if (recorded && posForSymbol)
+    if (posForSymbol && leadForSymbol.length > 1)
       return (
         <TenOutcome
           hour={scenario}
@@ -627,9 +678,9 @@ export function OutcomeView({
                   {verdict}
                 </h1>
                 <p>
-                  You started with {usd(result.startEquity)}. {miss}
+                  {recorded ? 'You started with' : 'Started at'} {usd(result.startEquity)}. {miss}
                 </p>
-                {!miss && lost ? <p>Doing nothing ends in liquidation at {clock(lost.atMs, true)}.</p> : null}
+                {recorded && !miss && lost ? <p>Doing nothing ends in liquidation at {clock(lost.atMs, true)}.</p> : null}
                 {!receipt.verified ? (
                   <p className="down" role="alert">
                     Receipt mismatch. Run again before using these figures.
@@ -691,7 +742,15 @@ export function OutcomeView({
             },
           ]}
           did={<Happened result={result} names={[changedName, baselineName]} step={stepIndex} atMs={finished ? result.endMs : step.atMs} />}
-          dollars={finished ? dollars : null}
+          dollars={
+            finished ? (
+              <>
+                {mattered}
+                {dollars}
+                {actual}
+              </>
+            ) : null
+          }
           bar={
             finished ? (
               <>
@@ -882,56 +941,11 @@ export function OutcomeView({
           </Surface>
 
           {/* Markets as one swipeable line, only those that mattered — choosing a chip updates below without page jump */}
-          {matteredReceiptMarkets.length > 1 ? (
-            <div className="rp-ph-swipe" role="tablist" aria-label="Markets that mattered">
-              {matteredReceiptMarkets.map((m) => (
-                <button
-                  key={m.symbol}
-                  type="button"
-                  role="tab"
-                  className="rp-ph-chip"
-                  aria-selected={selectedMkt?.symbol === m.symbol}
-                  onClick={() => setSelectedReceiptMarket(m.symbol)}
-                >
-                  <Face of={coinOf(m.symbol)} />
-                  <span className="rp-chip-sym">{coinOf(m.symbol)}</span>
-                  <span className={deltaTone(m.diff)}>{compactSignedUsd(m.diff)}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+          {mattered}
 
           {dollars}
 
-          {groupedActual.length > 0 ? (
-            <Surface phone className="rp-ph-pane">
-              <div className="rp-sec-head">
-                <h2>What actually happened</h2>
-                {groupedActual.length > 4 ? (
-                  <button type="button" className="rp-link-quiet" onClick={() => setShowAllActual((v) => !v)}>
-                    {showAllActual ? 'Show fewer' : `Show all ${groupedActual.length}`}
-                  </button>
-                ) : null}
-              </div>
-              {publicFills ? (
-                <div className="rp-ph-line-sub" style={{ marginBottom: 6 }}>
-                  Realized {signedUsd(publicFills.gross)} · {cmp(publicFills.paid, '0') < 0 ? 'Rebate' : 'Fees'}{' '}
-                  {signedUsd(sub('0', publicFills.paid))}
-                  {cmp(publicFills.adjustment, '0') !== 0 ? ` · Rounding ${signedUsd(publicFills.adjustment)}` : ''} · After fees{' '}
-                  {signedUsd(publicFills.net)}
-                </div>
-              ) : null}
-              <div className="rp-actual-list">
-                {(showAllActual ? groupedActual : groupedActual.slice(0, 4)).map((e, i) => (
-                  <div key={i} className="rp-fill-row">
-                    <span className="dim">{clock(e.atMs, true)}</span>
-                    <span>{e.words}</span>
-                    {e.realisedPnl ? <span className={`n ${deltaTone(e.realisedPnl)}`}>{signedUsd(e.realisedPnl)}</span> : <span />}
-                  </div>
-                ))}
-              </div>
-            </Surface>
-          ) : null}
+          {actual}
         </div>
 
         <div className="rp-ph-bar float">
