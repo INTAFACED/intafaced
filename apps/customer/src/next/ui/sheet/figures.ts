@@ -34,6 +34,8 @@ export function dollars(n: number | Dec | null, places = 2, plus = false): strin
   const s = plain(n, places);
   return `${isNil(s) ? '' : n < 0 ? '−' : plus ? '+' : ''}$${s}`;
 }
+/** What was made until now, in whole dollars from a hundred on. Below it the cents count, as in `rough`: −$2.56 is no −$3. */
+export const gained = (n: number): string => dollars(n, Math.abs(n) >= 100 ? 0 : 2, true);
 export function pct(n: number, places = 2, plus = true): string {
   const s = apart(fixed(n, places, (a) => mul(a, '100', 'half-up')));
   return `${isNil(s) ? '' : n < 0 ? '−' : plus ? '+' : ''}${s}%`;

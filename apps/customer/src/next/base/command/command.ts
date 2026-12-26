@@ -1084,7 +1084,7 @@ function isSpokenAsk(rows: readonly Row[]): boolean {
 
 // Two different amounts can round to the same displayed cents.
 function sameCopy(a: Row, b: Row): boolean {
-  if (!samePicture(a.picture, b.picture)) return false;
+  if (!samePicture(a.picture, b.picture) || a.acts?.[0]?.title !== b.acts?.[0]?.title) return false;
   if (a.id !== 'answer') return true;
   const copy = (r: Row) => r.acts?.find((x) => x.do.to === 'copy')?.do;
   const x = copy(a),
@@ -1092,10 +1092,18 @@ function sameCopy(a: Row, b: Row): boolean {
   return (x?.to === 'copy' ? x.text : undefined) === (y?.to === 'copy' ? y.text : undefined);
 }
 
-/** Enter would do something else than a moment ago. An offered stop goes with the market, and the review shows its price: under 0.5% it is the same offer. */
+/** The two are farther apart than one part in so many. */
+const apart = (was: string, now: string, parts: string): boolean => cmp(mul(abs(sub(now, was)), parts, 'floor'), abs(was)) > 0;
+/**
+ * Enter would do something else than a moment ago. An offered stop goes with the market, and the review shows its price: under 0.5% it is
+ * the same offer, and so is a loss that moved by less than 2%.
+ */
 function turnedInto(was: Row, now: Row): boolean {
-  if (now.means !== was.means || !now.offers !== !was.offers) return true;
-  return !!now.offers && !!was.offers && cmp(mul(abs(sub(now.offers, was.offers)), '200', 'floor'), abs(was.offers)) > 0;
+  if (now.means !== was.means || !now.offers !== !was.offers || !now.costs !== !was.costs) return true;
+  return (
+    (!!now.offers && !!was.offers && apart(was.offers, now.offers, '200')) ||
+    (!!now.costs && !!was.costs && apart(was.costs, now.costs, '50'))
+  );
 }
 
 /** The same row with the figures of now in it, for those who read them from `thing`. Nothing a person reads as text changed. */
@@ -1104,6 +1112,7 @@ function freshen(was: Row, now: Row): Row {
     was.thing = now.thing;
   if (now.offers) {
     was.offers = now.offers;
+    was.costs = now.costs;
     was.acts = now.acts;
   }
   return was;

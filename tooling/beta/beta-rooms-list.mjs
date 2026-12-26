@@ -19,6 +19,7 @@ const testValue = (name) => {
  *
  * `settings` are the owner's words for the beta's TEST money (project-state#5680). Blank is off: the room says so by name. A line of the same
  * name in `~/.intafaced/beta/rooms/<name>.env` on the box wins, without a restart of anything else.
+ * `shares` are secrets of the stack for one call between a service and that room. A room gets no other.
  * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
  * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
  * `off`, if a room has it, names settings that have to stay blank for now, and why. Then nothing can fill them, the box's own file neither.
@@ -92,6 +93,8 @@ export const ROOMS = Object.freeze([
     connections: 4,
     heapMb: 512,
     door: 'PARTNER_DESK_FRONT_DOOR',
+    // The desk of the beta asks it for a member's terms and tells it of their orders. Without this word it refuses both.
+    shares: { INTERNAL_SERVICE_SECRET: 'tradePartnerDesk' },
     // Its exchange is the test network, and the service refuses any other.
     reaches: ['desks.intafaced.com'],
     settings: {

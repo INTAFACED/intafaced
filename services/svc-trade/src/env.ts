@@ -82,6 +82,10 @@ const schema = serviceEnvSchema
       LEDGER_URL: z.string().url().default('http://localhost:4001'),
 
       IDENTITY_URL: z.string().url().default('http://localhost:4002'),
+      /** The switch for partner desks: where svc-partner-desk answers. Blank: off, and no order carries a leader's part (src/partner-desk/). */
+      TRADE_PARTNER_DESK_URL: z.union([z.literal(''), z.string().url()]).default(''),
+      /** A secret for these calls alone, where svc-partner-desk isn't trusted with the one every service has. Blank: that one is used. */
+      TRADE_PARTNER_DESK_SECRET: z.string().default(''),
       BANK_URL: z.string().default(''),
       PROTOCOL_URL: z.string().default(''),
       PROTOCOL_PQ_ACCOUNT_URL: z.string().default(''),
@@ -150,7 +154,6 @@ const schema = serviceEnvSchema
 
       /** Where the desk's asset panel reads a coin's market cap, supply and description (`facts.coin`, market-facts/coin-facts.ts). Blank refuses every read by name (`trade.coin_facts_source_unset`); `coingecko` reads CoinGecko's public API, which takes no key and no sign-up. */
       TRADE_COIN_FACTS_SOURCE: z.enum(COIN_FACTS_SOURCES).default(''),
-
 
       /** Quant live-deploy eligibility pin (R-quant / PX-S15).
        * NO DEFAULT */

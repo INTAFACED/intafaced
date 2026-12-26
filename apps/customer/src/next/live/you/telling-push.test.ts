@@ -91,6 +91,95 @@ describe('device push setup and cross-user isolation', () => {
     expect(readPushOwner()).toBe('user-a');
   });
 
+  it('arms the verification wait only after subscribe and registerTarget complete, and names rate-limit refusals clearly', async () => {
+    vi.useFakeTimers();
+    try {
+      const listeners = new Set<(event: { data?: unknown }) => void>();
+      const startMessages = vi.fn();
+      let subscribeCalls = 0;
+      let finishSubscribe!: () => void;
+      let finishRegister!: () => void;
+      const host: PushHost = {
+        Notification: { permission: 'granted', requestPermission: vi.fn(async () => 'granted') },
+        PushManager: {},
+        navigator: {
+          userAgent: 'Mozilla/5.0 Chrome/134.0',
+          serviceWorker: {
+            startMessages,
+            register: vi.fn(async () => ({
+              active: {},
+              pushManager: {
+                getSubscription: vi.fn(async () => null),
+                subscribe: vi.fn(async () => {
+                  subscribeCalls += 1;
+                  await new Promise<void>((resolve) => {
+                    finishSubscribe = resolve;
+                  });
+                  return { toJSON: () => JSON.parse(SUB_ADDRESS) };
+                }),
+              },
+            })),
+            addEventListener: (_type, fn) => listeners.add(fn),
+            removeEventListener: (_type, fn) => listeners.delete(fn),
+          },
+        },
+      };
+      const api = fakeApi({
+        [NOTIFY_PUSH_KEY.name]: () => ({ ok: true, data: { publicKey: VAPID_KEY, unsetCode: null } }),
+        [NOTIFY_REGISTER_TARGET.name]: async () => {
+          await new Promise<void>((resolve) => {
+            finishRegister = resolve;
+          });
+          return {
+            ok: true,
+            data: { status: 'sent', channel: 'push', code: null, expiresAt: new Date(Date.now() + 60_000).toISOString() },
+          };
+        },
+        [NOTIFY_VERIFY_TARGET.name]: (input) => ({
+          ok: true,
+          data: { verified: (input as { code: string }).code === '654321', code: null },
+        }),
+        [NOTIFY_SET_MUTE.name]: () => ({ ok: true, data: [{ channel: 'push', muted: false }] }),
+      });
+
+      const pending = enablePushDevice(api, 'user-slow', host, { verifyWaitMs: 1_000 });
+      // Advance 5,000ms (> verifyWaitMs) during subscribe and another 5,000ms during registerTarget: wait timer must NOT expire yet!
+      await vi.advanceTimersByTimeAsync(5_000);
+      finishSubscribe();
+      await vi.advanceTimersByTimeAsync(5_000);
+      finishRegister();
+      await vi.advanceTimersByTimeAsync(500);
+      for (const fn of listeners) fn({ data: { type: 'intafaced:push-verify', body: 'Your code is 654321.' } });
+
+      const result = await pending;
+      expect(result).toEqual({ kind: 'answer', answer: { result: 'done', words: 'Alerts are on for this device.' } });
+      expect(subscribeCalls).toBe(1);
+      expect(startMessages).toHaveBeenCalledTimes(1);
+
+      const limitedApi = fakeApi({
+        [NOTIFY_PUSH_KEY.name]: () => ({ ok: true, data: { publicKey: VAPID_KEY, unsetCode: null } }),
+        [NOTIFY_REGISTER_TARGET.name]: () => ({
+          ok: true,
+          data: { status: 'refused', channel: 'push', code: 'channel.register_rate_limited', expiresAt: new Date().toISOString() },
+        }),
+      });
+      const limitedPending = enablePushDevice(limitedApi, 'user-limited', host, { verifyWaitMs: 1_000 });
+      await vi.advanceTimersByTimeAsync(0);
+      finishSubscribe();
+      const limited = await limitedPending;
+      expect(limited).toEqual({
+        kind: 'answer',
+        answer: {
+          result: 'refused',
+          code: 'next.channel.register_rate_limited',
+          words: 'Too many tries. Wait a few minutes, then try again.',
+        },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('removes server target and browser subscription on sign-out and on switching to another user', async () => {
     const unsub = vi.fn(async () => true);
     let hasSub = true;

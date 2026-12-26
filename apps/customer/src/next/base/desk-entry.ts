@@ -29,6 +29,8 @@ export interface Seat {
   gotUp(): void;
 }
 export const DeskSeat = createContext<Seat | null>(null);
+/** The size a desk will be drawn at that is built before anybody sees it. Null: it stands, and the page has that size already. */
+export const DeskSize = createContext<number | null>(null);
 
 export const isSearchKey = (e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean =>
   (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';

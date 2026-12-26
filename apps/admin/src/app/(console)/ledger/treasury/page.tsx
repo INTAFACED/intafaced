@@ -218,6 +218,37 @@ function Venue({ venue, from, to }: { venue: BuilderFeeReconVenue; from: string;
           </tbody>
         </table>
       </div>
+      {venue.missedParts.length > 0 ? (
+        <>
+          <h3>Owed to leaders of partner desks</h3>
+          <div data-testid="builder-fee-missed-parts">
+            <p>
+              On these fills the order went out without the leader&apos;s part, because the partner desks could not be asked at that moment.
+              The venue credited it to us, so it is in our books and owed to the leader (only this period).
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Leader</th>
+                  <th scope="col">Asset</th>
+                  <th scope="col">Owed</th>
+                  <th scope="col">Fills</th>
+                </tr>
+              </thead>
+              <tbody>
+                {venue.missedParts.map((part) => (
+                  <tr key={`${part.address} ${part.assetId}`}>
+                    <td>{part.address}</td>
+                    <td>{part.assetId}</td>
+                    <td>{part.amount}</td>
+                    <td>{part.fills}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
       <h3>Routed volume</h3>
       <div
         data-testid="builder-fee-volume"
