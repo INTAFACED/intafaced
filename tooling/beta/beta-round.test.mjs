@@ -236,6 +236,14 @@ test('an update runs the very build its walks passed on, and compiles one itself
   put(paths.checkout, 'services/svc-ledger/dist/gone.js', 'old');
   put(paths.checkout, 'crates/svc-tax/src/main.rs', 'source');
   put(paths.checkout, 'apps/customer/dist/index.html', 'own');
+  // The pages beside the app are built where they start, and one of them runs on these files right now.
+  put(
+    paths.checkout,
+    'services/svc-partner-desk/package.json',
+    '{"dependencies":{"@intafaced/partner-desk-contract":"workspace:*","@intafaced/db":"workspace:*"}}',
+  );
+  put(paths.checkout, 'services/svc-partner-desk/dist/page/index.html', 'room');
+  put(paths.checkout, 'packages/partner-desk-contract/dist/index.js', 'room');
   put(paths.state, 'build-stamp.json', JSON.stringify({ head: OLD }));
   const made = path.join(paths.root, 'made');
   put(made, 'packages/db/dist/index.js', 'tested');
@@ -296,6 +304,11 @@ test('an update runs the very build its walks passed on, and compiles one itself
     'own',
     'source',
   ]);
+  assert.deepEqual(
+    ['services/svc-partner-desk/dist/page/index.html', 'packages/partner-desk-contract/dist/index.js'].map(has),
+    ['room', 'room'],
+    'what only the pages beside the app stand on stays',
+  );
   assert.equal(noted(), null, 'the folders no longer hold what the note said');
   asked.length = 0;
   assert.equal(await takeTestedBuild(paths, OLD, taking({ head: OLD })), true);

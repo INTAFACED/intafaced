@@ -98,6 +98,53 @@ test('a room starts again on its own new version or setting, and stays up for an
   await one.stop();
 });
 
+// Catches: the partner desks that answered 500 from 02:01 on 27 December, because an update had taken their page away under them.
+test('a room whose built files are gone starts again by itself, once, and not while the beta takes a new version', async () => {
+  const paths = roomPaths(folder('gone'));
+  const repo = folder('gone-repo');
+  const own = room('gone');
+  const file = path.join(repo, 'services', own.service, 'dist', 'page', 'index.html');
+  const stands = (state) => fs.writeFileSync(paths.status, JSON.stringify({ state, sha: 'a' }));
+  stands('up');
+  let started = 0;
+  const one = keep(own, {
+    paths,
+    repo,
+    say: () => undefined,
+    version: () => 'v1',
+    prepare: async () => {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'page');
+    },
+    start: () => {
+      started += 1;
+      const runs = child();
+      runs.kill = () => setImmediate(() => runs.emit('exit', 0, null));
+      return runs;
+    },
+  });
+  const looks = async () => {
+    for (let n = 0; n < 5; n += 1) {
+      one.look();
+      await turn();
+    }
+  };
+  await until(() => started === 1);
+  await looks();
+  assert.equal(started, 1);
+  fs.rmSync(file);
+  stands('updating');
+  await looks();
+  assert.equal(started, 1, 'nothing starts on files that are half old and half new');
+  stands('up');
+  await looks();
+  await until(() => started === 2);
+  assert.ok(fs.existsSync(file));
+  await looks();
+  assert.equal(started, 2);
+  await one.stop();
+});
+
 test("a room gets nothing of the beta's own, and nobody can point it anywhere else", () => {
   const paths = roomPaths(folder('env'));
   const env = { PATH: '/bin', HOME: '/home/x', TURNKEY_API_PRIVATE_KEY: 'k', DATABASE_URL: 'postgres://admin:p@127.0.0.1/x' };
