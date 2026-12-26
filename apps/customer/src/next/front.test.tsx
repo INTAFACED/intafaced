@@ -102,9 +102,11 @@ it('the address of the form says which room stands behind it', async () => {
 
 // Catches: whoever started straight on the desk waited a third of a second on their first way Home, with everything standing still, until Home was built.
 it('Home stands ready, hidden, once somebody sits on the desk, and the way there shows that same one', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   await open(DESK);
   expect(document.querySelector('[data-home]')).toBeNull();
-  await act(async () => new Promise((soon) => setTimeout(soon, 1_600)));
+  await act(() => vi.advanceTimersByTimeAsync(1_600));
+  vi.useRealTimers();
   await settled();
   const home = document.querySelector<HTMLElement>('main[data-home]');
   expect(home?.style.display).toBe('none');
