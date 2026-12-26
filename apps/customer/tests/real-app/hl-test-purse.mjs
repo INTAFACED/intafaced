@@ -1,4 +1,5 @@
 import {
+  concat,
   createPublicClient,
   createWalletClient,
   encodeFunctionData,
@@ -6,15 +7,20 @@ import {
   formatEther,
   formatUnits,
   http,
+  pad,
   parseAbi,
   parseUnits,
+  stringToHex,
+  toHex,
 } from 'viem';
 import { createBundlerClient, toSimple7702SmartAccount } from 'viem/account-abstraction';
 import { arbitrumSepolia } from 'viem/chains';
 import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-venue.mjs';
 
 /**
- * Test ETH for the daily run's wallet, so that its deposit can pay the network's fee on Arbitrum Sepolia with nobody pressing a faucet.
+ * What the daily run's wallet needs on Arbitrum Sepolia: test ETH first, and at the end of this file the way back for what was paid out to it.
+ *
+ * Test ETH, so that its deposit can pay the network's fee on Arbitrum Sepolia with nobody pressing a faucet.
  *
  * A wallet without any ETH can't send a transaction, but this one holds test USDC there: every withdrawal of the run leaves some. So it signs
  * one "user operation" whose fee is taken in that USDC, and in it a little of the USDC is swapped for ETH on the test network's own Uniswap.
@@ -37,7 +43,7 @@ const POOL_FEE = 3_000;
 const ROUTER_ITSELF = '0x0000000000000000000000000000000000000002';
 const NOBODY = '0x0000000000000000000000000000000000000000';
 
-/** TEST: a deposit costs about 0.000003. Below this it is time for more. */
+/** TEST: a deposit costs about 0.000001. Below this it is time for more. */
 export const ENOUGH = parseUnits('0.0002', 18);
 const SWAPPED = parseUnits('2', 6);
 /** The most the paymaster may take for the fee. It takes a few cents. */
@@ -53,6 +59,7 @@ const abi = parseAbi([
   'function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96)) payable returns (uint256)',
   'function unwrapWETH9(uint256 amountMinimum, address recipient) payable',
   'function multicall(bytes[] data) payable returns (bytes[])',
+  'function depositForBurnWithHook(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold, bytes hookData)',
 ]);
 
 /** Makes sure `owner` (a viem account) holds enough test ETH on Arbitrum Sepolia. The answer: how much it holds. Says what it did, never a key. */
@@ -171,4 +178,53 @@ async function plainAgain({ client, owner, node }) {
     authorizationList: [await signedFor(client, owner, NOBODY, 1)],
   });
   await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+}
+
+/** External: Hyperliquid's test network takes this route only for an address that exists on its real one too, or the money is gone. This one does: it is the account that refills the wallet (.github/workflows/hl-testnet-send.yml). */
+const REFILLS = '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6';
+/** External: Circle's CCTP on its test networks, and its forwarder to Hyperliquid (developers.circle.com/cctp/references/hypercore-contract-addresses). */
+const MESSENGER = '0x8fe6b999dc680ccfdd5bf7eb0974218be2542daa';
+const FORWARDER = pad('0x02e39ecb8368b41bf68ff99ff351ac9864e5e2a2', { size: 32 });
+const HYPERLIQUID = 19;
+const CIRCLE_FEES = `https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/3/${HYPERLIQUID}?forward=true&hyperCoreDeposit=true`;
+const FAST = 1_000;
+const SPOT = 0xffff_ffff;
+/** TEST: what stays for the next swap, and from where on it is worth a fee to send the rest. */
+const STAYS = SWAPPED + FEE_AT_MOST;
+const WORTH_SENDING = parseUnits('10', 6);
+
+/**
+ * The test USDC that the run's withdrawals paid out goes back to the account that refills the wallet. Otherwise each day's deposit would take
+ * five out of trading for good, because the exchange's own bridge doesn't take that coin. Needs test ETH. The answer: how much went.
+ */
+export async function testDollarsBack(owner, { say = console.log, node = HL_TESTNET_WALLET_NODE.url } = {}) {
+  const client = createPublicClient({ chain: CHAIN, transport: http(node), cacheTime: 0 });
+  const wallet = createWalletClient({ account: owner, chain: CHAIN, transport: http(node) });
+  const spare = (await client.readContract({ address: USDC, abi, functionName: 'balanceOf', args: [owner.address] })) - STAYS;
+  if (spare < WORTH_SENDING) return 0n;
+  const answer = await fetch(CIRCLE_FEES, { signal: AbortSignal.timeout(20_000) });
+  if (!answer.ok) throw new Error(`Circle's test fees: HTTP ${answer.status}`);
+  const fee = (await answer.json()).find((one) => one.finalityThreshold === FAST);
+  if (!fee || fee.minimumFee !== 0) throw new Error('Circle asks for another fee than this step knows');
+  const mined = async (hash) => {
+    const { status } = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+    if (status !== 'success') throw new Error(`test USDC back: ${hash} failed`);
+  };
+  await mined(await wallet.writeContract({ address: USDC, abi, functionName: 'approve', args: [MESSENGER, spare] }));
+  const forward = concat([
+    stringToHex('cctp-forward', { size: 24 }),
+    toHex(0, { size: 4 }),
+    toHex(24, { size: 4 }),
+    REFILLS,
+    toHex(SPOT, { size: 4 }),
+  ]);
+  const hash = await wallet.writeContract({
+    address: MESSENGER,
+    abi,
+    functionName: 'depositForBurnWithHook',
+    args: [spare, HYPERLIQUID, FORWARDER, USDC, FORWARDER, BigInt(fee.forwardFee.med), FAST, forward],
+  });
+  await mined(hash);
+  say(`test USDC back to ${REFILLS}, which refills this wallet: ${formatUnits(spare, 6)} in ${hash}`);
+  return spare;
 }

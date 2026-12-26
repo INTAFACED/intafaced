@@ -4,7 +4,7 @@ import { HL_TESTNET_WALLET_NODE } from '../../../../tooling/scripts/local-test-v
 import { mineBlocks } from './chain-node.mjs';
 import { fundOnTestChain, testChain } from './dex.mjs';
 import { info } from './exchange-reads.mjs';
-import { enoughTestEth } from './hl-test-eth.mjs';
+import { enoughTestEth, testDollarsBack } from './hl-test-purse.mjs';
 import { expect } from './journey.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
@@ -60,6 +60,10 @@ export async function wayIn(live) {
       const owner = key.address.toLowerCase();
       if (!live) return void fundOnTestChain(owner, 'venue');
       await enoughTestEth(key);
+      // Housekeeping: what this walk proves doesn't depend on it.
+      await testDollarsBack(key).catch((error) =>
+        console.warn(`test USDC stays on Arbitrum Sepolia: ${error.shortMessage ?? error.message}`),
+      );
       const short = toUnits(amount) - toUnits(await holds(owner));
       if (short <= 0n) return;
       // Our app's withdrawals pay out in Circle's test USDC, which this bridge doesn't take. Its own withdrawal pays in what it takes.
