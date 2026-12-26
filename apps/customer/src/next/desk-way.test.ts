@@ -232,20 +232,27 @@ describe('openWay (instant Desk entry)', () => {
     });
   };
 
-  it('stands the desk over Home while it folds away, and leaves it as the app hid it', () => {
+  // Catches: the desk of now lay in a frame of its own from one day to the next, the app hid that, and nothing folded away any more.
+  it.each(['itself', 'the frame it lies in'])('stands the desk over Home while it folds away, and leaves %s as the app hid it', (what) => {
     const way = openWay();
     try {
-      const desk = mountFakeDesk();
-      expect(goHome(way, desk)).toBe(true);
+      const desk = mountFakeDesk(),
+        frame = document.createElement('div');
+      if (what !== 'itself') {
+        desk.replaceWith(frame);
+        frame.append(desk);
+      }
+      const hidden = what === 'itself' ? desk : frame;
+      expect(goHome(way, hidden)).toBe(true);
       const over = document.body.querySelector<HTMLDivElement>('div:has(> canvas)')!;
-      expect(desk.style.display).toBe('');
+      expect(hidden.style.display).toBe('');
       expect(desk.inert).toBe(true);
       let painted = 0;
       while (!over.hidden && painted < 60 && tick()) painted += 1;
       expect(over.hidden).toBe(true);
       expect(painted).toBeGreaterThanOrEqual(20);
       expect(painted).toBeLessThanOrEqual(30);
-      expect(desk.getAttribute('style')).toBe('display: none !important;');
+      expect(hidden.getAttribute('style')).toBe('display: none !important;');
       expect([desk.className, desk.inert]).toEqual(['summit', false]);
     } finally {
       way.close();

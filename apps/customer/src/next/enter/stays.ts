@@ -17,6 +17,12 @@ export interface Stays {
 }
 /** What the desk was drawn with. */
 const DRAWN = ['--px', '--one'] as const;
+const OVER = { zIndex: '99', pointerEvents: 'none' } as const;
+const outermost = (desk: HTMLElement): HTMLElement | null => {
+  let hid: HTMLElement | null = null;
+  for (let el: HTMLElement | null = desk; el; el = el.parentElement) if (el.style.display === 'none') hid = el;
+  return hid;
+};
 const putBack = (all: readonly MutationRecord[]): void => {
   for (const { target, removedNodes, nextSibling } of [...all].reverse())
     for (const node of removedNodes) target.insertBefore(node, nextSibling?.parentNode === target ? nextSibling : null);
@@ -28,7 +34,7 @@ export function willStay(): () => Stays | null {
   const size = sizeNow(),
     { style } = desk,
     drawn = DRAWN.map((name) => [name, style.getPropertyValue(name)] as const),
-    before = new Set(desk.querySelectorAll(HIDDEN)),
+    before = new Set(document.querySelectorAll(HIDDEN)),
     rolled = [...desk.querySelectorAll('.scroll')].filter((el) => el.scrollTop).map((el) => [el, el.scrollTop] as const),
     // Whoever takes a desk out of the page empties its boxes too. What they took is put back in its place.
     refill = new MutationObserver((all) => {
@@ -50,13 +56,15 @@ export function willStay(): () => Stays | null {
       });
     }
     refill.disconnect();
-    if (style.display !== 'none') return null;
+    // What the app hid is the desk itself, or a frame that it lies in (`ui/desk/recorded/Times.tsx`).
+    const root = outermost(desk);
+    if (!root || before.has(root)) return null;
     const hid = new Set<HTMLElement>(),
       after = new Map<string, string>();
     // Leaving hid the desk and each of its boxes. Whatever was hidden before, such as a tab behind another one, stays hidden. The app goes on working on what
     // it has hidden: it hides it once more, and counts with the size of Home. That is kept for the end.
     const stand = (): void => {
-      for (const el of [desk, ...desk.querySelectorAll<HTMLElement>(HIDDEN)])
+      for (const el of [root, ...root.querySelectorAll<HTMLElement>(HIDDEN)])
         if (el.style.display === 'none' && !before.has(el)) {
           hid.add(el);
           el.style.removeProperty('display');
@@ -74,14 +82,17 @@ export function willStay(): () => Stays | null {
       stand();
       watch.takeRecords();
     });
-    watch.observe(desk, { attributes: true, attributeFilter: ['style'], subtree: true });
+    watch.observe(root, { attributes: true, attributeFilter: ['style'], subtree: true });
     // Home is drawn at a size of its own. The desk keeps the one it had, so that not a line of it moves.
     style.zoom = String(size / sizeNow());
     style.setProperty('--vw', `calc(1vw / ${size})`);
     style.setProperty('--vh', `calc(1vh / ${size})`);
+    // A frame of its own depth comes up with it.
+    if (root !== desk) Object.assign(root.style, OVER);
     return clipped(desk, size, () => {
       watch.disconnect();
       for (const name of ['zoom', '--vw', '--vh']) style.removeProperty(name);
+      if (root !== desk) for (const name of ['z-index', 'pointer-events']) root.style.removeProperty(name);
       for (const [name, now] of after) style.setProperty(name, now);
       for (const el of hid) el.style.setProperty('display', 'none', 'important');
     });
