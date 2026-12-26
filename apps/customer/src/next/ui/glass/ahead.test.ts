@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { getReady } from './ahead.ts';
 import { startLiquid, type Liquid } from './liquid.ts';
+import { look } from './tone.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -11,14 +12,14 @@ afterEach(() => {
 });
 
 /** Home as the page builds it behind the desk: all of it there, and hidden. */
-function built(): { ink: HTMLCanvasElement; root: HTMLElement; asked: Record<string, number> } {
+function built(): { ink: HTMLCanvasElement; home: HTMLElement; asked: Record<string, number> } {
   document.documentElement.style.zoom = '0.8';
   document.body.innerHTML = `
     <main class="summit"></main>
-    <canvas class="pool" style="display: none !important"></canvas>
+    <canvas class="pool" data-calm="0.8" style="display: none !important"></canvas>
     <div class="glass" style="display: none !important">
       <header class="bar"></header>
-      <main><div class="home"><section class="hero" style="color: red"></section><section class="own"></section></div></main>
+      <main><div class="home"><section class="hero" style="color: red"></section><section class="own"></section><section class="shut" style="display: none"></section></div></main>
     </div>`;
   const ink = document.querySelector('canvas')!,
     asked: Record<string, number> = {},
@@ -37,59 +38,88 @@ function built(): { ink: HTMLCanvasElement; root: HTMLElement; asked: Record<str
       },
     );
   ink.getContext = (() => gl) as never;
-  return { ink, root: document.querySelector('.glass')!, asked };
+  return { ink, home: document.querySelector('.glass')!, asked };
 }
 
 // Catches: the first way Home from the desk standing still for a quarter of a second, because the browser fetched Home's letters, measured each of them and drew
-// the liquid for the first time in the middle of the fold.
-it('what a browser does only at the first showing of Home is done before somebody goes there, and nobody sees it', async () => {
-  const { ink, root, asked } = built(),
+// everything for the first time in the middle of the fold; and a Home that somebody on the desk can see, find or press.
+it('what a browser does only at the first showing of Home is done before somebody goes there, and nobody meets it', async () => {
+  const { ink, home, asked } = built(),
     load = vi.fn(async () => []),
     before = document.body.innerHTML,
-    laidOut: string[] = [];
+    shown: string[] = [];
+  let within: ShadowRoot | undefined;
   vi.stubGlobal('requestIdleCallback', (go: () => void) => setTimeout(go, 0));
   Object.defineProperty(document, 'fonts', { configurable: true, value: { load } });
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    // It is laid out at Home's own size while the page still has that of the desk, and it can't be seen.
-    if (root.contains(this)) laidOut.push(`${this.className} ${root.style.display || 'there'} ${root.style.visibility} ${root.style.zoom}`);
-    return new DOMRect(0, 0, 10, 10);
+  const attach = Element.prototype.attachShadow;
+  vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (this: Element, how) {
+    expect(how.mode).toBe('closed');
+    return (within = attach.call(this, how));
+  });
+  vi.stubGlobal('requestAnimationFrame', (go: () => void) => {
+    const frame = within?.host as HTMLElement | undefined;
+    if (frame?.isConnected) {
+      const stands = (el: Element): boolean => !el.closest<HTMLElement>('[style*="display: none"]'),
+        { style } = frame;
+      expect([frame.inert, frame.getAttribute('aria-hidden'), style.opacity, style.pointerEvents]).toEqual([true, 'true', '0.001', 'none']);
+      expect(document.querySelectorAll('.glass')).toHaveLength(1);
+      expect(home.style.display).toBe('none');
+      shown.push(
+        [...within!.querySelectorAll('.bar, .hero, .own, .shut')]
+          .filter(stands)
+          .map((el) => el.className)
+          .join(),
+      );
+    }
+    return setTimeout(go, 0);
   });
   const over = new AbortController();
   await getReady(1, over.signal);
   over.abort();
   expect(load.mock.calls.flat().join()).toContain('Glass');
-  expect(laidOut).toEqual(['bar', 'hero', 'own'].map((name) => `${name} there hidden 1.25`));
+  // One part after the other, each for two pictures, and nothing of what Home itself keeps hidden.
+  expect(shown).toEqual(['bar', 'bar', 'hero', 'hero', 'own', 'own']);
   expect(document.body.innerHTML.replace(/ (width|height)="\d+"/g, '')).toBe(before);
-  const { linkProgram, drawArrays, drawArraysInstanced } = asked;
-  expect([linkProgram, drawArrays! > 0, drawArraysInstanced]).toEqual([4, true, 1]);
+  expect(asked['linkProgram']).toBe(4);
+  expect(asked['drawArraysInstanced']).toBe(1);
 
-  // Going there takes over that very liquid: nothing is translated or made anew.
+  // Going there takes over that very liquid: nothing is translated anew, and what is drawn already stays.
+  Object.defineProperties(ink, { clientWidth: { value: innerWidth }, clientHeight: { value: innerHeight } });
   const got: Liquid[] = [],
     stop = startLiquid(ink, { begin: (l) => got.push(l), gone: () => undefined, fail: () => undefined });
   expect(got).toHaveLength(1);
+  got[0]!.calm = 0.8;
+  got[0]!.tone(look.read());
+  const drawn = asked['drawArrays']!;
+  got[0]!.redraw();
+  expect(asked['drawArrays']! - drawn).toBe(1);
   expect(asked['linkProgram']).toBe(4);
   got[0]!.close();
   stop();
 });
 
-// Catches: a desk that is held up while somebody trades on it, and work on a Home that somebody has already gone to.
-it('it waits for a hand that rests, and ends when somebody goes there', async () => {
+// Catches: a desk that is held up while somebody trades on it, and a copy of Home that stays when somebody goes there in the middle of it.
+it('it waits for a hand that rests, and all of it is gone the moment somebody goes there', async () => {
   vi.useFakeTimers();
-  const over = new AbortController(),
-    { asked } = built(),
-    // The first step is taken, and in that very moment somebody goes Home.
-    read = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => (over.abort(), new DOMRect()));
+  const { asked } = built(),
+    before = document.body.innerHTML,
+    over = new AbortController();
   vi.stubGlobal('requestIdleCallback', (go: () => void) => setTimeout(go, 0));
+  vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 16));
   Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
   const all = getReady(1, over.signal);
   for (let i = 0; i < 10; i++) {
     window.dispatchEvent(new Event('pointermove'));
     await vi.advanceTimersByTimeAsync(100);
   }
-  expect(read).not.toHaveBeenCalled();
+  expect(document.body.innerHTML).toBe(before);
+  for (let i = 0; i < 100 && document.body.innerHTML === before; i++) await vi.advanceTimersByTimeAsync(5);
+  expect(document.body.innerHTML).not.toBe(before);
+  over.abort();
+  expect(document.body.innerHTML).toBe(before);
   await vi.advanceTimersByTimeAsync(5_000);
   await all;
-  expect(read).toHaveBeenCalledOnce();
+  expect(document.body.innerHTML).toBe(before);
   expect(asked['linkProgram']).toBeUndefined();
   vi.useRealTimers();
 });
