@@ -86,6 +86,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { brotliDecompressSync, createGzip, gunzipSync } from 'node:zlib';
+import { voiceSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
 import { REWIND_INGEST_PATH, REWIND_PROBE_PATH, REWIND_PROBE_SCRIPT, withRewindProbe } from './beta-rewind-probe.mjs';
 import { actorHash, classifyHttpPath } from './beta-rewind-scrub.mjs';
@@ -789,6 +790,8 @@ const TRY_TYPES = {
   jpg: 'image/jpeg',
   webp: 'image/webp',
   woff2: 'font/woff2',
+  wasm: 'application/wasm',
+  bin: 'application/octet-stream',
 };
 const TRY_ENDED = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>INTAFACED</title>
 <body style="font:18px/1.5 system-ui;padding:2rem"><h1>This link is no longer open</h1><p><a href="/?try=off">Open INTAFACED</a></p></body></html>`;
@@ -841,6 +844,7 @@ function tryPage({ name, site }) {
 
 export function tryCacheControl(pathname) {
   if (pathname.startsWith('/assets/')) return 'private, max-age=31536000, immutable';
+  if (pathname.startsWith('/voice/')) return 'private, max-age=86400';
   if (pathname.startsWith('/coins/') || pathname.startsWith('/brand/') || pathname === '/manifest.webmanifest')
     return 'private, max-age=3600';
   return 'private, no-store';
@@ -850,14 +854,18 @@ export function tryCacheControl(pathname) {
 function tryFile({ site }, pathname) {
   const type = TRY_TYPES[TRY_FILE.exec(pathname)?.[1]];
   const file = path.join(site, pathname);
-  return type && fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? { file, type, cacheControl: tryCacheControl(pathname) } : null;
+  return type && fs.statSync(file, { throwIfNoEntry: false })?.isFile()
+    ? { file, type, cacheControl: tryCacheControl(pathname), voice: pathname.startsWith('/voice/') }
+    : null;
 }
 
-function sendTryFile(req, res, { file, type, cacheControl }, upstream) {
+const VOICE_HEADERS = Object.fromEntries(Object.entries(voiceSecurityHeaders()).map(([k, v]) => [k.toLowerCase(), v]));
+
+function sendTryFile(req, res, { file, type, cacheControl, voice }, upstream) {
   const up = http.request({ host: '127.0.0.1', port: upstream, method: 'HEAD', path: '/', headers: { host: APP.upstreamHost } }, (ur) => {
     ur.resume();
-    const zip = /\bgzip\b/.test(String(req.headers['accept-encoding'])) && !/^(?:image\/(?!svg)|font)/.test(type);
-    const out = { ...responseHeaders(ur), 'content-type': type, vary: 'Accept-Encoding' };
+    const zip = /\bgzip\b/.test(String(req.headers['accept-encoding'])) && !/^(?:image\/(?!svg)|font|application\/octet-stream)/.test(type);
+    const out = { ...responseHeaders(ur), ...(voice ? VOICE_HEADERS : {}), 'content-type': type, vary: 'Accept-Encoding' };
     out['cache-control'] = cacheControl;
     delete out['content-length'];
     if (zip) out['content-encoding'] = 'gzip';

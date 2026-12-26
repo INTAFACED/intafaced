@@ -20,6 +20,7 @@ function freePort() {
 test('staticCacheControl caches hashed assets, coins, brand and manifest while keeping HTML and control files no-store', () => {
   assert.equal(staticCacheControl('/assets/app-123.js'), 'public, max-age=31536000, immutable');
   assert.equal(staticCacheControl('/coins/btc.svg'), 'public, max-age=86400');
+  assert.equal(staticCacheControl('/voice/ggml-small-q5_1.bin'), 'public, max-age=86400');
   assert.equal(staticCacheControl('/brand/favicon.svg'), 'public, max-age=3600');
   assert.equal(staticCacheControl('/manifest.webmanifest'), 'public, max-age=3600');
   assert.equal(staticCacheControl('/push-sw.js'), 'no-store');
@@ -67,5 +68,54 @@ test('serveCustomer sends cacheable headers for /assets/, /coins/, /brand/, /man
   } finally {
     await new Promise((resolve) => server.close(resolve));
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('serveCustomer serves /voice/* with isolated wasm CSP, streams from voice asset dir, and 404s missing files', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'local-test-site-voice-dist-'));
+  const voiceDir = mkdtempSync(join(tmpdir(), 'local-test-site-voice-assets-'));
+  mkdirSync(join(dir, 'voice'), { recursive: true });
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><html><body>app</body></html>');
+  writeFileSync(join(dir, 'voice', 'worker.js'), 'export const worker = 1;');
+  writeFileSync(join(voiceDir, 'ggml-small-q5_1.bin'), 'model-bytes');
+
+  const prev = process.env.INTAFACED_VOICE_ASSETS_DIR;
+  process.env.INTAFACED_VOICE_ASSETS_DIR = voiceDir;
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const server = serveCustomer(port, {
+    label: 'Customer',
+    origin,
+    dist: () => ({ dir, error: null }),
+    headers: () => ({ 'content-security-policy': "default-src 'self'; script-src 'self'" }),
+  });
+  await new Promise((resolve) => (server.listening ? resolve() : server.once('listening', resolve)));
+
+  try {
+    const workerRes = await fetch(`${origin}/voice/worker.js`);
+    assert.equal(workerRes.status, 200);
+    assert.equal(await workerRes.text(), 'export const worker = 1;');
+    assert.match(workerRes.headers.get('content-security-policy') ?? '', /script-src 'self' 'wasm-unsafe-eval'/);
+    assert.match(workerRes.headers.get('content-security-policy') ?? '', /connect-src 'self'/);
+    assert.equal(workerRes.headers.get('cache-control'), 'public, max-age=86400');
+
+    const modelRes = await fetch(`${origin}/voice/ggml-small-q5_1.bin`);
+    assert.equal(modelRes.status, 200);
+    assert.equal(await modelRes.text(), 'model-bytes');
+    assert.equal(modelRes.headers.get('content-type'), 'application/octet-stream');
+
+    const missing = await fetch(`${origin}/voice/nope.bin`);
+    assert.equal(missing.status, 404);
+    assert.equal(await missing.text(), '');
+
+    const root = await fetch(`${origin}/`);
+    assert.equal(root.status, 200);
+    assert.doesNotMatch(root.headers.get('content-security-policy') ?? '', /wasm-unsafe-eval/);
+  } finally {
+    if (prev === undefined) delete process.env.INTAFACED_VOICE_ASSETS_DIR;
+    else process.env.INTAFACED_VOICE_ASSETS_DIR = prev;
+    await new Promise((resolve) => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(voiceDir, { recursive: true, force: true });
   }
 });

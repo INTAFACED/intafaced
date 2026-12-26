@@ -10,8 +10,14 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { apiSecurityHeaders, lookSecurityHeaders, securityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
+import {
+  apiSecurityHeaders,
+  lookSecurityHeaders,
+  securityHeaders,
+  voiceSecurityHeaders,
+} from '../../apps/customer/deployment/render-security-headers.mjs';
 import { withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
+import { defaultVoiceAssetsDir } from '../voice/prepare-assets.mjs';
 import { localStackState, STACK_PORTS } from './local-test-facts.mjs';
 import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
 
@@ -134,6 +140,7 @@ const MIME = {
   '.txt': 'text/plain; charset=utf-8',
   '.map': 'application/json',
   '.wasm': 'application/wasm',
+  '.bin': 'application/octet-stream',
   '.webmanifest': 'application/manifest+json',
 };
 
@@ -155,6 +162,45 @@ function serveWalkAwayPage(dist, rel, req, res) {
 }
 
 const API_SECURITY = apiSecurityHeaders();
+const VOICE_SECURITY = voiceSecurityHeaders();
+
+/** /voice/* as nginx.conf serves it: isolated worker CSP, streaming (no 190 MB RAM buffer), 404 when absent. */
+function serveVoiceAsset(dist, rel, req, res) {
+  const m = /^voice\/([A-Za-z0-9._-]+)$/.exec(rel);
+  if (!m) {
+    res.writeHead(404, { ...VOICE_SECURITY, 'cache-control': 'no-store' });
+    return void res.end();
+  }
+  const name = m[1];
+  const roots = [path.join(dist, 'voice'), defaultVoiceAssetsDir()];
+  let found = null;
+  for (const root of roots) {
+    const candidate = path.join(root, name);
+    try {
+      const realRoot = fs.realpathSync(root);
+      const realFile = fs.realpathSync(candidate);
+      if (insideDir(realRoot, realFile) && fs.statSync(realFile).isFile()) {
+        found = realFile;
+        break;
+      }
+    } catch {}
+  }
+  if (!found) {
+    res.writeHead(404, { ...VOICE_SECURITY, 'cache-control': 'no-store' });
+    return void res.end();
+  }
+  const st = fs.statSync(found);
+  res.writeHead(200, {
+    ...VOICE_SECURITY,
+    'content-type': MIME[path.extname(found)] ?? 'application/octet-stream',
+    'content-length': st.size,
+    'cache-control': staticCacheControl(`/voice/${name}`),
+  });
+  if (req.method === 'HEAD') return void res.end();
+  const stream = fs.createReadStream(found);
+  stream.on('error', () => res.destroy());
+  stream.pipe(res);
+}
 const HL_TESTNET_READ_ORIGIN = 'https://api.hyperliquid-testnet.xyz';
 const CSP_REPORT_PATH = '/__csp-report';
 
@@ -211,6 +257,7 @@ export function apiCacheControl() {
 export function staticCacheControl(pathname) {
   if (pathname.startsWith('/assets/')) return 'public, max-age=31536000, immutable';
   if (pathname.startsWith('/coins/')) return 'public, max-age=86400'; // as apps/customer/nginx.conf says it: else every opening asks for every coin's picture again
+  if (pathname.startsWith('/voice/')) return 'public, max-age=86400';
   if (pathname.startsWith('/brand/') || pathname === '/manifest.webmanifest') return 'public, max-age=3600';
   return 'no-store';
 }
@@ -363,6 +410,7 @@ export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     const file = path.join(dist, rel);
     if (rel.split(path.sep).some((seg) => seg.startsWith('.'))) return send(res, 404, 'text/plain; charset=utf-8', 'not found');
     if (site === SITES.customer && /^walk-away(?:\.html)?(?:\/|$)/.test(rel)) return serveWalkAwayPage(dist, rel, req, res);
+    if (site.label === 'Customer' && (rel === 'voice' || rel.startsWith('voice/'))) return serveVoiceAsset(dist, rel, req, res);
     let target = null;
     if (insideDir(dist, file) && rel !== '' && rel !== 'index.html') {
       try {

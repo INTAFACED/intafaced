@@ -210,7 +210,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
         <input
           {...box.field}
           onPaste={(e) => {
-            if (voice.state.status === 'listening') voice.abort();
+            if (voice.state.status === 'listening' || voice.state.status === 'checking') voice.abort();
             voice.clearNotice();
             // Preserve competing prices and targets for the reader. Collapsing
             // an idea to its first price could silently choose the wrong order.
@@ -226,11 +226,11 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             c.type(next);
           }}
           onDropCapture={() => {
-            if (voice.state.status === 'listening') voice.abort();
+            if (voice.state.status === 'listening' || voice.state.status === 'checking') voice.abort();
             pasted.current = true;
           }}
           onChange={(e) => {
-            if (voice.state.status === 'listening') voice.abort();
+            if (voice.state.status === 'listening' || voice.state.status === 'checking') voice.abort();
             voice.clearNotice();
             if (!e.target.value) pasted.current = false;
             box.field.onChange(e);
@@ -582,10 +582,10 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
               voice.dismissDownload();
               return;
             }
-            if (voice.state.status === 'listening') voice.abort();
+            if (voice.state.status === 'listening' || voice.state.status === 'checking') voice.abort();
           } else if (
             e.key === 'Enter' &&
-            voice.state.status === 'listening' &&
+            (voice.state.status === 'listening' || voice.state.status === 'checking') &&
             !(e.target instanceof HTMLButtonElement && e.target.closest('.voiceBar, .voiceAsk, .voiceAlt'))
           ) {
             voice.abort();

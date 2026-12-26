@@ -8,6 +8,7 @@ import type { MoneyPreview, Place as MoneyPlace, Somebody } from '../../plug/mon
 import { createSay } from '../../live/say/index.ts';
 import { Command } from './command.ts';
 import { soundsLikeATrade } from './lines.ts';
+import { resampleTo16k, type InPageCaptureSession, type InPageVoiceBackend } from './local-asr.ts';
 import {
   LocalVoice,
   PROBE_CRASH_KEY,
@@ -825,5 +826,216 @@ describe('⌘K spoken-trade wiring', () => {
     box.run(box.read().rows[0]);
     expect(review).toHaveBeenCalledTimes(1);
     expect(review).toHaveBeenCalledWith(expect.objectContaining({ do: 'open', market: 'BTC-PERP', size: { in: 'quote', amount: '50' } }));
+  });
+});
+
+describe('LocalVoice in-page fallback (Brave out-of-the-box)', () => {
+  function makeFakeInPage(opts: { cached?: boolean; failPrepareOnce?: boolean } = {}) {
+    let cached = opts.cached ?? false;
+    let failOnce = opts.failPrepareOnce ?? false;
+    let prepareCalls = 0;
+    let cancelPrepareCalls = 0;
+    const captures: {
+      lang: string;
+      stopped: number;
+      aborted: number;
+      emitUnderstanding: () => void;
+      emitResult: (text: string) => void;
+      emitError: (code: 'not-allowed' | 'audio-capture' | 'no-speech' | 'failed') => void;
+    }[] = [];
+
+    const backend: InPageVoiceBackend = {
+      modelLabelMb: 190,
+      async isCached() {
+        return cached;
+      },
+      async prepare(onProgress) {
+        prepareCalls += 1;
+        onProgress?.(42);
+        if (failOnce) {
+          failOnce = false;
+          throw new Error('checksum mismatch');
+        }
+        onProgress?.(100);
+        cached = true;
+      },
+      cancelPrepare() {
+        cancelPrepareCalls += 1;
+      },
+      async startCapture(cOpts): Promise<InPageCaptureSession> {
+        const rec = {
+          lang: cOpts.lang,
+          stopped: 0,
+          aborted: 0,
+          emitUnderstanding: () => cOpts.onUnderstanding(),
+          emitResult: (text: string) => cOpts.onResult(text),
+          emitError: (code: 'not-allowed' | 'audio-capture' | 'no-speech' | 'failed') => cOpts.onError(code),
+        };
+        captures.push(rec);
+        cOpts.onListening();
+        return {
+          stop() {
+            rec.stopped += 1;
+          },
+          abort() {
+            rec.aborted += 1;
+          },
+        };
+      },
+    };
+    return {
+      backend,
+      captures,
+      get prepareCalls() {
+        return prepareCalls;
+      },
+      get cancelPrepareCalls() {
+        return cancelPrepareCalls;
+      },
+    };
+  }
+
+  it('falls back to in-page local speech when native available() returns unavailable (Brave), asks before download, retries on failure, and switches EN/DE with no second download', async () => {
+    const { Ctor } = makeFakeRecognition({ avail: 'unavailable' });
+    const fake = makeFakeInPage({ cached: false, failPrepareOnce: true });
+    const heard: { text: string; alts: readonly string[]; isFinal: boolean }[] = [];
+    const notices: (string | null)[] = [];
+    const v = new LocalVoice(
+      {
+        onHear: (text, alts, isFinal) => heard.push({ text, alts, isFinal }),
+        onChange: (s) => notices.push(s.notice),
+      },
+      { lang: 'en-US', env: { Recognition: Ctor, inPage: () => Promise.resolve(fake.backend) } },
+    );
+
+    // First press probes native -> unavailable -> falls back to in-page -> asks before 190 MB download!
+    expect(await v.start(MARKETS)).toBe(false);
+    expect(fake.prepareCalls).toBe(0);
+    expect(v.read().status).toBe('confirm-download');
+    expect(v.read().langs).toEqual(['en-US', 'de-DE']);
+    expect(v.read().downloadPrompt).toEqual({
+      text: 'Speaking needs a one-time download of about 190\u00A0MB (English & German). Your voice then stays on this computer.',
+      failed: false,
+    });
+
+    // "Not now" dismisses cleanly without downloading.
+    v.dismissDownload();
+    expect(v.read().status).toBe('downloadable');
+    expect(fake.prepareCalls).toBe(0);
+
+    // Confirm download -> checksum failure -> shows "Try again".
+    expect(await v.confirmDownload(MARKETS)).toBe(false);
+    expect(fake.prepareCalls).toBe(1);
+    expect(v.read().status).toBe('confirm-download');
+    expect(v.read().downloadPrompt?.failed).toBe(true);
+    expect(notices).toContain('Downloading on-device voice model… 42%');
+
+    // Retry succeeds -> listens locally -> Understanding… -> delivers transcript.
+    expect(await v.confirmDownload(MARKETS)).toBe(true);
+    expect(fake.prepareCalls).toBe(2);
+    expect(v.read().status).toBe('listening');
+    expect(fake.captures).toHaveLength(1);
+    expect(fake.captures[0]!.lang).toBe('en-US');
+
+    fake.captures[0]!.emitUnderstanding();
+    expect(v.read().notice).toBe('Understanding…');
+    fake.captures[0]!.emitResult('Long Bitcoin $50, stop 3%.');
+    expect(v.read().status).toBe('ready');
+    expect(v.read().notice).toBeNull();
+    expect(heard).toEqual([{ text: 'Long Bitcoin $50, stop 3%.', alts: [], isFinal: true }]);
+
+    // Switching to German uses the exact same cached multilingual model with ZERO second download.
+    v.setLang('de-DE');
+    expect(v.read().lang).toBe('de-DE');
+    expect(v.read().downloadPrompt).toBeNull();
+    expect(await v.start(MARKETS)).toBe(true);
+    expect(fake.prepareCalls).toBe(2);
+    expect(fake.captures).toHaveLength(2);
+    expect(fake.captures[1]!.lang).toBe('de-DE');
+  });
+
+  it('drops a late in-page transcript when aborted during "Understanding…" (e.g. manual typing or paste)', async () => {
+    const { Ctor } = makeFakeRecognition({ avail: 'unavailable' });
+    const fake = makeFakeInPage({ cached: true });
+    const heard: string[] = [];
+    const v = new LocalVoice(
+      { onHear: (text) => heard.push(text), onChange: () => undefined },
+      { lang: 'en-US', env: { Recognition: Ctor, inPage: fake.backend } },
+    );
+    expect(await v.start(MARKETS)).toBe(true);
+    expect(v.read().status).toBe('listening');
+
+    // User finishes speaking -> enters Understanding… ('checking') while Whisper transcribes.
+    fake.captures[0]!.emitUnderstanding();
+    expect(v.read().status).toBe('checking');
+    expect(v.read().notice).toBe('Understanding…');
+
+    // User types/pastes a different command -> aborts pending transcription.
+    v.abort();
+    expect(v.read().status).toBe('ready');
+    expect(v.read().notice).toBeNull();
+
+    // Late Whisper result arrives after user took over typing -> must be dropped completely.
+    fake.captures[0]!.emitResult('Long Bitcoin $500, stop 3%.');
+    expect(heard).toEqual([]);
+  });
+
+  it('refuses cleanly without offering a 190 MB download when the server does not serve /voice/* assets', async () => {
+    const { Ctor } = makeFakeRecognition({ avail: 'unavailable' });
+    const fake = makeFakeInPage({ cached: false });
+    const backend: InPageVoiceBackend = { ...fake.backend, isServed: async () => false };
+    const v = new LocalVoice(
+      { onHear: () => undefined, onChange: () => undefined },
+      { lang: 'en-US', env: { Recognition: Ctor, inPage: backend } },
+    );
+    expect(await v.start(MARKETS)).toBe(false);
+    expect(v.read().status).toBe('unavailable');
+    expect(v.read().downloadPrompt).toBeNull();
+    expect(v.read().notice).toBe(UNAVAILABLE_NOTICE);
+    expect(fake.prepareCalls).toBe(0);
+  });
+
+  it('keeps native Chrome SODA active when native available() returns available/downloadable and never loads in-page fallback', async () => {
+    const loaderSpy = vi.fn(async () => makeFakeInPage().backend);
+    const { Ctor, instances } = makeFakeRecognition({ avail: 'available' });
+    const v = new LocalVoice(
+      { onHear: () => undefined, onChange: () => undefined },
+      { lang: 'en-US', env: { Recognition: Ctor, inPage: loaderSpy } },
+    );
+    expect(await v.start(MARKETS)).toBe(true);
+    expect(instances).toHaveLength(1);
+    expect(instances[0]!.processLocally).toBe(true);
+    expect(loaderSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses the in-page fallback even if a prior native SpeechRecognition.available() call crashed the tab', async () => {
+    const data = new Map<string, string>([[PROBE_CRASH_KEY, '1']]);
+    const storage: VoiceStorageLike = {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => void data.set(k, v),
+      removeItem: (k) => void data.delete(k),
+    };
+    const availSpy = vi.fn(async (): Promise<LocalAvailability> => 'available');
+    const { Ctor } = makeFakeRecognition({ avail: availSpy });
+    const fake = makeFakeInPage({ cached: true });
+
+    const v = new LocalVoice(
+      { onHear: () => undefined, onChange: () => undefined },
+      { lang: 'en-US', env: { Recognition: Ctor, storage, inPage: fake.backend } },
+    );
+    expect(v.read().status).toBe('idle');
+    expect(await v.start(MARKETS)).toBe(true);
+    expect(availSpy).not.toHaveBeenCalled();
+    expect(v.read().status).toBe('listening');
+    expect(fake.captures).toHaveLength(1);
+  });
+
+  it('resamples 48 kHz mono PCM to 16 kHz cleanly', () => {
+    const src = new Float32Array(480);
+    for (let i = 0; i < src.length; i++) src[i] = Math.sin((2 * Math.PI * 440 * i) / 48_000);
+    const dst = resampleTo16k(src, 48_000);
+    expect(dst.length).toBe(160);
+    expect(Math.abs(dst[0]!)).toBeLessThan(1e-6);
+    expect(Math.abs(dst[10]! - Math.sin((2 * Math.PI * 440 * 10) / 16_000))).toBeLessThan(0.02);
   });
 });

@@ -25,7 +25,8 @@ export function installSnippets(directory, env = {}) {
   mkdirSync(directory, { recursive: true });
   const rendered = renderSecurityHeaders(env);
   writeFileSync(join(directory, 'security-headers.conf'), rendered);
-  for (const name of ['security-headers-api.conf', 'security-headers-look.conf']) copyFileSync(join(customer, name), join(directory, name));
+  for (const name of ['security-headers-api.conf', 'security-headers-look.conf', 'security-headers-voice.conf'])
+    copyFileSync(join(customer, name), join(directory, name));
   return rendered;
 }
 
@@ -63,4 +64,8 @@ export function apiSecurityHeaders() {
 
 export function lookSecurityHeaders() {
   return addHeaders(readFileSync(join(customer, 'security-headers-look.conf'), 'utf8'));
+}
+
+export function voiceSecurityHeaders() {
+  return addHeaders(readFileSync(join(customer, 'security-headers-voice.conf'), 'utf8'));
 }

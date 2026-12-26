@@ -20,6 +20,7 @@ import { building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readKernelStart, readProcessIdentity } from '../scripts/local-test-state.mjs';
+import { voiceAssetsFastReady } from '../voice/prepare-assets.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -65,6 +66,7 @@ export function betaPaths(home = os.homedir()) {
     hold: path.join(root, 'hold.json'),
     ownerWalk: path.join(root, 'owner-walk'),
     userVenue: path.join(root, 'user-venue'),
+    voiceAssets: path.join(home, '.intafaced', 'voice-assets'),
   };
 }
 
@@ -155,6 +157,7 @@ const settingsLine = (paths, ceiling) =>
 export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(paths.anvil), ceiling = BETA_PAID_SIGNATURES_PER_MONTH) => ({
   ...env,
   ...(hasAnvil && !env.LOCAL_STACK_ANVIL_BIN ? { LOCAL_STACK_ANVIL_BIN: paths.anvil } : {}),
+  ...(paths.voiceAssets && !env.INTAFACED_VOICE_ASSETS_DIR ? { INTAFACED_VOICE_ASSETS_DIR: paths.voiceAssets } : {}),
   LOCAL_STACK_SLOT: String(BETA_SLOT),
   LOCAL_STACK_STATE: paths.state,
   LOCAL_STACK_RESTART_ON_SETTINGS: 'on',
@@ -199,6 +202,83 @@ export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { en
   if (fresh) fs.writeFileSync(paths.anvil, text);
   fs.chmodSync(paths.anvil, 0o755);
   return { line: `anvil: ${ANVIL_IMAGE} ${have ? 'on the box' : 'pulled'}; the stack runs its TEST chain with ${paths.anvil}`, fresh };
+}
+
+const VOICE_RETRY_BACKOFF_MS = 60 * 60_000;
+const voiceAssetTasks = new Map();
+
+export function ensureVoiceAssets(
+  paths,
+  {
+    spawnChild = (cmd, args) => {
+      const child = spawn(cmd, args, { stdio: 'ignore' });
+      child.unref();
+      return child;
+    },
+    ready = voiceAssetsFastReady,
+    now = () => Date.now(),
+    backoffMs = VOICE_RETRY_BACKOFF_MS,
+    tasks = voiceAssetTasks,
+  } = {},
+) {
+  if (!paths.voiceAssets) return { ready: false, pending: false, line: 'voice: no voice-assets directory configured' };
+  const key = path.resolve(paths.voiceAssets);
+  const state = tasks.get(key) ?? { inFlight: false, failedAt: null, lastError: null };
+  tasks.set(key, state);
+
+  if (ready(paths.voiceAssets)) {
+    state.failedAt = null;
+    state.lastError = null;
+    return { ready: true, pending: false, line: `voice: self-hosted speech assets ready in ${paths.voiceAssets}` };
+  }
+  if (state.inFlight) {
+    return { ready: false, pending: true, line: `voice: preparing self-hosted speech assets in background (${paths.voiceAssets})` };
+  }
+  if (state.failedAt !== null && now() - state.failedAt < backoffMs) {
+    return {
+      ready: false,
+      pending: false,
+      line: `voice: prepare-assets backed off after failure (${state.lastError ?? 'unknown'}); retrying later`,
+    };
+  }
+  const script = path.join(paths.checkout, 'tooling', 'voice', 'prepare-assets.mjs');
+  if (!fs.existsSync(script)) {
+    return {
+      ready: false,
+      pending: false,
+      line: 'voice: checkout has no tooling/voice/prepare-assets.mjs; browser falls back to native speech',
+    };
+  }
+
+  let child;
+  try {
+    child = spawnChild(process.execPath, [script, '--out', paths.voiceAssets]);
+  } catch (err) {
+    state.failedAt = now();
+    state.lastError = err instanceof Error ? err.message : String(err);
+    return { ready: false, pending: false, line: `voice: could not start prepare-assets (${state.lastError})` };
+  }
+  state.inFlight = true;
+  const finish = (ok, why) => {
+    if (!state.inFlight) return;
+    state.inFlight = false;
+    if (ok && ready(paths.voiceAssets)) {
+      state.failedAt = null;
+      state.lastError = null;
+      log(paths, `voice: prepared and verified self-hosted speech assets in ${paths.voiceAssets}`);
+    } else {
+      state.failedAt = now();
+      state.lastError = why;
+      log(paths, `voice: prepare-assets failed (${why}); backing off before retry`);
+    }
+  };
+  child.once('error', (err) => finish(false, err instanceof Error ? err.message : String(err)));
+  child.once('exit', (code, signal) => finish(code === 0, signal ? `signal ${signal}` : `exit ${code ?? 'null'}`));
+  return {
+    ready: false,
+    pending: true,
+    line: `voice: started background preparation of self-hosted speech assets into ${paths.voiceAssets}`,
+  };
 }
 
 function chainAlive(paths, { readRecord = readJson, readIdentity = readProcessIdentity } = {}) {
@@ -1126,6 +1206,7 @@ const roundIo = {
   proven: provenNow,
   gate: passedNow,
   anvil: ensureAnvil,
+  voice: ensureVoiceAssets,
   reapAnvil: stopLeftoverAnvils,
   takeBuild: takeTestedBuild,
   takeFronts: takeTestedFronts,
@@ -1151,6 +1232,7 @@ export async function round(paths = betaPaths(), io = {}) {
     proven: provenWith,
     gate: gateWith,
     anvil,
+    voice,
     reapAnvil,
     takeBuild,
     takeFronts,
@@ -1280,6 +1362,8 @@ export async function round(paths = betaPaths(), io = {}) {
   };
   const chain = anvil(paths);
   log(paths, chain.line);
+  let speech = voice(paths);
+  log(paths, speech.line);
   const settingsNew = settingsChanged(paths, paidCeiling);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
   // Noted as this round starts: a venue chosen while the stack is being launched isn't what it runs on, and the next round has to see that.
@@ -1348,6 +1432,10 @@ export async function round(paths = betaPaths(), io = {}) {
     if (move) {
       const co = git(paths.checkout, 'checkout', '--quiet', '--detach', sha);
       if (co.status !== 0) return { state: 'down', reason: `checkout of ${sha} failed: ${co.stderr.trim()}`, ...base };
+      if (!speech.ready && !speech.pending) {
+        speech = voice(paths);
+        log(paths, speech.line);
+      }
       if ((await installDeps(paths, env, run)) !== 0) return { state: 'down', reason: 'pnpm install failed (round.log)', ...base };
     }
     const [backend, fronts] = await Promise.all([takeBuild(paths, sha), takeFronts(paths, sha)]);
@@ -2081,6 +2169,11 @@ export const FRONT_FILES = Object.freeze([
   'beta-rewind-worker.mjs',
 ]);
 
+const FRONT_DEP_FILES = Object.freeze([
+  'apps/customer/deployment/render-security-headers.mjs',
+  'apps/customer/security-headers-voice.conf',
+]);
+
 export function frontFingerprint(checkout) {
   const betaDir = path.join(checkout, 'tooling', 'beta');
   if (!fs.existsSync(path.join(betaDir, 'beta-front.mjs'))) return null;
@@ -2093,6 +2186,15 @@ export function frontFingerprint(checkout) {
       continue;
     }
     hash.update(name).update('\0').update(bytes).update('\0');
+  }
+  for (const rel of FRONT_DEP_FILES) {
+    let bytes;
+    try {
+      bytes = fs.readFileSync(path.join(checkout, rel));
+    } catch {
+      continue;
+    }
+    hash.update(rel).update('\0').update(bytes).update('\0');
   }
   return hash.digest('hex');
 }
