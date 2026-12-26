@@ -72,6 +72,40 @@ test.each([
   expect([line('Withdraw'), line('Send')]).toEqual([undefined, undefined]);
 });
 
+// Catches: four of ten strangers pressed "Home" or "Details" beside an open card, and nothing happened but that the card went.
+test('a press beside a card that only shows something reaches what it was meant for, and what opened the card only closes it', async () => {
+  const beside = async (meant: Element) => {
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(meant);
+    const dialog = document.querySelector('dialog')!,
+      at = { bubbles: true, clientX: 500, clientY: 5 };
+    await act(async () => void dialog.dispatchEvent(new MouseEvent('pointerdown', at)));
+    await act(async () => void dialog.dispatchEvent(new MouseEvent('click', at)));
+    await vi.waitFor(() => expect(document.querySelector('dialog')).toBeNull());
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+  };
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await openMenu('test', leave);
+    const opener = document.querySelector('button[aria-label="Trading account"]')!,
+      other = document.createElement('button'),
+      heard = vi.fn(),
+      reopened = vi.fn();
+    other.addEventListener('click', heard);
+    document.getElementById('root')!.append(other);
+    await beside(other);
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    await act(async () => void opener.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    await act(async () => (opener as HTMLButtonElement).click());
+    opener.addEventListener('click', reopened);
+    await beside(opener);
+    expect(reopened).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
+});
+
 // Catches: the panel telling a visitor to sign in while its big button leads to money they don't have.
 test.each([
   ['Sign in', { room: 'door' }],

@@ -239,7 +239,7 @@ function AccountBox() {
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
-    <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
+    <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'} passes>
       {visits ? (
         <GuestDoor says="No account open. Prices, charts and books here are live." />
       ) : (
@@ -437,7 +437,7 @@ function Top() {
 function FlowBox() {
   const m = useMarket(useShell().market);
   return (
-    <Card title="Market activity">
+    <Card title="Market activity" passes>
       {m && (
         <div className="flowBox">
           <Flow m={m} wide={false} />
@@ -908,7 +908,7 @@ function WorkspaceApp({
             {modal === 'keyGuide' && <KeyGuide />}
             {modal === 'account' && <AccountBox />}
             {modal === 'watch' && (
-              <Card title="Markets">
+              <Card title="Markets" passes>
                 <div style={{ height: 'calc(52*var(--vh,1vh))', display: 'grid' }}>
                   <Watch />
                 </div>

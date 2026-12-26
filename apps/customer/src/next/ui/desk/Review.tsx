@@ -2031,7 +2031,7 @@ export function Edit({ item, stop }: { item: Position | Order; stop?: Dec }) {
 }
 export function Risk() {
   return (
-    <Card title="What can hurt me?">
+    <Card title="What can hurt me?" passes>
       {useVisits() ? (
         <GuestDoor says="Nothing yet: you have no account open. Once you do, this lists what your open trades could cost you." />
       ) : (

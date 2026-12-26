@@ -130,6 +130,26 @@ function isBeside(e: MouseEvent<HTMLDialogElement>): boolean {
   const r = e.currentTarget.getBoundingClientRect();
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 }
+/** What was pressed last outside any window: most often what opened the one that stands there now. */
+let pressed: Element | null = null;
+if (typeof document !== 'undefined')
+  document.addEventListener(
+    'pointerdown',
+    ({ target }) => {
+      if (target instanceof Element && !target.closest('dialog')) pressed = target.closest(PRESSES);
+    },
+    true,
+  );
+const PRESSES = 'button, a[href], summary, [role=button], [role=tab]';
+/** Once the window is gone, the press reaches what it was meant for. What opened the window only puts it away again. */
+function passOn({ clientX, clientY }: MouseEvent, opener: Element | null): void {
+  setTimeout(() => {
+    const meant = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>(PRESSES);
+    if (!meant || meant === opener || meant.closest('dialog')) return;
+    meant.focus({ preventScroll: true });
+    meant.click();
+  });
+}
 /** One Escape is one step back: the browser may ask two windows that stand on each other in the same press. */
 let escaped = 0;
 export function Window({
@@ -140,6 +160,7 @@ export function Window({
   stop,
   typed = false,
   beside = true,
+  passes = false,
   close,
 }: {
   title: string;
@@ -152,9 +173,12 @@ export function Window({
   stop?: (() => void) | undefined;
   /** Whether a press beside it puts it away. That press does nothing else: the desk under it never hears of it. */
   beside?: boolean;
+  /** Only shows something, and nothing is typed or decided in it: a press beside it goes on to what it was meant for. */
+  passes?: boolean | undefined;
   close: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
+    opener = useRef(pressed),
     /** A press counts only where it began beside the window, and when it could already be put away. */ began = useRef(false);
   useEffect(() => {
     const dialog = ref.current!;
@@ -223,7 +247,9 @@ export function Window({
       onClick={(e) => {
         const closes = began.current && !busy && beside && isBeside(e);
         began.current = false;
-        if (closes) close();
+        if (!closes) return;
+        close();
+        if (passes) passOn(e, opener.current);
       }}
     >
       {!kind.includes('ink') && (
@@ -270,9 +296,21 @@ export function Switch({ label, on, change }: { label: string; on: boolean; chan
     </label>
   );
 }
-export function Drawer({ title, close, typed, children }: { title: string; close: () => void; typed?: boolean; children: ReactNode }) {
+export function Drawer({
+  title,
+  close,
+  typed,
+  passes,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  typed?: boolean;
+  passes?: boolean | undefined;
+  children: ReactNode;
+}) {
   return (
-    <Window title={title} close={close} kind="drawer" typed={typed}>
+    <Window title={title} close={close} kind="drawer" typed={typed} passes={passes}>
       {children}
     </Window>
   );

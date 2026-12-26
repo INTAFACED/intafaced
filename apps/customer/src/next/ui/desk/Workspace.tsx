@@ -41,7 +41,7 @@ export function Keys() {
   const [rebind, listen] = useState(''),
     [problem, tell] = useState('');
   return (
-    <Card title="Shortcuts">
+    <Card title="Shortcuts" passes>
       <label className="spread">
         Enable trading keys
         <input type="checkbox" checked={enabled} onChange={() => on(!enabled)} />
