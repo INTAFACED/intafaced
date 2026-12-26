@@ -21,7 +21,7 @@ export const NOTHING_TRIED: Live<Tried | null> = still<Tried | null>({ is: 'know
 
 /** The ten minutes of this account, once they were found. Where it has none, what comes after them. Nobody stands before a wall here. */
 function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step, and not only the one after. */ first: boolean }) {
-  const { began, again, turn, turns, fault } = theirs,
+  const { began, phase, again, why, turn, turns, fault } = theirs,
     look = first ? 'primary' : 'minor';
   if (began === null && !again && !fault) return <TakeAlong look={look} />;
   return (
@@ -38,8 +38,8 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
           (began
             ? 'This desk goes back to that moment. What would you have done?'
             : again
-              ? 'Hyperliquid didn’t answer in time.'
-              : 'This can take a minute. The desk is yours meanwhile.')}
+              ? why || 'Hyperliquid didn’t answer in time.'
+              : phase || 'This can take a minute. The desk is yours meanwhile.')}
       </p>
       {began ? (
         <button type="button" className={look} disabled={turns} onClick={turn}>

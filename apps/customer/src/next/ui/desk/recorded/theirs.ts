@@ -4,12 +4,13 @@
  * here. Whoever looks elsewhere finds it again under the positions.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { bringTheirs, takeOver, THEIRS } from '../../../base/recorded';
+import { accountAsked, bringTheirs, seenAccount, takeOver, THEIRS } from '../../../base/recorded';
 import { coverOf } from '../../../base/cover';
+import { cmp } from '../../../base/dec';
 import { still } from '../../../base/known';
 import { byLoss, DEFAULT_MOVE } from '../../../base/trade-risk';
 import type { Dec, Live, MarketId, Plug, Position, Time } from '../../../plug';
-import type { ReplayFrom, ReplayPart } from '../../../plug/replay';
+import type { ReplayFrom, ReplayPart, ReplayScenarioPublic } from '../../../plug/replay';
 import { useFeed, val } from '../core';
 
 export interface Theirs {
@@ -21,8 +22,13 @@ export interface Theirs {
   weigh(next: { readonly market: MarketId; readonly stop: Dec } | null): void;
   /** When the ten minutes began that cost it most. Undefined: they are being looked for. Null: it has none. */
   readonly began: Time | null | undefined;
-  /** Nobody could look for them. This looks again. */
+  /** What the search does meanwhile. */
+  readonly phase: string;
+  /** Nobody could look for them, and why. This looks again. */
   readonly again: (() => void) | null;
+  readonly why: string;
+  /** The same hour from the exchange once more: it keeps one for a quarter of an hour, and loses it when it starts anew. */
+  renew(hour: ReplayScenarioPublic): Promise<ReplayScenarioPublic | null>;
   /** The whole desk turns to them. */
   turn(): void;
   readonly turns: boolean;
@@ -32,22 +38,8 @@ export const TheirsContext = createContext<Theirs | null>(null);
 export const useTheirs = (): Theirs | null => useContext(TheirsContext);
 
 const NOBODY_LOOKED: Live<Time | null> = still<Time | null>({ is: 'unknown', why: '' });
-const LOOKING: Live<Time | null> = still<Time | null>({ is: 'loading' });
-const SEEN = 'intafaced.next.account.asked';
-const seen = (key: string): boolean => {
-  try {
-    return sessionStorage.getItem(SEEN) === key;
-  } catch {
-    return false;
-  }
-};
-const see = (key: string): void => {
-  try {
-    sessionStorage.setItem(SEEN, key);
-  } catch {
-    // Without storage a reload asks once more.
-  }
-};
+const LOOKING: Live<Time | null> = still<Time | null>({ is: 'loading' }),
+  SILENT: Live<string> = still<string>({ is: 'loading' });
 /** One word for each reading, for this tab only. */
 export const readingAt = (plug: Plug): string | null =>
   plug.mode === 'watching' ? `${plug.borrowed?.at}|${plug.borrowed?.address ?? plug.borrowed?.book ?? ''}` : null;
@@ -62,21 +54,23 @@ export function firstTrade(plug: Plug): Position | undefined {
 
 export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, stands: boolean): Theirs | null {
   const key = plug.borrowed ? readingAt(plug) : null,
+    at = plug.borrowed?.at ?? null,
     address = plug.borrowed?.address ?? null,
     book = plug.borrowed?.book ?? null,
     from = useMemo<ReplayFrom | null>(() => (key === null ? null : address ? { address } : book ? { book } : null), [key, address, book]);
   const [opened, show] = useState<{ key: string | null; on: boolean }>({ key: null, on: false }),
     // Whoever has an account of their own is asked nothing. They find the line under the positions.
-    open = opened.key === key ? opened.on : key !== null && visits && !seen(key);
+    open = opened.key === key ? opened.on : key !== null && at !== null && visits && !accountAsked(at);
   const set = useCallback(
     (on: boolean) => {
-      if (key !== null) see(key);
+      if (at !== null) seenAccount(at);
       show({ key, on });
     },
-    [key],
+    [key, at],
   );
   // They have it before them now. A reload in the middle doesn't ask again what they have answered.
-  const [looking, look] = useState(LOOKING),
+  const [looking, look] = useState<ReturnType<NonNullable<ReplayPart['ahead']>>>(LOOKING),
+    phase = val(useFeed(looking.phase ?? SILENT)) ?? '',
     found = useFeed(looking);
   useEffect(() => look((from && hours.ahead?.(from)) || NOBODY_LOOKED), [from, hours]);
   const began = found.is === 'loading' ? undefined : (val(found) ?? null),
@@ -99,6 +93,21 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     held.current = null;
     bringTheirs(hours, null);
   }, [stands, key, hours]);
+  const why = found.is === 'unknown' ? found.why : '',
+    renew = useCallback(
+      async (hour: ReplayScenarioPublic): Promise<ReplayScenarioPublic | null> => {
+        const it = from && (await hours.fromAddress(from, { anew: true }).catch(() => null)),
+          now = it?.ok && it.value.ok ? it.value.scenario : null;
+        // Only the very same hour takes the place of the one they decided about.
+        return now &&
+          now.startMs === hour.startMs &&
+          now.primaryMarket === hour.primaryMarket &&
+          cmp(now.startEquity, hour.startEquity) === 0
+          ? now
+          : null;
+      },
+      [from, hours],
+    );
   const turn = useCallback(() => {
     if (!from || turns) return;
     works(true);
@@ -118,7 +127,7 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
       });
   }, [from, hours, key, set, turns]);
   return useMemo(
-    () => (key === null ? null : { open, show: set, weighs, weigh, began, again, turn, turns, fault }),
-    [key, open, set, weighs, began, again, turn, turns, fault],
+    () => (key === null ? null : { open, show: set, weighs, weigh, began, phase, again, why, renew, turn, turns, fault }),
+    [key, open, set, weighs, began, phase, again, why, renew, turn, turns, fault],
   );
 }

@@ -40,7 +40,7 @@ import { chosenOf, fillsOf, momentOf, otherOf, plays, shows } from './moments';
 import { bringAccount, RecordedContext, type RecordedDesk, type Run } from './now';
 import { playing } from './playing';
 import { calm, drawn, sweep, type Sweep } from './sweep';
-import { readingAt, TheirsContext, useTheirDesk } from './theirs';
+import { readingAt, TheirsContext, useTheirDesk, type Theirs } from './theirs';
 import './recorded.css';
 
 type Make = typeof import('../../replay/replay-plug').createReplayPlug;
@@ -148,6 +148,7 @@ function Hour({
   leave,
   settled,
   opens,
+  renew,
   children,
 }: {
   plug: Plug;
@@ -158,6 +159,7 @@ function Hour({
   /** It stands alone: no line runs over it. */
   settled: boolean;
   opens: boolean;
+  renew: Theirs['renew'] | undefined;
   children: (plug: Plug, market: string) => ReactNode;
 }) {
   const [running, works] = useState(false),
@@ -169,8 +171,10 @@ function Hour({
     sending = useRef(false),
     here = useRef(true),
     // Another plug comes when somebody reads an account from here. The recorded hour stays the one it is.
-    all = useRef({ hours, leave });
-  all.current = { hours, leave };
+    all = useRef({ hours, leave, renew });
+  all.current = { hours, leave, renew };
+  /** The same hour under the name the exchange knows it by now. */
+  const known = useRef(scenario);
   useEffect(() => {
     here.current = true;
     return () => void (here.current = false);
@@ -180,7 +184,9 @@ function Hour({
       if (sending.current) return { ok: false, words: 'The ten minutes are running already.' };
       sending.current = true;
       works(true);
-      const it = await runRecorded(all.current.hours, scenario, decision);
+      let it = await runRecorded(all.current.hours, known.current, decision);
+      const fresh = !it.ok && scenario.source !== 'recorded' ? await all.current.renew?.(scenario) : null;
+      if (fresh) it = await runRecorded(all.current.hours, (known.current = fresh), decision);
       sending.current = false;
       works(false);
       if (!it.ok) return it;
@@ -191,7 +197,7 @@ function Hour({
         stand(FROM_NOW);
         end({ result: it.value, decision, mine: chosenOf(it.value, decision), other: otherOf(it.value, decision) });
       } else {
-        handOver({ scenario, decision, result: it.value });
+        handOver({ scenario: known.current, decision, result: it.value });
         all.current.leave?.({ room: 'replay' });
       }
       return { ok: true };
@@ -250,9 +256,9 @@ function Hour({
   }, []);
   const dollars = useCallback(() => {
     if (!run) return;
-    handOver({ scenario, decision: run.decision, result: run.result, seen: true });
+    handOver({ scenario: known.current, decision: run.decision, result: run.result, seen: true });
     all.current.leave?.({ room: 'replay' });
-  }, [run, scenario]);
+  }, [run]);
   const now = useMemo<RecordedDesk>(
     () => ({
       scenario,
@@ -344,12 +350,17 @@ export function Times({
     comes = useRef(opens);
   comes.current = opens;
   useEffect(() => {
-    if (looks !== null && looks !== looked.current && recordedAt() !== null) {
+    // An account that is gone for a moment and comes back is the same one. Only at now it was really left.
+    if (looks === null) {
+      if (stands === 'now') looked.current = null;
+      return;
+    }
+    if (looks !== looked.current && recordedAt() !== null) {
       waitFor(true);
       backToNow();
     }
     looked.current = looks;
-  }, [looks]);
+  }, [looks, stands]);
   // A hidden desk is built after the effects of its own commit. So the wish holds until their desk stands, and never for a later account.
   useEffect(() => {
     if (stands !== 'now') return;
@@ -477,6 +488,7 @@ export function Times({
                 leave={leave}
                 settled={stands === 'then' || opens}
                 opens={opens}
+                renew={theirs?.renew}
               >
                 {recorded}
               </Hour>

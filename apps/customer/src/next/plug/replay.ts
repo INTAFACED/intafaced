@@ -237,6 +237,8 @@ export interface ReplayTrade {
 export interface ReplayLookupOptions {
   readonly onProgress?: (phase: string) => void;
   readonly signal?: AbortSignal;
+  /** The exchange has forgotten what it found, so what was found ahead is no good any more. */
+  readonly anew?: true;
 }
 
 export interface ReplayOwnLookupOptions extends ReplayLookupOptions {
@@ -251,7 +253,7 @@ export interface ReplayPart {
    * Looks for the ten minutes of the account that stands on screen before anybody asks for them, and says when they began, or null: it has none to
    * show. The room takes over what was begun or found here. Unknown: nobody could say, so they are looked for again when somebody asks.
    */
-  ahead?(from: ReplayFrom): Live<Time | null>;
+  ahead?(from: ReplayFrom): Live<Time | null> & { /** What it does meanwhile, in the exchange's words. */ readonly phase?: Live<string> };
   ownAccount?(opts?: ReplayOwnLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
   readonly ownOwner?: Live<ReplayOwnOwner>;
   run(args: {

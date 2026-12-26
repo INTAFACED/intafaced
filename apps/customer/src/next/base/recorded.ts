@@ -325,6 +325,23 @@ export const seenRecorded = (): void => {
   }
 };
 
+const ACCOUNT = 'intafaced.next.account.asked';
+/** Whether the desk of the account that was read at this moment has asked already. Only the moment is kept, so nothing says whose account it is. */
+export const accountAsked = (at: number): boolean => {
+  try {
+    return store('session')?.getItem(ACCOUNT) === String(at);
+  } catch {
+    return false;
+  }
+};
+export const seenAccount = (at: number): void => {
+  try {
+    store('session')?.setItem(ACCOUNT, String(at));
+  } catch {
+    // Without storage a reload asks once more.
+  }
+};
+
 const DONE = 'intafaced.next.recorded.done';
 /** Once somebody saw how it ended, nobody offers it to them again. They still find it. */
 export const recordedDone = (): boolean => {

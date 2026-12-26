@@ -115,7 +115,7 @@ const NONE: ReadonlySet<string> = new Set(['nothing_there', 'no_window', 'too_ol
 interface Begun {
   readonly key: string;
   readonly job: Promise<ReplayCallResult<ReplayAddressResult>>;
-  readonly began: Cell<Time | null>;
+  readonly began: Cell<Time | null> & { readonly phase: Cell<string> };
   readonly tell: Set<(phase: string) => void>;
   phase: string;
   /** When it ended with something to show, or to say about the account. */
@@ -189,7 +189,7 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
       if (same) return same.began;
       const one: Begun = {
         key: keyOf(from),
-        began: cell<Time | null>(),
+        began: Object.assign(cell<Time | null>(), { phase: cell<string>() }),
         tell: new Set(),
         phase: '',
         endedAt: null,
@@ -202,6 +202,7 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
           return search(from, {
             onProgress: (phase) => {
               one.phase = phase;
+              one.began.phase.set({ is: 'known', value: phase, at: Date.now() });
               for (const tell of one.tell) tell(phase);
             },
           });
@@ -222,7 +223,7 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
       return one.began;
     },
     async fromAddress(from, opts) {
-      const same = stands(from);
+      const same = opts?.anew ? null : stands(from);
       if (same) return takeOver(same, opts);
       if (!compatible) return updating;
       return search(from, opts);
