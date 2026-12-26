@@ -3,7 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Account, Danger, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug';
+import type { Account, Change, Danger, Event, Known, Live, Market, Plug, Quote, Who } from '../../plug';
 import type { Asset, MarketsPart } from '../../plug/markets';
 import type { Paid, Rest, Told } from '../../plug/rest';
 import { Commands, useDeskReader } from './Commands';
@@ -196,4 +196,54 @@ test('the question in the empty line is asked with Tab, and with a press', async
   await type('');
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Ask: Am I safe?"]')!.click());
   expect(field().value).toBe('Am I safe?');
+});
+
+// Catches: "I don’t understand that question" on the desk for what Home answers, and the time away told of an account somebody only looks at.
+test('"What happened while I was away?" tells what became of it, and what closed', async () => {
+  await import('../glass/stage-told');
+  const since = Date.now() - 3 * 3_600_000;
+  const sum: { now: Known<Change> } = { now: { is: 'loading' } };
+  const tell = new Set<() => void>();
+  const own = plug as { -readonly [K in keyof Plug]: Plug[K] },
+    { daily, money } = plug;
+  Object.assign(own, {
+    daily: { ...daily, away: live({ since, moved: [], told: [] }) },
+    money: { ...money, activity: () => live(null) },
+    fills: live([]),
+    changeSince: () => ({ read: () => sum.now, watch: (run: () => void) => (tell.add(run), () => tell.delete(run)) }),
+    trades: live([
+      { id: 't1', market: 'ETH-PERP', side: 'long', result: '-12.4', ended: 'stop', closedAt: since + 60_000 },
+      { id: 't0', market: 'ETH-PERP', side: 'long', result: '99', ended: 'by hand', closedAt: since - 60_000 },
+    ]),
+  });
+  try {
+    await type('What happened while I was away?');
+    await vi.waitFor(() => expect(says()).toBe('Reading your account…'));
+    await act(async () => {
+      sum.now = {
+        is: 'known',
+        value: {
+          from: '100',
+          to: '85.1',
+          deposits: '0',
+          withdrawals: '0',
+          trading: '-12.4',
+          coins: '0',
+          funding: '-0.5',
+          fees: '-2',
+          by: [],
+        },
+        at: 0,
+      };
+      for (const run of tell) run();
+    });
+    await vi.waitFor(() => expect(says()).toContain('since you left, 3 h ago'));
+    expect(says()).toContain('ETH long stopped−$12.40');
+    expect(says()).not.toContain('99');
+    own.mode = 'watching';
+    await type('what did I miss?');
+    expect(says()).toBe('No matches · Clear search');
+  } finally {
+    Object.assign(own, { mode: 'test', daily, money, fills: undefined, changeSince: undefined, trades: undefined });
+  }
 });

@@ -26,6 +26,9 @@ import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../
 /** "Am I safe?", "What can hurt me?": what of one's own needs one now. */
 export const asksSafe = (text: string): boolean =>
   /\bwhat (can|could|might|would) hurt me\b|\bwhat needs me\b|\bam i (safe|in danger)\b|\b(biggest|worst) (risk|danger)\b/i.test(text);
+/** "What happened while I was away?", "What did I miss?": what became of everything since they left. */
+export const asksMissed = (text: string): boolean =>
+  /\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what(?: is|['’]?s) new\W*$/i.test(text.trim());
 const exactWords = (x: Dec): string => (isDec(x) ? cash(x, false, places(x)).replace('$', '') : x);
 /** The dollars that were typed, to the last digit of them: "$0.001" is no "$0". */
 const inSum = (much: Dec): string => (/\.\d\d\d*[1-9]/.test(much) ? `$${exactWords(much)}` : cash(much).replace(/\.00$/, ''));
