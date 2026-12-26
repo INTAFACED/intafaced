@@ -595,6 +595,10 @@ function PushOfferNeed({ offer }: { offer: PushOfferState }): JSX.Element {
               {offer.busy ? 'Confirming…' : 'Confirm'}
             </button>
           </form>
+        ) : offer.needsStep ? (
+          <button type="button" className="press one-line-cta" onClick={offer.dismiss}>
+            Got it
+          </button>
         ) : (
           <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
             {offer.busy ? 'Turning on…' : 'Allow alerts'}
