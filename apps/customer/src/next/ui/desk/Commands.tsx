@@ -420,7 +420,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
               c.choose(1);
             }}
           >
-            {s.rows.length - 1} more <Shortcut keys="down" />
+            {s.rows.length - 1} more <kbd aria-hidden>↓</kbd>
           </button>
         )}
         {[...s.acts.slice(0, 2), ...s.acts.slice(2).filter((a) => a.id === 'save' && !!s.text)].map((a) => (
