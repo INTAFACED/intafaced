@@ -612,7 +612,7 @@ function WorkspaceApp({
     const match = positions.find((pos) => pos.market === stopLink || base(pos.market) === base(stopLink));
     if (!match || match.guardsRead !== 'known') return;
     openedStop.current = stopLink;
-    const shared = val(p.lines?.now.read());
+    const shared = p.lines ? val(p.lines.now.read()) : null;
     const press = shared?.market === match.market ? shared.press : null;
     const stop =
       press && 'do' in press && press.do === 'protect' && press.stop !== 'keep' && press.stop !== 'none' && press.stop !== 'entry'
