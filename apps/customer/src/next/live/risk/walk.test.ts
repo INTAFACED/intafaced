@@ -9,7 +9,7 @@ import type { Own } from './walk';
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
 const { untold, walkOf } = await import('./walk');
-const { sharedDollars } = await import('./own');
+const { ownKeys, sharedDollars } = await import('./own');
 
 const asked = ({ is }: Answer) => (is === 'empty' ? 'go' : is);
 
@@ -161,6 +161,22 @@ describe('can I walk away', () => {
   it('knows the programs INTAFACED holds for this person', () => {
     const programs = [{ address: '0xAB', name: 'ours', validUntil: null }];
     expect(walkOf(ownOf(long([stop(95)]), { programs, ours: new Set(['0xab']) })).is).toBe('go');
+  });
+
+  // Catches: "I can't tell. 3 programs may trade this account." beside "You can leave it alone", for somebody who trades from three browsers of
+  // their own (seen on the beta).
+  it('takes the person’s other browsers for their own, and counts only what is left', () => {
+    const none = { ok: false } as const;
+    const session = { ok: true, data: { current: { agentAddress: '0xAA' }, elsewhere: [{ agentAddress: '0xBB' }, {}] } } as const;
+    const ours = new Set(ownKeys(none, none, session));
+    const programs = ['0xaa', '0xBb'].map((address) => ({ address, name: 'x', validUntil: null }));
+    const safe = long([stop(95)]);
+    expect(walkOf(ownOf(safe, { programs, ours })).is).toBe('go');
+    const bot = { address: '0xCC', name: 'bot', validUntil: null };
+    expect(walkOf(ownOf(safe, { programs: [...programs, bot], ours }))).toMatchObject({
+      is: 'cant tell',
+      line: expect.stringMatching(/^1 program may trade this account/),
+    });
   });
 
   it('offers no press while the market takes none, or its last order has no answer', () => {

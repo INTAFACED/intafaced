@@ -46,6 +46,8 @@ export const tradingSessionElsewhereSchema = z.object({
   sessionId: z.string(),
   startedAt: z.string(),
   validUntil: z.string().nullable(),
+  /** Its key as the venue lists it, so that nobody takes the person's own device for somebody else's program. */
+  agentAddress: z.string().optional(),
   /** False: that sign-in has ended, so we take no order from its key any more. Null: nobody could say. */
   signedIn: z.boolean().nullable(),
 });

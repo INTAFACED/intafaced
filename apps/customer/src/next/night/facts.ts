@@ -278,13 +278,13 @@ function termsDoubts({ atMs, terms }: PublicAccount, open: readonly Open[], know
   }
   if (tradingKeys === null) unread('programs', 'I couldn’t read which programs may trade this account.');
   else {
-    const live = tradingKeys.filter(({ untilMs }) => untilMs === null || untilMs > atMs);
+    const live = tradingKeys.filter(({ id, untilMs }) => !known.has(id) && (untilMs === null || untilMs > atMs));
     const one = live.length === 1;
     const might =
       open.length === 0
         ? `${one ? 'It' : 'They'} can open something while you’re away.`
         : `I can’t know what ${one ? 'it does' : 'they do'}, or whether ${one ? 'it cancels' : 'they cancel'} your stops at a set time.`;
-    if (live.some(({ id }) => !known.has(id)))
+    if (live.length > 0)
       out.push(doubt('keys', `${some(live.length, 'program')} may trade this account. ${might}`, 'Say that you know them.'));
   }
   if ((role === 'vault' || role === 'sub-account') && !known.has(RUN_BY_OTHERS))
