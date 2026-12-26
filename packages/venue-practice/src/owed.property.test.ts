@@ -53,7 +53,8 @@ async function ended(w: World, outcomes: readonly string[]): Promise<Ended> {
         fills: bodies('fills', Number(no), 'seq'),
         hours: bodies('fundings', Number(no), 'at, ref'),
         orders: bodies('orders', Number(no), 'seq'),
-        left: bodies('withdrawals', Number(no), 'at, nonce'),
+        // One that had to wait for an hour to be paid was signed twice, and each signature has a number of its own.
+        left: bodies('withdrawals', Number(no), 'at, nonce').map((body) => body.replace(/"nonce":"\d+"/, '"nonce":"its own"')),
       };
     });
     const count = (sql: string) => Number(rowsOf(db, sql)[0]!.n);
@@ -92,6 +93,16 @@ async function play(seed: number, pays: 'at once' | 'late', steps: number): Prom
   const outcomes: string[] = [];
   let keys = 0;
   const key = () => `owed:${seed}:${++keys}`;
+  const takesMoney = (intent: VenueIntent): boolean =>
+    intent.kind === 'withdraw' ||
+    (intent.kind === 'update_isolated_margin' && intent.direction === 'remove') ||
+    (intent.kind === 'place_order' && intent.symbol === 'BTC-USDC' && intent.side === 'buy');
+  /** The dollars that can go out of the account, or out of this position's own margin. */
+  const canLeave = async ({ account }: Person, symbol: string): Promise<bigint> => {
+    const { withdrawable } = (await w.venue.accountSummary(account)).value;
+    const own = (await w.venue.positions(account)).value.some((p) => p.symbol === symbol && p.marginMode === 'isolated');
+    return withdrawable! + (own ? (await w.venue.isolatedMargin(account, symbol)).value.removable : 0n);
+  };
   const act = async (who: Person) => {
     const c = d.pick(COINS);
     const side = d.pick(['buy', 'sell'] as const);
@@ -150,7 +161,17 @@ async function play(seed: number, pays: 'at once' | 'late', steps: number): Prom
       }),
     ];
     try {
-      const outcome = await send(w, who, d.pick(intents)());
+      const intent = d.pick(intents)();
+      let outcome = await send(w, who, intent);
+      if (outcome.definite && !outcome.accepted && unpublished.length > 0 && takesMoney(intent)) {
+        // What an owed hour may still bring can't leave before it is paid. That alone may refuse here what the other day allows, and only until then.
+        const before = await canLeave(who, c.symbol);
+        await pay(true);
+        const after = await canLeave(who, c.symbol);
+        outcome = await send(w, who, intent);
+        if (outcome.definite && outcome.accepted)
+          expect(after, `seed ${seed}: the hours it waited for brought something`).toBeGreaterThan(before);
+      }
       outcomes.push(outcome.definite && outcome.accepted ? 'done' : outcome.definite ? outcome.refusal.code : 'unknown');
     } catch (error) {
       if (!(error instanceof Error && error.name === 'VenueRefusalError')) throw error;

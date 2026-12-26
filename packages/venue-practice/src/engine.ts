@@ -876,6 +876,9 @@ export class PracticeEngine {
   /** What a decision about dollars rests on: known only while every open position has its live price. */
   protected riskNow(s: AccountState): Risk {
     for (const symbol of s.positions.keys()) this.openFor(this.market(symbol));
+    // Nor before the first price of a market in which only an hour is still owed. Not for longer: one that never gets a price again locks nobody out.
+    if (this.clock().getTime() - this.startedAt < PRICES_SILENT_MS)
+      for (const { symbol } of s.owed) if (this.traded.get(symbol)?.prices === null) this.openFor(this.market(symbol));
     return this.risk(s);
   }
 
@@ -1719,7 +1722,6 @@ export class PracticeEngine {
     { terms: termsOf, inOrder }: { readonly terms: (owed: OwedFunding) => HourTerms | null; readonly inOrder: boolean },
   ): void {
     const s = tx.state;
-    const before = this.counted(s).cash;
     const waits = new Set<string>();
     let last = '';
     for (const { symbol, hour } of s.owed) {
@@ -1751,10 +1753,12 @@ export class PracticeEngine {
       tx.dirty = true;
     }
     // A person never owes practice money. Somebody who closed and took out everything meanwhile left with what the published rate is beyond the
-    // expected one. Nothing else may be written off here: what they owed before stays as it is.
-    const after = this.counted(s).cash;
+    // expected one. That is known once no hour is owed any more that the dollars still have a part in.
     const isCross = (symbol: string): boolean => settingOf(s, this.market(symbol)).mode === 'cross';
-    if (last !== '' && before >= ZERO && after < ZERO && ![...s.positions.keys()].some(isCross)) this.forfeit(tx, `after:${last}`, after);
+    const reaches = ({ own, symbol }: OwedFunding): boolean =>
+      !own || s.sinceOwed.some((step) => step.is === 'closed' && step.symbol === symbol);
+    if (last !== '' && s.cash < ZERO && !s.owed.some(reaches) && ![...s.positions.keys()].some(isCross))
+      this.forfeit(tx, `after:${last}`, s.cash);
   }
 
   // The clock

@@ -211,6 +211,17 @@ describe('an owed hour counts as owed from the hour on', () => {
     expect(await entriesOf(w, '%funding:%')).toEqual([`funding:${BTC}:${HOUR} -1`, `covered:funding:${BTC}:${HOUR} 1`]);
   });
 
+  // Catches: everything taken out in the first seconds after a restart, before anybody can say what the owed hour costs.
+  it('lets nothing leave after a restart before the market has a price again, and locks nobody out when it never gets one', async () => {
+    const w = await owing('cross');
+    expect(await send(w, ann, closes('0.1', '99000'))).toMatchObject({ accepted: true });
+    w.restart(() => forgetsTerms(w));
+    w.now += 1_000;
+    expect(await send(w, ann, takesOut('50'))).toMatchObject({ accepted: false, refusal: { code: 'feed_stale' } });
+    w.now += 61_000;
+    expect(await send(w, ann, takesOut('51'))).toMatchObject({ accepted: true });
+  });
+
   it('is paid once over a restart, also when nothing that was in memory is left', async () => {
     const w = await owing('isolated');
     expect(await send(w, ann, closes('0.04', '99000'))).toMatchObject({ accepted: true });
@@ -309,6 +320,42 @@ describe('nearly all rates come in one read', () => {
     await w.venue.settleFunding();
     expect(alone.mock.calls.map(([{ coin }]) => coin).sort()).toEqual(['BTC', 'HYPE', 'xyz:TSLA']);
     expect((await hoursOf(w)).map(([, , amount]) => amount)).toEqual(['-0.2', '-0.24', '-0.24']);
+  });
+
+  // Catches: a debt that is covered while another hour is still owed, so that money is made of nothing when that one costs less than expected.
+  it.each([
+    { hype: '0.0001', left: '0.4', covered: [] },
+    { hype: '0.001', left: '0', covered: [`covered:after:funding:HYPE-PERP:${HOUR} 5`] },
+  ])('covers a debt only once no hour is owed any more: $hype', async ({ hype, left, covered }) => {
+    let published = false;
+    const history = {
+      ratesOfMany: async () => (published ? table(a('0.0015'), 'BTC') : new Map()),
+      fundingHistory: async () => [{ timeMs: HOUR + 36, rate: hype, premium: null }],
+    };
+    const w: World = world({ history });
+    open.push(w);
+    const both = () => {
+      live(w, '100000', '0.001');
+      live(w, '60', '0.001', 'HYPE');
+    };
+    both();
+    const HYPE = { symbol: 'HYPE-PERP', amount: '100' };
+    expect(await send(w, ann, market('buy', { amount: '0.1', price: '101000' }))).toMatchObject({ accepted: true });
+    expect(await send(w, ann, market('buy', { ...HYPE, price: '61' }))).toMatchObject({ accepted: true });
+    w.now = HOUR - 60;
+    both();
+    w.now = HOUR;
+    w.venue.tick();
+    expect(await send(w, ann, closes('0.1', '99000'))).toMatchObject({ accepted: true });
+    expect(await send(w, ann, market('sell', { ...HYPE, price: '59', reduceOnly: true }))).toMatchObject({ accepted: true });
+    expect(await send(w, ann, takesOut(f((await summary(w)).withdrawable!)))).toMatchObject({ accepted: true });
+    expect(await money(w, ann), 'the 10 and the 6 dollars that are expected').toBe('16');
+    published = true;
+    await w.venue.settleFunding();
+    await w.venue.settleFunding();
+    expect((await hoursOf(w)).map(([, , amount]) => amount)).toEqual(['-15', hype === '0.001' ? '-6' : '-0.6']);
+    expect(await money(w, ann)).toBe(left);
+    expect(await entriesOf(w, 'covered:%')).toEqual(covered);
   });
 
   // Catches: an hour nobody saw strike, counted at the price of when we were back; and a later hour of the same position that is paid before it
