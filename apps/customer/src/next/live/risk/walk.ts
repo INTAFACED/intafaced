@@ -447,6 +447,21 @@ export function testedStopsOf(own: Own, worstDay?: Readonly<Record<MarketId, Wor
   return collectStops(own, account, answer.why, markets, ready, worstDay);
 }
 
+/**
+ * Whether nothing would be missing once `out` dollars have left the money its trades share, asked of the same judge. The exchange still
+ * shows the forced closes of now, so the judge doubts its own of then. That doubt is ours: only what is missing counts.
+ */
+export function goesWithout(own: Own, out: Dec): boolean {
+  const less = (amount: string): string => text(of(amount) - of(out));
+  const then: Own = {
+    ...own,
+    crossEquity: own.crossEquity === null ? null : less(own.crossEquity),
+    dollars: own.dollars && { ...own.dollars, total: less(own.dollars.total) },
+  };
+  const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
+  return judged(then, accountOf(then, coins)).answer.why.length === 0;
+}
+
 /** A trade on money of its own can't cost more than that money. Whoever hears that its stop may not hold hears that too, rounded up to a cent. */
 function atWorst(one: VenuePosition | undefined): string | null {
   if (one?.marginMode !== 'isolated') return null;

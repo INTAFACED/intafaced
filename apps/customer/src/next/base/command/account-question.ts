@@ -262,6 +262,11 @@ function read(s: Seen, q: Question): Row {
       reads ||= never || [p.dangers, p.lines?.now, safe].some(coming);
       const own = current(safe);
       facts.safe = own;
+      let spared: ReturnType<NonNullable<typeof facts.spare>> | undefined;
+      facts.spare = () => {
+        if (own?.moveOffer || facts.walk?.is !== 'go') return null;
+        return (spared ??= p.safeMoney?.spare?.() ?? null);
+      };
       const { target = null, outsideSafe = null } = own ?? {};
       unsure = safe?.read().is === 'unknown' || (target !== null && isDec(target) && cmp(target, '0') > 0 && outsideSafe === null);
     }
@@ -310,15 +315,16 @@ function read(s: Seen, q: Question): Row {
       : null;
   // Home may be speaking of something else, or was told "Later". Whoever asks still gets Money's own offer, the same one Home would make.
   const shortBy = answer.safe ? facts.safe : null;
+  const moves = shortBy && (shortBy.moveOffer ?? facts.spare?.() ?? null);
   const moving: Line | null =
-    shortBy?.moveOffer && shortBy.shortfall
+    moves && shortBy?.shortfall
       ? {
           id: 'start:safe-shortfall',
           moment: 'start',
           urgency: 'safe-money',
           words: answer.why,
           button: answer.todo,
-          press: shortBy.moveOffer.draft,
+          press: moves.draft,
           stake: shortBy.shortfall,
           until: null,
         }
@@ -391,6 +397,10 @@ function read(s: Seen, q: Question): Row {
   ) {
     acts.push({ id: 'review', title: answer.todo, do: sendMoney(s, press) });
   }
+  // Nothing can leave now, or nobody can tell how much. What there is to know about it stands with the safe money itself.
+  const { visit } = s.host;
+  if (answer.safe && !moves && answer.todo && visit)
+    acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => visit({ room: 'money', part: 'safe' }) } });
   const offers = stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined;
   const offer = offers ? { ...press, stop: null } : canShrink ? shrinkDraft : press;
   // The same stop on the same market is one offer, whichever reader it came from: the walk is often there a moment before the line Home shows.

@@ -911,8 +911,8 @@ it('says no while Money says the safe money is short, whatever Home speaks of, a
     press: { open: 'day-limit', most: '325' },
     until: null,
   };
-  const money = vi.fn();
-  const ask = (question: string, status: Partial<SafeMoneyStatus>, line: unknown = null, more: Partial<Plug> = {}) => {
+  const [money, visit] = [vi.fn(), vi.fn()];
+  const ask = (question: string, status: Partial<SafeMoneyStatus>, line: unknown = null, more: Partial<Plug> = {}, rooms = false) => {
     const plug = basePlug({
       positions: live([]),
       orders: live([]),
@@ -924,7 +924,7 @@ it('says no while Money says the safe money is short, whatever Home speaks of, a
       walkAway: live(partial<Leaving>({ walk: { is: 'go', words: 'You can go', line: '', fix: null } })),
       ...more,
     });
-    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, money }, { now: () => 5 });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, money, ...(rooms ? { visit } : {}) }, { now: () => 5 });
     box.open(question);
     const row = box.read().rows[0]!;
     if (row.acts?.[0]) box.run(row);
@@ -946,6 +946,11 @@ it('says no while Money says the safe money is short, whatever Home speaks of, a
   expect(new Set(money.mock.calls.map(([one]) => JSON.stringify(one)))).toEqual(new Set([JSON.stringify(draft)]));
   // Money has nothing to offer: still a no. And what is on its way is said.
   expect(ask('Am I safe?', { ...short, moveOffer: null })).toEqual([no[0], []]);
+  // Where Money can be opened, that is the one thing to press.
+  const nothing = { ...short, moveOffer: null };
+  expect(ask('Am I safe?', nothing, null, {}, true)).toEqual([no[0], ['Show safe money']]);
+  expect(ask('Bin ich sicher?', nothing, null, {}, true)).toEqual([nein[0], ['Sicheres Geld zeigen']]);
+  expect(visit.mock.calls).toEqual([[{ room: 'money', part: 'safe' }], [{ room: 'money', part: 'safe' }]]);
   expect(ask('Am I safe?', { ...short, shortfall: '0.001', inTransitToSafe: '2500', moveOffer: null })[0]).toBe(
     'No. Your safe money is $0.01 short, with $2,500 already on its way.',
   );
@@ -964,6 +969,49 @@ it('says no while Money says the safe money is short, whatever Home speaks of, a
   expect(ask('Am I safe?', { target: null, shortfall: null, moveOffer: null })[0]).toBe(
     'Yes. You have no open trades or orders right now.',
   );
+});
+
+// Catches: "No. Your safe money is $9,950 short." with nothing to press, because any withdrawal brings a trade's forced close nearer
+// (seen on the beta, intafaced#19106). And the offer standing there while the check of the open trades doesn't pass.
+it('offers whoever asks what can still leave trading, and says what that does', () => {
+  const draft = { do: 'move', asset: 'USDC', amount: '5200', from: 'trading', to: 'wallet' } as const;
+  const spare = vi.fn(() => ({ amount: draft.amount, fee: '1', arrives: '5199', draft, coversAll: false }));
+  const money = vi.fn();
+  const ask = (question: string, is: 'go' | 'cant tell') => {
+    const plug = basePlug({
+      positions: live([ethPos]),
+      orders: live([]),
+      dangers: live([]),
+      holds: live([]),
+      money: partial<NonNullable<Plug['money']>>({ moves: live([]) }),
+      safeMoney: partial<NonNullable<Plug['safeMoney']>>({
+        status: live(
+          partial<SafeMoneyStatus>({ target: '9950', outsideSafe: '0', shortfall: '9950', inTransitToSafe: '0', moveOffer: null }),
+        ),
+        spare,
+      }),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+      walkAway: live(partial<Leaving>({ walk: { is, words: '', line: 'x', fix: null } })),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, money, visit: vi.fn() }, { now: () => 5 });
+    box.open(question);
+    const row = box.read().rows[0]!;
+    if (row.acts?.[0]) box.run(row);
+    box.close();
+    return [row.title, row.acts?.map((one) => one.title)];
+  };
+  expect(ask('Am I safe?', 'cant tell')).toEqual(['No. Your safe money is $9,950 short.', ['Show safe money']]);
+  expect(spare).not.toHaveBeenCalled();
+  expect(money).not.toHaveBeenCalled();
+  expect(ask('Am I safe?', 'go')).toEqual([
+    'No. Your safe money is $9,950 short. Moving $5,200 out leaves less money behind your trades, but every stop still holds.',
+    ['Move $5,200'],
+  ]);
+  expect(ask('Bin ich sicher?', 'go')).toEqual([
+    'Nein. Deinem sicheren Geld fehlen 9.950 USD. 5.200 USD herauszunehmen lässt weniger Geld hinter deinen Trades, aber jeder Stopp hält noch.',
+    ['5.200 USD verschieben'],
+  ]);
+  expect(money.mock.calls).toEqual([[draft], [draft]]);
 });
 
 // Catches: an expired, unread or changed safe-money offer opening a different move under an old button.

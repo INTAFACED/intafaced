@@ -9,7 +9,7 @@ import type { Own } from './walk';
 
 // our reading of the account waits for the browser's own sign-in and wallet
 vi.stubGlobal('window', new EventTarget());
-const { testedStopsOf, untold, walkOf } = await import('./walk');
+const { goesWithout, testedStopsOf, untold, walkOf } = await import('./walk');
 const { ownKeys, sharedDollars } = await import('./own');
 
 const asked = ({ is }: Answer) => (is === 'empty' ? 'go' : is);
@@ -460,6 +460,28 @@ describe('can I walk away', () => {
 
 /** Shared positions on a list somebody else runs stand on money our reading doesn't show, unless the account shares all of it. */
 const readable = (x: Exchange) => x.shares || x.held.every(({ id, shared }) => !shared || !id.includes(':'));
+
+// Catches: money offered to leave trading after which "Can I walk away?" says no.
+describe.each(['person', 'one for all'] as const)('what leaves trading, %s', (kind) => {
+  it('is never called fine where the check of the account without it says no', { timeout: 60_000 }, () => {
+    const seen = { yes: 0, no: 0 };
+    for (let done = 0, tried = 0; done < 40 && tried < 4_000; tried += 1) {
+      const x = random(kind);
+      if (!readable(x) || x.held.length === 0 || walkOf(ownOf(x)).is !== 'go') continue;
+      done += 1;
+      const pot = x.pot(x.held[0]!.id);
+      for (const share of [0.02, 0.2, 0.6, 1]) {
+        const out = Math.max(0, (x.cash[pot] ?? 0) * share);
+        const [y, fine] = [x.copy(), goesWithout(ownOf(x), out.toFixed(6))];
+        y.cash[pot] = (y.cash[pot] ?? 0) - Number(out.toFixed(6));
+        if (fine) expect(walkOf(ownOf(y)).is).not.toBe('not yet');
+        seen[fine ? 'yes' : 'no'] += 1;
+      }
+    }
+    expect(seen.yes).toBeGreaterThan(5);
+    expect(seen.no).toBeGreaterThan(5);
+  });
+});
 
 // Catches: a second set of rules growing here, so that the night says "Not yet" and the desk says "You can go" about the same account.
 describe.each(['person', 'one for all'] as const)('the same made-up accounts, %s', (kind) => {

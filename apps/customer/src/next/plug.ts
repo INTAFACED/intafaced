@@ -874,6 +874,8 @@ export interface DraftImpact {
   readonly withdrawableAfter: Dec | null;
   /** Fresh cash outside trading (wallet / spending par dollars) that may also pay bills. */
   readonly outsideCash?: Dec | null;
+  /** Safe money kept on top of the bills. Every `cumulativeNeeded` already counts it, so it is never one bill's own amount. */
+  readonly reserve?: Dec | null;
   readonly tradesInDanger: readonly {
     readonly market: MarketId;
     readonly side: Side;
