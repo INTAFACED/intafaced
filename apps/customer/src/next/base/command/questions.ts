@@ -104,7 +104,11 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   if (walk?.is === 'cant tell' || night?.doubts.length)
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
   if (f.positions?.length === 0 && f.orders?.length === 0 && f.clearBook)
-    return reply(de ? 'Ja' : 'Yes', 'yes', de ? 'Du hast keine offenen Trades oder Aufträge' : 'You have no open trades or orders');
+    return reply(
+      de ? 'Ja' : 'Yes',
+      'yes',
+      de ? 'Du hast gerade keine offenen Trades oder Aufträge' : 'You have no open trades or orders right now',
+    );
   if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
     const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
     // Whoever reads only the first words must not hear that all is well: a stop limits a loss, and bills aren't in here.

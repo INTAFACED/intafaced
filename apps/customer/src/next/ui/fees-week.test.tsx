@@ -338,6 +338,13 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   const trades = cell<readonly import('../plug.ts').Position[]>(known([]));
   const draft = { do: 'protect', market: 'ETH-PERP', stop: '1430', target: 'keep' } as const;
   plug.positions = trades;
+  plug.walkAway = cell(
+    known(
+      partial<import('../plug/waits.ts').Leaving>({
+        walk: { is: 'cant tell', words: '', line: '3 programs may trade this account.', fix: null },
+      }),
+    ),
+  );
   plug.lines = partial<NonNullable<Plug['lines']>>({ on: true, now: line });
   plug.money!.activity = () => ({
     ...cell(
@@ -352,7 +359,10 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   });
   const type = on(screen);
   type('am i safe?');
-  expect(says()).toContain('Yes. You have no open trades or orders.');
+  expect(says()).toContain('Yes. You have no open trades or orders right now.');
+  type('Can I sleep?');
+  expect(says()).toContain('3 programs may trade this account.');
+  type('am i safe?');
   act(() => trades.set({ is: 'old', value: [], at: 0 }));
   expect(says()).not.toContain('Yes');
   type('how much did I lose today?');

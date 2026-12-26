@@ -112,15 +112,22 @@ function read(s: Seen, q: Question): Row {
     }
     if (q.intent === 'transfers') facts.moves = current(p.money?.moves);
     if (q.intent === 'safety' || q.intent === 'sleep' || q.intent === 'trouble') {
-      const walk = p.walkAway ?? p.leaving;
-      from = walk;
       const shared = p.lines?.now.read();
       line = shared?.is === 'known' ? shared.value : null;
       facts.line = line;
-      if (facts.positions && facts.orders && facts.dangers && (!shared || shared.is === 'known')) {
-        // A summary can be current before the separate overnight check has loaded.
-        facts.walk = current(walk)?.walk;
-        facts.clearBook = !facts.positions.length && !facts.orders.length && !facts.dangers.length && current(p.holds)?.length === 0;
+      // A program allowed to trade tomorrow affects the overnight check, not what's open right now.
+      const currentBook = facts.positions && facts.orders && facts.dangers && (!shared || shared.is === 'known');
+      facts.clearBook =
+        q.intent === 'safety' &&
+        !!currentBook &&
+        facts.positions?.length === 0 &&
+        facts.orders?.length === 0 &&
+        facts.dangers?.length === 0 &&
+        current(p.holds)?.length === 0;
+      if (!facts.clearBook) {
+        const walk = p.walkAway ?? p.leaving;
+        from = walk;
+        if (currentBook) facts.walk = current(walk)?.walk;
       }
     }
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
