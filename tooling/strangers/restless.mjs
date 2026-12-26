@@ -532,7 +532,7 @@ export async function play(
       way === 'twice' ||
       (/watch/.test(h.place) &&
         (await ask(
-          (name) => new RegExp(`(^|[ :])${name}[-/ ]`).test(document.querySelector('form.orderForm')?.getAttribute('aria-label') ?? ''),
+          (name) => new RegExp(`(^|[ :])${name}([-/ ]|$)`).test(document.querySelector('form.orderForm')?.getAttribute('aria-label') ?? ''),
           h.name.split(' ')[0],
         ))) ||
       !online
