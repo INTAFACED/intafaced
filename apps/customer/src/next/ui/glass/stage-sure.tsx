@@ -8,7 +8,7 @@ import { did } from '../../base/command/did.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, exitsOf, notSet, onLine, sinceAt, stopOf, targetOf } from '../../base/exits.ts';
-import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { AGAIN, useAgainAfter } from '../columns/again.ts';
 import { becameOf, closed, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
