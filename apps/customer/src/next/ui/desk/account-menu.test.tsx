@@ -100,6 +100,17 @@ test('a press beside a card that only shows something reaches what it was meant 
     opener.addEventListener('click', reopened);
     await beside(opener);
     expect(reopened).not.toHaveBeenCalled();
+
+    // The same where a press beside one card has opened this one.
+    await act(async () => void other.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    await act(async () => (opener as HTMLButtonElement).click());
+    await beside(other);
+    await act(async () => (opener as HTMLButtonElement).click());
+    reopened.mockClear();
+    await beside(opener);
+    expect(reopened).toHaveBeenCalledTimes(1);
+    await beside(opener);
+    expect(document.querySelector('dialog')).toBeNull();
   } finally {
     vi.useRealTimers();
     vi.restoreAllMocks();

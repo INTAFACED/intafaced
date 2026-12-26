@@ -146,6 +146,7 @@ function passOn({ clientX, clientY }: MouseEvent, opener: Element | null): void 
   setTimeout(() => {
     const meant = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>(PRESSES);
     if (!meant || meant === opener || meant.closest('dialog')) return;
+    pressed = meant;
     meant.focus({ preventScroll: true });
     meant.click();
   });
