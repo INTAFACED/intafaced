@@ -70,6 +70,7 @@ import { useKept } from '../columns/kept.ts';
 import { Today, useVisits } from '../columns/today.tsx';
 
 export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
+const NO_REPAIRS: ReadonlyMap<string, Need> = new Map();
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
 /** The four things done most, the same on Home, in Money and under the line. */
 export const PRESSES: readonly (readonly [string, string, Page])[] = [
@@ -415,7 +416,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {trades.length ? (
             !visits && !first.previewing ? (
               <div className="trade-risks">
-                <TradeRisks repairs={repairs} inTrades={(rows) => <TradeRows rows={rows} />} />
+                <TradeRisks repairs={oneLine ? NO_REPAIRS : repairs} inTrades={(rows) => <TradeRows rows={rows} />} />
               </div>
             ) : (
               <TradeRows rows={trades.map((trade) => ({ trade, needs: false, priced: false, detail: null }))} />
@@ -668,7 +669,7 @@ function OneLinePhoneNeed({ line }: { line: OneLine }): JSX.Element {
         </>
       ) : (
         <Line
-          className="need"
+          className="need one-line-need"
           {...(page ? { to: page } : { press: onPress })}
           face={line.market ? <Face of={baseOf(plug, line.market)} share={isShare(plug, line.market)} /> : <Sign of="between" />}
           name={line.words}

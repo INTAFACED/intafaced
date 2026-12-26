@@ -67,6 +67,7 @@ import { useWould, type TradeThen } from './would.ts';
 import { useKept } from '../columns/kept.ts';
 
 const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
+const NO_REPAIRS: ReadonlyMap<string, Need> = new Map();
 const NONE: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** What lies where. The dollars in trading change with every price, so of dollars only the place counts: their row says how many. */
 export const lines = (h: readonly Holding[]): string =>
@@ -239,8 +240,8 @@ function GlassBody({
               </Pane>
             ) : null}
             {trades.length || expected ? (
-              <Pane className="needs trade-risks" label={repairs.size ? 'Needs you' : 'Risk by trade'}>
-                <TradeRisks repairs={repairs} onLead={onLead} />
+              <Pane className="needs trade-risks" label={!oneLine && repairs.size ? 'Needs you' : 'Risk by trade'}>
+                <TradeRisks repairs={oneLine ? NO_REPAIRS : repairs} onLead={onLead} />
                 <Holds name="risks" waits={unsure} />
               </Pane>
             ) : null}
@@ -469,7 +470,7 @@ function OneLineNeed({ line }: { line: Line }): JSX.Element {
         Needs you
       </Title>
       <div className="list">
-        <Item {...(page ? { to: page } : { press })} className="need">
+        <Item {...(page ? { to: page } : { press })} className="need one-line-need">
           {line.market ? <Face of={baseOf(plug, line.market)} share={share(plug, line.market)} /> : <Sign of="between" />}
           <span className="name">
             <b>{line.words}</b>

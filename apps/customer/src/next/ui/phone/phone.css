@@ -875,6 +875,17 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  &.one-line-need {
+    height: auto;
+    padding-block: 10px;
+  }
+  &.one-line-need .ln,
+  &.one-line-need .ln b {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    text-wrap: pretty;
+  }
   & .ln b em {
     margin-left: 7px;
     font-weight: 460;

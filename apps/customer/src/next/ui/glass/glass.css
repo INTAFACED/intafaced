@@ -910,6 +910,22 @@ body {
     font-weight: 560;
     line-height: 17px;
   }
+  & .need.one-line-need {
+    height: auto;
+    padding-block: 8px;
+    align-items: center;
+  }
+  & .need.one-line-need .name,
+  & .need.one-line-need .name b {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    text-wrap: pretty;
+  }
+  & .need.one-line-need > em {
+    flex: none;
+    white-space: nowrap;
+  }
   & .need .name small {
     display: block;
     margin: 0;
