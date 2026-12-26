@@ -114,7 +114,7 @@ export function pushDeviceGuidance(kind: PushGuidanceKind): string {
     case 'iphone':
       return 'On iPhone, tap Share, then Add to Home Screen, and open the app from there to allow alerts.';
     case 'brave':
-      return 'In Brave, turn on “Use Google services for push messaging” in Settings → Privacy and security, then try again.';
+      return 'In Brave, turn on “Use Google services for push messaging” in Settings → Privacy and security, click Relaunch, then try again.';
     case 'denied':
       return 'Alerts are blocked for this site in your browser settings. Allow notifications there, then try again.';
     case 'unsupported':

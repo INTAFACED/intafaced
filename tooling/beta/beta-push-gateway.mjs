@@ -49,6 +49,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
 /** Closed allowlist of official browser push vendor hosts (Google, Mozilla, Apple, Microsoft). */
 const EXACT_PUSH_HOSTS = new Set([
   'fcm.googleapis.com',
+  'jmt17.google.com', // Google's official FCM Web Push host used by Brave/Chromium
   'android.googleapis.com',
   'updates.push.services.mozilla.com',
   'push.services.mozilla.com',

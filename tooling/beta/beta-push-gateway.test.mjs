@@ -59,6 +59,7 @@ async function postJson(url, { headers = {}, body }) {
 test('closed browser vendor host allowlist permits only Google, Mozilla, Apple, and Microsoft over HTTPS:443', () => {
   const allowed = [
     'https://fcm.googleapis.com/fcm/send/abc123',
+    'https://jmt17.google.com/fcm/send/brave-device-1',
     'https://android.googleapis.com/gcm/send/xyz',
     'https://updates.push.services.mozilla.com/wpush/v2/tok',
     'https://push.services.mozilla.com/wpush/v2/tok',
