@@ -1,0 +1,92 @@
+// @vitest-environment happy-dom
+/** The card on Home and "Am I safe?" are about one account, so they never say two things (#18861). TEST figures. */
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Known, Order, Plug, Position, Who } from '../../plug.ts';
+import type { Leaving, Walk } from '../../plug/waits.ts';
+import { aloneBut, aloneTitle, useAlone } from './alone.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+const known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
+function cell<T>(first: Known<T>) {
+  let now = first;
+  const all = new Set<() => void>();
+  return {
+    read: () => now,
+    watch: (tell: () => void) => (all.add(tell), () => void all.delete(tell)),
+    set: (next: Known<T>) => {
+      now = next;
+      for (const tell of [...all]) tell();
+    },
+    listeners: () => all.size,
+  };
+}
+const trade = (over: Partial<Position> = {}): Position =>
+  ({ market: 'ETH-PERP', side: 'long', size: '1', profit: '1', guardsRead: 'known', stop: { trigger: '1500' }, ...over }) as Position;
+const words = '1 stop stays at the exchange.';
+const PROGRAM: Walk = { is: 'cant tell', words: 'I can’t tell', line: '1 program may trade this account.', fix: null };
+const GO: Walk = { is: 'go', words: 'You can go', line: 'Every trade has its stop.', fix: null };
+const leaving = (walk?: Walk): Known<Leaving> =>
+  known({ words, stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare: [], fix: null, ...(walk ? { walk } : {}) });
+
+function card(asks = true) {
+  const parts = {
+    walkAway: cell(leaving()),
+    positions: cell<readonly Position[]>(known([trade()])),
+    orders: cell<readonly Order[]>(known([])),
+    who: cell<Who>(known({ as: 'person', name: 'ann', blocked: null })),
+  };
+  const plug = parts as unknown as Plug;
+  const box = document.createElement('div');
+  const root = createRoot(box);
+  function Card() {
+    const walk = useAlone(plug, asks);
+    return <>{`${aloneTitle(true, walk)}: ${words}${aloneBut(walk)}`}</>;
+  }
+  act(() => root.render(<Card />));
+  return { ...parts, says: () => box.textContent, close: () => act(() => root.unmount()) };
+}
+
+it('never says "leave it alone" where the full check can’t tell, and says why', () => {
+  const one = card();
+  expect(one.says()).toBe(`Nothing needs you now: ${words}`);
+  act(() => one.walkAway.set(leaving(PROGRAM)));
+  expect(one.says()).toBe(`Before you leave: ${words} 1 program may trade this account.`);
+  one.close();
+});
+
+it('says it where the full check says so, and listens no longer than for the answer', () => {
+  const one = card();
+  expect(one.walkAway.listeners()).toBe(1);
+  act(() => one.walkAway.set(leaving(GO)));
+  expect(one.says()).toBe(`You can leave it alone: ${words}`);
+  expect(one.walkAway.listeners()).toBe(0);
+  // another price is no reason to ask, another stop is
+  act(() => one.positions.set(known([trade({ profit: '2' })])));
+  expect(one.walkAway.listeners()).toBe(0);
+  one.walkAway.set(leaving());
+  act(() => one.positions.set(known([trade({ stop: { trigger: '1400' } as Position['stop'] })])));
+  expect([one.says(), one.walkAway.listeners()]).toEqual([`Nothing needs you now: ${words}`, 1]);
+  one.close();
+  expect(one.walkAway.listeners()).toBe(0);
+});
+
+it('looks again after a few minutes, so a program let in elsewhere ends the calm sentence', () => {
+  const one = card();
+  act(() => one.walkAway.set(leaving(GO)));
+  one.walkAway.set(leaving(PROGRAM));
+  expect(one.says()).toContain('You can leave it alone');
+  act(() => void vi.advanceTimersByTime(5 * 60_000));
+  expect(one.says()).toContain('Before you leave');
+  one.close();
+});
+
+it('asks nothing while the card has something else to say', () => {
+  const one = card(false);
+  expect(one.walkAway.listeners()).toBe(0);
+  one.close();
+});

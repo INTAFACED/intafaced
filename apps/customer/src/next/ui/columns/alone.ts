@@ -1,0 +1,55 @@
+/**
+ * Whether somebody can leave the account alone, for a card that stands on Home. The full check behind "Am I safe?" also reads the book of each
+ * trade, who may trade the account and the sub-accounts, which nobody polls for one sentence. So the card asks it once, again when a trade, a
+ * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
+ */
+import { useEffect, useState } from 'react';
+import { useLive, usePart } from '../../base/use-live.ts';
+import type { Live, Plug } from '../../plug.ts';
+import type { Walk } from '../../plug/waits.ts';
+import { known } from './trail.ts';
+
+const AGAIN_MS = 5 * 60_000;
+const NONE: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+
+/** The verdict of the full check. Null: `asks` is false, there is no such check here, or it hasn't answered yet. Nobody may say "leave it alone" then. */
+export function useAlone(plug: Plug, asks: boolean): Walk | null {
+  const source = plug.walkAway,
+    trades = usePart(plug.positions, (all) =>
+      all.map((p) => [p.market, p.side, p.size, p.stop?.trigger, p.stop?.covers, p.guardsRead, !!p.fired].join()).join(' '),
+    ),
+    orders = usePart(plug.orders ?? NONE, (all) => all.map((o) => o.id).join()),
+    who = useLive(plug.who ?? NONE),
+    key = [known(trades), known(orders), known(who)?.name].join('|'),
+    [said, tell] = useState<{ source: unknown; key: string; walk: Walk } | null>(null);
+  useEffect(() => {
+    if (!asks || !source) return;
+    let off: (() => void) | null = null;
+    const stop = (): void => {
+      off?.();
+      off = null;
+    };
+    const look = (): void => {
+      const walk = known(source.read())?.walk;
+      if (!off || !walk) return;
+      stop();
+      tell({ source, key, walk });
+    };
+    const ask = (): void => {
+      off ??= source.watch(look);
+      look();
+    };
+    ask();
+    const again = setInterval(ask, AGAIN_MS);
+    return () => {
+      clearInterval(again);
+      stop();
+    };
+  }, [asks, source, key]);
+  return asks && said?.source === source && said?.key === key ? said.walk : null;
+}
+/** What the card is called. `trades`: something is open. */
+export const aloneTitle = (trades: boolean, walk: Walk | null): string =>
+  !trades || !walk ? 'Nothing needs you now' : walk.is === 'go' ? 'You can leave it alone' : 'Before you leave';
+/** The one thing that speaks against leaving, beside what stays at the exchange. */
+export const aloneBut = (walk: Walk | null): string => (walk && walk.is !== 'go' ? ` ${walk.line}` : '');
