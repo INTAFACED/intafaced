@@ -21,6 +21,8 @@ function busy(kept: KeptCandles | null = null) {
         const rows = Array.from({ length: Math.ceil((endMs - startMs) / DAY_MS) }, (_, i) => bar(startMs + i * DAY_MS));
         waiting.push(() => answer(rows));
       }),
+      sentMs: () => null,
+      sentMs: () => null,
       want() {},
     }),
     waitMs: () => 1_000,
@@ -85,7 +87,11 @@ it('says after a restart at once what it knew, until when, and asks for the rest
   vi.setSystemTime(TODAY + 10 * HALF + 60_000);
   const ask = (): CandleAsk => ({ coin: 'BTC', interval: '30m', startMs: TODAY, endMs: Date.now(), turn: 'later' });
   const rows = Array.from({ length: 11 }, (_, i) => bar(TODAY + i * HALF));
-  const first = new Candles({ ask: () => ({ answer: Promise.resolve(rows), want() {} }), waitMs: () => 1_000 }, Date.now, kept);
+  const first = new Candles(
+    { ask: () => ({ answer: Promise.resolve(rows), sentMs: () => null, want() {} }), waitMs: () => 1_000 },
+    Date.now,
+    kept,
+  );
   first.hears('BTC', TODAY);
   await expect(first.soFar(ask())).resolves.toEqual({ rows, wholeToMs: Date.now() });
   vi.setSystemTime(TODAY + 10 * HALF + 600_000);
@@ -146,7 +152,11 @@ it('a list gets what misses only its last minutes at once, and its repair waits 
   const source: CandleSource = {
     ask: (_, turn) => {
       turns.push(turn);
-      return { answer: new Promise((take) => (answer = () => take(rows))), want: (again) => void turns.push(`then ${again}`) };
+      return {
+        answer: new Promise((take) => (answer = () => take(rows))),
+        sentMs: () => null,
+        want: (again) => void turns.push(`then ${again}`),
+      };
     },
     waitMs: () => 1_000,
   };
@@ -203,7 +213,7 @@ function instantSource(): CandleSource {
       const first = Math.ceil(startMs / step) * step;
       const rows: RealCandle[] = [];
       for (let openMs = first; openMs <= endMs; openMs += step) rows.push(bar(openMs));
-      return { answer: Promise.resolve(rows), want() {} };
+      return { answer: Promise.resolve(rows), sentMs: () => null, want() {} };
     },
     waitMs: () => 1_000,
   };
@@ -378,11 +388,11 @@ it('serves replay slices from live charts at zero cost and fetches only the exac
     ask: (want, _turn, signal) => {
       asked.push({ coin: want.coin, startMs: want.startMs, endMs: want.endMs, aborted: () => signal?.aborted === true });
       if (want.coin === 'HANG') {
-        return { answer: new Promise<RealCandle[]>(() => undefined), want() {} };
+        return { answer: new Promise<RealCandle[]>(() => undefined), sentMs: () => null, want() {} };
       }
       const rows: RealCandle[] = [];
       for (let t = Math.ceil(want.startMs / MINUTE) * MINUTE; t <= want.endMs; t += MINUTE) rows.push(bar(t));
-      return { answer: Promise.resolve(rows), want() {} };
+      return { answer: Promise.resolve(rows), sentMs: () => null, want() {} };
     },
     waitMs: () => 1_000,
   };
@@ -449,13 +459,13 @@ it('reads the minutes a search needs once for the most traded markets, and then 
   const asked: { readonly coin: string; readonly turn: string; readonly startMs: number; readonly endMs: number }[] = [];
   const source: CandleSource = {
     ask: ({ coin, interval, startMs, endMs }, turn) => {
-      if (interval !== '1m') return { answer: Promise.reject(new Error('only the minutes count here')), want() {} };
+      if (interval !== '1m') return { answer: Promise.reject(new Error('only the minutes count here')), sentMs: () => null, want() {} };
       asked.push({ coin, turn, startMs, endMs });
       const rows: RealCandle[] = [];
       // its newest three minutes are listed as empty for a moment
       for (let t = Math.ceil(startMs / MINUTE) * MINUTE; t <= endMs; t += MINUTE)
         rows.push(t > Date.now() - 4 * MINUTE ? { ...bar(t), volume: '0' } : bar(t));
-      return { answer: Promise.resolve(rows), want() {} };
+      return { answer: Promise.resolve(rows), sentMs: () => null, want() {} };
     },
     waitMs: () => 1_000,
   };
@@ -520,7 +530,7 @@ it('keeps the minutes it heard while the exchange still lists them as empty, and
       const { close } = rows.at(-1)!;
       for (let openMs = rows.at(-1)!.openMs + intervalMsOf(interval); openMs <= endMs; openMs += intervalMsOf(interval))
         rows.push({ openMs, open: close, high: close, low: close, close, volume: '0.0' });
-      return { answer: Promise.resolve(rows.filter((row) => row.openMs >= startMs)), want() {} };
+      return { answer: Promise.resolve(rows.filter((row) => row.openMs >= startMs)), sentMs: () => null, want() {} };
     },
     waitMs: () => 1_000,
   };
@@ -585,4 +595,50 @@ it('keeps the minutes it heard while the exchange still lists them as empty, and
   await look(again);
   expect(await look(again)).toEqual(real());
   expect(asked).toBe(2);
+});
+
+// Catches: ten flat minutes in front of whoever opens the chart after a restart (26 Dec 2026): its question waited that long for its turn, and asked only
+// for what was up to the moment it began to wait.
+it('has every minute that passed while its question waited for its turn', async () => {
+  const MINUTE_MS = 60_000;
+  const made: RealTrade[] = [];
+  let send = () => {};
+  const source: CandleSource = {
+    ask: ({ startMs, endMs, toNow }) => {
+      let sentMs: number | null = null;
+      const answer = new Promise<RealCandle[]>((take) => {
+        send = () => {
+          sentMs = Date.now();
+          const rows: RealCandle[] = [];
+          for (const trade of made)
+            if (trade.timeMs >= startMs && trade.timeMs <= (toNow ? sentMs : endMs))
+              growBars(rows, trade, { barMs: MINUTE_MS, openOf: openOfBars(MINUTE_MS, undefined), counts: true });
+          take(rows);
+        };
+      });
+      return { answer, sentMs: () => sentMs, want() {} };
+    },
+    waitMs: () => 1_000,
+  };
+  const candles = new Candles(source, Date.now, null);
+  const minutes = async (many: number) => {
+    for (let at = 0; at < many * 2; at += 1) {
+      await vi.advanceTimersByTimeAsync(MINUTE_MS / 2);
+      made.push({ id: String(made.length), takerSide: 'buy', px: String(100 + made.length), sz: '2', timeMs: Date.now() - 1 });
+      candles.grow('BTC', made.slice(-1));
+    }
+  };
+  const ask = (): CandleAsk => ({ coin: 'BTC', interval: '1m', startMs: TODAY, endMs: Date.now(), turn: 'later' });
+  candles.hears('BTC', Date.now());
+  await minutes(3);
+  void candles.rows({ ...ask(), turn: 'owed' }).catch(() => {});
+  await minutes(25);
+  send();
+  await vi.advanceTimersByTimeAsync(0);
+  await minutes(2);
+  const { rows } = await candles.soFar(ask());
+  const real: RealCandle[] = [];
+  for (const trade of made) growBars(real, trade, { barMs: MINUTE_MS, openOf: openOfBars(MINUTE_MS, undefined), counts: true });
+  expect(real).toHaveLength(31);
+  expect(rows).toEqual(real);
 });
