@@ -245,9 +245,9 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
         state.triggers += 1;
         state.actedThisEpisode.set(p.coin, { triggered: true, rescued: false });
       }
-      // After stops, check if remaining positions are still liquidated
+      // After stops, check if remaining positions are still liquidated (only once strategy has intervened)
       const remOpen = openList(state.positions, state.marks);
-      if (remOpen.length > 0) {
+      if (state.triggers > 0 && remOpen.length > 0) {
         const remEq = markEquity(state.cash, state.positions, state.marks);
         const remPm = portfolioMarginState(remOpen, remEq, marketMap);
         if (remEq <= remPm.totalMM) {
@@ -273,7 +273,7 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
       if (cautious && !withinCandle) {
         // True opening gap straight past liquidation: Guardian/Pre-Liq stop CANNOT fire in time!
         state.gapThroughFailures += 1;
-        liquidatePortfolio(state, state.marks, marketMap, true, feeBps);
+        if (state.triggers > 0) liquidatePortfolio(state, state.marks, marketMap, true, feeBps);
         return;
       }
 
@@ -324,9 +324,12 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
         }
       }
 
-      // Otherwise could not avoid liquidation
-      state.gapThroughFailures += 1;
-      liquidatePortfolio(state, state.marks, marketMap, cautious, feeBps);
+      // Otherwise could not avoid liquidation: only liquidate if strategy already intervened
+      // (never fabricate a phantom liquidation on an untouched survivor with approximate equity anchor!)
+      if (state.triggers > 0) {
+        state.gapThroughFailures += 1;
+        liquidatePortfolio(state, state.marks, marketMap, cautious, feeBps);
+      }
       return;
     }
 
@@ -501,7 +504,7 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
     // Brand-new trade opening (baseline was flat)
     if (f.before === ZERO && baselineAfter !== ZERO) {
       const eqNow = markEquity(state.cash, state.positions, state.marks);
-      const canOpen = eqNow >= MIN_EQUITY_FOR_TRADE;
+      const canOpen = state.triggers === 0 ? true : eqNow >= MIN_EQUITY_FOR_TRADE;
       const openSize = canOpen ? baselineAfter : ZERO;
       let stopPrice = null;
       if (canOpen && strategy.kind === 'entry_stop') {
@@ -514,7 +517,7 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
         stopPrice = long ? mul(f.price, sub(ONE, stopDist), 'ceil') : mul(f.price, add(ONE, stopDist), 'floor');
       }
       if (canOpen) {
-        state.cash = sub(state.cash, feeUsdc);
+        state.cash = add(state.cash, sub(f.made ?? ZERO, feeUsdc));
       }
       state.positions.set(f.coin, {
         size: openSize,
@@ -551,16 +554,18 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
     pos.lastMark = f.price;
     const sameDir = f.before !== ZERO && f.before > ZERO === (f.side === 'buy');
 
+    const untouchedCoin = !pos.stoppedOut && pos.scale === ONE && pos.trims === 0 && pos.rescuedUntilMs === null;
+
     if (sameDir) {
       pos.origSize = baselineAfter;
       if (!pos.stoppedOut && pos.size !== ZERO && pos.scale > ZERO) {
-        const addAbs = mul(f.size, pos.scale, 'floor');
+        const addAbs = untouchedCoin ? f.size : mul(f.size, pos.scale, 'floor');
         const oldAbs = abs(pos.size);
         const newAbs = add(oldAbs, addAbs);
         if (newAbs > ZERO) {
           pos.entry = div(add(mul(oldAbs, pos.entry, 'half-up'), mul(addAbs, f.price, 'half-up')), newAbs, 'half-up');
         }
-        pos.size = pos.size > ZERO ? newAbs : -newAbs;
+        pos.size = untouchedCoin ? baselineAfter : pos.size > ZERO ? newAbs : -newAbs;
         state.cash = sub(state.cash, mul(feeUsdc, pos.scale, 'ceil'));
       }
       checkRiskAtPoint(f.atMs, prevMarks, true);
@@ -577,6 +582,24 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
           ep.rescued = true;
         }
         pos.origSize = baselineAfter;
+        continue;
+      }
+
+      // If strategy NEVER intervened on this account yet, mirror baseline's exact liquidation fill!
+      if (state.triggers === 0) {
+        const heldBase = abs(f.before);
+        const closedBase = min(heldBase, f.size);
+        const long = pos.size > ZERO;
+        const pnl =
+          f.made !== null
+            ? f.made
+            : long
+              ? mul(closedBase, sub(f.price, pos.entry), 'floor')
+              : mul(closedBase, sub(pos.entry, f.price), 'floor');
+        state.cash = add(state.cash, sub(pnl, feeUsdc));
+        pos.size = baselineAfter;
+        pos.origSize = baselineAfter;
+        state.liquidations += 1;
         continue;
       }
 
@@ -622,14 +645,14 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
       const simFee = mul(closeFeeShare, pos.scale, 'ceil');
       const long = pos.size > ZERO;
       const pnl =
-        pos.scale === ONE && pos.size === f.before && f.made !== null
+        untouchedCoin && f.made !== null
           ? f.made
           : long
             ? mul(simCloseAbs, sub(f.price, pos.entry), 'floor')
             : mul(simCloseAbs, sub(pos.entry, f.price), 'floor');
       state.cash = add(state.cash, sub(pnl, simFee));
       const remAbs = sub(abs(pos.size), simCloseAbs);
-      pos.size = remAbs <= ZERO ? ZERO : long ? remAbs : -remAbs;
+      pos.size = untouchedCoin && flipBaseline === ZERO ? baselineAfter : remAbs <= ZERO ? ZERO : long ? remAbs : -remAbs;
     }
 
     // If baseline closed completely flat, classify any earlier trigger on this trade that never hit liquidation as near-miss
@@ -653,7 +676,7 @@ export function simulatePath(account, strategy, { cautious = true } = {}) {
       }
       state.actedThisEpisode.delete(f.coin);
       const eqNow = markEquity(state.cash, state.positions, state.marks);
-      const canOpen = eqNow >= MIN_EQUITY_FOR_TRADE;
+      const canOpen = state.triggers === 0 ? true : eqNow >= MIN_EQUITY_FOR_TRADE;
       const openSize = canOpen ? baselineAfter : ZERO;
       if (canOpen) {
         state.cash = sub(state.cash, flipFeeShare);

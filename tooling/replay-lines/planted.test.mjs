@@ -779,4 +779,58 @@ describe('One-Line Replay Ruler — 10 Hand-Worked Planted Accounts', () => {
       'Blocking the 10:00 SOL trade must skip both -$50 trade loss and -$3 attributed daily funding',
     );
   });
+
+  it('Planted #13: Under-anchored micro account (negative baseline equity) + reverse-ordered same-ms fills produce exact zero delta when nothing triggers', () => {
+    // Regression for real-data Stage 1 findings:
+    //   - Micro account whose approximate initialCash ($5) goes deeply negative (-$495) without baseline liquidation
+    //   - Two fills in the EXACT SAME millisecond stored in reverse order (`before=1` listed before `before=0`)
+    //   - Strategy NEVER triggers -> EVERY strategy MUST have exact '0' cautious & generous delta (zero phantom drift!)
+    const fills = [
+      fill({ orderId: 'm1', coin: 'ETH', side: 'buy', price: 2000, size: 1, before: 1, fee: 0.5, atMs: T0 }),
+      fill({ orderId: 'm1', coin: 'ETH', side: 'buy', price: 2000, size: 1, before: 0, fee: 0.5, atMs: T0 }),
+      fill({ orderId: 'm2', coin: 'ETH', side: 'sell', price: 1750, size: 2, before: 2, made: -500, fee: 1, atMs: T0 + 2 * HOUR }),
+      fill({ orderId: 'm3', coin: 'SOL', side: 'buy', price: 100, size: 0.1, before: 0, fee: 0.01, atMs: T0 + 3 * HOUR }),
+      fill({ orderId: 'm4', coin: 'SOL', side: 'sell', price: 101, size: 0.1, before: 0.1, made: 0.1, fee: 0.01, atMs: T0 + 4 * HOUR }),
+    ];
+    const candles = normalizeCandles({
+      ETH: { '1h': [[T0 + HOUR, '1900', '1950', '1700', '1750']] },
+      SOL: { '1h': [[T0 + 3 * HOUR, '100', '102', '99', '101']] },
+    });
+    const acct = reconstructAccount(
+      { id: 'planted-13', initialCash: '5', fills, funding: [], moves: [] },
+      { candlesByCoin: candles, marketMap },
+    );
+
+    assert.equal(acct.fills[0].before, 0n);
+    assert.equal(acct.fills[1].before, parseDec('1'));
+
+    const g = evaluateGuardianOnAccount(acct);
+    for (const v of Object.values(g.guardians)) {
+      if (v.triggers === 0) {
+        assert.equal(v.cautiousDelta, '0', `${v.id} zero-trigger cautious drift`);
+        assert.equal(v.generousDelta, '0', `${v.id} zero-trigger generous drift`);
+      }
+    }
+    for (const v of Object.values(g.plainStops)) {
+      if (v.triggers === 0) {
+        assert.equal(v.cautiousDelta, '0', `${v.id} zero-trigger cautious drift`);
+        assert.equal(v.generousDelta, '0', `${v.id} zero-trigger generous drift`);
+      }
+    }
+
+    const s5 = evaluateS5Loss(acct, { windowHours: 24 });
+    assert.equal(s5.spokenCount, 0);
+    assert.equal(s5.cautiousDelta, '0', 'S5_loss must have exact zero delta when no deposit was intercepted');
+    assert.equal(s5.generousDelta, '0');
+
+    const s6 = evaluateS6Win(acct, { gainThresholdShare: parseDec('0.20') });
+    assert.equal(s6.spokenCount, 0);
+    assert.equal(s6.cautiousDelta, '0', 'S6_win must have exact zero delta when no profit was skimmed');
+    assert.equal(s6.generousDelta, '0');
+
+    const s7 = evaluateS7Leave(acct, { idleHours: 6, stopDist: parseDec('0.05') });
+    assert.equal(s7.spokenCount, 0);
+    assert.equal(s7.cautiousDelta, '0', 'S7_leave must have exact zero delta when no overnight stop armed');
+    assert.equal(s7.generousDelta, '0');
+  });
 });

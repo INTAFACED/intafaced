@@ -610,7 +610,7 @@ export function renderMarkdownReport(report) {
   lines.push(`# One Line Replay Report — Round ${report.roundNumber} (${report.totalAccounts} real hand-traded Hyperliquid accounts)`);
   lines.push('');
   lines.push(
-    `**Split:** ${report.trainCount} train (rules settled here only) · **${report.holdoutCount} unseen holdout** (verdicts judged here).`,
+    `**Split:** ${report.trainCount} train (rules settled here only) · **${report.holdoutCount} unseen holdout** (verdicts judged here).${report.zeroTriggerDriftCount !== undefined ? ` · **Zero-trigger drift audit:** ${report.zeroTriggerDriftCount} (must be 0).` : ''}`,
   );
   lines.push(
     `**Cohort mix:** Buckets ${JSON.stringify(report.cohortBreakdown.byBucket)} · Fates ${JSON.stringify(report.cohortBreakdown.byFate)} · Truncated at 2,000-fill cap: ${report.cohortBreakdown.fillsTruncatedCount}/${report.totalAccounts}.`,

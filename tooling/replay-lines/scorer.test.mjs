@@ -237,6 +237,7 @@ describe('Scorer — stratified train/holdout split, verdict logic, and anonymiz
 
     const report = buildReportFromRollups([fin1, fin2], { roundNumber: 1 });
     assert.equal(report.totalAccounts, 40);
+    assert.equal(report.zeroTriggerDriftCount, 0, 'Zero-trigger variants must have zero phantom drift');
     assert.equal(report.trainCount + report.holdoutCount, 40);
     assert.ok(report.trainCount >= 10 && report.trainCount <= 16, `Expected ~30% train split, got ${report.trainCount}`);
     assert.equal(report.sentences.length, 7);
