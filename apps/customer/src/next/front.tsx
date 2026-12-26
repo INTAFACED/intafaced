@@ -91,6 +91,8 @@ const small = (): boolean => Math.min(screen.width, screen.height) < NARROW || i
 /** `back`: where the door leads back to. It lies over that room, so whoever signs in from the desk still sees the desk. */
 const productOf = (at: Visit, back = at.room === 'door' ? backFrom(location) : null): Product =>
   small() ? 'phone' : (at.room === 'door' ? behind(back, false) : at).room === 'desk' ? 'desk' : 'home';
+/** The door lies over the product that stands already, whatever its address leads to: it changes only with the size of the screen. */
+const staysUnder = (at: Visit, was: Product | undefined): was is Product => at.room === 'door' && !!was && (was === 'phone') === small();
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
 export function comeAlong(): void {
   const at = visitAt(location),
@@ -123,13 +125,13 @@ interface Now {
   /** Another number begins the product anew, in that room. */ n: number;
 }
 /** What stands next. Whoever comes to the door finds the room they came from behind it, and through it they are in that same room, unless they were going somewhere else. */
-function next(at: Visit, was: Now | null): Now {
-  const is = productOf(at),
-    n = was?.n ?? 0;
+function next(at: Visit, was: Now | null, from = at.room === 'door' ? backFrom(location) : null): Now {
+  const n = was?.n ?? 0;
+  if (was?.at.room === 'door' && staysUnder(at, was.is)) return { ...was, at };
+  const is = productOf(at, from);
   if (at.room === 'door') {
     const stands = was?.is === is;
-    if (stands && was.at.room === 'door') return { ...was, at };
-    return { at, is, room: behind(backFrom(location), stands), n: stands ? n : n + 1 };
+    return { at, is, room: behind(from, stands), n: stands ? n : n + 1 };
   }
   const same = was?.is === is && (was.at.room !== 'door' || hrefOf(was.room) === hrefOf(at));
   return { at, is, room: at, n: same ? n : n + 1 };
@@ -328,10 +330,10 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [],
   );
-  /** `back`: where the door they go to leads back to. `shown`: the browser itself already drew this step. */
-  const go = useCallback((at: Visit, step: () => void, back?: string, shown = false) => {
+  /** `from`: where they stand while they go to the door. `shown`: the browser itself already drew this step. */
+  const go = useCallback((at: Visit, step: () => void, from?: string, shown = false) => {
     const turn = ++nav.current,
-      is = productOf(at, back),
+      is = doorIs.current && staysUnder(at, standing?.is) ? standing!.is : productOf(at, from),
       door = at.room === 'door',
       target = door ? 'door' : is;
     opening.current?.cancel();
@@ -345,7 +347,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         change = (): void => {
           step();
           setUp(is);
-          flushSync(() => stand((was) => ({ ...next(at, was), ...(entry ? { entry } : {}) })));
+          flushSync(() => stand((was) => ({ ...next(at, was, from), ...(entry ? { entry } : {}) })));
         };
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
@@ -393,9 +395,11 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   );
   const leave = useCallback(
     (to: Visit) => {
-      // It leads back to where they are now.
       const from = location.pathname + location.search + location.hash;
-      if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)), from);
+      // Signed in, they come to the room they pressed. Who closes the door is still where they are now.
+      if (closed(to))
+        return go({ room: 'door' }, () => history.pushState(null, '', signInAt(new URL(hrefOf(whereIs(to)), location.origin))), from);
+      // "Sign in" itself leads back to where they are now.
       if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)), from);
       // To the desk of a borrowed account they come with the trade they chose on Home.
       const asked = to.room === 'desk' && !to.market ? chosen.current?.borrowed?.asked.read() : undefined,
@@ -420,7 +424,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         to = from?.room === 'desk' ? from : room;
       go(to, () => history.replaceState(null, '', hrefOf(to)));
     }, [go, room]);
-  /** Signed in: back to where they were. `new` in what they come with says that the account was just made: whatever stands between that and a first room, stands here. */
+  /** Signed in: to the room they pressed, or back to where they were. `new` in what they come with says that the account was just made: whatever stands between that and a first room, stands here. */
   const goOn = useCallback(
     ({ back }: In) => {
       const to = back ?? hrefOf({ room: 'home' }),
