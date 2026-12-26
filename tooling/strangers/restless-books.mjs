@@ -115,7 +115,7 @@ export function strayOrders(orders, sends) {
   return found;
 }
 
-export async function accountOf({ page, ready, state, out, owner, fault, wait, ask, sends, rec, phone, look }) {
+export async function accountOf({ page, ready, state, out, owner, fault, wait, ask, sends, rec, phone, look, ctx, secondWindow }) {
   const at = (where) => atExchange(ready, where, owner);
   // The money, from the records alone.
   let book = null;
@@ -182,6 +182,36 @@ export async function accountOf({ page, ready, state, out, owner, fault, wait, a
     },
     words,
   ];
+  // What a second window does has to stand in the first one too, without a reload.
+  const openNow = (await at('/positions')).filter((p) => units(p.size) !== 0n);
+  if (secondWindow && !phone && stayed && openNow.length) {
+    await page.goto(`${ready.customerUrl}/home`, { waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
+    const other = await ctx.newPage();
+    try {
+      await other.goto(`${ready.customerUrl}/trade/futures`, { waitUntil: 'domcontentloaded', timeout: 25_000 });
+      sends.push({ at: Date.now(), name: 'Close all in the second window', review: '' });
+      await other.getByRole('button', { name: 'Close all', exact: true }).click({ timeout: 15_000 });
+      await other.getByRole('button', { name: /^Confirm/ }).click({ timeout: 15_000 });
+      for (let i = 0; i < 40 && (await at('/positions')).some((p) => units(p.size) !== 0n); i++) await wait(500);
+      if ((await at('/positions')).some((p) => units(p.size) !== 0n))
+        await fault('Close all left something open', { words: 'after 20 seconds', same: 'close all' });
+      else {
+        let off = '';
+        for (const until = Date.now() + 30_000; Date.now() < until; await wait(500)) {
+          off =
+            (await equity())((await ask(...total('Everything you have'))) ?? null) ||
+            ((await ask(() => /Open trades/.test(document.body.innerText))) ? 'the first window still lists open trades' : '');
+          if (!off) break;
+        }
+        if (off) await fault('the first window did not hear of the second', { words: off, same: 'second window', where: '/home' });
+        else rec.notes.secondWindow = 'heard';
+      }
+    } catch (e) {
+      rec.notes.secondWindow = String(e.message).split('\n')[0].slice(0, 160);
+    } finally {
+      await other.close().catch(() => {});
+    }
+  }
   if (stayed) await shown('/home', total('Everything you have'), equity, 'worth on Home');
   if (stayed && !phone) await shown('/money', total('All your money'), equity, 'worth on Money');
   if (!phone && (await ask(() => !document.documentElement.hasAttribute('data-phone')))) {

@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { frame, handles, look, signature, unframe } from './restless-eyes.mjs';
 import { accountOf } from './restless-books.mjs';
+import { livelyMarket } from './restless-market.mjs';
 import { PLANTS } from './restless-plants.mjs';
 import { scrubText } from './scrub.mjs';
 
@@ -139,7 +140,7 @@ async function mailedCode(outbox, email, ms = 40_000) {
 export async function play(
   browser,
   seed,
-  { ready, state, out, shape: wanted, kind: asked, steps: most = 60, plant = null, others, engine },
+  { ready, state, out, shape: wanted, kind: asked, steps: most = 60, plant = null, others, engine, market = null },
 ) {
   const d = dice(seed);
   const phoneOnly = d.chance(0.3);
@@ -161,9 +162,26 @@ export async function play(
     ['looks, then makes one', 2],
   ]);
   const kind = asked ?? drawn;
+  // Drawn apart, so that what a number presses stays what it was.
+  const more = dice(seed + 100_000);
+  const slow = engine !== 'webkit' && more.chance(0.12);
+  const secondWindow = more.chance(0.35);
   const began = Date.now();
   const at = () => +((Date.now() - began) / 1000).toFixed(1);
-  const rec = { seed, engine, os: process.platform, shape: shapeName, kind, plant, steps: [], faults: [], notes: {}, seconds: 0 };
+  const rec = {
+    seed,
+    engine,
+    os: process.platform,
+    shape: shapeName,
+    kind,
+    plant,
+    slow,
+    lively: Boolean(market),
+    steps: [],
+    faults: [],
+    notes: {},
+    seconds: 0,
+  };
   const dir = path.join(out, `s${String(seed).padStart(4, '0')}`);
   fs.mkdirSync(dir, { recursive: true });
 
@@ -200,6 +218,16 @@ export async function play(
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(12_000);
+  if (slow) {
+    const line = await ctx.newCDPSession(page);
+    await line.send('Network.enable');
+    await line.send('Network.emulateNetworkConditions', {
+      offline: false,
+      latency: 350,
+      downloadThroughput: 190_000,
+      uploadThroughput: 90_000,
+    });
+  }
   const who = {
     email: `restless-${seed}-${randomBytes(3).toString('hex')}@local-test.invalid`,
     password: `Restless-${randomBytes(9).toString('base64url')}`,
@@ -816,7 +844,24 @@ export async function play(
       online = true;
       await wayHome();
       await patience();
-      if (owner) await accountOf({ page, ready, state, out, owner, fault, wait, ask, sends, rec, phone: Boolean(shape.touch), look: see });
+      const sums = () =>
+        accountOf({
+          page,
+          ready,
+          state,
+          out,
+          owner,
+          fault,
+          wait,
+          ask,
+          sends,
+          rec,
+          phone: Boolean(shape.touch),
+          look: see,
+          ctx,
+          secondWindow,
+        });
+      if (owner) await (market ? market.stillFor(sums) : sums());
     }
   } catch (e) {
     rec.notes.broke = scrubText(String(e?.stack ?? e), hidden).slice(0, 600);
@@ -862,6 +907,7 @@ async function main() {
     await wait(3000);
   }
   let browser = await launch();
+  const market = arg('lively') ? livelyMarket(ready, dice(from)) : null;
   const others = new Map();
   const until = Date.now() + minutes * 60_000;
   const todo = (plants.length ? plants : [null]).flatMap((plant, k) =>
@@ -882,6 +928,7 @@ async function main() {
         plant,
         others,
         engine,
+        market,
       }).catch((e) => ({
         seed,
         faults: [],
@@ -899,6 +946,8 @@ async function main() {
     }
   };
   await Promise.all(Array.from({ length: atOnce }, worker));
+  await market?.stop();
+  if (market) console.log(`[restless] the market: ${JSON.stringify(market.did)}`);
   await Promise.race([browser.close().catch(() => {}), wait(8000)]);
   fs.writeFileSync(path.join(out, `sessions-${engine}-${process.platform}-${from}.json`), JSON.stringify(done));
   console.log(`[restless] ${done.length} of ${count} session(s), ${done.filter((r) => r.faults.length).length} with a fault`);

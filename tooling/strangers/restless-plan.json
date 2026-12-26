@@ -1,58 +1,22 @@
 {
   "runners": [
     {
-      "name": "windows 1",
+      "name": "lively windows",
       "os": "windows-latest",
       "engine": "chrome",
-      "args": "--from 101 --count 70 --at-once 3"
+      "args": "--lively 1 --from 2001 --count 24 --at-once 3"
     },
     {
-      "name": "windows 2",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--from 171 --count 70 --at-once 3"
-    },
-    {
-      "name": "windows 3",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--from 241 --count 70 --at-once 3"
-    },
-    {
-      "name": "windows 4",
-      "os": "windows-latest",
-      "engine": "chrome",
-      "args": "--from 311 --count 70 --at-once 3"
-    },
-    {
-      "name": "linux 1",
+      "name": "lively linux",
       "os": "ubuntu-24.04",
       "engine": "chrome",
-      "args": "--from 381 --count 60 --at-once 3"
+      "args": "--lively 1 --from 2025 --count 24 --at-once 3"
     },
     {
-      "name": "linux 2",
-      "os": "ubuntu-24.04",
-      "engine": "chrome",
-      "args": "--from 441 --count 60 --at-once 3"
-    },
-    {
-      "name": "linux safari",
-      "os": "ubuntu-24.04",
-      "engine": "webkit",
-      "args": "--from 501 --count 50 --at-once 3"
-    },
-    {
-      "name": "mac 1",
+      "name": "lively mac",
       "os": "macos-15",
       "engine": "webkit",
-      "args": "--from 551 --count 25 --at-once 2"
-    },
-    {
-      "name": "mac 2",
-      "os": "macos-15",
-      "engine": "webkit",
-      "args": "--from 576 --count 25 --at-once 2"
+      "args": "--lively 1 --from 2049 --count 12 --at-once 2"
     }
   ]
 }
