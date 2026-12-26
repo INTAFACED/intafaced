@@ -881,6 +881,79 @@ it('answers for the account on screen while somebody only looks at it, says whos
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
 });
 
+// Catches: "Yes. You have no open trades or orders right now." while Money says "$8,000 short", because Home was speaking of today's loss,
+// or had been told "Later" (both seen on the beta).
+it('says no while Money says the safe money is short, whatever Home speaks of, and offers what Money offers', () => {
+  const draft = { do: 'move', asset: 'USDC', amount: '6831.333', from: 'trading', to: 'wallet' } as const;
+  const short = {
+    target: '8000',
+    outsideSafe: '0',
+    shortfall: '8000',
+    inTransitToSafe: '0',
+    moveOffer: { amount: draft.amount, fee: '1', arrives: '6830.333', draft, coversAll: false },
+  } satisfies Partial<SafeMoneyStatus>;
+  const loss = {
+    moment: 'day',
+    words: 'You’ve lost $239.21 since 08:00 with no daily limit.',
+    button: 'Set $325 limit',
+    press: { open: 'day-limit', most: '325' },
+    until: null,
+  };
+  const money = vi.fn();
+  const ask = (question: string, status: Partial<SafeMoneyStatus>, line: unknown = null, more: Partial<Plug> = {}) => {
+    const plug = basePlug({
+      positions: live([]),
+      orders: live([]),
+      dangers: live([]),
+      holds: live([]),
+      money: partial<NonNullable<Plug['money']>>({ moves: live([]) }),
+      safeMoney: partial<NonNullable<Plug['safeMoney']>>({ status: live(partial<SafeMoneyStatus>(status)) }),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(line as never) }),
+      walkAway: live(partial<Leaving>({ walk: { is: 'go', words: 'You can go', line: '', fix: null } })),
+      ...more,
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, money }, { now: () => 5 });
+    box.open(question);
+    const row = box.read().rows[0]!;
+    if (row.acts?.[0]) box.run(row);
+    box.close();
+    return [row.title, row.acts?.map((one) => one.title)];
+  };
+  const no = ['No. Your safe money is $8,000 short.', ['Move $6,831.33']];
+  const nein = ['Nein. Deinem sicheren Geld fehlen 8.000 USD.', ['6.831,33 USD verschieben']];
+  const old = { moment: 'leave', words: 'Your trades can’t be read.', button: null, press: null, until: null, unread: true };
+  for (const line of [null, loss, old, { ...loss, press: null, until: 1 }]) {
+    for (const question of ['Am I safe?', 'Can I sleep?']) expect(ask(question, short, line), question).toEqual(no);
+    expect(ask('Bin ich sicher?', short, line)).toEqual(nein);
+  }
+  // The same words in German when Home does speak of it.
+  const own = { moment: 'start', urgency: 'safe-money', words: 'Your safe money is $8,000 short. Move it?', until: null, press: draft };
+  expect(ask('Bin ich sicher?', short, { ...own, button: 'Move $6,831.33' })).toEqual(nein);
+  expect(ask('Am I safe?', short, { ...own, button: 'Move $6,831.33' })).toEqual(no);
+  // Exactly what Money offers, through the same review.
+  expect(new Set(money.mock.calls.map(([one]) => JSON.stringify(one)))).toEqual(new Set([JSON.stringify(draft)]));
+  // Money has nothing to offer: still a no. And what is on its way is said.
+  expect(ask('Am I safe?', { ...short, moveOffer: null })).toEqual([no[0], []]);
+  expect(ask('Am I safe?', { ...short, shortfall: '0.001', inTransitToSafe: '2500', moveOffer: null })[0]).toBe(
+    'No. Your safe money is $0.01 short, with $2,500 already on its way.',
+  );
+  // The check of the open trades passed, and that alone is no yes either.
+  const covered = { positions: live([ethPos]) };
+  expect(ask('Can I sleep?', short, null, covered)).toEqual(no);
+  // A trade in danger comes first.
+  const bare = {
+    positions: live([{ ...ethPos, stop: null }]),
+    dangers: live([partial<Danger>({ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: null, fix: null })]),
+  };
+  expect(ask('Am I safe?', short, null, bare)[0]).toMatch(/^No\. .*ETH/);
+  // What Money doesn't call short is no reason for a no.
+  const whole = { ...short, outsideSafe: '8000', shortfall: '0', moveOffer: null };
+  expect(ask('Am I safe?', whole, loss)[0]).toBe('Yes. You have no open trades or orders right now.');
+  expect(ask('Am I safe?', { target: null, shortfall: null, moveOffer: null })[0]).toBe(
+    'Yes. You have no open trades or orders right now.',
+  );
+});
+
 // Catches: an expired, unread or changed safe-money offer opening a different move under an old button.
 it('only offers the current safe-money move, and never an external send or an unbounded amount', () => {
   const draft = { do: 'move', asset: 'USDC', amount: '8000', from: 'trading', to: 'wallet' } as const;

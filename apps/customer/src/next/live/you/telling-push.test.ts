@@ -245,4 +245,61 @@ describe('device push setup and cross-user isolation', () => {
     expect('value' in alertWays ? alertWays.value.map((w) => w.id) : []).toEqual(['here', 'email']);
     expect(await alerts.turn('push', true)).toMatchObject({ refused: 'next.alert_way' });
   });
+
+  it('gives the iPhone Home Screen step only on non-standalone iOS, stays clean on Android Chrome and iOS Home Screen, and adds the Brave restart note only on Brave', () => {
+    const probed = buildChannels(
+      [
+        { channel: 'email', configured: false, available: false },
+        { channel: 'push', configured: true, available: true },
+        { channel: 'sms', configured: false, available: false },
+      ],
+      [{ channel: 'push', muted: false }],
+      [],
+    );
+    const telegram: Told['telegram'] = { state: 'off', reason: 'notify.out_of_app_off' };
+    const rows: Told['rows'] = [];
+
+    const iphoneSafari: PushHost = {
+      navigator: {
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+        standalone: false,
+      },
+    };
+    const iosSafariWay = tellingOf({ channels: probed, rows, telegram }, null, iphoneSafari, false).ways.find((w) => w.way === 'push');
+    expect(iosSafariWay?.step).toContain('Add to Home Screen');
+    expect(iosSafariWay?.note).toBeUndefined();
+
+    const iphoneHomeScreen: PushHost = {
+      Notification: { permission: 'default', requestPermission: vi.fn(async () => 'granted') },
+      PushManager: {},
+      matchMedia: () => ({ matches: true }),
+      navigator: {
+        userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+        standalone: true,
+        serviceWorker: { register: vi.fn() },
+      },
+    };
+    const iosStandaloneWay = tellingOf({ channels: probed, rows, telegram }, null, iphoneHomeScreen, false).ways.find(
+      (w) => w.way === 'push',
+    );
+    expect(iosStandaloneWay?.step).toBeUndefined();
+    expect(iosStandaloneWay?.note).toBeUndefined();
+
+    const androidChrome: PushHost = {
+      Notification: { permission: 'default', requestPermission: vi.fn(async () => 'granted') },
+      PushManager: {},
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36',
+        serviceWorker: { register: vi.fn() },
+      },
+    };
+    const androidWay = tellingOf({ channels: probed, rows, telegram }, null, androidChrome, false).ways.find((w) => w.way === 'push');
+    expect(androidWay?.step).toBeUndefined();
+    expect(androidWay?.note).toBeUndefined();
+
+    const braveWay = tellingOf({ channels: probed, rows, telegram }, null, androidChrome, true).ways.find((w) => w.way === 'push');
+    expect(braveWay?.step).toBeUndefined();
+    expect(braveWay?.note).toBe('After a Brave restart, open INTAFACED once so alerts listen again.');
+  });
 });
