@@ -140,8 +140,8 @@ function GlassBody({
   useLines(plug);
   useLeft();
   // The extra market column must already have its place when the first chart is painted.
-  const [box, size] = useSize<HTMLDivElement>('before paint');
-  const [own, { h: room }] = useSize<HTMLDivElement>();
+  const [box, size] = useSize<HTMLDivElement>('before paint', 'home');
+  const [own, { h: room }] = useSize<HTMLDivElement>('observed', 'own');
   const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
   const lastTrades = useLastTrades(),
@@ -192,6 +192,7 @@ function GlassBody({
     <div
       className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length || expected ? '' : ' no-trades'}`}
       ref={box}
+      data-ahead="home"
       data-projecting={!!scenario || undefined}
       data-short-aside={(reading?.snapshot && few) || undefined}
     >
@@ -340,7 +341,7 @@ function GlassBody({
           mine={new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))])}
         />
       </div>
-      <div className="own" ref={own}>
+      <div className="own" ref={own} data-ahead="own">
         {visits ? null : (
           <Pane
             className={`coins${few ? ' few' : ''}`}
@@ -671,7 +672,7 @@ function Coming({
   /** From when they are, while the newest are read. */ from: string | undefined;
 }): JSX.Element {
   const plug = usePlug();
-  const [box, { h }] = useSize<HTMLDivElement>(),
+  const [box, { h }] = useSize<HTMLDivElement>('observed', 'coming'),
     open = useOpen(),
     fit = Math.max(3, Math.floor(h / 30));
   return (
@@ -682,7 +683,7 @@ function Coming({
       >
         Comes next
       </Title>
-      <div className="list" ref={box}>
+      <div className="list" ref={box} data-ahead="coming">
         {all.slice(0, fit).map((x) => (
           <Item key={x.id} to={x.page} className={`soon${x.until ? ' timed' : ''}`}>
             {x.face}
@@ -1096,7 +1097,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
     board = useKnown(plug.daily?.board),
     assets = useKnown(plug.daily?.assets),
     paths = useKnown(plug.daily?.paths?.('1D')),
-    [box, { h }] = useSize<HTMLDivElement>();
+    [box, { h }] = useSize<HTMLDivElement>('observed', busy ? 'busy' : 'movers');
   const list = useMemo(
     () =>
       (assets ?? [])
@@ -1119,7 +1120,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
       >
         {busy ? 'Traded most' : 'Moving most'}
       </Title>
-      <div className="list" ref={box}>
+      <div className="list" ref={box} data-ahead={busy ? 'busy' : 'movers'}>
         {list.slice(0, Math.max(3, Math.floor(h / 30))).map((a) => (
           <Item key={a.id} to={{ k: 'coin', id: a.id }} className="soon">
             <Face of={a.symbol} share={a.group === 'stock'} />
@@ -1149,17 +1150,23 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
   );
 }
 /** For who owns little yet: the coins most people begin with, one press from buying. */
-export function Offers({ has }: { has: readonly string[] }): JSX.Element {
+export function Offers({
+  has,
+  ahead,
+}: {
+  has: readonly string[];
+  /** Its box, where the room is built ahead. */ ahead?: string;
+}): JSX.Element {
   const plug = usePlug(),
     assets = useKnown(plug.daily?.assets),
     board = useKnown(plug.daily?.board),
     paths = useKnown(plug.daily?.paths?.('1D')),
-    [box, { h }] = useSize<HTMLDivElement>(),
+    [box, { h }] = useSize<HTMLDivElement>('observed', ahead),
     list = useKept([assets, board, has.join()], () =>
       biggest(assets ?? [], (a) => toPixel(board?.rows[a.id]?.volume ?? '0')).filter((a) => !has.includes(a.symbol)),
     );
   return (
-    <div className="list" ref={box}>
+    <div className="list" ref={box} data-ahead={ahead}>
       {list.slice(0, Math.max(3, Math.floor(h / 34))).map((a) => (
         <Item key={a.id} to={{ k: 'swap', id: a.id, way: 'buy' }} className="have">
           <Face of={a.symbol} />
@@ -1186,6 +1193,6 @@ export function Offers({ has }: { has: readonly string[] }): JSX.Element {
 const Offer = ({ has }: { has: readonly string[] }): JSX.Element => (
   <Pane className="offer" label="Coins you can own">
     <Title>Coins you can own</Title>
-    <Offers has={has} />
+    <Offers has={has} ahead="offers" />
   </Pane>
 );

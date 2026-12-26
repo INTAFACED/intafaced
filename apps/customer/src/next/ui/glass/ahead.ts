@@ -8,6 +8,7 @@
  * it, and no other code meets it.
  */
 import { sleep } from '@intafaced/contracts/sleep';
+import { measured } from '../../base/boxes-ahead.tsx';
 import { drawAhead, stands } from './liquid.ts';
 import { look } from './tone.ts';
 
@@ -31,30 +32,53 @@ const partsOf = (home: HTMLElement): Element[] =>
     .filter((el) => !hidden(el));
 
 /** `size`: how large Home will be drawn, `now`: how large the page is drawn at this moment. */
-function copyOf(
-  home: HTMLElement,
-  size: number,
-  now: number,
-): { frame: HTMLElement; copy: HTMLElement; parts: readonly Element[]; dressed: Promise<unknown> } {
+function frameFor(size: number, now: number): { frame: HTMLElement; take(home: HTMLElement): HTMLElement; dressed: Promise<unknown> } {
   const frame = document.createElement('div'),
     within = frame.attachShadow({ mode: 'closed' }),
-    copy = home.cloneNode(true) as HTMLElement,
     [w, h] = [Math.round(innerWidth / size), Math.round(innerHeight / size)];
   frame.inert = true;
   frame.setAttribute('aria-hidden', 'true');
   // Nothing at all would not be drawn. A thousandth of it is, and changes no dot of the screen. Its edge is cut as that of the desk that is folded away.
   frame.style.cssText = `position:fixed;inset:0;z-index:98;opacity:0.001;pointer-events:none;contain:strict;zoom:${size / now};--vw:calc(1vw / ${size});--vh:calc(1vh / ${size});clip-path:path("M0 0H1V1H0ZM2 0H${w}V${h}H2Z")`;
   const sheets = [...document.querySelectorAll('link[rel=stylesheet], style')].map((sheet) => sheet.cloneNode(true) as HTMLElement);
-  const parts = partsOf(copy);
-  copy.style.removeProperty('display');
-  for (const el of copy.children) (el as HTMLElement).style.display = 'none';
-  within.append(...sheets, copy);
+  within.append(...sheets);
   document.body.append(frame);
   // Their files are here already: the page itself is dressed with them.
   const come = sheets
     .filter((sheet) => sheet instanceof HTMLLinkElement)
     .map((sheet) => new Promise((go) => ['load', 'error'].forEach((what) => sheet.addEventListener(what, go, { once: true }))));
-  return { frame, copy, parts, dressed: Promise.all(come) };
+  let copy: HTMLElement | null = null;
+  return {
+    frame,
+    take(home) {
+      copy?.remove();
+      copy = home.cloneNode(true) as HTMLElement;
+      copy.style.removeProperty('display');
+      within.append(copy);
+      return copy;
+    },
+    dressed: Promise.all(come),
+  };
+}
+/**
+ * A hidden Home doesn't know how large it will be, so its lists hold three lines each. The copy knows, and Home is told: then all of its lines are there,
+ * with their signs, before anybody comes.
+ */
+async function fill(home: HTMLElement, copy: HTMLElement): Promise<void> {
+  const boxes = [...copy.querySelectorAll<HTMLElement>('[data-ahead]')].map(
+    (el) => [el.dataset['ahead']!, { w: el.clientWidth, h: el.clientHeight }] as const,
+  );
+  await new Promise<void>((go) => {
+    const come = new MutationObserver(() => end()),
+      late = setTimeout(() => end(), 1_000),
+      end = (): void => {
+        clearTimeout(late);
+        come.disconnect();
+        go();
+      };
+    come.observe(home, { childList: true, subtree: true });
+    measured(Object.fromEntries(boxes));
+  });
 }
 /** Of the whole copy only this part stands. */
 function showOnly(copy: HTMLElement, part: Element): void {
@@ -90,10 +114,18 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
   await document.fonts?.load('500 14px Glass').catch(() => undefined);
   await free();
   if (gone()) return;
-  const { frame, copy, parts, dressed } = copyOf(home, size, Number(document.documentElement.style.zoom) || 1),
+  const { frame, take, dressed } = frameFor(size, Number(document.documentElement.style.zoom) || 1),
     away = (): void => frame.remove();
   over.addEventListener('abort', away, { once: true });
   await Promise.race([dressed, sleep(1_000)]);
+  await free();
+  if (gone()) return away();
+  await fill(home, take(home));
+  await free();
+  if (gone()) return away();
+  const copy = take(home),
+    parts = partsOf(copy);
+  for (const el of copy.children) (el as HTMLElement).style.display = 'none';
   for (const part of parts) {
     await free();
     if (gone()) break;

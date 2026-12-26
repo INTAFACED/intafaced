@@ -1,5 +1,9 @@
 // @vitest-environment happy-dom
+import { Activity, act, createElement as h } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { BoxesAhead } from '../../base/boxes-ahead.tsx';
+import { useSize } from '../columns/kit.tsx';
 import { getReady } from './ahead.ts';
 import { startLiquid, type Liquid } from './liquid.ts';
 import { look } from './tone.ts';
@@ -10,6 +14,8 @@ afterEach(() => {
   document.body.innerHTML = '';
   document.documentElement.removeAttribute('style');
 });
+
+const alone = (on: boolean): void => void ((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = on);
 
 /** Home as the page builds it behind the desk: all of it there, and hidden. */
 function built(): { ink: HTMLCanvasElement; home: HTMLElement; asked: Record<string, number> } {
@@ -122,4 +128,43 @@ it('it waits for a hand that rests, and all of it is gone the moment somebody go
   expect(document.body.innerHTML).toBe(before);
   expect(asked['linkProgram']).toBeUndefined();
   vi.useRealTimers();
+});
+
+// Catches: a Home built ahead with three lines in each of its lists, because a hidden one has no size: the others and their signs then came in the fold.
+it('a list of the hidden Home holds all of its lines before anybody sees it', async () => {
+  vi.stubGlobal('requestIdleCallback', (go: () => void) => setTimeout(go, 0));
+  vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0));
+  Object.defineProperty(document, 'fonts', { configurable: true, value: { load: async () => [] } });
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  let drawn = 0;
+  const List = () => {
+    const [box, { h: high }] = useSize<HTMLDivElement>('list');
+    drawn += 1;
+    return h(
+      'div',
+      { ref: box, 'data-ahead': 'list' },
+      Array.from({ length: Math.max(3, Math.floor(high / 30)) }, (_, i) => h('p', { key: i })),
+    );
+  };
+  document.body.innerHTML = '<div></div>';
+  const root = createRoot(document.body.firstElementChild!),
+    home = h('div', { className: 'glass' }, h(List)),
+    show = (mode: 'hidden' | 'visible') =>
+      act(async () => root.render(h(BoxesAhead, null, h(Activity, { mode }, h('canvas', { className: 'pool' }), home))));
+  alone(true);
+  await show('hidden');
+  const lines = (): number => document.querySelectorAll('.glass p').length,
+    over = new AbortController();
+  expect(lines()).toBe(3);
+  // Enough of it: what is drawn after that needs a real canvas.
+  alone(false);
+  const all = getReady(1, over.signal).catch(() => undefined);
+  await vi.waitFor(() => expect(lines()).toBe(20));
+  over.abort();
+  await all;
+  alone(true);
+  const before = drawn;
+  await show('visible');
+  expect([lines(), drawn - before]).toEqual([20, 0]);
+  await act(async () => root.unmount());
 });

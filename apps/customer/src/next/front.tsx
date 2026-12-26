@@ -32,6 +32,7 @@ import { openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { Settled } from './base/way';
+import { BoxesAhead } from './base/boxes-ahead';
 import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
@@ -529,17 +530,19 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
               </Activity>
             ) : null}
             {keptNow.home && Home ? (
-              <Activity key={`home:${person}`} mode={now.is === 'home' ? 'visible' : 'hidden'}>
-                <Home
-                  {...house}
-                  scope={scope}
-                  at={now.is === 'home' ? now.room : lastHomeRoom.current}
-                  href={hrefOf}
-                  elsewhere={closed}
-                  ahead={ahead}
-                  under={now.is === 'home' ? atDoor : false}
-                />
-              </Activity>
+              <BoxesAhead key={`home:${person}`}>
+                <Activity mode={now.is === 'home' ? 'visible' : 'hidden'}>
+                  <Home
+                    {...house}
+                    scope={scope}
+                    at={now.is === 'home' ? now.room : lastHomeRoom.current}
+                    href={hrefOf}
+                    elsewhere={closed}
+                    ahead={ahead}
+                    under={now.is === 'home' ? atDoor : false}
+                  />
+                </Activity>
+              </BoxesAhead>
             ) : null}
           </>
         )}
