@@ -2956,7 +2956,16 @@
     display: none;
   }
 }
+@container order (min-height: 1080px) {
+  .summit .ticket .lastWeek .snapshotCurve {
+    max-height: 440px;
+  }
+}
 @container order (max-height: 1079.9px) {
+  /* The days are for a tall window: a lower one is full without them. */
+  .summit .ticket .dailyRange {
+    display: none;
+  }
   /* Without an amount no level has a result yet: its place would stand blank under the last week. */
   .summit .ticket .orderForm:has(> .lastWeek) > .ladderStudy:not(.expanded) {
     display: none;
