@@ -579,7 +579,7 @@ export function makeGroup() {
         h(
           'p.said',
           null,
-          `${t.about ? 'It moves once an hour. ' : 'Fewer than five people have traded today. '}The exact amount stands here when the day closes, about ${closes()}, next to what ${exchange()} credited.${runs()}`,
+          `${t.about ? 'It moves once an hour. ' : 'Once five of your members traded, today gets a rounded number too, at each full hour. '}The exact amount stands here when the day closes, about ${closes()}, next to what ${exchange()} credited.${runs()}`,
         ),
         acts,
         claim,

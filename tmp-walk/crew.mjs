@@ -1,5 +1,5 @@
 import { wait, walk } from './lib.mjs';
-for (const size of ['laptop', 'phone'])
+for (const size of ['laptop', 'phone'].filter((x) => !process.argv[2] || x === process.argv[2]))
   await walk(size, 'crew', async (w) => {
     const { p, ok, btn, shot, text, until } = w;
     await w.lead('Night Shift'); await until('the group', async () => (await text('.hero h1')).startsWith('Night Shift'));
