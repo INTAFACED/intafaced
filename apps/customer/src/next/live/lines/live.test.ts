@@ -142,7 +142,7 @@ describe('createLines live engine', () => {
     expect(first.is).toBe('known');
     if (first.is === 'known') {
       expect(first.value?.moment).toBe('leave');
-      expect(first.value?.words).toContain('BTC has no stop');
+      expect(first.value?.words).toContain('would close your BTC trade');
     }
 
     // Delivered exactly once while hidden + permitted.

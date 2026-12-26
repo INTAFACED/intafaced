@@ -25,11 +25,13 @@ import { useBorrowed } from './base/borrowed';
 import { DeskEntry, listenForSearch, listenForSide, searchLine, type Entry } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
+import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { lendFold } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
+import { fold } from './enter/fold';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -76,7 +78,7 @@ const bring = <K extends NextPage>(is: K): Promise<void> => {
     }));
 };
 /** The desk's own first reads and drawing go before it. */
-const DOOR_AFTER_MS = 1_500;
+const REST_AFTER_MS = 1_500;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -174,8 +176,8 @@ function Picking({ plug }: { plug: Plug }) {
 }
 const reload = (): void => location.reload();
 /** Nobody stays in a room that holds only what is somebody's own. */
-const leaveAccount = (): void =>
-  void signOut().then(() => {
+const leaveAccount = (plug: Plug): void =>
+  void (plug.person?.can('sign out') ? plug.person.do({ do: 'sign out' }) : signOut()).then(() => {
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
@@ -264,14 +266,16 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       gone = true;
     };
   }, [first, missing]);
-  // Whoever isn't signed in may press "Sign in" next: the form's files come once the desk stands, and never before it.
+  // Whoever isn't signed in may press "Sign in" next, and anybody may go Home: those files come once the desk stands, and never before it.
   const visits = usePart(plug.who, (who) => who.as === 'visitor'),
-    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known' && visits.value;
+    readies = now.is === 'desk' && !missing && !atDoor && visits.is === 'known',
+    visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
-    const soon = setTimeout(() => void bring('door').catch(() => undefined), DOOR_AFTER_MS);
+    const home = (): Promise<void> => bring('home').catch(() => undefined),
+      soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()), REST_AFTER_MS);
     return () => clearTimeout(soon);
-  }, [readies]);
+  }, [readies, visitor]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay(),
@@ -347,6 +351,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
       // A key normally ends the reveal. If it arrived during the import, or the browser itself already showed the way there, nothing is left to animate.
+      if (way === 'out' && !shown && outcomeWaits() && fold(change, FIRST.home)) return;
       if (!between.current?.go(shown || entry?.hasSide() ? null : way, change)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
@@ -433,6 +438,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     if (at.market) {
       const url = new URL(location.href);
       url.searchParams.set('symbol', at.market);
+      if (at.part !== 'stop') url.searchParams.delete('stop');
       history.replaceState(history.state, '', url);
     }
     stand((was) => ({ ...was, at }));
@@ -457,7 +463,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       window.removeEventListener('resize', resized);
     };
   }, [go]);
-  const house = useMemo(() => ({ plug, leave, out: leaveAccount }), [plug, leave]);
+  const out = useCallback(() => leaveAccount(plug), [plug]);
+  const house = useMemo(() => ({ plug, leave, out }), [plug, leave, out]);
   return (
     <>
       {late ? <Waiting files askNow={reload} /> : null}
@@ -477,6 +484,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
                     bolder
                     at={lastDeskAt.current}
                     here={moved}
+                    ahead={ahead}
                     under={now.is === 'desk' && atDoor}
                   />
                 </DeskEntry.Provider>

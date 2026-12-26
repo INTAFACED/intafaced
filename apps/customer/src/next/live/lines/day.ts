@@ -192,7 +192,8 @@ export function day(facts: Facts): Line | null {
   if (safeReserved === null) return null;
 
   const suggested = suggestDayLimit(account.equity, safeReserved);
-  if (suggested === null) return null;
+  // One that is passed already would stop every new trade the moment it is set, and the button doesn't say that.
+  if (suggested === null || cmp(lostToday, suggested) >= 0) return null;
 
   const until = Number.isFinite(rules.today.until) && rules.today.until > facts.now ? rules.today.until : nextUtcDay(facts.now);
 

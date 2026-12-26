@@ -109,12 +109,89 @@ describe('leave ("Before you go")', () => {
       expect(isValidLine(line!, now)).toBe(true);
       expect(line!.moment).toBe('leave');
       expect(line!.urgency).toBe('unprotected');
-      // 0.2 * 90000 = $18,000 * 14% = $2,520 (strictly under the $4,189.41 liquidation cap).
-      expect(line!.words).toBe('BTC has no stop. Its worst day this year would cost you $2,520.');
+      // 0.2 * 90000 = $18,000 * 14% = $2,520 (strictly under the $4,189.41 liquidation cap; 14% >= 6.33% room -> closes trade).
+      expect(line!.words).toBe('BTC’s worst day this year would close your trade, costing $2,520.');
       expect(line!.button).toBe('Add a stop');
       expect(line!.press).toEqual(danger.fix);
       expect(line!.stake).toBe('2520');
     }
+  });
+
+  it('stays quiet for a bare trade whose worst day this year would not force-close it (REPLAY no_stop_prod_wd_liq), even with a walk protect fix', () => {
+    // Liquidation 26% away, BTC worst day 21.07% -> worst day does NOT close it by force -> quiet proactively.
+    const safeBare = makePosition({ liquidation: '66600', room: '0.26' });
+    const quiet = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [safeBare] },
+        dangers: {
+          is: 'known',
+          at: MORNING,
+          value: [
+            {
+              kind: 'no stop',
+              market: 'BTC-PERP',
+              words: 'BTC has no stop.',
+              cost: '4189.41',
+              when: 'at worst, if it falls 26%',
+              fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
+            },
+          ],
+        },
+        walk: {
+          is: 'known',
+          at: MORNING,
+          value: {
+            is: 'not yet',
+            words: 'Not yet',
+            line: 'BTC has no stop.',
+            fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
+          },
+        },
+        worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
+      }),
+    );
+    expect(quiet).toBeNull();
+
+    // Also stays silent when walk has no fix (e.g. closed market) for that silenced bare trade.
+    expect(
+      leave(
+        baseFacts({
+          positions: { is: 'known', at: MORNING, value: [safeBare] },
+          walk: {
+            is: 'known',
+            at: MORNING,
+            value: { is: 'not yet', words: 'Not yet', line: 'BTC has no stop.', fix: null },
+          },
+          worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
+        }),
+      ),
+    ).toBeNull();
+
+    // No liquidation price at all (1x spot-equivalent) -> quiet proactively.
+    const noLiq = makePosition({ liquidation: null, room: null, noLiquidation: true });
+    expect(
+      leave(
+        baseFacts({
+          positions: { is: 'known', at: MORNING, value: [noLiq] },
+          worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
+        }),
+      ),
+    ).toBeNull();
+
+    // Partial stop, late stop, fired stop, and unread guards STILL speak even when liquidation is 40% away.
+    const safePart = makePosition({
+      liquidation: '54000',
+      room: '0.40',
+      stop: { orderId: 's1', trigger: '88000', result: null, open: null, covers: '0.4', bare: '0.12' },
+    });
+    expect(
+      leave(
+        baseFacts({
+          positions: { is: 'known', at: MORNING, value: [safePart] },
+          worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
+        }),
+      )?.button,
+    ).toBe('Cover it');
   });
 
   it('names the 10% move explicitly when daily history cannot be read, and caps at what can really be lost', () => {
@@ -126,9 +203,9 @@ describe('leave ("Before you go")', () => {
     );
     expect(line).not.toBeNull();
     expect(isValidLine(line!, MORNING)).toBe(true);
-    // 10% of $18,000 = $1,800 (under $10,000 cross equity).
+    // 10% of $18,000 = $1,800 (under $10,000 cross equity; 10% >= 6.33% room -> closes trade).
     expect(line!.stake).toBe('1800');
-    expect(line!.words).toBe('BTC has no stop. A 10% fall would cost you $1,800.');
+    expect(line!.words).toBe('A 10% fall would close your BTC trade, costing $1,800.');
     expect(line!.press).toMatchObject({ do: 'protect', market: 'BTC-PERP', target: 'keep' });
 
     // Tight cross equity ($900) caps the 10% fall strictly so it never exceeds what can really be lost.
@@ -143,7 +220,7 @@ describe('leave ("Before you go")', () => {
       }),
     );
     expect(capped!.stake).toBe('900');
-    expect(capped!.words).toBe('BTC has no stop. A 10% fall would cost you $900.');
+    expect(capped!.words).toBe('A 10% fall would close your BTC trade, costing $900.');
   });
 
   it('handles partial stops, late stops, fired stops, and picks the largest exact stake first', () => {

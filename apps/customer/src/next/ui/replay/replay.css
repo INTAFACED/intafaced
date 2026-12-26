@@ -1142,9 +1142,43 @@
   flex: 1;
 }
 
-/* Phone T0 chart & ticket */
+/* Phone T0 chart & ticket: the chart takes the height that is left, and the choices stand just above the lower edge. */
+.ph .rp-ph-pane {
+  padding: 14px 16px;
+}
+.ph .rp-state-pane {
+  padding-bottom: 24px;
+}
+/* No dock stands here, so nothing fades out above it. */
+.ph .scene:has(.rp-mobile-ticket)::after {
+  display: none;
+}
+.rp-ph-room:has(.rp-mobile-ticket) {
+  min-height: 100dvh;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.rp-ph-stack:has(.rp-mobile-ticket) {
+  flex: 1;
+}
+.ph .rp-ph-pane:has(.rp-t0-chart) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
 .rp-t0-chart {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   margin-top: 10px;
+}
+.rp-t0-box {
+  flex: 1 1 176px;
+  height: auto;
+  min-height: 176px;
+}
+.rp-t0-box svg {
+  position: absolute;
+  inset: 0;
 }
 
 .rp-t0-head {
@@ -1382,4 +1416,76 @@
   background: rgba(var(--g0), 0.65);
   color: var(--w1);
   font-size: 12.5px;
+}
+
+/* ---- One market: the minutes and what the two outcomes did ---- */
+.rp-done-grid.is-single {
+  grid-template-columns: minmax(0, 1fr) clamp(380px, 31%, 760px);
+}
+.is-tall .rp-done-hero {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.is-tall .rp-done-chart {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 90px;
+}
+.is-tall .rp-done-breakdown {
+  flex: none;
+}
+.is-tall .rp-done-hero-top {
+  flex: none;
+}
+.rp-minutes {
+  min-height: 0;
+  padding-bottom: 10px;
+}
+.rp-minutes .rp-mini-body {
+  flex: 1 1 0;
+  min-height: 150px;
+}
+/* Several markets: their list on top, and below it the minutes of the one that moved the difference most. */
+.rp-done-right .rp-mkt-list {
+  flex: 0 1 auto;
+  max-height: 34%;
+}
+.rp-done-right .rp-mkt-list + .title {
+  border-top: 1px solid var(--hair);
+}
+.rp-did {
+  flex: 0 1 auto;
+  min-height: 72px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  margin-top: 6px;
+  border-top: 1px solid var(--hair);
+}
+.rp-did-list {
+  padding: 0 18px;
+}
+.rp-did section + section {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hair);
+}
+.rp-did-name,
+.rp-did-row {
+  display: grid;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 12px;
+  line-height: 17px;
+  padding: 2px 0;
+}
+.rp-did-name {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rp-did-name b {
+  color: var(--w1);
+  font-weight: 560;
+}
+.rp-did-row {
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  color: var(--w2);
 }

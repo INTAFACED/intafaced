@@ -371,6 +371,7 @@ export function positionOf(
     paid,
     ...(sum?.parted ? { taken: sum.realised } : {}),
     openedAt: sum?.from ?? null,
+    ...(sum?.ours ? { sentHere: true } : {}),
     ...(unread.length > 0 ? { unread } : {}),
   };
 }

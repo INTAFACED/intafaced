@@ -1,7 +1,8 @@
 import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
-import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useReading } from '../first/book.tsx';
+import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useCopiedAt, useReading } from '../first/book.tsx';
+import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
@@ -9,7 +10,7 @@ import { memo, useContext, useMemo, useState, useRef, type CSSProperties, type J
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
@@ -130,7 +131,8 @@ function GlassBody({
   under: boolean;
   onLead: ((market: string) => void) | undefined;
 }): JSX.Element {
-  const reading = useReading();
+  const reading = useReading(),
+    copiedAt = useCopiedAt();
   const plug = usePlug(),
     open = useOpen();
 
@@ -152,6 +154,7 @@ function GlassBody({
     rawOneLine = useHomeOneLine(plug),
     oneLineMode = Boolean(plug.lines?.on) && !reading?.snapshot && !visits && !scenario,
     [laterId, setLaterId] = useState<string | null>(null),
+    pushOffer = usePushOffer(plug),
     oneLine = oneLineMode && rawOneLine && laterId !== rawOneLine.id ? rawOneLine : null,
     next = reading?.snapshot ? [] : soon(last ? asSeen(plug) : plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
@@ -163,7 +166,10 @@ function GlassBody({
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
     /** What stands there is from the last visit, and the newest is on its way. */
     again = !!holdings?.length && [plug.holdings, plug.account].some((one) => one.read().is === 'loading'),
-    trades = [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value));
+    trades = ownFirst(
+      [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+      copiedAt,
+    );
   // Somebody who has just signed in stands in this same Home: what a visitor saw stays where it is until their own is read.
   const comesIn = useRef(false);
   comesIn.current = visits || (comesIn.current && (holdings === null || positions === null));
@@ -234,11 +240,19 @@ function GlassBody({
             {oneLineMode ? (
               <>
                 {oneLine ? (
-                  <OneLineNeed line={oneLine} onLater={setLaterId} />
+                  <OneLineNeed
+                    line={oneLine}
+                    onLater={(line) => {
+                      setLaterId(line.id);
+                      pushOffer.afterLater(line);
+                    }}
+                  />
+                ) : pushOffer.open ? (
+                  <PushOfferNeed offer={pushOffer} />
                 ) : need.length || (!first.visible && calm) ? (
                   <Needs all={need} />
                 ) : null}
-                {first.visible && !trades.length && !need.length && !oneLine ? (
+                {first.visible && !trades.length && !need.length && !oneLine && !pushOffer.open ? (
                   <Pane label="Your money">
                     <Balance />
                   </Pane>
@@ -469,7 +483,7 @@ function CalmLeaving({ why }: { why: string | null }): JSX.Element {
     leaving = useKnown(why ? undefined : plug.leaving);
   return <p className="words">{why ?? leaving?.words ?? (plug.money ? 'Nothing of yours waits.' : 'None of your trades needs you.')}</p>;
 }
-function OneLineNeed({ line, onLater }: { line: Line; onLater: (id: string) => void }): JSX.Element {
+function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => void }): JSX.Element {
   const plug = usePlug();
   const open = useOpen();
   const house = useContext(HouseIs);
@@ -496,7 +510,7 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (id: string) => v
               type="button"
               className="dim"
               onClick={() => {
-                onLater(line.id);
+                onLater(line);
                 plug.lines?.ignore(line);
               }}
             >
@@ -514,6 +528,54 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (id: string) => v
             {line.button}
           </button>
         ) : null}
+      </div>
+    </Pane>
+  );
+}
+function PushOfferNeed({ offer }: { offer: PushOfferState }): JSX.Element {
+  const [code, setCode] = useState('');
+  return (
+    <Pane className="needs warm one-line-pane" needs label="Needs you">
+      <Title
+        more={
+          <button type="button" className="dim" onClick={offer.dismiss}>
+            Not now
+          </button>
+        }
+      >
+        Needs you
+      </Title>
+      <div className="one-line-body">
+        <p className="one-line-copy">{offer.words}</p>
+        {offer.note ? <p className="words">{offer.note}</p> : null}
+        {offer.needsCode ? (
+          <form
+            className="one-line-body"
+            onSubmit={(e) => {
+              e.preventDefault();
+              offer.confirm(code);
+            }}
+          >
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="6-digit code"
+              aria-label="6-digit verification code"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              disabled={offer.busy}
+            />
+            <button type="submit" className="press one-line-cta" disabled={offer.busy || code.trim().length < 6}>
+              {offer.busy ? 'Confirming…' : 'Confirm'}
+            </button>
+          </form>
+        ) : (
+          <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
+            {offer.busy ? 'Turning on…' : 'Allow alerts'}
+          </button>
+        )}
       </div>
     </Pane>
   );
@@ -755,13 +817,14 @@ const lengthOf = (p: Position): number => `${p.side} ${p.leverage}×, ${cash(p.v
 const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   const reading = useReading(),
+    copiedAt = useCopiedAt(),
     scenario = useScenario(),
     projected = scenario ? scenario.result?.ends.get(id) : reading?.projected(id);
   const plug = usePlug(),
     of = (): Position | undefined => known(plug.positions.read())?.find((x) => x.market === id),
     b = baseOf(plug, id),
     then = useWould((t) => t.trades.get(id));
-  const [side, lever, worth, made, madeIs, share_, shareIs] = said(
+  const [side, lever, worth, made, madeIs, share_, shareIs, yours] = said(
     usePart(plug.positions, (all) => {
       const p = all.find((x) => x.market === id);
       return p
@@ -773,6 +836,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
             tone(p.profit),
             p.share ? pct(p.share, 1) : '',
             p.share ? tone(p.share, 3) : '',
+            openedHere(p, copiedAt) ? 'yours' : '',
           ].join('|')
         : '';
     }),
@@ -786,7 +850,10 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     >
       <Face of={b} share={share(plug, id)} />
       <span className="name">
-        <b>{b}</b>
+        <b>
+          {b}
+          {yours ? <i className="ft-yours">By you</i> : null}
+        </b>
         <small>
           {side ? (
             <>

@@ -2,12 +2,22 @@
  * Both futures room — lives inside Home's Night liquid glass (`ui/glass`) on desktop
  * and `ui/phone` on phone. Desk stays pure Desk with one quiet top line while picking a decision.
  */
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ProductProps } from '../../base/house';
 import { foldDesk } from '../../base/fold-desk';
 import { still } from '../../base/known';
-import { doneRecorded, recordedSession, takenOver } from '../../base/recorded';
+import {
+  doneRecorded,
+  handedOver,
+  outcomeHere,
+  recordedOn,
+  recordedSession,
+  runRecorded,
+  standOn,
+  type Outcome,
+} from '../../base/recorded';
+import { firstLook } from '../../base/first-look';
 import { useLive } from '../../base/use-live';
 import type { Live, Plug } from '../../plug';
 import type { Book as BorrowedBook, CopyNow } from '../../plug/copy';
@@ -125,17 +135,16 @@ export function ReplayRoom({
   targetRef.current = accountTarget;
 
   const [summaries, setSummaries] = useState<readonly ReplayScenarioSummary[]>([]);
-  /** The trade somebody took over on the desk. It is loaded already, so this room begins on it. */
-  const [handed] = useState<ReplayScenarioPublic | null>(() => {
-    const id = replay ? takenOver() : null,
-      session = replay && id ? recordedSession(replay).read() : null;
-    return session && 'value' in session && session.value.id === id ? session.value : null;
-  });
-  const [scenario, setScenario] = useState<ReplayScenarioPublic | null>(handed);
+  /** What somebody decided on the desk. It has run already, so this room begins on its outcome. */
+  const [handed, setHanded] = useState<Outcome | null>(() => (replay && !phone ? handedOver() : null));
+  /** The page was loaded again on an outcome: the same decision runs again and ends to the cent as it did. */
+  const [returned, setReturned] = useState(() => (replay && !phone && !handed && recordedOn() ? outcomeHere() : null));
+  const fromDesk = handed !== null || returned != null;
+  const [scenario, setScenario] = useState<ReplayScenarioPublic | null>(handed?.scenario ?? null);
   const [ownAccount, setOwnAccount] = useState<boolean>(false);
-  const [selectedSymbol, setSelectedSymbol] = useState<string>(handed?.primaryMarket ?? 'BTC-PERP');
-  const [result, setResult] = useState<ReplayRunResult | null>(null);
-  const [lastDecision, setLastDecision] = useState<ReplayDecision>(null);
+  const [selectedSymbol, setSelectedSymbol] = useState<string>(handed?.scenario.primaryMarket ?? 'BTC-PERP');
+  const [result, setResult] = useState<ReplayRunResult | null>(handed?.result ?? null);
+  const [lastDecision, setLastDecision] = useState<ReplayDecision>(handed?.decision ?? null);
   const [loading, setLoading] = useState<boolean>(!handed);
   const [lookingUp, setLookingUp] = useState<boolean>(false);
   const [lookupPhase, setLookupPhase] = useState<string>('');
@@ -145,7 +154,7 @@ export function ReplayRoom({
   const [addrWarn, setAddrWarn] = useState<string>('');
   const [infoOpen, setInfoOpen] = useState<boolean>(false);
   const [addressDraft, setAddressDraft] = useState<string>('');
-  const selectedByVisitor = useRef(handed !== null);
+  const selectedByVisitor = useRef(fromDesk);
   const loadedTargetKey = useRef<string | null>(null);
   const prevTargetKey = useRef<string>(targetKey);
   const requestGen = useRef(0);
@@ -269,6 +278,8 @@ export function ReplayRoom({
   // Never show a sample first when the person's own, read, or copied account exists.
   // Keyed by targetKey so switching accounts on Home (including phone <Activity>) clears the previous replay cleanly.
   useEffect(() => {
+    // Whose account this is was only now read. The outcome that stands here is nobody's, so it stays.
+    if (fromDesk && prevTargetKey.current === 'waiting') prevTargetKey.current = targetKey;
     if (prevTargetKey.current !== targetKey) {
       prevTargetKey.current = targetKey;
       loadedTargetKey.current = null;
@@ -495,7 +506,7 @@ export function ReplayRoom({
       setLookupPhase('');
       setLoading(false);
     };
-  }, [replay, targetKey, hasBooks]);
+  }, [replay, targetKey, hasBooks, fromDesk]);
 
   const runDecision = useCallback(
     async (decisionB: ReplayDecision, decisionA: ReplayDecision = null) => {
@@ -541,6 +552,56 @@ export function ReplayRoom({
     [replay, scenario, loading, lookingUp],
   );
 
+  // They came from the desk again, with another decision, while this room was only out of sight.
+  useLayoutEffect(() => {
+    const it = replay && !phone ? handedOver() : null;
+    if (!it) return;
+    selectedByVisitor.current = true;
+    setHanded(it);
+    setReturned(null);
+    setScenario(it.scenario);
+    setSelectedSymbol(it.scenario.primaryMarket);
+    setLastDecision(it.decision);
+    setResult(it.result);
+    setLoading(false);
+    setError('');
+  }, [replay, phone]);
+  // The page of this outcome keeps the decision, not the figures: loaded again, the same ten minutes run again.
+  useEffect(() => {
+    if (handed) return standOn(handed.scenario.id, handed.decision);
+    return returned ? standOn(returned.id, returned.decision) : undefined;
+  }, [handed, returned]);
+  useEffect(() => {
+    if (!replay || !returned) return;
+    let gone = false,
+      ran = false;
+    const session = recordedSession(replay, returned.id),
+      run = async (): Promise<void> => {
+        const now = session.read();
+        if (now.is === 'unknown') {
+          setLoading(false);
+          setError(now.why || 'The recorded trade did not load.');
+          return;
+        }
+        if (now.is !== 'known' || gone || ran) return;
+        ran = true;
+        const it = await runRecorded(replay, now.value, returned.decision);
+        if (gone) return;
+        setLoading(false);
+        if (!it.ok) return setError(it.words);
+        setScenario(now.value);
+        setSelectedSymbol(now.value.primaryMarket);
+        setLastDecision(returned.decision);
+        setResult(it.value);
+      };
+    const stop = session.watch(() => void run());
+    void run();
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, [replay, returned]);
+
   // Isolated Plug for our real Summit <Desktop> on Mac — never touches the user's real account.
   const replayPlug = useMemo(() => {
     if (!scenario) return null;
@@ -561,6 +622,19 @@ export function ReplayRoom({
     },
     [back, leave],
   );
+
+  /** Their own trades: where Home reads a public address, or borrows an account. The hand is already in the field. */
+  const toOwn = useCallback(() => {
+    if (plug.copy) firstLook(plug.copy, back);
+    else back();
+    let tries = 0;
+    const find = (): void => {
+      const field = [...document.querySelectorAll<HTMLInputElement>('.ft-input input')].find((x) => x.getClientRects().length > 0);
+      if (field) field.focus({ preventScroll: true });
+      else if (tries++ < 60) requestAnimationFrame(find);
+    };
+    requestAnimationFrame(find);
+  }, [plug, back]);
 
   const activePosition = useMemo(() => scenario?.positions.find((p) => p.symbol === selectedSymbol) ?? null, [scenario, selectedSymbol]);
   const activeStop = useMemo(() => {
@@ -954,7 +1028,10 @@ export function ReplayRoom({
           result={result}
           lastDecision={lastDecision}
           running={running}
-          onTryAgain={() => setResult(null)}
+          recorded={fromDesk}
+          settled={returned != null}
+          onOwn={ownAccount || ownAddress || phone ? undefined : toOwn}
+          onTryAgain={handed ? () => history.back() : returned ? () => leave?.({ room: 'desk', part: returned.id }) : () => setResult(null)}
         />
       ) : (
         /* Phone Pick-a-Decision (before running) inside ui/phone Night liquid glass */

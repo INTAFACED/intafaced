@@ -2,6 +2,7 @@
  * Everything you have, and the line that runs through it. Left of now it is a time, right of now a move of every price at once. The other panes
  * follow it: they say what was then, or what would be.
  */
+import { useCopiedAt } from '../first/book.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
 import { ifClosed } from '../../base/at-price.ts';
@@ -73,6 +74,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     out = whole_ === false ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
+    copied = useCopiedAt() !== null,
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
   return (
     <div className="hero-sum">
@@ -85,7 +87,9 @@ function Total({ span }: { span: Span }): JSX.Element {
               ? 'In your trading account'
               : (had ?? out)
                 ? (had ?? SOME)
-                : 'Everything you have'}
+                : copied
+                  ? 'Value of your copy'
+                  : 'Everything you have'}
       </h2>
       <strong>
         {at && !then ? (

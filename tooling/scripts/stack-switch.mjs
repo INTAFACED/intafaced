@@ -228,7 +228,7 @@ const poll = async (what, ms, done) => {
  * every other old process stops, the `steps` (processes that change the tables and end) run, and the new ones are let in. No old
  * part ever runs next to a new one. `host`: the process that several parts share, where that one is new too. It loads them beside
  * the old one as well (`load`), takes its place once that one is gone (`enter`), and ends if the switch doesn't get that far
- * (`drop`). A part in it has its own `letIn`.
+ * (`drop`). A part in it has its own `letIn`. `loads`: a module a part asks for only once it runs; it is loaded beside the old one too.
  */
 export async function switchParts(
   parts,
@@ -250,6 +250,7 @@ export async function switchParts(
           ...part.env,
           NODE_OPTIONS: [part.env?.NODE_OPTIONS, WARM_OPTIONS].filter(Boolean).join(' '),
           STACK_WARM_AT: at(part),
+          ...(part.loads && { STACK_WARM_ALSO: part.loads }),
         }),
       );
     for (const part of loading)

@@ -28,6 +28,7 @@ export const OWNABLE: ReadonlyMap<number, string> = new Map([
   [513, 'NEAR'],
 ]);
 const MOST_LEFT_NAMED = 100;
+const DAY_MS = 86_400_000;
 const CENT = MONEY_UNIT * 10_000n;
 
 export interface CopySource {
@@ -157,7 +158,7 @@ export function writeCopy(
   for (const [coin, { size }] of byCoin) tx.hold(coin, `copy:${coin}`, size);
   for (const day of [...(volume?.keys() ?? [])].sort().slice(-VOLUME_DAYS)) s.volume.set(day, volume?.get(day) ?? ZERO);
 
-  const written = writeOrders(tx, real, { coins, into });
+  const written = writeOrders(tx, real, { coins, into, shown });
   left.push(...written.left);
   for (const { coin, side, left: size } of real.sliced) left.push({ what: 'order', name: coin, side, size, worth: null, why: 'in_slices' });
 
@@ -249,7 +250,7 @@ const needed = ({ value, leverage }: RealPosition): Amount => {
 function writeOrders(
   tx: AccountChange,
   { orders, atMs }: RealAccount,
-  { coins, into }: { readonly coins: RealCoins; readonly into: CopyInto },
+  { coins, into, shown }: { readonly coins: RealCoins; readonly into: CopyInto; readonly shown: boolean },
 ): { readonly left: readonly AccountCopyLeft[]; readonly orders: readonly AccountCopyOrder[] } {
   const s = tx.state;
   const left: AccountCopyLeft[] = [];
@@ -305,7 +306,8 @@ function writeOrders(
     const placed: PlacedOrder = {
       seq,
       // Everything the person does here comes after the copy, whatever the two clocks say.
-      placedAt: new Date(Math.min(o.placedAtMs, atMs, tx.now.getTime() - 1)),
+      // The second it was placed at says whose a lent account is, so of that one only the day is taken over.
+      placedAt: new Date(Math.min(shown ? o.placedAtMs : Math.floor(o.placedAtMs / DAY_MS) * DAY_MS, atMs, tx.now.getTime() - 1)),
       builderFee: null,
       parent: parent === null ? null : { cloid: parent, live: true },
       order: {

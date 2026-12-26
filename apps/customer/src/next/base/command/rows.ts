@@ -110,6 +110,8 @@ export interface Row {
   gone?: boolean;
   /** What Enter would mean. When this changes under the finger, the press doesn't count. */
   means: string;
+  /** The price its button leads to, where only the review shows it. It follows the market: a small step of it is no change of meaning. */
+  offers?: string;
   /** For a `step`: what it does. */
   do?: Do;
   /** For a `step` with several things to do: the first is Enter. */

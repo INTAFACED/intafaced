@@ -109,7 +109,7 @@ import { presentPairRisk } from './spot/pair-rules.js';
 import { writeOperatorAudit } from './admin/common.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
-import { closeWhenAnswered, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { RecurringBuys } from './recurring/recurring-buys.js';
 import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
@@ -183,6 +183,10 @@ const app = Fastify({
   logController: new LogController({ disableRequestLogging: true }),
   maxParamLength: 5_000,
 });
+/** An update waits for every order that is under way, and not for what is only read: the services that stay up may read here for seconds. */
+const READS_MS = 1_500;
+const writes = openWrites();
+app.addHook('onRequest', async (req, reply) => writes.heard(req.method, reply.raw));
 installRequestLane(app);
 installTradeErrorHandler(app);
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
@@ -925,10 +929,15 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       feeTierJobs.stop();
       feedWatch.stopAll();
       planJobs.stopAll();
-      await closeWhenAnswered(app);
+      const since = Date.now();
+      await closeWhenAnswered(app, 50, { waitMs: READS_MS, writes: writes.count });
+      const answered = Date.now();
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();
+      const heard = Date.now();
       await sql.end({ timeout: 5 });
+      // Whoever ends late is killed after 10 s, with everybody at the door of the new version: this says which part took it.
+      app.log.info({ answeredMs: answered - since, eventsMs: heard - answered, databaseMs: Date.now() - heard }, 'svc-trade ended');
       process.exit(0);
     })();
   });

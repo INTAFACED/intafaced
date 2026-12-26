@@ -11,7 +11,7 @@ import { waitingSize } from '../../base/distance.ts';
 import { money } from '../../base/format.ts';
 import { stopAway } from '../../base/offer.ts';
 import { usualStop } from '../../base/usual-stop.ts';
-import { maxRealLossForPosition, unprotectedLine } from '../../base/worst-day.ts';
+import { maxRealLossForPosition, unprotectedLine, wouldWorstDayForceClose } from '../../base/worst-day.ts';
 import type { Danger, Dec, Draft, Known, Market, MarketId, Order, Position } from '../../plug.ts';
 import type { Facts, Line, LineFigure, LinePress } from '../../plug/lines.ts';
 
@@ -100,6 +100,7 @@ function positionCandidate(
   markets: readonly Market[] | null,
   equity: Dec | null,
   usual: Dec | null,
+  quietBareMarkets: Set<MarketId>,
 ): UnprotectedCandidate | null {
   if (!isDec(pos.size) || sign(pos.size) <= 0) return null;
   const cover = coverOf(pos);
@@ -183,6 +184,26 @@ function positionCandidate(
   const bareSize = cover.is === 'part' ? cover.bare : pos.size;
   const kindTag = cover.is === 'late' || danger?.kind === 'late stop' ? 'late-stop' : cover.is === 'part' ? 'part-stop' : 'no-stop';
   const button = kindTag === 'late-stop' ? 'Move stop' : kindTag === 'part-stop' ? 'Cover it' : 'Add a stop';
+  const worstDay = facts.worstDay?.[pos.market] ?? null;
+
+  // Shared `no_stop_prod_wd_liq` rule: bare trades without a stop speak proactively
+  // ONLY when the coin's worst day this year (or explicit 10% fallback) would force-close the trade.
+  // Partial stops, late stops, fired stops, unreadable marks, and unread guards keep speaking as before.
+  if (kindTag === 'no-stop' && isDec(pos.mark) && sign(pos.mark) > 0) {
+    const worstDayMove = pos.side === 'long' ? (worstDay?.down ?? null) : (worstDay?.up ?? null);
+    if (
+      !wouldWorstDayForceClose({
+        side: pos.side,
+        mark: pos.mark,
+        liquidation: pos.liquidation,
+        room: pos.room,
+        worstDayMove,
+      })
+    ) {
+      quietBareMarkets.add(pos.market);
+      return null;
+    }
+  }
 
   // Cap at the true liquidation ceiling when `dangers` computed one, and at account equity / isolated margin.
   const liqCap =
@@ -198,7 +219,8 @@ function positionCandidate(
     kind: kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
-    worstDay: facts.worstDay?.[pos.market] ?? null,
+    worstDay,
+    ...(kindTag === 'no-stop' ? { wouldClose: true } : {}),
   });
 
   if (estimate.cost === null) {
@@ -291,8 +313,9 @@ export function leave(facts: Facts): Line | null {
 
   // Evaluate every open position for missing, partial, late, fired, or unreadable stops.
   const candidates: UnprotectedCandidate[] = [];
+  const quietBareMarkets = new Set<MarketId>();
   for (const pos of positions) {
-    const candidate = positionCandidate(pos, facts, dangers, markets, equity, usual);
+    const candidate = positionCandidate(pos, facts, dangers, markets, equity, usual, quietBareMarkets);
     if (candidate) candidates.push(candidate);
   }
 
@@ -301,13 +324,16 @@ export function leave(facts: Facts): Line | null {
     return candidates[0]!.line;
   }
 
-  // All open positions have whole stops (or none are open). Check the night's walk-away judge (`live/risk/walk.ts`).
+  // All open positions either have whole stops or were intentionally kept quiet by `no_stop_prod_wd_liq`.
+  // Check the night's walk-away judge (`live/risk/walk.ts`), without re-emitting a silenced bare-stop trade.
   const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
   if (!walk) return null;
 
   if (walk.is === 'not yet') {
     const fix = walk.fix;
     const market = fix && 'market' in fix && typeof fix.market === 'string' ? fix.market : null;
+    if (fix?.do === 'protect' && market !== null && quietBareMarkets.has(market)) return null;
+    if (fix === null && [...quietBareMarkets].some((id) => walk.line.startsWith(`${coinOf(id, markets)} has no stop`))) return null;
     const orders = val(facts.orders) ?? [];
     let stake: Dec | null = null;
     if (fix?.do === 'cancel') {
