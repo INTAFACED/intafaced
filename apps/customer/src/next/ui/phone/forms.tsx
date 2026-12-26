@@ -4,7 +4,7 @@
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { LossLine } from '../columns/LossLine.tsx';
-import { LOSS_QUESTION, lossStop, NO_RANGE } from '../../base/loss.ts';
+import { LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
@@ -25,7 +25,7 @@ import {
 } from 'react';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
-import { abs, add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
@@ -519,8 +519,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       page.risk,
     ),
     less = !!against,
-    lever = pulled || String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER)),
     byLoss = by === 'loss' && !against,
+    lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
     byRisk = (by === 'risk' || byLoss) && !against;
   // A close ending elsewhere must not put the default risk back on the button.
   useEffect(() => {
@@ -542,7 +542,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
     offered = stopAway('0.03', weighs),
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
-    automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, from, side, lever) : null,
+    automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, limit ?? mark, side, lever) : null,
     stopAt: Dec | 'none' | null =
       less || stop === 'none' ? 'none' : stop === null ? (same?.stop?.trigger ?? (byLoss ? automatic : offer)) : good(stop),
     targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target),
@@ -689,7 +689,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           share={part_ ?? share}
           pick={pick}
           {...(against ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} /> })}
-          {...(byRisk ? { shares: RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
+          {...(byRisk ? { shares: byLoss ? LOSS_SHARES : RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
           {...(against
             ? {
                 shares: REDUCTIONS,
@@ -797,9 +797,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   ...stopsAway(weighs, 4).map((x) => [percent(x), away(from, m, Number(x), up)] as const),
                   ...(same?.stop || byRisk ? [] : [['None', 'none'] as const]),
                 ]}
-                on={stopAt ?? ''}
+                on={byLoss && stopAt && isDec(stopAt) ? decimalText(stopAt) : (stopAt ?? '')}
                 set={put}
-                near
+                near={!byLoss}
               />
             ) : (
               <Chips
