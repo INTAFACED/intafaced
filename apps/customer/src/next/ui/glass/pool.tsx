@@ -236,6 +236,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
   return (
     <PoolIs.Provider value={pool}>
       <canvas ref={ink} className={`pool${long ? ' long' : ''}${bare ? ' bare' : ''}`} data-calm={calm} aria-hidden />
+      {bare ? <div className="ground" aria-hidden /> : null}
       {children}
     </PoolIs.Provider>
   );
