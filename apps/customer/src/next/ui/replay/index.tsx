@@ -23,6 +23,7 @@ import { Pane as PhonePane } from '../phone/pool';
 import { T0CandleChart } from './charts';
 import { coinOf, deltaTone, px, quantity, signedUsd, utcClock, utcDateTime, utcDateWindow } from './format';
 import { MobileTicket } from './mobile-ticket';
+import { foldDesk } from '../../base/fold-desk';
 import { OutcomeView } from './outcome';
 import { rememberReplay } from './recent';
 import { createReplayPlug } from './replay-plug';
@@ -520,8 +521,11 @@ export function ReplayRoom({
           ...(res.value.traderChangeBeforeFunding !== undefined ? { traderChangeBeforeFunding: res.value.traderChangeBeforeFunding } : {}),
         });
       }
-      setLastDecision(decisionB);
-      setResult(res.value);
+      // Its desk folds away over the result, as the desk does over Home.
+      foldDesk(() => {
+        setLastDecision(decisionB);
+        setResult(res.value);
+      }, true);
       return { ok: true as const };
     },
     [replay, scenario, loading, lookingUp],
