@@ -3,7 +3,7 @@ import { climb } from './days.js';
 import { Dot, Lens, Mark, T, W, brief, cash, cost, draws, h, many, nth, put, s } from './kit.js';
 import { go } from './page.js';
 import { person } from './person.js';
-import { D, ONE, api } from './service.js';
+import { D, ONE, api, isPractice } from './service.js';
 import { Can, Enter, Pane, Press, copy, linkFor, state } from './shared.js';
 
 const COSTS = {
@@ -508,7 +508,7 @@ export function makeBeside() {
       h(
         'p.small',
         { style: 'margin-bottom:13px' },
-        'Best is a payout address that you use for nothing else. Then only INTAFACED pays it, and “Matched” proves every single trade. Send a small amount to it at Hyperliquid first: only an address that exists there can be paid.',
+        `Best is a payout address that you use for nothing else. Then only INTAFACED pays it, and “Matched” proves every single trade.${isPractice() ? '' : ' Send a small amount to it at Hyperliquid first: only an address that exists there can be paid.'}`,
       ),
       make,
     ),
