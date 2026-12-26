@@ -93,8 +93,8 @@ test(
     const start = async () => {
       const child = spawn(anvilBin(), anvilArgs(port, 84532), { stdio: 'ignore' });
       running.push(child);
-      for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((r) => setTimeout(r, 50)))
-        if (await ask('eth_chainId').catch(() => null)) return child;
+      // It runs silent: that it answers is the only sign.
+      for (const until = Date.now() + 30_000; Date.now() < until;) if (await ask('eth_chainId').catch(() => null)) return child;
       throw new Error('anvil did not answer');
     };
     const stop = (child) => new Promise((done) => (child.once('exit', done), child.kill('SIGTERM')));

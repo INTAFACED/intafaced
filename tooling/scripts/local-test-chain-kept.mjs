@@ -28,7 +28,7 @@ export async function keepChain({ ask, file, now = Date.now }) {
 export function keepChainEvery({ ask, file, seeded, warn = console.error, now = Date.now, later = setTimeout }) {
   let timer = null;
   let over = false;
-  const wait = (ms) => {
+  const nextIn = (ms) => {
     if (over) return;
     timer = later(() => void round(), ms);
     timer?.unref?.();
@@ -40,9 +40,9 @@ export function keepChainEvery({ ask, file, seeded, warn = console.error, now = 
     } catch (err) {
       warn(`the TEST chain was not kept: ${err.message}`);
     }
-    wait(Math.max(KEEP_EVERY_MS, (now() - from) * KEEP_AT_MOST));
+    nextIn(Math.max(KEEP_EVERY_MS, (now() - from) * KEEP_AT_MOST));
   };
-  wait(KEEP_EVERY_MS);
+  nextIn(KEEP_EVERY_MS);
   return () => {
     over = true;
     clearTimeout(timer);
