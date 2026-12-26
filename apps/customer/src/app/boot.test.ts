@@ -62,8 +62,9 @@ it.each([
   vi.stubGlobal('location', { pathname, search });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
   new Function(bootScript(FILES))();
-  const waits = () => [...document.head.querySelectorAll('link[rel=stylesheet][blocking=render]')].map((one) => one.getAttribute('href'));
-  expect(waits()).toEqual(held ? ['/hold.css'] : []);
+  const waits = () =>
+    [...document.head.querySelectorAll('link[rel=stylesheet][blocking=render]')].map((one) => [one.id, one.getAttribute('href')]);
+  expect(waits()).toEqual(held ? [['film-held', '/hold.css']] : []);
   vi.advanceTimersByTime(3_000);
   expect(waits()).toEqual([]);
   vi.useRealTimers();
