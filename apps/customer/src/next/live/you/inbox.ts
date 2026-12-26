@@ -117,7 +117,8 @@ function fill({ params }: Notification): Own | null {
   const fills = parts
     ? { fills: parts.map(({ id, at: when, size, price: paid, left }) => ({ id, at: when, size, price: paid, left })) }
     : {};
-  const title = exit ? `${coin(market)}: ${HIT[exit].toLowerCase()}` : what,
+  const hitLabel = exit === 'stop' ? (sold ? 'auto-sell hit' : 'auto-close hit') : exit ? HIT[exit].toLowerCase() : null;
+  const title = hitLabel ? `${coin(market)}: ${hitLabel}` : what,
     said = exit ? `${what} ${at}.` : `Your order filled ${at}.`;
   if (!result || !fee || !asset) return { title, words: said, ...fills };
   // What the price alone made would read as the result, so the fee goes off first. In another coin it can't, and then it stands beside it.
@@ -151,7 +152,7 @@ function warning({ kind, params }: Notification): Own | null {
     name = market && coin(market);
   if (!name) return null;
   if (kind === 'trade.exit_failed.stop_loss' || kind === 'trade.exit_failed.take_profit') {
-    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? 'stop' : 'target'];
+    const [price, amount, exit] = [of('price'), of('amount'), kind.endsWith('stop_loss') ? 'auto-close (stop loss)' : 'target'];
     if (!price || !amount) return null;
     return {
       title: `${name}: your ${exit} didn’t work`,

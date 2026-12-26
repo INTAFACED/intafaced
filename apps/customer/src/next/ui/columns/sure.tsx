@@ -3,6 +3,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { timeWords } from './locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { aheadAt, endsAt, exitsOf, sinceAt, STOP_SAYS, reviewStop, targetOf, wholeAhead } from '../../base/exits.ts';
+import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { cmp } from '../../base/dec.ts';
@@ -399,6 +400,8 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
+    openPos = useKnown(plug.positions)?.find((p) => p.market === market),
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
     title = TITLE(whatGoes(draft, v), b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
@@ -447,7 +450,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {v.arrives ? <Fact name="You get">{arrives(v.arrives)}</Fact> : null}
             {stop.at ? (
               <>
-                <Fact name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}>
+                <Fact name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide)}>
                   <span className={tone(stop.makes)}>{makes(stop.makes)}</span>
                 </Fact>
                 {past.stop ? (
@@ -461,18 +464,18 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   </Fact>
                 ) : null}
                 {stop.reach ? (
-                  <Fact name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))}>
+                  <Fact name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide)}>
                     <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>
                   </Fact>
                 ) : null}
                 {stop.whole ? (
-                  <Fact name="The whole trade at its stops">
+                  <Fact name={`The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`}>
                     <span className={tone(stop.whole)}>{makes(stop.whole)}</span>
                   </Fact>
                 ) : null}
               </>
             ) : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
-              <Fact name="Stop">
+              <Fact name={stopSide ? stopCap(stopSide) : 'Auto-exit'}>
                 <span className="warn">none</span>
               </Fact>
             ) : null}

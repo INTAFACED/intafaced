@@ -504,7 +504,7 @@ describe('another price or size for an order that waits', () => {
       ['47000', '0.1'],
     ]);
     const made = await reviewed(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
-    expect(made.words).toBe('Move the stop of your BTC long from 48,000 to 49,000. After that the stop at 47,000 is cancelled.');
+    expect(made.words).toBe('Move the auto-sell of your BTC long from 48,000 to 49,000. After that the auto-sell at 47,000 is cancelled.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(rests(x)).toEqual([['49000', '0.3']]);
   });
@@ -517,7 +517,7 @@ describe('another price or size for an order that waits', () => {
     await press(tab, open(BTC, 'long', '0.1', '47000'));
     const made = await reviewed(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
     expect(made.words).toBe(
-      'Set the stop of your BTC long at a mark price of 49,000, for all of it. After that the stops at 48,000 and 47,000 are cancelled.',
+      'Set the auto-sell of your BTC long at a mark price of 49,000, for all of it. After that the auto-sells at 48,000 and 47,000 are cancelled.',
     );
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(rests(x)).toEqual([['49000', '0.5']]);
@@ -685,7 +685,7 @@ describe('closing a part', () => {
     expect(x.resting(BTC)).toMatchObject([{ remaining: '0.4', trigger: { price: '48000' } }]);
     x.faults.delete(BTC);
     const made = await reviewed(tab, higher);
-    expect(made.words).toBe('Move the stop of your BTC long from 48,000 to 49,000.');
+    expect(made.words).toBe('Move the auto-sell of your BTC long from 48,000 to 49,000.');
     expect(await running(tab.send(made))).toMatchObject({ result: 'accepted', protected: true });
     expect(x.resting(BTC)).toMatchObject([{ remaining: '0.2', trigger: { price: '49000' } }]);
   });
@@ -717,7 +717,7 @@ describe('closing a part', () => {
     x.faults.set(BTC, fault);
     const answer = await press(tab, { do: 'close', market: BTC, share: '0.5', kind: 'market', stopTo: 'entry' });
     expect(answer).toMatchObject({ result: 'refused' });
-    expect(words(answer)).toContain('The stop stayed where it was.');
+    expect(words(answer)).toContain('The auto-sell stayed where it was.');
     expect(x.resting(BTC)).toMatchObject([{ trigger: { price: '48000' } }]);
   });
 
@@ -1278,7 +1278,7 @@ describe('the stops of a position with more than one, or with a part that has no
       'what they close loses about 441.14',
     ],
     ['all of it', 'The stops cover all 0.35 BTC.', { covers: '0.35', of: '0.35' }, '0.4', {}, 'the whole trade loses about 744.23'],
-    ['nothing', 'It has no stop.', { covers: '0', of: '0.35' }, null, {}, null],
+    ['nothing', 'It has no auto-sell.', { covers: '0', of: '0.35' }, null, {}, null],
   ] as const)('says before the yes what the stops cover when an order brings none: %s', async (_, said, stops, stands, over, loses) => {
     const x = exchange();
     const tab = x.tab();

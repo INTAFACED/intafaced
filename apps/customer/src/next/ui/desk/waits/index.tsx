@@ -142,8 +142,8 @@ function Does({ does, market }: { does: Preview; market: string }) {
         <Pair
           name={
             does.exits?.stop
-              ? 'At stop ' + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
-              : 'At stop'
+              ? 'At auto-exit ' + price(does.exits.stop, m) + (aheadAt(does, 'stop') === null ? ' · est.' : ' · from now')
+              : 'At auto-exit'
           }
         >
           <b className={tone(atStop(does))}>{makes(atStop(does))}</b>

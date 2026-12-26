@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cmp, div, round, sub, toStep } from '../../base/dec.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Preview } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -112,7 +113,7 @@ export function useTaken(): Taken {
             ? 'Say what you can lose.'
             : 'Your account is still being read.'
           : needs && !mine
-            ? 'Set your stop.'
+            ? `Set your ${stopNoun(t.side)}.`
             : null;
   const how: TakeHow | null =
       risk && m && !asks ? { risk, leverage: String(Math.min(m.maxLeverage || 1, FIRST_LEVER)), ...(mine ? { stop: mine } : {}) } : null,
@@ -212,6 +213,7 @@ export function useGiven(market: MarketId): Given {
     goal = last.full && last.trigger ? last.trigger : null,
     target = goal && cmp(goal, entry) * (long ? 1 : -1) > 0 ? goal : null,
     url = blind ? null : (plug.shared?.plain({ market, side, entry, stop, target }) ?? null);
+  const guard = stopNoun(side);
   return {
     p,
     a,
@@ -222,16 +224,16 @@ export function useGiven(market: MarketId): Given {
     why: url
       ? null
       : blind
-        ? 'Your stop and your target can’t be read right now, so the link could be wrong. It comes as soon as they are.'
+        ? `Your ${guard} and your target can’t be read right now, so the link could be wrong. It comes as soon as they are.`
         : 'This trade can’t go into a link.',
     note: !url
       ? null
       : stop && cmp(stop, entry) * (long ? 1 : -1) >= 0
-        ? 'Your stop is at your entry or past it, so nobody can take it at your price any more. They can plan their own from it.'
+        ? `Your ${guard} is at your entry or past it, so nobody can take it at your price any more. They can plan their own from it.`
         : !stop && p.stop
-          ? 'Your stop isn’t for all of the trade, so the link goes without one, and whoever opens it sets their own.'
+          ? `Your ${guard} isn’t for all of the trade, so the link goes without one, and whoever opens it sets their own.`
           : !stop
-            ? 'Your trade has no stop, so whoever opens it sets their own.'
+            ? `Your trade has no ${guard}, so whoever opens it sets their own.`
             : null,
   };
 }

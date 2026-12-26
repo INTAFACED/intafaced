@@ -26,6 +26,7 @@ import {
   type WorstDay,
 } from './rows';
 import {
+  groupGuard,
   lineOf,
   missingWords,
   opensWords,
@@ -219,7 +220,7 @@ export function judge(f: Facts, how: { worstDay?: Readonly<Record<MarketId, Wors
       const plan = cantJudge(f) || block !== null ? null : togetherPlanOf(pot, f.fits);
       if (plan?.kind === 'stops') {
         add('together', null, `${togetherWords(pile)}${paid?.words ?? ''}`, {
-          todo: `${togetherTightenTodo(plan.stops, plan.loss, short, pile[0]!)}${paid?.todo ?? ''}`,
+          todo: `${togetherTightenTodo(plan.stops, plan.loss, short, pile[0]!, pile)}${paid?.todo ?? ''}`,
           tighten: {
             stops: plan.stops.map((s) => ({ market: s.market, price: text(s.price), loss: text(s.loss) })),
             loss: text(plan.loss),
@@ -228,7 +229,7 @@ export function judge(f: Facts, how: { worstDay?: Readonly<Record<MarketId, Wors
           id: `together:${pile[0]!.open.market}`,
         });
       } else if (plan?.kind === 'shrink') {
-        add('together', null, `${togetherWords(pile)} Moving the stops closer isn’t enough.${paid?.words ?? ''}`, {
+        add('together', null, `${togetherWords(pile)} Moving the ${groupGuard(pile)}s closer isn’t enough.${paid?.words ?? ''}`, {
           todo: `${togetherShrinkTodo(plan.shrink, pile, short, pile[0]!)}${paid?.todo ?? ''}`,
           shrink: {
             market: plan.shrink.market,
@@ -240,7 +241,7 @@ export function judge(f: Facts, how: { worstDay?: Readonly<Record<MarketId, Wors
         });
       } else {
         add('together', null, `${togetherWords(pile)}${paid?.words ?? ''}`, {
-          todo: `${togetherTodo(short, pile[0]!)}${paid?.todo ?? ''}`,
+          todo: `${togetherTodo(short, pile[0]!, pile)}${paid?.todo ?? ''}`,
           id: `together:${pile[0]!.open.market}`,
         });
       }
@@ -279,7 +280,7 @@ export function judge(f: Facts, how: { worstDay?: Readonly<Record<MarketId, Wors
       is,
       // What can't be seen speaks against a yes, and still nothing is open.
       words: is === 'cant tell' && !f.blind && f.positions.length === 0 ? WORDS.nothing : WORDS.answer[is],
-      line: lineOf({ is, why, doubts, open: rows.length, covered, safe, waits: buys }),
+      line: lineOf({ is, why, doubts, open: rows.length, covered, safe, waits: buys, rows }),
       why,
       doubts,
       rows: drawn,

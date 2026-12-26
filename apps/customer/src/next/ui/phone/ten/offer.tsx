@@ -5,6 +5,7 @@
 import { useContext, useEffect, useLayoutEffect, useState, type JSX } from 'react';
 import { FIRST, recordedDone, recordedOnPhone, recordedSession } from '../../../base/recorded.ts';
 import { FIRST_WORDS, coin, figure, holds, whenOf } from '../../../base/recorded-words.ts';
+import { stopNoun } from '../../../base/stop-words.ts';
 import { dayHeading } from '../../../base/shared.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Live, Plug } from '../../../plug.ts';
@@ -88,7 +89,7 @@ export function Again({ ten }: { ten: Ten }): JSX.Element {
       <span>
         <b>{dayHeading(ten.hour.startMs, 'device')} again</b>
         <small>
-          {figure(ten.position.size)} {coin(ten.position)}, no stop, ten minutes
+          {figure(ten.position.size)} {coin(ten.position)}, no {stopNoun(ten.position.side)}, ten minutes
         </small>
       </span>
       <i aria-hidden>→</i>

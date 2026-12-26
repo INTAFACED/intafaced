@@ -451,10 +451,10 @@ describe('cancelling the rest of an order that filled in part', () => {
     await press(tab, buys('0.2', { kind: 'market', price: undefined, target: 'none' }));
     const [large, small] = exits(x, 'stop_loss').map((o) => o.venueClientOrderId!);
     expect((await reviewed(tab, cancel(large!))).words).toBe(
-      'Cancel your BTC stop at 48,000. Your stops then cover 0.2 of 0.6 BTC. The rest has no stop.',
+      'Cancel your BTC stop at 48,000. Your auto-sells then cover 0.2 of 0.6 BTC. The rest has no auto-sell.',
     );
     await press(tab, cancel(large!));
-    expect((await reviewed(tab, cancel(small!))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no stop.');
+    expect((await reviewed(tab, cancel(small!))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no auto-sell.');
   });
 
   describe('of a position with several stops', () => {
@@ -504,10 +504,10 @@ describe('cancelling the rest of an order that filled in part', () => {
         result: 'refused',
         code: 'next.account_changed',
         words:
-          'Your stops have changed since your review. Your BTC position would now have no stop at all. Nothing was sent. Review it again.',
+          'Your auto-sells have changed since your review. Your BTC position would now have no auto-sell at all. Nothing was sent. Review it again.',
       });
       expect([x.cancels, x.state.submits - before]).toEqual([[], 0]);
-      expect((await reviewed(tab, cancel(large))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no stop.');
+      expect((await reviewed(tab, cancel(large))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no auto-sell.');
       expect(await press(tab, cancel(large))).toMatchObject({ result: 'accepted' });
       expect([x.cancels, x.state.submits - before]).toEqual([[true], 1]);
     });

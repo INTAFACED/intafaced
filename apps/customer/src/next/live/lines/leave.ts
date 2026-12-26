@@ -362,7 +362,12 @@ export function leave(facts: Facts): Line | null {
       fix === null &&
       [...quietBareMarkets].some((id) => {
         const c = coinOf(id, markets);
-        return walk.line.startsWith(`${c} has no stop`) || walk.line.startsWith(`Your ${c} trade has no auto-`);
+        return (
+          walk.line.startsWith(`${c} has no stop`) ||
+          walk.line.startsWith(`${c} has no auto-sell`) ||
+          walk.line.startsWith(`${c} has no auto-close`) ||
+          walk.line.startsWith(`Your ${c} trade has no auto-`)
+        );
       })
     )
       return null;

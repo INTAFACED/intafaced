@@ -23,7 +23,7 @@ import { UNSEEN } from '../../base/command/command.ts';
 import { useVoice, type Row as Found, type SoundAlike } from '../../base/command/index.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
-import { stopAction } from '../../base/stop-words.ts';
+import { draftExitSide, stopAction } from '../../base/stop-words.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
@@ -1328,7 +1328,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
-    near = aheadAt(v, 'target');
+    near = aheadAt(v, 'target'),
+    openPos = useKnown(plug.positions)?.find((p) => p.market === market),
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot');
   return (
     <div className="coin-look">
       <header>
@@ -1351,7 +1353,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
         ) : null}
         {stop.at ? (
           <Pair
-            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
+            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide)}
             t={tone(stop.makes ?? v.bare?.stop)}
           >
             <Makes of={stop.makes} bare={v.bare?.stop} />
@@ -1363,12 +1365,15 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {stop.reach ? (
-          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+          <Pair name={STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide)} t={tone(stop.reach.makes)}>
             {makes(stop.reach.makes)}
           </Pair>
         ) : null}
         {stop.whole ? (
-          <Pair name="The whole trade at its stops" t={tone(stop.whole)}>
+          <Pair
+            name={`The whole trade at its ${stopSide === 'short' ? 'auto-closes' : stopSide ? 'auto-sells' : 'auto-exits'}`}
+            t={tone(stop.whole)}
+          >
             {makes(stop.whole)}
           </Pair>
         ) : null}

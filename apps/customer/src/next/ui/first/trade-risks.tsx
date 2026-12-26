@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boxOf } from '../../base/size.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
+import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
 import { byLoss, DEFAULT_MOVE } from '../../base/trade-risk.ts';
@@ -43,18 +44,20 @@ export function useTradeNeeds(all: readonly Need[], positions: readonly Position
 
 function reasons(p: Position, dangers: readonly Danger[], track = false) {
   const cover = coverOf(p);
+  const cap = stopCap(p.side);
+  const noun = stopNoun(p.side);
   const parts = [
     cover.is === 'part'
-      ? 'Stop covers ' + shareCovered(cover, p.size)
+      ? `${cap} covers ${shareCovered(cover, p.size)}`
       : cover.is === 'none'
-        ? 'No stop'
+        ? noStopStatus(p.side)
         : cover.is === 'whole'
-          ? 'Stop set'
+          ? `${cap} set`
           : cover.is === 'late'
-            ? 'Stop after liquidation'
+            ? `${cap} after liquidation`
             : cover.is === 'fired'
-              ? 'Stop still filling'
-              : 'Stops unknown',
+              ? `${cap} still filling`
+              : `${cap} unknown`,
   ];
   if (p.room !== null && cmp(p.room, '0.1') <= 0) parts.push('Liquidation ' + pct(p.room, 1, false) + ' away');
   for (const d of dangers) {
@@ -62,7 +65,7 @@ function reasons(p: Position, dangers: readonly Danger[], track = false) {
     if (d.kind === 'weekend' || d.kind === 'closed market') parts.push('May jump at open');
     if (d.kind === 'funding') parts.push('High funding');
     if (d.kind === 'crash') parts.push('Sharp move');
-    if (d.kind === 'stop' && d.fix) parts.push('Large loss at stop');
+    if (d.kind === 'stop' && d.fix) parts.push(`Large loss at ${noun}`);
     if (d.kind === 'near liquidation' && p.room === null) parts.push('Near liquidation');
   }
   // The position track already names the stop or its absence.
@@ -227,7 +230,7 @@ function Comparison({
         scenario ? (
           <p className="risk-lead">
             {baseOf(plug, lead.trade.market)} {lead.trade.side} ·{' '}
-            {target(lead.trade.market) ? exitWord(target(lead.trade.market)?.ends) : 'Unknown'}
+            {target(lead.trade.market) ? exitWord(target(lead.trade.market)?.ends, lead.trade.side) : 'Unknown'}
           </p>
         ) : (
           <p className="risk-lead">
@@ -287,7 +290,7 @@ function Comparison({
                   <span>
                     <strong>{symbol}</strong> {p.side}{' '}
                     {scenario ? (
-                      <small>{target(p.market) ? exitWord(target(p.market)?.ends) : 'Unknown'}</small>
+                      <small>{target(p.market) ? exitWord(target(p.market)?.ends, p.side) : 'Unknown'}</small>
                     ) : (
                       <>
                         <span className="risk-move">
@@ -335,7 +338,9 @@ function Comparison({
         ) : (
           <>
             {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees
-            {limited ? ' · Some margins or stops can’t be read' : ''}
+            {limited
+              ? ` · Some margins or ${rows.every((r) => r.trade.side === 'long') ? 'auto-sells' : rows.every((r) => r.trade.side === 'short') ? 'auto-closes' : 'auto-exits'} can’t be read`
+              : ''}
             {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
           </>

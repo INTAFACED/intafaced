@@ -1,5 +1,6 @@
 /** How this room writes figures. What it adds up itself is only drawn. */
 import { dayDate, dayHeading } from '../../../shared/time';
+import { noStopStatus } from '../../base/stop-words.ts';
 import type { Missing } from '../../night/answer';
 import { HOUR, ONE, abs, parse, type Amount, type Dec, type Time } from '../../night/sums';
 import { clockOf, num, pct } from '../../night/words';
@@ -55,12 +56,12 @@ export function hourOf(at: Time): string {
   return `${hh(from)}–${hh(from + HOUR)}`;
 }
 const STOP: Partial<Record<Missing, string>> = {
-  'no stop': 'No stop',
   'late stop': 'Too late',
   'limit stop': 'Limit only',
   'unsure stop': 'Uncertain',
   'small stop': 'Partial',
 };
-export const stopWord = (what: Missing): string => STOP[what] ?? 'Check';
+export const stopWord = (what: Missing, side?: 'long' | 'short'): string =>
+  what === 'no stop' ? noStopStatus(side) : (STOP[what] ?? 'Check');
 /** "0x1158…1aa5" */
 export const mask = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;

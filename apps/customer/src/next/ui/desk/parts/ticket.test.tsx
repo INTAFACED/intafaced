@@ -508,7 +508,7 @@ test('adding to a position labels both whole-position estimates from entry', asy
   await showTicket([held]);
   const shown = document.querySelector('.wholeRisk')!.textContent;
   expect(shown).toContain('Whole position');
-  expect(shown).toContain('At stop from entry−$16.85');
+  expect(shown).toContain('At auto-sell from entry−$16.85');
   expect(shown).toContain('At target from entry+$18.50');
 });
 
