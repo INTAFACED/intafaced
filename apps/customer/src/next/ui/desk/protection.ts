@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 export { aged } from '../../base/held.ts';
 import { bareOf, several } from '../../base/cover.ts';
 import { add, cmp, isZero, sub, mul } from '../../base/dec.ts';
+import { noStopStatus, stopCap } from '../../base/stop-words.ts';
 import type { Dec, Guard, Order, Position, Preview } from '../../plug';
 
 /** The exchange closes this position before its stop is reached: such a stop protects nothing. Unread or ruled out liquidation says nothing. */
@@ -14,6 +15,7 @@ export interface Cover {
   full: boolean;
   trigger?: Dec | undefined;
   all?: boolean;
+  none?: boolean;
 }
 const partOf = (p: Position, covered: Dec): string => `Partial · ${covered} of ${p.size}`;
 /** The existence of an exit instruction does not tell us whether it is working. */
@@ -49,7 +51,11 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   }
   if (orders?.some((g) => g.state === 'asked')) return { status: 'Unconfirmed', full: false };
   if (orders?.some((g) => g.state === 'waiting')) return { status: 'Waiting', full: false };
-  return { status: kind === 'stop' && p.fired ? 'Stop fired' : 'No ' + kind, full: false };
+  return {
+    status: kind === 'stop' ? (p.fired ? `${stopCap(p.side)} fired` : noStopStatus(p.side)) : 'No target',
+    full: false,
+    ...(kind === 'stop' && !p.fired ? { none: true } : {}),
+  };
 }
 const resting = (p: Position, kind: Guard['kind'] = 'stop') => p.guards?.filter((g) => g.kind === kind && g.state === 'armed') ?? [];
 export { several };
@@ -67,12 +73,15 @@ export const asRead = (p: Position, kind: Guard['kind'] = 'stop'): Cover =>
         full: !!p[kind] && isZero(bareOf(p[kind], p.size)),
         trigger: p[kind]?.trigger,
         status: !p[kind]
-          ? kind === 'stop' && p.fired
-            ? 'Stop fired'
-            : 'No ' + kind
+          ? kind === 'stop'
+            ? p.fired
+              ? `${stopCap(p.side)} fired`
+              : noStopStatus(p.side)
+            : 'No target'
           : isZero(bareOf(p[kind], p.size))
             ? 'Active'
             : partOf(p, sub(p.size, bareOf(p[kind], p.size))),
+        ...(!p[kind] && kind === 'stop' && !p.fired ? { none: true } : {}),
       };
 export function urgency(p: Position) {
   // A stop lost on fill must stay directly under its recovery action.

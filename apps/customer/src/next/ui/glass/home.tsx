@@ -52,7 +52,7 @@ import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { WhatChanged, Why, useLeftOut, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, type Times, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, isLost, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
 import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
@@ -167,6 +167,7 @@ function GlassBody({
     holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
     { need, repairs, calm } = useTradeNeeds(reading?.snapshot ? [] : needs(plug), positions),
+    lost = need.filter(isLost),
     visits = useVisits(under) && !reading,
     minute = useMinute(plug, visits && !scenario),
     rawOneLine = useHomeOneLine(plug),
@@ -259,6 +260,8 @@ function GlassBody({
           <>
             {oneLineMode ? (
               <>
+                {/* Nothing stands before it, and nothing that somebody has to put off first. */}
+                {lost.length && (oneLine || pushOffer.open) ? <Needs all={lost} /> : null}
                 {oneLine ? (
                   <OneLineNeed
                     line={oneLine}

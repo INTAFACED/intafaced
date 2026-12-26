@@ -1,3 +1,4 @@
+import { compare, parseAmount } from '@intafaced/ledger-client/money';
 import { DAY_MS, growBars, joinBars, openOfBars } from './bars.js';
 import { intervalMsOf } from './door.js';
 import { CANDLES_PER_READ } from './info.js';
@@ -80,8 +81,10 @@ interface Chart {
   /** The newest read, and when its answer came. A trade made before the answer may already be in it. */
   readAtMs: number;
   answeredMs: number;
-  /** One of those trades was left out of the volume. */
+  /** A trade may be missing from the newest bars: one of those was left out of the volume, or the exchange's list was late. */
   unsure: boolean;
+  /** The list was late from here on, null when it wasn't. */
+  lateFromMs: number | null;
   usedMs: number;
   pagedMs: number;
   savedMs: number;
@@ -156,6 +159,7 @@ interface Taken {
   readonly rows: RealCandle[];
   readonly askedMs: number;
   readonly exact?: boolean;
+  readonly late?: boolean;
 }
 type Read = (want: CandleWindow) => Promise<RealCandle[]>;
 
@@ -165,6 +169,39 @@ const before = (rows: readonly RealCandle[], openMs: number): RealCandle[] => ro
 const isBusy = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'busy';
 const isAborted = (error: unknown): boolean => error instanceof MarketReaderError && error.code === 'aborted';
 const openOf = (chart: Chart) => openOfBars(chart.barMs, chart.rows[0]?.openMs);
+/** Up to here a chart can be kept for good. */
+const sureToOf = (chart: Chart): number => (chart.unsure ? Math.min(chart.wholeToMs, chart.lateFromMs ?? chart.readAtMs) : chart.wholeToMs);
+/** The minutes heard before the one in which a read was asked for. */
+const heardBefore = (market: Market, askedMs: number): RealCandle[] => before(market.own, minuteOf(askedMs));
+
+/**
+ * What the exchange lists, with those of the newest bars that are held with more volume. Its list can be minutes late and then shows them empty, and
+ * what was heard can lack a trade. Neither ever shows one too many, so of two versions of a bar the one with more volume lacks less.
+ */
+function fuller(
+  listed: RealCandle[],
+  held: readonly (readonly RealCandle[])[],
+  { barMs, fromMs, askedMs }: Pick<Chart, 'barMs' | 'fromMs'> & Pick<Taken, 'askedMs'>,
+): RealCandle[] {
+  if (barMs > LONGEST_LIVE_MS) return listed;
+  const lateMs = askedMs - SETTLED_MS;
+  const bars = new Map(listed.filter((row) => row.openMs + barMs > lateMs).map((row) => [row.openMs, row]));
+  let more = false;
+  for (const row of held.flat()) {
+    if (row.openMs + barMs <= lateMs || row.openMs < fromMs || row.openMs > askedMs) continue;
+    if (compare(parseAmount(row.volume), parseAmount(bars.get(row.openMs)?.volume ?? '0')) <= 0) continue;
+    bars.set(row.openMs, row);
+    more = true;
+  }
+  if (!more) return listed;
+  const newest = [...bars.values()].sort((a, b) => a.openMs - b.openMs);
+  return joinBars(
+    [...listed.filter((row) => row.openMs + barMs <= lateMs), ...newest],
+    barMs,
+    openOfBars(barMs, listed[0]?.openMs ?? newest[0]?.openMs),
+  );
+}
+
 const saveRank = (chart: Chart): number => (chart.dirtyOlderToMs > Number.NEGATIVE_INFINITY ? Number.NEGATIVE_INFINITY : chart.savedMs);
 const compareSaveRank = (a: MarketChart, b: MarketChart): number => {
   const ra = saveRank(a.chart);
@@ -314,8 +351,7 @@ export class Candles {
 
   private isDirty(chart: Chart): boolean {
     if (chart.dirtyOlderToMs > Number.NEGATIVE_INFINITY) return true;
-    const wholeToMs = chart.unsure ? Math.min(chart.wholeToMs, chart.readAtMs) : chart.wholeToMs;
-    return wholeToMs > chart.savedMs;
+    return sureToOf(chart) > chart.savedMs;
   }
 
   private persist(all: readonly MarketChart[], budget: SaveBudget | null): void {
@@ -357,7 +393,7 @@ export class Candles {
   /** The bars that closed since this chart was last kept, the one still open, and any newly backfilled older bars. */
   private pending(coin: string, chart: Chart): PendingSave | null {
     const { interval, barMs, fromMs, savedMs, dirtyOlderToMs } = chart;
-    const wholeToMs = chart.unsure ? Math.min(chart.wholeToMs, chart.readAtMs) : chart.wholeToMs;
+    const wholeToMs = sureToOf(chart);
     const hasForward = wholeToMs > savedMs;
     const hasOlder = dirtyOlderToMs > Number.NEGATIVE_INFINITY;
     if (!hasForward && !hasOlder) return null;
@@ -420,6 +456,7 @@ export class Candles {
       dirtyOlderToMs: never,
       live: false,
       unsure: false,
+      lateFromMs: null,
       readAtMs: never,
       answeredMs: never,
       usedMs: this.clock(),
@@ -567,34 +604,46 @@ export class Candles {
     if (market.heardSinceMs === null || chart.barMs > LONGEST_LIVE_MS) {
       if (now - chart.readAtMs < UNHEARD_FRESH_MS) return null;
     } else if (chart.live) {
-      if (chart.unsure && now - chart.readAtMs >= CHECKED_AFTER_MS) this.repair(market)?.want('later');
+      if (chart.unsure && now - chart.readAtMs >= (chart.lateFromMs === null ? CHECKED_AFTER_MS : SETTLED_MS))
+        this.repair(market)?.want('later');
       return null;
     } else if (this.repairable(market, chart) && [...charts.values()].filter((one) => !one.live).length > 1) return this.repair(market);
     return this.job(key, async (read) => {
       const askedMs = this.clock();
-      const sureMs = chart.rows.findLast((row) => row.openMs + chart.barMs <= chart.wholeToMs)?.openMs ?? chart.fromMs;
+      const sureMs = chart.rows.findLast((row) => row.openMs + chart.barMs <= sureToOf(chart))?.openMs ?? chart.fromMs;
       const newest = await read({ coin, interval, startMs: sureMs, endMs: askedMs });
       this.put(market, chart, { rows: [...before(chart.rows, sureMs), ...newest], askedMs });
     });
   }
 
   /** Takes what was just read. Unless it is exact up to now, what was heard while it was on its way still has to come in. */
-  private put(market: Market, chart: Chart, { rows, askedMs, exact = false }: Taken): void {
-    chart.rows = rows;
+  private put(market: Market, chart: Chart, { rows, askedMs, exact = false, late = false }: Taken): void {
+    const { barMs, fromMs } = chart;
+    const heard = joinBars(heardBefore(market, askedMs), barMs, openOf(chart));
+    const whole = fuller(rows, [chart.rows, heard], { barMs, fromMs, askedMs });
+    const isLate = late || whole !== rows;
+    chart.rows = whole;
     chart.live = market.heardSinceMs !== null && market.heardSinceMs <= askedMs && chart.barMs <= LONGEST_LIVE_MS;
-    chart.unsure = false;
+    chart.unsure = isLate;
+    chart.lateFromMs = isLate ? askedMs - SETTLED_MS : null;
     chart.readAtMs = askedMs;
     chart.answeredMs = exact ? Number.NEGATIVE_INFINITY : this.clock();
     chart.wholeToMs = askedMs;
     if (chart.live && !exact) for (const { trade, atMs } of market.recent) if (atMs >= askedMs) this.take(chart, trade);
   }
 
+  /** The day from which a chart is read again. */
+  private againFromMs({ wholeToMs, lateFromMs }: Chart): number {
+    const lateDayMs = lateFromMs === null ? Number.NEGATIVE_INFINITY : dayOf(lateFromMs);
+    return this.clock() - lateDayMs < REPAIR_REACH_MS ? Math.min(lateDayMs, dayOf(wholeToMs)) : dayOf(wholeToMs);
+  }
+
   private repairable(market: Market, chart: Chart): boolean {
-    if ((chart.live && !chart.unsure) || this.clock() - dayOf(chart.wholeToMs) >= REPAIR_REACH_MS) return false;
+    if ((chart.live && !chart.unsure) || this.clock() - this.againFromMs(chart) >= REPAIR_REACH_MS) return false;
     if (chart.barMs <= DAY_MS) return true;
     // A longer bar is joined from the days, so they have to reach back to where it opened.
     const days = this.chart(market, '1d');
-    const openMs = openOf(chart)(chart.wholeToMs);
+    const openMs = openOf(chart)(this.againFromMs(chart));
     return days !== null && openMs !== null && days.fromMs <= openMs && (days.live || this.repairable(market, days));
   }
 
@@ -602,7 +651,7 @@ export class Candles {
   private repair(market: Market): Job | null {
     const { coin } = market;
     const fromMs = Math.min(
-      ...[...market.charts.values()].filter((chart) => this.repairable(market, chart)).map(({ wholeToMs }) => dayOf(wholeToMs)),
+      ...[...market.charts.values()].filter((chart) => this.repairable(market, chart)).map((chart) => this.againFromMs(chart)),
     );
     if (!Number.isFinite(fromMs)) return null;
     return this.job(`${coin} repair ${fromMs}`, async (read) => {
@@ -612,16 +661,20 @@ export class Candles {
       // A minute that was heard from its first moment is exact: from there on the heard ones count, and nothing is on its way.
       const minuteMs = minuteOf(askedMs);
       const exact = market.heardSinceMs <= minuteMs;
-      const minutes = exact ? [...before(listed, minuteMs), ...market.own.filter((row) => row.openMs >= minuteMs)] : listed;
+      const minutesHeld = [before(market.charts.get('1m')?.rows ?? [], minuteMs), heardBefore(market, askedMs)];
+      const known = fuller(listed, minutesHeld, { barMs: MINUTE_MS, fromMs, askedMs });
+      const late = known !== listed;
+      const minutes = exact ? [...before(known, minuteMs), ...market.own.filter((row) => row.openMs >= minuteMs)] : known;
       for (const chart of [...market.charts.values()].sort((a, b) => a.barMs - b.barMs)) {
-        if (!this.repairable(market, chart) || dayOf(chart.wholeToMs) < fromMs) continue;
+        if (!this.repairable(market, chart) || this.againFromMs(chart) < fromMs) continue;
         const days = chart.barMs > DAY_MS ? this.chart(market, '1d') : null;
         const firstMs = chart.fromMs > fromMs ? (chart.rows[0]?.openMs ?? chart.fromMs) : fromMs;
-        const startMs = days ? (openOf(chart)(chart.wholeToMs) ?? firstMs) : firstMs;
+        const startMs = days ? (openOf(chart)(this.againFromMs(chart)) ?? firstMs) : firstMs;
         const parts = (days?.rows ?? minutes).filter((row) => row.openMs >= startMs);
         const rows = [...before(chart.rows, startMs), ...joinBars(parts, chart.barMs, openOf(chart))];
-        this.put(market, chart, { rows, askedMs, exact: exact || days !== null });
+        this.put(market, chart, { rows, askedMs, exact: exact || days !== null, late });
         if (days) chart.unsure = days.unsure;
+        if (days) chart.lateFromMs = days.lateFromMs;
       }
     });
   }

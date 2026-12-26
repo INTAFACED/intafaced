@@ -4,6 +4,7 @@ import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop } from '../../base/exits.ts';
+import { stopAction, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits';
 import { takeWarmReview, type RowHold } from './parts/RowExit';
@@ -50,6 +51,7 @@ import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { booked } from '../columns/cents.ts';
+import { DangerWords, useDanger } from '../columns/danger.tsx';
 import { triesAgain } from '../columns/kept.ts';
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
@@ -212,7 +214,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
 /** One order that opens, or several in one press: both bring a stop and a target, and both can add to what is open. */
 type Opens = Extract<Draft, { do: 'open' | 'ladder' }>;
 const opening = (d: Draft): d is Opens => d.do === 'open' || d.do === 'ladder';
-type Exits = Partial<Pick<Opens, 'stop' | 'cover'>>;
+type Exits = Partial<Pick<Opens, 'stop' | 'cover' | 'size'>>;
 function Confirm({
   sealed,
   send,
@@ -231,7 +233,7 @@ function Confirm({
   sealed: Reviewed;
   send: (onStart: () => void) => void;
   busy: boolean;
-  /** Asks for the same order with another stop. */ instead: (change: Exits) => void;
+  /** Asks for the same order with another stop or a smaller size. */ instead: (change: Exits) => void;
   turning: boolean;
   /** Why that can't be. */ no: string | null;
 }) {
@@ -417,6 +419,7 @@ function Confirm({
     v.effect !== 'shrinks' &&
     v.effect !== 'closes';
   const m = useMarket(market ?? ''),
+    hurts = useDanger(p, d, m, busy),
     habit = useUsual(naked && m?.kind === 'perp' && p.mode !== 'watching');
   const usual =
     naked && opens && !held && !busy
@@ -655,6 +658,13 @@ function Confirm({
             {dollars(problem.words)}
           </p>
         ))}
+      {hurts && (
+        <DangerWords
+          of={hurts}
+          names={{ line: 'draftImpact', mark: 'impactMark', cut: 'impactCut' }}
+          take={busy || turning || held ? undefined : (smaller) => instead({ size: smaller.size })}
+        />
+      )}
       {/* What was sent a moment ago is only on its way, and the foot says so. This is for an answer that stays away. */}
       {held && (!busy || now - held.since >= OVERDUE_MS) && (
         <p className="warn" role="alert">
@@ -908,7 +918,7 @@ function Receipt({
     sealed.preview.effect !== 'closes';
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
   const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
-  if (missing && asked && pos && status && /^(No|Lost) stop/.test(status.status))
+  if (missing && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
     return (
       <Bare
         pos={pos}
@@ -932,8 +942,9 @@ function Receipt({
     d.do === 'cancel' && fresh
       ? brought?.flatMap((b) => {
           const mine = positions.value.find((r) => r.market === b.market),
-            part = out.parts?.find((r) => r.market === b.market && r.state !== 'done');
-          return part && mine && /^(No|Lost) stop/.test(coverage(mine).status) ? [{ mine, stop: b.stop, words: part.words }] : [];
+            part = out.parts?.find((r) => r.market === b.market && r.state !== 'done'),
+            cov = mine ? coverage(mine) : null;
+          return part && mine && cov && (cov.none || cov.status.startsWith('Lost ')) ? [{ mine, stop: b.stop, words: part.words }] : [];
         })[0]
       : null;
   if (lost) return <Bare pos={lost.mine} stop={lost.stop} close={close} filled={lost.words} />;
@@ -997,7 +1008,7 @@ function Receipt({
           {pos?.room && <Pair name="To liquidation">{pct(pos.room, 1, false)}</Pair>}
           {missing && pos && !reads && (
             <button className="minor" onClick={() => popup({ edit: pos })}>
-              Set stop
+              {stopAction(false, pos.side)}
             </button>
           )}
         </div>
@@ -1055,9 +1066,9 @@ function Receipt({
 }
 /** How much of what is still open one of its exits ends. */
 function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
-  const { status, full, all, trigger } = coverage(pos, kind);
+  const { status, full, all, trigger, none } = coverage(pos, kind);
   if (UNREAD.test(status)) return 'Checking';
-  if (status === 'No ' + kind) return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
+  if (kind === 'stop' ? Boolean(none) : status === 'No target') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
   const part = /^Partial · (\S+)/.exec(status)?.[1];
@@ -1233,7 +1244,9 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
     without = then?.positions.find((x) => x.market === pos.market);
   return (
     <div className="receipt" role="alert">
-      <h2 className="warn">Your {base(pos.market)} has no stop</h2>
+      <h2 className="warn">
+        Your {base(pos.market)} has no {stopNoun(pos.side)}
+      </h2>
       {filled && <p className="statement">{dollars(filled)}</p>}
       <div className="facts">
         <Pair name="Open position">
@@ -1272,7 +1285,7 @@ function Bare({ pos, stop, filled, close }: { pos: Position; stop: string; fille
             setTimeout(() => review(again));
           }}
         >
-          Set stop {price(stop)} again <kbd>{ENTER}</kbd>
+          {stopAction(false, pos.side)} {price(stop)} again <kbd>{ENTER}</kbd>
         </button>
       </div>
     </div>
@@ -1808,7 +1821,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   const active = coverage(r),
     rest = coverAll(r),
     goal = coverage(r, 'target');
-  const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.status === 'No stop' && m ? stopPrice(m, r.mark, r.side) : '')),
+  const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.none && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
   const changed = stop !== (active.trigger ?? '') || target !== (goal.trigger ?? '');
   const exits: Draft = {
@@ -1833,7 +1846,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
       </Pair>
       <Pair name="Entry">{price(r.entry)}</Pair>
       <HoldingCost r={r} />
-      <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label="Stop loss" value={stop} change={setStop}>
+      <Field step={m?.priceStep(valid(stop) ? stop : r.mark)} label={stopFormLabel(r.side)} value={stop} change={setStop}>
         <button onClick={() => setStop(r.breakEven ?? r.entry)}>{r.breakEven ? 'Break-even' : 'Entry'}</button>
       </Field>
       <Field step={m?.priceStep(valid(target) ? target : r.mark)} label="Take profit" value={target} change={setTarget} />
@@ -1860,7 +1873,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           Liquidation at {price((current ?? r).liquidation)} comes before this stop.
         </p>
       )}
-      {!stop && active.trigger && <small className="warn">This position will have no stop.</small>}
+      {!stop && active.trigger && <small className="warn">This position will have no {stopNoun(r.side)}.</small>}
       {atStop(trial) != null && (
         <Pair name={aheadAt(trial, 'stop') === null ? 'At stop · est. after fees' : 'At stop from now · est. after fees'}>
           <b className={tone(atStop(trial))}>{makes(atStop(trial))}</b>

@@ -158,7 +158,7 @@ describe('one look at a real account', () => {
   it('says what the app says, with the worst day of the past year', async () => {
     await keepAddress(ME);
     // 14% of 50,000.
-    expect(words(await shown())).toMatch(/^# No\n\n\*\*BTC has no stop\. Its worst day this year would cost you \$7,000\.\*\*\n\nOn your BTC long, set a stop/); // prettier-ignore
+    expect(words(await shown())).toMatch(/^# No\n\n\*\*Your BTC trade has no auto-sell; this year’s worst drop would cost \$7,000\. Want one\?\*\*\n\nOn your BTC long, set a stop/); // prettier-ignore
     expect(wire.most).toBeLessThanOrEqual(220);
 
     // Set in the app: the next look sees it.
@@ -173,16 +173,18 @@ describe('one look at a real account', () => {
     await keepAddress(ME);
     wire.two = true;
     // 10% of each: BTC 5,000 and ETH 4,000. The first minute has room for one history.
-    expect(words(await shown())).toMatch(/^# No\n\n\*\*BTC has no stop\. Its worst day this year would cost you \$7,000\.\*\*/);
+    expect(words(await shown())).toMatch(
+      /^# No\n\n\*\*Your BTC trade has no auto-sell; this year’s worst drop would cost \$7,000\. Want one\?\*\*/,
+    );
     expect(wire.most).toBeLessThanOrEqual(220);
     await pass(60_000);
     // 30% of 40,000.
     expect(words(await shown())).toMatch(
-      /^# No\n\n\*\*ETH has no stop\. Its worst day this year would cost you \$12,000\.\*\*\n\nOn your ETH long, set a stop/,
+      /^# No\n\n\*\*Your ETH trade has no auto-sell; this year’s worst drop would cost \$12,000\. Want one\?\*\*\n\nOn your ETH long, set a stop/,
     );
     await pass(60_000);
     wire.weights.length = 0;
-    expect(words(await shown())).toMatch(/ETH has no stop/);
+    expect(words(await shown())).toMatch(/Your ETH trade has no auto-sell/);
     expect(wire.weights.some(({ weight }) => weight === 27)).toBe(false);
     expect(wrongWith(wire.sent, ME)).toEqual([]);
   });

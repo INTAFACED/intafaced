@@ -61,7 +61,9 @@ export function growBars(
   const last = rows.at(-1);
   const openMs = openOf(timeMs);
   if (openMs === null || (last && openMs < last.openMs)) return;
-  if (last?.openMs !== openMs) {
+  if (last?.openMs !== openMs || isEmpty(last)) {
+    // The first trade opens a bar, also one that was listed as empty at the price before.
+    if (last?.openMs === openMs) rows.pop();
     open(rows, { openMs, open: px, high: px, low: px, close: px, volume: sz }, barMs);
     return;
   }

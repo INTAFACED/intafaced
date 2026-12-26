@@ -108,6 +108,7 @@ beforeEach(() => {
     money: partial<Money>({
       results: () => cell(known(partial<Results>({ funding: '-21.5' }))),
       moves: none,
+      gaps: none,
       mayLeave: cell(known('0')),
       ways: none,
       statements: none,
@@ -368,14 +369,14 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   });
   const type = on(screen);
   type('am i safe?');
-  expect(says()).toContain('Yes. You have no open trades or orders right now.');
+  expect(says()).toContain('Yes. Nothing is invested now, so price drops can’t lower your dollars.');
   type('Can I sleep?');
   expect(says()).toContain('3 programs may trade this account.');
   type('am i safe?');
   act(() => trades.set({ is: 'old', value: [], at: 0 }));
   expect(says()).not.toContain('Yes');
   type('how much did I lose today?');
-  expect(says()).toContain('You lost $1.03 today, costs included.');
+  expect(says()).toContain('You lost $1.03 today, trading fees already included.');
   act(() => {
     trades.set(
       known([partial<import('../plug.ts').Position>({ market: 'ETH-PERP', guardsRead: 'known', stop: null, size: '1', side: 'long' })]),
@@ -395,7 +396,7 @@ test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same st
   });
   // With a trade open the account itself may be down by far more than what was closed today, so the answer says what it leaves out.
   type('how much did I lose today?');
-  expect(says()).toContain('You lost $1.03 today, costs included, open trades not counted.');
+  expect(says()).toContain('You lost $1.03 today, trading fees already included, open trades not counted.');
   type('Am I safe?');
   expect(says()).toContain('No. ETH has no stop.');
   const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.includes('Add a stop'));

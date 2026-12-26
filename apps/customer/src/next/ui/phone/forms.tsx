@@ -13,6 +13,7 @@ import { oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
+import { noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import {
   useEffect,
   useId,
@@ -1333,21 +1334,24 @@ export function ExitForm({
           name={
             stops
               ? p.stop
-                ? 'Move the stop'
+                ? stopAction(true, p.coin ? 'coin' : p.side)
                 : p.fired
-                  ? `${a?.symbol ?? id}: its stop fired`
+                  ? `${a?.symbol ?? id}: ${stopNoun(p.coin ? 'coin' : p.side)} fired`
                   : p.read === 'known'
-                    ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no stop`
-                    : `The stop of ${a?.symbol ?? id}`
+                    ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no ${stopNoun(p.coin ? 'coin' : p.side)}`
+                    : `${stopCap(p.coin ? 'coin' : p.side)} of ${a?.symbol ?? id}`
               : p.target
                 ? 'Move the target'
                 : 'Set a target'
           }
-          sub={
+          sub={[
+            stops ? stopFormLabel(p.coin ? 'coin' : p.side) : '',
             p.coin
               ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
-              : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')
-          }
+              : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' '),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           market={market}
         />
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
@@ -1408,15 +1412,17 @@ export function ExitForm({
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
-          {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
+          {now ? (
+            <Fact name={stops ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} until now` : 'Your target until now'}>{priced(m, now)}</Fact>
+          ) : null}
           {part ? (
-            <Fact name="No stop until now" warn>
+            <Fact name={`${noStopStatus(p.coin ? 'coin' : p.side)} until now`} warn>
               {openPart(part, p.size, a?.symbol ?? id, many)}
             </Fact>
           ) : null}
           {stops && !p.stop ? (
             p.fired ? (
-              <Fact name="Stop fired" warn>
+              <Fact name={`${stopCap(p.coin ? 'coin' : p.side)} fired`} warn>
                 {stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}
               </Fact>
             ) : isWithout({ stop: p.stop, fired: p.fired, guardsRead: p.read }) ? (
@@ -1424,7 +1430,7 @@ export function ExitForm({
                 {withoutOne(dangers, { market, value: p.value, coin: p.coin })}
               </Fact>
             ) : (
-              <Fact name="Its stop now">can’t be read, it may have one</Fact>
+              <Fact name={`Its ${stopNoun(p.coin ? 'coin' : p.side)} now`}>can’t be read, it may have one</Fact>
             )
           ) : null}
         </div>
@@ -1991,7 +1997,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
                   set('');
                 }}
               >
-                {safeDip!.line!.button ?? 'Leave it'}
+                {safeDip!.line!.button ?? 'Cancel move'}
               </button>
               <button type="button" className="go quiet ph-still" onClick={() => draft && ready && open({ k: 'suremoney', draft }, at)}>
                 Still move

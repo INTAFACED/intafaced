@@ -782,7 +782,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
               id="safe-win"
               to={{ k: 'suremoney', draft: winOffer.press as Extract<typeof winOffer.press, { do: 'move' }> }}
               face={<Sign of="between" />}
-              name={winOffer.button ?? 'Move to safe money'}
+              name={winOffer.button ?? 'Move to wallet'}
             />
           </>
         ) : null}

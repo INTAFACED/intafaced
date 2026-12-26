@@ -8,6 +8,7 @@ import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
+import { askNoStopButton } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
@@ -110,7 +111,26 @@ function stopOf(
   { dangers, walk, positions, worstDay }: QuestionFacts,
   markets: readonly Market[] | null,
   sharedStops?: Readonly<Record<MarketId, Dec>> | null,
+  buttonOverride?: string | null,
 ): Line | null {
+  if (
+    walk?.is === 'not yet' &&
+    walk.fix?.do === 'protect' &&
+    walk.fix.market === market &&
+    isDec(walk.fix.stop) &&
+    (walk.tighten?.length || walk.fixLoss)
+  ) {
+    return {
+      id: `ask:${market}:stop`,
+      moment: 'leave',
+      words,
+      button: buttonOverride ?? 'Move stop',
+      press: walk.fix,
+      stake: walk.fixLoss ?? '0',
+      until: null,
+      market,
+    };
+  }
   const danger = dangers?.find((d) => !d.draft && d.market === market && (d.kind === 'no stop' || d.kind === 'late stop'));
   const pos = positions?.find((p) => p.market === market);
   const listed = markets?.find((m) => m.id === market);
@@ -122,7 +142,7 @@ function stopOf(
       ? ({ do: 'protect', market, stop: jointStop, target: 'keep' } as const)
       : (danger?.fix ?? (walk?.is === 'not yet' ? walk.fix : null));
   if (baseFix?.do !== 'protect' || baseFix.market !== market || !isDec(baseFix.stop)) return null;
-  const button = danger?.kind === 'late stop' ? 'Move stop' : 'Add a stop';
+  const button = buttonOverride ?? askNoStopButton(pos?.side, false, danger?.kind === 'late stop');
   let fix = baseFix;
   if (danger?.kind !== 'late stop' && jointStop === null && bareOpen && pos) {
     const tick = listed ? listed.priceStep(pos.mark) : '0.01';
@@ -211,6 +231,18 @@ function read(s: Seen, q: Question): Row {
         facts.orders?.length === 0 &&
         facts.dangers?.length === 0 &&
         current(p.holds)?.length === 0;
+      if (facts.clearBook) {
+        const held = current(p.holdings);
+        const owned = p.owned ? current(p.owned) : [];
+        const gaps = current(p.money?.gaps);
+        facts.allCash =
+          held !== null &&
+          owned !== null &&
+          gaps !== null &&
+          gaps.length === 0 &&
+          held.every((h) => h.asset.toUpperCase() === 'USDC' || (isDec(h.amount) && cmp(h.amount, '0') <= 0)) &&
+          owned.every((o) => isDec(o.size) && cmp(o.size, '0') <= 0);
+      }
       if (!facts.clearBook) {
         const walk = p.walkAway ?? p.leaving;
         from = walk;
@@ -266,8 +298,15 @@ function read(s: Seen, q: Question): Row {
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
   const own =
-    answer.is === 'no' && answer.market && line?.market !== answer.market
-      ? stopOf(answer.market, answer.why, facts, current(p.markets), current(p.lines?.stops))
+    answer.is === 'no' && answer.market && line?.market !== answer.market && !answer.large
+      ? stopOf(
+          answer.market,
+          answer.why,
+          facts,
+          current(p.markets),
+          current(p.lines?.stops),
+          facts.walk?.is === 'not yet' && (facts.walk.fixLoss || facts.walk.tighten?.length) ? answer.todo : null,
+        )
       : null;
   // Home may be speaking of something else, or was told "Later". Whoever asks still gets Money's own offer, the same one Home would make.
   const shortBy = answer.safe ? facts.safe : null;
@@ -302,8 +341,38 @@ function read(s: Seen, q: Question): Row {
     s.host.prepareStop
       ? offered
       : null;
-  const todo = own ? (q.de ? 'Stopp setzen' : own.button!) : answer.todo!;
+  const posSide = facts.positions?.find((pos) => pos.market === answer.market)?.side;
+  const isTighten = Boolean(facts.walk?.is === 'not yet' && (facts.walk.fixLoss || facts.walk.tighten?.length));
+  const todo = own ? (isTighten ? own.button! : askNoStopButton(posSide, q.de, own.button?.startsWith('Move'))) : answer.todo!;
   const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
+  // When no set of stops can save the pot, offer shrinking the trade that weighs most through the one standard review.
+  // Match the exact draft that `answer.todo` was built from so the review never opens a different share than the button named.
+  const lineAnsweredClose =
+    line !== null &&
+    line.market === answer.market &&
+    line.button === answer.todo &&
+    line.press &&
+    'do' in line.press &&
+    line.press.do === 'close' &&
+    line.press.market === answer.market
+      ? line.press
+      : null;
+  const shrinkDraft =
+    !stop && answer.is === 'no' && answer.todo && answer.market
+      ? (lineAnsweredClose ??
+        (facts.walk?.is === 'not yet' && facts.walk.fix?.do === 'close' && facts.walk.fix.market === answer.market ? facts.walk.fix : null))
+      : null;
+  const canShrink =
+    shrinkDraft !== null &&
+    isDec(shrinkDraft.share) &&
+    cmp(shrinkDraft.share, '0') > 0 &&
+    cmp(shrinkDraft.share, '1') <= 0 &&
+    facts.positions?.some((pos) => pos.market === shrinkDraft.market);
+  if (canShrink && answer.todo) {
+    acts.push({ id: 'close', title: answer.todo, do: { to: 'review', draft: shrinkDraft } });
+  }
+  const large = answer.large ? answer.market : null;
+  if (large && answer.todo) acts.push({ id: 'open', title: answer.todo, do: { to: 'go', run: () => s.host.open(large) } });
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.
   if (
     offered?.moment === 'start' &&
@@ -323,9 +392,13 @@ function read(s: Seen, q: Question): Row {
     acts.push({ id: 'review', title: answer.todo, do: sendMoney(s, press) });
   }
   const offers = stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined;
-  const offer = offers ? { ...press, stop: null } : press;
+  const offer = offers ? { ...press, stop: null } : canShrink ? shrinkDraft : press;
   // The same stop on the same market is one offer, whichever reader it came from: the walk is often there a moment before the line Home shows.
-  const means = `question|${q.intent}` + (offered && acts.length ? '|' + (stop ? todo : offered.id) + '|' + JSON.stringify(offer) : '');
+  const means =
+    `question|${q.intent}` +
+    (acts.length && (offered || canShrink)
+      ? '|' + (stop ? todo : canShrink ? answer.todo! : offered!.id) + '|' + JSON.stringify(offer)
+      : '');
   // The amount the sentence brought along, where Home's own line speaks for that trade. Else both take it from the same place.
   const spoke = line && !line.unread && line.moment === 'leave' && line.market === answer.market ? line.stake : null;
   const picture = PICTURED.has(q.intent)
