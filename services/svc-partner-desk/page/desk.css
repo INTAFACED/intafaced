@@ -633,8 +633,7 @@
   flex: none;
 }
 .make .see {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 .see-card {
   flex: 1;
@@ -1804,7 +1803,7 @@
 }
 
 /* A lower window: a column that is too tall for it scrolls by itself, nothing is squeezed. */
-@media (min-width: 1081px) {
+@media (min-width: 1181px) {
   :is(.compare > .make, .group-room > .aside, .member > .steps) {
     overflow: hidden auto;
     scrollbar-width: none;
@@ -1817,14 +1816,14 @@
     grid-auto-rows: auto;
   }
 }
-@media (max-height: 880px) and (min-width: 1081px) {
+@media (max-height: 880px) and (min-width: 1181px) {
   .glass .compare {
     overflow: hidden auto;
     scrollbar-width: none;
-    grid-template-rows: minmax(476px, 1fr) auto;
+    grid-template-rows: minmax(476px, 1fr) min-content;
   }
 }
-@media (max-height: 760px) and (min-width: 1081px) {
+@media (max-height: 760px) and (min-width: 1181px) {
   .glass main {
     overflow: hidden auto;
     scrollbar-width: none;
@@ -1840,7 +1839,7 @@
   }
 }
 /* A lower laptop: the letters stay, the room between them goes. */
-@media (max-height: 900px) and (min-width: 1081px) {
+@media (max-height: 900px) and (min-width: 1181px) {
   .cost :is(td, th) {
     height: 30px;
   }
@@ -1851,7 +1850,7 @@
     flex: 1;
   }
 }
-@media (max-width: 1500px) and (min-width: 1081px) {
+@media (max-width: 1500px) and (min-width: 1181px) {
   .compare {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) 330px;
   }
@@ -1885,7 +1884,7 @@
     display: none;
   }
 }
-@media (max-width: 1260px) and (min-width: 1081px) {
+@media (max-width: 1260px) and (min-width: 1181px) {
   .glass .earn .lens button {
     padding: 0 7px;
   }
@@ -1900,7 +1899,7 @@
 }
 
 /* ---- the phone: the same glass for a thumb. The page scrolls, the link and the rooms stay at the foot. */
-@media (max-width: 1380px) and (min-width: 1081px) {
+@media (max-width: 1380px) and (min-width: 1181px) {
   .way-row {
     grid-template-columns: 30px 88px minmax(0, 1fr) 104px;
   }
@@ -1915,7 +1914,7 @@
     width: 44px;
   }
 }
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   .glass {
     font-size: 13px;
     overflow: hidden auto;
@@ -2475,7 +2474,7 @@
   max-width: 330px;
   text-wrap: pretty;
 }
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   .group-room .close-now > p {
     flex-basis: 100%;
     max-width: none;

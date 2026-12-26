@@ -1,7 +1,7 @@
 import { open, wait } from './lib.mjs';
 // Every room at window sizes that people have, and whether something is cut off or stands on something else.
 const w = await open('laptop', 'sizes', { timezoneId: 'Asia/Makassar' }), { p, btn, text, until, ok } = w;
-const SIZES = [[1280, 720], [1512, 860], [1920, 1080], [1100, 800], [1024, 768], [900, 700], [820, 1180], [390, 844], [360, 640]];
+const SIZES = [[1280, 720], [1512, 860], [1920, 1080], [1200, 800], [1100, 800], [1024, 768], [900, 700], [820, 1180], [390, 844], [360, 640]];
 const look = async (room) => {
   for (const [width, height] of SIZES) {
     await p.setViewportSize({ width, height }); await wait(450);

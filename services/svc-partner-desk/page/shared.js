@@ -60,7 +60,7 @@ export const AllOf = () =>
 export const tell = (box, e) => {
   if (!e?.message) return;
   put(box, h('p.no', { role: 'alert', style: 'margin-top:9px' }, e.message));
-  if (innerWidth <= 1080) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (innerWidth <= 1180) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
 };
 /** One press, one answer: what went wrong stands where it was pressed. */
 export function Act(words, run, box, cls = '.main-do') {
