@@ -10,6 +10,7 @@ import { dayDate } from '../../../shared/time';
 import * as account from '../account';
 import { feesIn } from '../rest/fees';
 import { soonOf } from '../moves/sending/pace';
+import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
 import { owner, venueSays, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, type Answer, type Get } from '../store';
@@ -403,24 +404,35 @@ const agreed = account.own(
   (from, one, signal) => from.builderFeeApproval(one, signal),
   60_000,
 );
-/** The markets by what they cost, the largest group first. One whose rate the exchange doesn't say is in none. */
+/**
+ * The markets by what they cost, the largest group first. One whose rate the exchange doesn't say is in none. A coin's rate is the person's own
+ * (`coins`), which the list of markets doesn't hold, and of a coin we take our part only when it is sold.
+ */
 export function ratesOf(
-  markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps'>[],
+  markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps' | 'feeTerms'>[],
   ours: Dec,
+  coins?: { readonly makerFeeBps: Bps; readonly takerFeeBps: Bps },
 ): Fees['trading'] {
   const groups = new Map<string, { name: string; markets: string[]; now: Rate; waits: Rate }>();
   for (const one of markets) {
-    const [now, waits] = [said(one.takerFeeBps), said(one.makerFeeBps)];
+    const isCoin = one.kind === 'spot';
+    const mine = (rate: VenueMarket['takerFeeBps'], own: Bps | undefined) => (isCoin && own ? ownRate(rate, one.feeTerms, own) : rate);
+    const [now, waits] = [said(mine(one.takerFeeBps, coins?.takerFeeBps)), said(mine(one.makerFeeBps, coins?.makerFeeBps))];
     if (now === null || waits === null) continue;
-    const key = `${one.kind} ${now} ${waits}`;
-    const group = groups.get(key) ?? {
-      name: one.kind === 'spot' ? 'Coins' : 'Futures',
-      markets: [],
-      now: { exchange: now, ours },
-      waits: { exchange: waits, ours },
-    };
-    group.markets.push(one.symbol);
-    groups.set(key, group);
+    const ways: readonly (readonly [name: string, ours: Dec])[] = !isCoin
+      ? [['Futures', ours]]
+      : (dec(ours) ?? ZERO) === ZERO
+        ? [['Coins to own', '0']]
+        : [
+            ['Buying a coin', '0'],
+            ['Selling a coin', ours],
+          ];
+    for (const [name, part] of ways) {
+      const key = `${name} ${now} ${waits}`;
+      const group = groups.get(key) ?? { name, markets: [], now: { exchange: now, ours: part }, waits: { exchange: waits, ours: part } };
+      group.markets.push(one.symbol);
+      groups.set(key, group);
+    }
   }
   return [...groups.values()].sort((a, b) => b.markets.length - a.markets.length);
 }
@@ -437,7 +449,7 @@ const fees = part((get): Answer<Fees> => {
     const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];
     const limit = dec(most);
     return {
-      trading: ratesOf(markets, ours),
+      trading: ratesOf(markets, ours, tier.account?.spot),
       volume,
       next:
         next && now !== null && waits !== null
