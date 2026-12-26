@@ -99,4 +99,6 @@ export async function stopped(why: unknown, step?: () => void): Promise<void> {
   page.append(says, presses);
   document.body.append(page);
   again.focus();
+  // Without a line there is nothing to decide: once it is back the page opens by itself, unless they chose to stay.
+  if (!navigator.onLine) addEventListener('online', () => page.isConnected && open(), { once: true });
 }

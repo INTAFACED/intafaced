@@ -321,7 +321,8 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             'It is still yours'
           ) : (
             <>
-              {may.label} <b>{may.amount === null ? NOT_SAID.toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
+              {today ? may.label[0]!.toLowerCase() + may.label.slice(1) : may.label}{' '}
+              <b>{may.amount === null ? NOT_SAID.toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
             </>
           )}
         </span>

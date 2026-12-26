@@ -47,3 +47,20 @@ it('leaves the page that stands while the server is silent, and goes on when ask
   expect(step).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();
 });
+
+// Catches: "You are offline" that stays there after the line has come back, until somebody finds the button.
+it('opens by itself when the line comes back, unless they chose to stay', async () => {
+  up = false;
+  const line = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  const step = vi.fn();
+  await stopped(new Error('TEST'), step);
+  expect(document.querySelector('[role=alert]')?.textContent).toContain('You are offline');
+  press('Stay here');
+  dispatchEvent(new Event('online'));
+  expect(reload).not.toHaveBeenCalled();
+  await stopped(new Error('TEST'), step);
+  dispatchEvent(new Event('online'));
+  expect(step).toHaveBeenCalledOnce();
+  expect(reload).toHaveBeenCalledOnce();
+  line.mockRestore();
+});
