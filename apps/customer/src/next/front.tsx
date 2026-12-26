@@ -79,6 +79,8 @@ const bring = <K extends NextPage>(is: K): Promise<void> => {
 };
 /** The desk's own first reads and drawing go before it. */
 const REST_AFTER_MS = 1_500;
+/** Home waits no longer than this for its figures before it is built behind the desk. */
+const FIGURES_MS = 2_000;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
@@ -181,6 +183,15 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
+/** What anybody may read and Home shows, asked for before it stands. */
+const publicOf = ({ quotes, daily }: Plug): readonly Live<unknown>[] =>
+  [quotes, daily?.moved(), daily?.board, daily?.assets, daily?.paths?.('1D')].filter((read) => !!read);
+const watchAll = (reads: readonly Live<unknown>[], heard: () => void = () => undefined): (() => void) => {
+  const stops = reads.map((read) => read.watch(heard));
+  return () => {
+    for (const stop of stops) stop();
+  };
+};
 const reload = (): void => location.reload();
 /** Nobody stays in a room that holds only what is somebody's own. */
 const leaveAccount = (plug: Plug): void =>
@@ -280,17 +291,35 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     visitor = visits.is === 'known' && visits.value;
   useEffect(() => {
     if (!readies) return;
-    let gone = false;
+    let gone = false,
+      enough: (() => void) | null = null;
+    // An empty one would fill in the middle of the way there. So it is built from what its figures say, and without them if they take too long.
     const build = (): void => {
-        if (!gone) startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
+        if (gone || enough) return;
+        const reads = publicOf(plug),
+          all = (): boolean => reads.every((read) => read.read().is !== 'loading'),
+          go = (): void => {
+            if (!enough) return;
+            startTransition(() => setKept((was) => (was.desk && !was.home ? { ...was, home: true } : was)));
+            enough();
+          },
+          stop = watchAll(reads, () => void (all() && go())),
+          late = setTimeout(go, FIGURES_MS);
+        enough = () => {
+          enough = () => undefined;
+          clearTimeout(late);
+          stop();
+        };
+        if (all()) go();
       },
       home = (): Promise<void> => bring('home').then(build, () => undefined),
       soon = setTimeout(() => void (visitor ? bring('door').then(home, home) : home()), REST_AFTER_MS);
     return () => {
       gone = true;
       clearTimeout(soon);
+      enough?.();
     };
-  }, [readies, visitor]);
+  }, [readies, visitor, plug]);
   const waitsBelow = readies && nextHome;
   useEffect(() => {
     if (!waitsBelow) return;
@@ -330,14 +359,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   }, [stands, atDoor, product]);
   // What anybody may read is asked for while that room's files are still on their way: its prices then stand there as soon as it does.
   useEffect(() => {
-    if (!atDoor) return;
-    const { quotes, daily } = plug,
-      stops = [quotes, daily?.moved(), daily?.board, daily?.assets, daily?.paths?.('1D')].flatMap(
-        (read) => read?.watch(() => undefined) ?? [],
-      );
-    return () => {
-      for (const stop of stops) stop();
-    };
+    return atDoor ? watchAll(publicOf(plug)) : undefined;
   }, [atDoor, plug]);
   const opening = useRef<Entry | null>(early);
   const nav = useRef(0);

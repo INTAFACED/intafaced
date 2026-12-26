@@ -298,7 +298,7 @@ export const stands = (canvas: HTMLCanvasElement): boolean => keptLiquids.has(ca
  */
 export async function drawAhead(
   canvas: HTMLCanvasElement,
-  { tone, w, h, free, gone }: { tone: Tint; w: number; h: number; free(): Promise<void>; gone(): boolean },
+  { tone, calm, w, h, free, gone }: { tone: Tint; calm: number; w: number; h: number; free(): Promise<void>; gone(): boolean },
 ): Promise<void> {
   if (stands(canvas)) return;
   const gl = contextOf(canvas);
@@ -314,6 +314,7 @@ export async function drawAhead(
   askedAhead.delete(canvas);
   const liquid = new Liquid(canvas, programs);
   keptLiquids.set(canvas, liquid);
+  liquid.calm = calm;
   liquid.drawOnce(tone, w, h);
 }
 const NEAR = [0, 1] as const,
@@ -535,12 +536,14 @@ export class Liquid {
   };
   /** Takes another tone. It doesn't jump there, it runs into it. */
   tone(l: Tint): void {
-    packTint(l, this.to);
+    const was = this.to;
+    packTint(l, (this.to = new Float32Array(36)));
     if (!this.tinted) {
       this.is.set(this.to);
       this.tinted = true;
-    }
-    this.fresh = false;
+      this.fresh = false;
+      // The same one once more: what is drawn already stays.
+    } else if (this.to.some((v, i) => v !== was[i])) this.fresh = false;
     this.touch();
   }
   touch(): void {
