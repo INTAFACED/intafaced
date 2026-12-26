@@ -560,19 +560,29 @@
   .ph {
     --least: 90px;
   }
+  /* Safari leaves 280 points of height there when it shows its tabs, and the dock takes half of them: what is said and pressed goes first. */
   .ph .pane.tn-offer {
     display: grid;
-    grid-template-columns: minmax(0, 318px) minmax(0, 1fr);
-    column-gap: 22px;
-    align-content: start;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+    align-items: center;
+    padding-block: 10px;
     & .ft-what,
     & .tn-own {
       display: none;
     }
-    & .tn-hour {
+    & .tn-when,
+    & h2,
+    & > p {
+      grid-column: 1;
+    }
+    & .tn-take {
       grid-column: 2;
-      grid-row: 1 / span 5;
+      grid-row: 1 / span 3;
       margin-top: 0;
+    }
+    & .tn-hour {
+      grid-column: 1 / -1;
+      margin-top: 10px;
     }
   }
   .ph .tn-room:not([data-part='result']) {
