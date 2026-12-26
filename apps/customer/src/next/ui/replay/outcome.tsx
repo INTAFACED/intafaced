@@ -2,7 +2,7 @@
  * Synchronized 10-second twin-future race + dollar-by-dollar exact receipt,
  * built natively inside Home's Night liquid glass (`ui/glass`) and Phone (`ui/phone`).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { abs, add, cmp, mul, places, round, sub } from '../../base/dec';
 import type { Dec } from '../../plug';
 import { against } from '../../base/recorded';
@@ -770,8 +770,9 @@ export function OutcomeView({
             ) : null
           }
           bar={
+            // Each set is made anew: a "1×" that turned into "Now with my own trades" stayed a switch for a screen reader in Safari, and so without a name.
             finished ? (
-              <>
+              <Fragment key="over">
                 <button type="button" className="press quiet" onClick={handleRestart}>
                   Replay
                 </button>
@@ -783,9 +784,9 @@ export function OutcomeView({
                     Now with my own trades
                   </button>
                 ) : null}
-              </>
+              </Fragment>
             ) : (
-              <>
+              <Fragment key="runs">
                 {scrub}
                 <button type="button" className="press quiet" onClick={handleTogglePlay}>
                   {playing ? 'Pause' : 'Resume'}
@@ -796,7 +797,7 @@ export function OutcomeView({
                 <button type="button" className="press quiet" onClick={handleSkip}>
                   Skip to receipt
                 </button>
-              </>
+              </Fragment>
             )
           }
         />
