@@ -229,6 +229,9 @@
     color: var(--dim);
     font-weight: 440;
   }
+  & .drawer .pair > span:first-child {
+    white-space: normal;
+  }
   & .pair > span + span {
     font-weight: 510;
   }
