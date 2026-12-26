@@ -112,9 +112,83 @@ describe('leave ("Before you go")', () => {
       // 0.2 * 90000 = $18,000 * 14% = $2,520 (strictly under the $4,189.41 liquidation cap; 14% >= 6.33% room -> closes trade).
       expect(line!.words).toBe('BTC’s worst day this year would close your trade, costing $2,520.');
       expect(line!.button).toBe('Add a stop');
-      expect(line!.press).toEqual(danger.fix);
+      // Prefills min(0.5 × worst day 14%, 0.85 × room 6.333%) = 90000 - 0.85 * (90000 - 84300) = 85155 (not tight 87300).
+      expect(line!.press).toEqual({ do: 'protect', market: 'BTC-PERP', stop: '85155', target: 'keep' });
       expect(line!.stake).toBe('2520');
     }
+  });
+
+  it('prefills min(0.5 × worst day, 0.85 × room) in the right direction for long and short, and keeps today’s proposal when worst day is unread', () => {
+    // Long where 0.5 × worst day (10.535%) < 0.85 × room (15.61%): 49000 - floor(49000 * 0.10535) -> ceil 43838.
+    const longPos = makePosition({ mark: '49000', entry: '49000', liquidation: '40000', room: '0.1837', value: '9800' });
+    const longLine = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [longPos] },
+        dangers: {
+          is: 'known',
+          at: MORNING,
+          value: [
+            {
+              kind: 'no stop',
+              market: 'BTC-PERP',
+              words: 'BTC has no stop.',
+              cost: '1800',
+              fix: { do: 'protect', market: 'BTC-PERP', stop: '48755', target: 'keep' },
+            },
+          ],
+        },
+        worstDay: { 'BTC-PERP': { down: '0.2107', up: '0.18' } },
+      }),
+    );
+    expect(longLine?.press).toEqual({ do: 'protect', market: 'BTC-PERP', stop: '43838', target: 'keep' });
+
+    // Short where 0.5 × worst day (20%) < 0.85 × room (25.5%): 3000 + 600 = 3600 (above mark, below liq 3900).
+    const shortPos = makePosition({
+      market: 'ETH-PERP',
+      side: 'short',
+      size: '3',
+      mark: '3000',
+      entry: '3000',
+      liquidation: '3900',
+      room: '0.3',
+      value: '9000',
+    });
+    const shortLine = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [shortPos] },
+        dangers: {
+          is: 'known',
+          at: MORNING,
+          value: [
+            {
+              kind: 'no stop',
+              market: 'ETH-PERP',
+              words: 'ETH has no stop.',
+              cost: '2700',
+              fix: { do: 'protect', market: 'ETH-PERP', stop: '3015', target: 'keep' },
+            },
+          ],
+        },
+        worstDay: { 'ETH-PERP': { down: '0.25', up: '0.4' } },
+      }),
+    );
+    expect(shortLine?.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '3600', target: 'keep' });
+
+    // No worst day readable -> keeps today's danger.fix (87300) rather than inventing a worst day.
+    const fallbackDanger: Danger = {
+      kind: 'no stop',
+      market: 'BTC-PERP',
+      words: 'BTC has no stop.',
+      cost: '1800',
+      fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
+    };
+    const unreadLine = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [makePosition()] },
+        dangers: { is: 'known', at: MORNING, value: [fallbackDanger] },
+      }),
+    );
+    expect(unreadLine?.press).toEqual(fallbackDanger.fix);
   });
 
   it('stays quiet for a bare trade whose worst day this year would not force-close it (REPLAY no_stop_prod_wd_liq), even with a walk protect fix', () => {

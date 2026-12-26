@@ -612,9 +612,15 @@ function WorkspaceApp({
     const match = positions.find((pos) => pos.market === stopLink || base(pos.market) === base(stopLink));
     if (!match || match.guardsRead !== 'known') return;
     openedStop.current = stopLink;
-    show({ edit: match });
+    const shared = val(p.lines?.now.read());
+    const press = shared?.market === match.market ? shared.press : null;
+    const stop =
+      press && 'do' in press && press.do === 'protect' && press.stop !== 'keep' && press.stop !== 'none' && press.stop !== 'entry'
+        ? press.stop
+        : undefined;
+    show({ edit: match, ...(stop ? { stop } : {}) });
     here?.({ room: 'desk', market: match.market });
-  }, [stopLink, positions, modal, p.mode, here]);
+  }, [stopLink, positions, modal, p.mode, p.lines, here]);
   // An order without an answer that is answered later, also after a reload. Its own window says it there, so here it is said to whoever closed that.
   const told = val(useFeed(toldOf(p)))?.[0],
     heard = useRef(Date.now()),
@@ -899,7 +905,7 @@ function WorkspaceApp({
               ) : 'trade' in modal ? (
                 <SharedTradeModal shut={shutModal} props={{ raw: modal.trade }} />
               ) : 'edit' in modal ? (
-                <EditModal shut={shutModal} props={{ item: modal.edit }} />
+                <EditModal shut={shutModal} props={{ item: modal.edit, ...(modal.stop ? { stop: modal.stop } : {}) }} />
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
               ) : 'receipt' in modal ? (

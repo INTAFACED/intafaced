@@ -1,11 +1,13 @@
 /** Adapt a live account to the same read-only questions a standalone client can ask. */
-import type { Live, Plug } from '../../plug.ts';
+import type { Live, Market, Plug } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
+import { coverOf } from '../cover.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
+import { worstDayStopPrice } from '../worst-day.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
@@ -92,12 +94,38 @@ function billCover(p: Plug, now: number): QuestionFacts['cover'] {
   };
 }
 
-/** The stop for a trade the answer names: the same price its warning proposes, or the walk's where that has none. */
-function stopOf(market: string, words: string, { dangers, walk }: QuestionFacts): Line | null {
+/**
+ * The stop for a trade the answer names: for a bare trade without a stop, prefills the same
+ * `min(0.5 × worst day, 0.85 × room)` distance as Home when the coin's worst day is readable;
+ * otherwise keeps the trade's warning or walk-away proposal.
+ */
+function stopOf(
+  market: string,
+  words: string,
+  { dangers, walk, positions, worstDay }: QuestionFacts,
+  markets: readonly Market[] | null,
+): Line | null {
   const danger = dangers?.find((d) => !d.draft && d.market === market && (d.kind === 'no stop' || d.kind === 'late stop'));
-  const fix = danger?.fix ?? (walk?.is === 'not yet' ? walk.fix : null);
-  if (fix?.do !== 'protect' || fix.market !== market || !isDec(fix.stop)) return null;
+  const baseFix = danger?.fix ?? (walk?.is === 'not yet' ? walk.fix : null);
+  if (baseFix?.do !== 'protect' || baseFix.market !== market || !isDec(baseFix.stop)) return null;
   const button = danger?.kind === 'late stop' ? 'Move stop' : 'Add a stop';
+  let fix = baseFix;
+  if (danger?.kind !== 'late stop') {
+    const pos = positions?.find((p) => p.market === market);
+    const listed = markets?.find((m) => m.id === market);
+    if (pos && coverOf(pos).is === 'none' && (!listed || listed.open)) {
+      const tick = listed ? listed.priceStep(pos.mark) : '0.01';
+      const wide = worstDayStopPrice({
+        side: pos.side,
+        mark: pos.mark,
+        liquidation: pos.liquidation,
+        room: pos.room,
+        worstDay: worstDay?.[pos.market] ?? null,
+        tick,
+      });
+      if (wide !== null) fix = { do: 'protect', market: pos.market, stop: wide, target: 'keep' };
+    }
+  }
   return { id: `ask:${market}:stop`, moment: 'leave', words, button, press: fix, stake: danger?.cost ?? '0', until: null, market };
 }
 
@@ -157,7 +185,10 @@ function read(s: Seen, q: Question): Row {
       : sentence(answer);
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
-  const own = answer.is === 'no' && answer.market && line?.market !== answer.market ? stopOf(answer.market, answer.why, facts) : null;
+  const own =
+    answer.is === 'no' && answer.market && line?.market !== answer.market
+      ? stopOf(answer.market, answer.why, facts, current(p.markets))
+      : null;
   const offered = own ?? line;
   const press = offered?.press;
   const stop =

@@ -26,7 +26,7 @@ export type Popup =
   | 'flow'
   | 'watch'
   | 'account'
-  | { edit: Position | Order }
+  | { edit: Position | Order; stop?: Dec }
   | { margin: Position }
   | { receipt: import('./after/receipt').Kept };
 export type Intent = {

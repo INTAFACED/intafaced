@@ -48,6 +48,30 @@ describe('desk & home one-line press routing', () => {
     runDeskLinePress(leaveLine, plug, shell, []);
     expect(shell.review).toHaveBeenCalledWith(protect);
 
+    // When the bare position is open on the desk, pressing "Add a stop" opens the editable stop sheet prefilled with that stop so the person can adjust it before reviewing.
+    const openBtc = {
+      market: 'BTC-PERP',
+      side: 'long',
+      size: '0.2',
+      entry: '90000',
+      mark: '90000',
+      value: '18000',
+      profit: '0',
+      share: '0',
+      margin: '1800',
+      leverage: '10',
+      marginMode: 'cross',
+      liquidation: '84300',
+      room: '0.0633',
+      stop: null,
+      target: null,
+      guardsRead: 'known',
+      paid: null,
+      openedAt: NOW - 1000,
+    } satisfies Position;
+    runDeskLinePress(leaveLine, plug, shell, [openBtc]);
+    expect(shell.popup).toHaveBeenCalledWith({ edit: openBtc, stop: '87300' });
+
     const dayOffer: Line = {
       id: 'day:offer',
       moment: 'day',
