@@ -713,8 +713,8 @@ it('says that it reads the account until all of it is here, and only then that i
   expect(says('How far am I from liquidation?')).toBe('Reading your account…');
 });
 
-// Catches: "You have no open trades or orders" for two seconds, and then "No. $2,500 of your safe money is still in trading." (seen on the beta,
-// project-state#5692): the line about it was silent only because the safe money was still being read.
+// Catches: "You have no open trades or orders" for two seconds, and then "No. $2,500 of your safe money is still in trading." (seen on the beta):
+// the line about it was silent only because the safe money was still being read.
 it('gives no all-clear before the safe money, the held orders and the own limits have been read', () => {
   const loading = { is: 'loading' } as const,
     unread = { is: 'unknown', why: 'offline' } as const;

@@ -810,7 +810,7 @@ describe('SAFE MONEY — store isolation & parsing', () => {
     part.markWinHandled(NOW);
     expect(part.setting.read()).toMatchObject({ is: 'known', value: { winHandledAt: NOW } });
 
-    // Catches: silence about safe money that lies in trading, only because what tells it was still being read (project-state#5692).
+    // Catches: silence about safe money that lies in trading, only because what tells it was still being read.
     const said = () => {
       const [status, line] = [part.status.read(), part.line.read()];
       return [status.is === 'known' && status.value.coming === true, line.is === 'known' && line.value !== null];
