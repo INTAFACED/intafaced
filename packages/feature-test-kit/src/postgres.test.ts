@@ -128,6 +128,7 @@ function program(feature: string) {
   const code = `import { startPostgres } from ${JSON.stringify(new URL('./postgres.ts', import.meta.url).href)};
     const later = globalThis.setTimeout;
     globalThis.setTimeout = (what, ms, ...more) => later(what, ms === 5000 ? 200_000 : ms, ...more);
+    process.on('removeListener', (what) => { if (what === 'SIGINT' && process.listenerCount(what) === 0) console.log('NOBODY LISTENS'); });
     process.stdin.on('data', (keys) => { for (const _ of keys) if (!process.emit('SIGINT')) process.exit(130); });
     await startPostgres('${feature}'); console.log('READY');`;
   const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', code], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -165,6 +166,8 @@ it.each([
   interrupt();
   interrupt();
   expect(await ended, said()).toBe(130);
+  // The second one ended the program at once in a moment without a listener, on main on 26 Dec. Too short a moment to hit it here at will.
+  expect(said()).not.toContain('NOBODY LISTENS');
   expect(existsSync(dir)).toBe(false);
   expect((await postgresProcesses()).filter((p) => p.pid === server || p.parent === server || p.command.includes(name))).toEqual([]);
 });
