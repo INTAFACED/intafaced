@@ -1038,6 +1038,49 @@ describe('whose money it is', () => {
     expect(money.people.read()).toMatchObject({ value: [] });
     expect(money.results('1W').read()).toMatchObject({ value: { total: '20.5' } });
   });
+  // Catches: $10,000 told as $9,640 on the days between buying coins and staking them, and no day before known, because no list said that they left.
+  it('knows what lay there before coins went into staking', async () => {
+    account('0xann', 'ann', '9600');
+    history('0xann');
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const pnl = [5.5, 4, 1, 0].map((days) => ({ at: at(days), value: '0' }));
+    const record = ok({ pnl: { known: true, value: pnl }, accountValue: { known: false } });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    w.answers.set('next-arrivals:0xann', ok([{ arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) }]));
+    const rest = { venueClientOrderId: null, symbol: 'HYPE-USDC', role: 'taker', venueFee: '0', builderFee: '0', feeAsset: 'USDC' };
+    const bought = { ...rest, fillId: 'a', side: 'buy', price: '40', amount: '10', realisedPnl: null, filledAt: at(3) };
+    w.answers.set('next-fills-all:0xann', ok([bought]));
+    const staked = { moveId: 's', with: 'staking', direction: 'out', asset: 'HYPE', amount: '9', place: '', movedAt: at(2) };
+    w.answers.set('next-own-moves:0xann', ok([staked]));
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', '9600'), lies('HYPE', '1')]));
+    w.tickers = { 'HYPE-USDC': { mark: '40', last: '40', changePct: '0' } };
+    for (const [step, minutes] of [
+      ['30m', 30],
+      ['1d', 1440],
+    ] as const) {
+      const last = Math.floor(Date.now() / (minutes * 60_000)) * minutes * 60_000;
+      const candles = Array.from({ length: 372 }, (_, i) => ({
+        openAt: new Date(last - (371 - i) * minutes * 60_000).toISOString(),
+        openPrice: '40',
+        closePrice: '40',
+        highPrice: '40',
+        lowPrice: '40',
+      }));
+      w.answers.set(`next-past:HYPE-USDC ${step}`, { ...ok(candles), at: Date.now() });
+    }
+    const then = await import('./then');
+    const line = then.worth('1W', 'everything').read();
+    const worth = (days: number) => ('value' in line ? line.value.findLast((one) => one.t <= Date.parse(at(days)))?.v : null);
+    expect([5.2, 4, 2.5, 1].map(worth)).toEqual([0, 10_000, 10_000, 9_640]);
+    expect(then.change('1W', 'everything').read()).toMatchObject({
+      value: { deposits: '10000', apart: '-360', coins: '0', note: expect.stringContaining('Coins in staking aren’t counted here.') },
+    });
+    const { moneyWith } = await import('./rooms');
+    expect(moneyWith().activity({ what: 'money' }).read()).toMatchObject({
+      value: { lines: [{ words: 'HYPE moved to staking', more: null, coin: '-9', effect: '-360' }, { words: 'USDC deposited' }], gaps: [] },
+    });
+  });
   // Catches: the first trade's fee counted twice where the exchange's record begins after it, and an unread wallet that nobody names.
   it('counts what trading made from nothing, and names a place that it can’t read', async () => {
     account('0xann', 'ann', '1020.5');

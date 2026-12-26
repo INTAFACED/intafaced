@@ -480,7 +480,10 @@ function groundNow(key: string, firstOnly: boolean) {
           notes: [
             ...(atExchange(of) ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),
             ...(without ? [WITHOUT_SPENDING] : silent ? [SPENDING_AS_NOW] : []),
-            ...(moved.some((one) => one.kind === 'apart') ? ['Money in a sub-account or a vault isn’t counted here.'] : []),
+            ...(moved.some((one) => one.kind === 'apart' && isDollar(one.asset))
+              ? ['Money in a sub-account or a vault isn’t counted here.']
+              : []),
+            ...(moved.some((one) => one.kind === 'apart' && !isDollar(one.asset)) ? ['Coins in staking aren’t counted here.'] : []),
           ],
           ...only,
         },

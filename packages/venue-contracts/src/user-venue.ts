@@ -1103,15 +1103,15 @@ export interface UserVenueDeparture {
   readonly nonce?: string;
 }
 
-/** Money between the account and a sub-account of its owner, or a vault: it left or reached the account, and nobody else got it or sent it. */
+/** Between the account and a sub-account of its owner, a vault or its owner's stake: it left or reached the account, and nobody else got it or sent it. */
 export interface UserVenueOwnMove {
   readonly moveId: string;
-  readonly with: 'sub_account' | 'vault';
+  readonly with: 'sub_account' | 'vault' | 'staking';
   /** `in`: it reached the account that was asked about. */
   readonly direction: 'in' | 'out';
   readonly asset: string;
   readonly amount: Amount;
-  /** The address of the other account or of the vault. */
+  /** The address of the other account or of the vault. Empty for a stake, which has none. */
   readonly place: string;
   readonly movedAt: Date;
   /** What the venue kept on top of `amount`, in `asset`. */

@@ -297,6 +297,26 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     expect([formatAmount(arrived!.amount), formatAmount(arrived!.accountFee!)]).toEqual(['999', '1']);
   });
 
+  // Catches: coins that went into staking and stand in no list, so every day before counted them as never owned. Shapes as the exchange lists them.
+  it('the own-moves read lists what was staked and what came back, in the coin itself', async () => {
+    const NOW = RECORDED_ORDER_NOW_MS;
+    const stake = { type: 'cStakingTransfer', token: 'HYPE' };
+    const ledger = [
+      { ...stake, amount: '100.10989801', isDeposit: true },
+      { ...stake, amount: '2.880815', isDeposit: false },
+    ].map((delta, n) => ({ time: NOW + n, hash: `0x${String(n).repeat(64)}`, delta }));
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      clock: () => new Date(NOW + 60_000),
+      fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(ledger) }),
+    });
+    const moves = (await venue.ownMoves(RECORDED_ORDER_ACCOUNT)).value;
+    expect(moves.map((one) => [one.with, one.direction, one.asset, formatAmount(one.amount), one.place])).toEqual([
+      ['staking', 'out', 'HYPE', '100.10989801', ''],
+      ['staking', 'in', 'HYPE', '2.880815', ''],
+    ]);
+  });
+
   // Catches: "not known" for good after a move to a sub-account or a vault (#17004), the leader's part of a vault counted as money that
   // came back, a move of somebody else in the same vault, and a move told as money that arrived from or went to somebody. Shapes as the testnet answers them.
   it('the own-moves read lists what went to and from sub-accounts and vaults, and the other two lists leave it out', async () => {
