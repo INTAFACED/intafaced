@@ -80,6 +80,7 @@ export interface ReplayScenarioPublic {
   readonly subtitle: string;
   readonly source: ReplaySourceKind;
   readonly address: string | null;
+  readonly tradeScoped?: boolean;
   readonly startMs: Time;
   readonly endMs: Time;
   readonly primaryMarket: MarketId;
@@ -226,16 +227,26 @@ export type ReplayFrom = { readonly address: string } | { readonly book: string 
 
 export type ReplayCallResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly words: string };
 
+export interface ReplayTrade {
+  readonly market: MarketId;
+  readonly openedAt: Time;
+  readonly closedAt: Time;
+}
+
 export interface ReplayLookupOptions {
   readonly onProgress?: (phase: string) => void;
   readonly signal?: AbortSignal;
+}
+
+export interface ReplayOwnLookupOptions extends ReplayLookupOptions {
+  readonly trade?: ReplayTrade;
 }
 
 export interface ReplayPart {
   scenarios(): Promise<ReplayCallResult<readonly ReplayScenarioSummary[]>>;
   scenario(scenarioId: string): Promise<ReplayCallResult<ReplayScenarioPublic>>;
   fromAddress(from: ReplayFrom, opts?: ReplayLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
-  ownAccount?(opts?: ReplayLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
+  ownAccount?(opts?: ReplayOwnLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
   readonly ownOwner?: Live<ReplayOwnOwner>;
   run(args: {
     readonly scenarioId: string;

@@ -5,8 +5,20 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { still } from '../../base/known';
 import { openVeil } from '../../base/veil';
+import { createReplay } from '../../live/replay';
+import type { Store } from '../../live/store';
+import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Plug } from '../../plug';
-import type { ReplayDecision, ReplayPart, ReplayRunResult, ReplayScenarioPublic, ReplayScenarioSummary } from '../../plug/replay';
+import type {
+  ReplayDecision,
+  ReplayOwnLookupOptions,
+  ReplayOwnOwner,
+  ReplayPart,
+  ReplayRunResult,
+  ReplayScenarioPublic,
+  ReplayScenarioSummary,
+  ReplayTrade,
+} from '../../plug/replay';
 import Desktop from '../desk';
 import { ReplayRoom } from './index';
 import { MobileTicket } from './mobile-ticket';
@@ -487,4 +499,186 @@ test('signed-in play account uses ownAccount, shows one-sentence guidance when t
   });
   expect(scenario).toHaveBeenCalledWith(SCENARIO.id);
   expect(document.body.textContent ?? '').toContain(SCENARIO.title);
+});
+
+// Catches: ReplayRoom with `trade` prop failing to name that trade, silently falling back to another trade on failure, or omitting the button to costliest ten minutes.
+test('ReplayRoom with trade prop names that trade, refuses silent fallback on error, and offers costliest ten minutes on press', async () => {
+  const ethOpenedAt = Date.parse('2026-12-26T08:50:15Z');
+  const ethClosedAt = Date.parse('2026-12-26T08:55:40Z');
+  const ethStartMs = Date.parse('2026-12-26T08:51:00Z');
+  const ethTrade: ReplayTrade = { market: 'ETH-PERP', openedAt: ethOpenedAt, closedAt: ethClosedAt };
+  const ethScenario: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-eth-trade',
+    title: 'Your ETH trade',
+    source: 'practice',
+    tradeScoped: true,
+    startMs: ethStartMs,
+    endMs: ethStartMs + 10 * 60_000,
+    primaryMarket: 'ETH-PERP',
+  };
+  const wholeScenario: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-whole',
+    title: 'Your play account · BTC ten minutes',
+    source: 'practice',
+    startMs: Date.parse('2026-12-26T07:10:00Z'),
+    endMs: Date.parse('2026-12-26T07:20:00Z'),
+    primaryMarket: 'BTC-PERP',
+  };
+
+  // 1. Success path: names the trade ("Your ETH trade · 26 Dec, 08:51 UTC") instead of "Your costliest ten minutes"
+  const callsOk: (ReplayOwnLookupOptions | undefined)[] = [];
+  const replayOk: ReplayPart = {
+    ownOwner: still({ is: 'known', value: { address: '0x1111111111111111111111111111111111111111', unknown: false }, at: 0 }),
+    scenarios: async () => ({ ok: true, value: [] }),
+    scenario: async () => ({ ok: false, words: 'unused' }),
+    fromAddress: async () => ({ ok: false, words: 'unused' }),
+    ownAccount: async (opts) => {
+      callsOk.push(opts);
+      return { ok: true, value: { ok: true, scenario: ethScenario } };
+    },
+    run: async () => ({ ok: false, words: 'unused' }),
+  };
+  const plugOk: Plug = { ...createReplayPlug({ scenario: SCENARIO, onDecision: async () => ({ ok: true }) }), replay: replayOk };
+
+  await act(async () => {
+    root.render(<ReplayRoom key="trade-ok" plug={plugOk} back={() => {}} phone={false} trade={ethTrade} />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(callsOk).toHaveLength(1);
+  expect(callsOk[0]?.trade).toEqual(ethTrade);
+  const headText = document.body.textContent ?? '';
+  expect(headText).toContain('Your ETH trade');
+  expect(headText).toContain('26 Dec, 08:51 UTC');
+  expect(headText).not.toContain('Your costliest ten minutes');
+
+  // 2. Failure path: shows one plain sentence why (zero silent fallback) + button to open costliest ten minutes
+  const callsFail: (ReplayOwnLookupOptions | undefined)[] = [];
+  const replayFail: ReplayPart = {
+    ownOwner: still({ is: 'known', value: { address: '0x1111111111111111111111111111111111111111', unknown: false }, at: 0 }),
+    scenarios: async () => ({ ok: true, value: [] }),
+    scenario: async () => ({ ok: false, words: 'unused' }),
+    fromAddress: async () => ({ ok: false, words: 'unused' }),
+    ownAccount: async (opts) => {
+      callsFail.push(opts);
+      if (opts?.trade) {
+        return {
+          ok: true,
+          value: {
+            ok: false,
+            failure: 'no_window',
+            words: 'Your ETH trade opened and closed within the same minute, so there is no full minute while it was open to replay.',
+          },
+        };
+      }
+      return { ok: true, value: { ok: true, scenario: wholeScenario } };
+    },
+    run: async () => ({ ok: false, words: 'unused' }),
+  };
+  const plugFail: Plug = { ...createReplayPlug({ scenario: SCENARIO, onDecision: async () => ({ ok: true }) }), replay: replayFail };
+
+  await act(async () => {
+    root.render(<ReplayRoom key="trade-fail" plug={plugFail} back={() => {}} phone={true} trade={ethTrade} />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(callsFail).toHaveLength(1);
+  expect(callsFail[0]?.trade).toEqual(ethTrade);
+  expect(document.body.textContent ?? '').toContain('within the same minute');
+  const openCostliestBtn = [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes('Open your costliest ten minutes'),
+  );
+  expect(openCostliestBtn).toBeDefined();
+
+  // Pressing the button explicitly opens the whole account's costliest ten minutes (no `trade`)
+  await act(async () => {
+    openCostliestBtn?.click();
+  });
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(callsFail).toHaveLength(2);
+  expect(callsFail[1]?.trade).toBeUndefined();
+  expect(document.body.textContent ?? '').toContain('Your costliest ten minutes');
+});
+
+// Catches: older svc-trade or older test-venue ignoring `trade` and returning another window instead of refusing.
+test('createReplay refuses older services that reject or silently ignore `trade` on ownAccount', async () => {
+  const ownerStore: Store<ReplayOwnOwner> = {
+    read: () => ({ address: '0x1111111111111111111111111111111111111111', unknown: false }),
+    watch: () => () => {},
+  };
+  const ethTrade: ReplayTrade = {
+    market: 'ETH-PERP',
+    openedAt: Date.parse('2026-12-26T08:50:15Z'),
+    closedAt: Date.parse('2026-12-26T08:55:40Z'),
+  };
+  const ethStartMs = Date.parse('2026-12-26T08:51:00Z');
+  const validScoped: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-eth-ok',
+    source: 'practice',
+    tradeScoped: true,
+    startMs: ethStartMs,
+    endMs: ethStartMs + 10 * 60_000,
+    primaryMarket: 'ETH-PERP',
+  };
+
+  let ownHandler: (input: unknown) => Promise<ApiResult<unknown>> = async () => ({
+    ok: false,
+    reason: 'error',
+    status: 400,
+    message: 'Unrecognized key: "trade"',
+  });
+  const call = async (proc: { readonly path: string }, input: unknown): Promise<ApiResult<unknown>> => {
+    if (proc.path === 'replay.scenarios') return { ok: true, data: { scenarios: [] } };
+    if (proc.path === 'replay.own') return ownHandler(input);
+    return { ok: false, reason: 'error', message: 'unexpected' };
+  };
+  const fakeApi: Pick<ApiClient, 'call'> = { call: call as ApiClient['call'] };
+
+  const client = createReplay(() => fakeApi, ownerStore);
+  expect((await client.scenarios()).ok).toBe(true);
+
+  // 1. Older svc-trade rejects unknown `trade` key with 400 -> plain refusal
+  const olderGateway = await client.ownAccount?.({ trade: ethTrade });
+  expect(olderGateway?.ok).toBe(false);
+  if (olderGateway && !olderGateway.ok) {
+    expect(olderGateway.words).toContain('updated service');
+  }
+
+  // 2. Older test-venue ignores `trade` and answers with an unscoped whole-account scenario -> refused!
+  ownHandler = async () => ({
+    ok: true,
+    data: { lookup: { id: 'l1', state: 'done', ahead: 0, phase: 'Ready', outcome: { ok: true, scenario: SCENARIO } } },
+  });
+  const olderVenue = await client.ownAccount?.({ trade: ethTrade });
+  expect(olderVenue?.ok).toBe(false);
+  if (olderVenue && !olderVenue.ok) {
+    expect(olderVenue.words).toContain('updated service');
+  }
+
+  // 3. Updated service returns tradeScoped: true inside [firstFullMin, closedAt] holding ETH-PERP -> accepted!
+  ownHandler = async () => ({
+    ok: true,
+    data: { lookup: { id: 'l2', state: 'done', ahead: 0, phase: 'Ready', outcome: { ok: true, scenario: validScoped } } },
+  });
+  const okRes = await client.ownAccount?.({ trade: ethTrade });
+  expect(okRes?.ok).toBe(true);
+  if (okRes?.ok && okRes.value.ok) {
+    expect(okRes.value.scenario.id).toBe('own-eth-ok');
+    expect(okRes.value.scenario.tradeScoped).toBe(true);
+  }
 });

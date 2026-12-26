@@ -1,23 +1,34 @@
 import { abs, add, div, formatAmount, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { MarketReaderError } from '@intafaced/market-reader';
 import type { RealFill } from '@intafaced/address-reader';
-import type { ReplayCandle, ReplayEvent, ReplayMarketCandles, UserVenueFill, VenueMarginMode } from '@intafaced/venue-contracts';
+import type {
+  ReplayCandle,
+  ReplayEvent,
+  ReplayMarketCandles,
+  ReplayTradeScope,
+  UserVenueFill,
+  VenueMarginMode,
+} from '@intafaced/venue-contracts';
 import { hourOf, HOUR_MS } from '../account.js';
 import { coinOf } from '../coins.js';
 import type { RealHistory } from '../engine.js';
 import { firstSetting, practiceMarket, symbolOf, type ListedCoin } from '../market.js';
 import {
   activeCoinsInWindow,
+  buildTradeCandidates,
   CANDLE_REACH_MS,
+  formatReadyUtc,
   formatUtcMoment,
   parseValidCandles,
   rankLosingFills,
   rankPortfolioDrops,
+  resolveTradeScope,
   worstWindowWithMin,
   type BuiltAddressScenario,
   type CandidateWindow,
   type SearchInterval,
   type Tape,
+  type TradeScopeBounds,
 } from './from-address.js';
 import {
   buildStepsFromCandles,
@@ -69,28 +80,26 @@ const CANCELLED: BuiltAddressScenario = { ok: false, failure: 'no_answer', words
 
 const isCancelledError = (_error: unknown, signal?: AbortSignal): boolean => signal?.aborted === true;
 
-function formatReadyUtc(readyAtMs: number, nowMs: number): string {
-  const ready = new Date(readyAtMs);
-  const now = new Date(nowMs);
-  const sameDay =
-    ready.getUTCFullYear() === now.getUTCFullYear() &&
-    ready.getUTCMonth() === now.getUTCMonth() &&
-    ready.getUTCDate() === now.getUTCDate();
-  if (!sameDay) return formatUtcMoment(readyAtMs);
-  const hh = String(ready.getUTCHours()).padStart(2, '0');
-  const mm = String(ready.getUTCMinutes()).padStart(2, '0');
-  return `${hh}:${mm} UTC`;
-}
-
 export type PracticeEligibility =
-  | { readonly ok: true; readonly baseFrom: number; readonly maxEndMs: number; readonly perpFills: readonly UserVenueFill[] }
+  | {
+      readonly ok: true;
+      readonly baseFrom: number;
+      readonly maxEndMs: number;
+      readonly perpFills: readonly UserVenueFill[];
+      readonly tradeBounds: TradeScopeBounds | null;
+    }
   | { readonly ok: false; readonly outcome: Extract<BuiltAddressScenario, { readonly ok: false }> };
 
 /**
  * Synchronous check of whether a practice account has enough local history for a ten-minute replay.
+ * When `trade` is supplied, validates strictly against that trade's [openedAt, closedAt] window (never falling back silently).
  * When there is too little history, answers in one plain sentence saying from when it works (zero upstream calls).
  */
-export function checkPracticeEligibility(snapshot: PracticeReplaySnapshot, nowMs: number): PracticeEligibility {
+export function checkPracticeEligibility(
+  snapshot: PracticeReplaySnapshot,
+  nowMs: number,
+  trade?: ReplayTradeScope,
+): PracticeEligibility {
   const perpFills = snapshot.fills.filter((f) => coinOf(f.symbol) === null);
   const openPerpSymbols = [...snapshot.positions.keys()].filter((sym) => coinOf(sym) === null);
   if (perpFills.length === 0 && openPerpSymbols.length === 0) {
@@ -99,13 +108,41 @@ export function checkPracticeEligibility(snapshot: PracticeReplaySnapshot, nowMs
       outcome: {
         ok: false,
         failure: 'nothing_there',
-        words: 'Place a perpetual trade and hold it for ten complete minutes to replay your own play account.',
+        words: trade
+          ? 'That trade is not in your play account history.'
+          : 'Place a perpetual trade and hold it for ten complete minutes to replay your own play account.',
       },
     };
   }
 
   const maxEndMs = floorMinute(nowMs);
   const reachStartMs = maxEndMs - CANDLE_REACH_MS;
+
+  if (trade) {
+    const copyMinStart = snapshot.isCopy ? floorMinute(snapshot.accountStartMs) + MINUTE_MS : undefined;
+    const resolved = resolveTradeScope({
+      trade,
+      nowMs,
+      ...(copyMinStart !== undefined ? { minStartMs: copyMinStart } : {}),
+    });
+    if (!resolved.ok) return resolved;
+    const { bounds } = resolved;
+    const hasSymbol =
+      perpFills.some((f) => f.symbol === bounds.tradeSymbol || perpCoinOf(f.symbol) === bounds.tradeCoin) ||
+      openPerpSymbols.some((sym) => sym === bounds.tradeSymbol || perpCoinOf(sym) === bounds.tradeCoin);
+    if (!hasSymbol) {
+      return {
+        ok: false,
+        outcome: {
+          ok: false,
+          failure: 'no_window',
+          words: `No ${bounds.tradeCoin} trade was found in your play account history for that time.`,
+        },
+      };
+    }
+    return { ok: true, baseFrom: bounds.searchStartFrom, maxEndMs, perpFills, tradeBounds: bounds };
+  }
+
   const firstFillMs = perpFills[0]?.filledAt.getTime();
   const firstHeldMs = snapshot.isCopy
     ? Math.min(snapshot.accountStartMs, firstFillMs ?? Number.POSITIVE_INFINITY)
@@ -138,7 +175,7 @@ export function checkPracticeEligibility(snapshot: PracticeReplaySnapshot, nowMs
   }
 
   const baseFrom = Math.max(firstEligibleStartMs, reachStartMs);
-  return { ok: true, baseFrom, maxEndMs, perpFills };
+  return { ok: true, baseFrom, maxEndMs, perpFills, tradeBounds: null };
 }
 
 function toRealFills(
@@ -292,22 +329,30 @@ export async function buildScenarioFromPractice(args: {
   readonly snapshot: PracticeReplaySnapshot;
   readonly listedCoins: readonly ListedCoin[];
   readonly history: RealHistory;
+  readonly trade?: ReplayTradeScope;
   readonly signal?: AbortSignal;
   readonly onProgress?: (phase: string) => void;
 }): Promise<BuiltAddressScenario> {
-  const { id, nowMs, snapshot, listedCoins, history, signal, onProgress } = args;
+  const { id, nowMs, snapshot, listedCoins, history, trade, signal, onProgress } = args;
   const report = (phase: string) => {
     if (!signal?.aborted) onProgress?.(phase);
   };
   if (signal?.aborted) return CANCELLED;
 
-  report('Checking your play account history…');
-  const eligible = checkPracticeEligibility(snapshot, nowMs);
+  report(trade ? 'Checking that trade in your play history…' : 'Checking your play account history…');
+  const eligible = checkPracticeEligibility(snapshot, nowMs, trade);
   if (!eligible.ok) return eligible.outcome;
-  const { baseFrom, maxEndMs, perpFills } = eligible;
+  const { baseFrom, maxEndMs, perpFills, tradeBounds } = eligible;
 
   const listedByCoin = new Map(listedCoins.map((c) => [c.coin, c]));
   const listedSet = new Set(listedByCoin.keys());
+  if (tradeBounds && !listedSet.has(tradeBounds.tradeCoin)) {
+    return {
+      ok: false,
+      failure: 'no_window',
+      words: `One-minute prices for ${tradeBounds.tradeCoin} are not available on this exchange.`,
+    };
+  }
   const currentByCoin = new Map<string, PracticeReplayPosition>();
   for (const [symbol, pos] of snapshot.positions) {
     if (coinOf(symbol) !== null || pos.size === ZERO) continue;
@@ -315,37 +360,59 @@ export async function buildScenarioFromPractice(args: {
   }
   const realFills = toRealFills(perpFills, snapshot.positions, snapshot.liqFillIds);
 
-  // Build candidate search intervals from local equity points, realised losing fills, and recent active stretches.
-  const candidates: SearchInterval[] = [];
-  const addCandidate = (cand: SearchInterval) => {
-    if (cand.untilMs - cand.fromMs < TEN_MINUTES_MS || candidates.length >= MAX_CANDIDATES) return;
-    if (candidates.some((c) => c.fromMs <= cand.fromMs && c.untilMs >= cand.untilMs)) return;
-    candidates.push(cand);
-  };
+  const syntheticRecord =
+    snapshot.points.length >= 2
+      ? {
+          now: { worth: snapshot.points.at(-1)?.value ?? ZERO, futures: snapshot.points.at(-1)?.pnl ?? ZERO },
+          points: snapshot.points.map((p) => ({ atMs: p.atMs, worth: p.value, made: p.pnl })),
+          futures: snapshot.points.map((p) => ({ atMs: p.atMs, worth: p.value, made: p.pnl })),
+        }
+      : null;
 
-  if (snapshot.points.length >= 2) {
-    const syntheticRecord = {
-      now: { worth: snapshot.points.at(-1)?.value ?? ZERO, futures: snapshot.points.at(-1)?.pnl ?? ZERO },
-      points: snapshot.points.map((p) => ({ atMs: p.atMs, worth: p.value, made: p.pnl })),
-      futures: snapshot.points.map((p) => ({ atMs: p.atMs, worth: p.value, made: p.pnl })),
+  // Build candidate search intervals: strictly inside [searchStartFrom, windowEndLimit] when scoped to one trade,
+  // otherwise across local equity drops, realised losing fills, and recent active stretches.
+  const candidates: SearchInterval[] = [];
+  if (tradeBounds) {
+    const builtTradeCands = await buildTradeCandidates({
+      bounds: tradeBounds,
+      effectiveStartFrom: tradeBounds.searchStartFrom,
+      record: syntheticRecord,
+      fills: realFills,
+      currentSize: currentByCoin.get(tradeBounds.tradeCoin)?.size ?? ZERO,
+      listedSet,
+      history,
+      minLoss: MIN_PLAY_LOSS_USDC,
+      ...(signal ? { signal } : {}),
+      onProgress: report,
+    });
+    if (!builtTradeCands.ok) return CANCELLED;
+    candidates.push(...builtTradeCands.candidates);
+  } else {
+    const addCandidate = (cand: SearchInterval) => {
+      if (cand.untilMs - cand.fromMs < TEN_MINUTES_MS || candidates.length >= MAX_CANDIDATES) return;
+      if (candidates.some((c) => c.fromMs <= cand.fromMs && c.untilMs >= cand.untilMs)) return;
+      candidates.push(cand);
     };
-    for (const drop of rankPortfolioDrops(syntheticRecord, baseFrom, maxEndMs)) addCandidate(drop);
-  }
-  for (const loss of rankLosingFills({ fills: realFills, listedSet, fromMs: baseFrom, maxEndMs, minLoss: MIN_PLAY_LOSS_USDC })) {
-    addCandidate(loss);
-  }
-  // Always inspect the most recent active stretch (up to 4h) so fresh play trades with few 5-minute points are found immediately.
-  const recentFrom = Math.max(baseFrom, maxEndMs - MAX_CANDIDATE_SPAN_MS);
-  if (maxEndMs - recentFrom >= TEN_MINUTES_MS) {
-    addCandidate({ fromMs: recentFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'recent play trading' });
-  }
-  // Also cover any older active fill cluster inside [baseFrom, recentFrom) not yet searched.
-  for (let i = realFills.length - 1; i >= 0 && candidates.length < MAX_CANDIDATES; i -= 1) {
-    const f = realFills[i];
-    if (!f || f.atMs < baseFrom || f.atMs >= recentFrom) continue;
-    const fromMs = Math.max(baseFrom, floorMinute(f.atMs) - 15 * MINUTE_MS);
-    const untilMs = Math.min(maxEndMs, ceilMinute(f.atMs) + 45 * MINUTE_MS);
-    addCandidate({ fromMs, untilMs, estDrop: ZERO, reason: `play activity near ${formatUtcMoment(f.atMs)}` });
+
+    if (syntheticRecord) {
+      for (const drop of rankPortfolioDrops(syntheticRecord, baseFrom, maxEndMs)) addCandidate(drop);
+    }
+    for (const loss of rankLosingFills({ fills: realFills, listedSet, fromMs: baseFrom, maxEndMs, minLoss: MIN_PLAY_LOSS_USDC })) {
+      addCandidate(loss);
+    }
+    // Always inspect the most recent active stretch (up to 4h) so fresh play trades with few 5-minute points are found immediately.
+    const recentFrom = Math.max(baseFrom, maxEndMs - MAX_CANDIDATE_SPAN_MS);
+    if (maxEndMs - recentFrom >= TEN_MINUTES_MS) {
+      addCandidate({ fromMs: recentFrom, untilMs: maxEndMs, estDrop: ZERO, reason: 'recent play trading' });
+    }
+    // Also cover any older active fill cluster inside [baseFrom, recentFrom) not yet searched.
+    for (let i = realFills.length - 1; i >= 0 && candidates.length < MAX_CANDIDATES; i -= 1) {
+      const f = realFills[i];
+      if (!f || f.atMs < baseFrom || f.atMs >= recentFrom) continue;
+      const fromMs = Math.max(baseFrom, floorMinute(f.atMs) - 15 * MINUTE_MS);
+      const untilMs = Math.min(maxEndMs, ceilMinute(f.atMs) + 45 * MINUTE_MS);
+      addCandidate({ fromMs, untilMs, estDrop: ZERO, reason: `play activity near ${formatUtcMoment(f.atMs)}` });
+    }
   }
 
   const candleCache = new Map<string, { readonly bars: Map<number, ReplayCandle>; readonly spans: { readonly fromMs: number; readonly toMs: number }[] }>();
@@ -424,6 +491,7 @@ export async function buildScenarioFromPractice(args: {
     if (signal?.aborted) return CANCELLED;
     const effectiveFrom = Math.max(cand.fromMs, baseFrom);
     if (cand.untilMs - effectiveFrom < TEN_MINUTES_MS) continue;
+    if (tradeBounds && effectiveFrom > tradeBounds.searchStartUntil) continue;
 
     const activeCoins = activeCoinsInWindow({
       fills: realFills,
@@ -432,6 +500,7 @@ export async function buildScenarioFromPractice(args: {
       untilMs: cand.untilMs,
     });
     if (activeCoins.size === 0) continue;
+    if (tradeBounds && !activeCoins.has(tradeBounds.tradeCoin)) continue;
 
     const unsupported = [...activeCoins].filter((c) => !listedSet.has(c)).sort();
     if (unsupported.length > 0) {
@@ -464,14 +533,29 @@ export async function buildScenarioFromPractice(args: {
       });
     }
 
-    const selection = worstWindowWithMin(tapes, { from: effectiveFrom, until: candleRes.pricedUntil, minLoss: MIN_PLAY_LOSS_USDC });
+    const selection = tradeBounds
+      ? worstWindowWithMin(tapes, {
+          from: effectiveFrom,
+          until: candleRes.pricedUntil,
+          maxStartMs: tradeBounds.searchStartUntil,
+          requiredCoin: tradeBounds.tradeCoin,
+          allowAnyChange: true,
+          minLoss: MIN_PLAY_LOSS_USDC,
+        })
+      : worstWindowWithMin(tapes, { from: effectiveFrom, until: candleRes.pricedUntil, minLoss: MIN_PLAY_LOSS_USDC });
     totalCompared += selection.compared;
     searchedRanges.push({ fromMs: effectiveFrom, untilMs: candleRes.pricedUntil });
     if (!selection.best) continue;
     scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best: selection.best });
   }
 
-  scoredCandidates.sort((a, b) => (a.best.loss < b.best.loss ? -1 : a.best.loss > b.best.loss ? 1 : b.best.startMs - a.best.startMs));
+  scoredCandidates.sort((a, b) => {
+    const ra = a.best.rankLoss ?? a.best.loss;
+    const rb = b.best.rankLoss ?? b.best.loss;
+    if (ra !== rb) return ra < rb ? -1 : 1;
+    if (a.best.loss !== b.best.loss) return a.best.loss < b.best.loss ? -1 : 1;
+    return b.best.startMs - a.best.startMs;
+  });
 
   for (const winner of scoredCandidates) {
     if (signal?.aborted) return CANCELLED;
@@ -637,13 +721,14 @@ export async function buildScenarioFromPractice(args: {
       ok: true,
       scenario: {
         id,
-        title: `Your play account · ${primaryCoin} ten minutes`,
+        title: tradeBounds ? `Your ${tradeBounds.tradeCoin} trade` : `Your play account · ${primaryCoin} ten minutes`,
         subtitle: `${formatUtcMoment(startMs)} · Play account history`,
         source: 'practice',
         address: null,
+        ...(tradeBounds ? { tradeScoped: true } : {}),
         startMs,
         endMs,
-        primaryMarket: symbolOf(primaryCoin),
+        primaryMarket: tradeBounds ? tradeBounds.tradeSymbol : symbolOf(primaryCoin),
         listedCoins: validCoins,
         leadCandles,
         revealedCandles,
@@ -654,7 +739,9 @@ export async function buildScenarioFromPractice(args: {
         initialOrders: [],
         volume14d: snapshot.volume14d,
         actualEvents,
-        selectionNote: `This was the largest ten-minute drop across ${totalCompared} eligible windows in your play account history, including your play fills and fees before funding.`,
+        selectionNote: tradeBounds
+          ? `This was the costliest ten-minute window starting while your ${tradeBounds.tradeCoin} trade was open (across ${totalCompared} eligible windows in your play account history).`
+          : `This was the largest ten-minute drop across ${totalCompared} eligible windows in your play account history, including your play fills and fees before funding.`,
         traderChangeBeforeFunding: loss,
         gaps,
       },
@@ -663,6 +750,13 @@ export async function buildScenarioFromPractice(args: {
 
   if (skippedNotes.length > 0) {
     return { ok: false, failure: 'no_window', words: `Could not verify a complete ten-minute window: ${skippedNotes[0]}.` };
+  }
+  if (tradeBounds) {
+    return {
+      ok: false,
+      failure: 'no_window',
+      words: `No complete ten minutes were found while your ${tradeBounds.tradeCoin} trade was open.`,
+    };
   }
   if (totalCompared === 0) {
     return {

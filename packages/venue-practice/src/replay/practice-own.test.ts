@@ -266,4 +266,164 @@ describe('own play-money and copied account replay (project-state#5642)', () => 
     expect(reads.positions).toHaveBeenCalledWith(COPIED_PUBLIC, 'replay', expect.anything());
     expect(settled.outcome.scenario.startEquity > ZERO).toBe(true);
   });
+
+  // Catches: single-trade replay returning a costlier other trade, rejecting a <10m trade, or searching the 4h before now on a long trade.
+  it('scopes own replay strictly to one closed trade: short <10m trade runs past close, long trade searches inside trade, and invalid trades refuse without fallback', async () => {
+    const t0 = Date.parse('2026-12-26T08:00:00Z');
+    const w = world({ now: '2026-12-26T08:00:10Z', start: '20000' });
+    worlds.push(w);
+    const trader = person('single-trade-trader');
+
+    // Open a short-lived HYPE trade (3.5 minutes: 08:00:10 -> 08:03:40) and a larger BTC position that crashes later at 08:08.
+    w.live('HYPE', { bid: '25', ask: '25', mark: '25' });
+    w.live('BTC', { bid: '25', ask: '25', mark: '25' });
+    const openHype = await send(w, trader, market('buy', { symbol: 'HYPE-PERP', amount: '100', price: '26' }));
+    const openBtc = await send(w, trader, market('buy', { symbol: 'BTC-PERP', amount: '200', price: '26' }));
+    expect(openHype.definite && openHype.accepted).toBe(true);
+    expect(openBtc.definite && openBtc.accepted).toBe(true);
+    const hypeOpenedAt = w.now;
+
+    // Close HYPE after 3.5 minutes at a small loss ($24)
+    w.now = Date.parse('2026-12-26T08:03:40Z');
+    w.live('HYPE', { bid: '24', ask: '24', mark: '24' });
+    const closeHype = await send(w, trader, market('sell', { symbol: 'HYPE-PERP', amount: '100', price: '23', reduceOnly: true }));
+    expect(closeHype.definite && closeHype.accepted).toBe(true);
+    const hypeClosedAt = w.now;
+
+    w.opens.push(
+      ...makeBtcCandles(t0 - 60 * MINUTE_MS, 60, () => ({ o: '25', h: '25.1', l: '24.9', c: '25' })),
+      ...makeBtcCandles(t0, 25, (i) => {
+        // Gentle dip during 08:00..08:07 (0.2/min), then steep crash at 08:08..08:18 (1.0/min) after HYPE closed!
+        const val = (k: number) => (k <= 8 ? 25 - k * 0.2 : 23.4 - (k - 8) * 1.0);
+        const o = Math.max(5, val(i));
+        const c = Math.max(5, val(i + 1));
+        return { o: o.toFixed(2), h: (o + 0.05).toFixed(2), l: (c - 0.05).toFixed(2), c: c.toFixed(2) };
+      }),
+    );
+
+    // Move to 08:20 UTC: enough for both the short HYPE trade (08:01..08:03 -> runs past close to 08:13) and the later BTC crash (08:08..08:18)
+    w.now = Date.parse('2026-12-26T08:20:00Z');
+
+    // 1. Whole-account replay picks the steeper later window starting AFTER HYPE closed (08:08)
+    await w.venue.replayOwnAccount('own:u4:whole', trader.account, { kind: 'start' });
+    const whole = await waitDone(() => w.venue.replayOwnAccount('own:u4:whole', trader.account, { kind: 'poll' }));
+    expect(whole.state).toBe('done');
+    expect(whole.outcome?.ok).toBe(true);
+    if (whole.outcome?.ok) {
+      expect(whole.outcome.scenario.startMs).toBeGreaterThan(Date.parse('2026-12-26T08:03:00Z'));
+      expect(whole.outcome.scenario.tradeScoped).toBeUndefined();
+    }
+
+    // 2. Single-trade replay for the 3.5-minute HYPE trade picks ONLY a start in [08:01, 08:03] holding HYPE, running past close!
+    await w.venue.replayOwnAccount('own:u4:hype', trader.account, {
+      kind: 'start',
+      trade: { symbol: 'HYPE-PERP', openedAt: hypeOpenedAt, closedAt: hypeClosedAt },
+    });
+    const scoped = await waitDone(() => w.venue.replayOwnAccount('own:u4:hype', trader.account, { kind: 'poll' }));
+    expect(scoped.state).toBe('done');
+    expect(scoped.outcome?.ok).toBe(true);
+    if (!scoped.outcome || !scoped.outcome.ok) return;
+    const sc = scoped.outcome.scenario;
+    expect(sc.tradeScoped).toBe(true);
+    expect(sc.primaryMarket).toBe('HYPE-PERP');
+    expect(sc.title).toBe('Your HYPE trade');
+    expect(sc.startMs).toBeGreaterThanOrEqual(Date.parse('2026-12-26T08:01:00Z'));
+    expect(sc.startMs).toBeLessThanOrEqual(Date.parse('2026-12-26T08:03:00Z'));
+    expect(sc.endMs).toBe(sc.startMs + 10 * MINUTE_MS);
+    expect(sc.endMs).toBeGreaterThan(hypeClosedAt);
+    expect(sc.positions.some((p) => p.symbol === 'HYPE-PERP')).toBe(true);
+
+    const run = (await w.venue.replayRun('own:u4:hype', { scenarioId: sc.id, decisionB: { kind: 'close_all' } })).value;
+    expect(run).not.toBeNull();
+    if (run) {
+      const sumCents = run.receipt.reduce((sum, line) => add(sum, line.cents), ZERO);
+      expect(sumCents).toBe(run.differenceCents);
+    }
+
+    // 3. Same-minute trade refuses with plain wording and NEVER falls back to another trade
+    const sameMin = (
+      await w.venue.replayOwnAccount('own:u4:same-min', trader.account, {
+        kind: 'start',
+        trade: {
+          symbol: 'HYPE-PERP',
+          openedAt: Date.parse('2026-12-26T08:00:10Z'),
+          closedAt: Date.parse('2026-12-26T08:00:50Z'),
+        },
+      })
+    ).value;
+    expect(sameMin?.state).toBe('failed');
+    expect(sameMin?.outcome?.ok).toBe(false);
+    if (sameMin?.outcome && !sameMin.outcome.ok) {
+      expect(sameMin.outcome.words).toContain('same minute');
+    }
+
+    // 4. Trade for an unheld market refuses with plain wording and NEVER falls back to BTC or HYPE
+    const missing = (
+      await w.venue.replayOwnAccount('own:u4:missing', trader.account, {
+        kind: 'start',
+        trade: { symbol: 'xyz:TSLA-PERP', openedAt: hypeOpenedAt, closedAt: hypeClosedAt },
+      })
+    ).value;
+    expect(missing?.state).toBe('failed');
+    expect(missing?.outcome?.ok).toBe(false);
+    if (missing?.outcome && !missing.outcome.ok) {
+      expect(missing.outcome.words).toContain('xyz:TSLA');
+    }
+  });
+
+  // Catches: long trade (>4h) closed many hours ago searching only the last 4 hours before now instead of inside the trade.
+  it('searches strictly inside a long closed trade (>4h) even when now is many hours after its close', async () => {
+    const openBase = Date.parse('2026-12-26T00:00:00Z');
+    const w = world({ now: '2026-12-26T00:00:15Z', start: '20000' });
+    worlds.push(w);
+    const trader = person('long-trade-trader');
+
+    w.live('HYPE', { bid: '40', ask: '40', mark: '40' });
+    const opened = await send(w, trader, market('buy', { symbol: 'HYPE-PERP', amount: '50', price: '41' }));
+    expect(opened.definite && opened.accepted).toBe(true);
+    const openedAt = w.now;
+
+    // Close 6 hours later (06:00:20 UTC)
+    w.now = Date.parse('2026-12-26T06:00:20Z');
+    w.live('HYPE', { bid: '36', ask: '36', mark: '36' });
+    const closed = await send(w, trader, market('sell', { symbol: 'HYPE-PERP', amount: '50', price: '35', reduceOnly: true }));
+    expect(closed.definite && closed.accepted).toBe(true);
+    const closedAt = w.now;
+
+    // Populate 60m lead + 14h of candles: flat except a sharp drop at 02:30..02:40 inside the trade AND a bigger fake crash at 12:00 (after close!)
+    w.opens.push(
+      ...makeBtcCandles(openBase - 60 * MINUTE_MS, 60, () => ({ o: '40', h: '40.05', l: '39.95', c: '40' })),
+      ...makeBtcCandles(openBase, 14 * 60, (i) => {
+        // Minute 150..160 = 02:30..02:40 UTC: steep drop from 40 to 36
+        const priceAt = (m: number) => {
+          if (m < 150) return 40;
+          if (m <= 160) return 40 - (m - 150) * 0.4;
+          if (m < 720) return 36;
+          return Math.max(10, 36 - (m - 720) * 1.0);
+        };
+        const o = priceAt(i);
+        const c = priceAt(i + 1);
+        return { o: o.toFixed(2), h: (Math.max(o, c) + 0.02).toFixed(2), l: (Math.min(o, c) - 0.02).toFixed(2), c: c.toFixed(2) };
+      }),
+    );
+
+    // Advance now to 14:00 UTC (8 hours after the trade closed: [now - 4h, now] is [10:00, 14:00], outside the trade!)
+    w.now = Date.parse('2026-12-26T14:00:00Z');
+
+    await w.venue.replayOwnAccount('own:u5:long', trader.account, {
+      kind: 'start',
+      trade: { symbol: 'HYPE-PERP', openedAt, closedAt },
+    });
+    const settled = await waitDone(() => w.venue.replayOwnAccount('own:u5:long', trader.account, { kind: 'poll' }));
+    expect(settled.state).toBe('done');
+    expect(settled.outcome?.ok).toBe(true);
+    if (!settled.outcome || !settled.outcome.ok) return;
+
+    const sc = settled.outcome.scenario;
+    expect(sc.tradeScoped).toBe(true);
+    expect(sc.primaryMarket).toBe('HYPE-PERP');
+    // Must land on the 02:30 drop strictly inside [00:01, 06:00], NEVER in the 4 hours before 14:00!
+    expect(sc.startMs).toBe(Date.parse('2026-12-26T02:30:00Z'));
+    expect(sc.endMs).toBe(Date.parse('2026-12-26T02:40:00Z'));
+  });
 });

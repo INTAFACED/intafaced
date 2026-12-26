@@ -9,9 +9,16 @@ import {
   type RealPosition,
   type RealRecord,
 } from '@intafaced/address-reader';
-import type { ReplayAddressFailure, ReplayCandle, ReplayEvent, ReplayMarketCandles } from '@intafaced/venue-contracts';
+import type {
+  ReplayAddressFailure,
+  ReplayCandle,
+  ReplayEvent,
+  ReplayMarketCandles,
+  ReplayTradeScope,
+} from '@intafaced/venue-contracts';
 import type { RealHistory } from '../engine.js';
 import { hourOf, HOUR_MS } from '../account.js';
+import { coinOf } from '../coins.js';
 import { firstSetting, practiceMarket, symbolOf, type ListedCoin } from '../market.js';
 import {
   buildStepsFromCandles,
@@ -51,13 +58,31 @@ function isPerpFillCoin(coin: string, listedSet: ReadonlySet<string>): boolean {
 }
 
 export type Tape = { spec: ListedCoin; bars: Map<number, ReplayCandle>; fills: readonly RealFill[]; current: Amount };
-export type CandidateWindow = { startMs: number; endMs: number; loss: Amount; primaryCoin: string; held: Tape[] };
+export type CandidateWindow = {
+  startMs: number;
+  endMs: number;
+  loss: Amount;
+  primaryCoin: string;
+  held: Tape[];
+  rankLoss?: Amount;
+};
 export interface SearchInterval {
   readonly fromMs: number;
   readonly untilMs: number;
   readonly estDrop: Amount;
   readonly reason: string;
   readonly unsearchedMiddle?: { readonly fromMs: number; readonly untilMs: number };
+}
+
+export interface TradeScopeBounds {
+  readonly tradeCoin: string;
+  readonly tradeSymbol: string;
+  readonly openedAtMinuteMs: number;
+  readonly firstStartMs: number;
+  readonly lastStartMs: number;
+  readonly searchStartFrom: number;
+  readonly searchStartUntil: number;
+  readonly windowEndLimit: number;
 }
 
 const floorMinute = (ms: number): number => Math.floor(ms / MINUTE_MS) * MINUTE_MS;
@@ -73,6 +98,222 @@ export function formatUtcMoment(ms: number): string {
   const hh = String(d.getUTCHours()).padStart(2, '0');
   const mm = String(d.getUTCMinutes()).padStart(2, '0');
   return `${d.getUTCDate()} ${mon} ${d.getUTCFullYear()}, ${hh}:${mm} UTC`;
+}
+
+export function formatReadyUtc(readyAtMs: number, nowMs: number): string {
+  const ready = new Date(readyAtMs);
+  const now = new Date(nowMs);
+  const sameDay =
+    ready.getUTCFullYear() === now.getUTCFullYear() &&
+    ready.getUTCMonth() === now.getUTCMonth() &&
+    ready.getUTCDate() === now.getUTCDate();
+  if (!sameDay) return formatUtcMoment(readyAtMs);
+  const hh = String(ready.getUTCHours()).padStart(2, '0');
+  const mm = String(ready.getUTCMinutes()).padStart(2, '0');
+  return `${hh}:${mm} UTC`;
+}
+
+/** Validates and clamps a caller-supplied single-trade scope to available 1-minute candle reach. */
+export function resolveTradeScope(args: {
+  readonly trade: ReplayTradeScope;
+  readonly nowMs: number;
+  readonly listedSet?: ReadonlySet<string>;
+  readonly minStartMs?: number;
+}):
+  | { readonly ok: true; readonly bounds: TradeScopeBounds }
+  | { readonly ok: false; readonly outcome: Extract<BuiltAddressScenario, { readonly ok: false }> } {
+  const { trade, nowMs, listedSet, minStartMs } = args;
+  if (!Number.isSafeInteger(trade.openedAt) || !Number.isSafeInteger(trade.closedAt) || trade.closedAt < trade.openedAt) {
+    return {
+      ok: false,
+      outcome: { ok: false, failure: 'no_window', words: 'That trade’s closing time came before its opening time.' },
+    };
+  }
+  if (coinOf(trade.symbol) !== null || trade.symbol.endsWith('-USDC') || trade.symbol.includes('/')) {
+    return {
+      ok: false,
+      outcome: { ok: false, failure: 'no_window', words: 'Ten-minute replay works only for perpetual trades.' },
+    };
+  }
+  const tradeCoin = trade.symbol.endsWith('-PERP') ? trade.symbol.slice(0, -5) : trade.symbol;
+  if (listedSet && !listedSet.has(tradeCoin)) {
+    return {
+      ok: false,
+      outcome: { ok: false, failure: 'no_window', words: `One-minute prices for ${tradeCoin} are not available on this exchange.` },
+    };
+  }
+  const maxEndMs = floorMinute(nowMs);
+  const reachStartMs = maxEndMs - CANDLE_REACH_MS;
+  const firstStartMs = floorMinute(trade.openedAt) + MINUTE_MS;
+  const lastStartMs = floorMinute(trade.closedAt);
+  if (firstStartMs > lastStartMs) {
+    return {
+      ok: false,
+      outcome: {
+        ok: false,
+        failure: 'no_window',
+        words: `Your ${tradeCoin} trade opened and closed within the same minute, so there is no full minute while it was open to replay.`,
+      },
+    };
+  }
+  if (lastStartMs < reachStartMs) {
+    return {
+      ok: false,
+      outcome: {
+        ok: false,
+        failure: 'too_old',
+        words: `Your ${tradeCoin} trade closed more than three days ago, before the available one-minute prices.`,
+      },
+    };
+  }
+  const effectiveMinStart = minStartMs !== undefined ? Math.max(reachStartMs, minStartMs) : reachStartMs;
+  const searchStartFrom = Math.max(firstStartMs, effectiveMinStart);
+  if (searchStartFrom > lastStartMs) {
+    return {
+      ok: false,
+      outcome: {
+        ok: false,
+        failure: 'no_window',
+        words: `Your ${tradeCoin} trade does not overlap with verifiable account history.`,
+      },
+    };
+  }
+  const readyAtMs = searchStartFrom + TEN_MINUTES_MS;
+  if (readyAtMs > maxEndMs) {
+    return {
+      ok: false,
+      outcome: {
+        ok: false,
+        failure: 'no_window',
+        words: `Your ${tradeCoin} trade needs ten complete minutes from ${formatReadyUtc(searchStartFrom, nowMs)} and will work from ${formatReadyUtc(readyAtMs, nowMs)}.`,
+      },
+    };
+  }
+  const searchStartUntil = Math.min(lastStartMs, maxEndMs - TEN_MINUTES_MS);
+  const windowEndLimit = Math.min(maxEndMs, searchStartUntil + TEN_MINUTES_MS);
+  return {
+    ok: true,
+    bounds: {
+      tradeCoin,
+      tradeSymbol: symbolOf(tradeCoin),
+      openedAtMinuteMs: floorMinute(trade.openedAt),
+      firstStartMs,
+      lastStartMs,
+      searchStartFrom,
+      searchStartUntil,
+      windowEndLimit,
+    },
+  };
+}
+
+/** Builds bounded search intervals strictly inside one closed trade, never drifting into the last 4 hours before now. */
+export async function buildTradeCandidates(args: {
+  readonly bounds: TradeScopeBounds;
+  readonly effectiveStartFrom: number;
+  readonly record: RealRecord | null;
+  readonly fills: readonly RealFill[];
+  readonly currentSize: Amount;
+  readonly listedSet: ReadonlySet<string>;
+  readonly history: RealHistory;
+  readonly minLoss: Amount;
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (phase: string) => void;
+}): Promise<{ readonly ok: true; readonly candidates: readonly SearchInterval[] } | { readonly ok: false; readonly cancelled: true }> {
+  const { bounds, effectiveStartFrom, record, fills, currentSize, listedSet, history, minLoss, signal, onProgress } = args;
+  const { tradeCoin, searchStartUntil, windowEndLimit } = bounds;
+  if (windowEndLimit - effectiveStartFrom < TEN_MINUTES_MS || effectiveStartFrom > searchStartUntil) {
+    return { ok: true, candidates: [] };
+  }
+  if (windowEndLimit - effectiveStartFrom <= MAX_CANDIDATE_SPAN_MS) {
+    return {
+      ok: true,
+      candidates: [{ fromMs: effectiveStartFrom, untilMs: windowEndLimit, estDrop: ZERO, reason: `${tradeCoin} trade` }],
+    };
+  }
+
+  const candidates: SearchInterval[] = [];
+  const addInterval = (cand: SearchInterval) => {
+    const fromMs = Math.max(effectiveStartFrom, cand.fromMs);
+    const untilMs = Math.min(windowEndLimit, cand.untilMs);
+    if (untilMs - fromMs < TEN_MINUTES_MS || fromMs > searchStartUntil || candidates.length >= MAX_CANDIDATES) return;
+    if (candidates.some((c) => c.fromMs <= fromMs && c.untilMs >= untilMs)) return;
+    candidates.push({ ...cand, fromMs, untilMs });
+  };
+
+  if (record && (record.futures.length >= 2 || record.points.length >= 2)) {
+    for (const drop of rankPortfolioDrops(record, effectiveStartFrom, windowEndLimit)) addInterval(drop);
+  }
+  const tradeFills = fills.filter((f) => f.coin === tradeCoin);
+  for (const loss of rankLosingFills({
+    fills: tradeFills,
+    listedSet,
+    fromMs: effectiveStartFrom,
+    maxEndMs: windowEndLimit,
+    minLoss,
+  })) {
+    addInterval(loss);
+  }
+
+  if (candidates.length < MAX_CANDIDATES) {
+    if (signal?.aborted) return { ok: false, cancelled: true };
+    onProgress?.(`Scanning ${tradeCoin} prices during your trade…`);
+    let rows: readonly { openMs: number; open: string; high: string; low: string; close: string; volume: string }[] | null = null;
+    try {
+      rows = await history.candles({
+        coin: tradeCoin,
+        interval: '15m',
+        startMs: effectiveStartFrom,
+        endMs: windowEndLimit - 1,
+        turn: 'replay',
+        ...(signal ? { signal } : {}),
+      });
+    } catch (err) {
+      if (isCancelledError(err, signal)) return { ok: false, cancelled: true };
+      rows = null;
+    }
+    if (signal?.aborted) return { ok: false, cancelled: true };
+    if (rows !== null) {
+      const bars = new Map<number, ReplayCandle>();
+      parseValidCandles(rows, bars);
+      const scored: { fromMs: number; untilMs: number; estDrop: Amount }[] = [];
+      for (const bar of bars.values()) {
+        if (bar.openMs < effectiveStartFrom || bar.openMs > searchStartUntil) continue;
+        const firstAfter = tradeFills.find((f) => f.atMs >= bar.openMs);
+        const sz = firstAfter ? firstAfter.before : currentSize;
+        if (sz === ZERO) continue;
+        const worstPx = sz > ZERO ? bar.lowPrice : bar.highPrice;
+        const net = mul(sz, sub(worstPx, bar.openPrice), 'half-up');
+        const wFrom = Math.max(effectiveStartFrom, bar.openMs - 30 * MINUTE_MS);
+        const wTo = Math.min(windowEndLimit, bar.openMs + 45 * MINUTE_MS);
+        if (wTo - wFrom >= TEN_MINUTES_MS) scored.push({ fromMs: wFrom, untilMs: wTo, estDrop: net });
+      }
+      scored.sort((a, b) => (a.estDrop < b.estDrop ? -1 : a.estDrop > b.estDrop ? 1 : b.untilMs - a.untilMs));
+      let addedCoarse = 0;
+      for (const s of scored) {
+        if (addedCoarse >= 2 || candidates.length >= MAX_CANDIDATES) break;
+        if (candidates.some((p) => s.fromMs < p.untilMs && s.untilMs > p.fromMs)) continue;
+        addInterval({ ...s, reason: `${tradeCoin} dip near ${formatUtcMoment(s.fromMs)}` });
+        addedCoarse += 1;
+      }
+    }
+  }
+
+  const closeSliceFrom = Math.max(effectiveStartFrom, windowEndLimit - MAX_CANDIDATE_SPAN_MS);
+  addInterval({ fromMs: closeSliceFrom, untilMs: windowEndLimit, estDrop: ZERO, reason: `closing stretch of ${tradeCoin} trade` });
+  const openSliceUntil = Math.min(windowEndLimit, effectiveStartFrom + MAX_CANDIDATE_SPAN_MS);
+  addInterval({ fromMs: effectiveStartFrom, untilMs: openSliceUntil, estDrop: ZERO, reason: `opening stretch of ${tradeCoin} trade` });
+
+  const totalSpan = windowEndLimit - effectiveStartFrom;
+  if (totalSpan > 2 * MAX_CANDIDATE_SPAN_MS && candidates.length < MAX_CANDIDATES) {
+    const slots = MAX_CANDIDATES - candidates.length;
+    const step = Math.floor((totalSpan - MAX_CANDIDATE_SPAN_MS) / (slots + 1));
+    for (let i = 1; i <= slots; i += 1) {
+      const fromMs = floorMinute(effectiveStartFrom + i * step);
+      const untilMs = Math.min(windowEndLimit, fromMs + MAX_CANDIDATE_SPAN_MS);
+      addInterval({ fromMs, untilMs, estDrop: ZERO, reason: `middle of ${tradeCoin} trade` });
+    }
+  }
+  return { ok: true, candidates };
 }
 
 const signed = (f: RealFill) => (f.side === 'buy' ? f.size : -f.size);
@@ -176,18 +417,28 @@ export function rankLosingFills(args: {
  */
 export function worstWindowWithMin(
   tapes: Tape[],
-  range: { readonly from: number; readonly until: number; readonly minLoss?: Amount },
+  range: {
+    readonly from: number;
+    readonly until: number;
+    readonly maxStartMs?: number;
+    readonly requiredCoin?: string;
+    readonly allowAnyChange?: boolean;
+    readonly minLoss?: Amount;
+  },
 ) {
-  const { from, until, minLoss = MIN_LOSS_USDC } = range;
+  const { from, until, maxStartMs, requiredCoin, allowAnyChange = false, minLoss = MIN_LOSS_USDC } = range;
+  const lastStart = maxStartMs !== undefined ? Math.min(maxStartMs, until - TEN_MINUTES_MS) : until - TEN_MINUTES_MS;
   let best: CandidateWindow | null = null;
   let compared = 0;
   const states = tapes.map((tape) => ({ tape, index: 0 }));
-  windowLoop: for (let startMs = from; startMs + TEN_MINUTES_MS <= until; startMs += MINUTE_MS) {
+  windowLoop: for (let startMs = from; startMs <= lastStart; startMs += MINUTE_MS) {
     const endMs = startMs + TEN_MINUTES_MS;
     const held: Tape[] = [];
     let primaryCoin = '';
     let largest: Amount | null = null;
     let loss = ZERO;
+    let requiredHeld = false;
+    let requiredNet = ZERO;
     for (const state of states) {
       const { tape } = state;
       const { fills, bars, spec } = tape;
@@ -212,6 +463,10 @@ export function worstWindowWithMin(
       loss = add(loss, net);
       if (open) {
         held.push(tape);
+        if (requiredCoin !== undefined && spec.coin === requiredCoin) {
+          requiredHeld = true;
+          requiredNet = net;
+        }
         if (largest === null || net < largest) {
           largest = net;
           primaryCoin = spec.coin;
@@ -219,8 +474,30 @@ export function worstWindowWithMin(
       }
     }
     if (!primaryCoin) continue;
+    if (requiredCoin !== undefined) {
+      if (!requiredHeld) continue;
+      primaryCoin = requiredCoin;
+    }
     compared++;
-    if (loss <= -minLoss && (!best || loss < best.loss)) best = { startMs, endMs, primaryCoin, held, loss };
+    const rankLoss: Amount = requiredCoin !== undefined ? requiredNet : loss;
+    if (allowAnyChange || loss <= -minLoss) {
+      const candidate: CandidateWindow = {
+        startMs,
+        endMs,
+        primaryCoin,
+        held,
+        loss,
+        ...(requiredCoin !== undefined ? { rankLoss } : {}),
+      };
+      if (best === null) {
+        best = candidate;
+      } else {
+        const bestRank: Amount = best.rankLoss ?? best.loss;
+        if (rankLoss < bestRank || (rankLoss === bestRank && loss < best.loss)) {
+          best = candidate;
+        }
+      }
+    }
   }
   return { best, compared };
 }
@@ -394,10 +671,11 @@ export async function buildScenarioFromAddress(args: {
   readonly listedCoins: readonly ListedCoin[];
   readonly reads: ReplayAddressReads;
   readonly history: RealHistory;
+  readonly trade?: ReplayTradeScope;
   readonly signal?: AbortSignal;
   readonly onProgress?: (phase: string) => void;
 }): Promise<BuiltAddressScenario> {
-  const { shown, id, nowMs, listedCoins, reads, history, signal, onProgress } = args;
+  const { shown, id, nowMs, listedCoins, reads, history, trade, signal, onProgress } = args;
   const report = (phase: string) => {
     if (!signal?.aborted) onProgress?.(phase);
   };
@@ -631,13 +909,47 @@ export async function buildScenarioFromAddress(args: {
     return unavailable('No complete ten minutes with a prior public equity snapshot. Historical equity is unknown.');
   }
 
-  report('Finding the steepest drop…');
-  const candidates: SearchInterval[] = [...rankPortfolioDrops(record, baseFrom, maxEndMs)];
-  const skippedNotes: string[] = [];
+  let tradeBounds: TradeScopeBounds | null = null;
+  if (trade) {
+    const resolved = resolveTradeScope({ trade, nowMs, listedSet, minStartMs: baseFrom });
+    if (!resolved.ok) return resolved.outcome;
+    tradeBounds = resolved.bounds;
+  }
 
-  const firstCand = candidates[0];
+  report(tradeBounds ? `Finding ten minutes of your ${tradeBounds.tradeCoin} trade…` : 'Finding the steepest drop…');
+  const candidates: SearchInterval[] = [];
+  const skippedNotes: string[] = [];
   let notedTruncationCutoff = false;
-  if (firstCand) {
+
+  if (tradeBounds) {
+    const fillErr = await loadFillsCovering(Math.max(reachStartMs, tradeBounds.openedAtMinuteMs));
+    if (fillErr) return fillErr;
+    const verifiedFrom = Math.ceil(Math.max(tradeBounds.searchStartFrom, fillState.truncatedSince ?? 0) / MINUTE_MS) * MINUTE_MS;
+    if (verifiedFrom > tradeBounds.searchStartUntil || verifiedFrom + TEN_MINUTES_MS > tradeBounds.windowEndLimit) {
+      return unavailable(
+        'This account made more than 2,000 trades since that trade closed, so Hyperliquid’s public fill history no longer reaches it.',
+      );
+    }
+    const builtTradeCands = await buildTradeCandidates({
+      bounds: tradeBounds,
+      effectiveStartFrom: verifiedFrom,
+      record,
+      fills: fillState.lines,
+      currentSize: currentPositions.get(tradeBounds.tradeCoin)?.size ?? ZERO,
+      listedSet,
+      history,
+      minLoss: parseAmount('0.01'),
+      ...(signal ? { signal } : {}),
+      onProgress: report,
+    });
+    if (!builtTradeCands.ok) return CANCELLED;
+    candidates.push(...builtTradeCands.candidates);
+  } else {
+    candidates.push(...rankPortfolioDrops(record, baseFrom, maxEndMs));
+  }
+
+  const firstCand = tradeBounds ? undefined : candidates[0];
+  if (!tradeBounds && firstCand) {
     // Load fills covering the steepest drop first (avoids pulling older fills just for a small secondary dip).
     const fillErr = await loadFillsCovering(firstCand.fromMs);
     if (fillErr) return fillErr;
@@ -666,7 +978,7 @@ export async function buildScenarioFromAddress(args: {
       const covered = candidates.some((k) => k.fromMs <= c.fromMs && k.untilMs >= c.untilMs);
       if (!covered && verifiedCount() < MAX_CANDIDATES) candidates.push(c);
     }
-  } else {
+  } else if (!tradeBounds) {
     // No clear drawdown in portfolio ticks (e.g. intraday rebound or sparse points): inspect fills across the full candle reach.
     const fillErr = await loadFillsCovering(baseFrom);
     if (fillErr) return fillErr;
@@ -853,7 +1165,13 @@ export async function buildScenarioFromAddress(args: {
   for (const cand of candidates) {
     if (signal?.aborted) return CANCELLED;
 
-    if (hasVerifiedWinner && cand.estDrop < ZERO && bestVerifiedLoss < ZERO && add(cand.estDrop, cand.estDrop) >= bestVerifiedLoss) {
+    if (
+      !tradeBounds &&
+      hasVerifiedWinner &&
+      cand.estDrop < ZERO &&
+      bestVerifiedLoss < ZERO &&
+      add(cand.estDrop, cand.estDrop) >= bestVerifiedLoss
+    ) {
       continue;
     }
 
@@ -880,6 +1198,7 @@ export async function buildScenarioFromAddress(args: {
     }
     const effectiveFrom = Math.max(cand.fromMs, verifiedFrom);
     if (cand.untilMs - effectiveFrom < TEN_MINUTES_MS) continue;
+    if (tradeBounds && effectiveFrom > tradeBounds.searchStartUntil) continue;
 
     const activeCoins = activeCoinsInWindow({
       fills: fillState.lines,
@@ -888,6 +1207,7 @@ export async function buildScenarioFromAddress(args: {
       untilMs: cand.untilMs,
     });
     if (activeCoins.size === 0) continue;
+    if (tradeBounds && !activeCoins.has(tradeBounds.tradeCoin)) continue;
 
     const unsupported = [...activeCoins].filter((c) => !listedSet.has(c)).sort();
     if (unsupported.length > 0) {
@@ -928,7 +1248,15 @@ export async function buildScenarioFromAddress(args: {
       });
     }
 
-    const selection = worstWindow(tapes, effectiveFrom, candleRes.pricedUntil);
+    const selection = tradeBounds
+      ? worstWindowWithMin(tapes, {
+          from: effectiveFrom,
+          until: candleRes.pricedUntil,
+          maxStartMs: tradeBounds.searchStartUntil,
+          requiredCoin: tradeBounds.tradeCoin,
+          allowAnyChange: true,
+        })
+      : worstWindow(tapes, effectiveFrom, candleRes.pricedUntil);
     totalCompared += selection.compared;
     searchedRanges.push({ fromMs: effectiveFrom, untilMs: candleRes.pricedUntil });
     const best = selection.best;
@@ -936,12 +1264,19 @@ export async function buildScenarioFromAddress(args: {
     scoredCandidates.push({ cand, effectiveFrom, pricedUntil: candleRes.pricedUntil, best });
     if (record.points.some((pt) => pt.atMs <= best.startMs && pt.worth > ZERO)) {
       hasVerifiedWinner = true;
-      if (best.loss < bestVerifiedLoss) bestVerifiedLoss = best.loss;
+      const lossScore = best.rankLoss ?? best.loss;
+      if (lossScore < bestVerifiedLoss) bestVerifiedLoss = lossScore;
     }
   }
 
   // Sort all scored candidates strictly by largest verified 10-minute loss first (tie-break: newer window).
-  scoredCandidates.sort((a, b) => (a.best.loss < b.best.loss ? -1 : a.best.loss > b.best.loss ? 1 : b.best.startMs - a.best.startMs));
+  scoredCandidates.sort((a, b) => {
+    const ra = a.best.rankLoss ?? a.best.loss;
+    const rb = b.best.rankLoss ?? b.best.loss;
+    if (ra !== rb) return ra < rb ? -1 : 1;
+    if (a.best.loss !== b.best.loss) return a.best.loss < b.best.loss ? -1 : 1;
+    return b.best.startMs - a.best.startMs;
+  });
 
   const unsearchedMiddles = candidates
     .flatMap((c) => (c.unsearchedMiddle ? [c.unsearchedMiddle] : []))
@@ -1136,13 +1471,14 @@ export async function buildScenarioFromAddress(args: {
       ok: true,
       scenario: {
         id,
-        title: `${who} · ${primaryCoin} ten minutes`,
+        title: tradeBounds ? `Your ${tradeBounds.tradeCoin} trade` : `${who} · ${primaryCoin} ten minutes`,
         subtitle: `${formatUtcMoment(startMs)} · Estimated from ${formatUtcMoment(snapshot.atMs)} equity`,
         source: shown ? 'address' : 'borrowed',
         address: shown ? address : null,
+        ...(tradeBounds ? { tradeScoped: true } : {}),
         startMs,
         endMs,
-        primaryMarket: symbolOf(primaryCoin),
+        primaryMarket: tradeBounds ? tradeBounds.tradeSymbol : symbolOf(primaryCoin),
         listedCoins: validCoins,
         leadCandles,
         revealedCandles,
@@ -1153,7 +1489,9 @@ export async function buildScenarioFromAddress(args: {
         initialOrders: [],
         volume14d,
         actualEvents,
-        selectionNote: `This was the largest ten-minute drop across ${totalCompared} eligible windows, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
+        selectionNote: tradeBounds
+          ? `This was the costliest ten-minute window starting while your ${tradeBounds.tradeCoin} trade was open (across ${totalCompared} eligible windows). A and B start from those holdings and make their own decisions.`
+          : `This was the largest ten-minute drop across ${totalCompared} eligible windows, including public trades and USDC fees before funding. A and B start from those holdings and make their own decisions.`,
         traderChangeBeforeFunding: loss,
         gaps,
       },
@@ -1162,6 +1500,9 @@ export async function buildScenarioFromAddress(args: {
 
   if (skippedNotes.length > 0) {
     return unavailable(`Could not verify a complete ten-minute window: ${[...new Set(skippedNotes)].slice(0, 3).join('; ')}.`);
+  }
+  if (tradeBounds) {
+    return unavailable(`No complete ten minutes were found while your ${tradeBounds.tradeCoin} trade was open.`);
   }
   if (!fillState.loadedAllRecent) {
     const olderErr = await loadAllRecentFills();

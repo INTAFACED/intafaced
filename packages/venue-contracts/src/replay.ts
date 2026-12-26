@@ -84,6 +84,8 @@ export interface ReplayScenarioPublic {
   readonly source: ReplaySourceKind;
   /** Shown only to the caller who pasted this address. Null for recorded and borrowed scenarios. */
   readonly address: string | null;
+  /** True only when the service honored a caller-supplied single-trade scope. */
+  readonly tradeScoped?: boolean;
   readonly startMs: number;
   readonly endMs: number;
   readonly primaryMarket: string;
@@ -251,7 +253,17 @@ export type ReplayLookupRequest =
   | { readonly kind: 'poll' }
   | { readonly kind: 'cancel' };
 
-export type ReplayOwnLookupRequest = { readonly kind: 'start' } | { readonly kind: 'poll' } | { readonly kind: 'cancel' };
+/** Optional closed-trade window scope for own-account replay. */
+export interface ReplayTradeScope {
+  readonly symbol: string;
+  readonly openedAt: number;
+  readonly closedAt: number;
+}
+
+export type ReplayOwnLookupRequest =
+  | { readonly kind: 'start'; readonly trade?: ReplayTradeScope }
+  | { readonly kind: 'poll' }
+  | { readonly kind: 'cancel' };
 
 export interface ReplayRunRequest {
   readonly scenarioId: string;

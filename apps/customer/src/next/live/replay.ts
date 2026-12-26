@@ -7,7 +7,14 @@
 import { REPLAY_LOOKUP, REPLAY_OWN, REPLAY_RUN, REPLAY_SCENARIO, REPLAY_SCENARIOS } from '@intafaced/contracts/trade-replay-procedures';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Known, Live } from '../plug';
-import type { ReplayAddressResult, ReplayCallResult, ReplayDecision, ReplayLookupOptions, ReplayOwnOwner, ReplayPart } from '../plug/replay';
+import type {
+  ReplayAddressResult,
+  ReplayCallResult,
+  ReplayDecision,
+  ReplayLookupOptions,
+  ReplayOwnOwner,
+  ReplayPart,
+} from '../plug/replay';
 import { derive, type Store } from './store';
 
 const POLL_MS = 500;
@@ -97,7 +104,7 @@ async function pollLookup(
   return { ok: false, words: 'The lookup ended without a result. Try again.' };
 }
 
-export function createReplay(api: () => ApiClient, owner?: Store<ReplayOwnOwner>): ReplayPart {
+export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<ReplayOwnOwner>): ReplayPart {
   // A new client gets a new scope. Duplicating a tab must not copy a previous scenario's visitor.
   let visitor: string | undefined;
   // An older service silently drops some positions. Never pair its receipts with the new desk.
@@ -142,20 +149,54 @@ export function createReplay(api: () => ApiClient, owner?: Store<ReplayOwnOwner>
     async ownAccount(opts) {
       if (!compatible) return updating;
       const activeOwner = owner?.read().address ?? null;
+      const trade = opts?.trade;
       if (!activeOwner) {
         return {
           ok: true,
           value: {
             ok: false,
             failure: 'nothing_there',
-            words: 'Sign in with a play-money account and hold a perpetual trade for ten complete minutes to replay your own trades.',
+            words: trade
+              ? 'Sign in with your play-money account to replay this trade.'
+              : 'Sign in with a play-money account and hold a perpetual trade for ten complete minutes to replay your own trades.',
           },
         };
       }
+      const wireTrade = trade
+        ? {
+            symbol: trade.market,
+            openedAt: Math.trunc(trade.openedAt),
+            closedAt: Math.trunc(trade.closedAt),
+          }
+        : undefined;
+      if (
+        wireTrade &&
+        (!wireTrade.symbol ||
+          !Number.isSafeInteger(wireTrade.openedAt) ||
+          !Number.isSafeInteger(wireTrade.closedAt) ||
+          wireTrade.openedAt < 0 ||
+          wireTrade.closedAt < wireTrade.openedAt)
+      ) {
+        return { ok: false, words: 'That trade’s time range is not valid for replay.' };
+      }
       const token = visitorToken();
-      return pollLookup(
+      const olderTradeWords =
+        'Single-trade replay is waiting for an updated service. Try again shortly, or open your costliest ten minutes.';
+      const res = await pollLookup(
         {
-          start: () => api().call(REPLAY_OWN, { visitor: token, owner: activeOwner, start: true }),
+          start: async () => {
+            const started = await api().call(REPLAY_OWN, {
+              visitor: token,
+              owner: activeOwner,
+              start: true,
+              ...(wireTrade ? { trade: wireTrade } : {}),
+            });
+            if (!started.ok && wireTrade) {
+              const olderRejection = started.status === 400 || /unrecognized|invalid input|trade/i.test(started.message ?? '');
+              if (olderRejection) return { ...started, message: olderTradeWords };
+            }
+            return started;
+          },
           poll: () => api().call(REPLAY_OWN, { visitor: token, owner: activeOwner }),
           cancel: () => {
             void api()
@@ -165,6 +206,16 @@ export function createReplay(api: () => ApiClient, owner?: Store<ReplayOwnOwner>
         },
         opts,
       );
+      if (wireTrade && res.ok && res.value.ok) {
+        const sc = res.value.scenario;
+        const firstFullMin = Math.floor(wireTrade.openedAt / 60_000) * 60_000 + 60_000;
+        const lastOpenMin = Math.floor(wireTrade.closedAt / 60_000) * 60_000;
+        const holdsMarket = sc.positions.some((p) => p.symbol === wireTrade.symbol || p.symbol === `${wireTrade.symbol}-PERP`);
+        if (sc.tradeScoped !== true || sc.startMs < firstFullMin || sc.startMs > lastOpenMin || !holdsMarket) {
+          return { ok: false, words: olderTradeWords };
+        }
+      }
+      return res;
     },
     async run({ scenarioId, decisionB, decisionA }) {
       if (!compatible) return updating;

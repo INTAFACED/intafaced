@@ -124,6 +124,7 @@ const scenarioOf = (s: ReplayScenarioPublic) => ({
   subtitle: s.subtitle,
   source: s.source,
   address: s.address,
+  ...(s.tradeScoped ? { tradeScoped: true } : {}),
   startMs: s.startMs,
   endMs: s.endMs,
   primaryMarket: s.primaryMarket,
@@ -295,6 +296,15 @@ const TOO_OFTEN_REPLY = {
 export function replayRouter(door: ReplayDoor | null | undefined, lookers: Lookers = new Lookers()) {
   const guards = { refusalOf };
   const ownGuards = { refusalOf, checks: venueChecks };
+  const tradeJobs = new Set<string>();
+  const rememberTradeJob = (id: string) => {
+    if (!id) return;
+    tradeJobs.add(id);
+    for (const oldest of tradeJobs) {
+      if (tradeJobs.size <= 500) break;
+      tradeJobs.delete(oldest);
+    }
+  };
   return router({
     scenarios: mountRecord(
       REPLAY_SCENARIOS,
@@ -362,16 +372,32 @@ export function replayRouter(door: ReplayDoor | null | undefined, lookers: Looke
         if (input.start === true && input.cancel === true) {
           throw new ReplayError('pass either start or cancel, not both', 'trade.replay_request_invalid');
         }
+        if (input.trade !== undefined && input.start !== true) {
+          throw new ReplayError('trade can only be passed when start is true', 'trade.replay_request_invalid');
+        }
         const account = await (door ?? unavailable(venue)).account(input.owner);
         const scope = ownScopeOf(ctx.principal.userId, input.visitor);
         const req =
           input.cancel === true
             ? ({ kind: 'cancel' } as const)
             : input.start === true
-              ? ({ kind: 'start' } as const)
+              ? ({ kind: 'start', ...(input.trade ? { trade: input.trade } : {}) } as const)
               : ({ kind: 'poll' } as const);
         const res = (await venue.replayOwnAccount?.(scope, account, req)) ?? unavailable(venue);
-        return { lookup: res.value ? lookupOf(res.value) : null };
+        const lookup = res.value;
+        const expectingTrade = input.trade !== undefined || (lookup !== null && tradeJobs.has(lookup.id));
+        if (lookup !== null) {
+          if (input.trade !== undefined && (lookup.state === 'waiting' || lookup.state === 'reading')) {
+            rememberTradeJob(lookup.id);
+          } else if (lookup.state !== 'waiting' && lookup.state !== 'reading') {
+            tradeJobs.delete(lookup.id);
+          }
+          // Older calculation service silently ignored `trade` and returned another window: refuse rather than mislead.
+          if (expectingTrade && lookup.outcome?.ok === true && lookup.outcome.scenario.tradeScoped !== true) {
+            throw new ReplayError('Single-trade replay is waiting for an updated calculation service.', 'trade.replay_unavailable');
+          }
+        }
+        return { lookup: lookup ? lookupOf(lookup) : null };
       },
       ownGuards,
     ),
