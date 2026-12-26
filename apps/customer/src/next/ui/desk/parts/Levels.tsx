@@ -4,14 +4,17 @@ import type { Dec, Market, Order, Position } from '../../../plug';
 import { ifClosed } from '../../../base/at-price';
 import { cmp, isDec, toPixel } from '../../../base/dec';
 import { cash, makes, Pair, price, tone, useFeed, usePlug, useShell, val } from '../core';
+import { winsAt } from '../../../base/exits';
 import { PriceStudy, usePricePoint } from './PriceStudy';
 import { coverage } from '../protection';
 import { shifted, type Plan } from './plan';
 
 // Loss sizes a new trade at the book price. Review also shows the entry limit.
 // On an addition, filled covers only the new order and cannot stand for the whole trade.
+// Its gain counts from the book price in every unit, like the figure at the target over the button.
 function studyExits(t: Plan, v = t.preview) {
-  return t.unit === 'loss' && v?.effect === 'opens' && v.filled ? v.filled : v;
+  if (v?.effect !== 'opens' || !v.filled) return v;
+  return t.unit === 'loss' ? v.filled : { ifStop: v.ifStop, ifTarget: winsAt(v) };
 }
 
 /** Ask the account at each price. It can hit a stop or liquidation on the way there. The whole trade counts, as in the review and beside the size. */
