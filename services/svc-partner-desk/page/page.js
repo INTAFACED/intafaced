@@ -6,11 +6,11 @@ import { LOGO, Mark, clock, h, put, short } from './kit.js';
 import { makeMember } from './member.js';
 import { onOver, person, signOut, store } from './person.js';
 import { api, isPractice, now, settings } from './service.js';
-import { HOST, Press, back, copy, linkFor, state } from './shared.js';
+import { HOST, Press, back, closeSheet, copy, linkFor, state, toast } from './shared.js';
 
 export const root = document.getElementById('app'),
   ROOMS = [
-    ['beside', 'beside', 'Beside'],
+    ['beside', 'beside', 'Compare'],
     ['group', 'group', 'Group'],
   ];
 const topLine = h('div.pane.linkline', { 'data-pane': '' }),
@@ -123,8 +123,12 @@ async function across() {
   const desk = state.desks?.find((d) => d.id === state.desk);
   return go('member', desk && person.wallet ? { code: desk.inviteCode } : undefined);
 }
-let turns = 0;
-export async function go(want, opt) {
+let turns = 0,
+  /** What stands in the address, as this page wrote it last. */
+  written = location.hash,
+  started = false;
+/** `isBack`: the address came first, by Back or by hand, and the room follows. Else every room is a step, so Back leads to the one before. */
+export async function go(want, opt, isBack = false) {
   const turn = ++turns;
   rooms[state.room]?.leave?.();
   let room = want;
@@ -159,13 +163,13 @@ export async function go(want, opt) {
   for (const b of document.querySelectorAll('[data-room]'))
     if (b.dataset.room === (room === 'door' ? 'group' : room)) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
-  history.replaceState(
-    null,
-    '',
+  const was = written;
+  written =
     room === 'member' && state.invite
       ? `#invite=${encodeURIComponent(state.invite)}${state.post ? `&post=${state.post}` : ''}`
-      : `#${room === 'door' ? 'group' : room}`,
-  );
+      : `#${room === 'door' ? 'group' : room}`;
+  if (written !== was) history[isBack || !started ? 'replaceState' : 'pushState'](history.state, '', written);
+  started = true;
   root.scrollTop = 0;
   if (room !== 'group' && room !== 'member') lines(null);
   watchPanes();
@@ -174,7 +178,7 @@ export async function go(want, opt) {
   watchPanes();
   thumbs();
 }
-const live = () => (isPractice() ? 'Live, not real money' : 'Live'),
+const live = () => (isPractice() ? 'Not real money' : 'Live'),
   liveIs = h('span.live', null, h('i'), 'Live'),
   body = h('div', { style: 'display:contents' }),
   dock = h('div.dock', null, dockLine, thumb, dockNav);
@@ -192,7 +196,7 @@ export const reach = (yes) => {
   if (yes) knownAt = now();
   if (liveIs.classList.contains('off') === !yes) return;
   liveIs.classList.toggle('off', !yes);
-  put(liveIs, h('i'), yes ? live() : `Can’t be reached, as of ${clock(knownAt)} UTC`);
+  put(liveIs, h('i'), yes ? live() : `Can’t be reached, as of ${clock(knownAt)}`);
 };
 export const watchPanes = () => window.__panes?.();
 
@@ -221,10 +225,29 @@ function opened() {
   const room = location.hash.slice(1);
   return ['beside', 'group', 'member'].includes(room) ? room : 'beside';
 }
-addEventListener('hashchange', () => {
-  const code = state.invite,
-    room = opened();
-  if (room !== (state.room === 'door' ? 'group' : state.room) || state.invite !== code) go(room);
+/** The address changed under the page: by Back, or because somebody opened another invitation in it. */
+const moved = () => {
+  if (location.hash === written) return;
+  written = location.hash;
+  go(opened(), undefined, true);
+};
+addEventListener('hashchange', moved);
+/**
+ * Before this page there is only the door to the beta, and that one is used up: whoever goes back to it reads that their session is gone. So
+ * the first press lays one step of its own below everything, and the last Back says so before it leads out.
+ */
+addEventListener(
+  'click',
+  () => {
+    if (!history.state?.inside) history.pushState({ inside: true }, '', location.href);
+  },
+  { capture: true },
+);
+addEventListener('popstate', () => {
+  // An open question is what Back closes first, and the room behind it stays.
+  if (closeSheet()) history.pushState({ inside: true }, '', written || location.pathname);
+  else if (location.hash === written && !history.state?.inside) toast('Go back once more to leave this page.');
+  else moved();
 });
 // What it runs on decides words in every room. Without an answer the rooms say themselves that nothing can be reached.
 await settings().catch(() => null);
