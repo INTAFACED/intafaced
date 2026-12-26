@@ -4,6 +4,10 @@
       "sample": "{\"visitor\":\"22222222-2222-4222-8222-222222222222\",\"address\":\"placeholder\"}",
       "sample-nulls": "{\"visitor\":null,\"address\":null}"
     },
+    "replay.lookup": {
+      "sample": "{\"visitor\":\"22222222-2222-4222-8222-222222222222\"}",
+      "sample-nulls": "{\"visitor\":null}"
+    },
     "replay.run": {
       "sample": "{\"visitor\":\"22222222-2222-4222-8222-222222222222\",\"scenarioId\":\"placeholder\",\"decisionB\":{\"kind\":\"protect\",\"symbol\":\"placeholder\",\"stopAction\":\"keep\",\"stopPrice\":\"1.50\",\"targetAction\":\"keep\",\"targetPrice\":\"1.50\"}}",
       "sample-nulls": "{\"visitor\":null,\"scenarioId\":null,\"decisionB\":null}"
@@ -36,7 +40,13 @@
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"replay.scenarios\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"replay.scenarios\",\"requestId\":\"replay-request\"}}}",
     "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"replay.scenarios\",\"requestId\":\"replay-request\"}}}",
-    "{\"error\":{\"message\":\"no exchange is connected\",\"code\":-32603,\"data\":{\"code\":\"SERVICE_UNAVAILABLE\",\"httpStatus\":503,\"path\":\"replay.scenarios\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"trade.replay_unavailable\"}}}}"
+    "{\"error\":{\"message\":\"no exchange is connected\",\"code\":-32603,\"data\":{\"code\":\"SERVICE_UNAVAILABLE\",\"httpStatus\":503,\"path\":\"replay.scenarios\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"trade.replay_unavailable\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"replay.lookup\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"replay.lookup\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"object\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Invalid input: expected object, received number\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"replay.lookup\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"visitor\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"replay.lookup\",\"requestId\":\"replay-request\"}}}",
+    "{\"error\":{\"message\":\"no exchange is connected\",\"code\":-32603,\"data\":{\"code\":\"SERVICE_UNAVAILABLE\",\"httpStatus\":503,\"path\":\"replay.lookup\",\"requestId\":\"replay-request\",\"cause\":{\"code\":\"trade.replay_unavailable\"}}}}",
+    "{\"error\":{\"message\":\"[\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"visitor\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"replay.lookup\",\"requestId\":\"replay-request\"}}}"
   ],
   "answers": {
     "replay.fromAddress": {
@@ -46,6 +56,14 @@
       "400 3": "empty anon | empty no-scope | empty trader | empty all | empty all-US | empty svc-trade | empty svc-ops | empty svc-identity | empty svc-campaigns | empty svc-bank | empty svc-token | empty svc-support | empty svc-market | empty svc-agents | empty svc-tax",
       "503 4": "sample anon | sample no-scope | sample trader | sample all | sample all-US | sample svc-trade | sample svc-ops | sample svc-identity | sample svc-campaigns | sample svc-bank | sample svc-token | sample svc-support | sample svc-market | sample svc-agents | sample svc-tax",
       "400 5": "sample-nulls anon | sample-nulls no-scope | sample-nulls trader | sample-nulls all | sample-nulls all-US | sample-nulls svc-trade | sample-nulls svc-ops | sample-nulls svc-identity | sample-nulls svc-campaigns | sample-nulls svc-bank | sample-nulls svc-token | sample-nulls svc-support | sample-nulls svc-market | sample-nulls svc-agents | sample-nulls svc-tax"
+    },
+    "replay.lookup": {
+      "400 22": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",
+      "400 23": "null anon | null no-scope | null trader | null all | null all-US | null svc-trade | null svc-ops | null svc-identity | null svc-campaigns | null svc-bank | null svc-token | null svc-support | null svc-market | null svc-agents | null svc-tax",
+      "400 24": "wrong-type anon | wrong-type no-scope | wrong-type trader | wrong-type all | wrong-type all-US | wrong-type svc-trade | wrong-type svc-ops | wrong-type svc-identity | wrong-type svc-campaigns | wrong-type svc-bank | wrong-type svc-token | wrong-type svc-support | wrong-type svc-market | wrong-type svc-agents | wrong-type svc-tax",
+      "400 25": "empty anon | empty no-scope | empty trader | empty all | empty all-US | empty svc-trade | empty svc-ops | empty svc-identity | empty svc-campaigns | empty svc-bank | empty svc-token | empty svc-support | empty svc-market | empty svc-agents | empty svc-tax",
+      "503 26": "sample anon | sample no-scope | sample trader | sample all | sample all-US | sample svc-trade | sample svc-ops | sample svc-identity | sample svc-campaigns | sample svc-bank | sample svc-token | sample svc-support | sample svc-market | sample svc-agents | sample svc-tax",
+      "400 27": "sample-nulls anon | sample-nulls no-scope | sample-nulls trader | sample-nulls all | sample-nulls all-US | sample-nulls svc-trade | sample-nulls svc-ops | sample-nulls svc-identity | sample-nulls svc-campaigns | sample-nulls svc-bank | sample-nulls svc-token | sample-nulls svc-support | sample-nulls svc-market | sample-nulls svc-agents | sample-nulls svc-tax"
     },
     "replay.run": {
       "400 6": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax",

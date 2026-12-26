@@ -30,6 +30,8 @@ import {
   type PreparedVenueAction,
   type ReplayAddressResult,
   type ReplayFrom,
+  type ReplayLookupRequest,
+  type ReplayLookupState,
   type ReplayRunRequest,
   type ReplayRunResult,
   type ReplayScenarioPublic,
@@ -1958,6 +1960,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async replayFromAddress(scope: string, from: ReplayFrom): Promise<AsOf<ReplayAddressResult>> {
     return this.asOf(await this.replays.fromAddress(scope, from, requestCaller() ?? undefined));
+  }
+
+  async replayLookup(scope: string, req: ReplayLookupRequest): Promise<AsOf<ReplayLookupState | null>> {
+    return this.asOf(this.replays.lookup(scope, req));
   }
 
   async replayRun(scope: string, request: ReplayRunRequest): Promise<AsOf<ReplayRunResult | null>> {

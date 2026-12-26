@@ -2,6 +2,8 @@ import { AddressReader } from '@intafaced/address-reader';
 import type {
   ReplayAddressResult,
   ReplayFrom,
+  ReplayLookupRequest,
+  ReplayLookupState,
   ReplayRunRequest,
   ReplayRunResult,
   ReplayScenarioPublic,
@@ -38,16 +40,29 @@ interface CachedTemplate {
 }
 
 interface ScopeWaiter {
+  readonly id: string;
   readonly scope: string;
   readonly targetAddress: string;
   readonly shown: boolean;
   settled: boolean;
-  readonly finish: (result: ReplayAddressResult) => void;
+  readonly finish: (result: ReplayAddressResult, state?: 'done' | 'failed' | 'cancelled') => void;
+}
+
+interface ScopeLookup {
+  readonly id: string;
+  readonly targetAddress: string;
+  readonly shown: boolean;
+  readonly createdAt: number;
+  state: ReplayLookupState['state'];
+  phase: string;
+  outcome: ReplayAddressResult | null;
+  waiter: ScopeWaiter | null;
 }
 
 interface SharedLookup {
   readonly targetAddress: string;
   state: 'waiting' | 'running' | 'done';
+  phase: string;
   readonly abort: AbortController;
   readonly waiters: Set<ScopeWaiter>;
 }
@@ -72,8 +87,8 @@ const QUEUE_FULL_REPLY: ReplayAddressResult = {
  * Manages built-in recorded scenarios and caller-scoped in-memory scenarios derived from public Hyperliquid addresses.
  * - Built-in scenarios are public and read-only.
  * - Address-derived lookups run behind live traffic on their own budget, at most one at a time per person and two in total,
- *   cancel cleanly when replaced or disconnected, coalesce duplicate in-flight requests, and cache completed windows so the
- *   same ten minutes are never read twice.
+ *   cancel cleanly when replaced or disconnected, coalesce duplicate in-flight requests, expose non-blocking progress in plain words,
+ *   and cache completed windows so the same ten minutes are never read twice.
  * - Every returned scenario ID is isolated strictly by `scope` (never shared across callers, never written to SQLite, never logged).
  */
 export class ReplayManager {
@@ -82,6 +97,7 @@ export class ReplayManager {
   private readonly cache = new Map<string, CachedTemplate>();
   private readonly inFlight = new Map<string, SharedLookup>();
   private readonly activeByScope = new Map<string, ScopeWaiter>();
+  private readonly lookupsByScope = new Map<string, ScopeLookup>();
   private readonly queue: SharedLookup[] = [];
   private runningCount = 0;
   private seq = 0;
@@ -115,7 +131,7 @@ export class ReplayManager {
   cancel(scope: string): boolean {
     const waiter = this.activeByScope.get(scope);
     if (!waiter) return false;
-    this.dropWaiter(waiter, CANCELLED_REPLY);
+    this.dropWaiter(waiter, CANCELLED_REPLY, 'cancelled');
     return true;
   }
 
@@ -123,6 +139,153 @@ export class ReplayManager {
   stats(): { readonly running: number; readonly waiting: number; readonly cached: number } {
     this.pruneCache();
     return { running: this.runningCount, waiting: this.queue.length, cached: this.cache.size };
+  }
+
+  /**
+   * Non-blocking start, poll, or cancel for a public lookup. Returns immediately (<5ms) so HTTP timeouts never cut off
+   * large accounts, while reporting live progress words and queue position.
+   */
+  lookup(scope: string, req: ReplayLookupRequest): ReplayLookupState | null {
+    this.pruneLookups();
+    if (req.kind === 'cancel') {
+      this.cancel(scope);
+      const record = this.lookupsByScope.get(scope);
+      if (!record) return null;
+      if (record.state === 'waiting' || record.state === 'reading') {
+        record.state = 'cancelled';
+        record.phase = 'Cancelled';
+        record.outcome = CANCELLED_REPLY;
+        record.waiter = null;
+      }
+      return this.viewOfLookup(record);
+    }
+    if (req.kind === 'poll') {
+      const record = this.lookupsByScope.get(scope);
+      return record ? this.viewOfLookup(record) : null;
+    }
+
+    const from = req.from;
+    const id = `look-${this.deps.now()}-${++this.seq}`;
+    const failNow = (outcome: ReplayAddressResult): ReplayLookupState => {
+      this.cancel(scope);
+      const record: ScopeLookup = {
+        id,
+        targetAddress: '',
+        shown: true,
+        createdAt: this.deps.now(),
+        state: 'failed',
+        phase: '',
+        outcome,
+        waiter: null,
+      };
+      this.keepLookup(scope, record);
+      return this.viewOfLookup(record);
+    };
+
+    if (!this.deps.reads) {
+      return failNow({ ok: false, failure: 'no_answer', words: 'Reading public Hyperliquid addresses is not available on this exchange.' });
+    }
+    const isBook = 'book' in from;
+    const rawAddress = isBook ? this.deps.bookOf(from.book) : AddressReader.address(from.address);
+    if (rawAddress === null) {
+      return failNow({
+        ok: false,
+        failure: 'not_an_address',
+        words: isBook
+          ? 'That active trader is no longer available. Pick another or paste a public 0x address.'
+          : 'Use a public 0x address (42 characters starting with 0x). Never paste a private key or recovery words.',
+      });
+    }
+
+    const shown = !isBook;
+    const targetAddress = rawAddress.toLowerCase();
+
+    // Serve cache hit immediately with zero upstream reads.
+    this.pruneCache();
+    const cached = this.cache.get(targetAddress);
+    if (cached) {
+      this.cancel(scope);
+      this.cache.delete(targetAddress);
+      this.cache.set(targetAddress, cached);
+      const scenario = this.keepForScope(scope, cached, shown);
+      const record: ScopeLookup = {
+        id,
+        targetAddress,
+        shown,
+        createdAt: this.deps.now(),
+        state: 'done',
+        phase: 'Ready',
+        outcome: { ok: true, scenario },
+        waiter: null,
+      };
+      this.keepLookup(scope, record);
+      return this.viewOfLookup(record);
+    }
+
+    // If this scope is already waiting/reading the exact same target, return the live lookup cleanly without restarting it.
+    const existingLookup = this.lookupsByScope.get(scope);
+    if (
+      existingLookup &&
+      (existingLookup.state === 'waiting' || existingLookup.state === 'reading') &&
+      existingLookup.targetAddress === targetAddress &&
+      existingLookup.shown === shown &&
+      existingLookup.waiter &&
+      !existingLookup.waiter.settled
+    ) {
+      return this.viewOfLookup(existingLookup);
+    }
+
+    const existing = this.activeByScope.get(scope);
+    if (existing && existing.targetAddress !== targetAddress) {
+      this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
+    }
+
+    let job = this.inFlight.get(targetAddress);
+    if (!job) {
+      if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
+        return failNow(QUEUE_FULL_REPLY);
+      }
+      job = { targetAddress, state: 'waiting', phase: 'Waiting in line…', abort: new AbortController(), waiters: new Set() };
+      this.inFlight.set(targetAddress, job);
+      this.queue.push(job);
+    }
+
+    const record: ScopeLookup = {
+      id,
+      targetAddress,
+      shown,
+      createdAt: this.deps.now(),
+      state: job.state === 'running' ? 'reading' : 'waiting',
+      phase: job.phase,
+      outcome: null,
+      waiter: null,
+    };
+
+    const waiter: ScopeWaiter = {
+      id,
+      scope,
+      targetAddress,
+      shown,
+      settled: false,
+      finish: (outcome, forcedState) => {
+        if (waiter.settled) return;
+        waiter.settled = true;
+        if (this.activeByScope.get(scope) === waiter) this.activeByScope.delete(scope);
+        record.outcome = outcome;
+        record.waiter = null;
+        record.state = forcedState ?? (outcome.ok ? 'done' : 'failed');
+        record.phase = outcome.ok ? 'Ready' : record.state === 'cancelled' ? 'Cancelled' : '';
+      },
+    };
+    record.waiter = waiter;
+    job.waiters.add(waiter);
+    if (existing && existing.targetAddress === targetAddress) {
+      this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
+    }
+    this.activeByScope.set(scope, waiter);
+    this.keepLookup(scope, record);
+    this.drain();
+    return this.viewOfLookup(record);
   }
 
   async fromAddress(scope: string, from: ReplayFrom, signal?: AbortSignal): Promise<ReplayAddressResult> {
@@ -151,17 +314,14 @@ export class ReplayManager {
     const cached = this.cache.get(targetAddress);
     if (cached) {
       this.cancel(scope);
-      // Touch for LRU order
       this.cache.delete(targetAddress);
       this.cache.set(targetAddress, cached);
       return { ok: true, scenario: this.keepForScope(scope, cached, shown) };
     }
 
-    // One active lookup per person: cancel any earlier lookup for a different target immediately.
-    // For the same target, attach the replacement waiter first so the shared upstream lookup stays alive.
     const existing = this.activeByScope.get(scope);
     if (existing && existing.targetAddress !== targetAddress) {
-      this.dropWaiter(existing, CANCELLED_REPLY);
+      this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
     }
 
     let job = this.inFlight.get(targetAddress);
@@ -169,7 +329,7 @@ export class ReplayManager {
       if (this.runningCount >= MAX_CONCURRENT && this.queue.length >= MAX_QUEUE) {
         return QUEUE_FULL_REPLY;
       }
-      job = { targetAddress, state: 'waiting', abort: new AbortController(), waiters: new Set() };
+      job = { targetAddress, state: 'waiting', phase: 'Waiting in line…', abort: new AbortController(), waiters: new Set() };
       this.inFlight.set(targetAddress, job);
       this.queue.push(job);
     }
@@ -177,6 +337,7 @@ export class ReplayManager {
     return await new Promise<ReplayAddressResult>((resolve) => {
       let detachSignal: (() => void) | undefined;
       const waiter: ScopeWaiter = {
+        id: `sync-${this.deps.now()}-${++this.seq}`,
         scope,
         targetAddress,
         shown,
@@ -190,17 +351,17 @@ export class ReplayManager {
         },
       };
       if (signal) {
-        const onAbort = () => this.dropWaiter(waiter, CANCELLED_REPLY);
+        const onAbort = () => this.dropWaiter(waiter, CANCELLED_REPLY, 'cancelled');
         signal.addEventListener('abort', onAbort, { once: true });
         detachSignal = () => signal.removeEventListener('abort', onAbort);
       }
       job.waiters.add(waiter);
       if (existing && existing.targetAddress === targetAddress) {
-        this.dropWaiter(existing, CANCELLED_REPLY);
+        this.dropWaiter(existing, CANCELLED_REPLY, 'cancelled');
       }
       this.activeByScope.set(scope, waiter);
       if (signal?.aborted) {
-        this.dropWaiter(waiter, CANCELLED_REPLY);
+        this.dropWaiter(waiter, CANCELLED_REPLY, 'cancelled');
         return;
       }
       this.drain();
@@ -213,13 +374,56 @@ export class ReplayManager {
     return runTwinFutures(scenario, request.decisionB, request.decisionA ?? null);
   }
 
-  private dropWaiter(waiter: ScopeWaiter, reply: ReplayAddressResult): void {
+  private viewOfLookup(record: ScopeLookup): ReplayLookupState {
+    if (record.state === 'waiting' || record.state === 'reading') {
+      const job = this.inFlight.get(record.targetAddress);
+      if (job) {
+        const ahead = job.state === 'waiting' ? Math.max(0, this.queue.indexOf(job)) : 0;
+        const state = job.state === 'running' ? 'reading' : 'waiting';
+        const phase =
+          state === 'waiting'
+            ? ahead > 0
+              ? `Waiting in line (${ahead} ahead)…`
+              : 'Waiting for a lookup slot…'
+            : job.phase;
+        return { id: record.id, state, ahead, phase, outcome: null };
+      }
+    }
+    return {
+      id: record.id,
+      state: record.state,
+      ahead: 0,
+      phase: record.phase,
+      outcome: record.outcome,
+    };
+  }
+
+  private keepLookup(scope: string, record: ScopeLookup): void {
+    this.lookupsByScope.delete(scope);
+    this.lookupsByScope.set(scope, record);
+    for (const oldest of this.lookupsByScope.keys()) {
+      if (this.lookupsByScope.size <= KEPT_MAX) break;
+      const entry = this.lookupsByScope.get(oldest);
+      if (entry && (entry.state === 'waiting' || entry.state === 'reading')) continue;
+      this.lookupsByScope.delete(oldest);
+    }
+  }
+
+  private pruneLookups(): void {
+    const cutoff = this.deps.now() - KEPT_MS;
+    for (const [k, v] of this.lookupsByScope) {
+      if (v.createdAt < cutoff && v.state !== 'waiting' && v.state !== 'reading') {
+        this.lookupsByScope.delete(k);
+      }
+    }
+  }
+
+  private dropWaiter(waiter: ScopeWaiter, reply: ReplayAddressResult, state: 'failed' | 'cancelled' = 'cancelled'): void {
     const job = this.inFlight.get(waiter.targetAddress);
-    waiter.finish(reply);
+    waiter.finish(reply, state);
     if (!job) return;
     job.waiters.delete(waiter);
     if (job.waiters.size > 0) return;
-    // Last waiter left: cancel queued or running work immediately and free capacity.
     const idx = this.queue.indexOf(job);
     if (idx !== -1) this.queue.splice(idx, 1);
     if (job.state === 'waiting') {
@@ -241,6 +445,7 @@ export class ReplayManager {
         continue;
       }
       job.state = 'running';
+      job.phase = 'Checking account and recent results…';
       this.runningCount += 1;
       void this.execute(job);
     }
@@ -262,6 +467,9 @@ export class ReplayManager {
           reads,
           history: this.deps.history,
           signal: job.abort.signal,
+          onProgress: (phase) => {
+            job.phase = phase;
+          },
         });
       }
     } catch {
@@ -291,15 +499,16 @@ export class ReplayManager {
       this.drain();
       for (const waiter of waiters) {
         if (waiter.settled) continue;
-        waiter.finish({ ok: true, scenario: this.keepForScope(waiter.scope, template, waiter.shown) });
+        waiter.finish({ ok: true, scenario: this.keepForScope(waiter.scope, template, waiter.shown) }, 'done');
       }
       return;
     }
 
     this.drain();
     const failureReply: ReplayAddressResult = { ok: false, failure: built.failure, words: built.words };
+    const endState = built.cancelled ? 'cancelled' : 'failed';
     for (const waiter of waiters) {
-      if (!waiter.settled) waiter.finish(failureReply);
+      if (!waiter.settled) waiter.finish(failureReply, endState);
     }
   }
 

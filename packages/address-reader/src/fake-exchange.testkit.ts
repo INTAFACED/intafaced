@@ -52,7 +52,7 @@ export interface Moment {
 /** Speaks as the exchange does. Every subscription to the account gets the next moment, and the last one again and again. */
 export class FakeExchange {
   readonly said: { method: string; subscription: { type: string; user: string; coin?: string; dex?: string } }[] = [];
-  readonly asked: { url: string; body: { type: string; user?: string; startTime?: number; endTime?: number } }[] = [];
+  readonly asked: { url: string; body: { type: string; user?: string; dex?: string; startTime?: number; endTime?: number } }[] = [];
   readonly urls: string[] = [];
   open = 0;
   /** How the account keeps its money, as the live line says it. Null: it doesn't. */
@@ -73,7 +73,8 @@ export class FakeExchange {
     const question = JSON.parse(body);
     this.asked.push({ url, body: question });
     const status = this.refusals.shift() ?? 200;
-    return { ok: status === 200, status, text: async () => JSON.stringify(this.answers[question.type] ?? null) };
+    const reply = this.answers[question.type] ?? null;
+    return { ok: status === 200, status, text: async () => JSON.stringify(reply) };
   };
 
   readonly connect = (url: string): AddressSocket => {

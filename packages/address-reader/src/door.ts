@@ -8,25 +8,30 @@ const LINE_URL = `wss://${HOST}/ws`;
 
 const ANSWER_MS = 5_000;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
+const DEX = /^[a-z][a-z0-9]{0,9}$/;
 const COIN = /^(?:[a-z][a-z0-9]{0,9}:)?[A-Za-z0-9]{1,20}$/;
 
 const ABOUT_ACCOUNT = {
   role: 'userRole',
   money: 'userAbstraction',
+  state: 'clearinghouseState',
   volume: 'userFees',
   total: 'portfolio',
   others: 'subAccounts',
   fills: 'userFills',
   slices: 'userTwapSliceFills',
+  fillsWindow: 'userFillsByTime',
+  slicesWindow: 'userTwapSliceFillsByTime',
   funding: 'userFunding',
   moves: 'userNonFundingLedgerUpdates',
 } as const;
 /** A list that is asked from a moment on. */
-export type Since = 'funding' | 'moves';
+export type Since = 'funding' | 'moves' | 'fillsWindow' | 'slicesWindow';
 const ABOUT_ALL = { coins: 'spotMetaAndAssetCtxs', lists: 'allPerpMetas' } as const;
 
 export type Question =
-  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since>; readonly address: string }
+  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since | 'state'>; readonly address: string }
+  | { readonly of: 'state'; readonly address: string; readonly dex?: string }
   | { readonly of: Since; readonly address: string; readonly sinceMs: number; readonly untilMs?: number }
   | { readonly of: keyof typeof ABOUT_ALL };
 
@@ -73,6 +78,11 @@ function coinOf(value: unknown): string {
   return value;
 }
 
+function dexOf(value: unknown): string {
+  if (typeof value !== 'string' || !DEX.test(value)) throw refused('not a market list’s name');
+  return value;
+}
+
 function timeOf(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw refused('not a time');
   return value;
@@ -87,7 +97,18 @@ const spanOf = ({ sinceMs, untilMs }: { readonly sinceMs: number; readonly until
 export function questionBody(question: Question): string {
   if ('address' in question && Object.hasOwn(ABOUT_ACCOUNT, question.of)) {
     // One order that was filled by many others at the same moment is one line, so the same answer reaches much further back.
-    const more = question.of === 'fills' ? { aggregateByTime: true } : 'sinceMs' in question ? spanOf(question) : {};
+    const more =
+      question.of === 'fills'
+        ? { aggregateByTime: true }
+        : question.of === 'fillsWindow'
+          ? { ...spanOf(question), aggregateByTime: true }
+          : question.of === 'state'
+            ? question.dex !== undefined && question.dex !== ''
+              ? { dex: dexOf(question.dex) }
+              : {}
+            : 'sinceMs' in question
+              ? spanOf(question)
+              : {};
     return JSON.stringify({ type: ABOUT_ACCOUNT[question.of], user: addressOf(question.address), ...more });
   }
   if (question.of === 'coins' || question.of === 'lists') return JSON.stringify({ type: ABOUT_ALL[question.of] });
@@ -95,9 +116,16 @@ export function questionBody(question: Question): string {
 }
 
 /** External: one internet address may spend 1,200 of these a minute. */
-export const weightOf = ({ of }: Question): number => (of === 'role' ? 60 : 20);
+export const weightOf = ({ of }: Question): number => (of === 'role' ? 60 : of === 'state' ? 2 : 20);
 /** External: how many lines one answer of these holds at most. A full one says that there is more. */
-export const LINES_MOST = { fills: 2_000, slices: 2_000, funding: 500, moves: 500 } as const;
+export const LINES_MOST = {
+  fills: 2_000,
+  slices: 2_000,
+  fillsWindow: 2_000,
+  slicesWindow: 2_000,
+  funding: 500,
+  moves: 500,
+} as const;
 /** External: such an answer costs one more for every twenty lines, which is known only once it is there. */
 export const LINES_FOR_ONE = 20;
 

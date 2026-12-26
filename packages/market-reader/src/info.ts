@@ -8,9 +8,9 @@ import { MarketReaderError, type ReadTurn } from './types.js';
  * person's chart comes next, then the past of a copied account, then replay lookups on a small budget of their own, and what nobody waits for
  * uses only what they leave. Whoever comes in the next minute finds room for their first page and a whole account.
  */
-const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, replay: 450, later: 400 };
+const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, replay: 500, later: 400 };
 /** Replay lookups have a strict ceiling of their own so ten people looking up large accounts never slow live prices, charts, or orders. */
-const REPLAY_WEIGHT = 240;
+const REPLAY_WEIGHT = 360;
 /** While people open charts or copy an account, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 300;
 const PEOPLE_LEFT_MS = 120_000;

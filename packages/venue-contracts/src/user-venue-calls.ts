@@ -85,6 +85,7 @@ export const USER_VENUE_READS = {
   replayScenarios: { path: '/replay-scenarios', args: [] },
   replayScenario: { path: '/replay-scenario', args: ['scope', 'scenarioId'] },
   replayFromAddress: { path: '/replay-from-address', args: ['scope', 'from'] },
+  replayLookup: { path: '/replay-lookup', args: ['scope', 'req'] },
   replayRun: { path: '/replay-run', args: ['scope', 'request'] },
 } as const satisfies { readonly [K in UserVenueReadName]: UserVenueReadSpec<NonNullable<Calls[K]>> };
 
