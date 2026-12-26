@@ -565,8 +565,9 @@ export function ReplayRoom({
   }, [replay, phone]);
   // The page of this outcome keeps the decision, not the figures: loaded again, the same ten minutes run again.
   useEffect(() => {
-    if (handed) standOn(handed.scenario.id, handed.decision);
-  }, [handed]);
+    if (handed) return standOn(handed.scenario.id, handed.decision);
+    return returned ? standOn(returned.id, returned.decision) : undefined;
+  }, [handed, returned]);
   useEffect(() => {
     if (!replay || !returned) return;
     let gone = false,
@@ -1027,7 +1028,7 @@ export function ReplayRoom({
           recorded={fromDesk}
           settled={returned != null}
           onOwn={ownAccount || ownAddress || phone ? undefined : toOwn}
-          onTryAgain={fromDesk ? () => history.back() : () => setResult(null)}
+          onTryAgain={handed ? () => history.back() : returned ? () => leave?.({ room: 'desk', part: returned.id }) : () => setResult(null)}
         />
       ) : (
         /* Phone Pick-a-Decision (before running) inside ui/phone Night liquid glass */

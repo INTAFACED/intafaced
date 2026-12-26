@@ -145,7 +145,6 @@ export function watchRecordedAt(f: () => void): () => void {
 interface Step {
   /** The desk of now is one step of the browser's back behind this one. */
   readonly fromNow?: true;
-  readonly outcome?: { readonly id: string; readonly decision: ReplayDecision };
 }
 const step = (): Step => {
   const said: unknown = typeof history === 'undefined' ? null : history.state;
@@ -184,10 +183,34 @@ export function handedOver(): Outcome | null {
   handed = null;
   return it;
 }
-/** The page of an outcome knows which one it is, also after a reload. */
-export const standOn = (id: string, decision: ReplayDecision): void =>
-  history.replaceState({ ...step(), outcome: { id, decision } } satisfies Step, '');
-export const outcomeHere = (): Step['outcome'] | null => step().outcome ?? null;
+const LAST = KEPT + 'outcome';
+interface Stood {
+  readonly id: string;
+  readonly decision: ReplayDecision;
+}
+/** The page of an outcome knows which one it is, also after a reload: the decision, never the figures. Home writes its own steps into the history, so it is kept here. Calling what comes back forgets it, for whoever walks on. */
+export function standOn(id: string, decision: ReplayDecision): () => void {
+  try {
+    store('session')?.setItem(LAST, JSON.stringify({ id, decision } satisfies Stood));
+  } catch {
+    // Without storage a reload asks which hour it should be.
+  }
+  return () => {
+    try {
+      store('session')?.removeItem(LAST);
+    } catch {
+      // Nothing was kept.
+    }
+  };
+}
+export function outcomeHere(): Stood | null {
+  try {
+    const was = JSON.parse(store('session')?.getItem(LAST) ?? 'null') as Stood | null;
+    return typeof was?.id === 'string' && typeof was.decision === 'object' ? was : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Whoever decides nothing sees what closing would have been: one line alone compares with nothing. */
 export const against = (decision: ReplayDecision, market: string): ReplayDecision =>

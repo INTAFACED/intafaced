@@ -184,6 +184,22 @@ function VerdictSentence({
   );
 }
 
+type Line = ReturnType<typeof receiptView>['rows'][number];
+/** The engine keeps apart what a liquidation took, so beside it "price movement" said $0.00. With one market both are the same thing: what the price took. */
+function oneLine(rows: readonly Line[], detail: string): readonly Line[] {
+  const price = rows.find((x) => x.key === 'price'),
+    taken = rows.find((x) => x.key === 'liquidation');
+  if (!taken || taken.a === null || taken.b === null || (price && (price.a === null || price.b === null))) return rows;
+  const both: Line = {
+    ...taken,
+    key: 'price',
+    detail,
+    a: add(price?.a ?? '0', taken.a),
+    b: add(price?.b ?? '0', taken.b),
+    cents: add(price?.cents ?? '0', taken.cents),
+  };
+  return [both, ...rows.filter((x) => x !== price && x !== taken)];
+}
 /** Doing nothing is compared with closing, so its sentence is that one turned round. */
 function Decided({
   decision,
@@ -340,7 +356,13 @@ export function OutcomeView({
   const changedName = decisionLabel(lastDecision, result.changed.label);
   const changedGerund = decisionGerund(lastDecision, result.changed.label);
   const shortChangedCol =
-    changedName.length > 16 ? (lastDecision?.kind === 'close_all' ? 'Close all' : `${changedName.slice(0, 14)}…`) : changedName;
+    changedName.length <= 16
+      ? changedName
+      : lastDecision?.kind === 'close_all'
+        ? 'Close all'
+        : lastDecision?.kind === 'protect' && lastDecision.stopAction === 'set' && lastDecision.stopPrice
+          ? `Stop ${px(lastDecision.stopPrice)}`
+          : `${changedName.slice(0, 14)}…`;
 
   const visibleMarkets = useMemo(() => visibleStepMarkets(step.markets, DESKTOP_VISIBLE_MARKETS), [step.markets]);
 
@@ -391,6 +413,7 @@ export function OutcomeView({
   const single = scenario.positions.length < 2 && namedMarkets.length < 2;
   const ends = single && posForSymbol?.liquidationPrice ? posForSymbol.liquidationPrice : null;
   const nothing = recorded && !decided;
+  const rows = single ? oneLine(receipt.rows, `From the price at ${utcClock(result.startMs)} to where each one ended`) : receipt.rows;
   const priceDetail =
     topMarket && namedMarkets.length > 1
       ? cmp(topMarket.diff, '0') === 0
@@ -1016,8 +1039,8 @@ export function OutcomeView({
             <span className="n">Difference</span>
           </div>
 
-          {receipt.rows.map((line) => {
-            const detail = (line.key === 'price' && priceDetail ? priceDetail : line.detail).replace(/(^| · )[AB] · /g, '$1');
+          {rows.map((line) => {
+            const detail = (line.key === 'price' && priceDetail && !single ? priceDetail : line.detail).replace(/(^| · )[AB] · /g, '$1');
             return (
               <div key={line.key} className="rp-tbl-row">
                 <div>

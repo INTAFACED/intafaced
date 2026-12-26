@@ -102,6 +102,10 @@ test('an outcome is handed over once, and its page still knows it after a reload
   expect(outcomeWaits()).toBe(true);
   expect(handedOver()?.scenario.id).toBe(HOUR.id);
   expect(handedOver()).toBe(null);
-  standOn(HOUR.id, { kind: 'flip', symbol: 'BTC-PERP' });
+  const leave = standOn(HOUR.id, { kind: 'flip', symbol: 'BTC-PERP' });
+  // Home writes its own steps into the history, and the page of the outcome is that same step (the beta, 26 Dec 2026).
+  history.replaceState({ glass: 1 }, '');
   expect(outcomeHere()).toEqual({ id: HOUR.id, decision: { kind: 'flip', symbol: 'BTC-PERP' } });
+  leave();
+  expect(outcomeHere()).toBe(null);
 });

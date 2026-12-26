@@ -569,6 +569,7 @@ export function MiniCandleChart({
               fill="rgba(var(--u), 0.82)"
               fontSize="9.5"
               fontFamily="Glass, system-ui, sans-serif"
+              style={{ paintOrder: 'stroke', stroke: 'rgb(var(--g1))', strokeWidth: 4, strokeLinejoin: 'round' }}
             >
               {veiled ? cover(referenceLabel) : referenceLabel}
             </text>
