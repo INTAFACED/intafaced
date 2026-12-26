@@ -321,7 +321,8 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
             'It is still yours'
           ) : (
             <>
-              {may.label} <b>{may.amount === null ? NOT_SAID.toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
+              {today ? may.label[0]!.toLowerCase() + may.label.slice(1) : may.label}{' '}
+              <b>{may.amount === null ? NOT_SAID.toLowerCase() : cash(may.amount).replace(/\.\d+$/, '')}</b>
             </>
           )}
         </span>
@@ -333,7 +334,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         {ways.some((w) => w.from === where && w.to === 'somebody') ? act('Send', { k: 'people' }) : null}
       </nav>
       {p.stuck.map((s) => (
-        <Group key={s.why} name={s.words} more={cash(s.amount)}>
+        <Group key={s.why} name={s.words} more={cash(s.amount)} className="sum">
           {s.parts?.map((x) => (
             <Line
               key={x.id}

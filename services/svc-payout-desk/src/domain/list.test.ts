@@ -221,7 +221,10 @@ describe('every line is checked', () => {
   });
   it('the same person and amount, or the same whole list, as before', () => {
     expect(
-      codes(`address,amount\n${A},5.0`, { earlier: new Map([[`${A.toLowerCase()}|5`, 'November']]), sameListAs: () => 'November' }),
+      codes(`address,amount\n${A},5.0`, {
+        earlier: new Map([[`${A.toLowerCase()}|5`, { title: 'November', paidAt: null }]]),
+        sameListAs: () => 'November',
+      }),
     ).toEqual(['list same_list_as_before', '2 paid_before']);
   });
   it('the same person in a payout that is not paid yet, whatever the amount, with the sum of all', () => {

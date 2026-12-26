@@ -2203,8 +2203,7 @@ body {
     white-space: normal;
     text-wrap: pretty;
   }
-  /* what waits is set right from its line, so all of it is read there */
-  &.whole b {
+  & .fn b {
     white-space: normal;
     text-wrap: pretty;
   }

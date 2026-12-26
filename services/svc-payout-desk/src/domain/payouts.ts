@@ -9,10 +9,21 @@ import { contractSays } from '../chain/proof.js';
 import { chainUnavailable, Refusal } from '../errors.js';
 import { chainPayoutId, newCode, newId, sha256 } from '../ids.js';
 import { stopPoint } from '../stop-point.js';
-import { jsonOf, one, transact, type Db } from '../store/db.js';
+import { iso, jsonOf, one, transact, type Db } from '../store/db.js';
 import { firmById, type FirmRow, type KeyHolder } from './firms.js';
 import { sameRequest, type Keyed } from './idempotency.js';
-import { checkList, clean, named, personKey, readList, type Alone, type CheckedList, type ReadLine } from './list.js';
+import {
+  checkList,
+  clean,
+  named,
+  personKey,
+  readList,
+  spoken,
+  withReferences,
+  type Alone,
+  type CheckedList,
+  type ReadLine,
+} from './list.js';
 import type { PayoutState } from './decide.js';
 import { settle } from './settle.js';
 import { sure } from '@intafaced/feature-kit';
@@ -52,6 +63,8 @@ export interface VersionRow {
   valid_before: bigint | null;
   authorization_nonce: Hex | null;
   requested_block: bigint | null;
+  /** What people are paid for who already got the same amount before. */
+  pays_again_for: string | null;
 }
 export interface LineRow {
   idx: number;
@@ -135,12 +148,15 @@ async function askChain(app: App, firm: FirmRow, lines: readonly ReadLine[]): Pr
  * asked for, and what was paid in the last hour. So neither two lists in a row nor a list that is made smaller afterwards is a way round. Of
  * several versions of a payout only one can be paid, so the highest counts. What came back to the firm for good does not.
  */
-async function aloneInAnHour(app: App, { db, firmId, payoutId }: { db: Db; firmId: string; payoutId: string }): Promise<Alone['others']> {
+async function aloneInAnHour(
+  app: App,
+  { db, firmId, payoutId }: { db: Db; firmId: string; payoutId: string | null },
+): Promise<Alone['others']> {
   const now = (await readCursor(db))?.head.time ?? 0n;
   const rows = await db<{ title: string; amount: string }[]>`
     SELECT p.title, max(CASE WHEN g.payout_id IS NULL THEN v.total WHEN p.final THEN g.paid ELSE g.taken END) AS amount
     FROM payouts p LEFT JOIN landings g ON g.payout_id = p.id JOIN payout_versions v ON v.payout_id = p.id
-    WHERE p.firm_id = ${firmId} AND p.id <> ${payoutId}
+    WHERE p.firm_id = ${firmId} AND p.id IS DISTINCT FROM ${payoutId}::uuid
       AND CASE WHEN g.payout_id IS NULL THEN NOT p.final AND v.valid_before > coalesce(p.clear_until, 0)
         ELSE g.block_time > ${now - 3600n} AND v.version = coalesce(g.version, p.version) END
       AND v.second_approver IS NULL
@@ -158,6 +174,19 @@ export async function aloneWith(
   return { from, isSafe: firm.wallet_kind === 'safe', others: await aloneInAnHour(app, { db, firmId: firm.id, payoutId }) };
 }
 
+/**
+ * What was paid, and what a signature may still pay, whichever version of the payout it is for. Until a payment is final it may also still go to
+ * somebody it came back from. `payoutId`: the one that asks, which is left out.
+ */
+const alive = (tx: Db, firmId: string, payoutId: string) => tx`
+  SELECT v.payout_id, v.version, v.list_hash, v.pays_again_for, p.title, p.created_at, p.final, g.block_time, g.payout_id IS NOT NULL AS landed
+  FROM payouts p LEFT JOIN landings g ON g.payout_id = p.id JOIN payout_versions v ON v.payout_id = p.id
+  WHERE p.firm_id = ${firmId} AND p.id <> ${payoutId} AND (v.version = g.version OR (NOT p.final AND v.valid_before > coalesce(p.clear_until, 0)))`;
+
+/** What one approver was enough for so far, all of it. */
+export const aloneUsed = async (app: App, firmId: string): Promise<Amount> =>
+  (await aloneInAnHour(app, { db: app.sql, firmId, payoutId: null })).reduce((sum, o) => sum + o.amount, 0n);
+
 /** Checks a list against the firm's other payouts. The caller holds the firm's row when the answer must stay true. */
 async function check(
   app: App,
@@ -170,15 +199,10 @@ async function check(
   const taken = await tx<{ reference: string; title: string }[]>`
     SELECT c.reference, p.title FROM reference_claims c JOIN payouts p ON p.id = c.payout_id
     WHERE c.firm_id = ${firm.id} AND c.payout_id <> ${payoutId} AND c.reference = ANY(${references})`;
-  // What was paid, and what a signature may still pay, whichever version of the payout it is for. Until a payment is final it may also
-  // still go to somebody it came back from.
-  const alive = tx`
-    SELECT v.payout_id, v.version, v.list_hash, p.title, p.created_at, p.final, g.payout_id IS NOT NULL AS landed
-    FROM payouts p LEFT JOIN landings g ON g.payout_id = p.id JOIN payout_versions v ON v.payout_id = p.id
-    WHERE p.firm_id = ${firm.id} AND p.id <> ${payoutId} AND (v.version = g.version OR (NOT p.final AND v.valid_before > coalesce(p.clear_until, 0)))`;
-  const earlier = await tx<{ address: Address; amount: string; title: string }[]>`
-    SELECT DISTINCT ON (l.address, l.amount) l.address, l.amount, a.title
-    FROM (${alive}) a JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version
+  const others = alive(tx, firm.id, payoutId);
+  const earlier = await tx<{ address: Address; amount: string; title: string; block_time: bigint }[]>`
+    SELECT DISTINCT ON (l.address, l.amount) l.address, l.amount, a.title, a.block_time
+    FROM (${others}) a JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version
     LEFT JOIN landing_lines o ON o.payout_id = a.payout_id AND o.idx = l.idx
     WHERE a.landed AND l.address = ANY(${addresses}) AND l.amount IS NOT NULL AND (NOT a.final OR o.outcome = 'paid')
     ORDER BY l.address, l.amount, a.created_at DESC`;
@@ -186,7 +210,7 @@ async function check(
   const waiting = await tx<{ address: Address; title: string; name: string | null; amount: string }[]>`
     SELECT address, title, name, amount FROM (
       SELECT DISTINCT ON (l.address, a.payout_id) l.address, a.title, max(l.name) AS name, sum(l.amount) AS amount, a.created_at
-      FROM (${alive}) a JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version
+      FROM (${others}) a JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version
       WHERE NOT a.landed AND l.address = ANY(${addresses}) AND l.amount IS NOT NULL
       GROUP BY l.address, a.payout_id, a.version, a.title, a.created_at ORDER BY l.address, a.payout_id, sum(l.amount) DESC
     ) most ORDER BY created_at`;
@@ -194,7 +218,7 @@ async function check(
   for (const { address, title, name, amount } of waiting)
     open.set(address, [...(open.get(address) ?? []), { title, name, amount: parseAmount(amount) }]);
   const same = await tx<{ list_hash: Hex; title: string }[]>`
-    SELECT list_hash, title FROM (${alive}) a WHERE list_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1000`;
+    SELECT list_hash, title FROM (${others}) a WHERE list_hash IS NOT NULL ORDER BY created_at DESC LIMIT 1000`;
   return checkList(lines, {
     firmWallet: firm.wallet,
     contract: app.chain.contract,
@@ -204,7 +228,7 @@ async function check(
     blocked: chain.blocked,
     contracts: chain.contracts,
     takenReferences: new Map(taken.map((t) => [t.reference, t.title])),
-    earlier: new Map(earlier.map((e) => [personKey(e.address, parseAmount(e.amount)), e.title])),
+    earlier: new Map(earlier.map((e) => [personKey(e.address, parseAmount(e.amount)), { title: e.title, paidAt: iso(e.block_time) }])),
     open,
     alone: await aloneWith(app, { db: tx, firm, payoutId, approvers: chain.signatures ?? (firm.second_approver === null ? 1 : 2) }),
     sameListAs: (hash) => same.find((s) => s.list_hash === hash)?.title ?? null,
@@ -263,6 +287,32 @@ async function storeVersion(
     code: newCode(),
   }));
   for (let i = 0; i < rows.length; i += 1_000) await tx`INSERT INTO payout_lines ${tx(rows.slice(i, i + 1_000))}`;
+}
+
+/** The one line of the refusal when somebody is about to be paid the same amount a second time. */
+const again = (why: string) => new Refusal('payout_desk.pays_again', why);
+/**
+ * Whoever got the same amount before is paid again only for something new, and the firm says what. `lines`: those people. What it says is held
+ * against every payout that gives one of them anything: its title, and what that one was for.
+ */
+async function newReason(
+  tx: Db,
+  { firmId, payoutId, lines, said }: { firmId: string; payoutId: string; lines: readonly ReadLine[]; said: string | undefined },
+): Promise<string> {
+  const people = `${lines.length} ${lines.length === 1 ? 'person of this list already gets' : 'people of this list already get'}`;
+  const paidFor = clean(said ?? '');
+  const words = spoken(paidFor);
+  if (words === '') throw again(`${people} the same amount from an earlier payout. To pay them again, say what the new payment is for.`);
+  if (words.length < 3) throw again('Say what the new payment is for, so that everybody knows it later. For example "January 2027".');
+  const before = await tx<{ title: string; pays_again_for: string | null }[]>`
+    SELECT DISTINCT a.title, a.pays_again_for, a.created_at FROM (${alive(tx, firmId, payoutId)}) a
+    JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version
+    LEFT JOIN landing_lines o ON o.payout_id = a.payout_id AND o.idx = l.idx
+    WHERE l.address = ANY(${lines.map((l) => sure(l.address))}) AND (NOT a.landed OR NOT a.final OR o.outcome = 'paid') ORDER BY a.created_at DESC`;
+  const same = before.find((b) => [b.title, b.pays_again_for ?? ''].some((t) => ` ${spoken(t)} `.includes(` ${words} `)));
+  if (same)
+    throw again(`"${same.title}" was already for "${paidFor}". Nobody is paid twice for the same thing: say what this new payment is for.`);
+  return paidFor;
 }
 
 const asRead = (l: LineRow): ReadLine => ({
@@ -421,7 +471,11 @@ const TOO_LATE: Partial<Record<PayoutState, string>> = {
 /** Fixes the list, the total and the end time, takes the references, and lets the approvers sign. */
 export async function requestApproval(
   app: App,
-  { holder, id, input }: { holder: KeyHolder; id: string; input: { version: number; acceptWarnings: number } },
+  {
+    holder,
+    id,
+    input,
+  }: { holder: KeyHolder; id: string; input: { version: number; acceptWarnings: number; payAgainFor?: string | undefined } },
 ) {
   const seen = await own(app.sql, { holder, id });
   await notPaidMeanwhile(app, seen);
@@ -460,6 +514,28 @@ export async function requestApproval(
     if (checked.warnings !== input.acceptWarnings)
       return new Refusal('payout_desk.warnings_not_accepted', `Read and accept the ${checked.warnings} warning(s) first.`);
 
+    const twice = new Set(checked.problems.flatMap((p) => (p.earlier && p.line !== null ? [p.line] : [])));
+    let paidFor: string | null = null;
+    let asked = lines;
+    if (twice.size > 0) {
+      const them = lines.filter((l) => twice.has(l.line));
+      try {
+        paidFor = await newReason(tx, { firmId: sure(firm).id, payoutId: id, lines: them, said: input.payAgainFor });
+      } catch (err) {
+        if (err instanceof Refusal) return err;
+        throw err;
+      }
+      asked = withReferences(lines, paidFor);
+      const fresh = asked.flatMap((l, i) => (l.reference === null || lines[i]?.reference !== null ? [] : [l.reference]));
+      const [taken] = await tx<{ title: string }[]>`
+        SELECT p.title FROM reference_claims c JOIN payouts p ON p.id = c.payout_id
+        WHERE c.firm_id = ${sure(firm).id} AND c.payout_id <> ${id} AND c.reference = ANY(${fresh}) LIMIT 1`;
+      if (taken) return again(`"${taken.title}" already pays somebody of this list for "${paidFor}". Say what this new payment is for.`);
+      for (const [idx, l] of asked.entries())
+        if (l !== lines[idx])
+          await tx`UPDATE payout_lines SET reference = ${l.reference} WHERE payout_id = ${id} AND version = ${version} AND idx = ${idx}`;
+    }
+
     // Never the end of an earlier version, so that a list that is changed and changed back in one block is not the same thing to sign again.
     const used = await tx<{ end: bigint }[]>`
       SELECT valid_before AS end FROM payout_versions WHERE payout_id = ${id} AND version <> ${version} AND valid_before IS NOT NULL`;
@@ -473,9 +549,9 @@ export async function requestApproval(
     // By the clock and not by when this began: the firm's row is ours by now, so of two requests at once the later one has the later time.
     await tx`
       UPDATE payout_versions SET requested_at = clock_timestamp(), requested_with = ${holder.keyId}, second_approver = ${second},
-        valid_before = ${validBefore}, authorization_nonce = ${nonce}, requested_block = ${head.number}
+        valid_before = ${validBefore}, authorization_nonce = ${nonce}, requested_block = ${head.number}, pays_again_for = ${paidFor}
       WHERE payout_id = ${id} AND version = ${version}`;
-    const references = lines.flatMap((l) =>
+    const references = asked.flatMap((l) =>
       l.reference === null ? [] : [{ firm_id: sure(firm).id, reference: l.reference, payout_id: id }],
     );
     if (references.length > 0) {

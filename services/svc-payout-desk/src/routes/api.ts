@@ -22,6 +22,7 @@ import {
 } from '../domain/firms.js';
 import { keyed, readKey } from '../domain/idempotency.js';
 import {
+  aloneUsed,
   changeList,
   createPayout,
   findPayout,
@@ -122,7 +123,8 @@ export function registerApi(server: FastifyInstance, app: App): void {
   serve(calls.FIRM_READ, async ({ req }) => {
     const { firmId, scope, expiresAt } = await anyKey(req);
     const firm = await firmById(sql, firmId);
-    return { ...firmView(firm), holds: await walletHolds(app, firm), key: { scope, expiresAt: expiresAt.toISOString() } };
+    const alone = firm.wallet_kind === 'safe' || firm.second_approver !== null ? null : formatAmount(await aloneUsed(app, firmId));
+    return { ...firmView(firm), holds: await walletHolds(app, firm), aloneUsed: alone, key: { scope, expiresAt: expiresAt.toISOString() } };
   });
   serve(calls.KEYS_CREATE, async ({ input, req }) => createKey(app, await fullKey(req), input));
 

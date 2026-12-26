@@ -34,6 +34,7 @@ import {
   piece,
   pulled,
   pushed,
+  reaching,
   readable,
   rounds,
   spacing,
@@ -1012,15 +1013,10 @@ export class Stage implements Drawn {
       lo = Math.min(lo, e - 0.03 * span);
       hi = Math.max(hi, e + 0.03 * span);
     }
-    // In a recorded hour the price that ends it all belongs in the picture too.
+    // In a recorded hour the price that ends it all belongs in the picture too, unless it is so far away that the candles would be a flat line.
     const ends =
       this.plug.replayUntil !== undefined && this.setup.mine ? Number(this.mine.position?.liquidation ?? Number.NaN) : Number.NaN;
-    // Only where it is near. The end of a real account is often a third of the price away, and the candles would lie flat for it.
-    if (ends === ends && Math.abs(ends - (lo + hi) / 2) < 1.6 * (hi - lo)) {
-      lo = Math.min(lo, ends);
-      hi = Math.max(hi, ends);
-    }
-    return aired(this.setup.scale, { lo, hi }, 0.09);
+    return aired(this.setup.scale, reaching({ lo, hi }, ends), 0.09);
   }
   /** The first close on the screen: percent is counted from there. */
   private base(from: number, to: number): { t: Time; c: number } | null {

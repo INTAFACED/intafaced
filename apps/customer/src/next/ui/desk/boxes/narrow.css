@@ -14,7 +14,7 @@
     display: none;
   }
 }
-@container room (max-width:570px) {
+@container room (max-width:640px) {
   .summit .boxHost .ledger .openPositions :is(th, td):nth-child(7) {
     display: none;
   }

@@ -59,9 +59,14 @@ export class Page {
   }
 
   /** `wallets`: those that this browser has, the firm's first. None for somebody who only opens a link. */
-  static async open(url: string, { path = '/desk', wallets = [] }: { path?: string; wallets?: readonly PrivateKeyAccount[] } = {}) {
+  static async open(
+    url: string,
+    { path = '/desk', wallets = [], sameBrowserAs }: { path?: string; wallets?: readonly PrivateKeyAccount[]; sameBrowserAs?: Page } = {},
+  ) {
     const page = new Page(url, path);
     const { window } = page;
+    // Closed and opened again, a browser keeps this and nothing else.
+    for (const [key, value] of Object.entries(sameBrowserAs?.window.localStorage ?? {})) window.localStorage.setItem(key, String(value));
     window.document.body.innerHTML = '<div class="glass" id="app"></div>';
     window.HTMLElement.prototype.scrollIntoView = () => undefined;
     if (wallets.length > 0) Object.assign(window, { standIn: page.standIn(wallets) });

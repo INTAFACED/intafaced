@@ -593,6 +593,18 @@
 .ph .ft-risk .ft-hint {
   display: none;
 }
+/* The chart shows its handle anyway: the words about it are the first to go, before any figure is squeezed. */
+.glass .ft-risk .ft-fields {
+  container: fields / inline-size;
+}
+.ft-hint {
+  white-space: nowrap;
+}
+@container fields (max-width: 510px) {
+  .glass .ft-risk .ft-hint {
+    display: none;
+  }
+}
 .glass .home.ft-reading .hero {
   overflow: auto;
 }

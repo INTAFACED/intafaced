@@ -6,7 +6,7 @@ import { Making } from './new.js';
 import { showReceipt } from './receipt.js';
 import { api } from './service.js';
 import { Server, Settings } from './settings.js';
-import { call, copy, HOST, Pane, Press, root, S } from './shared.js';
+import { call, copy, HOME, HOST, memory, Pane, Press, root, S } from './shared.js';
 
 // ---------- the frame
 export const title = (t) => {
@@ -176,11 +176,12 @@ export async function load() {
   try {
     [firm, { payouts }] = await Promise.all([call('GET', '/v1/firm'), call('GET', '/v1/payouts')]);
   } catch (e) {
-    if (e.code === 'payout_desk.key_invalid') return t === turn ? signOut() : undefined;
+    if (e.code === 'payout_desk.key_invalid') return t === turn ? signOut(true) : undefined;
     throw e;
   }
   if (t !== turn) return;
   Object.assign(S, { firm, payouts });
+  memory.set(HOME, { name: firm.name, wallet: firm.wallet, isSafe: firm.walletKind === 'safe' });
   room = location.hash === '#new' ? 'new' : location.hash === '#settings' ? 'settings' : 'payouts';
   const id = wanted(),
     p = id ? await call('GET', `/v1/payouts/${id}`) : null;
@@ -204,7 +205,7 @@ export async function load() {
   lines('firm');
   S.p = p ?? (room === 'payouts' ? null : S.p);
   // What somebody writes, and a key that is shown once, stay as they are while only the payouts beside them change.
-  const stands = JSON.stringify([room, { ...own, holds: null }]);
+  const stands = JSON.stringify([room, { ...own, holds: null, aloneUsed: room === 'new' ? own.aloneUsed : null }]);
   if (room !== 'payouts' && shownIs === room && stands === stood) {
     const old = body.querySelector('.side'),
       side = Side(null);

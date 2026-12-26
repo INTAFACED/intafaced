@@ -4,20 +4,23 @@ import { h, Mark, short } from './kit.js';
 import { go, load } from './page.js';
 import { refill } from './people.js';
 import { insteadOf, insteadOfIt, light } from './picture.js';
+import { csvOf } from './csv.js';
 import { take } from './service.js';
-import { takeSecond } from './settings.js';
 import {
   Act,
+  BY_LINK,
   call,
   codeOf,
   copy,
   dayOf,
+  EVERYBODY,
   KV,
   left,
+  monthOf,
   no,
   Pane,
+  plain,
   Press,
-  PUBLIC,
   root,
   S,
   Said,
@@ -89,6 +92,68 @@ export const Approvers = (a) =>
   );
 /** `read`: the warnings were ticked. It holds for exactly this version and is forgotten with it. */
 let read = '';
+/** What a second payment to the same people is for, as somebody is writing it. */
+let paidFor = { of: '', words: '' };
+const spoken = (words) =>
+  words
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+/** Who of this list got the same amount before, when and in which payout, and what the new payment is for. Never only a tick: that is made in passing. */
+function Again(p, twice) {
+  const of_ = `${p.id} ${p.version}`,
+    lines = new Map(p.lines.map((l) => [l.line, l])),
+    titles = new Set(twice.map((x) => spoken(x.earlier.title))),
+    own = titles.has(spoken(p.title)) || p.title === 'Payout' ? [] : [p.title],
+    // Whoever was paid this month is not offered this month again: that would be the slip itself.
+    thisMonth = twice.some((x) => !x.earlier.paidAt || monthOf(0, x.earlier.paidAt) === monthOf());
+  if (paidFor.of !== of_) paidFor = { of: of_, words: '' };
+  const input = h('input', {
+      maxLength: 60,
+      placeholder: `for example ${monthOf(1)}`,
+      autocomplete: 'off',
+      'aria-label': 'What the new payment is for',
+      value: paidFor.words,
+      oninput: () => (paidFor.words = input.value),
+    }),
+    say = (words) => {
+      input.value = paidFor.words = words;
+      input.focus();
+    };
+  return h(
+    'div.again',
+    null,
+    Said(
+      twice.length === 1 ? 'This person gets' : p.people === twice.length ? 'All of them get' : `${twice.length} of them get`,
+      ' the same amount from an earlier payout already:',
+    ),
+    h(
+      'div.got',
+      { 'data-keep': 'got' },
+      twice.map((x) => {
+        const l = lines.get(x.line);
+        return h(
+          'button.more-less',
+          { type: 'button', onclick: () => jump(x.line) },
+          h('span', null, l.name ?? short(l.address)),
+          h('b', null, plain(l.amount)),
+          h('small', null, x.earlier.paidAt ? `paid ${when(x.earlier.paidAt)}, ` : 'not paid yet and still can be, ', x.earlier.title),
+        );
+      }),
+    ),
+    h(
+      'label.set',
+      null,
+      h('span', null, h('b', null, 'Pay them again? Say what for'), 'nobody is paid twice for the same thing'),
+      h('span.field.tall', null, input),
+    ),
+    h(
+      'div.acts.chips',
+      null,
+      [...new Set([...(thisMonth ? [] : [monthOf()]), monthOf(1), ...own])].map((words) => Press(words, () => say(words))),
+    ),
+  );
+}
 export function Now(p) {
   const err = h('div.err'),
     post = (path, body) => async () => {
@@ -100,20 +165,20 @@ export function Now(p) {
     warnings = p.problems.filter((x) => x.level === 'warning'),
     onlySecond = lacksSecond(p),
     box = (title, beside, ...kids) => Pane('.now', title, beside, h('div.body', null, ...kids, err));
-  const twice =
+  const there =
     s === 'draft' && p.people > 1 && p.lines.every((l) => errors.some((x) => x.line === l.line && x.code === 'reference_already_used'))
       ? S.payouts.find((q) => q.id !== p.id && errors.find((x) => x.code === 'reference_already_used').message.includes(`"${q.title}"`))
       : null;
-  if (twice)
+  if (there)
     return box(
       'This list is already there',
       'nobody is paid twice',
       Problems(errors),
-      Said('Each of these payments is in ', h('b', null, twice.title), ' already. So this one cannot be paid beside it.'),
+      Said('Each of these payments is in ', h('b', null, there.title), ' already. So this one cannot be paid beside it.'),
       h(
         'div.acts.after-do',
         null,
-        Press(`Open ${twice.title}`, () => go(`#/${twice.id}`), '.main-do'),
+        Press(`Open ${there.title}`, () => go(`#/${there.id}`), '.main-do'),
         Act('Withdraw this one', post('withdraw'), err, '.press.quiet'),
       ),
     );
@@ -125,39 +190,67 @@ export function Now(p) {
       Small('Put it right in the list, where it stands. Then it is checked again as a whole.'),
     );
   if (s === 'draft') {
+    const twice = warnings.filter((x) => x.earlier && x.line !== null),
+      // What stands in the box about them needs no tick beside it.
+      others = twice.length ? warnings.filter((x) => !x.earlier && x.code !== 'same_list_as_before') : warnings;
     const tick = h('input', {
       type: 'checkbox',
       checked: read === `${p.id} ${p.version}`,
       onchange: () => (read = tick.checked ? `${p.id} ${p.version}` : ''),
     });
     const ask = async () => {
-      if (p.warnings > 0 && !tick.checked) throw no('unread', 'Read the warnings first, then tick the box.');
-      await call('POST', `/v1/payouts/${p.id}/request`, { version: p.version, acceptWarnings: p.warnings });
+      if (others.length > 0 && !tick.checked) throw no('unread', 'Read the warnings first, then tick the box.');
+      if (twice.length && !paidFor.words.trim()) throw no('again', `Say first what the new payment is for, for example ${monthOf(1)}.`);
+      await call('POST', `/v1/payouts/${p.id}/request`, {
+        version: p.version,
+        acceptWarnings: p.warnings,
+        ...(twice.length ? { payAgainFor: paidFor.words.trim() } : {}),
+      });
       read = '';
+      paidFor = { of: '', words: '' };
       await load();
       toast('Asked. Whoever has to approve can do it now.');
     };
-    const lacks = onlySecond && S.firm.secondApprover === null; // named since then: asking checks the list again
+    const lacks = onlySecond && S.firm.secondApprover === null, // named since then: asking checks the list again
+      without = async () => {
+        const out = new Set(twice.map((x) => x.line));
+        await call('POST', `/v1/payouts/${p.id}/list`, { version: p.version, list: { csv: csvOf(p, { cells: new Map(), out }) } });
+        await load();
+      };
     return box(
       lacks
         ? 'It takes a second person'
         : onlySecond
           ? 'The second person is named'
-          : warnings.length
-            ? 'To read first'
-            : 'The list is right',
-      warnings.length ? `${p.warnings}` : null,
+          : twice.length
+            ? 'Paid the same before'
+            : warnings.length
+              ? 'To read first'
+              : 'The list is right',
+      twice.length && !lacks ? `${twice.length} of ${p.people}` : others.length ? `${others.length}` : null,
       lacks
-        ? [Said(errors[0].message), Second(err)]
+        ? [Said(errors[0].message.replace(' Name one in your settings.', '')), Second(err, warnings.length ? null : ask)]
         : onlySecond
           ? Said('Ask for approval now. The list is checked once more, with both of you.')
           : null,
-      warnings.length ? Problems(warnings) : null,
-      warnings.length && !lacks
-        ? h('label.tick', null, tick, h('i'), h('span', null, `I have read the ${p.warnings} warning(s). These payments are right.`))
+      twice.length && !lacks ? Again(p, twice) : null,
+      others.length ? Problems(others) : null,
+      others.length && !lacks
+        ? h('label.tick', null, tick, h('i'), h('span', null, `I have read the ${others.length} warning(s). These payments are right.`))
         : null,
       warnings.length || onlySecond ? null : Said(p.note),
-      lacks ? null : h('div.after-do', null, Act('Ask for approval', ask, err)),
+      lacks
+        ? null
+        : h(
+            'div.acts.after-do',
+            null,
+            Act(twice.length ? 'Ask for approval, as a new payment' : 'Ask for approval', ask, err),
+            !twice.length
+              ? null
+              : twice.length < p.people
+                ? Act(`Take ${twice.length === 1 ? 'this one' : `these ${twice.length}`} out`, without, err, '.press.quiet')
+                : Act('Withdraw it', post('withdraw'), err, '.press.quiet'),
+          ),
       Small(
         S.firm.secondApprover
           ? 'Then you and the second approver each approve it with your own wallet. Nothing moves before both have.'
@@ -165,6 +258,7 @@ export function Now(p) {
             ? 'Then the owners of your Safe approve it. Nothing moves before.'
             : 'Then you approve it with your wallet. Nothing moves before.',
       ),
+      Small(EVERYBODY(S.config.practice)),
     );
   }
   if (s === 'awaiting_approval' || s === 'approved') {
@@ -204,7 +298,12 @@ export function Now(p) {
             ),
           )
         : null,
-      Small(`The approval ends ${when(p.approval.expiresAt)}, in ${left(p.approval.expiresAt)}. `, PUBLIC),
+      Small(
+        `The approval ends ${when(p.approval.expiresAt)}, in ${left(p.approval.expiresAt)}. `,
+        BY_LINK,
+        ' ',
+        EVERYBODY(S.config.practice),
+      ),
     );
   }
   if (s === 'sending' || s === 'seen')
@@ -305,7 +404,15 @@ export function Now(p) {
     null,
     p.note ? Said(p.note) : null,
     s === 'expired'
-      ? h('div.after-do', null, Act('Ask for approval again', post('request', { version: p.version, acceptWarnings: p.warnings }), err))
+      ? h(
+          'div.after-do',
+          null,
+          Act(
+            'Ask for approval again',
+            post('request', { version: p.version, acceptWarnings: p.warnings, ...(p.paysAgainFor ? { payAgainFor: p.paysAgainFor } : {}) }),
+            err,
+          ),
+        )
       : null,
     s === 'withdrawn' || s === 'closed'
       ? h(
@@ -369,7 +476,13 @@ export function Happened(p, paidAt = null) {
 }
 /** The one setting without which a larger list cannot be paid, named where it is missing. */
 let secondTyped = '';
-function Second(err) {
+/** `ask`: nothing else is open, so the same press goes on to asking for approval. */
+function Second(err, ask) {
+  const other = window.standIn?.accounts[1],
+    save = async (secondApprover) => {
+      await saveSettings({ name: S.firm.name, secondApprover, maxPerPerson: S.firm.maxPerPerson, maxPerPayout: S.firm.maxPerPayout });
+      secondTyped = '';
+    };
   const input = h('input', {
     placeholder: '0x… of the second person',
     spellcheck: 'false',
@@ -382,18 +495,25 @@ function Second(err) {
   return h(
     'div.second',
     null,
+    other
+      ? [
+          Act(
+            ask ? 'Take my second practice wallet and go on' : 'Take my second practice wallet',
+            async () => {
+              await save(other.address);
+              await (ask ?? load)();
+            },
+            err,
+          ),
+          Small('You play the second person yourself then. Or name somebody else:'),
+        ]
+      : null,
     h('label.field.tall', null, Mark('wallet'), input),
-    takeSecond(input),
     Act(
       'Save, with your wallet',
       async () => {
-        await saveSettings({
-          name: S.firm.name,
-          secondApprover: input.value.trim() || null,
-          maxPerPerson: S.firm.maxPerPerson,
-          maxPerPayout: S.firm.maxPerPayout,
-        });
-        secondTyped = '';
+        if (!input.value.trim()) throw no('second', 'Write the wallet address of the second person first.');
+        await save(input.value.trim());
         await load();
       },
       err,

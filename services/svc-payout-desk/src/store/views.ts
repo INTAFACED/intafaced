@@ -23,6 +23,7 @@ import { firmById, type FirmRow } from '../domain/firms.js';
 import { alsoInNewer, linesOf, versionOf, type LineRow, type PayoutRow, type VersionRow } from '../domain/payouts.js';
 import { chainUnavailable, Refusal } from '../errors.js';
 import { fromTokenUnits, wire } from '../money.js';
+import { sealOf } from '../practice.js';
 import { atOneMoment, iso, one, type Db } from './db.js';
 import { sure } from '@intafaced/feature-kit';
 
@@ -50,9 +51,10 @@ type LandingLine = { idx: number; outcome: 'paid' | 'returned'; log_index: numbe
 
 /** ETH has as many decimals as our exact amounts, so wei is already the scaled number. */
 const eth = (wei: bigint): string => formatAmount(wei);
+/** Our own network shows a whole transaction only to whoever got this link from the desk, so its number alone opens nothing. */
 const transaction = ({ settings }: App, hash: Hex, block: bigint | null) => ({
   hash,
-  url: `${settings.place.explorerUrl}/tx/${hash}`,
+  url: `${settings.place.explorerUrl}/tx/${hash}${settings.place.practice ? `?seen=${sealOf(settings.secret, hash)}` : ''}`,
   block: block === null ? null : block.toString(),
 });
 
@@ -196,7 +198,9 @@ export async function summaries(app: App, db: Db, payouts: readonly PayoutRow[])
 export async function payoutData(app: App, tx: Db, id: string): Promise<{ payout: WebhookPayout }> {
   const rows = await tx<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`;
   const { approveUrl: _, retryOf: _r, ...payout } = one(await summaries(app, tx, rows), `payout ${id}`);
-  return { payout };
+  // On our own network the link opens a page of ours with everybody in it.
+  const sent = payout.transaction && { ...payout.transaction, url: payout.transaction.url.replace(/\?.*$/, '') };
+  return { payout: { ...payout, transaction: sent } };
 }
 
 function lineState(
@@ -266,6 +270,7 @@ export async function payoutView(app: App, { id }: Pick<PayoutRow, 'id'>): Promi
     const rest = {
       ...summary(app, { p, v, g, sent: all.sent(id) }),
       problems: v.problems,
+      paysAgainFor: v.pays_again_for,
       retriedBy: retry[0]?.id ?? null,
       lines: lines.map((l) => lineView(app, { p, v, l, known, paidBefore })),
     };
@@ -392,6 +397,21 @@ export async function approvalView(app: App, code: string): Promise<Approval> {
   };
 }
 
+/**
+ * Where this one payment can be looked up without us, and nobody else's. On a public network that is what USDC did with this address; the page
+ * says that the whole transaction is public there. Our own network shows it itself.
+ */
+const proofUrl = ({ settings }: App, { code, address }: { code: string; address: Address | null }): string =>
+  settings.place.practice ? `${settings.publicUrl}/practice/payment/${code}` : `${settings.place.explorerUrl}/token/${TOKEN}?a=${address}`;
+
+/** Where the network has the payment behind a personal link. Null as long as there is none. */
+export async function paymentOf(app: App, code: string): Promise<{ hash: Hex; logIndex: number } | null> {
+  const [found] = await app.sql<{ hash: Hex; log_index: number }[]>`
+    SELECT g.tx_hash AS hash, o.log_index FROM payout_lines l JOIN landings g ON g.payout_id = l.payout_id AND g.version = l.version
+    JOIN landing_lines o ON o.payout_id = l.payout_id AND o.idx = l.idx AND o.outcome = 'paid' WHERE l.code = ${code}`;
+  return found ? { hash: found.hash, logIndex: found.log_index } : null;
+}
+
 /** One person's own line and nothing else: not the total, not the others. */
 export async function receiptView(app: App, code: string): Promise<Receipt> {
   return atOneMoment(app.sql, async (tx) => {
@@ -416,7 +436,7 @@ export async function receiptView(app: App, code: string): Promise<Receipt> {
       amount: wire(l.amount),
       state,
       final: p.final,
-      transaction: g && paid ? transaction(app, g.tx_hash, g.block_number) : null,
+      proofUrl: g && paid ? proofUrl(app, l) : null,
       paidAt: g && state === 'paid' ? iso(g.block_time) : null,
       network: app.settings.place.name,
       practice: app.settings.place.practice,

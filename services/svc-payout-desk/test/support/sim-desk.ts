@@ -98,10 +98,10 @@ export interface SimLine {
 export const payoutOf = async (sql: Sql, id: string): Promise<PayoutRow> =>
   (await sql<PayoutRow[]>`SELECT * FROM payouts WHERE id = ${id}`)[0]!;
 
-export async function ask(app: App, holder: KeyHolder, id: string): Promise<void> {
+export async function ask(app: App, holder: KeyHolder, id: string, payAgainFor?: string): Promise<void> {
   const { version } = await payoutOf(app.sql, id);
   const { warnings } = await versionOf(app.sql, id, version);
-  await requestApproval(app, { holder, id, input: { version, acceptWarnings: warnings } });
+  await requestApproval(app, { holder, id, input: { version, acceptWarnings: warnings, payAgainFor } });
 }
 /** A payout that the firm has approved. Gives the call that anybody can send now. */
 export async function approved(app: App, holder: KeyHolder, lines: SimLine[]): Promise<{ id: string; call: Hex }> {

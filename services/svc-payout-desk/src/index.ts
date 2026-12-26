@@ -95,7 +95,7 @@ server.get('/ready', async (_req, reply) => {
   });
 });
 registerApi(server, app);
-registerPages(server, { testWalletRpc: env.PAYOUT_DESK_TEST_WALLET_RPC, practice: practised });
+registerPages(server, app, env.PAYOUT_DESK_TEST_WALLET_RPC);
 
 const loops = [
   // One after the other: the relayer only works on a fresh picture, and in a loop of its own it would hardly ever meet one on a slow node.
