@@ -37,10 +37,10 @@ const plugOf = (as: Who['as'], mode: Plug['mode'] = 'practice'): Plug =>
   partial<Plug>({ mode, who: still({ is: 'known', value: partial<Who>({ as }), at: 0 }) });
 
 let root: Root, host: HTMLElement;
-const draw = (plug: Plug, desk: ReactNode = <p>now</p>) =>
+const draw = (plug: Plug, desk: ReactNode = <p>now</p>, from: ReplayPart = hours) =>
   act(async () =>
     root.render(
-      <Times plug={plug} hours={hours} leave={undefined} ahead={undefined} recorded={() => <p>then</p>}>
+      <Times plug={plug} hours={from} leave={undefined} ahead={undefined} recorded={() => <p>then</p>}>
         {desk}
       </Times>,
     ),
@@ -56,7 +56,7 @@ const passes = async (ms: number): Promise<void> => {
 };
 const does = async (type: string): Promise<void> => {
   const e = new Event(type, { bubbles: true });
-  Object.defineProperty(e, 'isTrusted', { value: true });
+  Object.defineProperties(e, { isTrusted: { value: true }, timeStamp: { value: performance.now() } });
   await act(async () => void document.body.dispatchEvent(e));
 };
 beforeEach(() => {
@@ -134,6 +134,24 @@ test('a wheel that only comes to rest on the desk isn’t theirs yet, and one th
   await does('wheel');
   await passes(12_000);
   expect(recordedAt()).toBe(null);
+});
+
+// Catches: the desk takes seven seconds to come, somebody goes on scrolling because nothing moves, and then it never turns (27 Dec 2026).
+test('a wheel that never rested while the desk was still coming isn’t theirs either', async () => {
+  let comes = (): void => undefined;
+  const slow = partial<ReplayPart>({
+    ...hours,
+    scenario: () => new Promise((done) => (comes = () => done({ ok: true, value: HOUR }))),
+  });
+  await draw(plugOf('visitor'), undefined, slow);
+  for (let n = 0; n < 15; n++) {
+    if (n === 12) comes();
+    await passes(500);
+    await does('wheel');
+  }
+  expect(recordedAt()).toBe(null);
+  await passes(9_000);
+  expect(recordedAt()).toBe(FIRST);
 });
 
 test('nothing turns for somebody who is signed in, unless they ask for it', async () => {

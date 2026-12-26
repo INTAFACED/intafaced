@@ -974,6 +974,11 @@
     & .curtain[data-at='over'] .curtainIn {
       padding-bottom: 70px;
     }
+    /* A long name takes a second line before it touches its sum. */
+    & .choice b {
+      padding-inline-end: 8px;
+      white-space: normal;
+    }
     & .ownField input {
       padding: 0 8px;
       font-size: 12px;

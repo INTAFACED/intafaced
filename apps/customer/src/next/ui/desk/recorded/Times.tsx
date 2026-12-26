@@ -70,7 +70,10 @@ const JUST_CAME = 250;
  */
 const STANDS_MS = 2_700,
   RESTS_MS = 700;
-/** A wheel that somebody turned on the page before goes on for a moment here, and slows down notch by notch. So early it isn't meant for this desk. */
+/**
+ * A wheel that somebody turned on the page before goes on for a moment here, and slows down notch by notch. So early it isn't meant for this desk, and
+ * neither is one that never rested while the desk was still coming.
+ */
 const COASTS_MS = 2_000,
   NOTCH_MS = 700,
   AT_MOST_MS = 5_000;
@@ -95,7 +98,9 @@ function useTurn({
   id: string | undefined;
 }): 'asked' | 'first' | null {
   const [why, may] = useState(() => mayTurn(location)),
-    moved = useRef(0);
+    moved = useRef(0),
+    /** Since when the live desk has its big chart. */
+    filled = useRef<number | null>(null);
   useEffect(() => {
     if (!why) return;
     let seen: number | null = null,
@@ -103,10 +108,13 @@ function useTurn({
     const later = onceSeen(() => (seen = performance.now())),
       coasts = (e: Event): boolean => {
         if (e.type !== 'wheel') return false;
-        const now = performance.now(),
-          since = seen === null ? 0 : now - Math.max(seen, stoodAt() ?? 0),
-          still = since < COASTS_MS || (now - turned < NOTCH_MS && since < AT_MOST_MS);
-        if (still) turned = now;
+        // The hand's own time: while the desk is being built, its turns wait in a row and are heard together.
+        const at = e.timeStamp,
+          still =
+            seen === null ||
+            at < Math.max(seen, stoodAt() ?? 0) + COASTS_MS ||
+            (at - turned < NOTCH_MS && (filled.current === null || at < filled.current + AT_MOST_MS));
+        if (still) turned = at;
         return still;
       };
     const busy = (e: Event): void => {
@@ -154,7 +162,9 @@ function useTurn({
         return;
       }
       void drawn(live.current, 6_000, true).then(() => {
-        if (!gone) timer = setTimeout(turn, STANDS_MS);
+        if (gone) return;
+        filled.current ??= performance.now();
+        timer = setTimeout(turn, STANDS_MS);
       });
     };
     arm();
