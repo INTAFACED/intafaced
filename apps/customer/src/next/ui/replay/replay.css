@@ -906,6 +906,9 @@
   padding: 0 4px 2px;
 }
 
+.ph .rp-ph-top :is(.rp-quiet-crumb, .rp-link-quiet) {
+  font-size: 11.5px;
+}
 .rp-ph-top .back-to {
   --bh: 32px;
   --bp: 11px;

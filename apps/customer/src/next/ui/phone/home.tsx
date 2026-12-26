@@ -13,7 +13,18 @@ import { Balance, Welcome } from '../first/welcome.tsx';
  * and came by itself. The total leads and lies straight on the liquid. Everything else is quiet glass under it.
  */
 import { numberWords } from '../columns/locale.ts';
-import { Fragment, memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import {
+  Fragment,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type JSX,
+  type ReactNode,
+} from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
@@ -319,6 +330,16 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const reading = useReading();
   const scenario = useScenario();
   const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
+  // An account that has just been read, or left again, begins at its top, wherever the button stood that was pressed.
+  const page = useRef<HTMLDivElement>(null),
+    isRead = !!reading,
+    wasRead = useRef<boolean | null>(null);
+  useLayoutEffect(() => {
+    if (wasRead.current === isRead) return;
+    wasRead.current = isRead;
+    const room = page.current?.closest('.room');
+    if (room) room.scrollTop = 0;
+  }, [isRead]);
   const plug = usePlug(),
     open = useOpens(),
     [all, show] = useState(false),
@@ -397,7 +418,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     </Pane>
   ) : null;
   return (
-    <div className={reading ? 'home ft-reading' : 'home'} data-projecting={!!scenario || undefined}>
+    <div ref={page} className={reading ? 'home ft-reading' : 'home'} data-projecting={!!scenario || undefined}>
       {scenario ? (
         <header className="top">
           <PriceNotice />

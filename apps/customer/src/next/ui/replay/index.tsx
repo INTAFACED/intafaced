@@ -626,7 +626,7 @@ export function ReplayRoom({
         : ownAccount
           ? 'Your costliest ten minutes'
           : 'Costliest ten minutes';
-  const windowLabel = scenario ? (result ? dateWindow(result.startMs, result.endMs) : dateTime(scenario.startMs)) : '';
+  const windowLabel = scenario ? (result && !phone ? dateWindow(result.startMs, result.endMs) : dateTime(scenario.startMs)) : '';
   const addrSuffix = showingTrade ? '' : scenario?.address ? ` · ${shortAddr(scenario.address)}` : '';
 
   const allGaps = result ? result.gaps : (scenario?.gaps ?? []);
@@ -799,7 +799,7 @@ export function ReplayRoom({
         </div>
         {scenario ? (
           <button type="button" className="rp-link-quiet" onClick={() => setInfoOpen(true)}>
-            What is estimated
+            {phone ? 'Estimates' : 'What is estimated'}
           </button>
         ) : null}
       </div>

@@ -7,7 +7,8 @@ const FIELD = '.ft-input input';
 /** The field somebody can see, taken. */
 export function takeField(phone: boolean, behavior: ScrollBehavior = 'auto'): boolean {
   const field = [...document.querySelectorAll<HTMLInputElement>(FIELD)].find((x) => x.getClientRects().length > 0);
-  if (phone) field?.scrollIntoView({ block: 'center', behavior });
+  // On a phone the keyboard takes the lower half: the question, the field and the way to a borrowed account stand above it.
+  if (phone) (field?.closest('.pane') ?? field)?.scrollIntoView({ block: 'start', behavior });
   field?.focus({ preventScroll: true });
   return !!field;
 }
