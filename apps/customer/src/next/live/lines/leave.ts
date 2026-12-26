@@ -85,7 +85,7 @@ function fixForPosition(
   if (cover.is === 'fired') return { open: 'desk', market: pos.market };
   const walk = val(facts.walk) ?? val(facts.leaving)?.walk ?? null;
   const tested = walk?.is === 'not yet' && walk.fix && 'market' in walk.fix && walk.fix.market === pos.market ? walk.fix : null;
-  const jointStop = walk?.stops?.[pos.market] ?? facts.stops?.[pos.market] ?? null;
+  const jointStop = walk?.stops?.[pos.market] ?? facts.stops?.[pos.market] ?? walk?.named?.[pos.market] ?? null;
   // For bare trades under the forced-close sentence, prefer the judge-verified wide stop worked out jointly across
   // all trades on the same money (`min(0.5 × worst day, 0.85 × room)` shrunk by one common factor until the judge
   // agrees). When none exists or the judge has not run, fall back to `offeredStop` (alone) or today's proposal.

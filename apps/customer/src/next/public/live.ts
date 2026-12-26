@@ -10,6 +10,8 @@ import type { Exchange } from './exchange';
 const PATIENCE = 15_000;
 /** After a trade the money and a new market are read. So long it only says that it reads again, and then what is still missing. */
 const AGAIN_FOR = 5_000;
+/** So long the first look waits for the worst day of a trade without a stop, or its stop would change under somebody's eyes. */
+const DAYS_FOR = 3_000;
 const MOST_FILLS = 600;
 
 const priceFrom = ({ mark, oracle, funding, dayBefore }: PublicPrice): Price => ({
@@ -20,7 +22,8 @@ const priceFrom = ({ mark, oracle, funding, dayBefore }: PublicPrice): Price => 
 });
 const openIn = ({ places }: PublicAccount): MarketId[] => places.flatMap(({ positions }) => positions.map(({ coin }) => coin));
 
-export function follow(exchange: Exchange, address: string): Source & { close(): void } {
+/** `days: false`: whoever reads the worst days by themselves isn't kept waiting for them here, and nothing is asked twice. */
+export function follow(exchange: Exchange, address: string, { days = true } = {}): Source & { close(): void } {
   const { reader, clock } = exchange;
   const began = clock();
   const ears = new Set<(came?: Came) => void>();
@@ -103,12 +106,20 @@ export function follow(exchange: Exchange, address: string): Source & { close():
     return all;
   }
 
+  const worstDay = (id: MarketId) => exchange.worstDay(id, prices.get(id)?.price.change ?? null);
+  const isBare = (it: PublicAccount, id: MarketId) => !it.orders.some(({ coin, kind }) => coin === id && kind === 'stop');
+
   return {
+    worstDay,
     read() {
       if (away === 'unreadable') return 'unreadable';
       const now = clock();
       if (account === null) return now - began < PATIENCE ? 'reading' : 'no answer';
       const all = away === null && isWhole(account);
+      if (days && all && !whole && now - began < DAYS_FOR) {
+        const bare = openIn(account).filter((id) => isBare(account!, id));
+        if (bare.map(worstDay).includes(null)) return 'reading';
+      }
       if (all) whole = true;
       if (!whole && now - began < PATIENCE) return 'reading';
       if (away !== null) return away === 'changed' ? 'reading again' : away;

@@ -6,8 +6,10 @@ import {
   type PublicCandle,
   type PublicMarketKind,
 } from '@intafaced/account-reader';
+import { worstDayFromBars, type WorstDayMove } from '../base/worst-day';
+import { cmp } from '../base/dec';
 import { NEEDS } from '../night/nights';
-import { DAY, HOUR, abs, type Amount, type MarketId, type Rules, type Time } from '../night/sums';
+import { DAY, HOUR, abs, text, type Amount, type MarketId, type Rules, type Time } from '../night/sums';
 import { Kept, KeptBy } from './kept';
 
 const MINUTE = 60_000;
@@ -24,6 +26,26 @@ const BOOK_AGAIN = MINUTE / 2;
 const PAST_AT_ONCE = 4;
 /** More minutes than this don't come in one answer. */
 const MINUTES_IN_ONE = 3 * DAY;
+
+const YEAR = 365 * DAY;
+/** A year of one coin, to ask the reader for. */
+export const yearOf = (coin: MarketId, now: Time) => ({ coin, length: '1d', fromMs: now - YEAR, toMs: now }) as const;
+export const worstDayOf = (days: readonly PublicCandle[], now: Time): WorstDayMove =>
+  worstDayFromBars(
+    days.map(({ openMs, open, high, low, close }) => ({
+      t: openMs,
+      open: text(open),
+      high: text(high),
+      low: text(low),
+      close: text(close),
+    })),
+    now,
+  );
+/** Today may be the worst day of all. Then the one that is kept is too small. `today`: what the price did in 24 hours. */
+export function isOutrun(kept: WorstDayMove, today: Amount | null): boolean {
+  const was = today === null ? null : today < 0n ? kept.down : kept.up;
+  return today !== null && was !== null && cmp(text(abs(today)), was) > 0;
+}
 
 /** The exchange's own markets have no list in their name. */
 export const listOf = (id: MarketId): string => (id.includes(':') ? id.slice(0, id.indexOf(':')) : '');
@@ -43,6 +65,7 @@ export class Exchange {
   /** The price when each book was first seen. */
   private readonly bookedAt = new WeakMap<PublicBook, Amount>();
   private readonly past: KeptBy<readonly PublicCandle[]>;
+  private readonly worst: KeptBy<WorstDayMove>;
   /** The same market stays the same object, because the sums keep what they worked out for it. */
   private readonly made = new Map<MarketId, Rules>();
 
@@ -64,6 +87,17 @@ export class Exchange {
       how,
       PAST_AT_ONCE,
     );
+    this.worst = new KeptBy(
+      async (coin) => worstDayOf(await this.reader.candles({ ...yearOf(coin, this.clock()), later: true }), this.clock()),
+      how,
+      PAST_AT_ONCE,
+    );
+  }
+
+  /** The worst day of a coin in the past year, as the app counts it. Null: on its way. */
+  worstDay(id: MarketId, today: Amount | null): WorstDayMove | null {
+    const kept = this.worst.get(id, DAY);
+    return kept !== null && isOutrun(kept, today) ? this.worst.get(id, 5 * MINUTE) : kept;
   }
 
   onNews(ear: () => void): () => void {
