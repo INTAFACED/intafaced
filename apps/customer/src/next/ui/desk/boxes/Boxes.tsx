@@ -145,6 +145,13 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       ),
     );
   }, [p, seat]);
+  // The small charts are drawn one picture after the rest and would ask for their candles only then. They stood last, in a wide window half a second.
+  const { market } = useShell();
+  useAskAtHand(p, () =>
+    bench.store
+      .soon(market)
+      .map((b) => p.candles(b.market, madeOf({ ...(partOf('chart')!.first as ChartChoice), ...(b.chosen as object) }.step))),
+  );
   useEffect(() => bench.store.listen(), [bench]);
   useEffect(() => {
     const meet = () => bench.store.meet(!!val(p.markets.read()) && !!val(p.quotes.read()) && !!val(p.positions.read()));
@@ -367,10 +374,6 @@ const Content = memo(function Content({
     const win = hand.slots.get(id)?.ownerDocument.defaultView ?? window;
     return nextFrame(() => startTransition(() => hydrate(true)), win);
   }, [ready, shown, hand, id]);
-  // Its candles would be asked for only then, and it would stand last. The coin is known before, so a hand on the way here asks for them.
-  const p = usePlug(),
-    step = (box.chosen as Partial<ChartChoice> | undefined)?.step ?? (part?.first as Partial<ChartChoice> | undefined)?.step;
-  useAskAtHand(!ready && !waits && shown && step ? p.candles(market, madeOf(step)) : null);
   const tabs = g && g.tabs.length > 1;
   const frame = useMemo(
     () => ({

@@ -2,7 +2,7 @@
 import { Activity, act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Live } from '../plug.ts';
+import type { Known, Live, Plug } from '../plug.ts';
 import { askDesk, askNow, useAskAhead, useAskAtHand } from './ask-ahead.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -33,8 +33,8 @@ const Chart = ({ feed }: { feed: Live<number> }): JSX.Element => {
   useAskAhead(feed);
   return <i />;
 };
-const Small = ({ feed }: { feed: Live<number> | null }): JSX.Element => {
-  useAskAtHand(feed);
+const Desk = ({ plug, wants }: { plug: Plug; wants(): Live<number>[] }): JSX.Element => {
+  useAskAtHand(plug, wants);
   return <i />;
 };
 const root = createRoot(document.createElement('div'));
@@ -90,26 +90,27 @@ it('asks at the press, once, and not for what is known', () => {
   askNow(undefined);
   expect(one.times()).toBe(1);
 });
-// Catches: the small charts of the desk that asked for their candles only once it stood, and stood last (27 Dec 2026), and a Home that asks for them
-// although nobody goes to the desk.
-it('asks for the small charts of a hidden desk when a hand is on the way there, once, and not before', async () => {
-  const [one, seen] = [asked(), asked()];
+// Catches: the small charts of the desk that asked for their candles only once it stood, and stood last (27 Dec 2026), a Home that asks for them although
+// nobody goes to the desk, and a desk of somebody who signed out.
+it('asks for what the hidden desk will show when a hand is on the way there, once, and not before', async () => {
+  const [plug, other] = [{} as Plug, {} as Plug],
+    one = asked(),
+    // the prices that say which coins they are came after the desk was built
+    shows: Live<number>[] = [];
   await act(async () =>
     root.render(
-      <>
-        <Small feed={seen.feed} />
-        <Activity mode="hidden">
-          <Small feed={one.feed} />
-          <Small feed={null} />
-        </Activity>
-      </>,
+      <Activity mode="hidden">
+        <Desk plug={plug} wants={() => shows} />
+      </Activity>,
     ),
   );
+  shows.push(one.feed);
   await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+  askDesk(other);
   expect(one.times()).toBe(0);
-  askDesk();
-  askDesk();
-  expect([one.hears(), one.times(), seen.times()]).toEqual([1, 1, 0]);
+  askDesk(plug);
+  expect([one.hears(), one.times()]).toEqual([1, 1]);
   one.answer();
-  expect(one.hears()).toBe(0);
+  askDesk(plug);
+  expect([one.hears(), one.times()]).toEqual([0, 1]);
 });

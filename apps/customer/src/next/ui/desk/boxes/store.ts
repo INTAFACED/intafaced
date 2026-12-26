@@ -245,6 +245,15 @@ export class Store {
     this.set({});
     this.anew = false;
   }
+  /** The small charts in sight as they will stand once somebody sees this desk with `main` in front. Asking chooses nothing. */
+  soon(main: MarketId): (Box & { market: MarketId })[] {
+    if (this.lent) return [];
+    const { tree } = this.now.desk,
+      { boxes } = filled(asKept(this.now.desk), { top: this.topOf(), main });
+    return groups(tree)
+      .map((g) => boxes[g.on]!)
+      .filter((b): b is Box & { market: MarketId } => b.kind === 'chart' && b.link === 0 && !!b.market);
+  }
   private set(x: Partial<Now>): void {
     const before = this.now;
     this.now = this.see({ ...before, ...x });

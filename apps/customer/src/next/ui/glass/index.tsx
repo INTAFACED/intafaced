@@ -337,7 +337,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
               go={() => visit('desk')}
               near={() => {
                 ahead?.('desk');
-                askDesk();
+                askDesk(plug);
               }}
             />
             {mounted.map((r) => {
