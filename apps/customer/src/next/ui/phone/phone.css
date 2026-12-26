@@ -2188,15 +2188,16 @@ body {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* what it does or why it can't, to its last word: a second line before a cut one */
   & small {
     font-size: 11px;
     line-height: 15px;
     color: var(--w3);
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: pretty;
   }
   /* what waits is set right from its line, so all of it is read there */
-  &.whole :is(b, small) {
+  &.whole b {
     white-space: normal;
     text-wrap: pretty;
   }
