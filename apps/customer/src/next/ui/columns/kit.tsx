@@ -149,6 +149,8 @@ export function cash(of: Dec | null | undefined, plus = false, places = 2): stri
 }
 /** Whole dollars, to the nearest one: with the cents cut off, a trade of $3,599.89 on the desk was $3,599 on Home. */
 export const whole = (of: Dec | null | undefined, plus = false): string => cash(of, plus, 0);
+/** The same of money that somebody can use: rounded down, because a dollar too many would be one that isn't there. */
+export const usable = (of: Dec): string => whole(round(of, 0, 'floor'));
 /** A gain or a loss in whole dollars from a hundred on. Below it the cents count. */
 export const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? whole(d, true) : cash(d, true));
 /** What stands under a need: what it costs and in what case, or that nobody knows. Money that waits costs nothing. */

@@ -11,7 +11,7 @@ import type { Bill, Dec, Live } from '../../plug.ts';
 import type { Move, Where } from '../../plug/money.ts';
 import type { SafeMoneyStatus } from '../../plug/safe-money.ts';
 import { shareText, useShares } from '../columns/home.tsx';
-import { Sign, cash, useKnown, usePlug, when, whole } from '../columns/kit.tsx';
+import { Sign, cash, useKnown, usable, usePlug, when } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { NOT_SAID, usePlaces, leavesOf, useAllLeaves } from '../columns/leaves.ts';
 import { Unread, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
@@ -504,7 +504,7 @@ export function MoneyRoom(): JSX.Element {
           <>
             {ready.map(([w, v]) => (
               <span key={w}>
-                {whole(v)} {USABLE[w]}
+                {usable(v)} {USABLE[w]}
               </span>
             ))}
             {unread.map((p) => (
