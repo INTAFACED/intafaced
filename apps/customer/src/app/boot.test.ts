@@ -48,7 +48,7 @@ it.each([
   ]);
 });
 
-// Catches: a dark page between the film's last picture and ours, one that stays hidden when our files don't come, and one that is hidden for anybody else.
+// Catches: a dark or white page between the film's last picture and ours, one that waits for ever when our files don't come, and a wait for anybody else.
 it.each([
   ['/trade/futures', '?try=x&from=film&place=order', true],
   ['/', '?from=film', true],
@@ -56,15 +56,17 @@ it.each([
   ['/trade/futures', '?symbol=BTC-PERP&from=filmed', false],
   ['/home', '?from=film', false],
   ['/login', '?from=film', false],
-])('%s%s is hidden until it stands: %s', (pathname, search, held) => {
+])('%s%s waits with its first picture until it stands: %s', (pathname, search, held) => {
   vi.useFakeTimers();
   vi.stubGlobal('navigator', {});
   vi.stubGlobal('location', { pathname, search });
   vi.stubGlobal('screen', { width: 1440, height: 900 });
   new Function(bootScript(FILES))();
-  expect(document.documentElement.style.display).toBe(held ? 'none' : '');
+  const waits = () =>
+    [...document.head.querySelectorAll('link[rel=stylesheet][blocking=render]')].map((one) => [one.id, one.getAttribute('href')]);
+  expect(waits()).toEqual(held ? [['film-held', '/hold.css']] : []);
   vi.advanceTimersByTime(3_000);
-  expect(document.documentElement.style.display).toBe('');
+  expect(waits()).toEqual([]);
   vi.useRealTimers();
 });
 

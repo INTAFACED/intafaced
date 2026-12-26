@@ -23,10 +23,14 @@ export const bootScript = (files: PageFiles) => `(function () {
   var path = location.pathname.replace(/(.)\\/+$/, '$1');
   var page = ${JSON.stringify(PAGES)}[path] || 'home';
   if ((path === '/' || page === 'desk') && /[?&]from=film(&|$)/.test(location.search)) {
-    var root = document.documentElement.style;
-    root.display = 'none';
+    var held = document.createElement('link');
+    held.id = 'film-held';
+    held.rel = 'stylesheet';
+    held.setAttribute('blocking', 'render');
+    held.setAttribute('href', '/hold.css');
+    document.head.append(held);
     setTimeout(function () {
-      root.display = '';
+      held.remove();
     }, ${HELD_MS});
   }
   files[page !== 'door' && narrow ? 'phone' : page].forEach(function (href) {
