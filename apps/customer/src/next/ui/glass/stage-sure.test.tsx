@@ -82,7 +82,7 @@ const filtered = (): Partial<Plug> => ({
 });
 const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
   draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
-const draw = (page: JSX.Element, more: Partial<Plug> = {}): void => {
+const draw = (page: JSX.Element, more: Partial<Plug> = {}, house: Partial<House> = {}): void => {
   const plug = partial<Plug>({
     told,
     holds,
@@ -93,7 +93,7 @@ const draw = (page: JSX.Element, more: Partial<Plug> = {}): void => {
     orders: cell([]),
     ...more,
   });
-  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{page}</HouseIs.Provider>));
+  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug, ...house })}>{page}</HouseIs.Provider>));
 };
 beforeEach(() => {
   told = cell<readonly Told[]>([]);
@@ -220,6 +220,30 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
     vi.useRealTimers();
     box.remove();
   }
+});
+
+// Catches: "Connect the wallet you trade with first." over a dead button, for somebody who came without an account and typed the sentence we suggest.
+test('a review leads somebody who is not signed in to the sign-in', async () => {
+  const left: string[] = [];
+  vi.useFakeTimers();
+  draw(
+    <Review draft={{ do: 'close all' }} />,
+    {
+      who: cell({ as: 'visitor', name: null, blocked: 'Sign in to trade.' }),
+      review: async () => ({ refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' }),
+      preview: () => partial<Preview>({ problems: [] }),
+    },
+    { leave: (to) => void left.push(to.room) },
+  );
+  await act(async () => {});
+  expect(box.textContent).toContain('This needs your account.');
+  expect(box.textContent).not.toMatch(/Connect the wallet|Hold to|Your trading account/);
+  const button = [...box.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes('Sign in'))!;
+  // It counts once its words were there to be read, as every such button.
+  await act(async () => void vi.advanceTimersByTime(SEEN));
+  await act(async () => button.click());
+  vi.useRealTimers();
+  expect(left).toEqual(['door']);
 });
 
 // Catches: "Allow trading · Enter" under an amount, where Enter did nothing. The amount has the keyboard from the start.
