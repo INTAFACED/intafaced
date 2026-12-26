@@ -40,14 +40,13 @@ export const coinIn = (l: Line): { asset: string; size: string; way: string; at:
     : null;
 };
 /** A line's amount holds its fee and `out` doesn't, so the fees are named beside it: −$145.00 is "$144.00 went out, $1.00 in fees". */
-const inOut = (s: Sums): string =>
+const sumsOf = (s: Sums): string[] =>
   [
     isZero(s.in) ? '' : `${cash(s.in)} came in`,
     isZero(s.out) ? '' : `${cash(neg(s.out))} went out`,
     isZero(s.fees) ? '' : `${booked(neg(s.fees))} in fees`,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  ].filter(Boolean);
+const inOut = (s: Sums): string => sumsOf(s).join(', ');
 /** What came before the lines that have room, with its own sums. */
 function Before({ to, many: n }: { to: number; many: number }): JSX.Element {
   const open = useOpen(),
@@ -79,7 +78,18 @@ export function Lately(): JSX.Element {
     rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
     <Pane className="lately" label="What moved lately">
-      <Title press={() => open('', { k: 'activity' })} more={a?.sums ? <span className="dim">{inOut(a.sums)}</span> : null}>
+      <Title
+        press={() => open('', { k: 'activity' })}
+        more={
+          a?.sums ? (
+            <span className="dim l-sums">
+              {sumsOf(a.sums).map((x, i, all) => (
+                <i key={x}>{i < all.length - 1 ? `${x},` : x}</i>
+              ))}
+            </span>
+          ) : null
+        }
+      >
         What moved lately
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>
@@ -234,7 +244,9 @@ function Month({ s, low }: { s: Statement; low?: boolean }): JSX.Element {
         </div>
       </div>
       <div className="mo-foot">
-        <p className="words">{s.note}</p>
+        <p className="words" title={s.note ?? undefined}>
+          {s.note}
+        </p>
         <button type="button" onClick={() => void keep(plug.money!.file({ statement: s.id }), tell)}>
           {said || 'Save it as a file'}
         </button>

@@ -446,12 +446,16 @@
 /* Coins and trades beside each other in a narrow box: every name stays whole, and the sums over them stand at the top of the page. */
 @container vessel (max-width: 420px) {
   .money .v-two:not(.one) {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     & .v-why,
-    & .v-held .v-group .n {
+    & .v-held .v-group:has(+ .v-row) .n {
       display: none;
     }
     & .v-held :is(.item, .v-group) {
       gap: 6px;
+    }
+    & .v-held .item {
+      font-size: 12px;
     }
   }
 }
@@ -1913,6 +1917,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Each sum whole, or not at all. */
+  & .l-sums {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    column-gap: 0.3em;
+    height: 1lh;
+  }
+  & .l-sums i {
+    font-style: normal;
+  }
 }
 .money .mo-lines {
   display: contents;
@@ -2340,20 +2355,7 @@
   }
 }
 /* A low window, such as a laptop's at 125 or 150 %: the picture keeps the height its roads need, and the lower row takes what is left. */
-@media (max-height: 710px) {
-  .money {
-    grid-template-rows: minmax(410px, 1fr) minmax(0, 212px);
-  }
-  .money .m-rest {
-    display: none;
-  }
-  .money .m-hand {
-    flex: 1;
-  }
-  .money > :is(.lately, .months) > .title {
-    height: 32px;
-    padding-top: 0;
-  }
+@media (max-height: 750px) {
   /* Five lines and the file button fit together at 641px. Longer statements scroll above the button. */
   .money .months .mo-in {
     padding-bottom: 4px;
@@ -2369,6 +2371,27 @@
   }
   .money .months .mo-foot {
     padding-top: 2px;
+    /* A longer note is read under the pointer, and in the file. */
+    & .words {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+@media (max-height: 710px) {
+  .money {
+    grid-template-rows: minmax(410px, 1fr) minmax(0, 212px);
+  }
+  .money .m-rest {
+    display: none;
+  }
+  .money .m-hand {
+    flex: 1;
+  }
+  .money > :is(.lately, .months) > .title {
+    height: 32px;
+    padding-top: 0;
   }
 }
 /* Not even two lines have room under the picture. What moved has its own page, Activity. */
