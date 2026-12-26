@@ -1613,6 +1613,16 @@
     margin-top: 9px;
     padding-top: 9px;
   }
+  /* "Auto-sell covers 0.3149 of 2,500.3149": a figure too long for the box goes below its name, never over the edge. */
+  & .ticket .wholeRisk .pair {
+    height: auto;
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 0;
+  }
+  & .ticket .wholeRisk .pair > span + span {
+    margin-inline-start: auto;
+  }
   & .railBar {
     height: 4px;
     background: var(--hover);
