@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Dec, Fill, Live, MarketId } from '../../../plug';
+import type { Candle, Dec, Fill, Live, MarketId } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Results } from '../../../plug/money';
 import { NOT_YET, still } from '../../../base/known';
@@ -31,6 +31,7 @@ import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
 import { booked, listed } from '../../columns/cents.ts';
 import { usePlayed, Picture, Why } from '../after';
+import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
 import { useGuest } from './TakeOver';
@@ -230,6 +231,7 @@ function Today() {
   const p = usePlug(),
     own = useFeed(p.watchlist),
     busiest = useBusiest(),
+    days = val(useFeed(p.lately ?? NOT_YET)),
     ids = [...new Set([...(val(own) ?? []), ...busiest])].slice(0, 12);
   return (
     <Buffered of={own}>
@@ -245,23 +247,26 @@ function Today() {
         </thead>
         <tbody>
           {ids.map((id) => (
-            <Day key={id} id={id} />
+            <Day key={id} id={id} hours={days?.[id]} />
           ))}
         </tbody>
       </table>
     </Buffered>
   );
 }
-function Day({ id }: { id: MarketId }) {
+/** `hours`: its last day by the hour. The exchange tells low and high only for the market that is open. */
+function Day({ id, hours }: { id: MarketId; hours: readonly Candle[] | undefined }) {
   const q = val(useQuote(id)),
-    m = useMarket(id);
+    m = useMarket(id),
+    last = hours && hours.length >= 24 ? hours.slice(-24) : null,
+    end = (told: Dec | null, of: (all: readonly Candle[]) => number) => price(told ?? (last && m ? snapped(m, of(last)) : null), m);
   return q ? (
     <tr>
       <td>
         <MarketLink id={id} />
       </td>
-      <td>{price(q.low24h, m)}</td>
-      <td>{price(q.high24h, m)}</td>
+      <td>{end(q.low24h, (all) => Math.min(...all.map((one) => one.l)))}</td>
+      <td>{end(q.high24h, (all) => Math.max(...all.map((one) => one.h)))}</td>
       <td>{compact(q.volume24h)}</td>
       <td>{compact(q.openInterest)}</td>
     </tr>
