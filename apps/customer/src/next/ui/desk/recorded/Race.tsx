@@ -41,7 +41,13 @@ export const Race = memo(function Race({
 });
 
 /** What holding on did to the account in its ten minutes, before anybody goes back there. The words beside it say the same. */
-export const Fall = memo(function Fall({ of: { from, way, startMs, endMs } }: { of: ReplayHeld }) {
+export const Fall = memo(function Fall({
+  of: { from, way, startMs, endMs },
+  whole = false,
+}: {
+  of: ReplayHeld;
+  /** It takes all the room below, as the run does at the end. */ whole?: boolean;
+}) {
   const start = toPixel(from),
     all = [{ t: startMs, v: start }, ...way.map((f) => ({ t: f.atMs, v: toPixel(f.equity) }))],
     top = Math.max(...all.map((p) => p.v)),
@@ -50,7 +56,7 @@ export const Fall = memo(function Fall({ of: { from, way, startMs, endMs } }: { 
     y = (v: number): number => AIR + ((top - v) / tall) * (H - AIR * 2),
     line = all.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`).join('');
   return (
-    <svg className="race fall" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
+    <svg className={whole ? 'race' : 'race fall'} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
       <line x1={0} x2={W} y1={y(start)} y2={y(start)} />
       <path className="between" d={`${line}L${x(all.at(-1)!.t).toFixed(1)} ${y(start).toFixed(1)}L0 ${y(start).toFixed(1)}Z`} />
       <path className="mine" d={line} />

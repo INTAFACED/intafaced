@@ -30,7 +30,7 @@ export function Onward({ again = false }: { /** The trades may stand beside it, 
           onClick={() => {
             // The question stands on the chart of a trade it is about.
             if (!list.some((x) => x.market === market && isBare(x))) go('desk', bare.market);
-            theirs.show(true);
+            theirs.show(true, true);
           }}
         >
           <span>

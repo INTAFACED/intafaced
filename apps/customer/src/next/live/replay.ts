@@ -180,13 +180,15 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
       .run({ scenarioId: of.id, decisionB: againstIt(null, of.primaryMarket, of.positions.length), decisionA: null })
       .catch(() => null);
     if (!it?.ok || it.value.baseline.refused !== null) return null;
-    const { startEquity: from, endEquity: to } = it.value.baseline;
+    const { startEquity: from, endEquity: to } = it.value.baseline,
+      byMarket = new Map(it.value.priceByMarket?.map((one) => [one.symbol, one.pricePnlA]));
     return {
       from,
       to,
       traded: it.value.traderChangeBeforeFunding ?? null,
       closing: it.value.changed.refused === null ? it.value.differenceCents : null,
       trades: of.positions.length,
+      each: of.positions.map((one) => ({ of: one, made: byMarket.get(one.symbol) ?? null })),
       way: it.value.baseline.frames.map(({ atMs, equity }) => ({ atMs, equity })),
       startMs: of.startMs,
       endMs: of.endMs,

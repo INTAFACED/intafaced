@@ -138,7 +138,6 @@
       font-size: 11.5px;
     }
   }
-  /* On a lent account the ten minutes stand at the head, with their press right under them, and what is asked about today below a line. */
   /* The way down of the account that is asked about, under the sum it ended in. */
   & .race.fall {
     flex: none;
@@ -377,6 +376,10 @@
   }
   & .two .really {
     grid-template-columns: minmax(0, 1fr) 0 auto;
+  }
+  /* What it held then: the name leads, as in the table of the trades. */
+  & .stood > div:not(.heads) dt {
+    color: var(--fg);
   }
   & .two .mine :is(dt, dd:nth-of-type(1)) {
     color: var(--fg);
@@ -900,9 +903,6 @@
       padding-bottom: 0;
       overflow-y: auto;
       scrollbar-width: none;
-    }
-    & .race.fall:has(~ .lead) {
-      display: none;
     }
     /* The headline says the difference as well. */
     & .two:has(.really) .apart {

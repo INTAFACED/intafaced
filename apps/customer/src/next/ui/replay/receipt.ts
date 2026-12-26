@@ -26,6 +26,41 @@ export function theTrades(held: ReplayHeld, whose: 'Its' | 'its' | 'your' | 'the
   return `${whose === 'Its' ? 'Left' : 'left'} alone, ${them.replace('Its', 'its')}`;
 }
 
+/** One line of what the account held: a trade, those that find no room, or what no single trade explains (a fee, funding, what a liquidation kept). */
+export interface HeldRow {
+  readonly key: string;
+  readonly of: ReplayPosition | null;
+  readonly name: string;
+  readonly size: Dec | null;
+  readonly sum: Dec | null;
+}
+/**
+ * What it held when the ten minutes began. `made`: what each came to in them, and then the lines add up to what the account lost, to the cent. Without
+ * it, what each was worth, because whoever is still asked what they would do isn't told which one it was.
+ */
+export function heldRows(held: ReplayHeld, made: boolean, most: number): readonly HeldRow[] {
+  const known = held.each.every((one) => one.made !== null),
+    all = held.each
+      .map(({ of, made: by }) => ({ of, sum: made ? (known ? cents(by!) : null) : cents(mul(of.size, of.markPrice, 'half-up')) }))
+      .sort((l, r) => (l.sum && r.sum ? cmp(abs(r.sum), abs(l.sum)) : 0) || l.of.symbol.localeCompare(r.of.symbol)),
+    shown = all.length > most ? all.slice(0, most - 1) : all,
+    others = all.slice(shown.length),
+    total = (list: typeof all): Dec | null => list.reduce<Dec | null>((sum, one) => (sum && one.sum ? add(sum, one.sum) : null), '0'),
+    rows: HeldRow[] = shown.map(({ of, sum }) => ({ key: of.symbol, of, name: of.symbol, size: of.size, sum }));
+  if (others.length) rows.push({ key: 'others', of: null, name: `${others.length} more`, size: null, sum: total(others) });
+  const together = made ? total(all) : null,
+    rest = together && sub(displayedChange(held.to, held.from), together);
+  if (rest && cmp(rest, '0'))
+    rows.push({
+      key: 'rest',
+      of: null,
+      name: cmp(abs(rest), '0.05') > 0 ? 'Fees, funding and the rest' : 'Rounding',
+      size: null,
+      sum: rest,
+    });
+  return rows;
+}
+
 /** A negative fee is a rebate. Keep the rounded net and expose any cent left by the two displayed inputs. */
 export function fillTotals(gross: string, fee: string) {
   const net = cents(sub(gross, fee));

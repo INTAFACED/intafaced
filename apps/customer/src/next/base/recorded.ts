@@ -383,7 +383,7 @@ export const accountAsked = (at: number, who: string | null): boolean => {
     return false;
   }
 };
-/** Somebody pressed in another room to have this account asked: its desk does so once more, whatever it was asked before. */
+/** Somebody pressed in another room to try a stop on this account: its desk asks for one, whatever it was asked before. */
 let wished: number | null = null;
 export const askAccount = (at: number): void => void (wished = at);
 export function accountWished(at: number): boolean {

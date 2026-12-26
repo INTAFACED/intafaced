@@ -10,11 +10,12 @@ import { didBefore, FIRST, recordedDone, takeOver, type Came } from '../../../ba
 import { against, DEFAULT_MOVE, moveOf } from '../../../base/trade-risk';
 import type { Dec, Live, Market, Plug, Position } from '../../../plug';
 import type { Tried } from '../../../plug/copy';
+import type { ReplayHeld } from '../../../plug/replay';
 import { still } from '../../../base/known';
 import { clockTime } from '../../../base/shared';
-import { cash, price, useFeed, usePlug, useShell, val } from '../core';
-import { dateTime, pastOf, usd } from '../../replay/format';
-import { lostInThem, theTrades } from '../../replay/receipt';
+import { cash, price, tone, units, useFeed, usePlug, useShell, val } from '../core';
+import { coinOf, dateTime, pastOf, usd } from '../../replay/format';
+import { heldRows, lostInThem, theTrades } from '../../replay/receipt';
 import { Choice, StopPick } from './Decide';
 import { useKeysHere } from './keys';
 import { OwnNext, TakeAlong } from './Own';
@@ -112,7 +113,7 @@ function useLeads(p: Plug, theirs: Theirs, tried: Tried | null): boolean {
   useEffect(() => {
     if (found && Date.now() - opened.current < LATE_MS) lead(true);
   }, [found]);
-  return leads && found && !theirs.been && !theirs.lived && !tried && !!p.borrowed && p.borrowed.address === null;
+  return leads && found && !theirs.stops && !theirs.been && !theirs.lived && !tried && !!p.borrowed && p.borrowed.address === null;
 }
 function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs }) {
   const lost = lostInThem(held),
@@ -120,7 +121,9 @@ function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs 
     [did] = useState(didBefore);
   // They have decided about the recorded trade a moment ago. Here it says what the same would have come to, and nobody asks them again.
   if (did && lost && held?.closing) {
-    const same = pastOf(did === 'nothing' ? null : { kind: 'close_all' }, held.closing, true);
+    const same = pastOf(did === 'nothing' ? null : { kind: 'close_all' }, held.closing, true),
+      // The two sums of the headline, so that whoever takes one from the other finds it.
+      cost = sub(lost, held.closing);
     if (same.sum !== null)
       return (
         <>
@@ -129,13 +132,17 @@ function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs 
             You {did === 'nothing' ? 'did nothing' : 'closed'}. Here that {same.did}{' '}
             <span className={same.good ? 'pos' : 'neg'}>{usd(same.sum)}</span>.
           </h2>
-          <Fall of={held} />
           <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
-            {fault || `${theTrades(held, 'Its')} lost ${cash(lost)} in ten minutes.`}
+            {fault ||
+              `${theTrades(held, 'Its')} lost ${cash(lost)} in ten minutes.${
+                cmp(cost, '0') > 0 ? ` Closing ${held.trades === 1 ? 'it' : 'them'} cost ${cash(cost)}.` : ''
+              }`}
           </p>
           <button type="button" className="primary lead" disabled={turns} onClick={() => turn(did)}>
             {turns ? 'Opening…' : 'Watch these ten minutes'}
           </button>
+          <Stood held={held} made />
+          <Fall of={held} whole />
         </>
       );
   }
@@ -153,14 +160,34 @@ function Lead({ theirs: { began, held, turn, turns, fault } }: { theirs: Theirs 
           `Its worst ten minutes: ${dateTime(began!)}.`
         )}
       </h2>
-      {lost && held && <Fall of={held} />}
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
         {fault || `This desk goes back to ${at}. What would you have done?`}
       </p>
       <button type="button" className="primary lead" disabled={turns} onClick={() => turn()}>
         {turns ? 'Opening…' : 'Replay these ten minutes'}
       </button>
+      {held && <Stood held={held} />}
+      {lost && held && <Fall of={held} whole />}
     </>
+  );
+}
+/** What it held when they began, in the place where the two accounts stand once they are over. */
+function Stood({ held, made = false }: { held: ReplayHeld; /** They have decided, so it says which of them it was. */ made?: boolean }) {
+  return (
+    <dl className="two stood">
+      <div className="heads">
+        <dt>At {clockTime(held.startMs, 'device', { bare: true })}</dt>
+        <dd>Size</dd>
+        <dd>{made ? `By ${clockTime(held.endMs, 'device', { bare: true })}` : 'Value'}</dd>
+      </div>
+      {heldRows(held, made, 5).map(({ key, of, name, size, sum }) => (
+        <div key={key}>
+          <dt>{of ? `${coinOf(name)} ${of.side}` : name}</dt>
+          <dd>{size && units(size)}</dd>
+          <dd className={made ? tone(sum) : undefined}>{cash(sum, made)}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 /** What is asked about today: at the head of the panel, or under the ten minutes. */
@@ -397,12 +424,14 @@ export function Safe({ m }: { m: Market }) {
   if (!list) return null;
   const unread = list.some((x) => coverOf(x).is === 'unread'),
     leads = under && list.length > 0,
+    // One sentence and one press. A stop on what is open now comes once they have seen what a missing one has cost.
+    alone = leads && !!theirs.held,
     all = list.reduce((sum, x) => add(sum, moveOf(p.whatIf, x, against(x, DEFAULT_MOVE)).change ?? '0'), '0');
   return (
     <section ref={here} className="curtain" data-at="safe" tabIndex={-1} aria-label={askedOf(p)} onPointerDown={(e) => e.stopPropagation()}>
       <div className="curtainIn">
         {leads && <Lead theirs={theirs} />}
-        {r && asks ? (
+        {alone ? null : r && asks ? (
           <Bare
             key={r.market}
             under={leads}

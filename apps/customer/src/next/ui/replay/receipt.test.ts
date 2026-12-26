@@ -12,6 +12,7 @@ import {
   cents,
   displayedChange,
   fillTotals,
+  heldRows,
   lostInThem,
   marketRows,
   receiptView,
@@ -29,7 +30,7 @@ it('subtracts the same displayed balances on the chart and labels the cent left 
 
 // Catches: an offer that names another sum than the result it leads to, by a cent of rounding, and a gain that is offered as a loss.
 it('says of the trades the very sum that the result says of doing nothing', () => {
-  const held = { trades: 9, startMs: 0, endMs: 600_000, traded: '-33.2', closing: null, way: [] };
+  const held = { trades: 9, startMs: 0, endMs: 600_000, traded: '-33.2', closing: null, each: [], way: [] };
   expect(lostInThem({ ...held, from: '41575.693', to: '41542.5154' })).toBe('33.17');
   expect(lostInThem({ ...held, from: '100', to: '100.004', traded: '0.004' })).toBeNull();
   expect(lostInThem({ ...held, from: '100', to: '101', traded: '1' })).toBeNull();
@@ -38,7 +39,7 @@ it('says of the trades the very sum that the result says of doing nothing', () =
 
 // Catches: "its trades lost $1,623.54" about an account that lost $3,790.97, because it traded in the middle (a lent one on the beta, 27 Dec 2026).
 it('says that the sum is of trades left alone where the account itself came out elsewhere, or nobody knows where', () => {
-  const held = { trades: 4, startMs: 0, endMs: 600_000, closing: null, way: [], from: '91260.584', to: '89637.048' };
+  const held = { trades: 4, startMs: 0, endMs: 600_000, closing: null, each: [], way: [], from: '91260.584', to: '89637.048' };
   expect(lostInThem({ ...held, traded: '-3790.969688' })).toBe('1623.53');
   expect(theTrades({ ...held, traded: '-3790.969688' }, 'Its')).toBe('Left alone, its 4 trades');
   expect(theTrades({ ...held, traded: null }, 'your')).toBe('left alone, your 4 trades');
@@ -47,6 +48,58 @@ it('says that the sum is of trades left alone where the account itself came out 
   expect(tradedInThem({ ...held, traded: '-3790.969688' })).toBe('-3790.969688');
   expect(tradedInThem({ ...held, traded: '-1623.53605' })).toBeNull();
   expect(tradedInThem({ ...held, traded: null })).toBeNull();
+});
+
+// Catches: rows under "its 3 trades lost $1,000.01" that come to another sum, a trade that is left out without a word, and an answer given away to
+// somebody who is still asked what they would do.
+it('lists what the account held so that the lines come to its loss, and tells what each did only once somebody has decided', () => {
+  const of = (symbol: string, size: string, markPrice: string): ReplayPosition => ({
+    symbol,
+    side: 'long',
+    size,
+    entryPrice: markPrice,
+    markPrice,
+    margin: '1',
+    leverage: 10,
+    marginMode: 'cross',
+    unrealisedPnl: '0',
+    liquidationPrice: null,
+  });
+  const held = {
+    trades: 3,
+    startMs: 0,
+    endMs: 600_000,
+    traded: null,
+    closing: null,
+    way: [],
+    from: '5000',
+    to: '3999.991',
+    each: [
+      { of: of('SOL-PERP', '10', '60.5'), made: '-99.996' },
+      { of: of('BTC-PERP', '0.1', '49000'), made: '-900.004' },
+      { of: of('ETH-PERP', '1', '1500'), made: '0.5' },
+    ],
+  };
+  const lines = (made: boolean, most: number, one = held) => heldRows(one, made, most).map((row) => [row.name, row.size, row.sum]);
+  expect(lines(true, 5)).toEqual([
+    ['BTC-PERP', '0.1', '-900'],
+    ['SOL-PERP', '10', '-100'],
+    ['ETH-PERP', '1', '0.5'],
+    ['Fees, funding and the rest', null, '-0.51'],
+  ]);
+  expect(lines(true, 2)).toEqual([
+    ['BTC-PERP', '0.1', '-900'],
+    ['2 more', null, '-99.5'],
+    ['Fees, funding and the rest', null, '-0.51'],
+  ]);
+  expect(lines(false, 5)).toEqual([
+    ['BTC-PERP', '0.1', '4900'],
+    ['ETH-PERP', '1', '1500'],
+    ['SOL-PERP', '10', '605'],
+  ]);
+  // Nobody knows about one of them: then none is told, and nothing is put down to fees.
+  const unknown = { ...held, each: [{ ...held.each[0]!, made: null }, held.each[1]!] };
+  expect(lines(true, 5, unknown).map((row) => row[2])).toEqual([null, null]);
 });
 
 // Catches: the receipt passing a wrong row or column just because the net difference matches.

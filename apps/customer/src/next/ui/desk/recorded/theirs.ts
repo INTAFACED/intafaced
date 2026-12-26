@@ -30,7 +30,9 @@ import { useFeed, val } from '../core';
 export interface Theirs {
   /** The question stands on the chart. */
   readonly open: boolean;
-  show(on: boolean): void;
+  /** `stop`: they asked for that, so it stands at the head and not the ten minutes. */
+  show(on: boolean, stop?: boolean): void;
+  readonly stops: boolean;
   /** The stop they weigh, and for which trade. It stands on the account only once they press. */
   readonly weighs: { readonly market: MarketId; readonly stop: Dec } | null;
   weigh(next: { readonly market: MarketId; readonly stop: Dec } | null): void;
@@ -92,19 +94,20 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     book = plug.borrowed?.book ?? null,
     who = address ?? book,
     from = useMemo<ReplayFrom | null>(() => (key === null ? null : address ? { address } : book ? { book } : null), [key, address, book]);
-  const [opened, show] = useState<{ key: string | null; on: boolean }>({ key: null, on: false }),
+  const [opened, show] = useState<{ key: string | null; on: boolean; stop?: boolean }>({ key: null, on: false }),
     // Whoever has an account of their own is asked nothing. They find the line under the positions.
-    open = opened.key === key ? opened.on : key !== null && at !== null && visits && !accountAsked(at, who);
+    open = opened.key === key ? opened.on : key !== null && at !== null && visits && !accountAsked(at, who),
+    stops = opened.key === key && !!opened.stop;
   const set = useCallback(
-    (on: boolean) => {
+    (on: boolean, stop = false) => {
       if (at !== null) seenAccount(at, who);
-      show({ key, on });
+      show({ key, on, stop });
     },
     [key, at, who],
   );
   // They come from another room and asked for it there. An effect, because this desk may only have been out of sight.
   useEffect(() => {
-    if (at !== null && accountWished(at)) show({ key, on: true });
+    if (at !== null && accountWished(at)) show({ key, on: true, stop: true });
   }, [key, at]);
   // They have it before them now. A reload in the middle doesn't ask again what they have answered.
   const [looking, look] = useState<ReturnType<NonNullable<ReplayPart['ahead']>>>(LOOKING),
@@ -189,7 +192,7 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     () =>
       key === null
         ? null
-        : { open, show: set, weighs, weigh, began, held, been, lived, phase, again, why, renew, turn, turns, fault, today },
-    [key, open, set, weighs, began, held, been, lived, phase, again, why, renew, turn, turns, fault, today],
+        : { open, show: set, stops, weighs, weigh, began, held, been, lived, phase, again, why, renew, turn, turns, fault, today },
+    [key, open, set, stops, weighs, began, held, been, lived, phase, again, why, renew, turn, turns, fault, today],
   );
 }

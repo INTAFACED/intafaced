@@ -254,6 +254,8 @@ export interface ReplayHeld {
   /** How much better closing everything at their beginning would have come out, as the result says it. Null: nobody knows. */
   readonly closing: Dec | null;
   readonly trades: number;
+  /** Each of them as it stood at their beginning, and what its price made of it when nobody touched it. Null: nobody knows. */
+  readonly each: readonly { readonly of: ReplayPosition; readonly made: Dec | null }[];
   /** What it was worth on the way. */
   readonly way: readonly { readonly atMs: Time; readonly equity: Dec }[];
   readonly startMs: Time;
