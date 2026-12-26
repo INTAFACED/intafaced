@@ -1,5 +1,6 @@
 /** Adapt a live account to the same read-only questions a standalone client can ask. */
-import type { Dec, Live, Plug } from '../../plug.ts';
+import type { Live, Plug } from '../../plug.ts';
+import type { Line } from '../../plug/lines.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
 import { dayDate, shownZone } from '../shared.ts';
 import { oneLineOn } from '../one-line.ts';
@@ -68,8 +69,7 @@ function scoped(names: Shelf, text: string): boolean {
 }
 
 // The optional Money feed owns both exact figures. A higher personal savings goal is not an unpaid bill.
-type WithSavings = Plug & { safeMoney?: { status: Live<{ outsideSafe: Dec | null; billsTotal: Dec | null }> } };
-function billCover(p: WithSavings, now: number): QuestionFacts['cover'] {
+function billCover(p: Plug, now: number): QuestionFacts['cover'] {
   const saved = current(p.safeMoney?.status),
     bills = current(p.bills);
   if (
@@ -92,11 +92,12 @@ function billCover(p: WithSavings, now: number): QuestionFacts['cover'] {
 }
 
 function read(s: Seen, q: Question): Row {
-  const p: WithSavings = s.plug,
+  const p = s.plug,
     now = s.now();
   const who = current(p.who);
   const facts: QuestionFacts = { now };
-  let from: Live<unknown> | undefined;
+  let from: Live<unknown> | undefined,
+    line: Line | null = null;
   const privateRead = who?.as === 'person' && !who.next?.wallet && p.mode !== 'watching';
   if (privateRead) {
     const a = current(p.account);
@@ -114,8 +115,13 @@ function read(s: Seen, q: Question): Row {
       const walk = p.walkAway ?? p.leaving;
       from = walk;
       const shared = p.lines?.now.read();
-      facts.line = shared?.is === 'known' ? shared.value : null;
-      if (a && facts.positions && facts.orders && facts.dangers && (!shared || shared.is === 'known')) facts.walk = current(walk)?.walk;
+      line = shared?.is === 'known' ? shared.value : null;
+      facts.line = line;
+      if (facts.positions && facts.orders && facts.dangers && (!shared || shared.is === 'known')) {
+        // A summary can be current before the separate overnight check has loaded.
+        facts.walk = current(walk)?.walk;
+        facts.clearBook = !facts.positions.length && !facts.orders.length && !facts.dangers.length && current(p.holds)?.length === 0;
+      }
     }
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
@@ -124,13 +130,34 @@ function read(s: Seen, q: Question): Row {
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
     }
   }
+  const answer = answerQuestion(q, facts);
   const title =
     who?.as === 'visitor' && q.intent !== 'unknown'
       ? q.de
         ? 'Melde dich an, um dein Konto zu prüfen.'
         : 'Sign in to check your account.'
-      : sentence(answerQuestion(q, facts));
-  return { id: 'question', title, note: '', means: `question|${q.intent}`, word: null, thing: { is: 'step' }, off: null, acts: [], from };
+      : sentence(answer);
+  // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
+  const press = line?.press;
+  const stop =
+    line &&
+    line.button &&
+    answer.todo &&
+    answer.market &&
+    line.market === answer.market &&
+    press &&
+    'market' in press &&
+    press.market === line.market &&
+    ('open' in press
+      ? press.open === 'stop'
+      : press.do === 'protect' && press.target === 'keep' && press.stop !== 'none' && press.stop !== 'keep') &&
+    facts.positions?.some((p) => p.market === line.market && p.guardsRead === 'known') &&
+    s.host.prepareStop
+      ? line
+      : null;
+  const acts: Row['acts'] = stop ? [{ id: 'stop', title: answer.todo!, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
+  const means = `question|${q.intent}` + (stop ? '|' + stop.id + '|' + JSON.stringify(stop.press) : '');
+  return { id: 'question', title, note: '', means, word: null, thing: { is: 'step' }, off: null, acts, from };
 }
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */

@@ -507,3 +507,32 @@ it('does not certify an unread exit even when another position can be read', () 
   expect(box.read().rows[0]?.title).toContain('can’t tell');
   box.close();
 });
+
+// Catches: an old Add a stop button using a different live price by the time it is pressed.
+it('rejects a changed stop and never repeats a question as a trade', () => {
+  const line = (stop: string): import('../../plug/lines.ts').Line => ({
+    id: 'eth-stop',
+    moment: 'leave',
+    words: 'ETH has no stop.',
+    market: ETH.id,
+    stake: '15',
+    until: null,
+    button: 'Add a stop',
+    press: { do: 'protect', market: ETH.id, stop, target: 'keep' },
+  });
+  let shown = line('1400');
+  const prepareStop = vi.fn();
+  const plug = basePlug({
+    positions: live([{ ...ethPos, stop: null }]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: { ...live(shown), read: () => live(shown).read() } }),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
+  box.open('Can I sleep?');
+  const before = box.read().rows[0]!;
+  expect(before.acts?.[0]?.title).toBe('Add a stop');
+  shown = line('1450');
+  box.run(before);
+  expect(prepareStop).not.toHaveBeenCalled();
+  expect(box.read().review).toBeNull();
+  box.close();
+});

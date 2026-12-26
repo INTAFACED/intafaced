@@ -66,10 +66,33 @@ beforeEach(() => {
   plug = partial<Plug>({
     mode: 'test',
     who,
-    rest: answersFrom(partial<ToldReads>({ who, positions: none, paid, events, reach: NOW - 7 * DAY, now: () => NOW })),
+    rest: answersFrom(
+      partial<ToldReads>({
+        who,
+        positions: none,
+        account: cell<Account>(),
+        moves: none,
+        past: none,
+        paid,
+        events,
+        reach: NOW - 7 * DAY,
+        now: () => NOW,
+      }),
+    ),
     events,
     markets: cell(
-      known([partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true })]),
+      known([
+        partial<Market>({
+          id: 'ETH-PERP',
+          base: 'ETH',
+          quote: 'USDC',
+          name: 'Ethereum',
+          kind: 'perp',
+          group: 'crypto',
+          open: true,
+          sizeStep: '0.01',
+        }),
+      ]),
     ),
     positions: none,
     orders: none,
@@ -111,16 +134,20 @@ afterEach(() => {
   box.remove();
 });
 
+const opened = vi.fn();
+beforeEach(() => {
+  opened.mockClear();
+});
 function Home(): JSX.Element {
-  const cmd = useCommand({ plug, go: () => {}, room: () => {}, here: () => null });
-  return <Palette plug={plug} go={() => {}} cmd={cmd} home reviewing={false} />;
+  const cmd = useCommand({ plug, go: opened, room: () => {}, here: () => null });
+  return <Palette plug={plug} go={opened} cmd={cmd} home reviewing={false} />;
 }
 const DeskSearch = (): JSX.Element => <Commands initial="" {...useDeskReader()} />;
-const shell = { market: 'ETH-PERP', connected: true, popup: () => {}, go: () => {}, review: () => {}, tell: () => {} } as never;
+const shell = { market: 'ETH-PERP', connected: true, popup: () => {}, go: () => {}, review: opened, tell: () => {} } as never;
 const SCREENS: Readonly<Record<string, () => JSX.Element>> = {
   Home: () => <Home />,
   phone: () => (
-    <Dock plug={plug} open={() => {}} under={false} covered={false} here={null} room="home" visit={() => {}} box={{ current: box }} />
+    <Dock plug={plug} open={opened} under={false} covered={false} here={null} room="home" visit={() => {}} box={{ current: box }} />
   ),
   desk: () => (
     <Engine.Provider value={plug}>
@@ -303,4 +330,61 @@ test.each(['Home', 'desk', 'phone'])('on %s a spoken-style fee question has one 
   expect(says()).toContain('ETH has no stop');
   type('Bin ich sicher?');
   expect(says()).not.toMatch(/\$[0-9]|^Ja/);
+});
+
+// Catches: an empty account depending on the overnight calculation, an unrounded loss, or Enter doing more than opening Home's stop.
+test.each(['Home', 'desk', 'phone'])('on %s a safety answer prepares the same stop only on an explicit press', (screen) => {
+  const line = cell<import('../plug/lines.ts').Line | null>(known(null));
+  const trades = cell<readonly import('../plug.ts').Position[]>(known([]));
+  const draft = { do: 'protect', market: 'ETH-PERP', stop: '1430', target: 'keep' } as const;
+  plug.positions = trades;
+  plug.lines = partial<NonNullable<Plug['lines']>>({ on: true, now: line });
+  plug.money!.activity = () => ({
+    ...cell(
+      known(
+        partial<import('../plug/money.ts').Activity>({
+          sums: partial<import('../plug/money.ts').Sums>({ earned: '-1.032275728' }),
+          gaps: [],
+        }),
+      ),
+    ),
+    older: async () => false,
+  });
+  const type = on(screen);
+  type('am i safe?');
+  expect(says()).toContain('Yes. You have no open trades or orders.');
+  act(() => trades.set({ is: 'old', value: [], at: 0 }));
+  expect(says()).not.toContain('Yes');
+  type('how much did I lose today?');
+  expect(says()).toContain('You lost $1.03 today, costs included.');
+  act(() => {
+    trades.set(
+      known([partial<import('../plug.ts').Position>({ market: 'ETH-PERP', guardsRead: 'known', stop: null, size: '1', side: 'long' })]),
+    );
+    line.set(
+      known<import('../plug/lines.ts').Line>({
+        id: 'no-stop',
+        moment: 'leave',
+        words: 'ETH has no stop. A bad night could cost you $20.',
+        button: 'Add a stop',
+        press: draft,
+        market: draft.market,
+        stake: '20',
+        until: null,
+      }),
+    );
+  });
+  type('Am I safe?');
+  expect(says()).toContain('No. ETH has no stop.');
+  const buttons = Array.from(document.querySelectorAll('button')).filter((b) => b.textContent?.includes('Add a stop'));
+  expect(buttons).toHaveLength(1);
+  expect(opened).not.toHaveBeenCalled();
+  const input = document.querySelector<HTMLInputElement>('[role=combobox], .inksearch input')!;
+  act(() => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  expect(opened).toHaveBeenCalledTimes(1);
+  expect(opened.mock.calls[0]![0]).toMatchObject(
+    screen === 'desk' ? draft : { k: 'exit', market: draft.market, what: 'stop', at: draft.stop },
+  );
 });
