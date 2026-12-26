@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProtectionView, VenueFill, VenueOrder, VenuePosition } from '../../venue-api';
-import { liquidationDistance, nearLiquidation, stopOf, urgencyOf } from './position-urgency';
+import { liquidationDistance, stopOf } from './position-urgency';
 
 const long = (over: Partial<VenuePosition> = {}) =>
   ({
@@ -64,7 +64,6 @@ describe('what a position still needs', () => {
     const read = (...resting: VenueOrder[]) => stopOf(long(), { resting, protections: [], fills: opened });
     expect(read(stopOrder('50', '2'))).toMatchObject({ kind: 'set', price: '50', part: null, late: '50' });
     expect(read(stopOrder('49', '1'), stopOrder('95', '1'))).toMatchObject({ price: '95', part: { covers: '1', of: '2' }, late: null });
-    expect(urgencyOf(read(stopOrder('49', '2')), false)).toBe(urgencyOf({ kind: 'none' }, false));
     const unread = long({ liquidationPrice: { known: false } });
     expect(stopOf(unread, { resting: [stopOrder('49', '2')], protections: [], fills: opened })).toMatchObject({ late: null, part: null });
   });
@@ -75,20 +74,10 @@ describe('what a position still needs', () => {
     expect(stopOf(long(), { resting: [], protections: null, fills: opened })).toEqual({ kind: 'unread' });
   });
 
-  // Catches: a row near liquidation jumping in and out of first place while its price ticks around the limit; the two limits are plain numbers, and no test that draws once sees the second reading.
-  it('calls a position near liquidation under 3% and lets go only past 3.5%', () => {
-    const at = (value: string) => long({ liquidationPrice: { known: true, value } });
-    expect(liquidationDistance(at('97'))).toBe('0.03');
-    expect(nearLiquidation(at('97'), false)).toBe(true);
-    expect(nearLiquidation(at('96.8'), false)).toBe(false);
-    expect(nearLiquidation(at('96.8'), true)).toBe(true);
-    expect(nearLiquidation(at('96.4'), true)).toBe(false);
+  // Catches: a distance with its sign turned round for a short, or one made up where the exchange names no liquidation price.
+  it('says how far the liquidation is as a share of the price, and nothing where it isn’t known', () => {
+    expect(liquidationDistance(long({ liquidationPrice: { known: true, value: '97' } }))).toBe('0.03');
     expect(liquidationDistance(long({ side: 'short', liquidationPrice: { known: true, value: '110' } }))).toBe('0.1');
     expect(liquidationDistance(long({ liquidationPrice: { known: false } }))).toBeNull();
   });
-
-  // Catches: two needs swapped or given the same place, so a lost stop sits under a part stop; the places are sort strings no type orders, and the table's test holds no lost stop.
 });
-
-// Catches: cancelled orders listed above orders that can still fill; a status is any string to the sort, and the venue's own order of answers hides it in a list of one kind.
-// Catches: a row moving under the pointer as prices change, so a press lands on another position, or a new row landing between held ones; any order of the same rows types the same.

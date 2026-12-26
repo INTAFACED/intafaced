@@ -1038,6 +1038,22 @@ export const venueExitFailed = defineEvent(
   'A stop or target typed with a resting entry could not be set, or could not close what filled past its price. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
 );
 
+export const venueAutoTopUpEnded = defineEvent(
+  'trade',
+  'venue_auto_top_up',
+  'closed',
+  1,
+  z.object({
+    endKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    symbol: z.string().min(1).max(64),
+    /** The exchange never said what became of a transfer that was under way. */
+    unanswered: z.boolean(),
+    endedAt: z.string().datetime({ offset: true }),
+  }),
+  'Automatic top-up left the app, and one that was switched on for this trade has ended: nothing goes into it by itself any more. svc-trade publishes before it writes the end down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per trade.',
+);
+
 export const venueUrgentNotice = defineEvent(
   'trade',
   'venue_urgent_notice',
@@ -1418,6 +1434,7 @@ export const EVENT_CATALOG = {
   venueProfitLockReady,
   venueExitFailed,
   venueUrgentNotice,
+  venueAutoTopUpEnded,
 } as const;
 
 export type EventCatalog = typeof EVENT_CATALOG;

@@ -20,7 +20,7 @@ vi.mock('./ui/desk', async () => {
         seat = useContext(born.entry!.DeskSeat),
         entry = useContext(born.entry!.DeskEntry);
       // what a box of the desk finds when it measures itself
-      useLayoutEffect(() => void (born.seen = document.documentElement.style.display || 'shown'), []);
+      useLayoutEffect(() => void (born.seen = document.getElementById('film-held') ? 'held' : 'shown'), []);
       return (
         <main
           data-desk={n}
@@ -182,10 +182,10 @@ const here = () => location.pathname + location.search + location.hash;
 it('whoever comes from the film sits at the desk, and the words are gone from the address', async () => {
   const film = `${DESK}&from=film&place=history&exit=target&layout=2`;
   // The head script hides the page for them. It is shown together with the desk, and before the desk measures itself.
-  document.documentElement.style.display = 'none';
+  document.head.append(Object.assign(document.createElement('link'), { id: 'film-held' }));
   await arrive(film, 'a visitor');
   expect(born.seen).toBe('shown');
-  expect(document.documentElement.style.display).toBe('');
+  expect(document.getElementById('film-held')).toBeNull();
   expect(here()).toBe('/trade/futures');
   expect(stands()?.dataset).toMatchObject({ desk: '1', under: 'false', seat: 'flow history', searches: 'false' });
   expect(stands()?.dataset['market']).toBeUndefined();

@@ -8,8 +8,9 @@ import { RUN_BY_OTHERS, SUB_ACCOUNTS, factsOf, type Facts, type Sight } from './
 import { NONE, judge, nextAt, type Calls, type Judged, type Late, type Past } from './judge';
 import { biggest, eachNight } from './nights';
 import { begin, lateRing, lookAgain, reached, showWatch, unreadRing, type Ended, type Gap, type Session } from './ring';
+import type { WorstDay } from './rows';
 import { WORDS } from './say';
-import { HOUR, abs, shortName, text, type Amount, type Dec, type MarketId, type Time } from './sums';
+import { DAY, HOUR, abs, shortName, text, type Amount, type Dec, type MarketId, type Time } from './sums';
 
 export type Reading = Omit<Sight, 'until' | 'known'>;
 /** Why there is none. After the last two the one from before is no longer current, and nobody leaves on it. */
@@ -28,6 +29,8 @@ export interface Source {
   ended(): readonly Ended[];
   /** Past prices by the hour, the oldest first. Asking is what fetches them. Null: still on their way. Empty: the exchange has none. */
   hours(id: MarketId): readonly PublicCandle[] | null;
+  /** The worst day of a coin in the past year. Asking is what fetches it. Null: still on its way, or there is none. */
+  worstDay?(id: MarketId): WorstDay | null;
   /** The lowest and the highest price between two moments. Null: nobody traded there. */
   between(id: MarketId, from: Time, to: Time): Promise<{ low: Amount; high: Amount } | null>;
   /** Every single price comes with its news: what is agreed can't wait for the next look. */
@@ -230,7 +233,25 @@ export function openNight(source: Source, clock: () => Time = Date.now): Night {
     new Set(
       f.blind || !f.money ? [] : pastOfAll(f).flatMap(([id, list]) => (list === null || (list.length > 0 && !tried.has(id)) ? [id] : [])),
     );
-  const judged = (f: Facts): Judged => judge(f, session?.on ? session.calls : NONE, { ears: hears, late, unread: unreadOf(f) });
+  /**
+   * The stops the app offers, by the same rule: worked out for the next 24 hours, as "Am I safe?" does (`live/risk/walk.ts`), and not for the
+   * time until somebody comes back. One trade has one stop, wherever somebody asks.
+   */
+  function stopsFor(f: Facts, { all }: Judged): Pick<Parameters<typeof judge>[2], 'worstDay' | 'first'> {
+    const bare = all.flatMap(({ what, market }) => (what === 'no stop' && market !== null ? [market] : []));
+    const worst = bare.flatMap((id) => {
+      const days = source.worstDay?.(id) ?? null;
+      return days === null ? [] : [[id, days] as const];
+    });
+    const worstDay = worst.length > 0 ? Object.fromEntries(worst) : null;
+    return { worstDay, first: judge({ ...f, until: f.now + DAY }, NONE, { ears: false, rings: false, worstDay }).repairs };
+  }
+  function judged(f: Facts): Judged {
+    const calls = session?.on ? session.calls : NONE;
+    const how = { ears: hears, late, unread: unreadOf(f) };
+    const j = judge(f, calls, how);
+    return !j.all.some(({ price }) => price != null) ? j : judge(f, calls, { ...how, ...stopsFor(f, j) });
+  }
   function see(): { f: Facts; j: Judged; account: PublicAccount } | NoReading {
     try {
       const reading = source.read();

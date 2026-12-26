@@ -98,7 +98,7 @@ function useAccount(exchange: Exchange, address: string | null) {
   const [current, keep] = useState<{ address: string; night: Night } | null>(null);
   useEffect(() => {
     if (address === null) return;
-    const source = follow(exchange, address);
+    const source = follow(exchange, address, { days: true });
     const night = openNight(source, exchange.clock);
     keep({ address, night });
     return () => {

@@ -1,3 +1,4 @@
+import { madeInCents } from '../../../base/total.ts';
 import { EquityCurve } from './Equity';
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Candle, Market, MarketId } from '../../../plug';
@@ -89,19 +90,22 @@ export function Strip({ m }: { m: Market }) {
           </b>
         </div>
       )}
-      {q &&
-        info.map(([label, value], i) => {
-          // A replay has no 24h change, index, funding rate, volume or open interest — omit instead of repeating "Unknown".
-          if (p.replayAt !== undefined && i !== 1) return null;
-          return i === 3 ? (
-            <NextFunding key={label} m={m} />
-          ) : (
-            <div key={label} className={'stat stat' + i}>
-              <small>{label}</small>
-              <b>{value}</b>
-            </div>
-          );
-        })}
+      {q && (
+        <div className="stats">
+          {info.map(([label, value], i) => {
+            // A replay has no 24h change, index, funding rate, volume or open interest — omit instead of repeating "Unknown".
+            if (p.replayAt !== undefined && i !== 1) return null;
+            return i === 3 ? (
+              <NextFunding key={label} m={m} />
+            ) : (
+              <div key={label} className={'stat stat' + i}>
+                <small>{label}</small>
+                <b>{value}</b>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <More />
       {pos && (
         <button className={'stripPos' + (urgent ? ' urgent' : '')} onClick={() => popup(p.mode === 'watching' ? 'account' : { edit: pos })}>
@@ -109,7 +113,7 @@ export function Strip({ m }: { m: Market }) {
           <span className={pos.side === 'long' ? 'pos' : 'neg'}>
             {pos.side} {units(pos.size)} · {pos.leverage}×
           </span>
-          <b className={tone(pos.profit)}>{cash(pos.profit, true)}</b>
+          <b className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</b>
           {pos.room != null && (
             <b className={urgent ? 'warn' : 'muted'}>
               {urgent ? '⚠ ' : ''}Liq. {pct(pos.room, 1, false)}

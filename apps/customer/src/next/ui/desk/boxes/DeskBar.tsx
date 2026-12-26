@@ -1,6 +1,6 @@
 // Which desk, how many charts, one more box: the three things a hand wants from above.
 import { useState } from 'react';
-import { base, Icon, useShell, usePlug, val } from '../core';
+import { base, Icon, useShell } from '../core';
 import { parts, useBench, useDesk } from './Boxes';
 import { asItCame, charts, COUNTS, drop, keepAs, READY, rename, TOLD, touched, type Box, type SetUp } from './desks';
 import { Glimpse, WHY } from './Glimpse';
@@ -9,38 +9,29 @@ import { keys } from '../../../base/keys';
 
 /** The small picture of a desk with `n` charts. */
 function Cells({ n }: { n: number }) {
-  const cols = ({ 4: 2, 6: 3, 8: 4, 9: 3 } as Record<number, number>)[n] ?? Math.min(4, n),
-    rows = Math.ceil(n / cols);
+  const cols = ({ 4: 2, 5: 2, 6: 3, 7: 3, 8: 4, 9: 3, 10: 5 } as Record<number, number>)[n] ?? Math.min(4, n),
+    rows = Math.ceil(n / cols),
+    first = n % cols || cols;
   return (
     <svg width="30" height="20" viewBox="0 0 30 20" aria-hidden>
       {Array.from({ length: n }, (_, i) => {
-        const r = Math.floor(i / cols),
-          inRow = r === rows - 1 ? n - r * cols : cols,
+        const r = i < first ? 0 : 1 + Math.floor((i - first) / cols),
+          inRow = r ? cols : first,
+          at = r ? (i - first) % cols : i,
           w = (30 - (inRow - 1) * 1.5) / inRow,
           h = (20 - (rows - 1) * 1.5) / rows;
-        return <rect key={i} x={(i % cols) * (w + 1.5)} y={r * (h + 1.5)} width={w} height={h} rx="1" fill="currentColor" opacity=".42" />;
+        return <rect key={i} x={at * (w + 1.5)} y={r * (h + 1.5)} width={w} height={h} rx="1" fill="currentColor" opacity=".42" />;
       })}
     </svg>
   );
 }
 export function useCharts() {
-  const { store } = useBench(),
-    p = usePlug(),
-    { market } = useShell();
+  const { store } = useBench();
   return (n: number) => {
     const d = store.read().desk,
-      quotes = val(p.quotes.read()),
-      shown = new Set([market, ...charts(d).map((id) => d.boxes[id]!.market)]);
-    // The next markets: the person's own list first, then the most traded.
-    const more = [
-      ...(val(p.watchlist.read()) ?? []),
-      ...(val(p.markets.read()) ?? [])
-        .filter((m) => m.open && m.kind === 'perp')
-        .sort((a, b) => Number(quotes?.[b.id]?.volume24h ?? 0) - Number(quotes?.[a.id]?.volume24h ?? 0))
-        .map((m) => m.id),
-    ].filter((m, i, all) => !shown.has(m) && all.indexOf(m) === i);
-    const step = d.boxes[charts(d)[0] ?? '']?.chosen as object | undefined;
-    store.count(n, (i): Box => ({ kind: 'chart', link: 0, market: more[i] ?? market, chosen: step, hand: true }));
+      step = d.boxes[charts(d)[0] ?? '']?.chosen as object | undefined;
+    // Which market a new one shows, the desk finds (`filled`): what is open first, then the most traded.
+    store.count(n, (): Box => ({ kind: 'chart', link: 0, market: null, chosen: step }));
   };
 }
 function Charts({ close }: { close: () => void }) {

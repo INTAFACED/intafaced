@@ -1,3 +1,4 @@
+import { madeInCents } from '../../../base/total.ts';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
@@ -100,7 +101,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
                 {units(pos.size)} {m.base}
               </Pair>
               <Pair name="Open P&L">
-                <b className={tone(pos.profit)}>{cash(pos.profit, true)}</b>
+                <b className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</b>
               </Pair>
               <Pair name="Entry">{price(pos.entry, m)}</Pair>
               <Pair name="Mark">{price(pos.mark, m)}</Pair>
@@ -521,6 +522,18 @@ function OrderTicket({ m, orderLine }: TicketProps) {
           ? DESK_URGENCY_RANK.forced
           : DESK_URGENCY_RANK['safe-money']
         : null;
+  /** What the order does, in one sentence. While something is still to be allowed it stands above that: nobody says yes to an order they haven't read. */
+  const does =
+    byLoss && v?.size && loss ? (
+      <LossLine
+        side={side}
+        coin={m.base}
+        size={units(v.size)}
+        at={price(t.stopValue, m)}
+        cost={cash(round(abs(loss), 2, 'ceil'))}
+        edit={changeStop}
+      />
+    ) : null;
   const showTicketLine = useDeskTicketGate(ticketLineRank);
   const line = showTicketLine ? candidateLine : null;
   const shownImpact = showTicketLine ? candidateImpact : null;
@@ -940,7 +953,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             <Pair name="Available">{cash(t.a.free)}</Pair>
             {pos && (
               <Pair name="Open P&L">
-                <span className={tone(pos.profit)}>{cash(pos.profit, true)}</span>
+                <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>
               </Pair>
             )}
             {v && <Pair name="After reserve">{cash(v.after.free)}</Pair>}
@@ -974,7 +987,10 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 'Enter a size to review.'
               )
             ) : !emptySize && t.issue && dollars(t.issue) ? (
-              dollars(t.issue)
+              <>
+                {t.next && does && <span className="does">{does}</span>}
+                {dollars(t.issue)}
+              </>
             ) : t.warning && dollars(t.warning) ? (
               dollars(t.warning)
             ) : !t.next && shownImpact ? (
@@ -1007,16 +1023,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
                 )}
               </>
             ) : byLoss ? (
-              v?.size && loss && !t.next ? (
-                <LossLine
-                  side={side}
-                  coin={m.base}
-                  size={units(v.size)}
-                  at={price(t.stopValue, m)}
-                  cost={cash(round(abs(loss), 2, 'ceil'))}
-                  edit={changeStop}
-                />
-              ) : null
+              t.next ? null : (
+                does
+              )
             ) : t.protect && !selected ? (
               t.when != null || t.kind === 'limit' ? (
                 'Stop waits for a fill'

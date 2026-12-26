@@ -165,6 +165,9 @@ const OWN_WORDS: Readonly<Record<string, string>> = {
   'trade.email_proof_required': 'Confirm your email address first. Nothing was sent.',
   'trade.venue_session_needed': 'Allow trading in this tab first. Nothing was sent.',
   'trade.venue_session_key_gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
+  // Theirs asks for a field that only a program can send.
+  'trade.venue_stop_left_open':
+    'This would leave your position with less stop than it has now. Set the new stop first, or take the stop off where the position stands. Nothing was sent.',
   // Theirs names an order by its id.
   'trade.venue_whole_close_taken':
     'What rests already closes all of this position, so this order can’t go next to it. Nothing was sent. Review it again.',

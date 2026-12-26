@@ -7,6 +7,7 @@ import { backIn, type Turn } from './back-in.tsx';
 import { Digits } from './digits.tsx';
 import type { AtDoor, DoorPart, In } from './index.tsx';
 import { Again, Head, Icon, Main, Refusal, Secret, submit, SAFE, useOrder, type Enter } from './parts.tsx';
+import { typed } from './typed.ts';
 
 /** An address, a phone number or a handle, in one field. */
 function NameField({
@@ -60,7 +61,7 @@ function Name({
   turn,
   gotIn,
 }: AtName & { /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean }): JSX.Element {
-  const [name, setName] = useState(''),
+  const [name, setName] = useState(() => typed.name),
     [password, setPassword] = useState(''),
     [by, choose] = useState<'code' | 'password'>('code'),
     { no, waits, give, clear } = useOrder(enter),
@@ -83,7 +84,16 @@ function Name({
             ? 'With the password of your account.'
             : 'We send you a code. No password needed.'}
       </Head>
-      <NameField value={name} set={type(setName)} wrong={no?.field === 'name'} busy={busy} first={!secret} />
+      <NameField
+        value={name}
+        set={type((v) => {
+          typed.name = v;
+          setName(v);
+        })}
+        wrong={no?.field === 'name'}
+        busy={busy}
+        first={!secret}
+      />
       {secret ? (
         <Secret
           label="Password"
@@ -146,7 +156,10 @@ function Name({
 
 /** Making an account begins like signing in, with an address and a code: only the right code says whether the address is new. */
 function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.Element {
-  const [email, setEmail] = useState(() => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? ''),
+  const [email, setEmail] = useState(
+      // Typed under "Sign in" a moment ago, it doesn't have to be typed again. A handle or a number makes no account.
+      () => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? (typed.name.includes('@') ? typed.name : ''),
+    ),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
   return (
@@ -159,6 +172,7 @@ function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.E
         value={email}
         set={(v) => {
           clear();
+          typed.name = v;
           setEmail(v);
         }}
         wrong={no?.field === 'name'}
@@ -465,7 +479,9 @@ export function Step({
     default:
       return (
         <form className="dr-soon" onSubmit={submit(() => void enter({ do: 'step back' }))}>
-          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>Looking whether you are known here already.</Head>
+          <Head title={part === 'new' ? 'Create your account' : 'Sign in'}>
+            {(at.at === 'outside' && at.said) || 'One moment. If you are known here already, there is nothing to type.'}
+          </Head>
           <button type="submit" className="press quiet">
             {part === 'new' ? 'Use your email' : 'Sign in another way'}
           </button>

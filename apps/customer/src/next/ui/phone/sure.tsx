@@ -1,5 +1,5 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
-import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
@@ -25,7 +25,6 @@ import {
 } from '../columns/kit.tsx';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
-import { topUpRows } from '../columns/top-up.ts';
 import { isOut } from '../columns/can.ts';
 import { amountIs, useAsked, useFirst, waitsFor } from '../columns/money-asked.ts';
 import { useMust } from '../columns/must.ts';
@@ -116,7 +115,6 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
   const v = r?.preview,
     sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
-    tops = v ? topUpRows(draft, m, v) : null,
     stop = reviewStop(draft, v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -184,9 +182,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
               )
             : null}
           {past.target ? fact(STOP_SAYS.since, <span className={tone(past.target)}>{makes(past.target)}</span>) : null}
-          {tops ? (
-            tops.map(([name, value]) => <Fragment key={name}>{fact(name, value)}</Fragment>)
-          ) : own ? (
+          {own ? (
             <>
               <div className="fct head">
                 <span>Your money</span>

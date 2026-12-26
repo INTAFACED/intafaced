@@ -34,3 +34,18 @@ it('calls our own exchange the exchange in what a service says', () => {
   // Raw dotted service codes are turned into plain copy.
   expect(said('trade.unknown_service_code')).not.toContain('trade.unknown_service_code');
 });
+
+// Catches: "send removesStop to take it off" under a cancel, which no person can do.
+it('names only what a person can press where a cancel would leave less stop', () => {
+  const code = 'trade.venue_stop_left_open',
+    message =
+      'cancelling this would leave the long position on ETH-PERP with less stop than it has now: place the new stop first, or send removesStop to take it off. Nothing was sent';
+  for (const words of [
+    refusedAs({ ok: false, reason: 'refused', code, message } as never).words,
+    notSent({ kind: 'refused', code, message, beforeWallet: true })?.words,
+  ]) {
+    expect(words).toContain('less stop than it has now');
+    expect(words).toMatch(/Nothing was sent\.$/);
+    expect(words).not.toContain('removesStop');
+  }
+});

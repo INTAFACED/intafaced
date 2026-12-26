@@ -236,7 +236,6 @@
       "src/venue/agent-key-confined.test.ts": 2795,
       "src/venue/agent-order-calls.test.ts": 1716,
       "src/venue/agent-orders.test.ts": 3154,
-      "src/venue/auto-top-up.test.ts": 5144,
       "src/venue/balance-watch.test.ts": 10150,
       "src/venue/breakeven.test.ts": 1514,
       "src/venue/builder-fee-versions.pg.test.ts": 3877,

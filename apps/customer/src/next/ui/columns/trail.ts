@@ -55,8 +55,8 @@ export type Page =
   /** An open trade of their own, as a link for somebody else. */
   | { k: 'share'; market: MarketId }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
-  /** The money behind a trade that has its own. `self`: it goes in by itself. */
-  | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take' | 'self'; amount?: Dec; top?: { at?: Dec; each?: Dec; most?: Dec } }
+  /** The money behind a trade that has its own. */
+  | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take'; amount?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
   /** `title`: what it is about, where nothing was done. */
   | { k: 'told'; words: string; good: boolean; title?: string }

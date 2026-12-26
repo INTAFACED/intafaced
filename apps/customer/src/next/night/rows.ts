@@ -300,6 +300,8 @@ function had({ pos, mark, open, outs, what }: Row): Amount | null {
 }
 /** Each step is a fifth nearer than the one before, and the nearest is half a percent away. */
 const STEPS = 14;
+/** Wide stops leave an eighth of the money free. If they took all of it, the next small trade would turn the answer from yes to no. */
+const LEFT_FREE = 8n;
 function priceAt(r: Row, step: number): Amount | null {
   const { market, pos, mark } = r;
   const dir = BigInt(pos.dir);
@@ -314,16 +316,23 @@ function priceAt(r: Row, step: number): Amount | null {
 /**
  * The stops that repair everything on the same money, all of them set together: next to the ones that are there, else in place of them.
  * When coin `worstDay` history is provided, starts bare trades from `min(0.5 × worst day, 0.85 × room)` and shrinks all missing stops
- * together by one common factor until the whole pot holds in a crash; if no such set holds, falls back to today's proposal.
+ * together by one common factor until the whole pot holds in a crash with a part of its money left free, else with all of it; if no such
+ * set holds, falls back to today's proposal.
+ * `first`: stops that were worked out for a longer time. They are the ones here too, and only the money that is missing is worked out again.
  */
-export function repairsOf(pot: Pot, fits: Facts['fits'], worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Repairs {
+export function repairsOf(
+  pot: Pot,
+  fits: Facts['fits'],
+  worstDay?: Readonly<Record<MarketId, WorstDay>> | null,
+  first?: ReadonlyMap<MarketId, Repair>,
+): Repairs {
   const { rows, money } = fitted(pot, fits);
   const missing = rows.filter(({ what }) => what !== null);
   const kept = total(
     rows.filter(({ what }) => what === null),
     takesAtWorst,
   );
-  const inDanger = (all: readonly Leg[]): Amount => kept + sum(all.map((l) => takes(l))) - money;
+  const inDanger = (all: readonly Leg[], most = money): Amount => kept + sum(all.map((l) => takes(l))) - most;
   const legOf = (r: Row, price: Amount, loose: readonly Loose[]): Leg => {
     // The exchange rounds the last price of a stop, and may round it away from the person.
     const worst = toStep(r.market, mul(price, ONE - BigInt(r.pos.dir) * MOST), r.pos.dir === 1 ? 'down' : 'up');
@@ -332,6 +341,12 @@ export function repairsOf(pot: Pot, fits: Facts['fits'], worstDay?: Readonly<Rec
   const old = ({ loose, outs }: Row): readonly Loose[] => [...loose, ...outs];
   /** So many old ones are only weighed roughly, and one more would change that. They go. */
   const many = (r: Row): boolean => old(r).length > ONE_BY_ONE;
+  const given = missing.map((r) => first?.get(r.open.market));
+  if (given.length > 0 && !given.includes(undefined)) {
+    const legs = missing.map((r, i) => legOf(r, given[i]!.price, given[i]!.instead ? [] : old(r)));
+    const by = new Map(missing.map((r, i): [MarketId, Repair] => [r.open.market, given[i]!]));
+    if (missing.every((r, i) => ahead(r.pos, r.mark, given[i]!.price))) return { by, short: max(0n, inDanger(legs)) };
+  }
   const insteadModes = missing.some((r) => old(r).length > 0) ? [false, true] : [false];
 
   // Widest joint stops up to `min(0.5 × worst day, 0.85 × room)` shrunk by one common factor until the pot holds.
@@ -356,13 +371,17 @@ export function repairsOf(pot: Pot, fits: Facts['fits'], worstDay?: Readonly<Rec
           if (r.forced !== null && dir * (nearer - r.forced) <= 0n) return null;
           return nearer;
         };
-        for (const instead of insteadModes) {
+        for (const [instead, most] of insteadModes.flatMap((mode) => [
+          [mode, money - money / LEFT_FREE] as const,
+          [mode, money] as const,
+        ])) {
           if (!instead && missing.some(many)) continue;
           const holdsAt = (factor: Amount): Amount[] | null => {
             const prices = missing.map((r, i) => priceAtFactor(r, i, factor));
             if (prices.includes(null)) return null;
             const valid = prices as Amount[];
-            return inDanger(missing.map((r, i) => legOf(r, valid[i]!, instead ? [] : old(r)))) <= 0n ? valid : null;
+            const legs = missing.map((r, i) => legOf(r, valid[i]!, instead ? [] : old(r)));
+            return inDanger(legs, most) <= 0n ? valid : null;
           };
           const full = holdsAt(ONE);
           if (full !== null) {
@@ -406,7 +425,8 @@ export function repairsOf(pot: Pot, fits: Facts['fits'], worstDay?: Readonly<Rec
   const all = missing.map((r): Leg | null => {
     // What is there comes in time, and only a crash is too much for it.
     if (r.fell.length > 0) return { ...r, outs: r.fell, loose: r.loose.filter((x) => !r.fell.includes(x)) };
-    const price = priceAt(r, 0);
+    // Alone on its money no price holds, only a smaller trade would. Then the wide one is still the better stop (`offeredStop`).
+    const price = (rows.length === 1 ? wideTarget(r, worstDay) : null) ?? priceAt(r, 0);
     if (price === null) return null;
     by.set(r.open.market, { price, instead: many(r) });
     return legOf(r, price, many(r) ? [] : old(r));

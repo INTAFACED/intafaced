@@ -125,7 +125,7 @@ export async function readyToTrade(page) {
   // "Waiting for account" and "Still checking that you can trade" leave it asleep.
   const next = ticket(page)
     .locator('.orderAction button.cta[type="button"]')
-    .filter({ hasNotText: /^Waiting for your wallet$/ });
+    .filter({ hasNotText: /^(Waiting for your wallet|Allowing .+…|Agreeing to the fee…)$/ });
   const ready = ticket(page).locator('button[type="submit"]:enabled');
   // A first order asks for Loss. After a reload the remembered coin unit also starts blank.
   // Choose dollars for this unsent draft, as on the original $1,000 account with $100 suggested.
@@ -435,8 +435,8 @@ export async function allowStops({ page, button, stops }) {
   page.on('request', watch);
   await stops.click();
   await expect.poll(() => sent.length, { timeout: 30_000, message: 'the wallet’s yes is sent' }).toBeGreaterThan(0);
-  // Its words change to "Waiting for your wallet" while it is under way.
-  const step = ticket(page).getByRole('button', { name: /^(Waiting for your wallet|Allow stops)/ });
+  // Its words change to "Allowing stops…" or "Waiting for your wallet" while it is under way.
+  const step = ticket(page).getByRole('button', { name: /^(Waiting for your wallet|Allowing stops…|Allow stops)/ });
   await expect(step, 'the stops are allowed').toHaveCount(0, { timeout: 30_000 });
   page.off('request', watch);
   expect(sent, 'the permission for stops sends itself and no order').toEqual(['submit']);

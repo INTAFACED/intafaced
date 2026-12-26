@@ -24,6 +24,7 @@ import { accountStanding, accountTurn, watchAccountTurns } from '../../shared/ac
 import type { ApiResult } from '../../shared/api';
 import type { Account, Event, Fill, Guard, Live, Order, Past, Point, Position, Range, Who } from '../plug';
 import { exitTold, type Trade } from './figures';
+import { tradesInCents } from './money/cents';
 import { HOLE, holed, isDollar } from './money/past';
 import { firedOf, orderFill } from './orders/guards';
 import { isVenueOrderStatus, type VenueOrderStatus } from './orders/order-status';
@@ -405,13 +406,15 @@ export const positions: Live<readonly Position[]> = live(whose, (get) => {
   const rules = orNull(get(ownListing)) ?? [];
   const { up } = get(venueStatus);
   return map(held, (rows) =>
-    rows.map((one) =>
-      positionOf(
-        one,
-        open,
-        'value' in sums ? (sums.value.get(one.symbol) ?? null) : null,
-        rules.find((market) => market.symbol === one.symbol),
-        up,
+    tradesInCents(
+      rows.map((one) =>
+        positionOf(
+          one,
+          open,
+          'value' in sums ? (sums.value.get(one.symbol) ?? null) : null,
+          rules.find((market) => market.symbol === one.symbol),
+          up,
+        ),
       ),
     ),
   );

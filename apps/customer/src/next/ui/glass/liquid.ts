@@ -93,7 +93,7 @@ void main(){ float m=how.z*2.6+4.; vec2 half_=box.zw*.5; p=a*(half_+m); vec2 q=b
 /** how: radius, darkness, lift, edge */
 const PANE_F = `#version 300 es
 precision highp float; in vec2 p; in vec2 at; flat in vec4 b; flat in vec4 c; flat in vec4 h; flat in float s; out vec4 o;
-uniform sampler2D clear,clear2,frost,frost2; uniform vec2 screen; uniform vec2 lamp; uniform float k,far; uniform vec3 fill,rimc;
+uniform sampler2D clear,clear2,frost,frost2; uniform vec2 screen; uniform vec2 lamp; uniform float k,far; uniform vec3 fill,rimc; uniform bool cssRim;
 const float N=2.5;
 // Only a corner is round: everywhere else the distance is the plain one.
 float sd(vec2 q,vec2 e,float r){ q=abs(q)-e+r; if(min(q.x,q.y)<=0.) return max(q.x,q.y)-r; return pow(pow(q.x,N)+pow(q.y,N),1./N)-r; }
@@ -116,7 +116,7 @@ void main(){
   float dark=h.y*(1.-.45*pow(bev,1.6)); col=mix(col,fill,dark); col=mix(col,c.rgb,c.a);
   // Light falls from above, a little towards the pointer. The rim catches it there, and once more on the far side, as a real edge does.
   vec2 l=normalize(vec2(-.42,-.90)+(lamp-(at/screen))*vec2(.55,.35)); float face=dot(g,l);
-  float rim=smoothstep(1.55*k,.15*k,abs(-d-.75*k)); float lit=.10+.80*pow(max(face,0.),2.2)+.34*pow(max(-face,0.),3.);
+  float rim=cssRim?0.:smoothstep(1.55*k,.15*k,abs(-d-.75*k)); float lit=.10+.80*pow(max(face,0.),2.2)+.34*pow(max(-face,0.),3.);
   vec3 edge=mix(rimc,c.rgb*1.15,min(1.,c.a*5.)); col+=rim*lit*edge*.62; col+=pow(bev,2.2)*c.rgb*c.a*1.5; col+=pow(bev,3.2)*(.055*max(face,0.)+.028*max(-face,0.))*vec3(.85,.93,1.);
   col+=(1.-smoothstep(0.,e.y*2.,p.y+e.y))*.012; col+=(rnd(gl_FragCoord.xy)-.5)*.010;
   float a=in_+shade*(1.-in_); o=vec4(col*in_*s,a*s);
@@ -353,7 +353,7 @@ export class Liquid {
       flow: of(this.prog.flow, 'size', 't', 'calm', 'hue', 'upto', 'ink', 'base'),
       soft: of(this.prog.soft, 's', 'step'),
       ground: of(this.prog.ground, 's', 's2', 'grain', 'far'),
-      pane: of(this.prog.pane, 'clear', 'clear2', 'frost', 'frost2', 'screen', 'lamp', 'k', 'far', 'fill', 'rimc'),
+      pane: of(this.prog.pane, 'clear', 'clear2', 'frost', 'frost2', 'screen', 'lamp', 'k', 'far', 'fill', 'rimc', 'cssRim'),
     };
     gl.useProgram(this.prog.soft);
     gl.uniform1i(this.at.soft['s']!, 0);
@@ -395,6 +395,10 @@ export class Liquid {
       this.tex.push({ t, f, w: 0, h: 0 });
     }
     this.watch = new Watch(gl);
+    // One canvas pixel can span seven screen pixels on a wide software renderer.
+    // Keep the refraction in the liquid and let the page draw just the thin rim at full resolution.
+    canvas.toggleAttribute('data-css-rim', this.watch.software);
+    gl.uniform1i(this.at.pane['cssRim']!, Number(this.watch.software));
     if (this.watch.software) this.step = STEPS.length - 1;
     this.size();
     this.sizes = new ResizeObserver(() => {

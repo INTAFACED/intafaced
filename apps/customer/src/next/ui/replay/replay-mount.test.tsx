@@ -301,6 +301,37 @@ test('Desktop renders cleanly on createReplayPlug without infinite re-renders', 
   expect(document.body.textContent ?? '').not.toMatch(/damaged|Saved layout unavailable/i);
 });
 
+// Catches: the second position disappears from the charts while both markets are changing.
+test('the desktop race shows both markets at the current step, then the leading market on the receipt', async () => {
+  mockReducedMotion(false);
+  // Hold the first frame. An async act can otherwise run the whole ten seconds before the first assertion.
+  vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+  const result = makeResult('692.15', '3550', '4242.15', '647.5', '100');
+  await act(async () => {
+    root.render(
+      <OutcomeView
+        phone={false}
+        ownAccount={false}
+        scenario={SCENARIO}
+        result={result}
+        lastDecision={{ kind: 'close_all' }}
+        running={false}
+        onTryAgain={() => {}}
+      />,
+    );
+  });
+  const titles = () => [...document.querySelectorAll('.rp-mini-pane .title')].map((title) => title.textContent);
+  expect(titles()).toEqual([expect.stringContaining('BTC · 1m$49,199'), expect.stringContaining('ETH · 1m$3,100')]);
+  expect(document.querySelectorAll('.rp-race-side .rp-chart-box')).toHaveLength(2);
+  const choose = [...document.querySelectorAll<HTMLButtonElement>('.rp-m-row')].find((row) => row.textContent?.includes('ETH'))!;
+  await act(async () => choose.click());
+  expect(titles()[0]).toContain('ETH · 1m$3,100');
+  const skip = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Skip to receipt')!;
+  await act(async () => skip.click());
+  expect(document.querySelectorAll('.rp-done-right .rp-chart-box')).toHaveLength(1);
+  expect(document.querySelector('.rp-done-right')?.textContent).toContain('BTC · 1m$48,900');
+});
+
 test('reduced motion opens the receipt immediately and honors own-vs-borrowed wording without "Adds up to the cent"', async () => {
   mockReducedMotion(true);
   const winning = makeResult('692.15', '3550', '4242.15', '647.5', '100');

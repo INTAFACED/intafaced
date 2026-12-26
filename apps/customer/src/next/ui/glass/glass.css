@@ -336,6 +336,11 @@ body {
   min-height: 0;
   animation: rise 0.62s var(--ease) backwards;
 }
+.pool[data-css-rim] ~ .glass .pane {
+  box-shadow:
+    inset 0 1px rgba(var(--t3), calc(0.18 * var(--on))),
+    inset 0 0 0 1px rgba(var(--t3), calc(0.1 * var(--on)));
+}
 @keyframes rise {
   from {
     --on: 0;

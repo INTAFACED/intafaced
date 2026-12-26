@@ -776,6 +776,9 @@ if(document.body)start();else addEventListener('DOMContentLoaded',start);
 
 const TRY_COOKIE = 'intafaced_try';
 const TRY_SCRIPT_PATH = '/__beta/try.js';
+/** An empty sheet that comes late, as `apps/customer/nginx.conf` sends it: whoever comes from the film sees its last picture until the app's own stands. */
+const HOLD_SHEET_PATH = '/hold.css';
+const HOLD_SHEET_MS = 3_000;
 export const TRY_DAYS = 2;
 const TRY_FILE = /^(?:\/[\w-][\w.-]*)+\.(\w+)$/;
 const TRY_TYPES = {
@@ -1223,6 +1226,11 @@ export function frontApp({
       req.resume();
       res.writeHead(204, { 'cache-control': 'no-store' });
       return res.end();
+    }
+    if (pathname === HOLD_SHEET_PATH) {
+      req.resume();
+      const late = setTimeout(() => send(res, 200, TRY_TYPES.css, ''), HOLD_SHEET_MS);
+      return void res.on('close', () => clearTimeout(late));
     }
     if (pathname === TRY_SCRIPT_PATH) {
       const of = readTry(dir, new URL(req.url, PUBLIC_ORIGIN).searchParams.get('try'));

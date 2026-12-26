@@ -302,6 +302,30 @@ export function exchange() {
     return accepted(gone);
   }
 
+  /** Whether each cancel that was asked for said that a stop goes. */
+  const cancels: boolean[] = [];
+  /** The service's own rule (`assertStopKept`): a cancel that leaves less of a position under a stop has to say so. */
+  function losesStop(gone: readonly Partial<Intent>[]): boolean {
+    const ids = new Set(gone.map((one) => one.venueClientOrderId));
+    return [...size].some(([symbol, held]) => {
+      const stops = [...orders.values()].filter(
+        (o) =>
+          live(o) &&
+          o.symbol === symbol &&
+          o.reduceOnly &&
+          !o.waitsForEntry &&
+          o.trigger?.role === 'stop_loss' &&
+          (o.side === 'sell') === held > ZERO,
+      );
+      const cover = (some: readonly VenueOrder[]) =>
+        min(
+          some.reduce((all, o) => add(all, dec(o.remaining)!), ZERO),
+          abs(held),
+        );
+      return cover(stops.filter((o) => !ids.has(o.venueClientOrderId ?? '') && !ids.has(o.venueOrderId ?? ''))) < cover(stops);
+    });
+  }
+
   /** How each market is set for the next trade in it. */
   const settings = new Map<string, { leverageBps: number; marginMode: 'cross' | 'isolated' }>();
   const settingOf = (symbol: string) => settings.get(symbol) ?? { leverageBps: 50_000, marginMode: 'cross' as const };
@@ -516,8 +540,29 @@ export function exchange() {
       return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});
     },
     orderByClientId: async (_owner: string, id: string) => (state.settle && state.named ? as(orders.get(id) ?? null) : lost),
-    prepare: async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) =>
-      ok(keep(intent.actionKey ?? intent.clientOrderKey ?? actionKey, intent, reviewedAt)),
+    prepare: async ({
+      intent,
+      actionKey,
+      reviewedAt,
+      removesStop,
+    }: {
+      intent: Intent;
+      actionKey: string;
+      reviewedAt?: string;
+      removesStop?: boolean;
+    }) => {
+      if (intent.kind === 'cancel_orders') {
+        cancels.push(removesStop === true);
+        if (removesStop !== true && losesStop(intent.orders!))
+          return {
+            ok: false as const,
+            reason: 'refused' as const,
+            code: 'trade.venue_stop_left_open',
+            message: 'cancelling this would leave the position with less stop than it has now. Nothing was sent',
+          };
+      }
+      return ok(keep(intent.actionKey ?? intent.clientOrderKey ?? actionKey, intent, reviewedAt));
+    },
     createProtection: async (one: {
       symbol: string;
       kind: string;
@@ -698,6 +743,7 @@ export function exchange() {
     faults,
     /** What a page asks them itself. */
     asked: { venue: venue as never, api },
+    cancels,
     orders,
     took,
     priceTo,

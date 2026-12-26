@@ -563,14 +563,7 @@ function body(p: Any, at: number): JSX.Element {
       return <ExitForm id={p.id} market={p.market} what={p.what} {...(p.at ? { first: p.at } : {})} at={at} />;
     case 'margin':
       return (
-        <MarginForm
-          id={p.id}
-          market={p.market}
-          {...(p.way ? { way: p.way } : {})}
-          {...(p.amount ? { amount: p.amount } : {})}
-          {...(p.top ? { top: p.top } : {})}
-          at={at}
-        />
+        <MarginForm id={p.id} market={p.market} {...(p.way ? { way: p.way } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
       );
     case 'close':
       return <CloseForm id={p.id} market={p.market} {...(p.share ? { share: p.share } : {})} at={at} />;

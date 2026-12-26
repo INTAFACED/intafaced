@@ -6,15 +6,17 @@
  */
 import { REPLAY_LOOKUP, REPLAY_OWN, REPLAY_RUN, REPLAY_SCENARIO, REPLAY_SCENARIOS } from '@intafaced/contracts/trade-replay-procedures';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import type { Known, Live } from '../plug';
+import type { Known, Live, Time } from '../plug';
 import type {
   ReplayAddressResult,
   ReplayCallResult,
   ReplayDecision,
+  ReplayFrom,
   ReplayLookupOptions,
   ReplayOwnOwner,
   ReplayPart,
 } from '../plug/replay';
+import { cell, type Cell } from './cell';
 import { derive, type Store } from './store';
 
 const POLL_MS = 500;
@@ -104,6 +106,40 @@ async function pollLookup(
   return { ok: false, words: 'The lookup ended without a result. Try again.' };
 }
 
+/** The exchange keeps what it found for this visitor for fifteen minutes. After this long it is asked for again. */
+const BEGUN_KEPT_MS = 10 * 60_000;
+/** These say something about the account, so asking again a moment later finds the same. Everything else says that nobody could look. */
+const NONE: ReadonlySet<string> = new Set(['nothing_there', 'no_window', 'too_old']);
+
+/** A search that was begun before somebody asked. It goes on without anybody looking, and whoever asks takes it over where it stands. */
+interface Begun {
+  readonly key: string;
+  readonly job: Promise<ReplayCallResult<ReplayAddressResult>>;
+  readonly began: Cell<Time | null>;
+  readonly tell: Set<(phase: string) => void>;
+  phase: string;
+  /** When it ended with something to show, or to say about the account. */
+  endedAt: number | null;
+  failed: boolean;
+}
+const keyOf = (from: ReplayFrom): string => ('book' in from ? `book:${from.book}` : from.address.toLowerCase());
+
+function takeOver(begun: Begun, opts?: ReplayLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>> {
+  const { onProgress, signal } = opts ?? {};
+  if (onProgress) {
+    if (begun.phase) onProgress(begun.phase);
+    begun.tell.add(onProgress);
+  }
+  const left = new Promise<ReplayCallResult<ReplayAddressResult>>((resolve) => {
+    const go = () => resolve({ ok: false, words: 'Lookup was cancelled.' });
+    if (signal?.aborted) go();
+    else signal?.addEventListener('abort', go, { once: true });
+  });
+  return Promise.race([begun.job, left]).finally(() => {
+    if (onProgress) begun.tell.delete(onProgress);
+  });
+}
+
 export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<ReplayOwnOwner>): ReplayPart {
   // A new client gets a new scope. Duplicating a tab must not copy a previous scenario's visitor.
   let visitor: string | undefined;
@@ -111,10 +147,29 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
   let compatible = false;
   const updating = { ok: false as const, words: 'Replay is waiting for an updated calculation service. Try again later.' };
   const visitorToken = () => (visitor ??= crypto.randomUUID());
+  let begun: Begun | null = null;
+  const stands = (from: ReplayFrom): Begun | null =>
+    begun?.key === keyOf(from) && !begun.failed && (begun.endedAt === null || Date.now() - begun.endedAt < BEGUN_KEPT_MS) ? begun : null;
   const ownOwner: Live<ReplayOwnOwner> | undefined = owner
     ? derive((get): Known<ReplayOwnOwner> => ({ is: 'known', value: get(owner), at: 0 }))
     : undefined;
-  return {
+  const search = (from: ReplayFrom, opts?: ReplayLookupOptions) => {
+    const token = visitorToken();
+    const startBody = 'book' in from ? { visitor: token, book: from.book } : { visitor: token, address: from.address };
+    return pollLookup(
+      {
+        start: () => api().call(REPLAY_LOOKUP, startBody),
+        poll: () => api().call(REPLAY_LOOKUP, { visitor: token }),
+        cancel: () => {
+          void api()
+            .call(REPLAY_LOOKUP, { visitor: token, cancel: true })
+            .catch(() => {});
+        },
+      },
+      opts,
+    );
+  };
+  const part: ReplayPart = {
     ...(ownOwner ? { ownOwner } : {}),
     async scenarios() {
       const res = await api().call(REPLAY_SCENARIOS, {});
@@ -129,22 +184,48 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
       if (!res.ok) return { ok: false, words: errorWords(res.message) };
       return { ok: true, value: res.data.scenario };
     },
+    ahead(from) {
+      const same = stands(from);
+      if (same) return same.began;
+      const one: Begun = {
+        key: keyOf(from),
+        began: cell<Time | null>(),
+        tell: new Set(),
+        phase: '',
+        endedAt: null,
+        failed: false,
+        job: (async (): Promise<ReplayCallResult<ReplayAddressResult>> => {
+          if (!compatible) {
+            const list = await part.scenarios();
+            if (!list.ok) return list;
+          }
+          return search(from, {
+            onProgress: (phase) => {
+              one.phase = phase;
+              for (const tell of one.tell) tell(phase);
+            },
+          });
+        })()
+          .catch(() => ({ ok: false as const, words: errorWords(undefined) }))
+          .then((found) => {
+            one.endedAt = Date.now();
+            one.failed = !found.ok || (!found.value.ok && !NONE.has(found.value.failure));
+            one.began.set(
+              found.ok && !one.failed
+                ? { is: 'known', value: found.value.ok ? found.value.scenario.startMs : null, at: one.endedAt }
+                : { is: 'unknown', why: found.ok && !found.value.ok ? found.value.words : found.ok ? '' : found.words },
+            );
+            return found;
+          }),
+      };
+      begun = one;
+      return one.began;
+    },
     async fromAddress(from, opts) {
+      const same = stands(from);
+      if (same) return takeOver(same, opts);
       if (!compatible) return updating;
-      const token = visitorToken();
-      const startBody = 'book' in from ? { visitor: token, book: from.book } : { visitor: token, address: from.address };
-      return pollLookup(
-        {
-          start: () => api().call(REPLAY_LOOKUP, startBody),
-          poll: () => api().call(REPLAY_LOOKUP, { visitor: token }),
-          cancel: () => {
-            void api()
-              .call(REPLAY_LOOKUP, { visitor: token, cancel: true })
-              .catch(() => {});
-          },
-        },
-        opts,
-      );
+      return search(from, opts);
     },
     async ownAccount(opts) {
       if (!compatible) return updating;
@@ -229,4 +310,5 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
       return { ok: true, value: res.data };
     },
   };
+  return part;
 }

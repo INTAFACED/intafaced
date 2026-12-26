@@ -10,6 +10,7 @@ export function isPublicTestAgentKeySeed(seed: string | null | undefined): boole
 const OWNER_AGENT_PREFIXES: ReadonlyArray<readonly [kind: string, prefix: string]> = [
   ['protections', 'intafaced protection key'],
   ['spot-orders', 'intafaced spot order key'],
+  // No longer given out, but one from before may still be listed at the exchange.
   ['auto-top-up', 'intafaced auto top-up key'],
   ['grid-bots', 'intafaced grid bot key'],
   ['recurring-buys', 'intafaced recurring buy key'],

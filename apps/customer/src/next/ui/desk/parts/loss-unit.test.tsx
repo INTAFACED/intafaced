@@ -161,6 +161,16 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter a loss in dollars');
     await type('50');
     expect(submit().disabled).toBe(false);
+    // Catches: somebody asked to allow trading and to agree to a fee over an order that nothing on the screen describes.
+    const allowed = plug.who;
+    plug.who = live({ as: 'person', name: 'TEST', blocked: 'Permission needed', next: { words: 'Allow trading', start: async () => {} } });
+    await draw('new', live([]));
+    expect(box.querySelector('.orderAction small')?.textContent).toMatch(
+      /^Buys 16 SOL\. If SOL falls to 97\.00, it sells for a loss of about \$50, fees included\.Permission needed$/,
+    );
+    expect(box.querySelector('.orderAction .cta')?.textContent).toBe('Allow trading');
+    plug.who = allowed;
+    await draw('new', live([]));
     expect(box.querySelector('.profile')?.textContent).toContain('−$50.00');
     expect(box.querySelector('.levels [data-price="97"]')?.textContent).toContain('−$50.00');
     await press('.orderAction .cta');

@@ -1,8 +1,8 @@
 import type { VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { toTokenUnits } from '../venue-wallet/venue-account-api';
-import { exactUnits, nativeCurrency, transferCalldata } from '../wallet/transfer';
+import { exactUnits, nativeCurrency } from '../wallet/transfer';
 
-import type { ChainReadMethod, WalletTransaction } from './provider-client';
+import type { ChainReadMethod } from './provider-client';
 
 export type ChainRead = (method: Exclude<ChainReadMethod, 'eth_getTransactionReceipt'>, params: unknown[]) => Promise<unknown>;
 
@@ -50,10 +50,6 @@ export async function readWalletFunds(read: FundsRead, route: VenueDepositRoute,
   };
 }
 
-function depositCall(route: VenueDepositRoute, owner: string, units: bigint) {
-  return { from: owner, to: route.token, data: transferCalldata(route.address, units), value: '0x0' };
-}
-
 type FeeRead = (method: 'eth_estimateGas' | 'eth_gasPrice', params: unknown[]) => Promise<unknown>;
 
 export async function estimateCallFee(
@@ -96,11 +92,6 @@ export function checkDeposit(input: {
   if (input.fee.known && input.fee.units > input.funds.gas.units)
     return { ok: false, stop: { kind: 'gas_short', fee: input.fee, balance: input.funds.gas.amount } };
   return { ok: true, units };
-}
-
-export function depositTransaction(route: VenueDepositRoute, owner: string, units: bigint, nonce: number): WalletTransaction {
-  const call = depositCall(route, owner, units);
-  return { chainId: route.chainId, to: call.to, data: call.data, value: call.value, nonce };
 }
 
 export async function readNonce(read: ChainRead, owner: string): Promise<number | null> {

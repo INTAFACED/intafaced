@@ -2,7 +2,7 @@
 import { act, useInsertionEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi, type Mock } from 'vitest';
-import { letSee } from '../../base/first-picture.ts';
+import { HELD, letSee } from '../../base/first-picture.ts';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { NOT_YET, still } from '../../base/known.ts';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, WhatIf, Who } from '../../plug.ts';
@@ -334,7 +334,7 @@ it.each([true, false])('stands in its place at once when it is the first picture
     useInsertionEffect(letSee, []);
     return children;
   }
-  if (first) document.documentElement.style.display = 'none';
+  if (first) document.head.append(Object.assign(document.createElement('link'), { id: HELD }));
   try {
     act(() =>
       root.render(
@@ -355,7 +355,7 @@ it.each([true, false])('stands in its place at once when it is the first picture
       ),
     );
     const sheet = box.querySelector<HTMLElement>('.sh')!;
-    expect(document.documentElement.style.display).toBe('');
+    expect(document.getElementById(HELD)).toBeNull();
     expect(sheet.hasAttribute('data-still')).toBe(first);
     expect(document.activeElement).toBe(sheet);
     if (first) {
