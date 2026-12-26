@@ -719,7 +719,7 @@ function Coming({
           <Item key={x.id} to={x.page} className={`soon${x.until ? ' timed' : ''}`}>
             {x.face}
             <span className="name">
-              {x.name}
+              <span>{x.name}</span>
               {x.at && x.market ? (
                 <small>
                   <Level m={x.market} at={x.at} />

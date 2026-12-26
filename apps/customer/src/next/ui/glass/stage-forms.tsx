@@ -300,8 +300,12 @@ export function TradeForm({
     go = (): void => {
       if (draft && ready) ask(draft);
     };
-  const far = (p: string | null): string | null =>
-      p && p !== 'none' && from && isDec(p) ? `${pct(abs(sub(div(p, from, 'half-up'), '1')), 1, false)} away` : null,
+  const far = (p: string | null): string | null => {
+      if (!p || p === 'none' || !from || !isDec(p)) return null;
+      const way = abs(sub(div(p, from, 'half-up'), '1'));
+      // Further than ten times the price nobody reads the figure any more, and it would run out of its box.
+      return cmp(way, '10') > 0 ? 'over 1,000% away' : `${pct(way, 1, false)} away`;
+    },
     near = (s: 'long' | 'short'): Dec =>
       mark && m ? toStep(mul(mark, s === 'long' ? '0.98' : '1.02', 'half-up'), m.priceStep(mark), 'half-up') : '',
     brings = atStop(v),
