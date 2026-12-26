@@ -1116,7 +1116,7 @@
   }
   & .cta {
     min-height: 32px;
-    padding-block: 5px;
+    padding: 5px 10px;
     width: 100%;
     border-radius: var(--corner);
   }
