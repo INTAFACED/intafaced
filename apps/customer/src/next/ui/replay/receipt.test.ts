@@ -3,6 +3,7 @@ import { add, mul, sub } from '../../base/dec';
 import type {
   ReplayFrame,
   ReplayFutureOutcome,
+  ReplayHeld,
   ReplayPosition,
   ReplayRunResult,
   ReplayScenarioPublic,
@@ -65,7 +66,7 @@ it('lists what the account held so that the lines come to its loss, and tells wh
     unrealisedPnl: '0',
     liquidationPrice: null,
   });
-  const held = {
+  const held: ReplayHeld = {
     trades: 3,
     startMs: 0,
     endMs: 600_000,
