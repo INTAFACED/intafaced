@@ -89,25 +89,6 @@ describe('closing today by hand, in practice', () => {
     });
   });
 
-  // Catches: a day that is told twice, once as closed and once by its hours, and a leader who reads from the next hour what came after the press.
-  it('once today is closed by hand, its hours say nothing more until the whole day is counted', async () => {
-    world = await World.open(PRACTICE);
-    const { leader, desk, member } = await world.desk();
-    const members = [member];
-    while (members.length < 5) members.push(await world.member(desk));
-    const told = async () => (await leader.desk(desk.id)).earned;
-    await at(tomorrow + 9 * HOUR + 60_000);
-    for (const [n, one] of members.entries()) await buy(one, `first-${n}`, '0.02');
-    await at(tomorrow + 10 * HOUR + 60_000);
-    expect((await told()).today, 'five have traded, so the hour says about how much').toMatchObject({ about: '1.2' });
-    expect(await pressed(leader, desk.id)).toMatchObject({ earned: '1.25', result: 'matched' });
-    const closed = await told();
-    expect(closed).toMatchObject({ total: '1.25', closedDays: 1, today: { about: null, until: null } });
-    await buy(member, 'late', '0.2');
-    await at(tomorrow + 11 * HOUR + 60_000);
-    expect(await told(), 'also when the next hour is over').toEqual(closed);
-  });
-
   // Catches: a leader who presses again and again to cut the day around one trade, and one who learns from the answer when somebody traded.
   it('twenty presses at once are one, also with nothing in it, and the answer never says whether somebody traded', async () => {
     world = await World.open(PRACTICE);

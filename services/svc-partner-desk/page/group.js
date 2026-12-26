@@ -370,7 +370,8 @@ export function makeGroup() {
         [
           g.trading,
           'trade',
-          g.feeSigned > g.trading
+          // Who trades is told once a day is closed. Before that nobody is "ready": they may have traded long ago.
+          desk.earned.closedDays && g.feeSigned > g.trading
             ? more(
                 g.feeSigned - g.trading,
                 g.trading ? '1 more is ready.' : '1 is ready.',
