@@ -98,7 +98,7 @@ function world() {
     },
     watch: () => () => undefined,
   });
-  const seen = { orders: true, watched: true, foreign: [] as string[] };
+  const seen = { orders: true, watched: true, borrowed: false, foreign: [] as string[] };
   const reading = <T>(read: () => T) => ({ read: (): Reading<T> => ({ value: read(), at: T0 }), watch: () => () => undefined });
   const rules = createRules({
     whose: () => 'me',
@@ -116,6 +116,7 @@ function world() {
     ours: (id) => !seen.foreign.includes(id),
     became: async (id) => x.orders.get(id) ?? null,
     watched: () => seen.watched,
+    borrowed: () => seen.borrowed,
   });
   const press = async (draft: Draft) => {
     const made = await running(tab.review(draft));
@@ -163,6 +164,16 @@ describe('done for now', () => {
       expect.stringMatching(/^No new trades until .* 2 waiting orders cancelled\.$/),
     ]);
     expect(at(x).sort()).toEqual(['40000', '60000']);
+  });
+
+  // Catches: somebody trying it on a borrowed account, and then finding their own one closed for new trades without a word.
+  it('says on a borrowed account that it holds for their own as well', () => {
+    const { rules, seen } = world(),
+      own = 'It holds for your own account too.',
+      asked = () => [rules.before({ do: 'done', until }), rules.before({ do: 'rule', dayLoss: { most: '500', hard: true } })];
+    for (const { takes } of asked()) expect(takes).not.toContain(own);
+    seen.borrowed = true;
+    for (const { takes } of asked()) expect(takes.at(-1)).toBe(own);
   });
 
   // Catches: "3 cancelled" while one of them filled first or still waits.

@@ -51,6 +51,8 @@ export interface RulesDeps {
   became(id: string): Promise<Pick<VenueOrder, 'status' | 'filled'> | null>;
   /** INTAFACED may cancel for this person while they are away. */
   watched(): boolean;
+  /** A borrowed account stands in place of theirs. What they set there holds for them, so for their own account as well. */
+  borrowed(): boolean;
 }
 type RuleOrder = Extract<RestOrder, { do: 'rule' }>;
 interface Swept {
@@ -62,6 +64,7 @@ interface Swept {
 const NO_WALLET = 'Connect the wallet you trade with first.';
 const UNREAD = 'Your limits can’t be read right now, so nothing is changed. Try again in a moment.';
 const SILENT = 'No answer came, so it may count already. Look at your limits before you try again.';
+const OWN_TOO = 'It holds for your own account too.';
 const LOOKS = 5;
 const LOOK_MS = 500;
 
@@ -82,7 +85,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
   const seen = () => ({ now: Date.now(), orders: valueOf(deps.orders), positions: valueOf(deps.positions), names });
 
   const no = (refused: string): Before => ({ refused, takes: [] });
-  const yes = (...takes: string[]): Before => ({ refused: null, takes });
+  const yes = (...takes: string[]): Before => ({ refused: null, takes: deps.borrowed() ? [...takes, OWN_TOO] : takes });
 
   function before(order: RestOrder): Before {
     if (order.do !== 'rule' && order.do !== 'done') return no('That can’t be done here.');
