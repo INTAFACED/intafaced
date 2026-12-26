@@ -64,7 +64,7 @@ Left alone, it runs on this computer's clock; `aheadMs` puts the venue ahead of 
 
 ## Candles
 
-`setCandles(venue.world, 'BTC', '1h', rows)` gives it a past, and after `play(venue.world, 'BTC', '1h')` the mark follows them as you move the clock: open, low, high, close, with every stop on the way. Without that, candles come from the trades that happened.
+`setCandles(venue.world, { coin: 'BTC', interval: '1h', rows })` gives it a past, and after `play(venue.world, 'BTC', '1h')` the mark follows them as you move the clock: open, low, high, close, with every stop on the way. Without that, candles come from the trades that happened.
 
 ## Does it find anything?
 

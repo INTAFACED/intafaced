@@ -1,7 +1,8 @@
 /* oxlint-disable typescript/no-explicit-any -- the exchange answers in open JSON, and a wrong answer is what these tests hand in */
 import { throughout } from '@intafaced/feature-test-kit';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { request } from 'node:http';
+import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 import { DAY, Trader } from '../support/trader.js';
 import { World } from '../support/world.js';
 
@@ -115,6 +116,23 @@ it('every refusal has its name at the top, also outside a written call', async (
   );
   await refused(await fetch(`${w.service.url}/v1/records/none`), 404, 'trader_record.record_not_found');
   await refused(await fetch(`${w.service.url}/nowhere`), 404, 'trader_record.not_found');
+  await w.service.kill();
+});
+
+it('a large file is checked alone, a small one beside it, and somebody who hangs up makes room', async () => {
+  await w.start();
+  const large = { fileBase64: 'A'.repeat(5 * 1024 * 1024) };
+  const upload = request(`${w.service.url}/v1/verify`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'content-length': 90 * 1024 * 1024 },
+  });
+  upload.on('error', () => undefined);
+  upload.write('{"fileBase64":"');
+  const statusOf = async (body: object): Promise<number> => (await w.call('/v1/verify', body)).status;
+  await vi.waitFor(async () => expect(await statusOf(large)).toBe(503), { timeout: 20_000 });
+  expect(await statusOf({ fileBase64: 'aGVsbG8=' })).toBe(200);
+  upload.destroy();
+  await vi.waitFor(async () => expect(await statusOf(large)).toBe(200), { timeout: 20_000 });
   await w.service.kill();
 });
 

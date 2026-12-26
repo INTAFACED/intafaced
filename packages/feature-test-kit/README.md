@@ -1,6 +1,6 @@
 # feature-test-kit
 
-What only the tests of a feature need. It is a `devDependency`, so nothing of it gets into a running image.
+What only the tests of a feature need. It is a `devDependency`, so nothing that runs loads it.
 
 `startPostgres('payout-desk')` starts a Postgres of its own on a free port, without Docker, on Windows, a Mac and Linux. On Linux it first links the libraries that `embedded-postgres` needs, because install scripts are blocked there. `stop()` ends it the way Postgres itself does, so no helper process stays behind. Ctrl+C does the same, also while the database is still starting. A run that was killed, or that needs more than five seconds after Ctrl+C, leaves its server and a folder, and the next one of the same feature clears both away.
 

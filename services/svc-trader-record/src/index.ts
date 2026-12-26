@@ -18,6 +18,8 @@ armStopPoint(env.TRADER_RECORD_STOP_AT, env.APP_ENV);
 
 const server = Fastify({
   bodyLimit: 16 * 1024,
+  // Whoever sends a file this slowly makes room for the next one.
+  requestTimeout: 5 * 60_000,
   // Who asks is decided in one place, `callerOf`, and Fastify believes no header.
   trustProxy: false,
   // Which address somebody looks up is their business: the log has the route only.

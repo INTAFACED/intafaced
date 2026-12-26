@@ -4,7 +4,8 @@
  *
  * `settings` are the owner's words for the beta's TEST money (project-state#5680). Blank is off: the room says so by name. A line of the same
  * name in `~/.intafaced/beta/rooms/<name>.env` on the box wins, without a restart of anything else.
- * `reaches` is every place outside this machine a room may name. With any other in its settings it isn't started.
+ * `reaches` is every place outside this machine a room's settings may name. With any other in them it isn't started. An address that stands
+ * in a service's own code isn't seen here: `tooling/ci/boundary-scan.mjs` names the files that may hold one.
  * `off`, if a room has it, names settings that have to stay blank for now, and why. Then nothing can fill them, the box's own file neither.
  */
 export const ROOMS = Object.freeze([
@@ -22,8 +23,9 @@ export const ROOMS = Object.freeze([
     // The real exchange, whose public lists it reads. It has no key, no order and no money.
     reaches: ['record.intafaced.com'],
     settings: {
-      // Of the exchange's 1,200 points a minute for one internet address. The beta's price reader takes 1,000 at most.
-      TRADER_RECORD_WEIGHT_PER_MINUTE: '150',
+      // Of the exchange's 1,200 points a minute for one internet address. The beta's own reader may ask 1,100 in a full one: 1,000 and
+      // 100 for the wide book (`MOST_WEIGHT.first` and `BOOK_WEIGHT` in packages/market-reader/src/info.ts).
+      TRADER_RECORD_WEIGHT_PER_MINUTE: '100',
       TRADER_RECORD_MAX_FOLLOWED: '10',
       TRADER_RECORD_KEEP_DAYS: '90',
       TRADER_RECORD_PUBLIC_URL: 'https://record.intafaced.com',

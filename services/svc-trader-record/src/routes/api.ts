@@ -24,6 +24,8 @@ const PAGE = 500;
 const MAX_WAITING = 100;
 /** A record of 100,000 rows, as base64. */
 const VERIFY_LIMIT = 96 * 1024 * 1024;
+/** A file above this is checked alone: it stands in memory whole, more than once. */
+const VERIFY_ALONE = 4 * 1024 * 1024;
 
 /** The same for one caller while the service runs, and nothing that leads back to their address. */
 const SALT = randomBytes(16);
@@ -68,6 +70,19 @@ export function registerApi(server: FastifyInstance, { app, jobs, door }: { app:
   server.addHook('preSerialization', async (_req, _reply, payload) => {
     if (!isRecord(payload) || payload.code !== 'trader_record.input_invalid' || !isRecord(payload.error)) return payload;
     return { ...payload, error: { ...payload.error, message: String(payload.error.message).replace(/^[a-zA-Z0-9.]+: /, '') } };
+  });
+  let isCheckingLarge = false;
+  server.addHook('onRequest', async (req, reply) => {
+    if (req.method !== 'POST' || req.routeOptions.url !== calls.VERIFY_FILE.path) return;
+    if (Number(req.headers['content-length']) <= VERIFY_ALONE) return;
+    if (isCheckingLarge) {
+      const says = { code: 'trader_record.busy', message: 'Another large file is being checked. Try again in a minute.' };
+      return reply.status(503).send({ code: says.code, error: says });
+    }
+    isCheckingLarge = true;
+    reply.raw.once('close', () => {
+      isCheckingLarge = false;
+    });
   });
   const serve = writtenCalls(server, 'trader_record');
   const { sql } = app;

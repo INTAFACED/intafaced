@@ -156,9 +156,9 @@ const TRPC_STATUS_WORDS = new Set([
   'GATEWAY_TIMEOUT',
 ]);
 const jsonText = (text) => text.trim().replace(/^"|",?$|"$/g, '');
-/** A coin's short name under a key literally named `token`, in the exchange's recorded answers of one package: `"token": "USDC"`. */
-const isCoinName = (rel, key, value) =>
-  rel.startsWith('packages/pretend-venue/test/real/') && key === 'token' && /^(?:USDC|HYPE)$/.test(jsonText(value));
+/** The one recorded answer of the exchange that names a coin under a key called `token`: `"token": "USDC"`. Another file earns its own line. */
+const COIN_NAMES_IN = new Set(['packages/pretend-venue/test/real/userNonFundingLedgerUpdates.json']);
+const isCoinName = (rel, key, value) => COIN_NAMES_IN.has(rel) && key === 'token' && /^(?:USDC|HYPE)$/.test(jsonText(value));
 const isRecordSchemaPublic = (rel, key, value) => {
   if (isCoinName(rel, key, value)) return true;
   if (!RECORD_SCHEMA.test(rel)) return false;

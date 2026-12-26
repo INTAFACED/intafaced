@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -167,9 +168,16 @@ test("a room is open to the beta's guests alone, and says so when it is away", a
   });
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
   const [one] = ROOMS;
-  const front = frontRoom(one, { upstream: await listen(service), invitedFile, tunnelFile, cacheMs: 0 });
+  const [login, stranger] = [1, 2].map(() => generateKeyPairSync('rsa', { modulusLength: 2048 }));
+  const certs = async () => [{ ...login.publicKey.export({ format: 'jwk' }), kid: 'one' }];
+  const front = frontRoom(one, { upstream: await listen(service), invitedFile, tunnelFile, cacheMs: 0, certs });
   const port = await listen(front);
-  const guest = (email) => `h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s`;
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const guest = (email, { by = login, aud = 'a'.repeat(64), more = {} } = {}) => {
+    const claims = { iss: 'https://team.cloudflareaccess.com', aud: [aud], exp: Math.floor(Date.now() / 1000) + 600, email, ...more };
+    const signed = `${part({ alg: 'RS256', kid: 'one' })}.${part(claims)}`;
+    return `${signed}.${sign('RSA-SHA256', Buffer.from(signed), by.privateKey).toString('base64url')}`;
+  };
   const ask = (headers, { url = '/', body = '' } = {}) =>
     new Promise((resolve, reject) => {
       const req = http.request({ host: '127.0.0.1', port, path: url, method: body ? 'POST' : 'GET', headers }, (res) => {
@@ -191,6 +199,15 @@ test("a room is open to the beta's guests alone, and says so when it is away", a
     assert.equal((await ask({ ...alice, host: 'beta.intafaced.com' })).status, 403);
     assert.equal((await ask({ ...alice, host: `localhost:${one.listen}` })).status, 403);
     assert.equal((await ask({ ...alice, 'cf-access-jwt-assertion': guest('gone@example.com') })).status, 403);
+    const planted = {
+      'a name nobody signed': `h.${part({ email: 'alice@example.com' })}.s`,
+      'signed by somebody else': guest('alice@example.com', { by: stranger }),
+      'signed for another page': guest('alice@example.com', { aud: 'b'.repeat(64) }),
+      'an old one': guest('alice@example.com', { more: { exp: 1 } }),
+      'signed for nobody': guest(undefined),
+    };
+    for (const [what, jwt] of Object.entries(planted))
+      assert.equal((await ask({ ...alice, 'cf-access-jwt-assertion': jwt })).status, 403, what);
     assert.equal(seen.length, 0, 'none of them reached the service');
     const sent = { ...alice, 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.1', cookie: 'CF_Authorization=x; s=1' };
     sent['X-Intafaced-Service'] = 'svc-trade';
@@ -207,6 +224,8 @@ test("a room is open to the beta's guests alone, and says so when it is away", a
       [],
       'nobody outside speaks as one of our services',
     );
+    const ours = guest(undefined, { more: { common_name: 'our-check' } });
+    assert.equal((await ask({ ...alice, 'cf-access-jwt-assertion': ours })).status, 200, 'a check of ours that the login let in');
     service.closeAllConnections();
     await new Promise((resolve) => service.close(resolve));
     const away = await ask(alice);

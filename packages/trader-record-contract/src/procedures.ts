@@ -179,7 +179,7 @@ export const VERIFY_FILE = defineProcedure({
   method: 'POST',
   path: '/v1/verify',
   access,
-  refusals: INVALID,
+  refusals: { ...INVALID, 'trader_record.busy': 'SERVICE_UNAVAILABLE' },
   input: z.object(
     {
       fileBase64: z.base64({ error: 'The file did not arrive whole. Choose it again.' }).min(1, { error: 'This file is empty.' }),

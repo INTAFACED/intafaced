@@ -935,8 +935,6 @@ services:
       svc-ledger:
         condition: service_healthy
 
-  # The invitation page's enquiries, Home's owner values and the staff desks: holds, reversals, restore, reconciliation
-  # alerts, compliance cases and the console mode. Non-custodial.
   # A signed record of a public trading account. It reads, and has no key, order or money. Its share of the exchange's limit, our fees and
   # its web address are in .env.d/svc-trader-record.env. Without that file it starts and asks nothing of anybody.
   # ONE instance: two would count the exchange's limit apart from each other.
@@ -963,6 +961,8 @@ services:
       default:
       front: { ipv4_address: 172.30.0.14 }
 
+  # The invitation page's enquiries, Home's owner values and the staff desks: holds, reversals, restore, reconciliation
+  # alerts, compliance cases and the console mode. Non-custodial.
   svc-ops:
     <<: *app
     container_name: intafaced-svc-ops
