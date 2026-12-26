@@ -54,6 +54,64 @@ async function pixel(page, x, y) {
 }
 
 describe('step picture from the top', { timeout: BROWSER_TEST_TIMEOUT }, () => {
+  // A Linux GPU dropped and smeared labels even with the correct DOM. Check both drawing paths in the PNG.
+  it('repeats readable text in the page and in the chart canvas', async (t) => {
+    if (!browser) return t.skip(`no Chromium to drive: ${why}`);
+    const page = await browser.newPage({ viewport: { width: 1024, height: 512 }, deviceScaleFactor: 1 });
+    try {
+      await page.setContent(
+        '<body style="margin:0;background:black;color:white;font:24px/64px sans-serif"><canvas width="1024" height="256" style="display:block"></canvas>',
+      );
+      await page.evaluate(() => {
+        const ctx = document.querySelector('canvas').getContext('2d');
+        ctx.font = '24px sans-serif';
+        ctx.fillStyle = 'white';
+        const labels = 'Markets 0123456789   '.repeat(3);
+        for (let row = 0; row < 4; row++) {
+          ctx.fillText(labels, 8, row * 64 + 40);
+          document.body.appendChild(document.createElement('div')).textContent = labels;
+        }
+      });
+      const rows = await page.evaluate(
+        async (src) => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + src;
+          await image.decode();
+          const reader = document.createElement('canvas');
+          reader.width = image.width;
+          reader.height = image.height;
+          const ctx = reader.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(image, 0, 0);
+          // Compare each label with the first row drawn by the same renderer, independent of the installed font.
+          const stripe = image.width * 64;
+          const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+          return Array.from({ length: 8 }, (_, row) => {
+            const reference = row < 4 ? 0 : 4;
+            let ink = 0;
+            let different = 0;
+            for (let i = 0; i < stripe; i++) {
+              const lit = pixels[4 * (row * stripe + i)] > 128;
+              if (lit) ink++;
+              const expected = pixels[4 * (reference * stripe + i)] > 128;
+              if (lit !== expected) different++;
+            }
+            return { row, ink, different };
+          });
+        },
+        (await takePicture(page)).toString('base64'),
+      );
+      for (const { row, ink, different } of rows) {
+        const label = `${row < 4 ? 'chart' : 'page'} row ${row % 4}`;
+        // A blank row or solid block can repeat perfectly. Expect sparse lettering with few changed pixels.
+        expect(ink, label).toBeGreaterThan(1000);
+        expect(ink, label).toBeLessThan(12000);
+        expect(different, label).toBeLessThan(50);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it('a page left scrolled down gets its bar at the top of the picture, not over the content', async (t) => {
     if (!browser) return t.skip(`no Chromium to drive: ${why}`);
     const { page, close } = await pageOf();
