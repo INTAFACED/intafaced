@@ -3480,6 +3480,16 @@ body {
   &.warn > b {
     color: var(--warn);
   }
+  /* the sentence beside it wraps, its short name never does */
+  &.warn > span {
+    flex: none;
+    max-width: 45%;
+  }
+  &.warn > b {
+    flex: 1;
+    padding: 6px 0;
+    line-height: 16px;
+  }
   /* this one is a sentence, and takes a second line before it leaves its name no room */
   &.warn > b {
     min-width: 0;

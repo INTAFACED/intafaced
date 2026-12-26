@@ -162,6 +162,8 @@ export interface OrdersDeps {
   readonly tradingFirst?: () => boolean | Promise<boolean>;
   /** The same for our fee: then both are asked for in one step, before an order that has one. */
   readonly feeFirst?: () => boolean;
+  /** What was read ahead about our fee. Only for what a screen says while its own read is on its way: a review asks the exchange itself. */
+  readonly feeAgreed?: (owner: string) => boolean | null;
   /** Their wallet is one they brought, and asks them about each thing it signs. */
   readonly asksThem?: () => boolean;
   /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */
@@ -376,6 +378,7 @@ export function createOrders(deps: OrdersDeps) {
     feeFirst: lacksFee,
     asksThem,
     shownAt,
+    feeAgreed,
     soFar,
     lists,
     watchActing,
@@ -656,6 +659,8 @@ export function createOrders(deps: OrdersDeps) {
     if (asked === undefined || (!speaks(asked) && free())) void read(market, true);
     return lastOf(market);
   };
+  const withAgreed = (facts: Facts | null): Facts | null =>
+    facts?.feeAllowed === null ? { ...facts, feeAllowed: feeAgreed?.(facts.owner) ?? null } : facts;
   /**
    * What is open and what rests, from whoever was told last: the read of this market, or the account's own, which come every other second. `sure`: one of
    * them still speaks for now. Without that nobody is told that something is there, or that it isn't.
@@ -725,7 +730,7 @@ export function createOrders(deps: OrdersDeps) {
       return wide;
     }
     const market = marketOf(draft);
-    const last = market ? glanceAt(market) : null;
+    const last = market ? withAgreed(glanceAt(market)) : null;
     if (!last || !market) {
       const now = whole?.();
       if (market || draft.do !== 'change order' || !now?.orders) return unread();
@@ -788,7 +793,7 @@ export function createOrders(deps: OrdersDeps) {
     if (!now) return unread();
     const ones = onesOf(draft, now);
     if ('refused' in ones) return stopped(unread(), ones);
-    const each = ones.map((one) => ({ one, facts: glanceAt(one.market) }));
+    const each = ones.map((one) => ({ one, facts: withAgreed(glanceAt(one.market)) }));
     const plans: Plan[] = [];
     const turned: Turned[] = [];
     let quote = '';

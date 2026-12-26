@@ -32,6 +32,7 @@ import type { Refused } from '../plug';
 import { feeFirst, notSent, refusedAs } from './orders/words';
 import { cell } from './cell';
 import type { ApiClient, ApiResult } from '../../shared/api';
+import { accountTurn, watchAccountTurns } from '../../shared/account-stands';
 import { inCompany, untilBeat } from '../../shared/together';
 import type { SignRequest, SignResult } from '../../features/protocol/plain';
 import type { Reading } from './services';
@@ -536,11 +537,35 @@ export function createAccess(person: Person, wallet: Wallet) {
       : { refused: 'next.not_confirmed', words: 'The exchange hasn’t confirmed yet that it ended. Look again in a minute.' };
   }
 
+  /** What the exchange said last about our fee and this wallet, read ahead of any order. Null: not answered yet, so nobody says that it was agreed to. */
+  const feeAgreed = (mine: string): boolean | null => {
+    const userId = person.userId();
+    return userId && of?.who === whose(userId, mine) ? of.has.fee : null;
+  };
+  /** Another account stands behind the address, as after a copy: what it agreed to is asked at once, and nothing said before counts for it. */
+  let turned = { mine: '', turn: 0 };
+  function onTurn(): void {
+    const mine = owner();
+    if (!mine) return;
+    const turn = accountTurn(mine);
+    const another = turned.mine === mine && turned.turn !== turn;
+    turned = { mine, turn };
+    if (!another) return;
+    if (of) {
+      for (const what of ['fee', 'stops'] as const) {
+        of.has[what] = null;
+        settled[what] = asks[what];
+      }
+    }
+    void (running ?? Promise.resolve()).finally(() => look());
+  }
+
   return {
     now,
     up,
     status,
     acting,
+    feeAgreed,
     allow,
     end,
     look,
@@ -586,7 +611,8 @@ export function createAccess(person: Person, wallet: Wallet) {
         onVisibility();
       };
       page?.addEventListener('visibilitychange', onVisibility);
-      const stops = [person.watch(onPerson), wallet.watch(() => void look())];
+      onTurn();
+      const stops = [person.watch(onPerson), wallet.watch(() => void look()), watchAccountTurns(onTurn)];
       onPerson();
       return () => {
         clearTimeout(next);
