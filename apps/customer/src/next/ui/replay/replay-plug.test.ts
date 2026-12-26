@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { atExit } from '../../base/exits';
 import type { ReplayDecision, ReplayScenarioPublic } from '../../plug/replay';
 import { deskAt, metaOf, read as readDesks, type Kinds } from '../desk/boxes/desks';
 import { suggestedStop } from './prices';
@@ -360,7 +361,8 @@ describe('createReplayPlug', () => {
     if (!basePos) throw new Error('Missing BTC position');
     const oneBtc = { ...basePos, size: '1' };
 
-    // 1. Single partial stop of 0.1 BTC on a 1 BTC long: adding 0.5 covers 0.1 (no new stop) or 0.6 (with new stop).
+    // 1. Single partial stop of 0.1 BTC and partial target of 0.2 BTC on a 1 BTC long:
+    //    partial exits omit whole-position money figures (atExit is null), and adding 0.5 covers 0.1 (no new stop) or 0.6 (with new stop).
     const partialPlug = createReplayPlug({
       scenario: {
         ...SAMPLE,
@@ -377,6 +379,16 @@ describe('createReplayPlug', () => {
             size: '0.1',
             reduceOnly: true,
           },
+          {
+            id: 'target-partial',
+            symbol: 'BTC-PERP',
+            side: 'sell',
+            kind: 'target',
+            price: '55000',
+            triggerPrice: '50500',
+            size: '0.2',
+            reduceOnly: true,
+          },
         ],
       },
       onDecision: async () => ({ ok: true }),
@@ -384,8 +396,25 @@ describe('createReplayPlug', () => {
     const partialPos = partialPlug.positions.read();
     expect(partialPos.is).toBe('known');
     if (partialPos.is === 'known') {
-      expect(partialPos.value[0]?.stop?.covers).toBe('0.1');
-      expect(partialPos.value[0]?.stop?.bare).toBe('0.9');
+      const btc = partialPos.value[0];
+      expect(btc?.stop).toEqual({
+        orderId: 'stop-partial',
+        trigger: '49000',
+        result: null,
+        open: null,
+        covers: '0.1',
+        bare: '0.9',
+      });
+      expect(atExit(btc?.stop)).toBeNull();
+      expect(btc?.target).toEqual({
+        orderId: 'target-partial',
+        trigger: '50500',
+        result: null,
+        open: null,
+        covers: '0.2',
+        bare: '0.8',
+      });
+      expect(atExit(btc?.target)).toBeNull();
     }
     const addWithoutStop = partialPlug.preview({
       do: 'open',
@@ -442,7 +471,13 @@ describe('createReplayPlug', () => {
     const multiPos = multiPlug.positions.read();
     expect(multiPos.is).toBe('known');
     if (multiPos.is === 'known') {
-      expect(multiPos.value[0]?.stop?.covers).toBeUndefined();
+      expect(multiPos.value[0]?.stop).toEqual({
+        orderId: 'stop-a',
+        trigger: '49000',
+        result: '-688.54325',
+        open: '-688.54325',
+        ahead: '-236.04325',
+      });
     }
     expect(
       multiPlug.preview({

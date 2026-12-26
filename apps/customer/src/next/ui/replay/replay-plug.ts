@@ -364,6 +364,48 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
     const total = scenario.orders.filter((o) => isClosingTrigger(pos, o, kind)).reduce<Dec>((sum, o) => add(sum, o.size), '0');
     return min(pos.size, total);
   };
+  const positionExit = (p: ReplayPosition, kind: 'stop' | 'target'): Exit | null => {
+    const highFirst = (p.side === 'long' && kind === 'stop') || (p.side === 'short' && kind === 'target');
+    const sorted = scenario.orders
+      .filter((o) => isClosingTrigger(p, o, kind))
+      .sort((a, b) => {
+        const ta = a.triggerPrice ?? '0';
+        const tb = b.triggerPrice ?? '0';
+        return highFirst ? cmp(tb, ta) : cmp(ta, tb);
+      });
+    const first = sorted[0];
+    if (!first || first.triggerPrice === null) return null;
+    let remaining = p.size;
+    const parts: { readonly size: Dec; readonly trigger: Dec }[] = [];
+    for (const ord of sorted) {
+      if (cmp(remaining, '0') <= 0 || ord.triggerPrice === null) break;
+      const take = min(remaining, ord.size);
+      if (cmp(take, '0') <= 0) continue;
+      parts.push({ size: take, trigger: ord.triggerPrice });
+      remaining = sub(remaining, take);
+    }
+    if (cmp(remaining, '0') > 0 && cmp(p.size, '0') > 0) {
+      const covered = sub(p.size, remaining);
+      return {
+        orderId: first.id,
+        trigger: first.triggerPrice,
+        result: null,
+        open: null,
+        covers: div(covered, p.size, 'floor'),
+        bare: remaining,
+      };
+    }
+    const aheadRaw = parts.reduce<Dec>((sum, pt) => add(sum, moved(p.side, pt.size, p.markPrice, pt.trigger)), '0');
+    const fee = parts.reduce<Dec>((sum, pt) => add(sum, replayFee(mul(pt.size, pt.trigger, 'half-up'), scenario.takerFeeBps)), '0');
+    const net = sub(add(p.unrealisedPnl, aheadRaw), fee);
+    return {
+      orderId: first.id,
+      trigger: first.triggerPrice,
+      result: net,
+      open: net,
+      ahead: sub(aheadRaw, fee),
+    };
+  };
 
   const positions: readonly Position[] = [...scenario.positions]
     .sort((a, b) => {
@@ -375,10 +417,6 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
       const value = mul(p.size, p.markPrice, 'half-up');
       const room =
         p.liquidationPrice && cmp(p.markPrice, '0') > 0 ? div(abs(sub(p.markPrice, p.liquidationPrice)), p.markPrice, 'half-up') : null;
-      const stopOrd = scenario.orders.find((o) => isClosingTrigger(p, o, 'stop'));
-      const targetOrd = scenario.orders.find((o) => isClosingTrigger(p, o, 'target'));
-      const stopCover = closingTriggerCover(p, 'stop');
-      const targetCover = closingTriggerCover(p, 'target');
       const guards = scenario.orders.flatMap((o) =>
         (isClosingTrigger(p, o, 'stop') || isClosingTrigger(p, o, 'target')) && o.triggerPrice !== null
           ? [
@@ -393,12 +431,6 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
             ]
           : [],
       );
-      const coverShare = (covered: Dec): { readonly covers: Dec; readonly bare: Dec } | undefined => {
-        if (cmp(p.size, '0') <= 0 || cmp(covered, p.size) >= 0) return undefined;
-        return { covers: div(covered, p.size, 'floor'), bare: sub(p.size, covered) };
-      };
-      const stopPart = coverShare(stopCover);
-      const targetPart = coverShare(targetCover);
       return {
         market: p.symbol,
         side: p.side,
@@ -413,20 +445,8 @@ export function createReplayPlug({ scenario, onDecision }: ReplayPlugOptions): P
         liquidation: p.liquidationPrice,
         share: cmp(p.margin, '0') > 0 ? div(p.unrealisedPnl, p.margin, 'half-up') : null,
         room,
-        stop: stopOrd?.triggerPrice
-          ? {
-              ...exitResult(p, stopOrd.triggerPrice, scenario.takerFeeBps),
-              orderId: stopOrd.id,
-              ...stopPart,
-            }
-          : null,
-        target: targetOrd?.triggerPrice
-          ? {
-              ...exitResult(p, targetOrd.triggerPrice, scenario.takerFeeBps),
-              orderId: targetOrd.id,
-              ...targetPart,
-            }
-          : null,
+        stop: positionExit(p, 'stop'),
+        target: positionExit(p, 'target'),
         guards,
         guardsRead: 'known',
         paid: null,
