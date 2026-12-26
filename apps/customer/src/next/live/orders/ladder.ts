@@ -25,7 +25,7 @@ import {
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Draft, Preview, Problem } from '../../plug';
 import { isCoin } from './coin';
-import { positionIn, type Facts } from './facts';
+import { freeFor, positionIn, type Facts } from './facts';
 import {
   CHANGED,
   first,
@@ -245,8 +245,8 @@ function byShare(draft: Ladder, prices: readonly string[], f: Facts): Sizes | Fo
   const share = dec(draft.size.amount)!;
   if (share > SCALE) return stopping('size', 'next.size_share', 'Say how much of what fits you want to use, up to all of it.');
   const [lot, side, least] = [lotOf(f), sideOf(draft), leastOf(prices, f)];
-  const leverage = (positionIn(f) ?? leverageFor(draft, f).leverage)?.leverageBps;
-  const [free, fee] = [dec(f.summary?.free), dec(ratesOf(f, side, prices[0]!).in)];
+  const { leverageBps: leverage, marginMode } = leverageOf(draft, f) ?? {};
+  const [free, fee] = [dec(freeFor(f, marginMode)), dec(ratesOf(f, side, prices[0]!).in)];
   if (free === null || fee === null || !leverage)
     return stopping('size', 'next.most_unread', "How much fits can't be worked out right now. Set the size in coins or by its value.");
   // value × (1 ÷ leverage + fee) = free, both of them out of ten thousand. A little stays back for the last digits, which are rounded up.
@@ -437,11 +437,12 @@ function pastStop(draft: Ladder, rungs: readonly Rung[], f: Facts): Found | null
 
 /** Every rule for exactly these orders, and what they come to together. Pure: `again` asks the same of what was reviewed. */
 function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<LadderOrder> {
-  const { market, summary } = f;
+  const { market } = f;
   const [coin, quote, side, held] = [coinOf(market.symbol), market.quoteAsset, sideOf(draft), positionIn(f)];
   const each = rungs.map((rung) => judgeOpen(oneOf(draft, rung), f));
   const problems = rulesOf(each);
-  const preview = blank(f);
+  const leverage = leverageOf(draft, f);
+  const preview = blank(f, leverage?.marginMode);
   if (each.some((one) => one.preview.size === null)) return { problems, order: null, preview: { ...preview, problems } };
 
   /** The sum of one figure over all of them. Null: one of them doesn't know it. */
@@ -452,7 +453,6 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
   const { size, average } = averageOf(rungs, side);
   const [margin, fee, value] = [all((one) => one.margin), all((one) => one.fee), all((one) => one.value)];
   const [venue, platform] = [all((one) => one.feeParts?.venue), all((one) => one.feeParts?.platform)];
-  const leverage = held ?? leverageFor(draft, f).leverage;
 
   const cost = margin === null ? null : sumDecimals([margin, fee ?? '0']);
   const missing = marginShortfall({
@@ -461,7 +461,7 @@ function judgeRungs(draft: Ladder, rungs: readonly Rung[], f: Facts): Judged<Lad
     size: str(size),
     position: held ?? undefined,
     cost,
-    free: summary?.free ?? null,
+    free: freeFor(f, leverage?.marginMode),
   });
 
   const stop = draft.stop === 'none' || cantStand(problems, 'stop') ? null : canonical(draft.stop);

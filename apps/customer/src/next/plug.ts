@@ -131,8 +131,12 @@ export interface Account {
   /** Whether the person ever placed an order here, excluding orders inherited with a copy. */
   hasPlacedOrder?: boolean;
   equity: Dec;
-  /** What a new trade may use. Null: the exchange says too little to know it. */
+  /** What a new trade may use. Null: the exchange says too little to know it. For one market, ask `freeIn` (`base/free-in.ts`). */
   free: Dec | null;
+  /** The same for a trade with margin of its own, where the exchange lets it use less. */
+  freeIsolated?: Dec | null;
+  /** The same in a list of markets beside the exchange's own. A list that is missing isn't known. Not there: `free` holds in all of them. */
+  freeOn?: readonly { dex: string; free: Dec | null }[];
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;
@@ -1075,6 +1079,16 @@ export interface WhatIf {
     /** The price it left at, or stands at there; and how far that is from its stop: "0.031" is 3.1 %. */
     price?: Dec;
     toStop?: Dec | null;
+  }[];
+  /**
+   * The markets without a trade where a waiting order fills on the way there. What each makes is in `change`. `met` and `ends` as above. `profit`: null
+   * where it can't be worked out; then it is in no sum, and whoever shows the sum says so.
+   */
+  opened?: readonly {
+    market: MarketId;
+    profit: Dec | null;
+    met: readonly { what: 'buy' | 'sell' | 'stop' | 'target'; price: Dec }[];
+    ends: 'stop' | 'target' | null;
   }[];
 }
 

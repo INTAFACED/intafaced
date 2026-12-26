@@ -39,7 +39,8 @@ import type { Bill, Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote,
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
 import type { SafeMoneySetting } from '../../plug/safe-money.ts';
 import type { Mark } from '../columns/chart.tsx';
-import { buysWith, placesOf, youCanUse } from '../columns/can.ts';
+import { buysWith } from '../../base/free-in.ts';
+import { placesOf, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -64,6 +65,7 @@ import {
   useSaleBalance,
   useStep,
   type Step,
+  useFreeIn,
 } from '../columns/kit.tsx';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
@@ -542,7 +544,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     less = !!against,
     byLoss = by === 'loss' && !against,
     lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
-    byRisk = (by === 'risk' || byLoss) && !against;
+    byRisk = (by === 'risk' || byLoss) && !against,
+    free = useFreeIn(account, m, same?.marginMode);
   // Its book, for what an order now would pay. It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useLive(byLoss ? plug.book(market) : NOT_YET);
   // A close ending elsewhere must not put the default risk back on the button.
@@ -561,7 +564,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       } else if (edit === 'price') turn('stop');
     };
   // A loss that was typed decides the size, so there the usual distance stays.
-  const adds = byRisk ? null : (amount ?? (share && account?.free ? mul(mul(account.free, share, 'floor'), lever, 'floor') : null)),
+  const adds = byRisk ? null : (amount ?? (share && free ? mul(mul(free, share, 'floor'), lever, 'floor') : null)),
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
     offered = stopAway('0.03', weighs),
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
@@ -937,7 +940,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ) : byLoss && impactNotice ? null : byLoss ? (
             <span className="lossSummary">{lossLine}</span>
           ) : (
-            <>{youCanUse(account, account?.free)}</>
+            <>{youCanUse(account, free)}</>
           )
         }
         answer={

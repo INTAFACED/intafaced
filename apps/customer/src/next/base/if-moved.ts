@@ -47,6 +47,7 @@ export interface IfMoved {
   readonly worst?: Dec | null;
   /** Each open trade there: at its stop, at its target, closed by force, or still open. */
   readonly ends: WhatIf['positions'];
+  /** Where a waiting order opens a trade on the way. What it makes is in `trades`. */ readonly opened: NonNullable<WhatIf['opened']>;
   /** The coins of which something is sold or bought on the way. */
   readonly own: readonly CoinThere[];
 }
@@ -170,9 +171,10 @@ export function ifMoved(
   to: Dec | null = null,
 ): IfMoved {
   const at = add('1', move);
-  const there = trades.length
-    ? whatIf(Object.fromEntries([...opening, ...trades].map((one) => [one.market, mul(one.mark, at, 'half-up')])))
-    : null;
+  const there =
+    trades.length + opening.length
+      ? whatIf(Object.fromEntries([...opening, ...trades].map((one) => [one.market, mul(one.mark, at, 'half-up')])))
+      : null;
   const own = coins.filter((one) => one.asset !== 'USDC' && one.value !== null).map((one) => coinThere(one, move, to));
   const made = there ? (there.change ?? null) : '0';
   const held = add('0', ...own.map((one) => one.change));
@@ -181,6 +183,7 @@ export function ifMoved(
     trades: made,
     coins: held,
     ends: there?.positions ?? [],
+    opened: there?.opened ?? [],
     own: own.filter((one) => one.met.length > 0),
     unsure: there?.unsure === true,
     ...(there?.worst === undefined ? {} : { worst: there.worst === null ? null : add(there.worst, held) }),

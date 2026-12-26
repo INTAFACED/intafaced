@@ -6,9 +6,11 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'feeBps',
   'maxFeeBps',
   'free',
+  'freeIsolated',
   'locked',
   'total',
   'settled',
+  'sentAmount',
   'filled',
   'remaining',
   'averagePrice',
@@ -184,6 +186,8 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'triggerPrice',
   'stopPrice',
   'targetPrice',
+  'free',
+  'freeIsolated',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([

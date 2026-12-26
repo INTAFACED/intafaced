@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askAgain } from '../../../base/recorded';
-import type { Event, Fill, Known, Live, Plug, Range, Who } from '../../../plug';
+import type { Event, Fill, Known, Live, Market, Plug, Quote, Range, Who } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
@@ -454,4 +454,43 @@ test('an empty History is one quiet line and repeats no other box', async () => 
   expect(document.querySelector('.historyTable')?.textContent).toBe('No fills yet');
   expect(document.querySelector('table')).toBeNull();
   vi.doUnmock('../FirstTrade');
+});
+
+// Catches: on the ultrawide desk a visitor's History and the Funding beside it showed the same three rows (27 Dec 2026).
+test('a visitor’s History tells the day of the markets and not their funding again', async () => {
+  const quote = (told: Partial<Quote>) =>
+      known(
+        partial<Quote>({
+          volume24h: '2180000000',
+          openInterest: '2470000000',
+          funding: { rate: '0.0001', everyHours: 1, next: 0 },
+          ...told,
+        }),
+      ),
+    btc = quote({ low24h: '48641', high24h: '50273' }),
+    // The exchange tells low and high only for the market that is open: the other one's come from its hours.
+    eth = quote({ low24h: null, high24h: null }),
+    hours = Array.from({ length: 25 }, (_, i) => ({ t: i, o: 1575, h: i === 0 ? 9999 : 1580 + i, l: 1570 - i, c: 1575, v: 1 })),
+    plug = partial<Plug>({
+      who: known<Who>({ as: 'visitor' } as Who),
+      fills: { read: () => ({ is: 'loading' }), watch: () => () => {} },
+      watchlist: Object.assign(known<readonly string[]>(['BTC-PERP', 'ETH-PERP']), { set: vi.fn() }),
+      markets: known([partial<Market>({ id: 'ETH-PERP', base: 'ETH', kind: 'perp', open: true, priceStep: () => '0.1' })]),
+      quotes: known({}),
+      quote: (id) => (id === 'BTC-PERP' ? btc : eth),
+      lately: known({ 'ETH-PERP': hours }),
+    });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  expect([...document.querySelectorAll('tbody tr')].map((row) => [...row.children].map((one) => one.textContent))).toEqual([
+    ['BTC', '48,641', '50,273', '$2.18B', '$2.47B'],
+    ['ETH', '1,546.0', '1,604.0', '$2.18B', '$2.47B'],
+  ]);
 });

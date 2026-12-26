@@ -6,6 +6,7 @@ import { useMargins } from '../margins';
 import { coverage } from '../protection';
 import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 'react';
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
+import { freeIn, modeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
@@ -190,7 +191,11 @@ export function usePlan(m: Market) {
   );
   const mark = quote?.mark;
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
-  const sizeText = size ?? (a?.free && unit === 'quote' ? suggested(a.free, m) : '');
+  const setting = val(useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET)) ?? null,
+    // Nobody picked one and none was read: then it isn't known, and the order names none.
+    mode = modeIn(m, pos?.marginMode, picked.marginMode ?? setting?.marginMode) ?? null,
+    /** What a new trade here may use. */ free = a && freeIn(a, m.id, mode);
+  const sizeText = size ?? (free && unit === 'quote' ? suggested(free, m) : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {
@@ -208,9 +213,6 @@ export function usePlan(m: Market) {
   }
   // What is open keeps its margin and its leverage until a review of its own changes them.
   const lev = pos?.leverage ?? String(Math.min(Number(picked.leverage ?? options.leverage), m.maxLeverage ?? 1));
-  const setting = val(useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET)) ?? null,
-    // Nobody picked one and none was read: then it isn't known, and the order names none.
-    mode = pos?.marginMode ?? (m.isolatedOnly ? 'isolated' : (picked.marginMode ?? setting?.marginMode ?? null));
   // An untouched limit starts on our side of the spread and stays there, so later prices don't move a field under the cursor. Only
   // when the other side is chosen, or the market came to it and it would fill at once, does it start again.
   const buy = reduce && pos ? pos.side === 'short' : side === 'long';
@@ -497,6 +499,7 @@ export function usePlan(m: Market) {
     pick: picked.pick,
     /** How this market is set now. Null: not known. */
     setting,
+    free,
     limitTo,
     ref,
     /** Several orders across a band, instead of one. */

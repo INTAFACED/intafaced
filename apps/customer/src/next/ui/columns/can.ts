@@ -139,5 +139,3 @@ export const inWallet = (coin: string): string =>
 /** What a new trade may use, in a line of its own. An account that is still being read isn't one whose exchange says too little. */
 export const youCanUse = (a: Account | null | undefined, free: Dec | null | undefined): string =>
   a && free === null ? 'What you can use isn’t known right now' : `You can use ${cash(free)}`;
-/** What can buy a coin. Where the exchange keeps the dollars for coins apart from those behind futures, only they can. */
-export const buysWith = (a: Account | null | undefined): Dec | null => (a ? (a.forCoins?.free ?? a.free) : null);

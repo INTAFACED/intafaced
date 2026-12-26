@@ -179,7 +179,7 @@ export function stopsPicture(
 /** "What if everything falls 10%". `coins`: what is owned and moves along, where the answer counts it. `to`: the prices that were asked about. */
 export function movePicture(
   held: readonly Position[],
-  there: WhatIf['positions'],
+  { positions: there, opened = [] }: Pick<WhatIf, 'positions' | 'opened'>,
   sum: {
     readonly now: Dec;
     readonly change: Dec;
@@ -193,10 +193,15 @@ export function movePicture(
       const p = by.get(w.market);
       return p ? [{ p, w }] : [];
     });
-  if (open.length !== there.length || !open.length) return null;
+  // A waiting order that fills has a bar of its own. Without its figure the bars wouldn't add up to the sum.
+  const fills = opened.flatMap((o) => (o.profit === null ? [] : [{ ...o, profit: o.profit }]));
+  if (open.length !== there.length || !open.length || fills.length !== opened.length) return null;
   const change = cents(sum.change),
     coins = sum.coins !== null && sign(cents(sum.coins)) !== 0 ? sum.coins : null,
-    each = centsTo([...open.map(({ p, w }) => sub(w.profit, p.profit)), ...(coins === null ? [] : [coins])], change);
+    each = centsTo(
+      [...open.map(({ p, w }) => sub(w.profit, p.profit)), ...fills.map((o) => o.profit), ...(coins === null ? [] : [coins])],
+      change,
+    );
   const rows = open
     .map(({ p, w }, i): PictureRow => {
       const row = rowOf(p);
@@ -221,6 +226,12 @@ export function movePicture(
     change,
     parts: [
       ...rows.map((r) => ({ key: r.market, name: r.name, makes: r.makes!, at: r.at })),
+      ...fills.map((o, i) => ({
+        key: o.market,
+        name: `${named(o.market)} order`,
+        makes: each[open.length + i]!,
+        at: o.ends ?? ('open' as const),
+      })),
       ...(coins === null ? [] : [{ key: 'coins', name: 'Your coins', makes: each.at(-1)!, at: 'open' as const }]),
     ].filter((x) => sign(x.makes) !== 0),
     rows,

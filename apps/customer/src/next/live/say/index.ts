@@ -1,5 +1,6 @@
 /** "long btc 20 stop 3%": what a line means for the account it is typed in. Nothing here sends anything. */
 import { dec, times, ZERO } from '../../../data/decimal';
+import { buysWith, freeIn, modeIn, type Spendable } from '../../base/free-in';
 import { isOld } from '../../base/old';
 import { unreadOf } from '../../base/total';
 import type { Account, Exit, Holding, Known, Live, MarketId, Market, Plug, Position, Quote, Said, Trade } from '../../plug';
@@ -15,7 +16,7 @@ type Closed = Pick<Trade, 'market' | 'side' | 'size' | 'entry' | 'openedAt' | 'c
 export interface SayDeps {
   readonly markets: Live<readonly Market[]>;
   readonly quotes: Live<Readonly<Record<MarketId, Pick<Quote, 'mark' | 'bid' | 'ask'>>>>;
-  readonly account: Live<Pick<Account, 'equity' | 'free'>>;
+  readonly account: Live<Pick<Account, 'equity'> & Spendable>;
   readonly positions: Live<readonly Held[]>;
   readonly orders: Live<readonly { readonly market: MarketId }[]>;
   readonly holdings: Live<readonly Pick<Holding, 'asset' | 'amount' | 'where'>[]>;
@@ -122,7 +123,14 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
       return one && { lev: (BigInt(one.leverageBps) * ONE) / 10_000n, mode: one.marginMode };
     },
     lastRisk: dec(deps.lastRisk()),
-    money: account && { equity: dec(account.equity) ?? ZERO, free: dec(account.free) },
+    money: account && {
+      equity: dec(account.equity) ?? ZERO,
+      free: (market) => {
+        if (market.kind === 'spot') return dec(buysWith(account));
+        const open = positions?.find((one) => one.market === market.id)?.marginMode;
+        return dec(freeIn(account, market.id, modeIn(market, open, deps.setting(market.id)?.marginMode)));
+      },
+    },
     ...(tradesWhy ? { tradesWhy } : {}),
     ...(pastTrades
       ? {
