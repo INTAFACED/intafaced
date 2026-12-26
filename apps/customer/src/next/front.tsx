@@ -39,7 +39,7 @@ import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
-import { lastOfTheWheel } from './enter/last-wheel';
+import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -117,7 +117,7 @@ let seat: Seat | null = null;
 const hearFilm = (): FromFilm | null => {
   if (film) return film;
   film = takeFromFilm(location, (to) => history.replaceState(null, '', to), small());
-  if (film) lastOfTheWheel();
+  if (film) lastOfTheFilm();
   return film;
 };
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
