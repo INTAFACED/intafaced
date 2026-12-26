@@ -1,6 +1,6 @@
 import { h, Mark, put } from './kit.js';
 import { show, title } from './page.js';
-import { big, KV, NO_VALUE, Pane, S, Said, same, Small, TxLink, untilFinal, when } from './shared.js';
+import { big, KV, NO_VALUE, Pane, S, Said, same, Small, untilFinal, when } from './shared.js';
 
 // ---------- whoever is paid
 const MINE = {
@@ -113,7 +113,12 @@ export function showReceipt(r) {
           answer,
           r.reference ? KV('Reference', r.reference) : null,
           r.paidAt ? KV('Paid', when(r.paidAt)) : null,
-          r.transaction ? KV('Transaction', TxLink(r.transaction)) : null,
+          r.proofUrl
+            ? KV(
+                'On the network',
+                h('a.text', { href: r.proofUrl, target: '_blank', rel: 'noreferrer' }, r.practice ? 'This payment' : 'Payments to you'),
+              )
+            : null,
           r.practice ? null : KV('Network', r.network),
         ),
       ),
@@ -125,7 +130,11 @@ export function showReceipt(r) {
           'div.body',
           null,
           Said(
-            'This page shows your payment and nobody else’s. Once it is paid, your address and the amount are public on the network, as with every payment there.',
+            `This page shows your payment and nobody else’s. ${
+              r.practice
+                ? 'So does our practice network. On a public one it is different: there anybody'
+                : 'The network itself is public: once you are paid, anybody'
+            } can look up the whole transaction, with every address and every amount that was paid together with yours. Names are not in it.`,
           ),
         ),
       ),

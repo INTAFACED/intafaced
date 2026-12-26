@@ -7,6 +7,7 @@ import { api } from './service.js';
 import {
   Act,
   copy,
+  EVERYBODY,
   isLess,
   KV,
   left,
@@ -214,8 +215,13 @@ export function showApproval(code) {
             'div.body',
             null,
             p.note && p.state !== 'draft' && p.note !== 'Waiting for approval.' ? h(`p${waits ? '.no' : '.said'}`, null, p.note) : null,
+            open && p.paysAgainFor
+              ? Said('Some of them got the same amount before. The firm pays them again for ', h('b', null, p.paysAgainFor), '.')
+              : null,
             open && lacks
-              ? h('p.no', null, `The firm's wallet holds only ${plain(view.walletHolds)} USDC. Nothing is paid until there is enough.`)
+              ? network.practice
+                ? Said('The practice money is on its way to the firm’s wallet. Nothing is paid until it is there.')
+                : h('p.no', null, `The firm's wallet holds only ${plain(view.walletHolds)} USDC. Nothing is paid until there is enough.`)
               : null,
             p.approval ? Approvers(p.approval) : null,
             h(
@@ -254,6 +260,7 @@ export function showApproval(code) {
                     when(p.approval.expiresAt),
                     '. Only one of the two can ever be paid.',
                   ),
+                  Said(EVERYBODY(network.practice)),
                 ]
               : null,
             Do ? h('div.after-do', null, Do) : null,

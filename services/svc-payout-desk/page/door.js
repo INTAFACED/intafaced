@@ -4,7 +4,27 @@ import { forgetForm, RULES } from './new.js';
 import { go, show, title } from './page.js';
 import { Picture } from './picture.js';
 import { api } from './service.js';
-import { Act, Address, call, coins, copy, LINES, NO_VALUE, Pane, S, Said, session, Small, two, usdc } from './shared.js';
+import {
+  Act,
+  Address,
+  call,
+  coins,
+  copy,
+  HOME,
+  LINES,
+  memory,
+  NO_VALUE,
+  Pane,
+  Press,
+  S,
+  Said,
+  same,
+  session,
+  Small,
+  toast,
+  two,
+  usdc,
+} from './shared.js';
 
 const HOW = [
   [
@@ -47,9 +67,19 @@ const EXAMPLE = {
     receiptUrl: null,
   })),
 };
+/** The desk that this browser had open the last time. In practice only as long as the wallet is still the same one. */
+const home = (own) => {
+  const it = memory.get(HOME);
+  return it?.name && it.wallet && (!S.config.practice || (own && same(own.address, it.wallet))) ? it : null;
+};
+const PROMISE = () => [
+  h('h1', null, 'Pay a whole list of people from your own wallet, in one transaction.'),
+  h('p', null, 'Everybody is paid in the same moment and exactly once. We never hold the money.'),
+];
 export function SignIn() {
   const own = window.standIn?.accounts[0],
     c = S.config,
+    back = home(own),
     err = h('div.err'),
     name = h('input', { maxLength: 100, placeholder: 'Shown to the people you pay', autocomplete: 'off' }),
     safe = h('input', { placeholder: '0x… or empty', autocomplete: 'off', spellcheck: 'false' }),
@@ -87,12 +117,7 @@ export function SignIn() {
         '.hero',
         null,
         null,
-        h(
-          'div.ask-head',
-          null,
-          h('h1', null, 'Pay a whole list of people from your own wallet, in one transaction.'),
-          h('p', null, 'Everybody is paid in the same moment and exactly once. We never hold the money.'),
-        ),
+        h('div.ask-head', null, PROMISE()),
         example,
         rows,
         h(
@@ -106,14 +131,24 @@ export function SignIn() {
         null,
         Pane(
           '.door',
-          'Open or manage your desk',
+          back ? 'Welcome back' : 'Open or manage your desk',
           null,
+          // A phone has one column, and there the way in comes first.
+          back ? null : h('div.ask-head.phone-only', null, PROMISE()),
           h(
             'div.body',
             null,
-            h('label.set', null, h('span', null, h('b', null, 'Name of the firm'), 'the first time'), h('span.field.tall', null, name)),
+            back
+              ? [
+                  h('p.home-is', null, back.name),
+                  Said('Its payouts and its settings are as you left them. Sign in with the same wallet, and it opens.'),
+                ]
+              : null,
+            back
+              ? null
+              : h('label.set', null, h('span', null, h('b', null, 'Name of the firm'), 'the first time'), h('span.field.tall', null, name)),
             c.accountsOnly ? Said('A new desk is opened from inside INTAFACED. If you have one, sign in here with its wallet.') : null,
-            c.practice
+            back || c.practice
               ? null
               : h(
                   'label.set',
@@ -123,7 +158,13 @@ export function SignIn() {
                 ),
             c.practice && own
               ? [
-                  Said('This wallet is made for you in this browser. It gets 10,000 USDC that aren’t real when you sign in.'),
+                  back
+                    ? null
+                    : Said(
+                        window.standIn.isOld
+                          ? 'This wallet was made for you in this browser before. If it has a desk already, that one opens, under the name it has.'
+                          : 'This wallet is made for you in this browser. It gets 10,000 USDC that aren’t real when you sign in.',
+                      ),
                   h(
                     'button.addr-line',
                     {
@@ -139,17 +180,30 @@ export function SignIn() {
               'div.after-do',
               null,
               Act(
-                c.practice ? 'Sign in with this wallet' : 'Sign in with wallet',
+                back ? `Sign in to ${back.name}` : c.practice ? 'Sign in with this wallet' : 'Sign in with wallet',
                 async () => {
-                  const proof = await signed(safe.value.trim()),
-                    answer = await api('POST', '/v1/firms', { name: name.value.trim() || 'My firm', ...proof });
+                  const typed = name.value.trim(),
+                    proof = await signed(back ? (back.isSafe ? back.wallet : '') : safe.value.trim()),
+                    answer = await api('POST', '/v1/firms', { name: typed || back?.name || 'My firm', ...proof });
                   session.keep(answer.sessionKey);
+                  if (!answer.created && typed && typed !== answer.firm.name)
+                    toast(`This wallet has a desk already: ${answer.firm.name}. You can give it another name in Settings.`, 12_000);
                   S.p = null;
                   go('#');
                 },
                 err,
               ),
             ),
+            back && !c.practice
+              ? h(
+                  'div.after-do',
+                  null,
+                  Press('Use another wallet or a new desk', () => {
+                    memory.drop(HOME);
+                    SignIn();
+                  }),
+                )
+              : null,
             err,
             Small('Signing in moves no money. It only shows that the wallet is yours.'),
           ),
@@ -185,7 +239,9 @@ export function SignIn() {
     ),
   );
 }
-export function signOut() {
+/** `ended`: the sign-in was over by itself. Whoever signs out of their own accord leaves nothing in the browser; in practice the wallet is there anyway. */
+export function signOut(ended) {
+  if (ended !== true && !S.config?.practice) memory.drop(HOME);
   if (S.key) call('POST', '/v1/keys/self/shut').catch(() => undefined);
   session.keep(null);
   Object.assign(S, { firm: null, payouts: [], p: null, statement: null, paid: new Map(), edit: null });

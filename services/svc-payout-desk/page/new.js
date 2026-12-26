@@ -2,6 +2,7 @@ import { ListBox } from './change.js';
 import { Side } from './firm.js';
 import { h, Mark, put } from './kit.js';
 import { go, takesFiles } from './page.js';
+import { D } from './money.js';
 import { Act, call, KV, least, Pane, plain, S, Small, some, usdc } from './shared.js';
 
 /**
@@ -14,6 +15,11 @@ const nextKey = () => {
   const newest = justMade !== null && !S.payouts.some((q) => q.id === justMade) ? justMade : (S.payouts[0]?.id ?? 'none');
   next ??= { after: newest, another: 0 };
   return `payout:after:${next.after}:${next.another}`;
+};
+/** Whether one person is not enough for this much, together with what they approved alone and that still counts. */
+const takesTwo = (total) => {
+  const from = S.config.twoApproversFrom;
+  return from !== null && S.firm.aloneUsed !== null && D.of(total) + D.of(S.firm.aloneUsed) >= D.of(from);
 };
 let form = null;
 export const forgetForm = () => {
@@ -30,10 +36,15 @@ function NewPayout() {
   const { l, err } = form;
   takesFiles(l.use);
   const from = S.config.twoApproversFrom,
+    used = S.firm.aloneUsed ?? '0',
     second =
-      from === null || S.firm.secondApprover !== null || S.firm.walletKind === 'safe'
+      from === null || S.firm.aloneUsed === null
         ? ''
-        : `From ${plain(from).replace('.00', '')} USDC on a second person has to approve. Name one in your settings.`;
+        : `From ${plain(from).replace('.00', '')} USDC on a second person has to approve.${
+            D.of(used) > 0n
+              ? ` What you approved alone in the last hour, or can still be paid, counts with it: ${plain(used)} USDC so far.`
+              : ' Two lists within an hour count together.'
+          }`;
   const make = Act(
     'Check the list',
     async () => {
@@ -106,7 +117,7 @@ export const Making = () => h('main.desk.making', null, Side(null), h('div.centr
 export const RULES = [
   [
     'The same person twice',
-    'A reference that is paid or under way is refused, in every later list. The same address and amount as before is shown to you.',
+    'A reference that is paid or under way is refused, in every later list. Whoever got the same amount before is paid again only after you have said what for.',
   ],
   ['An amount with two meanings', '1.250 is 1250 in one country and 1.25 in another. We ask instead of guessing.'],
   ['An address with a slip in it', 'Its capital and small letters are a check of their own. One wrong character is refused.'],
@@ -184,7 +195,7 @@ function Rules() {
                     fill(
                       startFrom(S.paid.get(q.id)),
                       '',
-                      `The people and amounts of ${q.title}. Write the new amounts, and a new reference for each.`,
+                      `The people and amounts of ${q.title}. Change what is different this time. Whoever gets the same again: after the check you say what for, and each payment gets a new reference by itself.`,
                     ),
                 },
                 h('b', null, q.title),
@@ -205,17 +216,28 @@ function Rules() {
             'div.body',
             null,
             [
-              ['Three made-up people', 'you approve it', false],
-              ['Three more', 'it takes a second person', true],
-            ].map(([a, b, isLarge]) =>
-              h(
+              ['Three made-up people', false],
+              ['Three more', true],
+            ].map(([a, isLarge]) => {
+              const text = window.standIn.list(isLarge),
+                total = D.say(
+                  text
+                    .split('\n')
+                    .slice(1)
+                    .reduce((sum, l) => sum + D.of(l.split(',').at(-1)), 0n),
+                );
+              return h(
                 'button.go-to',
-                { type: 'button', onclick: () => fill(window.standIn.list(isLarge), form.title.value.trim() || a) },
+                { type: 'button', onclick: () => fill(text, form.title.value.trim() || a) },
                 h('b', null, a),
-                h('span', null, b),
+                h(
+                  'span',
+                  null,
+                  `${plain(total)}, ${S.firm.secondApprover ? 'two approve it' : takesTwo(total) ? 'takes a second person' : 'you approve it'}`,
+                ),
                 Mark('go'),
-              ),
-            ),
+              );
+            }),
           ),
         )
       : null,
@@ -231,7 +253,10 @@ function Rules() {
         KV('For one payout', usdc(least(S.firm.maxPerPayout, S.config.maxPerPayout))),
         S.config.twoApproversFrom === null
           ? null
-          : KV('A second person approves', S.firm.secondApprover ? 'always' : ['from ', usdc(S.config.twoApproversFrom)]),
+          : KV(
+              'A second person approves',
+              S.firm.secondApprover ? 'always' : ['from ', usdc(S.config.twoApproversFrom), ' within an hour'],
+            ),
       ),
     ),
   );

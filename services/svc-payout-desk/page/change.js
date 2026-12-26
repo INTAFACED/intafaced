@@ -47,6 +47,7 @@ export function About(p) {
       p.approval && !['draft', 'paid'].includes(p.state) ? KV('Approval ends', when(p.approval.expiresAt)) : null,
       p.transaction ? KV('Transaction', TxLink(p.transaction)) : null,
       p.networkCost ? h('div.kv.phone-only', null, h('span', null, 'Network fee'), h('b', null, `${p.networkCost.eth} ETH`)) : null,
+      p.paysAgainFor ? KV('The same people again, for', p.paysAgainFor) : null,
       p.version > 1 ? KV('Version of the list', String(p.version)) : null,
       p.retryOf
         ? KV(

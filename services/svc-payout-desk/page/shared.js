@@ -6,11 +6,11 @@ export const HOST = location.host,
   root = document.getElementById('app');
 
 // ---------- what every room uses
-export const toast = (words) => {
+export const toast = (words, ms = 3200) => {
   document.querySelector('.toast')?.remove();
   const t = h('div.toast', { role: 'status' }, words);
   root.append(t);
-  setTimeout(() => t.remove(), 3200);
+  setTimeout(() => t.remove(), ms);
 };
 export async function copy(text, words) {
   try {
@@ -66,6 +66,11 @@ export function Act(words, run, box, cls = '.main-do') {
   );
   return b;
 }
+/** "January 2027", for what somebody is paid. `on`: how many months from now. */
+export const monthOf = (on = 0, from = Date.now()) => {
+  const d = new Date(from);
+  return new Date(d.getFullYear(), d.getMonth() + on, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+};
 export const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '),
   two = (n) => String(n).padStart(2, '0');
 export const dayOf = (iso) => {
@@ -166,12 +171,16 @@ export const FREE = ['draft', 'awaiting_approval', 'approved', 'expired'],
     practice ? 'This is for practice: the money isn’t real.' : `${network} is a test network: this money has no value.`,
   /** How long until nothing can change a payout any more. In practice our own network is quicker. */
   untilFinal = () => (S.config?.practice ? 'a minute' : '15 minutes');
-export const PUBLIC =
-    'Anybody with the link to the approval page can read the whole list. Once paid, all addresses and amounts are public on the network.',
+/** What is true of every public network, said before anybody is paid and to whoever is paid. */
+export const EVERYBODY = (practice) =>
+    `${practice ? 'On a public network anybody can look up the whole transaction once it is paid' : 'Once it is paid, anybody can look up the whole transaction on the network'}: every address and every amount, without names. So the people you pay together can find out what the others got.${practice ? ' Here in practice they can’t.' : ''}`,
+  BY_LINK = 'Anybody with the link to the approval page can read the whole list.',
   AGAIN =
     'Everybody has to approve again then. If everybody had approved the old list, whoever kept the approvals can still send that one until they end. Only one of the two can ever be paid.';
 
 // ---------- what this browser knows of the desk
+/** Whose desk was open in this browser, so that it is there by its name when somebody comes back. Its key is not kept: the wallet opens it. */
+export const HOME = 'payout-desk:firm';
 /** The sign-in belongs to this tab and ends with it. */
 export const SESSION = 'payout-desk:session',
   session = {

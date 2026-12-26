@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort, throughout, until } from '@intafaced/feature-test-kit';
-import type { Approval, Payout, TypedData } from '@intafaced/payout-desk-contract';
+import type { Approval, Payout, Receipt, TypedData } from '@intafaced/payout-desk-contract';
 import { createPublicClient, http } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, inject, it } from 'vitest';
@@ -144,6 +144,16 @@ it('a firm with a wallet made in the page pays its people once, and all of it is
   expect(paid).toMatchObject({ result: { paid: '675.85', paidPeople: 3, returnedPeople: 0 } });
   const page = await (await fetch(paid.transaction?.url.replace(/^.*(?=\/practice)/, service.url) ?? '')).text();
   for (const amount of ['675.85', '420.5', '180.25', '75.1']) expect(page).toContain(`>${amount}<`);
+  // The whole of it opens only with the desk's own link. Whoever is paid gets a page with their payment and nothing of the others.
+  const whole = `${service.url}/practice/tx/${paid.transaction?.hash}`;
+  for (const at of [whole, `${whole}?seen=`, `${whole}?seen=${'A'.repeat(32)}`]) expect((await fetch(at)).status, at).toBe(404);
+  const code = paid.lines[1]?.receiptUrl?.split('/').at(-1) ?? '';
+  const receipt = await ok<Receipt>('GET', `/v1/receipts/${code}`);
+  const own = await (await fetch(receipt.proofUrl?.replace(/^.*(?=\/practice)/, service.url) ?? '')).text();
+  expect(own).toContain('>180.25<');
+  for (const said of [own, JSON.stringify(receipt)].map((t) => t.toLowerCase()))
+    for (const secret of ['675.85', '420.5', '75.1', paid.transaction?.hash, paid.lines[0]?.address, paid.lines[2]?.address])
+      expect(said).not.toContain(secret?.toLowerCase());
 
   // After some days in use what it holds is larger than what one request to it may be by itself, and all of it has to come back.
   await Promise.all(
@@ -174,7 +184,7 @@ it('a firm with a wallet made in the page pays its people once, and all of it is
   expect(await ok('GET', '/v1/payouts', { key: other.key })).toEqual({ payouts: [] });
   expect((await call('GET', `/v1/payouts/${first.payout.id}`, { key: other.key })).status).toBe(404);
   // What the network can do for us, nobody can ask for from outside.
-  for (const path of ['/practice/tx/0x12', '/practice', '/practice/fund', '/practice/mint'])
+  for (const path of ['/practice/tx/0x12', '/practice/payment/nobody', '/practice', '/practice/fund', '/practice/mint'])
     expect((await fetch(service.url + path)).status, path).toBe(404);
 }, 600_000);
 

@@ -36,7 +36,7 @@ function surroundings(d: Dice, lines: readonly ReadLine[]): Known {
     blocked: new Set(),
     contracts: new Set(some().map((l) => l.address!)),
     takenReferences: new Map(),
-    earlier: new Map(some().map((l) => [personKey(l.address!, l.amount!), 'November'])),
+    earlier: new Map(some().map((l) => [personKey(l.address!, l.amount!), { title: 'November', paidAt: null }])),
     open: new Map(some().map((l) => [l.address!, [{ title: 'December', name: 'Ada', amount: parseAmount('1.5') }]])),
     alone: null,
     sameListAs: () => (d.chance(0.2) ? 'October' : null),

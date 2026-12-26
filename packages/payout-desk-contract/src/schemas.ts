@@ -76,6 +76,11 @@ export const problemSchema = z.object({
   level: z.enum(['error', 'warning']),
   code: problemCodeSchema,
   message: z.string(),
+  /**
+   * The payout that pays this address the same amount already. Null as `paidAt`: it is not paid yet and still can be. Whoever asks for approval
+   * of a list with such a line says what the new payment is for: see `payAgainFor`.
+   */
+  earlier: z.object({ title: labelSchema, paidAt: instantSchema.nullable() }).optional(),
 });
 export type Problem = z.infer<typeof problemSchema>;
 
@@ -182,6 +187,8 @@ export const payoutSchema = payoutSummarySchema.extend({
     })
     .nullable(),
   networkCost: networkCostSchema.nullable(),
+  /** What people are paid for who already got the same amount before, in the firm's own words: "January 2027". Null when nobody is. */
+  paysAgainFor: z.string().nullable(),
   /** The payout that people who came back from this one went into. */
   retriedBy: idSchema.nullable(),
   lines: z.array(lineSchema),
@@ -237,7 +244,11 @@ export const receiptSchema = z.object({
   state: z.enum([...lineStateSchema.options, 'replaced', 'withdrawn']),
   /** Nothing can change it any more. */
   final: z.boolean(),
-  transaction: transactionSchema.nullable(),
+  /**
+   * Where the network's own records show this one payment. Not the transaction: that one holds everybody who was paid with this person. Null as
+   * long as there is no payment.
+   */
+  proofUrl: z.string().nullable(),
   paidAt: instantSchema.nullable(),
   network: z.string(),
   practice: z.boolean(),
