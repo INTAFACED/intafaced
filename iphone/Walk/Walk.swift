@@ -1,0 +1,63 @@
+import XCTest
+
+/// Somebody signed out takes the phone in their hand: real Safari, real taps, its own keyboard, its own way back.
+final class Walk: XCTestCase {
+  let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+  override func setUp() { continueAfterFailure = false }
+
+  func shot(_ name: String) {
+    let it = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); it.name = name; it.lifetime = .keepAlways; add(it)
+  }
+  func open(_ port: Int, _ path: String) {
+    safari.activate(); sleep(3)
+    XCUIDevice.shared.system.open(URL(string: "http://localhost:\(port)\(path)")!)
+    _ = safari.wait(for: .runningForeground, timeout: 60)
+  }
+  func button(_ start: String) -> XCUIElement {
+    safari.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+  }
+  func tap(_ start: String, _ wait: TimeInterval = 30) {
+    let b = button(start)
+    XCTAssertTrue(b.waitForExistence(timeout: wait), "\(start) isn't there"); say(start, b)
+    XCTAssertTrue(b.isHittable, "\(start) can't be pressed where it stands: \(b.frame)"); b.tap()
+  }
+  /// The page draws the bar of the result by itself, and the list Safari gives to a reader may come late: then it is pressed where it stands.
+  func own() {
+    let b = button("Now with my own trades"); say("own", b)
+    if b.exists { b.tap() } else { print("LATE own"); print(safari.webViews.firstMatch.debugDescription.prefix(6000)); safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.0)).withOffset(CGVector(dx: 0, dy: barY)).tap() }
+  }
+  var barY: CGFloat { safari.webViews.firstMatch.frame.maxY - 40 }
+  func say(_ name: String, _ e: XCUIElement) { print("PLACE \(name) \(e.exists ? "\(e.frame)" : "nowhere") of \(safari.frame)") }
+  func back() {
+    let from = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.42)), to = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.42))
+    from.press(forDuration: 0.05, thenDragTo: to); sleep(2)
+  }
+
+  func test1Portrait() {
+    open(4173, "/home"); XCTAssertTrue(button("Take over this trade").waitForExistence(timeout: 90)); sleep(2); shot("1-home")
+    tap("Take over this trade"); XCTAssertTrue(button("Do nothing").waitForExistence(timeout: 20)); sleep(1); shot("2-decide")
+    for one in ["Close", "Set a stop", "Reverse", "Do nothing"] { say(one, button(one)) }
+    tap("Close"); sleep(4); shot("3-race"); say("Skip", button("Skip to receipt"))
+    _ = button("Now with my own trades").waitForExistence(timeout: 25); shot("4-result")
+    safari.webViews.firstMatch.swipeUp(); sleep(1); shot("5-result-below")
+    own(); sleep(4); shot("6-own-trades")
+    let keys = safari.keyboards.firstMatch; say("keyboard", keys); say("field", safari.webViews.textFields.firstMatch); say("Paste", button("Paste")); say("Read account", button("Read account")); say("Borrow", button("Borrow a public account"))
+    print("KEYBOARD \(keys.exists)")
+  }
+  func test2StopAndBack() {
+    open(4173, "/trade/futures"); tap("Take over this trade", 90); tap("Set a stop"); sleep(1); shot("a-stop")
+    let chart = safari.webViews.sliders.firstMatch; say("stop line", chart)
+    let line = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)); line.press(forDuration: 0.1, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.46))); sleep(1); shot("b-pulled")
+    back(); shot("c-back-from-stop"); XCTAssertTrue(button("Do nothing").exists, "the question should stand again")
+    tap("Close"); sleep(2); back(); shot("d-back-in-the-race"); XCTAssertTrue(button("Do nothing").exists, "one step back from the race is the question")
+    back(); shot("e-back-home"); XCTAssertTrue(button("Do nothing").exists == false, "one more step is Home")
+  }
+  func test3Landscape() {
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(2)
+    open(4173, "/home"); XCTAssertTrue(button("Take over this trade").waitForExistence(timeout: 90)); sleep(2); shot("l1-home")
+    let take = button("Take over this trade"); say("take", take); if !take.isHittable { safari.webViews.firstMatch.swipeUp(); sleep(1); shot("l1-home-below") }
+    take.tap(); sleep(2); shot("l2-decide"); say("Close", button("Close")); let c = button("Close"); if !c.isHittable { safari.webViews.firstMatch.swipeUp(); sleep(1); shot("l2-decide-below") }
+    c.tap(); sleep(3); shot("l3-race"); _ = button("Now with my own trades").waitForExistence(timeout: 20); shot("l4-result"); own(); sleep(4); shot("l5-own")
+    XCUIDevice.shared.orientation = .portrait
+  }
+}
