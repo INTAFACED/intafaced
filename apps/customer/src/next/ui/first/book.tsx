@@ -231,7 +231,9 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
   };
 }
 /** `enter`: opens the door over this page. */
-const ReadingIs = createContext<(ReturnType<typeof useAccount> & { enter(part?: string): void }) | null>(null);
+const ReadingIs = createContext<
+  (ReturnType<typeof useAccount> & { enter(part?: string): void; /** Null where the house has no such room. */ replay: (() => void) | null }) | null
+>(null);
 export const useReading = () => useContext(ReadingIs);
 
 function Reading({
@@ -246,7 +248,12 @@ function Reading({
   onChoose: (() => void) | undefined;
 }) {
   const house = useContext(HouseIs),
-    r = { ...useAccount(first, source, onChoose), enter: (part?: string) => house.leave?.({ room: 'door', ...(part ? { part } : {}) }) };
+    r = {
+      ...useAccount(first, source, onChoose),
+      enter: (part?: string) => house.leave?.({ room: 'door', ...(part ? { part } : {}) }),
+      // From the house around this one: an account that is only read has no rooms of its own, and this one is open to everybody.
+      replay: house.plug.replay && house.leave ? () => house.leave?.({ room: 'replay' }) : null,
+    };
   const select = (id: string) => {
     const trade = known(source.positions.read())?.find((p) => idOf(source, p.market) === id);
     if (trade) r.choose(trade.market);
@@ -909,16 +916,15 @@ export function Finding({ phone = false }: { phone?: boolean }) {
 
 /** Under a read or copied account whose trades are already known: enter Both futures for that exact account. */
 export function CostliestTenMinutes() {
-  const { info, borrowed } = useReading()!;
-  const house = useContext(HouseIs);
+  const { info, borrowed, replay } = useReading()!;
   const seen = useSyncExternalStore(watchRecentReplay, () => recentReplay(info?.address));
-  if (!house?.plug.replay || !house.leave) return null;
+  if (!replay) return null;
   const label = borrowed ? 'Costliest ten minutes' : 'Your costliest ten minutes';
   const meta = seen
     ? `${utcDateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${signedUsd(seen.traderChangeBeforeFunding)}` : ''}`
     : 'Live them twice';
   return (
-    <button type="button" className="ft-query" onClick={() => house.leave?.({ room: 'replay' })}>
+    <button type="button" className="ft-query" onClick={replay}>
       <span>
         {label} · {meta}
       </span>
