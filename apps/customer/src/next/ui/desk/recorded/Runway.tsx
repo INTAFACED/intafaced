@@ -22,10 +22,9 @@ export function Runway() {
       ? run.mine.frames.slice(0, run.at + 1).flatMap((f) => f.events.filter((e) => e.what in DID && e.price !== null && e.size !== null))
       : [];
   const end = r?.liquidation ?? null,
-    span = r && end ? abs(sub(r.entry, end)) : null,
-    // From the price that ends it to the entry, and a little beyond it.
-    at = (value: string): number =>
-      end && span ? Math.max(0, Math.min(100, (toPixel(abs(sub(value, end))) / (toPixel(span) * 1.12 || 1)) * 100)) : 0,
+    // From the price that ends it to the entry or the price, whichever is farther, and a little beyond it.
+    span = r && end ? Math.max(toPixel(abs(sub(r.entry, end))), toPixel(abs(sub(r.mark, end)))) * 1.12 : 0,
+    at = (value: string): number => (end ? Math.max(0, Math.min(100, (toPixel(abs(sub(value, end))) / (span || 1)) * 100)) : 0),
     over = r && end ? cmp(r.mark, end) * (r.side === 'long' ? 1 : -1) <= 0 : false,
     left = r && end ? abs(sub(r.mark, end)) : null;
   return (
@@ -49,7 +48,8 @@ export function Runway() {
             </span>
           )}
           <span className="here" style={{ left: `${at(r.mark)}%` }}>
-            <b>{over ? 'Reached' : `${cash(left)} left`}</b>
+            {/* It stays within the line at both of its ends. */}
+            <b style={{ transform: `translateX(-${at(r.mark)}%)` }}>{over ? 'Reached' : `${cash(left)} left`}</b>
           </span>
         </div>
       )}
