@@ -458,7 +458,8 @@ function Acceptance() {
       {info.restless ? <small>{info.restless}</small> : null}
       {different ? (
         <small>
-          {cash(info.there)} on Hyperliquid · {cash(info.here)} here
+          {/* The value above goes on with the prices. These two are of one moment, so that they can be laid side by side. */}
+          When it was read: {cash(info.there)} on Hyperliquid · {cash(info.here)} here
         </small>
       ) : null}
       {list ? (
