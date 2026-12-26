@@ -14,7 +14,7 @@ interface Turning<T> extends Live<T> {
 function turning<T>(first: Live<T>): Turning<T> {
   const heard = new Set<() => void>(),
     tell = (): void => {
-      for (const f of [...heard]) f();
+      for (const f of heard) f();
     };
   let now = first,
     off: (() => void) | null = null;

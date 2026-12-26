@@ -5,6 +5,8 @@ import { createReplayPlug } from '../../replay/replay-plug.ts';
 import { cameOf, fillsOf, momentOf, plays, shows } from './moments.ts';
 import { playing } from './playing.ts';
 
+/** The part of it that is read here, each field checked. */
+const partial = <T>(some: Partial<T>): T => some as T;
 /** The first of the hidden minutes in four quarters, with the figures of the real run: 24 December 2026, 18:15 UTC, a long of 2.5 BTC from 49380. */
 const START = Date.UTC(2026, 11, 24, 18, 15),
   QUARTER = 15_000,
@@ -22,7 +24,7 @@ const long = (mark: string, profit: string): ReplayPosition =>
     unrealisedPnl: profit,
     liquidationPrice: '48810.2',
   }) as ReplayPosition;
-const S = {
+const S = partial<ReplayScenarioPublic>({
   id: 'btc-dec24-1815',
   title: '',
   subtitle: '',
@@ -63,7 +65,7 @@ const S = {
   makerFeeBps: '1.5',
   takerFeeBps: '4.5',
   gaps: [],
-} as unknown as ReplayScenarioPublic;
+});
 const PROFIT = ['-452.5', '-700', '-975', '-825', '-800'];
 const frame = (i: number, more: Partial<ReplayFrame> = {}): ReplayFrame =>
   ({
@@ -95,7 +97,7 @@ const NOTHING = future(MARKS.map((_, i) => frame(i))),
         : frame(i, { equity: '3732.38', cash: '3732.38', openProfit: '0', positions: [], events: i === 2 ? [SOLD as never] : [] }),
     ),
   );
-const RUN = {
+const RUN = partial<ReplayRunResult>({
   scenarioId: S.id,
   startMs: START,
   endMs: S.endMs,
@@ -113,7 +115,7 @@ const RUN = {
     },
   ],
   difference: '0',
-} as unknown as ReplayRunResult;
+});
 const STOP = {
   kind: 'protect',
   symbol: 'BTC-PERP',
