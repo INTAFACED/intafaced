@@ -9,6 +9,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import { isOwn } from '../../places.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
+import { askChart } from '../columns/chart.tsx';
 import { What } from '../first/what.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { later, useIntent, Waits } from '../columns/later.tsx';
@@ -193,10 +194,15 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
         return;
       }
       if (page) Stage.near();
+      if (page?.k === 'coin') {
+        const markets = known(plug.daily?.asset(page.id).read());
+        // the chart stands in the market of their own trade, or else in the busiest
+        askChart(plug, known(plug.positions.read())?.find((p) => markets?.markets.includes(p.market))?.market ?? markets?.main, '1W');
+      }
       if (page && FORMS.has(page.k)) times.line.now();
       set((t) => (lane === 'stage' ? [...t.slice(0, at + 1), ...(page ? [page] : [])] : page ? [page] : []));
     },
-    [times, gated, leave, go, set],
+    [plug, times, gated, leave, go, set],
   );
   useArrives(
     plug,
