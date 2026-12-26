@@ -248,7 +248,7 @@ describe('exact margin-backing equity reconstruction at T0', () => {
         fee: a('33.25'),
         feeCoin: 'USDC',
         liquidates: false,
-        atMs: startMs - 5 * MINUTE_MS,
+        atMs: startMs - 30_000,
       },
     ];
     const stakedRecord: RealRecord = {
@@ -404,10 +404,10 @@ describe('exact margin-backing equity reconstruction at T0', () => {
     }
     const twoWindowRows = [...twoWindowBars.values()].sort((x, y) => x.openMs - y.openMs);
     const twoWindowFills: RealFill[] = [
-      { ...fills[0]!, id: 'w2-open-1', atMs: startMs - 5 * MINUTE_MS },
-      { ...fills[1]!, id: 'w2-close-1', price: a('48200'), made: a('-1590'), atMs: startMs + 12 * MINUTE_MS },
-      { ...fills[0]!, id: 'w2-open-2', price: a('49200'), atMs: secondStartMs - 5 * MINUTE_MS },
-      { ...fills[1]!, id: 'w2-close-2', price: a('48700'), made: a('-750'), fee: a('32.88'), atMs: secondStartMs + 12 * MINUTE_MS },
+      { ...fills[0]!, id: 'w2-open-1', atMs: startMs - 30_000 },
+      { ...fills[1]!, id: 'w2-close-1', price: a('48200'), made: a('-1590'), atMs: startMs + 9 * MINUTE_MS },
+      { ...fills[0]!, id: 'w2-open-2', price: a('49200'), atMs: secondStartMs - 30_000 },
+      { ...fills[1]!, id: 'w2-close-2', price: a('48700'), made: a('-750'), fee: a('32.88'), atMs: secondStartMs + 9 * MINUTE_MS },
     ];
     const fallbackAfterAmbiguous = await buildScenarioFromAddress({
       rawAddress: PUBLIC,
@@ -590,7 +590,7 @@ describe('exact margin-backing equity reconstruction at T0', () => {
         fee: a('33.25'),
         feeCoin: 'USDC',
         liquidates: false,
-        atMs: startMs - 5 * MINUTE_MS,
+        atMs: startMs - 30_000,
       },
       // Bought 10 HYPE at $25 on spot pair @107 (spent $250 USDC, fee paid in HYPE so 0 USDC fee) after T0!
       {

@@ -425,22 +425,10 @@ export function marginMovesOf(data: Json, address: string): RealMarginMove[] {
     const id = n === 0 ? hash : `${hash}/${n}`;
     const sum = (field: string): Amount => (typeof d[field] === 'string' ? amountOf(d[field], `a move’s ${field}`) : ZERO);
     const unknown: RealMarginMove = { id, atMs, kind, perpDelta: null, unifiedDelta: null };
-    const both = (delta: Amount, extra: Partial<Pick<RealMarginMove, 'leftAtMs'>> = {}): RealMarginMove => ({
-      id,
-      atMs,
-      kind,
-      perpDelta: delta,
-      unifiedDelta: delta,
-      ...extra,
-    });
+    const both = (delta: Amount): RealMarginMove => ({ id, atMs, kind, perpDelta: delta, unifiedDelta: delta });
 
     if (kind === 'deposit') return both(sum('usdc'));
-    if (kind === 'withdraw') {
-      const nonceMatch = d.nonce != null ? /^(\d+)000$/.exec(String(d.nonce))?.[1] : undefined;
-      const nonceMs = nonceMatch !== undefined ? Number(nonceMatch) : Number.NaN;
-      const leftAtMs = Number.isSafeInteger(nonceMs) && nonceMs > 0 ? Math.min(nonceMs, atMs) : undefined;
-      return both(-(sum('usdc') + sum('fee')), leftAtMs === undefined ? {} : { leftAtMs });
-    }
+    if (kind === 'withdraw') return both(-(sum('usdc') + sum('fee')));
     if (kind === 'accountClassTransfer') {
       if (typeof d.toPerp !== 'boolean') return unknown;
       const usdc = sum('usdc');

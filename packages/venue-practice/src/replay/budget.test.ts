@@ -203,7 +203,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
         return EMPTY_ACCOUNT;
       },
       fills: (addr, turn, opts) => addressReader.fills(addr, turn, opts),
-      funding: (addr, span, opts) => addressReader.funding(addr, span, opts),
+      funding: (addr, span, turn) => addressReader.funding(addr, span, turn),
       marginMoves: (addr, sinceMs, opts) => addressReader.marginMoves(addr, sinceMs, opts),
       record: (addr, turn, opts) => addressReader.record(addr, turn, opts),
       role: (addr, turn, opts) => addressReader.role(addr, turn, opts),

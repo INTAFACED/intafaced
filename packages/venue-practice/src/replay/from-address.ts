@@ -1589,11 +1589,7 @@ export async function buildScenarioFromAddress(args: {
       return { ok: true, rows: fundingCache.rows };
     }
     try {
-      const rows = await reads.funding(
-        address,
-        { fromMs: wantFrom, untilMs },
-        { turn: 'replay', ...(signal ? { signal } : {}) },
-      );
+      const rows = await reads.funding(address, { fromMs: wantFrom, untilMs, ...(signal ? { signal } : {}) }, 'replay');
       if (signal?.aborted) return { ok: false, cancelled: true, reason: 'cancelled' };
       fundingCache = { fromMs: wantFrom, untilMs, rows };
       return { ok: true, rows };
@@ -1621,7 +1617,7 @@ export async function buildScenarioFromAddress(args: {
       if (reads.marginMoves) {
         rows = await reads.marginMoves(address, startMs, { turn: 'replay', ...(signal ? { signal } : {}) });
       } else if (reads.moves) {
-        const res = await reads.moves(address, startMs, { turn: 'replay', ...(signal ? { signal } : {}) });
+        const res = await reads.moves(address, startMs, 'replay');
         rows = res.fromMs !== null && res.fromMs > startMs ? null : marginMovesFromRealMoves(res.lines);
       } else {
         rows = null;

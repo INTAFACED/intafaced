@@ -68,14 +68,6 @@ const SINCE_ASKED_MOST = 12;
 
 /** Who the answer is for: `person` waits for it, and the past comes after everybody who does. */
 type Turn = Parameters<Allowance['room']>[1];
-type TurnOrOpts = Turn | (ReadOptions & { readonly turn?: Turn });
-
-const resolveTurn = (turnOrOpts: TurnOrOpts | undefined, fallback: Turn): { readonly turn: Turn; readonly opts?: ReadOptions } => {
-  if (typeof turnOrOpts === 'string') return { turn: turnOrOpts };
-  if (turnOrOpts === undefined) return { turn: fallback };
-  const { turn = fallback, ...opts } = turnOrOpts;
-  return { turn, opts };
-};
 
 /** What changes nothing here has no number of its own. */
 const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move === 'nothing' ? `${move}:${atMs}` : move.id);
@@ -368,10 +360,13 @@ export class AddressReader {
    */
   funding(
     address: string,
-    { fromMs, untilMs }: { readonly fromMs: number; readonly untilMs: number },
-    turnOrOpts: TurnOrOpts = 'past',
+    { fromMs, untilMs, signal, timeoutMs }: { readonly fromMs: number; readonly untilMs: number } & ReadOptions,
+    turn: Turn = 'past',
   ): Promise<readonly RealFunding[] | null> {
-    const { turn, opts } = resolveTurn(turnOrOpts, 'past');
+    const opts =
+      signal !== undefined || timeoutMs !== undefined
+        ? { ...(signal ? { signal } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}) }
+        : undefined;
     return this.since(
       { of: 'funding', address, sinceMs: fromMs, untilMs, turn, ...(opts ? { opts } : {}) },
       read.fundingOf,
@@ -380,13 +375,8 @@ export class AddressReader {
   }
 
   /** What came to the account and left it without a trade since then. It is whole from behind the last one of a kind that nobody here knows. */
-  async moves(address: string, sinceMs: number, turnOrOpts: TurnOrOpts = 'past'): Promise<RealLines<RealMove>> {
-    const { turn, opts } = resolveTurn(turnOrOpts, 'past');
-    const rows = await this.since(
-      { of: 'moves', address, sinceMs, turn, ...(opts ? { opts } : {}) },
-      (data) => read.movesOf(data, address),
-      idOf,
-    );
+  async moves(address: string, sinceMs: number, turn: Turn = 'past'): Promise<RealLines<RealMove>> {
+    const rows = await this.since({ of: 'moves', address, sinceMs, turn }, (data) => read.movesOf(data, address), idOf);
     if (!rows) return { fromMs: this.clock(), lines: [] };
     const fromMs = rows.reduce((from, { atMs, move }) => (move === null ? Math.max(from, atMs + 1) : from), sinceMs);
     const lines = rows.flatMap(({ atMs, move }) => (move === null || move === 'nothing' || atMs < fromMs ? [] : [move]));

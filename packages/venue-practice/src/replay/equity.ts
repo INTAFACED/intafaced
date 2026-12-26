@@ -35,7 +35,8 @@ export function formatDollarShort(amount: Amount): string {
   const text = formatAmount(roundToCent(abs(amount)));
   const [whole = '0', frac = ''] = text.split('.');
   const withCommas = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${withCommas}.${frac.padEnd(2, '0').slice(0, 2)}`;
+  const cents = `${frac}00`.slice(0, 2);
+  return `${withCommas}.${cents}`;
 }
 
 export type BookedNowOutcome =
