@@ -7,6 +7,7 @@ import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
 import { ownOf } from '../../../customer/src/next/live/risk/own.testkit';
 import type { Reading } from '../../../customer/src/next/night';
 import { factsOf } from '../../../customer/src/next/night/facts';
+import { NONE, judge } from '../../../customer/src/next/night/judge';
 import { Exchange, KINDS, NOW, random } from '../../../customer/src/next/night/storm.testkit';
 import { DAY, maintenance, mul, parse, type Rules } from '../../../customer/src/next/night/sums';
 import { aroundOf } from './account';
@@ -114,7 +115,9 @@ describe('what can hurt me', () => {
       const facts = factsOf({ ...reading, until: NOW + DAY, known: new Set() });
       const mine = aroundOf(reading, facts);
       // What only the app knows is the same on both sides here: the account itself is what is compared.
-      expect(tell(reading).hurt.list).toEqual(dangersOf({ ...mine, account: { ...app, orders: [], protections: null } }));
+      const { hurt } = tell(reading);
+      for (const line of hurt.lines) expect(line).not.toMatch(/≈|equity|liquidation|funding|0%\./i);
+      expect(hurt.list).toEqual(dangersOf({ ...mine, account: { ...app, orders: [], protections: null } }));
     });
 });
 
@@ -124,31 +127,47 @@ const OTHER_LIST = /^I couldn’t read the money behind your/;
 /** The same trades in another order are the same sentence. */
 const bare = (line: string) => line.replace(/ (?:One more thing is|\d+ more things are) missing\.$/, '').split(/[ ,]+/).sort().join(' '); // prettier-ignore
 
+const valueOf = (x: Exchange) => x.held.reduce((all, { size, mark }) => all + Math.abs(size) * mark, 0);
+const stopsOf = (x: Exchange) => {
+  const facts = factsOf({ ...x.reading(), until: NOW + DAY, known: new Set() });
+  return -Number(judge(facts, NONE, { ears: false, rings: false }).answer.worth.hit);
+};
+/** The search takes the first sentence. */
+const firstOf = (line: string) => line.split(/[.!?](?:\s|$)/)[0]!;
+
 describe('am I safe', () => {
   for (const kind of KINDS)
     it(`says the same as the app: ${kind}`, () => {
       const seen = { yes: 0, no: 0, 'cant tell': 0 };
       const wrong: unknown[] = [];
+      let staked = 0;
       for (let i = 0; i < 200; i += 1) {
         const x = random(kind);
         const { safe, hurt } = tell(x.reading(), ['run by another account']);
+        // The night adds the stops up by itself, without fees. The two sums never saw each other.
+        const said = /drops by about \$([\d,.]+) from here/.exec(safe.words)?.[1];
+        if (said !== undefined) {
+          const [mine, hit] = [Number(said.replace(/,/g, '')), stopsOf(x)];
+          if (mine < hit || mine > hit * 1.0001 + valueOf(x) * 0.0006 + 1) wrong.push({ i, mine, hit });
+          staked += 1;
+        }
         const app = walkOf(ownOf(x));
         // The app doesn't read the money of a list somebody else runs. Everybody can, so here such an account gets an answer.
         if (OTHER_LIST.test(app.line) && x.held.some(({ id, shared }) => shared && id.includes(':'))) continue;
         seen[safe.is] += 1;
-        const same = bare(app.line) === bare(safe.why);
+        const same = bare(firstOf(app.line)) === bare(safe.why);
         // A trade without a whole stop is a no here, also where nobody can close it by force: ⌘K in the app puts it first in the same way.
-        const danger = safe.is === 'no' && hurt.list.some(({ words }) => words === safe.why);
+        const danger = safe.is === 'no' && hurt.list.some(({ words }) => firstOf(words) === safe.why);
         const right =
           app.is === 'go'
-            ? (safe.is === 'yes' && same) || danger
+            ? safe.is === 'yes' || danger
             : app.is === 'not yet'
               ? safe.is === 'no' && (same || bookIsShort(x))
               : (safe.is === 'cant tell' && (same || bookIsShort(x))) || danger;
         if (!right) wrong.push({ i, safe, app });
       }
       expect(wrong).toEqual([]);
-      expect(Math.min(seen.yes, seen.no)).toBeGreaterThan(0);
+      expect(Math.min(seen.yes, seen.no, staked)).toBeGreaterThan(0);
     });
 
   // Catches: a yes that stands on something nobody read.

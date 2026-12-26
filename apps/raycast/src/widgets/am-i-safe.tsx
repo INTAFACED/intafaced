@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Icon, LaunchType, Widget, launchCommand } from '@raycast/api';
 import { useAnswer } from '../ui/use-answer';
-import { clock } from '../words';
+import { shortly } from '../words';
 
 /** The card at the top of Raycast, on a Mac and on Windows. It keeps its last answer on the screen, so it always says when that was true. */
 export default function AmISafeCard() {
@@ -12,7 +12,7 @@ export default function AmISafeCard() {
         ? ['Am I safe?', 'Press Enter and paste your public address once.']
         : shown.is === 'no answer'
           ? ['I can’t tell', shown.words]
-          : [`${shown.told.safe.words}, at ${clock(shown.told.at)}`, shown.told.safe.why];
+          : shortly(shown.told);
   return (
     <Widget.Status
       title={title}

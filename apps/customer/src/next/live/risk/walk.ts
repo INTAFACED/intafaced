@@ -319,5 +319,5 @@ export function walkOf(own: Own): Walk {
   const waiting = [...coins.keys(), ...own.positions.map((one) => one.symbol)].find((market) => own.silent(market));
   if (waiting !== undefined) return say('cant tell', `Your last ${coinOf(waiting)} order isn’t confirmed yet.`);
   if (own.sliced === null) return say('cant tell', 'I couldn’t read whether an order is still being worked off piece by piece.');
-  return say('go', answer.line);
+  return { ...say('go', answer.line), covered: answer.covered === answer.rows.length };
 }

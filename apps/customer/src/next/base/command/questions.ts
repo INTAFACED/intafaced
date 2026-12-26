@@ -5,6 +5,7 @@ import type { Move, Sums } from '../../plug/money.ts';
 import type { Line } from '../../plug/lines.ts';
 import type { Walk } from '../../plug/waits.ts';
 import type { Question } from './question-words.ts';
+import { atStake } from '../at-stake.ts';
 import { coverOf } from '../cover.ts';
 import { abs, cmp, isDec, mul, plain, sign } from '../dec.ts';
 
@@ -95,17 +96,20 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
   if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
     const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
-    return reply(
-      direct ? (de ? 'Ja' : 'Yes') : de ? 'Prüfung bestanden' : 'Check passed',
-      'yes',
-      empty
-        ? de
-          ? 'keine offenen Trades oder Aufträge'
-          : 'no open trades or orders'
-        : de
-          ? 'der Check auf Zwangsschließungen ist bestanden, Verluste sind trotzdem möglich'
-          : 'the forced-close check passed, though losses are still possible',
-    );
+    // Whoever reads only the first words must not hear that all is well: a stop limits a loss, and bills aren't in here.
+    if (empty) return reply(de ? 'Du hast keine offenen Trades oder Aufträge' : 'You have no open trades or orders', 'yes');
+    // Only where the night's judge counts a stop for all of every trade: one that goes with a smaller target is none.
+    const covered = night ? night.covered === night.rows.length : walk?.covered === true;
+    const stake = covered ? atStake(f.dangers, f.positions?.length ?? night?.rows.length ?? null, de) : null;
+    return stake === null
+      ? reply(
+          de ? 'Prüfung bestanden' : 'Check passed',
+          'yes',
+          de
+            ? 'der Check auf Zwangsschließungen ist bestanden, Verluste sind trotzdem möglich'
+            : 'the forced-close check passed, though losses are still possible',
+        )
+      : reply(stake, 'yes', de ? 'ein plötzlicher Sprung kann mehr kosten' : 'a sudden jump can cost more');
   }
   return unknown;
 }

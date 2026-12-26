@@ -63,6 +63,8 @@ const GAP = SCALE / 20n;
 const SOON_MS = 2 * 86_400_000;
 const HOURS_A_DAY = 24n;
 
+/** A price that goes nowhere is no case to tell of. */
+const moved = (move: Scaled): Pick<Danger, 'move'> => (move === ZERO ? {} : { move: str(move) });
 const worth = (one: VenuePosition): Scaled => times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO);
 
 /** How far the price can go against what is left after the stop of a part. Null: nothing closes it, or the exchange doesn't say enough. */
@@ -114,7 +116,10 @@ function toStops(around: Around, one: VenuePosition, bps = around.leaveBps(one.s
   const parts: Scaled[] = [];
   const mark = dec(one.markPrice) ?? ZERO;
   const far = ({ price }: { readonly price: string }): Scaled => bare(sub(dec(price) ?? ZERO, mark));
-  const stops = exitsOf(one, around.account).filter(({ by, worth: counts }) => by === 'stop' && counts === 'counts');
+  // One the price has passed already should have fired. Counted, it would look like a gain and make the loss smaller than it is.
+  const ahead = ({ price }: { readonly price: string }): boolean =>
+    one.side === 'long' ? (dec(price) ?? ZERO) < mark : (dec(price) ?? ZERO) > mark;
+  const stops = exitsOf(one, around.account).filter((exit) => exit.by === 'stop' && exit.worth === 'counts' && ahead(exit));
   for (const exit of stops.sort((a, b) => compare(far(a), far(b)))) {
     const size = dec(exit.size) ?? ZERO;
     if (left <= ZERO || size <= ZERO) continue;
@@ -226,6 +231,7 @@ function ranked(around: Around): Ranked[] {
               ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no stop`
               : `${name} has no stop`,
         when: toEnd === null ? goes(move) : `at worst, ${goes(move)}`,
+        ...moved(against(one, move > ZERO ? move : ZERO)),
         fix: fired ? null : fix,
       });
     } else {
@@ -237,6 +243,7 @@ function ranked(around: Around): Ranked[] {
           cost: toEnd === null ? null : str(toEnd),
           title: `${name} is ${pct(far > ZERO ? far : ZERO)} from liquidation`,
           when: 'at worst there, without its stop',
+          ...moved(against(one, far > ZERO ? far : ZERO)),
           far: str(far > ZERO ? far : ZERO),
           fix: half(market),
         });
@@ -256,6 +263,7 @@ function ranked(around: Around): Ranked[] {
         cost: lost > ZERO ? str(lost) : null,
         title: much ? `${name}: a large loss at its stop` : `${name}: what its stop costs`,
         when: `from now, ${goes(away)}`,
+        ...moved(against(one, away)),
         fix: much ? half(market) : null,
       });
       if (equity !== null && value > equity * 2n)
@@ -292,6 +300,7 @@ function ranked(around: Around): Ranked[] {
         words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past a stop`}.`,
         cost: cost === null ? null : str(cost),
         when: `if it jumps ${pct(GAP)} ${one.side === 'long' ? 'down' : 'up'}`,
+        ...moved(against(one, GAP)),
         ...(pause.reopensAt === null ? {} : { until: Date.parse(pause.reopensAt) }),
         fix: half(market),
       });
@@ -341,6 +350,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
         market: null,
         words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${worst.fell ? 'at worst ' : ''}${loss(worst.lost)}${worst.fell ? '. That liquidates you' : ', stops included'}`}.`,
         cost: blind ? null : str(worst.lost),
+        ...moved(worst.falls ? -SCALE / 5n : SCALE / 5n),
         fix,
       },
     ];
@@ -356,6 +366,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
       market: null,
       words: `${some(same.length, 'position')} of ${positions.length} win only if prices ${major === 'long' ? 'rise' : 'fall'}. 10% the other way, before stops: ${loss(net / 10n)}.`,
       cost: str(net / 10n),
+      ...moved(major === 'long' ? -TENTH : TENTH),
       fix,
     },
   ];

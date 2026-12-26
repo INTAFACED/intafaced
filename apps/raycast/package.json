@@ -19,7 +19,7 @@
       "name": "am-i-safe",
       "title": "Am I Safe?",
       "subtitle": "INTAFACED",
-      "description": "Yes or no, why, and what to do.",
+      "description": "What is wrong and what to do, or what is at stake if your stops are hit.",
       "mode": "view",
       "keywords": [
         "safe",
@@ -68,7 +68,7 @@
     {
       "name": "am-i-safe",
       "title": "Am I Safe?",
-      "description": "Yes or no, and why, each time you open Raycast.",
+      "description": "What is wrong or what is at stake, each time you open Raycast.",
       "interval": "5m"
     }
   ],
