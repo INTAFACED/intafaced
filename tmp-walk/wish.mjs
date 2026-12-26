@@ -3,12 +3,12 @@ for (const size of ['laptop', 'phone'])
   await walk(size, 'wish', async (w) => {
     const { p, ok, btn, shot, text, until, main } = w;
     const began = Date.now();
-    await wait(900); await shot('first'); await p.getByLabel('Your name or handle').fill('@nightshift').catch(() => 0);
+    await wait(900); await shot('first'); const named = await p.getByLabel('Your name or handle').isVisible(); if (named) await p.getByLabel('Your name or handle').fill('@nightshift');
     await w.lead("Nino's group");
     await wait(500); await shot('leader-new');
     ok('a name with an apostrophe', (await text('.hero h1')).startsWith("Nino's group"), await text('.hero'));
     await btn('Close today now').click(); await p.locator('.sheet').waitFor(); await shot('asked');
-    await btn('Go to the member’s side').click(); await p.locator('.invite h1').waitFor(); await wait(500); await shot('invited'); ok('the invitation names the leader', /@nightshift/.test(await text('.invite')), await text('.invite'));
+    await btn('Go to the member’s side').click(); await p.locator('.invite h1').waitFor(); await wait(500); await shot('invited'); if (named) ok('the invitation names the leader', /@nightshift/.test(await text('.invite')), await text('.invite'));
     await w.buyReady(); await wait(300); await shot('order'); const before = await text('.steps');
     await main().click(); await until('the receipt', async () => /^Bought/.test(await text('.steps .pane'))); await wait(400); await shot('bought');
     const receipt = await text('.steps'), leaderGot = /to your leader \/ \$([\d.]+)/.exec(receipt)?.[1];

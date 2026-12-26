@@ -69,6 +69,7 @@ function inWords(path: readonly PropertyKey[], value: unknown): string {
     if (name.length > 60) return 'This name is too long. It can have up to 60 characters.';
     return 'This name can’t be used as it is. Begin with a letter, a number or an emoji, and leave out unusual signs.';
   }
+  if (field === 'ledBy') return 'Write your name the way your members know it, for example @nightshift, with up to 40 characters.';
   if (field === 'address') return 'This address can’t be right. It begins with 0x and has 40 more letters and numbers. Copy it once more.';
   if (field === 'share') return 'This part can’t be read. Write a percentage with at most 3 decimals, for example 60.';
   if (field === 'size' || field === 'limitPrice') return 'This amount can’t be read. Write it in digits, for example 250.';

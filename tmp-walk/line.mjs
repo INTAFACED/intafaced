@@ -1,7 +1,7 @@
 import { wait, walk } from './lib.mjs';
 // The line dies around the press that buys. `lost`: the question never arrives. `late`: it arrives, and the answer is lost.
 const size = process.argv[2] ?? 'laptop';
-for (const step of ['prepare', 'submit'])
+for (const step of ['prepare', 'submit'].filter((x) => !process.argv[3] || x === process.argv[3]))
   for (const how of ['lost', 'late'])
     for (const reload of [false, true])
       await walk(size, `line-${step}-${how}${reload ? '-reload' : ''}`, async (w) => {

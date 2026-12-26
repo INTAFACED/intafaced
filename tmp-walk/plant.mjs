@@ -14,6 +14,8 @@ const ALL = [
   ['4 an apostrophe is refused', `${C}/src/schemas.ts`, "@()'\"‘’", '@()', [[C, 'pnpm build']], C, 'npx vitest run src/group-name.test.ts'],
   ['4 a refusal names the field', `${S}/src/app.ts`, "inWords(path, value), { field", "`${path.join('.')}: ${message}`, { field", [tsc], S, 'npx vitest run test/e2e/refusals.test.ts'],
   ['4 the exchange’s own text reaches the screen', `${S}/page/said.js`, "  if (!text) return null;", "  if (!text) return null;\n  if (text) return text;", [], S, 'npx vitest run page/said.test.ts'],
+  ['6 a name that pretends is let through', `${S}/src/domain/pretends.ts`, 'boolean => OURS.some(', 'boolean => false && OURS.some(', [], S, 'npx vitest run src/domain/pretends.test.ts'],
+  ['6 the address of nobody is let through', `${S}/src/domain/split.ts`, 'isNobodys(', 'false && isNobodys(', [tsc], S, 'npx vitest run test/e2e/refusals.test.ts'],
 ];
 let bad = 0;
 const green = new Map();
