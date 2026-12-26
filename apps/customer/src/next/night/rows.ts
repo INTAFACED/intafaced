@@ -6,12 +6,14 @@ import {
   ONE,
   abs,
   div,
+  feeOn,
   figures,
   forcedCloseOf,
   max,
   min,
   mul,
   parse,
+  sizeStep,
   sum,
   toStep,
   valueAt,
@@ -333,11 +335,7 @@ export function repairsOf(
     takesAtWorst,
   );
   const inDanger = (all: readonly Leg[], most = money): Amount => kept + sum(all.map((l) => takes(l))) - most;
-  const legOf = (r: Row, price: Amount, loose: readonly Loose[]): Leg => {
-    // The exchange rounds the last price of a stop, and may round it away from the person.
-    const worst = toStep(r.market, mul(price, ONE - BigInt(r.pos.dir) * MOST), r.pos.dir === 1 ? 'down' : 'up');
-    return { ...r, outs: [{ price, size: r.pos.size, worst }], loose };
-  };
+  const legOf = (r: Row, price: Amount, loose: readonly Loose[]): Leg => legAtPrice(r, price, loose);
   const old = ({ loose, outs }: Row): readonly Loose[] => [...loose, ...outs];
   /** So many old ones are only weighed roughly, and one more would change that. They go. */
   const many = (r: Row): boolean => old(r).length > ONE_BY_ONE;
@@ -432,4 +430,259 @@ export function repairsOf(
     return legOf(r, price, many(r) ? [] : old(r));
   });
   return { by, short: all.includes(null) ? null : inDanger(all as Leg[]) };
+}
+
+/** A single consolidated full-position stop at `price`, accounting for the exchange's 10% worst-case stop slippage. */
+function legAtPrice(r: Row, price: Amount, loose: readonly Loose[]): Leg {
+  // The exchange rounds the last price of a stop, and may round it away from the person.
+  const worst = toStep(r.market, mul(price, ONE - BigInt(r.pos.dir) * MOST), r.pos.dir === 1 ? 'down' : 'up');
+  return { ...r, outs: [{ price, size: r.pos.size, worst }], loose };
+}
+
+/** Exact loss from now (positive when losing) if a full-position stop fills at `price`, closing taker fee included. */
+export function stopLossFromNow(r: Row, price: Amount): Amount {
+  const move = mul(r.pos.size, BigInt(r.pos.dir) * (r.mark - price));
+  return max(0n, move + feeOn(r.market, valueAt(r.pos, price)));
+}
+
+export interface TightenedStop {
+  readonly market: MarketId;
+  readonly price: Amount;
+  /** Exact loss from now if this new stop fills, closing taker fee included. */
+  readonly loss: Amount;
+}
+
+export interface ShrinkOffer {
+  readonly market: MarketId;
+  /** Exact size to close (whole size steps, in `(0, pos.size]`). */
+  readonly close: Amount;
+  /** Exact share in `(0, ONE]` (`ONE` = close whole position) that floors to at least `close` in `judgeClose`. */
+  readonly share: Amount;
+  /** True when closing `close` alone makes the remaining pot hold (`total <= money`). */
+  readonly holds: boolean;
+}
+
+export type TogetherPlan =
+  | {
+      readonly kind: 'stops';
+      /** Stops that move closer (largest risk reduction first, then notional value, then market). */
+      readonly stops: readonly TightenedStop[];
+      /** Exact total loss from now across all covered trades in the pot at the proposed stops. */
+      readonly loss: Amount;
+    }
+  | {
+      readonly kind: 'shrink';
+      readonly shrink: ShrinkOffer;
+    };
+
+/** Minimum partial market close notional ($10) so the exchange never rejects a tiny trim. */
+const MIN_CLOSE_NOTIONAL = parse('10');
+/** Share precision (4 decimal places = 0.01%) for clean partial-close drafts. */
+const SHARE_STEP = parse('0.0001');
+
+/** Convert a whole-lot `close` size into an exact share in `(0, ONE]` whose floor in `judgeClose` closes at least `close`. */
+function shareForClose(size: Amount, close: Amount, step: Amount): Amount {
+  if (close >= size) return ONE;
+  const raw = div(close, size, 'ceil');
+  const bumped = raw % SHARE_STEP === 0n ? raw : raw - (raw % SHARE_STEP) + SHARE_STEP;
+  if (bumped >= ONE) return ONE;
+  // Verify floor(size * share, step) >= close; if not, nudge up one SHARE_STEP.
+  const floorStep = (s: Amount): Amount => {
+    const prod = mul(size, s, 'floor');
+    return prod - (prod % step);
+  };
+  if (floorStep(bumped) >= close) return bumped;
+  const next = bumped + SHARE_STEP;
+  if (next < ONE && floorStep(next) >= close) return next;
+  return raw < ONE && floorStep(raw) >= close ? raw : ONE;
+}
+
+/**
+ * When no set of stops can make a shared-money pot hold in a crash, pick the trade that weighs most in the crash pot
+ * and find the smallest whole-lot trim (up to closing all of it) that makes the remaining pot hold.
+ */
+export function shrinkHeaviestOf(pot: Pot, fits: Facts['fits']): ShrinkOffer | null {
+  if (pot.rows.length === 0) return null;
+  const ranked = [...pot.rows].sort((a, b) => {
+    const wa = takesAtWorst(a);
+    const wb = takesAtWorst(b);
+    if (wa !== wb) return wa > wb ? -1 : 1;
+    const va = valueAt(a.pos, a.mark);
+    const vb = valueAt(b.pos, b.mark);
+    if (va !== vb) return va > vb ? -1 : 1;
+    return a.open.market < b.open.market ? -1 : a.open.market > b.open.market ? 1 : 0;
+  });
+  const heaviest = ranked[0]!;
+  const size = heaviest.pos.size;
+  if (size <= 0n || heaviest.mark <= 0n) return null;
+  const step = sizeStep(heaviest.market);
+  const totalLots = size / step;
+  const othersTakes = total(
+    pot.rows.filter((r) => r !== heaviest),
+    takesAtWorst,
+  );
+  const closeFee = (closeSize: Amount): Amount => feeOn(heaviest.market, mul(closeSize, heaviest.mark));
+  const scaledTakes = (keepSize: Amount): Amount => {
+    if (keepSize <= 0n) return 0n;
+    const pos: Pos = {
+      ...heaviest.pos,
+      size: keepSize,
+      cost: (heaviest.pos.cost * keepSize) / size,
+    };
+    if (!isCovered(heaviest)) return valueAt(pos, heaviest.mark);
+    // Reduce-only stops stay capped at the smaller position size.
+    const outs = heaviest.outs.map((o) => ({ ...o, size: min(o.size, keepSize) }));
+    const loose = heaviest.loose.map((o) => ({ ...o, size: min(o.size, keepSize) }));
+    const other = heaviest.other.map((o) => ({ ...o, size: min(o.size, keepSize) }));
+    return takes({ ...heaviest, pos, outs, loose, other });
+  };
+  const holdsAtKeep = (keepSize: Amount): boolean => {
+    const fitCap = fits.get(heaviest.open.market);
+    if (fitCap !== undefined && keepSize > fitCap) return false;
+    const closeSize = size - keepSize;
+    return othersTakes + scaledTakes(keepSize) <= pot.money - closeFee(closeSize);
+  };
+
+  if (totalLots <= 1n || !holdsAtKeep(0n)) {
+    return {
+      market: heaviest.open.market,
+      close: size,
+      share: ONE,
+      holds: holdsAtKeep(0n),
+    };
+  }
+
+  let low = 0n;
+  let high = totalLots - 1n;
+  const fitCap = fits.get(heaviest.open.market);
+  if (fitCap !== undefined) high = min(high, fitCap / step);
+  let bestKeepLots = 0n;
+  while (low <= high) {
+    const mid = (low + high) / 2n;
+    if (holdsAtKeep(mid * step)) {
+      bestKeepLots = mid;
+      low = mid + 1n;
+    } else {
+      high = mid - 1n;
+    }
+  }
+  let close = size - bestKeepLots * step;
+  // Respect exchange minimum order notional ($10) on partial closes so the close review is never refused.
+  if (close < size && mul(close, heaviest.mark) < MIN_CLOSE_NOTIONAL) {
+    if (valueAt(heaviest.pos, heaviest.mark) < MIN_CLOSE_NOTIONAL) {
+      close = size;
+    } else {
+      const minLots = div(MIN_CLOSE_NOTIONAL, mul(step, heaviest.mark), 'ceil');
+      const bumpedClose = minLots * step;
+      close = bumpedClose >= size ? size : bumpedClose;
+    }
+  }
+  const share = shareForClose(size, close, step);
+  return {
+    market: heaviest.open.market,
+    close,
+    share,
+    holds: true,
+  };
+}
+
+/**
+ * When every trade in a shared-money pot holds alone (`missing.length === 0`) yet `pot.worst > pot.money`:
+ * 1. Pull stops closer by water-filling their distance from mark down to a single shared cap `cap` (floored at `CLOSE = 0.5%`,
+ *    never moving any stop farther away). Water-filling is time-consistent: tighter stops stay untouched, and after moving
+ *    the first trade's stop, every remaining trade keeps its exact offered price until the judge says yes.
+ * 2. If no set of stops (at or beyond `CLOSE`) can make the pot hold — or a position exceeds market depth — offer to make
+ *    the trade that weighs most smaller.
+ */
+export function togetherPlanOf(pot: Pot, fits: Facts['fits']): TogetherPlan | null {
+  if (pot.rows.length === 0) return null;
+  const covered = pot.rows.filter(isCovered);
+  const canTryStops = covered.length > 0 && pot.rows.every((r) => !fits.has(r.open.market));
+  if (canTryStops) {
+    const nonCoveredTakes = total(
+      pot.rows.filter((r) => !isCovered(r)),
+      takesAtWorst,
+    );
+    const meta = covered.map((r) => {
+      const curPrice = r.outs.at(-1)!.price;
+      const curAway = r.mark > 0n ? div(abs(r.mark - curPrice), r.mark) : 0n;
+      const floorAway = min(curAway, CLOSE);
+      return { r, curPrice, curAway, floorAway };
+    });
+    const maxAway = meta.reduce((acc, m) => max(acc, m.curAway), 0n);
+
+    type Candidate = {
+      readonly r: Row;
+      readonly price: Amount;
+      readonly takesVal: Amount;
+      readonly changed: boolean;
+    };
+
+    const holdsAt = (cap: Amount): Candidate[] | null => {
+      const out: Candidate[] = [];
+      let sumTakes = nonCoveredTakes;
+      for (const { r, curPrice, curAway, floorAway } of meta) {
+        const want = min(curAway, max(floorAway, cap));
+        if (want === curAway && r.outs.length === 1 && r.loose.length === 0) {
+          const takesVal = takesAtWorst(r);
+          sumTakes += takesVal;
+          out.push({ r, price: curPrice, takesVal, changed: false });
+          continue;
+        }
+        const dir = BigInt(r.pos.dir);
+        const raw = r.mark - dir * mul(r.mark, want);
+        if (raw <= 0n) return null;
+        const snapped = toStep(r.market, raw, r.pos.dir === 1 ? 'up' : 'down');
+        const price = dir * (curPrice - snapped) > 0n ? curPrice : snapped;
+        if (!ahead(r.pos, r.mark, price)) return null;
+        if (r.forced !== null && dir * (price - r.forced) <= 0n) return null;
+        const leg = legAtPrice(r, price, []);
+        const takesVal = takes(leg);
+        sumTakes += takesVal;
+        const changed = price !== curPrice || r.outs.length > 1 || r.loose.length > 0;
+        out.push({ r, price, takesVal, changed });
+      }
+      return sumTakes <= pot.money ? out : null;
+    };
+
+    let best = holdsAt(0n);
+    if (best !== null) {
+      let [low, high] = [0n, maxAway];
+      for (let step = 0; step < SHRINK_STEPS; step += 1) {
+        const mid = (low + high) / 2n;
+        const found = holdsAt(mid);
+        if (found !== null) {
+          low = mid;
+          best = found;
+        } else {
+          high = mid;
+        }
+      }
+      const moved = best.filter((x) => x.changed);
+      if (moved.length > 0) {
+        moved.sort((a, b) => {
+          const savedA = takesAtWorst(a.r) - a.takesVal;
+          const savedB = takesAtWorst(b.r) - b.takesVal;
+          if (savedA !== savedB) return savedA > savedB ? -1 : 1;
+          const va = valueAt(a.r.pos, a.r.mark);
+          const vb = valueAt(b.r.pos, b.r.mark);
+          if (va !== vb) return va > vb ? -1 : 1;
+          return a.r.open.market < b.r.open.market ? -1 : a.r.open.market > b.r.open.market ? 1 : 0;
+        });
+        const totalLoss = sum(best.map((x) => stopLossFromNow(x.r, x.price)));
+        return {
+          kind: 'stops',
+          stops: moved.map((x) => ({
+            market: x.r.open.market,
+            price: x.price,
+            loss: stopLossFromNow(x.r, x.price),
+          })),
+          loss: totalLoss,
+        };
+      }
+    }
+  }
+
+  const shrink = shrinkHeaviestOf(pot, fits);
+  return shrink ? { kind: 'shrink', shrink } : null;
 }

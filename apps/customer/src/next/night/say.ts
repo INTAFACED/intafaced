@@ -2,7 +2,7 @@
 import type { PublicOrder } from '@intafaced/account-reader';
 import type { Answer, Doubt, Reason } from './answer';
 import type { Calls, Late } from './judge';
-import type { Repair, Row } from './rows';
+import type { Repair, Row, ShrinkOffer, TightenedStop } from './rows';
 import { ONE, mul, shortName, type Amount, type MarketId, min, sum } from './sums';
 import { money, names, num, pct, some } from './words';
 
@@ -128,6 +128,22 @@ export const togetherTodo = (short: Amount | null, r: Row): string =>
   short === null
     ? 'Move the stops nearer, or make a position smaller.'
     : `Move the stops nearer, make a position smaller, or add about ${about(short, r)}.`;
+export function togetherTightenTodo(stops: readonly TightenedStop[], loss: Amount, short: Amount | null, r: Row): string {
+  const list = stops.map((s) => `${shortName(s.market)} to ${num(s.price)}`).join(', ');
+  const lossNote = `new loss about ${about(loss, r)}`;
+  const more = short === null ? '' : `, or add about ${about(short, r)}`;
+  return `Move ${stops.length === 1 ? 'stop' : 'stops'} closer (${list}; ${lossNote})${more}.`;
+}
+export function togetherShrinkTodo(shrink: ShrinkOffer, rows: readonly Row[], short: Amount | null, r: Row): string {
+  const row = rows.find((x) => x.open.market === shrink.market) ?? r;
+  const which = `your ${shortName(shrink.market)} ${row.pos.dir === 1 ? 'long' : 'short'}`;
+  const action =
+    shrink.share >= ONE
+      ? `Close ${which}`
+      : `Make ${which} smaller by ${pct(shrink.share)} (${num(shrink.close)} ${shortName(shrink.market)})`;
+  const more = short === null ? '' : `, or add about ${about(short, r)}`;
+  return `Moving the stops closer isn’t enough. ${action}${more}.`;
+}
 export const lateRingWords = (rows: readonly Row[]): string => `The forced close of ${namesOf(rows)} moved. My ring would come too late.`;
 export function opensWords(orders: readonly PublicOrder[]): string {
   const all = names(orders.map(({ coin }) => coin));

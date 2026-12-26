@@ -10,7 +10,7 @@ import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '.
 import { factsOf } from '../../night/facts';
 import { judge, NONE, type Judged } from '../../night/judge';
 import type { WorstDay } from '../../night/rows';
-import { text, type Look, type Price, type Rules } from '../../night/sums';
+import { div as divScaled, feeOn, text, type Look, type Price, type Rules } from '../../night/sums';
 import type { Dec, Draft, MarketId, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
 import { firedWay } from '../../base/fired';
@@ -284,6 +284,129 @@ function repairs(
   return !judged(own, { ...account, orders: [...others, stop] }, worstDay).answer.why.some(({ id }) => id === first.id);
 }
 
+/** Whether applying all pulled stops in `set` clears the `together` reason in the judge itself. */
+function repairsTogether(
+  own: Own,
+  account: PublicAccount,
+  set: readonly { readonly coin: string; readonly stop: Dec }[],
+  firstId: string,
+  worstDay?: Readonly<Record<MarketId, WorstDay>> | null,
+): boolean {
+  if (set.length === 0) return false;
+  const targets = new Set(set.map((s) => s.coin));
+  const added: PublicOrder[] = [];
+  for (const { coin, stop: stopText } of set) {
+    const held = account.places.flatMap(({ positions }) => positions).find((p) => p.coin === coin);
+    if (held === undefined) return false;
+    const long = held.side === 'long';
+    const at = of(stopText);
+    added.push({
+      id: `new:${coin}`,
+      coin,
+      side: long ? 'sell' : 'buy',
+      kind: 'stop',
+      size: ZERO,
+      price: times(at, long ? SCALE - STOP_TAKES : SCALE + STOP_TAKES),
+      trigger: at,
+      triggersLimit: false,
+      closesOnly: true,
+      placedAtMs: own.now,
+    });
+  }
+  const others = account.orders.filter((one) => !targets.has(one.coin) || one.kind !== 'stop' || !one.closesOnly);
+  return !judged(own, { ...account, orders: [...others, ...added] }, worstDay).answer.why.some(({ id }) => id === firstId);
+}
+
+/** Whether trimming `closeSize` of `coin` at market (paying taker fee) clears `firstId` in the judge itself. */
+function repairsShrink(
+  own: Own,
+  account: PublicAccount,
+  coin: string,
+  closeSizeText: Dec,
+  firstId: string,
+  worstDay?: Readonly<Record<MarketId, WorstDay>> | null,
+): boolean {
+  const closeSize = of(closeSizeText);
+  if (closeSize <= ZERO) return false;
+  const marketRule = own.markets.find((m) => nameOf(m) === coin);
+  const rules = marketRule ? rulesOf(marketRule, own.onePot) : null;
+  let found = false;
+  let realizedProfit = ZERO;
+  let fee = ZERO;
+  let keepSize = ZERO;
+  const places = account.places.map((place) => {
+    const held = place.positions.find((p) => p.coin === coin);
+    if (!held) return place;
+    found = true;
+    keepSize = held.size > closeSize ? held.size - closeSize : ZERO;
+    const closed = held.size - keepSize;
+    const mark = held.size > ZERO ? divScaled(held.value, held.size) : ZERO;
+    fee = feeOn(rules, times(closed, mark));
+    realizedProfit = held.size > ZERO ? (held.profit * closed) / held.size : ZERO;
+    const positions = place.positions.flatMap((p) => {
+      if (p.coin === coin) {
+        if (keepSize <= ZERO) return [];
+        const ratioProfit = (p.profit * keepSize) / p.size;
+        const ratioMargin = (p.margin * keepSize) / p.size;
+        return [
+          {
+            ...p,
+            size: keepSize,
+            value: (p.value * keepSize) / p.size,
+            profit: ratioProfit,
+            margin: p.marginOwn ? (ratioMargin > fee ? ratioMargin - fee : ZERO) : ratioMargin,
+            forcedClose: null,
+          },
+        ];
+      }
+      // Recompute cross liquidation prices after the shared pot shrinks instead of keeping stale pre-trim values.
+      return [!held.marginOwn && !p.marginOwn ? { ...p, forcedClose: null } : p];
+    });
+    const equity = held.marginOwn ? place.equity : place.equity - fee;
+    return { ...place, equity, positions };
+  });
+  if (!found) return false;
+  const orders = account.orders.flatMap((o) => {
+    if (o.coin !== coin || !o.closesOnly) return [o];
+    if (keepSize <= ZERO) return [];
+    return [{ ...o, size: o.size === ZERO ? ZERO : o.size > keepSize ? keepSize : o.size }];
+  });
+  const dollars = account.terms.dollars === null ? null : account.terms.dollars + realizedProfit - fee;
+  const next: PublicAccount = {
+    ...account,
+    places,
+    orders,
+    terms: { ...account.terms, dollars },
+  };
+  return !judged(own, next, worstDay).answer.why.some(({ id }) => id === firstId);
+}
+
+/** Exact total loss from now across all open trades once `moveCoin`'s stop is moved to `movePrice` (closing fees included). */
+function lossAfterStop(own: Own, account: PublicAccount, moveCoin: string, movePrice: Dec): Dec | null {
+  const byCoin = new Map(own.markets.map((one) => [nameOf(one), one]));
+  let totalLoss = ZERO;
+  for (const place of account.places) {
+    for (const pos of place.positions) {
+      const m = byCoin.get(pos.coin);
+      const rules = m ? rulesOf(m, own.onePot) : null;
+      const mark = pos.size > ZERO ? divScaled(pos.value, pos.size) : ZERO;
+      if (mark <= ZERO) return null;
+      const stop =
+        pos.coin === moveCoin
+          ? of(movePrice)
+          : (account.orders
+              .filter((o) => o.coin === pos.coin && o.kind === 'stop' && o.closesOnly && o.trigger !== null)
+              .map((o) => o.trigger!)
+              .sort((a, b) => (pos.side === 'long' ? (a < b ? -1 : 1) : a > b ? -1 : 1))[0] ?? null);
+      if (stop === null) return null;
+      const move = pos.side === 'long' ? times(pos.size, sub(mark, stop)) : times(pos.size, sub(stop, mark));
+      const loss = move + feeOn(rules, times(pos.size, stop));
+      if (loss > ZERO) totalLoss += loss;
+    }
+  }
+  return totalLoss > ZERO ? text(totalLoss) : null;
+}
+
 /** Collect every judge-verified wide stop (`short === 0`) so Home, desk, phone, and "Am I safe?" offer the exact same price regardless of which market they name first. */
 function collectStops(
   own: Own,
@@ -339,6 +462,15 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
   const ready = (market: MarketId): boolean => own.closed(market) === null && !own.silent(market);
   const [first] = answer.why;
   if (answer.is === 'not yet' && first) {
+    let fixLoss: Dec | undefined;
+    let tighten: Walk['tighten'];
+    let extraLine = '';
+    const shrinkFix = (shrink: NonNullable<typeof first.shrink>): Draft | null => {
+      const id = markets.get(shrink.market);
+      if (!id || !ready(id)) return null;
+      if (shrink.holds && !repairsShrink(own, account, shrink.market, shrink.close, first.id, worstDay)) return null;
+      return { do: 'close', market: id, share: shrink.share, kind: 'market' };
+    };
     const fix = ((): Draft | null => {
       if (first.what === 'opens') {
         // One press cancels what waits in one market. After it the next one is named.
@@ -348,16 +480,51 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
           ? null
           : { do: 'cancel', market, orders: mine.filter(({ symbol }) => symbol === market).map((one) => idOf(one)) };
       }
+      if (first.what === 'together') {
+        if (first.tighten && first.tighten.stops.length > 0) {
+          const mapped = first.tighten.stops.map((s) => ({
+            coin: s.market,
+            market: markets.get(s.market),
+            stop: s.price,
+            loss: s.loss,
+          }));
+          if (
+            mapped.every((s): s is { coin: string; market: MarketId; stop: Dec; loss: Dec } => Boolean(s.market && ready(s.market))) &&
+            repairsTogether(own, account, mapped, first.id, worstDay)
+          ) {
+            const firstStop = mapped[0]!;
+            fixLoss = first.tighten.loss;
+            tighten = mapped.map(({ market, stop, loss }) => ({ market, stop, loss }));
+            return { do: 'protect', market: firstStop.market, stop: firstStop.stop, target: 'keep' };
+          }
+        }
+        if (first.shrink) return shrinkFix(first.shrink);
+        return null;
+      }
       const market = first.market === null ? undefined : markets.get(first.market);
       // More than one order of it would be needed, or it has to be made smaller first: then a price alone repairs nothing.
-      if (!market || !first.price || first.each || !ready(market)) return null;
-      const stop = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
-      return repairs(own, account, stop, { id: first.id, coin: first.market! }, worstDay) ? stop : null;
+      if (market && first.price && !first.each && ready(market)) {
+        const stop = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
+        if (repairs(own, account, stop, { id: first.id, coin: first.market! }, worstDay)) {
+          if (first.what === 'late stop') {
+            fixLoss = lossAfterStop(own, account, first.market!, first.price) ?? undefined;
+          }
+          return stop;
+        }
+      }
+      if (first.what === 'late stop' && first.shrink) {
+        const shrunk = shrinkFix(first.shrink);
+        if (shrunk) {
+          extraLine = ' Moving the stops closer isn’t enough.';
+          return shrunk;
+        }
+      }
+      return null;
     })();
     const stops = worstDay ? collectStops(own, account, answer.why, markets, ready, worstDay) : {};
     const more = answer.why.length - 1;
     const rest = more === 0 ? '' : more === 1 ? ' One more thing is missing.' : ` ${more} more things are missing.`;
-    const out = say('not yet', `${first.words}${rest}`, fix);
+    const out = say('not yet', `${first.words}${extraLine}${rest}`, fix);
     const named = Object.fromEntries(
       answer.why.flatMap(({ what, market }) => {
         const id = market === null ? undefined : markets.get(market);
@@ -365,7 +532,13 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
         return what === 'no stop' && id && price && ready(id) ? [[id, text(price)] as const] : [];
       }),
     );
-    return { ...out, ...(Object.keys(stops).length > 0 ? { stops } : {}), ...(Object.keys(named).length > 0 ? { named } : {}) };
+    return {
+      ...out,
+      ...(fixLoss ? { fixLoss } : {}),
+      ...(tighten ? { tighten } : {}),
+      ...(Object.keys(stops).length > 0 ? { stops } : {}),
+      ...(Object.keys(named).length > 0 ? { named } : {}),
+    };
   }
   if (answer.is !== 'go' && answer.is !== 'empty') return say('cant tell', answer.doubts[0]?.words ?? 'I can’t see the account now.');
   const waiting = [...coins.keys(), ...own.positions.map((one) => one.symbol)].find((market) => own.silent(market));

@@ -55,6 +55,14 @@ function pressed(x: Exchange, fix: NonNullable<ReturnType<typeof walkOf>['fix']>
     const at = Number(fix.stop);
     y.stops = [...y.stops.filter((one) => one.id !== id), stop(at, { id, worst: at * (down ? 0.9 : 1.1) })];
   }
+  if (fix.do === 'close') {
+    const id = fix.market.replace(/-PERP$/, '');
+    const p = y.held.find((one) => one.id === id)!;
+    const share = Number(fix.share);
+    const sold = share >= 1 ? Math.abs(p.size) : Math.abs(p.size) * share;
+    y.close(p, sold, p.mark);
+    if (share >= 1) y.stops = y.stops.filter((one) => one.id !== id);
+  }
   if (fix.do === 'cancel') y.closes = y.closes.filter((_, i) => !fix.orders.includes(String(5000 + i)));
   return y;
 }
@@ -178,6 +186,64 @@ describe('can I walk away', () => {
     const maxed = pair(18);
     expect(walkOf(ownOf(maxed), worstDay).stops).toBeUndefined();
     expect(testedStopsOf(ownOf(maxed), worstDay)).toEqual({});
+  });
+
+  // Catches: "Am I safe?" saying "No" when every trade has a stop and offering nothing to press.
+  it('pulls shared-money stops closer with the new loss until the judge says yes, leaving tighter stops alone', () => {
+    // BTC (stop 10% away), ETH (stop 11% away), and a small SOL trade (tight 2% stop) on shared money ($38):
+    // each stop holds alone, yet together BTC + ETH + SOL exceed the pot.
+    const x = new Exchange('person');
+    x.hours = 24;
+    x.cash[''] = 38;
+    x.held = [
+      held({ id: 'BTC', size: 1, mark: 100, entry: 100 }),
+      held({ id: 'ETH', size: 1, mark: 100, entry: 100 }),
+      held({ id: 'SOL', size: 0.2, mark: 100, entry: 100 }),
+    ];
+    x.stops = [stop(90, { id: 'BTC' }), stop(89, { id: 'ETH' }), stop(98, { id: 'SOL' })];
+
+    const first = walkOf(ownOf(x));
+    expect(first.is).toBe('not yet');
+    expect(first.line).toMatch(/^If BTC, ETH and SOL leap against you together/);
+    expect(first.fix).toMatchObject({ do: 'protect', target: 'keep' });
+    expect(first.fixLoss).toBeDefined();
+    expect(Number(first.fixLoss)).toBeGreaterThan(0);
+    // Water-filling pulls BTC & ETH closer and leaves SOL's already-tight 2% stop untouched.
+    expect(first.tighten?.map((s) => s.market).sort()).toEqual(['BTC-PERP', 'ETH-PERP']);
+
+    // Applying the offered stops one by one keeps the second stop at its promised price and ends in 'go'.
+    const afterOne = pressed(x, first.fix!);
+    const second = walkOf(ownOf(afterOne));
+    expect(second.is).toBe('not yet');
+    expect(second.fix?.do).toBe('protect');
+    const promisedSecond = first.tighten!.find((s) => s.market !== (first.fix as Extract<typeof first.fix, { do: 'protect' }>).market)!;
+    expect(second.fix).toMatchObject({ do: 'protect', market: promisedSecond.market, stop: promisedSecond.stop, target: 'keep' });
+
+    const afterBoth = pressed(afterOne, second.fix!);
+    expect(walkOf(ownOf(afterBoth)).is).toBe('go');
+  });
+
+  // Catches: all stops set, no set of stops (even 0.5%) can hold in a crash, leaving the person with nothing to press.
+  it('says moving stops closer is not enough and offers shrinking the heaviest trade when no stop set can hold', () => {
+    // $16 cash backing ETH (size 1.5, $150 notional — heaviest) and BTC (size 0.5, $50 notional), both with tight 1% stops.
+    // Even pulling both stops to 0.5% fails a 10% crash (~$20 slippage + fees > $16).
+    const x = new Exchange('person');
+    x.hours = 24;
+    x.cash[''] = 16;
+    x.held = [held({ id: 'BTC', size: 0.5, mark: 100, entry: 100 }), held({ id: 'ETH', size: 1.5, mark: 100, entry: 100 })];
+    x.stops = [stop(99, { id: 'BTC' }), stop(99, { id: 'ETH' })];
+
+    const first = walkOf(ownOf(x));
+    expect(first.is).toBe('not yet');
+    expect(first.line).toContain('Moving the stops closer isn’t enough.');
+    expect(first.fix).toMatchObject({ do: 'close', market: 'ETH-PERP', kind: 'market' });
+    const share = Number((first.fix as Extract<typeof first.fix, { do: 'close' }>).share);
+    expect(share).toBeGreaterThan(0);
+    expect(share).toBeLessThanOrEqual(1);
+
+    // Carrying out the offered trim makes the judge say 'go'.
+    const afterTrim = pressed(x, first.fix!);
+    expect(walkOf(ownOf(afterTrim)).is).toBe('go');
   });
 
   // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.

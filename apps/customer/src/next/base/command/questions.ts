@@ -8,7 +8,7 @@ import type { Question } from './question-words.ts';
 import { atStake } from '../at-stake.ts';
 import { money } from '../format.ts';
 import { coverOf, shareCovered } from '../cover.ts';
-import { abs, cmp, isDec, mul, plain, sign } from '../dec.ts';
+import { abs, cmp, isDec, mul, plain, round, sign } from '../dec.ts';
 import { maxRealLossForPosition, unprotectedLine, type UnprotectedLineResult } from '../worst-day.ts';
 
 export { questionOf, type Question, type Intent } from './question-words.ts';
@@ -71,6 +71,29 @@ const cost = (x: Dec, de: boolean): string => {
 const valid = (x: Dec | null | undefined): x is Dec => x != null && isDec(x);
 const first = (text: string) => text.split(/[.!?](?:\s|$)/)[0]!.trim();
 const trimEnd = (text: string) => text.trim().replace(/[.!?]+$/, '');
+
+/** Whole dollars from $100 up, rounded up so a loss never sounds smaller than it is. */
+function lossLabel(x: Dec, de: boolean): string {
+  const magnitude = abs(x);
+  const places = cmp(magnitude, '100') >= 0 ? 0 : 2;
+  const rounded = round(magnitude, places, 'ceil');
+  const [full = '0', cents = ''] = rounded.split('.');
+  const groupedNum = full.replace(/\B(?=(\d{3})+(?!\d))/g, de ? '.' : ',');
+  const formatted = places === 0 ? groupedNum : `${groupedNum}${de ? ',' : '.'}${cents.padEnd(2, '0')}`;
+  return de ? `${formatted} USD` : `$${formatted}`;
+}
+
+export function tightenButton(name: string, loss: Dec, count: number, de = false): string {
+  const shown = lossLabel(loss, de);
+  if (de) return `${name}-Stopp näher setzen (neuer Verlust ${shown}${count > 1 ? ' gesamt' : ''})`;
+  return `Move ${name} stop (new loss ${shown}${count > 1 ? ' total' : ''})`;
+}
+
+export function shrinkButton(name: string, share: Dec, de = false): string {
+  if (cmp(share, '1') >= 0) return de ? `${name} schließen` : `Close ${name}`;
+  const pct = round(mul(share, '100', 'ceil'), 0, 'ceil');
+  return de ? `${name} um ${pct} % kürzen` : `Cut ${name} by ${pct}%`;
+}
 
 /** Shared unprotected-position sentence (same function as Home, desk, and Raycast) when `facts.line` was not passed in. */
 const unprotectedReason = (market: MarketId | null, f: QuestionFacts): string | null => {
@@ -172,6 +195,12 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   if (walk?.is === 'not yet') {
     const fix = walk.fix;
     const named = fix && 'market' in fix ? (fix.market ?? null) : null;
+    if (fix?.do === 'close' && named) {
+      return reply(no, 'no', trimEnd(walk.line), shrinkButton(coin(named), fix.share, de), named);
+    }
+    if (fix?.do === 'protect' && named && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0) {
+      return reply(no, 'no', first(walk.line), tightenButton(coin(named), walk.fixLoss, walk.tighten?.length ?? 1, de), named);
+    }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const action =
       fix?.do === 'protect'
@@ -191,6 +220,19 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   }
   if (night?.is === 'not yet' && night.why[0]) {
     const named = night.why[0];
+    if (named.what === 'together' && named.tighten?.stops.length) {
+      const firstStop = named.tighten.stops[0]!;
+      return reply(
+        no,
+        'no',
+        first(named.words),
+        tightenButton(coin(firstStop.market), named.tighten.loss, named.tighten.stops.length, de),
+        firstStop.market,
+      );
+    }
+    if ((named.what === 'together' || named.what === 'late stop') && named.shrink) {
+      return reply(no, 'no', trimEnd(named.words), shrinkButton(coin(named.shrink.market), named.shrink.share, de), named.shrink.market);
+    }
     const most = named.what === 'no stop' ? dearest(named.market, f) : null;
     const why = night.why.find((one) => one.what === 'no stop' && sameMarket(one.market, most)) ?? named;
     const shared =

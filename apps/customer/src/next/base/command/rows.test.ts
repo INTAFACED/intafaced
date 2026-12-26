@@ -1179,3 +1179,94 @@ it('never offers price alerts on this device in the command list', () => {
   expect(titles).not.toContain('Price alerts on this device');
   box.close();
 });
+
+// Catches: "Am I safe?" saying "No" when every trade has a stop and leaving nothing to press.
+it('offers pulling stops closer with the new loss, or shrinking the heaviest trade when no stop set can hold, in "Am I safe?"', () => {
+  const prepareStop = vi.fn();
+  const review = vi.fn();
+  const btcStop: Position = {
+    ...ethPos,
+    market: BTC.id,
+    mark: '100',
+    entry: '100',
+    size: '1',
+    value: '100',
+    stop: { orderId: 's1', trigger: '90', result: '-10', open: '-10', ahead: '-10' },
+    guardsRead: 'known',
+  };
+  const ethStop: Position = {
+    ...ethPos,
+    market: ETH.id,
+    mark: '100',
+    entry: '100',
+    size: '1.5',
+    value: '150',
+    stop: { orderId: 's2', trigger: '89', result: '-16.5', open: '-16.5', ahead: '-16.5' },
+    guardsRead: 'known',
+  };
+
+  // Case 1: pulling stops closer fixes the pot -> button shows the new loss and opens the prefilled stop editor.
+  const plugTighten = basePlug({
+    positions: live([btcStop, ethStop]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    walkAway: live({
+      words: 'Not yet',
+      stays: { stops: 2, targets: 0, orders: 0 },
+      ends: 0,
+      bare: [],
+      fix: { do: 'protect', market: ETH.id, stop: '94.5', target: 'keep' },
+      walk: {
+        is: 'not yet',
+        words: 'Not yet',
+        line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do.',
+        fix: { do: 'protect', market: ETH.id, stop: '94.5', target: 'keep' },
+        fixLoss: '412000',
+        tighten: [
+          { market: ETH.id, stop: '94.5', loss: '240000' },
+          { market: BTC.id, stop: '94.5', loss: '172000' },
+        ],
+      },
+    }),
+  });
+  const box1 = new Command(plugTighten, { here: () => ETH.id, open: () => undefined, prepareStop, review });
+  box1.open('Am I safe?');
+  const row1 = box1.read().rows[0]!;
+  expect(row1.title).toContain('If BTC and ETH leap against you together');
+  expect(row1.acts?.[0]?.title).toBe('Move ETH stop (new loss $412,000 total)');
+  box1.run(row1);
+  expect(prepareStop).toHaveBeenCalledTimes(1);
+  expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({
+    market: ETH.id,
+    press: { do: 'protect', market: ETH.id, stop: '94.5', target: 'keep' },
+  });
+  box1.close();
+
+  // Case 2: no set of stops can hold -> says so and offers shrinking the heaviest trade through the standard review.
+  const plugShrink = basePlug({
+    positions: live([btcStop, ethStop]),
+    dangers: live([]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    walkAway: live({
+      words: 'Not yet',
+      stays: { stops: 2, targets: 0, orders: 0 },
+      ends: 0,
+      bare: [],
+      fix: { do: 'close', market: ETH.id, share: '0.4', kind: 'market' },
+      walk: {
+        is: 'not yet',
+        words: 'Not yet',
+        line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do. Moving the stops closer isn’t enough.',
+        fix: { do: 'close', market: ETH.id, share: '0.4', kind: 'market' },
+      },
+    }),
+  });
+  const box2 = new Command(plugShrink, { here: () => ETH.id, open: () => undefined, prepareStop, review });
+  box2.open('Am I safe?');
+  const row2 = box2.read().rows[0]!;
+  expect(row2.title).toContain('Moving the stops closer isn’t enough');
+  expect(row2.acts?.[0]?.title).toBe('Cut ETH by 40%');
+  box2.run(row2);
+  expect(review).toHaveBeenCalledWith({ do: 'close', market: ETH.id, share: '0.4', kind: 'market' });
+  box2.close();
+});

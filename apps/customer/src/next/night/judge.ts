@@ -14,9 +14,11 @@ import {
   repairsOf,
   reachOf,
   rowOf,
+  shrinkHeaviestOf,
   stopsOf,
   takesAtWorst,
   takesNow,
+  togetherPlanOf,
   total,
   type Pot,
   type Repair,
@@ -32,6 +34,8 @@ import {
   readingWords,
   ringWords,
   stockNote,
+  togetherShrinkTodo,
+  togetherTightenTodo,
   togetherTodo,
   togetherWords,
   worksWords,
@@ -347,7 +351,12 @@ export function judge(
     const block = blockOf(f, pile);
     const repairs = pot === undefined || missing.length === 0 || block !== null ? null : repairsOf(pot, f.fits, how.worstDay, how.first);
     for (const [id, one] of repairs?.by ?? []) stops.set(id, one);
-    for (const r of missing) {
+    const allStopped = missing.length > 0 && pile.every((r) => r.what === null || r.what === 'late stop');
+    const lateShrink =
+      allStopped && pot !== undefined && block === null && repairs !== null && repairs.short !== null && repairs.short > 0n
+        ? shrinkHeaviestOf(pot, f.fits)
+        : null;
+    for (const [idx, r] of missing.entries()) {
       const fix = repairs?.by.get(r.open.market) ?? null;
       const fit = f.fits.get(r.open.market) ?? null;
       const parts = fix === null ? null : inParts(r.market, fit ?? r.pos.size, max(fix.price, r.mark));
@@ -374,17 +383,53 @@ export function judge(
         price: fix === null || fit !== null ? null : text(fix.price),
         each: parts === null || fit !== null ? null : text(parts.each),
         ...(repairs?.wide && repairs.short === 0n && fix !== null && fit === null && parts === null ? { wide: true as const } : {}),
+        ...(idx === 0 && lateShrink
+          ? {
+              shrink: {
+                market: lateShrink.market,
+                share: text(lateShrink.share),
+                close: text(lateShrink.close),
+                holds: lateShrink.holds,
+              },
+            }
+          : {}),
         weight: valueAt(r.pos, r.mark),
         stands: agreed(r) !== null && quick(r) === 0,
       });
     }
     if (fall) {
       const paid = pot.worst <= pot.money + pot.spent ? paidWords(buys) : null;
-      add('together', null, `${togetherWords(pile)}${paid?.words ?? ''}`, {
-        todo: `${togetherTodo(cantJudge(f) ? null : pot.worst - pot.money, pile[0]!)}${paid?.todo ?? ''}`,
-        stands: pile.every((r) => agreed(r) !== null && quick(r) === 0),
-        id: `together:${pile[0]!.open.market}`,
-      });
+      const short = cantJudge(f) ? null : pot.worst - pot.money;
+      const plan = cantJudge(f) || block !== null ? null : togetherPlanOf(pot, f.fits);
+      if (plan?.kind === 'stops') {
+        add('together', null, `${togetherWords(pile)}${paid?.words ?? ''}`, {
+          todo: `${togetherTightenTodo(plan.stops, plan.loss, short, pile[0]!)}${paid?.todo ?? ''}`,
+          tighten: {
+            stops: plan.stops.map((s) => ({ market: s.market, price: text(s.price), loss: text(s.loss) })),
+            loss: text(plan.loss),
+          },
+          stands: pile.every((r) => agreed(r) !== null && quick(r) === 0),
+          id: `together:${pile[0]!.open.market}`,
+        });
+      } else if (plan?.kind === 'shrink') {
+        add('together', null, `${togetherWords(pile)} Moving the stops closer isn’t enough.${paid?.words ?? ''}`, {
+          todo: `${togetherShrinkTodo(plan.shrink, pile, short, pile[0]!)}${paid?.todo ?? ''}`,
+          shrink: {
+            market: plan.shrink.market,
+            share: text(plan.shrink.share),
+            close: text(plan.shrink.close),
+            holds: plan.shrink.holds,
+          },
+          stands: pile.every((r) => agreed(r) !== null && quick(r) === 0),
+          id: `together:${pile[0]!.open.market}`,
+        });
+      } else {
+        add('together', null, `${togetherWords(pile)}${paid?.words ?? ''}`, {
+          todo: `${togetherTodo(short, pile[0]!)}${paid?.todo ?? ''}`,
+          stands: pile.every((r) => agreed(r) !== null && quick(r) === 0),
+          id: `together:${pile[0]!.open.market}`,
+        });
+      }
     }
     // What was agreed has to come in time still: alone, and when everything moves at once.
     const rung = pile.filter((r) => calls.marks[r.open.market] !== undefined);
