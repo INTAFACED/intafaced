@@ -135,7 +135,7 @@ const LOOK_MS = 4_000;
 const START_AGAIN_MS = [1_000, 2_000, 4_000] as const;
 /** After that long nobody waits for another try. */
 const START_MOST_MS = 12_000;
-const NOT_STARTED = 'Our own service didn’t answer, so trading isn’t allowed yet and nothing was sent. Try again in a moment.';
+const NOT_STARTED = 'Our own service didn’t answer, so trading isn’t allowed and nothing was sent. Try again in a moment.';
 const ALLOWED_MS = 60_000;
 const ALL = ['trading', 'fee', 'stops'] as const;
 

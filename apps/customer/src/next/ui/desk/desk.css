@@ -2917,11 +2917,13 @@
   }
 }
 
-/* Keep the ordinary ticket mounted so its stop and keyboard controls are the ones used in Details. */
+/* What the order does, or what stands in its way, is a line of its own above the permission. */
 .summit .ticket .orderAction .does {
   display: block;
   padding-block-end: 8px;
 }
+
+/* Keep the ordinary ticket mounted so its stop and keyboard controls are the ones used in Details. */
 .summit .ticket .orderForm[data-loss] {
   & .lossDetails {
     align-self: flex-start;
