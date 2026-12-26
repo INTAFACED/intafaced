@@ -67,7 +67,7 @@ import { Beside } from '../columns/beside.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
-import { WhatChanged, Why, useWhy } from '../columns/state.tsx';
+import { WhatChanged, Why, useListedThen, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, needs, pressOf, received, toldLines, type Need, type Page } from '../columns/trail.ts';
 import { told, useSince } from '../glass/since.ts';
@@ -329,7 +329,8 @@ export function PhoneHome({ under }: { under: boolean }): JSX.Element {
 function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
   const reading = useReading();
   const scenario = useScenario();
-  const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own';
+  const holdingsTitle = reading?.borrowed ? 'Account holdings' : 'What you own',
+    listedThen = useListedThen();
   // An account that has just been read, or left again, begins at its top, wherever the button stood that was pressed.
   const page = useRef<HTMLDivElement>(null),
     isRead = !!reading,
@@ -531,6 +532,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             more={
               again ? (
                 <span className="dim">Reading the newest…</span>
+              ) : listedThen ? (
+                <span className="dim">{listedThen}</span>
               ) : coins.length ? (
                 <span className="dim">{coins.length === 1 ? 'one coin and dollars' : `${coins.length} coins and dollars`}</span>
               ) : null
