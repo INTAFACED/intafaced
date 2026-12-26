@@ -30,6 +30,7 @@ vi.mock('./ui/desk', async () => {
           <button onClick={() => leave?.({ room: 'door' })}>Sign in</button>
           <button onClick={() => leave?.({ room: 'money' })}>Money</button>
           <button onClick={() => leave?.({ room: 'activity' })}>Activity</button>
+          <button onClick={() => leave?.({ room: 'home' })}>Home</button>
         </main>
       );
     },
@@ -214,4 +215,21 @@ it('"Search" in the film is the search from the press on, and "Me" is the door f
   expect(here()).toBe('/uc/account');
   expect(document.querySelector('[data-door]')).toBeNull();
   expect(document.querySelector<HTMLElement>('[data-home]')?.dataset['home']).toBe('account');
+});
+
+// Catches: whoever started straight on the desk waited a third of a second on their first way Home, with everything standing still, until Home was built.
+it('Home stands ready, hidden, once somebody sits on the desk, and the way there shows that same one', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await open(DESK);
+  expect(document.querySelector('[data-home]')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(1_600));
+  vi.useRealTimers();
+  await settled();
+  const home = document.querySelector<HTMLElement>('main[data-home]');
+  expect(home?.style.display).toBe('none');
+  expect(stands()?.style.display).toBe('');
+  expect(location.pathname + location.search).toBe(DESK);
+  await press('Home');
+  expect(document.querySelector('main[data-home]')).toBe(home);
+  expect(home?.style.display).toBe('');
 });

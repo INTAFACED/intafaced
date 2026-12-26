@@ -232,6 +232,8 @@ function checked(gl: WebGL2RenderingContext, programs: Programs): Programs {
  * the graphics are back. `fail`: this browser can't draw it. What it returns stops all of it.
  */
 const keptLiquids = new WeakMap<HTMLCanvasElement, Liquid>();
+/** What was asked for ahead (`drawAhead`). Whoever starts the liquid on that canvas takes it over. */
+const askedAhead = new WeakMap<HTMLCanvasElement, Programs>();
 const REAP_HIDDEN_EVENT = 'intafaced:reap-hidden';
 
 export function startLiquid(
@@ -250,7 +252,8 @@ export function startLiquid(
         const gl = contextOf(canvas),
           // Only a browser with this one says how far a program is without waiting for it, and only of what is asked for after it is switched on.
           ext = apple ? null : (gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null),
-          programs = askAll(gl);
+          programs = askedAhead.get(canvas) ?? askAll(gl);
+        askedAhead.delete(canvas);
         const look = (): void => {
           if (ext && !gl.isContextLost() && NAMES.some((name) => !gl.getProgramParameter(programs[name], ext.COMPLETION_STATUS_KHR))) {
             next = requestAnimationFrame(look);
@@ -286,6 +289,30 @@ export function startLiquid(
     canvas.removeEventListener('webglcontextrestored', start);
     cancelAnimationFrame(next);
   };
+}
+/**
+ * Draws the liquid once on a canvas that nobody sees yet, and lets it rest there. The first picture of all is the dear one: a machine without a graphics
+ * chip works 110 ms on it, and the page stands still for as long. `free` is waited for between two steps, and `gone` ends it.
+ */
+export async function drawAhead(
+  canvas: HTMLCanvasElement,
+  { tone, w, h, free, gone }: { tone: Tint; w: number; h: number; free(): Promise<void>; gone(): boolean },
+): Promise<void> {
+  if (keptLiquids.has(canvas) || askedAhead.has(canvas)) return;
+  const gl = contextOf(canvas);
+  await free();
+  if (gone() || keptLiquids.has(canvas)) return;
+  const ext = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null,
+    programs = askAll(gl);
+  askedAhead.set(canvas, programs);
+  do await free();
+  while (!gone() && ext && !gl.isContextLost() && NAMES.some((name) => !gl.getProgramParameter(programs[name], ext.COMPLETION_STATUS_KHR)));
+  // Somebody went there in the meantime, and took it over.
+  if (gone() || askedAhead.get(canvas) !== programs) return;
+  askedAhead.delete(canvas);
+  const liquid = new Liquid(canvas, programs);
+  keptLiquids.set(canvas, liquid);
+  liquid.drawOnce(tone, w, h);
 }
 const NEAR = [0, 1] as const,
   FROST = [2, 3] as const,
@@ -417,6 +444,17 @@ export class Liquid {
   private readonly onReapHidden = (): void => {
     if (!this.canvas.isConnected) this.close();
   };
+  /** One picture of that size, with a pane on it so that the glass is drawn too. Then it rests until somebody comes. */
+  drawOnce(tone: Tint, w: number, h: number): void {
+    this.tone(tone);
+    this.wide = w;
+    this.high = h;
+    this.panes.set(this, { x: w / 4, y: h / 4, w: w / 2, h: h / 2, r: 10, dark: 0.36, tint: [0, 0, 0, 0], lift: 20, edge: 17, on: 1 });
+    this.draw(false);
+    this.panes.delete(this);
+    this.gl.flush();
+    this.pause();
+  }
   /** Stop all loops and listeners while hidden inside <Activity> without tearing down compiled WebGL shaders. */
   pause(): void {
     if (this.closed || this.paused) return;
