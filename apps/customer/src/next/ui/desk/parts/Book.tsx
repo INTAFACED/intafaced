@@ -468,12 +468,16 @@ export function UnderOrder({ m }: { m: Market }) {
     >
       {show === 'book' && h >= BOOK_FITS ? (
         <>
-          <div className="subhead">Order book</div>
+          <div className="subhead">
+            <b>Order book</b>
+          </div>
           <Book m={m} />
         </>
       ) : show === 'trades' && h >= TRADES_FIT ? (
         <>
-          <div className="subhead">Trades</div>
+          <div className="subhead">
+            <b>Trades</b>
+          </div>
           <Tape m={m} large={false} />
         </>
       ) : null}

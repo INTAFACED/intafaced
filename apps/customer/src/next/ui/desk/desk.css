@@ -2968,6 +2968,14 @@
   & > .subhead {
     flex: none;
     margin-top: 0;
+    color: var(--fg);
+  }
+  /* In line with the order above it. */
+  & :is(.subhead, .level, .mid) {
+    padding-inline: 12px;
+  }
+  & .printsList .level {
+    padding-right: calc(12px - var(--bar, 0px));
   }
   & > .grouping {
     top: 7px;
