@@ -279,7 +279,7 @@ export function Decide({
           sum={many ? <Sum of={closed} /> : <>Fee {costs(turns?.fee ?? null)}</>}
         />
         <Choice
-          name="Do nothing"
+          name="Do nothing, just watch"
           nth={4}
           busy={now.running}
           chosen={last === 'none'}

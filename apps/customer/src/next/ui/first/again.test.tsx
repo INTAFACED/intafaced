@@ -4,7 +4,9 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
 import type { Account, Known, Live, Plug } from '../../plug.ts';
+import type { ReplayScenarioPublic } from '../../plug/replay.ts';
 import type { Copied, CopyPart, Found } from '../../plug/copy.ts';
+import { THEIRS } from '../../base/recorded.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { CostliestTenMinutes, FirstHome, ReadLine } from './book.tsx';
 import type { First } from './entry.ts';
@@ -136,12 +138,15 @@ it('stands on their own last figure, says from when it is, and never goes back t
 
 // Catches: the way to the costliest ten minutes gone from Home while an account is only read, as for somebody signed out who borrows one. The house
 // around such an account has no rooms, so the line has to ask the house outside it.
-it('an account that is only read still leads to its costliest ten minutes, and says that it had some only once they were found', () => {
-  const went: string[] = [],
+it('an account that is only read still leads to its costliest ten minutes, and says that it had some only once they were found', async () => {
+  const went: unknown[] = [],
     began = cell<number | null>({ is: 'loading' }),
     asked: unknown[] = [],
     plug = partial<Plug>({
-      replay: partial<NonNullable<Plug['replay']>>({ ahead: (from) => (asked.push(from), began) }),
+      replay: partial<NonNullable<Plug['replay']>>({
+        ahead: (from) => (asked.push(from), began),
+        fromAddress: async () => ({ ok: true, value: { ok: true, scenario: partial<ReplayScenarioPublic>({ startMs: READ }) } }),
+      }),
       quotes: cell(known({})),
       markets: cell(known([])),
       who: cell(known(partial<Extract<ReturnType<Plug['who']['read']>, { is: 'known' }>['value']>({ as: 'visitor' }))),
@@ -177,15 +182,17 @@ it('an account that is only read still leads to its costliest ten minutes, and s
     }),
     box = document.createElement('div'),
     root = createRoot(box);
-  act(() =>
-    root.render(
-      <HouseIs.Provider value={partial<House>({ plug, leave: (to) => void went.push(to.room) })}>
-        <FirstHome first={first}>
-          <CostliestTenMinutes />
-        </FirstHome>
-      </HouseIs.Provider>,
-    ),
-  );
+  const draw = (phone: boolean) =>
+    act(() =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug, leave: (to) => void went.push(to) })}>
+          <FirstHome first={first}>
+            <CostliestTenMinutes phone={phone} />
+          </FirstHome>
+        </HouseIs.Provider>,
+      ),
+    );
+  draw(false);
   const line = box.querySelector('button');
   // Catches: "You had ten costly minutes" over an account that never had any, 26 Dec 2026.
   expect(asked).toEqual([{ book: 'public-1' }]);
@@ -196,7 +203,11 @@ it('an account that is only read still leads to its costliest ten minutes, and s
   expect(line?.textContent).toBe('This account had ten costly minutes. What would you have done?↗');
   act(() => began.set(known<number | null>(READ)));
   expect(line?.textContent).toMatch(/^This account had ten costly minutes: .+, \d\d:\d\d\. What would you have done\?/);
-  act(() => line!.click());
-  expect(went).toEqual(['replay']);
+  // The desk of this account turns to that very moment. A phone has no such desk and opens the room of its own.
+  await act(async () => line!.click());
+  expect(went).toEqual([{ room: 'desk', part: THEIRS }]);
+  draw(true);
+  act(() => box.querySelector('button')!.click());
+  expect(went[1]).toMatchObject({ room: 'replay' });
   act(() => root.unmount());
 });

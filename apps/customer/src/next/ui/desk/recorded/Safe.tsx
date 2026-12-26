@@ -94,7 +94,7 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
       return { asRead: of?.(null) ?? p.whatIf, withIt: of && !wrong ? of({ market: r.market, stop }) : null };
     }, [p, r.market, stop, wrong]),
     fall = against(r, DEFAULT_MOVE),
-    before = moveOf(asRead, r, fall).change,
+    { change: before, joins } = moveOf(asRead, r, fall),
     after = withIt && moveOf(withIt, r, fall).change,
     there = (sums: Plug['whatIf'] | null, at: Dec): Dec | null => (sums && sums({ [r.market]: at }).change) ?? null;
   const set = (next: string): void => {
@@ -137,6 +137,7 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
       {here === null && (
         <p>
           {before === null ? '' : `If ${m.base} ${long ? 'falls' : 'rises'} 5%, it loses ${cash(abs(before))}.`}
+          {before !== null && joins ? ` ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way.` : ''}
           {more > 0 ? ` ${more} more ${more === 1 ? 'trade isn’t covered' : 'trades aren’t covered'} either.` : ''}
         </p>
       )}
