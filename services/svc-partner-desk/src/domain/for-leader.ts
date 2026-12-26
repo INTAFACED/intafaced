@@ -24,6 +24,7 @@ const DAY_MS = 24 * HOUR_MS;
  */
 const ENOUGH_MEMBERS = 5;
 const WHEN_IT_CLOSES = 'Counted when the day closes, about an hour after midnight UTC.';
+const NOTHING_YET = { about: null, until: null, words: WHEN_IT_CLOSES };
 
 /** Two digits that count, cut and never rounded up: 1290 is "about 1200", 107.75 is "about 100", and 0.03751 is "about 0.037". */
 export function about(amount: Amount): string {
@@ -55,7 +56,7 @@ async function todayOf(ctx: Context, desk: Desk, now: number): Promise<DeskView[
     known.set(desk.id, seen);
   }
   return seen.about === null
-    ? { about: null, until: null, words: WHEN_IT_CLOSES }
+    ? NOTHING_YET
     : {
         about: seen.about,
         until: instant(seen.until),
@@ -76,8 +77,10 @@ export async function earnedFor(ctx: Context, desk: Desk, now: number): Promise<
   const day = new Date(now);
   const month = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1);
   const last = days.at(-1);
+  // Closed by hand, today stands among the days already. Its hours would tell it twice, and what came between that press and the next hour.
+  const isClosed = (await closeOfDay(ctx, desk.id, midnight(now))) !== null;
   return {
-    today: await todayOf(ctx, desk, now),
+    today: isClosed ? NOTHING_YET : await todayOf(ctx, desk, now),
     month: formatAmount(sum(days.filter((d) => d.from >= month).map((d) => d.earned))),
     total: formatAmount(sum(days.map((d) => d.earned))),
     closedDays: days.length,
