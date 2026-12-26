@@ -1142,10 +1142,21 @@
   & small {
     display: block;
     font-size: 11px;
-    line-height: 14px;
+    line-height: 15px;
     color: var(--w3);
-    /* The network an address belongs to is never cut: it takes a second line. */
-    white-space: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The network an address belongs to is never cut. Without room for both, the short address drops out below: the form beside it has all of it. */
+  & small.both {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-content: flex-end;
+    column-gap: 3px;
+    height: 15px;
+    & i {
+      font-style: normal;
+    }
   }
 }
 /* The name before the arrow, which says the same. */
