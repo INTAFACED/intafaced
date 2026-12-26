@@ -7,9 +7,21 @@ import type { Draft, Time } from '../plug.ts';
 import type { Line, LinePress, Moment, MoneyMove, Open, Silence, Urgency } from '../plug/lines.ts';
 import { cmp, isDec, sign } from './dec.ts';
 
-/** Feature switch name from the shared plan; OFF for everybody by default. */
+/** Feature switch name from the shared plan; ON by default where the test-money marker is shown (beta), OFF everywhere else. */
 export const ONE_LINE_SWITCH = 'one-line';
 export const ONE_LINE_STORAGE_KEY = 'intafaced:switch:one-line';
+
+/** Separate feature switch for "Which trade to shrink" (BEST CUT); stays OFF by default everywhere. */
+export const BEST_CUT_SWITCH = 'best-cut';
+export const BEST_CUT_STORAGE_KEY = 'intafaced:switch:best-cut';
+
+/** Test-money DOM marker injected by `deployment/test-banner.mjs` (absent in `VITE_MONEY=real` builds). */
+export const TEST_MONEY_MARKER_SELECTOR = '[data-money-mode="test"]';
+
+export interface SwitchEnv {
+  readonly doc?: Pick<Document, 'querySelector'> | null;
+  readonly moneyMode?: string | undefined;
+}
 
 /** Ignored this many times, a line goes quiet — except when a forced close is near. */
 export const SILENCE_AFTER = 3;
@@ -52,30 +64,77 @@ const MOMENT_RANK: Readonly<Record<Moment, number>> = {
   win: 6,
 };
 
+function buildMoneyMode(): string | undefined {
+  return typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_MONEY : undefined;
+}
+
 /**
- * Read the off-by-default `one-line` feature switch.
- * Off (`false`) unless explicitly enabled via `?one-line=1` / `?one-line=true` or `localStorage['intafaced:switch:one-line'] === '1'`.
- * Explicit `?one-line=0` / `?one-line=false` turns it off even if storage enabled it.
+ * True ONLY when the build is not real-money (`VITE_MONEY !== 'real'`) AND the page carries
+ * the test-money marker (`[data-money-mode="test"]`). Always false in real-money mode.
  */
-export function oneLineOn(
-  search: string | undefined = typeof location === 'undefined' ? undefined : location.search,
-  storage: Pick<Storage, 'getItem'> | null | undefined = typeof localStorage === 'undefined' ? null : localStorage,
-): boolean {
+export function isTestMoneyPage(env: SwitchEnv = {}): boolean {
+  const mode = env.moneyMode !== undefined ? env.moneyMode : buildMoneyMode();
+  if ((mode ?? '').trim().toLowerCase() === 'real') return false;
+  const doc = env.doc !== undefined ? env.doc : typeof document === 'undefined' ? null : document;
+  if (!doc) return false;
+  try {
+    return doc.querySelector(TEST_MONEY_MARKER_SELECTOR) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function readExplicitSwitch(
+  switchName: string,
+  storageKey: string,
+  search: string | undefined,
+  storage: Pick<Storage, 'getItem'> | null | undefined,
+): boolean | null {
   if (search) {
-    const param = new URLSearchParams(search).get(ONE_LINE_SWITCH);
+    const param = new URLSearchParams(search).get(switchName);
     if (param !== null) {
       const low = param.trim().toLowerCase();
       if (low === '0' || low === 'false' || low === 'off') return false;
       if (low === '' || low === '1' || low === 'true' || low === 'on') return true;
     }
   }
-  if (!storage) return false;
+  if (!storage) return null;
   try {
-    const stored = storage.getItem(ONE_LINE_STORAGE_KEY)?.trim().toLowerCase();
-    return stored === '1' || stored === 'true' || stored === 'on';
+    const stored = storage.getItem(storageKey)?.trim().toLowerCase();
+    if (stored === '0' || stored === 'false' || stored === 'off') return false;
+    if (stored === '1' || stored === 'true' || stored === 'on') return true;
   } catch {
-    return false;
+    return null;
   }
+  return null;
+}
+
+/**
+ * Read the `one-line` feature switch.
+ * - Explicit `?one-line=0|false|off` or `localStorage['intafaced:switch:one-line'] = '0'` turns it OFF.
+ * - Explicit `?one-line=1|true|on` or `localStorage['intafaced:switch:one-line'] = '1'` turns it ON.
+ * - Otherwise ON by default only where the app shows the test-money marker (`[data-money-mode="test"]`)
+ *   and is not in real-money mode (`VITE_MONEY !== 'real'`); OFF everywhere else.
+ */
+export function oneLineOn(
+  search: string | undefined = typeof location === 'undefined' ? undefined : location.search,
+  storage: Pick<Storage, 'getItem'> | null | undefined = typeof localStorage === 'undefined' ? null : localStorage,
+  env: SwitchEnv = {},
+): boolean {
+  const explicit = readExplicitSwitch(ONE_LINE_SWITCH, ONE_LINE_STORAGE_KEY, search, storage);
+  if (explicit !== null) return explicit;
+  return isTestMoneyPage(env);
+}
+
+/**
+ * Read the separate `best-cut` ("Which trade to shrink") feature switch.
+ * Stays OFF by default everywhere (including beta) until BEST CUT's sentence is ready.
+ */
+export function bestCutOn(
+  search: string | undefined = typeof location === 'undefined' ? undefined : location.search,
+  storage: Pick<Storage, 'getItem'> | null | undefined = typeof localStorage === 'undefined' ? null : localStorage,
+): boolean {
+  return readExplicitSwitch(BEST_CUT_SWITCH, BEST_CUT_STORAGE_KEY, search, storage) ?? false;
 }
 
 export const isOpen = (press: LinePress): press is Open => press !== null && 'open' in press;
