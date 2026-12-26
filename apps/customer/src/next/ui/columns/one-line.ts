@@ -32,6 +32,8 @@ export interface PushOfferState {
   readonly busy: boolean;
   readonly words: string;
   readonly needsCode: boolean;
+  /** True when the browser needs a prerequisite step first (for example iPhone Add to Home Screen) instead of a 1-tap Allow button. */
+  readonly needsStep: boolean;
   readonly note: string | null;
   /** Called right when the user clicks "Later" on a one-line card. Offers device alerts once for unprotected trades. */
   afterLater(line: Line): void;
@@ -70,18 +72,21 @@ export function usePushOffer(plug: Plug): PushOfferState {
   const [busy, setBusy] = useState(false);
   const [words, setWords] = useState(DEFAULT_OFFER_WORDS);
   const [needsCode, setNeedsCode] = useState(false);
+  const [needsStep, setNeedsStep] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const pushStep = !pushHere ? (pushWay?.step ?? null) : null;
 
   const afterLater = useCallback(
     (line: Line) => {
       if (!canOffer || urgencyOf(line) !== 'unprotected') return;
       offeredStore.set(true);
-      setWords(DEFAULT_OFFER_WORDS);
+      setWords(pushStep ?? DEFAULT_OFFER_WORDS);
+      setNeedsStep(Boolean(pushStep));
       setNeedsCode(false);
       setNote(null);
       setOpen(true);
     },
-    [canOffer, offeredStore],
+    [canOffer, offeredStore, pushStep],
   );
 
   const allow = useCallback(() => {
@@ -128,6 +133,7 @@ export function usePushOffer(plug: Plug): PushOfferState {
 
   const dismiss = useCallback(() => {
     setNeedsCode(false);
+    setNeedsStep(false);
     setNote(null);
     setOpen(false);
   }, []);
@@ -137,6 +143,7 @@ export function usePushOffer(plug: Plug): PushOfferState {
     busy,
     words,
     needsCode,
+    needsStep,
     note,
     afterLater,
     allow,

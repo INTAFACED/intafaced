@@ -411,8 +411,20 @@ export interface KeyUse {
 export type Way = 'app' | 'email' | 'push' | 'sms' | 'telegram';
 /** How we may reach this person. What we told them is `plug.daily.inbox`, and `daily.alerts.ways` is the part of this that price alerts use. */
 export interface Telling {
-  /** `off`: we can't send this way now, and `words` says so. `here`: for `push`, true only when this browser holds the active subscription. */
-  ways: readonly { way: Way; state: 'on' | 'not set up' | 'asked' | 'off'; to: string | null; words: string; here?: boolean }[];
+  /**
+   * `off`: we can't send this way now, and `words` says so.
+   * For `push`: `here` is true only when this browser holds the active subscription; `step` is the one next step when this browser
+   * cannot allow alerts yet (for example iPhone Safari before Add to Home Screen); `note` is a device caveat (for example Brave restart).
+   */
+  ways: readonly {
+    way: Way;
+    state: 'on' | 'not set up' | 'asked' | 'off';
+    to: string | null;
+    words: string;
+    here?: boolean;
+    step?: string;
+    note?: string;
+  }[];
   /** `always`: security. It can't be switched off. */
   about: readonly { id: string; words: string; on: readonly Way[]; can: readonly Way[]; always: boolean }[];
 }
