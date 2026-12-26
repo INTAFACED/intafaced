@@ -214,7 +214,7 @@ export function reviewCutSentence(
   benefit: PoolDropBenefit | null | undefined,
 ): string | null {
   if (!benefit) return null;
-  const savesSymbols = Array.isArray(savesSymbolsOrPlan) ? savesSymbolsOrPlan : savesSymbolsOrPlan.savesSymbols;
+  const savesSymbols: readonly MarketId[] = 'savesSymbols' in savesSymbolsOrPlan ? savesSymbolsOrPlan.savesSymbols : savesSymbolsOrPlan;
   const noun = benefit.direction === 'rise' ? 'rise' : benefit.direction === 'drop' ? 'drop' : 'move';
   const affected = tradesAffected(savesSymbols);
   const beforePct = formatTenthsPct(benefit.beforeDrop, 'nearest');
