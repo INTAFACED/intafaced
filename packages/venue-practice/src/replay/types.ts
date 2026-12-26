@@ -63,6 +63,7 @@ export interface ReplayScenarioInternal {
   readonly source: ReplaySourceKind;
   readonly address: string | null;
   readonly tradeScoped?: boolean;
+  readonly partialSearch?: boolean;
   readonly startMs: number;
   readonly endMs: number;
   readonly primaryMarket: string;

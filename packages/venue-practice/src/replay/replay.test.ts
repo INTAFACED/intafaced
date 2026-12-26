@@ -898,10 +898,10 @@ describe('ten-minute twin-future replay', () => {
     const [selloff] = buildRecordedScenarios();
     if (!selloff) throw new Error('expected starter scenario');
     const bigStartMs = selloff.startMs;
-    const coarseStartMs = bigStartMs - 14 * 3_600_000;
-    const coarseEndMs = coarseStartMs + 10 * 3_600_000;
-    // Halfway through the current minute so `nowMs > floorMinute(nowMs)`.
-    const nowMs = bigStartMs + 2 * 3_600_000 + 40_000;
+    const coarseStartMs = bigStartMs - 10 * 3_600_000;
+    const coarseEndMs = coarseStartMs + 9 * 3_600_000;
+    // Halfway through the current minute so `nowMs > floorMinute(nowMs)`, keeping coarseStartMs inside 12h so fillsByTime runs.
+    const nowMs = bigStartMs + 1 * 3_600_000 + 40_000;
     const maxEndMs = Math.floor(nowMs / 60_000) * 60_000;
 
     const btcLead = selloff.leadCandles.find((c) => c.symbol === 'BTC-PERP')?.candles ?? [];
@@ -924,15 +924,15 @@ describe('ten-minute twin-future replay', () => {
     const allBtc = [...smallDipBtc, ...bigBtc];
 
     const record: RealRecord = {
-      now: { worth: a('50000'), futures: a('-1800') },
+      now: { worth: a('150000'), futures: a('-1800') },
       points: [
-        { atMs: coarseStartMs - 60_000, worth: a('52000'), made: ZERO },
-        { atMs: coarseEndMs, worth: a('51000'), made: a('-1000') },
-        { atMs: bigStartMs - 60_000, worth: a('51000'), made: a('-1000') },
-        { atMs: bigStartMs + 15 * 60_000, worth: a('50190'), made: a('-1810') },
+        { atMs: coarseStartMs - 60_000, worth: a('152000'), made: ZERO },
+        { atMs: coarseEndMs, worth: a('151000'), made: a('-1000') },
+        { atMs: bigStartMs - 60_000, worth: a('151000'), made: a('-1000') },
+        { atMs: bigStartMs + 15 * 60_000, worth: a('150190'), made: a('-1810') },
       ],
       futures: [
-        // Older 10-hour coarse step ranks first by step delta (-$1,000), but only has a -$15 dip in its opening 4h.
+        // Older 9-hour coarse step ranks first by step delta (-$1,000), but only has a -$15 dip in its opening 4h.
         { atMs: coarseStartMs, made: ZERO },
         { atMs: coarseEndMs, made: a('-1000') },
         // Newer step ranks second by step delta (-$810), and holds the true -$810 ten-minute loss.
@@ -971,6 +971,67 @@ describe('ten-minute twin-future replay', () => {
         feeCoin: 'USDC',
         liquidates: false,
         atMs: coarseStartMs + 25 * 60_000,
+      },
+      // Brief SOL & XRP trades during the older coarse step give 3 active markets across history so candidate slicing runs (while staying flat at bigStartMs).
+      {
+        id: 'old-sol-open',
+        orderId: 'oso1',
+        coin: 'SOL',
+        side: 'buy',
+        price: a('100'),
+        size: a('1'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('0.05'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: coarseStartMs - 4 * 60_000,
+      },
+      {
+        id: 'old-sol-close',
+        orderId: 'oso2',
+        coin: 'SOL',
+        side: 'sell',
+        price: a('100'),
+        size: a('1'),
+        before: a('1'),
+        made: ZERO,
+        taker: true,
+        fee: a('0.05'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: coarseStartMs + 2 * 60_000,
+      },
+      {
+        id: 'old-xrp-open',
+        orderId: 'oxo1',
+        coin: 'XRP',
+        side: 'buy',
+        price: a('100'),
+        size: a('10'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('0.01'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: coarseStartMs - 3 * 60_000,
+      },
+      {
+        id: 'old-xrp-close',
+        orderId: 'oxo2',
+        coin: 'XRP',
+        side: 'sell',
+        price: a('100'),
+        size: a('10'),
+        before: a('10'),
+        made: ZERO,
+        taker: true,
+        fee: a('0.01'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: coarseStartMs + 2 * 60_000,
       },
       {
         id: 'big-open',
@@ -1027,12 +1088,24 @@ describe('ten-minute twin-future replay', () => {
     }));
     const candleCoins: string[] = [];
 
+    const extraCoins: ListedCoin[] = [
+      ...BTC_ETH_COINS,
+      ...['SOL', 'XRP'].map((coin) => ({
+        coin,
+        dex: null,
+        szDecimals: 2,
+        maxLeverage: 20,
+        onlyIsolated: false,
+        marginTiers: [{ from: '0', maxLeverage: 20 }],
+      })),
+    ];
+
     const res = await buildScenarioFromAddress({
       rawAddress: PUBLIC,
       shown: true,
       id: 'compare-all',
       nowMs,
-      listedCoins: BTC_ETH_COINS,
+      listedCoins: extraCoins,
       reads: {
         account: vi.fn(async () => {
           throw new Error('unused');
@@ -1041,7 +1114,7 @@ describe('ten-minute twin-future replay', () => {
           {
             list: '',
             token: 0,
-            worth: a('50000'),
+            worth: a('150000'),
             // Live snapshot includes the 10 ETH opened 20s after `maxEndMs`!
             positions: [{ coin: 'ETH', size: a('10'), value: a('30000'), profit: ZERO, margin: a('3000'), isolated: false, leverage: 10 }],
           },
@@ -1055,7 +1128,8 @@ describe('ten-minute twin-future replay', () => {
       history: {
         candles: vi.fn(async (q) => {
           candleCoins.push(q.coin);
-          return allBtc.filter((b) => b.openMs >= q.startMs && b.openMs <= q.endMs);
+          if (q.coin === 'BTC') return allBtc.filter((b) => b.openMs >= q.startMs && b.openMs <= q.endMs);
+          return smallDipBtc.map((b) => ({ ...b, open: '100', high: '100', low: '100', close: '100' }));
         }),
         candlesSoFar: vi.fn(async () => ({ rows: allBtc, wholeToMs: maxEndMs })),
         wideBook: vi.fn(async () => {
@@ -1068,13 +1142,15 @@ describe('ten-minute twin-future replay', () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     // 1. `fillsByTime` must NOT pass `untilMs` so fills after `maxEndMs` prevent fabricating ETH into earlier windows.
+    expect(fillsByTime).toHaveBeenCalled();
     expect(fillsByTime.mock.calls.every(([, span]) => span.untilMs === undefined)).toBe(true);
-    expect(candleCoins.every((c) => c === 'BTC')).toBe(true);
+    expect(candleCoins).not.toContain('ETH');
     expect(res.scenario.initialPositions.map((p) => p.symbol)).toEqual(['BTC-PERP']);
     // 2. All candidates were compared and the -$810 window beat the older -$15 dip.
     expect(res.scenario.startMs).toBe(bigStartMs);
-    // 3. The 10-hour coarse step's unsearched middle (>8h) is disclosed honestly in `gaps`.
+    // 3. The 10-hour coarse step's unsearched middle (>8h) is disclosed honestly in `gaps` and marks partialSearch.
     expect(res.scenario.gaps.join(' ')).toContain('exceeded eight hours');
+    expect(res.scenario.partialSearch).toBe(true);
   });
 
   // Catches: flat portfolio curves only checking 24h fills and falsely telling accounts that traded 2–5 days ago they have "no public perp fills".

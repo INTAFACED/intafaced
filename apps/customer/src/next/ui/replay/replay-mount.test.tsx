@@ -682,3 +682,101 @@ test('createReplay refuses older services that reject or silently ignore `trade`
     expect(okRes.value.scenario.tradeScoped).toBe(true);
   }
 });
+
+// Catches: partial search falsely claiming "Costliest ten minutes" in the room headline on desktop or phone.
+test('ReplayRoom titles partial searches "A costly ten minutes" and exhaustive ones "Costliest ten minutes"', async () => {
+  const partialPublic: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'addr-partial',
+    title: '0x92cb…859c · BTC ten minutes',
+    source: 'address',
+    address: '0x92cbb22a9b9fc01da9914c9b39ed904dd61b859c',
+    partialSearch: true,
+  };
+  const exhaustivePublic: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'addr-full',
+    title: '0xeb2c…0118 · BTC ten minutes',
+    source: 'address',
+    address: '0xeb2c29a8917422b3ff466f74539b206318c40118',
+  };
+  const partialOwn: ReplayScenarioPublic = {
+    ...SCENARIO,
+    id: 'own-partial',
+    title: 'Your play account · BTC ten minutes',
+    source: 'practice',
+    address: null,
+    partialSearch: true,
+  };
+
+  const makePickerPlug = (sc: ReplayScenarioPublic): Plug => ({
+    ...createReplayPlug({ scenario: sc, onDecision: async () => ({ ok: true }) }),
+    replay: {
+      scenarios: async () => ({ ok: true, value: [] }),
+      scenario: async () => ({ ok: false, words: 'unused' }),
+      fromAddress: async () => ({ ok: true, value: { ok: true, scenario: sc } }),
+      run: async () => ({ ok: false, words: 'unused' }),
+    },
+  });
+
+  const submitAddress = async (addr: string) => {
+    const input = document.querySelector<HTMLInputElement>('input[placeholder*="0x"]');
+    const btn = document.querySelector<HTMLButtonElement>('form.rp-picker-form button[type="submit"]');
+    if (!input || !btn) throw new Error('Missing address picker');
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(input, addr);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      btn.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+
+  await act(async () => {
+    root.render(<ReplayRoom key="partial-phone" plug={makePickerPlug(partialPublic)} back={() => {}} phone={true} />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  await submitAddress('0x92cbb22a9b9fc01da9914c9b39ed904dd61b859c');
+  const partialText = document.body.textContent ?? '';
+  expect(partialText).toContain('A costly ten minutes');
+  expect(partialText).not.toContain('Costliest ten minutes');
+
+  await act(async () => {
+    root.render(<ReplayRoom key="full-phone" plug={makePickerPlug(exhaustivePublic)} back={() => {}} phone={true} />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  await submitAddress('0xeb2c29a8917422b3ff466f74539b206318c40118');
+  const fullText = document.body.textContent ?? '';
+  expect(fullText).toContain('Costliest ten minutes');
+  expect(fullText).not.toContain('A costly ten minutes');
+
+  const ownPlug: Plug = {
+    ...createReplayPlug({ scenario: partialOwn, onDecision: async () => ({ ok: true }) }),
+    replay: {
+      ownOwner: still({ is: 'known', value: { address: '0x1111111111111111111111111111111111111111', unknown: false }, at: 0 }),
+      scenarios: async () => ({ ok: true, value: [] }),
+      scenario: async () => ({ ok: false, words: 'unused' }),
+      fromAddress: async () => ({ ok: false, words: 'unused' }),
+      ownAccount: async () => ({ ok: true, value: { ok: true, scenario: partialOwn } }),
+      run: async () => ({ ok: false, words: 'unused' }),
+    },
+  };
+  await act(async () => {
+    root.render(<ReplayRoom key="own-partial-phone" plug={ownPlug} back={() => {}} phone={true} />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  const ownPartialText = document.body.textContent ?? '';
+  expect(ownPartialText).toContain('A costly ten minutes of yours');
+  expect(ownPartialText).not.toContain('Your costliest ten minutes');
+});

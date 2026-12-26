@@ -568,11 +568,15 @@ export function ReplayRoom({
   const showingTrade = activeTrade && !customLoaded ? activeTrade : null;
   const titleLead = showingTrade
     ? `Your ${coinOf(showingTrade.market)} trade`
-    : ownAccount
-      ? 'Your costliest ten minutes'
-      : scenario?.source === 'recorded'
-        ? scenario.title
-        : 'Costliest ten minutes';
+    : scenario?.source === 'recorded'
+      ? scenario.title
+      : scenario?.partialSearch
+        ? ownAccount
+          ? 'A costly ten minutes of yours'
+          : 'A costly ten minutes'
+        : ownAccount
+          ? 'Your costliest ten minutes'
+          : 'Costliest ten minutes';
   const windowLabel = scenario ? (result ? utcDateWindow(result.startMs, result.endMs) : utcDateTime(scenario.startMs)) : '';
   const addrSuffix = showingTrade ? '' : scenario?.address ? ` · ${shortAddr(scenario.address)}` : '';
 
@@ -766,7 +770,7 @@ export function ReplayRoom({
           ) : null}
           {phone && scenario ? (
             <span className="rp-quiet-crumb">
-              {showingTrade ? (
+              {showingTrade || scenario.partialSearch ? (
                 <>
                   <b>{titleLead}</b> · {windowLabel.replace(' UTC', '')}
                 </>

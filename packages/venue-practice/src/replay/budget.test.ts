@@ -473,6 +473,7 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     expect(candles).toHaveBeenCalledTimes(10);
     if (res.ok) {
       expect(res.scenario.gaps.join(' ')).toContain('Stopped scanning smaller multi-market candidate drops');
+      expect(res.scenario.partialSearch).toBe(true);
     }
 
     // Internal MarketReaderError('aborted') without user signal.aborted must NOT falsely say "Lookup was cancelled.".
@@ -547,8 +548,8 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
     }
   });
 
-  // Catches: small retail accounts downloading 2,000 lifetime fills via userFills or fetching all 6 candidate slices sequentially and exceeding the replay budget.
-  it('uses one windowed fillsByTime call and bounds follow-up candle slices for small accounts without weakening whale or live checks', async () => {
+  // Catches: 1–2 coin retail accounts missing a steeper drop between coarse portfolio ticks, OR 3-coin small accounts scanning unbounded candidate slices without marking partialSearch.
+  it('scans 1–2 coin accounts exhaustively in one call and marks partialSearch on budget-capped wider accounts', async () => {
     const bars = sampleCandles();
     const hour = 3_600_000;
     const nowMs = START_MS + 65 * hour;
@@ -586,22 +587,38 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       isolated: false,
       leverage: 10,
     };
+    // Hidden steeper dip at +30h (strictly between the +24h and +36h portfolio drop intervals, simulating a rebounded coarse perpWeek tick).
+    // Contiguous 1m bars across the full 65h active span verify zero skipped windows and partialSearch === undefined.
+    const hiddenWorstStart = dropAt(30);
+    const spanOrigin = START_MS - 60 * 60_000;
+    const totalBars = Math.floor((nowMs - spanOrigin) / 60_000);
+    const barByMs = new Map<number, { openMs: number; open: string; high: string; low: string; close: string; volume: string }>();
+    for (let i = 0; i < totalBars; i += 1) {
+      const openMs = spanOrigin + i * 60_000;
+      barByMs.set(openMs, { openMs, open: '49200', high: '49205', low: '49195', close: '49200', volume: '10' });
+    }
+    for (const b of [...shifted(0), ...shifted(48)]) barByMs.set(b.openMs, b);
+    for (let step = 0; step < 10; step += 1) {
+      const openMs = hiddenWorstStart + step * 60_000;
+      const o = 49_200 - step * 150;
+      const c = 49_200 - (step + 1) * 150;
+      barByMs.set(openMs, { openMs, open: String(o), high: String(o + 5), low: String(c - 5), close: String(c), volume: '10' });
+    }
+    const fullBtcBars = [...barByMs.values()].sort((a, b) => a.openMs - b.openMs);
+
     const fillsByTime = vi.fn(async (_addr: string, opts: { readonly fromMs: number }) => ({
       fromMs: opts.fromMs,
       lines: [],
       truncated: false,
     }));
     const fills = vi.fn(async () => ({ fromMs: null, lines: [] }));
-    const candles = vi.fn(async ({ startMs }: { readonly startMs: number }) => {
-      const bestMatch = drops.reduce((closest, d) =>
-        Math.abs(dropAt(d.offset) - startMs) < Math.abs(dropAt(closest.offset) - startMs) ? d : closest,
-      );
-      return shifted(bestMatch.offset);
-    });
-    const res = await buildScenarioFromAddress({
+    const candles = vi.fn(async () => fullBtcBars);
+
+    // 1. Single-coin account: 1 fillsByTime + 1 exhaustive full-span candle call recovers the hidden +30h crash with partialSearch absent.
+    const single = await buildScenarioFromAddress({
       rawAddress: addressOf(99),
       shown: true,
-      id: 'small-retail-fast',
+      id: 'small-single-exhaustive',
       nowMs,
       listedCoins: BTC_ETH_COINS,
       reads: {
@@ -615,6 +632,175 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       },
       history: {
         candles,
+        candlesSoFar: vi.fn(async () => ({ rows: fullBtcBars, wholeToMs: nowMs })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+    expect(single.ok).toBe(true);
+    expect(fillsByTime).toHaveBeenCalledTimes(1);
+    expect(fills).not.toHaveBeenCalled();
+    expect(candles).toHaveBeenCalledTimes(1);
+    if (single.ok) {
+      expect(single.scenario.startMs).toBe(hiddenWorstStart);
+      expect(single.scenario.partialSearch).toBeUndefined();
+    }
+
+    // 2. Single-coin exhaustive scan falls back cleanly to a verified runner-up window when the steepest drop fails equity/margin check.
+    const fallbackNow = dropAt(14);
+    const fallbackFills: RealFill[] = [
+      {
+        id: 'fb-open-1',
+        orderId: 'fbo1',
+        coin: 'BTC',
+        side: 'buy',
+        price: a('49200'),
+        size: a('1.5'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('10'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: dropAt(0) - 5 * 60_000,
+      },
+      {
+        id: 'fb-close-1',
+        orderId: 'fbc1',
+        coin: 'BTC',
+        side: 'sell',
+        price: a('47700'),
+        size: a('1.5'),
+        before: a('1.5'),
+        made: a('-2250'),
+        taker: true,
+        fee: a('10'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: dropAt(0) + 12 * 60_000,
+      },
+      {
+        id: 'fb-open-2',
+        orderId: 'fbo2',
+        coin: 'BTC',
+        side: 'buy',
+        price: a('49260'),
+        size: a('1.5'),
+        before: ZERO,
+        made: null,
+        taker: true,
+        fee: a('33.25'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: dropAt(12) - 5 * 60_000,
+      },
+      {
+        id: 'fb-close-2',
+        orderId: 'fbc2',
+        coin: 'BTC',
+        side: 'sell',
+        price: a('48720'),
+        size: a('1.5'),
+        before: a('1.5'),
+        made: a('-810'),
+        taker: true,
+        fee: a('32.88'),
+        feeCoin: 'USDC',
+        liquidates: false,
+        atMs: dropAt(12) + 8 * 60_000,
+      },
+    ];
+    const fbBars = new Map<number, { openMs: number; open: string; high: string; low: string; close: string; volume: string }>();
+    const fbOrigin = dropAt(0) - 65 * 60_000;
+    const fbCount = Math.floor((fallbackNow - fbOrigin) / 60_000);
+    for (let i = 0; i < fbCount; i += 1) {
+      const openMs = fbOrigin + i * 60_000;
+      fbBars.set(openMs, { openMs, open: '49200', high: '49205', low: '49195', close: '49200', volume: '10' });
+    }
+    // Steepest drop at +0h (-$2,250) where preceding equity ($2,000) is below 20x margin ($3,690), followed by verifiable drop at +12h (-$810) after deposit ($50,000).
+    for (let step = 0; step < 10; step += 1) {
+      const openMs = dropAt(0) + step * 60_000;
+      const o = 49_200 - step * 150;
+      const c = 49_200 - (step + 1) * 150;
+      fbBars.set(openMs, { openMs, open: String(o), high: String(o + 5), low: String(c - 5), close: String(c), volume: '10' });
+    }
+    for (const b of shifted(12)) fbBars.set(b.openMs, b);
+    const fbCandleRows = [...fbBars.values()].sort((a, b) => a.openMs - b.openMs);
+    const fbRecord: RealRecord = {
+      now: { worth: a('49190'), futures: a('-3060') },
+      points: [
+        { atMs: dropAt(0) - 10 * 60_000, worth: a('2000'), made: ZERO },
+        { atMs: dropAt(12) - 10 * 60_000, worth: a('50000'), made: a('-2250') },
+      ],
+      futures: [
+        { atMs: dropAt(0) - 10 * 60_000, made: ZERO },
+        { atMs: dropAt(0) + 15 * 60_000, made: a('-2250') },
+        { atMs: dropAt(12) - 10 * 60_000, made: a('-2250') },
+        { atMs: dropAt(12) + 15 * 60_000, made: a('-3060') },
+      ],
+    };
+    const fbRes = await buildScenarioFromAddress({
+      rawAddress: addressOf(98),
+      shown: true,
+      id: 'small-single-fallback',
+      nowMs: fallbackNow,
+      listedCoins: BTC_ETH_COINS,
+      reads: {
+        account: vi.fn(async () => EMPTY_ACCOUNT),
+        positions: vi.fn(async () => [{ list: '', token: 0, worth: a('49190'), positions: [] }]),
+        fills,
+        fillsByTime: vi.fn(async (_addr, { fromMs }) => ({
+          fromMs,
+          lines: fallbackFills.filter((f) => f.atMs >= fromMs),
+          truncated: false,
+        })),
+        record: vi.fn(async () => fbRecord),
+        role: vi.fn(async () => ({ is: 'account' as const })),
+        volume: vi.fn(async () => new Map()),
+      },
+      history: {
+        candles: vi.fn(async () => fbCandleRows),
+        candlesSoFar: vi.fn(async () => ({ rows: fbCandleRows, wholeToMs: fallbackNow })),
+        wideBook: vi.fn(async () => {
+          throw new Error('unused');
+        }),
+        fundingHistory: vi.fn(async () => []),
+      },
+    });
+    expect(fbRes.ok).toBe(true);
+    if (fbRes.ok) {
+      expect(fbRes.scenario.startMs).toBe(dropAt(12));
+      expect(fbRes.scenario.partialSearch).toBe(true);
+      expect(fbRes.scenario.gaps.join(' ')).toContain('did not cover reconstructed margin');
+    }
+
+    // 3. Small account with 3 active coins across candidate slices hits the 3-slice budget and honestly flags partialSearch: true.
+    const threeOpen = ['BTC', 'ETH', 'SOL'].map((coin) => ({ ...btcOpen, coin }));
+    const candlesThree = vi.fn(async ({ startMs }: { readonly startMs: number }) => {
+      const bestMatch = drops.reduce((closest, d) =>
+        Math.abs(dropAt(d.offset) - startMs) < Math.abs(dropAt(closest.offset) - startMs) ? d : closest,
+      );
+      return shifted(bestMatch.offset);
+    });
+    const three = await buildScenarioFromAddress({
+      rawAddress: addressOf(100),
+      shown: true,
+      id: 'small-three-partial',
+      nowMs,
+      listedCoins: COINS,
+      reads: {
+        account: vi.fn(async () => EMPTY_ACCOUNT),
+        positions: vi.fn(async () => [{ list: '', token: 0, worth: a('8000'), positions: threeOpen }]),
+        fills,
+        fillsByTime,
+        record: vi.fn(async () => smallRecord),
+        role: vi.fn(async () => ({ is: 'account' as const })),
+        volume: vi.fn(async () => new Map()),
+      },
+      history: {
+        candles: candlesThree,
         candlesSoFar: vi.fn(async () => ({ rows: bars, wholeToMs: nowMs })),
         wideBook: vi.fn(async () => {
           throw new Error('unused');
@@ -622,14 +808,11 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
         fundingHistory: vi.fn(async () => []),
       },
     });
-    expect(res.ok).toBe(true);
-    // Single cheap fillsByTime covering all candidate drops (never called 2,000-row reads.fills, never called fillsByTime twice).
-    expect(fillsByTime).toHaveBeenCalledTimes(1);
-    expect(fills).not.toHaveBeenCalled();
-    // Follow-up candle slices capped at 3 once verified, with honest disclosure in gaps.
-    expect(candles).toHaveBeenCalledTimes(3);
-    if (res.ok) {
-      expect(res.scenario.gaps.join(' ')).toContain('Stopped scanning smaller candidate drops after checking 3');
+    expect(three.ok).toBe(true);
+    expect(candlesThree).toHaveBeenCalledTimes(3);
+    if (three.ok) {
+      expect(three.scenario.gaps.join(' ')).toContain('Stopped scanning smaller candidate drops after checking 3');
+      expect(three.scenario.partialSearch).toBe(true);
     }
   });
 });
