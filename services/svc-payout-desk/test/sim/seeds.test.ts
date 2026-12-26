@@ -18,6 +18,7 @@ import {
   linesOf,
   requestApproval,
   retryReturned,
+  takeUp,
   versionOf,
   withdraw,
   type PayoutRow,
@@ -250,6 +251,7 @@ class Sequence {
       [7, 'somebody approves a payout that waits', () => this.one('awaiting_approval').then((p) => p && this.sign(p, true))],
       [8, 'a list is changed', () => this.change()],
       [6, 'a payout is withdrawn', () => this.withdraw()],
+      [6, 'a withdrawn payout is taken up again', () => this.takeUp()],
       [18, 'those who came back are paid again, some at a new address', () => this.retry()],
       [5, 'a payout that ended is asked for again', () => this.one('expired').then((p) => p && this.request(p.id, true))],
       [this.likeBase ? 40 : 8, 'somebody sends an approved call they kept', () => this.sendKept()],
@@ -474,7 +476,7 @@ class Sequence {
       createPayout(this.app, {
         holder: this.holder,
         keyed: { key, hash: sha256(key) },
-        input: { title: 'Debts', list: { lines: debts.map(this.line) } },
+        input: { title: `Debts ${key}`, list: { lines: debts.map(this.line) } },
       });
     // Whoever gets no answer asks again with the same key.
     const id = await make().catch((err) => (err instanceof Died ? make() : Promise.reject(err)));
@@ -511,6 +513,14 @@ class Sequence {
     if (!p) return;
     await withdraw(this.app, this.holder, p.id);
     if (p.state === 'approved') count('payouts withdrawn after they were approved');
+  }
+  /** What was signed for it before may be sent all the same, now or later. */
+  private async takeUp(): Promise<void> {
+    const p = await this.one('withdrawn');
+    if (!p) return;
+    await takeUp(this.app, this.holder, p.id);
+    count('payouts taken up again after they were withdrawn');
+    if (this.next() < 0.8) await this.request(p.id, true);
   }
   private async retry(): Promise<void> {
     const back = await sql<{ id: string; final: boolean }[]>`

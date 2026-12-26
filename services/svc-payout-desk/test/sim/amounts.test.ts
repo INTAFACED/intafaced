@@ -20,6 +20,7 @@ const problemsOf = (lines: ReturnType<typeof list>) =>
     contracts: new Set(),
     takenReferences: new Map(),
     earlier: new Map(),
+    paidForThis: new Map(),
     open: new Map(),
     alone: null,
     sameListAs: () => null,
