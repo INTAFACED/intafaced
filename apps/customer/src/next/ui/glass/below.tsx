@@ -1,4 +1,5 @@
 /** The trades that a scrolling list has no room for: how many, which, and what they come to. The figure over the list counts them too. */
+import { madeInCents } from '../../base/total.ts';
 import { useMemo, useRef, useState, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import type { MarketId, Position } from '../../plug.ts';
@@ -57,7 +58,7 @@ export function Below({ rows }: { rows: readonly MarketId[] }): JSX.Element {
   const [where, ...ids] = out.split(' '),
     of = useMemo(() => new Map((all ?? []).map((p): [string, Position] => [p.market, p])), [all]),
     hidden = ids.flatMap((id) => of.get(id) ?? []),
-    made = hidden.map((p) => p.profit).reduce((a, b) => add(a, b), '0');
+    made = hidden.map(madeInCents).reduce((a, b) => add(a, b), '0');
   return (
     <div ref={self} className="below">
       {hidden.length ? (

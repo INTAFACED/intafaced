@@ -18,7 +18,7 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
 import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '../columns/one-line.ts';
-import { countedIn, inCents } from '../../base/total.ts';
+import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { still as stillLive } from '../../base/known.ts';
@@ -1095,11 +1095,11 @@ function Rest({ of, open, turn }: { of: readonly MarketId[]; open: boolean; turn
       useSaid(plug.positions, (l) =>
         l
           .filter((p) => of.includes(p.market))
-          .map((p) => p.market + cash(p.profit))
+          .map((p) => p.market + cash(madeInCents(p)))
           .join(),
       ) ?? []
     ).filter((p) => of.includes(p.market)),
-    made = mine.length ? mine.map((p) => p.profit).reduce((a, b) => add(a, b)) : null;
+    made = mine.length ? mine.map(madeInCents).reduce((a, b) => add(a, b)) : null;
   return (
     <Line
       className="have others"
@@ -1169,7 +1169,7 @@ function LastTrade({ p }: { p: Position }): JSX.Element {
         </>
       }
       mid={<span className="track" />}
-      b={<span className={tone(p.profit)}>{trim(p.profit, true)}</span>}
+      b={<span className={tone(madeInCents(p))}>{trim(madeInCents(p), true)}</span>}
       d={p.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}
     />
   );
@@ -1188,7 +1188,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
             x.leverage,
             x.size,
             cash(x.value),
-            cash(x.profit),
+            cash(madeInCents(x)),
             pct(x.share, 1),
             x.stop?.trigger ?? '',
             x.stop?.covers ?? '',
@@ -1233,7 +1233,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
           ) : scenario ? (
             '–'
           ) : p ? (
-            <span className={tone(p.profit)}>{trim(p.profit, true)}</span>
+            <span className={tone(madeInCents(p))}>{trim(madeInCents(p), true)}</span>
           ) : (
             '–'
           )}

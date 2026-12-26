@@ -10,7 +10,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, MarketId, Owned } from '../../plug.ts';
 import type { Asset, Facts } from '../../plug/markets.ts';
-import { inCents } from '../../base/total.ts';
+import { inCents, madeInCents } from '../../base/total.ts';
 import { shareText, useShares } from '../columns/home.tsx';
 import {
   Away,
@@ -359,7 +359,7 @@ export function TradeCard({
       className="t-card"
     >
       <div className="g-lead">
-        <strong className={tone(p.profit)}>{cash(p.profit, true)}</strong>
+        <strong className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</strong>
         <span>
           <b className={tone(p.share, 3)}>{pct(p.share, 1)}</b>
         </span>

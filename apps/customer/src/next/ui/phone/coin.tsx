@@ -1,3 +1,4 @@
+import { madeInCents } from '../../base/total.ts';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { several, shareCovered } from '../../base/cover.ts';
@@ -402,7 +403,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
           <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}× {placeOf(plug, a, market)}
         </b>
         <span>
-          <strong className={tone(p.profit)}>{cash(p.profit, true)}</strong>
+          <strong className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</strong>
           <small className={tone(p.share, 3)}>{pct(p.share, 1)}</small>
         </span>
       </div>

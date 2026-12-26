@@ -14,7 +14,7 @@ import {
 import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
@@ -565,7 +565,7 @@ function Whose({ copied }: { copied: number }) {
       copied,
     );
   if (!own.length) return <>A copy to trade with here. It isn’t real money.</>;
-  const made = add(...own.map((p) => p.profit)),
+  const made = add(...own.map(madeInCents)),
     [one] = own;
   return (
     <span>

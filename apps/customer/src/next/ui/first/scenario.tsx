@@ -4,7 +4,7 @@ import { add, isZero, mul, round, sub } from '../../base/dec.ts';
 import { centsOf, splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
-import { inCents } from '../../base/total.ts';
+import { inCents, madeInCents } from '../../base/total.ts';
 import { cash, tone, useKnown, seenOf, when } from '../columns/kit.tsx';
 import type { Ask, Line } from '../sheet/moment.ts';
 import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
@@ -84,6 +84,10 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const total = only ? add(shown(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
   const profits = answer.ends.map((e) => e.profit);
   const had = answer.ends.map((e) => n.positions.get(e.market)?.profit ?? '0');
+  const stood = answer.ends.map((e) => {
+    const p = n.positions.get(e.market);
+    return p ? shown(madeInCents(p)) : '0';
+  });
   const deltas = answer.ends.map((e, i) => sub(e.profit, had[i]!));
   // One that never moved takes no cent of what the others make.
   const moved = deltas.flatMap((d, i) => (only && isZero(d) ? [] : [i]));
@@ -93,12 +97,12 @@ function forecast(plug: Plug, { move, only }: Ask) {
     add(...deltas) === answer.trades ? cents.trades : undefined,
   );
   const changes = deltas.map((_, i) => shares[moved.indexOf(i)] ?? '0');
-  const rounded = only ? changes.map((c, i) => add(shown(had[i]!), c)) : centsOf(profits);
+  const rounded = only ? changes.map((c, i) => add(stood[i]!, c)) : centsOf(profits);
   const ends = new Map<string, Pick<(typeof answer.ends)[number], 'ends' | 'price'> & { profit: Dec; change: Dec }>(
     answer.ends.map((e, i) => [e.market, { ...e, profit: rounded[i]!, change: changes[i]! }]),
   );
   for (const p of n.positions.values())
-    if (!ends.has(p.market)) ends.set(p.market, { profit: p.profit, change: '0', price: p.mark, ends: null });
+    if (!ends.has(p.market)) ends.set(p.market, { profit: madeInCents(p), change: '0', price: p.mark, ends: null });
   const coins = new Map<string, { amount: Dec; price: Dec | null; value: Dec; change: Dec }>();
   for (const c of n.lying) {
     if (c.asset === 'USDC' || c.value === null) continue;

@@ -1,3 +1,4 @@
+import { madeInCents } from '../../../base/total.ts';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
@@ -100,7 +101,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
                 {units(pos.size)} {m.base}
               </Pair>
               <Pair name="Open P&L">
-                <b className={tone(pos.profit)}>{cash(pos.profit, true)}</b>
+                <b className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</b>
               </Pair>
               <Pair name="Entry">{price(pos.entry, m)}</Pair>
               <Pair name="Mark">{price(pos.mark, m)}</Pair>
@@ -940,7 +941,7 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             <Pair name="Available">{cash(t.a.free)}</Pair>
             {pos && (
               <Pair name="Open P&L">
-                <span className={tone(pos.profit)}>{cash(pos.profit, true)}</span>
+                <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>
               </Pair>
             )}
             {v && <Pair name="After reserve">{cash(v.after.free)}</Pair>}

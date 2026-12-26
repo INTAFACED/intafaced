@@ -8,7 +8,7 @@ import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
-import { inCents } from '../../base/total.ts';
+import { inCents, madeInCents } from '../../base/total.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
 import { NOT_SAID, useLeaves } from '../columns/leaves.ts';
 import {
@@ -433,7 +433,7 @@ function Held({
               {o?.[4] ? <small>{o[4]}</small> : null}
             </span>
             {wide && t ? <Track id={t.market} /> : null}
-            {t ? <span className={`n so ${tone(t.profit)}`}>{cash(t.profit, true)}</span> : null}
+            {t ? <span className={`n so ${tone(madeInCents(t))}`}>{cash(madeInCents(t), true)}</span> : null}
             {o ? (
               <span className="n so dim" data-own>
                 {many(o[2]!, 5)}

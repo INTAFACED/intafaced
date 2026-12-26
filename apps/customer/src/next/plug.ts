@@ -214,6 +214,8 @@ export interface Position {
   value: Dec;
   /** Open profit, and as a share of the margin. */
   profit: Dec;
+  /** `profit` as it is written: in the cents that come to `account.openProfit` over all trades. What is worked out from it takes `profit`. */
+  cents?: Dec;
   share: Dec | null;
   margin: Dec;
   leverage: Dec;

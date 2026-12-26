@@ -4,7 +4,7 @@ import type { Account, Dec } from '../../plug';
 import type { Place, Way, Where } from '../../plug/money';
 import { inTrading } from '../../ui/desk/core';
 import { previewOf } from '../moves/sending/ways';
-import { behindOf, shared, written } from './cents';
+import { behindOf, shared, tradesInCents, written } from './cents';
 import { haveOf, type Coin, type Have, type Kept, type Seen } from './have';
 
 const PRICES: Record<string, string> = { USDC: '1', ETH: '1703.77', BTC: '90123.45', HYPE: '27.183', SOL: '131.0049', PURR: '0.0731' };
@@ -249,5 +249,36 @@ describe('a sum that is shared out', () => {
   it('gives nothing to a part that is nothing, and leaves a debt a debt', () => {
     expect(shared(of('0', '0.004', '0.004'), dec('0.01')!).map(str)).toEqual(['0', '0.01', '0']);
     expect(shared(of('-5.004', '9.008'), dec('4')!).map(str)).toEqual(['-5.01', '9.01']);
+  });
+});
+
+describe('the open profit of each trade', () => {
+  const says = (profits: readonly Dec[]) => {
+    const rows = tradesInCents(profits.map((profit) => ({ profit })));
+    return { rows, sum: add0(rows.map((one) => one.cents)), whole: str(roundScaled(sumOf(profits.map((one) => dec(one)!)), 2)) };
+  };
+  const add0 = (all: readonly Dec[]) => str(sumOf(all.map((one) => dec(one)!)));
+
+  // Seen on 25 December: "Open trades +$148.37" over +$148.08 and +$0.30.
+  it('comes to the figure above two trades that round the same way', () => {
+    const { rows, sum, whole } = says(['148.075', '0.296']);
+    expect(whole).toBe('148.37');
+    expect(sum).toBe(whole);
+    expect(rows.map((one) => one.profit)).toEqual(['148.075', '0.296']);
+  });
+
+  it('holds for gains and losses, is never a cent away, and turns no gain into a loss', () => {
+    for (let seed = 0; seed < 300; seed += 1) {
+      const { whole, amount, maybe } = dice(seed);
+      const profits = Array.from({ length: 1 + whole(9) }, () => (maybe(0.1) ? '0' : maybe(0.5) ? amount() : str(-dec(amount())!)));
+      const { rows, sum, whole: above } = says(profits);
+      expect(sum).toBe(above);
+      for (const { profit, cents } of rows) {
+        const [is, written] = [dec(profit)!, dec(cents)!];
+        const off = sub(is, written);
+        expect(off < dec('0.01')! && off > -dec('0.01')!).toBe(true);
+        expect(is === ZERO ? written === ZERO : is > ZERO ? written >= ZERO : written <= ZERO).toBe(true);
+      }
+    }
   });
 });

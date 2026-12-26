@@ -14,7 +14,7 @@ import { pageForLine, useHomeOneLine, usePushOffer, type PushOfferState } from '
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastTrades } from '../columns/last-trades.ts';
-import { countedIn, inCents } from '../../base/total.ts';
+import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import { Beside } from '../columns/beside.tsx';
@@ -832,8 +832,8 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
             p.side,
             p.leverage,
             cash(p.value).split('.')[0],
-            cash(p.profit, true),
-            tone(p.profit),
+            cash(madeInCents(p), true),
+            tone(madeInCents(p)),
             p.share ? pct(p.share, 1) : '',
             p.share ? tone(p.share, 3) : '',
             openedHere(p, copiedAt) ? 'yours' : '',
@@ -917,7 +917,7 @@ function LastTrade({ p }: { p: Position }): JSX.Element {
       <span className="track" />
       <span className="two">
         <b>
-          <span className={tone(p.profit)}>{cash(p.profit, true)}</span>
+          <span className={tone(madeInCents(p))}>{cash(madeInCents(p), true)}</span>
         </b>
         <small>{p.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}</small>
       </span>

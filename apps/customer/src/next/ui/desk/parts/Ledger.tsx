@@ -1,3 +1,4 @@
+import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf } from '../../../base/cover.ts';
 import { cmp } from '../../../base/dec';
 import { usePart } from '../../../base/use-live';
@@ -115,8 +116,8 @@ const PositionRow = memo(function PositionRow({
           <data value={r.entry}>{price(r.entry, m)}</data>
         </td>
         <td>{price(r.mark, m)}</td>
-        <td className={tone(r.profit)}>
-          {cash(r.profit, true)} <span>{pct(r.share, 1)}</span>
+        <td className={tone(madeInCents(r))}>
+          {cash(madeInCents(r), true)} <span>{pct(r.share, 1)}</span>
         </td>
         <td className={near ? 'warn' : ''}>
           {r.liquidation == null
