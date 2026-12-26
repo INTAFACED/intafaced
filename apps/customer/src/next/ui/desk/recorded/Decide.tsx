@@ -1,5 +1,5 @@
 /** The question of the recorded hour. Four choices under each other, none of them advised, and each one's whole row is the button. */
-import { useEffect, useEffectEvent, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { moved } from '../../../base/at-price';
 import { add, cmp, div, isDec, mul, neg, sub } from '../../../base/dec';
 import { holds } from '../../../base/recorded-words';
@@ -90,6 +90,11 @@ export function StopPick({
   typing: (on: boolean) => void;
   enter: () => void;
 }) {
+  // The first press takes the whole price, so that whoever types writes a new one and not into the old one. The next press sets the cursor.
+  const fresh = useRef(false),
+    whole = (el: HTMLInputElement): void => {
+      if (document.activeElement === el && el.selectionStart === el.selectionEnd) el.select();
+    };
   return (
     <span className="stopPick">
       <button type="button" aria-label="Lower the stop" disabled={off || !fits} onClick={() => nudge(-1)}>
@@ -101,7 +106,16 @@ export function StopPick({
         autoComplete="off"
         value={value}
         disabled={off}
-        onFocus={() => typing(true)}
+        onFocus={({ currentTarget: el }) => {
+          fresh.current = true;
+          typing(true);
+          // The price loses its zeros and commas now, and the browser would put the cursor behind it.
+          requestAnimationFrame(() => whole(el));
+        }}
+        onClick={({ currentTarget: el }) => {
+          if (fresh.current) whole(el);
+          fresh.current = false;
+        }}
         onBlur={() => typing(false)}
         onChange={(e) => type(e.target.value.replace(/[^\d.]/g, ''))}
         onKeyDown={(e) => {
