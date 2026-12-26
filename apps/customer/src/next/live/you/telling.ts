@@ -41,11 +41,22 @@ import { cell } from '../cell';
 import { done, failed, refused } from './parts';
 
 /** Endpoint of the active browser PushSubscription on this device (null when none or not yet read). */
-export const localPushEndpoint = cell<string | null>(null);
+export const localPushEndpoint = cell<string | null>({ is: 'known', value: null, at: 0 });
+
+export const readLocalPushEndpoint = (): string | null => {
+  const now = localPushEndpoint.read();
+  return 'value' in now ? now.value : null;
+};
+
+const setLocalPushEndpoint = (endpoint: string | null): void => {
+  if (readLocalPushEndpoint() !== endpoint) {
+    localPushEndpoint.set({ is: 'known', value: endpoint, at: Date.now() });
+  }
+};
 
 export async function refreshLocalPushEndpoint(host: PushHost = browserHost()): Promise<string | null> {
   const endpoint = await currentDeviceEndpoint(host);
-  if (localPushEndpoint.read() !== endpoint) localPushEndpoint.set(endpoint);
+  setLocalPushEndpoint(endpoint);
   return endpoint;
 }
 
@@ -97,7 +108,7 @@ const STATE: Readonly<Record<Exclude<ChannelState, 'always'>, readonly [Telling[
 const WAYS = ['email', 'push', 'sms'] as const;
 const cellOf = (way: Way): CategoryPrefRow['channel'] | null => (way === 'app' ? 'in_app' : way === 'telegram' ? null : way);
 
-export function tellingOf(t: Told, thisDeviceEndpoint: string | null = localPushEndpoint.read()): Telling {
+export function tellingOf(t: Told, thisDeviceEndpoint: string | null = readLocalPushEndpoint()): Telling {
   const ways: Telling['ways'] = [
     { way: 'app', state: 'on', to: null, words: 'Always, in What happened.' },
     ...WAYS.map((way) => {
@@ -201,7 +212,7 @@ export async function enablePushDevice(
       return { kind: 'answer', answer: refused(sub.code, sub.words) };
     }
     writePushOwner(userId);
-    if (localPushEndpoint.read() !== sub.endpoint) localPushEndpoint.set(sub.endpoint);
+    setLocalPushEndpoint(sub.endpoint);
     const reg = await registerTarget(api, { channel: 'push', address: sub.address });
     if (!reg.ok) {
       waiting.cancel();
@@ -246,7 +257,7 @@ export async function disablePushDevice(api: ApiClient, host: PushHost = browser
   const removed = await removeTarget(api, 'push');
   await unsubscribeDevice(host);
   clearPushOwner();
-  if (localPushEndpoint.read() !== null) localPushEndpoint.set(null);
+  setLocalPushEndpoint(null);
   if (!removed.ok) return failed(removed);
   return done('Alerts are off for this device.');
 }
@@ -263,7 +274,7 @@ export async function disconnectPushForSignOut(api: ApiClient, userId: string, h
   }
   await unsubscribeDevice(host);
   clearPushOwner();
-  if (localPushEndpoint.read() !== null) localPushEndpoint.set(null);
+  setLocalPushEndpoint(null);
 }
 
 /**
@@ -285,7 +296,7 @@ export async function reconcilePushOwner(
     if (owner !== null || localEndpoint !== null) {
       await unsubscribeDevice(host);
       clearPushOwner();
-      if (localPushEndpoint.read() !== null) localPushEndpoint.set(null);
+      setLocalPushEndpoint(null);
     }
     return;
   }
@@ -293,7 +304,7 @@ export async function reconcilePushOwner(
   if (owner !== null && owner !== currentUserId) {
     await unsubscribeDevice(host);
     clearPushOwner();
-    if (localPushEndpoint.read() !== null) localPushEndpoint.set(null);
+    setLocalPushEndpoint(null);
     return;
   }
   if (!serverPush || serverPush.state === 'asked' || serverPush.state === 'off') return;
@@ -310,5 +321,5 @@ export async function reconcilePushOwner(
   // This browser holds a leftover PushSubscription that does not match the signed-in user's server push target.
   await unsubscribeDevice(host);
   clearPushOwner();
-  if (localPushEndpoint.read() !== null) localPushEndpoint.set(null);
+  setLocalPushEndpoint(null);
 }

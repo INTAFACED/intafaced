@@ -107,7 +107,8 @@ export function createPerson(deps: {
       })),
     ),
     telling: mine((get) => {
-      const endpoint = get(localPushEndpoint);
+      const local = get(localPushEndpoint);
+      const endpoint = 'value' in local ? local.value : null;
       return map(get(reads.told.now), (t) => tellingOf(t, endpoint));
     }),
     letters: createLetters({ api, userId, own }),
