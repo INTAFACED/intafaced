@@ -59,8 +59,8 @@ const sessions = new WeakMap<ReplayPart, Map<string, Session>>();
 const whole = new WeakMap<ReplayPart, ReplayPart>(),
   only = new WeakMap<ReplayPart, ReplayPart>();
 /**
- * The recorded hours and nothing that knows the person's own account: what the desk of an account somebody only looks at may have. About a public
- * address it says one thing, when its costliest ten minutes began.
+ * The recorded hours and nothing that knows the person's own account: what the desk of an account somebody only looks at may have. About the account
+ * on that desk it knows the ten minutes that cost it most, which anybody can work out from what is public.
  */
 export function recordedOnly(replay: ReplayPart): ReplayPart {
   const had = only.get(replay);
@@ -69,7 +69,7 @@ export function recordedOnly(replay: ReplayPart): ReplayPart {
     scenarios: () => replay.scenarios(),
     scenario: (id) => replay.scenario(id),
     run: (args) => replay.run(args),
-    fromAddress: async () => ({ ok: false, words: 'Open this from Home.' }),
+    fromAddress: (from, opts) => replay.fromAddress(from, opts),
     ...(replay.ahead ? { ahead: (from) => replay.ahead!(from) } : {}),
   };
   only.set(replay, it);
@@ -95,12 +95,28 @@ function keep(session: ReplayScenarioPublic): void {
   }
 }
 
-export function recordedSession(part: ReplayPart, id: string = FIRST): Session {
+const sessionsOf = (part: ReplayPart): Map<string, Session> => {
   const replay = whole.get(part) ?? part,
     all = sessions.get(replay) ?? new Map<string, Session>();
   sessions.set(replay, all);
+  return all;
+};
+/** The hour of the account that stands on the desk. Its address says only that, never which account. */
+export const THEIRS = 'account';
+const GONE: Session = { read: () => NOT_HERE, watch: () => () => undefined, again: () => undefined },
+  NOT_HERE: Known<never> = { is: 'unknown', why: 'This account isn’t open any more.' };
+/** The desk can turn to it from now on. It stays on this page only: nothing of it is kept, and a reload leads back to now. Null: the account was left. */
+export function bringTheirs(part: ReplayPart, hour: ReplayScenarioPublic | null): void {
+  if (!hour) return void sessionsOf(part).delete(THEIRS);
+  const now: Known<ReplayScenarioPublic> = { is: 'known', value: hour, at: Date.now() };
+  sessionsOf(part).set(THEIRS, { read: () => now, watch: () => () => undefined, again: () => undefined });
+}
+export function recordedSession(part: ReplayPart, id: string = FIRST): Session {
+  const replay = whole.get(part) ?? part,
+    all = sessionsOf(part);
   const had = all.get(id);
   if (had) return had;
+  if (id === THEIRS) return GONE;
   let now: Known<ReplayScenarioPublic> = kept(id),
     asking = false,
     tries = 0,
@@ -255,8 +271,8 @@ export function outcomeHere(): Stood | null {
 }
 
 /** Whoever decides nothing sees what closing would have been: one line alone compares with nothing. */
-export const against = (decision: ReplayDecision, market: string): ReplayDecision =>
-  decision ?? { kind: 'close', symbol: market, share: '1', orderType: 'market', price: null };
+export const against = (decision: ReplayDecision, market: string, trades = 1): ReplayDecision =>
+  decision ?? (trades > 1 ? { kind: 'close_all' } : { kind: 'close', symbol: market, share: '1', orderType: 'market', price: null });
 
 /** Which parts have said that they can run what this page holds. An hour that was kept over a reload comes before anybody asked. */
 const ready = new WeakSet<ReplayPart>();
@@ -273,7 +289,8 @@ export async function runRecorded(
       if (!list.ok) return list;
       ready.add(replay);
     }
-    return await replay.run({ scenarioId: scenario.id, decisionB: against(decision, scenario.primaryMarket), decisionA: null });
+    const decisionB = against(decision, scenario.primaryMarket, scenario.positions.length);
+    return await replay.run({ scenarioId: scenario.id, decisionB, decisionA: null });
   } catch {
     return FAILED;
   }

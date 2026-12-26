@@ -104,8 +104,8 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    /* The question, the ten minutes and the result begin at the same height, so nothing jumps between them. */
-    padding: max(14px, calc((100cqh - 500px) * 0.4)) 20px 46px;
+    /* The question, the ten minutes and the result begin at the same height, so nothing jumps between them. What is below fills the rest. */
+    padding: clamp(12px, 4.4cqh, 34px) 20px 42px;
     animation: curtainIn 0.24s cubic-bezier(0.22, 0.78, 0.18, 1);
   }
   & .curtain h2 {
@@ -129,13 +129,27 @@
   & .curtain p.warn {
     color: var(--warn);
   }
+  & .curtain .kicker {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--soft);
+    font-size: 13px;
+  }
   & .picks {
     display: grid;
+    flex: none;
     gap: 7px;
-    margin-top: 20px;
+    margin-top: 16px;
   }
   & .choice {
     position: relative;
+  }
+  & .choice > button:not(:has(> kbd)) {
+    grid-template-columns: 0 minmax(0, 1fr) auto;
+    column-gap: 0;
+  }
+  & .choice > button:not(:has(> kbd)) + .stopPick {
+    left: 104px;
   }
   & .choice > button {
     display: grid;
@@ -312,21 +326,66 @@
     stroke-dasharray: 1.6 3.4;
     stroke-linejoin: round;
   }
-  /* Their own account, on the desk they already know. */
+  /* What comes next opens right under the sum, and the two accounts make room for it. */
+  & .nextRoom {
+    display: grid;
+    flex: none;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.28s cubic-bezier(0.22, 0.78, 0.18, 1);
+  }
+  & .nextRoom > div {
+    min-height: 0;
+    overflow: hidden;
+  }
+  & .curtain[data-at='over'] .nextRoom {
+    grid-template-rows: 1fr;
+  }
   & .ownTrades {
-    margin-top: 20px;
-    padding-top: 18px;
-    border-top: 1px solid var(--line);
+    flex: none;
+    margin-top: 16px;
+    padding: 13px 14px 14px;
+    border-radius: var(--corner);
+    background: var(--inset);
+    box-shadow: var(--hair);
   }
   & .ownTrades h3 {
     color: var(--fg);
     font-size: var(--mid);
     font-weight: 570;
   }
+  & .ownTrades p {
+    margin-top: 8px;
+  }
+  & .ownTrades h3 + p {
+    margin-top: 4px;
+  }
+  & .ownTrades > .primary,
+  & .ownTrades > .minor {
+    margin-top: 11px;
+  }
   & .ownField {
     display: flex;
     gap: 7px;
     margin-top: 10px;
+  }
+  /* Whoever has no address at hand gets on as well: the same height, the same width, only quieter. */
+  & .ownTrades .borrow {
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    height: 34px;
+    margin-top: 7px;
+    border-radius: var(--corner);
+    color: var(--soft);
+    box-shadow: inset 0 0 0 var(--one, 1px) #ffffff40;
+  }
+  & .ownTrades .borrow b {
+    color: var(--fg);
+    font-weight: 570;
+  }
+  & .ownTrades .borrow:enabled:hover {
+    background: #ffffff0d;
+    box-shadow: inset 0 0 0 var(--one, 1px) #ffffff80;
   }
   & .ownField input {
     flex: 1;
@@ -347,10 +406,129 @@
     padding: 0 14px;
   }
   & .ownTrades .minor {
+    flex: none;
     width: auto;
-    margin-top: 11px;
+    height: 34px;
+    padding: 0 14px;
   }
-  /* Under their own trades: the ten minutes that cost them most. */
+  /* What each way out is worth at each price. It takes the room that is left, and is quieter than what can be pressed. */
+  & .worth {
+    flex: 1 1 0;
+    min-height: 0;
+    margin-top: 16px;
+    overflow: hidden;
+    font-size: var(--sm);
+  }
+  & .worth table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: auto;
+  }
+  & .worth caption {
+    height: 20px;
+    caption-side: bottom;
+    padding-top: 5px;
+    color: var(--dim);
+    text-align: start;
+    white-space: nowrap;
+  }
+  & .worth :is(th, td) {
+    height: var(--row);
+    padding: 0 0 0 8px;
+    color: var(--soft);
+    font-weight: 400;
+    text-align: end;
+    white-space: nowrap;
+    transition: background-color 0.12s;
+  }
+  & .worth :is(th, td):first-child {
+    padding-inline-start: 0;
+    text-align: start;
+  }
+  & .worth thead th {
+    color: var(--dim);
+  }
+  & .worth thead th[data-on] {
+    color: var(--fg);
+  }
+  & .worth td[data-on],
+  & .worth thead th[data-on] {
+    background: #ffffff0a;
+  }
+  & .worth tbody th {
+    color: var(--text);
+  }
+  & .worth td:nth-child(2) {
+    color: var(--dim);
+  }
+  & .worth td:is(.pos) {
+    color: var(--up);
+  }
+  & .worth td:is(.neg) {
+    color: var(--down);
+  }
+  & .worth .ends {
+    color: var(--risk);
+  }
+  & .worth .here :is(th, td) {
+    border-block: 1px solid var(--line);
+    color: var(--fg);
+    font-weight: 570;
+  }
+  & .worth .here :is(.pos, .neg) {
+    color: inherit;
+  }
+  /* The markets of the hour, and under them how near the end came in each minute. */
+  & .near {
+    display: flex;
+    flex-direction: column;
+  }
+  & .near > .watchrow {
+    flex: none;
+    height: 30px;
+  }
+  & .near > .head:not(:first-child) {
+    margin-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+  & .near .minute {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1fr;
+    flex: none;
+    align-items: center;
+    height: 22px;
+    padding: 0 12px;
+    color: var(--text);
+    font-size: var(--sm);
+  }
+  & .near .minute.labels {
+    color: var(--dim);
+  }
+  & .near .minute span:not(:first-of-type) {
+    text-align: end;
+  }
+  & .near .minute span:first-of-type {
+    color: var(--dim);
+  }
+  & .near .minute i {
+    position: absolute;
+    inset: 1px auto 1px 0;
+    background: #ffffff0b;
+  }
+  & .near .minute[data-over] {
+    color: var(--risk);
+  }
+  & .near .minutes {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* The line above the desk says which time this is. */
+  & .foot.recorded .dot {
+    display: none;
+  }
+  /* Under their own trades: what comes next, while it doesn't stand on the chart. */
   & .costly {
     display: flex;
     justify-content: space-between;
@@ -468,7 +646,7 @@
   /* On a very wide screen somebody sits farther away, and the question grows with it. */
   @container curtain (min-width: 620px) and (min-height: 760px) {
     & .curtainIn {
-      padding: max(18px, calc((100cqh - 820px) * 0.4)) 34px 56px;
+      padding: clamp(20px, 5cqh, 64px) 34px 54px;
     }
     & .curtain h2 {
       font-size: 30px;
@@ -529,16 +707,27 @@
       margin-top: 20px;
     }
     & .ownTrades {
-      margin-top: 28px;
-      padding-top: 24px;
+      margin-top: 24px;
+      padding: 20px 20px 21px;
+    }
+    & .curtain .kicker {
+      margin-bottom: 8px;
+      font-size: 17px;
+    }
+    & .worth {
+      margin-top: 24px;
+      font-size: 14px;
+    }
+    & .choice > button:not(:has(> kbd)) + .stopPick {
+      left: 132px;
     }
     & .ownTrades h3 {
       font-size: 19px;
     }
     & .ownField input,
-    & .ownTrades .primary {
-      height: 42px;
-      font-size: 15px;
+    & .ownTrades :is(.primary, .minor, .borrow) {
+      height: 46px;
+      font-size: 17px;
     }
   }
   @container curtain (max-height: 470px) {
@@ -559,8 +748,11 @@
       top: 3px;
     }
     & .ownTrades {
-      margin-top: 11px;
-      padding-top: 11px;
+      margin-top: 9px;
+      padding: 8px 10px 9px;
+    }
+    & .worth {
+      margin-top: 9px;
     }
     & .race {
       margin-top: 9px;
@@ -687,6 +879,7 @@
     & .curtain :is(.curtainIn, .verdict, .ownTrades) {
       animation: none;
     }
+    & .nextRoom,
     & .way :is(.gone, .here),
     & .box > .boxHost,
     & .topbar > :is(.search, .status),

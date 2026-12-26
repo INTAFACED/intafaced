@@ -3,7 +3,7 @@
  * only that said in the shape of a session, so that the same desk stands on it. No figure is worked out that the run doesn't have. No React.
  */
 import { add, cmp, max, min, sub } from '../../../base/dec.ts';
-import type { Fill, MarketId } from '../../../plug.ts';
+import type { Dec, Fill, MarketId } from '../../../plug.ts';
 import type {
   ReplayCandle,
   ReplayDecision,
@@ -25,16 +25,29 @@ export function shows(s: ReplayScenarioPublic, d: ReplayDecision): boolean {
   if (d.kind === 'open') return d.orderType === 'market' && d.stopPrice === null && d.targetPrice === null;
   return d.kind === 'protect' && d.stopAction === 'set' && d.stopPrice !== null && d.targetAction !== 'set';
 }
-/** Whether the desk can play this run: at each of its moments it says what every market was at, and no trade shares its margin with another one. */
+/**
+ * What lies beside the trades. A trade with a margin of its own took that much out of the account, and what it makes stays in it; what the others make
+ * belongs to all of it, less what they need.
+ */
+export function freeOf(f: Pick<ReplayFrame, 'cash' | 'positions'>): Dec {
+  const shared = f.positions.filter((p) => p.marginMode !== 'isolated');
+  if (!shared.length) return f.cash;
+  return max(
+    '0',
+    shared.reduce((sum, p) => sub(add(sum, p.unrealisedPnl), p.margin), f.cash),
+  );
+}
+const usedOf = (f: Pick<ReplayFrame, 'positions'>): Dec => f.positions.reduce((sum, p) => add(sum, p.margin), '0');
+/** Whether the desk can play this run: at each of its moments it says what every market was at, and the first of them adds up to what the hour itself says. */
 export function plays(s: ReplayScenarioPublic, run: ReplayRunResult): boolean {
-  const cross = (f: ReplayFrame): boolean => f.positions.some((p) => p.marginMode !== 'isolated'),
+  const adds = (f: Pick<ReplayFrame, 'cash' | 'positions'>): boolean => cmp(freeOf(f), s.free) === 0 && cmp(usedOf(f), s.marginUsed) === 0,
     same = (o: ReplayFutureOutcome): boolean =>
       o.refused === null && o.frames.length === run.stepMarks.length && o.frames.every((f, i) => f.atMs === run.stepMarks[i]!.atMs);
   return (
     run.stepMarks.length > 1 &&
     same(run.baseline) &&
     same(run.changed) &&
-    ![...run.baseline.frames, ...run.changed.frames].some(cross) &&
+    adds({ cash: s.startCash, positions: s.positions }) &&
     run.stepMarks.every((one) => s.markets.every((m) => one.marks.some((x) => x.symbol === m.symbol)))
   );
 }
@@ -85,9 +98,8 @@ export function momentOf(
     }),
     startEquity: f.equity,
     startCash: f.cash,
-    // Each trade has its own margin (`plays`), so what lies beside them is free.
-    free: f.cash,
-    marginUsed: f.positions.reduce((sum, p) => add(sum, p.margin), '0'),
+    free: freeOf(f),
+    marginUsed: usedOf(f),
     openProfit: f.openProfit,
     positions: f.positions,
     orders: stands(s, future, decision, at),

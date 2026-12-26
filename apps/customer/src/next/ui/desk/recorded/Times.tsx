@@ -21,6 +21,7 @@ import {
   mayTurn,
   recordedAt,
   recordedSession,
+  THEIRS,
   runRecorded,
   seenRecorded,
   turnTo,
@@ -37,6 +38,7 @@ import { chosenOf, fillsOf, momentOf, otherOf, plays, shows } from './moments';
 import { bringAccount, RecordedContext, type RecordedDesk, type Run } from './now';
 import { playing } from './playing';
 import { calm, drawn, sweep, type Sweep } from './sweep';
+import { readingAt, TheirsContext, useTheirDesk } from './theirs';
 import './recorded.css';
 
 type Make = typeof import('../../replay/replay-plug').createReplayPlug;
@@ -284,15 +286,16 @@ export function Times({
     [make, take] = useState<Make | null>(() => made),
     open = asked !== null && scenario !== null && make !== null;
   // Its files come while they read the invitation, so the press finds everything here.
+  const soon = plug.mode === 'watching';
   useEffect(() => {
-    if (make || !scenario) return;
+    if (make || (!scenario && !soon)) return;
     let gone = false;
     bring().then(
       (it) => void (gone || take(() => it)),
       () => undefined,
     );
     return () => void (gone = true);
-  }, [make, scenario]);
+  }, [make, scenario, soon]);
   const [stands, stand] = useState<Stands>(open ? 'then' : 'now'),
     // Another number is another visit: a desk that was left starts again from the first minute.
     [visit, again] = useState(0),
@@ -310,14 +313,14 @@ export function Times({
     if (open) seenRecorded();
   }, [open]);
   // They read an account from here. Its desk stands behind this one, and the line runs back over it.
-  const looks = plug.mode === 'watching',
+  const looks = readingAt(plug),
     looked = useRef(looks),
     // From then until it is drawn. The result stays as it stands, and says what it waits for.
     [opens, waitFor] = useState(false),
     comes = useRef(opens);
   comes.current = opens;
   useEffect(() => {
-    if (looks && !looked.current && recordedAt() !== null) {
+    if (looks !== null && looks !== looked.current && recordedAt() !== null) {
       waitFor(true);
       backToNow();
     }
@@ -425,11 +428,16 @@ export function Times({
       window.removeEventListener('keydown', escape);
     };
   }, [stands]);
-  const waits = asked !== null && !open;
+  const waits = asked !== null && !open,
+    theirs = useTheirDesk(plug, hours, val(useFeed(plug.who))?.as === 'visitor', stands === 'now');
+  // The account of that hour was left meanwhile, or the page was loaded anew: nothing is said about it, and the desk is at now.
+  useEffect(() => {
+    if (asked === THEIRS && session.is === 'unknown') backToNow();
+  }, [asked, session]);
   return (
     <>
       {scenario && make && (ahead || open || stands !== 'now') && (
-        <Activity key={`then:${visit}`} mode={stands === 'now' ? 'hidden' : 'visible'}>
+        <Activity key={`then:${visit}:${scenario.id}`} mode={stands === 'now' ? 'hidden' : 'visible'}>
           <div className="otherTime" ref={outer} inert={stands === 'both'}>
             <div className="otherTimeIn" ref={inner}>
               <Hour
@@ -449,7 +457,7 @@ export function Times({
       )}
       <Activity key="now" mode={stands === 'then' || waits ? 'hidden' : 'visible'}>
         <div className="thisTime" ref={live} inert={stands === 'both'}>
-          {children}
+          <TheirsContext.Provider value={theirs}>{children}</TheirsContext.Provider>
         </div>
       </Activity>
       {waits && (

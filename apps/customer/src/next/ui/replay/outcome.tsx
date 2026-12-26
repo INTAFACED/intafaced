@@ -330,7 +330,7 @@ export function OutcomeView({
   readonly onTryAgain: () => void;
 }) {
   // Whoever did nothing sees what closing would have been beside it.
-  const lastDecision = recorded ? against(decided, scenario.primaryMarket) : decided,
+  const lastDecision = recorded ? against(decided, scenario.primaryMarket, scenario.positions.length) : decided,
     instant = (): boolean => settled || prefersReducedMotion();
   const totalSteps = Math.max(1, Math.min(result.baseline.frames.length, result.changed.frames.length));
   const [elapsedMs, setElapsedMs] = useState<number>(() => (instant() ? DURATION_MS : 0));

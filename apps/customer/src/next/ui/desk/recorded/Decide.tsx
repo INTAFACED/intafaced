@@ -1,19 +1,20 @@
 /** The question of the recorded hour. Four choices under each other, none of them advised, and each one's whole row is the button. */
-import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
-import { add, cmp, isDec, mul, sub } from '../../../base/dec';
+import { useEffect, useEffectEvent, useId, useMemo, useState, type ReactNode } from 'react';
+import { moved } from '../../../base/at-price';
+import { add, cmp, div, isDec, mul, sub } from '../../../base/dec';
 import { holds } from '../../../base/recorded-words';
-import { stopCap } from '../../../base/stop-words';
-import type { Market, Position } from '../../../plug';
+import type { Dec, Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { cash, costs, pct, price, tone, units, usePlug } from '../core';
 import type { RecordedDesk } from './now';
-import { roundUp } from './steps';
+import { roomOf, roundUp, type Rung } from './steps';
+import { Worth, type Way } from './Worth';
 
-type Kind = 'close' | 'stop' | 'flip' | 'none';
-const KEYS: readonly Kind[] = ['close', 'stop', 'flip', 'none'];
+type Kind = 'close' | 'stop' | 'third' | 'none';
+const KEYS: readonly Kind[] = ['close', 'stop', 'third', 'none'];
 
 /** What it does stands in the row itself, so nobody presses a word they have to guess. */
-function Choice({
+export function Choice({
   name,
   nth,
   busy,
@@ -26,7 +27,8 @@ function Choice({
   children,
 }: {
   name: string;
-  nth: number;
+  /** The key that takes it. */
+  nth?: number;
   busy: boolean;
   off?: boolean;
   chosen: boolean;
@@ -46,8 +48,8 @@ function Choice({
       onFocus={() => near?.(true)}
       onBlur={() => near?.(false)}
     >
-      <button type="button" disabled={busy || off} aria-describedby={said} aria-keyshortcuts={String(nth)} onClick={take}>
-        <kbd aria-hidden>{nth}</kbd>
+      <button type="button" disabled={busy || off} aria-describedby={said} aria-keyshortcuts={nth ? String(nth) : undefined} onClick={take}>
+        {nth && <kbd aria-hidden>{nth}</kbd>}
         <b>{name}</b>
         <span id={said}>
           <span>{does}</span>
@@ -59,28 +61,93 @@ function Choice({
   );
 }
 
-export function Decide({ now, r, m }: { now: RecordedDesk; r: Position; m: Market }) {
+const Sum = ({ of }: { of: Dec | null }) => <i className={tone(of ?? undefined)}>{cash(of, true)}</i>;
+/** The price of a stop, on the row that sets it. */
+export function StopPick({
+  value,
+  off = false,
+  fits,
+  nudge,
+  type,
+  typing,
+  enter,
+}: {
+  value: string;
+  off?: boolean;
+  /** It is a price. */
+  fits: boolean;
+  nudge: (by: 1 | -1) => void;
+  type: (next: string) => void;
+  typing: (on: boolean) => void;
+  enter: () => void;
+}) {
+  return (
+    <span className="stopPick">
+      <button type="button" aria-label="Lower the stop" disabled={off || !fits} onClick={() => nudge(-1)}>
+        −
+      </button>
+      <input
+        aria-label="Stop price"
+        inputMode="decimal"
+        autoComplete="off"
+        value={value}
+        disabled={off}
+        onFocus={() => typing(true)}
+        onBlur={() => typing(false)}
+        onChange={(e) => type(e.target.value.replace(/[^\d.]/g, ''))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            enter();
+          }
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          nudge(e.key === 'ArrowUp' ? 1 : -1);
+        }}
+      />
+      <button type="button" aria-label="Raise the stop" disabled={off || !fits} onClick={() => nudge(1)}>
+        +
+      </button>
+    </span>
+  );
+}
+
+/** One trade: close it, set a stop, turn it round, or nothing. Several: all of them, the one that moves most with a stop or alone, or nothing. */
+export function Decide({
+  now,
+  r,
+  m,
+  all,
+}: {
+  now: RecordedDesk;
+  r: Position;
+  m: Market;
+  /** Everything it holds. */ all: readonly Position[];
+}) {
   const p = usePlug(),
     [last, choose] = useState<Kind | null>(null),
+    [near, weigh] = useState<Kind | null>(null),
     [fault, tell] = useState(''),
     [typing, type] = useState(false);
   const stop = now.stop ?? '',
     valid = isDec(stop) && cmp(stop, '0') > 0,
     long = r.side === 'long',
+    many = all.length > 1,
+    theirs = now.scenario.source !== 'recorded',
+    room = useMemo(() => roomOf(now.scenario, r), [now.scenario, r]),
     closes = p.preview({ do: 'close', market: r.market, share: '1', kind: 'market' }),
-    turns = p.preview({ do: 'flip', market: r.market }),
+    everything = many ? p.preview({ do: 'close all' }) : null,
+    turns = many ? null : p.preview({ do: 'flip', market: r.market }),
     guards = valid ? p.preview({ do: 'protect', market: r.market, stop, target: 'keep' }) : null,
     wrong = guards?.problems.find((x) => x.weight === 'stops')?.words,
     exit = long ? 'Sells' : 'Buys',
-    all = `${units(r.size)} ${m.base}`;
-  const step = roundUp(
-    r.liquidation === null ? '1' : mul(sub(long ? r.mark : r.liquidation, long ? r.liquidation : r.mark), '0.1', 'ceil'),
-    m.priceStep(r.mark),
-  );
+    whole = `${units(r.size)} ${m.base}`,
+    brings = everything?.closes?.every((x) => x.brings !== null) ? add('0', ...everything.closes.map((x) => x.brings!)) : null;
+  const step = roundUp(mul(room, '0.1', 'ceil'), m.priceStep(r.mark));
   const decisions: Record<Kind, ReplayDecision> = {
-    close: { kind: 'close', symbol: r.market, share: '1', orderType: 'market', price: null },
+    close: many ? { kind: 'close_all' } : { kind: 'close', symbol: r.market, share: '1', orderType: 'market', price: null },
     stop: { kind: 'protect', symbol: r.market, stopAction: 'set', stopPrice: stop, targetAction: 'keep', targetPrice: null },
-    flip: { kind: 'flip', symbol: r.market },
+    third: many ? { kind: 'close', symbol: r.market, share: '1', orderType: 'market', price: null } : { kind: 'flip', symbol: r.market },
     none: null,
   };
   const take = (kind: Kind): void => {
@@ -110,78 +177,118 @@ export function Decide({ now, r, m }: { now: RecordedDesk; r: Position; m: Marke
     window.addEventListener('keydown', listen, true);
     return () => window.removeEventListener('keydown', listen, true);
   }, []);
+  const weighs = (kind: Kind) => (on: boolean) => {
+    weigh((was) => (on ? kind : was === kind ? null : was));
+    if (kind === 'stop') now.weigh(on);
+  };
+  /** The other trades there, where their prices go by the same percent. */
+  const beside = (x: Rung): Dec => {
+    const by = div(sub(x.price, r.mark), r.mark, 'half-up');
+    return all.reduce((sum, o) => (o === r ? sum : add(sum, o.profit, moved(o.side, o.size, '0', mul(o.mark, by, 'half-up')))), '0');
+  };
+  const closed = closes.earns?.amount ?? null,
+    turned = turns?.price && turns.fee !== null ? sub(add(r.profit, moved(r.side, r.size, r.mark, turns.price)), turns.fee) : null,
+    ways: readonly Way[] = [
+      { name: many ? 'Close all' : 'Close', on: near === 'close', at: () => (many ? brings : closed) },
+      {
+        name: many ? `${m.base} stop` : 'Stop',
+        on: near === 'stop',
+        at: (x) =>
+          !guards || wrong || guards.ifStop === null
+            ? null
+            : add((long ? cmp(x.price, stop) <= 0 : cmp(x.price, stop) >= 0) ? guards.ifStop : x.profit, beside(x)),
+      },
+      many
+        ? { name: `Close ${m.base}`, on: near === 'third', at: (x) => closed && add(closed, beside(x)) }
+        : {
+            name: 'Reverse',
+            on: near === 'third',
+            at: (x) => (turned && turns?.price ? add(turned, moved(long ? 'short' : 'long', r.size, turns.price, x.price)) : null),
+          },
+      { name: 'Nothing', on: near === 'none', at: (x) => add(x.profit, beside(x)) },
+    ];
   return (
     <>
       <h2>{holds(now.scenario)}</h2>
-      <p>The next ten minutes are hidden. What do you do?</p>
+      <p>
+        {theirs
+          ? 'The ten minutes that cost this account most come next. What do you do?'
+          : 'The next ten minutes are hidden. What do you do?'}
+      </p>
       <div className="picks" role="group" aria-label="What do you do?" aria-busy={now.running}>
         <Choice
-          name="Close"
+          name={many ? 'Close everything' : 'Close'}
           nth={1}
           busy={now.running}
           chosen={last === 'close'}
+          near={weighs('close')}
           take={() => take('close')}
-          does={`${exit} ${all} at ${price(closes.price, m)}`}
-          sum={<i className={tone(closes.earns?.amount)}>{cash(closes.earns?.amount, true)}</i>}
+          does={
+            many
+              ? `Closes all ${all.length} trades. Fee ${costs(everything?.fee ?? null)}`
+              : `${exit} ${whole} at ${price(closes.price, m)}`
+          }
+          sum={<Sum of={many ? brings : closed} />}
         />
         <Choice
-          name="Set a stop"
+          name={many ? `${m.base} stop` : 'Set a stop'}
           nth={2}
           busy={now.running}
           off={!valid || !!wrong}
           chosen={last === 'stop'}
-          near={now.weigh}
+          near={weighs('stop')}
           take={() => take('stop')}
-          does={wrong ?? `${stopCap(r.side)}s there. A jump past it fills worse`}
-          sum={wrong ? null : <i className={tone(guards?.ifStop)}>{cash(guards?.ifStop, true)}</i>}
+          does={wrong ?? `${exit} there. A jump past it fills worse`}
+          sum={wrong ? null : <Sum of={guards?.ifStop ?? null} />}
         >
-          <span className="stopPick">
-            <button type="button" aria-label="Lower the stop" disabled={now.running || !valid} onClick={() => nudge(-1)}>
-              −
-            </button>
-            <input
-              aria-label="Stop price"
-              inputMode="decimal"
-              autoComplete="off"
-              value={valid && !typing ? price(stop, m) : stop}
-              disabled={now.running}
-              onFocus={() => type(true)}
-              onBlur={() => type(false)}
-              onChange={(e) => now.askStop(e.target.value.replace(/[^\d.]/g, ''))}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  take('stop');
-                }
-                if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-                e.preventDefault();
-                nudge(e.key === 'ArrowUp' ? 1 : -1);
-              }}
-            />
-            <button type="button" aria-label="Raise the stop" disabled={now.running || !valid} onClick={() => nudge(1)}>
-              +
-            </button>
-          </span>
+          <StopPick
+            value={valid && !typing ? price(stop, m) : stop}
+            off={now.running}
+            fits={valid}
+            nudge={nudge}
+            type={now.askStop}
+            typing={type}
+            enter={() => take('stop')}
+          />
         </Choice>
         <Choice
-          name="Reverse"
+          name={many ? `Close ${m.base}` : 'Reverse'}
           nth={3}
           busy={now.running}
-          chosen={last === 'flip'}
-          take={() => take('flip')}
-          does={`${exit} ${units(turns.size)} ${m.base}. Then you are ${units(r.size)} ${long ? 'short' : 'long'}`}
-          sum={<>Fee {costs(turns.fee)}</>}
+          chosen={last === 'third'}
+          near={weighs('third')}
+          take={() => take('third')}
+          does={
+            many
+              ? `${exit} ${whole} at ${price(closes.price, m)}. The rest stays`
+              : `${exit} ${units(turns?.size)} ${m.base}. Then you are ${units(r.size)} ${long ? 'short' : 'long'}`
+          }
+          sum={many ? <Sum of={closed} /> : <>Fee {costs(turns?.fee ?? null)}</>}
         />
         <Choice
           name="Do nothing"
           nth={4}
           busy={now.running}
           chosen={last === 'none'}
+          near={weighs('none')}
           take={() => take('none')}
-          does={r.liquidation === null ? `Keeps ${all}` : `Liquidation at ${price(r.liquidation, m)}, ${pct(r.room, 1, false)} away`}
-          sum={<i className={tone(r.profit)}>{cash(r.profit, true)}</i>}
+          does={
+            many
+              ? `Keeps all ${all.length} trades`
+              : r.liquidation === null
+                ? `Keeps ${whole}`
+                : `Liquidation at ${price(r.liquidation, m)}, ${pct(r.room, 1, false)} away`
+          }
+          sum={<Sum of={many ? add('0', ...all.map((o) => o.profit)) : r.profit} />}
         />
       </div>
+      <Worth
+        r={r}
+        m={m}
+        room={room}
+        ways={ways}
+        says={many ? `Since entry. The other trades go by the same percent.` : 'Since entry, with the fees of what closes.'}
+      />
       <div className="curtainFoot">
         <span role={fault ? 'alert' : 'status'} className={fault ? 'warn' : undefined}>
           {fault || (now.running ? 'Running the ten minutes…' : '')}

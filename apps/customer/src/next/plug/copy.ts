@@ -217,7 +217,17 @@ export interface Borrowed {
   readonly asked: Live<Asked> & { set(next: Asked): void };
   /** Asked for only while somebody watches it, and then once. */
   readonly before?: Live<Before>;
+  /** A stop that somebody tries on it. Every figure of this desk goes with it, nothing leaves this page, and Home knows nothing of it. */
+  readonly tried?: Live<Tried | null> & { set(next: Tried | null): void };
+  /** Which of the lent accounts it is, for a question about its past. */
+  readonly book?: string | null;
 }
+export interface Tried {
+  readonly market: MarketId;
+  readonly stop: Dec;
+}
+/** The order that a tried stop would be. Its id begins with this, so no room says that it stands at the exchange. */
+export const TRIED = 'tried:';
 
 /** What a looked-at account did before it was read. Every list begins with the newest. */
 export interface Before {

@@ -5,6 +5,7 @@ import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { add, cmp, div, mul, sub } from '../../../base/dec.ts';
 import { waitingSize } from '../../../base/distance.ts';
 import type { Dec, Draft, Order, Position } from '../../../plug.ts';
+import { TRIED } from '../../../plug/copy.ts';
 import type { Held } from '../parts.ts';
 
 export type MarkInk = 'last' | 'text' | 'warn' | 'up' | 'down' | 'risk' | 'draft';
@@ -126,7 +127,7 @@ export function marksOf(m: Mine): Mark[] {
         id: e.orderId,
         kind,
         value: e.trigger,
-        name: (kind === 'stop' ? 'Stop' : 'Target') + (sure ? '' : '?'),
+        name: (kind === 'stop' ? (e.orderId.startsWith(TRIED) ? 'Tried stop' : 'Stop') : 'Target') + (sure ? '' : '?'),
         ...(e.covers ? { extra: m.share(e.covers) } : {}),
         ink: kind === 'stop' ? 'warn' : 'up',
         firm: sure,

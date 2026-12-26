@@ -95,7 +95,8 @@ function ordersOf(found: Found): NonNullable<Theirs['orders']> {
     }));
 }
 
-function make(plug: Plug, found: Found, key: string): SharedAccount {
+/** All of it follows from `found`, so with another order in it every figure is that account's with this order. */
+export function accountFrom(plug: Plug, found: Found, key: string): SharedAccount {
   const { at } = found;
   const orders = ordersOf(found);
   const ordersUnknown = found.orders.some((o) => !o.trigger && !o.price) || !!found.restless || found.leftInAll > found.left.length;
@@ -325,7 +326,7 @@ export function sharedAccount(plug: Plug, found: Found): SharedAccount {
   const key = readingOf(found),
     was = standing.get(plug);
   if (was?.key === key) return was;
-  const one = make(plug, found, key);
+  const one = accountFrom(plug, found, key);
   standing.set(plug, one);
   return one;
 }

@@ -9,13 +9,15 @@ export function RecordedBar({ now }: { now: RecordedDesk }) {
     <div className="recordedBar">
       <button type="button" onClick={now.back} title="Esc">
         <Icon name="back" size={13} />
-        Back to live
+        {now.scenario.source === 'recorded' ? 'Back to live' : 'Back to now'}
       </button>
       <span role="status">
         <b>
           {dayHeading(time, 'device')}, {clockTime(time, 'device')}
         </b>
-        <span>Recorded prices. Not your money.</span>
+        <span>
+          {now.scenario.source === 'recorded' ? 'Recorded prices. Not your money.' : 'Recorded prices. This account as it was then.'}
+        </span>
       </span>
     </div>
   );

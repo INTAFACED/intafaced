@@ -1,8 +1,8 @@
-/** After the result: the same desk with their own account on it. Only the public address, read once, and nobody has to sign in for it. */
+/** After the result: the same desk with a real account on it. Only the public address, read once, and nobody has to sign in for it. */
 import { useRef, useState } from 'react';
 import { offeredOf } from '../../../base/first-look';
 import { isPublicAddress, mayBecomeAddress, ONLY_PUBLIC } from '../../../base/public-address';
-import type { Live } from '../../../plug';
+import type { Live, Plug } from '../../../plug';
 import type { Book, CopyNow, CopyPart } from '../../../plug/copy';
 import { useFeed, val } from '../core';
 import { bringAccount } from './now';
@@ -22,11 +22,63 @@ const said = (now: CopyNow | undefined): string =>
 
 export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its desk is being drawn. */ opens: boolean }) {
   const now = val(useFeed(copy.now)),
-    book = offeredOf(val(useFeed(copy.books ?? NONE))),
-    field = useRef<HTMLInputElement>(null),
+    book = offeredOf(val(useFeed(copy.books ?? NONE)));
+  return (
+    <Ask
+      title="Now this desk with your own trades"
+      opens={opens}
+      reads={now?.at === 'reading'}
+      says={said(now)}
+      failed={now?.at === 'failed'}
+      read={(address) => void copy.read({ address })}
+      borrow={book && (() => void copy.read({ book: book.id }))}
+    />
+  );
+}
+/** The same from the desk of an account that the app lent: that one ends, and theirs comes. */
+export function OwnNext({ live, opens }: { live: Plug; opens: boolean }) {
+  const [reads, wait] = useState(false),
+    [fault, tell] = useState('');
+  return (
+    <Ask
+      title="Now with your own trades"
+      opens={opens}
+      reads={reads}
+      says={reads ? 'Reading the account…' : fault}
+      failed={!!fault}
+      read={(address) => {
+        wait(true);
+        tell('');
+        void (live.look?.(address) ?? Promise.reject())
+          .then((it) => 'refused' in it && tell(it.words))
+          .catch(() => tell('That account can’t be read right now.'))
+          .finally(() => wait(false));
+      }}
+    />
+  );
+}
+
+function Ask({
+  title,
+  opens,
+  reads,
+  says,
+  failed,
+  read,
+  borrow,
+}: {
+  title: string;
+  opens: boolean;
+  reads: boolean;
+  says: string;
+  failed: boolean;
+  read: (address: string) => void;
+  borrow?: (() => void) | undefined;
+}) {
+  const field = useRef<HTMLInputElement>(null),
     [why, warn] = useState(''),
-    busy = opens || now?.at === 'reading',
-    words = opens ? 'Opening the desk…' : why || said(now);
+    busy = opens || reads,
+    words = opens ? 'Opening the desk…' : why || says;
   const take = (text: string): void => {
     if (!field.current) return;
     const v = text.trim(),
@@ -34,13 +86,13 @@ export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its d
     field.current.value = fits ? v : '';
     warn(fits ? '' : ONLY_PUBLIC);
   };
-  const read = (): void => {
+  const send = (): void => {
     const v = field.current?.value.trim() ?? '';
     if (!isPublicAddress(v)) return take(v);
     if (busy) return;
     warn('');
     bringAccount(true);
-    void copy.read({ address: v });
+    read(v);
   };
   return (
     <form
@@ -48,10 +100,10 @@ export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its d
       autoComplete="off"
       onSubmit={(e) => {
         e.preventDefault();
-        read();
+        send();
       }}
     >
-      <h3>Now this desk with your own trades</h3>
+      <h3>{title}</h3>
       <div className="ownField">
         <input
           ref={field}
@@ -79,21 +131,23 @@ export function Own({ copy, opens }: { copy: CopyPart; /** It is read, and its d
           {opens ? 'Opening…' : busy ? 'Reading…' : 'Show my trades'}
         </button>
       </div>
-      <p role="status" className={why || now?.at === 'failed' ? 'warn' : undefined}>
-        {words || 'Read from Hyperliquid, no sign-in. Kept 15 minutes.'}
-      </p>
-      {book && !words ? (
+      {borrow && (
         <button
           type="button"
-          className="minor"
+          className="borrow"
+          disabled={busy}
           onClick={() => {
+            warn('');
             bringAccount(true);
-            void copy.read({ book: book.id });
+            borrow();
           }}
         >
-          Or borrow a public account
+          <span>No address at hand?</span> <b>Borrow a public account</b>
         </button>
-      ) : null}
+      )}
+      <p role="status" className={why || failed ? 'warn' : undefined}>
+        {words || 'Read from Hyperliquid, no sign-in. Kept 15 minutes.'}
+      </p>
     </form>
   );
 }

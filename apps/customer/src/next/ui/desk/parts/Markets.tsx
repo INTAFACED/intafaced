@@ -43,7 +43,7 @@ import { usePrices } from '../../../base/prices';
 import { MarketPeek, useMarketPeek, useChartPriority } from './MarketPeek';
 import { GuestAccount, useGuest } from './TakeOver';
 import { useRecorded } from '../recorded/now';
-import { clockTime, dayDate } from '../../../base/shared';
+import { Near } from '../recorded/Near';
 import { NO_DAYS, Spark, useBox, trendInk } from '../chart';
 export function Strip({ m }: { m: Market }) {
   const { popup } = useShell(),
@@ -62,7 +62,6 @@ export function Strip({ m }: { m: Market }) {
     ['24h volume', <span data-open>{compact(q?.volume24h)}</span>],
     ['Open interest', <span data-open>{compact(q?.openInterest)}</span>],
   ] as const;
-  const recorded = useRecorded();
   const strip = useRef<HTMLElement>(null),
     hasAsOf = feed.is === 'old';
   useLayoutEffect(() => {
@@ -82,14 +81,6 @@ export function Strip({ m }: { m: Market }) {
         {q ? <Tick value={price(q.last ?? q.mark, m)} /> : <State of={feed} />}
       </strong>
       {hasAsOf && <small className="warn asOf">{told.say}</small>}
-      {recorded && (
-        <div className="stat">
-          <small>Recorded</small>
-          <b>
-            {dayDate(recorded.time, 'device')}, {clockTime(recorded.time, 'device')}
-          </b>
-        </div>
-      )}
       {q && (
         <div className="stats">
           {info.map(([label, value], i) => {
@@ -154,7 +145,7 @@ export function Wallet() {
   const unread = last && <span className="muted">{now.is === 'unknown' ? 'Can’t be read' : 'Reading…'}</span>;
   return (
     <section className="panel wallet">
-      <Head name={recorded ? 'Example account' : 'Trading'}>
+      <Head name={recorded ? 'Account' : 'Trading'}>
         <i className="grow" />
         <Tool label="Account details" name="expand" click={() => popup('account')} size={13} />
       </Head>
@@ -351,7 +342,9 @@ const WatchRow = memo(function WatchRow({
   );
 });
 export function Watch() {
-  const daily = usePlug().daily;
+  const daily = usePlug().daily,
+    recorded = useRecorded();
+  if (recorded) return <Near now={recorded} />;
   return daily ? <CustomWatch daily={daily} /> : <WatchPanel />;
 }
 function CustomWatch({ daily }: { daily: MarketsPart }) {

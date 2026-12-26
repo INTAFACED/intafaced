@@ -78,7 +78,7 @@ import { RecordedBar } from './recorded/Bar';
 import { bringsAccount, HoursContext, useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
-import { byLoss } from '../../base/trade-risk';
+import { firstTrade } from './recorded/theirs';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { useWake } from '../glass/wake.ts';
@@ -454,17 +454,18 @@ function Footer() {
     foot.current?.closest('.summit')?.toggleAttribute('data-asleep', !live);
   }, [live]);
   return (
-    <footer ref={foot} className={'foot ' + (recorded ? 'waking' : told.live ? '' : told.quiet ? 'waking' : 'old')}>
+    <footer ref={foot} className={'foot ' + (recorded ? 'recorded' : told.live ? '' : told.quiet ? 'waking' : 'old')}>
       <span role="status">
         <i className="dot" />
         <span className="sayAll">
           {p.replayAt === undefined
             ? told.say
-            : `${recorded ? 'Recorded prices' : 'Replay'} · ${dayDate(recorded?.time ?? p.replayAt, 'device')}, ${clockTime(recorded?.time ?? p.replayAt, 'device')}`}
+            : // The line above the desk says when this was and whose money it isn't. Once is enough.
+              recorded
+              ? ''
+              : `Replay · ${dayDate(p.replayAt, 'device')}, ${clockTime(p.replayAt, 'device')}`}
         </span>
-        <span className="sayShort">
-          {p.replayAt !== undefined ? (recorded ? 'Recorded prices' : 'Replay') : online ? 'Reconnecting…' : 'Offline'}
-        </span>
+        <span className="sayShort">{recorded ? '' : p.replayAt !== undefined ? 'Replay' : online ? 'Reconnecting…' : 'Offline'}</span>
       </span>
       {p.mode === 'watching' && !p.borrowed && <span>View only</span>}
       <LeftToday />
@@ -544,7 +545,7 @@ function WorkspaceApp({
   const reader = useDeskReader();
   const [place, setPlace] = useState<Place>(() => {
     const asked = val(p.borrowed?.asked.read() ?? NOWHERE)?.market;
-    const theirs = p.borrowed && bringsAccount() ? byLoss(p.whatIf, val(p.positions.read()) ?? [], 5)[0]?.trade.market : null;
+    const theirs = p.borrowed && bringsAccount() ? firstTrade(p)?.market : null;
     return { page: 'desk', market: theirs ?? at?.market ?? asked ?? mostTraded(p) };
   });
   // The address says which market, also when somebody comes back to a desk that was already open; and it follows the desk.

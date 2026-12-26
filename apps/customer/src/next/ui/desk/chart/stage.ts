@@ -537,6 +537,15 @@ export class Stage implements Drawn {
     this.takeHeld();
   }
   private pickedStop: Dec | null = null;
+  private roomy = false;
+  /** A question stands on this chart: its newest prices move out from under it, and back once it has gone. */
+  makeRoom(on: boolean): void {
+    if (this.roomy === on) return;
+    this.roomy = on;
+    this.filled = '';
+    if (on) this.fill();
+    this.lay('back');
+  }
   private quiet = false;
   /** While a decision runs through the recorded hour, the order that the ticket still holds isn't drawn: nothing can be placed there. */
   hush(on: boolean): void {
@@ -577,7 +586,7 @@ export class Stage implements Drawn {
         key: 'moving-stop',
         kind: 'stop',
         value: this.pickedStop,
-        name: 'Stop · if hit',
+        name: this.roomy ? 'Stop to try' : 'Stop · if hit',
         ink: this.plug.replayAsks ? 'text' : 'warn',
         firm: false,
         drag: false,
@@ -671,12 +680,12 @@ export class Stage implements Drawn {
   }
   /** The room behind the last candle that the question about them takes. Each minute comes out from under it. */
   private get curtain(): number {
-    return this.plug.replayAsks === this.market.id && this.X > PAD ? curtainOf(this.X) : 0;
+    return (this.roomy || this.plug.replayAsks === this.market.id) && this.X > PAD ? curtainOf(this.X) : 0;
   }
   /** How wide a candle is at first. A recorded hour fills the chart, together with the room of the minutes that are hidden. */
   private get firstBar(): number {
     const n = this.feed.list.length;
-    if (this.curtain) return minuteOf(this.X - PAD - this.curtain);
+    if (this.curtain && !this.roomy) return minuteOf(this.X - PAD - this.curtain);
     return this.ahead && n && this.X > PAD ? Math.max(THIN, Math.min(WIDE, (this.X - PAD) / (n + this.ahead))) : FIRST;
   }
   private filled = '';
@@ -690,7 +699,8 @@ export class Stage implements Drawn {
     this.filled = key;
     if (curtain) this.host.style.setProperty('--curtain', `${curtain}px`);
     if (curtain) this.host.style.setProperty('--prices', `${this.gutter}px`);
-    this.bar = this.barTo = this.firstBar;
+    // At now everybody keeps the candles as wide as they had them.
+    if (!this.roomy) this.bar = this.barTo = this.firstBar;
     this.right = this.homeRight(this.bar);
     this.back = this.live = this.over = true;
   }
@@ -998,7 +1008,8 @@ export class Stage implements Drawn {
     // In a recorded hour the price that ends it all belongs in the picture too.
     const ends =
       this.plug.replayUntil !== undefined && this.setup.mine ? Number(this.mine.position?.liquidation ?? Number.NaN) : Number.NaN;
-    if (ends === ends) {
+    // Only where it is near. The end of a real account is often a third of the price away, and the candles would lie flat for it.
+    if (ends === ends && Math.abs(ends - (lo + hi) / 2) < 1.6 * (hi - lo)) {
       lo = Math.min(lo, ends);
       hi = Math.max(hi, ends);
     }

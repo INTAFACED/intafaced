@@ -1,0 +1,117 @@
+/**
+ * On the desk of an account that was only read: what its own trades ask next. First whether they are safe, then the ten minutes that cost it most, on
+ * the very place in the chart where the recorded hour asked its question. It opens by itself once for each account and only for somebody who has none
+ * here. Whoever looks elsewhere finds it again under the positions.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { bringTheirs, takeOver, THEIRS } from '../../../base/recorded';
+import { coverOf } from '../../../base/cover';
+import { still } from '../../../base/known';
+import { byLoss, DEFAULT_MOVE } from '../../../base/trade-risk';
+import type { Dec, Live, MarketId, Plug, Position, Time } from '../../../plug';
+import type { ReplayFrom, ReplayPart } from '../../../plug/replay';
+import { useFeed, val } from '../core';
+
+export interface Theirs {
+  /** The question stands on the chart. */
+  readonly open: boolean;
+  show(on: boolean): void;
+  /** The stop they weigh, and for which trade. It stands on the account only once they press. */
+  readonly weighs: { readonly market: MarketId; readonly stop: Dec } | null;
+  weigh(next: { readonly market: MarketId; readonly stop: Dec } | null): void;
+  /** When the ten minutes began that cost it most. Undefined: they are being looked for. Null: there are none, or nobody could look. */
+  readonly began: Time | null | undefined;
+  /** The whole desk turns to them. */
+  turn(): void;
+  readonly turns: boolean;
+  readonly fault: string;
+}
+export const TheirsContext = createContext<Theirs | null>(null);
+export const useTheirs = (): Theirs | null => useContext(TheirsContext);
+
+const NOBODY_LOOKED: Live<Time | null> = still<Time | null>({ is: 'unknown', why: '' });
+const SEEN = 'intafaced.next.account.asked';
+const seen = (key: string): boolean => {
+  try {
+    return sessionStorage.getItem(SEEN) === key;
+  } catch {
+    return false;
+  }
+};
+const see = (key: string): void => {
+  try {
+    sessionStorage.setItem(SEEN, key);
+  } catch {
+    // Without storage a reload asks once more.
+  }
+};
+/** One word for each reading, for this tab only. */
+export const readingAt = (plug: Plug): string | null =>
+  plug.mode === 'watching' ? `${plug.borrowed?.at}|${plug.borrowed?.address ?? plug.borrowed?.book ?? ''}` : null;
+
+/** The trade that says the most: the one without a stop that loses most, and where every trade has one, simply the one that loses most. */
+export function firstTrade(plug: Plug): Position | undefined {
+  const all = byLoss(plug.whatIf, val(plug.positions.read()) ?? [], DEFAULT_MOVE);
+  return (all.find((x) => coverOf(x.trade).is === 'none') ?? all[0])?.trade;
+}
+
+export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, stands: boolean): Theirs | null {
+  const key = plug.borrowed ? readingAt(plug) : null,
+    address = plug.borrowed?.address ?? null,
+    book = plug.borrowed?.book ?? null,
+    from = useMemo<ReplayFrom | null>(() => (key === null ? null : address ? { address } : book ? { book } : null), [key, address, book]);
+  const [opened, show] = useState<{ key: string | null; on: boolean }>({ key: null, on: false }),
+    // Whoever has an account of their own is asked nothing. They find the line under the positions.
+    open = opened.key === key ? opened.on : key !== null && visits && !seen(key);
+  const set = useCallback(
+    (on: boolean) => {
+      if (key !== null) see(key);
+      show({ key, on });
+    },
+    [key],
+  );
+  // They have it before them now. A reload in the middle doesn't ask again what they have answered.
+  const [looking, look] = useState(NOBODY_LOOKED),
+    found = useFeed(looking);
+  useEffect(() => look((from && hours.ahead?.(from)) || NOBODY_LOOKED), [from, hours]);
+  const began = found.is === 'loading' ? undefined : (val(found) ?? null);
+  const [weighs, weigh] = useState<Theirs['weighs']>(null),
+    [turns, works] = useState(false),
+    [fault, tell] = useState(''),
+    here = useRef(key);
+  here.current = key;
+  useEffect(() => {
+    weigh(null);
+    tell('');
+    works(false);
+  }, [key]);
+  // Their hour leaves with the account it is about, once no desk shows it any more.
+  const held = useRef<string | null>(null);
+  useEffect(() => {
+    if (!stands || held.current === null || held.current === key) return;
+    held.current = null;
+    bringTheirs(hours, null);
+  }, [stands, key, hours]);
+  const turn = useCallback(() => {
+    if (!from || turns) return;
+    works(true);
+    tell('');
+    void hours
+      .fromAddress(from)
+      .catch(() => ({ ok: false as const, words: 'The ten minutes did not load. Try again.' }))
+      .then((it) => {
+        if (here.current !== key) return;
+        works(false);
+        if (!it.ok) return tell(it.words);
+        if (!it.value.ok) return tell(it.value.words);
+        held.current = key;
+        bringTheirs(hours, it.value.scenario);
+        set(false);
+        takeOver(THEIRS);
+      });
+  }, [from, hours, key, set, turns]);
+  return useMemo(
+    () => (key === null ? null : { open, show: set, weighs, weigh, began, turn, turns, fault }),
+    [key, open, set, weighs, began, turn, turns, fault],
+  );
+}

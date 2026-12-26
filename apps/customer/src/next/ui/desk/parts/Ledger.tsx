@@ -8,6 +8,7 @@ import { RowExit } from './RowExit';
 import { watchRows } from './steady';
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Account, Live, Position, Order } from '../../../plug';
+import { TRIED } from '../../../plug/copy';
 import { useAgainst } from './Borrowed';
 import { KeepContext, SizeCell, useKeep } from './Keep';
 import { LastOrders, LastPositions, LastVisit } from './LastVisit';
@@ -20,7 +21,7 @@ import { AfterLine } from '../after';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { TakeOver, useGuest } from './TakeOver';
-import { Costly } from '../recorded/Costly';
+import { Onward } from '../recorded/Onward';
 import { Runway } from '../recorded/Runway';
 import { useRecorded } from '../recorded/now';
 import {
@@ -157,8 +158,15 @@ const PositionRow = memo(function PositionRow({
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
-            {stop.full ? price(stop.trigger, m) : stop.status === 'After liquidation' ? 'Late ' + price(stop.trigger, m) : stop.status} /{' '}
-            {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            {stop.full
+              ? price(stop.trigger, m) + (r.stop?.orderId.startsWith(TRIED) ? ' tried' : '')
+              : stop.status === 'After liquidation'
+                ? 'Late ' + price(stop.trigger, m)
+                : // On a desk that asks about a stop it is called one in the row as well.
+                  stop.none && (watching || p.replayAt !== undefined)
+                  ? 'No stop'
+                  : stop.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
@@ -539,7 +547,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : null}
         </div>
-        {isPositions && (recorded ? <Runway /> : <Costly />)}
+        {isPositions && (recorded ? <Runway /> : <Onward />)}
         {remainder && !recorded && (
           <div className="scroll remainder">
             <FirstSteps orders={false} held={remainder} />

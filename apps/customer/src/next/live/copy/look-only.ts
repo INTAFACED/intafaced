@@ -14,6 +14,7 @@ import { derive } from '../store.ts';
 import { beforeOf, type AskBefore } from './before.ts';
 import { worthOf } from './line.ts';
 import { sharedAccount } from './shared-account.ts';
+import { trying } from './tried.ts';
 
 const PAST = 'The past of this account isn’t read here yet.';
 
@@ -85,6 +86,7 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
   });
   const change = none<never>('What it made in this time isn’t known.');
   const line = worthOf(found);
+  const tries = trying(plug, found, shared);
   const kept: NonNullable<Plug['kept']> = (name, first) => {
     if (SETUP.test(name) && plug.kept) return plug.kept(name, first);
     let one = own.get(name) as Cell<typeof first> | undefined;
@@ -106,7 +108,7 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
     watchlist: plug.watchlist,
     kept,
 
-    borrowed: { ...shared.borrowed, before },
+    borrowed: { ...shared.borrowed, before, tried: tries.tried, book: found.book ?? null },
     looking: still({ is: 'known', value: { state: 'open', address: shared.key, words: null }, at }),
     async look(address) {
       if (!copy) return refused;
@@ -123,12 +125,12 @@ export function lookOnly(plug: Plug, found: Found, { mayRead, before: ask }: Ask
       return { refused: 'watching.unread', words: next?.at === 'failed' ? next.words : 'That account can’t be read right now.' };
     },
 
-    positions: shared.positions,
-    orders: shared.orders,
+    positions: tries.positions,
+    orders: tries.orders,
     account: shared.account,
     holdings: shared.holdings,
-    whatIf: shared.whatIf,
-    dangers: dangersOf(shared.positions),
+    whatIf: tries.whatIf,
+    dangers: dangersOf(tries.positions),
     worth: (range: Range, of) => line(range, of),
     change: () => change,
     fills: found.address ? fills : past,
