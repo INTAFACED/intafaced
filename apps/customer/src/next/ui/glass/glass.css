@@ -1477,8 +1477,8 @@ body {
 .home .list-empty {
   flex: 1 1 auto;
 }
-/* nothing to offer: one line, and what somebody owns takes the room */
-.home .offer:not(:has(.item)) {
+/* Only shorten an empty offer when holdings can take its place. On a first visit it owns the column. */
+.home .coins + .offer:not(:has(.item)) {
   flex: none;
 }
 .home .own:not(:has(.offer .item)) .coins {
