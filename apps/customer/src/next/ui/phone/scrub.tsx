@@ -632,7 +632,7 @@ function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
     long = span === 'day' ? null : of;
-  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long : null,
+  const more = long?.did && Number(long.did) !== 0 && long.did !== today.did ? long.did : null,
     t = today.did;
   if (!t || (!Number(t) && !more)) return <> </>;
   return (
@@ -644,8 +644,8 @@ function Gains({ span }: { span: Span }): JSX.Element {
       </span>
       {more ? (
         <span className="t-gain more">
-          <b>{rough(more.did)}</b>
-          {more.word}
+          <b>{rough(more)}</b>
+          {of.word}
         </span>
       ) : null}
     </>
