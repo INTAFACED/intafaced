@@ -245,3 +245,14 @@ it('offers what somebody wants to have, answers a question about it, and says wh
   for (const line of ['buy 500 of btc, actually no', 'long btc 500 stop 2%, forget it', 'give me 500 of btc, never mind'])
     expect([line, rows(line).map((r) => [r.title, r.off])]).toEqual([line, [['Cancelled', 'Nothing was prepared.']]]);
 });
+
+// Catches: the desk answering "No matches" to somebody who only left out how much (26 Dec 2026).
+it('asks on the desk how much, when all that was said is "some"', () => {
+  const box = new Command(plug, { here: () => null, open: () => undefined });
+  box.open();
+  for (const line of ['buy me some btc', 'kauf mir etwas btc']) {
+    box.type(line);
+    const row = box.read().rows[0];
+    expect([line, row?.id, row?.off]).toEqual([line, 'line', expect.stringContaining('How much exactly?')]);
+  }
+});

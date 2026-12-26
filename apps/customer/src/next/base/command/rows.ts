@@ -578,7 +578,9 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
         break;
       }
     }
-  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length)) return null;
+  // "Buy me some bitcoin" on the desk: how much is all that is missing, so it asks. Elsewhere the form asks.
+  const asksMuch = !s.host.owns && said.problems.some((p) => p.field === 'size');
+  if (!said.draft && !said.parts.some((p) => p.means) && !said.next.length && !(spoken && said.problems.length) && !asksMuch) return null;
   const d = said.draft,
     id = d && 'market' in d ? d.market : undefined,
     m = id ? names.by.get(id) : undefined;
