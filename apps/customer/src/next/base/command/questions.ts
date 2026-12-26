@@ -199,7 +199,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
       return reply(no, 'no', trimEnd(walk.line), shrinkButton(coin(named), fix.share, de), named);
     }
     if (fix?.do === 'protect' && named && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0) {
-      return reply(no, 'no', first(walk.line), tightenButton(coin(named), walk.fixLoss, walk.tighten?.length ?? 1, de), named);
+      const covered = walk.fixLossCount ?? Math.max(walk.tighten?.length ?? 1, f.positions?.length ?? 1);
+      return reply(no, 'no', first(walk.line), tightenButton(coin(named), walk.fixLoss, covered, de), named);
     }
     const market = fix?.do === 'protect' ? dearest(named, f) : named;
     const action =
@@ -222,13 +223,8 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     const named = night.why[0];
     if (named.what === 'together' && named.tighten?.stops.length) {
       const firstStop = named.tighten.stops[0]!;
-      return reply(
-        no,
-        'no',
-        first(named.words),
-        tightenButton(coin(firstStop.market), named.tighten.loss, named.tighten.stops.length, de),
-        firstStop.market,
-      );
+      const covered = named.tighten.covered ?? Math.max(named.tighten.stops.length, night.rows.length);
+      return reply(no, 'no', first(named.words), tightenButton(coin(firstStop.market), named.tighten.loss, covered, de), firstStop.market);
     }
     if ((named.what === 'together' || named.what === 'late stop') && named.shrink) {
       return reply(no, 'no', trimEnd(named.words), shrinkButton(coin(named.shrink.market), named.shrink.share, de), named.shrink.market);

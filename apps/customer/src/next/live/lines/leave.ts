@@ -378,7 +378,11 @@ export function leave(facts: Facts): Line | null {
         : fix?.do === 'close'
           ? shrinkButton(coinOf(fix.market, markets), fix.share)
           : fix?.do === 'protect' && walk.fixLoss && isDec(walk.fixLoss) && sign(walk.fixLoss) > 0
-            ? tightenButton(coinOf(fix.market, markets), walk.fixLoss, walk.tighten?.length ?? 1)
+            ? tightenButton(
+                coinOf(fix.market, markets),
+                walk.fixLoss,
+                walk.fixLossCount ?? Math.max(walk.tighten?.length ?? 1, positions.length),
+              )
             : fix?.do === 'protect'
               ? 'Add a stop'
               : 'Check trades';

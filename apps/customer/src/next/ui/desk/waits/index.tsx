@@ -1,5 +1,6 @@
 /** Orders that wait for the market: what one will do while it is typed, its row in the open orders, and the line when it has happened. */
 import { toPixel } from '../../../base/dec.ts';
+import { shrinkButton, tightenButton } from '../../../base/command/questions.ts';
 import { aheadAt, atStop, atTarget } from '../../../base/exits.ts';
 import { canOfferFix, coversRest, currentPosition } from '../../../base/cover.ts';
 import { still } from '../../../base/still';
@@ -365,7 +366,13 @@ export function LeavingLine() {
           {'market' in d && d.market
             ? coversRest(currentPosition(open, d.market), d)
               ? `Cover all of ${base(d.market)}`
-              : `${d.do === 'protect' ? 'Review a stop' : 'Review closing half'} for ${base(d.market)}`
+              : d.do === 'close'
+                ? shrinkButton(base(d.market), d.share)
+                : d.do === 'protect' && w?.fixLoss
+                  ? tightenButton(base(d.market), w.fixLoss, w.fixLossCount ?? Math.max(w.tighten?.length ?? 1, open?.length ?? 1))
+                  : d.do === 'protect'
+                    ? `Review a stop for ${base(d.market)}`
+                    : 'Review cancelling'
             : 'Review cancelling'}
         </button>
       )}

@@ -469,6 +469,8 @@ export type TogetherPlan =
       readonly stops: readonly TightenedStop[];
       /** Exact total loss from now across all covered trades in the pot at the proposed stops. */
       readonly loss: Amount;
+      /** How many covered trades are summed into `loss`. */
+      readonly covered: number;
     }
   | {
       readonly kind: 'shrink';
@@ -688,6 +690,7 @@ export function togetherPlanOf(pot: Pot, fits: Facts['fits']): TogetherPlan | nu
             loss: stopLossFromNow(x.r, x.price),
           })),
           loss: totalLoss,
+          covered: best.length,
         };
       }
     }

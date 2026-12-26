@@ -50,6 +50,8 @@ export interface Reason<What extends string = Missing> {
   tighten?: {
     readonly stops: readonly { readonly market: MarketId; readonly price: Dec; readonly loss: Dec }[];
     readonly loss: Dec;
+    /** Number of covered trades included in `loss`. */
+    readonly covered: number;
   };
   /** When no set of stops can make the pot hold: the heaviest trade and exact share/size to close. */
   shrink?: {

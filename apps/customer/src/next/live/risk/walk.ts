@@ -382,9 +382,10 @@ function repairsShrink(
 }
 
 /** Exact total loss from now across all open trades once `moveCoin`'s stop is moved to `movePrice` (closing fees included). */
-function lossAfterStop(own: Own, account: PublicAccount, moveCoin: string, movePrice: Dec): Dec | null {
+function lossAfterStop(own: Own, account: PublicAccount, moveCoin: string, movePrice: Dec): { loss: Dec; count: number } | null {
   const byCoin = new Map(own.markets.map((one) => [nameOf(one), one]));
   let totalLoss = ZERO;
+  let count = 0;
   for (const place of account.places) {
     for (const pos of place.positions) {
       const m = byCoin.get(pos.coin);
@@ -402,9 +403,10 @@ function lossAfterStop(own: Own, account: PublicAccount, moveCoin: string, moveP
       const move = pos.side === 'long' ? times(pos.size, sub(mark, stop)) : times(pos.size, sub(stop, mark));
       const loss = move + feeOn(rules, times(pos.size, stop));
       if (loss > ZERO) totalLoss += loss;
+      count += 1;
     }
   }
-  return totalLoss > ZERO ? text(totalLoss) : null;
+  return totalLoss > ZERO && count > 0 ? { loss: text(totalLoss), count } : null;
 }
 
 /** Collect every judge-verified wide stop (`short === 0`) so Home, desk, phone, and "Am I safe?" offer the exact same price regardless of which market they name first. */
@@ -463,6 +465,7 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
   const [first] = answer.why;
   if (answer.is === 'not yet' && first) {
     let fixLoss: Dec | undefined;
+    let fixLossCount: number | undefined;
     let tighten: Walk['tighten'];
     let extraLine = '';
     const shrinkFix = (shrink: NonNullable<typeof first.shrink>): Draft | null => {
@@ -494,6 +497,7 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
           ) {
             const firstStop = mapped[0]!;
             fixLoss = first.tighten.loss;
+            fixLossCount = first.tighten.covered;
             tighten = mapped.map(({ market, stop, loss }) => ({ market, stop, loss }));
             return { do: 'protect', market: firstStop.market, stop: firstStop.stop, target: 'keep' };
           }
@@ -507,7 +511,11 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
         const stop = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
         if (repairs(own, account, stop, { id: first.id, coin: first.market! }, worstDay)) {
           if (first.what === 'late stop') {
-            fixLoss = lossAfterStop(own, account, first.market!, first.price) ?? undefined;
+            const after = lossAfterStop(own, account, first.market!, first.price);
+            if (after) {
+              fixLoss = after.loss;
+              fixLossCount = after.count;
+            }
           }
           return stop;
         }
@@ -535,6 +543,7 @@ export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>>
     return {
       ...out,
       ...(fixLoss ? { fixLoss } : {}),
+      ...(fixLossCount !== undefined ? { fixLossCount } : {}),
       ...(tighten ? { tighten } : {}),
       ...(Object.keys(stops).length > 0 ? { stops } : {}),
       ...(Object.keys(named).length > 0 ? { named } : {}),

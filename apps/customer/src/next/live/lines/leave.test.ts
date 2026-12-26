@@ -516,6 +516,27 @@ describe('leave ("Before you go")', () => {
     expect(pulled!.button).toBe('Move ETH stop (new loss $11.45 total)');
     expect(pulled!.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '94.5', target: 'keep' });
 
+    // Even when only one stop moves on the second step, fixLoss covers both trades so the button still says "total".
+    const pulledSecond = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btc, eth] },
+        walk: {
+          is: 'known',
+          at: MORNING,
+          value: {
+            is: 'not yet',
+            words: 'Not yet',
+            line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do.',
+            fix: { do: 'protect', market: 'BTC-PERP', stop: '94.5', target: 'keep' },
+            fixLoss: '11.45',
+            fixLossCount: 2,
+            tighten: [{ market: 'BTC-PERP', stop: '94.5', loss: '5.85' }],
+          },
+        },
+      }),
+    );
+    expect(pulledSecond?.button).toBe('Move BTC stop (new loss $11.45 total)');
+
     const shrunk = leave(
       baseFacts({
         positions: { is: 'known', at: MORNING, value: [btc, eth] },

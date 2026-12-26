@@ -95,6 +95,8 @@ export interface Walk {
   fix: Draft | null;
   /** Exact total loss from now if every stop hits once a `together` / late-stop pull is applied. */
   fixLoss?: Dec;
+  /** Number of trades summed into `fixLoss` (so single-trade vs multi-trade totals are labelled honestly). */
+  fixLossCount?: number;
   /** Stops to pull closer when all trades already have stops (`together`); the first one is in `fix`. */
   tighten?: readonly { readonly market: MarketId; readonly stop: Dec; readonly loss: Dec }[];
   /** Judge-verified wide stop prices for each bare market that holds jointly on its money (`short === 0`). */

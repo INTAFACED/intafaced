@@ -208,6 +208,7 @@ describe('can I walk away', () => {
     expect(first.fix).toMatchObject({ do: 'protect', target: 'keep' });
     expect(first.fixLoss).toBeDefined();
     expect(Number(first.fixLoss)).toBeGreaterThan(0);
+    expect(first.fixLossCount).toBe(3);
     // Water-filling pulls BTC & ETH closer and leaves DOGE's already-tight 2% stop untouched.
     expect(first.tighten?.map((s) => s.market).sort()).toEqual(['BTC-PERP', 'ETH-PERP']);
 
@@ -219,6 +220,7 @@ describe('can I walk away', () => {
     expect(second.fix?.do).toBe('protect');
     const promisedSecond = first.tighten!.find((s) => s.market !== firstFix.market)!;
     expect(second.tighten?.map((s) => s.market)).toEqual([promisedSecond.market]);
+    expect(second.fixLossCount).toBe(3);
     expect(second.fix).toMatchObject({ do: 'protect', market: promisedSecond.market, target: 'keep' });
     const secondStop = Number((second.fix as Extract<typeof second.fix, { do: 'protect' }>).stop);
     expect(Math.abs(secondStop - Number(promisedSecond.stop))).toBeLessThanOrEqual(0.002);

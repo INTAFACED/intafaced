@@ -1224,10 +1224,8 @@ it('offers pulling stops closer with the new loss, or shrinking the heaviest tra
         line: 'If BTC and ETH leap against you together, the exchange can close you before the stops do.',
         fix: { do: 'protect', market: ETH.id, stop: '94.5', target: 'keep' },
         fixLoss: '412000',
-        tighten: [
-          { market: ETH.id, stop: '94.5', loss: '240000' },
-          { market: BTC.id, stop: '94.5', loss: '172000' },
-        ],
+        fixLossCount: 2,
+        tighten: [{ market: ETH.id, stop: '94.5', loss: '240000' }],
       },
     }),
   });

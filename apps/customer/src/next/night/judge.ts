@@ -407,6 +407,7 @@ export function judge(
           tighten: {
             stops: plan.stops.map((s) => ({ market: s.market, price: text(s.price), loss: text(s.loss) })),
             loss: text(plan.loss),
+            covered: plan.covered,
           },
           stands: pile.every((r) => agreed(r) !== null && quick(r) === 0),
           id: `together:${pile[0]!.open.market}`,
