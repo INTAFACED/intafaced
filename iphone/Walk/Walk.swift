@@ -1,0 +1,112 @@
+import XCTest
+
+/// Somebody signed out takes the phone in their hand: real Safari, real taps, its own keyboard, its own way back.
+final class Walk: XCTestCase {
+  let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+  override func setUp() { continueAfterFailure = false }
+
+  func shot(_ name: String) {
+    let it = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); it.name = name; it.lifetime = .keepAlways; add(it)
+  }
+  func open(_ port: Int, _ path: String) {
+    safari.activate(); sleep(3)
+    XCUIDevice.shared.system.open(URL(string: "http://localhost:\(port)\(path)")!)
+    _ = safari.wait(for: .runningForeground, timeout: 60)
+  }
+  func button(_ start: String) -> XCUIElement {
+    safari.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+  }
+  func tap(_ start: String, _ wait: TimeInterval = 30) {
+    let b = button(start)
+    XCTAssertTrue(b.waitForExistence(timeout: wait), "\(start) isn't there"); say(start, b)
+    XCTAssertTrue(b.isHittable, "\(start) can't be pressed where it stands: \(b.frame)"); b.tap()
+  }
+  /// The page draws the bar of the result by itself, and the list Safari gives to a reader may come late: then it is pressed where it stands.
+  func own() {
+    let b = button("Now with my own trades"); say("own", b); print("PLACE all", safari.webViews.buttons.allElementsBoundByIndex.map { $0.label.prefix(24) })
+    if b.exists { b.tap() } else { print("LATE own"); print(safari.webViews.firstMatch.debugDescription.prefix(6000)); let near = button("Try another decision").frame; let flat = safari.frame.width > safari.frame.height; safari.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: flat ? near.maxX + 100 : 195, dy: flat ? near.midY : near.maxY + 30)).tap() }
+  }
+  var barY: CGFloat { safari.webViews.firstMatch.frame.maxY - 40 }
+  func say(_ name: String, _ e: XCUIElement) { print("PLACE \(name) \(e.exists ? "\(e.frame)" : "nowhere") of \(safari.frame)") }
+  func back() {
+    let from = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.004, dy: 0.42)), to = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.42))
+    from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(900), thenHoldForDuration: 0); sleep(3)
+  }
+
+  func browserBack() { let b = safari.buttons["BackButton"].exists ? safari.buttons["BackButton"] : safari.buttons["Back"]; say("browser back", b); b.tap(); sleep(3) }
+
+  /// One way to draw a finger in from the left edge.
+  func drag(_ x: CGFloat, _ press: TimeInterval, _ v: CGFloat, _ hold: TimeInterval, _ y: CGFloat = 0.45) {
+    let zero = safari.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: y))
+    let from = zero.withOffset(CGVector(dx: x, dy: 0)), to = zero.withOffset(CGVector(dx: 340, dy: 4))
+    from.press(forDuration: press, thenDragTo: to, withVelocity: v == 0 ? .default : XCUIGestureVelocity(v), thenHoldForDuration: hold); sleep(2)
+  }
+  func test4Swipe() {
+    let ways: [(CGFloat, TimeInterval, CGFloat, TimeInterval)] = [(0, 0, 0, 0), (1, 0, 300, 0), (0, 0.1, 200, 0.2), (0.5, 0, 2000, 0), (-1, 0, 500, 0.1), (3, 0.01, 600, 0.1), (8, 0, 800, 0), (0, 0.6, 400, 0.3), (20, 0, 700, 0)]
+    var good: [(CGFloat, TimeInterval, CGFloat, TimeInterval)] = []
+    open(4173, "/v?-"); XCTAssertTrue(safari.webViews.links["on"].waitForExistence(timeout: 60))
+    for w in ways {
+      if !safari.webViews.staticTexts["second page"].exists { safari.webViews.links["on"].tap(); sleep(2) }
+      let went = safari.webViews.staticTexts["second page"].exists; drag(w.0, w.1, w.2, w.3); let ok = went && safari.webViews.staticTexts["first page"].exists
+      print("LATE bare \(w): went \(went), \(ok ? "GOES BACK" : "nothing")"); if ok { good.append(w) }
+    }
+    // Control for the control: Safari's own back button does lead back here.
+    if safari.webViews.staticTexts["second page"].exists { browserBack(); print("LATE button: \(safari.webViews.staticTexts["first page"].exists)") }
+    guard let w = good.first else { print("LATE no drag goes back on a bare page: this simulator can't tell"); return }
+    for k in ["p", "o", "y"] {
+      open(4173, "/v?\(k)"); _ = safari.webViews.links["on"].waitForExistence(timeout: 30); safari.webViews.links["on"].tap(); sleep(2)
+      let went = safari.webViews.staticTexts["second page"].exists; drag(w.0, w.1, w.2, w.3); print("LATE bare \(k): went \(went), \(safari.webViews.staticTexts["first page"].exists ? "GOES BACK" : "nothing")")
+    }
+    for port in [4173, 4174] {
+      open(port, "/home"); tap("Take over this trade", 90); XCTAssertTrue(button("Do nothing").waitForExistence(timeout: 30)); sleep(1)
+      drag(w.0, w.1, w.2, w.3); print("LATE app \(port) question: \(button("Do nothing").exists ? "nothing" : "GOES BACK")"); shot("s-\(port)")
+      if !button("Do nothing").exists { tap("Take over this trade", 20); sleep(1) }
+      tap("Set a stop"); sleep(2); drag(w.0, w.1, w.2, w.3); print("LATE app \(port) stop: \(button("Do nothing").exists ? "GOES BACK" : "nothing")"); shot("t-\(port)")
+    }
+  }
+
+  /// A thumb that stays on the button: does the press still count?
+  func test5Slow() {
+    open(4173, "/home"); XCTAssertTrue(button("Take over this trade").waitForExistence(timeout: 90)); sleep(6)
+    for s in [0.05, 0.6, 1.5, 3.0] {
+      let b = button("Take over this trade"); guard b.waitForExistence(timeout: 20) else { print("LATE \(s) no offer"); shot("w-none"); return }
+      b.press(forDuration: s); let ok = button("Do nothing").waitForExistence(timeout: 12); print("LATE held \(s) s: \(ok ? "counts" : "LOST")"); shot("w-\(s)")
+      if ok { tap("← Home"); sleep(3) }
+    }
+  }
+
+  func test1Portrait() {
+    open(4173, "/home"); XCTAssertTrue(button("Take over this trade").waitForExistence(timeout: 90)); sleep(2); shot("1-home")
+    tap("Take over this trade"); if !button("Do nothing").waitForExistence(timeout: 15) { print("LATE take"); shot("1-again"); tap("Take over this trade") }
+    XCTAssertTrue(button("Do nothing").waitForExistence(timeout: 30)); sleep(1); shot("2-decide")
+    for one in ["Close", "Set a stop", "Reverse", "Do nothing"] { say(one, button(one)) }
+    tap("Close"); sleep(4); shot("3-race"); say("Skip", button("Skip to receipt"))
+    _ = button("Now with my own trades").waitForExistence(timeout: 25); shot("4-result")
+    safari.webViews.firstMatch.swipeUp(); sleep(1); shot("5-result-below")
+    own(); sleep(4); shot("6-own-trades")
+    let keys = safari.keyboards.firstMatch; say("keyboard", keys); say("field", safari.webViews.textFields.firstMatch); say("Paste", button("Paste")); say("Read account", button("Read account")); say("Borrow", button("Borrow a public account"))
+    print("KEYBOARD \(keys.exists)")
+  }
+  func test2StopAndBack() {
+    // The same drag on two bare pages first: does this kind of drag go back in Safari at all?
+    open(4173, "/plain"); let on = safari.webViews.links["on"]; XCTAssertTrue(on.waitForExistence(timeout: 60)); on.tap(); sleep(2); back()
+    print("LATE bare pages: the drag \(safari.webViews.staticTexts["first page"].exists ? "goes" : "does not go") back")
+    open(4173, "/trade/futures"); tap("Take over this trade", 90); tap("Set a stop"); sleep(1); shot("a-stop")
+    let chart = safari.webViews.sliders.firstMatch; say("stop line", chart)
+    let line = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)); line.press(forDuration: 0.1, thenDragTo: safari.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.46))); sleep(1); shot("b-pulled")
+    back(); if !button("Do nothing").waitForExistence(timeout: 5) { print("LATE swipe"); browserBack() }
+    shot("c-back-from-stop"); XCTAssertTrue(button("Do nothing").waitForExistence(timeout: 10), "the question should stand again")
+    tap("Close"); sleep(3); shot("d-race"); back(); if !button("Do nothing").waitForExistence(timeout: 5) { print("LATE swipe"); browserBack() }
+    shot("d-back-in-the-race"); XCTAssertTrue(button("Do nothing").waitForExistence(timeout: 10), "one step back from the race is the question")
+    back(); if button("Do nothing").exists { print("LATE swipe"); browserBack() }
+    shot("e-back-home"); XCTAssertTrue(button("Do nothing").exists == false, "one more step is Home")
+  }
+  func test3Landscape() {
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(2)
+    open(4173, "/home"); XCTAssertTrue(button("Take over this trade").waitForExistence(timeout: 90)); sleep(2); shot("l1-home")
+    let take = button("Take over this trade"); say("take", take); if !take.isHittable { safari.webViews.firstMatch.swipeUp(); sleep(1); shot("l1-home-below") }
+    take.tap(); sleep(2); shot("l2-decide"); say("Close", button("Close")); let c = button("Close"); if !c.isHittable { safari.webViews.firstMatch.swipeUp(); sleep(1); shot("l2-decide-below") }
+    c.tap(); sleep(3); shot("l3-race"); _ = button("Now with my own trades").waitForExistence(timeout: 20); shot("l4-result"); own(); sleep(4); shot("l5-own")
+    XCUIDevice.shared.orientation = .portrait
+  }
+}
