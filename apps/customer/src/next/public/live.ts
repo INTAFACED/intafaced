@@ -10,8 +10,8 @@ import type { Exchange } from './exchange';
 const PATIENCE = 15_000;
 /** After a trade the money and a new market are read. So long it only says that it reads again, and then what is still missing. */
 const AGAIN_FOR = 5_000;
-/** So long the first look waits for the worst day of a trade without a stop, or its stop would change under somebody's eyes. */
-const DAYS_FOR = 3_000;
+/** So long the first look waits for the worst day of a trade without a stop once all else is here, or its stop would change under somebody's eyes. */
+const DAYS_FOR = 5_000;
 const MOST_FILLS = 600;
 
 const priceFrom = ({ mark, oracle, funding, dayBefore }: PublicPrice): Price => ({
@@ -37,6 +37,8 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
   let away: PublicAway | null = null;
   /** Whether one ever had everything, and since when the newest one hasn't. */
   let whole = false;
+  /** Since when only the worst days are missing. */
+  let daysSince: Time | null = null;
   let partSince: Time | null = null;
 
   const tell = (came?: Came): void => {
@@ -116,9 +118,10 @@ export function follow(exchange: Exchange, address: string, { days = false } = {
       const now = clock();
       if (account === null) return now - began < PATIENCE ? 'reading' : 'no answer';
       const all = away === null && isWhole(account);
-      if (days && all && !whole && now - began < DAYS_FOR) {
+      if (days && all && !whole) {
+        daysSince ??= now;
         const bare = openIn(account).filter((id) => isBare(account!, id));
-        if (bare.map(worstDay).includes(null)) return 'reading';
+        if (bare.map(worstDay).includes(null) && now - daysSince < DAYS_FOR) return 'reading';
       }
       if (all) whole = true;
       if (!whole && now - began < PATIENCE) return 'reading';
