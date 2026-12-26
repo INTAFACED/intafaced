@@ -48,7 +48,7 @@ export function closedOf(fills: readonly RealFill[]): AccountClosedTrade[] {
     trip.held = after;
     if (after !== ZERO && !turns) continue;
     open.delete(coin);
-    if (trip.whole) closed.push({ symbol: symbolOf(coin), side: trip.side, result: trip.made, closedAt: new Date(atMs) });
+    if (trip.whole) closed.push({ symbol: symbolOf(coin), side: trip.side, result: trip.made, filledAt: new Date(atMs) });
     // What was paid for the other half belongs to the trade that begins with it.
     if (turns) begin(coin, { held: after, made: own - fee, whole: dollars });
   }
@@ -66,14 +66,14 @@ export function beforeOf(
   const all = closedOf(listed.filter((one) => !isCoin(one, coins)));
   const closed = all.slice(-CLOSED_MOST).reverse();
   // The list is cut here, so nothing is missing only since the newest one that was left out.
-  const cut = all.at(-CLOSED_MOST - 1)?.closedAt.getTime();
+  const cut = all.at(-CLOSED_MOST - 1)?.filledAt.getTime();
   const since = cut === undefined ? fromMs : Math.max(fromMs ?? 0, cut + 1);
   if (lent)
     return {
       state: 'here',
       lent,
-      from: since === null ? null : new Date(Math.ceil(since / DAY_MS) * DAY_MS),
-      closed: closed.map((one) => ({ ...one, closedAt: dayOf(one.closedAt) })),
+      tradesFrom: since === null ? null : new Date(Math.ceil(since / DAY_MS) * DAY_MS),
+      closed: closed.map((one) => ({ ...one, filledAt: dayOf(one.filledAt) })),
       fills: [],
     };
   const fills = listed.flatMap((one) => {
@@ -82,8 +82,17 @@ export function beforeOf(
     const { id, side, size, price, fee, feeCoin, made, atMs } = one;
     const symbol = coin ? coinSymbol(coin) : symbolOf(one.coin);
     return [
-      { id: `${id}:${side}`, symbol, side, size, price, fee: feeCoin === ASSET ? fee : null, made: coin ? null : made, at: new Date(atMs) },
+      {
+        id: `${id}:${side}`,
+        symbol,
+        side,
+        size,
+        price,
+        fee: feeCoin === ASSET ? fee : null,
+        realisedPnl: coin ? null : made,
+        filledAt: new Date(atMs),
+      },
     ];
   });
-  return { state: 'here', lent, from: since === null ? null : new Date(since), closed, fills: fills.slice(-FILLS_MOST).reverse() };
+  return { state: 'here', lent, tradesFrom: since === null ? null : new Date(since), closed, fills: fills.slice(-FILLS_MOST).reverse() };
 }

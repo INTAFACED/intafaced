@@ -3,7 +3,7 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueWireError, decodeVenueWire, encodeVenueWire, isLastingWire, readVenueAnswer, venueWireText } from './user-venue-wire.js';
 import { userVenueReads } from './user-venue-calls.js';
 import { pastPricesOf } from './past-prices.js';
-import type { AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
+import type { AccountBefore, AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
 import type { ReplayDecision, ReplayRunResult, ReplayScenarioPublic } from './replay.js';
 import type { UserVenueBalanceGlance, UserVenueMarket } from './user-venue.js';
 
@@ -106,7 +106,18 @@ describe('user-venue wire', () => {
     const reading = { id: '1-1', book: null, state: 'done', ahead: 0, failure: null, byKey: false, others: [], found } as const;
     const answer: UserVenueAccountCopy = { reading, stands: '3', traded: false, copy, refused: null };
     const books: readonly BorrowedBook[] = [{ id: 'b', worth: n('281000'), trades: 5, markets: ['BTC-PERP'], noStop: 2 }];
-    for (const value of [answer, books])
+    const fill = { id: '1:sell', symbol: 'BTC-PERP', side: 'sell', size: n('0.5'), price: n('45100'), filledAt: at } as const;
+    const before: AccountBefore = {
+      state: 'here',
+      lent: false,
+      tradesFrom: at,
+      closed: [{ symbol: 'BTC-PERP', side: 'long', result: n('-11.75'), filledAt: at }],
+      fills: [
+        { ...fill, fee: n('0.02'), realisedPnl: n('17.5') },
+        { ...fill, id: '2:buy', side: 'buy', fee: null, realisedPnl: null },
+      ],
+    };
+    for (const value of [answer, books, before])
       expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire({ venueId: 'v', value }))))).toEqual({ venueId: 'v', value });
     // everywhere else these names keep their meaning
     const other = { at: '2026-12-24', trigger: { price: n('44100'), role: 'stop_loss' }, entry: { price: n('44800') } };

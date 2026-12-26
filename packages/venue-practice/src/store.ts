@@ -19,6 +19,7 @@ import {
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { moneyIn, newAccount, type AccountState, type PlacedOrder } from './account.js';
+import type { LentBook } from './books.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
 import { KeptLists } from './kept-lists.js';
@@ -224,6 +225,16 @@ export class PracticeStore {
   keepListing(coins: readonly ListedCoin[]): void {
     const kept = new Map([...this.listing(), ...coins].map((c) => [c.coin, c]));
     this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', 'listing', freeze([...kept.values()]));
+  }
+
+  /** The accounts that the app lent in the last hours. Whose they are stands only here, and goes with the next write once nobody can ask any more. */
+  lent(): readonly LentBook[] {
+    const r = this.row('SELECT v FROM venue WHERE k = ?', 'lent');
+    return r ? thaw(text(r, 'v')) : [];
+  }
+
+  keepLent(all: readonly LentBook[]): void {
+    this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', 'lent', freeze(all));
   }
 
   private statement(sql: string): StatementSync {

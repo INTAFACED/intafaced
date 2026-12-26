@@ -107,16 +107,17 @@ const readingOf = (reading: AccountReading) => ({
 });
 const beforeOf = ({ value }: AsOf<AccountBefore | null>) => ({
   before: value && {
-    ...value,
-    from: value.from?.toISOString() ?? null,
-    closed: value.closed.map((c) => ({ ...c, result: formatAmount(c.result), closedAt: c.closedAt.toISOString() })),
-    fills: value.fills.map(({ size, price, fee, made, at, ...f }) => ({
+    state: value.state,
+    lent: value.lent,
+    from: value.tradesFrom?.toISOString() ?? null,
+    closed: value.closed.map(({ result, filledAt, ...c }) => ({ ...c, result: formatAmount(result), closedAt: filledAt.toISOString() })),
+    fills: value.fills.map(({ size, price, fee, realisedPnl, filledAt, ...f }) => ({
       ...f,
       size: formatAmount(size),
       price: formatAmount(price),
       fee: some(fee),
-      made: some(made),
-      at: at.toISOString(),
+      made: some(realisedPnl),
+      at: filledAt.toISOString(),
     })),
   },
 });

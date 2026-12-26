@@ -743,6 +743,36 @@ it('a borrowed book comes over whole, says whose it is to nobody, and is never o
   expect((await w.venue.readForCopy(person('late').account, { book: one!.id })).value.reading).toMatchObject({ failure: 'not_an_address' });
 });
 
+// Catches: the borrowed account gone from the page after a reload, because our service took a new version meanwhile (the beta, 26 Dec 2026).
+it('a borrowed account can be read again after our service began anew, and some hours later nothing says whose it was', async () => {
+  const open = ['BTC', 'HYPE', 'xyz:TSLA'].map((coin) => long(coin, '1', { from: '60', now: '60' }));
+  let traders = [PUBLIC];
+  const w = start({ ...reads(there({ dollars: '9000', open })), traders: async () => traders });
+  await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+  const book = (await w.venue.borrowedBooks()).value[0]!.id;
+  traders = [];
+  w.restart();
+  const again = async () => (await w.venue.visitorReading('somebody', { book })).value;
+  const kept = () => {
+    let row: unknown;
+    w.restart(() => {
+      const file = new DatabaseSync(w.path);
+      row = file.prepare("SELECT v FROM venue WHERE k = 'lent'").get();
+      file.close();
+    });
+    return JSON.stringify(row).includes(PUBLIC);
+  };
+  await again();
+  await vi.waitFor(async () =>
+    expect((await w.venue.visitorReading('somebody', null)).value).toMatchObject({ state: 'done', book, found: { address: null } }),
+  );
+  expect(kept()).toBe(true);
+  w.now += 3 * 3_600_000;
+  await w.venue.borrowedBooks();
+  expect(await again()).toMatchObject({ failure: 'not_an_address' });
+  expect(kept()).toBe(false);
+});
+
 // Catches: the first account a visitor borrows holding $234,000 and trades of a few dollars, so that the page's first sentence is about three cents.
 it('offers the first account it finds at once, and those whose trades matter before the others', async () => {
   const trades = (btc: string) => [
@@ -876,8 +906,8 @@ describe('a visitor sees an account and gets none', () => {
     expect(await before()).toEqual({
       state: 'here',
       lent: true,
-      from: null,
-      closed: [{ symbol: BTC, side: 'long', result: a('11.75'), closedAt: new Date('2026-12-20T00:00:00Z') }],
+      tradesFrom: null,
+      closed: [{ symbol: BTC, side: 'long', result: a('11.75'), filledAt: new Date('2026-12-20T00:00:00Z') }],
       fills: [],
     });
     expect(fills).toHaveBeenCalledTimes(1);

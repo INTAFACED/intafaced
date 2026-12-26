@@ -212,7 +212,7 @@ export class AccountCopies {
 
   /** It costs many times what the account itself does. So it is read only for whoever wants to see it, and once. */
   private askBefore(job: Job, { address, coins, real, shown }: CopySource): AccountBefore {
-    const told = (state: AccountBefore['state']): AccountBefore => ({ state, lent: !shown, from: null, closed: [], fills: [] });
+    const told = (state: AccountBefore['state']): AccountBefore => ({ state, lent: !shown, tradesFrom: null, closed: [], fills: [] });
     if (job.visitor && !this.roomFor('past')) return told('too_often');
     job.before = told('coming');
     this.reads.fills(address, this.roomFor('soon') ? 'person' : 'past').then(
