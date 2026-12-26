@@ -5,6 +5,7 @@ import { idea, useExample, useFirstLine } from '../first/entry.ts';
  * what the words mean, and the page behind it shows what they would do before anything is sent.
  */
 import { composing } from '../../base/keys.ts';
+import { borrowedNow } from '../../base/borrowed.ts';
 import { isZero } from '../../base/dec.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
 import {
@@ -271,12 +272,18 @@ export function Dock({
                 </Answer>
               ) : move !== null ? (
                 <Answer
-                  title={home ? 'Price scenario' : question(move)}
+                  title={home ? 'Price scenario' : question(move, borrowedNow(plug) !== null)}
                   go={home ? 'Keep it so' : 'Close'}
                   press={() => take(on)}
                   foot="Nothing happens to your money. This is only a look."
                 >
-                  {home || under || covered ? null : on?.picture ? <Drawn of={on.picture} /> : <WhatSum move={move.move} />}
+                  {home || under || covered ? null : on?.picture ? (
+                    <Drawn of={on.picture} />
+                  ) : borrowedNow(plug) ? (
+                    <p>{on?.note}</p>
+                  ) : (
+                    <WhatSum move={move.move} />
+                  )}
                 </Answer>
               ) : page && on ? (
                 <Answer

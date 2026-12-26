@@ -51,10 +51,11 @@ export function usePriceCommand(line: Line | undefined, ask: Ask | null, allowed
 }
 
 export const nameOf = (a: Pick<Asset, 'name' | 'symbol'>) => a.name ?? a.symbol;
-export function question({ move, only }: Ask) {
-  return (
-    'If ' + (only ? nameOf(only) : 'every price') + ' ' + (move < 0 ? 'falls ' : 'rises ') + Number(Math.abs(move * 100).toFixed(10)) + '%'
-  );
+/** `theirs`: it is answered for an account that somebody only looks at, in a room that shows their own. */
+export function question({ move, only }: Ask, theirs = false) {
+  const way =
+    'f ' + (only ? nameOf(only) : 'every price') + ' ' + (move < 0 ? 'falls ' : 'rises ') + Number(Math.abs(move * 100).toFixed(10)) + '%';
+  return (theirs ? 'This account, i' : 'I') + way;
 }
 
 /** An amount as it stands on the page. */

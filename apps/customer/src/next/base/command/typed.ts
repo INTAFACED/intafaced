@@ -304,16 +304,18 @@ interface Coins {
   readonly change: Dec;
   readonly left: readonly string[];
 }
+const WHAT_IF = /^(?:what\s+(?:happens\s+)?if|if|whatif)\s+(.+)$/i;
 /** While somebody looks at another account, a move is answered for that one, as "Am I safe?" is, in every room. It says whose answer it is. */
 function whatIf(s: Seen, names: Shelf, t: string): Said | null {
-  const looks = borrowedNow(s.plug);
+  // Every line that is typed comes by here, so the other account is only asked for where the words are such a question.
+  const looks = WHAT_IF.test(t) ? borrowedNow(s.plug) : null;
   if (!looks) return moveOf(s, names, t);
   const said = moveOf({ ...s, plug: looks }, names, t);
   return said && { ...said, note: `This account: ${said.note.replace(/^You have /, 'it has ')}` };
 }
 /** "btc -10 eth +5", "everything falls 10%", "sol 60". Signed or with %: that far from now. Else the price itself. */
 function moveOf(s: Seen, names: Shelf, t: string): Said | null {
-  const a = /^(?:what\s+(?:happens\s+)?if|if|whatif)\s+(.+)$/i.exec(t);
+  const a = WHAT_IF.exec(t);
   if (!a) return null;
   const read = positionsNow(s),
     prices: Record<MarketId, Dec> = {},
