@@ -26,6 +26,26 @@ RUN node apps/customer/deployment/validate-env.mjs \
     && pnpm --filter '@intafaced/customer^...' build \
     && pnpm --filter @intafaced/customer build:image
 
+FROM emscripten/emsdk:7.0.5@sha256:b65cf3fb6a6737d45401458342164e1e5a1f20b5917bc4dc6c445bae6a0f10c1 AS voice-wasm
+WORKDIR /src
+COPY tooling/voice/whisper-wasm.cpp tooling/voice/build-wasm.sh ./
+RUN chmod +x /src/build-wasm.sh && /src/build-wasm.sh /out
+
+FROM node:24-bookworm-slim AS voice-model
+RUN mkdir -p /out && node -e " \
+  const fs = require('node:fs'), crypto = require('node:crypto'); \
+  const url = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin'; \
+  const want = 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'; \
+  (async () => { \
+    const res = await fetch(url, { redirect: 'follow' }); \
+    if (!res.ok || !res.body) throw new Error('HTTP ' + res.status); \
+    const h = crypto.createHash('sha256'), out = fs.createWriteStream('/out/ggml-small-q5_1.bin'); \
+    for await (const c of res.body) { const b = Buffer.from(c); h.update(b); out.write(b); } \
+    await new Promise((r, j) => out.end((e) => (e ? j(e) : r()))); \
+    const got = h.digest('hex'); \
+    if (got !== want) throw new Error('SHA mismatch: ' + got); \
+  })().catch((e) => { console.error(e); process.exit(1); });"
+
 FROM nginx:1.30.5-alpine AS runtime
 COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
 # Security headers. The CSP is rendered at container start (the official image's
@@ -40,9 +60,12 @@ COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
 COPY apps/customer/security-headers.conf.template /etc/nginx/templates/security-headers.conf.template
 COPY apps/customer/security-headers-api.conf /etc/nginx/snippets/security-headers-api.conf
 COPY apps/customer/security-headers-look.conf /etc/nginx/snippets/security-headers-look.conf
+COPY apps/customer/security-headers-voice.conf /etc/nginx/snippets/security-headers-voice.conf
 COPY apps/customer/csp-origins.envsh /docker-entrypoint.d/16-customer-csp-origins.envsh
 RUN chmod 0755 /docker-entrypoint.d/16-customer-csp-origins.envsh
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/snippets \
     NGINX_ENVSUBST_FILTER=^CUSTOMER_CSP_
 COPY --from=build /app/apps/customer/dist /usr/share/nginx/html
+COPY --from=voice-wasm /out /usr/share/nginx/html/voice
+COPY --from=voice-model /out/ggml-small-q5_1.bin /usr/share/nginx/html/voice/ggml-small-q5_1.bin
 EXPOSE 80

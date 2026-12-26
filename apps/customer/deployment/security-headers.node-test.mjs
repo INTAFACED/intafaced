@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installSnippets, lookSecurityHeaders, renderSecurityHeaders } from './render-security-headers.mjs';
+import { installSnippets, lookSecurityHeaders, renderSecurityHeaders, voiceSecurityHeaders } from './render-security-headers.mjs';
 
 const customer = dirname(dirname(fileURLToPath(import.meta.url)));
 const read = (name) => readFileSync(join(customer, name), 'utf8');
@@ -13,6 +13,7 @@ const conf = read('nginx.conf').replace(/#.*$/gm, '');
 const FULL = '/etc/nginx/snippets/security-headers.conf';
 const API = '/etc/nginx/snippets/security-headers-api.conf';
 const LOOK = '/etc/nginx/snippets/security-headers-look.conf';
+const VOICE = '/etc/nginx/snippets/security-headers-voice.conf';
 
 function locations(source) {
   const found = [];
@@ -38,10 +39,11 @@ test('every nginx location that sets add_header includes a security-headers snip
   assert.ok(conf.includes(`include ${FULL};`), 'server level include');
   for (const { match, body } of all) {
     if (!/\badd_header\b/.test(body)) continue;
-    assert.ok(body.includes(`include ${match.startsWith('^~ /api/') ? API : FULL};`), `location ${match} drops the security headers`);
+    const expected = match.startsWith('^~ /api/') ? API : match === '^~ /voice/' ? VOICE : FULL;
+    assert.ok(body.includes(`include ${expected};`), `location ${match} drops the security headers`);
   }
   const included = [...conf.matchAll(/include (\/etc\/nginx\/snippets\/[^;]+);/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(included)].sort(), [API, FULL, LOOK].sort(), 'only the three shipped snippets are included');
+  assert.deepEqual([...new Set(included)].sort(), [API, FULL, LOOK, VOICE].sort(), 'only the four shipped snippets are included');
 });
 
 test('the app never answers under the name the signing page had', () => {
@@ -89,9 +91,37 @@ test('/walk-away may reach the exchange at one address and nothing of ours, and 
   for (const one of rest) assert.match(one, /^[a-z-]+=\(\)$/);
 
   const others = readdirSync(customer).filter((name) => /^security-headers.*\.(?:conf|template)$/.test(name) && !name.includes('-look.'));
-  assert.deepEqual(others.sort(), ['security-headers-api.conf', 'security-headers.conf.template']);
+  assert.deepEqual(others.sort(), ['security-headers-api.conf', 'security-headers-voice.conf', 'security-headers.conf.template']);
   for (const name of others) assert.doesNotMatch(read(name), /hyperliquid/i, name);
   assert.doesNotMatch(renderSecurityHeaders(), /hyperliquid/i);
+});
+
+test('/voice/ keeps wasm-unsafe-eval isolated to the self-hosted worker and never opens external origins', () => {
+  const all = locations(conf);
+  const loc = all.find(({ match }) => match === '^~ /voice/');
+  assert.ok(loc?.body.includes(`include ${VOICE};`), '/voice/ includes its own snippet');
+  assert.match(loc.body, /try_files \$uri =404;/);
+  assert.match(loc.body, /add_header Cache-Control "public, max-age=86400";/);
+  assert.equal(conf.split(VOICE).length, 2, 'only /voice/ may include the voice snippet');
+  assert.ok(read('Dockerfile').includes(`COPY apps/customer/security-headers-voice.conf ${VOICE}`), 'Dockerfile ships the snippet');
+
+  const voice = voiceSecurityHeaders();
+  const csp = cspOf(read('security-headers-voice.conf').replace(/#.*$/gm, ''));
+  assert.deepEqual(csp, {
+    'default-src': ["'none'"],
+    'script-src': ["'self'", "'wasm-unsafe-eval'"],
+    'worker-src': ["'none'"],
+    'connect-src': ["'self'"],
+    'frame-ancestors': ["'none'"],
+    'base-uri': ["'none'"],
+    'form-action': ["'none'"],
+  });
+  assert.doesNotMatch(voice['Content-Security-Policy'], /(?<!wasm-)unsafe-eval|unsafe-inline|https?:|wss?:|\*/);
+  assert.equal(voice['Referrer-Policy'], 'no-referrer');
+  assert.equal(voice['X-Content-Type-Options'], 'nosniff');
+  assert.equal(voice['X-Frame-Options'], 'DENY');
+  // Main app policy must remain completely free of wasm-unsafe-eval.
+  assert.doesNotMatch(renderSecurityHeaders(), /wasm-unsafe-eval/);
 });
 
 test('every /api/ answer is no-store', () => {

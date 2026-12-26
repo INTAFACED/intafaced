@@ -5,7 +5,7 @@ This is an engineering record, not legal advice.
 Code and fonts of others committed here carry their own licence file beside them:
 
   apps/customer/src/next/                        the fonts Inter, Geist and Instrument Sans, each folder with its licence
-  apps/customer/public/licenses/                 the drawn coins and logos the app serves (packages/ui/THIRD-PARTY.md)
+  apps/customer/public/licenses/                 the drawn coins and logos the app serves (packages/ui/THIRD-PARTY.md), and MIT licences for on-device speech (whisper.cpp v1.9.6 and OpenAI Whisper small)
   apps/invitation/public/                        component-licenses.txt, font-OFL.txt
   crates/vendor/tiny_http/                       tiny_http (Apache-2.0 or MIT)
 
