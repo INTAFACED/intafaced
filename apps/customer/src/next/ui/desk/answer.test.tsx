@@ -181,7 +181,7 @@ test('the question in the empty line is asked with Tab, and with a press', async
   expect(field().placeholder).toBe('Am I safe?');
   await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })));
   expect(field().value).toBe('Am I safe?');
-  await vi.waitFor(() => expect(says()).toContain('You have no open trades or orders right now'));
+  await vi.waitFor(() => expect(says()).toContain('Yes. Nothing is invested now, so price drops can’t lower your dollars'));
   await act(async () => root.unmount());
   root = createRoot(document.getElementById('root')!);
   await type('');

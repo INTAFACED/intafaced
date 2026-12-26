@@ -20,6 +20,8 @@ export interface QuestionFacts {
   line?: (Pick<Line, 'words' | 'market' | 'button' | 'unread' | 'until' | 'moment'> & Partial<Pick<Line, 'press'>>) | null;
   /** Current exchange reads confirmed there is no exposure or unresolved instruction. */
   clearBook?: boolean;
+  /** True only when `holdings` (and `owned`, if present) were freshly read and hold no volatile coins. */
+  allCash?: boolean;
   walk?: Walk | null;
   night?: Answer | null;
   dangers?: readonly Danger[] | null;
@@ -223,10 +225,15 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   }
   if (walk?.is === 'cant tell' || night?.doubts.length)
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
-  if (f.positions?.length === 0 && f.orders?.length === 0 && f.clearBook)
+  if (f.positions?.length === 0 && f.orders?.length === 0 && f.clearBook) {
+    if (f.allCash)
+      return de
+        ? reply('Ja, gerade ist nichts investiert, also verringern fallende Preise dein Geld nicht', 'yes')
+        : reply('Yes', 'yes', 'Nothing is invested now, so price drops can’t lower your dollars');
     return de
-      ? reply('Ja, gerade ist nichts investiert, also verringern fallende Preise dein Geld nicht', 'yes')
-      : reply('Yes', 'yes', 'Nothing is invested now, so price drops can’t lower your dollars');
+      ? reply('Ja, du hast gerade keine offenen Trades oder Aufträge', 'yes')
+      : reply('Yes', 'yes', 'You have no open trades or orders right now');
+  }
   if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
     const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
     // Whoever reads only the first words must not hear that all is well: a stop limits a loss, and bills aren't in here.

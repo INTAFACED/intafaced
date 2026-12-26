@@ -210,6 +210,15 @@ function read(s: Seen, q: Question): Row {
         facts.orders?.length === 0 &&
         facts.dangers?.length === 0 &&
         current(p.holds)?.length === 0;
+      if (facts.clearBook) {
+        const held = current(p.holdings);
+        const owned = p.owned ? current(p.owned) : [];
+        facts.allCash =
+          held !== null &&
+          owned !== null &&
+          held.every((h) => h.asset.toUpperCase() === 'USDC' || (isDec(h.amount) && cmp(h.amount, '0') <= 0)) &&
+          owned.every((o) => isDec(o.size) && cmp(o.size, '0') <= 0);
+      }
       if (!facts.clearBook) {
         const walk = p.walkAway ?? p.leaving;
         from = walk;

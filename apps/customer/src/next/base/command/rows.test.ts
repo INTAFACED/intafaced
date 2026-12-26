@@ -894,9 +894,26 @@ it('says what can still hurt, and not what today already cost', () => {
     press: { open: 'day-limit', most: '61900' },
     until: null,
   } satisfies QuestionFacts['line'];
-  expect(said({ line: offer, positions: [], orders: [], dangers: [], clearBook: true })).toBe(
+  expect(said({ line: offer, positions: [], orders: [], dangers: [], clearBook: true, allCash: true })).toBe(
     'Yes. Nothing is invested now, so price drops can’t lower your dollars.',
   );
+  // Spot coins held or unread holdings: never claim nothing is invested.
+  expect(said({ line: offer, positions: [], orders: [], dangers: [], clearBook: true, allCash: false })).toBe(
+    'Yes. You have no open trades or orders right now.',
+  );
+  const spotPlug = basePlug({
+    positions: live([]),
+    orders: live([]),
+    dangers: live([]),
+    holds: live([]),
+    holdings: live([{ asset: 'BTC', name: 'Bitcoin', amount: '0.5', price: '90000', value: '45000', change24h: '0', where: 'wallet' }]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+  });
+  const spotBox = new Command(spotPlug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+  spotBox.open('Am I safe?');
+  expect(spotBox.read().rows[0]?.title).toBe('Yes. You have no open trades or orders right now.');
+  expect(spotBox.read().rows[0]?.title).not.toContain('Nothing is invested');
+  spotBox.close();
   const stop = (cost: string) => partial<Danger>({ kind: 'stop', cost });
   const walk = partial<Walk>({ is: 'go', covered: true });
   const both = [partial<Position>({}), partial<Position>({})];

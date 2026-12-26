@@ -909,7 +909,7 @@ function Receipt({
     sealed.preview.effect !== 'closes';
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
   const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
-  if (missing && asked && pos && status && /^(No|Lost) stop/.test(status.status))
+  if (missing && asked && pos && status && (status.none || status.status.startsWith('Lost ')))
     return (
       <Bare
         pos={pos}
@@ -933,8 +933,9 @@ function Receipt({
     d.do === 'cancel' && fresh
       ? brought?.flatMap((b) => {
           const mine = positions.value.find((r) => r.market === b.market),
-            part = out.parts?.find((r) => r.market === b.market && r.state !== 'done');
-          return part && mine && /^(No|Lost) stop/.test(coverage(mine).status) ? [{ mine, stop: b.stop, words: part.words }] : [];
+            part = out.parts?.find((r) => r.market === b.market && r.state !== 'done'),
+            cov = mine ? coverage(mine) : null;
+          return part && mine && cov && (cov.none || cov.status.startsWith('Lost ')) ? [{ mine, stop: b.stop, words: part.words }] : [];
         })[0]
       : null;
   if (lost) return <Bare pos={lost.mine} stop={lost.stop} close={close} filled={lost.words} />;
@@ -1056,9 +1057,9 @@ function Receipt({
 }
 /** How much of what is still open one of its exits ends. */
 function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
-  const { status, full, all, trigger } = coverage(pos, kind);
+  const { status, full, all, trigger, none } = coverage(pos, kind);
   if (UNREAD.test(status)) return 'Checking';
-  if (status === 'No ' + kind) return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
+  if (kind === 'stop' ? Boolean(none) : status === 'No target') return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
   if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
   if (all) return <span className="pos">{status}, all of it</span>;
   const part = /^Partial · (\S+)/.exec(status)?.[1];

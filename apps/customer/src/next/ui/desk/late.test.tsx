@@ -436,7 +436,7 @@ test('a stop that was read and is gone is said at once', async () => {
   await pass(1000);
   await press();
   await pass(500);
-  expect(document.querySelector('.receipt')?.textContent).toMatch(/no stop/i);
+  expect(document.querySelector('.receipt')?.textContent).toMatch(/no auto-sell/i);
 });
 
 // Catches: editing just the size on the desk also putting back a price changed while the drawer was open.

@@ -431,7 +431,7 @@ describe('leave ("Before you go")', () => {
       }),
     );
     expect(unreadCost?.unread).toBe(true);
-    expect(unreadCost?.words).toBe('Your BTC trade has no auto-sell. What a bad move would cost can’t be read right now.');
+    expect(unreadCost?.words).toBe('Your BTC trade has no auto-sell on drops. What a bad move would cost can’t be read right now.');
     expect(isValidLine(unreadCost!, MORNING)).toBe(true);
   });
 

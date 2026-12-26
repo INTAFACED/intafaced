@@ -117,7 +117,7 @@ describe('worst-day unprotected risk math', () => {
       worstDay: null,
     });
     expect(withoutHistory.source).toBe('fallback-10pct');
-    expect(withoutHistory.words).toBe('Your BTC trade has no auto-sell; a 10% fall would cost $1,462. Want one?');
+    expect(withoutHistory.words).toBe('Your BTC trade has no auto-sell; a 10% drop would cost $1,462. Want one?');
     expect(withoutHistory.words).not.toContain('bad night');
   });
 
@@ -195,7 +195,7 @@ describe('worst-day unprotected risk math', () => {
       maxLoss: withoutListEquity,
       worstDay: null,
     });
-    expect(result.words).toBe('Your NVDA trade has no auto-sell; a 10% fall would cost $1,800. Want one?');
+    expect(result.words).toBe('Your NVDA trade has no auto-sell; a 10% drop would cost $1,800. Want one?');
 
     // When the caller explicitly provides xyz's own backing equity ($1,200), it caps honestly at $1,200.
     const withOwnListEquity = maxRealLossForPosition(secondListPos, '100', '1200', null, true);
