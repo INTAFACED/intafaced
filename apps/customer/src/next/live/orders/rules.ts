@@ -38,7 +38,7 @@ import type { Offered } from '../access';
 import { bareMargin, freed, kept, keptBy, once, opposes, setAside } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
-import { changed, positionIn, type Facts } from './facts';
+import { changed, freeFor, positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
@@ -122,10 +122,11 @@ export function forcedAt(figures: ReturnType<typeof ticketSummary>): { readonly 
   return { at: never ? null : reached, never };
 }
 
-/** Null where the account couldn't be read: nobody knows, and that is never zero. */
-const short = (f: Facts): Short => ({
+type Mode = VenuePosition['marginMode'];
+/** Null where the account couldn't be read: nobody knows, and that is never zero. `mode`: the margin that the order they stand beside would have. */
+const short = (f: Facts, mode?: Mode): Short => ({
   equity: f.summary?.equity ?? null,
-  free: f.summary?.free ?? null,
+  free: freeFor(f, mode),
   marginUsed: setAside(f),
 });
 
@@ -136,9 +137,9 @@ const more = (from: string | null, by: string | null) =>
   from === null || by === null ? null : str(add(dec(from) ?? ZERO, dec(by) ?? ZERO));
 
 /** The account as it is, with nothing done to it. */
-export function blank(f: Facts): Preview {
+export function blank(f: Facts, mode?: Mode): Preview {
   const held = positionIn(f);
-  const now = short(f);
+  const now = short(f, mode);
   const liquidation = held?.liquidationPrice.known ? held.liquidationPrice.value : null;
   return {
     problems: [],
@@ -158,7 +159,7 @@ export function blank(f: Facts): Preview {
 }
 
 // The exchange decides how much a change locks or releases. Some venues keep isolated margin in place.
-export function leveragePreview(f: Facts, difference: string | null = null): Preview {
+export function leveragePreview(f: Facts, mode: Mode, difference: string | null = null): Preview {
   const now = blank(f);
   // This quote covers the position. A resting entry can also change how much is held back from free funds, even on an empty market.
   const reserves = f.orders.some((o) => o.symbol === f.market.symbol && !o.reduceOnly);
@@ -170,7 +171,7 @@ export function leveragePreview(f: Facts, difference: string | null = null): Pre
     margin,
     after: {
       ...now.before,
-      free: reserves ? null : less(now.before.free, change),
+      free: reserves ? null : less(freeFor(f, mode), change),
       marginUsed: reserves ? null : more(now.before.marginUsed, change),
     },
   };
@@ -263,8 +264,8 @@ function mostThatFits(draft: Open, f: Facts): { steps: bigint; step: Scaled; non
   const { market, best } = f;
   const side = draft.side === 'long' ? 'buy' : 'sell';
   const tried = (steps: bigint) => judgeSized({ ...draft, size: { in: 'base', amount: str(steps * step) } }, f, null);
-  const [free, step] = [dec(f.summary?.free), dec(market.lotSize) ?? ZERO];
-  const leverage = leverageFor(draft, f).leverage?.leverageBps;
+  const { leverageBps: leverage, marginMode } = leverageFor(draft, f).leverage ?? {};
+  const [free, step] = [dec(freeFor(f, positionIn(f)?.marginMode ?? marginMode)), dec(market.lotSize) ?? ZERO];
   if (free === null || step <= ZERO || !leverage) return null;
   const worst = draft.kind === 'market' ? tried(1n).preview.worst : draft.price;
   const at = dec(worst) ?? ZERO;
@@ -623,7 +624,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       );
   }
 
-  const preview = blank(f);
+  const marginMode = (held ?? wanted.leverage)?.marginMode;
+  const preview = blank(f, marginMode);
   if (price === null || size === null)
     return { problems, order: null, preview: { ...preview, problems, worst: draft.kind === 'market' ? price : null } };
 
@@ -655,7 +657,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const { at: liquidation, never } = forcedAt(figures);
   const fee = figures?.fee ?? null;
   const cost = figures?.margin ? sumDecimals([figures.margin, fee ?? '0']) : null;
-  const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: summary?.free ?? null });
+  const missing = marginShortfall({ reduceOnly: false, side, size, position: held ?? undefined, cost, free: freeFor(f, marginMode) });
   // With too little money for it there is no trade, so no place where the exchange would close it either: that sum isn't said then.
   if (missing)
     stops('size', 'next.margin_short', `You need ${shown(centsUp(missing))} ${quote} more in your trading account for this size.`);
@@ -1010,7 +1012,7 @@ export function afterOpen(
     readonly leverage: Pick<VenuePosition, 'leverageBps' | 'marginMode'> | null;
   },
 ): Short {
-  const now = short(f);
+  const now = short(f, leverage?.marginMode);
   if (rests) return { equity: now.equity, free: less(now.free, margin), marginUsed: more(now.marginUsed, margin) };
   const [many, at, most] = [dec(size)!, dec(likely)!, dec(price)!];
   const mark = f.market.mark.known ? dec(f.market.mark.value) : null;
@@ -1058,7 +1060,7 @@ function afterClose(
     readonly sweeps: boolean;
   },
 ): Short {
-  const now = short(f);
+  const now = short(f, position.marginMode);
   const waits = f.orders.filter((o) => o.symbol === position.symbol && !o.reduceOnly);
   const back = sweeps ? freed(waits, f) : ZERO;
   const swept = back === null ? null : str(back);

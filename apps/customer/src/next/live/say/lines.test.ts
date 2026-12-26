@@ -84,7 +84,7 @@ function account({ as = 'full', first = [], lastRisk }: Here): Mine {
     return { market, dir, size, cost: mul(size, parse(P[market]![0])), lev: 5n * ONE, iso: null, stop: null, target: null };
   });
   const coin = { where: 'trading' as const, market: 'HYPE-USDC', amount: parse('12') };
-  const money = { equity: parse(as === 'full' ? '29212.63' : '10000'), free: parse(as === 'full' ? '22051.96' : '10000') };
+  const money = { equity: parse(as === 'full' ? '29212.63' : '10000'), free: () => parse(as === 'full' ? '22051.96' : '10000') };
   return {
     pos,
     coins: as === 'full' || as === 'owner' ? [coin] : [],
