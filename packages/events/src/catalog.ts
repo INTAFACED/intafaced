@@ -1038,6 +1038,33 @@ export const venueExitFailed = defineEvent(
   'A stop or target typed with a resting entry could not be set, or could not close what filled past its price. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
 );
 
+export const venueUrgentNotice = defineEvent(
+  'trade',
+  'venue_urgent_notice',
+  'triggered',
+  1,
+  z.object({
+    alertKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    owner: z.string().min(1).max(64),
+    subAccount: z.string().min(1).max(64).nullable(),
+    symbol: z.string().min(1).max(64),
+    coin: z.string().min(1).max(32),
+    danger: z.enum(['forced_close', 'no_stop', 'part_stop', 'late_stop']),
+    side: z.enum(['long', 'short']),
+    cost: z.string().max(40).nullable(),
+    basis: z.enum(['worst_day', 'ten_pct', 'liquidation', 'unread']),
+    distancePct: z
+      .string()
+      .regex(/^\d{1,10}(\.\d{1,6})?$/)
+      .nullable(),
+    coveredShare: z.string().max(32).nullable(),
+    test: z.boolean(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'One urgent risk on an open perpetual position that cannot wait while the app is closed: a trade without a protective exchange stop (missing, partial, or past liquidation) or a forced close that is near (<10% from liquidation). Never a push to trade. svc-trade publishes before disarming its per-trade-and-danger mark, republishing until disarmed; svc-notify dedupes on (userId, sourceSubject, alertKey) and delivers on push only to people who allowed pushes.',
+);
+
 export const personalTransferPosted = defineEvent(
   'bank',
   'personal_transfer',
@@ -1390,6 +1417,7 @@ export const EVENT_CATALOG = {
   walletArrivalConfirmed,
   venueProfitLockReady,
   venueExitFailed,
+  venueUrgentNotice,
 } as const;
 
 export type EventCatalog = typeof EVENT_CATALOG;

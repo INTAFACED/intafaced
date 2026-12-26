@@ -218,6 +218,27 @@ export const en = {
   'notify.trade.exit_failed.take_profit.title': 'Take profit not working: {symbol}',
   'notify.trade.exit_failed.take_profit.body':
     'Your take profit at {price} did not go through, so {amount} of your {symbol} position has no take profit from that order. Open the desk to see why, then close the position or set a new take profit.',
+  'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
+  'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. That would cost you ${cost}.',
+  'notify.trade.urgent.forced_close.body_unread': '{coin} is {distancePct}% from liquidation.',
+  'notify.trade.urgent.no_stop.title': '{coin} has no stop',
+  'notify.trade.urgent.no_stop.body_worst_day': '{coin} has no stop. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.no_stop.body_ten_pct_long': '{coin} has no stop. A 10% fall would cost you ${cost}.',
+  'notify.trade.urgent.no_stop.body_ten_pct_short': '{coin} has no stop. A 10% rise would cost you ${cost}.',
+  'notify.trade.urgent.no_stop.body_unread': '{coin} has no stop. What a bad move would cost can’t be read right now.',
+  'notify.trade.urgent.part_stop.title': '{coin} stop is partial',
+  'notify.trade.urgent.part_stop.body_worst_day':
+    '{coin} stop only covers {coveredShare}. Its worst day this year would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_ten_pct_long':
+    '{coin} stop only covers {coveredShare}. A 10% fall would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_ten_pct_short':
+    '{coin} stop only covers {coveredShare}. A 10% rise would cost you ${cost} on the rest.',
+  'notify.trade.urgent.part_stop.body_unread': '{coin} stop only covers {coveredShare}. What the rest would cost can’t be read right now.',
+  'notify.trade.urgent.late_stop.title': '{coin} stop comes after liquidation',
+  'notify.trade.urgent.late_stop.body_worst_day': '{coin} stop comes after liquidation. Its worst day this year would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_long': '{coin} stop comes after liquidation. A 10% fall would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_ten_pct_short': '{coin} stop comes after liquidation. A 10% rise would cost you ${cost}.',
+  'notify.trade.urgent.late_stop.body_unread': '{coin} stop comes after liquidation. What a bad move would cost can’t be read right now.',
   'notify.agents.approval.requested.comment.title': 'Your agent wants to send a comment',
   'notify.agents.approval.requested.title': 'Your agent wants to use a tool that needs your approval',
   'notify.agents.approval.requested.body': 'It waits for your approval. Nothing runs until you approve it.',
