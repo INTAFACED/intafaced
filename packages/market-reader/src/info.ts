@@ -8,14 +8,15 @@ import { MarketReaderError, type ReadTurn } from './types.js';
  * person's chart comes next, then the past of a copied account, then replay lookups on a small budget of their own, and what nobody waits for
  * uses only what they leave. Whoever comes in the next minute finds room for their first page and a whole account.
  */
-const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, replay: 500, later: 400 };
+const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, replay: 780, later: 400 };
 /** Replay lookups have a strict ceiling of their own so ten people looking up large accounts never slow live prices, charts, or orders. */
 const REPLAY_WEIGHT = 480;
 /** While people open charts or copy an account, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 300;
 const PEOPLE_LEFT_MS = 120_000;
-/** Above this, charts go out one by one, so that whoever comes late in a busy minute still gets the next one. */
+/** Above this live weight (or TOTAL_PACE_WEIGHT across all turns), charts go out one by one so late arrivals still get the next one. */
 const AT_ONCE_WEIGHT = 600;
+const TOTAL_PACE_WEIGHT = 800;
 const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
 /** What the reader of public accounts may ask of it in a minute: two or three of them, and a third stays with the charts. */
@@ -80,6 +81,7 @@ const nothingYet = (): Record<ReadTurn, Went> => ({
 /** The one line to the exchange. The chart asked for last is read first: it is the one somebody looks at. */
 export class InfoLine {
   private readonly budget: MinuteBudget;
+  private readonly liveBudget: MinuteBudget;
   private readonly beside: MinuteBudget;
   private readonly replayBudget: MinuteBudget;
   private readonly waiting = new Set<Waiting>();
@@ -96,6 +98,7 @@ export class InfoLine {
     private readonly unpaced = false,
   ) {
     this.budget = new MinuteBudget(clock);
+    this.liveBudget = new MinuteBudget(clock);
     this.beside = new MinuteBudget(clock);
     this.replayBudget = new MinuteBudget(clock);
   }
@@ -190,6 +193,10 @@ export class InfoLine {
     this.waiting.clear();
   }
 
+  private shouldPacePerson(weight: number): boolean {
+    return this.liveBudget.waitMs(weight, AT_ONCE_WEIGHT) > 0 || this.budget.waitMs(weight, TOTAL_PACE_WEIGHT) > 0;
+  }
+
   private waitFor(turn: ReadTurn, weight: number): number {
     const now = this.clock();
     const held = Math.max(0, this.heldUntilMs - now);
@@ -197,7 +204,7 @@ export class InfoLine {
     const besidePeople = turn === 'later' && now - this.personMs < PEOPLE_LEFT_MS;
     const lineWait = Math.max(held, this.budget.waitMs(weight, besidePeople ? LATER_BESIDE_PEOPLE : MOST_WEIGHT[turn]));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));
-    return turn === 'person' && this.budget.waitMs(weight, AT_ONCE_WEIGHT) > 0 ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
+    return turn === 'person' && this.shouldPacePerson(weight) ? Math.max(lineWait, this.nextPacedMs - now) : lineWait;
   }
 
   private next(): Waiting | undefined {
@@ -236,10 +243,11 @@ export class InfoLine {
       }
       if (one.turn === 'person') {
         this.personMs = now;
-        if (this.budget.waitMs(one.weight, AT_ONCE_WEIGHT) > 0)
+        if (this.shouldPacePerson(one.weight))
           this.nextPacedMs = now + Math.ceil((one.weight / (MOST_WEIGHT.person - AT_ONCE_WEIGHT)) * 60_000);
       }
       if (one.turn === 'replay') this.replayBudget.spend(one.weight);
+      else this.liveBudget.spend(one.weight);
       this.budget.spend(one.weight);
       const went = this.went[one.turn];
       went.asked += 1;

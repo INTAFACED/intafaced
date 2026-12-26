@@ -1161,7 +1161,7 @@ export async function buildScenarioFromAddress(args: {
   }
 
   if (skippedNotes.length > 0) {
-    return unavailable(`Could not verify a complete ten-minute window: ${skippedNotes[0]}.`);
+    return unavailable(`Could not verify a complete ten-minute window: ${[...new Set(skippedNotes)].slice(0, 3).join('; ')}.`);
   }
   if (!fillState.loadedAllRecent) {
     const olderErr = await loadAllRecentFills();
