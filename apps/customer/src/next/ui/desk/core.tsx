@@ -157,7 +157,7 @@ export function useLast<T>(now: Known<T>, seen: Live<T> | undefined): { readonly
   const own = usePlug().mode !== 'watching',
     was = useFeed<T>(own && seen ? seen : NOT_YET);
   if (val(now) !== undefined || (was.is !== 'known' && was.is !== 'old')) return null;
-  return { value: was.value, from: 'As of ' + (day(was.at) === day(Date.now()) ? clock(was.at) : stamp(was.at)) };
+  return { value: was.value, from: 'As of ' + doneAt(was.at) };
 }
 export const base = (id: string) => id.split(':').pop()!.split('-')[0]!;
 /** "BTC-PERP", and "XYZ100" instead of the engine's "xyz:XYZ100-PERP". */
@@ -358,6 +358,9 @@ export const day = (at: number) => dayDate(at);
 export const clock = (at: number) => clockTime(at);
 export const time = (at: number) => clockTime(at, shownZone(), { seconds: true });
 export const stamp = (at: number) => day(at) + ' ' + clock(at);
+/** When something was done: what isn't from today says its day too, because a time alone reads like today. */
+export const doneAt = (at: number, seconds = false) =>
+  Date.now() - at >= 864e5 || day(at) !== day(Date.now()) ? stamp(at) : seconds ? time(at) : clock(at);
 /** A panel is read again by itself, so it never asks anybody to do that. */
 export const calmly = (why: string) =>
   why

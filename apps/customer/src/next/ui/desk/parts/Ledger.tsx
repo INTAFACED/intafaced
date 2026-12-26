@@ -24,7 +24,7 @@ import {
   base,
   Buffered,
   cash,
-  clock,
+  doneAt,
   Icon,
   pct,
   price,
@@ -248,7 +248,7 @@ const OrderRow = memo(function OrderRow({ row: r, selected, toggle }: { row: Ord
         {partial && <small> / {units(r.size)}</small>}
       </td>
       <td>{r.closesOnly ? 'Yes' : 'No'}</td>
-      {watching && r.undated ? null : <td>{r.undated ? 'Unknown' : clock(r.at)}</td>}
+      {watching && r.undated ? null : <td>{r.undated ? 'Unknown' : doneAt(r.at)}</td>}
       <td>
         {!watching && (
           <Tool name="close" label={'Cancel ' + base(r.market) + ' ' + r.kind} click={() => review({ do: 'cancel', orders: [r.id] })} />
