@@ -1,6 +1,8 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Danger, Draft, Exit, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { Walk } from '../../plug/waits.ts';
+import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
 
@@ -581,44 +583,28 @@ it('only offers the current safe-money move, and never an external send or an un
   box.close();
 });
 
-// Catches: "No. You’ve lost $50,200 today with no daily limit." with nothing to press for it, and Enter on "Forget that I use this" (seen on the
-// beta, once both stops stood).
-it('sets the day’s own limit from the answer that misses it, by the review of “day limit”', () => {
-  const offer: import('../../plug/lines.ts').Line = {
-    id: 'day:offer',
+// Catches: "No. You’ve lost $111,892.53 today with no daily limit." to somebody who has just closed everything, or whose trades all have a stop
+// (seen on the beta).
+it('says what can still hurt, and not what today already cost', () => {
+  const now = 1,
+    safe = questionOf('Am I safe?')!,
+    said = (facts: Omit<QuestionFacts, 'now'>) => sentence(answerQuestion(safe, { now, ...facts }));
+  const offer = {
     moment: 'day',
-    urgency: 'day-limit',
-    words: 'You’ve lost $50,200 today with no daily limit.',
-    button: 'Set $64,950 limit',
-    press: { open: 'day-limit', most: '64950' },
+    words: 'You’ve lost $108,550 today with no daily limit.',
+    button: 'Set $61,900 limit',
+    press: { open: 'day-limit', most: '61900' },
     until: null,
-    stake: '50200',
-  };
-  let shown = offer;
-  const plug = basePlug({
-    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: { ...live(shown), read: () => live(shown).read() } }),
-    rest: partial<NonNullable<Plug['rest']>>({
-      before: () => ({ takes: [], refused: null }),
-      do: async () => ({ done: true }) as never,
-      rules: live(
-        partial<import('../../plug/rest.ts').Rules>({
-          dayLoss: { now: null, coming: null },
-          today: { lost: '50200', trades: null, until: 2 },
-        }),
-      ),
-    }),
-  });
-  const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
-  box.open('Am I safe?');
-  const row = box.read().rows[0]!;
-  expect([row.title, row.acts?.map(({ title }) => title)]).toEqual([
-    'No. You’ve lost $50,200 today with no daily limit.',
-    ['Set $64,950 limit'],
-  ]);
-  box.run(row);
-  expect([box.read().step, box.read().ask?.ask.title, box.read().ask?.ask.go]).toEqual(['ask', 'Day limit 64,950 USDC', 'Set it']);
-  shown = { ...offer, unread: true };
-  box.type('Can I sleep?');
-  expect(box.read().acts.filter(({ id }) => id === 'limit')).toHaveLength(0);
-  box.close();
+  } satisfies QuestionFacts['line'];
+  expect(said({ line: offer, positions: [], orders: [], dangers: [], clearBook: true })).toBe(
+    'Yes. You have no open trades or orders right now.',
+  );
+  const stop = (cost: string) => partial<Danger>({ kind: 'stop', cost });
+  const walk = partial<Walk>({ is: 'go', covered: true });
+  const both = [partial<Position>({}), partial<Position>({})];
+  expect(said({ line: offer, positions: both, orders: [], dangers: [stop('96057.28'), stop('71000')], walk })).toBe(
+    'If both stops are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
+  );
+  const reached = { ...offer, words: 'You’ve lost $62,000 today, past your $61,900 limit.', button: 'OK', press: null };
+  expect(said({ line: reached, positions: both, orders: [], walk })).toBe('No. You’ve lost $62,000 today, past your $61,900 limit.');
 });
