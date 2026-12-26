@@ -183,10 +183,14 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
   }
   const urgent = f.dangers?.find((d) => ['near liquidation', 'no stop', 'late stop', 'stop fired'].includes(d.kind));
   if (urgent) {
-    const shared = !de && (urgent.kind === 'no stop' || urgent.kind === 'late stop') ? unprotectedReason(urgent.market, f) : null;
+    // The walk is often a moment later than the dangers. Both name the same trade, or the answer would change under an Enter.
+    const market = urgent.kind === 'no stop' ? dearest(urgent.market, f) : urgent.market;
+    const shared = !de && (urgent.kind === 'no stop' || urgent.kind === 'late stop') ? unprotectedReason(market, f) : null;
     const reason =
-      de && urgent.market && urgent.kind === 'no stop' ? coin(urgent.market) + ' hat keinen Stopp' : (shared ?? first(urgent.words));
-    return reply(no, 'no', reason, de ? 'Position prüfen' : 'Check this trade', urgent.market);
+      de && market && urgent.kind === 'no stop'
+        ? coin(market) + ' hat keinen Stopp'
+        : (shared ?? (market !== null && market !== urgent.market ? `${coin(market)} has no stop` : first(urgent.words)));
+    return reply(no, 'no', reason, de ? 'Position prüfen' : 'Check this trade', market);
   }
   if (walk?.is === 'cant tell' || night?.doubts.length)
     return reply(unknown.words, 'cant tell', first(walk?.line ?? night?.doubts[0]?.words ?? ''));
