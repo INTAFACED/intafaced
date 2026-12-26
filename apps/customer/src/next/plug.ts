@@ -1080,6 +1080,16 @@ export interface WhatIf {
     price?: Dec;
     toStop?: Dec | null;
   }[];
+  /**
+   * The markets without a trade where a waiting order fills on the way there. What each makes is in `change`. `met` and `ends` as above. `profit`: null
+   * where it can't be worked out; then it is in no sum, and whoever shows the sum says so.
+   */
+  opened?: readonly {
+    market: MarketId;
+    profit: Dec | null;
+    met: readonly { what: 'buy' | 'sell' | 'stop' | 'target'; price: Dec }[];
+    ends: 'stop' | 'target' | null;
+  }[];
 }
 
 /** "long btc risk 200 stop 44200 target 2r" */
