@@ -1115,7 +1115,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     ],
     bare[0]
       ? [
-          `Set a stop on ${baseOf(plug, bare[0].market)}`,
+          `Set ${bare[0].side === 'short' ? 'an auto-close' : 'an auto-sell'} on ${baseOf(plug, bare[0].market)}`,
           {
             k: 'exit',
             id: known(plug.daily?.asset(bare[0].market).read())?.id ?? baseOf(plug, bare[0].market),
@@ -1134,7 +1134,11 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ? 'Estimated from now, including the exit fee.'
           : '',
       ...(missing.length ? [`Not counted. ${missing.join(' ')}`] : []),
-      'In a fast market a stop can fill worse.',
+      held.length + guarded.length > 0 && held.every((x) => x.p.side === 'long')
+        ? 'In a fast market an auto-sell can fill worse.'
+        : held.length > 0 && guarded.length === 0 && held.every((x) => x.p.side === 'short')
+          ? 'In a fast market an auto-close can fill worse.'
+          : 'In a fast market an auto-sell or auto-close can fill worse.',
     ]
       .filter(Boolean)
       .join(' '),

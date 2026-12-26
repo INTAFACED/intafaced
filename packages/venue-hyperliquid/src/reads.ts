@@ -1261,7 +1261,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         // External: an entry waiting for its trigger holds no margin; the venue checks it when the order is opened ("Margin checks happen on the opening of a new order", its order-book page).
         const holdsNone = raw.reduceOnly === true || (raw.isTrigger === true && venueStatus !== 'triggered');
         const lev = holdsNone ? null : await leverageOf(coin);
-        if (lev !== null) locked = div(mul(price, remaining, 'ceil'), parseAmount(String(lev)), 'ceil');
+        // External: until it is filled whole or cancelled it keeps the margin of all of its size, also of what has filled. On its test network, 27 December
+        // 2026: 345.95 held for 8,805 sent, of which the 783 left would need 30.76. An order for a coin keeps only what is left of it.
+        if (lev !== null) locked = div(mul(price, original, 'ceil'), parseAmount(String(lev)), 'ceil');
       }
     }
     const origin =

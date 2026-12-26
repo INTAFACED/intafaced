@@ -272,9 +272,10 @@ export const bookedHow = (one: { moving: Scaled; coins: boolean }) =>
   `${HOW.booked}${one.moving > ZERO ? ` There the ${money(one.moving)} for moving money is among the fees too.` : ''}${
     one.coins ? ' The coins you bought and sold aren’t counted in, and neither are their fees.' : ''
   }`;
+export const lateHow = (side: Side) => `The exchange would close the trade by force before the price gets to the ${stopNoun(side)}.`;
 /** How it was counted. */
 export const HOW = {
-  late: 'The exchange would close the trade by force before the price gets to the auto-exit.',
+  late: 'The exchange would close the trade by force before the price gets to the auto-sell or auto-close.',
   limit: 'It is a limit order, so a fast move can jump over it.',
   now: 'As it is now.',
   stops: 'Read from the orders that wait at the exchange now.',

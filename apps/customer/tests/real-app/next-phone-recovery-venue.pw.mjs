@@ -104,7 +104,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await button(bitcoin(page), 'Long').tap();
   const ticket = page.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
   await fill(ticket, /^Worth/, '607');
-  await fill(ticket, 'Stop, a price', '57000');
+  await fill(ticket, 'Auto-sell, a price', '57000');
   await fill(ticket, 'Target, a price', '63000');
   const asked = new Set();
   await review(ticket, asked);

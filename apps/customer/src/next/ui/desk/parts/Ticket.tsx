@@ -4,7 +4,7 @@ import { LossLine } from '../../columns/LossLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
 import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
-import { noStopStatus, stopCap, stopNoun } from '../../../base/stop-words.ts';
+import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -112,7 +112,9 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
                 {pos.noLiquidation && !pos.unread?.includes('liquidation') ? 'None at size' : price(pos.liquidation, m)}
               </Pair>
               {pos.room != null && <Pair name="Distance">{farOff(pos.room)}</Pair>}
-              <Pair name="Stop">{stop?.full ? price(stop.trigger, m) : stop?.none ? 'No stop' : stop?.status}</Pair>
+              <Pair name={stopCap(pos.side)}>
+                {stop?.full ? price(stop.trigger, m) : stop?.none ? noStopStatus(pos.side) : stop?.status}
+              </Pair>
               <Pair name="Target">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
             </div>
           ) : (
@@ -166,7 +168,8 @@ const AWAY = [
 ] as const;
 /** A stop or a target: its field, and what puts its price at a distance. */
 interface Exit {
-  name: 'Stop' | 'Target';
+  kind: 'stop' | 'target';
+  name: string;
   /** Whether it stands above the price. */ up: boolean;
   set(price: string): void;
   field: ReactNode;
@@ -184,8 +187,8 @@ function ExitFields({
   /** The price they are counted from. */ from: string | null | undefined;
   exits: Exit[];
 }) {
-  const [here, be] = useState<Exit['name'] | null>(null);
-  const exit = exits.find((one) => one.name === here);
+  const [here, be] = useState<Exit['kind'] | null>(null);
+  const exit = exits.find((one) => one.kind === here);
   // A field that goes while somebody is in it says nothing.
   if (here && !exit) be(null);
   if (!exits.length) return null;
@@ -197,7 +200,7 @@ function ExitFields({
       }}
     >
       {exits.map((one) => (
-        <div key={one.name} onFocus={() => be(one.name)}>
+        <div key={one.kind} onFocus={() => be(one.kind)}>
           {one.field}
         </div>
       ))}
@@ -346,7 +349,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = form.current?.querySelector<HTMLInputElement>('[data-label="Stop price"] input');
+      const input = form.current?.querySelector<HTMLInputElement>(
+        '[data-label="Auto-sell price"] input, [data-label="Auto-close price"] input, [data-label="Stop price"] input',
+      );
       input?.focus();
       input?.select();
     });
@@ -366,16 +371,19 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     // Post only has its tick. The list is there only for what the tick can't say.
     fills = rests && !t.ladder && (t.ways?.once || t.ways?.time || t.lasts === 'now or never' || t.lasts === 'time');
   const step = (raw: string | null | undefined) => m.priceStep(raw && valid(raw) ? raw : (q?.mark ?? '1'));
+  const guardCap = stopCap(side);
   const exits: Exit[] = [];
   if (!selected && t.protect)
     exits.push({
-      name: 'Stop',
+      kind: 'stop',
+      name: guardCap,
       up: side === 'short',
       set: t.stopTo,
-      field: <Field label="Stop price" step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />,
+      field: <Field label={`${guardCap} price`} step={step(t.stopValue)} value={t.stopValue} change={t.stopTo} {...watches(m)} />,
     });
   if (!selected && t.targetEnabled)
     exits.push({
+      kind: 'target',
       name: 'Target',
       up: side === 'long',
       set: t.targetTo,
@@ -439,7 +447,13 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     tab({ market: m.id, after: accepted });
     t.protectTo(true);
     t.stopTo(usual.price);
-    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.ticket [data-label="Stop price"] input')?.focus());
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLInputElement>(
+          '.ticket [data-label="Auto-sell price"] input, .ticket [data-label="Auto-close price"] input, .ticket [data-label="Stop price"] input',
+        )
+        ?.focus(),
+    );
   }
   const [picking, pick] = useState(false),
     { stopTo } = t;
@@ -742,7 +756,8 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               aria-pressed={picking}
               onClick={() => pick(!picking)}
             >
-              {picking ? '✓ ' : ''}Stop on chart
+              {picking ? '✓ ' : ''}
+              {guardCap} on chart
             </button>
           </div>
         ) : (
@@ -770,9 +785,9 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             </label>
           )}
           {!selected && m.kind === 'perp' && (
-            <label>
+            <label title={stopFormLabel(side)}>
               <input type="checkbox" disabled={byRisk} checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
-              Stop
+              {guardCap}
             </label>
           )}
           {!selected && m.kind === 'perp' && (
@@ -866,6 +881,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               </Pair>
             ) : (
               sums.margin != null && <Pair name="Margin">{cash(sums.margin)}</Pair>
+            )}
+            {sums.shares != null && (
+              <Pair name={'Kept for waiting ' + (opens?.side === 'long' ? 'sales' : 'purchases') + ' already'}>
+                {cash('-' + sums.shares)}
+              </Pair>
             )}
             {sums.waits != null && <Pair name={'Waiting orders at ' + opens?.leverage + '×'}>{cash(sums.waits, true)}</Pair>}
             {cost != null && (
