@@ -120,7 +120,10 @@ export function firstDay({ from, now }) {
       X = (t) => ((w - 12) * (t - from)) / (counted - from) + 6,
       line = Math.min(y - 44, Math.max(74, y * 0.52)),
       at = X(Math.min(now, counted)),
-      gap = X(counted) - X(ends),
+      // In a low window the title stands as high as the words above the line. Those begin beside it, or stay away.
+      free = line < 46 ? 74 : 0,
+      // Where "the day ends" would meet "now", that one says enough by itself.
+      said = w > 420 && X(ends) - 100 > free && Math.abs(X(ends) - 50 - at) > 80,
       left = Math.max(0, counted - now),
       hours = Math.floor(left / 3_600_000),
       wait = hours ? `in ${hours} hour${hours > 1 ? 's' : ''}` : 'within the hour';
@@ -135,13 +138,15 @@ export function firstDay({ from, now }) {
       s('line', { x1: 6, x2: at, y1: line, y2: line, stroke: W.line, 'stroke-width': 1.5 }),
       mark(from, from % DAY ? 'link made' : 'the day began', clock(from), 'start', true),
       s('circle', { cx: X(ends), cy: line, r: 2.6, fill: 'rgb(var(--g1))', stroke: 'rgba(var(--t2),.7)' }),
-      w > 420 ? [T(X(ends) - gap * 0.5 - 4, line - 14, `the day ends ${clock(ends)}`, { 'text-anchor': 'end' })] : null,
+      said ? T(X(ends) + 4, line - 14, `the day ends ${clock(ends)}`, { 'text-anchor': 'end' }) : null,
       mark(counted, 'counted, to the last decimal', `about ${clock(counted)}, ${wait}`, 'end', false),
       Dot(at, line),
-      T(Math.max(4, Math.min(at, w - 160)) + 0, line - 16, 'now', {
-        'text-anchor': at < 20 ? 'start' : 'middle',
-        style: 'fill:var(--w1);font-weight:540',
-      }),
+      free && at - 14 < free
+        ? null
+        : T(Math.max(4, Math.min(at, w - 14)), line - 16, 'now', {
+            'text-anchor': at < 20 ? 'start' : 'middle',
+            style: 'fill:var(--w1);font-weight:540',
+          }),
     ];
   };
 }
