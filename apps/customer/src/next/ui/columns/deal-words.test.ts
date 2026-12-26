@@ -116,3 +116,13 @@ it('keeps the full result and shows the digits needed to add up to it', () => {
   expect(rows.map((x) => x.says)).toEqual(['−$37.7128', '−$37.7128', '−$1.252', '$0.00', '−$76.6776']);
   expect(add('0', ...rows.slice(0, -1).map((x) => x.value))).toBe(rows.at(-1)!.value);
 });
+
+// Catches: a rest that "didn't fill" or "still waits" of a size the exchange had cut off, and a cut nobody is told of.
+it('says to what the exchange cut an order, and counts its rest from there', () => {
+  const said = (s: Partial<DealOrder>) => saidOf(order({ asked: { size: '7', price: '62', cutTo: '1' }, ...s }), deal({}), 'SOL', m).more;
+  expect(said({ did: 'made smaller', size: '1', left: '1', price: '62', fee: '0.06' })).toBe(
+    '1 SOL at 62.00 · the exchange cut it to 1 SOL · fee $0.06 · 1 SOL left',
+  );
+  expect(said({ did: 'made smaller', state: 'waits', size: '0.4', left: '1', price: '62' })).toContain('0.6 SOL still waits');
+  expect(said({ state: 'waits' })).toBe('7 SOL at 62.00 or better · the exchange cut it to 1 SOL');
+});

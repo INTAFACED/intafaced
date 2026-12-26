@@ -443,6 +443,7 @@ export const venueOrderSchema = z.object({
   timeInForce,
   price: decimalSchema,
   amount: decimalSchema,
+  sentAmount: decimalSchema.optional(),
   filled: decimalSchema,
   fillUnverified: z.literal(true).optional(),
   remaining: decimalSchema,

@@ -477,6 +477,7 @@ export function orderOf(one: VenueOrder, at: number): Order {
     side: one.side,
     kind: one.trigger ? (role ?? 'stop') : market ? 'market' : 'limit',
     size: one.amount,
+    ...(one.sentAmount === undefined ? {} : { sent: one.sentAmount }),
     filled: orderFill(one),
     price: market ? null : one.price,
     trigger: one.trigger?.price ?? null,
