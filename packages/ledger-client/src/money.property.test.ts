@@ -38,6 +38,8 @@ describe('parse / format are exact inverses', () => {
   });
 
   it('emits a canonical string — no trailing zeros, no "-0", no exponent', () => {
+    // Every run must exercise trimming, even when no generated amount ends in zero.
+    expect(formatAmount(SCALE + SCALE / 4n)).toBe('1.25');
     fc.assert(
       fc.property(anyAmount(), (value) => {
         const text = formatAmount(value);
