@@ -30,7 +30,7 @@ function turned(n: Node, other: boolean): Node | null {
   return parts.length ? { ...n, parts, sizes } : null;
 }
 export function recordedDesk(w: number, h: number, kinds: Kinds, main: MarketId, other: MarketId | null): Desk {
-  const now = ready('open', w, h, kinds, [main, ...(other ? [other] : [])]),
+  const now = ready('open', w, h, kinds),
     tree = turned(now.tree, other !== null) ?? now.tree;
   const boxes: Record<Id, Box> = {};
   for (const id of ids(tree)) {

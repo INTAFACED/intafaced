@@ -19,7 +19,7 @@ import { accountWord } from '../../base/borrowed.ts';
 import { coinIn, guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
 import type { Asked } from '../../plug/copy.ts';
-import { Past } from './history.tsx';
+import { Before } from './before.tsx';
 import { Face, HouseIs, cash, hour, many, pct, priced, seenOf, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
 import { hadWords, useHad, useWhy } from '../columns/state.tsx';
@@ -552,70 +552,8 @@ function Keep() {
   );
 }
 
+const COMING = 'Reading history…';
 const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
-
-/** Keep the projection in the same place even if the exchange never sends a history. */
-function Exposure({ phone, note }: { phone: boolean; note: string }) {
-  const { account, ranked } = useReading()!;
-  const plug = usePlug();
-  const sides = (['long', 'short'] as const).map((side) => {
-    const trades = ranked.filter(({ trade }) => trade.side === side);
-    return {
-      name: side === 'long' ? 'Long' : 'Short',
-      trades,
-      value: add(...trades.map(({ trade }) => abs(trade.value))),
-      result: add(...trades.map(({ trade }) => trade.profit)),
-    };
-  });
-  if (!phone && ranked.length) {
-    return (
-      <div className="ft-exposure ft-sides">
-        <div className="ft-caption">
-          <span>Open positions</span>
-          <span>Size</span>
-          <span>Margin</span>
-          <span>Open P&L</span>
-        </div>
-        {sides.map(({ name, trades, value, result }) => (
-          <div key={name}>
-            <span>
-              <b>{name}</b>
-              <span className="ft-caption">{trades.map(({ trade }) => baseOf(plug, trade.market)).join(', ')}</span>
-            </span>
-            <b>{cash(value)}</b>
-            <span>{cash(add(...trades.map(({ trade }) => trade.margin)))}</span>
-            <span className={tone(result)}>{cash(result, true)}</span>
-          </div>
-        ))}
-        <div className="ft-caption">
-          <span>{note}</span>
-          <span>{cash(add(...sides.map((s) => s.value)))}</span>
-          <span>{cash(account?.marginUsed)}</span>
-          <span className={tone(account?.openProfit)}>{cash(account?.openProfit, true)}</span>
-        </div>
-      </div>
-    );
-  }
-  const rows = ranked.length
-    ? sides
-    : [
-        { name: 'Trading equity', value: account?.equity, result: null },
-        { name: 'Free margin', value: account?.free, result: null },
-      ];
-  return (
-    <div className="ft-exposure">
-      <div className="ft-caption">{ranked.length ? 'Position size · Open P&L' : 'Trading account'}</div>
-      {rows.map(({ name, value, result }) => (
-        <div key={name}>
-          <span>{name}</span>
-          <b>{cash(value)}</b>
-          {result !== null ? <span className={tone(result)}>{cash(result, true)}</span> : null}
-        </div>
-      ))}
-      <div className="ft-caption">{note}</div>
-    </div>
-  );
-}
 
 /** Whose the figure above is: a copy to trade with, and what they opened on it themselves. */
 function Whose({ copied }: { copied: number }) {
@@ -655,11 +593,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   }, [found, info?.address, previous?.address]);
   const saved = useKnown(made?.address ? original.copy?.history : undefined);
   const history = found?.history ?? made?.chart ?? (info?.address && info.address === previous?.address ? previous.history : null) ?? saved;
-  const note = history
-    ? 'No history yet'
-    : reading.first.waits || (found && tick - found.at < AGO_MS)
-      ? 'Reading history…'
-      : 'History unavailable';
+  const note = history ? 'No history yet' : reading.first.waits || (found && tick - found.at < AGO_MS) ? COMING : 'History unavailable';
   const read = history && history.points.length >= 2 ? history : null;
   // A new practice account can initially have just one point. Never replace the read with a shorter line
   // or with the previous practice account's values while the copy is being confirmed.
@@ -748,77 +682,79 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
         )}
       </header>
       {knownLine || record ? (
-        <div className="ft-plot">
-          {record ? <Past history={record} /> : <Exposure phone={phone} note={note} />}
-          {knownLine ? (
-            <div className="ft-forecast">
-              <span className="ft-caption">{every ? 'If every price moves' : 'If only ' + symbol + ' moves'}</span>
-              <div
-                className="ft-bend"
-                role="slider"
-                tabIndex={0}
-                aria-disabled={typed ? true : undefined}
-                aria-label={every ? 'Move every price' : 'Move ' + symbol}
-                aria-valuemin={-20}
-                aria-valuemax={20}
-                aria-valuenow={move ?? 0}
-                aria-valuetext={mark(move ?? 0)}
-                onPointerDown={(e) => {
-                  if (!typed && e.button === 0) {
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    slide(e);
-                  }
-                }}
-                onPointerMove={(e) => {
-                  if (e.currentTarget.hasPointerCapture(e.pointerId)) slide(e);
-                }}
-                onKeyDown={(e) => {
-                  if (typed) return;
-                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    change(Math.min(20, Math.max(-20, (move ?? 0) + (e.key === 'ArrowRight' ? 1 : -1))));
-                  } else if (e.key === 'Home') change(null);
-                }}
-              >
-                <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="ft-shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="170">
-                      <stop stopColor="var(--up)" />
-                      <stop offset=".499" stopColor="var(--up)" />
-                      <stop offset=".501" stopColor="var(--down)" />
-                      <stop offset="1" stopColor="var(--down)" />
-                    </linearGradient>
-                  </defs>
-                  {[11, 48, 85, 122, 159].map((t) => (
-                    <path
-                      key={t}
-                      d={'M0 ' + t + 'H1000'}
-                      stroke={t === 85 ? 'var(--w4)' : 'var(--hair)'}
-                      strokeDasharray={t === 85 ? '' : '2 4'}
-                      vectorEffect="non-scaling-stroke"
-                    />
+        <div className="ft-room">
+          <div className="ft-plot">
+            <Before record={record} note={note} coming={note === COMING} phone={phone} />
+            {knownLine ? (
+              <div className="ft-forecast">
+                <span className="ft-caption">{every ? 'If every price moves' : 'If only ' + symbol + ' moves'}</span>
+                <div
+                  className="ft-bend"
+                  role="slider"
+                  tabIndex={0}
+                  aria-disabled={typed ? true : undefined}
+                  aria-label={every ? 'Move every price' : 'Move ' + symbol}
+                  aria-valuemin={-20}
+                  aria-valuemax={20}
+                  aria-valuenow={move ?? 0}
+                  aria-valuetext={mark(move ?? 0)}
+                  onPointerDown={(e) => {
+                    if (!typed && e.button === 0) {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      slide(e);
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) slide(e);
+                  }}
+                  onKeyDown={(e) => {
+                    if (typed) return;
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      change(Math.min(20, Math.max(-20, (move ?? 0) + (e.key === 'ArrowRight' ? 1 : -1))));
+                    } else if (e.key === 'Home') change(null);
+                  }}
+                >
+                  <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="ft-shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="170">
+                        <stop stopColor="var(--up)" />
+                        <stop offset=".499" stopColor="var(--up)" />
+                        <stop offset=".501" stopColor="var(--down)" />
+                        <stop offset="1" stopColor="var(--down)" />
+                      </linearGradient>
+                    </defs>
+                    {[11, 48, 85, 122, 159].map((t) => (
+                      <path
+                        key={t}
+                        d={'M0 ' + t + 'H1000'}
+                        stroke={t === 85 ? 'var(--w4)' : 'var(--hair)'}
+                        strokeDasharray={t === 85 ? '' : '2 4'}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    ))}
+                    {[0, 250, 500, 750, 1000].map((x) => (
+                      <path key={x} d={'M' + x + ' 0V170'} stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
+                    ))}
+                    <path d={path + ' L1000 85H0Z'} fill="url(#ft-shade)" opacity=".08" />
+                    <path d={path} stroke="url(#ft-shade)" strokeWidth="1.65" fill="none" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                  <i style={{ left: ((move ?? 0) + 20) * 2.5 + '%' }}>
+                    <b style={{ top: y(project ? toPixel(answer?.change ?? '0') : 0) / 1.7 + '%' }} />
+                  </i>
+                </div>
+                <div className="ft-axis">
+                  {(phone ? [-20, 0, 20] : [-20, -10, 0, 10, 20]).map((n) => (
+                    <span key={n}>{n ? mark(n) : 'Now'}</span>
                   ))}
-                  {[0, 250, 500, 750, 1000].map((x) => (
-                    <path key={x} d={'M' + x + ' 0V170'} stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
-                  ))}
-                  <path d={path + ' L1000 85H0Z'} fill="url(#ft-shade)" opacity=".08" />
-                  <path d={path} stroke="url(#ft-shade)" strokeWidth="1.65" fill="none" vectorEffect="non-scaling-stroke" />
-                </svg>
-                <i style={{ left: ((move ?? 0) + 20) * 2.5 + '%' }}>
-                  <b style={{ top: y(project ? toPixel(answer?.change ?? '0') : 0) / 1.7 + '%' }} />
-                </i>
+                </div>
               </div>
-              <div className="ft-axis">
-                {(phone ? [-20, 0, 20] : [-20, -10, 0, 10, 20]).map((n) => (
-                  <span key={n}>{n ? mark(n) : 'Now'}</span>
-                ))}
+            ) : record && !empty ? (
+              <div className="ft-forecast">
+                <p role="status">Reading prices…</p>
               </div>
-            </div>
-          ) : record && !empty ? (
-            <div className="ft-forecast">
-              <p role="status">Reading prices…</p>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       ) : empty ? null : (
         <p role="status">Reading prices…</p>

@@ -40,7 +40,7 @@ export function useCharts() {
         .map((m) => m.id),
     ].filter((m, i, all) => !shown.has(m) && all.indexOf(m) === i);
     const step = d.boxes[charts(d)[0] ?? '']?.chosen as object | undefined;
-    store.count(n, (i): Box => ({ kind: 'chart', link: 0, market: more[i] ?? market, chosen: step }));
+    store.count(n, (i): Box => ({ kind: 'chart', link: 0, market: more[i] ?? market, chosen: step, hand: true }));
   };
 }
 function Charts({ close }: { close: () => void }) {
