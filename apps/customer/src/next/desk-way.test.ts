@@ -296,6 +296,31 @@ describe('openWay (instant Desk entry)', () => {
     }
   });
 
+  // Catches: whoever asked for less movement saw Home without the result they were waiting for (2.6 s of it on a busy machine).
+  it('with less movement asked for, keeps the whole desk until the result stands, and then it is gone', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true })),
+    );
+    const way = openWay();
+    try {
+      const desk = mountFakeDesk(),
+        change = vi.fn(() => {
+          desk.style.setProperty('display', 'none', 'important');
+          document.body.insertAdjacentHTML('beforeend', '<main class="glass"><button class="door"></button></main>');
+        });
+      expect(way.go('out', change, '.glass .result')).toBe(true);
+      for (let i = 0; i < 30; i += 1) tick();
+      expect([desk.style.display, desk.style.clipPath, moves.runs]).toEqual(['', '', true]);
+      document.querySelector('.glass')!.insertAdjacentHTML('beforeend', '<div class="result"></div>');
+      tick();
+      expect([desk.style.display, moves.runs, frames.size]).toEqual(['none', false, 0]);
+      expect(change).toHaveBeenCalledTimes(1);
+    } finally {
+      way.close();
+    }
+  });
+
   // Catches: the second half of a double press landed on whatever stands there after the first one led away.
   it('takes a double press for one, and a press somewhere else or later for a press', () => {
     const way = openWay();
