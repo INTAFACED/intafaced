@@ -1,4 +1,7 @@
 import fs from 'node:fs';
+import { flowsOf } from '../ci/critical-flows.mjs';
+import { NEVER_RUNS, WALK } from '../ci/journey-pick.mjs';
+import { building } from '../ci/phase.mjs';
 
 export const RULE = JSON.parse(fs.readFileSync(new URL('./stack-slots.json', import.meta.url), 'utf8'));
 export { SHARED_SLOTS } from './local-test-facts.mjs';
@@ -22,7 +25,31 @@ export function memoryShort(meminfo) {
 const VISIBLE = [/^apps\/(customer|admin|invitation|mobile)\/(?!tests\/)/, /^packages\/(ui|i18n)\//];
 const visibleFiles = (files) => files.filter((f) => VISIBLE.some((re) => re.test(f)));
 
-export const agentStart = (env) => env.CLAUDECODE === '1' || Boolean(env.T3CODE_THREAD_ID);
+// What only draws. A screen reads and acts through the plug alone (next/wall.test.ts), so the engine behind it (live/, plug/, base/,
+// features/, shared/) isn't here, and neither is a path nobody has judged yet: those keep their local stack.
+const DRAWS = /^(?:apps\/customer\/src\/next\/(?:ui|public)\/|apps\/invitation\/|packages\/(?:ui|i18n)\/src\/)(.+)$/;
+const LOOK = /^(?:apps|packages\/ui)\/.+\.(?:css|svg|webp|png|jpg|woff2)$/;
+// A screen about money, an order or the way in keeps its local stack too.
+const ABOUT_MONEY =
+  /cash|convert|deal|deposit|door|entry|exit|fund|key|ladder|leverage|margin|money|order|passw|pay|protect|review|sell|send|session|sign-?in|sure|ticket|top-up|trad|transfer|wallet|withdraw/i;
+const TESTS = /^apps\/customer\/tests\//;
+const quiet = (f) => NEVER_RUNS.test(f) || TESTS.test(f);
+const onlyDraws = (f) => LOOK.test(f) || (DRAWS.test(f) && !ABOUT_MONEY.test(DRAWS.exec(f)[1]));
+/** True when nothing in the change can move money, send an order, let somebody in or change what a service does. */
+export const screensOnly = (files) => files.some(onlyDraws) && files.every((f) => quiet(f) || onlyDraws(f));
+
+/** The walks that show a change: the ones it edits, the ones of its rooms and flows, else the two that open the whole app. */
+export function walksFor(files, here) {
+  const names = files.filter((f) => WALK.test(f)).map((f) => f.split('/').pop());
+  for (const f of files) {
+    const room = /^apps\/customer\/src\/next\/ui\/([^/]+)\//.exec(f)?.[1];
+    if (room) names.push(`next-${room}.pw.mjs`, `next-${room}-venue.pw.mjs`);
+  }
+  if (files.some((f) => f.startsWith('apps/admin/'))) names.push(...here.filter((w) => w.startsWith('J-ops-console-')));
+  names.push(...flowsOf(files).flatMap((flow) => flow.journeys));
+  const found = [...new Set(names)].filter((w) => here.includes(w));
+  return found.length ? found : flowsOf(['apps/customer/src/next/boot.tsx']).flatMap((flow) => flow.journeys);
+}
 
 /** Puts the branch on GitHub and then runs `then` with its name, ready to paste. */
 export function pushThen(branch, then) {
@@ -30,15 +57,30 @@ export function pushThen(branch, then) {
   return `${name ? '' : 'git switch -c <branch> && '}git push -u origin HEAD && ${then(name ?? '<branch>')}`;
 }
 
-export function startGate({ env, platform, files, holdsClaim }) {
+/** The command that runs a change's walks on GitHub, ready to paste, and what a pull request proves without it. */
+export function onGithub({ files, branch, walks, early = building }) {
+  return [
+    'GitHub runs its browser walks on free machines in about 3 minutes. Commit, then:',
+    `    ${pushThen(branch, (name) => `node tooling/ci/journey-run.mjs ${name} ${walksFor(files ?? [], walks).join(' ')}`)}`,
+    '  Name other walks from apps/customer/tests/real-app/ if they show your change better.',
+    early
+      ? '  Until the launch a pull request runs no browser walk; main runs them after the merge. A green pull request alone does not show that a screen works.'
+      : '  A pull request runs only the walks of the critical flows it touches; main runs every launch walk after the merge.',
+  ].join('\n');
+}
+
+export const agentStart = (env) => env.CLAUDECODE === '1' || Boolean(env.T3CODE_THREAD_ID);
+
+export function startGate({ env, platform, files, holdsClaim, branch = null, walks = [] }) {
   if (!agentStart(env) || env.CI === 'true' || holdsClaim) return null;
-  const ci = 'CI proves it: the critical journeys on your PR, every journey on main after the merge (owner decision A, project-state#4160)';
-  if (platform === 'darwin') return `refusing: an agent starts no local stack on the Mac; ${ci}`;
+  const github = onGithub({ files, branch, walks });
+  if (platform === 'darwin') return `refusing: an agent starts no local stack on a Mac. ${github}`;
   if (env.LOCAL_STACK_SLOT !== undefined && !SHARED_SLOTS.includes(Number(env.LOCAL_STACK_SLOT)))
-    return `refusing: slot ${env.LOCAL_STACK_SLOT} is not a shared slot (${SHARED_SLOTS.join(', ')}); ${ci}`;
-  if (files === null) return `refusing: what this checkout changes could not be read against origin/main; ${ci}`;
-  if (!visibleFiles(files).length)
-    return `refusing: this change touches nothing a person sees (no app or UI file), so it needs no local stack; ${ci}`;
+    return `refusing: slot ${env.LOCAL_STACK_SLOT} is not a shared slot (${SHARED_SLOTS.join(', ')}). ${github}`;
+  if (files === null) return `refusing: what this checkout changes could not be read against origin/main. ${github}`;
+  if (!visibleFiles(files).length) return `refusing: this change touches no app or UI file, so it gets no local stack. ${github}`;
+  if (screensOnly(files))
+    return `refusing: this change touches only screens, so it needs no local stack (a service, the database, money, orders and sign-in keep theirs). ${github}`;
   return null;
 }
 

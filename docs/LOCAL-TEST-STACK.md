@@ -6,7 +6,7 @@ Open http://localhost:3210 for passkeys (bound to a hostname); http://127.0.0.1:
 
 - `LOCAL_STACK_S2S=dual` needs a stopped stack; `keypair` is refused because `seed-own-record` signs with the shared secret. With keys on, an operator's KYC review is refused (`auth.kyc_agent_refused`), so most journeys fail at step one.
 - `LOCAL_STACK_STATE=<absolute path>` selects another state folder; use it for every later command.
-- One stack per checkout. An agent gets slots 0 and 1 only (`LOCAL_STACK_SLOT`), never on a Mac, and only for a change a person can see (`tooling/scripts/stack-rule.mjs`). One takes about 6.5 GB (`tooling/scripts/stack-slots.json`), so start them one after another.
+- One stack per checkout. An agent gets a shared slot only (`tooling/scripts/stack-slots.json`), never on a Mac, and only for a change to the app that reaches further than its screens: a service, the database, money, an order or the sign-in (`tooling/scripts/stack-rule.mjs`). For a change that only draws, the start refuses and prints the command that runs its browser walks on GitHub in about 3 minutes.
 - INTAFACED holds no customer money, so a TEST person's money is at the TEST partner (`testPartner.fund`), on their TEST venue account or in their TEST wallet. Edge's kill-state file is written once as an explicit all-on list; without it Edge halts every module.
 - `/ws` has the owner's limits blank, so streams refuse by `ws.*_unset`.
 

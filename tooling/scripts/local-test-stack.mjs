@@ -94,7 +94,7 @@ import {
   writeStackRecords,
   LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
-import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
+import { agentStart, memoryShort, onGithub, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { buildCommand } from './build-scope.mjs';
 import { buildMarks, partsToSwitch, schemasBehind, sqlFiles, switchParts } from './stack-switch.mjs';
 import { packScripts } from './static-encoding.mjs';
@@ -3572,13 +3572,11 @@ async function takeSlot() {
     `${slot}: ${claim && live ? `${claim.repo} (pid ${claim.pid})` : 'a process with no claim on its ports'}`;
   const claims = slotClaims();
   const holds = claims.some((c) => c.claim?.repo === REPO && c.live);
-  const why = startGate({
-    env: process.env,
-    platform: process.platform,
-    files: agentStart(process.env) && !holds ? changedFiles() : [],
-    holdsClaim: holds,
-  });
+  const asked = agentStart(process.env) && !holds;
+  const change = asked ? { files: changedFiles(), ...branchAndWalks() } : { files: [] };
+  const why = startGate({ env: process.env, platform: process.platform, holdsClaim: holds, ...change });
   if (why) fail(why, 3);
+  if (asked && process.env.CI !== 'true') say(`  You may not need this stack. ${onGithub(change)}`);
   if (process.env.LOCAL_STACK_SLOT !== undefined || claims.some((c) => c.claim?.repo === REPO)) {
     if (claimSlot(SLOT, { state: STATE, owner: agentOwner() })) return;
     fail(`refusing: slot ${holder(claims[SLOT])} holds it; leave LOCAL_STACK_SLOT unset and the start takes a free slot`);
@@ -3604,7 +3602,7 @@ async function takeSlot() {
         .join('; ');
       if (Date.now() >= deadline)
         fail(
-          `refusing: ${short ? `the machine's memory is short (${short})` : `every slot is held (${held})`} after ${QUEUE_MINUTES} min in the queue; prove it on CI (Real-app journeys)`,
+          `refusing: ${short ? `the machine's memory is short (${short})` : `every slot is held (${held})`} after ${QUEUE_MINUTES} min in the queue. ${onGithub({ files: changedFiles(), ...branchAndWalks() })}`,
         );
       if (!said || (short && said !== 'memory'))
         say(
@@ -3642,6 +3640,12 @@ function changedFiles() {
   const untracked = git('ls-files', '--others', '--exclude-standard');
   if (diff.status !== 0 || untracked.status !== 0) return null;
   return `${diff.stdout}\n${untracked.stdout}`.split('\n').filter(Boolean);
+}
+
+function branchAndWalks() {
+  const head = spawnSync('git', ['symbolic-ref', '--short', '-q', 'HEAD'], { cwd: REPO, encoding: 'utf8' });
+  const walks = fs.readdirSync(path.join(REPO, 'apps/customer/tests/real-app')).filter((f) => f.endsWith('.pw.mjs'));
+  return { branch: head.stdout?.trim() || null, walks };
 }
 
 async function claimShared(leave) {

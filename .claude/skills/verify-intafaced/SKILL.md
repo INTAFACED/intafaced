@@ -11,7 +11,7 @@ Run these from the top of the checkout. Each one says what it does, and prints t
 
 ```sh
 pnpm local:stack verify map                        # writes a page per journey in .claude/skills/verify-intafaced/features/
-pnpm local:stack verify launch [<J-id>]            # ready when the last line says `ready`; if there is no free slot, let CI prove it
+pnpm local:stack verify launch [<J-id>]            # ready when the last line says `ready`; if it refuses, it prints the command that runs the walks on GitHub
 pnpm local:stack verify drive <J-id> '#1' ['#2']   # runs a step's own test; quote '#1', or every step runs
 pnpm local:stack verify look <path> [--sign-up] [--selector <css>]   # opens one page that no step covers
 pnpm local:stack verify doctor                     # when something looks wrong
@@ -20,7 +20,7 @@ pnpm local:stack verify stop                       # always at the end, after a 
 
 A drive starts from this baseline:
 
-- **`launch` ended `ready`, and `doctor` ends `worth driving`.** Drive only a stack you started. An agent starts none on a Mac.
+- **`launch` ended `ready`, and `doctor` ends `worth driving`.** Drive only a stack you started. An agent starts none on a Mac, and none for a change that touches only screens: the refusal prints the command that runs its walks on GitHub.
 - **`launch` switched on the TEST gates and filled in the TEST content:** the TEST P2P method.
 - **A journey on the TEST chain** needs an installed `anvil`.
 
