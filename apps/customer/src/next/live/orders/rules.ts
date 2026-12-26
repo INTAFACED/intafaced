@@ -531,7 +531,14 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       );
     else if (sized.reason === 'fee_unpublished' || sized.reason === 'fee_unread')
       stops('size', `trade.risk_size.${sized.reason}`, "The fees aren't known right now, so a size by risk can't be worked out.");
-    else if (lossUnit) stops('stop', 'next.loss_stop_side', 'Put the stop on the losing side of the entry and current price.');
+    else if (lossUnit)
+      stops(
+        'stop',
+        'next.loss_stop_side',
+        buffered === false && sized.reason === 'stop_wrong_side'
+          ? `For a ${draft.side}, the stop has to be ${side === 'buy' ? 'below' : 'above'} ${shown(sized.price)}.`
+          : 'Put the stop on the losing side of the entry and current price.',
+      );
   }
 
   // The stop and the target.
