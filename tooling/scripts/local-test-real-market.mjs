@@ -253,5 +253,5 @@ export function testRealMarket({ now = Date.now } = {}) {
     connect: () => ({ onopen: null, onmessage: null, onclose: null, send() {}, close() {} }),
   };
 
-  return { reader: { fetch, connect }, addresses, setPrice, cutLine, stop: () => clearInterval(beat) };
+  return { reader: { fetch, connect, unpaced: true }, addresses, setPrice, cutLine, stop: () => clearInterval(beat) };
 }

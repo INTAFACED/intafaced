@@ -1,7 +1,9 @@
 import { LossLine } from '../../columns/LossLine.tsx';
-import { LOSS_QUESTION } from '../../../base/loss.ts';
+import { riskOf } from '../../../base/risk.ts';
+import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
+import { oneLineOn } from '../../../base/one-line.ts';
 import { cover, veil } from '../../../base/veil.ts';
 import { still } from '../../../base/still.ts';
 import { inAndOut } from './cost';
@@ -18,6 +20,7 @@ import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState, useSyncEx
 import { DESK_URGENCY_RANK, TicketOneLine, useDeskOneLine, useDeskTicketGate } from '../one-line';
 import { urgencyOf } from '../../../base/one-line';
 import type { Bill, Live, Market } from '../../../plug';
+import type { SafeMoneySetting } from '../../../plug/safe-money.ts';
 import { abs, cmp, div, mul, round, toPixel } from '../../../base/dec';
 import { waitingSize } from '../../../base/distance';
 import { dollars, shownOpenSums } from '../../../base/dollars';
@@ -55,6 +58,11 @@ export { Field };
 const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
 const NO_PLACES: Live<readonly unknown[]> = still<readonly unknown[]>({ is: 'known', value: [], at: 0 });
 const STILL_ZERO: Live<number> = still<number>({ is: 'known', value: 0, at: 0 });
+const NO_SAFE_SETTING: Live<SafeMoneySetting> = still<SafeMoneySetting>({
+  is: 'known',
+  value: { target: null, updatedAt: null, winHandledAt: null },
+  at: 0,
+});
 const watches = ({ kind, quote }: Market): { unit: string; hint?: string } =>
   kind === 'perp' ? { unit: 'mark', hint: 'Fires at the mark price, not at the last trade' } : { unit: quote };
 function PublicPosition({ m, t }: { m: Market; t: Plan }) {
@@ -205,7 +213,11 @@ function ExitFields({
   );
 }
 /** Shares of the account that a trade may lose, in percent. */
-const RISKS = ['0.25', '0.5', '1'];
+const RISKS = [
+  ['0.25%', '0.0025'],
+  ['0.5%', '0.005'],
+  ['1%', '0.01'],
+] as const;
 type TicketProps = { m: Market; orderLine?: ReactNode };
 export function Ticket({ m, orderLine }: TicketProps) {
   return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket m={m} orderLine={orderLine} />;
@@ -362,11 +374,15 @@ function OrderTicket({ m, orderLine }: TicketProps) {
     waiting = useFeed(t.p.orders),
     allPositions = useFeed(t.p.positions),
     allBills = useFeed(t.p.bills ?? NO_BILLS),
+    safeOn = oneLineOn() && Boolean(t.p.safeMoney),
+    safeSetting = useFeed(safeOn && t.p.safeMoney ? t.p.safeMoney.setting : NO_SAFE_SETTING),
     hasBills = val(allBills)?.some((b) => !b.locked) ?? false,
-    impactContext = (val(allPositions)?.some((p) => p.market !== m.id) ?? false) || hasBills;
+    safeTargetVal = val(safeSetting)?.target ?? null,
+    hasSafeTarget = Boolean(safeOn && safeTargetVal && cmp(safeTargetVal, '0') > 0),
+    impactContext = (val(allPositions)?.some((p) => p.market !== m.id) ?? false) || hasBills || hasSafeTarget;
   useFeed(!selected && impactContext && t.p.previewChanges ? t.p.previewChanges : STILL_ZERO);
-  useFeed(hasBills && t.p.money?.places ? t.p.money.places : NO_PLACES);
-  useFeed(hasBills && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);
+  useFeed((hasBills || hasSafeTarget) && t.p.money?.places ? t.p.money.places : NO_PLACES);
+  useFeed((hasBills || hasSafeTarget) && t.p.money?.gaps ? t.p.money.gaps : NO_PLACES);
   const hidden = useSyncExternalStore(veil.watch, veil.on);
   const deskLine = useDeskOneLine('ticket', selected ? null : t.draft, selected ? null : v);
   const sums = shownOpenSums(v);
@@ -671,18 +687,18 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         )}
         {byRisk ? (
           <div className="chips">
-            {RISKS.map((n) => (
+            {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => (
               <button
-                title={n + '% of equity'}
-                key={n}
+                title={word + ' of equity'}
+                key={share}
                 type="button"
                 disabled={!t.a}
                 onClick={() => {
                   t.unitTo(t.unit);
-                  t.sizeTo(round(mul(t.a!.equity, div(n, '100', 'floor'), 'floor'), 2, 'floor'));
+                  t.sizeTo(byLoss ? (riskOf(t.a!, share) ?? '') : round(mul(t.a!.equity, share, 'floor'), 2, 'floor'));
                 }}
               >
-                {n}%
+                {word}
               </button>
             ))}
             <button

@@ -1,9 +1,10 @@
+import { LOSS_LEVERAGE } from '../../../base/loss.ts';
 import { useStored } from '../core';
 import { Switch, Leverage } from '../look';
 
 const defaults = {
   kind: 'market' as 'market' | 'limit',
-  leverage: '1',
+  leverage: LOSS_LEVERAGE,
   sizes: [10, 25, 50, 100],
   sounds: false,
 };

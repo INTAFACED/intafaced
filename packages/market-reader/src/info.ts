@@ -8,9 +8,9 @@ import { MarketReaderError, type ReadTurn } from './types.js';
  * person's chart comes next, then the past of a copied account, then replay lookups on a small budget of their own, and what nobody waits for
  * uses only what they leave. Whoever comes in the next minute finds room for their first page and a whole account.
  */
-const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, replay: 450, later: 400 };
+const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, replay: 500, later: 400 };
 /** Replay lookups have a strict ceiling of their own so ten people looking up large accounts never slow live prices, charts, or orders. */
-const REPLAY_WEIGHT = 240;
+const REPLAY_WEIGHT = 360;
 /** While people open charts or copy an account, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 300;
 const PEOPLE_LEFT_MS = 120_000;
@@ -93,6 +93,7 @@ export class InfoLine {
   constructor(
     private readonly fetchImpl: ReaderFetch,
     private readonly clock: () => number,
+    private readonly unpaced = false,
   ) {
     this.budget = new MinuteBudget(clock);
     this.beside = new MinuteBudget(clock);
@@ -113,7 +114,7 @@ export class InfoLine {
       return;
     }
     const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
-    const full = () => (turn === 'first' ? 0 : this.beside.waitMs(weight, most));
+    const full = () => (this.unpaced || turn === 'first' ? 0 : this.beside.waitMs(weight, most));
     for (let waitMs = full(); waitMs > 0; waitMs = full()) {
       await waitWithSignal(waitMs, signal);
       if (this.closed) break;
@@ -191,7 +192,8 @@ export class InfoLine {
 
   private waitFor(turn: ReadTurn, weight: number): number {
     const now = this.clock();
-    const held = this.heldUntilMs - now;
+    const held = Math.max(0, this.heldUntilMs - now);
+    if (this.unpaced) return held;
     const besidePeople = turn === 'later' && now - this.personMs < PEOPLE_LEFT_MS;
     const lineWait = Math.max(held, this.budget.waitMs(weight, besidePeople ? LATER_BESIDE_PEOPLE : MOST_WEIGHT[turn]));
     if (turn === 'replay') return Math.max(lineWait, this.replayBudget.waitMs(weight, REPLAY_WEIGHT));

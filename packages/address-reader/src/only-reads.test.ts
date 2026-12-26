@@ -50,6 +50,12 @@ it('asks only the closed list, and nothing a caller adds travels with it', () =>
     type: 'userAbstraction',
     user: ADDRESS,
   });
+  expect(JSON.parse(questionBody({ of: 'state', address: ADDRESS, dex: 'xyz', ...extra } as Question))).toEqual({
+    type: 'clearinghouseState',
+    user: ADDRESS,
+    dex: 'xyz',
+  });
+  expect(() => questionBody({ of: 'state', address: ADDRESS, dex: 'bad","x":1' })).toThrow('not a market list’s name');
   expect(
     (['fills', 'slices', 'funding'] as const).map((of) =>
       JSON.parse(questionBody({ of, address: ADDRESS, ...extra, ...(of === 'funding' ? { sinceMs: 5 } : {}) } as Question)),

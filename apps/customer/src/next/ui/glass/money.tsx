@@ -129,7 +129,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
                 {form ? (
                   <ColIs.Provider value={HOME}>{away ? <Doors /> : <Form t={t} set={set} />}</ColIs.Provider>
                 ) : (
-                  <Beside page={side!} col={col} />
+                  <Beside page={side!} col={col} leave={() => (trail.length > 1 ? back(trail.length - 2) : shut())} />
                 )}
               </Guard>
             </div>
@@ -174,11 +174,11 @@ function Doors(): JSX.Element {
   );
 }
 /** After a review the receipt takes its place, so that nobody goes back to a review that was sent. */
-function Beside({ page, col }: { page: Page; col: Col }): JSX.Element {
+function Beside({ page, col, leave }: { page: Page; col: Col; leave?: () => void }): JSX.Element {
   if (page.k === 'suremoney')
     return (
       <ColIs.Provider value={HOME}>
-        <Review draft={page.draft} />
+        <Review draft={page.draft} leave={leave} />
       </ColIs.Provider>
     );
   return (

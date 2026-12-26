@@ -1,6 +1,6 @@
 /** "What do I have?": the money at the exchange, counted once, and what can't be counted from an address said beside it. */
 import { num } from '../../../customer/src/next/night/words';
-import { sum, shortName, type Amount } from '../../../customer/src/next/night/sums';
+import { sum, shortName, text, type Amount } from '../../../customer/src/next/night/sums';
 import type { Reading } from '../../../customer/src/next/night';
 import { openIn } from './account';
 
@@ -23,6 +23,8 @@ export interface Trade {
 export interface Have {
   /** "$12,345.67". Null: it can't be told, and that is never a zero. */
   readonly total: string | null;
+  /** The same, not rounded. */
+  readonly exact: string | null;
   readonly words: string;
   readonly trades: readonly Trade[];
   /** What isn't in the figure. */
@@ -64,6 +66,7 @@ export function haveOf({ account, look }: Pick<Reading, 'account' | 'look'>): Ha
   notes.push('Coins you bought outright aren’t counted.');
   return {
     total: total === null ? null : dollars(total),
+    exact: total === null ? null : text(total),
     words:
       total === null
         ? 'I can’t tell. The exchange didn’t give me all of your money.'

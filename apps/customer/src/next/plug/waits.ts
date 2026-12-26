@@ -93,4 +93,6 @@ export interface Walk {
   line: string;
   /** The one press that repairs it. After that the answer names the next. */
   fix: Draft | null;
+  /** `go`: a stop in time closes all of every open trade. Not so where one can't be closed by force without it. */
+  covered?: boolean;
 }

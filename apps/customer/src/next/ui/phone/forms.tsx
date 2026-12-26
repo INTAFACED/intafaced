@@ -4,11 +4,12 @@
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { LossLine } from '../columns/LossLine.tsx';
-import { LOSS_QUESTION, lossStop, NO_RANGE } from '../../base/loss.ts';
+import { LOSS_LEVERAGE, LOSS_QUESTION, LOSS_SHARES, lossStop, NO_RANGE } from '../../base/loss.ts';
 import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { isMoneyMove, isOpen, oneLineOn } from '../../base/one-line.ts';
 import { cover, veil } from '../../base/veil.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import {
@@ -25,7 +26,7 @@ import {
 } from 'react';
 import { did } from '../../base/command/did.ts';
 import { atItsEnd } from '../../base/at-price.ts';
-import { abs, add, cmp, div, isDec, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, round, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, atTarget, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
@@ -481,13 +482,17 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     account = useKnown(plug.account),
     positions = useKnown(plug.positions),
     bills = useKnown(plug.bills),
+    safeOn = oneLineOn() && Boolean(plug.safeMoney),
+    safeSetting = useKnown(safeOn ? plug.safeMoney?.setting : undefined),
+    safeLine = useKnown(safeOn ? plug.safeMoney?.line : undefined),
     hasBills = bills?.some((b) => !b.locked) ?? false,
+    hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     quote = useLive(plug.quote(market)),
     mark = known(quote)?.mark,
     marks = useMarks(a);
   useKnown(plug.previewChanges);
-  useKnown(hasBills ? plug.money?.places : undefined);
-  useKnown(hasBills ? plug.money?.gaps : undefined);
+  useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
+  useKnown(hasBills || hasSafeTarget ? plug.money?.gaps : undefined);
   const most = m?.maxLeverage || 1,
     up = side === 'long',
     [pulled, pull] = useState(page.lever ? String(page.lever) : ''),
@@ -519,8 +524,8 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
       page.risk,
     ),
     less = !!against,
-    lever = pulled || String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER)),
     byLoss = by === 'loss' && !against,
+    lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
     byRisk = (by === 'risk' || byLoss) && !against;
   // A close ending elsewhere must not put the default risk back on the button.
   useEffect(() => {
@@ -542,7 +547,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
     offered = stopAway('0.03', weighs),
     offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
-    automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, from, side, lever) : null,
+    automatic = byLoss && m ? lossStop(m, quote.is === 'known' ? quote.value : undefined, limit ?? mark, side, lever) : null,
     stopAt: Dec | 'none' | null =
       less || stop === 'none' ? 'none' : stop === null ? (same?.stop?.trigger ?? (byLoss ? automatic : offer)) : good(stop),
     targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target),
@@ -586,7 +591,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     hidden = useSyncExternalStore(veil.watch, veil.on),
     trouble = worst(v?.problems),
     ready = !!draft && trouble?.weight !== 'stops',
-    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills,
+    hasContext = (positions?.some((p) => p.market !== market) ?? false) || hasBills || hasSafeTarget,
     sizingPx = limit ?? (side === 'long' ? (v?.worst ?? v?.price ?? from ?? null) : (v?.price ?? from ?? null)),
     impactNotice =
       !less && !blocked && !unread && trouble?.weight !== 'stops'
@@ -644,10 +649,17 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     end = stopAt === 'none' ? atItsEnd(v, side) : null,
     all = stopAt === 'none' && up && v?.noLiquidationAfter ? v.value : null,
     often = useOften(a?.name ?? a?.symbol ?? id, market, side, from, stopAt === 'none' ? null : stopAt),
+    // Changing the amount's unit must not change the leverage or replace the stop it was sized against.
+    keepLossTerms = () => {
+      if (!byLoss) return;
+      pull(lever);
+      if (stopAt) put(stopAt);
+    },
     turnTo = (to: Basis): void => {
       if (to === by) return;
       tick(4);
       expand(false);
+      keepLossTerms();
       count(to);
       preference.remember(to === 'worth' ? 'quote' : to);
       pick(null);
@@ -689,7 +701,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           share={part_ ?? share}
           pick={pick}
           {...(against ? {} : { tabs: <By on={by} turn={turnTo} offer={preference.enabled} /> })}
-          {...(byRisk ? { shares: RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
+          {...(byRisk ? { shares: byLoss ? LOSS_SHARES : RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
           {...(against
             ? {
                 shares: REDUCTIONS,
@@ -797,9 +809,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                   ...stopsAway(weighs, 4).map((x) => [percent(x), away(from, m, Number(x), up)] as const),
                   ...(same?.stop || byRisk ? [] : [['None', 'none'] as const]),
                 ]}
-                on={stopAt ?? ''}
+                on={byLoss && stopAt && isDec(stopAt) ? decimalText(stopAt) : (stopAt ?? '')}
                 set={put}
-                near
+                near={!byLoss}
               />
             ) : (
               <Chips
@@ -877,13 +889,30 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
                 className="f-cut"
                 onClick={() => {
                   tick(4);
-                  if (byLoss && stopAt) put(stopAt);
+                  keepLossTerms();
                   count('worth');
                   pick(null);
                   set(impactNotice.safeQuote!);
                 }}
               >
                 {hidden ? cover(impactNotice.cutLabel) : impactNotice.cutLabel}
+              </button>
+            ) : null}
+          </p>
+        ) : safeOn && !less && !blocked && !unread && !trouble && !byLoss && safeLine ? (
+          <p className={`f-say impact${safeLine.unread ? ' unknown' : ''}`} role="status">
+            {hidden ? cover(safeLine.words) : safeLine.words}
+            {safeLine.button && (isMoneyMove(safeLine.press) || isOpen(safeLine.press)) ? (
+              <button
+                type="button"
+                className="f-cut"
+                onClick={() => {
+                  tick(4);
+                  if (isMoneyMove(safeLine.press)) open({ k: 'suremoney', draft: safeLine.press }, at);
+                  else if (isOpen(safeLine.press)) open({ k: 'money' }, at);
+                }}
+              >
+                {hidden ? cover(safeLine.button) : safeLine.button}
               </button>
             ) : null}
           </p>
@@ -965,13 +994,16 @@ export function SwapForm({
     account = useKnown(plug.account),
     positions = useKnown(plug.positions),
     bills = useKnown(plug.bills),
+    safeOn = oneLineOn() && Boolean(plug.safeMoney),
+    safeSetting = useKnown(safeOn ? plug.safeMoney?.setting : undefined),
     hasBills = bills?.some((b) => !b.locked) ?? false,
+    hasSafeTarget = Boolean(safeOn && safeSetting?.target && cmp(safeSetting.target, '0') > 0),
     buys = way === 'buy',
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null);
   useKnown(plug.previewChanges);
-  useKnown(hasBills ? plug.money?.places : undefined);
-  useKnown(hasBills ? plug.money?.gaps : undefined);
+  useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
+  useKnown(hasBills || hasSafeTarget ? plug.money?.gaps : undefined);
   const { amount: here, words: balance } = useSaleBalance(plug, a?.symbol);
   useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);
   const base = buys ? buysWith(account) : here,
@@ -1001,7 +1033,7 @@ export function SwapForm({
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
     trouble = worst(s?.problems),
     ready = !!s?.draft,
-    hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills,
+    hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget,
     swapSizingPx = limit ?? (buys ? (swapPreview?.worst ?? swapPreview?.price ?? mark ?? null) : (swapPreview?.price ?? mark ?? null)),
     swapSums = shownOpenSums(swapPreview),
     impactNotice =
@@ -2007,7 +2039,11 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
   const draft: MoneyDraft | null = amount ? { do: 'move', asset: 'USDC', amount, from, to } : null,
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
-    ready = !!draft && bad?.weight !== 'stops';
+    ready = !!draft && bad?.weight !== 'stops',
+    safeOn = oneLineOn() && Boolean(plug.safeMoney);
+  useKnown(safeOn ? plug.safeMoney?.status : undefined);
+  const safeDip = safeOn && draft && ready ? plug.safeMoney!.checkMove(draft) : null;
+  const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
   /** The place that is taken already changes sides with the other one, and an amount counts only for the place it was typed for. */
   const lead = (x: Where, y: Where): void => {
     if (x !== from) {
@@ -2061,29 +2097,50 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
         />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
+        {isDip ? (
+          <div className="ph-safe-dip" role="status">
+            <p>{safeDip!.line!.words}</p>
+            <button
+              type="button"
+              className="ph-leave"
+              onClick={() => {
+                tick(4);
+                pick(null);
+                set('');
+              }}
+            >
+              {safeDip!.line!.button ?? 'Leave it'}
+            </button>
+            <button type="button" className="ph-still" onClick={() => draft && ready && open({ k: 'suremoney', draft }, at)}>
+              Still move
+            </button>
+          </div>
+        ) : null}
         <button type="button" className="f-link" onClick={() => lead(to, from)}>
           <Sign of="between" />
           The other way: {PLACE[to]} to {PLACE[from]}
         </button>
         <div className="sh-end" />
       </div>
-      <GoBar
-        off={!ready}
-        step={step}
-        press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-        note={way?.most ? <>{`${cash(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
-        answer={
-          bad?.weight === 'stops' ? (
-            plain(bad.words)
-          ) : v?.arrives ? (
-            <>
-              {exact(v.arrives)} arrives in {PLACE[to]}
-            </>
-          ) : null
-        }
-      >
-        Review
-      </GoBar>
+      {isDip ? null : (
+        <GoBar
+          off={!ready}
+          step={step}
+          press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
+          note={way?.most ? <>{`${cash(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
+          answer={
+            bad?.weight === 'stops' ? (
+              plain(bad.words)
+            ) : v?.arrives ? (
+              <>
+                {exact(v.arrives)} arrives in {PLACE[to]}
+              </>
+            ) : null
+          }
+        >
+          Review
+        </GoBar>
+      )}
     </>
   );
 }

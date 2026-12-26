@@ -241,6 +241,14 @@ export const replayAddressResultSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), failure: z.enum(REPLAY_ADDRESS_FAILURES), words: z.string() }),
 ]);
 
+export const replayLookupStateSchema = z.object({
+  id: z.string(),
+  state: z.enum(['waiting', 'reading', 'done', 'failed', 'cancelled']),
+  ahead: z.number().int().min(0),
+  phase: z.string(),
+  outcome: replayAddressResultSchema.nullable(),
+});
+
 const refusals: Refusals = Object.freeze({
   'trade.replay_unavailable': 'SERVICE_UNAVAILABLE',
   'trade.replay_request_invalid': 'BAD_REQUEST',
@@ -301,6 +309,31 @@ export const REPLAY_FROM_ADDRESS = defineProcedure({
     { verdict: 'accept', input: { visitor: VISITOR, book: '1766570000000-1' } },
     { verdict: 'refuse', input: { visitor: VISITOR } },
     { verdict: 'refuse', input: { address: PUBLIC } },
+  ],
+});
+
+/** Non-blocking start, poll, or cancel for a public Hyperliquid address or borrowed-book replay lookup. */
+export const REPLAY_LOOKUP = defineProcedure({
+  ...base,
+  name: 'trade.replay.lookup',
+  kind: 'mutation',
+  path: 'replay.lookup',
+  access: { caller: 'public' },
+  refusals,
+  input: z.strictObject({
+    visitor: z.string().guid(),
+    address: z.string().max(200).optional(),
+    book: z.string().max(40).optional(),
+    cancel: z.boolean().optional(),
+  }),
+  output: z.object({ lookup: replayLookupStateSchema.nullable() }),
+  samples: [
+    { verdict: 'accept', input: { visitor: VISITOR } },
+    { verdict: 'accept', input: { visitor: VISITOR, address: PUBLIC } },
+    { verdict: 'accept', input: { visitor: VISITOR, book: '1766570000000-1' } },
+    { verdict: 'accept', input: { visitor: VISITOR, cancel: true } },
+    { verdict: 'refuse', input: {} },
+    { verdict: 'refuse', input: { visitor: 'not-a-uuid' } },
   ],
 });
 

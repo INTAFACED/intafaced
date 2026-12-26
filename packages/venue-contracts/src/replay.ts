@@ -237,6 +237,20 @@ export type ReplayAddressResult =
 
 export type ReplayFrom = { readonly address: string } | { readonly book: string };
 
+/** Non-blocking public replay lookup progress state — never cuts off at an HTTP timeout. */
+export interface ReplayLookupState {
+  readonly id: string;
+  readonly state: 'waiting' | 'reading' | 'done' | 'failed' | 'cancelled';
+  readonly ahead: number;
+  readonly phase: string;
+  readonly outcome: ReplayAddressResult | null;
+}
+
+export type ReplayLookupRequest =
+  | { readonly kind: 'start'; readonly from: ReplayFrom }
+  | { readonly kind: 'poll' }
+  | { readonly kind: 'cancel' };
+
 export interface ReplayRunRequest {
   readonly scenarioId: string;
   readonly decisionB: ReplayDecision;

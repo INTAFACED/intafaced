@@ -135,8 +135,8 @@ it('keeps replay lookups on their own small budget behind live traffic and drops
     );
   }
   await vi.advanceTimersByTimeAsync(100);
-  // Dedicated replay ceiling (240 weight/min = 12 reads of weight 20) leaves the rest of the 1,200/min exchange cap free.
-  expect(replaySent).toBe(12);
+  // Dedicated replay ceiling (360 weight/min = 18 reads of weight 20) leaves 70% of the 1,200/min exchange cap free.
+  expect(replaySent).toBe(18);
 
   // Live listings (first), live wide books and charts (person), and account copies (room/person) all go through with zero wait.
   const [liveBook, liveChart, liveCopy] = [vi.fn(), vi.fn(), vi.fn()];
@@ -148,12 +148,24 @@ it('keeps replay lookups on their own small budget behind live traffic and drops
   const report = line.report();
   expect(report.person.waitedMs).toBe(0);
   expect(report.first.waitedMs).toBe(0);
-  expect(report.replay.weight).toBe(240);
+  expect(report.replay.weight).toBe(360);
 
   // Cancelling all remaining queued replay requests removes them immediately so they spend zero weight in the next minute.
-  for (const c of controllers.slice(12)) c.abort();
+  for (const c of controllers.slice(18)) c.abort();
   await vi.advanceTimersByTimeAsync(65_000);
-  expect(replaySent).toBe(12);
+  expect(replaySent).toBe(18);
   expect(line.report()).toMatchObject({ replay: { asked: 0, weight: 0 }, waiting: 0 });
   line.close();
+});
+
+it('bypasses the per-minute weight throttle only when unpaced is enabled for offline test markets', async () => {
+  const unpaced = new InfoLine(fetchImpl, Date.now, true);
+  const done: Promise<unknown>[] = [];
+  for (let i = 0; i < 30; i += 1) {
+    done.push(unpaced.ask({ type: 'metaAndAssetCtxs', dex: '' }, 'later').answer);
+  }
+  await Promise.all(done);
+  // 30 reads x 20 weight = 600 > MOST_WEIGHT.later (400), yet all 30 complete with zero wait when unpaced.
+  expect(unpaced.report().later).toEqual({ asked: 30, weight: 600, waitedMs: 0 });
+  unpaced.close();
 });

@@ -2,6 +2,13 @@ import type { Dec, Market, Quote, Side } from '../plug.ts';
 import { cmp, div, isDec, min, mul, sub } from './dec.ts';
 import { usualStop } from './usual-stop.ts';
 
+// With no position or explicit leverage, start Loss at the same leverage as the desk.
+export const LOSS_LEVERAGE = '1';
+export const LOSS_SHARES = [
+  ['0.5%', '0.005'],
+  ['1%', '0.01'],
+  ['2%', '0.02'],
+] as const;
 export const LOSS_QUESTION = 'How much can you lose?';
 export const NO_RANGE = 'Waiting for the day’s price range. You can set a stop yourself.';
 

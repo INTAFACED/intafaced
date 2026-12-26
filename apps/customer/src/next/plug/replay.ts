@@ -221,10 +221,15 @@ export type ReplayFrom = { readonly address: string } | { readonly book: string 
 
 export type ReplayCallResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly words: string };
 
+export interface ReplayLookupOptions {
+  readonly onProgress?: (phase: string) => void;
+  readonly signal?: AbortSignal;
+}
+
 export interface ReplayPart {
   scenarios(): Promise<ReplayCallResult<readonly ReplayScenarioSummary[]>>;
   scenario(scenarioId: string): Promise<ReplayCallResult<ReplayScenarioPublic>>;
-  fromAddress(from: ReplayFrom): Promise<ReplayCallResult<ReplayAddressResult>>;
+  fromAddress(from: ReplayFrom, opts?: ReplayLookupOptions): Promise<ReplayCallResult<ReplayAddressResult>>;
   run(args: {
     readonly scenarioId: string;
     readonly decisionB: ReplayDecision;

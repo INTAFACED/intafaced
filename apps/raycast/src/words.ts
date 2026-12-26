@@ -13,21 +13,35 @@ export const clock = (at: number): string => new Date(at).toLocaleTimeString([],
 /** Said on every screen: what an address alone can't tell. */
 const ONLY =
   'This only sees your trades on Hyperliquid. Your safe money and your bills are in the INTAFACED app. Beta accounts can’t be shown here.';
-const foot = (told: Told, more = ''): string => `---\n\nChecked at ${clock(told.at)}. ${more}${ONLY}`;
+const foot = (told: Told): string => `---\n\nChecked at ${clock(told.at)}. ${ONLY}`;
+
+/** The app's search puts its parts into one line. Here each stands alone, as a sentence. */
+export const ended = (words: string): string => {
+  const whole = `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  return /[.!?]$/.test(whole) || !whole.includes(' ') ? whole : `${whole}.`;
+};
 
 export function safeText(told: Told): string {
   const { safe } = told;
   return [
-    `# ${plain(safe.words)}`,
-    `**${plain(safe.why)}**`,
-    ...(safe.todo === null ? [] : [plain(safe.todo)]),
-    foot(told, safe.is === 'yes' ? 'It counts for the next 24 hours, if you change nothing. ' : ''),
+    `# ${plain(ended(safe.words))}`,
+    ...(safe.why === '' ? [] : [`**${plain(ended(safe.why))}**`]),
+    ...(safe.todo === null ? [] : [plain(ended(safe.todo))]),
+    ...(safe.is === 'yes' && told.have.total !== null ? [`You have ${plain(told.have.total)} there now.`] : []),
+    foot(told),
   ].join('\n\n');
 }
 
+/** For the card and the menu bar: the answer and its reason in two lines, with the time it was true. */
+export function shortly({ safe, at }: Told): readonly [title: string, below: string] {
+  const good = safe.is === 'yes';
+  const title = good || safe.why === '' ? safe.words : `${safe.words}: ${safe.why}`;
+  return [title, `${good && safe.why !== '' ? `${ended(safe.why)} ` : ''}Checked at ${clock(at)}.`];
+}
+
 export function hurtText(told: Told): string {
-  const { list, words } = told.hurt;
-  return [`# ${plain(words)}`, ...list.map((one, i) => `${i + 1}. ${plain(one.words)}`), foot(told)].join('\n\n');
+  const { lines, words } = told.hurt;
+  return [`# ${plain(words)}`, ...lines.map((one, i) => `${i + 1}. ${plain(one)}`), foot(told)].join('\n\n');
 }
 
 export function haveText(told: Told): string {

@@ -7,6 +7,7 @@ import { dangersOf } from '../../../customer/src/next/live/risk/dangers';
 import { ownOf } from '../../../customer/src/next/live/risk/own.testkit';
 import type { Reading } from '../../../customer/src/next/night';
 import { factsOf } from '../../../customer/src/next/night/facts';
+import { NONE, judge } from '../../../customer/src/next/night/judge';
 import { Exchange, KINDS, NOW, random } from '../../../customer/src/next/night/storm.testkit';
 import { DAY, maintenance, mul, parse, type Rules } from '../../../customer/src/next/night/sums';
 import { aroundOf } from './account';
@@ -114,7 +115,9 @@ describe('what can hurt me', () => {
       const facts = factsOf({ ...reading, until: NOW + DAY, known: new Set() });
       const mine = aroundOf(reading, facts);
       // What only the app knows is the same on both sides here: the account itself is what is compared.
-      expect(tell(reading).hurt.list).toEqual(dangersOf({ ...mine, account: { ...app, orders: [], protections: null } }));
+      const { hurt } = tell(reading);
+      for (const line of hurt.lines) expect(line).not.toMatch(/≈|equity|liquidation|funding|0%\./i);
+      expect(hurt.list).toEqual(dangersOf({ ...mine, account: { ...app, orders: [], protections: null } }));
     });
 });
 
@@ -127,33 +130,49 @@ const bare = (line: string) => line.replace(/ (?:One more thing is|\d+ more thin
 const SHARED_UNPROTECTED =
   /^.+ (?:has no stop|stop comes after liquidation|stop only covers .+)\. (?:Its worst day this year|A 10% (?:fall|rise)|What (?:a bad move|the rest) would cost)/;
 
+const valueOf = (x: Exchange) => x.held.reduce((all, { size, mark }) => all + Math.abs(size) * mark, 0);
+const stopsOf = (x: Exchange) => {
+  const facts = factsOf({ ...x.reading(), until: NOW + DAY, known: new Set() });
+  return -Number(judge(facts, NONE, { ears: false, rings: false }).answer.worth.hit);
+};
+/** The search takes the first sentence. */
+const firstOf = (line: string) => line.split(/[.!?](?:\s|$)/)[0]!;
+
 describe('am I safe', () => {
   for (const kind of KINDS)
     it(`says the same as the app: ${kind}`, () => {
       const seen = { yes: 0, no: 0, 'cant tell': 0 };
       const wrong: unknown[] = [];
+      let staked = 0;
       for (let i = 0; i < 200; i += 1) {
         const x = random(kind);
         const { safe, hurt } = tell(x.reading(), ['run by another account']);
+        // The night adds the stops up by itself, without fees. The two sums never saw each other.
+        const said = /drops by about \$([\d,.]+) from here/.exec(safe.words)?.[1];
+        if (said !== undefined) {
+          const [mine, hit] = [Number(said.replace(/,/g, '')), stopsOf(x)];
+          if (mine < hit || mine > hit * 1.0001 + valueOf(x) * 0.0006 + 1) wrong.push({ i, mine, hit });
+          staked += 1;
+        }
         const app = walkOf(ownOf(x));
         // The app doesn't read the money of a list somebody else runs. Everybody can, so here such an account gets an answer.
         if (OTHER_LIST.test(app.line) && x.held.some(({ id, shared }) => shared && id.includes(':'))) continue;
         seen[safe.is] += 1;
-        const same = bare(app.line) === bare(safe.why);
+        const same = bare(firstOf(app.line)) === bare(safe.why);
         // Unprotected trades share the exact same worst-day / 10%-fallback sentence across Home, desk, search line, and Raycast.
         const sharedUnprotected = safe.is === 'no' && SHARED_UNPROTECTED.test(safe.why);
         // A trade without a whole stop is a no here, also where nobody can close it by force: ⌘K in the app puts it first in the same way.
-        const danger = safe.is === 'no' && (hurt.list.some(({ words }) => words === safe.why) || sharedUnprotected);
+        const danger = safe.is === 'no' && (hurt.list.some(({ words }) => firstOf(words) === safe.why) || sharedUnprotected);
         const right =
           app.is === 'go'
-            ? (safe.is === 'yes' && same) || danger
+            ? safe.is === 'yes' || danger
             : app.is === 'not yet'
               ? safe.is === 'no' && (same || sharedUnprotected || bookIsShort(x))
               : (safe.is === 'cant tell' && (same || bookIsShort(x))) || danger;
         if (!right) wrong.push({ i, safe, app });
       }
       expect(wrong).toEqual([]);
-      expect(Math.min(seen.yes, seen.no)).toBeGreaterThan(0);
+      expect(Math.min(seen.yes, seen.no, staked)).toBeGreaterThan(0);
     });
 
   it('uses the exact same unprotected-trade sentence as Home, desk, and search line (with and without daily history)', () => {
@@ -165,11 +184,11 @@ describe('am I safe', () => {
     const reading = x.reading();
     const withHistory = tell(reading, [], { 'BTC-PERP': { down: '0.1402', up: '0.185' } });
     expect(withHistory.safe.is).toBe('no');
-    expect(withHistory.safe.why).toBe('BTC has no stop. Its worst day this year would cost you $2,050.');
+    expect(withHistory.safe.why).toBe('BTC has no stop. Its worst day this year would cost you $2,050');
 
     const withoutHistory = tell(reading);
     expect(withoutHistory.safe.is).toBe('no');
-    expect(withoutHistory.safe.why).toBe('BTC has no stop. A 10% fall would cost you $1,462.');
+    expect(withoutHistory.safe.why).toBe('BTC has no stop. A 10% fall would cost you $1,462');
   });
 
   // Catches: a yes that stands on something nobody read.

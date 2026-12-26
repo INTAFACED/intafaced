@@ -14,6 +14,8 @@ import type {
 import type {
   ReplayAddressResult,
   ReplayFrom,
+  ReplayLookupRequest,
+  ReplayLookupState,
   ReplayRunRequest,
   ReplayRunResult,
   ReplayScenarioPublic,
@@ -1871,6 +1873,8 @@ export interface UserVenue {
   replayScenario?(scope: string, scenarioId: string): Promise<AsOf<ReplayScenarioPublic | null>>;
   /** Builds a caller-scoped ten-minute replay from a public Hyperliquid address or borrowed book. */
   replayFromAddress?(scope: string, from: ReplayFrom): Promise<AsOf<ReplayAddressResult>>;
+  /** Non-blocking start, poll, or cancel for a caller-scoped public replay lookup with live progress words. */
+  replayLookup?(scope: string, req: ReplayLookupRequest): Promise<AsOf<ReplayLookupState | null>>;
   /** Runs two isolated in-memory practice engines over the exact same ten-minute market tape. */
   replayRun?(scope: string, request: ReplayRunRequest): Promise<AsOf<ReplayRunResult | null>>;
 }

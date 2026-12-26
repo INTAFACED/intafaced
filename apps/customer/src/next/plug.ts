@@ -520,6 +520,8 @@ export interface Danger {
   title?: string;
   /** Goes on after `cost`, and never without it: "if it falls 50%", "a day at this rate". */
   when?: string;
+  /** How far the price goes in that case: "-0.5" is a fall by half. Of `crash` and `one way` it is every price. Left out: `cost` hangs on no price, or it is there already. */
+  move?: Dec;
   /** `near liquidation`: how far the price still has to go, "0.091" is 9.1 %. There is a stop before it: without one the danger is `no stop`. */
   far?: Dec;
   /** `weekend`: when its price from outside comes back. Left out: nobody says. */

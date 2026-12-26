@@ -4,10 +4,25 @@ import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, stopOf, targetOf } from '
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
+import { oneLineOn } from '../../base/one-line.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
-import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import {
+  Face,
+  Sign,
+  cash,
+  many,
+  plain,
+  priced,
+  tone,
+  useAsset,
+  useKnown,
+  useMarket,
+  usePlug,
+  useStep,
+  type Step,
+} from '../columns/kit.tsx';
 import { personAt } from '../columns/called.tsx';
 import { marginRows } from '../columns/margin.ts';
 import { topUpRows } from '../columns/top-up.ts';
@@ -251,12 +266,16 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
+    safeOn = oneLineOn() && Boolean(plug.safeMoney),
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
     once = useRef(false),
     look = useReview<MoneyDraft, MoneyReviewed>(draft, (d) => money.review(d), state !== 'read', 0),
     { r, no, awake } = look,
     asks = useAsked(money, draft, r);
+  useKnown(safeOn ? plug.safeMoney?.status : undefined);
+  const safeDip = safeOn ? plug.safeMoney!.checkMove(draft) : null;
+  const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
   const v = r?.preview,
     { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
@@ -298,6 +317,9 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           return;
         }
         put('sent');
+        if (draft.do === 'move' && draft.from === 'trading' && (draft.to === 'wallet' || draft.to === 'spending')) {
+          plug.safeMoney?.markWinHandled();
+        }
         void sign(money, o.move).finally(() => afterLift(() => open({ k: 'move', id: o.move }, at)));
       },
       () => {
@@ -384,6 +406,14 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         </div>
       ) : null}
       <div className="hold-box nodrag">
+        {isDip && state === 'read' ? (
+          <div className="ph-safe-dip" role="status">
+            <p>{safeDip!.line!.words}</p>
+            <button type="button" className="ph-leave" onClick={() => open(null, at - 1)}>
+              {safeDip!.line!.button ?? 'Leave it'}
+            </button>
+          </div>
+        ) : null}
         {r && state === 'read' && must.missing ? <p className="s-waits">{must.missing}</p> : null}
         {retry && !bad && !(step && !r) ? (
           <button type="button" className="press s-again" onClick={() => void retry.start()}>
@@ -398,7 +428,13 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         {step && !r && !look.retired ? (
           <StepBar step={step} />
         ) : (
-          <Hold thumb off={!r || !ready || state !== 'read'} red={draft.do === 'send'} go={go}>
+          <Hold
+            thumb
+            off={!r || !ready || state !== 'read'}
+            red={draft.do === 'send'}
+            duration={isDip ? safeDip!.holdMs : undefined}
+            go={go}
+          >
             {state === 'sending'
               ? 'Sending…'
               : state === 'sent'

@@ -77,10 +77,38 @@ it('says the money to the cent and rounded down, the time, and what it can’t s
   const shown = await ask(async () => safe());
   if (shown.is !== 'told') throw new Error('no answer');
   expect(haveText(shown.told)).toContain('# $20.01\n');
-  expect(safeText(shown.told)).toMatch(/^# Yes\n/);
+  expect(safeText(shown.told)).toMatch(
+    /^# If your stop is hit, your account drops by about \$5\.\d\d from here\.\n\n\*\*A sudden jump can cost more\.\*\*\n\nYou have \$20\.01 there now\./,
+  );
   for (const text of [safeText, hurtText, haveText].map((say) => say(shown.told)))
     expect(text).toMatch(/Checked at \d.*Beta accounts can’t be shown here\.$/);
   expect(failedText('TEST')).toMatch(/^# I can’t tell/);
+});
+
+// Catches: words only a trader reads, and a figure that isn't the danger's own.
+it('says each danger in one plain sentence, in dollars alone', async () => {
+  await keepAddress(ME);
+  const x = new Exchange('person');
+  x.cash[''] = 2400;
+  x.held = [
+    { id: 'BTC', size: 0.05, mark: 88000, entry: 87200, leverage: 10, shared: true, own: 0, funding: 0, book: [[87990, 20]] },
+    { id: 'ETH', size: 1.5, mark: 3000, entry: 3040, leverage: 10, shared: true, own: 0, funding: 0, book: [[2999, 200]] },
+  ];
+  x.stops = [{ id: 'BTC', at: 85000, size: 0, whole: true, worst: 76500, type: 'market', time: 1, target: null }];
+  const shown = await ask(async () => {
+    const reading = x.reading();
+    // What the reader says: the dollars beside the lists, less the open profit of −20.
+    return { ...reading, account: { ...reading.account, terms: { ...reading.account.terms, dollars: 20n * 10n ** 18n } } };
+  });
+  if (shown.is !== 'told') throw new Error('no answer');
+  expect(shown.told.hurt.lines).toEqual([
+    'If ETH halves, you can lose about $2,250 of your $2,380, because it has no stop.',
+    'If every price falls 20%, you can lose about $1,050 of your $2,380.',
+    'If BTC falls 3.4%, its stop closes it and your account drops by about $152 from here.',
+  ]);
+  expect(safeText(shown.told)).toMatch(
+    /^# No\n\n\*\*ETH has no stop\.\*\*\n\nOn your ETH long, set a stop loss for the whole position at /,
+  );
 });
 
 it('a market named like a link stays text', () => {
