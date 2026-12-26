@@ -1349,21 +1349,15 @@ export function ExitForm({
                 : 'Set a target'
           }
           sub={
-            stops
-              ? [
-                  p.coin
-                    ? `${many(p.size, 6)} ${a?.symbol ?? id}`
-                    : [`${a?.symbol ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' '),
-                  stopFormLabel(p.coin ? 'coin' : p.side),
-                ]
+            p.coin
+              ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
+              : [`${stops ? (a?.symbol ?? id) : (a?.name ?? id)} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)]
                   .filter(Boolean)
-                  .join(' · ')
-              : p.coin
-                ? `${many(p.size, 6)} ${a?.symbol ?? id} you own`
-                : [`${a?.name ?? id} ${p.side} ${p.leverage}×`, placeOf(plug, a, market)].filter(Boolean).join(' ')
+                  .join(' ')
           }
           market={market}
         />
+        {stops ? <div className="f-kind">{stopFormLabel(p.coin ? 'coin' : p.side)}</div> : null}
         <label className={`f-amount${trouble?.weight === 'stops' ? ' wrong' : ''}`}>
           <span>{endLabel(what, up, !p.coin)}</span>
           <input

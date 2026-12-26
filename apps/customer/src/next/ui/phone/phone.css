@@ -3286,6 +3286,13 @@ body {
 }
 
 /* ---- the forms: one amount, what it costs and brings, the press at the bottom */
+.ph .f-kind {
+  margin-top: -2px;
+  padding: 0 var(--pad) 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--w3);
+}
 .ph .f-amount {
   display: flex;
   align-items: center;
