@@ -22,7 +22,6 @@ function busy(kept: KeptCandles | null = null) {
         waiting.push(() => answer(rows));
       }),
       sentMs: () => null,
-      sentMs: () => null,
       want() {},
     }),
     waitMs: () => 1_000,
