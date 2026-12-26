@@ -500,7 +500,7 @@ export function makeGroup() {
   function below() {
     const end = members.getBoundingClientRect().bottom,
       n =
-        innerWidth > 820
+        innerWidth > 1180
           ? [...members.querySelectorAll('[data-member]')].filter((x) => x.getBoundingClientRect().bottom > end + 8).length
           : 0;
     r.below.hidden = !n;

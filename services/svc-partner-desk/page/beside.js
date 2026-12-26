@@ -559,11 +559,7 @@ export function makeBeside() {
       'div.body',
       null,
       Can('Leader'),
-      h(
-        'p.told',
-        null,
-        'Before they join, they read who is paid, by the whole address, what it costs them, and what you can see of them: a number, how far they are, and about what they bring in.',
-      ),
+      h('p.told', null, 'Before they join, they read who leads, who is paid, what it costs them and what you see of them.'),
     ),
   );
 
