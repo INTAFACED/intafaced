@@ -1,6 +1,6 @@
 /* oxlint-disable typescript/no-explicit-any -- what a browser's tree gives back has no type here */
 import { build } from 'esbuild';
-import { webcrypto } from 'node:crypto';
+import { createHash, webcrypto } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import type { Assessed } from './assess.js';
@@ -30,6 +30,12 @@ const {
     },
   ],
 });
+/** As a browser has it. But the sum of a file is there at once: a real one is made on another thread, on a slow machine only after the page has come to rest. */
+const crypto = {
+  randomUUID: () => webcrypto.randomUUID(),
+  getRandomValues: (bytes: Uint8Array) => webcrypto.getRandomValues(bytes),
+  subtle: { digest: async (_: string, bytes: Uint8Array) => new Uint8Array(createHash('sha256').update(bytes).digest()).buffer },
+};
 const NAMES = [
   'window',
   'document',
@@ -78,7 +84,7 @@ export class Page {
     window.HTMLElement.prototype.scrollIntoView = () => undefined;
     const soon = (what: () => void): unknown => page.waiting.push(what);
     const matchMedia = (): object => ({ matches: false, addEventListener: () => undefined });
-    const ours = [page.fetch, matchMedia, window.addEventListener.bind(window), webcrypto, soon];
+    const ours = [page.fetch, matchMedia, window.addEventListener.bind(window), crypto, soon];
     await run(...NAMES.map((name) => Reflect.get(window, name)), ...ours);
     await page.rest();
     return page;
