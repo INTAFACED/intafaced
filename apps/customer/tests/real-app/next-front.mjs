@@ -112,6 +112,12 @@ export async function secondDesk(page, privateKey) {
   await connect.click({ timeout: 30_000 });
 }
 
+/**
+ * TEST dollars for a draft that is never sent. A ticket starts at 1x, so it has to fit into what is free: $1,000 on the simulator, but on the
+ * daily run's wallet what is left beside an open trade ($70 on 26 December), and Review stays asleep over an amount that doesn't fit.
+ */
+const DRAFT = process.env.HL_VENUE_LIVE === '1' ? '20' : '100';
+
 export async function readyToTrade(page) {
   const granted = new Set();
   // Where the review will stand, the ticket puts the one step that is missing. A review that can be pressed is the yes:
@@ -137,7 +143,7 @@ export async function readyToTrade(page) {
     if (await ready.isVisible()) return;
     if (!sized && (await empty.isVisible())) {
       await sizeIn(ticket(page), 'quote');
-      await field(ticket(page), 'Size').fill('100');
+      await field(ticket(page), 'Size').fill(DRAFT);
       sized = true;
       continue;
     }

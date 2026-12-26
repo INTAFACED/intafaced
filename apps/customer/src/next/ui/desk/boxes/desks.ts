@@ -29,8 +29,13 @@ export type Link = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export interface Box {
   kind: string;
   link: Link;
+  /** A small chart that has none here shows what the desk finds for it (`filled`). */
   market: MarketId | null;
   chosen: unknown;
+  /** A person chose this market. Without it, one that stands in a ready desk came from us, and may change with the market in front. */
+  hand?: true;
+  /** Only while it stands on the screen: the desk found `market` for it, and this is what the layout itself holds. */
+  kept?: MarketId | null;
 }
 export type Boxes = Readonly<Record<Id, Box>>;
 export interface Desk {
@@ -101,7 +106,7 @@ const row = (...parts: [Node, number][]): Node => ({ dir: 'row', parts: parts.ma
 const col = (...parts: [Node, number][]): Node => ({ dir: 'col', parts: parts.map((p) => p[0]), sizes: parts.map((p) => p[1]) });
 
 /** The approved desk, for the space it gets. `w` and `h` are the desk without the bars above and below it. */
-export function ready(which: Ready, w: number, h: number, kinds: Kinds, top: readonly MarketId[] = []): Desk {
+export function ready(which: Ready, w: number, h: number, kinds: Kinds): Desk {
   const vw = w + 8,
     vh = h + 62,
     wide = w >= 1850,
@@ -171,7 +176,7 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds, top: rea
     // What is open stands beside the market in front, each with its entry, its stop and its candles.
     const many = w >= 3000 ? 6 : wide ? 3 : 2,
       near = [2, 3, 4, 5, 6, 7].slice(0, many).map((i) => `chart${i}`);
-    near.forEach((id, i) => use(id, { link: 0, market: top.filter((m) => m !== 'BTC-PERP')[i] ?? null, chosen: { step: '15m' } }));
+    near.forEach((id) => use(id, { link: 0, chosen: { step: '15m' } }));
     const beside: Node = { ...(grid(near, w >= 3000 ? 2 : 1, (i) => `near${i}`) as Split) };
     const share = w >= 3000 ? 980 : wide ? 470 : 380;
     const market = col(bar, [
@@ -196,7 +201,7 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds, top: rea
     // Beside the main one: two below it and four at the right, one and two, only the two, or none.
     const [below, right] = ultra ? [2, 4] : seen ? [1, 2] : beside >= 880 ? [0, 2] : [0, 0];
     const near = Array.from({ length: below + right }, (_, i) => `chart${i + 2}`);
-    near.forEach((id, i) => use(id, { link: 0, market: top.filter((m) => m !== 'BTC-PERP')[i] ?? null, chosen: { step: '15m' } }));
+    near.forEach((id) => use(id, { link: 0, chosen: { step: '15m' } }));
     const side = col([tabs('account', 'account1'), 183], [tabs('watch', 'watchlist1'), BIG]);
     const under = near.slice(0, below),
       left = under.length ? col([chart, 610], [grid(under, below, (i) => `near${i}`), 390]) : chart;
@@ -245,12 +250,7 @@ export function ready(which: Ready, w: number, h: number, kinds: Kinds, top: rea
     const steps: Step[] = ['1d', '4h', '1h', '15m'],
       n = [1, 2, 3, 4];
     for (const i of n)
-      use(
-        `chart${i}`,
-        which === 'frames'
-          ? { chosen: { step: steps[i - 1] } }
-          : { link: i === 1 ? 1 : 0, market: i === 1 ? null : (top.filter((m) => m !== top[0])[i - 2] ?? null), chosen: { step: '15m' } },
-      );
+      use(`chart${i}`, which === 'frames' ? { chosen: { step: steps[i - 1] } } : { link: i === 1 ? 1 : 0, chosen: { step: '15m' } });
     tree = under(
       col(bar, [
         grid(
@@ -284,6 +284,41 @@ export function suit(tree: Node, w: number, h: number, boxes: Boxes, kinds: Kind
   const know = knows(boxes, kinds);
   return fits(tree, w, h, know, comfort) ? tree : fold(tree, w, h, know, (id) => boxes[id]?.kind ?? '');
 }
+
+// ---------------------------------------------------------------- what the small charts show
+
+const small = (b: Box): boolean => b.kind === 'chart' && b.link === 0;
+export interface Shows {
+  /** What is open here, the largest first, and then the most traded. */
+  top: readonly MarketId[];
+  main: MarketId | null;
+  /** Somebody else's account: what was chosen for the own one says nothing here, only what was picked since. */
+  lent?: ReadonlyMap<Id, MarketId>;
+}
+/** Every small chart nobody chose a market for shows the next of `top`: never the one in front, and never one that stands there already. */
+export function filled(d: Desk, { top, main, lent }: Shows): Desk {
+  const of = (id: Id, b: Box): MarketId | null => (lent ? (lent.get(id) ?? null) : b.market),
+    all = Object.entries(d.boxes).filter(([, b]) => small(b)),
+    taken = new Set([main, ...all.map(([id, b]) => of(id, b))]),
+    next = top.filter((m) => !taken.has(m));
+  const now = all.flatMap(([id, b]) => {
+    const market = of(id, b) ?? next.shift() ?? null;
+    return market === b.market ? [] : [[id, { ...b, market, kept: b.market }] as const];
+  });
+  return now.length ? { ...d, boxes: { ...d.boxes, ...Object.fromEntries(now) } } : d;
+}
+/** The same box with the market it shows as its own from now on. */
+export function itsOwn(b: Box): Box {
+  const { kind, link, market, chosen, hand } = b;
+  return { kind, link, market, chosen, ...(hand ? { hand } : {}) };
+}
+/** The desk as the layout holds it. */
+export const asKept = (d: Desk): Desk => ({
+  ...d,
+  boxes: Object.fromEntries(
+    Object.entries(d.boxes).map(([id, b]) => [id, b.kept === undefined || !small(b) ? itsOwn(b) : { ...itsOwn(b), market: b.kept }]),
+  ),
+});
 
 // ---------------------------------------------------------------- how many charts
 
@@ -432,16 +467,16 @@ export const first = (): Desks => ({
 export const desksOn = (d: Desks): SetUp => d.all.find((s) => s.id === d.on) ?? d.all[0]!;
 
 /** The desk of a set-up as it stands in this space. */
-export function deskAt(s: SetUp, w: number, h: number, kinds: Kinds, top: readonly MarketId[] = []): Desk {
+export function deskAt(s: SetUp, w: number, h: number, kinds: Kinds): Desk {
   const width = widthOf(w),
     own = s.at[width];
   if (own) return { ...own, tree: suit(own.tree, w, h, own.boxes, kinds) };
-  if (s.made) return ready(s.made, w, h, kinds, top);
+  if (s.made) return ready(s.made, w, h, kinds);
   // Made on another screen: the nearest one, brought to this width.
   const here = WIDTHS.indexOf(width),
     near = WIDTHS.filter((x) => s.at[x]).sort((a, b) => Math.abs(WIDTHS.indexOf(a) - here) - Math.abs(WIDTHS.indexOf(b) - here))[0];
   const from = near && s.at[near];
-  return from ? { ...from, tree: suit(from.tree, w, h, from.boxes, kinds, true) } : ready('trading', w, h, kinds, top);
+  return from ? { ...from, tree: suit(from.tree, w, h, from.boxes, kinds, true) } : ready('trading', w, h, kinds);
 }
 
 const is = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -481,6 +516,7 @@ export function readDesk(x: unknown, kinds: Kinds): Desk | null {
       link: (typeof link === 'number' && [0, 1, 2, 3, 4, 5, 6].includes(link) ? link : 1) as Link,
       market: text(b['market']) ? b['market'] : null,
       chosen: b['chosen'] ?? undefined,
+      ...(b['hand'] === true ? { hand: true } : {}),
     };
   }
   const used = new Set<Id>(),
@@ -499,6 +535,11 @@ export function readDesk(x: unknown, kinds: Kinds): Desk | null {
   }
   return fixed ? { tree: fixed, boxes } : null;
 }
+/** In a ready desk a market nobody chose was ours, from the day the desk was kept. It is found anew. */
+const ours = (d: Desk): Desk => ({
+  ...d,
+  boxes: Object.fromEntries(Object.entries(d.boxes).map(([id, b]) => [id, small(b) && !b.hand ? { ...b, market: null } : b])),
+});
 /** Reads whatever is there. `hurt` says in words what could not be read; then the approved desk stands there instead. */
 export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}): { desks: Desks; hurt: string | null } {
   const base = first();
@@ -517,7 +558,7 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
         const raw = is(s['at']) ? s['at'][w] : undefined;
         if (raw === undefined) continue;
         const d = readDesk(raw, kinds);
-        if (d) at[w] = d;
+        if (d) at[w] = made ? ours(d) : d;
         else hurt ??= made ? `${name} was damaged. It stands as it came.` : `${name} was damaged.`;
       }
       if (made || Object.keys(at).length) out.push({ id: s['id'], name, made, at });
@@ -581,7 +622,7 @@ function fromBoard(b: Record<string, unknown>, i: number, kinds: Kinds): SetUp {
 
 export const save = (d: Desks, width: Width, desk: Desk): Desks => ({
   ...d,
-  all: d.all.map((s) => (s.id === desksOn(d).id ? { ...s, at: { ...s.at, [width]: desk } } : s)),
+  all: d.all.map((s) => (s.id === desksOn(d).id ? { ...s, at: { ...s.at, [width]: asKept(desk) } } : s)),
 });
 export const touched = (s: SetUp, width: Width): boolean => s.made !== null && s.at[width] !== undefined;
 /** Back to how it came, for this width. */
@@ -605,7 +646,7 @@ export function keepAs(d: Desks, name: string, width: Width, desk: Desk): Desks 
     [...d.all, ...d.gone].map((s) => s.id),
     'own-',
   );
-  return { ...d, on: id, all: [...d.all, { id, name: freeName(d, name), made: null, at: { [width]: desk } }] };
+  return { ...d, on: id, all: [...d.all, { id, name: freeName(d, name), made: null, at: { [width]: asKept(desk) } }] };
 }
 /** A name of its own makes a said desk one of theirs: the next one said doesn't take its place. */
 export function rename(d: Desks, id: string, name: string): Desks {

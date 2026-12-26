@@ -11,6 +11,7 @@
 import { questionsOn } from './account-question.ts';
 import { abs, cmp, mul, sub } from '../dec.ts';
 import type { Draft, Live, MarketId, Outcome, Plug, Refused, Reviewed, Time } from '../../plug.ts';
+import { visitAt } from '../../places.ts';
 import { ADDRESS, idea } from './lines.ts';
 import { Mine, type Shelf, shelfOf } from './mine.ts';
 import { did, forgetDid, lastDid, undoOf } from './did.ts';
@@ -696,6 +697,8 @@ export class Command {
         void this.plug.look?.(d.address).then(
           (r) => {
             if ('refused' in r) this.host.told?.(r.words, false);
+            // The page they borrowed it from, as "Leave" does.
+            else if (r.back !== undefined) this.host.visit?.(visitAt(new URL(r.back, location.origin)));
           },
           () => this.host.told?.('That account can’t be read right now.', false),
         );

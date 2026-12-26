@@ -204,29 +204,32 @@ describe('am I safe', () => {
 
     const appBefore = walkOf(ownOf(x), worstDay);
     const rayBefore = tell(x.reading(), [], worstDay);
-    const btcStop = appBefore.stops?.['BTC-PERP'];
-    expect(btcStop).toBeDefined();
+    // ETH has the larger worst-day cost ($22 vs $21), so Raycast names ETH first with the exact same joint stop as the app.
+    const ethStop = appBefore.stops?.['ETH-PERP'];
+    expect(ethStop).toBeDefined();
     expect(rayBefore.safe.is).toBe('no');
-    expect(rayBefore.safe.todo).toContain(`at ${btcStop}.`);
+    expect(rayBefore.safe.market).toBe('ETH');
+    expect(rayBefore.safe.todo).toContain(`at ${ethStop}.`);
 
-    // Set BTC stop -> Raycast offers the exact same updated ETH stop as the app.
+    // Set ETH stop -> Raycast offers the exact same updated BTC stop as the app.
     x.stops = [
-      { id: 'BTC', at: Number(btcStop), size: 0, whole: true, worst: Number(btcStop) * 0.9, type: 'market', time: 1, target: null },
+      { id: 'ETH', at: Number(ethStop), size: 0, whole: true, worst: Number(ethStop) * 0.9, type: 'market', time: 1, target: null },
     ];
     const appMid = walkOf(ownOf(x), worstDay);
     const rayMid = tell(x.reading(), [], worstDay);
-    const ethStop = appMid.stops?.['ETH-PERP'];
-    expect(ethStop).toBeDefined();
+    const btcStop = appMid.stops?.['BTC-PERP'];
+    expect(btcStop).toBeDefined();
     expect(rayMid.safe.is).toBe('no');
-    expect(rayMid.safe.todo).toContain(`at ${ethStop}.`);
+    expect(rayMid.safe.market).toBe('BTC');
+    expect(rayMid.safe.todo).toContain(`at ${btcStop}.`);
 
-    // Set ETH stop -> both the app and Raycast say yes.
+    // Set BTC stop -> both the app and Raycast say yes.
     x.stops.push({
-      id: 'ETH',
-      at: Number(ethStop),
+      id: 'BTC',
+      at: Number(btcStop),
       size: 0,
       whole: true,
-      worst: Number(ethStop) * 0.9,
+      worst: Number(btcStop) * 0.9,
       type: 'market',
       time: 2,
       target: null,

@@ -25,7 +25,7 @@ const buy: Draft = {
 const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
 
 /** The exchange, with a switch for each step that makes it say nothing until it is let go. */
-function slow() {
+function slow(more: object = {}) {
   const x = exchange();
   /** True: always. A market: only about that one. */
   const quiet: Record<'positions' | 'prepare' | 'submit' | 'builderFeeApproval' | 'protectionAgent', boolean | string> = {
@@ -54,7 +54,7 @@ function slow() {
     session: () => null,
     say: (words: string) => words,
   });
-  const tab = x.tab({ venue: () => venue, acting } as never);
+  const tab = x.tab({ venue: () => venue, acting, ...more } as never);
   return {
     x,
     tab,
@@ -286,4 +286,27 @@ it('is never told as not sent once it left: its page may be gone, and the exchan
   stop();
   await speaks();
   expect(one.answer).toMatchObject({ result: 'accepted', filled: '0.2' });
+});
+
+// Catches: right after a copy, "We can't see right now whether you agreed" while that was only on its way; and a review that takes a yes from anywhere
+// but the exchange's own answer to it.
+it('shows what was read ahead about our fee, says that it is reading it, and confirms nothing before its own answer', async () => {
+  let ahead: boolean | null = null;
+  const { x, tab, quiet, speaks } = slow({ feeAgreed: () => ahead });
+  quiet.builderFeeApproval = true;
+  tab.preview(buy);
+  await vi.advanceTimersByTimeAsync(100);
+  const account = () => tab.preview(buy).problems.filter((one) => one.field === 'account');
+  expect(account()).toMatchObject([{ words: 'Reading whether you agreed to our fee.', weight: 'stops', reading: true }]);
+  // Known either way, the figures stand. A no is said by the review, with its amount and the step to agree.
+  for (ahead of [false, true]) expect(account()).toEqual([]);
+
+  let said: unknown = null;
+  void tab.review(buy).then((now) => (said = now));
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(said).toBeNull();
+  x.state.feeAgreed = 'unread';
+  await speaks();
+  expect(said).toMatchObject({ refused: 'next.fee_unread', words: expect.stringMatching(/^We can't see right now/) });
+  expect(x.state.submits).toBe(0);
 });

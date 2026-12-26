@@ -14,6 +14,7 @@ import { answer } from './typed.ts';
 import { sendMoney } from './deeds.ts';
 import { answerQuestion, questionOf, sentence, type Question, type QuestionFacts } from './questions.ts';
 import { soundsLikeQuestion } from './question-words.ts';
+import { lookedAtAnswer } from './looked-at.ts';
 import type { Act, Row, Seen } from './rows.ts';
 
 const current = <T>(source?: Live<T>): T | null => {
@@ -146,6 +147,7 @@ function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | unde
       return [p.positions, p.orders];
     case 'stops':
     case 'liquidation':
+    case 'result':
       return [p.positions];
     case 'orders':
       return [p.orders];
@@ -300,6 +302,8 @@ export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null
   }
   if (primary?.intent === 'unknown') return read(s, primary);
   if (primary && !scoped(names, text)) {
+    const theirs = lookedAtAnswer(s.plug, primary, s.now());
+    if (theirs) return theirs;
     // Keep exact legacy reads (for example “what is my balance?” includes the wallet).
     if (['balance', 'result', 'fees', 'funding', 'withdrawable', 'liquidation'].includes(primary.intent) && answer(s, names, text))
       return null;

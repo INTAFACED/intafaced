@@ -210,7 +210,10 @@ async function toSomebody(page, owner) {
   await expect(amount).toBeFocused();
   await amount.fill(WITHDRAWN);
   // A wallet that holds dollars pays first, and earlier days left some in this one. It is read a moment after trading.
-  const fromTrading = page.getByRole('button', { name: 'Trading', exact: true });
+  // Only in the form: until the page knows who keeps the money, the card of the trading account has the same name, and opens that place instead.
+  const fromTrading = page
+    .getByRole('region', { name: 'Move, send, add', exact: true })
+    .getByRole('button', { name: 'Trading', exact: true });
   const asksFrom =
     exchange.live &&
     (await fromTrading.waitFor({ timeout: 45_000 }).then(

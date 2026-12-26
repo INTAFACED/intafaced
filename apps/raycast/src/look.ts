@@ -13,13 +13,11 @@ import type { Notes } from './notes';
 
 export interface Seen {
   readonly reading: Reading;
-  /** The worst day of the primary coin that was asked for, in the past year. Null: nobody asked, or it couldn't be read. */
-  readonly worstDay: WorstDayMove | null;
-  /** Worst day for every bare coin that shares the same money, when requested. */
-  readonly worstDays?: Readonly<Record<string, WorstDayMove>>;
+  /** The worst day in the past year of each coin that was asked for. Missing: it couldn't be read, or not yet. */
+  readonly worstDays: ReadonlyMap<string, WorstDayMove>;
 }
 /** It refuses when a part of the account never came, and never fills a gap. */
-export type Look = (address: string, notes: Notes, coinOf: (reading: Reading) => string | readonly string[] | null) => Promise<Seen>;
+export type Look = (address: string, notes: Notes, coinsOf: (reading: Reading) => readonly string[]) => Promise<Seen>;
 
 const AGAIN = 300_000;
 const YEAR = 365 * 86_400_000;
@@ -27,8 +25,10 @@ const LISTEN = 250;
 const ON_ITS_WAY = 1_500;
 /** The sentence has its own words for a history that doesn't come. */
 const HISTORY_MOST = 5_000;
+/** So many histories in one look. Somebody with more trades gets the rest with the next ones, and enough of the minute is left to ask again. */
+const HISTORIES = 4;
 
-export const look: Look = async (address, notes, coinOf) => {
+export const look: Look = async (address, notes, coinsOf) => {
   const exchange = new Exchange({ thrift: notes });
   const source = follow(exchange, address);
   let done = () => {};
@@ -49,16 +49,9 @@ export const look: Look = async (address, notes, coinOf) => {
         clearInterval(every);
       };
     });
-    const wanted = coinOf(reading);
-    const coins = wanted === null ? [] : typeof wanted === 'string' ? [wanted] : [...new Set(wanted)];
-    const worstDays: Record<string, WorstDayMove> = {};
-    for (const coin of coins) {
-      const move = await worstDayOf(exchange, notes, reading, coin);
-      if (move !== null) worstDays[coin] = move;
-    }
-    const worstDay = coins.length > 0 ? (worstDays[coins[0]!] ?? null) : null;
+    const worstDays = await worstDaysOf(exchange, notes, reading, coinsOf(reading));
     if (notes.short === 'busy') throw new Error('busy');
-    return { reading, worstDay, ...(Object.keys(worstDays).length > 0 ? { worstDays } : {}) };
+    return { reading, worstDays };
   } finally {
     done();
     source.close();
@@ -66,13 +59,34 @@ export const look: Look = async (address, notes, coinOf) => {
   }
 };
 
-async function worstDayOf({ reader }: Exchange, notes: Notes, { look }: Reading, coin: string): Promise<WorstDayMove | null> {
+/** The first of them is asked for first, and may be the only one this minute still has room for. */
+async function worstDaysOf(exchange: Exchange, notes: Notes, reading: Reading, coins: readonly string[]): Promise<Seen['worstDays']> {
+  let left = HISTORIES;
+  const all = await Promise.all(
+    coins.map(async (coin): Promise<[string, WorstDayMove | null]> => {
+      const { move, again } = keptOf(notes, reading, coin);
+      return [coin, again && left-- > 0 ? await worstDayOf(exchange, notes, reading, coin, move) : move];
+    }),
+  );
+  return new Map(all.filter((one): one is [string, WorstDayMove] => one[1] !== null));
+}
+
+function keptOf(notes: Notes, { look }: Reading, coin: string): { move: WorstDayMove | null; again: boolean } {
   const { at, move: kept } = notes.worstDay(coin) ?? { at: 0, move: null };
   const today = look.live(coin)?.change ?? null;
   // Today may be the worst one. Then it is read again, as often as the app does.
   const was = today === null || kept === null ? null : today < 0n ? kept.down : kept.up;
   const isWorse = today !== null && was !== null && cmp(text(today < 0n ? -today : today), was) > 0;
-  if (kept !== null && (!isWorse || look.now - at < AGAIN)) return kept;
+  return { move: kept, again: kept === null || (isWorse && look.now - at >= AGAIN) };
+}
+
+async function worstDayOf(
+  { reader }: Exchange,
+  notes: Notes,
+  { look }: Reading,
+  coin: string,
+  kept: WorstDayMove | null,
+): Promise<WorstDayMove | null> {
   let late: NodeJS.Timeout | undefined;
   try {
     const days = await Promise.race([

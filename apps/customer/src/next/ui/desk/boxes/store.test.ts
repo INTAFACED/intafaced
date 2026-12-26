@@ -52,3 +52,76 @@ test('a new ready desk is offered at the end, and everybody stays on the desk th
   expect(desks.all.map((s) => s.id)).toEqual([...older.all.map((s) => s.id), 'flow']);
   expect(READY.at(-1)).toBe('flow');
 });
+
+// ---- what the small charts show
+const small = (store: Store) =>
+  Object.values(store.read().desk.boxes)
+    .filter((b) => b.kind === 'chart' && b.link === 0)
+    .map((b) => b.market);
+const trades = ['ANT', 'HYPE', 'BTC', 'ETH', 'SOL'];
+const charts = (kept = account(null), top = () => trades) => {
+  const store = new Store(kinds, kept, undefined, top, undefined, 'open');
+  store.meet(true);
+  return store;
+};
+
+// Catches: the coin of the big chart a second time beside it while another open trade has no chart (seen on a borrowed account with ANT, HYPE and BTC).
+test('the small charts show the other open trades, the largest first, and never the coin of the big chart', () => {
+  const store = charts();
+  store.face('ANT');
+  expect(small(store)).toEqual(['HYPE', 'BTC']);
+  store.face('BTC');
+  expect(small(store)).toEqual(['ANT', 'HYPE']);
+  store.face('SOL');
+  expect(small(store)).toEqual(['ANT', 'HYPE']);
+});
+
+test('a chart somebody chose keeps its market, also after a reload, and the other one goes on by itself', () => {
+  const kept = account(null),
+    store = charts(kept);
+  store.face('ANT');
+  store.market('chart2', 'ETH');
+  expect(small(store)).toEqual(['ETH', 'HYPE']);
+  store.face('HYPE');
+  const again = charts(kept);
+  again.face('HYPE');
+  expect(small(again)).toEqual(['ETH', 'ANT']);
+});
+
+// Catches: opening a tab keeps the whole desk, and with it the markets we had found that day.
+test('a desk that was only kept for its tabs finds its markets anew, also one that was kept before', () => {
+  const kept = account(null),
+    store = charts(kept);
+  store.face('ANT');
+  store.show('orders1');
+  const again = charts(kept, () => ['LIT', 'ANT', 'BTC']);
+  again.face('ANT');
+  expect(small(again)).toEqual(['LIT', 'BTC']);
+
+  const old = JSON.parse(JSON.stringify(kept.read())).value;
+  for (const s of old.all)
+    for (const d of Object.values<{ boxes: object }>(s.at)) Object.assign(d.boxes, { chart2: { kind: 'chart', link: 0, market: 'ANT' } });
+  const before = charts(account(old));
+  before.face('ANT');
+  expect(small(before)).toEqual(['HYPE', 'BTC']);
+});
+
+// Catches: somebody else's account changes the layout a person keeps for their own.
+test('on a borrowed account every small chart shows its trades, and nothing picked there reaches their own desk', () => {
+  const kept = account(null),
+    own = charts(kept);
+  own.face('ANT');
+  own.market('chart2', 'ETH');
+  const mine = JSON.stringify(kept.read());
+
+  const lent = charts(kept, () => ['HYPE', 'LIT', 'SOL', 'BTC']);
+  lent.face('HYPE', true);
+  expect(small(lent)).toEqual(['LIT', 'SOL']);
+  lent.market('chart3', 'XRP');
+  expect(small(lent)).toEqual(['LIT', 'XRP']);
+  expect(JSON.stringify(kept.read())).toBe(mine);
+  lent.show('orders1');
+  const back = charts(kept);
+  back.face('ANT');
+  expect(small(back)).toEqual(['ETH', 'HYPE']);
+});
