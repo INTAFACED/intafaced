@@ -719,8 +719,8 @@ export class PracticeEngine {
   }
 
   /** What an order at the market gets, once `far` is read for it. */
-  protected reach(m: Market, want: Parameters<typeof walkBook>[1], far: FarBooks, taken: ReadonlyMap<string, Amount> = new Map()): Level[] {
-    return walkBook(this.against(m, want.side, far), want, taken);
+  protected reach(m: Market, { far, ...want }: Parameters<typeof walkBook>[1] & { readonly far?: FarBooks }): Level[] {
+    return walkBook(this.against(m, want.side, far), want, new Map());
   }
 
   /**
@@ -728,20 +728,27 @@ export class PracticeEngine {
    * needs more than half of what is near (the book moves meanwhile) the joined books are read. Without them it gets what is near, as before.
    */
   protected async farFor(orders: readonly PlaceUserOrderIntent[]): Promise<FarBooks> {
-    const large = orders.filter(({ symbol, type, trigger, side, price, amount }) => {
+    const large = new Set<Market>();
+    for (const { symbol, type, trigger, side, price, amount } of orders) {
       const m = type === 'market' && !trigger ? this.traded.get(tradedAs(symbol)) : undefined;
-      if (!m?.book || m.away) return false;
+      if (!m?.book || m.away) continue;
       const last = this.against(m, side).at(-1);
-      if (!last || (side === 'buy' ? compare(last.price, price) >= 0 : compare(last.price, price) <= 0)) return false;
-      const want = add(amount, amount);
-      return this.reach(m, { side, limit: price, size: want }, new Map()).reduce((sum, t) => add(sum, t.size), ZERO) < want;
-    });
-    const markets = [...new Set(large.map(({ symbol }) => tradedAs(symbol)))];
-    const read = await Promise.all(markets.map(async (symbol) => [symbol, await this.joinedBooks(this.traded.get(symbol)!)] as const));
-    return new Map(read);
+      if (!last || (side === 'buy' ? compare(last.price, price) >= 0 : compare(last.price, price) <= 0)) continue;
+      const size = add(amount, amount);
+      if (this.reach(m, { side, limit: price, size }).reduce((sum, t) => add(sum, t.size), ZERO) < size) large.add(m);
+    }
+    const far = new Map<string, readonly FarBook[]>();
+    await Promise.all(
+      [...large].map(async (m) => {
+        const joined = await this.joinedBooks(m);
+        if (joined) far.set(m.symbol, joined);
+      }),
+    );
+    return far;
   }
 
-  private async joinedBooks({ coin }: Market): Promise<readonly FarBook[]> {
+  /** Null: they didn't come in time. */
+  private async joinedBooks({ coin }: Market): Promise<readonly FarBook[] | null> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, refuse) => {
       timer = setTimeout(() => refuse(new Error(`no answer within ${FAR_BOOK_MS} ms`)), FAR_BOOK_MS);
@@ -751,7 +758,7 @@ export class PracticeEngine {
       return (await Promise.race([Promise.all(read), late])).map(({ bids, asks }) => ({ bids: levelsOf(bids), asks: levelsOf(asks) }));
     } catch (error) {
       this.warn(`a large order got only the nearest steps of ${coin}: ${error instanceof Error ? error.message : String(error)}`);
-      return [];
+      return null;
     } finally {
       clearTimeout(timer);
     }

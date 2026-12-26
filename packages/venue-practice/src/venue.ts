@@ -969,7 +969,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const held = this.closable(state, intent);
     const amount = intent.reduceOnly ? min(intent.amount, held) : intent.amount;
     const rests = intent.type !== 'market' && intent.timeInForce !== 'IOC';
-    const takes = this.reach(m, { side, limit: price, size: amount }, far);
+    const takes = this.reach(m, { side, limit: price, size: amount, far });
     const posted = intent.timeInForce === 'ALO';
     // One that waits for its price is worked out as if all of it filled at its own price then.
     const now: readonly Part[] = waits && intent.trigger ? [{ price, size: amount, mark: intent.trigger.price }] : posted ? [] : takes;
@@ -1039,7 +1039,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     { intent, coin, far }: { readonly intent: PlaceUserOrderIntent; readonly coin: string; readonly far: FarBooks },
   ): VenueOrderPreview {
     const { side, price, amount } = intent;
-    const takes = intent.timeInForce === 'ALO' ? [] : this.reach(m, { side, limit: price, size: amount }, far);
+    const takes = intent.timeInForce === 'ALO' ? [] : this.reach(m, { side, limit: price, size: amount, far });
     const sumBy = (of: (t: Level) => Amount, over: readonly Level[] = takes) => over.reduce((sum, t) => add(sum, of(t)), ZERO);
     const filled = sumBy((t) => t.size);
     const { coinTaker, coinMaker } = tierAt(volumeOf(state.volume, this.clock()));
