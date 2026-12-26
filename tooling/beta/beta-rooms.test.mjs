@@ -105,7 +105,8 @@ test("a room gets nothing of the beta's own, and nobody can point it anywhere el
     const own = envOf(one, { paths, dbPort: 18460, env });
     assert.equal(own.TURNKEY_API_PRIVATE_KEY, undefined);
     assert.equal(own.HTTP_HOST, '127.0.0.1');
-    assert.equal(own.APP_ENV, 'staging');
+    // `dev` belongs to a chain of this machine alone, and to no room that stands on a real network.
+    assert.equal(own.APP_ENV, one.practice?.settings.APP_ENV ?? 'staging');
     assert.equal(own[one.door], '127.0.0.1');
     const url = new URL(own.DATABASE_URL);
     assert.equal(url.username, `svc_${one.schema}`);
@@ -146,7 +147,9 @@ test('a room that practises stands on a network of our own, on a database of its
   for (const one of ROOMS.filter((r) => r.practice)) {
     assert.equal(one.settings[one.practice.setting], 'on');
     const own = envOf(one, { paths, dbPort: 1, env: {} });
-    assert.equal(own.INTAFACED_BETA_POSTURE, 'test-networks');
+    // The word by which each service knows that it may practise here.
+    assert.ok(own.APP_ENV === 'dev' || (own.APP_ENV === 'staging' && own.INTAFACED_BETA_POSTURE === 'test-networks'), one.name);
+    for (const name of Object.keys(one.practice.files ?? {})) assert.ok(own[name].startsWith(paths.rooms), name);
     for (const [name, value] of Object.entries(one.practice.settings)) {
       assert.equal(own[name], value);
       if (/^https?:/.test(value)) assert.equal(new URL(value).hostname, '127.0.0.1');
@@ -155,7 +158,12 @@ test('a room that practises stands on a network of our own, on a database of its
     assert.equal(new URL(practiceUrl(one, { epoch: '20261227010203004', url })).pathname, `/practice_${one.schema}_20261227010203004`);
     fs.writeFileSync(path.join(paths.rooms, `${one.name}.env`), `${one.practice.setting}=\n`);
     const real = envOf(one, { paths, dbPort: 1, env: {} });
-    assert.equal(real.INTAFACED_BETA_POSTURE, undefined, 'blank on the box brings the real test network back');
+    assert.deepEqual(
+      [real.APP_ENV, real.INTAFACED_BETA_POSTURE],
+      ['staging', undefined],
+      'blank on the box brings the real test network back',
+    );
+    for (const name of Object.keys(one.practice.files ?? {})) assert.ok(!real[name], `${name} belongs to practice`);
     for (const [name, value] of Object.entries(one.practice.settings)) assert.notEqual(real[name], value);
   }
   assert.throws(() => practiceUrl(ROOMS[0], { epoch: '1; DROP', url }));

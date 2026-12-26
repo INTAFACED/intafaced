@@ -4,6 +4,7 @@ import { parseAmount } from '@intafaced/money-math';
 import type { Address, Hex } from 'viem';
 import type { App } from '../../src/app.js';
 import { digestOf } from '../../src/chain/chain.js';
+import { TEST_NETWORK } from '../../src/chain/network.js';
 import { Lines } from '../../src/chain/line.js';
 import { approve, toSign } from '../../src/domain/approvals.js';
 import { firmById, type KeyHolder } from '../../src/domain/firms.js';
@@ -36,6 +37,7 @@ export function simApp(sql: Sql, chain: SimChain, relayer: Address, approvalSeco
     lines: new Lines(chain.app),
     settings: {
       publicUrl: 'http://localhost',
+      place: TEST_NETWORK,
       paidAfterSeconds: PAID_AFTER_SECONDS,
       finalSeconds: FINAL_SECONDS,
       approvalSeconds,
@@ -51,6 +53,7 @@ export function simApp(sql: Sql, chain: SimChain, relayer: Address, approvalSeco
       accountOf: () => null,
       callerLimits: { signInRequestsPerHour: 1_000, newDesksPerDay: 1_000 },
     },
+    practice: null,
     log: { info: () => undefined, warn: () => undefined },
     head: 0n,
     synced: false,

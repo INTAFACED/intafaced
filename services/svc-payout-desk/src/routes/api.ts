@@ -4,7 +4,7 @@ import * as calls from '@intafaced/payout-desk-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getAddress, type Address, type Hex } from 'viem';
 import type { App } from '../app.js';
-import { CHAIN, EXPLORER, PUBLIC_NODE, TOKEN } from '../chain/network.js';
+import { CHAIN, TOKEN } from '../chain/network.js';
 import { approve } from '../domain/approvals.js';
 import { countWrong } from '../domain/callers.js';
 import {
@@ -77,9 +77,10 @@ export function registerApi(server: FastifyInstance, app: App): void {
 
   serve(calls.CONFIG_READ, async () => ({
     chainId: CHAIN.id,
-    network: CHAIN.name,
-    rpcUrl: PUBLIC_NODE,
-    explorerUrl: EXPLORER,
+    network: settings.place.name,
+    rpcUrl: settings.place.rpcUrl,
+    explorerUrl: settings.place.explorerUrl,
+    practice: settings.place.practice,
     token: getAddress(TOKEN),
     contract: getAddress(app.chain.contract),
     maxPeople: settings.limits.people,
@@ -102,7 +103,11 @@ export function registerApi(server: FastifyInstance, app: App): void {
             { ...input.settings, secondApprover: input.settings.secondApprover === null ? null : hexOf(input.settings.secondApprover) },
     }),
   );
-  serve(calls.FIRMS_OPEN, ({ input, req }) => openFirm(app, { caller: caller(req), account: settings.accountOf(req.headers), input }));
+  serve(calls.FIRMS_OPEN, async ({ input, req }) => {
+    const opened = await openFirm(app, { caller: caller(req), account: settings.accountOf(req.headers), input });
+    app.practice?.topUp(lowerHex(opened.firm.wallet));
+    return opened;
+  });
   serve(calls.FIRM_SETTINGS, ({ input, req }) => changeSettings(app, caller(req), input));
   serve(calls.FIRM_READ, async ({ req }) => {
     const { firmId, scope, expiresAt } = await anyKey(req);
@@ -151,6 +156,7 @@ export function registerApi(server: FastifyInstance, app: App): void {
   serve(calls.PAYOUT_REQUEST, async ({ input, params, req }) => {
     const holder = await fullKey(req);
     await requestApproval(app, { holder, id: payoutId(params), input });
+    if (app.practice) app.practice.topUp((await firmById(sql, holder.firmId)).wallet);
     return view(holder, sure(params.id));
   });
   serve(calls.PAYOUT_WITHDRAW, async ({ params, req }) => {

@@ -219,7 +219,7 @@ function settingsChanged(paths, ceiling) {
   }
 }
 
-const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
+export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
 const ANVIL_DIR_LABEL = 'intafaced.beta.anvil';
 const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
 

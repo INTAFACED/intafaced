@@ -162,6 +162,17 @@ With one node nobody can notice the first two. **Before real money** a second, i
 
 **Wished for, and not built.** Between semicolons or tabs `80,00` and `1.250,50` can only be read in one way, and a German or French firm has to rewrite them today. To take them, the property in `src/domain/property.test.ts` comes first: with these ways counted as ordinary lists, it still finds nobody who gets another amount.
 
+## Practice
+
+The beta's guests have no wallet and no test money. With `PAYOUT_DESK_PRACTICE=on` they need neither (project-state decision PR #5741, trying it with test money): the page makes the wallet, every firm that signs in with less than 5,000 USDC is filled up to 10,000 that aren't real, and we send the payout. The network is `test/practice-chain`: Anvil with Circle's own code and our real contract, run beside the service by `tooling/beta/beta-rooms.mjs`. It makes a block every two seconds while something happens and one a minute while nothing does, writes itself down after each, and goes on from there after a restart.
+
+- It starts only with `APP_ENV` `dev` or `test`, only with a node on this machine, and only when that node says that it is Anvil. Beside a real network it refuses to start (`src/env.test.ts`).
+- Nobody outside can ask that node for anything. The one page that practice adds, `/practice/tx/<hash>`, stands where a real network has its explorer.
+- It has a database of its own. A line `PAYOUT_DESK_PRACTICE=` in `~/.intafaced/beta/rooms/payouts.env` brings Base's test network back, with everything that was done on it.
+- The pages take the wallet from `window.practice` (`page/practice-wallet.js`): `provider` asks and answers like any wallet, `addressOf()` is the second approver, `list(large)` is three made-up people. `/v1/config` says `practice: true`.
+
+`pnpm test:practice` pays people there, kills the network and the service in the middle, and pays on. It needs Anvil on this computer, or named in `ANVIL`.
+
 ## Two chains for the tests
 
 `pnpm test` takes about ten minutes and needs neither Foundry nor a browser: the rules alone, random sequences against a chain in memory, and the real server with a real Postgres on `packages/pretend-chain`. `pnpm test:sim` runs random sequences only: `SEQUENCES=600 SEED=1 pnpm test:sim`.

@@ -196,7 +196,14 @@ export const retrySchema = payoutSummarySchema.omit({ approveUrl: true }).extend
 export type Retry = z.infer<typeof retrySchema>;
 
 /** What a wallet needs to know a network it has never heard of. `rpcUrl` is a public node, for the wallet and not for us. */
-export const networkSchema = z.object({ chainId: z.number().int(), name: z.string(), rpcUrl: z.string(), explorerUrl: z.string() });
+export const networkSchema = z.object({
+  chainId: z.number().int(),
+  name: z.string(),
+  rpcUrl: z.string(),
+  explorerUrl: z.string(),
+  /** A network of our own on one machine, where everybody gets money that isn't real and a wallet made in the page is enough. */
+  practice: z.boolean(),
+});
 
 /** What an approver sees. */
 export const approvalSchema = z.object({
@@ -232,6 +239,7 @@ export const receiptSchema = z.object({
   transaction: transactionSchema.nullable(),
   paidAt: instantSchema.nullable(),
   network: z.string(),
+  practice: z.boolean(),
 });
 export type Receipt = z.infer<typeof receiptSchema>;
 
@@ -267,6 +275,7 @@ export const configSchema = z.object({
   network: z.string(),
   rpcUrl: z.string(),
   explorerUrl: z.string(),
+  practice: z.boolean(),
   token: addressSchema,
   contract: addressSchema,
   maxPeople: z.number().int(),

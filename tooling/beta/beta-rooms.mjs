@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { fastEmitProjects } from '../scripts/fast-emit-ts.mjs';
 import { slotPorts } from '../scripts/local-test-facts.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
-import { betaUserVenue, outsideAddresses } from './beta-host.mjs';
+import { ANVIL_IMAGE, betaUserVenue, outsideAddresses } from './beta-host.mjs';
 import { ROOMS } from './beta-rooms-list.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -85,6 +85,8 @@ export const offIn = (room, paths) => (practises(room, paths) ? {} : (room.off?.
 const MAKES = {
   serverSecret: () => `${JSON.stringify({ serverSecret: crypto.randomBytes(32).toString('hex') })}\n`,
   password: () => crypto.randomBytes(24).toString('hex'),
+  /** Pays the fees on a practice network, where the service gives it what it needs. Nothing else ever knows it. */
+  practiceRelayer: () => `${JSON.stringify({ payout_relayer: `0x${crypto.randomBytes(32).toString('hex')}` })}\n`,
   testSigningKey: () => {
     const { privateKey } = crypto.generateKeyPairSync('ed25519');
     return `${JSON.stringify({ label: 'INTAFACED', test: true, privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }) })}\n`;
@@ -131,10 +133,12 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
     [room.door]: LOOPBACK,
     ...settingsOf(room, boxSettings(room, paths)),
     ...Object.fromEntries(Object.keys(offIn(room, paths)).map((name) => [name, ''])),
-    // Only with this word a service knows that it is the beta, and practises nowhere else.
-    ...(practises(room, paths) ? { ...room.practice.settings, INTAFACED_BETA_POSTURE: 'test-networks' } : {}),
+    ...(practises(room, paths) ? room.practice.settings : {}),
     ...Object.fromEntries(
-      Object.entries(room.files ?? {}).map(([name, what]) => [name, kept(path.join(own, `${what}.json`), MAKES[what])]),
+      Object.entries({ ...room.files, ...(practises(room, paths) ? room.practice.files : {}) }).map(([name, what]) => [
+        name,
+        kept(path.join(own, `${what}.json`), MAKES[what]),
+      ]),
     ),
   };
   // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
@@ -304,7 +308,8 @@ function startOf(room, { paths, repo, env }) {
   }
 }
 
-const PRACTICE_WITHIN_MS = 90_000;
+/** A chain that begins for the first time needs most of a minute for its first final block. */
+const PRACTICE_WITHIN_MS = 180_000;
 /**
  * The pretend network of a room, as a program of its own. It keeps what happened in the room's folder, says READY with the moment it began, and
  * ends with the room. `tells` is what it said.
@@ -317,7 +322,11 @@ export function practiceOf(room, { paths, repo = REPO, env = process.env, within
   try {
     child = spawn(process.execPath, run, {
       cwd: path.join(repo, 'services', room.service),
-      env: { ...plain(env), NODE_OPTIONS: '--max-old-space-size=256', ...told({ port, keep: path.join(own, 'practice-kept'), paths }) },
+      env: {
+        ...plain(env),
+        NODE_OPTIONS: '--max-old-space-size=256',
+        ...told({ port, keep: path.join(own, 'practice-kept'), anvil: ANVIL_IMAGE }),
+      },
       stdio: ['ignore', 'pipe', log],
     });
   } finally {
