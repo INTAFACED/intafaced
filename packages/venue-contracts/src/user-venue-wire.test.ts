@@ -48,6 +48,10 @@ describe('user-venue wire', () => {
         { dex: 'xyz', free: parseAmount('12') },
         { dex: 'io', free: null },
       ],
+      heldAt: [
+        { symbol: 'BTC-PERP', heldMore: parseAmount('-73.06') },
+        { symbol: 'xyz:TSLA-PERP', heldMore: null },
+      ],
     };
     expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(summary))))).toEqual(summary);
     expect(() => decodeVenueWire({ freeIsolated: 0.05 })).toThrow(/decimal string/);

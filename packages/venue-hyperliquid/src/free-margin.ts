@@ -1,6 +1,6 @@
-import { abs, add, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { abs, add, compare, div, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { UserVenueAccountSummary } from '@intafaced/venue-contracts';
-import { amt, arr, obj, type Json } from './wire-json.js';
+import { amt, arr, int, obj, type Json } from './wire-json.js';
 
 /**
  * External: what a new order may use. The venue names it per market (`activeAssetData.availableToTrade`), and these rules gave that figure
@@ -136,6 +136,36 @@ export async function freeOfUnified({ state, others, one, rests }: Unified): Pro
   const free = await cross(freeIsolated);
   const freeOn = await Promise.all(beside.map(async (kept) => ({ dex: kept.list, free: await plain(kept) })));
   return { free, ...(freeIsolated === free ? {} : { freeIsolated }), freeOn };
+}
+
+/**
+ * External: what an order in a market holds more than `hold` and `withdrawable` say, by coin, for each open position of one list with own orders
+ * against it. Those figures take the position off such orders twice at the orders' average limit. For a new order the venue takes it off once at
+ * the mark and once as the margin it uses: so on 15 accounts read at one moment, 27 December 2026, to one lot, and up to $1,212 apart.
+ * `orders`: what rests in that list. Null: it couldn't be read, and then no open position's market is known.
+ */
+export function heldApart(state: State, orders: readonly State[] | null): (readonly [coin: string, more: Amount | null])[] {
+  if (!Array.isArray(state.assetPositions)) return [];
+  return state.assetPositions.flatMap((ap): (readonly [string, Amount | null])[] => {
+    const p = obj(obj(ap, 'assetPosition').position, 'position');
+    const size = amt(p.szi, 'szi');
+    if (size === ZERO || typeof p.coin !== 'string') return [];
+    if (!orders) return [[p.coin, null]];
+    // External: one that waits for its trigger holds nothing.
+    const own = orders.filter((one) => one.coin === p.coin && one.reduceOnly !== true && one.isTrigger !== true);
+    const against = own.filter((one) => (one.side === 'A') === compare(size, ZERO) > 0);
+    if (against.length === 0) return [];
+    const worth = (rows: readonly State[]) =>
+      rows.reduce((sum, one) => add(sum, mul(amt(one.sz, 'order size'), amt(one.limitPx, 'order limit'), 'ceil')), ZERO);
+    const times = parseAmount(String(int(obj(p.leverage, 'position leverage').value, 'leverage value')));
+    const amount = against.reduce((sum, one) => add(sum, amt(one.sz, 'order size')), ZERO);
+    const [beside, all] = [div(worth(own.filter((one) => !against.includes(one))), times, 'ceil'), worth(against)];
+    const twice = div(mul(all, add(abs(size), abs(size)), 'floor'), amount, 'floor');
+    const said = max(beside, div(sub(all, twice), times, 'floor'));
+    const taken = add(div(abs(amt(p.positionValue, 'positionValue')), times, 'floor'), amt(p.marginUsed, 'marginUsed'));
+    const more = sub(max(beside, sub(div(all, times, 'ceil'), taken)), said);
+    return more === ZERO ? [] : [[p.coin, more]];
+  });
 }
 
 export function oneBalanceOf(spot: State, coin: string): OneBalance {
