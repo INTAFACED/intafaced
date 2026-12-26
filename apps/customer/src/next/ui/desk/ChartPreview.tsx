@@ -33,7 +33,9 @@ export function ChartPreview({ market }: { market?: Market }) {
       if (beside) {
         panel!.style.width = width + 'px';
         panel!.style.left = (right >= left ? r.right + 8 : r.left - width - 8) + 'px';
-        panel!.style.top = Math.max(8, Math.min(r.top, roomOf().h - panel!.offsetHeight - 12)) + 'px';
+        // Counted from the window at its highest: an answer is lower than a list, and the line one types in must not move between them.
+        const tall = Math.max(panel!.offsetHeight, Math.min(500, roomOf().h * 0.84));
+        panel!.style.top = Math.max(8, Math.min(r.top, roomOf().h - tall - 12)) + 'px';
       } else {
         panel!.style.width = panel!.style.left = panel!.style.top = '';
       }

@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import type { AccountPicture } from './account-picture.ts';
 import { accountQuestion, questionsOn } from './account-question.ts';
 import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
@@ -128,6 +129,8 @@ export interface Row {
   from?: Live<unknown>;
   /** Quiet teen/ten sound-alike offer (e.g. "or $15?") for spoken inputs only; never blocks and never set for typed text. */
   soundAlike?: SoundAlike;
+  /** For an answer about the whole account: what a screen draws under the sentence. */
+  picture?: AccountPicture;
   /** For an order that waits: everything a screen can draw of it, and whole lines to go on with. */
   wait?: WaitLook;
   next?: readonly string[];

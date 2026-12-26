@@ -56,7 +56,12 @@ const coin = (id: string) =>
     .split(':')
     .pop()!
     .replace(/-PERP$/, '');
-const amount = (x: Dec, de: boolean) => (de ? `${plain(x).replace('.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${abs(x)}`);
+/** Thousands apart, and every digit there is: a price keeps its own. */
+const grouped = (x: Dec, by: string, point: string): string => {
+  const [whole = '0', rest] = plain(x).split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, by) + (rest ? point + rest : '');
+};
+const amount = (x: Dec, de: boolean) => (de ? `${grouped(x, '.', ',')} USD` : `${sign(x) < 0 ? '−' : ''}$${grouped(abs(x), ',', '.')}`);
 const cost = (x: Dec, de: boolean): string => {
   const magnitude = abs(x);
   const cents = money(magnitude);
@@ -72,7 +77,8 @@ const unprotectedReason = (market: MarketId | null, f: QuestionFacts): string | 
   const said = unprotected(market, f);
   return said && trimEnd(said.words);
 };
-function unprotected(market: MarketId | null, f: QuestionFacts): UnprotectedLineResult | null {
+/** What that trade can cost, in the figure and in the words of the sentence. */
+export function unprotected(market: MarketId | null, f: QuestionFacts): UnprotectedLineResult | null {
   if (!market || !f.positions) return null;
   const targetCoin = coin(market);
   const pos =
