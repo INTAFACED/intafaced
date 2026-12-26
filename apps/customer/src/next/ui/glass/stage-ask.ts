@@ -10,6 +10,7 @@ import { badNumberIn, numbersIn, priceWord } from '../../base/command/numbers.ts
 import { marketsOf } from '../../base/command/rows.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { coinsWithStops, currentStop, heldIn, positionsWithExits, type Held } from '../../base/held.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { several, shareCovered } from '../../base/cover.ts';
 import { withoutForeign } from '../../base/foreign-money.ts';
 import { isOld } from '../../base/old.ts';
@@ -393,13 +394,14 @@ function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; s
 }
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
-  if (c?.is === 'fired') return 'Its stop fired and is still filling.';
+  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'target';
+  if (c?.is === 'fired') return `Its ${word} fired and is still filling.`;
   const last = p[what];
   if (p.read !== 'known')
     return p.read === 'old' && last
-      ? `Its ${what} can’t be read right now. Last at ${exactWords(last.trigger)}.`
-      : `Its ${what} can’t be read right now, so it may have one.`;
-  if (c?.is === 'late') return 'It closes by force before its stop.';
+      ? `Its ${word} can’t be read right now. Last at ${exactWords(last.trigger)}.`
+      : `Its ${word} can’t be read right now, so it may have one.`;
+  if (c?.is === 'late') return `It closes by force before its ${word}.`;
   const exit = p[what];
   if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
   const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : '';

@@ -1947,7 +1947,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
   let how: Size | null = null;
   if (!free && (risk ?? size)?.unit === '%')
     return no('size', 'Your account can’t be read right now, so a part of it can’t be worked out.');
-  const may = size?.unit === '%' && !risk ? (free?.free(m) ?? null) : null;
+  const may = size?.unit === '%' && !risk ? (free?.free(m, lev, side === 'long' ? 'long' : 'short') ?? null) : null;
   if (size?.unit === '%' && !risk && may === null)
     return no('size', 'What you can use isn’t known right now, so a part of it can’t be worked out.');
   if (risk) how = { in: 'risk', amount: text(risk.unit === '%' ? round(mul(free!.equity, risk.n / 100n), 2) : risk.n) };
@@ -1969,9 +1969,12 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     const most = mostOf(m);
     if (!free || most === null || worth <= free.equity * most) {
       const f = named[0]?.t,
+        // "short btc with 100" goes on as "short 100 btc": the small word that led to the number goes with it.
+        led = tk[tk.indexOf(t0!) - 1],
+        gone = new Set(led && ['with', 'for', 'of', 'worth'].includes(led.text.toLowerCase()) ? [led, t0!] : [t0!]),
         ways = [
           swap(t0!, `$${num(size.n)}`),
-          f ? cut(new Set([t0!]), { t: f, w: `${num(size.n)} ${f.text.toLowerCase()}` }) : swap(t0!, `${num(size.n)} ${coin}`),
+          f ? cut(gone, { t: f, w: `${num(size.n)} ${f.text.toLowerCase()}` }) : swap(t0!, `${num(size.n)} ${coin}`),
         ];
       return no('size', dollarsOrCoins(size.n, m.base, worth), ...ways);
     }

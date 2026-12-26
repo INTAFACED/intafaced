@@ -8,7 +8,8 @@ vi.mock('../../src/files/pdf.js', () => ({ pdfOf: () => Buffer.from('a PDF') }))
 /**
  * The test that decides. Not a list of mistakes somebody thought of: **every** question the service asks can come from a server that is
  * seconds, minutes or hours behind, come back empty, lack a part or not come at all, several of them in one record. Some people, one
- * market, several records one after the other on one service, mostly around midnight, with our own clock put forward and back.
+ * market, several records one after the other on one service, mostly around midnight, with our own clock put forward and back. In every third
+ * world the power also goes now and then, and a new process goes on with the record.
  *
  *   TRADER_RECORD_SEED=1 TRADER_RECORD_WORLDS=2000 npm run test:judge
  *   TRADER_RECORD_SHARE=50: the same with so many points a minute
@@ -49,7 +50,7 @@ it(
       Map<string, number>,
     ];
     for (let seed = SEED; seed < SEED + WORLDS; seed++) {
-      const world = new World(seed, met);
+      const world = new World(seed, met, { cuts: seed % 3 === 0 ? 0.4 : 0 });
       let n = 0;
       await world.inside(() =>
         live(world, ({ calm, isGone, isSpoiled, outcome }) => {

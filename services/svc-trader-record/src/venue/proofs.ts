@@ -13,7 +13,7 @@ import {
   type TwapOrder,
   type Want,
 } from '../domain/evidence.js';
-import { parseAmount, type Amount } from '../money.js';
+import { formatAmount, parseAmount, type Amount } from '../money.js';
 import { jsonOf, objectOf, type Sql } from '../store/db.js';
 import { weightOf, type Beside, type Reader } from './client.js';
 import type { Markets } from './markets.js';
@@ -49,6 +49,8 @@ const decimal = (micro: bigint): string => `${micro / 1_000_000n}.${(micro % 1_0
 type StoredMove = Omit<BridgeMove, 'amount'> & { readonly amount: string };
 const stored = z.array(z.object({ out: z.boolean(), who: z.string(), amount: z.string(), nonce: z.string().nullable() }));
 const storedRates = z.array(z.tuple([z.number(), z.string()]));
+/** By day: the lowest, the highest and the last price, or null when nobody traded on it. */
+const storedPrices = z.array(z.tuple([z.number().int(), z.tuple([z.string(), z.string(), z.string()]).nullable()]));
 /** What a transaction moved to the bridge or from it. Everybody's, with whose it is: one transaction there can pay out to many. Kept is only what is this address's own. */
 export function bridgeMoves(
   logs: readonly { readonly address: string; readonly topics: readonly string[]; readonly data: string }[],
@@ -243,21 +245,47 @@ interface Known {
 
 /**
  * Prices of days that are over, shared by all records. A day is over when a later one stands in the same answer: whoever has seen that
- * one has seen all trades before it. The day that is still running, or that a server only seems to be at, is never kept.
+ * one has seen all trades before it. The day that is still running, or that a server only seems to be at, is never kept. With a database
+ * they outlive the process.
  */
 export class DayPrices {
   private readonly known = new Map<string, Known>();
+  constructor(private readonly db: Sql | null = null) {}
 
-  get(coin: string): Known | undefined {
-    return this.known.get(coin);
+  async get(coin: string): Promise<Known | undefined> {
+    const known = this.known.get(coin);
+    if (known !== undefined || this.db === null) return known;
+    const [row] = await this.db`SELECT to_day, days FROM day_prices WHERE coin = ${coin}`;
+    if (row === undefined) return undefined;
+    const days = storedPrices.parse(row.days);
+    const read: Known = {
+      days: new Map(
+        days.map(([day, price]) => [
+          day,
+          price && { range: [parseAmount(price[0]), parseAmount(price[1])] as const, close: parseAmount(price[2]) },
+        ]),
+      ),
+      to: Number(row.to_day),
+    };
+    this.known.set(coin, read);
+    return read;
   }
-  keep(coin: string, { days, to }: Known): void {
-    const before = this.known.get(coin);
+  async keep(coin: string, { days, to }: Known): Promise<void> {
+    const before = await this.get(coin);
     const closed = [...days].filter(([day]) => day <= to);
-    this.known.set(coin, { days: new Map([...(before?.days ?? []), ...closed]), to: Math.max(to, before?.to ?? -1) });
+    const known: Known = { days: new Map([...(before?.days ?? []), ...closed]), to: Math.max(to, before?.to ?? -1) };
+    this.known.set(coin, known);
+    if (this.db === null) return;
+    const text: z.infer<typeof storedPrices> = [...known.days].map(([day, price]) => [
+      day,
+      price && [formatAmount(price.range[0]), formatAmount(price.range[1]), formatAmount(price.close)],
+    ]);
+    await this.db`INSERT INTO day_prices (coin, to_day, days) VALUES (${coin}, ${known.to}, ${jsonOf(this.db, text)})
+      ON CONFLICT (coin) DO UPDATE SET to_day = EXCLUDED.to_day, days = EXCLUDED.days`;
   }
-  forget(coin: string): void {
+  async forget(coin: string): Promise<void> {
     this.known.delete(coin);
+    if (this.db !== null) await this.db`DELETE FROM day_prices WHERE coin = ${coin}`;
   }
 }
 async function readPrices(venue: Reader, coin: string, until: number): Promise<Known> {
@@ -270,7 +298,7 @@ async function readPrices(venue: Reader, coin: string, until: number): Promise<K
 
 /** What the lookups for one record may cost at the venue. What was found is kept, so the next record goes on where this one stopped. */
 const MAX_WEIGHT = 6_000;
-const RATE_DAYS = 20;
+export const RATE_DAYS = 20;
 const PRICES = weightOf('candleSnapshot');
 /** What each lookup costs. */
 export const WEIGHT = {
@@ -347,19 +375,21 @@ export class Lookups {
     return known !== undefined && known.isOwn && day > known.to && known.days.size > 0;
   };
 
-  /** What it would cost to look all of this up, less what is known already. */
-  costOf(wants: readonly Want[]): number {
+  /** What it would cost to look all of this up, less what is known already: one figure for each question. */
+  costOf(wants: readonly Want[]): number[] {
     const once = new Map<string, number>();
     for (const w of wants)
       if (w.kind === 'counterpart') {
         if (!this.counterparts.has(`${w.address} ${w.hash}`)) once.set(`${w.address} ${w.hash}`, WEIGHT.counterpart);
       } else if (w.kind === 'rates') {
-        if (this.ratesOf(w.coin, w.day) === undefined) once.set(`${w.coin} ${Math.floor(w.day / RATE_DAYS)}`, WEIGHT.rates);
+        // One answer has the days from the one that is asked for, as in `find`.
+        const isCovered = Array.from({ length: RATE_DAYS }, (_, i) => `rates ${w.coin} ${w.day - i}`).some((key) => once.has(key));
+        if (!isCovered && this.ratesOf(w.coin, w.day) === undefined) once.set(`rates ${w.coin} ${w.day}`, WEIGHT.rates);
       } else if (w.kind !== 'bridge' && !this.prices.has(w.coin)) once.set(w.coin, WEIGHT.prices);
-    return Math.min(
-      this.left,
-      [...once.values()].reduce((sum, cost) => sum + cost, 0),
-    );
+    const costs: number[] = [];
+    let { left } = this;
+    for (const cost of once.values()) if ((left -= cost) >= 0) costs.push(cost);
+    return costs;
   }
 
   private pays(kind: Want['kind']): boolean {
@@ -376,7 +406,7 @@ export class Lookups {
     for (const s of suspects)
       if (s.kind === 'prices' || s.kind === 'close' || s.kind === 'estimate') {
         this.prices.delete(s.coin);
-        this.shared.forget(s.coin);
+        await this.shared.forget(s.coin);
       } else if (s.kind === 'rates') {
         this.rates.delete(`${s.coin} ${s.day}`);
         await this.db`DELETE FROM funding_rates WHERE coin = ${s.coin} AND day = ${s.day}`;
@@ -389,7 +419,7 @@ export class Lookups {
   private async findPrices(want: Want & { readonly kind: 'prices' | 'close' | 'estimate' }): Promise<boolean> {
     if (want.kind === 'close' && this.close(want.coin, want.day) !== undefined) return false;
     const known = this.prices.get(want.coin);
-    const shared = this.shared.get(want.coin);
+    const shared = known === undefined ? await this.shared.get(want.coin) : undefined;
     if (known === undefined && shared !== undefined) {
       this.prices.set(want.coin, { ...shared, isOwn: false });
       return true;
@@ -398,7 +428,7 @@ export class Lookups {
     if (!known?.isOwn) {
       if (!this.pays('prices')) return false;
       const read = await readPrices(this.venue, want.coin, this.until);
-      this.shared.keep(want.coin, read);
+      await this.shared.keep(want.coin, read);
       this.prices.set(want.coin, { ...read, isOwn: true });
       return true;
     }
@@ -412,7 +442,7 @@ export class Lookups {
     if (want.day > again.to) return false;
     const both = { days: new Map([...known.days, ...again.days]), to: Math.min(known.to, again.to) };
     if (!both.days.has(want.day)) both.days.set(want.day, null);
-    this.shared.keep(want.coin, both);
+    await this.shared.keep(want.coin, both);
     this.prices.set(want.coin, { ...both, isOwn: true });
     return true;
   }

@@ -108,6 +108,8 @@ describe('Desktop sibling room pre-mount', () => {
     // The press shows the one that stands there already.
     const markets = host.querySelector('[data-room-probe="markets"]');
     await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Markets'))!.click());
+    // The plate under the word goes first, and the room comes right after the picture that shows it.
+    await rested(100);
     expect(shown()).toEqual(['markets']);
     expect(host.querySelector('[data-room-probe="markets"]')).toBe(markets);
 

@@ -26,6 +26,7 @@ import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api
 import { owedTo } from '../../base/draft-impact-words';
 import { firedWay } from '../../base/fired';
 import { isLarge, stopAway } from '../../base/offer';
+import { stopNoun } from '../../base/stop-words';
 import type { Danger, Draft, DraftImpact, Fired, MarketId, Quote, Time } from '../../plug';
 import type { Leaving } from '../../plug/waits';
 import { firedOf } from '../orders/fired-of';
@@ -133,30 +134,31 @@ function toStops(around: Around, one: VenuePosition, bps = around.leaveBps(one.s
 }
 
 /** The same in a few words, for a list. */
-const SHORT: Record<NonNullable<Cover['not']>['worth'], (name: string) => string> = {
-  late: (name) => `${name}: the stop comes too late`,
-  limit: (name) => `${name}: a fast move can jump over the stop`,
-  server: (name) => `${name}: the stop isn’t at the exchange`,
-  unsure: (name) => `${name}: the stop may come too late`,
+const SHORT: Record<NonNullable<Cover['not']>['worth'], (name: string, guard: string) => string> = {
+  late: (name, guard) => `${name}: the ${guard} comes too late`,
+  limit: (name, guard) => `${name}: a fast move can jump over the ${guard}`,
+  server: (name, guard) => `${name}: the ${guard} isn’t at the exchange`,
+  unsure: (name, guard) => `${name}: the ${guard} may come too late`,
 };
 /** Why a stop that is there doesn't protect. */
-const WHY: Record<NonNullable<Cover['not']>['worth'], (name: string, at: string) => string> = {
-  late: (name, at) => `Your ${name} stop at ${at} comes after the liquidation`,
-  limit: (name, at) => `Your ${name} stop at ${at} is a limit order, so a fast move can jump over it`,
-  server: (name, at) => `Your ${name} stop at ${at} waits on our server and not at the exchange`,
-  unsure: (name, at) => `Nobody can tell whether your ${name} stop at ${at} comes before the liquidation`,
+const WHY: Record<NonNullable<Cover['not']>['worth'], (name: string, at: string, guard: string) => string> = {
+  late: (name, at, guard) => `Your ${name} ${guard} at ${at} comes after the liquidation`,
+  limit: (name, at, guard) => `Your ${name} ${guard} at ${at} is a limit order, so a fast move can jump over it`,
+  server: (name, at, guard) => `Your ${name} ${guard} at ${at} waits on our server and not at the exchange`,
+  unsure: (name, at, guard) => `Nobody can tell whether your ${name} ${guard} at ${at} comes before the liquidation`,
 };
 
 const sized = (size: string): string => num(dec(size) ?? ZERO);
 /** A stop that fired and still has a part to go: whole, for a list, and for what stays when the page closes. */
 function firedSays(name: string, side: VenuePosition['side'], { trigger, done, left }: Fired): Record<'whole' | 'short' | 'stays', string> {
   const [did, goes, does] = firedWay(side);
+  const guard = stopNoun(side);
   const part = done !== null && (dec(done) ?? ZERO) > ZERO ? `${sized(done)} is ${did}, and ` : '';
   return {
-    whole: `Your ${name} stop${trigger === null ? '' : ` at ${sized(trigger)}`} fired. ${part}${sized(left)} is still ${goes}, at no guaranteed price`,
+    whole: `Your ${name} ${guard}${trigger === null ? '' : ` at ${sized(trigger)}`} fired. ${part}${sized(left)} is still ${goes}, at no guaranteed price`,
     // Home's list has room for some 40 letters beside its button
-    short: `${name} stop fired, still ${does} ${sized(left)}`,
-    stays: `The stop on ${name} fired, and ${sized(left)} is still ${goes}.`,
+    short: `${name} ${guard} fired, still ${does} ${sized(left)}`,
+    stays: `The ${guard} on ${name} fired, and ${sized(left)} is still ${goes}.`,
   };
 }
 
@@ -195,6 +197,7 @@ function ranked(around: Around): Ranked[] {
     const until = toEnd === null || reach === null || reach <= HAIR ? null : lossAt(sub(reach, HAIR));
     const atEnd = (cost: Scaled): string =>
       until !== null && until > ZERO && until < cost ? `≈−${cash(until)} by its price, at worst ${loss(cost)}` : `at worst ${loss(cost)}`;
+    const guard = stopNoun(one.side);
     const stops = cover.kind === 'whole';
     if (!stops) {
       const fires = firedOf(one, account.orders ?? []);
@@ -203,14 +206,14 @@ function ranked(around: Around): Ranked[] {
       const why = fired
         ? fired.whole
         : cover.not !== null
-          ? WHY[cover.not.worth](name, num(dec(cover.not.price) ?? ZERO))
+          ? WHY[cover.not.worth](name, num(dec(cover.not.price) ?? ZERO), guard)
           : cover.kind === 'lost'
-            ? `Your ${name} stop is gone`
+            ? `Your ${name} ${guard} is gone`
             : covered > ZERO
-              ? `The stop on ${name} covers ${num(covered)} of ${num(size)}`
+              ? `The ${guard} on ${name} covers ${num(covered)} of ${num(size)}`
               : cover.kind === 'unread'
-                ? `${name} has no stop at the exchange`
-                : `${name} has no stop`;
+                ? `${name} has no ${guard} at the exchange`
+                : `${name} has no ${guard}`;
       const kind = fired ? 'stop fired' : cover.not?.worth === 'late' ? 'late stop' : 'no stop';
       const unread = far === null && !(!one.liquidationPrice.known && one.liquidationPrice.none);
       // An end farther away than half the price is none one can picture, so half of it is said instead.
@@ -218,7 +221,7 @@ function ranked(around: Around): Ranked[] {
       const then =
         cost === null
           ? 'What that can cost can’t be worked out right now'
-          : `${pct(move > ZERO ? move : ZERO)} ${way}${toEnd === null ? '' : ' · Liquidation'}: ${toEnd === null ? loss(cost) : atEnd(cost)}${inPart ? ', if that stop fills' : ''}`;
+          : `${pct(move > ZERO ? move : ZERO)} ${way}${toEnd === null ? '' : ' · Liquidation'}: ${toEnd === null ? loss(cost) : atEnd(cost)}${inPart ? `, if that ${guard} fills` : ''}`;
       put(near || fired ? 0 : 1, cost ?? value, {
         kind,
         market,
@@ -227,10 +230,10 @@ function ranked(around: Around): Ranked[] {
         title: fired
           ? fired.short
           : cover.not !== null
-            ? SHORT[cover.not.worth](name)
+            ? SHORT[cover.not.worth](name, guard)
             : covered > ZERO
-              ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no stop`
-              : `${name} has no stop`,
+              ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no ${guard}`
+              : `${name} has no ${guard}`,
         when: toEnd === null ? goes(move) : `at worst, ${goes(move)}`,
         ...moved(against(one, move > ZERO ? move : ZERO)),
         fix: fired ? null : fix,
@@ -240,10 +243,10 @@ function ranked(around: Around): Ranked[] {
         put(0, toEnd ?? value, {
           kind: 'near liquidation',
           market,
-          words: `${name} is ${pct(far > ZERO ? far : ZERO)} from its liquidation. ${toEnd === null ? 'What that costs can’t be worked out right now' : `Without its stop that is ${atEnd(toEnd)}`}.`,
+          words: `${name} is ${pct(far > ZERO ? far : ZERO)} from its liquidation. ${toEnd === null ? 'What that costs can’t be worked out right now' : `Without its ${guard} that is ${atEnd(toEnd)}`}.`,
           cost: toEnd === null ? null : str(toEnd),
           title: `${name} is ${pct(far > ZERO ? far : ZERO)} from liquidation`,
-          when: 'at worst there, without its stop',
+          when: `at worst there, without its ${guard}`,
           ...moved(against(one, far > ZERO ? far : ZERO)),
           far: str(far > ZERO ? far : ZERO),
           fix: half(market),
@@ -260,9 +263,9 @@ function ranked(around: Around): Ranked[] {
       put(ahead === null || much ? 1 : 2, lost, {
         kind: 'stop',
         market,
-        words: `${name} ${pct(away)} ${way}: ${ahead === null ? 'what its stop costs isn’t known right now' : `${loss(lost)} from now if it fills at the stop`}.${since}`,
+        words: `${name} ${pct(away)} ${way}: ${ahead === null ? `what its ${guard} costs isn’t known right now` : `${loss(lost)} from now if it fills at the ${guard}`}.${since}`,
         cost: lost > ZERO ? str(lost) : null,
-        title: much ? `${name}: a large loss at its stop` : `${name}: what its stop costs`,
+        title: much ? `${name}: a large loss at its ${guard}` : `${name}: what its ${guard} costs`,
         when: `from now, ${goes(away)}`,
         ...moved(against(one, away)),
         fix: much ? half(market) : null,
@@ -271,7 +274,7 @@ function ranked(around: Around): Ranked[] {
         put(1, value / 1000n, {
           kind: 'slip',
           market,
-          words: `Your ${name} stop can slip. 0.1% past ${num(at)} costs ≈${cash(value / 1000n)} more.`,
+          words: `Your ${name} ${guard} can slip. 0.1% past ${num(at)} costs ≈${cash(value / 1000n)} more.`,
           cost: str(value / 1000n),
           fix: null,
         });
@@ -281,7 +284,7 @@ function ranked(around: Around): Ranked[] {
       put(1, value / 10n, {
         kind: 'closed market',
         market,
-        words: `${name} takes no orders now: ${shut.charAt(0).toLowerCase()}${shut.slice(1)} You can’t get out until it opens${stops ? ', and its stop may not work' : ''}.`,
+        words: `${name} takes no orders now: ${shut.charAt(0).toLowerCase()}${shut.slice(1)} You can’t get out until it opens${stops ? `, and its ${guard} may not work` : ''}.`,
         cost: null,
         fix: null,
       });
@@ -298,7 +301,7 @@ function ranked(around: Around): Ranked[] {
       put(1, cost ?? value / 20n, {
         kind: 'weekend',
         market,
-        words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past a stop`}.`,
+        words: `${name} has no price from outside ${when}. ${cost === null ? 'What a jump of 5% costs can’t be worked out right now' : `A jump of 5% ${way} costs ${loss(cost)}, also past an ${guard}`}.`,
         cost: cost === null ? null : str(cost),
         when: `if it jumps ${pct(GAP)} ${one.side === 'long' ? 'down' : 'up'}`,
         ...moved(against(one, GAP)),
@@ -341,6 +344,13 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
     .map((falls) => ({ falls, ran: moveBy(account, () => percentMove('20', falls)) }))
     .map(({ falls, ran }) => ({ falls, ran, lost: -dec(ran.change)!, fell: ran.closes.some((one) => one.by === 'liquidation') }))
     .sort((a, b) => (a.lost > b.lost ? -1 : 1));
+  const groupWord = (list: readonly VenuePosition[], plural: boolean): string => {
+    const allLong = list.length > 0 && list.every((p) => p.side === 'long');
+    const allShort = list.length > 0 && list.every((p) => p.side === 'short');
+    if (allLong) return plural ? 'auto-sells' : 'auto-sell';
+    if (allShort) return plural ? 'auto-closes' : 'auto-close';
+    return plural ? 'auto-exits' : 'auto-exit';
+  };
   if (worst && worst.lost > ZERO && (worst.fell || worst.ran.unknown.length > 0 || worst.lost * 5n > equity)) {
     const blind = worst.ran.unknown.length > 0;
     return [
@@ -349,7 +359,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
         weight: worst.lost,
         kind: 'crash',
         market: null,
-        words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${worst.fell ? 'at worst ' : ''}${loss(worst.lost)}${worst.fell ? '. That liquidates you' : ', stops included'}`}.`,
+        words: `Everything 20% ${worst.falls ? 'lower' : 'higher'}: ${blind ? 'what that costs can’t be worked out right now, and a liquidation can’t be ruled out' : `${worst.fell ? 'at worst ' : ''}${loss(worst.lost)}${worst.fell ? '. That liquidates you' : `, ${groupWord(positions, true)} included`}`}.`,
         cost: blind ? null : str(worst.lost),
         ...moved(worst.falls ? -SCALE / 5n : SCALE / 5n),
         fix,
@@ -365,7 +375,7 @@ function together({ account, equity }: Around, half: (market: MarketId) => Draft
       weight: net / 10n,
       kind: 'one way',
       market: null,
-      words: `${some(same.length, 'position')} of ${positions.length} win only if prices ${major === 'long' ? 'rise' : 'fall'}. 10% the other way, before stops: ${loss(net / 10n)}.`,
+      words: `${some(same.length, 'position')} of ${positions.length} win only if prices ${major === 'long' ? 'rise' : 'fall'}. 10% the other way, before ${groupWord(same, true)}: ${loss(net / 10n)}.`,
       cost: str(net / 10n),
       ...moved(major === 'long' ? -TENTH : TENTH),
       fix,
@@ -458,7 +468,24 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
   const fired = open.filter((one) => one.fired);
   const part = open.filter(({ cover, fired }) => !fired && cover.kind === 'part');
   const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part');
-  const there = [stops && some(stops, 'stop'), targets && some(targets, 'target'), orders && some(orders, 'order')].filter(
+  const stopEntries = account.positions.flatMap((one) =>
+    exitsOf(one, account)
+      .filter((e) => e.worth !== 'server' && e.by === 'stop')
+      .map(() => one.side),
+  );
+  const stopWord =
+    stopEntries.length > 0 && stopEntries.every((s) => s === 'long')
+      ? 'auto-sell'
+      : stopEntries.length > 0 && stopEntries.every((s) => s === 'short')
+        ? 'auto-close'
+        : 'auto-exit';
+  const noneWord =
+    none.length > 0 && none.every(({ one }) => one.side === 'long')
+      ? 'auto-sell'
+      : none.length > 0 && none.every(({ one }) => one.side === 'short')
+        ? 'auto-close'
+        : 'auto-sell or auto-close';
+  const there = [stops && some(stops, stopWord), targets && some(targets, 'target'), orders && some(orders, 'order')].filter(
     (one): one is string => Boolean(one),
   );
   const words = [
@@ -467,11 +494,11 @@ export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 
       : 'Nothing of yours waits at the exchange.',
     ...fired.flatMap(({ one, fired }) => (fired ? [firedSays(coinOf(one.symbol), one.side, fired).stays] : [])),
     none.length > 0
-      ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no stop you can count on.`
+      ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no ${noneWord} you can count on.`
       : '',
     ...part.map(
       ({ one, cover }) =>
-        `The stop on ${coinOf(one.symbol)} covers only ${num(dec(cover.covers) ?? ZERO)} of ${num(dec(one.size) ?? ZERO)}.`,
+        `The ${stopNoun(one.side)} on ${coinOf(one.symbol)} covers only ${num(dec(cover.covers) ?? ZERO)} of ${num(dec(one.size) ?? ZERO)}.`,
     ),
   ];
   // what is being sold already needs no stop from anybody

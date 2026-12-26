@@ -667,17 +667,19 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
+  const hasShort = [...n.positions.values()].some((q) => q.side === 'short');
+  const guard = hasShort ? 'auto-close' : 'auto-sell';
   if (!gone.length && !i.unsure && !stops.length && !targets.length && !buys.length && !opens.length && !unsaid.length && !bare.length)
-    return 'No stop and no target is reached';
+    return `No ${guard} and no target is reached`;
   return [
     gone.length ? `${list(gone)} closed by force` : '',
     i.unsure ? 'a forced close can’t be ruled out' : '',
-    stops.length ? `${count(stops.length, 'stop')} hit` : '',
+    stops.length ? `${count(stops.length, guard)} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
     buys.length ? `${count(buys.length, 'buy')} filled` : '',
     opens.length ? `${list(opens.map((q) => `${base(q.market)} ${q.met[0]!.what}`))} filled` : '',
     unsaid.length ? `the waiting order in ${list(unsaid)} isn’t counted` : '',
-    bare.length ? `${list(bare)} without a stop` : '',
+    bare.length ? `${list(bare)} without an ${guard}` : '',
   ]
     .filter(Boolean)
     .join(', ');

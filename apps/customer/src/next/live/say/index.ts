@@ -1,6 +1,6 @@
 /** "long btc 20 stop 3%": what a line means for the account it is typed in. Nothing here sends anything. */
-import { dec, times, ZERO } from '../../../data/decimal';
-import { buysWith, freeIn, modeIn, type Spendable } from '../../base/free-in';
+import { dec, str, times, ZERO } from '../../../data/decimal';
+import { buysWith, freeAt, freeIn, modeIn, type Rests, type Spendable } from '../../base/free-in';
 import { isOld } from '../../base/old';
 import { unreadOf } from '../../base/total';
 import type { Account, Exit, Holding, Known, Live, MarketId, Market, Plug, Position, Quote, Said, Trade } from '../../plug';
@@ -18,7 +18,7 @@ export interface SayDeps {
   readonly quotes: Live<Readonly<Record<MarketId, Pick<Quote, 'mark' | 'bid' | 'ask'>>>>;
   readonly account: Live<Pick<Account, 'equity'> & Spendable>;
   readonly positions: Live<readonly Held[]>;
-  readonly orders: Live<readonly { readonly market: MarketId }[]>;
+  readonly orders: Live<readonly Rests[]>;
   readonly holdings: Live<readonly Pick<Holding, 'asset' | 'amount' | 'where'>[]>;
   /** What of their money couldn't be read. The list of coins is there without it, and then says nothing about what lies in trading. */
   readonly gaps?: Live<readonly Gap[]>;
@@ -27,6 +27,8 @@ export interface SayDeps {
   readonly trades?: Live<readonly Closed[]>;
   /** The leverage and margin a new trade there would use. Null: not read yet. */
   readonly setting: (id: MarketId) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
+  /** The practice exchange counts own orders on both sides of a market. */
+  readonly practice?: () => boolean;
   /** What the last trade sized by its risk could lose. */
   readonly lastRisk: () => string | null;
   /** The engine's own answer to a draft: a target in R is measured by it. */
@@ -125,10 +127,16 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
     lastRisk: dec(deps.lastRisk()),
     money: account && {
       equity: dec(account.equity) ?? ZERO,
-      free: (market) => {
+      free: (market, leverage, side) => {
         if (market.kind === 'spot') return dec(buysWith(account));
         const open = positions?.find((one) => one.market === market.id)?.marginMode;
-        return dec(freeIn(account, market.id, modeIn(market, open, deps.setting(market.id)?.marginMode)));
+        const set = deps.setting(market.id);
+        const free = freeIn(account, market.id, modeIn(market, open, set?.marginMode));
+        if (open || leverage === null) return dec(free);
+        const from = set && str((BigInt(set.leverageBps) * ONE) / 10_000n);
+        return dec(
+          freeAt(free, market.id, { orders: read(deps.orders), set: from, picked: str(leverage), side, adds: deps.practice?.() === true }),
+        );
       },
     },
     ...(tradesWhy ? { tradesWhy } : {}),

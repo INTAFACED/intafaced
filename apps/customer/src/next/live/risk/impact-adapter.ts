@@ -506,6 +506,40 @@ function withDraftFeeRates(base: ImpactAccount, symbol: string, taker: string | 
   return built;
 }
 
+interface WaitsMemo {
+  readonly base: ImpactAccount;
+  readonly symbol: string;
+  readonly more: string;
+  readonly leverage: number;
+  readonly built: ImpactAccount;
+}
+let lastWaits: WaitsMemo | null = null;
+
+/**
+ * The same account once the draft has set its leverage: own orders that wait in that market then keep `more` (`Preview.waits`), each at its own price, and
+ * that much less may leave.
+ */
+function withWaitsAt(base: ImpactAccount, symbol: string, more: string, leverage: number): ImpactAccount {
+  if (lastWaits?.base === base && lastWaits.symbol === symbol && lastWaits.more === more && lastWaits.leverage === leverage)
+    return lastWaits.built;
+  const [by, free, hold] = [parseDec(more), parseDec(base.tradingWithdrawable), parseDec(base.openOrdersMarginHold ?? null)];
+  if (by === null || !Number.isInteger(leverage) || leverage < 1) return base;
+  const noLower = (amount: bigint): string => formatDec(amount > 0n ? amount : 0n);
+  const kept = (o: ImpactOrder): string | null => {
+    const [left, price] = [parseDec(o.remaining), parseDec(o.price)];
+    if (o.symbol !== symbol || o.lockedMargin === null || o.triggerPrice !== null || left === null || price === null) return o.lockedMargin;
+    return formatDec((up(left, price) + BigInt(leverage) - 1n) / BigInt(leverage));
+  };
+  const built: ImpactAccount = {
+    ...base,
+    ...(free === null ? {} : { tradingWithdrawable: noLower(free - by) }),
+    ...(hold === null ? {} : { openOrdersMarginHold: noLower(hold + by) }),
+    orders: base.orders.map((o) => ({ ...o, lockedMargin: kept(o) })),
+  };
+  lastWaits = { base, symbol, more, leverage, built };
+  return built;
+}
+
 /** What the smaller order leaves room for: every open trade a hundredth against the person, and a thousandth more to get into this one. */
 const ROOM_MOVE = SCALE / 100n;
 const ROOM_ENTRY = SCALE / 1_000n;
@@ -669,7 +703,8 @@ export function assessLiveDraft(inputs: LiveImpactInputs, draft: Open, preview: 
     worstScaled > 0n &&
     (priceScaled === null || (draft.side === 'long' ? worstScaled >= priceScaled : worstScaled <= priceScaled));
 
-  let impactAccount = buildImpactAccount(inputs);
+  const asItIs = buildImpactAccount(inputs);
+  let impactAccount = preview.waits === undefined ? asItIs : withWaitsAt(asItIs, draft.market, preview.waits, leverage);
   const draftMktInAcc = impactAccount.markets.find((m) => m.symbol === draft.market);
   if (draftMktInAcc) {
     // On spot buys where the fee is paid in the received base coin, or isolated perps where Hyperliquid takes the fee out of

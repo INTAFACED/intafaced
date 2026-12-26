@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import type { Order } from '../../night';
 import type { Answer, NightRow, Nights, Reason } from '../../night/answer';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { shortName } from '../../night/sums';
 import { Coin, Icon } from './art';
 import { Repair } from './missing';
@@ -64,13 +65,16 @@ export function Rows({ answer: { rows, hold, line }, orders, chosen, choose, nig
               <span>{old ? 'Last mark' : 'Mark'} / 24h</span>
               <RulerHead />
               <span>
-                <Key kind="stop" /> Stop
+                <Key kind="stop" /> {rows.some((r) => r.side === 'short') ? 'Auto-close' : 'Auto-sell'}
               </span>
               <span>
                 <Key kind="forced" /> Forced close
               </span>
               <span className="wide">{old ? 'Last funding' : <>Funding to {clock}</>}</span>
-              <span className="wide" title="Nights with a stop, target or forced close">
+              <span
+                className="wide"
+                title={`Nights with an ${rows.some((r) => r.side === 'short') ? 'auto-close' : 'auto-sell'}, target or forced close`}
+              >
                 Hits
               </span>
               <span />
@@ -123,7 +127,12 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
   const label = duplicate ? r.market : name;
   /** One that can't be closed by force needs no stop, and what it has or hasn't is still said. */
   const partial = r.missing === null && r.covers !== '1';
-  const stop = r.missing !== null ? stopWord(r.missing) : partial ? stopWord(r.stop === null ? 'no stop' : 'small stop') : price(r.stop);
+  const stop =
+    r.missing !== null
+      ? stopWord(r.missing, r.side)
+      : partial
+        ? stopWord(r.stop === null ? 'no stop' : 'small stop', r.side)
+        : price(r.stop);
   const side = (r.side === 'long' ? 'Long ' : 'Short ') + r.leverage + '×';
   const gain = cash(r.gain, true);
   return (
@@ -133,7 +142,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
       disabled={old}
       aria-pressed={chosen}
       onClick={() => choose(r.market)}
-      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, stop ${stop}, distance ${way(r.toStop)}, forced close ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
+      aria-label={`${label} ${side}, worth ${cash(r.value)}, open profit or loss ${gain}, ${old ? 'last ' : ''}price ${price(r.mark)}, 24 hours ${change(r.change24h)}, ${stopNoun(r.side)} ${stop}, distance ${way(r.toStop)}, forced close ${price(r.forced)}, distance ${way(r.room)}, hits ${hits ?? 'unknown'}`}
     >
       <span className="pair instrument">
         <span>
@@ -163,7 +172,7 @@ const Row = memo(function Row({ row: r, duplicate, prices, hits, chosen, choose,
       <Ruler row={r} />
       <span className="pair level-stop">
         <small className="label">
-          <Key kind="stop" /> Stop
+          <Key kind="stop" /> {stopCap(r.side)}
         </small>
         <b className={r.missing ? 'amber' : ''}>{stop}</b>
         <small>{(r.missing || partial) && r.stop !== null ? price(r.stop) : way(r.toStop)}</small>

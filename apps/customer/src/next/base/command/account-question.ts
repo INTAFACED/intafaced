@@ -8,7 +8,7 @@ import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
-import { askNoStopButton } from '../stop-words.ts';
+import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
@@ -113,6 +113,7 @@ function stopOf(
   sharedStops?: Readonly<Record<MarketId, Dec>> | null,
   buttonOverride?: string | null,
 ): Line | null {
+  const pos = positions?.find((p) => p.market === market);
   if (
     walk?.is === 'not yet' &&
     walk.fix?.do === 'protect' &&
@@ -124,7 +125,7 @@ function stopOf(
       id: `ask:${market}:stop`,
       moment: 'leave',
       words,
-      button: buttonOverride ?? 'Move stop',
+      button: buttonOverride ?? stopAction(true, pos?.side),
       press: walk.fix,
       stake: walk.fixLoss ?? '0',
       until: null,
@@ -132,7 +133,6 @@ function stopOf(
     };
   }
   const danger = dangers?.find((d) => !d.draft && d.market === market && (d.kind === 'no stop' || d.kind === 'late stop'));
-  const pos = positions?.find((p) => p.market === market);
   const listed = markets?.find((m) => m.id === market);
   const bareOpen = Boolean(pos && coverOf(pos).is === 'none' && (!listed || listed.open));
   const jointStop =

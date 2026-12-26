@@ -5,6 +5,7 @@
  */
 import type { Dec, Draft, Exit, Preview } from '../plug.ts';
 import { round, sub } from './dec.ts';
+import { stopCap, stopNoun, type ExitSide } from './stop-words.ts';
 
 export const atExit = (e: Exit | null | undefined): Dec | null => e?.ahead ?? e?.rest ?? e?.result ?? null;
 export const atStop = (v: Preview | null | undefined): Dec | null => v?.aheadIfStop ?? v?.restIfStop ?? v?.ifStop ?? null;
@@ -97,16 +98,19 @@ export const winsAt = (v: Preview | null | undefined): Dec | null => (v?.effect 
 
 /** What stands beside each of these figures, the same on every screen. The prices come written the way that screen writes them. */
 export const STOP_SAYS = {
-  at: (stop: string): string => `Stop at ${stop}, estimated`,
-  ahead: (what: 'stop' | 'target', price: string): string => `${what === 'stop' ? 'Stop' : 'Target'} at ${price}, estimated from now`,
+  at: (stop: string, side?: ExitSide | null): string => `${side ? stopCap(side) : 'Auto-exit'} at ${stop}, estimated`,
+  ahead: (what: 'stop' | 'target', price: string, side?: ExitSide | null): string =>
+    `${what === 'stop' ? (side ? stopCap(side) : 'Auto-exit') : 'Target'} at ${price}, estimated from now`,
   since: 'From your entry',
   limit: (price: string): string => `At the entry limit of ${price}`,
   opened: (price: string): string => `If you get in at ${price}`,
-  reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string): string =>
-    forced ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}` : `If the stop only fills at ${price}`,
+  reach: ({ forced, whole }: NonNullable<Preview['stopReach']>, price: string, side?: ExitSide | null): string =>
+    forced
+      ? `At worst, ${whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`
+      : `If the ${side ? stopNoun(side) : 'auto-exit'} only fills at ${price}`,
   /** The same in one small line under the stop's own figure. `makes` null: nobody can count it, so only what happens is said. */
-  beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string): string => {
-    if (makes === null) return STOP_SAYS.reach(reach, price);
+  beside: (reach: NonNullable<Preview['stopReach']>, makes: string | null, price: string, side?: ExitSide | null): string => {
+    if (makes === null) return STOP_SAYS.reach(reach, price, side);
     if (!reach.forced) return `${makes} if it only fills at ${price}`;
     return `${makes} at worst, ${reach.whole ? 'the whole trade ' : ''}closed by the exchange near ${price}`;
   },
@@ -114,7 +118,10 @@ export const STOP_SAYS = {
 type End = 'stop' | 'target';
 const NAME = { stop: 'Stop', target: 'Target' } as const;
 /** The name of one that isn't at the exchange yet, so that nobody takes it for one that protects already. `moves`: another one stands there until then. */
-export const notSet = (what: End, moves = false): string => `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+export const notSet = (what: End, moves = false, side?: ExitSide | null): string => {
+  if (what === 'stop' && side) return `${moves ? `New ${stopNoun(side)}` : stopCap(side)}, not set yet`;
+  return `${moves ? `New ${what}` : NAME[what]}, not set yet`;
+};
 /** Over the field for its price. `mark`: the exchange fires it by the mark price, not by the last trade. For a coin our own service watches the price. */
 export const endLabel = (what: End, long: boolean, mark: boolean): string => {
   const it = mark ? 'the mark price' : 'it';
@@ -122,8 +129,8 @@ export const endLabel = (what: End, long: boolean, mark: boolean): string => {
   return `${long ? 'Sell' : 'Buy back'} when ${it} reaches`;
 };
 /** The words on its line in the chart. `makes`: what it makes there, as that screen writes it. */
-export const onLine = (what: End, yet: { moves: boolean } | null, makes: string | null, now: boolean): string =>
-  `${yet ? notSet(what, yet.moves) : NAME[what]}${makes ? `${yet ? ':' : ''} ${makes}${now ? ' from now' : ''}` : ''}`;
+export const onLine = (what: End, yet: { moves: boolean } | null, makes: string | null, now: boolean, side?: ExitSide | null): string =>
+  `${yet ? notSet(what, yet.moves, side) : what === 'stop' && side ? stopCap(side) : NAME[what]}${makes ? `${yet ? ':' : ''} ${makes}${now ? ' from now' : ''}` : ''}`;
 /** Where the exchange closes the trade by force, now and once this is through. Null: nobody can tell, and then nothing is said. */
 export const endsAt = (v: Preview | null | undefined, say: (at: Dec) => string): string | null => {
   if (!v) return null;

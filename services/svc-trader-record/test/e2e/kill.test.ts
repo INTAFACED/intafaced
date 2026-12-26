@@ -46,6 +46,7 @@ describe('the server is killed while it builds a record', () => {
           ] as [StopPoint, number][],
       ),
     ),
+    ...[1, 2, 3, 4].map((time) => ['reading.saved', time] as [StopPoint, number]),
     ['record.built', 1],
     ['record.stored', 1],
   ];

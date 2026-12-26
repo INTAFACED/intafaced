@@ -16,19 +16,15 @@ export const D = {
 export const now = () => Date.now();
 
 const AWAY = 'INTAFACED can’t be reached right now. Try again in a moment.';
-/** Only in this tab, and gone when it is closed or loaded again. */
+/** The session that speaks now. Only in this tab, and gone when it is closed or loaded again. */
 let token = null;
+export const setToken = (t) => (token = t);
 const ended = new Set();
-/** Tells who listens that the session is over, whoever ended it. */
+/** Tells who listens which session the service no longer knows. */
 export const onEnd = (f) => ended.add(f);
-export const setToken = (t) => {
-  const had = token !== null;
-  token = t;
-  if (t === null && had) for (const f of ended) f();
-};
 
-export async function api(method, path, body, headers = {}) {
-  const as = token;
+/** `as`: the session that asks. What was begun for one wallet goes on for that wallet, also when another one speaks by now. */
+export async function api(method, path, body, headers = {}, as = token) {
   let res;
   try {
     res = await fetch(path, {
@@ -45,8 +41,7 @@ export async function api(method, path, body, headers = {}) {
   // Without a refusal of its own, somebody in front of the service answered: it is away.
   if (!answer?.error) throw new Error(AWAY);
   const { code, message, details } = answer.error;
-  // A late answer to an earlier session says nothing about the one that is open now.
-  if (code === 'session.required' && as === token) setToken(null);
+  if (code === 'session.required') for (const f of ended) f(as);
   throw Object.assign(new Error(message), { code, details });
 }
 
@@ -55,6 +50,9 @@ let config = null;
 export const settings = async () => (config ??= await api('GET', '/v1/config'));
 /** Whether the exchange is one of our own that plays Hyperliquid, with money that isn't real. The frame asks for the settings before it draws a room. */
 export const isPractice = () => config?.practice === true;
+
+/** Who paid and who counted, as it really was: in practice that isn't Hyperliquid. `first`: at the beginning of a sentence. */
+export const exchange = (first = false) => (isPractice() ? `${first ? 'T' : 't'}he exchange` : 'Hyperliquid');
 
 /** What the page asks Hyperliquid itself: prices, the markets, what an address pays there, and to allow a trading key. */
 export async function venue(path, body) {

@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
@@ -828,7 +829,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
               <span>{priced(m, row.price)}</span>
             </div>
             <h2>
-              {row.ends ? exitWord(row.ends) : 'Still open'}.{' '}
+              {row.ends ? exitWord(row.ends, focus.side) : 'Still open'}.{' '}
               {cmp(row.change, '0') < 0 ? 'Loss' : cmp(row.change, '0') > 0 ? 'Gain' : 'Change'} from now{' '}
               <b className={tone(row.change)}>{cash(abs(row.change))}</b>.
             </h2>
@@ -891,18 +892,18 @@ export function Finding({ phone = false }: { phone?: boolean }) {
           <h2>
             {focus && !every ? (
               cover?.is === 'part' ? (
-                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have a stop${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
+                `Only ${many(cover.covered)} of ${borrowed ? 'the' : 'your'} ${many(focus.size)} ${symbol} ${focus.side} have an ${stopNoun(focus.side)}${cover.one ? ' at ' + priced(m, cover.at) : ''}. `
               ) : (
                 <>
                   {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
                   {exposed
-                    ? ' has no stop. '
+                    ? ` has no ${stopNoun(focus.side)}. `
                     : cover?.is === 'whole'
-                      ? ' has a stop at ' + priced(m, cover.at) + '. '
+                      ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + '. '
                       : cover?.is === 'late'
-                        ? ' has a stop at ' + priced(m, cover.at) + ', after its liquidation. '
+                        ? ` has an ${stopNoun(focus.side)} at ` + priced(m, cover.at) + ', after its liquidation. '
                         : cover?.is === 'fired'
-                          ? ' has a stop still filling. '
+                          ? ` has an ${stopNoun(focus.side)} still filling. `
                           : ' is open. '}
                 </>
               )
@@ -933,7 +934,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             </p>
           ) : null}
           {!every && urgent && !gone.length ? <p>Liquidation is about {pct(focus.room, 1, false)} away at current prices.</p> : null}
-          {!every && (focus?.guardsRead === 'unknown' || focus?.guardsRead === 'old') ? <p>Stops could not be verified.</p> : null}
+          {!every && (focus?.guardsRead === 'unknown' || focus?.guardsRead === 'old') ? (
+            <p>{stopCap(focus?.side)} couldn’t be verified.</p>
+          ) : null}
           {gone.length ? (
             <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
           ) : null}
@@ -1033,7 +1036,7 @@ function Follow({ phone }: { phone: boolean }) {
             edit(!editing);
           }}
         >
-          <span>{editing ? 'A stop on ' + symbol : 'Try a stop on ' + symbol}</span>
+          <span>{editing ? `An ${stopNoun(focus.side)} on ` + symbol : `Try an ${stopNoun(focus.side)} on ` + symbol}</span>
           <b>{editing ? 'Hide' : '↗'}</b>
         </button>
         {editing ? <Stop key={focus.market} source={original} trade={focus} updating={!ready} phone={phone} /> : null}
@@ -1085,8 +1088,8 @@ function Follow({ phone }: { phone: boolean }) {
       <p>
         {walk
           ? bare.length === 1
-            ? 'One open trade has no stop.'
-            : bare.length + ' open trades have no stop.'
+            ? `One open trade has no ${stopNoun(bare[0]?.side)}.`
+            : `${bare.length} open trades have no ${bare.every((p) => p.side === 'long') ? 'auto-sell' : bare.every((p) => p.side === 'short') ? 'auto-close' : 'auto-sell or auto-close'}.`
           : (detail?.words ?? (
               <>
                 You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}
