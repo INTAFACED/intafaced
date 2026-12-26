@@ -1,12 +1,14 @@
-import { partial } from '@intafaced/service-kit/testing';
+import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_SILENCE, isValidLine } from '../../../base/one-line.ts';
 import { still } from '../../../base/still.ts';
-import type { VenueMarket, VenuePosition } from '../../../../features/trade/venue-api.ts';
+import type { Account, MarketId } from '../../../plug.ts';
+import type { VenueMarket, VenuePosition, VenueUp } from '../../../../features/trade/venue-api.ts';
 import { hurtFixture, stopOrder, waitingOrder } from '../../../../features/trade/risk/__fixtures__/hurt-fixture.ts';
 import type { HurtAccount } from '../../../../features/trade/risk/hurt.ts';
 import { judgeClose } from '../../orders/rules.ts';
 import type { Facts as OrderFacts } from '../../orders/facts.ts';
+import type { ImpactVenueMarket } from '../../risk/impact-adapter.ts';
 import { chooseLine, createLines } from '../index.ts';
 import { cell } from '../../cell.ts';
 import type { Answer, Store } from '../../store.ts';
@@ -167,7 +169,7 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
     const targetQ = parseDec('15.62')!;
     const share = closeShareForSize(absSize, targetQ, lotSize);
 
-    const venueMarket = partial<VenueMarket>({
+    const venueMarket: VenueMarket = {
       symbol: 'SOL-PERP',
       kind: 'perpetual',
       status: 'trading',
@@ -190,9 +192,13 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
         value: [{ fromNotional: '0', maxLeverageBps: 100_000, maintenanceRate: '0.05', maintenanceDeduction: '0' }],
       },
       listedBy: { known: false },
+      oracleRule: { known: false },
+      markRule: { known: false },
+      tradingHours: { known: false },
+      contractSize: { known: true, value: '1' },
       session: { known: false },
       feed: { known: false },
-    });
+    };
 
     const heldPos: VenuePosition = {
       symbol: 'SOL-PERP',
@@ -207,21 +213,34 @@ describe('BEST CUT — hand-worked case & economic ranking', () => {
       liquidationPrice: { known: false },
     };
 
-    const facts = partial<OrderFacts>({
+    const status: VenueUp = {
+      enabled: true,
+      available: true,
+      venue: { id: 'hl', displayName: 'Hyperliquid', proofLevel: 'live' },
+      test: false,
+      chainId: null,
+      builder: null,
+      closeSlippageBps: 500,
+    };
+
+    const facts: OrderFacts = {
+      owner: '0x0000000000000000000000000000000000000001',
       market: venueMarket,
       best: { symbol: 'SOL-PERP', bid: '100', ask: '100.01' },
-      status: partial({ venue: partial({ id: 'hl', practice: false }), closeSlippageBps: 500, builder: null }),
-      summary: partial({ asset: 'USDC', equity: '5000', free: '1000', usedMargin: '4000', crossAvailable: { known: true, value: '3700' } }),
+      status,
+      summary: null,
       positions: [heldPos],
       orders: [],
+      owed: [],
       leverage: { symbol: 'SOL-PERP', leverageBps: 100_000, marginMode: 'cross' },
       capBps: '500',
       feeAllowed: true,
       stopsAllowed: true,
       soFar: null,
       ownRule: null,
-      rulesUnread: false,
-    });
+      saidAt: NOW,
+      at: NOW,
+    };
 
     const judged = judgeClose({ do: 'close', market: 'SOL-PERP', share, kind: 'market' }, facts);
     expect(judged.problems.filter((p) => p.weight === 'stops')).toEqual([]);
@@ -657,26 +676,12 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
       }
     }
     const firstDay = new Date(NOW - 90 * DAY_MS).toISOString().slice(0, 10);
-    const marketDaysStore: Store<
-      Answer<
-        Readonly<
-          Record<
-            string,
-            {
-              firstDay: string;
-              close: readonly string[];
-              since: string;
-              top: { at: string; price: string };
-              weekAgo: null;
-            }
-          >
-        >
-      >
-    > = {
+    const firstIso = new Date(NOW - 90 * DAY_MS).toISOString();
+    const marketDaysStore: Store<Answer<Readonly<Record<MarketId, MarketDays>>>> = {
       read: () => ({
         value: {
-          'SOL-PERP': { firstDay, close: solClose, since: firstDay, top: { at: firstDay, price: '101' }, weekAgo: null },
-          'ETH-PERP': { firstDay, close: ethClose, since: firstDay, top: { at: firstDay, price: '2010' }, weekAgo: null },
+          'SOL-PERP': { firstDay, close: solClose, since: firstIso, top: { at: firstIso, price: '101' }, weekAgo: null },
+          'ETH-PERP': { firstDay, close: ethClose, since: firstIso, top: { at: firstIso, price: '2010' }, weekAgo: null },
         },
         at: NOW,
       }),
@@ -717,6 +722,8 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
         {
           symbol: 'SOL-PERP',
           tickSize: '0.01',
+          mark: { known: true, value: '100' },
+          session: { known: false },
           marginTiers: {
             known: true,
             value: [{ fromNotional: '0', maxLeverageBps: 100_000, maintenanceRate: '0.05', maintenanceDeduction: '0' }],
@@ -727,6 +734,8 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
         {
           symbol: 'ETH-PERP',
           tickSize: '0.01',
+          mark: { known: true, value: '2000' },
+          session: { known: false },
           marginTiers: {
             known: true,
             value: [{ fromNotional: '0', maxLeverageBps: 250_000, maintenanceRate: '0.02', maintenanceDeduction: '0' }],
@@ -737,10 +746,10 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
       ],
     };
 
-    const venueMarketsStore: Store<Answer<readonly VenueMarket[]>> = {
+    const venueMarketsStore: Store<Answer<readonly ImpactVenueMarket[]>> = {
       read: () => ({
         value: [
-          partial<VenueMarket>({
+          {
             symbol: 'SOL-PERP',
             kind: 'perpetual',
             quoteAsset: 'USDC',
@@ -758,8 +767,8 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
             },
             listedBy: { known: false },
             marginAccount: { known: false },
-          }),
-          partial<VenueMarket>({
+          },
+          {
             symbol: 'ETH-PERP',
             kind: 'perpetual',
             quoteAsset: 'USDC',
@@ -777,7 +786,7 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
             },
             listedBy: { known: false },
             marginAccount: { known: false },
-          }),
+          },
         ],
         at: NOW,
       }),
@@ -794,9 +803,10 @@ describe('BEST CUT — live createLines wiring behind off-by-default one-line sw
 
     const silenceCell = cell({ is: 'known' as const, value: EMPTY_SILENCE, at: NOW });
     const dayOfferedCell = cell({ is: 'known' as const, value: false, at: NOW });
+    const acct: Account = { equity: '4000', free: '1400', withdrawable: '1400', marginUsed: '2600', openProfit: '0' };
     const sharedDeps = {
       mode: () => 'practice' as const,
-      account: still({ is: 'known' as const, value: partial({ equity: '4000', free: '1400', usedMargin: '2600' }), at: NOW }),
+      account: still<Account>({ is: 'known', value: acct, at: NOW }),
       positions: still({ is: 'known' as const, value: [], at: NOW }),
       orders: still({ is: 'known' as const, value: [], at: NOW }),
       markets: still({ is: 'known' as const, value: [], at: NOW }),
