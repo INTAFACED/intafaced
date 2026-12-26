@@ -89,8 +89,19 @@
       display: none;
     }
   }
+  /* One or two trades don't fill it: they stand on top, and what the price does to the account gets the rest, over the whole width. */
+  .glass .ft-read .ft-plot:has(> .ft-alone):not(:has(> .ft-alone > .ft-each > :nth-child(5))) {
+    flex-direction: column;
+    & > .ft-alone {
+      flex: none;
+    }
+    & > .ft-alone > .ft-each > div:not(.ft-caption) {
+      flex: none;
+      height: 44px;
+    }
+  }
 }
-/* Taller than a short list: what the price does to the account gets the rest, over the whole width. Heads and sum are two lines of the list. */
+/* Taller than a short list of up to four: the same. Heads and sum are two lines of the list. */
 @container ft-room (min-height: 560px) {
   .glass .ft-read .ft-before.ft-alone > .ft-each > div:not(.ft-caption) {
     max-height: 96px;
