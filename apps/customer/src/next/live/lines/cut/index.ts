@@ -39,6 +39,7 @@ export {
   closeShareForSize,
   findBestCut,
   poolLiquidationDrop,
+  poolLiquidationDropForCuts,
   type BestCutOptions,
   type BestCutResult,
   type PoolCutPlan,
@@ -48,4 +49,11 @@ export {
   type SingleTradeCut,
 } from './solver.ts';
 export { bestCutLine, formatCutShare, reviewCutSentence, type CutWordsOptions, type FallLabel } from './words.ts';
-export { assessLiveBestCut, evaluateBestCutHeadless, makeCutSpeaker, type LiveCutAssessment, type LiveCutInputs } from './adapter.ts';
+export {
+  assessLiveBestCut,
+  evaluateBestCutHeadless,
+  makeCutSpeaker,
+  reviewCutForDraft,
+  type LiveCutAssessment,
+  type LiveCutInputs,
+} from './adapter.ts';

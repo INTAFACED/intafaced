@@ -887,12 +887,18 @@ function solvePool(
 }
 
 /**
- * Compute exact before-cut and after-cut liquidation drop thresholds along the real co-movement ray of `scenario`,
- * reusing `prepareCutContext` + `evaluatePoolCut` directly (zero duplicate liquidation math).
+ * Compute exact before-cut and after-cut liquidation drop thresholds along the real co-movement ray of `scenario`
+ * for an arbitrary cut map `cuts` (symbol -> exact base quantity closed), reusing `prepareCutContext` + `evaluatePoolCut`
+ * directly (zero duplicate liquidation math).
  */
-export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScenario, plan: PoolCutPlan): PoolDropBenefit | null {
+export function poolLiquidationDropForCuts(
+  account: ImpactAccount,
+  scenario: CrashScenario,
+  poolKey: string,
+  cutMap: ReadonlyMap<MarketId, bigint>,
+): PoolDropBenefit | null {
   const baseCtx = prepareCutContext(account, scenario);
-  const pool = baseCtx.pools.get(plan.poolKey);
+  const pool = baseCtx.pools.get(poolKey);
   if (!baseCtx.modeSupported || !pool || pool.unknownEquity || pool.equity === null) return null;
 
   const markBySymbol = new Map<MarketId, bigint>();
@@ -910,19 +916,6 @@ export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScena
     const px = parseDec(rawPx);
     if (px === null || px < 0n) return null;
     targetBySymbol.set(sym, px);
-  }
-
-  const cutMap = new Map<MarketId, bigint>();
-  if (plan.kind === 'single') {
-    const q = parseDec(plan.cutBase);
-    if (q === null || q <= 0n) return null;
-    cutMap.set(plan.symbol, q);
-  } else {
-    for (const leg of plan.legs) {
-      const q = parseDec(leg.cutBase);
-      if (q === null || q <= 0n) return null;
-      cutMap.set(leg.symbol, q);
-    }
   }
 
   // Classify ray direction, uniformity, and remaining pool positions after the cut.
@@ -1022,12 +1015,13 @@ export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScena
 
   const survivesAt = (lambda: bigint, cuts: ReadonlyMap<MarketId, bigint>): boolean => {
     const trialCtx = prepareCutContext(account, scenarioAt(lambda));
-    const ev = evaluatePoolCut(trialCtx, plan.poolKey, cuts);
+    const ev = evaluatePoolCut(trialCtx, poolKey, cuts);
     return ev.ok && !ev.unknown && ev.survives;
   };
 
   // 1. Exact before-cut liquidation drop threshold (binary search lambda in [0, SCALE]).
   const emptyCuts = new Map<MarketId, bigint>();
+  if (survivesAt(SCALE, emptyCuts)) return null;
   const alreadyAtLiquidation = !survivesAt(0n, emptyCuts);
   let beforeDropBig = 0n;
   if (!alreadyAtLiquidation) {
@@ -1047,7 +1041,7 @@ export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScena
   // 2. Exact after-cut liquidation drop threshold.
   if (remMembers.length === 0) {
     return {
-      poolKey: plan.poolKey,
+      poolKey,
       direction,
       beforeDrop: formatDec(beforeDropBig),
       afterDrop: null,
@@ -1060,6 +1054,40 @@ export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScena
 
   const singleRemaining = remMembers.length === 1 && !isUniform ? remMembers[0]! : null;
 
+  // Handle drafts that survive below lambda=SCALE (e.g. live mark ticked slightly adversely after button click, or manual smaller cut).
+  if (!survivesAt(SCALE, cutMap)) {
+    if (!survivesAt(0n, cutMap)) {
+      return {
+        poolKey,
+        direction,
+        beforeDrop: formatDec(beforeDropBig),
+        afterDrop: null,
+        closedAllInPool: false,
+        afterSurvivesFull: false,
+        afterMoreThan: null,
+        singleRemainingSymbol: singleRemaining?.symbol ?? null,
+      };
+    }
+    let lo = 0n;
+    let hi = SCALE;
+    for (let i = 0; i < 24 && hi - lo > 1n; i += 1) {
+      const mid = (lo + hi) / 2n;
+      if (survivesAt(mid, cutMap)) lo = mid;
+      else hi = mid;
+    }
+    const afterDropBig = singleRemaining ? singleCoinDropAt(singleRemaining, lo) : rayHeadlineAt(lo, false);
+    return {
+      poolKey,
+      direction,
+      beforeDrop: formatDec(beforeDropBig),
+      afterDrop: afterDropBig > 0n ? formatDec(afterDropBig) : null,
+      closedAllInPool: false,
+      afterSurvivesFull: false,
+      afterMoreThan: null,
+      singleRemainingSymbol: singleRemaining?.symbol ?? null,
+    };
+  }
+
   // Check if every remaining member is a downward-moving long that hits $0 at a finite lambda.
   const allRemLongsMovingDown = remMembers.every((m) => m.signedSize > 0n && m.delta < 0n);
   let zeroLambda = 0n;
@@ -1071,7 +1099,7 @@ export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScena
     if (zeroLambda < SCALE) zeroLambda = SCALE;
     if (survivesAt(zeroLambda, cutMap)) {
       return {
-        poolKey: plan.poolKey,
+        poolKey,
         direction,
         beforeDrop: formatDec(beforeDropBig),
         afterDrop: null,
@@ -1094,7 +1122,7 @@ export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScena
     if (survivesAt(hi, cutMap)) {
       const bound = singleRemaining ? singleCoinDropAt(singleRemaining, hi) : rayHeadlineAt(hi, false);
       return {
-        poolKey: plan.poolKey,
+        poolKey,
         direction,
         beforeDrop: formatDec(beforeDropBig),
         afterDrop: null,
@@ -1114,7 +1142,7 @@ export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScena
 
   const afterDropBig = singleRemaining ? singleCoinDropAt(singleRemaining, lo) : rayHeadlineAt(lo, false);
   return {
-    poolKey: plan.poolKey,
+    poolKey,
     direction,
     beforeDrop: formatDec(beforeDropBig),
     afterDrop: afterDropBig > 0n ? formatDec(afterDropBig) : null,
@@ -1123,6 +1151,25 @@ export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScena
     afterMoreThan: null,
     singleRemainingSymbol: singleRemaining?.symbol ?? null,
   };
+}
+
+/**
+ * Compute exact before-cut and after-cut liquidation drop thresholds for a solved `PoolCutPlan`.
+ */
+export function poolLiquidationDrop(account: ImpactAccount, scenario: CrashScenario, plan: PoolCutPlan): PoolDropBenefit | null {
+  const cutMap = new Map<MarketId, bigint>();
+  if (plan.kind === 'single') {
+    const q = parseDec(plan.cutBase);
+    if (q === null || q <= 0n) return null;
+    cutMap.set(plan.symbol, q);
+  } else {
+    for (const leg of plan.legs) {
+      const q = parseDec(leg.cutBase);
+      if (q === null || q <= 0n) return null;
+      cutMap.set(leg.symbol, q);
+    }
+  }
+  return poolLiquidationDropForCuts(account, scenario, plan.poolKey, cutMap);
 }
 
 /**
