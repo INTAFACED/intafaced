@@ -246,6 +246,9 @@ export function openWay(): Way {
       fit();
       run.size = { w: innerWidth, h: innerHeight };
       if (to === 'out') {
+        // Home stands behind the desk already: what came in when it was first opened doesn't come in once more.
+        for (const one of document.querySelector('.glass')?.getAnimations?.({ subtree: true }) ?? [])
+          if (one instanceof CSSAnimation && one.effect?.getComputedTiming().endTime !== Infinity) one.finish();
         const desk = stay?.() ?? null,
           at = door(),
           home = bare(at).door;
