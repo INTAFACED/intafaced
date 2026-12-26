@@ -178,7 +178,7 @@ export function createLines(deps: LinesDeps): { readonly lines: Lines; readonly 
         };
       })
     : null;
-  const speakers = deps.speakers ?? (cutSpeaker ? [cutSpeaker, ...SPEAKERS] : SPEAKERS);
+  const speakers = deps.speakers ?? SPEAKERS; void cutSpeaker; // preview only: the cut waits
 
   function snapshot(get: Get, extra: Partial<Facts> = {}): Facts {
     const dayLimitOffered = readVal(get(deps.dayOffered), false);
