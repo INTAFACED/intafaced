@@ -21,7 +21,6 @@ import {
   Tool,
   useDeskEvents,
   useFeed,
-  useOpening,
   useMarket,
   usePlug,
   useShell,
@@ -453,7 +452,7 @@ function View({
           }}
           onBlur={() => stage?.look(null)}
         />
-        {stage && (
+        {stage ? (
           <>
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
@@ -467,6 +466,10 @@ function View({
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
             {played && <Replay key={played.id} trade={played} stage={stage} m={m} close={() => play(null)} />}
           </>
+        ) : (
+          <div className="pending" role="status">
+            Loading candles…
+          </div>
         )}
       </div>
     </section>
@@ -744,20 +747,11 @@ function Reading({ stage, m, w }: { stage: Stage; m: Market; w: number }) {
     s = useSlot(stage.state),
     plug = usePlug(),
     q = useFeed(useMemo(() => plug.quote(m.id), [plug, m.id])),
-    opening = useOpening(),
     late = useLate(!c && s.is === 'loading');
   if (!c)
     return (
       <div className="pending" role="status">
-        {s.is === 'loading'
-          ? opening
-            ? null
-            : late
-              ? LATE
-              : 'Loading candles…'
-          : s.is === 'unknown'
-            ? s.why || 'No candles'
-            : 'No candles yet'}
+        {s.is === 'loading' ? (late ? LATE : 'Loading candles…') : s.is === 'unknown' ? s.why || 'No candles' : 'No candles yet'}
       </div>
     );
   const waits = stage.waits && !r.chosen; // only the price is here, its candle is on its way
