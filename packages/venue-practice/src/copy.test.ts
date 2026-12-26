@@ -886,6 +886,37 @@ describe('a visitor sees an account and gets none', () => {
     expect(await before('1-999')).toBeNull();
   });
 
+  // Catches: a person who opens the past and waits a minute for it behind nobody (the beta, 26 Dec 2026), and a crowd that takes the charts' share.
+  it('the past of the first two in a minute is read at once, of the next ones behind everybody, and of a lent account an hour later too', async () => {
+    const fills = vi.fn(async (_address: string, _turn?: string): Promise<RealLines<RealFill>> => ({ fromMs: null, lines: [] }));
+    const w = start({
+      ...reads(there({ dollars: '9000', open: ['BTC', 'HYPE', 'xyz:TSLA'].map((coin) => long(coin, '1', { from: '60', now: '60' })) })),
+      traders: async () => [PUBLIC],
+      fills,
+    });
+    await vi.waitFor(async () => expect((await w.venue.borrowedBooks()).value).toHaveLength(1));
+    const [lent] = (await w.venue.borrowedBooks()).value;
+    const visitors = ['a', 'b', 'c', 'd', 'e'];
+    const from = (one: string) => (one === 'e' ? { address: PUBLIC } : { book: lent!.id });
+    for (const one of visitors) await w.venue.visitorReading(one, from(one));
+    const readings = new Map<string, string>();
+    for (const one of visitors) {
+      await vi.waitFor(async () => expect((await asked(w, one))?.state).toBe('done'));
+      readings.set(one, (await asked(w, one))!.id);
+      expect((await asked(w, one))!.book).toBe(one === 'e' ? null : lent!.id);
+    }
+    const before = async (one: string) => (await w.venue.visitorBefore(one, readings.get(one)!)).value;
+    for (const one of ['a', 'b', 'c']) await before(one);
+    expect(fills.mock.calls.map(([, turn]) => turn)).toEqual(['person', 'person', 'past']);
+    w.now += 60 * 60_000;
+    expect(await asked(w, 'd')).toBeNull();
+    expect(await before('d')).toMatchObject({ state: 'coming', lent: true });
+    // what somebody pasted themselves is forgotten after its quarter of an hour
+    expect(await before('e')).toBeNull();
+    w.now += 61 * 60_000;
+    expect(await before('d')).toBeNull();
+  });
+
   it('a borrowed reading shows only times and worth from the record, to visitors and to people who sign in', async () => {
     const positions = [
       long('BTC', '0.1', { from: '96000', now: '100000' }),

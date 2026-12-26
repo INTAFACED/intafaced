@@ -12,6 +12,7 @@ const ADDRESS = `0x${'c0'.repeat(20)}`;
 const reading: AccountReading = {
   id: '1-1',
   state: 'reading',
+  book: null,
   ahead: 0,
   failure: null,
   byKey: false,

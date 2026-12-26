@@ -95,6 +95,8 @@ export const accountFoundSchema = z.object({
 
 const accountReadingSchema = z.object({
   id: z.string(),
+  /** Which of the lent ones it is, by the number it was offered under. Null: an address was pasted. */
+  book: z.string().nullish(),
   state: z.enum(['waiting', 'reading', 'failed', 'done']),
   /** How many people are read first. */
   ahead: z.number().int(),

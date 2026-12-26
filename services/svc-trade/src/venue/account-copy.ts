@@ -270,7 +270,7 @@ const LOOKS = [
   { most: 60, inMs: 3_600_000 },
 ] as const;
 const LOOKERS_KEPT = 20_000;
-const TOO_OFTEN = { id: '', state: 'failed', ahead: 0, failure: 'too_often', byKey: false, others: [], found: null } as const;
+const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too_often', byKey: false, others: [], found: null } as const;
 
 /** Who asked when. It is kept here for an hour and nowhere else. */
 export class Lookers {
