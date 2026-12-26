@@ -1697,7 +1697,7 @@ export class PracticeEngine {
   private payFunding(tx: AccountChange, termsOf: (owed: OwedFunding) => HourTerms | null): void {
     const s = tx.state;
     let last = '';
-    for (const { symbol, hour } of [...s.owed]) {
+    for (const { symbol, hour } of s.owed) {
       const owed = s.owed.find((one) => one.symbol === symbol && one.hour === hour);
       const terms = owed && termsOf(owed);
       if (!owed || !terms) continue;

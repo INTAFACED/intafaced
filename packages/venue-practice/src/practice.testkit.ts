@@ -6,7 +6,7 @@ import { keccak256, toHex } from 'viem';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent, UserVenueAccount, VenueIntent, VenueSigner, VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import type { ListedCoin } from './market.js';
-import type { RealBook, RealTrade } from './engine.js';
+import type { RealBook, RealHistory, RealTrade } from './engine.js';
 import { practiceTypedData } from './signing.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue, type PublicReads } from './venue.js';
@@ -92,7 +92,13 @@ function cleanupOnExit(dir: string): void {
 }
 
 export function world(
-  over: { readonly path?: string; readonly start?: string; readonly now?: string; readonly addresses?: PublicReads } = {},
+  over: {
+    readonly path?: string;
+    readonly start?: string;
+    readonly now?: string;
+    readonly addresses?: PublicReads;
+    readonly history?: Partial<RealHistory>;
+  } = {},
 ): World {
   let path = over.path;
   if (!path) {
@@ -132,6 +138,7 @@ export function world(
           if (!book) throw new Error('no answer');
           return book;
         },
+        ...over.history,
       },
     });
   const w: World = {

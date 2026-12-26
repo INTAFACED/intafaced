@@ -4,10 +4,8 @@ import type { RealFunding } from '@intafaced/address-reader';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import type { RealHistory } from './engine.js';
-import { a, BTC, COINS, f, market, money, person, positionOf, send, world, type Person, type World } from './practice.testkit.js';
+import { a, BTC, f, market, money, person, positionOf, send, world, type Person, type World } from './practice.testkit.js';
 import { ratesOfMany, type RatesByMarket } from './rates.js';
-import { PracticeStore } from './store.js';
-import { PracticeVenue } from './venue.js';
 
 const HOUR = Date.parse('2026-12-22T11:00:00Z');
 const ann = person('owes');
@@ -167,49 +165,18 @@ describe('an owed hour counts as owed from the hour on', () => {
 
 /** The same exchange, where many rates come in one read. */
 function many(ratesOfAll: NonNullable<RealHistory['ratesOfMany']>) {
-  const time = { now: HOUR - 60_000 };
-  const store = new PracticeStore(':memory:');
   const alone = vi.fn(async ({ startMs }: { coin: string; startMs: number }) => [
     { timeMs: startMs + 1_020, rate: '0.0002', premium: null },
   ]);
-  const warnings: string[] = [];
   const atOnce = vi.fn(ratesOfAll);
-  const venue = new PracticeVenue({
-    id: 'practice',
-    displayName: 'Practice',
-    appEnv: 'test',
-    chainId: 421_614,
-    deposit: null,
-    clock: () => new Date(time.now),
-    store,
-    markets: COINS,
-    start: a('10000'),
-    addresses: null,
-    warn: (message) => warnings.push(message),
-    history: {
-      candles: async () => [],
-      candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
-      fundingHistory: alone,
-      ratesOfMany: atOnce,
-      wideBook: async () => {
-        throw new Error('no answer');
-      },
-    },
-  });
-  const w = { venue, close: () => store.close() } as unknown as World;
+  const w = world({ history: { fundingHistory: alone, ratesOfMany: atOnce } });
   open.push(w);
   const show = () => {
-    for (const [coin, price] of [
-      ['BTC', '100000'],
-      ['HYPE', '60'],
-      ['xyz:TSLA', '400'],
-    ] as const) {
-      venue.onBook({ coin, timeMs: time.now, bids: [{ px: price, sz: '100' }], asks: [{ px: price, sz: '100' }] });
-      const nothing = { dayOpen: null, funding: null, openInterest: null, dayBaseVolume: null, dayVolume: null };
-      venue.onPrices({ coin, mark: price, oracle: price, ...nothing });
-    }
+    live(w, '100000');
+    live(w, '60', null, 'HYPE');
+    live(w, '400', null, 'xyz:TSLA');
   };
-  return { w, venue, time, alone, atOnce, warnings, show };
+  return { w, alone, atOnce, show };
 }
 const table = (rate: Amount, ...coins: string[]): RatesByMarket => new Map(coins.map((coin) => [coin, new Map([[HOUR, rate]])]));
 
@@ -217,20 +184,19 @@ describe('nearly all rates come in one read', () => {
   async function holding(ratesOfAll: NonNullable<RealHistory['ratesOfMany']>) {
     const all = many(ratesOfAll);
     all.show();
-    const buys = { price: '101000' };
-    expect(await send(all.w, ann, market('buy', { amount: '0.01', ...buys }))).toMatchObject({ accepted: true });
+    expect(await send(all.w, ann, market('buy', { amount: '0.01', price: '101000' }))).toMatchObject({ accepted: true });
     expect(await send(all.w, ann, market('buy', { amount: '20', price: '61', symbol: 'HYPE-PERP' }))).toMatchObject({ accepted: true });
     expect(await send(all.w, ann, market('buy', { amount: '3', price: '404', symbol: 'xyz:TSLA-PERP' }))).toMatchObject({ accepted: true });
-    all.time.now = HOUR;
+    all.w.now = HOUR;
     all.show();
-    all.venue.tick();
-    await all.venue.settleFunding();
+    all.w.venue.tick();
+    await all.w.venue.settleFunding();
     return all;
   }
 
   // Catches: 180 reads before anybody's chart at a full hour (seen on the beta, 26 Dec 2026).
   it('so only a market that is not in it is read by itself, behind everybody who waits', async () => {
-    const { w, venue, alone, atOnce, time } = await holding(async () => table(a('0.0001'), 'BTC', 'HYPE'));
+    const { w, alone, atOnce } = await holding(async () => table(a('0.0001'), 'BTC', 'HYPE'));
     expect(await hoursOf(w)).toEqual([
       [BTC, HOUR, '-0.1'],
       ['HYPE-PERP', HOUR, '-0.12'],
@@ -238,26 +204,26 @@ describe('nearly all rates come in one read', () => {
     ]);
     expect(alone.mock.calls.map(([asked]) => asked)).toEqual([{ coin: 'xyz:TSLA', startMs: HOUR - 1_000, turn: 'owed' }]);
     expect(atOnce).toHaveBeenCalledTimes(1);
-    time.now += 60_000;
-    venue.tick();
-    await venue.settleFunding();
+    w.now += 60_000;
+    w.venue.tick();
+    await w.venue.settleFunding();
     expect(atOnce).toHaveBeenCalledTimes(1);
   });
 
   // Catches: a read just before the exchange has written the hour down, taken for a market list without rates, so that every market is read alone.
   it('waits for the hour to be published, and reads each market alone when it never comes', async () => {
-    const { w, venue, alone, atOnce, time, show } = await holding(async () => new Map());
+    const { w, alone, atOnce, show } = await holding(async () => new Map());
     expect([atOnce.mock.calls.length, alone.mock.calls.length]).toEqual([1, 0]);
-    time.now = HOUR + 121_000;
+    w.now = HOUR + 121_000;
     show();
-    venue.tick();
-    await venue.settleFunding();
+    w.venue.tick();
+    await w.venue.settleFunding();
     expect(alone.mock.calls.map(([{ coin }]) => coin).sort()).toEqual(['BTC', 'HYPE', 'xyz:TSLA']);
     expect((await hoursOf(w)).map(([, , amount]) => amount)).toEqual(['-0.2', '-0.24', '-0.24']);
   });
 
   it('one market that cannot be read holds no other back', async () => {
-    const { w, alone, atOnce, warnings, venue, time } = await holding(async () => {
+    const { w, alone, atOnce } = await holding(async () => {
       throw new Error('TEST the exchange said no');
     });
     expect(atOnce).toHaveBeenCalledTimes(1);
@@ -265,10 +231,10 @@ describe('nearly all rates come in one read', () => {
     alone.mockImplementationOnce(async () => {
       throw new Error('TEST this one never answers');
     });
-    time.now = HOUR + 121_000;
-    await venue.settleFunding();
+    w.now = HOUR + 121_000;
+    await w.venue.settleFunding();
     expect(await hoursOf(w)).toHaveLength(2);
-    expect(warnings.join()).toContain('TEST this one never answers');
+    expect(w.warnings.join()).toContain('TEST this one never answers');
   });
 
   // Catches: a day that the exchange has summed up into one line, taken for the rate of an hour.
