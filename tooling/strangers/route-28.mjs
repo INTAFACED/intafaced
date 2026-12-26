@@ -130,7 +130,7 @@ await step('the-hour', () => press(/^Take over this trade/), /What do you do/);
 await step('decide', () => press(/^Close$/, true), /Do nothing/);
 await step('the-difference', async () => {}, /Closing (everything )?(would have )?saved[^|]{0,30}\$/, 25_000);
 await step('own-trades', () => press(/^Now with my own trades/), /public Hyperliquid address/);
-await step('back-on-the-desk', () => press(/^Desk$/), /Create an account/);
+await step('back-on-the-desk', () => press(/^(Open the desk|Desk)$/), /Create an account/);
 say('    ', await desk());
 
 const who = `route28-${randomBytes(4).toString('hex')}@local-test.invalid`;
@@ -161,7 +161,7 @@ await step(
 );
 await wait(6000);
 say('    ', await desk(), (await words()).slice(0, 700));
-if (!/^\/trade/.test(new URL(page.url()).pathname)) await step('to-the-desk', () => press(/^Desk$/), /Available/);
+if (!/^\/trade/.test(new URL(page.url()).pathname)) await step('to-the-desk', () => press(/^(Open the desk|Desk)$/), /Available/);
 await step('money-is-there', async () => {}, /Available[ |]+\$?[1-9]/, 45_000);
 await step('reload-signed-in', () => page.reload(), /Available[ |]+\$?[1-9]/, 45_000);
 say('    ', await desk());
