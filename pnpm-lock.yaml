@@ -654,6 +654,50 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/payout-desk-contract:
+    dependencies:
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/pretend-chain:
+    dependencies:
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../feature-kit
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/pretend-venue:
     dependencies:
       '@intafaced/contracts':
@@ -1236,6 +1280,61 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  services/svc-payout-desk:
+    dependencies:
+      '@intafaced/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@intafaced/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@intafaced/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@intafaced/feature-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-kit
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
+      '@intafaced/payout-desk-contract':
+        specifier: workspace:*
+        version: link:../../packages/payout-desk-contract
+      fastify:
+        specifier: ^5.12.10
+        version: 5.12.10
+      postgres:
+        specifier: ^3.4.5
+        version: 3.4.11
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@intafaced/feature-test-kit':
+        specifier: workspace:*
+        version: link:../../packages/feature-test-kit
+      '@intafaced/pretend-chain':
+        specifier: workspace:*
+        version: link:../../packages/pretend-chain
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
