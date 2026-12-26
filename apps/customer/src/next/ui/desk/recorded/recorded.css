@@ -625,7 +625,7 @@
       width: 20px;
     }
   }
-  @container curtain (max-width: 270px) and (min-height: 500px) {
+  @container curtain ((max-width: 270px) and (min-height: 500px)) or ((min-width: 270px) and (max-width: 380px) and (min-height: 430px)) {
     & .choice > button > span > span:first-child {
       white-space: normal;
     }

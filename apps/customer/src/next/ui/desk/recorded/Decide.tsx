@@ -2,6 +2,7 @@
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
 import { add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { holds } from '../../../base/recorded-words';
+import { stopCap } from '../../../base/stop-words';
 import type { Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { cash, costs, pct, price, tone, units, usePlug } from '../core';
@@ -131,7 +132,7 @@ export function Decide({ now, r, m }: { now: RecordedDesk; r: Position; m: Marke
           chosen={last === 'stop'}
           near={now.weigh}
           take={() => take('stop')}
-          does={wrong ?? `${exit} there. A jump past it fills worse`}
+          does={wrong ?? `${stopCap(r.side)}s there. A jump past it fills worse`}
           sum={wrong ? null : <i className={tone(guards?.ifStop)}>{cash(guards?.ifStop, true)}</i>}
         >
           <span className="stopPick">
