@@ -2,10 +2,11 @@
  * The ink of the big line: what everything was worth, and beside it what a move of every price would make. Hairlines lie on whole dots, the scale goes in
  * round steps, and what nobody knows stays open. Nothing here works out an amount: it only says where one stands.
  */
-import type { Point } from '../../plug.ts';
+import type { Dec, Point } from '../../plug.ts';
 import { steps } from '../columns/chart.tsx';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, dayWord, timeWord } from '../sheet/moment.ts';
+import { movedWords } from './came.ts';
 import { DOWN, UP, tint } from './tone.ts';
 
 export const GAP = 46,
@@ -15,11 +16,10 @@ const HOUR = 3_600_000,
   DAY = 24 * HOUR,
   MIN = 60_000;
 /** Money that came or went, or a trade that ended. */
-export interface Mark {
-  t: number;
-  v: number;
-  is: 'money' | 'trade';
-}
+export type Mark =
+  | { t: number; is: 'trade'; v: number }
+  /** What went out is below zero. */
+  | { t: number; is: 'money'; amount: Dec };
 export interface Bend {
   move: number;
   change: number;
@@ -310,8 +310,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
   const ends = top.v - low.v > 0.5 ? [extreme(top, true), extreme(low, false)] : [];
   // money that came or went is not a win, and it is written where it happened, beside the lowest value and never over it
   const taken = ends.filter(({ y }) => Math.abs(y - (bottom - 4)) < 13);
-  const over = (from: number, to: number): boolean => taken.some((e) => from < e.to && to > e.from);
-  let free = -1e9;
+  const moved: { x: number; amount: Dec }[] = [];
   for (const m of l.marks) {
     if (m.is !== 'money' || m.t < l.from) continue;
     const x = snap(X(m.t)),
@@ -319,19 +318,21 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
     g.fillStyle = tint('t3', 0.3);
     for (let Y = snap(y) + 4; Y < bottom; Y += 5) g.fillRect(x, Y, hair, 2);
     bead(p, x + hair / 2, y, 2.2, tint('t2', 0.9), true);
-    const word = `${dollars(m.v, 0, true)} ${m.v < 0 ? 'taken out' : 'added'}`,
-      wide = g.measureText(word).width,
-      left = x - 6 - wide >= Math.max(gut, free) && !over(x - 6 - wide, x),
-      fit = x + 12 + wide < then && !(left && over(x, x + 6 + wide));
-    if (x < free || (fit ? over(x, x + 6 + wide) : !left)) continue;
-    free = x + (fit ? wide + 16 : 10);
-    g.textAlign = fit ? 'left' : 'right';
-    g.fillStyle = tint('t3', 0.55);
-    g.fillText(word, x + (fit ? 6 : -6), bottom - 4);
+    moved.push({ x, amount: m.amount });
   }
+  g.textAlign = 'left';
+  g.fillStyle = tint('t3', 0.55);
+  for (const { said, from } of movedWords(moved, {
+    gut,
+    end: then,
+    most: then + GAP,
+    taken,
+    wide: (word) => g.measureText(word).width,
+  }))
+    g.fillText(said, from, bottom - 4);
   // trades that ended: the ones that made or cost the most, as long as they have room
   const beads: number[] = [];
-  for (const m of l.marks.filter((q) => q.is === 'trade' && q.t >= l.from).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))) {
+  for (const m of l.marks.flatMap((q) => (q.is === 'trade' && q.t >= l.from ? [q] : [])).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))) {
     const x = X(m.t);
     if (beads.length > 27 || beads.some((q) => Math.abs(q - x) < 9)) continue;
     beads.push(x);
