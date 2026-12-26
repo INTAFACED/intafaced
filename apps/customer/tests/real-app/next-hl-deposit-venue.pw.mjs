@@ -4,26 +4,28 @@ import { test, expect } from './journey.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
 import { exchangeReads } from './exchange-reads.mjs';
 import { enrolOnAccount } from './next-authenticator.mjs';
-import { expectFront, openToTrade, STEP_WEIGHT } from './next-front.mjs';
+import { closeAll, expectFront, fillTicket, openToTrade, readyToTrade, STEP_WEIGHT, theTrade } from './next-front.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { wayIn } from './next-hl-bridge.mjs';
 import { chooseWay, dollarsAndCents, moneyOut } from './next-hl-money.mjs';
+import { madeAndCost, reviewedAndSent } from './next-hl-trade.mjs';
 import { totp } from './person-door.mjs';
 import { hyperliquidForThisFile } from './venue.mjs';
 
-// Money that comes into trading over the exchange's own bridge and goes out again, on Hyperliquid's own test network once a day. After each
+// Money that comes into trading over the exchange's own bridge, is traded with and goes out again, on Hyperliquid's own test network once a day. After each
 // step the chain and the exchange are asked themselves. next-hl-venue.pw.mjs says how these walks run live and in a pull request. Every
 // figure is TEST.
-const { run, venue, exchange, pace, trader, quiet } = nextOnHyperliquid('hl-deposit', () =>
+const { run, venue, exchange, pace, trader, around, quiet } = nextOnHyperliquid('hl-deposit', () =>
   hyperliquidForThisFile(test, 'next-hl-deposit-venue'),
 );
 const { toTheirWallet } = moneyOut({ run, exchange, chain: exchangeReads(venue.kind) });
 /** TEST: the least that the bridge takes. Less than that would be lost. */
 const BROUGHT = '5';
+const SYMBOL = 'ETH-PERP';
 
 // Catches: a deposit that the page calls done and nobody sent, one that goes to another address, in another coin or as another amount than
 // was reviewed, one that leaves twice, and money that arrived at the exchange while the page says something else.
-test('on Hyperliquid’s test network dollars come from the wallet over the bridge into trading, once and to the cent, and go out again', async ({
+test('on Hyperliquid’s test network dollars come from the wallet over the bridge into trading, once and to the cent, are traded with, and go out again', async ({
   page,
 }) => {
   test.setTimeout(2_400_000);
@@ -77,6 +79,22 @@ test('on Hyperliquid’s test network dollars come from the wallet over the brid
   await expect(receipt.getByRole('heading', { name: 'Arrived in trading', exact: true })).toBeVisible({ timeout: 120_000 });
   await expect(receipt.getByText('Arrived', { exact: true }).locator('..').locator('b, strong').first()).toHaveText(money);
   await receipt.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // One trade with its stop, opened and closed. The money lies in one account, so it can't be told which dollar stood behind it.
+  await quiet();
+  const { under, halfAt } = await around(SYMBOL);
+  const [size, stop] = [halfAt(under(100)), under(90)];
+  const flat = await exchange.account(owner);
+  const opened = Date.now() - 1_000;
+  await page.goto('/trade/futures');
+  await readyToTrade(page);
+  await fillTicket(page, { market: SYMBOL, side: 'long', size, stop });
+  await reviewedAndSent(page, theTrade(page), [size, stop]);
+  await exchange.holds(owner, { positions: [`long ${size} ${SYMBOL}`], exits: [`stop_loss ${stop}`] }, 'the trade and its stop');
+  await quiet();
+  await reviewedAndSent(page, closeAll(page, SYMBOL), [size]);
+  await exchange.holds(owner, {}, 'nothing is open and nothing rests');
+  await madeAndCost(page, owner, { before: flat, began: opened, exchange });
 
   await quiet();
   await toTheirWallet(page, owner, BROUGHT);
