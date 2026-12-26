@@ -20,7 +20,7 @@ function cell<T>(first: Known<T>) {
     watch: (tell: () => void) => (all.add(tell), () => void all.delete(tell)),
     set: (next: Known<T>) => {
       now = next;
-      for (const tell of [...all]) tell();
+      all.forEach((tell) => tell());
     },
     listeners: () => all.size,
   };
@@ -40,7 +40,8 @@ function card(asks = true) {
     orders: cell<readonly Order[]>(known([])),
     who: cell<Who>(known({ as: 'person', name: 'ann', blocked: null })),
   };
-  const plug = parts as unknown as Plug;
+  const some: Partial<Plug> = parts,
+    plug = some as Plug;
   const box = document.createElement('div');
   const root = createRoot(box);
   function Card() {
