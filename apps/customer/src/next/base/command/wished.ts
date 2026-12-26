@@ -31,7 +31,7 @@ function staysBought(behind: string, isCoin: (w: string) => boolean): boolean {
     else if (PRICED.test(w)) price = true;
     else if (
       number
-        ? !(turned || price || /x$/.test(w))
+        ? !(turned || price || w.endsWith('x'))
         : !(turned && (AFTER.test(w) || isCoin(w.replace(/^\$/, '')))) && !((turned || price) && MUCH.test(w))
     )
       return false;
