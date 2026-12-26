@@ -1,7 +1,7 @@
 /** An order that sets another leverage first, in a market where the person's own orders wait: those keep another amount from then on. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
-import { compare, dec, sub } from './amounts';
+import { add, compare, dec, str, sub } from './amounts';
 import type { Orders } from './engine';
 import { exchange, type Exchange } from './exchange.testkit';
 
@@ -92,6 +92,9 @@ describe('orders that wait keep another amount once the leverage of their market
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted' });
     expect([after.free, after.marginUsed]).toEqual([x.free(), x.aside()]);
     expect(made.words).toContain(`Your resting SOL order then keeps ${then} aside.`);
+    // What it takes itself stands apart from what waits, and together they are all that goes: a limit pays its fee once it fills.
+    const { margin, waits: more } = made.preview;
+    expect(str(add(dec(margin)!, dec(more)!))).toBe(str(sub(dec(before.free)!, dec(after.free)!)));
     // It is the most: beside its fee, less than one more step of each order is left.
     const spare = sub(dec(x.free())!, dec(made.preview.fee)!);
     expect([compare(spare, 0n) >= 0, compare(spare, dec('28')!) < 0]).toEqual([true, true]);

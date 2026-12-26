@@ -38,7 +38,7 @@ import type { Offered } from '../access';
 import { bareMargin, freed, kept, keptBy, once, opposes, setAside } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
-import { atLeverage, changed, freeFor, positionIn, type Facts } from './facts';
+import { atLeverage, changed, freeFor, keepMore, positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
@@ -247,6 +247,13 @@ export function leverageFor(
 export function onceItsLeverage(draft: Parameters<typeof leverageFor>[0], f: Facts): Facts {
   const { leverage, changes } = leverageFor(draft, f);
   return changes && leverage ? atLeverage(f, leverage) : f;
+}
+
+/** `waits` of a preview: what own orders there keep more once the leverage it brings is set. */
+export function waitsOnce(draft: Parameters<typeof leverageFor>[0], f: Facts): Pick<Preview, 'waits'> {
+  const { leverage, changes } = leverageFor(draft, f);
+  const more = changes && leverage ? keepMore(f, leverage).more : ZERO;
+  return more === null || more === ZERO ? {} : { waits: str(more) };
 }
 
 /**
@@ -741,6 +748,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     size,
     value: valueOf(size, fillAt ?? price),
     margin: figures?.margin ?? null,
+    ...waitsOnce(draft, f),
     price: likely,
     ...(draft.kind === 'market' ? { filled: { ifStop: ifThere('stop_loss'), ifTarget: ifThere('take_profit') } } : {}),
     slippage: filled?.slippage ?? null,

@@ -756,6 +756,11 @@ export interface Preview {
   size: Dec | null;
   value: Dec | null;
   margin: Dec | null;
+  /**
+   * What own orders that already wait in this market keep more once the leverage it brings is set, which goes out before it. Below zero: less.
+   * `after` counts it and `margin` doesn't. Absent: they keep what they kept, or `after` says that nobody knows.
+   */
+  waits?: Dec;
   /** The average price it would get in the book now, and what that costs against the best price. */
   price: Dec | null;
   slippage: Dec | null;

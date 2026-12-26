@@ -204,7 +204,9 @@ export function usePlan(m: Market) {
       !anyFree || pos || m.kind !== 'perp'
         ? anyFree
         : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, adds: p.mode === 'practice' });
-  const sizeText = size ?? (free && unit === 'quote' ? suggested(free, m) : '');
+  // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
+  const proposed = free ?? anyFree,
+    sizeText = size ?? (proposed && unit === 'quote' ? suggested(proposed, m) : '');
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   function typeSize(raw: string) {

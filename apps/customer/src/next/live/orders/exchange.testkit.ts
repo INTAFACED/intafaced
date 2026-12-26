@@ -359,11 +359,13 @@ export function exchange() {
       return accepted(next);
     }
     if (intent.kind === 'update_leverage') {
-      const was = settingOf(intent.symbol);
+      const [was, waited] = [settingOf(intent.symbol), [...orders]];
       settings.set(intent.symbol, { leverageBps: intent.leverageBps!, marginMode: intent.marginMode! });
       // What waits there keeps its margin at the leverage of now, whatever it was when it was placed.
+      for (const [id, o] of waited) if (o.symbol === intent.symbol) orders.set(id, asItWaits(o));
       if (state.counts && free() < ZERO) {
         settings.set(intent.symbol, was);
+        for (const [id, o] of waited) orders.set(id, o);
         return refusal('insufficient_balance', 'that needs more margin than the money you have free');
       }
     }
@@ -457,7 +459,7 @@ export function exchange() {
   };
   const behind = () => positions().reduce((sum, one) => add(sum, dec(one.margin)!), ZERO);
   const inOrders = () =>
-    [...orders.values()].reduce((sum, o) => (live(o) && o.lockedAsset === 'USDC' ? add(sum, dec(asItWaits(o).locked)!) : sum), ZERO);
+    [...orders.values()].reduce((sum, o) => (live(o) && o.lockedAsset === 'USDC' ? add(sum, dec(o.locked)!) : sum), ZERO);
   /** What neither a trade nor an order holds, where the account's figures follow both. */
   const free = () => dec('100000')! - behind() - inOrders();
   const venue = {
@@ -498,7 +500,7 @@ export function exchange() {
         slippageCapBps: { known: true, value: '50' },
       }),
     positions: read(positions),
-    openOrders: read(() => [...orders.values()].filter(live).map(asItWaits)),
+    openOrders: read(() => [...orders.values()].filter(live)),
     fills: async (_owner: string, since: string) => {
       const hidden = state.fillsBehind > 0 ? 1 : 0;
       state.fillsBehind -= hidden;
