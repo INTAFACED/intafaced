@@ -205,6 +205,25 @@ describe('where money is that moves', () => {
     }
   });
 
+  // Catches: "Moved to your wallet, on its way" beside "Received +$99.00" for the same money, until the exchange said that it had paid it out.
+  it('tells a withdrawal as arrived as soon as the wallet shows it, and never by the arrival of something else', () => {
+    const goes = { status: 'pending', destination: none.address } as const;
+    const came = (amount: string, ago: number, more = {}) => passed('in', 'USDC', amount, minutes(ago), hash('a'), more);
+    const known = left({ ...goes, networkFee: { known: true, value: '1' } }),
+      unsaid = left({ ...goes, networkFee: { known: false } });
+    for (const one of [known, unsaid]) {
+      const all = movedOf({ ...none, left: [one], passed: [came('99', 1)] });
+      expect(all).toMatchObject([{ kind: 'own', state: 'done', amount: '99', words: 'USDC moved to your wallet' }]);
+      expect(all[0]).not.toHaveProperty('unsaid');
+      expect(str(all[0]!.legs.reduce((sum, l) => sum + l.amount, 0n) + (all[0]!.fee?.amount ?? 0n))).toBe('0');
+      // more than was sent, far less, another coin that calls itself the same, and what lay there long before
+      for (const other of [came('101', 1), came('90', 1), came('99', 1, { sure: false }), came('99', 60)])
+        expect(movedOf({ ...none, left: [one], passed: [other] }).find((x) => x.what === 'transfer')).toMatchObject({
+          state: 'on its way',
+        });
+    }
+  });
+
   // Catches: a withdrawal told in Activity without the dollar the exchange took on top, beside a receipt that counts it.
   it('says in the list what its receipt says left', () => {
     const fee = { fee: { known: true, value: '1.05' }, networkFee: { known: true, value: '0.2' } } as const;

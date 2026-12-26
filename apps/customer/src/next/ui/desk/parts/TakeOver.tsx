@@ -10,6 +10,7 @@ import { abs, cmp, div, sub, toPixel } from '../../../base/dec';
 import { clockTime, dayHeading } from '../../../base/shared';
 import type { Live } from '../../../plug';
 import type { ReplayPosition, ReplayScenarioPublic } from '../../../plug/replay';
+import { spaced } from '../../glass/apart';
 import { cash, Icon, pct, price, tone, useFeed, useMarket, usePlug, useShell, val } from '../core';
 import './take-over.css';
 
@@ -59,7 +60,13 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
     y = (v: number): number => air + ((top - v) / (top - low || 1)) * (h - foot - air * 2),
     x = (i: number): number => i * slot + slot / 2,
     now = rows.length * slot,
-    quarter = rows.flatMap((c, i) => (c.t % (15 * MINUTE) === 0 && i > 2 ? [{ i, t: c.t }] : [])),
+    // In a narrow box the hidden ten minutes are no wider than one hour's name: then their end isn't said, their beginning is.
+    ends = w - gutter - now >= 56,
+    quarter = spaced(
+      rows.flatMap((c, i) => (c.t % (15 * MINUTE) === 0 && i > 2 ? [{ x: x(i), t: c.t }] : [])),
+      [now],
+      42,
+    ),
     mark = toPixel(p.markPrice),
     said = [
       { at: y(levels[0]!), words: 'Entry', value: price(p.entryPrice, m), kind: '' },
@@ -92,16 +99,18 @@ const Hour = memo(function Hour({ of: s, position: p }: { of: ReplayScenarioPubl
             );
           })}
           {quarter.map((q) => (
-            <text key={q.t} x={x(q.i)} y={h - 4} textAnchor="middle">
+            <text key={q.t} x={q.x} y={h - 4} textAnchor="middle">
               {clockTime(q.t, 'device', { bare: true })}
             </text>
           ))}
           <text className="edgeTime" x={now} y={h - 4} textAnchor="middle">
             {clockTime(s.startMs, 'device', { bare: true })}
           </text>
-          <text x={w - gutter} y={h - 4} textAnchor="end">
-            {clockTime(s.endMs, 'device', { bare: true })}
-          </text>
+          {ends && (
+            <text x={w - gutter} y={h - 4} textAnchor="end">
+              {clockTime(s.endMs, 'device', { bare: true })}
+            </text>
+          )}
           {said.map((one) => (
             <text key={one.words} className={one.kind} x={w - 4} y={one.at + 3.5} textAnchor="end">
               {one.words && <tspan className="name">{one.words} </tspan>}

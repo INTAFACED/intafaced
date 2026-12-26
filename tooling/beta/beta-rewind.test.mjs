@@ -1518,6 +1518,42 @@ test('every question of a bundled read gets its own answer, however the replayed
   assert.ok(result.divergences.some((d) => d.kind === 'unmatched_request' && d.url.startsWith('/api/v1/venue/candles')));
 });
 
+// Catches: the Reconnecting screen instead of the moment, for a person with a second tab open: that tab asked who is signed in,
+// so this one's tape lacks the question. And another market's candles on a page that asks its reads one by one (#19192).
+test('a tape without the sign-in question replays as the person was, and a chart never gets another market', async () => {
+  const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><script type="module">
+      const said = {};
+      globalThis[Symbol.for('intafaced.beta.rewind.belief')](() => ({ signedIn: said.who === 200, mode: JSON.stringify(said) }));
+      const ask = () => fetch('/api/identity/trpc/auth.refresh', { method: 'POST', body: '{}' });
+      const chart = async (symbol) => (await (await fetch('/api/v1/venue/chart-candles?symbol=' + symbol + '&interval=1h')).json()).value;
+      said.who = (await ask()).status;
+      said.eth = (await chart('ETH-PERP')) ?? 'none';
+      said.btc = await chart('BTC-PERP');
+      said.again = (await ask()).status;
+    </script></html>`);
+  const replay = async (signedIn) => {
+    const events = [
+      { kind: 'http.start', rid: 'btc', tMs: 5, path: '/api/v1/venue/chart-candles', query: { symbol: 'BTC-PERP', interval: '1h' } },
+      { kind: 'http.headers', rid: 'btc', tMs: 40, status: 200 },
+      { kind: 'http.body', rid: 'btc', tMs: 40, status: 200, body: { value: 'btc candles' } },
+      { kind: 'belief', tMs: 60, snapshot: { route: '/desk', signedIn: false } },
+      { kind: 'belief', tMs: 2000, snapshot: { route: '/desk', signedIn } },
+    ];
+    return replayTape({ tape: { events }, distDir, browser: sharedBrowser });
+  };
+  for (const [signedIn, status] of [
+    [true, 200],
+    [false, 401],
+  ]) {
+    const result = await replay(signedIn);
+    assert.deepEqual(JSON.parse(result.finalBelief.mode), { who: status, eth: 'none', btc: 'btc candles', again: status });
+    assert.equal(result.finalBelief.signedIn, signedIn);
+    assert.ok(!result.divergences.some((d) => d.url === '/api/identity/trpc/auth.refresh'));
+    assert.doesNotMatch(formatReport(result), /NOT THE MOMENT/);
+    assert.match(formatReport({ ...result, beliefs: [] }), /NOT THE MOMENT/);
+  }
+});
+
 // Catches: a replay whose press hits another market than the person's did, handed over as the moment (project-state#5648).
 test('the starred markets come back, and a press that lands elsewhere is called out', async () => {
   const distDir = writeDistApp(`<!doctype html><html data-money-mode="test"><body><script type="module">

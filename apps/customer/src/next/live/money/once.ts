@@ -7,7 +7,7 @@
 import { add, compare, dec, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Where } from '../../plug/money';
-import { has, type Answer } from '../store';
+import { has, LOADING, type Answer } from '../store';
 import type { Between } from './have';
 
 export interface Way extends Between {
@@ -18,6 +18,8 @@ export interface Way extends Between {
   readonly there?: true;
   /** No list tells it yet: this browser sent it. */
   readonly unsaid?: true;
+  /** Whether it has arrived is still being read from its new place's own list. */
+  readonly asks?: true;
 }
 /** What lies in one place now. The wallet is one for each network, because one can be silent while the other answers. */
 export interface Lying {
@@ -49,6 +51,8 @@ const SLOW_MS = 10 * 60_000;
 /** The lists are read at least this often, so money can have moved this long before its list was seen to say so. */
 const LIST_MS = 20_000;
 const KEEP_MS = 60 * 60_000;
+/** So long a page that has just been opened waits to hear whether money had arrived before it looked. */
+const ASKS_MS = 5_000;
 /** After this long both of trading's reads came again. What only one of them says then, the other won't. */
 const APART_MS = 4_000;
 
@@ -110,6 +114,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
   let known: Map<string, Known> | null = null;
   /** What had arrived before anybody looked: it lies in its place. */
   let settled = new Set<string>();
+  let opens: number | null = null;
 
   function look(places: readonly Lying[], now: number): void {
     for (const { id, where, coins, unread = [] } of places) {
@@ -144,9 +149,11 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
 
   return (whose, places, ways) => {
     const now = Date.now();
-    if (person !== whose) [person, lay, steps, known, settled] = [whose, new Map(), [], null, new Set()];
+    if (person !== whose) [person, lay, steps, known, settled, opens] = [whose, new Map(), [], null, new Set(), null];
     look(places, now);
     if (!has(ways)) return ways;
+    // Nobody saw the wallet rise, so only its list can tell. Counted before that answers, the money would stand there twice.
+    if (known === null && ways.value.some((one) => one.asks) && now - (opens ??= now) < ASKS_MS) return LOADING;
     const opened = known === null;
     const before = known ?? new Map<string, Known>();
     known = new Map();

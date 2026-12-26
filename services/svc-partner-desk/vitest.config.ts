@@ -8,7 +8,7 @@ import { TEST_BUDGET } from '../../tooling/vitest/budget.mjs';
 export default defineConfig({
   test: {
     ...TEST_BUDGET,
-    include: ['src/**/*.test.ts', 'test/e2e/{break,crash,door,elsewhere,flow,leader,refusals,two-copies}.test.ts'],
+    include: ['src/**/*.test.ts', 'test/e2e/{break,crash,door,elsewhere,flow,leader,practice,refusals,two-copies}.test.ts'],
     globalSetup: ['test/support/global-setup.ts'],
     // Each file starts servers and a venue of its own, one after the other.
     fileParallelism: false,

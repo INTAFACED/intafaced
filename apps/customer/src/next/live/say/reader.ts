@@ -200,6 +200,9 @@ export const called = (w: string, book: Names): readonly Market[] | undefined =>
   book.exact.get(w) ?? (KNOWN.includes(w) ? undefined : book.said.get(plain(w).replaceAll(' ', '')));
 
 /** What decorates a line and says nothing. The letters keep their place, so that a screen can still colour them. */
+/** Short enough to stand in one line beside what was typed: its end is where it asks. */
+const dollarsOrCoins = (many: Amount, coin: string, worth: Amount): string =>
+  `Dollars or coins? $${num(many)}, or ${num(many)} ${coin} ($${usd(worth).replace(/(?:\.00)? USDC$/, '')}).`;
 const blank = (x: string): string => ' '.repeat(x.length);
 const clean = (line: string): string =>
   line
@@ -1957,12 +1960,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       most = mostOf(m),
       all = free && s.coins.reduce((sum, one) => sum + mul(one.amount, look.mark(one.market) ?? 0n), free.equity + (s.beside ?? 0n));
     if (size.n >= ONE && !exactly && all && all > 0n && most !== null && worth > all * most)
-      return no(
-        'size',
-        `Dollars or coins? $${num(size.n)}, or ${num(size.n)} ${m.base} for ${usd(worth)}.`,
-        swap(t0!, `$${num(size.n)}`),
-        swap(t0!, `exactly ${t0!.text}`),
-      );
+      return no('size', dollarsOrCoins(size.n, m.base, worth), swap(t0!, `$${num(size.n)}`), swap(t0!, `exactly ${t0!.text}`));
     how = { in: 'base', amount: text(size.n) };
   } else if (size) {
     // "long btc 500" can't mean 500 bitcoin for somebody with 10,000 dollars. "long sol 20" can mean both, and so can "short doge 13":
@@ -1975,7 +1973,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
           swap(t0!, `$${num(size.n)}`),
           f ? cut(new Set([t0!]), { t: f, w: `${num(size.n)} ${f.text.toLowerCase()}` }) : swap(t0!, `${num(size.n)} ${coin}`),
         ];
-      return no('size', `Dollars or coins? $${num(size.n)}, or ${num(size.n)} ${m.base} for ${usd(worth)}.`, ...ways);
+      return no('size', dollarsOrCoins(size.n, m.base, worth), ...ways);
     }
     how = { in: 'quote', amount: text(size.n) };
     t0!.means = 'size in dollars';

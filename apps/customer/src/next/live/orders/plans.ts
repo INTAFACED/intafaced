@@ -17,7 +17,7 @@ import { planMargin } from './margin';
 import { planMoves } from './move-orders';
 import { plan, type Plan, type Planned } from './plan';
 import { planFlip } from './turn';
-import { cents, coinOf, shown, type Refusal } from './words';
+import { cents, coinOf, shown, tradesCoins, type Refusal } from './words';
 
 export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
   const coin = ofCoin(draft, f);
@@ -124,6 +124,20 @@ const restOf = (orders: Whole['orders'], going: readonly string[]): Scaled | nul
     { summary: null, orders, positions: [] },
   );
 
+/** An order for a coin opens no position. */
+const opensOne = (o: VenueOrder): boolean => !o.reduceOnly && !tradesCoins(o.symbol);
+/** The orders in markets where nothing is open: no close touches them. */
+function leaves(others: readonly VenueOrder[]): readonly string[] {
+  const [first] = others;
+  if (!first) return [];
+  const at = first.price ?? first.trigger?.price;
+  return [
+    others.length === 1
+      ? `Your order to ${first.side} ${coinOf(first.symbol)}${at ? ` at ${shown(at)}` : ''} stays, and can open a new position.`
+      : `${others.length} orders in ${list([...new Set(others.map((o) => coinOf(o.symbol)))])} stay, and can open new positions.`,
+  ];
+}
+
 /** What one review says about all of it. A market that refuses is named with its reason, and the others still go. */
 export function together(
   draft: Wide,
@@ -153,6 +167,9 @@ export function together(
     .map((one) => `${coinOf(one.symbol)} ${one.side} ${shown((partial ? sizeOf(byMarket.get(one.symbol)!) : null) ?? one.size)}`);
   const stays = held.filter((one) => !going.includes(one.symbol) && !turned.some((other) => other.market === one.symbol));
   const resting = (orders ?? []).filter((o) => going.includes(o.symbol) && (closing ? !o.reduceOnly : !isExit(o))).length;
+  // What can still open one once everything is closed: said here, because nobody who presses "close everything" expects it.
+  const others =
+    closing && !partial && !draft.only ? (orders ?? []).filter((o) => opensOne(o) && !held.some((one) => one.symbol === o.symbol)) : [];
   const hasStops = (orders ?? []).some((o) => going.includes(o.symbol) && isExit(o));
   const earned = total(plans.map((one) => one.preview.earns?.amount));
   const whole = plans.every((one) => one.preview.earns?.whole === true);
@@ -184,6 +201,7 @@ export function together(
                   : `${some(resting, 'resting order')} ${resting === 1 ? 'is' : 'are'} cancelled too.`,
               ]
             : []),
+          ...leaves(others),
           ...(partial ? (hasStops ? ['Your stops stay in place.'] : []) : ['Each stop stays until its position is closed.']),
         ]
       : [

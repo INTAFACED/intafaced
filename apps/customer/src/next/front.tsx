@@ -39,7 +39,7 @@ import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
 import { seatAgain, takeFromFilm, type FromFilm } from './enter/from-film';
-import { lastOfTheWheel } from './enter/last-wheel';
+import { lastOfTheFilm } from './enter/last-of-the-film';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -114,12 +114,7 @@ let film: FromFilm | null = null;
 /** The desk they sit at because of it, also once the page has loaded again. */
 let seat: Seat | null = null;
 /** The first thing the app does with its address, so that nothing else reads what the film's link says. */
-const hearFilm = (): FromFilm | null => {
-  if (film) return film;
-  film = takeFromFilm(location, (to) => history.replaceState(null, '', to), small());
-  if (film) lastOfTheWheel();
-  return film;
-};
+const hearFilm = (): FromFilm | null => (film ??= takeFromFilm(location, (to) => history.replaceState(null, '', to), small()));
 /** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
 export function comeAlong(): void {
   hearFilm();
@@ -620,5 +615,7 @@ export function begin(): void {
     is = productOf(at);
   setUp(is);
   if (is === 'desk' && at.room !== 'door') early = listenForSearch(came?.searches ? '' : null);
+  // The door stands there before the room behind it, and its first press is meant for it.
+  if (came && at.room !== 'door') lastOfTheFilm();
   comeAlong();
 }

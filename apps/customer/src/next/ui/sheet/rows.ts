@@ -1,6 +1,6 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { add, toPixel } from '../../base/dec.ts';
-import { coinIn, guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
+import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
 import { countedIn, inCents, totalOf } from '../../base/total.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
@@ -139,11 +139,10 @@ export const uncountedWords = (plug: Plug): string =>
       : 'Your trades can’t be read right now, so this isn’t known.';
 /** Use the exchange's exact figures for the account, before converting to pixels for the line. `only`: the price of nothing else moves. */
 export function projectAll(plug: Plug, n: Now, move: Dec | number, only?: One) {
-  const opening = n.orders.flatMap(({ market }) => {
+  const opening = [...new Set(n.orders.flatMap((o) => (entry(o) ? [o.market] : [])))].flatMap((market) => {
     // One for a coin opens no trade: it stands with the coins (`lying`).
-    const none = n.positions.has(market) || n.markets.get(market)?.kind === 'spot' || (only && !only.markets.includes(market)),
-      mark = none ? null : n.quotes[market]?.mark;
-    return mark ? [{ market, mark }] : [];
+    const none = n.positions.has(market) || n.markets.get(market)?.kind === 'spot' || (only && !only.markets.includes(market));
+    return none ? [] : [{ market, mark: n.quotes[market]?.mark ?? null }];
   });
   return ifMoved(
     plug.whatIf,

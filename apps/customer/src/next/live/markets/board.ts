@@ -31,15 +31,15 @@ function middle(list: readonly Scaled[]): Scaled | null {
 }
 
 /** How alike two markets' days are: 1 is the same way every day. Only days that both have. It is a statistic, no amount. */
-const alike = new WeakMap<Days, WeakMap<Days, number | null>>();
+const alike = new WeakMap<Days['moves'], WeakMap<Days['moves'], number | null>>();
 const SCALE_NUM = Number(SCALE);
 function like(a: Days, b: Days): number | null {
-  let kept = alike.get(a);
+  let kept = alike.get(a.moves);
   if (!kept) {
-    kept = new WeakMap<Days, number | null>();
-    alike.set(a, kept);
+    kept = new WeakMap<Days['moves'], number | null>();
+    alike.set(a.moves, kept);
   }
-  const was = kept.get(b);
+  const was = kept.get(b.moves);
   if (was !== undefined) return was;
   const shift = Math.round((a.from - b.from) / DAY);
   const aMoves = a.moves;
@@ -80,26 +80,26 @@ function like(a: Days, b: Days): number | null {
     }
     is = xx > 0 && yy > 0 ? xy / Math.sqrt(xx * yy) : null;
   }
-  kept.set(b, is);
+  kept.set(b.moves, is);
   return is;
 }
 
-const usuals = new WeakMap<Days, Scaled | null>();
+const usuals = new WeakMap<Days['moves'], Scaled | null>();
 /** Half of its last ninety days moved less than this, up or down. */
 function usualOf(days: Days): Scaled | null {
-  let usual = usuals.get(days);
+  let usual = usuals.get(days.moves);
   if (usual === undefined) {
     const moves = known(days.moves.slice(-90)).map(abs);
-    usuals.set(days, (usual = moves.length >= ENOUGH_DAYS ? middle(moves) : null));
+    usuals.set(days.moves, (usual = moves.length >= ENOUGH_DAYS ? middle(moves) : null));
   }
   return usual;
 }
 
-const ranges = new WeakMap<Days, { readonly from: number; readonly low: Scaled; readonly high: Scaled } | null>();
+const ranges = new WeakMap<Days['closes'], { readonly from: number; readonly low: Scaled; readonly high: Scaled } | null>();
 /** The lowest and the highest close of the last thirty days, the price of now among them. */
 function rangeOf(days: Days, mark: Scaled, now: Time): Figures['range'] {
   const from = Math.max(0, Math.round((now - RANGE_DAYS * DAY - days.from) / DAY));
-  let span = ranges.get(days);
+  let span = ranges.get(days.closes);
   if (span === undefined || (span !== null && span.from !== from)) {
     const closes = known(days.closes.slice(from));
     if (closes.length <= 5) {
@@ -114,7 +114,7 @@ function rangeOf(days: Days, mark: Scaled, now: Time): Figures['range'] {
       }
       span = { from, low, high };
     }
-    ranges.set(days, span);
+    ranges.set(days.closes, span);
   }
   if (span === null) return null;
   const low = mark < span.low ? mark : span.low;

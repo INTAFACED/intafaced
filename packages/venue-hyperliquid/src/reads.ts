@@ -2048,7 +2048,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   /**
-   * External: the same list, for what went between the account and a sub-account or a vault, always in the USDC of the perpetual account. A
+   * External: the same list, for what went between the account and a sub-account or a vault, always in the USDC of the perpetual account, or
+   * between its spot balance and its stake (`cStakingTransfer`, in the coin itself; one that is asked back is listed once it arrived). A
    * `vaultCreate` costs its `fee` on top of `usdc`. A `vaultWithdraw` brings `netWithdrawnUsd`: what was asked for less the leader's
    * part and the cost of closing. A `vaultDistribution` is what a vault that closes pays out, and can be zero. A `vaultLeaderCommission`
    * is left out: Hyperliquid counts it in the account's own result already. A vault lists the moves of its followers too, which aren't
@@ -2062,7 +2063,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
-      let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount'>;
+      let move: Pick<UserVenueOwnMove, 'with' | 'direction' | 'place' | 'amount'> & { readonly asset?: string };
       if (delta.type === 'subAccountTransfer') {
         const from = str(delta.user, 'subAccountTransfer user').toLowerCase();
         const to = str(delta.destination, 'subAccountTransfer destination').toLowerCase();
@@ -2089,6 +2090,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           place,
           amount: taken ? amt(delta.netWithdrawnUsd, 'vaultWithdraw netWithdrawnUsd') : amt(delta.usdc, `${delta.type} usdc`),
         };
+      } else if (delta.type === 'cStakingTransfer') {
+        if (typeof delta.isDeposit !== 'boolean') throw new Error('venue answer: cStakingTransfer does not say which way it went');
+        move = {
+          with: 'staking',
+          direction: delta.isDeposit ? 'out' : 'in',
+          place: '',
+          asset: str(delta.token, 'cStakingTransfer token'),
+          amount: amt(delta.amount, 'cStakingTransfer amount'),
+        };
       } else continue;
       const fee = delta.type === 'vaultCreate' && typeof delta.fee === 'string' ? amt(delta.fee, 'vaultCreate fee') : ZERO;
       if (move.amount === ZERO && fee === ZERO) continue;
@@ -2097,8 +2107,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       seen.set(base, n + 1);
       value.push({
         moveId: `${base}${n === 0 ? '' : `/${n}`}`,
-        ...move,
         asset: PERP_COLLATERAL_ASSET,
+        ...move,
         movedAt: new Date(int(e.time, 'own move time')),
         ...(fee === ZERO ? {} : { accountFee: fee }),
       });

@@ -6,7 +6,7 @@
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { atThat, ifClosed } from '../at-price.ts';
-import { coinIn, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
+import { coinIn, entry, guarding, ifMoved, resting, withWaits, type Coin } from '../if-moved.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, round, sign, sub, toStep } from '../dec.ts';
 import { noBetter } from '../dollars.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
@@ -416,7 +416,7 @@ function whatIf(s: Seen, names: Shelf, t: string): Said | null {
 }
 /** The markets where an order waits that would open a trade, and none stands yet. */
 const opensIn = (orders: readonly Order[], held: readonly Position[], names: Shelf): Market[] =>
-  [...new Set(orders.flatMap((o) => ((o.role ?? 'entry') === 'entry' && !o.closesOnly && !o.waitsFor ? [o.market] : [])))].flatMap((id) => {
+  [...new Set(orders.flatMap((o) => (entry(o) ? [o.market] : [])))].flatMap((id) => {
     const m = names.by.get(id);
     return m && m.kind !== 'spot' && !held.some((p) => p.market === id) ? [m] : [];
   });

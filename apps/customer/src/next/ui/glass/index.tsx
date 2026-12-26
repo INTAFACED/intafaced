@@ -2,8 +2,7 @@
 // Before every other sheet: whatever is more particular than this stands later.
 import './veil.css';
 import { Activity, startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
-import { sleep } from '@intafaced/contracts/sleep';
-import { freeMoments, thinLine } from '../../base/free.ts';
+import { buildNext, thinLine } from '../../base/free.ts';
 import type { ProductProps, Visit } from '../../base/house.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -72,8 +71,6 @@ const Tuner = later<{ shut(): void }>(
   (p) => p.shut,
 );
 const LATER = { markets: MarketsRoom, money: MoneyRoom, activity: ActivityRoom, account: AccountRoom, replay: ReplayRoom };
-/** So long a room stands alone before those beside it are built. */
-const REST_AFTER_MS = 1_500;
 /** The rooms of the rail and the account, in the order they are built. */
 const BESIDE = ['markets', 'money', 'activity', 'account'] as const;
 type Beside = (typeof BESIDE)[number];
@@ -127,8 +124,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   useEffect(() => {
     cameAt.current = performance.now();
   }, [room]);
-  // The rooms beside this one are built before anybody goes there: hidden, at rest, one after the other, and only in the moments this one leaves free. A first
-  // press on Markets used to wait for its files and then for all of it to be drawn, one to three seconds. A hidden room asks for nothing and hears of nothing.
+  // The rooms beside this one are built before anybody goes there. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
     if (room === 'replay' || room === 'account' || under) return;
     const rooms = visited.scope === scope ? visited.rooms : [room];
@@ -141,29 +137,14 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     };
     // On a thin line Home brings only itself along.
     if (!beside().length || (room === 'home' && thinLine())) return;
-    const over = new AbortController(),
-      free = freeMoments(over.signal);
-    void (async () => {
-      // Whoever just came looks at this room first. What it has to read and draw goes before all of this.
-      await sleep(Math.max(0, cameAt.current + REST_AFTER_MS - performance.now()));
-      for (const r of beside()) {
-        await free();
-        if (over.signal.aborted) return;
-        // Files that didn't come are asked for again by whoever opens that room, who also hears of it.
-        const came = await LATER[r].prefetch().then(
-          () => true,
-          () => false,
-        );
-        if (!came) continue;
-        await free();
-        if (over.signal.aborted) return;
-        // Then this begins anew, with the next one.
-        return startTransition(() =>
+    return buildNext(cameAt.current, beside, {
+      files: (r) => LATER[r].prefetch(),
+      // Then this begins anew, with the next one.
+      build: (r) =>
+        startTransition(() =>
           setVisited((was) => (was.scope !== scope || was.rooms.includes(r) ? was : { scope, rooms: [...was.rooms, r] })),
-        );
-      }
-    })();
-    return () => over.abort();
+        ),
+    });
   }, [room, under, scope, visited, plug]);
   // Leaving Glass (including into hidden <Activity> or via browser Back) never keeps a review sheet open behind it.
   useEffect(

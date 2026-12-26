@@ -446,7 +446,10 @@
   border-radius: calc(8px * var(--k));
   white-space: nowrap;
   transition: background 0.18s;
+  /* As wide as the week's own place, so that a sum without room there takes its short form instead of lying on the day beside it. */
   & strong {
+    width: 100%;
+    text-align: end;
     font-size: 15px;
     line-height: 20px;
     font-weight: 570;
@@ -1069,10 +1072,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-top: 7px;
   font-size: 11.5px;
+  line-height: 15px;
   color: var(--w3);
   & button {
+    flex: none;
     gap: 7px;
     padding: 0 12px 0 7px;
   }
@@ -1239,6 +1245,23 @@
 @media (min-width: 1161px) and (max-width: 1240px) {
   .activity {
     grid-template-columns: minmax(0, 1fr) 410px;
+  }
+  .activity .a-week {
+    padding-right: 4px;
+    & strong {
+      font-size: 14px;
+    }
+    & small {
+      font-size: 10.5px;
+      letter-spacing: -0.015em;
+    }
+  }
+  .activity .a-worst .title {
+    gap: 8px;
+    padding-right: 10px;
+    & .asks {
+      font-size: 11px;
+    }
   }
   .activity .a-top {
     inset-inline: 5px;

@@ -999,12 +999,12 @@
 }
 .money .r-says {
   position: absolute;
-  margin-top: -14px;
-  height: 28px;
-  padding: 0 10px;
+  /* In a narrow box the sentence takes a second line instead of running out of it. */
+  translate: 0 -50%;
+  width: max-content;
+  padding: 6px 10px;
   font-size: 11.5px;
-  line-height: 27px;
-  white-space: nowrap;
+  line-height: 16px;
   color: var(--w2);
   background: rgba(var(--g0), 0.96);
   box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.2);
@@ -1015,7 +1015,14 @@
     color: var(--w1);
   }
   &.here {
+    display: flex;
+    flex-flow: row-reverse wrap;
+    justify-content: flex-end;
+    column-gap: 4px;
+    height: 16px;
+    overflow: hidden;
     padding: 0 5px;
+    white-space: nowrap;
     box-shadow: none;
     background: none;
   }
@@ -2864,7 +2871,12 @@
   .money .costs .co-line small {
     display: none;
   }
-  .money .costs .title .n {
+  .money .costs .title .n,
+  .money .costs .co-line .n:not(.wide) {
     width: 74px;
+  }
+  /* Its words are short, so the name beside them keeps its last letters. */
+  .money .costs .co-two .n:first-child {
+    width: auto;
   }
 }

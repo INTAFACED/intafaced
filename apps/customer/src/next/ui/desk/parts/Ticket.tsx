@@ -1079,7 +1079,10 @@ function OrderTicket({ m, orderLine }: TicketProps) {
               disabled={!!t.issue || !v}
               type="submit"
               ref={go.ref}
-              onPointerDown={go.onPointerDown}
+              onPointerDown={(e) => {
+                go.onPointerDown();
+                if (e.isPrimary && e.button === 0) t.begins();
+              }}
               onKeyDown={go.onKeyDown}
             >
               {m.open ? (

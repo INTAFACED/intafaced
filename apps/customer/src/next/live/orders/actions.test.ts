@@ -62,8 +62,9 @@ describe('close everything', () => {
     // Both close one step away from the price they stand at: 0.40 and 0.20 beside the fee.
     expect(Number(after.free)).toBeCloseTo(Number(before.free) + 5_200 - Number(fee) - 0.6, 6);
     expect(Number(after.equity)).toBeCloseTo(Number(before.equity) - Number(fee) - 0.6, 6);
+    // Catches: "Close everything" that never says which order stays behind and can open a trade while its owner is away (seen on the beta).
     expect(made.words).toBe(
-      'Close 2 positions at market: BTC long 0.4 and ETH short 2. At the prices now that loses about 29.80 USDC, fees included. Each stop stays until its position is closed.',
+      'Close 2 positions at market: BTC long 0.4 and ETH short 2. At the prices now that loses about 29.80 USDC, fees included. Your order to buy SOL at 95 stays, and can open a new position. Each stop stays until its position is closed.',
     );
     const answer = await running(tab.send(made));
     expect(words(answer)).toBe('done: BTC long 0.4 closed | done: ETH short 2 closed');

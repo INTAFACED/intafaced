@@ -1,0 +1,700 @@
+/** The leader's group: what they earned, how each day was paid, how far their members are, and the message that brings them over. */
+import { bars, climb, fileOf, firstDay, wrong } from './days.js';
+import { Lens, Mark, T, cash, clock, day, dollars, draws, exact, figure, h, many, put, rough, short, utc } from './kit.js';
+import { go, lines, reach } from './page.js';
+import { person, store } from './person.js';
+import { D, ONE, api, isPractice, now } from './service.js';
+import { Act, AllOf, DAY, HOUR, KV, Pane, Press, after, cents, copy, linkFor, state, toast, today } from './shared.js';
+
+const RESULT = {
+  matched: ['Matched', 'good'],
+  mismatch: ['Does not add up', 'bad'],
+  not_checkable: ['Not checkable', 'bad'],
+  fee_missing: ['An order without the agreed fee', 'bad'],
+};
+/** The three steps to a first trade, as a leader can post them. They are the slow part, so the message says so. */
+const STEPS = (desk) =>
+  isPractice()
+    ? `How to try it with us, in three steps:\n1. Open my link: ${linkFor(desk)}\n2. The page makes you a wallet, with $5,000 in it that isn’t real. Pay nothing in.\n3. Sign the fee, at most ${desk.terms.maximumFeePercent}, and make your first trade.\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`
+    : `How to trade with us, in three steps:\n1. Make a wallet that only you hold, for example Rabby or MetaMask.\n2. This is a beta, and the money in it isn’t real: the dollars for it come from app.hyperliquid-testnet.xyz, which gives them only to a wallet that has used the real exchange before. Don’t pay anything in for this.\n3. Open my link and sign the fee, at most ${desk.terms.maximumFeePercent}: ${linkFor(desk)}\n\nI see a number instead of you, how far you are and about what you bring in. Not who you are, and not which trades.`;
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+/** Tells one post of a leader from another. It says nothing, and it is no secret. */
+const newMark = () => [...crypto.getRandomValues(new Uint8Array(4))].map((x) => LETTERS[x % LETTERS.length]).join('');
+export function makeGroup() {
+  const r = Object.fromEntries(
+    [
+      'label',
+      'fig',
+      'sub',
+      'month',
+      'last',
+      'lastDay',
+      'lastName',
+      'today',
+      'todayWhen',
+      'part',
+      'partSub',
+      'names',
+      'wayRows',
+      'really',
+      'letter',
+      'paidRows',
+      'paidTube',
+      'paidEdit',
+      'note',
+    ].map((k) => [k, h('span')]),
+  );
+  const climbBox = h('div', { role: 'group', 'aria-label': 'What you earned in all, day by day' }),
+    barBox = h('div', { role: 'group', 'aria-label': 'Each day, held against what Hyperliquid credited' }),
+    posts = h('div.list'),
+    members = h('div.list'),
+    read = new Map(),
+    firsts = new Map();
+  let aside,
+    desk,
+    days = [],
+    mark = newMark(),
+    editing = false,
+    room = 0;
+  const lastDay = () => days.at(-1)?.date ?? null,
+    chosen = () => state.day ?? lastDay() ?? today();
+  const pickDay = (date) => {
+    state.day = date === lastDay() ? null : date;
+    draw();
+    really();
+  };
+  /** What the exchange credited on all these days. Null as soon as one of them was not read: a part of it would look like a payment that is missing. */
+  const credited = () => {
+    const all = days.flatMap((d) => d.view.recipients.map((x) => x.credited));
+    return all.includes(null) ? null : all.reduce((a, x) => a + D.of(x), 0n);
+  };
+  const drawClimb = draws(climbBox, (w, y) => {
+    if (!desk) return [];
+    const all = D.of(desk.earned.total),
+      sum = days.reduce((a, d) => a + D.of(d.exact), 0n),
+      base = cents(all - sum),
+      about = desk.earned.today.about,
+      there = credited();
+    if (!days.length) return firstDay({ from: Date.parse(desk.openedAt), now: now() })(w, y);
+    return [
+      T(0, 9, 'All of it, day by day'),
+      climb({
+        days,
+        base,
+        credited: there === null ? null : base + cents(there),
+        said: there === null ? '' : `Hyperliquid credited ${cash(there)}${base ? ` on these ${days.length} days` : ''}`,
+        soon: about ? Number(about) : null,
+        light: state.lit ?? chosen(),
+        slots: Math.max(6, days.length + 1),
+      })(w, y),
+    ];
+  });
+  const drawBars = draws(barBox, (w, y) =>
+    desk
+      ? bars({
+          days: days.slice(-14),
+          now: { date: today(), about: desk.earned.today.about ? Number(desk.earned.today.about) : null },
+          on: chosen(),
+          pick: pickDay,
+          hover: (date) => {
+            state.lit = date;
+            drawClimb();
+          },
+        })(w, y)
+      : [],
+  );
+  const draw = () => {
+    drawClimb();
+    drawBars();
+  };
+  const closes = () => `${clock(Date.parse(after(today())) + 3_600_000)} UTC`;
+
+  /** How a day closed. One that closed clean is asked once; one that did not is asked again now and then, because it can close again. */
+  async function readDay(id, k) {
+    const at = `/v1/desks/${id}/statement?from=${k}&to=${after(k)}`,
+      slot = `${id} ${k}`,
+      known = read.get(slot);
+    if (known && (known.view.result === 'matched' || now() - known.at < 60_000)) return known.view;
+    const view = await api('GET', at);
+    if (view.state !== 'closed') return null;
+    // When it was closed again, its first count is asked too, because that is what the bar explains.
+    if (view.versions.length > 1) firsts.set(slot, await api('GET', `${at}&version=1`));
+    read.set(slot, { view, at: now() });
+    return view;
+  }
+  async function update() {
+    if (state.room !== 'group' || !state.desk || !person.wallet) return;
+    const id = state.desk,
+      mine = ++room;
+    let d;
+    const views = new Map();
+    try {
+      d = await api('GET', `/v1/desks/${id}`);
+      const first = Math.floor(Date.parse(d.openedAt) / DAY),
+        end = Math.floor((now() - HOUR - 60_000) / DAY),
+        want = [];
+      for (let k = Math.max(first, end - 31); k < end; k++) want.push(utc(k * DAY).slice(0, 10));
+      // A few at a time: the first look at a quiet day closes it.
+      for (let i = 0; i < want.length; i += 4) await Promise.all(want.slice(i, i + 4).map(async (k) => views.set(k, await readDay(id, k))));
+    } catch (e) {
+      if (!person.wallet || mine !== room) return;
+      reach(false);
+      if (!desk) {
+        put(r.label, 'This can’t be read right now');
+        put(r.sub, `${e.message} It’s tried again by itself. Your money doesn’t depend on it: Hyperliquid pays it, not this page.`);
+      }
+      return;
+    }
+    if (mine !== room || id !== state.desk || !person.wallet) return;
+    reach(true);
+    desk = d;
+    days = [...views]
+      .filter(([, v]) => v !== null)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([k, view]) => {
+        const first = firsts.get(`${id} ${k}`);
+        return { date: k, exact: view.earned, v: cents(view.earned), result: view.result, wrong: wrong(view, first), view, first };
+      });
+    const last_ = lastDay(),
+      n = Math.max(days.length, d.earned.closedDays),
+      t = d.earned.today,
+      part = d.leaderPart,
+      unread = days.filter((x) => x.result === 'not_checkable').length,
+      off = days.filter((x) => x.result !== 'matched').length - unread,
+      // Only the last 31 days are read here, so nothing is said about the ones before.
+      them = n > days.length ? `the last ${days.length}` : 'them',
+      how =
+        off || unread
+          ? [off && `${off} of ${them} ${off > 1 ? 'don’t' : 'doesn’t'} add up`, unread && `Hyperliquid couldn’t be read for ${unread}`]
+              .filter(Boolean)
+              .join(', ')
+          : n > days.length
+            ? `${them} match${days.length > 1 ? '' : 'es'} Hyperliquid`
+            : n > 1
+              ? 'every one matches Hyperliquid'
+              : 'and it matches Hyperliquid';
+    put(r.label, h('b', null, d.name), n ? ` earned since ${day(d.openedAt)}` : ', since today');
+    put(r.fig, figure(d.earned.total));
+    put(
+      r.sub,
+      !n ? `Counted when the day closes, about ${closes()}` : `${n} day${n > 1 ? 's' : ''} closed${days.length ? `, ${how}` : ''}`,
+    );
+    r.monthBox.hidden = d.earned.month === d.earned.total;
+    put(r.month, cash(d.earned.month));
+    r.lastBox.hidden = !last_;
+    if (last_) {
+      put(r.last, cash(days.at(-1).exact));
+      put(r.lastName, after(last_) === today() ? 'Yesterday' : day(last_));
+      put(
+        r.lastDay,
+        { matched: 'closed, matched', mismatch: 'closed, doesn’t add up', not_checkable: 'closed, couldn’t be checked' }[
+          days.at(-1).result
+        ] ?? 'closed',
+      );
+    }
+    put(r.today, t.about ? `about ${rough(t.about)}` : 'not yet');
+    put(r.todayWhen, t.about ? `up to ${clock(t.until)} UTC` : 'counted when it closes');
+    put(r.part, part?.sharePercent ?? '–');
+    put(r.partSub, part?.until ? `until ${day(part.until)} ${part.until.slice(0, 4)}` : 'of the app fee');
+    way();
+    people();
+    really();
+    bring();
+    if (!editing) paid();
+    barBox.classList.toggle('none', !days.length && !t.about);
+    draw();
+    lines(d);
+    names(await api('GET', '/v1/me'));
+  }
+
+  /** From the link to a first trade: how many are how far, and what the next step asks of them. Counts for the whole group, nobody by themselves. */
+  function way() {
+    const g = desk.group,
+      more = (n, one, many_) => (n === 1 ? one : many_.replace('#', n)),
+      rows = [
+        [
+          g.members,
+          'joined',
+          isPractice()
+            ? 'They start with $5,000 that isn’t real.'
+            : g.members
+              ? 'The slow step is money at Hyperliquid.'
+              : 'The slow step. Give it days.',
+          ['Copy the steps', () => copy(STEPS(desk), 'The three steps are copied. Paste them into your group.')],
+        ],
+        [
+          g.feeSigned,
+          'signed the fee',
+          g.members > g.feeSigned
+            ? more(g.members - g.feeSigned, '1 has it left.', '# have it left.')
+            : 'One signature, it moves no money.',
+          g.members > g.feeSigned && [
+            'Copy a reminder',
+            () =>
+              copy(
+                `You joined ${desk.name} and one step is left: sign the fee approval, at most ${desk.terms.maximumFeePercent}. It moves no money.\n${linkFor(desk)}`,
+                'The reminder is copied.',
+              ),
+          ],
+        ],
+        [
+          g.trading,
+          'trade',
+          g.feeSigned > g.trading
+            ? more(
+                g.feeSigned - g.trading,
+                g.trading ? '1 more is ready.' : '1 is ready.',
+                g.trading ? '# more are ready.' : '# are ready.',
+              )
+            : 'Counted when the day closes.',
+        ],
+      ],
+      max = Math.max(1, ...rows.map((x) => x[0]));
+    put(
+      r.wayRows,
+      rows.map(([n, what, note, act]) =>
+        h(
+          `div.way-row${n ? '' : '.none'}`,
+          null,
+          h('b', null, many(n)),
+          h('span.what', null, what),
+          h('i.share', null, n ? h('i', { style: `width:${(n / max) * 100}%` }) : null),
+          h('span.note', null, note),
+          act ? Press(act[0], act[1]) : h('span'),
+        ),
+      ),
+    );
+    // What this browser posted, and what the service counted for each mark, also for posts from another browser.
+    const counted = new Map(desk.joinedFrom.map((x) => [x.trade, x.joined])),
+      mine = store.get(`posts.${desk.id}`) ?? [];
+    const list = [
+      ...mine.map((x) => ({ ...x, joined: counted.get(x.id) ?? 0 })).reverse(),
+      ...desk.joinedFrom.filter((x) => !mine.some((k) => k.id === x.trade)).map((x) => ({ id: x.trade, at: null, joined: x.joined })),
+    ];
+    put(
+      posts,
+      list.length
+        ? list.map((x) =>
+            h(
+              'button.item.row',
+              {
+                type: 'button',
+                'aria-label': x.id ? `Copy post ${x.id} again` : 'Copy your link',
+                onclick: () => copy(words(x.id), 'The message is copied. Paste it into your group.'),
+              },
+              h('span.p-at', null, x.at ? [day(x.at), h('small', null, clock(x.at))] : '–'),
+              Mark('link'),
+              h(
+                'span.name',
+                null,
+                x.id ? `Post ${x.id}` : 'Your link by itself',
+                x.at ? h('small.phone-only', null, `${day(x.at)}, ${clock(x.at)}`) : null,
+              ),
+              h('span.n.p-in', null, x.joined ? String(x.joined) : '–'),
+            ),
+          )
+        : Empty('Nothing posted yet.', 'Copy your message. Each copy has a mark of its own, so you see how many came by which post.'),
+    );
+    const came = desk.joinedFrom.reduce((n, x) => n + x.joined, 0),
+      by = came - (counted.get(null) ?? 0);
+    put(r.best, by ? `${by} of ${came} came by a post` : '');
+    r.postHead.hidden = !list.length;
+  }
+  const Empty = (b, t) => h('div.empty', null, h('b', null, b), t ? h('span', null, t) : null);
+
+  function people() {
+    const list = [...desk.members].sort(
+        (a, b) =>
+          Number(b.here) - Number(a.here) ||
+          Number(b.broughtAbout ?? 0) - Number(a.broughtAbout ?? 0) ||
+          b.feeSigned - a.feeSigned ||
+          a.member - b.member,
+      ),
+      keep = members.scrollTop,
+      most = Math.max(1, ...list.map((m) => Number(m.broughtAbout ?? 0))),
+      few = desk.group.members < 5,
+      gone = list.filter((m) => !m.here).length;
+    put(
+      members,
+      list.map((m) => {
+        const at = !m.here ? 0 : m.trades ? 3 : m.feeSigned ? 2 : 1;
+        return h(
+          `div.item${m.here ? '' : '.gone'}`,
+          { 'data-member': String(m.member) },
+          h('span.name', null, `Member ${m.member}`),
+          h(
+            'span.state',
+            null,
+            h(
+              'i.far',
+              { 'aria-hidden': 'true' },
+              [1, 2, 3].map((k) => h(k <= at ? 'i.on' : 'i')),
+            ),
+            !m.here ? 'left' : ['', 'joined', 'fee signed', 'trades'][at],
+          ),
+          h('i.share', null, Number(m.broughtAbout ?? 0) ? h('i', { style: `width:${(Number(m.broughtAbout) / most) * 100}%` }) : null),
+          h('span.n.m-mine', null, rough(m.broughtAbout)),
+        );
+      }),
+      few
+        ? Array.from({ length: 5 - desk.group.members }, (_, i) =>
+            h(
+              'div.item.open-place',
+              null,
+              h('span.name', null, `Member ${desk.members.length + 1 + i}`),
+              h('span.state', null, h('i.far', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), 'open'),
+              h('i.share'),
+              h('span.n.m-mine', null, '–'),
+            ),
+          )
+        : null,
+      few && !desk.earned.today.about
+        ? h(
+            'div.few',
+            null,
+            h('b', null, 'From five on, today gets a number too'),
+            h(
+              'p',
+              null,
+              `With fewer than five people trading on a day, it would show what one of them did. So today is counted when it closes, about ${closes()}, to the last decimal.`,
+            ),
+          )
+        : null,
+    );
+    members.classList.toggle('small', few);
+    members.scrollTop = keep;
+    requestAnimationFrame(below);
+    put(
+      r.many,
+      desk.group.members
+        ? `${desk.group.members} here${gone ? `, ${gone} left` : ''}`
+        : 'next count at ' + clock(Math.ceil(now() / HOUR) * HOUR) + ' UTC',
+    );
+  }
+
+  // The list ends at the pane's edge: say how many stand below it.
+  function below() {
+    const end = members.getBoundingClientRect().bottom,
+      n =
+        innerWidth > 820
+          ? [...members.querySelectorAll('[data-member]')].filter((x) => x.getBoundingClientRect().bottom > end + 8).length
+          : 0;
+    r.below.hidden = !n;
+    if (n) put(r.below, `${n} more`);
+  }
+  members.addEventListener('scroll', below, { passive: true });
+  new ResizeObserver(below).observe(members);
+
+  function names(me) {
+    if (me.desks.length < 2 || r.names.dataset.of === `${state.desk} ${me.desks.length}`) return;
+    r.names.dataset.of = `${state.desk} ${me.desks.length}`;
+    put(
+      r.names,
+      Lens(
+        me.desks.map((x) => [x.id, x.name]),
+        state.desk,
+        (x) => {
+          state.desk = x;
+          state.day = null;
+          update();
+        },
+        'Your groups',
+      ),
+    );
+  }
+
+  function really() {
+    const date = chosen(),
+      k = days.findIndex((d) => d.date === date),
+      x = days[k],
+      list = [...days.map((d) => d.date), today()],
+      at = list.indexOf(date),
+      step = (by) => {
+        const to = list[at + by];
+        return h(
+          'button.x',
+          {
+            type: 'button',
+            style: '--bh:24px;--bp:0',
+            'aria-label': by < 0 ? 'The day before' : 'The day after',
+            disabled: !to,
+            onclick: () => to && pickDay(to),
+          },
+          Mark(by < 0 ? 'back' : 'go'),
+        );
+      };
+    put(r.daySteps, step(-1), h('b', null, date === today() ? 'today' : day(date)), step(1));
+    const acts = h(
+        'div.acts',
+        null,
+        isPractice()
+          ? null
+          : Press('Claim at Hyperliquid', () => open('https://app.hyperliquid-testnet.xyz/referrals', '_blank', 'noreferrer')),
+        days.length ? Press('Save all days', save) : null,
+      ),
+      claim = h(
+        'p.small.said',
+        { style: 'margin-top:8px' },
+        isPractice()
+          ? 'On the real exchange it waits under your payout address until you claim it there, with that wallet. INTAFACED never holds it. Here an exchange on our own computer plays Hyperliquid, so there is nothing to claim.'
+          : 'Hyperliquid holds it under your payout address until you claim it there, with that wallet. INTAFACED never holds it. As long as this is a beta, it isn’t real money.',
+      );
+    if (!x) {
+      // today, and it is still running
+      const t = desk.earned.today;
+      put(
+        r.really,
+        h(
+          'div.kv',
+          null,
+          h('span', null, t.about ? `So far, up to ${clock(t.until)} UTC` : 'So far'),
+          h('b', null, t.about ? `about ${rough(t.about)}` : 'no number yet'),
+        ),
+        h('div.state-is', null, h('i.dot'), 'Still running'),
+        h(
+          'p.said',
+          null,
+          `${t.about ? 'It moves once an hour. ' : 'Fewer than five people have traded today. '}The exact amount stands here when the day closes, about ${closes()}, next to what Hyperliquid credited.`,
+        ),
+        acts,
+        claim,
+      );
+      return;
+    }
+    const v = x.view,
+      one = v.recipients.length === 1,
+      [word, good] = RESULT[v.result] ?? ['Not certain yet', ''];
+    put(
+      r.really,
+      v.recipients.map((c) => [
+        one ? null : h('p.small', { style: 'margin-top:6px' }, c.address === desk.leader ? 'You' : short(c.address)),
+        h('div.kv', null, h('span', null, 'The trades add up to'), h('b', null, exact(c.earned, 7))),
+        h('div.kv', null, h('span', null, 'Hyperliquid credited'), h('b', null, c.credited === null ? 'not read' : exact(c.credited, 7))),
+        h(
+          'div.kv.sum',
+          null,
+          h('span', null, 'Difference'),
+          h('b', { class: c.result === 'mismatch' ? 'down' : '' }, c.difference === null ? '–' : exact(c.difference, 7)),
+        ),
+      ]),
+      h(`div.state-is${good === 'bad' ? '.bad' : ''}`, null, h(`i.dot.${good}`), word),
+      x.wrong?.kind === 'late'
+        ? h(
+            'p.said',
+            null,
+            h('b', null, `${x.wrong.line}. `),
+            `When the day closed first, it didn’t add up. What was missing turned up later, and on ${day(v.versions.at(-1).closedAt)} the day was closed again.`,
+          )
+        : null,
+      one
+        ? h('p.said', null, v.recipients[0].words)
+        : v.recipients.map((c) => h('p.small.said', { style: 'margin-top:4px' }, `${short(c.address)}: ${c.words}`)),
+      v.recipients.map((c) => c.next && h('p.said', { style: 'margin-top:5px' }, h('b', null, 'What to do: '), c.next)),
+      acts,
+      claim,
+    );
+  }
+  function save() {
+    const a = h('a', {
+      href: URL.createObjectURL(new Blob([fileOf(days.map((d) => d.view))], { type: 'text/csv' })),
+      download: `${desk.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${days[0].date}-to-${lastDay()}.csv`,
+    });
+    a.click();
+    toast('The file is in your downloads.');
+  }
+
+  const ours = () => desk.terms.recipients.reduce((sum, x) => sum + D.of(x.perThousandDollars), 0n);
+  const words = (post) =>
+    `We trade our crypto through ${desk.name} now: ${linkFor(desk, post)}\n\nYou trade from your own wallet at Hyperliquid. I can’t touch your money or trade for you.\nThe app fee is ${desk.terms.feePercent}: ${dollars(desk.terms.feePerThousandDollars)} for every $1,000, on top of Hyperliquid’s own fee. ${dollars(ours())} of it comes to ${desk.terms.recipients.length === 1 ? 'me' : 'us'}.\nBefore you sign, check that the page shows this whole address, mine: ${desk.leader}`;
+  const bring = () => put(r.letter, words(mark));
+  function post() {
+    copy(words(mark), 'The message is copied. Paste it into your group.');
+    store.set(`posts.${desk.id}`, [...(store.get(`posts.${desk.id}`) ?? []), { id: mark, at: utc(now()) }].slice(-50));
+    mark = newMark();
+    bring();
+    way();
+  }
+  function paid() {
+    const t = desk.terms;
+    put(
+      r.paidTube,
+      t.recipients.map((x, i) => h(i ? 'i.two' : 'i', { style: `flex-grow:${x.share}` })),
+      h('i.three', { style: `flex-grow:${100_000 - t.recipients.reduce((a, x) => a + x.share, 0)}` }),
+    );
+    r.paidTube.className = 'tube';
+    put(
+      r.paidRows,
+      t.recipients.map((x) =>
+        KV([x.address === desk.leader ? 'You, ' : '', h('code', { title: x.address }, short(x.address))], x.sharePercent),
+      ),
+      KV('INTAFACED', D.say(100n * ONE - t.recipients.reduce((a, x) => a + D.of(x.sharePercent.slice(0, -1)), 0n)) + '%'),
+    );
+    r.paidRows.append(desk.leaderPart?.notice ? h('p.small', { style: 'margin-top:5px' }, desk.leaderPart.notice) : '');
+    r.paidRows.style.cssText = 'display:block;margin-top:8px';
+    put(r.paidEdit, Press('Share it with somebody', edit));
+    r.paidEdit.style.cssText = 'display:block;margin-top:7px';
+  }
+  function edit() {
+    editing = true;
+    aside.classList.add('editing');
+    const err = h('div'),
+      rows = h('div.edit'),
+      add = (a = '', p = '') => {
+        const x = h(
+          'div.row2',
+          null,
+          h('div.field', null, h('input', { value: a, placeholder: '0x…', spellcheck: 'false', 'aria-label': 'Payout address' })),
+          h('div.field.right', null, h('input', { value: p, inputmode: 'decimal', 'aria-label': 'Percent' }), '%'),
+          h('button.x', { type: 'button', style: '--bh:28px;--bp:0', 'aria-label': 'Remove', onclick: () => x.remove() }, Mark('shut')),
+        );
+        rows.append(x);
+      };
+    desk.terms.recipients.forEach((x) => add(x.address, x.sharePercent.slice(0, -1)));
+    add();
+    const save_ = Act(
+      'Save',
+      async () => {
+        const recipients = [...rows.children]
+          .map((x) => [...x.querySelectorAll('input')].map((i) => i.value.trim()))
+          .filter(([a]) => a)
+          .map(([address, p]) => {
+            if (!/^\d{1,3}(\.\d{1,3})?$/.test(p)) throw new Error(`“${p}” is not a percentage with at most 3 decimals.`);
+            return { address, share: Number(D.say(D.of(p) * 1000n)) };
+          });
+        await api('POST', `/v1/desks/${desk.id}/splits`, { recipients });
+        editing = false;
+        aside.classList.remove('editing');
+        toast('Saved. Your members see the new terms and have to accept them before their next order.');
+        update();
+      },
+      err,
+      '.main-do.slim',
+    );
+    put(
+      r.paidEdit,
+      rows,
+      h(
+        'p.small',
+        { style: 'margin:8px 0' },
+        `Up to 5 addresses, together at most ${desk.leaderPart?.sharePercent ?? 'what is set'}. Every member has to accept a new split before their next order. Orders already made keep the old one.`,
+      ),
+      h(
+        'div.acts',
+        null,
+        Press('Cancel', () => {
+          editing = false;
+          aside.classList.remove('editing');
+          paid();
+        }),
+        save_,
+      ),
+      err,
+    );
+  }
+  const Side = (name, value, small) => h('div.side-fig', null, h('span', null, name), h('b', null, value), h('small', null, small));
+  const el = h(
+    'main.group-room',
+    null,
+    h(
+      'section.pane.hero',
+      { 'data-pane': '' },
+      h(
+        'div.h-head',
+        null,
+        h('div', null, h('h1', null, r.label), h('strong.fig', null, r.fig), h('p', null, r.sub)),
+        h('div.names', null, r.names),
+        (r.monthBox = Side('This month', r.month, 'closed days')),
+        (r.lastBox = Side(r.lastName, r.last, r.lastDay)),
+        Side('Today', r.today, r.todayWhen),
+        Side('Your part', r.part, r.partSub),
+      ),
+      h('div.h-two', null, climbBox, barBox),
+    ),
+    h(
+      'div.col',
+      null,
+      Pane('.way', 'From your link to their first trade', null, h('div.body', null, r.wayRows)),
+      Pane(
+        '.posts',
+        'What you posted',
+        (r.best = h('span.dim')),
+        (r.postHead = h(
+          'div.head-row',
+          null,
+          h('span.p-at', null, 'when'),
+          h('span.name', { style: 'padding-left:28px;color:inherit' }, 'your post'),
+          h('span.n.p-in', null, 'joined'),
+        )),
+        posts,
+        AllOf(),
+      ),
+    ),
+    Pane(
+      '.members',
+      'Your members',
+      (r.many = h('span.dim')),
+      (r.memberHead = h(
+        'div.head-row',
+        null,
+        h('span.name', { style: 'color:inherit' }, 'who'),
+        h('span.state', { style: 'font-size:11px' }, 'how far'),
+        h('i.share.no'),
+        h('span.n.m-mine', { style: 'color:inherit;font-weight:inherit' }, 'brought about'),
+      )),
+      members,
+      AllOf(),
+      (r.below = h('button.press.quiet.below', {
+        type: 'button',
+        hidden: true,
+        onclick: () => members.scrollTo({ top: members.scrollHeight, behavior: 'smooth' }),
+      })),
+      (r.note = h(
+        'p.still',
+        null,
+        'Rounded, and only from closed days. You don’t see who they are or which trades they make, and they are told so before they join.',
+      )),
+    ),
+    (aside = h(
+      'div.aside',
+      null,
+      Pane('.really', 'Is it really paid?', (r.daySteps = h('span.day-steps')), h('div.body', null, r.really)),
+      Pane(
+        '.bring',
+        'Bring them over',
+        null,
+        h(
+          'div.body',
+          null,
+          h('div.letter', null, r.letter),
+          h(
+            'div.acts',
+            null,
+            Press('Copy the message', post, '.main-do.slim'),
+            Press('See your invitation', () => go('member', { code: desk.inviteCode })),
+          ),
+        ),
+      ),
+      Pane('.who-paid', 'Who is paid', null, h('div.body', null, r.paidTube, r.paidRows, r.paidEdit)),
+    )),
+  );
+  for (const f of [climbBox, barBox])
+    f.addEventListener('pointerleave', () => {
+      if (state.lit) {
+        state.lit = null;
+        drawClimb();
+      }
+    });
+  return {
+    el,
+    update,
+    show: async () => {
+      editing = false;
+      aside.classList.remove('editing');
+      if (desk?.id !== state.desk) {
+        desk = undefined;
+        days = [];
+      }
+      await update();
+    },
+  };
+}

@@ -15,7 +15,7 @@ import { behindOf, written } from './cents';
 import { boughtOf, dayOf, soldInADay } from './coins';
 import { copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
-import { listed } from './lists';
+import { landedIn, listed } from './lists';
 import { createOnce, type Lying, type Way } from './once';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { createStands } from './stands';
@@ -125,6 +125,9 @@ function between(get: Get): Answer<readonly Way[]> {
     /** Paid out to Spending a moment ago, and not on its list. */
     const unseen = (one: (typeof going)[number]) => !seen(one.txHash) && Date.now() - Date.parse(one.arrivedAt ?? one.askedAt) < UNSEEN_MS;
     const paidOut = new Set<unknown>();
+    // asked for only while one is under way: the list of a wallet can be long
+    const slow = going.some((one) => one.status === 'pending' && !one.unanswered && ownEnd(address, one.destination));
+    const landedThere = slow ? landedIn(get, going) : null;
     const [landed, credited] = [nameOf(landing, (one) => one.depositRef), nameOf(filled, (one) => one.key)];
     const listed = new Set([...going.map((one) => one.nonce), ...[...landing, ...filled].map((one) => one.txHash.toLowerCase())]);
     return [
@@ -163,7 +166,9 @@ function between(get: Get): Answer<readonly Way[]> {
         const [asked, credit] = [dec(one.amount) ?? ZERO, to === 'spending' ? seen(one.txHash) : undefined];
         // Spending has seen it, and it is the same money: it stands there once more in its own list
         if (credit) paidOut.add(credit);
-        const flies = one.status === 'pending' || (to === 'spending' && (credit ? credit.status === 'pending' : unseen(one)));
+        const flies =
+          (one.status === 'pending' && !landedThere?.has.has(one.nonce)) ||
+          (to === 'spending' && (credit ? credit.status === 'pending' : unseen(one)));
         const lands = sub(asked, one.networkFee.known ? (dec(one.networkFee.value) ?? ZERO) : ZERO);
         return [
           {
@@ -173,7 +178,7 @@ function between(get: Get): Answer<readonly Way[]> {
             asset: coinName(one.asset),
             amount: credit?.amount ?? str(lands > ZERO ? lands : ZERO),
             takes: str(add(asked, one.fee.known ? (dec(one.fee.value) ?? ZERO) : ZERO)),
-            ...(flies ? {} : { there: true }),
+            ...(flies ? (to === 'wallet' && landedThere?.asks ? { asks: true } : {}) : { there: true }),
           },
         ];
       }),

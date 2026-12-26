@@ -8,6 +8,7 @@ import { useRef, useEffect, useEffectEvent, useLayoutEffect, useState } from 're
 import type { Dec, Draft, Market, Plug, Quote, Side, Size } from '../../../plug';
 import { freeIn, modeIn } from '../../../base/free-in';
 import { NOT_YET } from '../../../base/known';
+import { beginReview } from '../../../base/warm-review';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useDeskEvents, useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 import { useOverdue } from '../overdue';
@@ -547,6 +548,10 @@ export function usePlan(m: Market) {
     warning,
     submit: () => {
       if (draft && !issue && preview) shell.review(draft);
+    },
+    /** The finger is down on that button: what the review asks goes out now. */
+    begins: () => {
+      if (draft && !issue && preview) beginReview(p, asMeant(draft), 'lasts');
     },
   };
 }

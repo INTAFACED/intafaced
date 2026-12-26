@@ -196,11 +196,16 @@ export async function startPostgres(
     },
     onError: () => undefined,
   });
+  /**
+   * The library listens for the first Ctrl+C only. With nobody listening, a second one ends the program in the middle of its cleaning up. The
+   * library stops listening just before it calls us, and writes out what was said after we are through. So this listens from before the first
+   * one until the program is gone.
+   */
+  const hold = (): void => undefined;
+  process.on('SIGINT', hold);
+  let ending = false;
   let stopped: Promise<void> | undefined;
   const cleanUp = async (): Promise<void> => {
-    // The library listens for the first Ctrl+C only. With nobody listening, a second one would end the program in the middle of this.
-    const hold = (): void => undefined;
-    process.on('SIGINT', hold);
     try {
       await shutDown(dir);
       Reflect.set(server, 'process', undefined);
@@ -208,7 +213,7 @@ export async function startPostgres(
       await remove(join(dir, 'data'));
       await remove(dir);
     } finally {
-      process.off('SIGINT', hold);
+      if (!ending) process.off('SIGINT', hold);
     }
   };
   /** Once, however often and by whomever it is asked for. */
@@ -220,7 +225,6 @@ export async function startPostgres(
    *   for anything else. So its `stop` has to be ours, or the folder stays.
    * - `process` is the server it has started. It would end it once more, by its number, and wait for an exit that has passed.
    */
-  let ending = false;
   server.stop = () => {
     ending = true;
     return stop().catch(() => undefined);
