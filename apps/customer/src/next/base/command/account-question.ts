@@ -115,6 +115,7 @@ function read(s: Seen, q: Question): Row {
       const shared = p.lines?.now.read();
       line = shared?.is === 'known' ? shared.value : null;
       facts.line = line;
+      facts.worstDay = current(p.lines?.worstDay);
       // A program allowed to trade tomorrow affects the overnight check, not what's open right now.
       const currentBook = facts.positions && facts.orders && facts.dangers && (!shared || shared.is === 'known');
       facts.clearBook =

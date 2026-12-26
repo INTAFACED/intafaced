@@ -86,34 +86,38 @@ describe('leave ("Before you go")', () => {
     ).toBeNull();
   });
 
-  it('speaks at any hour (morning, noon, night) when a trade has no stop and reuses dangers.ts figures and fix', () => {
+  it('speaks at any hour (morning, noon, night) using the coin worst day this year, capped at max real loss', () => {
     const danger: Danger = {
       kind: 'no stop',
       market: 'BTC-PERP',
-      words: 'BTC has no stop. 6.3% lower · Liquidation: at worst ≈−$1,140.',
-      cost: '1140',
+      words: 'BTC has no stop. 26% lower · Liquidation: at worst ≈−$4,189.41.',
+      cost: '4189.41',
+      when: 'at worst, if it falls 26%',
       fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
     };
+    const worstDay = { 'BTC-PERP': { down: '0.14', up: '0.12' } };
     for (const now of [MORNING, NOON, NIGHT]) {
       const line = leave(
         baseFacts({
           now,
           positions: { is: 'known', at: now, value: [makePosition()] },
           dangers: { is: 'known', at: now, value: [danger] },
+          worstDay,
         }),
       );
       expect(line).not.toBeNull();
       expect(isValidLine(line!, now)).toBe(true);
       expect(line!.moment).toBe('leave');
       expect(line!.urgency).toBe('unprotected');
-      expect(line!.words).toBe('BTC has no stop. A bad night could cost you $1,140.');
+      // 0.2 * 90000 = $18,000 * 14% = $2,520 (strictly under the $4,189.41 liquidation cap).
+      expect(line!.words).toBe('BTC has no stop. Its worst day this year would cost you $2,520.');
       expect(line!.button).toBe('Add a stop');
       expect(line!.press).toEqual(danger.fix);
-      expect(line!.stake).toBe('1140');
+      expect(line!.stake).toBe('2520');
     }
   });
 
-  it('computes exact stop and cost from position + usualStop when dangers is empty (e.g. REPLAY snapshots)', () => {
+  it('names the 10% move explicitly when daily history cannot be read, and caps at what can really be lost', () => {
     const line = leave(
       baseFacts({
         positions: { is: 'known', at: MORNING, value: [makePosition()] },
@@ -122,10 +126,24 @@ describe('leave ("Before you go")', () => {
     );
     expect(line).not.toBeNull();
     expect(isValidLine(line!, MORNING)).toBe(true);
-    // Exact distance from 90000 to 84300 is 5700 * 0.2 = 1140.
-    expect(line!.stake).toBe('1140');
-    expect(line!.words).toBe('BTC has no stop. A bad night could cost you $1,140.');
+    // 10% of $18,000 = $1,800 (under $10,000 cross equity).
+    expect(line!.stake).toBe('1800');
+    expect(line!.words).toBe('BTC has no stop. A 10% fall would cost you $1,800.');
     expect(line!.press).toMatchObject({ do: 'protect', market: 'BTC-PERP', target: 'keep' });
+
+    // Tight cross equity ($900) caps the 10% fall strictly so it never exceeds what can really be lost.
+    const capped = leave(
+      baseFacts({
+        account: {
+          is: 'known',
+          at: MORNING,
+          value: { equity: '900', free: '100', withdrawable: '100', marginUsed: '800', openProfit: '0' },
+        },
+        positions: { is: 'known', at: MORNING, value: [makePosition()] },
+      }),
+    );
+    expect(capped!.stake).toBe('900');
+    expect(capped!.words).toBe('BTC has no stop. A 10% fall would cost you $900.');
   });
 
   it('handles partial stops, late stops, fired stops, and picks the largest exact stake first', () => {
@@ -139,18 +157,23 @@ describe('leave ("Before you go")', () => {
       stop: { orderId: 's1', trigger: '2950', result: null, open: null, covers: '0.4', bare: '6' },
       guards: [{ orderId: 's1', kind: 'stop', trigger: '2950', covers: '4', state: 'armed', rests: 'exchange' }],
     });
-    const partLine = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [partial] } }));
-    expect(partLine?.words).toContain('ETH stop only covers 40%.');
+    const partLine = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [partial] },
+        worstDay: { 'ETH-PERP': { down: '0.15', up: '0.12' } },
+      }),
+    );
+    expect(partLine?.words).toBe('ETH stop only covers 40%. Its worst day this year would cost you $2,700 on the rest.');
     expect(partLine?.button).toBe('Cover it');
     expect(partLine?.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '2950', target: 'keep' });
-    // Bare size 6 * (3000 - 2800) = 1200.
-    expect(partLine?.stake).toBe('1200');
+    // Bare size 6 * 3000 = $18,000 * 15% = $2,700.
+    expect(partLine?.stake).toBe('2700');
 
     const late = makePosition({
       stop: { orderId: 's2', trigger: '83000', result: null, open: null, covers: '0', bare: '0.2' },
     });
     const lateLine = leave(baseFacts({ positions: { is: 'known', at: MORNING, value: [late] } }));
-    expect(lateLine?.words).toContain('BTC stop comes after liquidation.');
+    expect(lateLine?.words).toBe('BTC stop comes after liquidation. A 10% fall would cost you $1,800.');
     expect(lateLine?.button).toBe('Move stop');
 
     const fired = makePosition({
@@ -161,7 +184,7 @@ describe('leave ("Before you go")', () => {
     expect(firedLine?.press).toEqual({ open: 'desk', market: 'BTC-PERP' });
   });
 
-  it('never claims "no stop" when guardsRead is unknown or old, and stays honest when cost is null', () => {
+  it('never claims "no stop" when guardsRead is unknown or old, and stays honest when mark is unreadable', () => {
     const unknownGuards = makePosition({ guardsRead: 'unknown' });
     const oldGuards = makePosition({ guardsRead: 'old' });
     for (const pos of [unknownGuards, oldGuards]) {
@@ -172,21 +195,14 @@ describe('leave ("Before you go")', () => {
       expect(isValidLine(line!, MORNING)).toBe(true);
     }
 
-    const uncomputableDanger: Danger = {
-      kind: 'no stop',
-      market: 'BTC-PERP',
-      words: 'BTC has no stop. What that can cost can’t be worked out right now.',
-      cost: null,
-      fix: { do: 'protect', market: 'BTC-PERP', stop: '87300', target: 'keep' },
-    };
+    const unreadableMark = makePosition({ mark: '0' });
     const unreadCost = leave(
       baseFacts({
-        positions: { is: 'known', at: MORNING, value: [makePosition()] },
-        dangers: { is: 'known', at: MORNING, value: [uncomputableDanger] },
+        positions: { is: 'known', at: MORNING, value: [unreadableMark] },
       }),
     );
     expect(unreadCost?.unread).toBe(true);
-    expect(unreadCost?.words).toContain('can’t be read right now');
+    expect(unreadCost?.words).toBe('BTC has no stop. What a bad move would cost can’t be read right now.');
     expect(isValidLine(unreadCost!, MORNING)).toBe(true);
   });
 

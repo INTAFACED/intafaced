@@ -13,6 +13,7 @@ import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, Who } from '../plug';
 import { oneLineOn } from '../base/one-line';
+import { worstDayFromPastPrices, worstDayFromVenueCandles, type WorstDayMove } from '../base/worst-day';
 import { createAccess, partsOf, type Allow, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -59,7 +60,20 @@ import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createBills } from './risk/bills';
 import { createSay, seenNow, type SayDeps } from './say';
-import { api, firstStep, madeWallet, owner, read, statusRead, userId, venue, venueStatus, walletNow, type Reading } from './services';
+import {
+  answered,
+  api,
+  firstStep,
+  madeWallet,
+  owner,
+  read,
+  statusRead,
+  userId,
+  venue,
+  venueStatus,
+  walletNow,
+  type Reading,
+} from './services';
 import { createShared } from './shared';
 import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get } from './store';
 import { records } from './records';
@@ -602,6 +616,31 @@ const person = createPerson({
 });
 
 const liveDangers = withFailed(risk.dangers, owned);
+const worstDayCache = new WeakMap<object, { readonly at: number; readonly move: WorstDayMove }>();
+const liveWorstDay: Live<Readonly<Record<MarketId, WorstDayMove>>> = derive((get) => {
+  const posRead = get(account.positions);
+  if (!('value' in posRead) || posRead.value.length === 0) {
+    return { is: 'known', value: {}, at: 'at' in posRead ? posRead.at : 0 };
+  }
+  const byMarket: Record<MarketId, WorstDayMove> = {};
+  let at = posRead.at;
+  for (const pos of posRead.value) {
+    const past = answered(get(market.pastPrices(`${pos.market} 1d`)));
+    if (!has(past)) continue;
+    const raw = past.value;
+    const cached = worstDayCache.get(raw);
+    const move =
+      cached && cached.at === past.at
+        ? cached.move
+        : 'from' in raw
+          ? worstDayFromPastPrices(raw, past.at)
+          : worstDayFromVenueCandles(raw, past.at);
+    if (!cached || cached.at !== past.at) worstDayCache.set(raw, { at: past.at, move });
+    byMarket[pos.market] = move;
+    if (past.at > at) at = past.at;
+  }
+  return { is: 'known', value: byMarket, at };
+});
 const lineKept = keeper(riskScope, { visitor: false });
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
@@ -621,6 +660,7 @@ const oneLine = createLines({
   gaps: money.gaps,
   rules: ownRules.rules,
   leaving: risk.leaving,
+  worstDay: liveWorstDay,
   risked: account.risked,
   venueMarkets: account.ownListing,
   marketDays: everyDay,
