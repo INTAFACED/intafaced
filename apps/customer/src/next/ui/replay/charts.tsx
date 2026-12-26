@@ -738,7 +738,6 @@ export function T0CandleChart({
 
   const prices: number[] = [toPixel(markPrice)];
   for (const c of candles) prices.push(toPixel(c.highPrice), toPixel(c.lowPrice));
-  if (position) prices.push(toPixel(position.entryPrice));
   const rawMin = Math.min(...prices);
   const rawMax = Math.max(...prices);
   const padP = Math.max((rawMax - rawMin) * 0.14, Math.max(rawMax * 0.0005, 0.0001));
