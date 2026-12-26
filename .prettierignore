@@ -17,6 +17,9 @@ apps/admin/next-env.d.ts
 # The venue's answers as the recorder writes them (packages/venue-hyperliquid/src/recorded.ts), one line a file.
 packages/venue-hyperliquid/recordings/
 
+# What the example record is made of, byte for byte as it was signed (scripts/example.ts).
+services/svc-trader-record/example/
+
 # The new front's contract, written once for the screens' own design ground and for this app, and the same file in both.
 apps/customer/src/next/plug/
 apps/customer/src/next/plug.ts

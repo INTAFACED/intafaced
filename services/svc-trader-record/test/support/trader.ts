@@ -91,7 +91,16 @@ export const SCHEDULE = {
   ],
 };
 /** The number a market has in an order. */
-const ASSETS: Record<string, number> = { BTC: 0, ETH: 1, 'xyz:TSLA': 110_000, 'xyz:GOLD': 110_001, 'unp:GOLD': 120_000, '@107': 10_107 };
+const ASSETS: Record<string, number> = {
+  BTC: 0,
+  ETH: 1,
+  SOL: 2,
+  HYPE: 3,
+  'xyz:TSLA': 110_000,
+  'xyz:GOLD': 110_001,
+  'unp:GOLD': 120_000,
+  '@107': 10_107,
+};
 /** An app that takes a fee and publishes no file. */
 const QUIET = `0x${'8'.repeat(40)}`;
 
