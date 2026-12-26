@@ -5,11 +5,20 @@ import type { ReplayFutureOutcome, ReplayHeld, ReplayPosition, ReplayRunResult, 
 export const cents = (value: string) => round(value, 2, 'half-up');
 export const displayedChange = (end: string, start: string) => sub(cents(end), cents(start));
 
-/** What holding on cost in the ten minutes, to the cent as the result will say it. Null: it cost nothing, or nobody knows. */
-export function costOfHolding(held: ReplayHeld | null | undefined): Dec | null {
-  const by = held ? displayedChange(held.to, held.from) : null;
-  return by !== null && cmp(by, '0') < 0 ? by : null;
+/** Somebody who traded in the middle of it came out elsewhere. Up to this share of it that is a fee or a fill, and the trades did lose what is said. */
+const SAME = '0.01';
+/**
+ * What the trades of that moment lost in the ten minutes, to the cent as the result will say it. Null: they lost nothing, nobody knows, or the account
+ * itself came out elsewhere, because it closed or added something on the way.
+ */
+export function lostInThem(held: ReplayHeld | null | undefined): Dec | null {
+  if (!held || held.traded === null) return null;
+  const by = displayedChange(held.to, held.from);
+  return cmp(by, '0') < 0 && cmp(abs(sub(held.traded, by)), mul(abs(by), SAME, 'half-up')) <= 0 ? abs(by) : null;
 }
+/** "Its 4 trades", and "Its trade" where it had only one. */
+export const theTrades = (held: ReplayHeld, whose: 'Its' | 'its' | 'your'): string =>
+  held.trades === 1 ? `${whose} trade` : `${whose} ${held.trades} trades`;
 
 /** A negative fee is a rebate. Keep the rounded net and expose any cent left by the two displayed inputs. */
 export function fillTotals(gross: string, fee: string) {

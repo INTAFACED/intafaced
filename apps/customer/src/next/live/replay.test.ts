@@ -96,7 +96,7 @@ it('somebody who leaves the room while it searches doesn’t end the search that
 // the ten minutes away from whoever wants them.
 it('says with them what holding on came to, and offers them without it when nobody could work it out', async () => {
   const baseline = { refused: null, startEquity: '720634.617157', endEquity: '716759.511556084498114223' },
-    one = exchange(async () => ({ ok: true, data: { baseline } })),
+    one = exchange(async () => ({ ok: true, data: { baseline, traderChangeBeforeFunding: '-3867.860283' } })),
     began = one.part.ahead!({ address: A });
   await vi.advanceTimersByTimeAsync(1);
   one.ends(found(3_000));
@@ -104,7 +104,7 @@ it('says with them what holding on came to, and offers them without it when nobo
   expect(began.read()).toMatchObject({ is: 'known', value: 3_000 });
   expect(began.held!.read()).toMatchObject({
     is: 'known',
-    value: { from: baseline.startEquity, to: baseline.endEquity, startMs: 3_000, endMs: 603_000 },
+    value: { from: baseline.startEquity, to: baseline.endEquity, traded: '-3867.860283', startMs: 3_000, endMs: 603_000 },
   });
 
   const silent = exchange(() => new Promise(() => undefined)),

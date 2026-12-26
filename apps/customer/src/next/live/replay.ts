@@ -178,7 +178,14 @@ export function createReplay(api: () => Pick<ApiClient, 'call'>, owner?: Store<R
     const it = await part.run({ scenarioId: of.id, decisionB: null }).catch(() => null);
     if (!it?.ok || it.value.baseline.refused !== null) return null;
     const { startEquity: from, endEquity: to } = it.value.baseline;
-    return { from, to, trades: of.positions.length, startMs: of.startMs, endMs: of.endMs };
+    return {
+      from,
+      to,
+      traded: it.value.traderChangeBeforeFunding ?? null,
+      trades: of.positions.length,
+      startMs: of.startMs,
+      endMs: of.endMs,
+    };
   };
   const part: ReplayPart = {
     ...(ownOwner ? { ownOwner } : {}),

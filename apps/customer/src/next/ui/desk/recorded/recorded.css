@@ -138,6 +138,26 @@
       font-size: 11.5px;
     }
   }
+  /* On a lent account the ten minutes stand at the head, with their press right under them, and what is asked about today below a line. */
+  & .curtain .lead {
+    flex: none;
+    width: 100%;
+    margin-top: 12px;
+  }
+  & .curtain .today {
+    flex: none;
+    margin-top: 16px;
+    padding-top: 13px;
+    border-top: 1px solid var(--line);
+  }
+  & .curtain .today h3 {
+    color: var(--fg);
+    font-size: var(--mid);
+    font-weight: 570;
+  }
+  & .curtain .today p {
+    margin-top: 4px;
+  }
   & .curtain p.warn {
     color: var(--warn);
   }

@@ -249,6 +249,8 @@ export interface ReplayOwnLookupOptions extends ReplayLookupOptions {
 export interface ReplayHeld {
   readonly from: Dec;
   readonly to: Dec;
+  /** What the account itself came to in them, with whatever it traded. Null: nobody knows. */
+  readonly traded: Dec | null;
   readonly trades: number;
   readonly startMs: Time;
   readonly endMs: Time;

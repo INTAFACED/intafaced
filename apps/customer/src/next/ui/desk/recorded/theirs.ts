@@ -34,6 +34,8 @@ export interface Theirs {
   readonly began: Time | null | undefined;
   /** What holding on came to in them, where the exchange worked it out. */
   readonly held: ReplayHeld | null;
+  /** They have been in those ten minutes. */
+  readonly been: boolean;
   /** What the search does meanwhile. */
   readonly phase: string;
   /** Nobody could look for them, and why. This looks again. */
@@ -98,7 +100,9 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     [turns, works] = useState(false),
     [fault, tell] = useState(''),
     here = useRef(key),
-    left = useRef(false);
+    left = useRef(false),
+    [went, goes] = useState<{ readonly key: string | null; readonly from: boolean }>({ key: null, from: false }),
+    been = key !== null && went.key === key;
   here.current = key;
   // A room that is only out of sight ends its effects, and begins them again when somebody comes back.
   useEffect(() => {
@@ -115,6 +119,12 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
     const of = theirsAre(hours);
     if (stands && of !== null && of !== key && recordedAt() !== THEIRS) bringTheirs(hours, null);
   }, [stands, key, hours]);
+  // Back from there they stand where they pressed: the panel on the chart is open again, and now it asks about today.
+  useEffect(() => {
+    if (!stands || !been || !went.from || recordedAt() !== null) return;
+    goes({ key, from: false });
+    show({ key, on: true });
+  }, [stands, been, went, key]);
   const why = found.is === 'unknown' ? found.why : '',
     renew = useCallback(
       async (hour: ReplayScenarioPublic): Promise<ReplayScenarioPublic | null> => {
@@ -145,12 +155,13 @@ export function useTheirDesk(plug: Plug, hours: ReplayPart, visits: boolean, sta
         if (!it.ok) return tell(it.words);
         if (!it.value.ok) return tell(it.value.words);
         bringTheirs(hours, it.value.scenario, key ?? undefined);
+        goes({ key, from: open });
         set(false);
         takeOver(THEIRS);
       });
-  }, [from, hours, key, set, turns]);
+  }, [from, hours, key, open, set, turns]);
   return useMemo(
-    () => (key === null ? null : { open, show: set, weighs, weigh, began, held, phase, again, why, renew, turn, turns, fault }),
-    [key, open, set, weighs, began, held, phase, again, why, renew, turn, turns, fault],
+    () => (key === null ? null : { open, show: set, weighs, weigh, began, held, been, phase, again, why, renew, turn, turns, fault }),
+    [key, open, set, weighs, began, held, been, phase, again, why, renew, turn, turns, fault],
   );
 }

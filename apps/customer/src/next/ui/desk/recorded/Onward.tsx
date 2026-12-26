@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { coverOf } from '../../../base/cover';
 import { dateTime } from '../../replay/format';
-import { costOfHolding } from '../../replay/receipt';
+import { lostInThem, theTrades } from '../../replay/receipt';
 import { cash, useFeed, usePlug, useShell, val } from '../core';
 import { firstTrade, isBare, useTheirs } from './theirs';
 
@@ -20,7 +20,7 @@ export function Onward() {
     }, [p, list]);
   if (!theirs || theirs.open || !list || (!bare && !theirs.began)) return null;
   const { began, held, turn, turns, fault } = theirs,
-    cost = costOfHolding(held);
+    lost = lostInThem(held);
   return (
     <div className="onward">
       {bare && (
@@ -47,14 +47,14 @@ export function Onward() {
           <span role={fault ? 'alert' : undefined}>
             {fault || (
               <>
-                {cost ? (
+                {lost && held ? (
                   <b>
-                    Ten minutes of holding on: <span className="neg">{cash(cost, true)}</span>
+                    {theTrades(held, 'Its')} lost <span className="neg">{cash(lost)}</span> in ten minutes.
                   </b>
                 ) : (
                   <b>Its worst ten minutes: {dateTime(began)}.</b>
                 )}{' '}
-                {turns ? 'Opening…' : cost ? `${dateTime(began)}. Would you have?` : 'What would you have done?'}
+                {turns ? 'Opening…' : 'What would you have done?'}
               </>
             )}
           </span>

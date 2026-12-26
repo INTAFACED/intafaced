@@ -11,9 +11,9 @@ import type { Live, Plug } from '../../plug.ts';
 import type { Book, CopyNow } from '../../plug/copy.ts';
 import type { ReplayFrom, ReplayHeld } from '../../plug/replay.ts';
 import type { Visit } from '../../base/house.ts';
-import { cash, tone } from '../columns/kit.tsx';
+import { cash } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
-import { costOfHolding } from '../replay/receipt.ts';
+import { lostInThem, theTrades } from '../replay/receipt.ts';
 
 const NOTHING: Live<CopyNow> = still<CopyNow>({ is: 'known', value: { at: 'none' }, at: 0 }),
   NONE: Live<readonly Book[]> = still<readonly Book[]>({ is: 'unknown', why: '' }),
@@ -34,14 +34,15 @@ export function LookOn({ plug, go, phone }: Onward): JSX.Element | null {
   const [held, look] = useState(UNHELD);
   // It was looked for as soon as the account stood on a page, so this only takes over what is there.
   useEffect(() => look((from && !phone && recordedOn() && replay?.ahead?.(from).held) || UNHELD), [from, replay, phone]);
-  const cost = costOfHolding(known(useLive(held)));
+  const of = known(useLive(held)),
+    lost = lostInThem(of);
   if (!found && !book) return null;
   const take = (): void => {
     if (!found) {
       void copy!.read({ book: book!.id });
       return go({ room: 'home' });
     }
-    if (!cost || !from) return go({ room: 'home' });
+    if (!lost || !from) return go({ room: 'home' });
     void replay!
       .fromAddress(from)
       .catch(() => null)
@@ -59,9 +60,9 @@ export function LookOn({ plug, go, phone }: Onward): JSX.Element | null {
         ) : (
           <>
             Go on with {found.address ? 'the account you read' : 'the borrowed account'}
-            {cost ? (
+            {lost && of ? (
               <small>
-                Ten minutes of holding on: <b className={tone(cost)}>{cash(cost, true)}</b>
+                {theTrades(of, 'Its')} lost <b className="down">{cash(lost)}</b> in ten minutes
               </small>
             ) : null}
           </>

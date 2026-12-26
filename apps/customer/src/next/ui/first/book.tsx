@@ -38,7 +38,7 @@ import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 import { asOf, Scenario, PriceTotal, question, useQuestion, useScenario, exitWord } from './scenario.tsx';
 import { signedUsd, dateTime } from '../replay/format.ts';
-import { costOfHolding } from '../replay/receipt.ts';
+import { lostInThem, theTrades } from '../replay/receipt.ts';
 import { recentReplay, watchRecentReplay } from '../replay/recent.ts';
 
 const ANY = () => true;
@@ -1031,7 +1031,7 @@ export function CostliestTenMinutes({ past = false, phone = false }: { past?: bo
     none = ahead.is === 'known' && ahead.value === null;
   if (!replay || (past && !began && !seen)) return null;
   const when = began ? `: ${dateTime(began)}` : '',
-    cost = began ? costOfHolding(held) : null;
+    lost = began ? lostInThem(held) : null;
   // It says what somebody gets, not what we call it: most people meet this line before they know the room behind it.
   const line = seen ? (
     `${borrowed ? 'The ten minutes that cost this account most' : 'The ten minutes that cost you most'} · ${dateTime(seen.startMs)}${seen.traderChangeBeforeFunding !== undefined ? ` · ${together(signedUsd(seen.traderChangeBeforeFunding))}` : ''}`
@@ -1043,10 +1043,10 @@ export function CostliestTenMinutes({ past = false, phone = false }: { past?: bo
     )
   ) : none ? (
     'No costly ten minutes to show here. Try a recorded trade.'
-  ) : cost && began ? (
+  ) : lost && held ? (
     <>
-      Ten minutes of holding on: <b className={tone(cost)}>{cash(cost, true)}</b> · {dateTime(began)}. What would you{' '}
-      {borrowed ? 'have done' : 'do differently'}?
+      {dateTime(held.startMs)}: {theTrades(held, borrowed ? 'its' : 'your')} lost <b className="down">{cash(lost)}</b> in ten minutes. What
+      would you {borrowed ? 'have done' : 'do differently'}?
     </>
   ) : borrowed ? (
     `This account had ten costly minutes${when}. What would you have done?`

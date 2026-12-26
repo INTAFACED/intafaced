@@ -7,7 +7,7 @@ import type { Dec, Market, Position } from '../../../plug';
 import type { ReplayDecision } from '../../../plug/replay';
 import { cash, costs, farOff, price, tone, units, usePlug } from '../core';
 import type { RecordedDesk } from './now';
-import { costOfHolding, displayedChange } from '../../replay/receipt';
+import { displayedChange, lostInThem } from '../../replay/receipt';
 import { roomOf, roundUp, type Rung } from './steps';
 import { Worth, type Way } from './Worth';
 
@@ -144,7 +144,7 @@ export function Decide({
     many = all.length > 1,
     theirs = now.scenario.source !== 'recorded',
     /** Of a real account it isn't hidden: they came for this very sum. */
-    cost = costOfHolding(now.held),
+    lost = lostInThem(now.held),
     room = useMemo(() => roomOf(now.scenario, r), [now.scenario, r]),
     closes = p.preview({ do: 'close', market: r.market, share: '1', kind: 'market' }),
     everything = many ? p.preview({ do: 'close all' }) : null,
@@ -228,9 +228,10 @@ export function Decide({
     <>
       <small className="kicker">Only replayed. No order is sent.</small>
       <h2>
-        {cost ? (
+        {lost ? (
           <>
-            The next ten minutes: <span className="neg">{cash(cost, true)}</span> for holding on.
+            {many ? `These ${all.length} trades lose` : 'This trade loses'} <span className="neg">{cash(lost)}</span> in the next ten
+            minutes.
           </>
         ) : (
           holds(now.scenario)
@@ -238,7 +239,7 @@ export function Decide({
       </h2>
       <p className="asked">
         <span>
-          {cost
+          {lost
             ? `${holds(now.scenario)} What would you have done?`
             : theirs
               ? 'Its costliest ten minutes come next. What would you have done?'

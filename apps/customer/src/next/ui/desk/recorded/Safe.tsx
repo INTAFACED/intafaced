@@ -2,7 +2,7 @@
  * On the desk of an account that was only read, in the place where the recorded hour asked: whether it is safe, a stop to try on it, and then the ten
  * minutes that cost it most. The stop stands on this desk alone, and every figure of the desk goes with it.
  */
-import { useContext, useEffect, useEffectEvent, useMemo, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
 import { coverOf, shareCovered } from '../../../base/cover';
 import { abs, add, cmp, isDec, mul, sub } from '../../../base/dec';
 import { pageNow } from '../../../base/first-look';
@@ -14,7 +14,7 @@ import { still } from '../../../base/known';
 import { clockTime } from '../../../base/shared';
 import { cash, price, useFeed, usePlug, useShell, val } from '../core';
 import { dateTime } from '../../replay/format';
-import { costOfHolding } from '../../replay/receipt';
+import { lostInThem, theTrades } from '../../replay/receipt';
 import { Choice, StopPick } from './Decide';
 import { useKeysHere } from './keys';
 import { TakeAlong } from './Own';
@@ -28,15 +28,15 @@ export const NOTHING_TRIED: Live<Tried | null> = still<Tried | null>({ is: 'know
 /** The ten minutes of this account, once they were found. Where it has none, what comes after them. Nobody stands before a wall here. */
 function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step, and not only the one after. */ first: boolean }) {
   const { began, held, phase, again, why, turn, turns, fault } = theirs,
-    cost = costOfHolding(held),
+    lost = lostInThem(held),
     look = first ? 'primary' : 'minor';
   if (began === null && !again && !fault) return <NoneFound look={look} />;
   return (
     <div className="ownTrades">
       <h3 role="status">
-        {began && cost ? (
+        {lost && held ? (
           <>
-            Ten minutes of holding on: <span className="neg">{cash(cost, true)}</span>
+            {theTrades(held, 'Its')} lost <span className="neg">{cash(lost)}</span> in ten minutes
           </>
         ) : began ? (
           `Its worst ten minutes: ${dateTime(began)}`
@@ -48,7 +48,7 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
       </h3>
       <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
         {fault ||
-          (began && cost
+          (began && lost
             ? `${dateTime(began)}. This desk goes back to that moment. What would you have done?`
             : began
               ? 'This desk goes back to that moment. What would you have done?'
@@ -66,6 +66,53 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
         </button>
       ) : null}
     </div>
+  );
+}
+/** So long after the panel has opened the ten minutes may still take its head. Later somebody is reading what stands there. */
+const LATE_MS = 1_500;
+/** Of an account that the app lent: whose stop is missing is nobody's worry here, but what ten minutes did to it can be seen. So that comes first. */
+function useLeads(p: Plug, theirs: Theirs, tried: Tried | null): boolean {
+  const lost = !!lostInThem(theirs.held),
+    [leads, lead] = useState(lost),
+    opened = useRef(Date.now());
+  useEffect(() => {
+    if (lost && Date.now() - opened.current < LATE_MS) lead(true);
+  }, [lost]);
+  return leads && lost && !theirs.been && !tried && !!p.borrowed && p.borrowed.address === null;
+}
+function Lead({ theirs: { held, turn, turns, fault } }: { theirs: Theirs }) {
+  if (!held) return null;
+  const at = clockTime(held.startMs, 'device', { bare: true });
+  return (
+    <>
+      <small className="kicker">
+        {dateTime(held.startMs)} to {clockTime(held.endMs, 'device', { bare: true })}
+      </small>
+      <h2 role="status">
+        {theTrades(held, 'Its')} lost <span className="neg">{cash(lostInThem(held))}</span> in ten minutes.
+      </h2>
+      <p role={fault ? 'alert' : undefined} className={fault ? 'warn' : undefined}>
+        {fault || `This desk goes back to ${at}. What would you have done?`}
+      </p>
+      <button type="button" className="primary lead" disabled={turns} onClick={turn}>
+        {turns ? 'Opening…' : `Go back to ${at}`}
+      </button>
+    </>
+  );
+}
+/** What is asked about today: at the head of the panel, or under the ten minutes. */
+function Today({ under, asks, children, more }: { under: boolean; asks: string; children: ReactNode; more: ReactNode }) {
+  return under ? (
+    <div className="today">
+      <h3>{children}</h3>
+      {more}
+    </div>
+  ) : (
+    <>
+      <small className="kicker">{asks}</small>
+      <h2 role="status">{children}</h2>
+      {more}
+    </>
   );
 }
 /** They asked for another account. Its desk goes to the trade that says the most, once it stands there: this panel begins anew with it. */
@@ -120,7 +167,21 @@ function lacks(r: Position, coin: string): string {
       : `No. Its ${its} has no stop.`;
 }
 /** The trade in front isn’t safe: what a fall costs it, and what a stop for all of it would change. */
-function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tried | null; theirs: Theirs; more: number }) {
+function Bare({
+  r,
+  m,
+  tried,
+  theirs,
+  more,
+  under,
+}: {
+  r: Position;
+  m: Market;
+  tried: Tried | null;
+  theirs: Theirs;
+  more: number;
+  /** The ten minutes stand above it. */ under: boolean;
+}) {
   const p = usePlug(),
     [typing, type] = useState(false),
     [typed, write] = useState<string | null>(null),
@@ -179,23 +240,29 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
     less = before !== null && after !== null && cmp(after, before) > 0;
   return (
     <>
-      <small className="kicker">{here === null ? askedOf(p) : 'Only tried here. Nothing was sent.'}</small>
-      <h2 role="status">
+      <Today
+        under={under}
+        asks={here === null ? askedOf(p) : 'Only tried here. Nothing was sent.'}
+        more={
+          here === null && (
+            <p>
+              {before === null ? '' : `If ${m.base} ${long ? 'falls' : 'rises'} 5%, it loses ${cash(abs(before))}.`}
+              {before !== null && joins ? ` ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way.` : ''}
+              {more > 0 ? ` ${more} more ${more === 1 ? 'trade isn’t covered' : 'trades aren’t covered'} either.` : ''}
+            </p>
+          )
+        }
+      >
         {here === null
-          ? wasSaid
+          ? under
+            ? wasSaid.replace(/^No\. /, 'And now? ')
+            : wasSaid
           : less
             ? `A ${move} now costs ${cash(abs(after))}, not ${cash(abs(before))}.`
             : before === null
               ? `The stop stands at ${price(here, m)}.`
               : `A ${move} still costs ${cash(abs(before))}. The stop stands farther away.`}
-      </h2>
-      {here === null && (
-        <p>
-          {before === null ? '' : `If ${m.base} ${long ? 'falls' : 'rises'} 5%, it loses ${cash(abs(before))}.`}
-          {before !== null && joins ? ` ${joins} waiting ${joins === 1 ? 'order fills' : 'orders fill'} on the way.` : ''}
-          {more > 0 ? ` ${more} more ${more === 1 ? 'trade isn’t covered' : 'trades aren’t covered'} either.` : ''}
-        </p>
-      )}
+      </Today>
       <div className="picks">
         <Choice
           name={here === null ? 'Set a stop' : 'Take the stop off'}
@@ -221,7 +288,7 @@ function Bare({ r, m, tried, theirs, more }: { r: Position; m: Market; tried: Tr
           />
         </Choice>
       </div>
-      <Costliest theirs={theirs} first={here !== null} />
+      {!under && <Costliest theirs={theirs} first={here !== null && !theirs.been} />}
       <Worth
         r={r}
         m={m}
@@ -244,7 +311,8 @@ export function Safe({ m }: { m: Market }) {
     r = list?.find((x) => x.market === m.id),
     bare = list?.filter(isBare) ?? [],
     asks = !!r && (tried?.market === r.market || isBare(r)),
-    here = useKeysHere(list ? m.id : '');
+    here = useKeysHere(list ? m.id : ''),
+    under = useLeads(p, theirs, tried);
   const { go } = useShell(),
     at = p.borrowed?.at;
   const move = useEffectEvent((): void => {
@@ -268,37 +336,51 @@ export function Safe({ m }: { m: Market }) {
   }, []);
   if (!list) return null;
   const unread = list.some((x) => coverOf(x).is === 'unread'),
+    leads = under && list.length > 0,
     all = list.reduce((sum, x) => add(sum, moveOf(p.whatIf, x, against(x, DEFAULT_MOVE)).change ?? '0'), '0');
   return (
     <section ref={here} className="curtain" data-at="safe" tabIndex={-1} aria-label={askedOf(p)} onPointerDown={(e) => e.stopPropagation()}>
       <div className="curtainIn">
+        {leads && <Lead theirs={theirs} />}
         {r && asks ? (
-          <Bare key={r.market} r={r} m={m} tried={tried} theirs={theirs} more={bare.filter((x) => x.market !== r.market).length} />
+          <Bare
+            key={r.market}
+            under={leads}
+            r={r}
+            m={m}
+            tried={tried}
+            theirs={theirs}
+            more={bare.filter((x) => x.market !== r.market).length}
+          />
         ) : (
           <>
-            <small className="kicker">{askedOf(p)}</small>
-            <h2 role="status">
+            <Today
+              under={leads}
+              asks={askedOf(p)}
+              more={
+                <p>
+                  {!list.length
+                    ? 'So nothing can be lost at this moment. Its past says more.'
+                    : `If each price moves 5% against it, it loses ${cash(abs(all))}.`}
+                </p>
+              }
+            >
               {!list.length
                 ? 'Nothing is open here now.'
                 : unread
                   ? 'Its stops couldn’t be read.'
                   : bare.length
-                    ? `No. ${bare.length} of ${list.length} trades aren’t covered by a stop.`
+                    ? `${leads ? 'And now?' : 'No.'} ${bare.length} of ${list.length} trades aren’t covered by a stop.`
                     : 'Every trade here has a stop.'}
-            </h2>
-            <p>
-              {!list.length
-                ? 'So nothing can be lost at this moment. Its past says more.'
-                : `If each price moves 5% against it, it loses ${cash(abs(all))}.`}
-            </p>
+            </Today>
             {bare.length > 0 && <NextBare r={bare[0]!} />}
-            <Costliest theirs={theirs} first={!bare.length} />
+            {!leads && <Costliest theirs={theirs} first={!bare.length} />}
           </>
         )}
         <div className="curtainFoot">
           <span />
           <button type="button" className="leave" onClick={() => theirs.show(false)}>
-            Just look around <kbd>Esc</kbd>
+            Not now <kbd>Esc</kbd>
           </button>
         </div>
       </div>
