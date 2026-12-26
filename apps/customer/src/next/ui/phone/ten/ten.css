@@ -8,6 +8,28 @@
   /* One thing on the first screen: it ends just above the dock, and the edge of the next pane says that there is more. */
   min-height: max(400px, calc(100svh - var(--top) - var(--foot) - 200px));
 }
+/* What was on its way comes into the place that was kept for it. */
+.ph .tn-came :is(.tn-hour svg, .tn-now b) {
+  animation: tn-came 0.24s ease-out;
+}
+@keyframes tn-came {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph .tn-came :is(.tn-hour svg, .tn-now b) {
+    animation: none;
+  }
+}
+.ph .tn-hour > [role='status'] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--w3);
+  font-size: 12px;
+}
 .ph .ft-entry {
   /* The way back to the top floats over the first line of a page that was pushed up. */
   scroll-margin-top: calc(var(--top) + 52px);
