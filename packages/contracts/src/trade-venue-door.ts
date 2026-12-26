@@ -604,6 +604,7 @@ const venueMarginTiersSchema = z.array(
 export const venueRiskLimitsSchema = z.object({ symbol: z.string(), tiers: venueMarginTiersSchema.nullable() });
 
 export const venueAccountSummarySchema = z.object({
+  hasPlacedOrder: z.boolean().optional(),
   asset: z.string().brand<'venueWithdrawalAsset'>(),
   equity: signedDecimalSchema,
   free: decimalSchema,
