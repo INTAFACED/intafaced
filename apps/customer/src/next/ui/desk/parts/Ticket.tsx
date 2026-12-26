@@ -960,7 +960,11 @@ function OrderTicket({ m, orderLine }: TicketProps) {
             {line != null ? (
               line
             ) : emptySize && !t.warning ? (
-              ''
+              byLoss ? (
+                'Enter a loss in dollars to review.'
+              ) : (
+                'Enter a size to review.'
+              )
             ) : !emptySize && t.issue && dollars(t.issue) ? (
               dollars(t.issue)
             ) : t.warning && dollars(t.warning) ? (
