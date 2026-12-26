@@ -461,6 +461,15 @@
     font-size: var(--body);
     min-height: 23px;
   }
+  /* A long name takes a second line and leaves the amount its own place. */
+  & .review .facts .pair > span:first-child {
+    white-space: normal;
+    text-wrap: balance;
+  }
+  & .review .facts .pair > span + span {
+    flex: none;
+    text-align: right;
+  }
   & .review .address {
     overflow-wrap: anywhere;
   }
