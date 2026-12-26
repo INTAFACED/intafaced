@@ -452,12 +452,12 @@
     table-layout: auto;
   }
   & .worth caption {
-    height: 20px;
+    height: var(--foot);
     caption-side: bottom;
     padding-top: 5px;
     color: var(--dim);
+    line-height: 15px;
     text-align: start;
-    white-space: nowrap;
   }
   & .worth :is(th, td) {
     height: var(--row);

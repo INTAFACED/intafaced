@@ -18,7 +18,7 @@ export interface Way {
 /** Of a row, at least and at most; and of the line that says what the sums are. */
 const ROW = 19,
   TALL = 27,
-  SAYS = 20,
+  LINE = 15,
   MOST = 26;
 export function Worth({
   r,
@@ -42,9 +42,10 @@ export function Worth({
     by = slim.w === w ? slim.by : 0,
     shown = ways.filter((x) => !x.spare || by <= x.spare),
     none = 2 + Math.max(0, ...ways.map((x) => x.spare ?? 0)),
-    // The names above it, and the line below.
-    seats = Math.min(MOST, Math.floor((h - ROW - SAYS) / ROW)),
-    tall = Math.min(TALL, Math.floor((h - SAYS) / (seats + 1))),
+    // The names above it, and what is said below: about five and a half pixels for each letter.
+    foot = 5 + LINE * Math.max(1, Math.ceil((says.length * 5.6) / Math.max(1, w))),
+    seats = Math.min(MOST, Math.floor((h - ROW - foot) / ROW)),
+    tall = Math.min(TALL, Math.floor((h - foot) / (seats + 1))),
     lost = Math.max(2, Math.ceil((seats - 1) * 0.64)),
     { above, below } = useMemo(() => rungs(r, lost * 2, m.priceStep(r.mark), room), [r, lost, m, room]);
   useLayoutEffect(() => {
@@ -74,7 +75,12 @@ export function Worth({
       </tr>
     );
   return (
-    <div className="worth" ref={ref} data-none={by === none || undefined} style={{ '--row': `${tall}px` } as CSSProperties}>
+    <div
+      className="worth"
+      ref={ref}
+      data-none={by === none || undefined}
+      style={{ '--row': `${tall}px`, '--foot': `${foot}px` } as CSSProperties}
+    >
       {seats >= 4 && by < none && cmp(r.size, '0') > 0 && (
         <table ref={table}>
           <caption>{says}</caption>

@@ -3,6 +3,7 @@
  * drawn and hears the keys; the other one is hidden and at rest. Nothing of the recorded hour can reach an account: it has a plug of its own.
  */
 import {
+  useContext,
   Activity,
   useCallback,
   useEffect,
@@ -27,6 +28,7 @@ import {
   turnTo,
   watchRecordedAt,
 } from '../../../base/recorded';
+import { DeskSeat } from '../../../base/desk-entry';
 import { offeredOf } from '../../../base/first-look';
 import { roomOf } from '../../../base/size';
 import type { ProductProps } from '../../../base/house';
@@ -173,6 +175,9 @@ function Hour({
     // Another plug comes when somebody reads an account from here. The recorded hour stays the one it is.
     all = useRef({ hours, leave, renew });
   all.current = { hours, leave, renew };
+  // Whoever comes from the film sits at the desk they saw there. A read account opens on the usual one, and so does its hour.
+  const seat = useContext(DeskSeat),
+    [like] = useState<'flow' | 'open'>(() => (seat?.desk === 'flow' && !plug.borrowed ? 'flow' : 'open'));
   /** The same hour under the name the exchange knows it by now. */
   const known = useRef(scenario);
   useEffect(() => {
@@ -208,8 +213,8 @@ function Hour({
     const room = roomOf(window),
       w = Math.max(300, Math.round(room.w - 8)),
       h = Math.max(200, Math.round(room.h - 62));
-    return playing(make, { scenario, onDecision: decide, boxes: recordedDesks(w, h, kinds, scenario) });
-  }, [make, scenario, decide]);
+    return playing(make, { scenario, onDecision: decide, boxes: recordedDesks(w, h, kinds, scenario, like) });
+  }, [make, scenario, decide, like]);
   // The whole desk stands at one moment of the run before React draws it.
   const { at, over } = place,
     marks = ran?.result.stepMarks,

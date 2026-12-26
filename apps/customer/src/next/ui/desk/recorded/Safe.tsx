@@ -9,6 +9,7 @@ import { against, DEFAULT_MOVE, moveOf } from '../../../base/trade-risk';
 import type { Dec, Live, Market, Plug, Position } from '../../../plug';
 import type { Tried } from '../../../plug/copy';
 import { still } from '../../../base/known';
+import { clockTime } from '../../../base/shared';
 import { cash, price, useFeed, usePlug, useShell, val } from '../core';
 import { dateTime } from '../../replay/format';
 import { Choice, StopPick } from './Decide';
@@ -43,7 +44,7 @@ function Costliest({ theirs, first }: { theirs: Theirs; /** It is the next step,
       </p>
       {began ? (
         <button type="button" className={look} disabled={turns} onClick={turn}>
-          {turns ? 'Opening…' : 'Take over that moment'}
+          {turns ? 'Opening…' : `Go back to ${clockTime(began, 'device', { bare: true })}`}
         </button>
       ) : again ? (
         <button type="button" className={look} onClick={again}>

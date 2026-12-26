@@ -221,9 +221,12 @@ export function Decide({
     ];
   return (
     <>
+      <small className="kicker">Only replayed. No order is sent.</small>
       <h2>{holds(now.scenario)}</h2>
       <p className="asked">
-        <span>{theirs ? 'Its costliest ten minutes come next. What do you do?' : 'The next ten minutes are hidden. What do you do?'}</span>
+        <span>
+          {theirs ? 'Its costliest ten minutes come next. What would you have done?' : 'The next ten minutes are hidden. What do you do?'}
+        </span>
         {/* Over the amounts it is about. The run counts from the decision on, and says so in the same place. */}
         <small>Since entry</small>
       </p>
