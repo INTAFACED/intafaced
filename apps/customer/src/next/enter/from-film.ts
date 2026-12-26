@@ -21,7 +21,8 @@ const PLACES: ReadonlyMap<string, Press> = new Map<string, Press>([
   ['markets', { to: 'markets' }],
   ['me', { to: 'me' }],
   ['trading', { desk: 'trading' }],
-  ['charts', { desk: 'open' }],
+  // Scrolling on at the film's end brings this one: nobody chose a desk, so it is the one they sat at.
+  ['charts', {}],
   ['focus', { desk: 'focus' }],
   ['search', { searches: true }],
   ['account', { pops: 'account' }],

@@ -16,7 +16,7 @@ it.each([
   ['markets', '/trade', {}],
   ['me', `/login?redirect=${encodeURIComponent(DESK)}`, {}],
   ['trading', DESK, { desk: 'trading' }],
-  ['charts', DESK, { desk: 'open' }],
+  ['charts', DESK, {}],
   ['focus', DESK, { desk: 'focus' }],
   ['search', DESK, { searches: true }],
   ['account', DESK, { pops: 'account' }],
@@ -45,8 +45,9 @@ it.each([
 );
 
 it('a desk that only the film has gives way to the one everybody begins on', () => {
-  for (const layout of ['1', '3', '', '02', 'flow', '__proto__'])
-    expect(arrive(`${DESK}?from=film&place=order&layout=${layout}`).film!.seat.desk).toBeNull();
+  for (const place of ['charts', 'order'])
+    for (const layout of ['1', '3', '', '02', 'flow', '__proto__'])
+      expect(arrive(`${DESK}?from=film&place=${place}&layout=${layout}`).film!.seat.desk).toBeNull();
 });
 
 // Catches: a link that looks like the film's and brings an order, a market, a stop, a recorded trade or somebody's shared trade along.
