@@ -284,14 +284,14 @@ export function sendReviewed(
   said: string | undefined,
   words: string,
   onSending: () => void,
-  onDone: (out: Outcome, rWords: string, d: Draft, since: number) => void,
+  onDone: (out: Outcome, rWords: string, d: Draft, times: { since: number; heard: number }) => void,
 ): void {
   tellPressed(r.draft);
   const undo = undoOf(plug, r.draft),
     since = Date.now(),
     finish = (out: Outcome): void => {
       tellPressed(null);
-      onDone(out, r.words, r.draft, since);
+      onDone(out, r.words, r.draft, { since, heard: Date.now() });
     };
   plug.send(r, leaving(onSending)).then(
     (out) => {
@@ -383,7 +383,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       .then(
         (out) => {
           turn('sent');
-          open('done', { k: 'done', draft: r.draft, out, words: r.words, since }, true);
+          open('done', { k: 'done', draft: r.draft, out, words: r.words, since, heard: Date.now() }, true);
         },
         () => {
           turn('sent');
@@ -667,7 +667,7 @@ export function Lost({
     </>
   );
 }
-export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome; words: string; since?: number }): JSX.Element {
+export function Done({ draft, out, words, since, heard }: Omit<Extract<Page, { k: 'done' }>, 'k'>): JSX.Element {
   const plug = usePlug(),
     { rows } = useCol(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(since ?? Date.now()),
@@ -685,7 +685,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     r = made.record;
   const deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
-    now = useStands(draft, out, since ?? at, made),
+    now = useStands(draft, out, since ?? at, made, heard),
     waiting = useWaiting(draft, out),
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
   if (out.result === 'unanswered')

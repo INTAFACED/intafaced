@@ -54,7 +54,7 @@ import {
   useWatchBook,
   type Going,
 } from '../columns/sure.tsx';
-import { baseOf, coinOf, known, needs } from '../columns/trail.ts';
+import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
 import { Group, Line, Press, Say, Tell, useAfter, useGoing } from './stage-parts.tsx';
@@ -281,9 +281,9 @@ export function Review({ draft: asked, back, said }: { draft: Draft; back?: () =
       cut ? undefined : said,
       draft.do === 'cancel' ? 'Cancel the order' : title,
       () => turn('sending'),
-      (out, words, d, since) => {
+      (out, words, d, times) => {
         turn('sent');
-        after({ k: 'done', draft: d, out, words, since }, market ? coinOf(plug, market) : null);
+        after({ k: 'done', draft: d, out, words, ...times }, market ? coinOf(plug, market) : null);
       },
     );
   };
@@ -637,7 +637,7 @@ export function LostIs(p: { market: string; words: string; since: number; only?:
     </div>
   );
 }
-export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outcome; words: string; since?: number }): JSX.Element {
+export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, { k: 'done' }>, 'k'>): JSX.Element {
   const plug = usePlug(),
     /** When it was sent, also where this page is opened again. */ [at] = useState(() => clock(since)),
     market = 'market' in draft && draft.market ? draft.market : null,
@@ -653,7 +653,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     deal = dealAfter(draft, out),
     turned = useTurned(draft, since),
     [sent] = useState(() => since ?? Date.now()),
-    now = useStands(draft, out, sent, made),
+    now = useStands(draft, out, sent, made, heard),
     after = useAfter(),
     waiting = useWaiting(draft, out).left,
     again = useAgainAfter(market, r?.did === 'closed' ? r.at : null);
