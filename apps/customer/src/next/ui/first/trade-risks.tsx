@@ -176,7 +176,10 @@ function Comparison({
   const scenario = useScenario();
   const forecast = scenario?.result;
   const target = (id: string) => forecast?.ends.get(id);
-  const limited = rows.some((r) => r.unsure);
+  const reading = useReading();
+  // The sentence above says it already when it doesn't know either. Until its figures are here it says nothing.
+  const above = !!reading?.there && !reading.empty && reading.answer?.unsure === true,
+    limited = !above && rows.some((r) => r.unsure);
   const asked = (row: Rows[number]) => scenario?.only?.markets.includes(row.trade.market) === true;
   const all = scenario ? rows.map((row) => ({ ...row, change: target(row.trade.market)?.change ?? null })) : rows;
   // Asked about one price, its trade stands first: the others keep their order and their figures below it.
@@ -315,7 +318,8 @@ function Comparison({
           </>
         ) : (
           <>
-            {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees{limited ? ' · Incomplete margin or stop data' : ''}
+            {updating ? 'Last reading' : 'From now'} · one trade at a time · before fees
+            {limited ? ' · Some margins or stops can’t be read' : ''}
             {rows.some((r) => r.joins) ? ' · With the orders that fill on the way' : ''}
             {rows.some((r) => r.liquidated.length) ? ' · The exchange could keep more' : ''}
           </>

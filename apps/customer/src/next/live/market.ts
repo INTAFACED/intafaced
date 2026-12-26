@@ -165,6 +165,14 @@ function marketOf(state: VenueMarketState, own: VenueMarket | undefined, away: b
   };
 }
 
+/** What anybody may read of one market. Null: it isn't listed, or the list isn't here yet. */
+export const publicState = perKey((symbol) =>
+  derive((get): VenueMarketState | null => {
+    const now = get(states);
+    return has(now) ? (now.value.value.markets.find((one) => one.symbol === symbol) ?? null) : null;
+  }),
+);
+
 /** Practice trades at the real market's prices, and a test network at its own: the same two worlds as `plug.mode`. */
 export const prices = derive((get): 'real' | 'test' => {
   const now = get(states);

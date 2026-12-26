@@ -1,12 +1,48 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cmp, sub } from '../../base/dec';
 import { byLoss, moveOf, percentAsked } from '../../base/trade-risk';
 import type { Draft, Known, Plug, Quote } from '../../plug';
 import type { CopyPart, Found, FoundOrder, FoundTrade } from '../../plug/copy';
+import type { HurtMarket } from '../../../features/trade/risk/hurt';
 import { cell } from '../cell';
 import { publicMarks } from '../market';
+import type { Store } from '../store';
 import { lookOnly } from './look-only';
 import { readBook } from './read-book';
+
+/** What each market wants kept, once it is read. The rest of this file goes without it, as an account does until it is here. */
+const steps = vi.hoisted(() => ({ rate: new Map<string, string>(), told: new Set<() => void>() }));
+vi.mock('../risk/steps.ts', async () => {
+  const { derive, perKey } = await import('../store');
+  const marginRules = perKey((symbol) => {
+    const rate: Store<string | null> = {
+      read: () => steps.rate.get(symbol) ?? null,
+      watch: (tell) => (steps.told.add(tell), () => void steps.told.delete(tell)),
+    };
+    return derive((get): HurtMarket | null => {
+      const maintenanceRate = get(rate);
+      return maintenanceRate === null
+        ? null
+        : {
+            symbol,
+            tickSize: '0.01',
+            marginTiers: {
+              known: true,
+              value: [{ fromNotional: '0', maxLeverageBps: 200_000, maintenanceRate, maintenanceDeduction: '0' }],
+            },
+            listedBy: { known: false },
+            session: { known: false },
+            mark: { known: false },
+          };
+    });
+  });
+  return { marginRules };
+});
+const stepsCome = (rates: Readonly<Record<string, string>>) => {
+  for (const [symbol, rate] of Object.entries(rates)) steps.rate.set(symbol, rate);
+  for (const tell of steps.told) tell();
+};
+beforeEach(() => steps.rate.clear());
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const AT = Date.parse('2026-12-26T03:42:00.000Z');
@@ -301,4 +337,67 @@ it('puts live marks into the prices that anybody may read', () => {
   // the line took it back, so nobody knows it, and the last one doesn't stand under a new time
   expect(marks([['A', null]], AT + 700)!.value.A!.mark).toBeNull();
   expect(cmp(marks([['B', '11']], AT + 700, true)!.value.B!.mark!, '11')).toBe(0);
+});
+
+// Catches: "margin data is incomplete" under every sentence about a borrowed account, and a margin that is said to hold though nobody knows.
+describe('the shared margin of an account that is only looked at', () => {
+  // 939 of dollars stand behind BTC and ETH, and SOL has its own 61. BTC and ETH made 27.68, so 966.68 is there and 82.81 of it must stay.
+  const thin: Found = {
+    ...found,
+    dollars: '1000',
+    orders: [],
+    coins: [],
+    trades: [{ ...btc, liquidation: '76232' }, { ...eth, liquidation: '1117.85' }, own],
+  };
+  const RATES = { 'BTC-PERP': '0.0125', 'ETH-PERP': '0.02', 'SOL-PERP': '0.05' };
+  const LIVE: Prices = { ...THEN, 'BTC-PERP': quote('52000'), 'ETH-PERP': quote('1500') };
+  const fall = (from: Prices, by: number) =>
+    Object.fromEntries(['BTC-PERP', 'ETH-PERP'].map((one) => [one, String(Number(from[one]!.mark) * (1 - by))]));
+  const looking = (of: Found = thin) => {
+    const { plug, go } = person();
+    const book = readBook(plug, of);
+    book.positions.watch(() => undefined);
+    return { book, go };
+  };
+  const ethOf = (book: Plug, prices: Readonly<Record<string, string>>) => {
+    const { unsure, positions } = book.whatIf(prices);
+    const one = positions.find((p) => p.market === 'ETH-PERP')!;
+    return { unsure: unsure === true, ends: one.ends, price: Number(one.price) };
+  };
+
+  it('is only said to hold once the rules of every market in it are here', () => {
+    const { book, go } = looking();
+    go(THEN);
+    expect(ethOf(book, fall(THEN, 0.4)).unsure).toBe(true);
+    stepsCome({ 'ETH-PERP': '0.02' });
+    expect(ethOf(book, fall(THEN, 0.4)).unsure).toBe(true);
+    stepsCome(RATES);
+    expect(ethOf(book, fall(THEN, 0.4))).toMatchObject({ unsure: false, ends: null });
+    // 966.68 less 1,533.01 for the whole way meets 82.81 less as much of itself 60.95% down
+    const out = ethOf(book, fall(THEN, 0.7));
+    expect(out).toMatchObject({ unsure: false, ends: 'liquidation' });
+    expect(out.price).toBeCloseTo(612.63, 0);
+  });
+
+  it('follows the prices, though the prices of a liquidation were read earlier', () => {
+    const { book, go } = looking();
+    stepsCome(RATES);
+    go(LIVE);
+    // BTC cost 85.41 more and ETH 137.60: 743.67 is left, and 81.13 of it must stay
+    expect(ethOf(book, fall(LIVE, 0.4))).toMatchObject({ unsure: false, ends: null });
+    const out = ethOf(book, fall(LIVE, 0.7));
+    expect(out).toMatchObject({ unsure: false, ends: 'liquidation' });
+    expect(out.price).toBeCloseTo(1500 * (1 - 662.545 / (3000 - 1690 - 81.125)), 0);
+    // and ETH alone: the same margin behind it, with only its own way to go
+    const alone = ethOf(book, { 'ETH-PERP': '900' });
+    expect(alone).toMatchObject({ unsure: false, ends: 'liquidation' });
+    expect(alone.price).toBeCloseTo((3000 - 743.67 + 21.125) / 2 / 0.98, 0);
+  });
+
+  it('says that it can’t be told when what was read doesn’t fit together', () => {
+    const { book, go } = looking({ ...thin, trades: [thin.trades[0]!, { ...eth, liquidation: '1400' }, own] });
+    stepsCome(RATES);
+    go(THEN);
+    expect(ethOf(book, fall(THEN, 0.4)).unsure).toBe(true);
+  });
 });
