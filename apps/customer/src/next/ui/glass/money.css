@@ -381,7 +381,7 @@
 .money .vessel.trading .v-in {
   container: trading / inline-size;
 }
-@container trading (max-width: 360px) {
+@container trading (max-width: 420px) {
   .money .v-head .v-may {
     display: none;
   }
@@ -1850,6 +1850,18 @@
   flex-direction: column;
   padding: 0 18px 12px;
 }
+/* In a narrow box the sum it began with is worth more than the minute it began. */
+.money .months .mo-in {
+  container: months / inline-size;
+}
+@container months (max-width: 330px) {
+  .money .mo-line.last > i {
+    display: none;
+  }
+  .money .mo-line.last .name {
+    flex: 1;
+  }
+}
 .money .mo-in .words {
   padding: 2px 0 0;
   font-size: 11px;
@@ -1861,7 +1873,7 @@
   & h2 {
     flex: none;
   }
-  & > .dim {
+  & > :not(h2) {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1886,8 +1898,6 @@
     flex: 1;
     min-width: 0;
     height: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
     font-style: normal;
   }
   & b {
