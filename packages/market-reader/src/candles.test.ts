@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Candles, type CandleAsk, type CandleSource } from './candles.js';
-import { DAY_MS } from './bars.js';
-import type { KeptCandles, KeptChart, RealCandle } from './types.js';
+import { DAY_MS, growBars, openOfBars } from './bars.js';
+import { intervalMsOf } from './door.js';
+import type { KeptCandles, KeptChart, RealCandle, RealTrade } from './types.js';
 
 const TODAY = Date.UTC(2026, 11, 24);
 const DAYS = 1_450;
@@ -439,4 +440,92 @@ it('reads the minutes a search needs once for the most traded markets, and then 
   vi.setSystemTime(TODAY + DAY_MS + 1);
   right(await search('BTC'), TODAY + DAY_MS);
   expect(asked.splice(0)).toMatchObject([{ startMs: TODAY + DAY_MS - SEARCH }]);
+});
+
+// Catches: the last twelve minutes before a restart lying flat in every small chart, with a jump behind them, until the next restart (26 Dec
+// 2026): the exchange's list was minutes late, and it was believed over what had been heard.
+it('keeps the minutes it heard while the exchange still lists them as empty, and reads them again once it is no longer late', async () => {
+  const MINUTE_MS = 60_000;
+  const made: RealTrade[] = [];
+  let lateMs = 0;
+  let asked = 0;
+  const bars = (interval: string, toMs: number): RealCandle[] => {
+    const barMs = intervalMsOf(interval);
+    const rows: RealCandle[] = [];
+    for (const trade of made)
+      if (trade.timeMs <= toMs) growBars(rows, trade, { barMs, openOf: openOfBars(barMs, undefined), counts: true });
+    return rows;
+  };
+  const source: CandleSource = {
+    ask: ({ interval, startMs, endMs }) => {
+      asked += 1;
+      const rows = bars(interval, endMs - lateMs);
+      const { close } = rows.at(-1)!;
+      for (let openMs = rows.at(-1)!.openMs + intervalMsOf(interval); openMs <= endMs; openMs += intervalMsOf(interval))
+        rows.push({ openMs, open: close, high: close, low: close, close, volume: '0.0' });
+      return { answer: Promise.resolve(rows.filter((row) => row.openMs >= startMs)), want() {} };
+    },
+    waitMs: () => 1_000,
+  };
+  const file = new Map<string, KeptChart>();
+  const kept: KeptCandles = {
+    load: () => [...file.values()],
+    save: (charts) => {
+      for (const chart of charts) {
+        const rows = new Map([...(file.get(chart.interval)?.rows ?? []), ...chart.rows].map((row) => [row.openMs, row]));
+        file.set(chart.interval, { ...chart, rows: [...rows.values()] });
+      }
+    },
+  };
+  const trades = async (minutes: number, heardBy: Candles | null) => {
+    for (let at = 0; at < minutes * 3; at += 1) {
+      await vi.advanceTimersByTimeAsync(MINUTE_MS / 3);
+      const id = String(made.length);
+      made.push({ id, takerSide: 'buy', px: String(100 + ((made.length * 37) % 23)), sz: '2', timeMs: Date.now() - 1 });
+      heardBy?.grow('BTC', made.slice(-1));
+    }
+  };
+  const startMs = TODAY + 22 * 60 * MINUTE_MS;
+  const numbers = (rows: readonly RealCandle[]) => rows.map((row) => Object.values(row).map(Number));
+  const look = async (candles: Candles) => {
+    const shown: Record<string, number[][]> = {};
+    for (const interval of ['1m', '15m', '1h'])
+      shown[interval] = numbers(await candles.rows({ coin: 'BTC', interval, startMs, endMs: Date.now(), turn: 'person' }));
+    await vi.advanceTimersByTimeAsync(0);
+    return shown;
+  };
+  const real = () => Object.fromEntries(['1m', '15m', '1h'].map((interval) => [interval, numbers(bars(interval, Date.now()))]));
+
+  vi.setSystemTime(startMs);
+  await trades(80, null);
+  const first = new Candles(source, Date.now, kept);
+  first.hears('BTC', Date.now());
+  await look(first);
+  await trades(30, first);
+  expect(await look(first)).toEqual(real());
+  first.close();
+
+  // 23:50: it starts again, misses two minutes, and the list is twelve minutes late
+  const stoppedMs = Date.now();
+  await trades(2, null);
+  const again = new Candles(source, Date.now, kept);
+  again.hears('BTC', Date.now());
+  lateMs = 12 * MINUTE_MS;
+  await trades(2, again);
+  asked = 0;
+  const shown = await look(again);
+  const heard = ([openMs]: number[]) => openMs! < stoppedMs || openMs! >= stoppedMs + 2 * MINUTE_MS;
+  expect(shown['1m']!.filter(heard)).toEqual(real()['1m']!.filter(heard));
+  expect(shown['15m']!.slice(0, -1)).toEqual(real()['15m']!.slice(0, -1));
+  expect(asked).toBe(1);
+
+  // the day has ended before the list is right: the missed minutes are still found
+  lateMs = 0;
+  await trades(14, again);
+  await look(again);
+  expect(asked).toBe(1);
+  await trades(1, again);
+  await look(again);
+  expect(await look(again)).toEqual(real());
+  expect(asked).toBe(2);
 });
