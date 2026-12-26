@@ -18,6 +18,8 @@ import { AfterLine } from '../after';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { TakeOver, useGuest } from './TakeOver';
+import { Decide } from '../recorded/Decide';
+import { useRecorded } from '../recorded/now';
 import {
   base,
   Buffered,
@@ -272,7 +274,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
     [],
   );
   const keep = useKeep(isPositions);
-  const guest = useGuest();
+  const guest = useGuest(),
+    recorded = useRecorded();
   const [rows, extend] = useState(32);
   const [held, freeze] = useState<string[] | null>(null);
   const watching = p.mode === 'watching',
@@ -525,7 +528,8 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
             )
           ) : null}
         </div>
-        {remainder && (
+        {recorded && isPositions && !!ps?.length && <Decide />}
+        {remainder && !recorded && (
           <div className="scroll remainder">
             <FirstSteps orders={false} held={remainder} />
           </div>

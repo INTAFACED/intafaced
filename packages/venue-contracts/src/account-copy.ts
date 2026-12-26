@@ -180,6 +180,44 @@ export interface AccountReading {
   readonly found: AccountFound | null;
 }
 
+/** A trade in futures that is over. */
+export interface AccountClosedTrade {
+  readonly symbol: string;
+  readonly side: 'long' | 'short';
+  /** What it made after its fees, in dollars. What holding it cost or brought is not in it. */
+  readonly result: Amount;
+  /** Of an account that is lent only the day, at 00:00 UTC. */
+  readonly closedAt: Date;
+}
+
+/**
+ * What an account that somebody only looks at did before it was read, the newest first. The public list of trades names both sides of each, so one
+ * exact fill says whose an account is: of one that is lent there are only closed trades, with their day.
+ */
+export interface AccountBefore {
+  /** `missing`: the exchange didn't tell it. `too_often`: too many ask right now. Both can be asked again a minute later. */
+  readonly state: 'coming' | 'here' | 'missing' | 'too_often';
+  readonly lent: boolean;
+  /** From here on no trade is missing. Null: there never was an older one, or `state` isn't `here`. Of a lent account a day begins there. */
+  readonly from: Date | null;
+  readonly closed: readonly AccountClosedTrade[];
+  /** Empty for a lent account. */
+  readonly fills: readonly AccountFillBefore[];
+}
+
+export interface AccountFillBefore {
+  readonly id: string;
+  readonly symbol: string;
+  readonly side: 'buy' | 'sell';
+  readonly size: Amount;
+  readonly price: Amount;
+  /** In dollars. Null: it was paid in something else. */
+  readonly fee: Amount | null;
+  /** What it made without fees. Null: it closed nothing. */
+  readonly made: Amount | null;
+  readonly at: Date;
+}
+
 export interface UserVenueAccountCopy {
   /** The last address the person asked for, and what stands there. It is kept for a quarter of an hour, and never written down. */
   readonly reading: AccountReading | null;

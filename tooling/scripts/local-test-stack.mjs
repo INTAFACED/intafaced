@@ -115,6 +115,7 @@ import {
   userVenueKind,
   userVenueSwitchOn,
   venuePackages,
+  VENUE_PRACTICE_DIST,
   venueSimStrictOn,
   walletProviderNodes,
 } from './local-test-venue.mjs';
@@ -2872,7 +2873,9 @@ function testVenuePart(name = 'test-venue') {
   }
   const env = testVenueEnv({ kind, hl, venueId, chain, strict });
   const part = scriptPart(name, env, `${urlOf(name)}/health`, venuePackages(kind));
-  return { ...part, answers: (health) => name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict) };
+  // The practice exchange is loaded only when it starts, two seconds on a full machine: a switch loads it before the door shuts.
+  const loads = kind === 'practice' ? pathToFileURL(VENUE_PRACTICE_DIST).href : undefined;
+  return { ...part, loads, answers: (health) => name !== 'test-venue' || venueAnswersFor(health.text, kind, hl, strict) };
 }
 
 export async function startTestVenue(name = 'test-venue', { stop = stopForNewBuild } = {}) {

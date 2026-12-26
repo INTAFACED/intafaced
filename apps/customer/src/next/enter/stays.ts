@@ -17,6 +17,10 @@ export interface Stays {
 }
 /** What the desk was drawn with. */
 const DRAWN = ['--px', '--one'] as const;
+const putBack = (all: readonly MutationRecord[]): void => {
+  for (const { target, removedNodes, nextSibling } of [...all].reverse())
+    for (const node of [...removedNodes]) target.insertBefore(node, nextSibling?.parentNode === target ? nextSibling : null);
+};
 /** Call it while the desk still stands, and what it gives back right after Home took its place: null when the desk isn't in the page any more. */
 export function willStay(): () => Stays | null {
   const desk = [...document.querySelectorAll<HTMLElement>('.summit')].find((el) => el.getClientRects().length);
@@ -25,15 +29,27 @@ export function willStay(): () => Stays | null {
     { style } = desk,
     drawn = DRAWN.map((name) => [name, style.getPropertyValue(name)] as const),
     before = new Set(desk.querySelectorAll(HIDDEN)),
-    rolled = [...desk.querySelectorAll('.scroll')].filter((el) => el.scrollTop).map((el) => [el, el.scrollTop] as const);
+    rolled = [...desk.querySelectorAll('.scroll')].filter((el) => el.scrollTop).map((el) => [el, el.scrollTop] as const),
+    // Whoever takes a desk out of the page empties its boxes too. What they took is put back in its place.
+    refill = new MutationObserver((all) => {
+      putBack(all);
+      refill.takeRecords();
+    });
+  refill.observe(desk, { childList: true, subtree: true });
   return () => {
     if (!desk.isConnected) {
       let all: HTMLElement = desk;
       while (all.parentElement) all = all.parentElement;
+      putBack(refill.takeRecords());
       document.body.append(all);
+      refill.takeRecords();
       for (const [el, top] of rolled) el.scrollTop = top;
-      return clipped(all, size, () => all.remove());
+      return clipped(all, size, () => {
+        refill.disconnect();
+        all.remove();
+      });
     }
+    refill.disconnect();
     if (style.display !== 'none') return null;
     const hid = new Set<HTMLElement>(),
       after = new Map<string, string>();

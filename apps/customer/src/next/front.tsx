@@ -25,11 +25,13 @@ import { useBorrowed } from './base/borrowed';
 import { DeskEntry, listenForSearch, listenForSide, searchLine, type Entry } from './base/desk-entry';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
+import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
 import { lendFold } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
+import { fold } from './enter/fold';
 import { useLate, whenStuck } from './enter/late';
 import { Waiting } from './enter/waiting';
 import { backFrom, behind, doorBefore, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
@@ -174,8 +176,8 @@ function Picking({ plug }: { plug: Plug }) {
 }
 const reload = (): void => location.reload();
 /** Nobody stays in a room that holds only what is somebody's own. */
-const leaveAccount = (): void =>
-  void signOut().then(() => {
+const leaveAccount = (plug: Plug): void =>
+  void (plug.person?.can('sign out') ? plug.person.do({ do: 'sign out' }) : signOut()).then(() => {
     if (isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = still({ is: 'known', value: { at: 'none' as const }, at: 0 });
@@ -349,6 +351,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       const was = standing?.is,
         way = through ? null : was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
       // A key normally ends the reveal. If it arrived during the import, or the browser itself already showed the way there, nothing is left to animate.
+      if (way === 'out' && !shown && outcomeWaits() && fold(change, FIRST.home)) return;
       if (!between.current?.go(shown || entry?.hasSide() ? null : way, change)) change();
     };
     // When the target module is already in memory, commit synchronously inside the press with zero microtask wait.
@@ -435,6 +438,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     if (at.market) {
       const url = new URL(location.href);
       url.searchParams.set('symbol', at.market);
+      if (at.part !== 'stop') url.searchParams.delete('stop');
       history.replaceState(history.state, '', url);
     }
     stand((was) => ({ ...was, at }));
@@ -459,7 +463,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       window.removeEventListener('resize', resized);
     };
   }, [go]);
-  const house = useMemo(() => ({ plug, leave, out: leaveAccount }), [plug, leave]);
+  const out = useCallback(() => leaveAccount(plug), [plug]);
+  const house = useMemo(() => ({ plug, leave, out }), [plug, leave, out]);
   return (
     <>
       {late ? <Waiting files askNow={reload} /> : null}
@@ -479,6 +484,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
                     bolder
                     at={lastDeskAt.current}
                     here={moved}
+                    ahead={ahead}
                     under={now.is === 'desk' && atDoor}
                   />
                 </DeskEntry.Provider>

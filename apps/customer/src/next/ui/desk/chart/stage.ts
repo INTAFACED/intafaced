@@ -646,13 +646,34 @@ export class Stage implements Drawn {
     return Number.isFinite(value) && value > 0 ? stepped(this.exact(value), this.market.priceStep(value.toFixed(12))) : '–';
   }
   private homeRight(bar = this.barTo): number {
-    return this.feed.list.length - 1 + 0.5 + Math.max(0.6, 11 / bar);
+    return this.feed.list.length - 1 + 0.5 + (this.ahead || Math.max(0.6, 11 / bar));
+  }
+  /** How many candles of a recorded time nobody has shown them yet. */
+  private get ahead(): number {
+    const { replayAt: at, replayUntil: until } = this.plug;
+    return at === undefined || until === undefined ? 0 : (until - at) / lasts(this.setup.iv);
+  }
+  /** How wide a candle is at first. A recorded hour fills the chart, together with the room of the minutes that are hidden. */
+  private get firstBar(): number {
+    const n = this.feed.list.length;
+    return this.ahead && n && this.X > PAD ? Math.max(THIN, Math.min(WIDE, (this.X - PAD) / (n + this.ahead))) : FIRST;
+  }
+  private filled = '';
+  /** Another width or another step: the recorded hour fills the chart again. Whoever moved it by hand keeps what they look at. */
+  private fill(): void {
+    if (!this.ahead || !this.follow || !this.feed.list.length) return;
+    const key = `${this.X}|${this.feed.list.length}|${this.setup.iv}`;
+    if (key === this.filled) return;
+    this.filled = key;
+    this.bar = this.barTo = this.firstBar;
+    this.right = this.homeRight(this.bar);
+    this.back = this.live = this.over = true;
   }
   home = (): void => {
     this.follow = true;
     this.manual = null;
     this.throwing = 0;
-    this.barTo = FIRST;
+    this.barTo = this.firstBar;
     this.anchor = null;
     this.redraw();
   };
@@ -699,6 +720,7 @@ export class Stage implements Drawn {
     }
     let more = this.needMeasure;
     if (!this.w || !this.h) return more;
+    this.fill();
     if (this.throwing) {
       this.right -= (this.throwing * passed) / this.bar;
       this.throwing *= Math.exp(-passed / 260);
@@ -948,6 +970,12 @@ export class Stage implements Drawn {
       lo = Math.min(lo, e - 0.03 * span);
       hi = Math.max(hi, e + 0.03 * span);
     }
+    // In a recorded hour the price that ends it all belongs in the picture too.
+    const ends = this.ahead && this.setup.mine ? Number(this.mine.position?.liquidation ?? Number.NaN) : Number.NaN;
+    if (ends === ends) {
+      lo = Math.min(lo, ends);
+      hi = Math.max(hi, ends);
+    }
     return aired(this.setup.scale, { lo, hi }, 0.09);
   }
   /** The first close on the screen: percent is counted from there. */
@@ -1015,6 +1043,7 @@ export class Stage implements Drawn {
     if (!n || !this.range) return;
     const from = Math.max(0, Math.floor(this.placeOfX(PAD)) - 1),
       to = Math.min(n - 1, Math.ceil(this.right));
+    if (this.ahead) this.unseen(c, n);
     this.clip(c, 0, this.foot, () => {
       this.bodies(c, from, Math.min(to, n - 2));
       if (this.plain) this.path(c, from, to);
@@ -1041,6 +1070,23 @@ export class Stage implements Drawn {
     });
     this.lanesOn(c, from, to);
     this.times(c, from);
+  }
+  /** The minutes nobody has shown them yet: an empty room behind the last candle, and no hint of what happens in it. */
+  private unseen(c: CanvasRenderingContext2D, n: number): void {
+    const from = this.crisp(this.xOf(n - 0.5)),
+      to = Math.min(this.X, this.crisp(this.xOf(n - 0.5 + this.ahead)));
+    if (to <= from) return;
+    c.fillStyle = thin(ink.last, 0.035);
+    c.fillRect(from, 0, to - from, this.foot);
+    c.fillStyle = thin(ink.last, 0.36);
+    c.fillRect(from, 0, this.hair, this.foot);
+    const words = ['The next ten minutes', 'Next 10 min', 'Hidden'].find((w) => this.width(w, ink.axis) + 16 < to - from);
+    if (!words) return;
+    c.font = ink.axis;
+    c.textAlign = 'center';
+    c.fillStyle = ink.dim;
+    c.fillText(words, (from + to) / 2, this.top - 2);
+    if (words !== 'Hidden') c.fillText('hidden', (from + to) / 2, this.top + 13);
   }
   private barWidth(): number {
     const b = this.bar;
@@ -2436,7 +2482,7 @@ export class Stage implements Drawn {
     if (this.markAt(p.x, p.y) || this.tool) return;
     if (p.x > this.X) this.manual = null;
     else if (p.y > this.foot) {
-      this.barTo = FIRST;
+      this.barTo = this.firstBar;
       this.follow = true;
       this.anchor = null;
     } else if (this.away.read()) this.home();

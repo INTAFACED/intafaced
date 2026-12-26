@@ -65,7 +65,7 @@ import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
-import { tellAbout } from './telling';
+import { disablePushDevice, disconnectPushForSignOut, enablePushDevice, tellAbout, verifyPushCode } from './telling';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -119,6 +119,7 @@ const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'keep account',
   'end key',
   'end all keys',
+  'tell me by',
   'tell me about',
 ]);
 const PASSWORD = {
@@ -532,6 +533,23 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
       again('handle');
       return told(answer, on ? 'Others can find you by your name.' : 'Nobody finds you by your name now.');
     },
+    'tell me by': async ({ way, to }) => {
+      if (way !== 'push') return refused('not_here', 'This page can’t set that up yet.');
+      if (to === null) {
+        const answer = await disablePushDevice(api());
+        reads.told.again();
+        return answer;
+      }
+      if (/^\d{6}$/.test(to.trim())) {
+        const answer = await verifyPushCode(api(), to);
+        reads.told.again();
+        return answer;
+      }
+      const res = await enablePushDevice(api(), owner());
+      reads.told.again();
+      if (res.kind === 'answer') return res.answer;
+      return refused('push_needs_code', res.words, { field: 'code' });
+    },
     'tell me about': async ({ id: what, way, on }) => {
       const answer = await tellAbout(api(), now('told'), what, way, on);
       reads.told.again();
@@ -656,6 +674,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
       );
     },
     'sign out': async () => {
+      await disconnectPushForSignOut(api(), owner());
       await signOut();
       return done('Signed out.');
     },
