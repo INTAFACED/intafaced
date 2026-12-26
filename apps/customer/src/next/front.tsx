@@ -31,6 +31,7 @@ import { outcomeWaits } from './base/recorded';
 import { openSize, pageSize, sizeThen } from './base/size';
 import { still } from './base/known';
 import { useLive, usePart } from './base/use-live';
+import { Settled } from './base/way';
 import { askPublic, publicRead } from './base/figures';
 import { lendFold, RESULT } from './base/fold-desk';
 import { openWay, type Way } from './desk-way';
@@ -507,6 +508,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           <Phone key={`${person}:${now.n}`} {...house} scope={scope} at={now.room} href={hrefOf} elsewhere={closed} under={atDoor} />
         ) : (
           <>
+            <Settled is={now.is} />
             {keptNow.desk && Desk ? (
               <Activity key={`desk:${person}`} mode={now.is === 'desk' ? 'visible' : 'hidden'}>
                 <DeskEntry.Provider value={now.is === 'desk' ? (now.entry ?? null) : null}>
