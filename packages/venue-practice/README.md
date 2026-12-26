@@ -38,6 +38,9 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
     a copy that can't come back any more keeps neither the address nor what happened there (project-state decision PR #5606).
   - **Borrowed books** (`src/books.ts`) are for whoever has no address: two or three real ones, picked among those who trade at that moment.
     Whose they are is told to nobody and kept nowhere, and none belongs to somebody who trades here or whose address was pasted here.
+  - **What a looked-at account did before** (`src/before.ts`) is read once, and only when somebody asks for it. A pasted account shows its fills
+    and its closed trades. A borrowed one shows only closed trades, each with market, side, result and day: the public list of trades names both
+    sides, so one exact fill would tell whose account it is. For the same reason its orders carry only the day they were placed.
     A signed-in copy keeps the public chart separately until the copy is forgotten or discarded. Each point has only a time and a worth.
     Those points never enter the account's own balances, returns or trading history.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.

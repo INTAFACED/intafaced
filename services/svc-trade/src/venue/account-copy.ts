@@ -3,12 +3,14 @@ import type { Payload } from '@intafaced/events';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {
+  ACCOUNT_COPY_BEFORE,
   ACCOUNT_COPY_BOOKS,
   ACCOUNT_COPY_CLEAR,
   ACCOUNT_COPY_FORGET,
   ACCOUNT_COPY_GET,
   ACCOUNT_COPY_READ,
   ACCOUNT_COPY_TAKE,
+  ACCOUNT_LOOK_BEFORE,
   ACCOUNT_LOOK_BOOKS,
   ACCOUNT_LOOK_READ,
   type accountCopyViewSchema,
@@ -16,6 +18,7 @@ import {
 import { formatAmount, type Amount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  type AccountBefore,
   type AccountCopyMade,
   type AccountFound,
   type AccountReading,
@@ -101,6 +104,21 @@ const readingOf = (reading: AccountReading) => ({
   ...reading,
   others: [...reading.others],
   found: reading.found && foundOf(reading.found),
+});
+const beforeOf = ({ value }: AsOf<AccountBefore | null>) => ({
+  before: value && {
+    ...value,
+    from: value.from?.toISOString() ?? null,
+    closed: value.closed.map((c) => ({ ...c, result: formatAmount(c.result), closedAt: c.closedAt.toISOString() })),
+    fills: value.fills.map(({ size, price, fee, made, at, ...f }) => ({
+      ...f,
+      size: formatAmount(size),
+      price: formatAmount(price),
+      fee: some(fee),
+      made: some(made),
+      at: at.toISOString(),
+    })),
+  },
 });
 const booksOf = ({ value }: AsOf<readonly BorrowedBook[]>) => ({
   books: value.map((b) => ({ ...b, worth: formatAmount(b.worth), markets: [...b.markets] })),
@@ -208,6 +226,15 @@ export function accountCopyRouter(door: AccountCopyDoor | null | undefined, left
       guards,
     ),
     books: mountRecord(ACCOUNT_COPY_BOOKS, () => booksAt(door), guards),
+    before: mountRecord(
+      ACCOUNT_COPY_BEFORE,
+      async ({ input }) => {
+        const venue = await connected(door);
+        const account = await (door ?? unavailable(venue)).account(input.owner);
+        return beforeOf((await venue.accountBefore?.(account, input.reading)) ?? unavailable(venue));
+      },
+      guards,
+    ),
     read: mountRecord(
       ACCOUNT_COPY_READ,
       ({ input, ctx }) =>
@@ -288,6 +315,14 @@ export function accountLookRouter(door: AccountCopyDoor | null | undefined, look
   const guards = { refusalOf };
   return router({
     books: mountRecord(ACCOUNT_LOOK_BOOKS, () => booksAt(door), guards),
+    before: mountRecord(
+      ACCOUNT_LOOK_BEFORE,
+      async ({ input }) => {
+        const venue = await connected(door);
+        return beforeOf((await venue.visitorBefore?.(input.visitor, input.reading)) ?? unavailable(venue));
+      },
+      guards,
+    ),
     read: mountRecord(
       ACCOUNT_LOOK_READ,
       async ({ input, ctx }) => {

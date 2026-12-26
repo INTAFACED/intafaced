@@ -372,10 +372,10 @@ function coinNamed(name: string, { named }: RealCoins): string | null {
 }
 
 /** It was bought or sold itself, and no future on it. A prediction market that has ended is priced no more, and is still none. */
-const isCoin = ({ coin }: RealFill, { pairs }: RealCoins): boolean => pairs.has(coin) || AddressReader.isPrediction(coin);
+export const isCoin = ({ coin }: RealFill, { pairs }: RealCoins): boolean => pairs.has(coin) || AddressReader.isPrediction(coin);
 
 /** What one trade of a coin is here. Null: it was a coin that nobody can own here, or it was paid in another dollar, whose sums would stand among dollars. */
-function coinTraded({ coin }: RealFill, { pairs }: RealCoins): string | null {
+export function coinTraded({ coin }: RealFill, { pairs }: RealCoins): string | null {
   const pair = pairs.get(coin);
   return pair && pair.paidIn === DOLLAR ? (OWNABLE.get(pair.token) ?? null) : null;
 }
