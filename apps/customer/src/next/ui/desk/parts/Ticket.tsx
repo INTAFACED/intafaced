@@ -1,5 +1,6 @@
 import { LossLine } from '../../columns/LossLine.tsx';
-import { LOSS_QUESTION } from '../../../base/loss.ts';
+import { riskOf } from '../../../base/risk.ts';
+import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf } from '../../../base/exits.ts';
 import { impactLine } from '../../../base/draft-impact-words.ts';
 import { cover, veil } from '../../../base/veil.ts';
@@ -204,7 +205,11 @@ function ExitFields({
   );
 }
 /** Shares of the account that a trade may lose, in percent. */
-const RISKS = ['0.25', '0.5', '1'];
+const RISKS = [
+  ['0.25%', '0.0025'],
+  ['0.5%', '0.005'],
+  ['1%', '0.01'],
+] as const;
 type TicketProps = { m: Market; orderLine?: ReactNode };
 export function Ticket({ m, orderLine }: TicketProps) {
   return usePlug().mode === 'watching' ? <WatchTicket m={m} /> : <OrderTicket m={m} orderLine={orderLine} />;
@@ -654,18 +659,18 @@ function OrderTicket({ m, orderLine }: TicketProps) {
         )}
         {byRisk ? (
           <div className="chips">
-            {RISKS.map((n) => (
+            {(byLoss ? LOSS_SHARES : RISKS).map(([word, share]) => (
               <button
-                title={n + '% of equity'}
-                key={n}
+                title={word + ' of equity'}
+                key={share}
                 type="button"
                 disabled={!t.a}
                 onClick={() => {
                   t.unitTo(t.unit);
-                  t.sizeTo(round(mul(t.a!.equity, div(n, '100', 'floor'), 'floor'), 2, 'floor'));
+                  t.sizeTo(byLoss ? (riskOf(t.a!, share) ?? '') : round(mul(t.a!.equity, share, 'floor'), 2, 'floor'));
                 }}
               >
-                {n}%
+                {word}
               </button>
             ))}
             <button

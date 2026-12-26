@@ -23,7 +23,7 @@ export function LossLine({
       <button type="button" className="lossPrice" aria-label={'Change stop at ' + at} onClick={edit}>
         {at}
       </button>
-      , {buy ? 'it sells' : 'it buys back'} for a loss of about {cost}, fees included.
+      , {buy ? 'it sells' : 'it buys back'} for a loss of about {cost.replace(/\.00$/, '')}, fees included.
     </>
   );
 }

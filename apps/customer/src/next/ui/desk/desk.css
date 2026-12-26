@@ -2856,6 +2856,9 @@
     text-underline-offset: 3px;
     padding: 0;
   }
+  &[data-loss='simple'] > .orderAction {
+    background: transparent;
+  }
   &[data-loss='simple'] > :is(.chips, .toggles, .exitFields, .estimate, .profile, .levels, .slips, .exitChips) {
     display: none;
   }
