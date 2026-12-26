@@ -60,9 +60,9 @@ body {
   user-select: none;
   cursor: default;
   overflow: hidden;
-  & *,
-  & *::before,
-  & *::after {
+  /* `::before` and `::after` have no margin and no padding of their own, so only one with an edge or a padding needs a word about its size, and says it itself.
+     Said for all of them here, the browser works out two more looks for every element it draws. */
+  & * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
@@ -162,7 +162,10 @@ body {
     display: inline-block;
     text-align: center;
   }
-  & ::selection {
+  /* Only once somebody selects something (`boot.tsx`). Said for everything from the start, it was a third of the time in which a room gets its look. */
+  & input::selection,
+  & textarea::selection,
+  html[data-selects] & ::selection {
     background: rgba(var(--t4), 0.32);
   }
 }
