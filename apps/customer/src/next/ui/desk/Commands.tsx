@@ -1,3 +1,4 @@
+import { runDeskLinePress } from './one-line.tsx';
 import { suggestionFor } from '../../base/command/account-question.ts';
 import { dollars, shownOpenSums } from '../../base/dollars.ts';
 import { aheadAt, sinceAt, STOP_SAYS, stopOf } from '../../base/exits.ts';
@@ -364,7 +365,7 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
             {a.key && <Shortcut keys={a.key} />}
           </button>
         ))}
-        {!!s.acts.length && (
+        {!!s.acts.length && first?.id !== 'question' && (
           <button
             type="button"
             aria-expanded={!!s.menu}
@@ -533,6 +534,7 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
     places,
     says,
     review,
+    prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,
     visit: (to) => go(to.room, to.market, to.part),
   });

@@ -304,7 +304,9 @@ export class Command {
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(m?.mayLeave ? [m.mayLeave] : []),
-      ...(questionsOn(plug) ? [...(plug.lines ? [plug.lines.now] : []), ...(plug.bills ? [plug.bills] : [])] : []),
+      ...(questionsOn(plug)
+        ? [...(plug.lines ? [plug.lines.now] : []), ...(plug.bills ? [plug.bills] : []), ...(plug.holds ? [plug.holds] : [])]
+        : []),
       plug.account,
       ...(plug.waits ? [plug.waits] : []),
       ...(plug.copy ? [plug.copy.now] : []),
@@ -610,7 +612,7 @@ export class Command {
     )
       this.mine.used(now.id, text);
     else if (now.thing.is === 'line' && now.thing.word) this.mine.used(`word:${now.thing.word}`, '');
-    this.keepLast(now, act);
+    if (now.id !== 'question') this.keepLast(now, act);
     this.do(act.do);
   }
   /** What can be done again with one key. Never a move of money out, and not what only prepares something. */

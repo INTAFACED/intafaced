@@ -1,4 +1,5 @@
 /** Shared room command setup and result-to-page resolver for desktop palette and phone dock. */
+import { pageForLine } from './columns/one-line.ts';
 import { Command, type Place, type Row as Found } from '../base/command/index.ts';
 import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
@@ -79,6 +80,10 @@ export function createRoomCommand({
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),
     places,
+    prepareStop: (line) => {
+      const page = pageForLine(plug, line);
+      if (page) to(page);
+    },
     review: (draft) => to({ k: 'sure', draft }),
     money: (draft) => to({ k: 'suremoney', draft }),
     sale: (ask) => to({ k: 'suresell', ask }),
