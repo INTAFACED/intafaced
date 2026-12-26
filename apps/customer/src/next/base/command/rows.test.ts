@@ -539,6 +539,25 @@ it('rejects a changed stop and never repeats a question as a trade', () => {
   box.close();
 });
 
+// Catches: "No. ETH has no stop" with nothing to press, because Home and the desk stay quiet about a trade its worst day wouldn't close (#18898).
+it('offers the stop with its answer also when Home and the desk stay quiet about the trade', () => {
+  const prepareStop = vi.fn();
+  const fix = { do: 'protect', market: ETH.id, stop: '1450', target: 'keep' } as const;
+  const plug = basePlug({
+    positions: live([{ ...ethPos, stop: null, guardsRead: 'known' }]),
+    dangers: live([{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix }]),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
+  box.open('Am I safe?');
+  const row = box.read().rows[0]!;
+  expect(row.title).toContain('No. ETH has no stop.');
+  expect(row.acts?.map((one) => one.title)).toEqual(['Add a stop']);
+  box.run(row);
+  expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix });
+  box.close();
+});
+
 // Catches: every tick of the market making Enter deaf for 0.6 s beside "No. BTC has no stop" (met on the beta, real Brave).
 it('lets Enter through when only the offered stop went along with the market', () => {
   let shown = '47493';

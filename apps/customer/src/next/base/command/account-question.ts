@@ -92,6 +92,15 @@ function billCover(p: Plug, now: number): QuestionFacts['cover'] {
   };
 }
 
+/** The stop for a trade the answer names: the same price its warning proposes, or the walk's where that has none. */
+function stopOf(market: string, words: string, { dangers, walk }: QuestionFacts): Line | null {
+  const danger = dangers?.find((d) => !d.draft && d.market === market && (d.kind === 'no stop' || d.kind === 'late stop'));
+  const fix = danger?.fix ?? (walk?.is === 'not yet' ? walk.fix : null);
+  if (fix?.do !== 'protect' || fix.market !== market || !isDec(fix.stop)) return null;
+  const button = danger?.kind === 'late stop' ? 'Move stop' : 'Add a stop';
+  return { id: `ask:${market}:stop`, moment: 'leave', words, button, press: fix, stake: danger?.cost ?? '0', until: null, market };
+}
+
 function read(s: Seen, q: Question): Row {
   const p = s.plug,
     now = s.now();
@@ -147,24 +156,28 @@ function read(s: Seen, q: Question): Row {
         : 'Sign in to check your account.'
       : sentence(answer);
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
-  const press = line?.press;
+  // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
+  const own = answer.is === 'no' && answer.market && line?.market !== answer.market ? stopOf(answer.market, answer.why, facts) : null;
+  const offered = own ?? line;
+  const press = offered?.press;
   const stop =
-    line &&
-    line.button &&
+    offered &&
+    offered.button &&
     answer.todo &&
     answer.market &&
-    line.market === answer.market &&
+    offered.market === answer.market &&
     press &&
     'market' in press &&
-    press.market === line.market &&
+    press.market === offered.market &&
     ('open' in press
       ? press.open === 'stop'
       : press.do === 'protect' && press.target === 'keep' && press.stop !== 'none' && press.stop !== 'keep') &&
-    facts.positions?.some((p) => p.market === line.market && p.guardsRead === 'known') &&
+    facts.positions?.some((p) => p.market === offered.market && p.guardsRead === 'known') &&
     s.host.prepareStop
-      ? line
+      ? offered
       : null;
-  const acts: Act[] = stop ? [{ id: 'stop', title: answer.todo!, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
+  const todo = own ? (q.de ? 'Stopp setzen' : own.button!) : answer.todo!;
+  const acts: Act[] = stop ? [{ id: 'stop', title: todo, do: { to: 'go', run: () => s.host.prepareStop?.(stop) } }] : [];
   // Keep Home's exact offer, including a partial move. The normal money review still requires confirmation.
   if (
     line?.moment === 'start' &&
@@ -185,7 +198,7 @@ function read(s: Seen, q: Question): Row {
   }
   const offers = stop && press && 'stop' in press && isDec(press.stop) ? press.stop : undefined;
   const offer = offers ? { ...press, stop: null } : press;
-  const means = `question|${q.intent}` + (line && acts.length ? '|' + line.id + '|' + JSON.stringify(offer) : '');
+  const means = `question|${q.intent}` + (offered && acts.length ? '|' + offered.id + '|' + JSON.stringify(offer) : '');
   return { id: 'question', title, note: '', means, ...(offers && { offers }), word: null, thing: { is: 'step' }, off: null, acts, from };
 }
 
