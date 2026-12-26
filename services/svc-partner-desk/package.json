@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@intafaced/config": "workspace:*",
+    "@intafaced/contracts": "workspace:*",
     "@intafaced/db": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/money-math": "workspace:*",

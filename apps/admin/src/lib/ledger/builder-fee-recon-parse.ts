@@ -54,6 +54,13 @@ interface BuilderFeeOwed {
   readonly state: 'owed' | 'overpaid';
 }
 
+interface BuilderFeeMissedPart {
+  readonly address: string;
+  readonly assetId: string;
+  readonly amount: string;
+  readonly fills: number;
+}
+
 interface BuilderFeeVolumeRow {
   readonly assetId: string;
   readonly quoteAsset: string;
@@ -119,6 +126,7 @@ export type BuilderFeeReconVenue =
       readonly venueTotals: BuilderFeeVenueTotals;
       readonly lines: readonly BuilderFeeReconLine[];
       readonly owed: readonly BuilderFeeOwed[];
+      readonly missedParts: readonly BuilderFeeMissedPart[];
       readonly volume: readonly BuilderFeeVolumeRow[];
       readonly volumeGaps: readonly BuilderFeeVolumeGap[];
       readonly ledgerRecords: readonly BuilderFeeLedgerRecord[];
@@ -183,6 +191,11 @@ function total(raw: unknown): BuilderFeeReconTotal | null {
 function owed(raw: unknown): BuilderFeeOwed | null {
   if (!rec(raw) || !str(raw.assetId) || !dec(raw.amount) || (raw.state !== 'owed' && raw.state !== 'overpaid')) return null;
   return { assetId: raw.assetId, amount: raw.amount, state: raw.state };
+}
+
+function missedPart(raw: unknown): BuilderFeeMissedPart | null {
+  if (!rec(raw) || !str(raw.address) || !str(raw.assetId) || !dec(raw.amount) || !Number.isSafeInteger(raw.fills)) return null;
+  return { address: raw.address, assetId: raw.assetId, amount: raw.amount, fills: raw.fills as number };
 }
 
 function volumeRow(raw: unknown): BuilderFeeVolumeRow | null {
@@ -296,11 +309,13 @@ function venue(raw: unknown): BuilderFeeReconVenue | null {
   const lines = raw.lines.map(line);
   if (totals.some((t) => t === null) || lines.some((l) => l === null)) return null;
   const owedRows = all(raw.owed, owed);
+  // An older trade service doesn't send them.
+  const missedParts = all(raw.missedParts ?? [], missedPart);
   const volume = all(raw.volume, volumeRow);
   const volumeGaps = all(raw.volumeGaps, volumeGap);
   const ledgerRecords = all(raw.ledgerRecords, ledgerRecord);
   const poster = posterState(raw.poster);
-  if (!owedRows || !volume || !volumeGaps || !ledgerRecords || !poster) return null;
+  if (!owedRows || !missedParts || !volume || !volumeGaps || !ledgerRecords || !poster) return null;
   return {
     state: 'read',
     venueId: raw.venueId,
@@ -314,6 +329,7 @@ function venue(raw: unknown): BuilderFeeReconVenue | null {
     venueTotals: vt,
     lines: lines as BuilderFeeReconLine[],
     owed: owedRows,
+    missedParts,
     volume,
     volumeGaps,
     ledgerRecords,

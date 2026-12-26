@@ -4,6 +4,8 @@ import type { RefusalStatus } from '@intafaced/contracts/procedure';
 export const REFUSALS = {
   'request.invalid': 'BAD_REQUEST',
   'session.required': 'UNAUTHORIZED',
+  'service.required': 'UNAUTHORIZED',
+  'service.not_allowed': 'FORBIDDEN',
   'session.challenge_unknown': 'UNAUTHORIZED',
   'session.signature_wrong': 'UNAUTHORIZED',
   'owner.app_fee_unset': 'PRECONDITION_FAILED',
@@ -50,6 +52,7 @@ export const REFUSALS = {
   'order.signature_wrong': 'BAD_REQUEST',
   'order.attempt_old': 'CONFLICT',
   'order.signer_not_yours': 'FORBIDDEN',
+  'order.terms_unknown': 'CONFLICT',
   'statement.period_invalid': 'BAD_REQUEST',
   'statement.version_unknown': 'NOT_FOUND',
   'account.too_many_requests': 'TOO_MANY_REQUESTS',

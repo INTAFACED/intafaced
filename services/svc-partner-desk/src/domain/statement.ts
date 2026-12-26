@@ -132,7 +132,7 @@ async function verdictOn(
     }[]
   >`
     SELECT o.id AS order_id, f.coin, f.tid, s.filled_ms, f.seen_no, coalesce(o.submitted_ms, o.prepared_ms) AS sent, o.prepared_no AS sent_no, o.desk_id = ${deskId} AS here,
-           f.price, f.size, f.builder_fee, d.fee_tenths_bp, s.share, s.amount
+           f.price, f.size, f.builder_fee, coalesce(o.fee_tenths_bp, d.fee_tenths_bp) AS fee_tenths_bp, s.share, s.amount
     FROM partner_desk.fee_shares s JOIN partner_desk.fills f USING (account, filled_ms, coin, tid)
     JOIN partner_desk.order_intents o ON o.id = f.order_id
     JOIN partner_desk.desk_splits d ON d.desk_id = o.desk_id AND d.version = o.split_version
@@ -469,11 +469,11 @@ async function computeFrom(
   // External: the venue rounds an app fee down to 6 decimals. Anything further off is not the fee that was agreed.
   const without = await tx<{ id: string; account: string; volume: string; agreed: string; charged: string }[]>`
     SELECT o.id, o.account, trim_scale(sum(f.price * f.size))::text AS volume,
-           trim_scale(round(sum(f.price * f.size * s.fee_tenths_bp / 100000), 6))::text AS agreed, trim_scale(sum(f.builder_fee))::text AS charged
+           trim_scale(round(sum(f.price * f.size * coalesce(o.fee_tenths_bp, s.fee_tenths_bp) / 100000), 6))::text AS agreed, trim_scale(sum(f.builder_fee))::text AS charged
     FROM partner_desk.fills f JOIN partner_desk.order_intents o ON o.id = f.order_id
     JOIN partner_desk.desk_splits s ON s.desk_id = o.desk_id AND s.version = o.split_version
     WHERE o.desk_id = ${deskId} AND f.filled_ms >= ${fromMs} AND f.filled_ms < ${toMs}
-    GROUP BY o.id HAVING bool_or(abs(f.price * f.size * s.fee_tenths_bp / 100000 - f.builder_fee) > ${FEE_ROUNDING}::numeric) ORDER BY o.prepared_ms`;
+    GROUP BY o.id HAVING bool_or(abs(f.price * f.size * coalesce(o.fee_tenths_bp, s.fee_tenths_bp) / 100000 - f.builder_fee) > ${FEE_ROUNDING}::numeric) ORDER BY o.prepared_ms`;
   const results: StatementResult[] = recipients.map((r) => r.check.result);
   if (without.length > 0) results.push('fee_missing');
   const complete = (await completeUpTo(ctx, { tx, of: { deskId }, now })).carried;

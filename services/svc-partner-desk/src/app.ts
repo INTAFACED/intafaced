@@ -39,6 +39,7 @@ import {
   waitingApproval,
 } from './domain/desks.js';
 import { leaderPart, leaderShares } from './domain/early.js';
+import { serviceCalls } from './service-calls.js';
 import { orderView, ownOrder, payerOf, prepareOrder, recentOrders, submitOrder, type AsCaller } from './domain/orders.js';
 import { accountOf, endSession, openChallenge, openSession } from './domain/sessions.js';
 import { settleAccount } from './domain/settle.js';
@@ -183,6 +184,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
   });
   app.setNotFoundHandler((_req, reply) => reply.code(404).send(refusalBody('request.not_found', 'There is nothing at this address.')));
   const open = openCalls(ctx);
+  serviceCalls(app, ctx, parsed);
   app.addHook('onSend', async (_req, reply) => {
     reply.header('cache-control', 'no-store').header('x-content-type-options', 'nosniff').header('referrer-policy', 'no-referrer');
   });
@@ -306,7 +308,7 @@ export async function buildApp(ctx: Context): Promise<FastifyInstance> {
       if (!order.settled && now - (lastRead.get(account) ?? Number.NEGATIVE_INFINITY) >= ctx.env.ORDER_READ_GAP_MS) {
         if (lastRead.size > 10_000) lastRead.clear();
         lastRead.set(account, now);
-        await settleAccount(ctx, account).catch((error: unknown) => ctx.warn('reading an order back failed', error));
+        await settleAccount(ctx, order.account).catch((error: unknown) => ctx.warn('reading an order back failed', error));
       }
       return orderView(ctx, await ownOrder(ctx, account, id));
     }),

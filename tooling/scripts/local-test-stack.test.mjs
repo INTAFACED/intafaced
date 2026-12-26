@@ -120,6 +120,7 @@ console.log('local-test-stack: 6 refusal checks passed');
       assert.equal(notify.NOTIFY_VERIFY_TTL_MINUTES, '15', `notify gets verify TTL (venue=${venue ?? 'off'})`);
       assert.equal(trade.TRADE_AGENT_KEY_SEED, minted.tradeAgentKeySeed, `trade gets the minted seed (venue=${venue ?? 'off'})`);
       assert.notEqual(trade.TRADE_AGENT_KEY_SEED, publicSeed, `trade never gets the public TEST seed (venue=${venue ?? 'off'})`);
+      assert.equal(trade.TRADE_PARTNER_DESK_URL, '', `no order asks about a partner desk by itself (venue=${venue ?? 'off'})`);
       if (venue)
         assert.equal(trade.TRADE_BUILDER_FEE_POSTER, venue === 'practice' ? 'off' : 'on', `no practice fee is posted as ours: ${venue}`);
       if (venue === 'hl-testnet' || venue === 'practice') {

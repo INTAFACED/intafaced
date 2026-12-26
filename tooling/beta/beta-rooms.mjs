@@ -130,6 +130,9 @@ export function envOf(room, { paths, dbPort, env = process.env }) {
       Object.entries(room.files ?? {}).map(([name, what]) => [name, kept(path.join(own, `${what}.json`), MAKES[what])]),
     ),
   };
+  // What a service of the beta and this room say to each other. One not made yet leaves that call off, never the room.
+  const shared = readJson(paths.stackSecrets);
+  for (const [name, slot] of Object.entries(room.shares ?? {})) if (shared?.[slot]) out[name] = shared[slot];
   const outside = outsideAddresses(Object.entries(out), new Set(room.reaches));
   if (outside.length > 0)
     throw new Error(`${outside.map((o) => `${o.key} names ${o.host}`).join(', ')}, where ${room.name} has no business`);

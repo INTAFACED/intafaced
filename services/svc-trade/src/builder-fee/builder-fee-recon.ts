@@ -6,7 +6,15 @@ import {
   type LedgerTx,
 } from '@intafaced/ledger-client';
 import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client/money';
-import { isTestVenue, VenueRefusalError, type UserVenue, type UserVenueBuilderClaim, type UserVenueFill } from '@intafaced/venue-contracts';
+import {
+  isTestVenue,
+  splitBuilderFee,
+  VenueRefusalError,
+  type UserVenue,
+  type UserVenueBuilderClaim,
+  type UserVenueFill,
+} from '@intafaced/venue-contracts';
+import type { MissedLeaderPart } from '../partner-desk/desk-orders.js';
 import { ourPartOf, type OurOrders } from './builder-fee-poster.js';
 import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore, type LoggedBuilderFee } from './builder-fee-store.js';
 
@@ -56,6 +64,17 @@ export interface BuilderFeeOwed {
   readonly assetId: string;
   readonly amount: string;
   readonly state: 'owed' | 'overpaid';
+}
+
+/**
+ * A leader's part that an order didn't carry, because the partner desk's service was away when it was signed. The exchange credited it to us,
+ * so our books hold it, and it's owed to the leader.
+ */
+export interface BuilderFeeMissedPart {
+  readonly address: string;
+  readonly assetId: string;
+  readonly amount: string;
+  readonly fills: number;
 }
 
 export interface BuilderFeeVolumeRow {
@@ -114,6 +133,7 @@ export type BuilderFeeReconVenue =
       readonly venueTotals: BuilderFeeVenueTotals;
       readonly lines: readonly BuilderFeeReconLine[];
       readonly owed: readonly BuilderFeeOwed[];
+      readonly missedParts: readonly BuilderFeeMissedPart[];
       readonly volume: readonly BuilderFeeVolumeRow[];
       readonly volumeGaps: readonly BuilderFeeVolumeGap[];
       readonly ledgerRecords: readonly BuilderFeeLedgerRecord[];
@@ -142,6 +162,8 @@ export interface BuilderFeeReconDeps {
   readonly routedOrders: (venueId: string, venueClientOrderIds: readonly string[]) => Promise<ReadonlyMap<string, Amount>>;
   /** As in the poster: what the venue credited to others of an order's fee is never compared with our books as ours. */
   readonly ourOrders: OurOrders;
+  /** Absent: no order carries a part for anybody. */
+  readonly missedParts?: (venueId: string, until: Date) => Promise<readonly MissedLeaderPart[]>;
   readonly builder: string | null;
   readonly now: () => Date;
   readonly readPace?: { wait(): Promise<void> };
@@ -445,6 +467,7 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
         venueTotals,
         lines,
         owed,
+        missedParts: missedPartsOf(inPeriod, (await deps.missedParts?.(venueId, to)) ?? []),
         volume,
         volumeGaps,
         ledgerRecords,
@@ -456,6 +479,23 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
       },
     ],
   };
+}
+
+function missedPartsOf(fills: readonly UserVenueFill[], missed: readonly MissedLeaderPart[]): BuilderFeeMissedPart[] {
+  const sharesOfOrder = new Map(missed.flatMap((one) => one.venueClientOrderIds.map((id) => [id, one.shares] as const)));
+  const sums = new Map<string, { address: string; assetId: string; amount: Amount; fills: number }>();
+  for (const fill of fills) {
+    const shares = fill.venueClientOrderId === null ? undefined : sharesOfOrder.get(fill.venueClientOrderId);
+    if (!shares || fill.builderFee <= 0n) continue;
+    for (const { address, amount } of splitBuilderFee(fill.builderFee, shares).given) {
+      const id = `${address}\u0000${fill.feeAsset}`;
+      const sum = sums.get(id) ?? { address, assetId: fill.feeAsset, amount: 0n, fills: 0 };
+      sums.set(id, { ...sum, amount: sum.amount + amount, fills: sum.fills + 1 });
+    }
+  }
+  return [...sums.values()]
+    .sort((a, b) => a.address.localeCompare(b.address) || a.assetId.localeCompare(b.assetId))
+    .map((sum) => ({ ...sum, amount: formatAmount(sum.amount) }));
 }
 
 type VenueSide =

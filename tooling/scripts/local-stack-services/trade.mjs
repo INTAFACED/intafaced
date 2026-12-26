@@ -60,6 +60,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     TRADE_FEE_TIER_JOBS_INTERVAL_MS: '5000',
     TRADE_VIP_PROOF_KEY: secrets.tradeVipProofKey,
     TRADE_AGENT_KEY_SEED: secrets.tradeAgentKeySeed,
+    // Blank is off: no order asks which partner desk its owner is in, and none carries a leader's part (beta-host.mjs leaders-part).
+    TRADE_PARTNER_DESK_URL: process.env.LOCAL_STACK_PARTNER_DESK_URL?.trim() ?? '',
+    TRADE_PARTNER_DESK_SECRET: secrets.tradePartnerDesk,
     // LOCAL TEST, not an owner decision (option B, 2026-10-13). Fee schedule reference: OKX's public
     // regular-user spot tier, maker 8 bps, taker 10 bps, no maker rebate (makerRebateBps omitted).
     // Without it the fee pages refuse trade.fee_schedule_blank (services/svc-trade/src/spot/fee-schedule.ts).
