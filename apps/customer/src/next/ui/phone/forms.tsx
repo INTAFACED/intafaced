@@ -56,6 +56,7 @@ import {
   plain,
   priced,
   stepOf,
+  useDoor,
   useStepOf,
   tone,
   typedNumber,
@@ -1631,6 +1632,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     look = price ? bells?.look({ market, price, note: note.trim() || null }) : null,
     past = price ? bells?.would?.({ market, price }) : null,
     bad = no ?? look?.problem ?? null,
+    door = useDoor(),
     ready = !!price && !bad && !!bells;
   const lines = useMemo<readonly Mark[]>(
       () => [...all, ...(price ? [{ price, word: 'Tell me', kind: 'new' as const }] : [])],
@@ -1785,7 +1787,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         ) : null}
         <div className="sh-end" />
       </div>
-      <GoBar off={!ready} press={go} note={only}>
+      <GoBar off={!ready} press={go} step={door} note={door ? 'Sign in first. An alert is kept with your account.' : only}>
         Set it
       </GoBar>
     </>
