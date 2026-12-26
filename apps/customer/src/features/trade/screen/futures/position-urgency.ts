@@ -73,18 +73,3 @@ export function liquidationDistance(position: Pick<VenuePosition, 'side' | 'mark
   if (mark === null || at === null || mark <= 0n) return null;
   return decOrNull(ratio(position.side === 'long' ? sub(mark, at) : sub(at, mark), mark));
 }
-
-const NEAR = dec('0.03')!;
-const NO_LONGER_NEAR = dec('0.035')!;
-
-export function nearLiquidation(position: Pick<VenuePosition, 'side' | 'markPrice' | 'liquidationPrice'>, wasNear: boolean): boolean {
-  const left = dec(liquidationDistance(position));
-  return left !== null && left <= (wasNear ? NO_LONGER_NEAR : NEAR);
-}
-
-export function urgencyOf(stop: StopState, near: boolean): string {
-  if (near) return '0';
-  if (stop.kind === 'lost') return '1';
-  if (stop.kind === 'none' || (stop.kind === 'set' && stop.late !== null)) return '2';
-  return stop.kind === 'set' && stop.part !== null ? '3' : '4';
-}
