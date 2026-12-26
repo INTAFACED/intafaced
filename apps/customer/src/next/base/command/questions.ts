@@ -109,17 +109,25 @@ function unprotected(market: MarketId | null, f: QuestionFacts): UnprotectedLine
   });
 }
 
-/** Of several trades without a stop, the one that would cost most. The exchange lists them in no order that means anything. `named`: the walk's own. */
-function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
+/** The night's check calls a market "BTC", the rest of the app "BTC-PERP". */
+const sameMarket = (a: MarketId | null, b: MarketId | null) =>
+  a !== null && b !== null && a.replace(/-PERP$/, '') === b.replace(/-PERP$/, '');
+
+/** The trades without a stop that are held against each other for the first place. Their worst days have to be read. */
+export const bareTrades = (named: MarketId | null, dangers: QuestionFacts['dangers']) =>
   // Without a stop to offer there, the walk's own stays.
-  const bare = (f.dangers ?? []).filter(
+  (dangers ?? []).filter(
     (d) =>
       !d.draft &&
       d.kind === 'no stop' &&
       d.market !== null &&
-      (d.market === named || (d.fix?.do === 'protect' && d.fix.market === d.market)),
+      (sameMarket(d.market, named) || (d.fix?.do === 'protect' && d.fix.market === d.market)),
   );
-  const own = bare.find((d) => d.market === named);
+
+/** Of several trades without a stop, the one that would cost most. The exchange lists them in no order that means anything. `named`: the walk's own. */
+function dearest(named: MarketId | null, f: QuestionFacts): MarketId | null {
+  const bare = bareTrades(named, f.dangers);
+  const own = bare.find((d) => sameMarket(d.market, named));
   if (!own) return named;
   // Each market's worst day arrives by itself. Until all are here every trade is held against the same 10%, or the answer would change its mind.
   const worst = bare.map((d) => unprotected(d.market, f));
@@ -176,7 +184,9 @@ function safety({ de, direct }: Question, f: QuestionFacts, unknown: Reply): Rep
     return reply(no, 'no', shared ?? other ?? first(walk.line), action, market);
   }
   if (night?.is === 'not yet' && night.why[0]) {
-    const why = night.why[0];
+    const named = night.why[0];
+    const most = named.what === 'no stop' ? dearest(named.market, f) : null;
+    const why = night.why.find((one) => one.what === 'no stop' && sameMarket(one.market, most)) ?? named;
     const shared =
       !de && (why.what === 'no stop' || why.what === 'late stop' || why.what === 'small stop') ? unprotectedReason(why.market, f) : null;
     return reply(no, 'no', shared ?? first(why.words), why.todo, why.market);
