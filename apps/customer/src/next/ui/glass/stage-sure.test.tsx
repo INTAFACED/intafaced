@@ -225,6 +225,7 @@ test('a review hands focus to Allow trading and needs a fresh Enter to start it 
 // Catches: "Connect the wallet you trade with first." over a dead button, for somebody who came without an account and typed the sentence we suggest.
 test('a review leads somebody who is not signed in to the sign-in', async () => {
   const left: string[] = [];
+  vi.useFakeTimers();
   draw(
     <Review draft={{ do: 'close all' }} />,
     {
@@ -238,7 +239,10 @@ test('a review leads somebody who is not signed in to the sign-in', async () => 
   expect(box.textContent).toContain('This needs your account.');
   expect(box.textContent).not.toMatch(/Connect the wallet|Hold to|Your trading account/);
   const button = [...box.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent?.includes('Sign in'))!;
+  // It counts once its words were there to be read, as every such button.
+  await act(async () => void vi.advanceTimersByTime(SEEN));
   await act(async () => button.click());
+  vi.useRealTimers();
   expect(left).toEqual(['door']);
 });
 
