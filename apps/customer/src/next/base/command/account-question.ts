@@ -213,9 +213,12 @@ function read(s: Seen, q: Question): Row {
       if (facts.clearBook) {
         const held = current(p.holdings);
         const owned = p.owned ? current(p.owned) : [];
+        const gaps = current(p.money?.gaps);
         facts.allCash =
           held !== null &&
           owned !== null &&
+          gaps !== null &&
+          gaps.length === 0 &&
           held.every((h) => h.asset.toUpperCase() === 'USDC' || (isDec(h.amount) && cmp(h.amount, '0') <= 0)) &&
           owned.every((o) => isDec(o.size) && cmp(o.size, '0') <= 0);
       }

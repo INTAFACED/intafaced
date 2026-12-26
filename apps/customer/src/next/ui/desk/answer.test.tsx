@@ -85,6 +85,7 @@ const plug = partial<Plug>({
   orders: live([]),
   dangers: { read: () => dangers, watch: () => () => {} },
   holdings: live([]),
+  money: partial<import('../../plug/money').Money>({ gaps: live([]) }),
   watchlist: { ...live([]), set: () => undefined },
   quotes: live({}),
   account: live(partial<Account>({})),

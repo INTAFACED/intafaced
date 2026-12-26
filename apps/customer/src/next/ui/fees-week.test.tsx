@@ -108,6 +108,7 @@ beforeEach(() => {
     money: partial<Money>({
       results: () => cell(known(partial<Results>({ funding: '-21.5' }))),
       moves: none,
+      gaps: none,
       mayLeave: cell(known('0')),
       ways: none,
       statements: none,

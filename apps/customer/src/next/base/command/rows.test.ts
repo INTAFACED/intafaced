@@ -44,6 +44,7 @@ const basePlug = (more: Partial<Plug> = {}): Plug =>
     holdings: live([]),
     orders: live([]),
     dangers: live([]),
+    money: partial<NonNullable<Plug['money']>>({ gaps: live([]) }),
     watchlist: { ...live([]), set: () => undefined },
     quotes: live({}),
     account: live(partial<Account>({})),
@@ -914,6 +915,41 @@ it('says what can still hurt, and not what today already cost', () => {
   expect(spotBox.read().rows[0]?.title).toBe('Yes. You have no open trades or orders right now.');
   expect(spotBox.read().rows[0]?.title).not.toContain('Nothing is invested');
   spotBox.close();
+
+  // Vault gap or unread wallet gap: never claim nothing is invested when money is uncounted or unread.
+  for (const gap of [
+    {
+      id: 'vault-USDC',
+      where: 'trading' as const,
+      words: '500 USDC in vaults at the exchange isn’t counted',
+      asset: 'USDC',
+      amount: '500',
+      since: 0,
+    },
+    {
+      id: 'wallet-Arbitrum',
+      where: 'wallet' as const,
+      words: 'Your wallet on Arbitrum couldn’t be read',
+      asset: null,
+      amount: null,
+      since: 0,
+    },
+  ]) {
+    const gapPlug = basePlug({
+      positions: live([]),
+      orders: live([]),
+      dangers: live([]),
+      holds: live([]),
+      holdings: live([]),
+      money: partial<NonNullable<Plug['money']>>({ gaps: live([gap]) }),
+      lines: partial<NonNullable<Plug['lines']>>({ on: true, now: live(null) }),
+    });
+    const gapBox = new Command(gapPlug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+    gapBox.open('Am I safe?');
+    expect(gapBox.read().rows[0]?.title, gap.id).toBe('Yes. You have no open trades or orders right now.');
+    expect(gapBox.read().rows[0]?.title, gap.id).not.toContain('Nothing is invested');
+    gapBox.close();
+  }
   const stop = (cost: string) => partial<Danger>({ kind: 'stop', cost });
   const walk = partial<Walk>({ is: 'go', covered: true });
   const both = [partial<Position>({}), partial<Position>({})];
