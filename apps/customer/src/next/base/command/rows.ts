@@ -870,8 +870,11 @@ export function find(s: Seen, raw: string): readonly Group[] {
         tier: -2,
         weight: 0,
       });
-  if (signIn) hits.push({ part: 'line', row: { ...signIn, note: 'This needs your account.' }, tier: -2, weight: 0 });
-  else if (line) {
+  if (signIn) {
+    // Beside an account they only look at, the same step brings it along: whoever makes an account has a copy of it by itself.
+    const note = borrowedNow(s.plug)?.borrowed ? 'A new account starts with a copy of this one.' : 'This needs your account.';
+    hits.push({ part: 'line', row: { ...signIn, note }, tier: -2, weight: 0 });
+  } else if (line) {
     const t = line.thing as Line;
     const isAltConflict = Boolean(line.off && alts.length > 1 && t.said.next.length >= 2);
     if (isAltConflict) {
