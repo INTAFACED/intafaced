@@ -42,7 +42,7 @@ import { VenueMarks } from './mux/venue-marks.js';
 import { HubMarketResolver } from './mux/resolver.js';
 import { HttpCandleSource, HttpMarketDirectory, HttpTickerSource } from './mux/sources.js';
 import { TickerHub } from './mux/ticker-hub.js';
-import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -466,7 +466,7 @@ registerSignalShutdown(
       return privateGateway.close(reason);
     },
     closeApp() {
-      return app.close();
+      return closeWhenAnswered(app);
     },
   },
   (code) => {

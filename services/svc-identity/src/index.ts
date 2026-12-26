@@ -187,7 +187,7 @@ import { registerHolderNameCheck } from './holder-name-check.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 import { subscribeXpEvents } from './events.js';
-import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageEmailConfirmation } from './test-age-door.js';
 
@@ -1403,7 +1403,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       clearInterval(lapseTimer);
-      await app.close();
+      await closeWhenAnswered(app);
       await lapseSweep;
       await xpSub.unsubscribe();
       await bus.close();

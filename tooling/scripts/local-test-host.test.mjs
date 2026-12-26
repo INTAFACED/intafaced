@@ -263,6 +263,18 @@ await new Promise((resolve) => server.listen(${port}, '127.0.0.1', resolve));
   }
 });
 
+test('a switch and the start after it agree on when the shared host has to go, so none restarts with the door open', async () => {
+  const { whyNewHost } = await import('./local-test-stack.mjs');
+  const health = { pid: 7, units: ['identity'], bootUrlValues: ['http://127.0.0.1:1'] };
+  const procs = { trade: { pid: 8 }, identity: { hosted: true, pid: 7, hostMark: 'now' } };
+  const asks = (url) => [{ name: 'identity', env: { TRADE_URL: url, HTTP_PORT: '2' } }];
+  const why = (over = {}, url = 'http://127.0.0.1:1', mark = 'now') => whyNewHost({ ...health, ...over }, procs, asks(url), mark);
+  assert.equal(why(), null);
+  assert.match(why({}, undefined, 'next'), /new build/);
+  assert.match(why({}, 'http://127.0.0.1:3'), /new settings/);
+  assert.match(why({ units: ['identity', 'ops'] }), /broke off \(ops\)/);
+});
+
 test('a restarted service leaves no idle connection for the next request to be lost on (#17388)', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-host-idle-'));
   const stateDir = path.join(tmp, 'state');

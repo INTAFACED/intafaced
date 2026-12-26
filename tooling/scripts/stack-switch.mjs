@@ -170,6 +170,26 @@ export function buildMarks(repo, { now = Date.now } = {}) {
       return value;
     },
     /**
+     * The process that several services share: its own script and the packages they load once between them. A service's own files
+     * aren't in it, the host loads those again; nor is a package none of them loads, or a version of the TEST venue alone took
+     * the sign-in down with it.
+     */
+    host: (services, runsOn = []) => {
+      const value = once(`host ${services} ${runsOn}`, () => {
+        const own = services.map((name) => `services/svc-${name}`);
+        const loaded = new Set([...own, ...runsOn].flatMap((dir) => [...withPackages(dir)]));
+        for (const dir of own) loaded.delete(dir);
+        return mark(
+          hashOf('tooling/scripts'),
+          hashOf('apps/customer/deployment'),
+          hashOf('pnpm-lock.yaml'),
+          ...[...loaded].sort().map((at) => hashOf(`${at}/dist`) + hashOf(`${at}/package.json`)),
+        );
+      });
+      flush();
+      return value;
+    },
+    /**
      * The stack's own servers: the Customer and invitation sites, the TEST venue and its neighbours. `runsOn`: the packages whose built
      * files one of them loads. The TEST venue answers from its adapter, and kept the old one after a version that changed it (#16826).
      */

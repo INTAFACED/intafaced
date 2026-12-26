@@ -66,7 +66,7 @@ import { snapshotPositions } from './alerts/position-reader.js';
 import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
-import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { presentVenueIncident } from './venue-incident-truth.js';
 
 registerProcessHooks(
@@ -608,7 +608,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(alertSweep);
       clearInterval(alertWebhookWorker);
       for (const sub of subscriptions) await sub.unsubscribe().catch(() => undefined);
-      await app.close();
+      await closeWhenAnswered(app);
       await bus.close();
       await sql.end({ timeout: 5 });
       process.exit(0);

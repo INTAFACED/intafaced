@@ -13,7 +13,7 @@ import { Indexer } from './indexer.js';
 import { shutdownIndexer } from './shutdown.js';
 import { createIndexerRouter } from './router.js';
 import { registerIndexerPublicHttp } from './public-http.js';
-import { quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
 registerProcessHooks(
   startTelemetry({
@@ -181,7 +181,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     tokenBackfill?.stop();
     void (shutdownPromise ??= shutdownIndexer({
       stopAndDrain: () => indexer.stopAndDrain(),
-      closeApp: () => app.close(),
+      closeApp: () => closeWhenAnswered(app),
       closeDb: () => db.close(),
       logError: (err, message) => app.log.error({ err }, message),
       exit: (code) => process.exit(code),
