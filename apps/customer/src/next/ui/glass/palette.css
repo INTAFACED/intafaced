@@ -130,7 +130,8 @@
   height: min(590px, 72vh);
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 312px;
+  /* In a narrow card the picture beside the list gives way first: a line needs about 300 for its name, its price and its day. */
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 100% - 300px, 312px);
   animation: drop 0.36s var(--ease);
   transform-origin: 50% 0;
   & .found-list {
@@ -710,7 +711,7 @@
       max-width: 75%;
     }
   }
-  /* An answer is read to its end, on a second line if it has to be. */
+  /* What a line says is read to its end, on a second one if it has to be. */
   &.says {
     height: auto;
     min-height: 35px;

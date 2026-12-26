@@ -39,6 +39,7 @@ import {
   plain,
   priced,
   stepOf,
+  useDoor,
   useStepOf,
   tone,
   typedNumber,
@@ -1371,6 +1372,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     look = price ? plug.daily?.alerts.look({ market, price, note: note || null }) : null,
     past = price ? plug.daily?.alerts.would?.({ market, price }) : null,
     stands = !!said?.good && !took,
+    door = useDoor(),
     put = (v: string): void => {
       set(v);
       tell(null);
@@ -1383,6 +1385,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     ],
   });
   const go = async (): Promise<void> => {
+    if (door) return door.start();
     if (!price || look?.problem || !plug.daily) return;
     gone(false);
     const r = await plug.daily.alerts.make({ market, price, note: note.trim() || null });
@@ -1479,12 +1482,14 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       />
       <Small label="Your own words" wide value={note} set={write} placeholder="Take half off here" go={() => void go()} />
       {look?.problem && !said ? <Say warn>{look.problem}</Say> : null}
-      {said ? (
+      {door ? (
+        <Say>Sign in first. An alert is kept with your account.</Say>
+      ) : said ? (
         <Say warn={!said.good} lead={said.good}>
           {said.words}
         </Say>
       ) : null}
-      <Press press={() => void go()} off={!price || !!look?.problem || stands}>
+      <Press press={() => void go()} off={!price || !!look?.problem || stands} step={door}>
         {stands ? 'It is set' : 'Set it'}
       </Press>
       {alerts?.watched === 'while open' ? <Say>We watch only while this page is open.</Say> : null}
