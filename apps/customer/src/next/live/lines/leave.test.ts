@@ -208,6 +208,65 @@ describe('leave ("Before you go")', () => {
     expect(press('isolated')).toEqual({ ...fix, stop: '85155' });
   });
 
+  // Catches: Home/desk/phone falling back to tight 0.15–3% stops on shared money even when the judge proved a wider joint stop set.
+  it('uses the judge-verified shared-money stops on Home/desk/phone before and after the first stop is set', () => {
+    const tightBtc = { do: 'protect', market: 'BTC-PERP', stop: '89300', target: 'keep' } as const;
+    const tightEth = { do: 'protect', market: 'ETH-PERP', stop: '2940', target: 'keep' } as const;
+    const btcPos = makePosition({
+      market: 'BTC-PERP',
+      mark: '90000',
+      entry: '90000',
+      size: '0.2',
+      value: '18000',
+      liquidation: '84300',
+      room: '0.0633',
+    });
+    const ethPos = makePosition({
+      market: 'ETH-PERP',
+      mark: '3000',
+      entry: '3000',
+      size: '5',
+      value: '15000',
+      liquidation: '2750',
+      room: '0.0833',
+    });
+    const worstDay = { 'BTC-PERP': { down: '0.21', up: '0.20' }, 'ETH-PERP': { down: '0.22', up: '0.20' } };
+
+    // Both bare on shared money -> offers the judge-verified joint wide stop for BTC (not tight 89300).
+    const first = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btcPos, ethPos] },
+        dangers: {
+          is: 'known',
+          at: MORNING,
+          value: [
+            { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '3780', fix: tightBtc },
+            { kind: 'no stop', market: 'ETH-PERP', words: 'ETH has no stop.', cost: '3300', fix: tightEth },
+          ],
+        },
+        worstDay,
+        stops: { 'BTC-PERP': '86100', 'ETH-PERP': '2860.5' },
+      }),
+    );
+    expect(first?.press).toEqual({ do: 'protect', market: 'BTC-PERP', stop: '86100', target: 'keep' });
+
+    // After BTC stop is set -> ETH is still on shared cross money and gets its updated joint stop (not tight 2940).
+    const btcCovered = { ...btcPos, stop: { orderId: 's1', trigger: '86100', result: null, open: null } };
+    const second = leave(
+      baseFacts({
+        positions: { is: 'known', at: MORNING, value: [btcCovered, ethPos] },
+        dangers: {
+          is: 'known',
+          at: MORNING,
+          value: [{ kind: 'no stop', market: 'ETH-PERP', words: 'ETH has no stop.', cost: '3300', fix: tightEth }],
+        },
+        worstDay,
+        stops: { 'ETH-PERP': '2855.2' },
+      }),
+    );
+    expect(second?.press).toEqual({ do: 'protect', market: 'ETH-PERP', stop: '2855.2', target: 'keep' });
+  });
+
   it('stays quiet for a bare trade whose worst day this year would not force-close it (REPLAY no_stop_prod_wd_liq), even with a walk protect fix', () => {
     // Liquidation 26% away, BTC worst day 21.07% -> worst day does NOT close it by force -> quiet proactively.
     const safeBare = makePosition({ liquidation: '66600', room: '0.26' });

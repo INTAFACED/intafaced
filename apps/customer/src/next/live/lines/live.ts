@@ -65,6 +65,8 @@ export interface LinesDeps {
   readonly walk?: Live<Walk>;
   /** Each open market's worst 24-hour adverse move over the past year from daily prices. */
   readonly worstDay?: Live<Readonly<Record<MarketId, WorstDayMove>>>;
+  /** Judge-verified wide stop prices for bare markets that hold jointly on their money. */
+  readonly stops?: Live<Readonly<Record<MarketId, Dec>>>;
   /** Persistent silence memory per account. */
   readonly silence: KeptValue<Silence>;
   /** Persistent flag recording whether "On a bad day" already offered a daily limit once. */
@@ -156,6 +158,7 @@ export function createLines(deps: LinesDeps): {
       ...(deps.leaving ? { leaving: get(deps.leaving) } : {}),
       ...(deps.walk ? { walk: get(deps.walk) } : {}),
       ...(deps.worstDay ? { worstDay: readVal(get(deps.worstDay), {}) } : {}),
+      ...(deps.stops ? { stops: readVal(get(deps.stops), {}) } : {}),
       dayLimitOffered,
       ...extra,
     };
@@ -267,6 +270,7 @@ export function createLines(deps: LinesDeps): {
       on: true,
       now: liveNow,
       ...(deps.worstDay ? { worstDay: deps.worstDay } : {}),
+      ...(deps.stops ? { stops: deps.stops } : {}),
       withDraft,
       ignore,
       dismiss,

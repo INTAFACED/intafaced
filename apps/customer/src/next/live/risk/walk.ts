@@ -9,8 +9,9 @@ import { guardsNow } from '../../../features/trade/screen/futures/exit-figures';
 import type { VenueAccountMode, VenueMarket, VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { factsOf } from '../../night/facts';
 import { judge, NONE, type Judged } from '../../night/judge';
+import type { WorstDay } from '../../night/rows';
 import type { Look, Price, Rules } from '../../night/sums';
-import type { Draft, MarketId, Time } from '../../plug';
+import type { Dec, Draft, MarketId, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
 import { firedWay } from '../../base/fired';
 import { firedOf } from '../orders/guards';
@@ -219,7 +220,7 @@ function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccoun
 }
 
 /** The night's judge on this account, from now until this time tomorrow. Nobody agreed to be rung, so nothing stands in for a stop. */
-function judged(own: Own, account: PublicAccount): Judged {
+function judged(own: Own, account: PublicAccount, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Judged {
   const byCoin = new Map(own.markets.map((one) => [nameOf(one), one]));
   const known = new Map<string, Rules | null>();
   const look: Look = {
@@ -248,14 +249,20 @@ function judged(own: Own, account: PublicAccount): Judged {
   };
   const ours = account.terms.tradingKeys?.filter(({ id }) => own.ours.has(id)).map(({ id }) => id) ?? [];
   const facts = factsOf({ until: own.now + DAY_MS, account, look, pricedAt: () => own.pricedAt, book, known: new Set(ours) });
-  return judge(facts, NONE, { ears: false, rings: false });
+  return judge(facts, NONE, { ears: false, rings: false, ...(worstDay ? { worstDay } : {}) });
 }
 
 const TITLES = { go: 'You can go', 'not yet': 'Not yet', 'cant tell': 'I can’t tell' } as const;
 const say = (is: Walk['is'], line: string, fix: Draft | null = null): Walk => ({ is, words: TITLES[is], line, fix });
 
 /** Whether the first thing that is missing is gone once this went through: a repair that repairs nothing isn't offered. */
-function repairs(own: Own, account: PublicAccount, fix: Extract<Draft, { do: 'protect' }>, first: { id: string; coin: string }): boolean {
+function repairs(
+  own: Own,
+  account: PublicAccount,
+  fix: Extract<Draft, { do: 'protect' }>,
+  first: { id: string; coin: string },
+  worstDay?: Readonly<Record<MarketId, WorstDay>> | null,
+): boolean {
   const held = account.places.flatMap(({ positions }) => positions).find(({ coin }) => coin === first.coin);
   if (held === undefined) return false;
   const long = held.side === 'long';
@@ -274,10 +281,46 @@ function repairs(own: Own, account: PublicAccount, fix: Extract<Draft, { do: 'pr
   };
   // Setting a stop here takes the place of every stop the position has.
   const others = account.orders.filter((one) => one.coin !== first.coin || one.kind !== 'stop' || !one.closesOnly);
-  return !judged(own, { ...account, orders: [...others, stop] }).answer.why.some(({ id }) => id === first.id);
+  return !judged(own, { ...account, orders: [...others, stop] }, worstDay).answer.why.some(({ id }) => id === first.id);
 }
 
-export function walkOf(own: Own): Walk {
+/** Collect every judge-verified wide stop (`short === 0`) so Home, desk, phone, and "Am I safe?" offer the exact same price regardless of which market they name first. */
+function collectStops(
+  own: Own,
+  account: PublicAccount,
+  why: Judged['answer']['why'],
+  markets: ReadonlyMap<string, MarketId>,
+  ready: (market: MarketId) => boolean,
+  worstDay?: Readonly<Record<MarketId, WorstDay>> | null,
+): Record<MarketId, Dec> {
+  const out: Record<MarketId, Dec> = {};
+  for (const item of why) {
+    if (!item.wide || !item.market || !item.price || item.each) continue;
+    const market = markets.get(item.market);
+    if (!market || !ready(market)) continue;
+    const stop = { do: 'protect', market, stop: item.price, target: 'keep' } as const;
+    if (repairs(own, account, stop, { id: item.id, coin: item.market }, worstDay)) out[market] = item.price;
+  }
+  return out;
+}
+
+/** Lightweight entry point for Home/desk/phone stop sizing: runs the exact same judge without reading books, programs, or sub-accounts. */
+export function testedStopsOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Record<MarketId, Dec> {
+  if (!worstDay || own.positions.length === 0) return {};
+  const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
+  const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
+  if (unbacked(own, coins)) return {};
+  for (const one of own.positions) {
+    if (firedOf(one, own.orders)) return {};
+  }
+  const account = accountOf(own, coins);
+  const { answer } = judged(own, account, worstDay);
+  if (answer.is !== 'not yet') return {};
+  const ready = (market: MarketId): boolean => own.closed(market) === null && !own.silent(market);
+  return collectStops(own, account, answer.why, markets, ready, worstDay);
+}
+
+export function walkOf(own: Own, worstDay?: Readonly<Record<MarketId, WorstDay>> | null): Walk {
   const coins = new Map(own.markets.map((one) => [one.symbol, nameOf(one)]));
   const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
   const bare = unbacked(own, coins);
@@ -292,7 +335,7 @@ export function walkOf(own: Own): Walk {
       );
   }
   const account = accountOf(own, coins);
-  const { answer, opens } = judged(own, account);
+  const { answer, opens } = judged(own, account, worstDay);
   const ready = (market: MarketId): boolean => own.closed(market) === null && !own.silent(market);
   const [first] = answer.why;
   if (answer.is === 'not yet' && first) {
@@ -309,11 +352,13 @@ export function walkOf(own: Own): Walk {
       // More than one order of it would be needed, or it has to be made smaller first: then a price alone repairs nothing.
       if (!market || !first.price || first.each || !ready(market)) return null;
       const stop = { do: 'protect', market, stop: first.price, target: 'keep' } as const;
-      return repairs(own, account, stop, { id: first.id, coin: first.market! }) ? stop : null;
+      return repairs(own, account, stop, { id: first.id, coin: first.market! }, worstDay) ? stop : null;
     })();
+    const stops = worstDay ? collectStops(own, account, answer.why, markets, ready, worstDay) : {};
     const more = answer.why.length - 1;
     const rest = more === 0 ? '' : more === 1 ? ' One more thing is missing.' : ` ${more} more things are missing.`;
-    return say('not yet', `${first.words}${rest}`, fix);
+    const out = say('not yet', `${first.words}${rest}`, fix);
+    return Object.keys(stops).length > 0 ? { ...out, stops } : out;
   }
   if (answer.is !== 'go' && answer.is !== 'empty') return say('cant tell', answer.doubts[0]?.words ?? 'I can’t see the account now.');
   const waiting = [...coins.keys(), ...own.positions.map((one) => one.symbol)].find((market) => own.silent(market));
