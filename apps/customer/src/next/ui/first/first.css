@@ -792,6 +792,21 @@
 .glass .ft-first.ft-finding {
   padding: 17px 18px 15px;
 }
+/* A trade they opened on a copied account, beside the ones that came with it. */
+:is(.glass, .ph) .ft-yours {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  line-height: 13px;
+  font-style: normal;
+  font-weight: 540;
+  letter-spacing: 0.01em;
+  color: var(--w1);
+  background: rgba(var(--t1), 0.1);
+  box-shadow: inset 0 0 0 0.7px rgba(var(--t1), 0.34);
+  vertical-align: 1px;
+}
 :is(.glass, .ph) .home.ft-reading .trade.ft-chosen {
   background: rgba(var(--t1), 0.052);
   box-shadow: inset 2px 0 rgba(var(--t1), 0.6);

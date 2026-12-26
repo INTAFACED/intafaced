@@ -2,6 +2,7 @@ import { useTradeNeeds, TradeRisks } from '../first/trade-risks.tsx';
 import { useFirst } from '../first/entry.ts';
 import { useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useReading } from '../first/book.tsx';
+import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
@@ -163,7 +164,10 @@ function GlassBody({
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
     /** What stands there is from the last visit, and the newest is on its way. */
     again = !!holdings?.length && [plug.holdings, plug.account].some((one) => one.read().is === 'loading'),
-    trades = [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value));
+    trades = ownFirst(
+      [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+      reading?.copiedAt ?? null,
+    );
   // Somebody who has just signed in stands in this same Home: what a visitor saw stays where it is until their own is read.
   const comesIn = useRef(false);
   comesIn.current = visits || (comesIn.current && (holdings === null || positions === null));
@@ -761,7 +765,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     of = (): Position | undefined => known(plug.positions.read())?.find((x) => x.market === id),
     b = baseOf(plug, id),
     then = useWould((t) => t.trades.get(id));
-  const [side, lever, worth, made, madeIs, share_, shareIs] = said(
+  const [side, lever, worth, made, madeIs, share_, shareIs, yours] = said(
     usePart(plug.positions, (all) => {
       const p = all.find((x) => x.market === id);
       return p
@@ -773,6 +777,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
             tone(p.profit),
             p.share ? pct(p.share, 1) : '',
             p.share ? tone(p.share, 3) : '',
+            openedHere(p, reading?.copiedAt ?? null) ? 'yours' : '',
           ].join('|')
         : '';
     }),
@@ -786,7 +791,10 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     >
       <Face of={b} share={share(plug, id)} />
       <span className="name">
-        <b>{b}</b>
+        <b>
+          {b}
+          {yours ? <i className="ft-yours">Yours</i> : null}
+        </b>
         <small>
           {side ? (
             <>

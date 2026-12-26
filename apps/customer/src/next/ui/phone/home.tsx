@@ -6,6 +6,7 @@ import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { PriceNotice, useScenario, cashThere, exitWord } from '../first/scenario.tsx';
 import { CostliestTenMinutes, FirstHome, ReadLine, Finding, Tonight, useReading } from '../first/book.tsx';
+import { openedHere, ownFirst } from '../first/opened-here.ts';
 import { Balance, Welcome } from '../first/welcome.tsx';
 /**
  * Home on the phone: in three seconds what you have, what needs you and how your trades stand; then what is yours, the world, and what comes
@@ -351,8 +352,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     ),
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay);
-  const trades = useKept([positions?.map((p) => p.market + p.size).join()], () =>
-    [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+  const copiedAt = reading?.copiedAt ?? null;
+  const trades = useKept([positions?.map((p) => p.market + p.size + openedHere(p, copiedAt)).join()], () =>
+    ownFirst(
+      [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+      copiedAt,
+    ),
   );
   // On Phone, the one-line card sits directly above "Open trades", so it arrives with the first picture of the page:
   // wait for live positions + dangers (not remembered cache) before latching silent, and never suppress a forced close.
@@ -980,16 +985,21 @@ const MOST = 8;
 function TradeRows({ rows }: { rows: readonly RiskInTrade[] }) {
   const [every, showEvery] = useState(false);
   const reading = useReading();
-  // Start with the largest loss. A live price tick must never move a row during a swipe.
+  const copiedAt = reading?.copiedAt ?? null;
+  // Start with what they opened on a copy themselves, then with the largest loss. A live price tick must never move a row during a swipe.
   const ids = useKept(
     [
       rows
-        .map(({ trade, priced }) => trade.market + ':' + trade.size + ':' + trade.side + ':' + priced)
+        .map(({ trade, priced }) => [trade.market, trade.size, trade.side, priced, openedHere(trade, copiedAt)].join(':'))
         .sort()
         .join(),
       reading?.percent,
     ],
-    () => rows.map(({ trade }) => trade.market),
+    () =>
+      ownFirst(
+        rows.map(({ trade }) => trade),
+        copiedAt,
+      ).map((trade) => trade.market),
   );
   const byId = new Map(rows.map((row) => [row.trade.market, row]));
   const scenario = useScenario();
@@ -1116,6 +1126,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
             x.stop?.trigger ?? '',
             x.stop?.covers ?? '',
             x.fired ? 'fired' : (x.guardsRead ?? ''),
+            x.openedAt ?? '',
           ].join('|'),
         )
         .join(),
@@ -1136,6 +1147,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
         <>
           {b}
           {p ? <em>{p.leverage}×</em> : null}
+          {p && openedHere(p, reading?.copiedAt ?? null) ? <i className="ft-yours">Yours</i> : null}
         </>
       }
       sub={

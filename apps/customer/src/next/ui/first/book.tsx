@@ -26,6 +26,7 @@ import { hadWords, useHad, useWhy } from '../columns/state.tsx';
 import { Holds } from '../columns/holds.tsx';
 import { useNow, usePart } from '../../base/use-live.ts';
 import { isOwn } from './own.ts';
+import { openedHere, ownFirst } from './opened-here.ts';
 import { Opens } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -273,6 +274,8 @@ function useAccount(first: First, source: Plug, onChoose?: () => void) {
     made,
     info,
     borrowed: !info?.address && !made?.past,
+    /** When the account that stands here now was copied. Null: it is only read, or it is no copy. */
+    copiedAt: made && !snapshot ? made.copied : null,
   };
 }
 /** `enter`: opens the door over this page. */
@@ -599,11 +602,29 @@ function Exposure({ phone, note }: { phone: boolean; note: string }) {
   );
 }
 
+/** Whose the figure above is: a copy to trade with, and what they opened on it themselves. */
+function Whose({ copied }: { copied: number }) {
+  const plug = usePlug(),
+    own = ownFirst(
+      (useKnown(plug.positions) ?? []).filter((p) => openedHere(p, copied)),
+      copied,
+    );
+  if (!own.length) return <>A copy to trade with here. It isn’t real money.</>;
+  const made = add(...own.map((p) => p.profit)),
+    [one] = own;
+  return (
+    <span>
+      Opened by you: {own.length === 1 ? baseOf(plug, one!.market) + ' ' + one!.side : own.length + ' trades'}{' '}
+      <span className={tone(made)}>{cash(made, true)}</span>
+    </span>
+  );
+}
+
 export function ReadLine({ phone = false }: { phone?: boolean }) {
   const reading = useReading()!;
   const typed = useScenario();
   const { symbol, every, together, account, change, move, project, answer, calc, empty, focus } = reading;
-  const { state, info, made, original, snapshot, borrowed, aged } = reading;
+  const { state, info, made, original, snapshot, borrowed, aged, copiedAt } = reading;
   // A figure of earlier says from when it is, and that the newest is on its way.
   const had = useHad(),
     why = useWhy('Your account', original.account, original.holdings),
@@ -672,7 +693,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                 ? borrowed
                   ? 'Projected account value'
                   : 'You would have'
-                : (before ?? (borrowed ? 'Account value' : 'Everything you have'))}
+                : (before ?? (copiedAt !== null ? 'Value of your copy' : borrowed ? 'Account value' : 'Everything you have'))}
             </h2>
             <strong>
               {whole}
@@ -684,7 +705,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                   <span className={tone(answer?.change)}>{cash(answer?.change, true)}</span> · now {cash(total)}
                 </>
               ) : (
-                (updates ?? (empty ? 'No open trades or coins' : null))
+                (updates ?? (copiedAt !== null ? <Whose copied={copiedAt} /> : empty ? 'No open trades or coins' : null))
               )}
             </p>
           </div>
