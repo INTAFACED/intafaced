@@ -31,6 +31,7 @@ import { useRecordOf } from '../columns/made.ts';
 import { GuardedNow, OrderRows } from '../columns/record.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, keyDay } from './activity-look.ts';
+import { freeSpot, type Spot } from './apart.ts';
 
 const STEPS: readonly (readonly [Step, number])[] = [
   ['5m', 3e5],
@@ -147,19 +148,28 @@ function Path({ c }: { c: Course }): JSX.Element {
       const [above, under] = [Math.min(y, Y(O)) - 20, Math.max(y, Y(O)) + 7];
       [inTop, outTop] = O > E ? [under, above] : [above, under];
     }
+    const inside = (top: number): number => Math.max(-2, Math.min(h - 14, top)),
+      spot = (from: number, top: number): Spot => ({ from, to: from + 110, top: inside(top) }),
+      // The stop's name turns at the right edge like the others. Where it would lie on one of them it stays away: the line under the drawing says the stop too.
+      stopR = left > w - 110,
+      [above, under] = near ? [Y(S!) - 15, Y(S!) + 3] : [0, 0],
+      stop = near
+        ? freeSpot(
+            (S! > hi0 ? [above, under] : [under, above]).map((top) => spot(stopR ? left - 110 : Math.max(0, left), top)),
+            [spot(inFrom, inTop), spot(outFrom, outTop)],
+          )
+        : null;
     tags = (
       <>
-        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: Math.max(-2, Math.min(h - 14, inTop)) }}>
-          In at {priced(m, c.entry)}
-        </span>
+        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: inside(inTop) }}>In at {priced(m, c.entry)}</span>
         <span
           className={won ? 'up' : 'down'}
-          style={{ ...(outR ? { right: Math.max(0, w - end) } : { left: end + 8 }), top: Math.max(-2, Math.min(h - 14, outTop)) }}
+          style={{ ...(outR ? { right: Math.max(0, w - end) } : { left: end + 8 }), top: inside(outTop) }}
         >
           {c.running ? 'Now' : 'Out at'} {priced(m, c.exit)}
         </span>
-        {near && Math.abs(Y(S!) - Y(O)) > 16 && Math.abs(Y(S!) - y) > 16 ? (
-          <span className="warn" style={{ left: Math.max(0, left), top: S! > hi0 ? Y(S!) - 15 : Y(S!) + 3 }}>
+        {stop ? (
+          <span className="warn" style={{ ...(stopR ? { right: w - left } : { left: stop.from }), top: stop.top }}>
             Stop {priced(m, c.stop)}
           </span>
         ) : null}

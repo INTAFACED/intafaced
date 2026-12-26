@@ -222,7 +222,8 @@ function Outcomes({ of, days, none }: { of: readonly Trade[]; days: readonly Day
           }))}
         />
       ) : null}
-      {w && all.length && more !== null ? (
+      {/* "And 133 more" beside nothing is the figure above, said twice. */}
+      {w && own && more !== null ? (
         <button
           type="button"
           className="more"
