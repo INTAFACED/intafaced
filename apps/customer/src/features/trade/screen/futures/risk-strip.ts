@@ -37,8 +37,6 @@ export interface RiskTotals {
   readonly count: number;
 }
 
-const num = (value: string): Scaled => dec(value) ?? ZERO;
-
 function closes(order: VenueOrder, p: VenuePosition): boolean {
   const against = p.side === 'long' ? 'sell' : 'buy';
   return order.symbol === p.symbol && order.side === against && order.reduceOnly && guardsNow(order);
