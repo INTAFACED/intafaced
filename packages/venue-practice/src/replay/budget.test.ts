@@ -381,13 +381,30 @@ describe('replay lookup budget, concurrency, cancellation and cache (project-sta
       expect(pasted?.actualEvents.length).toBeGreaterThan(0);
     }
 
-    // After cache TTL expires (16 minutes), a fresh lookup reads again.
+    // After 16 minutes it is read again, behind the one who asks: they get the one found before while Hyperliquid hasn't answered yet.
     nowMs += 16 * 60_000;
-    const e1Fresh = manager.fromAddress('visitor:e', { address: addressOf(1) });
+    expect((await manager.fromAddress('visitor:e', { address: addressOf(1) })).ok).toBe(true);
     await waitForGates(1);
+    expect(manager.lookup('visitor:e', { kind: 'start', from: { address: addressOf(1) } })?.state).toBe('done');
+    expect(manager.stats().running).toBe(1);
+    while (gates.length > 0) gates.shift()?.resolve();
+    await vi.waitFor(() => expect(manager.stats().running).toBe(0));
+    expect(fillsCalls).toBe(callsBeforeCacheHit + 1);
+    // What was read behind them counts from then on, so nothing is read for whoever asks next.
+    expect((await manager.fromAddress('visitor:e', { address: addressOf(1) })).ok).toBe(true);
+    expect(manager.stats().running).toBe(0);
+
+    // One that is hours old is not shown any more: whoever asks waits for a fresh one.
+    nowMs += 3 * 60 * 60_000;
+    let answered = false;
+    const e1Fresh = manager.fromAddress('visitor:e', { address: addressOf(1) }).finally(() => {
+      answered = true;
+    });
+    await waitForGates(1);
+    expect(answered).toBe(false);
     while (gates.length > 0) gates.shift()?.resolve();
     expect((await e1Fresh).ok).toBe(true);
-    expect(fillsCalls).toBe(callsBeforeCacheHit + 1);
+    expect(fillsCalls).toBe(callsBeforeCacheHit + 2);
 
     // Non-blocking lookup() returns immediately with live progress, supports poll and cancel, and serves cache hits synchronously.
     const cachedStart = manager.lookup('visitor:g', { kind: 'start', from: { address: addressOf(1) } });
