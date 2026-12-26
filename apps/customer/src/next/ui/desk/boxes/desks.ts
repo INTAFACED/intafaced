@@ -36,6 +36,8 @@ export interface Box {
   hand?: true;
   /** Only while it stands on the screen: the desk found `market` for it, and this is what the layout itself holds. */
   kept?: MarketId | null;
+  /** What the desk found for it last, so that a reload shows the same charts in the same places. */
+  found?: MarketId;
 }
 export type Boxes = Readonly<Record<Id, Box>>;
 export interface Desk {
@@ -48,6 +50,12 @@ export interface SetUp {
   name: string;
   made: Ready | null;
   at: Partial<Record<Width, Desk>>;
+  /** The desk from before the number of charts was changed, and how the boxes around the charts stood right after (`around`). */
+  before?: Partial<Record<Width, Before>>;
+}
+export interface Before {
+  desk: Desk;
+  around: string;
 }
 export interface Desks {
   v: 2;
@@ -294,18 +302,42 @@ export interface Shows {
   main: MarketId | null;
   /** Somebody else's account: what was chosen for the own one says nothing here, only what was picked since. */
   lent?: ReadonlyMap<Id, MarketId>;
+  /** The same desk a moment ago. A chart that may go on showing its market keeps it, so that only one changes under somebody's eyes. */
+  was?: Boxes;
 }
-/** Every small chart nobody chose a market for shows the next of `top`: never the one in front, and never one that stands there already. */
-export function filled(d: Desk, { top, main, lent }: Shows): Desk {
-  const of = (id: Id, b: Box): MarketId | null => (lent ? (lent.get(id) ?? null) : b.market),
-    all = Object.entries(d.boxes).filter(([, b]) => small(b)),
-    taken = new Set([main, ...all.map(([id, b]) => of(id, b))]),
-    next = top.filter((m) => !taken.has(m));
-  const now = all.flatMap(([id, b]) => {
-    const market = of(id, b) ?? next.shift() ?? null;
-    return market === b.market ? [] : [[id, { ...b, market, kept: b.market }] as const];
+/**
+ * Every small chart nobody chose a market for shows one of the first of `top`: never the one in front, and never one that stands there
+ * already. One that was kept before a person's choice was marked gives way too, but only while its market stands there a second time.
+ */
+export function filled(d: Desk, { top, main, lent, was }: Shows): Desk {
+  const all = Object.entries(d.boxes).filter(([, b]) => small(b)),
+    taken = new Set<MarketId | null>([main]),
+    fixed = new Map<Id, MarketId>();
+  for (const sure of [true, false])
+    for (const [id, b] of all) {
+      const own = lent ? lent.get(id) : b.market;
+      if (!own || fixed.has(id) || !(lent || b.hand) !== !sure || (!sure && taken.has(own))) continue;
+      fixed.set(id, own);
+      taken.add(own);
+    }
+  const open = all.filter(([id]) => !fixed.has(id)),
+    next = top.filter((m) => !taken.has(m)).slice(0, open.length),
+    shows = new Map<Id, MarketId>();
+  for (const [id, b] of open) {
+    const before = was?.[id] ? was[id].market : lent ? null : (b.found ?? null);
+    if (before && next.includes(before)) shows.set(id, next.splice(next.indexOf(before), 1)[0]!);
+  }
+  for (const [id] of open) if (!shows.has(id) && next.length) shows.set(id, next.shift()!);
+  const now = open.flatMap(([id, b]) => {
+    const market = shows.get(id) ?? (lent ? null : b.market);
+    return market === b.market ? [] : [[id, { ...b, market, kept: b.market, ...(lent || !market ? {} : { found: market }) }] as const];
   });
-  return now.length ? { ...d, boxes: { ...d.boxes, ...Object.fromEntries(now) } } : d;
+  const picked = lent
+    ? all.flatMap(([id, b]) =>
+        fixed.has(id) && fixed.get(id) !== b.market ? [[id, { ...b, market: fixed.get(id)!, kept: b.market }] as const] : [],
+      )
+    : [];
+  return now.length || picked.length ? { ...d, boxes: { ...d.boxes, ...Object.fromEntries([...now, ...picked]) } } : d;
 }
 /** The same box with the market it shows as its own from now on. */
 export function itsOwn(b: Box): Box {
@@ -316,14 +348,30 @@ export function itsOwn(b: Box): Box {
 export const asKept = (d: Desk): Desk => ({
   ...d,
   boxes: Object.fromEntries(
-    Object.entries(d.boxes).map(([id, b]) => [id, b.kept === undefined || !small(b) ? itsOwn(b) : { ...itsOwn(b), market: b.kept }]),
+    Object.entries(d.boxes).map(([id, b]) => {
+      if (!small(b)) return [id, itsOwn(b)];
+      const market = b.kept === undefined ? b.market : b.kept;
+      return [id, { ...itsOwn(b), market, ...(b.found && !market ? { found: b.found } : {}) }];
+    }),
   ),
 });
 
 // ---------------------------------------------------------------- how many charts
 
-export const COUNTS = [1, 2, 3, 4, 6, 8, 9, 12, 16] as const;
+export const COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16] as const;
 export const charts = (d: Desk): Id[] => ids(d.tree).filter((id) => d.boxes[id]?.kind === 'chart');
+/**
+ * How the boxes around the charts stand, whatever the charts do among themselves: how many there are, their sizes, and which tab is open
+ * say nothing here. While this is the same, nobody moved anything a smaller number of charts would throw away.
+ */
+export function around(d: Desk): string {
+  const go = (n: Node): string => {
+    if (isGroup(n)) return n.tabs.every((t) => d.boxes[t]?.kind === 'chart') ? '*' : `(${[...n.tabs].sort().join()})`;
+    const parts = n.parts.map(go).filter((x, i, all) => x !== '*' || all[i - 1] !== '*');
+    return parts.length === 1 ? parts[0]! : `${n.dir}[${parts.join(' ')}]`;
+  };
+  return go(d.tree);
+}
 /** `n` charts where the first one stands. Those that are there stay, new ones show the next markets, or what `fresh` says. */
 export function withCharts(d: Desk, n: number, w: number, h: number, kinds: Kinds, fresh: (i: number, id: Id) => Box): Desk {
   const now = charts(d),
@@ -518,6 +566,8 @@ export function readDesk(x: unknown, kinds: Kinds): Desk | null {
       chosen: b['chosen'] ?? undefined,
       ...(b['hand'] === true ? { hand: true } : {}),
     };
+    // Written for a version that shows only what stands there (`written`). Here it is found again.
+    if (b['ours'] === true && small(boxes[id])) boxes[id] = searched(boxes[id]);
   }
   const used = new Set<Id>(),
     tree = readNode(x['tree'], boxes, used, new Set(), 0);
@@ -535,11 +585,30 @@ export function readDesk(x: unknown, kinds: Kinds): Desk | null {
   }
   return fixed ? { tree: fixed, boxes } : null;
 }
+const searched = (b: Box): Box => ({ ...b, market: null, ...(b.market ? { found: b.market } : {}) });
 /** In a ready desk a market nobody chose was ours, from the day the desk was kept. It is found anew. */
 const ours = (d: Desk): Desk => ({
   ...d,
-  boxes: Object.fromEntries(Object.entries(d.boxes).map(([id, b]) => [id, small(b) && !b.hand ? { ...b, market: null } : b])),
+  boxes: Object.fromEntries(Object.entries(d.boxes).map(([id, b]) => [id, small(b) && !b.hand && b.market ? searched(b) : b])),
 });
+/**
+ * What is saved for all versions of the app. One from before 26 December 2026 doesn't look for markets itself and would show the coin of
+ * the big chart in every small one, so what we found is written where it reads, marked `ours`.
+ */
+export function written(d: Desks): unknown {
+  const plain = (x: Desk): unknown => ({
+    ...x,
+    boxes: Object.fromEntries(
+      Object.entries(x.boxes).map(([id, { found, ...b }]) => [id, found && !b.market ? { ...b, market: found, ours: true } : b]),
+    ),
+  });
+  const one = (s: SetUp): unknown => ({
+    ...s,
+    at: Object.fromEntries(Object.entries(s.at).map(([w, x]) => [w, plain(x)])),
+    ...(s.before ? { before: Object.fromEntries(Object.entries(s.before).map(([w, x]) => [w, { ...x, desk: plain(x.desk) }])) } : {}),
+  });
+  return { ...d, all: d.all.map(one), gone: d.gone.map(one) };
+}
 /** Reads whatever is there. `hurt` says in words what could not be read; then the approved desk stands there instead. */
 export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}): { desks: Desks; hurt: string | null } {
   const base = first();
@@ -561,7 +630,13 @@ export function read(x: unknown, kinds: Kinds, older: { layouts?: unknown } = {}
         if (d) at[w] = made ? ours(d) : d;
         else hurt ??= made ? `${name} was damaged. It stands as it came.` : `${name} was damaged.`;
       }
-      if (made || Object.keys(at).length) out.push({ id: s['id'], name, made, at });
+      const before: SetUp['before'] = {};
+      for (const w of WIDTHS) {
+        const raw = is(s['before']) ? s['before'][w] : undefined,
+          d = is(raw) && at[w] && text(raw['around'], 6000) ? readDesk(raw['desk'], kinds) : null;
+        if (d) before[w] = { desk: made ? ours(d) : d, around: (raw as unknown as Before).around };
+      }
+      if (made || Object.keys(at).length) out.push({ id: s['id'], name, made, at, ...(Object.keys(before).length ? { before } : {}) });
     }
     return out;
   };
@@ -624,15 +699,27 @@ export const save = (d: Desks, width: Width, desk: Desk): Desks => ({
   ...d,
   all: d.all.map((s) => (s.id === desksOn(d).id ? { ...s, at: { ...s.at, [width]: asKept(desk) } } : s)),
 });
+/** Remembers for this width what stood before the number of charts changed, or forgets it. */
+export const remember = (d: Desks, width: Width, before: Before | null): Desks => ({
+  ...d,
+  all: d.all.map((s) => {
+    if (s.id !== desksOn(d).id) return s;
+    const all = { ...s.before };
+    delete all[width];
+    return { ...s, before: before ? { ...all, [width]: { ...before, desk: asKept(before.desk) } } : all };
+  }),
+});
 export const touched = (s: SetUp, width: Width): boolean => s.made !== null && s.at[width] !== undefined;
 /** Back to how it came, for this width. */
 export const asItCame = (d: Desks, id: string, width: Width): Desks => ({
   ...d,
   all: d.all.map((s) => {
     if (s.id !== id) return s;
-    const at = { ...s.at };
+    const at = { ...s.at },
+      before = { ...s.before };
     delete at[width];
-    return { ...s, at };
+    delete before[width];
+    return { ...s, at, before };
   }),
 });
 export function freeName(d: Desks, name: string): string {

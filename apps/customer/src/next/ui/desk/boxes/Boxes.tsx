@@ -31,6 +31,7 @@ import { glide, Hand, place } from './hand';
 import { rollOf, roomOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
+import { Pop } from './Pop';
 import { useKeys } from './keys';
 import { useWaits } from '../waits';
 import './boxes.css';
@@ -230,33 +231,85 @@ function Tab({ id, g }: { id: Id; g: Group }) {
     </button>
   );
 }
+/** The tabs that can be read whole. The others stand in a menu that says how many they are. */
 function TabRow({ g }: { g: Group }) {
   const { store } = useBench(),
-    ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [g.on]);
+    ref = useRef<HTMLDivElement>(null),
+    [rest, setRest] = useState<readonly Id[]>([]);
+  useLayoutEffect(() => {
+    const row = ref.current!,
+      more = row.querySelector<HTMLElement>('[data-rest]')!,
+      tabs = [...row.querySelectorAll<HTMLElement>('[data-tab]')];
+    const measure = () => {
+      for (const t of tabs) t.hidden = false;
+      more.hidden = true;
+      const out: Id[] = [];
+      if (row.scrollWidth > row.clientWidth + 1) {
+        more.hidden = false;
+        const gap = parseFloat(getComputedStyle(row).columnGap) || 0,
+          wide = new Map(tabs.map((t) => [t, t.offsetWidth + gap])),
+          front = tabs.find((t) => t.classList.contains('active'));
+        let room = row.clientWidth - more.offsetWidth - (front ? wide.get(front)! : 0),
+          full = false;
+        for (const t of tabs) {
+          if (t === front) continue;
+          full ||= wide.get(t)! > room;
+          if (full) out.push(t.dataset.tab!);
+          else room -= wide.get(t)!;
+        }
+        for (const t of tabs) t.hidden = out.includes(t.dataset.tab!);
+      }
+      setRest((was) => (was.join() === out.join() ? was : out));
+    };
+    measure();
+    const eye = new (row.ownerDocument.defaultView ?? window).ResizeObserver(measure);
+    for (const el of [row, row.parentElement!, ...tabs]) eye.observe(el);
+    return () => eye.disconnect();
+  }, [g]);
   return (
-    <div
-      className="boxTabs"
-      role="tablist"
-      ref={ref}
-      onWheel={(e) => {
-        ref.current!.scrollLeft += rollOf(e).dy;
-      }}
-      onKeyDown={(e: Key) => {
-        const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-        if (!d || e.altKey) return;
-        e.preventDefault();
-        const to = g.tabs[(g.tabs.indexOf(g.on) + d + g.tabs.length) % g.tabs.length]!;
-        store.show(to);
-        requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus());
-      }}
-    >
-      {g.tabs.map((id) => (
-        <Tab key={id} id={id} g={g} />
-      ))}
+    <div className="boxTabs" ref={ref}>
+      <div
+        className="tabList"
+        role="tablist"
+        onKeyDown={(e: Key) => {
+          const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+          if (!d || e.altKey) return;
+          e.preventDefault();
+          const to = g.tabs[(g.tabs.indexOf(g.on) + d + g.tabs.length) % g.tabs.length]!;
+          store.show(to);
+          requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>(`[data-tab="${to}"]`)?.focus());
+        }}
+      >
+        {g.tabs.map((id) => (
+          <Tab key={id} id={id} g={g} />
+        ))}
+      </div>
+      <Pop kind="tabRest" label={`${rest.length} more`} data-rest="" face={`+${rest.length}`}>
+        {(close) =>
+          rest.map((id, i) => (
+            <TabLine
+              key={id}
+              id={id}
+              start={!i}
+              pick={() => {
+                store.show(id);
+                close();
+              }}
+            />
+          ))
+        }
+      </Pop>
     </div>
+  );
+}
+function TabLine({ id, start, pick }: { id: Id; start: boolean; pick: () => void }) {
+  const name = useName(id),
+    kind = useSome((n) => n.desk.boxes[id]?.kind ?? '');
+  return (
+    <button data-start={start ? '' : undefined} onClick={pick}>
+      <span>{name}</span>
+      <Count kind={kind} />
+    </button>
   );
 }
 
@@ -285,7 +338,9 @@ const Content = memo(function Content({
     name = part?.name ?? 'Box';
   const main = shell.market,
     market = useSome((n) => marketOf(box, n, main)),
-    full = useSome((n) => n.full === at);
+    full = useSome((n) => n.full === at),
+    // Its market isn't known yet. Until then it stays quiet: it never shows the big chart's for a moment.
+    waits = useSome((n) => box.kind === 'chart' && box.link === 0 && !box.market && !n.found);
   const seen = useRef(shown);
   if (shown) seen.current = true;
   // Secondary (beside) charts mount one animation frame after the primary desk so Frame 1 stays lean and responsive,
@@ -338,7 +393,7 @@ const Content = memo(function Content({
       <FrameContext.Provider value={frame}>
         <Shell.Provider value={here}>
           <Guard name={name} close={() => store.close([id], name)}>
-            {ready ? (
+            {ready && !waits ? (
               <>
                 <View
                   id={id}
@@ -354,7 +409,7 @@ const Content = memo(function Content({
                 )}
               </>
             ) : (
-              <section className="chart panel" data-market={market} />
+              <section className="chart panel" data-market={waits ? undefined : market} />
             )}
           </Guard>
         </Shell.Provider>

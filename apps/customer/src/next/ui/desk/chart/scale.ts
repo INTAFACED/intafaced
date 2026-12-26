@@ -89,6 +89,26 @@ export function rounds(kind: Kind, r: Range, most: number, finest = 0): number[]
   return out;
 }
 
+/**
+ * Round prices somebody can read beside the tags: when tags cover too many, the steps get finer until `want` stand free. `from` is where to
+ * begin and `most` how many have room. Gives back how fine it went too, so that the next picture begins there and nothing jumps.
+ */
+export function readable<T>(
+  make: (most: number) => T[],
+  free: (one: T) => boolean,
+  from: number,
+  most: number,
+  want = 2,
+): { list: T[]; at: number } {
+  let best: { list: T[]; at: number } | null = null;
+  for (let at = from; at <= Math.max(from, most); at++) {
+    const list = make(at).filter(free);
+    if (list.length >= want) return { list, at };
+    if (!best || list.length > best.list.length) best = { list, at };
+  }
+  return best ?? { list: [], at: from };
+}
+
 export interface Label {
   /** Where it wants to be, and where it stands. */
   y: number;
