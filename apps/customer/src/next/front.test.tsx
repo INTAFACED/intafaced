@@ -10,15 +10,17 @@ import type { Plug } from './plug';
 
 const partial = <T,>(some: Partial<T>): T => some as T;
 /** `entry`: what the page that stands now gives its desk. A page that loads anew has its own. */
-const born = vi.hoisted(() => ({ desk: 0, entry: null as typeof import('./base/desk-entry') | null }));
+const born = vi.hoisted(() => ({ desk: 0, seen: '', entry: null as typeof import('./base/desk-entry') | null }));
 vi.mock('./ui/desk', async () => {
-  const { useContext, useState } = await import('react');
+  const { useContext, useLayoutEffect, useState } = await import('react');
   born.entry ??= await import('./base/desk-entry');
   return {
     default: ({ at, under, leave }: ProductProps) => {
       const [n] = useState(() => (born.desk += 1)),
         seat = useContext(born.entry!.DeskSeat),
         entry = useContext(born.entry!.DeskEntry);
+      // what a box of the desk finds when it measures itself
+      useLayoutEffect(() => void (born.seen = document.documentElement.style.display || 'shown'), []);
       return (
         <main
           data-desk={n}
@@ -179,7 +181,11 @@ const here = () => location.pathname + location.search + location.hash;
 // Catches: somebody's own desk or account that gives way to the film's, a film that plays again after a reload, and any change for whoever comes without it.
 it('whoever comes from the film sits at the desk, and the words are gone from the address', async () => {
   const film = `${DESK}&from=film&place=history&exit=target&layout=2`;
+  // The head script hides the page for them. It is shown together with the desk, and before the desk measures itself.
+  document.documentElement.style.display = 'none';
   await arrive(film, 'a visitor');
+  expect(born.seen).toBe('shown');
+  expect(document.documentElement.style.display).toBe('');
   expect(here()).toBe('/trade/futures');
   expect(stands()?.dataset).toMatchObject({ desk: '1', under: 'false', seat: 'flow history', searches: 'false' });
   expect(stands()?.dataset['market']).toBeUndefined();

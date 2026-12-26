@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useInsertionEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi, type Mock } from 'vitest';
+import { letSee } from '../../base/first-picture.ts';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { NOT_YET, still } from '../../base/known.ts';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, WhatIf, Who } from '../../plug.ts';
@@ -315,6 +316,57 @@ it.each(['open', 'dismissed'])('keeps the right pages under a sale receipt when 
     box.remove();
     vi.restoreAllMocks();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+// Catches: Bitcoin that slides up over Home for whoever just sat at the film's desk, and a sheet that no longer rises for everybody else.
+it.each([true, false])('stands in its place at once when it is the first picture of the app: %s', (first) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const animate = vi
+      .spyOn(Element.prototype, 'animate')
+      .mockImplementation(() => ({ currentTime: 0, cancel() {}, finished: new Promise(() => {}) }) as unknown as Animation),
+    behindEl = document.createElement('div'),
+    box = document.createElement('div');
+  document.body.append(behindEl, box);
+  const root = createRoot(box);
+  function Page({ children }: { children: ReactNode }) {
+    useInsertionEffect(letSee, []);
+    return children;
+  }
+  if (first) document.documentElement.style.display = 'none';
+  try {
+    act(() =>
+      root.render(
+        <Page>
+          <SheetIs
+            sheet={{ id: 2, page: { k: 'add' }, line: null, out: false }}
+            at={0}
+            z={0}
+            top
+            next={null}
+            from={null}
+            close={vi.fn()}
+            stay={vi.fn(() => true)}
+            gone={vi.fn()}
+            under={() => behindEl}
+          />
+        </Page>,
+      ),
+    );
+    const sheet = box.querySelector<HTMLElement>('.sh')!;
+    expect(document.documentElement.style.display).toBe('');
+    expect(sheet.hasAttribute('data-still')).toBe(first);
+    expect(document.activeElement).toBe(sheet);
+    if (first) {
+      expect(animate).not.toHaveBeenCalled();
+      expect(behindEl.style.scale).toBe('0.955');
+    } else expect(animate).toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+    box.remove();
+    behindEl.remove();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
 });

@@ -48,6 +48,26 @@ it.each([
   ]);
 });
 
+// Catches: a dark page between the film's last picture and ours, one that stays hidden when our files don't come, and one that is hidden for anybody else.
+it.each([
+  ['/trade/futures', '?try=x&from=film&place=order', true],
+  ['/', '?from=film', true],
+  ['/trade/futures', '', false],
+  ['/trade/futures', '?symbol=BTC-PERP&from=filmed', false],
+  ['/home', '?from=film', false],
+  ['/login', '?from=film', false],
+])('%s%s is hidden until it stands: %s', (pathname, search, held) => {
+  vi.useFakeTimers();
+  vi.stubGlobal('navigator', {});
+  vi.stubGlobal('location', { pathname, search });
+  vi.stubGlobal('screen', { width: 1440, height: 900 });
+  new Function(bootScript(FILES))();
+  expect(document.documentElement.style.display).toBe(held ? 'none' : '');
+  vi.advanceTimersByTime(3_000);
+  expect(document.documentElement.style.display).toBe('');
+  vi.useRealTimers();
+});
+
 // ---------------------------------------------------------------- which file holds what
 
 const partial = <T>(some: Partial<T>): T => some as T;
