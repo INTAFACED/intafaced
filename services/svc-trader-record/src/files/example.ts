@@ -20,7 +20,7 @@ function signedPdf(): Buffer {
     read('record.json').toString(),
   );
   const by = signedBy(EXAMPLE_KEY, EXAMPLE_URL);
-  const body = pdfOf(record.address, { result: record.result, rows: events, csvSha256: sha256(read('signed.csv')), by });
+  const body = pdfOf(record.address, { result: record.result, rows: events, csvSha256: sha256(read('signed.csv')), by, isPacked: false });
   return Buffer.concat([body, read('signed.pdf.signature')]);
 }
 export const EXAMPLE_FILES = [

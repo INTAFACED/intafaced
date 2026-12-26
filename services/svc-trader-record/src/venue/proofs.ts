@@ -382,7 +382,9 @@ export class Lookups {
       if (w.kind === 'counterpart') {
         if (!this.counterparts.has(`${w.address} ${w.hash}`)) once.set(`${w.address} ${w.hash}`, WEIGHT.counterpart);
       } else if (w.kind === 'rates') {
-        if (this.ratesOf(w.coin, w.day) === undefined) once.set(`${w.coin} ${Math.floor(w.day / RATE_DAYS)}`, WEIGHT.rates);
+        // One answer has the days from the one that is asked for, as in `find`.
+        const isCovered = Array.from({ length: RATE_DAYS }, (_, i) => `rates ${w.coin} ${w.day - i}`).some((key) => once.has(key));
+        if (!isCovered && this.ratesOf(w.coin, w.day) === undefined) once.set(`rates ${w.coin} ${w.day}`, WEIGHT.rates);
       } else if (w.kind !== 'bridge' && !this.prices.has(w.coin)) once.set(w.coin, WEIGHT.prices);
     const costs: number[] = [];
     let { left } = this;

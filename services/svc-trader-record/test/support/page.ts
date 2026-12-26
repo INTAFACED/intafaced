@@ -138,17 +138,22 @@ export class Page {
     await this.type(address);
     await this.press('Make the record');
   }
+  /** A file whose bytes are there at once. A real one is read beside the page, and on a slow machine only after it has come to rest. */
+  private file(name: string, text: string): File {
+    const file = new File([text], name);
+    return Object.assign(file, { arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+  }
   /** Drops a file onto the page. */
   async drop(name: string, text: string): Promise<void> {
     const event = new this.window.Event('drop', { bubbles: true, cancelable: true });
-    Object.assign(event, { dataTransfer: { types: ['Files'], files: [new File([text], name)] } });
+    Object.assign(event, { dataTransfer: { types: ['Files'], files: [this.file(name, text)] } });
     this.window.dispatchEvent(event);
     await this.rest();
   }
   /** Chooses one in the box for files, which says nothing when it is the name it has already. */
   async choose(name: string, text: string): Promise<void> {
     const box = this.$('input[type=file]');
-    Object.defineProperty(box, 'files', { configurable: true, value: [new File([text], name)] });
+    Object.defineProperty(box, 'files', { configurable: true, value: [this.file(name, text)] });
     box.dispatchEvent(new this.window.Event('change'));
     await this.rest();
   }

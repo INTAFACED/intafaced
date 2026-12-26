@@ -172,7 +172,7 @@ export function bodiesOf(
   csvSha256: string | null,
 ) {
   const by = key && signedBy(key, EXAMPLE_URL);
-  return { by, csv: csvOf(address, { result, rows, by }), pdf: () => pdfOf(address, { result, rows, csvSha256, by }) };
+  return { by, csv: csvOf(address, { result, rows, by }), pdf: () => pdfOf(address, { result, rows, csvSha256, by, isPacked: false }) };
 }
 /** What stands in `example/`. */
 export async function exampleFiles(signer: Signer): Promise<Record<string, Buffer>> {

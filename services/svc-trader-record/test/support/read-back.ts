@@ -56,9 +56,10 @@ export function readCsv(csv: string): Printed {
 }
 
 export const pdfText = (pdf: Buffer): string[] =>
-  [...pdf.toString('latin1').matchAll(/\/Length (\d+) [^\n]*\nstream\n/g)].map((m) =>
-    inflateSync(pdf.subarray(m.index + m[0].length, m.index + m[0].length + Number(m[1]))).toString('latin1'),
-  );
+  [...pdf.toString('latin1').matchAll(/\/Length (\d+) ([^\n]*)\nstream\n/g)].map((m) => {
+    const stream = pdf.subarray(m.index + m[0].length, m.index + m[0].length + Number(m[1]));
+    return (m[2]!.includes('/FlateDecode') ? inflateSync(stream) : stream).toString('latin1');
+  });
 /** What stands on one height of a page belongs together: the label on the left, the value beside it. */
 export function readPdf(pdf: Buffer): Printed {
   const lines: Line[] = [];

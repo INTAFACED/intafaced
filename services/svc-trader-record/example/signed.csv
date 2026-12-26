@@ -61,7 +61,7 @@
 "# Note: The result of a perp trade is worked out from size and price, at average cost, before fees. Hyperliquid rounds its own figure, so it can differ."
 # Note: The time of day is the one Hyperliquid lists.
 #
-# Signed by INTAFACED with the TEST KEY TEST-663ae83f3dfa6e5c. That proves nothing yet. Anyone can check this file at https://record.intafaced.com/#check or with POST https://record.intafaced.com/v1/verify. Saving it again with another program breaks the signature.
+# Signed by INTAFACED with the TEST KEY TEST-459a64d28da0f482. That proves nothing yet. Anyone can check this file at https://record.intafaced.com/#check or with POST https://record.intafaced.com/v1/verify. Saving it again with another program breaks the signature.
 "# Hyperliquid gives older funding as one sum per day and market. In the rows it stands at the end of the day, so the balance after a trade or a transfer earlier that day does not have it in yet."
 row,time_utc,type,market,side,size,price,result,hyperliquid_result,hyperliquid_fee,app_fee,fee_coin,app,funding,coin,change,balance_after,transaction_hash,trade_id,note
 1,2026-08-08T09:14:00.000Z,deposit,,,,,,,,,,,,USDC,6000,6000,0x00000000095fa6c436a1ffeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee,,deposit
@@ -298,4 +298,4 @@ row,time_utc,type,market,side,size,price,result,hyperliquid_result,hyperliquid_f
 232,2026-12-25T21:00:02.552Z,trade,ETH,sell,0.4779,2099.16,0.554364,,0.150478,0.501594,USDC,Quill,,USDC,-0.097708,7476.072208,0x00000000095fa6c437ac044aec7b397777777777777700000000095fa6c437ac,"10306425420267	",Close Long
 233,2026-12-25T22:00:00.052Z,funding,HYPE,,,,,,,,,,-0.025782,USDC,-0.025782,7476.046426,,,
 234,2026-12-25T23:00:00.043Z,funding,HYPE,,,,,,,,,,-0.020177,USDC,-0.020177,7476.026249,,,
-# signature: ed25519 TEST-663ae83f3dfa6e5c 796074a2ca2c2b861a537fec70cdc1783dbff7181a677ce192213f7aa6e75e6739f0d65f8cfd9ca75a63d61cf56339a73a01865efb3a5195261f75a248d6ca0d
+# signature: ed25519 TEST-459a64d28da0f482 8133862662692417031b9649301d058f4bedf65b2efeecd4d395fef974a734be0aa5f4128a2375612ad96df92db78e7a9f9fbefa03ae968e7487e821f3c4e401
