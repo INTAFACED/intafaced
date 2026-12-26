@@ -18,6 +18,7 @@ const known = (change: Partial<Known> = {}): Known => ({
   takenReferences: new Map(),
   earlier: new Map(),
   paidForThis: new Map(),
+  lately: new Map(),
   open: new Map(),
   alone: null,
   sameListAs: () => null,

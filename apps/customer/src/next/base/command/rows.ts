@@ -24,7 +24,8 @@ import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import { isPersonalWord, type Mine, type Word } from './mine.ts';
 import { badNumberIn, numbersIn } from './numbers.ts';
-import { typedRow } from './typed.ts';
+import { ownMoney } from './own-money.ts';
+import { typedRow, WHAT_IF } from './typed.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
 import { amountOf, describe, meaning } from './words.ts';
@@ -323,6 +324,10 @@ const wordRow = (s: Seen, w: Word): Row => ({
   word: w.word,
 });
 
+/** Whoever makes an account beside one that they only look at has a copy of it by itself (`live/copy/visitor.ts`). */
+const COMES_ALONG = 'A new account starts with a copy of this one.';
+const ORDERS =
+  /\b(?:buy|sell|long|short|close|flatten|exit|flip|reverse|cancel|stops?|auto-?(?:sell|close)|targets?|limit|alert|withdraw|send|move|leverage)\b/;
 const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what' } as const;
 const GONE = 'Not there any more.';
 
@@ -735,13 +740,31 @@ function formatChoice(s: Seen, names: Shelf, raw: string, typed: Row | null): { 
   return { title: raw.trim(), note: named(raw, names) };
 }
 
-export function find(s: Seen, raw: string): readonly Group[] {
-  const text = reads(s, raw),
+/** "What if everything falls 10%", asked by somebody who is signed in nowhere and looks at no account: there is nothing to read, so nothing waits for it. */
+function nothingYet(s: Seen, text: string): Row | null {
+  if (!WHAT_IF.test(text.trim()) || val(s.plug.who.read())?.as !== 'visitor' || borrowedNow(s.plug)) return null;
+  return {
+    id: 'question',
+    title: 'You have no trades here yet. Borrow a public account on Home, or sign in.',
+    note: '',
+    word: null,
+    thing: { is: 'step' },
+    off: null,
+    means: 'question|nothing yet',
+    acts: [{ id: 'in', title: 'Sign in', do: room(s, 'door') }],
+  };
+}
+
+export function find(s: Seen, words: string): readonly Group[] {
+  const raw = ownMoney(words),
+    text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
   const question = accountQuestion(s, names, raw);
   if (question) return [{ title: 'Answer', rows: [question] }];
+  const first = nothingYet(s, text);
+  if (first) return [{ title: 'Answer', rows: [first] }];
   if (ADDRESS.test(text.trim()))
     return [
       {
@@ -790,7 +813,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
   const alts = s.alternatives?.() ?? [];
   // What somebody wants to have is a purchase, and no question what it is worth.
   const typedDirect = wants(names, text) === text ? typedRow(s, names, expand(s, text)) : null;
-  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, a).trim())].filter(Boolean))] : [];
+  const uniqueAlts = alts.length > 1 ? [...new Set([text.trim(), ...alts.map((a) => reads(s, ownMoney(a)).trim())].filter(Boolean))] : [];
   // Competing ASR transcripts for payments/transfers/alerts (e.g. "send 50 to Alex" vs "send 15 to Alex") must never silently pick the first reading.
   let typedConflict: { question: string; choices: readonly { line: string; title: string; note: string }[] } | null = null;
   if (uniqueAlts.length > 1) {
@@ -870,8 +893,11 @@ export function find(s: Seen, raw: string): readonly Group[] {
         tier: -2,
         weight: 0,
       });
-  if (signIn) hits.push({ part: 'line', row: { ...signIn, note: 'This needs your account.' }, tier: -2, weight: 0 });
-  else if (line) {
+  if (signIn) {
+    // Beside an account they only look at, the same step brings it along: whoever makes an account has a copy of it by itself.
+    const note = borrowedNow(s.plug)?.borrowed ? COMES_ALONG : 'This needs your account.';
+    hits.push({ part: 'line', row: { ...signIn, note }, tier: -2, weight: 0 });
+  } else if (line) {
     const t = line.thing as Line;
     const isAltConflict = Boolean(line.off && alts.length > 1 && t.said.next.length >= 2);
     if (isAltConflict) {
@@ -1046,6 +1072,13 @@ export function find(s: Seen, raw: string): readonly Group[] {
       const found = find(s, less);
       if (found.some((g) => g.title !== TITLES.help)) return found;
     }
+  }
+  // On the desk of an account that they only look at no order is read, because none can be sent. The words for one lead to where their own can be.
+  if (s.plug.borrowed && !hits.some((h) => h.part !== 'help') && ORDERS.test(typed) && !soundsLikeQuestion(text)) {
+    const enter = offers.find((x) => x.row.id === 'do:in')?.row,
+      leave = steps(s).find((x) => x.row.id === 'step:mine')?.row;
+    if (enter) hits.push({ part: 'line', row: { ...enter, note: COMES_ALONG }, tier: -2, weight: 0 });
+    else if (leave) hits.push({ part: 'line', row: { ...leave, note: 'Then your own orders can be sent.' }, tier: -2, weight: 0 });
   }
   // "Again" says nothing new beside the very thing it would do again.
   const again = hits.find((h) => h.row.id === 'step:again');

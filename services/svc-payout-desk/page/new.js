@@ -55,7 +55,11 @@ function nextFor(p) {
       Date.parse(said ? `1 ${said}` : p.createdAt),
       new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).getTime(),
     ),
-    there = new Set([...S.payouts.map((q) => q.title), ...[...S.paid.values()].map((q) => q.paysAgainFor)]);
+    // Only what was paid or still can be. A draft in another tab takes no month away.
+    there = new Set([
+      ...S.payouts.filter((q) => !['draft', 'expired', 'closed'].includes(q.state)).map((q) => q.title),
+      ...[...S.paid.values()].map((q) => q.paysAgainFor),
+    ]);
   let n = 1;
   while (there.has(monthOf(n, from))) n += 1;
   return monthOf(n, from);

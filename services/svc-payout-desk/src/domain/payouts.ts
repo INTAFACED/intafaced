@@ -189,6 +189,9 @@ const alive = (tx: Db, firmId: string, payoutId: string) => tx`
 export const aloneUsed = async (app: App, firmId: string): Promise<Amount> =>
   (await aloneInAnHour(app, { db: app.sql, firmId, payoutId: null })).reduce((sum, o) => sum + o.amount, 0n);
 
+/** What was paid after this moment was paid just now: seven days, by the chain's own time. */
+export const latelySince = async (db: Db): Promise<bigint> => ((await readCursor(db))?.head.time ?? 0n) - 7n * 86_400n;
+
 /** Checks a list against the firm's other payouts. The caller holds the firm's row when the answer must stay true. */
 async function check(
   app: App,
@@ -220,15 +223,17 @@ async function check(
     JOIN payout_lines l ON l.payout_id = a.payout_id AND l.version = a.version WHERE l.address = ANY(${addresses})`;
   const alike = theirs.filter((t) => [t.title, t.pays_again_for ?? ''].some((words) => sameThing(sure(mine).title, words)));
   const sameIds = [...new Set(alike.map((t) => t.payout_id))];
-  const got = await tx<{ address: Address; amount: string; name: string | null; title: string; block_time: bigint }[]>`
-    WITH paid AS (${paid}) SELECT address, sum(amount) AS amount, max(name) AS name, title, block_time FROM paid
-    WHERE payout_id = ANY(${sameIds}::uuid[]) GROUP BY address, payout_id, title, block_time, created_at ORDER BY created_at DESC`;
-  const paidForThis = new Map<string, Array<{ title: string; name: string | null; amount: Amount; paid: true; paidAt: string }>>();
-  for (const { address, title, name, amount, block_time } of got)
-    paidForThis.set(address, [
-      ...(paidForThis.get(address) ?? []),
-      { title, name, amount: parseAmount(amount), paid: true, paidAt: iso(block_time) },
-    ]);
+  const since = await latelySince(tx);
+  const got = await tx<{ payout_id: string; address: Address; amount: string; name: string | null; title: string; block_time: bigint }[]>`
+    WITH paid AS (${paid}) SELECT payout_id, address, sum(amount) AS amount, max(name) AS name, title, block_time FROM paid
+    WHERE payout_id = ANY(${sameIds}::uuid[]) OR block_time > ${since} GROUP BY address, payout_id, title, block_time, created_at ORDER BY created_at DESC`;
+  type Got = { title: string; name: string | null; amount: Amount; paid: true; paidAt: string };
+  const [paidForThis, lately] = [new Map<string, Got[]>(), new Map<string, Got[]>()];
+  for (const { payout_id, address, title, name, amount, block_time } of got) {
+    const it: Got = { title, name, amount: parseAmount(amount), paid: true, paidAt: iso(block_time) };
+    if (sameIds.includes(payout_id)) paidForThis.set(address, [...(paidForThis.get(address) ?? []), it]);
+    if (block_time > since) lately.set(address, [...(lately.get(address) ?? []), it]);
+  }
   // Of several versions of a payout only one can be paid, so the one that gives this address most counts.
   const waiting = await tx<{ payout_id: string; address: Address; title: string; name: string | null; amount: string }[]>`
     SELECT payout_id, address, title, name, amount FROM (
@@ -258,6 +263,7 @@ async function check(
       }),
     ),
     paidForThis,
+    lately,
     open,
     alone: await aloneWith(app, { db: tx, firm, payoutId, approvers: chain.signatures ?? (firm.second_approver === null ? 1 : 2) }),
     sameListAs: (hash) => same.find((s) => s.list_hash === hash)?.title ?? null,

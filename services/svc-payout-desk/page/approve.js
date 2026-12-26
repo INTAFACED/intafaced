@@ -1,4 +1,5 @@
 import { h, short } from './kit.js';
+import { D } from './money.js';
 import { Approvers, Happened, Problems } from './now.js';
 import { load, redraw, show, title } from './page.js';
 import { List } from './people.js';
@@ -7,6 +8,7 @@ import { api } from './service.js';
 import {
   Act,
   copy,
+  dayWord,
   EVERYBODY,
   isLess,
   KV,
@@ -86,6 +88,28 @@ function practiceButtons(code, seen, err, words) {
     );
   return mine.map((a, i) =>
     Act([...words, ' ', AS[a.role]], () => approve(code, seen, a.address), err, i ? '.press.quiet.wide' : '.main-do'),
+  );
+}
+/** What the people of this list got in the last days, said before anybody approves. Each amount stands beside its line. */
+function Lately({ lines }) {
+  const got = new Map(lines.filter((l) => l.lately).map((l) => [l.address.toLowerCase(), l])),
+    all = new Set(lines.map((l) => l.address.toLowerCase())).size;
+  if (!got.size) return null;
+  const them = [...got.values()],
+    one = them[0];
+  return Said(
+    got.size === 1
+      ? [
+          h('b', null, one.name ?? short(one.address)),
+          ' got ',
+          h('b', null, `${plain(one.lately.amount)} USDC`),
+          ` ${one.lately.payouts > 1 ? 'in the last seven days' : dayWord(one.lately.paidAt)} already, in ${one.lately.title}.`,
+        ]
+      : [
+          `${got.size === all ? 'All' : `${got.size} of the`} ${all} people were paid in the last seven days already: `,
+          h('b', null, `${plain(D.say(them.reduce((sum, l) => sum + D.of(l.lately.amount), 0n)))} USDC`),
+          ' in all. What each got stands beside their line.',
+        ],
   );
 }
 let view = null;
@@ -218,6 +242,7 @@ export function showApproval(code) {
             open && p.paysAgainFor
               ? Said('Some of them were paid before. The firm pays them again for ', h('b', null, p.paysAgainFor), '.')
               : null,
+            open ? Lately(p) : null,
             open && lacks
               ? network.practice
                 ? Said('The practice money is on its way to the firm’s wallet. Nothing is paid until it is there.')
