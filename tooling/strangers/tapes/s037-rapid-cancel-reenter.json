@@ -1,0 +1,390 @@
+{
+  "version": 1,
+  "strangerId": 37,
+  "slug": "rapid-cancel-reenter",
+  "wave": 3,
+  "difficulty": "hard",
+  "buildSha": "48a8e7d970568390d31304fd879fb2087eab6f60",
+  "entryMode": "signin",
+  "profile": {
+    "name": "win-1080p-125",
+    "width": 1536,
+    "height": 730,
+    "deviceScaleFactor": 1.25,
+    "locale": "en-US",
+    "keyboard": "en-US"
+  },
+  "goal": "Sign in, open a small Solana long trade with a stop-loss, close the trade completely, and withdraw $14.50 to your wallet.",
+  "steps": [
+    {
+      "step": 1,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Sign in",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1484,
+        "y": 32
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 2,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "email",
+      "intoText": "Email, phone or handle",
+      "clear": false,
+      "screenChanged": false,
+      "alertsAfter": []
+    },
+    {
+      "step": 3,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Send me a code",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 768,
+        "y": 314
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 4,
+      "stage": "signIn",
+      "action": "type_credential",
+      "which": "mail_code",
+      "intoText": null,
+      "clear": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 5,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 6,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "SOL",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 971,
+        "y": 99
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 7,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "See it",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 997,
+        "y": 317
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 8,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Review",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1032,
+        "y": 92
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 9,
+      "stage": "signIn",
+      "action": "press",
+      "keyName": "Enter",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 10,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 3,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 12,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Solana",
+      "index": 1,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1104,
+        "y": 101
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 13,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Long",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1215,
+        "y": 103
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 14,
+      "stage": "signIn",
+      "action": "type",
+      "intoText": "Worth",
+      "clear": true,
+      "text": "50",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 15,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Review",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 578
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 16,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Change it",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 519
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 17,
+      "stage": "signIn",
+      "action": "type",
+      "intoText": "Worth",
+      "clear": true,
+      "text": "40",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 18,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Review",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 578
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 19,
+      "stage": "signIn",
+      "action": "hold_text",
+      "text": "Hold to long SOL",
+      "durationMs": 1600,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 473
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 20,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Solana",
+      "index": 1,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 486
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 21,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Close",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1426,
+        "y": 100
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 22,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Long 5×, $39",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 347,
+        "y": 441
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 23,
+      "stage": "signIn",
+      "action": "click_xy",
+      "x": 1335,
+      "y": 175,
+      "doubleClick": false,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 24,
+      "stage": "signIn",
+      "action": "hold_text",
+      "text": "Hold to close SOL",
+      "durationMs": 1600,
+      "fallbackXY": {
+        "x": 1252,
+        "y": 311
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 25,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Close",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 1426,
+        "y": 100
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 26,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Withdraw",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 686,
+        "y": 95
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 27,
+      "stage": "signIn",
+      "action": "type",
+      "intoText": "Amount",
+      "clear": true,
+      "text": "14.50",
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 28,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Review",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 768,
+        "y": 612
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 29,
+      "stage": "signIn",
+      "action": "hold_text",
+      "text": "Hold to withdraw $14.50",
+      "durationMs": 1600,
+      "fallbackXY": {
+        "x": 768,
+        "y": 477
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 30,
+      "stage": "signIn",
+      "action": "wait",
+      "seconds": 5,
+      "screenChanged": true,
+      "alertsAfter": []
+    },
+    {
+      "step": 31,
+      "stage": "signIn",
+      "action": "click_text",
+      "text": "Close",
+      "index": 0,
+      "doubleClick": false,
+      "fallbackXY": {
+        "x": 970,
+        "y": 197
+      },
+      "screenChanged": true,
+      "alertsAfter": []
+    }
+  ],
+  "recordedAt": "2026-12-25T16:42:32.223Z"
+}
