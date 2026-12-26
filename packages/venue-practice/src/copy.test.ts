@@ -20,6 +20,7 @@ import {
   key,
   market,
   openOf,
+  order,
   person,
   positionOf,
   send,
@@ -392,6 +393,7 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   ]);
   expect(await coinsOf(w, who)).toEqual({ USDC: '5000', HYPE: '3.5' });
   expect(await positionOf(w, who)).toMatchObject({ side: 'long', size: a('0.1'), entryPrice: a('96000'), unrealisedPnl: a('400') });
+  expect((await w.venue.accountSummary(who.account)).value.hasPlacedOrder).toBe(false);
   const orders = await openOf(w, who);
   expect(
     orders.map((o) => [o.symbol, o.side, f(o.amount), o.trigger ? f(o.trigger.price) : null, o.reduceOnly, o.waitsForEntry === true]),
@@ -411,6 +413,7 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   expect(moved).toMatchObject({ accepted: true });
   expect((await view(w, who)).traded).toBe(true);
   w.live('BTC', { bid: '96400', ask: '96410', mark: '96400' });
+  expect((await w.venue.accountSummary(who.account)).value.hasPlacedOrder).toBe(false);
   // The moved stop has closed the trade, and what was paid and made is in the dollars, exactly.
   expect(await positionOf(w, who)).toBeNull();
   const fills = await fillsOf(w, who);
@@ -450,6 +453,22 @@ it('names what it leaves out, a side of a prediction market with its worth and w
 describe('nothing is lost and nothing happens twice', () => {
   const rich = () => reads(there({ dollars: '7000', open: [long('BTC', '0.05', { from: '99000', now: '100000' })] }));
   const buys = (amount: string) => market('buy', { amount, price: '101000' });
+
+  // Catches: showing the returning trader's ticket on a borrowed account or forgetting an unfilled order on a previous one.
+  it('counts only orders the person placed, across copies and restarts', async () => {
+    const w = start(rich());
+    const who = person('own-order');
+    const placed = async (one: Person) => (await w.venue.accountSummary(one.account)).value.hasPlacedOrder;
+    const copy = await pasted(w, who);
+    expect(await placed(who)).toBe(false);
+    expect(await send(w, who, order('buy', { amount: '0.01', price: '96000' }))).toMatchObject({ accepted: true });
+    expect(await fillsOf(w, who)).toHaveLength(0);
+    expect(await placed(who)).toBe(true);
+    await cleared(w, who, copy, true);
+    w.restart();
+    expect(await placed(who)).toBe(true);
+    expect(await placed(person('no-orders'))).toBe(false);
+  });
 
   it('who has never traded here has it by itself, and no call makes a second copy', async () => {
     const from = rich();
@@ -513,6 +532,7 @@ describe('nothing is lost and nothing happens twice', () => {
 
     const copy = await allowed(w, who, asked);
     expect(copy).toMatchObject({ refused: null, traded: false, copy: { address: PUBLIC } });
+    expect((await w.venue.accountSummary(who.account)).value.hasPlacedOrder).toBe(true);
     expect(await coinsOf(w, who)).toEqual({ USDC: '7000' });
     // The order they had already sent is answered as before and fills nothing on the new account, and what was paid in is not paid in twice.
     await w.venue.submit(prepared, signature);

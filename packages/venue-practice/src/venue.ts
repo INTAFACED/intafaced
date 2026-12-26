@@ -1519,6 +1519,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.priced(s, {
       asset: ASSET,
       equity: r.equity,
+      hasPlacedOrder: this.store.hasPlacedOrder(s.owner),
       free,
       // the fee comes out of what arrives
       ...(this.paysOn ? { withdrawable: toMoney(atLeastZero(r.leaves)) } : {}),
@@ -1968,11 +1969,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf(this.replays.lookup(scope, req));
   }
 
-  async replayOwnAccount(
-    scope: string,
-    account: UserVenueAccount,
-    req: ReplayOwnLookupRequest,
-  ): Promise<AsOf<ReplayLookupState | null>> {
+  async replayOwnAccount(scope: string, account: UserVenueAccount, req: ReplayOwnLookupRequest): Promise<AsOf<ReplayLookupState | null>> {
     const s = this.of(account);
     if (req.kind !== 'start') return this.asOf(this.replays.lookup(scope, req));
     const copy = this.store.copyOf<KeptCopy>(s.no);

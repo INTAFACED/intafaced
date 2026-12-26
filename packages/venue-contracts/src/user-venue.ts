@@ -732,6 +732,8 @@ export interface UserVenueAccountHistory {
 }
 
 export interface UserVenueAccountSummary {
+  /** Practice only. Includes the owner's earlier accounts, excludes orders inherited with a copy. */
+  readonly hasPlacedOrder?: boolean;
   readonly asset: string;
   readonly equity: Amount;
   /**

@@ -823,6 +823,17 @@ export class PracticeStore {
     return this.row(sql, id, owner, `${owner}${SET_ASIDE}%`) !== undefined;
   }
 
+  /** A copy starts strictly after every order it inherits (copy.ts). Those orders keep their placement
+   * time even if filled later. Look on the owner's set-aside accounts too, just as for arrivals. */
+  hasPlacedOrder(owner: string): boolean {
+    const sql = `SELECT 1 FROM accounts a LEFT JOIN copies c ON c.account = a.no
+      WHERE (a.owner = ? OR (a.owner > ? AND a.owner < ?))
+      AND EXISTS (SELECT 1 FROM orders o WHERE o.account = a.no
+        AND o.placed_at >= coalesce(round(unixepoch(json_extract(c.body, '$.copiedAt.$d'), 'subsec') * 1000), 0)
+        AND json_extract(o.body, '$.order.origin') != 'liquidation') LIMIT 1`;
+    return this.row(sql, owner, `${owner}${SET_ASIDE}`, `${owner}${SET_ASIDE}:`) !== undefined;
+  }
+
   /** What came to the accounts of this person that don't stand here now. */
   arrivedElsewhere(owner: string): string[] {
     // behind the sign stand only digits, and ":" comes right after them: so the index on the owner finds them
