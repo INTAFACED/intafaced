@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Exchange, NOW, edge, random, type Held, type Stop } from '../../night/storm.testkit';
 import type { Answer } from '../../night/answer';
+import { offeredStop, worstDayStopPrice } from '../../base/worst-day';
 import type { Store } from '../store';
 import { ownOf } from './own.testkit';
 import type { Own } from './walk';
@@ -73,6 +74,20 @@ describe('can I walk away', () => {
       fix: { do: 'cancel', market: 'BTC-PERP', orders: ['5000'] },
     });
     expect(walkOf(ownOf(pressed(pressed(x, first.fix!), next.fix!)))).toMatchObject({ is: 'go' });
+  });
+
+  // Catches: somebody who takes the stop "Am I safe?" offers, asks again and still reads "No".
+  it('says yes to the stop we offer for a bare trade, where the wide one alone would come too late in a crash', () => {
+    const x = long();
+    const { fix } = walkOf(ownOf(x));
+    const bare = { side: 'long', mark: '100', liquidation: '81.01', worstDay: { down: '0.21', up: '0.2' }, tick: '0.01' } as const;
+    const wide = worstDayStopPrice(bare)!;
+    expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: wide, target: 'keep' })))).toMatchObject({
+      is: 'not yet',
+      line: expect.stringMatching(/^The BTC stop holds until/),
+    });
+    const stopOffered = offeredStop({ ...bare, alone: true, tested: fix?.do === 'protect' ? fix.stop : null })!;
+    expect(walkOf(ownOf(pressed(x, { do: 'protect', market: 'BTC-PERP', stop: stopOffered, target: 'keep' }))).is).toBe('go');
   });
 
   // Catches: "Not yet" over a stop for a part, without how much is open or with a repair that repairs nothing.

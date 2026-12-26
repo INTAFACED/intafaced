@@ -904,6 +904,31 @@ it('runs Allow alerts on this device directly from command line and handles 6-di
   box.close();
 });
 
+// Catches: "Am I safe?" offering two trades on the same money a wide stop each, and still saying "No" once both are set.
+it('offers the tested stop on "Am I safe?" while another trade shares the money, and the wide one for a trade alone', () => {
+  const fix = { do: 'protect', market: ETH.id, stop: '1480', target: 'keep' } as const;
+  const bare: Position = { ...ethPos, marginMode: 'cross', mark: '1500', entry: '1500', liquidation: '1000', room: '0.3333', stop: null };
+  const offered = (all: Position[]) => {
+    const prepareStop = vi.fn();
+    const plug = basePlug({
+      positions: live(all.map((one) => ({ ...one, guardsRead: 'known' as const }))),
+      dangers: live([{ kind: 'no stop', market: ETH.id, words: 'ETH has no stop.', cost: '300', fix }]),
+      lines: partial<NonNullable<Plug['lines']>>({
+        on: true,
+        now: live(null),
+        worstDay: live({ [ETH.id]: { down: '0.20', up: '0.24' } }),
+      }),
+    });
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop });
+    box.open('Am I safe?');
+    box.run(box.read().rows[0]!);
+    box.close();
+    return prepareStop.mock.calls[0]?.[0].press;
+  };
+  expect(offered([bare])).toEqual({ ...fix, stop: '1350' });
+  expect(offered([bare, { ...bare, market: 'BTC-PERP' }])).toEqual(fix);
+});
+
 // Catches: "Am I safe?" proposing the old tight shield stop instead of min(0.5 × worst day, 0.85 × room) when worst day is readable.
 it('prefills min(0.5 × worst day, 0.85 × room) on "Am I safe?" for long and short, and keeps fallback when worst day is unread', () => {
   const prepareStop = vi.fn();

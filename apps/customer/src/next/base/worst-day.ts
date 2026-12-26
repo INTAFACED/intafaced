@@ -351,3 +351,28 @@ export function worstDayStopPrice(input: WorstDayStopInput): Dec | null {
 
   return stop;
 }
+
+/** An order that fires in a crash can fill this far past its price: the 10% the walk's judge counts on, and 1% for fees and the last dollars. */
+const FILLS_PAST: Dec = '0.11';
+
+/**
+ * The stop to offer for a bare trade. Whoever sets it asks "Am I safe?" next, so it can't be one the walk's judge then refuses:
+ *  - With another trade on the same money every room is worked out as if the others stood still, and two wide stops together can
+ *    come after the forced close. Then null, and callers keep the proposal that was worked out for the whole account.
+ *  - Alone on its money, a wide stop whose worst fill comes after the forced close gives way to the price the judge has `tested`.
+ *    Where the judge has none, no price satisfies it (a smaller trade would), and the wide one is still the better stop.
+ */
+export function offeredStop(input: WorstDayStopInput & { readonly alone: boolean; readonly tested: Dec | null }): Dec | null {
+  if (!input.alone) return null;
+  const wide = worstDayStopPrice(input);
+  if (wide === null || input.tested === null || !posDec(input.liquidation)) return wide;
+  const past = mul(wide, FILLS_PAST, 'ceil');
+  const holds = input.side === 'long' ? cmp(sub(wide, past), input.liquidation) > 0 : cmp(add(wide, past), input.liquidation) < 0;
+  return holds ? wide : input.tested;
+}
+
+/** Whether nothing else hangs on the money behind this trade. */
+export const standsAlone = (
+  one: { readonly market: string; readonly marginMode: 'cross' | 'isolated' },
+  all: readonly { readonly market: string; readonly marginMode: 'cross' | 'isolated' }[] | null,
+): boolean => one.marginMode === 'isolated' || (all !== null && !all.some((x) => x.market !== one.market && x.marginMode === 'cross'));

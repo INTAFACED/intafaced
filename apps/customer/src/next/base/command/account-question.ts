@@ -7,7 +7,7 @@ import { dayDate, shownZone } from '../shared.ts';
 import { oneLineOn, urgencyOf } from '../one-line.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
-import { worstDayStopPrice } from '../worst-day.ts';
+import { offeredStop, standsAlone } from '../worst-day.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { answer } from './typed.ts';
@@ -95,9 +95,8 @@ function billCover(p: Plug, now: number): QuestionFacts['cover'] {
 }
 
 /**
- * The stop for a trade the answer names: for a bare trade without a stop, prefills the same
- * `min(0.5 × worst day, 0.85 × room)` distance as Home when the coin's worst day is readable;
- * otherwise keeps the trade's warning or walk-away proposal.
+ * The stop for a trade the answer names: for a bare trade without a stop the same one as Home (`offeredStop`),
+ * otherwise the trade's warning or walk-away proposal.
  */
 function stopOf(
   market: string,
@@ -115,15 +114,18 @@ function stopOf(
     const listed = markets?.find((m) => m.id === market);
     if (pos && coverOf(pos).is === 'none' && (!listed || listed.open)) {
       const tick = listed ? listed.priceStep(pos.mark) : '0.01';
-      const wide = worstDayStopPrice({
+      const tested = walk?.is === 'not yet' ? walk.fix : null;
+      const stop = offeredStop({
         side: pos.side,
         mark: pos.mark,
         liquidation: pos.liquidation,
         room: pos.room,
         worstDay: worstDay?.[pos.market] ?? null,
         tick,
+        alone: standsAlone(pos, positions ?? null),
+        tested: tested?.do === 'protect' && tested.market === market ? tested.stop : null,
       });
-      if (wide !== null) fix = { do: 'protect', market: pos.market, stop: wide, target: 'keep' };
+      if (stop !== null) fix = { do: 'protect', market: pos.market, stop, target: 'keep' };
     }
   }
   return { id: `ask:${market}:stop`, moment: 'leave', words, button, press: fix, stake: danger?.cost ?? '0', until: null, market };
