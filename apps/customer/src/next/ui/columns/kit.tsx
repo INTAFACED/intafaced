@@ -15,7 +15,7 @@ import {
 import { abs, cmp, isDec, round, sign, toPixel } from '../../base/dec.ts';
 import { useBoxAhead, type Box } from '../../base/boxes-ahead.tsx';
 import { farTold, waitingSize } from '../../base/distance.ts';
-import { freeIn, modeIn } from '../../base/free-in.ts';
+import { freeAt, freeIn, modeIn } from '../../base/free-in.ts';
 import { dollars } from '../../base/dollars.ts';
 import * as f from '../../base/format.ts';
 import type { ProductProps } from '../../base/house.ts';
@@ -86,18 +86,28 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
   return (id, page, walk) => h.open(c.lane, c.at, id, page, walk);
 }
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
-/** What a new trade in this market may use. Only where its margin decides that is the margin set there asked for. Undefined: still being read. */
+/**
+ * What a new trade in this market may use, at the leverage it is about to set. Only where one of the two decides that is the setting there asked for.
+ * Undefined: still being read.
+ */
 export function useFreeIn(
   account: Account | null,
   market: Market | null | undefined,
-  open: Setting['marginMode'] | undefined,
+  open: Pick<Setting, 'marginMode'> | null | undefined,
+  leverage: Dec,
 ): Dec | null | undefined {
   const plug = usePlug(),
-    sure = modeIn(market, open, undefined),
-    asked = account?.freeIsolated !== undefined && !sure && market ? plug.setting?.(market.id) : undefined,
+    sure = modeIn(market, open?.marginMode, undefined),
+    orders = useLive(plug.orders),
+    // An open trade keeps the leverage it has.
+    waits = !open && !!market && (known(orders) ?? []).some((one) => one.market === market.id),
+    asked = market && ((account?.freeIsolated !== undefined && !sure) || waits) ? plug.setting?.(market.id) : undefined,
     set = useLive<Setting>(asked ?? NEVER);
-  if (!account || !market || (asked && set.is === 'loading')) return undefined;
-  return freeIn(account, market.id, sure ?? ('value' in set ? set.value.marginMode : null));
+  if (!account || !market || (asked && set.is === 'loading') || (!open && orders.is === 'loading')) return undefined;
+  const now = known(set),
+    free = freeIn(account, market.id, sure ?? now?.marginMode ?? null);
+  if (open || (!waits && known(orders))) return free;
+  return freeAt(free, market.id, { orders: known(orders), set: now?.leverage ?? null, picked: leverage, adds: plug.mode === 'practice' });
 }
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
 /** Only a fresh trading balance can say how much there is to sell. A wallet or an incoming transfer cannot fill that gap. */

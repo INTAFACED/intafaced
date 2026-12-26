@@ -512,6 +512,24 @@ test('adding to a position labels both whole-position estimates from entry', asy
   expect(shown).toContain('At target from entry+$18.50');
 });
 
+// Catches: "Margin $6,737.19" for an order of $4,838.16, because what already waits keeps 1,900 more at its leverage.
+test('what waiting orders keep more is a line of its own, and all of it adds up', async () => {
+  says = {
+    margin: '4838.16',
+    waits: '1900',
+    fee: '0.967632',
+    before: { equity: '10539.828314', free: '6739.828314', marginUsed: '1900' },
+    after: { equity: '10539.828314', free: '1.668314', marginUsed: '8638.16' },
+  };
+  await showTicket();
+  await act(async () => box().focus());
+  await typeIntoFocus('4838');
+  const shown = document.querySelector('.estimate')!.textContent;
+  expect(shown).toContain('Margin · fee on fill$4,838.16 · $0.97');
+  expect(shown).toMatch(/Waiting orders at \d+×\+\$1,900\.00/);
+  expect(shown).toContain('Available after$1.67');
+});
+
 // Catches: "−$2,597 if it only fills at 52,326" where the exchange closes the trade by force: the stop never fills there.
 test.each([
   [{ price: '90', makes: '-55.471' }, '−$55.48 if it only fills at 90.00'],

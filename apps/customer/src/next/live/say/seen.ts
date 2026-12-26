@@ -50,8 +50,8 @@ export interface Mine {
   /** Null: the account can't be read, so no share of it can be worked out. */
   readonly money: {
     readonly equity: Amount;
-    /** What a new trade in this market may use. Null: not known. */
-    free(market: Market): Amount | null;
+    /** What a new trade in this market may use, once it has set this leverage. Null: not known. */
+    free(market: Market, leverage: Amount | null): Amount | null;
   } | null;
   /** Dollars of theirs outside trading, as far as they were read. */
   readonly beside?: Amount;
