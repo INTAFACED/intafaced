@@ -4,6 +4,7 @@ import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo
 import type { Candle, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import { madeBy, madeUntil } from '../../../base/made';
+import { accountWord } from '../../../base/borrowed';
 import {
   base,
   Buffered,
@@ -148,7 +149,8 @@ export function Wallet() {
   const unread = last && <span className="muted">{now.is === 'unknown' ? 'Can’t be read' : 'Reading…'}</span>;
   return (
     <section className="panel wallet">
-      <Head name={recorded ? 'Account' : 'Trading'}>
+      {/* Under the name of one's own account somebody took a stranger's money for theirs. */}
+      <Head name={recorded ? 'Account' : p.borrowed ? accountWord(p.borrowed.address) : 'Trading'}>
         <i className="grow" />
         <Tool label="Account details" name="expand" click={() => popup('account')} size={13} />
       </Head>
