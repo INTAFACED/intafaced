@@ -610,3 +610,21 @@
     }
   }
 }
+/* In a narrow window the sum stands under the sentence, or the sentence takes the room of the picture. */
+@media (max-width: 860px) {
+  .glass .w-head {
+    flex-direction: column;
+    gap: 2px;
+    & h1,
+    & strong {
+      font-size: 13.5px;
+      line-height: 18px;
+    }
+    & .w-sum {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      text-align: start;
+    }
+  }
+}

@@ -930,7 +930,13 @@ body {
   --need-height: 46px;
   & .need {
     min-height: var(--need-height);
+    padding-block: 5px;
     scroll-snap-align: start;
+  }
+  /* What happened and when is read to its end: it takes a second line before it is cut. */
+  & .need .name {
+    white-space: normal;
+    text-wrap: pretty;
   }
   & .need .name b {
     display: block;
@@ -986,6 +992,29 @@ body {
 }
 .home .while {
   flex: none;
+}
+/* What needs the person comes first. The lower the window, the more of what is only told gives way, so that nothing runs out of the window or stands there as a heading alone: first what moves most, then "Comes next" when nothing comes, else the last 24 hours. */
+@media (min-width: 1021px) and (max-height: 960px) {
+  .home .aside:has(> .needs ~ .needs ~ .needs) > .movers {
+    display: none;
+  }
+}
+@media (min-width: 1021px) and (max-height: 800px) {
+  .home .aside:has(> .needs ~ .needs) > .movers,
+  .home .aside:has(> .needs ~ .needs ~ .needs) > .coming.short,
+  .home .aside:has(> .needs ~ .needs ~ .needs):has(> .coming:not(.short)) > .while {
+    display: none;
+  }
+  .home .aside:has(> .needs ~ .needs ~ .needs) > .while {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+@media (min-width: 1021px) and (max-height: 700px) {
+  .home .aside:has(> .needs ~ .needs) > .coming.short,
+  .home .aside:has(> .needs ~ .needs):has(> .coming:not(.short)) > .while {
+    display: none;
+  }
 }
 .home :is(.coins, .coming, .offer, .movers) .list {
   display: flex;
@@ -1361,6 +1390,29 @@ body {
     max-height: calc(2 * var(--need-height));
   }
 }
+/* Several things that need the person share the row alone, and each keeps its words over its button. */
+@media (max-width: 1020px) {
+  .home .aside:has(> .needs ~ .needs) > :is(.coming, .movers) {
+    display: none;
+  }
+  .home .aside .needs {
+    & .list {
+      flex: 1 1 0;
+      min-height: 0;
+      max-height: none;
+    }
+    & .need {
+      flex-wrap: wrap;
+      row-gap: 6px;
+      & .name {
+        flex: 1 1 124px;
+      }
+      & em {
+        margin-inline-start: auto;
+      }
+    }
+  }
+}
 .home .watch {
   flex: 1 1 212px;
   min-height: 0;
@@ -1368,6 +1420,22 @@ body {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-auto-rows: minmax(92px, 1fr);
   gap: 11px;
+}
+@media (max-width: 1020px) and (max-height: 760px) {
+  .home .watch {
+    grid-auto-rows: minmax(70px, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .home .aside .needs .need .name {
+    flex-basis: 92px;
+  }
+  .home .watch {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .home .watch > :nth-child(n + 3) {
+    display: none;
+  }
 }
 .glass .fits {
   display: block;

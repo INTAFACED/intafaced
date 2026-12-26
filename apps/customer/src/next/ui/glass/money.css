@@ -1660,6 +1660,7 @@
 }
 .money .m-also {
   gap: 11px;
+  white-space: normal;
   width: 100%;
   --bh: 50px;
   margin-top: 12px;
@@ -1672,6 +1673,7 @@
   }
   & span {
     flex: 1;
+    min-width: 0;
   }
   & b {
     display: block;
@@ -2663,4 +2665,102 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+/* Half a window: the picture has the whole width, and under it the form stands beside safe money. What moved and every month have a page of their own, Activity. */
+@media (max-width: 1160px) {
+  .money {
+    grid-template: minmax(0, 1fr) 392px / minmax(0, 1fr);
+    grid-template-areas: 'flow' 'hand';
+  }
+  .money > :is(.lately, .months, .years) {
+    display: none;
+  }
+  .money .hand {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+    & .m-waits {
+      grid-column: 1 / -1;
+    }
+    & .m-hand {
+      grid-area: 2 / 1;
+    }
+    & .m-hand + * {
+      grid-area: 2 / 2;
+      min-height: 0;
+    }
+    &:not(:has(.m-waits)) :is(.m-hand, .m-hand + *) {
+      grid-row: 1 / -1;
+    }
+    & .m-hand:last-child {
+      grid-column: 1 / -1;
+    }
+  }
+  /* Beside the form safe money comes first, and what trading costs scrolls in what is left. */
+  .money .hand,
+  .money .hand:has(.m-safe),
+  .money .hand .m-rest:has(.m-safe) {
+    overflow: hidden;
+  }
+  .money .m-rest:has(.m-safe) {
+    flex: 1 1 0;
+    & .m-safe {
+      flex: 0 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    & .costs {
+      flex: 0 1000 auto;
+      min-height: 104px;
+    }
+  }
+  .money .f-right {
+    & :is(.outside, .wallet) {
+      margin-bottom: 22px;
+    }
+    & .vessel.wallet {
+      min-height: 96px;
+    }
+    & .people {
+      flex: none;
+    }
+    & .people .p-in {
+      padding-block: 0;
+    }
+    & .people .p-one {
+      display: none;
+    }
+  }
+}
+/* No room for the picture as well: the bar over it says where the money lies. */
+@media (max-width: 1160px) and (max-height: 859px), (max-width: 799px) {
+  .money {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .money .flow {
+    display: block;
+    & > :not(.m-total) {
+      display: none;
+    }
+  }
+}
+/* A review is read whole. */
+@media (max-width: 1160px) {
+  .money:has(.r-foot) {
+    grid-template-rows: auto minmax(0, 1fr);
+    & .flow {
+      display: block;
+    }
+    & .flow > :not(.m-total) {
+      display: none;
+    }
+  }
+}
+@media (max-width: 820px) {
+  .money .costs .co-line small {
+    display: none;
+  }
+  .money .costs .title .n {
+    width: 74px;
+  }
 }

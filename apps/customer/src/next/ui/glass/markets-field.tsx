@@ -172,12 +172,15 @@ export const Field = memo(function Field({
             ))}
             <i style={{ left: all.cx, bottom: FOOT }} />
             <i className="ground" style={{ top: all.base }} />
-            {all.sides.map((s) => (
-              <em key={s.v} style={{ left: s.x }}>
-                {s.v < 0 ? '−' : '+'}
-                {Math.abs(Math.round(s.v * 100))}%
-              </em>
-            ))}
+            {/* In a narrow field the nearest of them would lie on the words in the middle. */}
+            {all.sides
+              .filter((s) => Math.abs(s.x - all.cx) >= 46)
+              .map((s) => (
+                <em key={s.v} style={{ left: s.x }}>
+                  {s.v < 0 ? '−' : '+'}
+                  {Math.abs(Math.round(s.v * 100))}%
+                </em>
+              ))}
             <em style={{ left: all.cx }}>no change</em>
           </div>
           {all.drops.map(({ d, x, y, r }) => (
