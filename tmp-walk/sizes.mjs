@@ -1,0 +1,34 @@
+import { open, wait } from './lib.mjs';
+// Every room at window sizes that people have, and whether something is cut off or stands on something else.
+const w = await open('laptop', 'sizes', { timezoneId: 'Asia/Makassar' }), { p, btn, text, until, ok } = w;
+const SIZES = [[1280, 720], [1512, 860], [1920, 1080], [1024, 768], [820, 1180], [390, 844], [360, 640]];
+const look = async (room) => {
+  for (const [width, height] of SIZES) {
+    await p.setViewportSize({ width, height }); await wait(450);
+    const bad = await p.evaluate(() => {
+      const out = [], seen = (e) => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`the page is ${document.documentElement.scrollWidth} wide`);
+      for (const e of document.querySelectorAll('.glass *')) {
+        if (!seen(e) || e.closest('svg') || e.closest('.pool')) continue;
+        const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()), b = e.getBoundingClientRect(), css = getComputedStyle(e);
+        if (!own || !b.width) continue;
+        if (b.right > innerWidth + 1 || b.left < -1) out.push(`outside: “${e.textContent.trim().slice(0, 50)}” ${Math.round(b.left)}–${Math.round(b.right)}`);
+        else if (e.scrollWidth > e.clientWidth + 2 && css.overflowX !== 'visible' && css.display !== 'inline' && css.textOverflow !== 'ellipsis' && !/^(INPUT|TEXTAREA)$/.test(e.tagName)) out.push(`cut: “${e.textContent.trim().slice(0, 50)}” ${e.scrollWidth}>${e.clientWidth}`);
+        const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), pane = e.closest('.pane, .dock, .sheet, .bar');
+        if (pane && pane !== e && css.overflow === 'visible') { const q = pane.getBoundingClientRect(); if (t.right > q.right + 1.5) out.push(`over the pane's edge: “${e.textContent.trim().slice(0, 50)}” by ${Math.round(t.right - q.right)}`); }
+      }
+      return [...new Set(out)].slice(0, 12);
+    });
+    ok(`${room} at ${width}x${height}`, bad.length === 0, bad.join(' | ')); await w.shot(`${room}-${width}`);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 }); await wait(300);
+};
+try {
+  await wait(800); await look('first');
+  const named = p.getByLabel('Your name or handle'); if (await named.isVisible()) await named.fill('@a_rather_long_handle_that_still_fits_40x');
+  await w.lead('Équipe de nuit — Trading & Kaffee, Wien'); await wait(2800); await look('leader-new');
+  await btn('Join it as a member').click(); await p.locator('.invite h1').waitFor(); await wait(500); await look('invitation');
+  await w.buyReady(); await look('order'); await w.main().click(); await until('the receipt', async () => /^Bought/.test(await text('.steps .pane'))); await look('receipt');
+  await btn('Leader').click(); await btn('Close today now').click(); await until('the pay', async () => /Matched/.test(await text('.really'))); await look('closed');
+} catch (e) { ok('the walk', false, String(e.stack ?? e)); await w.shot('error'); }
+await w.end();
