@@ -279,4 +279,17 @@ test('the number of charts goes with the window to every width, and the ready de
   expect(boxes).toEqual(groups(plain.read().desk.tree).map((g) => g.tabs.join()));
   store.measure(1432, 838);
   expect(shown(store)).toHaveLength(6);
+
+  // Tried at half a screen and taken back is no change there: the next number from elsewhere arrives.
+  const tried = charts(account(null), () => twenty);
+  tried.face('BTC');
+  tried.open('trading');
+  tried.measure(847, 918);
+  tried.count(8, fresh);
+  tried.count(1, fresh);
+  expect(tried.read().setUp.at).toEqual({});
+  tried.measure(1432, 838);
+  tried.count(5, fresh);
+  tried.measure(847, 918);
+  expect(shown(tried)).toHaveLength(5);
 });

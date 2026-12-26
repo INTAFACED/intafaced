@@ -2,6 +2,7 @@
 import type { Known, Live, MarketId } from '../../../plug.ts';
 import {
   around,
+  asItCame,
   asKept,
   type Box,
   bringBack,
@@ -441,11 +442,28 @@ export class Store {
     // Back at the number it began with, it is that desk itself.
     if (from !== d && charts(from).length === n) {
       if (have.length === n) return;
-      this.commit(remember(save(desks, width, { tree: from.tree, boxes }), width, null), why);
+      this.commit(
+        this.untouched(n, { tree: from.tree, boxes }) ?? remember(save(desks, width, { tree: from.tree, boxes }), width, null),
+        why,
+      );
       return;
     }
     const out = withCharts({ tree: from.tree, boxes }, n, w, h, this.kinds, (i) => have[i] ?? fresh(i - have.length));
     this.commit(remember(save(desks, width, out), width, { desk: from, around: around(out) }), why);
+  }
+  /** Whoever only tried a number on a desk that stood as it came changed nothing: if it is `now` again, it goes on standing as it comes. */
+  private untouched(n: number, now: Desk): Desks | null {
+    const { desks, width, setUp } = this.now,
+      { w, h } = this.rect,
+      back = asItCame(desks, setUp.id, width),
+      as = setUp.made && deskAt(desksOn(back), w, h, this.kinds),
+      boxes = (d: Desk): string =>
+        JSON.stringify(
+          Object.entries(asKept(d).boxes)
+            .map(([id, b]) => [id, itsOwn(b)])
+            .sort(),
+        );
+    return as && charts(as).length === n && around(as) === around(now) && boxes(as) === boxes(now) ? back : null;
   }
   become(id: Id, kind: string): void {
     this.edit('Changed', (d, r) => {
