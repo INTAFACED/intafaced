@@ -337,7 +337,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const phone = await startSession(w, SIGN_IN_A);
     const mac = await startSession(w, SIGN_IN_B);
     const seen = (await w.sessions.status(mac.p, owner)).elsewhere;
-    expect(seen.map(({ sessionId }) => sessionId)).toEqual([`${SIGN_IN_A}.1`]);
+    expect(seen).toMatchObject([{ sessionId: `${SIGN_IN_A}.1`, agentAddress: phone.key.address.toLowerCase() }]);
     expect((await w.sessions.status(phone.p, owner)).elsewhere.map(({ sessionId }) => sessionId)).toEqual([`${SIGN_IN_B}.1`]);
 
     const stranger = person(SIGN_IN_A, { userId: OTHER, sub: OTHER });

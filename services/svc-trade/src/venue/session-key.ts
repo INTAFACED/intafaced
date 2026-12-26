@@ -57,6 +57,7 @@ export interface SessionElsewhere {
   readonly sessionId: string;
   readonly startedAt: Date;
   readonly validUntil: Date | null;
+  readonly agentAddress: string;
   /** False: that sign-in has ended, so we take no order from its key any more. Null: nobody could say. */
   readonly signedIn: boolean | null;
 }
@@ -340,6 +341,7 @@ export class SessionKeys {
           sessionId: shown.sessionId,
           startedAt: p.row.prepared.preparedAt,
           validUntil: shown.validUntil,
+          agentAddress: p.agentAddress,
           signedIn: live === 'unknown' ? null : live.has(p.sid),
         })),
       next: { replaces: this.slot(sid, all, { agents, limit: places.limit, live }).replaces },
