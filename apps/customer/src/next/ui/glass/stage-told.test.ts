@@ -350,10 +350,12 @@ it('tells a trade in the same dollars and cents as Home and the desk', () => {
   };
   expect(asked(held, 'my btc', false)?.lines.map((l) => [l.words, l.text])).toContainEqual(['Your long 5×, worth $3,600', '+$10.01']);
   expect(title(held, 'my trades')).toBe('1 open trade, +$10.01 together');
-  const note = formsOf(held, 'close my btc')
-    .map((o) => o.note)
-    .join(' ');
-  expect(note).toContain('It is worth $3,600, and it makes +$10.01 now.');
+  const notes = (text: string) =>
+    formsOf(held, text)
+      .map((o) => o.note)
+      .join(' ');
+  expect(notes('close my btc')).toContain('Long 5×, $3,600, +$10.01 now.');
+  expect(notes('sell btc')).toContain('It is worth $3,600, and it makes +$10.01 now.');
 });
 
 // Catches: "use my trades" answered with "You have no open trade", so that nothing ever asks for the account it should bring.
