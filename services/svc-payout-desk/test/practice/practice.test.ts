@@ -8,8 +8,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sleep } from '@intafaced/contracts/sleep';
-import { freePort, until } from '@intafaced/feature-test-kit';
+import { freePort, throughout, until } from '@intafaced/feature-test-kit';
 import type { Approval, Payout, TypedData } from '@intafaced/payout-desk-contract';
 import { createPublicClient, http } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -207,17 +206,18 @@ it('a network that was away tells the right time again, so the service is ready 
   expect(epoch, 'what was kept goes on').toBe(at.epoch);
   const network = createPublicClient({ transport: http(url) });
   await until('the service to be ready', async () => (await call('GET', '/ready')).status, { good: (s) => s === 200, seconds: 60 });
-  let oldest = 0;
   // Its blocks come every two seconds for a minute, and then one a minute: long enough to see two of those.
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the network's own clock against the real one is what this looks at
-  for (const end = Date.now() + 200_000; Date.now() < end; await sleep(1_000)) {
-    const { timestamp } = await network.getBlock();
-    oldest = Math.max(oldest, Date.now() / 1000 - Number(timestamp));
-    const { status, body } = await call('GET', '/ready');
-    expect(status, `${JSON.stringify(body)}, the newest block is ${Math.round(Date.now() / 1000 - Number(timestamp))} seconds old`).toBe(
-      200,
-    );
-  }
+  const ages = await throughout(
+    200_000,
+    async () => {
+      const age = Date.now() / 1000 - Number((await network.getBlock()).timestamp);
+      const { status, body } = await call('GET', '/ready');
+      expect(status, `${JSON.stringify(body)}, the newest block is ${Math.round(age)} seconds old`).toBe(200);
+      return age;
+    },
+    1_000,
+  );
+  const oldest = Math.max(...ages);
   // It was really quiet, and no block was older than the time between two of them.
   expect(oldest).toBeGreaterThan(50);
   expect(oldest).toBeLessThan(75);
