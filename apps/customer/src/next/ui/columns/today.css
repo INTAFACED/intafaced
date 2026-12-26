@@ -32,47 +32,68 @@
   }
 }
 .td .td-bars {
+  /* The room all others share. Past it, on each end, stand only the ones that ran away, and the names. */
+  --shared: (100% - var(--over) - var(--under));
+  --zero: calc(var(--over) + var(--shared) * var(--up));
+  --step: calc(100% / var(--n));
+  /* from the end of a whole bar to the start of what is past the break */
+  --gap: 7px;
   position: relative;
   flex: 1;
-  min-height: 90px;
-  margin-top: 14px;
+  min-height: 120px;
+  margin-top: 10px;
   /* what is as yesterday */
   &::before {
     content: '';
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(var(--zero) * 100%);
+    top: var(--zero);
     height: 0.7px;
     background: var(--hair);
   }
   & > i {
     position: absolute;
-    left: calc(var(--i) * 100% / var(--n));
-    width: max(1px, calc(100% / var(--n) - 2px));
+    left: calc(var(--i) * var(--step));
+    width: max(1px, calc(var(--step) - 2px));
+    height: max(1px, calc(var(--shared) * var(--by)));
     background-color: currentColor;
-    opacity: calc(0.26 + 0.5 * var(--by));
+    opacity: calc(0.26 + 0.5 * var(--lit, 1));
     border-radius: 1px;
     transition:
       height 0.5s var(--ease),
       opacity 0.12s;
   }
   & > i.up {
-    bottom: calc((1 - var(--zero)) * 100%);
-    height: max(1px, calc(var(--zero) * var(--by) * 100%));
+    bottom: calc(100% - var(--zero));
   }
   & > i.down {
-    top: calc(var(--zero) * 100%);
-    height: max(1px, calc((1 - var(--zero)) * var(--by) * 100%));
+    top: var(--zero);
+  }
+  /* Both ends at the break are slanted the same way. */
+  & > i.cut.up,
+  & > i.past.down {
+    clip-path: polygon(0 3px, 100% 0, 100% 100%, 0 100%);
+  }
+  & > i.cut.down,
+  & > i.past.up {
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 3px), 0 100%);
+  }
+  & > i.past.up {
+    bottom: calc(100% - var(--zero) + var(--shared) * var(--by) + var(--gap));
+    height: calc((var(--over) - var(--gap)) * var(--reach));
+  }
+  & > i.past.down {
+    top: calc(var(--zero) + var(--shared) * var(--by) + var(--gap));
+    height: calc((var(--under) - var(--gap)) * var(--reach));
   }
   & > i.on {
     opacity: 1;
   }
 }
-.td .td-end {
+.td .td-end,
+.td .td-cut p {
   position: absolute;
-  left: calc(100% / var(--n, 100) + 14px);
-  top: 0;
   font-size: 11.5px;
   line-height: 16px;
   white-space: nowrap;
@@ -81,12 +102,62 @@
   & b {
     font-weight: 540;
   }
-  /* Over the line: no market that fell stands there. Under it the name would lie across the bars of the others that fell about as much. */
+}
+/* Over the largest of the others, and at the other end over the line: no market that fell stands there. Under it the name would lie across the bars. */
+.td .td-end {
+  left: calc(var(--i) * var(--step));
+  top: calc(var(--over) - 19px);
   &.last {
     left: auto;
-    right: 0;
+    right: calc(var(--i) * var(--step));
     top: auto;
-    bottom: calc((1 - var(--zero)) * 100% + 5px);
+    bottom: calc(100% - var(--zero) + 5px);
+  }
+  &.after {
+    left: calc(var(--i) * var(--step) + 9px);
+  }
+  &.beside {
+    right: calc(var(--i) * var(--step) + 9px);
+    top: calc(var(--zero) + 4px);
+    bottom: auto;
+  }
+}
+.td .td-cut {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* the two strokes of the break, across all that are cut at this end */
+  & u {
+    position: absolute;
+    left: -4px;
+    width: calc(var(--of) * var(--step) + 6px);
+    height: 5px;
+    border-block: 1px solid var(--w3);
+    transform: skewY(-16deg);
+  }
+  & p {
+    left: calc(var(--of) * var(--step) + 9px);
+    top: -3px;
+  }
+  & span {
+    display: block;
+  }
+  &.up u {
+    bottom: calc(100% - var(--zero) + var(--shared) * var(--by) + (var(--gap) - 7px) / 2);
+  }
+  &.down u {
+    left: auto;
+    right: -4px;
+    top: calc(var(--zero) + var(--shared) * var(--by) + (var(--gap) - 7px) / 2);
+  }
+  &.down p {
+    left: auto;
+    right: calc(var(--of) * var(--step) + 9px);
+    top: auto;
+    bottom: -3px;
+    display: flex;
+    flex-direction: column-reverse;
+    text-align: right;
   }
 }
 :is(.glass, .ph) .td-why {
@@ -103,8 +174,8 @@
   }
   & .td-bars {
     flex: none;
-    height: 150px;
-    margin-top: 10px;
+    height: 172px;
+    margin-top: 6px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
