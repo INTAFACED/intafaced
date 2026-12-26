@@ -20,6 +20,8 @@ const current = <T>(source?: Live<T>): T | null => {
   const read = source?.read();
   return read?.is === 'known' ? read.value : null;
 };
+/** Its answer of now is on its way: the first one, or a newer one than what stands there. Every read is asked again by itself. */
+const coming = (source?: Live<unknown>): boolean => ['loading', 'old'].includes(source?.read().is ?? '');
 export function questionsOn(p: Plug): boolean {
   try {
     return p.lines?.on ?? oneLineOn();
@@ -131,6 +133,32 @@ function stopOf(
   return { id: `ask:${market}:stop`, moment: 'leave', words, button, press: fix, stake: danger?.cost ?? '0', until: null, market };
 }
 
+/** What the answer is made from, beside its own feed. */
+function ownReads(p: Plug, { intent }: Question): readonly (Live<unknown> | undefined)[] {
+  switch (intent) {
+    case 'safety':
+    case 'sleep':
+    case 'trouble':
+      return [p.positions, p.orders];
+    case 'stops':
+    case 'liquidation':
+      return [p.positions];
+    case 'orders':
+      return [p.orders];
+    case 'transfers':
+      return [p.money?.moves];
+    case 'balance':
+      return [p.account];
+    case 'withdrawable':
+      return [p.money ? p.money.mayLeave : p.account];
+    case 'bills':
+    case 'runway':
+      return [p.bills];
+    default:
+      return [];
+  }
+}
+
 function read(s: Seen, q: Question): Row {
   const p = s.plug,
     now = s.now();
@@ -138,6 +166,8 @@ function read(s: Seen, q: Question): Row {
   const facts: QuestionFacts = { now };
   let from: Live<unknown> | undefined,
     line: Line | null = null;
+  // Until all of it is here nothing is an answer: neither "I can’t tell" nor anything that sounds like a finding about the account.
+  let reads = coming(p.who);
   const privateRead = who?.as === 'person' && !who.next?.wallet && p.mode !== 'watching';
   if (privateRead) {
     const a = current(p.account);
@@ -169,14 +199,20 @@ function read(s: Seen, q: Question): Row {
         const walk = p.walkAway ?? p.leaving;
         from = walk;
         if (currentBook) facts.walk = current(walk)?.walk;
+        // The check of the whole account comes a moment after the summary it starts from.
+        const found = current(p.walkAway);
+        reads ||= found !== null && found.walk === undefined;
       }
+      reads ||= coming(p.dangers) || coming(p.lines?.now);
     }
     if (q.intent === 'fees' || q.intent === 'funding' || q.intent === 'result') {
       const activity = p.money?.activity?.(span(q, now));
       from = activity;
       const value = current(activity);
       if (value && !value.gaps.length && !value.coming?.length) facts.sums = value.sums;
+      reads ||= !!value?.coming?.length;
     }
+    reads ||= coming(from) || ownReads(p, q).some(coming);
   }
   const answer = answerQuestion(q, facts);
   const title =
@@ -184,7 +220,11 @@ function read(s: Seen, q: Question): Row {
       ? q.de
         ? 'Melde dich an, um dein Konto zu prüfen.'
         : 'Sign in to check your account.'
-      : sentence(answer);
+      : reads && answer.is === 'cant tell' && q.intent !== 'unknown'
+        ? q.de
+          ? 'Dein Konto wird gerade gelesen …'
+          : 'Reading your account…'
+        : sentence(answer);
   // Only an explicit press may open the exact protection Home offered. Never turn an answer into an order.
   // Home and the desk stay quiet about a trade its worst day wouldn't close. Whoever asks still gets the stop with the answer.
   const own =

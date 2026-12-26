@@ -119,14 +119,17 @@ export function sharedDollars(
   return has(rows) ? { total: rows.value.find(({ asset }) => asset === 'USDC')?.total ?? '0', at: rows.at } : null;
 }
 
-/** Null while a part of it is on its way for the first time. */
+/**
+ * Null while a part of it is on its way for the first time. Without the list of markets nothing can be judged either: an answer from an empty
+ * one said "ETH isn’t a market I know" to somebody who holds ETH.
+ */
 export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed' | 'silent' | 'now'>): Own | null {
   const [positions, orders, listed, how] = [heldPositions(get), openOrders(get), get(ownListing), mode(get)];
   const [keys, ours, subs, dated] = [programs(get), ourPrograms(get), subAccounts(get), placed(get)];
   const [money, sums] = [balances(get), summary(get)];
   // all asked before the first of them is looked at: one that only asks once the others have come makes the person wait twice
   const books = new Map((has(positions) ? positions.value : []).map((one) => [one.symbol, bookFor(get, one)]));
-  if ([positions, orders, listed, how, keys, ours, subs, dated].some(loading) || !has(positions) || !has(orders)) return null;
+  if ([positions, orders, how, keys, ours, subs, dated].some(loading) || !has(positions) || !has(orders) || !has(listed)) return null;
   const shares = has(how) && how.value.mode === 'unified';
   if (loading(sums) || (shares && loading(money)) || [...books.values()].some(loading)) return null;
   const cross = has(sums) && sums.value.crossAvailable?.known ? dec(sums.value.crossAvailable.value) : null;
@@ -140,8 +143,8 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     positions: open,
     orders: orders.value,
     placedAt: new Map((orNull(dated) ?? []).map((one) => [orderId(one.order), Date.parse(one.placedAt)])),
-    markets: orNull(listed) ?? [],
-    pricedAt: has(listed) && !listed.late ? listed.at : null,
+    markets: listed.value,
+    pricedAt: listed.late ? null : listed.at,
     index: (market) => indexByMarket.get(market) ?? valueOf(quote(market).read())?.index ?? null,
     book: (market) => {
       const one = books.get(market);
@@ -155,7 +158,7 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     programs: orNull(keys),
     ours: new Set(orNull(ours) ?? []),
     subAccountsInUse: orNull(subs),
-    ...untold(get(venueStatus).up?.venue.practice === true, orNull(listed)),
+    ...untold(get(venueStatus).up?.venue.practice === true, listed.value),
     silent,
     closed,
   };

@@ -1,7 +1,7 @@
 /** Command rows, negation safety, and throw resilience in Command.list() / refresh() / tick() / repeat(). */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Danger, Draft, Exit, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
-import type { Walk } from '../../plug/waits.ts';
+import type { Account, Danger, Draft, Exit, Known, Live, Market, Order, Plug, Position, Quote, Reviewed, Said } from '../../plug.ts';
+import type { Leaving, Walk } from '../../plug/waits.ts';
 import { answerQuestion, questionOf, sentence, type QuestionFacts } from './questions.ts';
 import { actsOf, type Seen, type Row } from './rows.ts';
 import { Command, UNSEEN } from './command.ts';
@@ -666,6 +666,50 @@ it('keeps the answer, its button and its Enter while the walk is still on its wa
   box.run(box.read().rows[0]);
   expect(prepareStop.mock.calls[0]?.[0]).toMatchObject({ market: ETH.id, press: fix(ETH.id, '1528.8') });
   box.close();
+});
+
+// Catches: "I can’t tell from the current account data" for the seconds in which the account is still being read, as if that were the answer.
+it('says that it reads the account until all of it is here, and only then that it can’t tell', () => {
+  const loading = { is: 'loading' } as const;
+  type Read = { is: string; at?: number; value?: unknown; why?: string };
+  const reads: Record<string, Read> = {};
+  const over = <T>(name: string, value: T): Live<T> => ({ ...live(value), read: () => (reads[name] ?? live(value).read()) as Known<T> });
+  const plug = basePlug({
+    positions: over('positions', []),
+    orders: over('orders', []),
+    dangers: over('dangers', []),
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: over('line', null) }),
+    walkAway: over('walk', partial<Leaving>({ walk: { is: 'go', words: 'You can go', line: '', fix: null } })),
+  });
+  const says = (question: string) => {
+    const box = new Command(plug, { here: () => ETH.id, open: () => undefined, prepareStop: vi.fn() });
+    box.open(question);
+    const [row] = box.read().rows;
+    box.close();
+    expect(row!.acts, question).toEqual([]);
+    return row!.title;
+  };
+  const summary = live({ stays: {} }).read();
+  for (const [name, read] of [
+    ['positions', loading],
+    ['orders', loading],
+    ['dangers', loading],
+    ['line', loading],
+    ['walk', loading],
+    ['walk', summary],
+    ['positions', { is: 'old', at: 0, value: [] }],
+  ] as const) {
+    reads[name] = read;
+    expect(says('Am I safe?'), `${name} ${read.is}`).toBe('Reading your account…');
+    expect(says('Bin ich sicher?'), `${name} ${read.is}`).toBe('Dein Konto wird gerade gelesen …');
+    delete reads[name];
+  }
+  expect(says('Am I safe?')).toMatch(/^You have no open trades or orders/);
+  // Whoever can’t be read isn’t being read.
+  reads.positions = { is: 'unknown', why: 'offline' };
+  expect(says('Am I safe?')).toBe('I can’t tell from the current account data.');
+  reads.positions = loading;
+  expect(says('How far am I from liquidation?')).toBe('Reading your account…');
 });
 
 // Catches: an expired, unread or changed safe-money offer opening a different move under an old button.
