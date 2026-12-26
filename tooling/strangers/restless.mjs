@@ -520,7 +520,8 @@ export async function play(
       ([x, y]) => {
         const near = document.elementFromPoint(x, y)?.closest('form, [role="dialog"]')?.parentElement;
         const no = near?.querySelector('[role="alert"], .ft-said, [aria-invalid="true"]');
-        return Boolean(no?.getClientRects().length);
+        // A press takes the cursor out of a field. Where it stands in one, the app put it there: the form this leads to is open already.
+        return Boolean(no?.getClientRects().length) || Boolean(document.activeElement?.matches('input, textarea'));
       },
       [h.x, h.y],
     );
@@ -597,7 +598,7 @@ export async function play(
     /^confirm/i,
     /^(allow|agree)/i,
     /^(open your wallet|choose your wallet)/i,
-    /^(review|set it|set this|go on|continue|save)\b/i,
+    /^(review|set it|set this|go on|continue|save(?! it as))\b/i,
   ];
   /** Presses on, from a filled form to its end, the way somebody does who wants it done. */
   async function finish(done) {
@@ -1116,6 +1117,23 @@ async function main() {
     await wait(3000);
   }
   let browser = await launch();
+  // The test chain falls behind the real time, and money that arrived would be dated before it left.
+  const clock = async () => {
+    if (!ready.chainRpcUrl) return;
+    const call = (method, params) =>
+      fetch(ready.chainRpcUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        signal: AbortSignal.timeout(8000),
+      })
+        .then((x) => x.json())
+        .catch((e) => ({ error: { message: String(e) } }));
+    const said = await call('evm_setTime', [Math.floor(Date.now() / 1000)]);
+    if (said.error) console.log(`[restless] the chain's clock: ${said.error.message}`);
+  };
+  await clock();
+  const ticking = setInterval(() => void clock(), 30_000);
   const market = arg('lively') ? livelyMarket(ready, dice(from)) : null;
   const others = new Map();
   const until = Date.now() + minutes * 60_000;
@@ -1159,6 +1177,7 @@ async function main() {
     }
   };
   await Promise.all(Array.from({ length: atOnce }, worker));
+  clearInterval(ticking);
   await market?.stop();
   if (market) console.log(`[restless] the market: ${JSON.stringify(market.did)}`);
   await Promise.race([browser.close().catch(() => {}), wait(8000)]);
