@@ -395,10 +395,10 @@ function reconstructOrdersAtT0(args: {
     return true;
   };
 
-  const positionReducedIn = (symbol: string, fromMs: number, untilMs: number, posSizeAtT0: Amount): boolean => {
+  const positionReducedIn = (symbol: string, untilMs: number, posSizeAtT0: Amount): boolean => {
     const coin = perpCoinOf(symbol);
     const closingSide: 'buy' | 'sell' = posSizeAtT0 > ZERO ? 'sell' : 'buy';
-    return realFills.some((f) => f.coin === coin && f.atMs >= fromMs && f.atMs < untilMs && f.side === closingSide);
+    return realFills.some((f) => f.coin === coin && f.atMs >= startMs && f.atMs < untilMs && f.side === closingSide);
   };
 
   const initialOrders: ReplayInitialOrder[] = [];
@@ -502,12 +502,12 @@ function reconstructOrdersAtT0(args: {
         (kind === 'stop' || kind === 'target') &&
         trigMs !== null &&
         posAtT0 !== undefined &&
-        positionReducedIn(order.symbol, startMs, trigMs, posAtT0.size);
+        positionReducedIn(order.symbol, trigMs, posAtT0.size);
       const limitAfterReduction =
         kind === 'limit' &&
         order.reduceOnly &&
         posAtT0 !== undefined &&
-        positionReducedIn(order.symbol, startMs, Number.POSITIVE_INFINITY, posAtT0.size);
+        positionReducedIn(order.symbol, Number.POSITIVE_INFINITY, posAtT0.size);
       if (firedAfterReduction || limitAfterReduction) {
         unknownLegacyOrders += 1;
         continue;
