@@ -403,22 +403,22 @@ function PhoneBills(): JSX.Element | null {
               ) : null}
             </>
           ) : null}
-          {winLine && safeStatus?.covered ? (
-            <div className="ph-s-offer" role="status">
-              <p className="ph-s-status">{winLine.words}</p>
-              {winLine.button ? (
-                <button
-                  type="button"
-                  className="ph-b-save"
-                  onClick={() => open({ k: 'suremoney', draft: winLine.press as Extract<typeof winLine.press, { do: 'move' }> }, -1)}
-                >
-                  {winLine.button}
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </div>
       )}
+      {winLine && (!configured || safeStatus?.covered) ? (
+        <div className="ph-s-offer" role="status">
+          <p className="ph-s-status">{winLine.words}</p>
+          {winLine.button ? (
+            <button
+              type="button"
+              className="ph-b-save"
+              onClick={() => open({ k: 'suremoney', draft: winLine.press as Extract<typeof winLine.press, { do: 'move' }> }, -1)}
+            >
+              {winLine.button}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div className="ph-s-sub">
         <div className="ph-s-sub-head">
           <span>Upcoming bills</span>

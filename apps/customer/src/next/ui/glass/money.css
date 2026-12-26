@@ -2891,4 +2891,7 @@
   .money .costs .co-two .n:first-child {
     width: auto;
   }
+  .money .costs :is(.co-two .n:last-child, .co-two ~ .co-line .n) {
+    width: 60px;
+  }
 }

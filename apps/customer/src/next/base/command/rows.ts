@@ -5,7 +5,7 @@ import { soundsLikeQuestion } from './question-words.ts';
 import { orderEditProblem } from '../order-edit.ts';
 import { waitingSize } from '../distance.ts';
 import { canOfferFix, coverAll, coversRest, currentPosition } from '../cover.ts';
-import { stopAction } from '../stop-words.ts';
+import { stopAction, stopCap, stopNoun } from '../stop-words.ts';
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
@@ -1528,17 +1528,17 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       const all = coverAll(p);
       if (all && coversRest(currentPosition(plug.positions.read(), id), all))
-        act('cover', 'Cover all of it at its stop', { to: 'review', draft: all });
+        act('cover', `Cover all of it at its ${stopNoun(p.side)}`, { to: 'review', draft: all });
       act(
         'stop',
         `${stopAction(Boolean(p.stop), p.side)}…`,
         say(m, (n) => `${n} stop `),
       );
-      act('half entry', 'Close half, stop to entry', {
+      act('half entry', `Close half, ${stopNoun(p.side)} to entry`, {
         to: 'review',
         draft: { do: 'close', market: id, share: '0.5', kind: 'market', stopTo: 'entry' },
       });
-      act('entry', 'Stop to entry', { to: 'review', draft: { do: 'protect', market: id, stop: 'entry', target: 'keep' } });
+      act('entry', `${stopCap(p.side)} to entry`, { to: 'review', draft: { do: 'protect', market: id, stop: 'entry', target: 'keep' } });
       act(
         'target',
         p.target ? 'Move the target…' : 'Set a target…',
@@ -1569,7 +1569,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       if (p.stop)
         act(
           'drop stop',
-          'Take the stop away',
+          `Take the ${stopNoun(p.side)} away`,
           { to: 'review', draft: { do: 'protect', market: id, stop: 'none', target: 'keep' } },
           { danger: true },
         );

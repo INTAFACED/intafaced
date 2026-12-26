@@ -22,14 +22,16 @@ const endOf = (all: readonly Position[], what: 'stop' | 'target'): AllEnd => {
   const whole = all.flatMap((p) => (p[what] && p[what].covers === undefined ? [p[what]] : [])),
     figures = whole.map((x) => x.ahead ?? null),
     stay = all.length - whole.length;
-  if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null))
-    return { sum: null, words: `${what === 'stop' ? 'Stops' : 'Targets'} not known` };
-  if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? 'No stop to count on' : `No ${what}` };
+  const hasShort = all.some((p) => p.side === 'short');
+  const noun = what === 'stop' ? (hasShort ? 'auto-close' : 'auto-sell') : 'target';
+  const capPlural = what === 'stop' ? (hasShort ? 'Auto-closes' : 'Auto-sells') : 'Targets';
+  if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null)) return { sum: null, words: `${capPlural} not known` };
+  if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? `No ${noun} to count on` : `No ${noun}` };
   return {
     sum: (figures as Dec[]).reduce((a, b) => add(a, b)),
     words: stay
-      ? `at ${whole.length === 1 ? `one ${what}` : `${whole.length} ${what}s`}, ${stay === 1 ? 'one stays' : `${stay} stay`} open`
-      : `at every ${what}`,
+      ? `at ${whole.length === 1 ? `one ${noun}` : `${whole.length} ${noun}s`}, ${stay === 1 ? 'one stays' : `${stay} stay`} open`
+      : `at every ${noun}`,
   };
 };
 export const allEnds = (all: readonly Position[]): readonly [AllEnd, AllEnd] => [endOf(all, 'stop'), endOf(all, 'target')];

@@ -3,7 +3,7 @@
  * somebody opened it. Its component says here what it will need. A room that stands asks by itself, and is taken off the list in the same commit.
  */
 import { useLayoutEffect } from 'react';
-import type { Live } from '../plug.ts';
+import type { Live, Plug } from '../plug.ts';
 
 /** The rooms are built one after the other, and what they ask for goes out together. */
 const TOGETHER_MS = 400;
@@ -35,7 +35,7 @@ function askAll(): void {
   for (const feed of all) if (feed.read().is === 'loading') ask(feed);
 }
 
-/** Only for what anybody may read: an answer about somebody's own account is never asked for before they look. */
+/** Only for what anybody may read: an answer about somebody's own account is never asked for before they look, or have their hand on the way there. */
 export function useAskAhead(feed: Live<unknown>): void {
   if (feed.read().is === 'loading' && !wanted.has(feed)) {
     wanted.add(feed);
@@ -50,4 +50,18 @@ export function useAskAhead(feed: Live<unknown>): void {
 /** For a press that opens a chart: its question leaves with the press, and the page is drawn while the answer is on its way. */
 export function askNow(feed: Live<unknown> | undefined): void {
   if (feed?.read().is === 'loading') ask(feed);
+}
+
+/** A hand rests on Money, or a finger is on it: what that room shows first is asked for now, and not only once it stands there without it. */
+export function askMoney(plug: Plug): void {
+  const { money } = plug;
+  for (const feed of [
+    money?.statements,
+    money?.activity({ what: 'money' }),
+    money?.ways,
+    money?.people,
+    plug.bills,
+    plug.safeMoney?.status,
+  ])
+    askNow(feed);
 }

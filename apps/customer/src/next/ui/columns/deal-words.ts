@@ -1,5 +1,6 @@
 /** One trade in words, said once for the Mac, the phone and the desk: what it is, what was asked for, what each step did and what it made. */
 import { add, cmp, isZero, neg, sub } from '../../base/dec.ts';
+import { stopCap, stopNoun } from '../../base/stop-words.ts';
 import type { Dec, Market } from '../../plug.ts';
 import type { Deal, DealAsk, DealExit, DealOrder, DealStep } from '../../plug/deal.ts';
 import { booked, cut, digitsOf } from './cents.ts';
@@ -19,7 +20,6 @@ export interface Said {
   /** What was typed for it, where that is known. */
   typed?: string | null;
 }
-const NAME = { stop: 'Stop', target: 'Target' } as const;
 const big = (b: string, size: Dec): string => `${many(size, 8)} ${b}`;
 const join = (...all: readonly (string | false | null | undefined)[]): string => all.filter(Boolean).join(' · ');
 const sentence = (t: string): string => t.replace(/[.\s]+$/, '');
@@ -67,7 +67,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
         return { ...none, sign: 'shut', words: `${what} filled nothing`, more: asked ?? '' };
     }
   }
-  const by = { stop: ' by its stop', target: ' at its target', liquidation: ' by force', hand: '', unknown: '' }[s.by],
+  const by = { stop: ` by its ${stopNoun(d.side)}`, target: ' at its target', liquidation: ' by force', hand: '', unknown: '' }[s.by],
     /** What was open before it, and so how much of that it took. */
     before = s.left === null ? null : add(s.left, s.size),
     /** The exchange takes whole steps only, so half of 0.97 is 0.48. */
@@ -101,8 +101,8 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
     warn: s.by === 'liquidation',
   };
 }
-function exitWords(s: DealExit, b: string, m: Market | null): Omit<Said, 'id' | 'at'> {
-  const n = NAME[s.what],
+function exitWords(s: DealExit, d: Deal, b: string, m: Market | null): Omit<Said, 'id' | 'at'> {
+  const n = s.what === 'stop' ? stopCap(d.side) : 'Target',
     price = at(m, s.to ?? s.from),
     base = { sign: s.what === 'stop' ? 'pin' : 'check', figure: null, warn: false },
     part = s.covers ? `for ${big(b, s.covers)} of it` : '';
@@ -129,7 +129,7 @@ export function saidOf(s: DealStep, d: Deal, b: string, m: Market | null): Said 
       return { ...own, ...orderWords(s, d, b, m) };
     case 'stop':
     case 'target':
-      return { ...own, ...exitWords(s, b, m) };
+      return { ...own, ...exitWords(s, d, b, m) };
     case 'leverage': {
       const words = `Leverage ${many(s.leverage)}×`;
       return {

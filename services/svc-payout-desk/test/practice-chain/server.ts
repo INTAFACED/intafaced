@@ -98,7 +98,14 @@ async function keep(): Promise<void> {
   writeFileSync(`${file}.next`, JSON.stringify({ epoch, contract, block: await height(), state } satisfies Kept), { mode: 0o600 });
   renameSync(`${file}.next`, file);
 }
+/**
+ * Each block is told what time it is. By itself Anvil goes on from the last block that was put back, so its clock is behind by all the time that
+ * the network was ever away, and past two minutes the service rightly takes that for a network that stands still.
+ */
 async function block(): Promise<void> {
+  const { timestamp } = await anvil.client.getBlock();
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  await anvil.client.setNextBlockTimestamp({ timestamp: now > timestamp ? now : timestamp + 1n });
   await anvil.client.mine({ blocks: 1 });
   await keep();
 }

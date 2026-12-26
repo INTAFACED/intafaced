@@ -1,5 +1,6 @@
 /** What the pages of one trade read, on the Mac and on the phone alike. */
 import { currentStop, positionsWithExits } from '../../base/held.ts';
+import { stopCap } from '../../base/stop-words.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useContext, useEffect, useMemo } from 'react';
 import type { Dec, Live, Market, MarketId, Position } from '../../plug.ts';
@@ -65,7 +66,7 @@ export function useDeal(market: MarketId, id: string | null): Told {
       ? [
           ...(typed(d!.id) ? [{ name: 'You typed', value: `“${typed(d!.id)}”` }] : []),
           { name: d!.side === 'short' ? 'Short' : 'Long', value: askedOf(a, b, m) },
-          { name: 'Stop', value: a.stop ? priceAt(m, a.stop) : a.partly ? 'not known' : 'none' },
+          { name: stopCap(d!.side), value: a.stop ? priceAt(m, a.stop) : a.partly ? 'not known' : 'none' },
           { name: 'Target', value: a.target ? priceAt(m, a.target) : a.partly ? 'not known' : 'none' },
           ...(a.leverage ? [{ name: 'Leverage', value: `${many(a.leverage)}×` }] : []),
         ]

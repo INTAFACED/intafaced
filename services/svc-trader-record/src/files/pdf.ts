@@ -49,7 +49,7 @@ class Pages {
     page.push(`BT /${FONTS[font][0]} ${size} Tf ${x} ${y} Td (${escape(value)}) Tj ET`);
   }
 
-  build(title: string, footer: string, stamp: string | null): Buffer {
+  build({ title, footer, stamp, isPacked }: { title: string; footer: string; stamp: string | null; isPacked: boolean }): Buffer {
     // Grey letters across the page, under the text: a page on its own must say it as well.
     if (stamp !== null)
       for (const page of this.pages)
@@ -65,13 +65,14 @@ class Pages {
     for (const [, name] of Object.values(FONTS)) add(`<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`);
     const fonts = Object.values(FONTS).map(([id], i) => `/${id} ${3 + i} 0 R`);
     this.pages.forEach((page, i) => {
-      const stream = deflateSync(Buffer.from(page.join('\n'), 'latin1'));
+      const plain = Buffer.from(page.join('\n'), 'latin1');
+      const stream = isPacked ? deflateSync(plain) : plain;
       add(
         `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${WIDTH} ${HEIGHT}] /Resources << /Font << ${fonts.join(' ')} >> >> /Contents ${pageId(i) + 1} 0 R >>`,
       );
       add(
         Buffer.concat([
-          Buffer.from(`<< /Length ${stream.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+          Buffer.from(`<< /Length ${stream.length}${isPacked ? ' /Filter /FlateDecode' : ''} >>\nstream\n`, 'latin1'),
           stream,
           Buffer.from('\nendstream', 'latin1'),
         ]),
@@ -217,7 +218,10 @@ function layTop(topOf: (see: (where: readonly string[]) => string) => Top, first
   return pages;
 }
 
-/** Without `by` it is the unsigned overview, and every page says so. */
+/**
+ * Without `by` it is the unsigned overview, and every page says so. `isPacked`: packing gives other bytes on another machine, so a file that is
+ * made again to fit a signature it already has is not packed.
+ */
 export function pdfOf(
   address: string,
   {
@@ -225,11 +229,13 @@ export function pdfOf(
     rows,
     csvSha256,
     by,
+    isPacked = true,
   }: {
     result: Omit<RecordResult, 'signedBy' | 'files' | 'overviews' | 'noFile'>;
     rows: readonly RecordEvent[];
     csvSha256: string | null;
     by: SignedBy | null;
+    isPacked?: boolean;
   },
 ): Buffer {
   const pages = layTop((see) => summary(address, { r: result, by, see }), [result.says, ...(by === null ? [] : [by.says])]);
@@ -289,9 +295,10 @@ export function pdfOf(
     }
   }
   const period = `${result.from.slice(0, 10)} to ${result.to.slice(0, 10)} UTC`;
-  return pages.build(
-    by === null ? NOT_SIGNED : `Trader's record ${address}`,
-    `${address}   ${period}   ${by === null ? NOT_SIGNED : by.foot}`,
-    by === null ? NOT_SIGNED : null,
-  );
+  return pages.build({
+    title: by === null ? NOT_SIGNED : `Trader's record ${address}`,
+    footer: `${address}   ${period}   ${by === null ? NOT_SIGNED : by.foot}`,
+    stamp: by === null ? NOT_SIGNED : null,
+    isPacked,
+  });
 }

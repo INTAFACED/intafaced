@@ -953,9 +953,11 @@
 }
 .glass .f-head {
   display: flex;
+  /* What has no room beside the choice stands whole under it. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   min-height: 30px;
   white-space: nowrap;
   & b {

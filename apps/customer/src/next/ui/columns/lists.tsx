@@ -1,6 +1,7 @@
 /** The lists: what happened, what comes next, and one order. */
 import { Rest } from './rest.tsx';
 import { isZero, mul, toStep } from '../../base/dec.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { Why, Did } from './state.tsx';
 import { useState, type JSX } from 'react';
 import type { Draft } from '../../plug.ts';
@@ -51,7 +52,9 @@ import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.ts
 const brief = (t: string): string =>
   t
     .replace('closed at its target', 'hit its target')
-    .replace('closed by its stop', 'hit its stop')
+    .replace('closed by its auto-sell', 'hit its auto-sell')
+    .replace('closed by its auto-close', 'hit its auto-close')
+    .replace('closed by its stop', 'hit its auto-close')
     .replace(/ at [\d.,]+$/, '')
     .replace(/ · \d+ h$/, '');
 const KIND: Record<string, string> = {
@@ -235,7 +238,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             <Fact name="Brought, all costs inside">
               <b className={tone(t.result)}>{cash(t.result, true)}</b>
             </Fact>
-            {t.said ? <Fact name="Its stop had promised">{cash(t.said.amount, true)}</Fact> : null}
+            {t.said ? <Fact name={`Its ${stopNoun(t.side)} had promised`}>{cash(t.said.amount, true)}</Fact> : null}
           </>
         ) : null}
         <Part name="From here" />

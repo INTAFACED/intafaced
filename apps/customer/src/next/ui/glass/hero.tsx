@@ -5,6 +5,7 @@
 import { useCopiedAt } from '../first/book.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
 import { abs, add, neg, sign, toPixel } from '../../base/dec.ts';
@@ -483,18 +484,22 @@ function Told({
           return p && v ? Math.abs(toPixel(v) / toPixel(p.mark) - 1 - at.move) : 9;
         },
         hit = i.ends.filter((e) => e.ends).sort((a, b) => far(a.market, a.ends) - far(b.market, b.ends)),
-        bare = [...n.positions.values()]
-          .filter((q) => isWithout(q) && (q.side === 'long') === at.move < 0 && Math.abs(at.move) > 0.0005)
-          .map((q) => name(q.market));
+        bareRows = [...n.positions.values()].filter(
+          (q) => isWithout(q) && (q.side === 'long') === at.move < 0 && Math.abs(at.move) > 0.0005,
+        ),
+        bare = bareRows.map((q) => name(q.market)),
+        bareWord = bareRows.every((q) => q.side === 'long')
+          ? 'auto-sell'
+          : bareRows.every((q) => q.side === 'short')
+            ? 'auto-close'
+            : 'auto-sell or auto-close';
       return [
         [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),
         ...hit.slice(0, 5).map((e) => {
           const p = n.positions.get(e.market),
-            at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price;
-          return line(
-            `${name(e.market)} ${e.ends === 'liquidation' ? 'closed by force' : e.ends} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
-            ifClosed(e),
-          );
+            at_ = e.ends === 'stop' ? p?.stop?.trigger : e.ends === 'target' ? p?.target?.trigger : e.price,
+            endWord = e.ends === 'liquidation' ? 'closed by force' : e.ends === 'stop' ? stopNoun(p?.side) : e.ends;
+          return line(`${name(e.market)} ${endWord} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`, ifClosed(e));
         }),
         ...i.opened.map((o) =>
           o.profit === null
@@ -508,13 +513,13 @@ function Told({
           const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
             last = c.met.at(-1)!;
           return c.ends
-            ? [line(`${c.asset} you own, ${c.ends} ${priced(m, last.price)}`, c.change)]
-            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what} ${priced(m, x.price)} fills~~~`);
+            ? [line(`${c.asset} you own, ${c.ends === 'stop' ? 'auto-sell' : c.ends} ${priced(m, last.price)}`, c.change)]
+            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what === 'stop' ? 'auto-sell' : x.what} ${priced(m, x.price)} fills~~~`);
         }),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
         ...(i.unsure ? [['A forced close can’t be ruled out', '', '', ''].join('~')] : []),
         ...(i.worst != null ? [['At worst', dollars(i.worst, 0, true), '', tone(String(i.worst))].join('~')] : []),
-        ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no stop`, '', '', 'dim'].join('~')] : []),
+        ...(bare.length ? [[`${words(bare)} ${bare.length > 1 ? 'have' : 'has'} no ${bareWord}`, '', '', 'dim'].join('~')] : []),
       ].join('|');
     });
   if (!s) return null;

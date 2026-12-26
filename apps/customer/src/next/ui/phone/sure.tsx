@@ -1,6 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
+import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays } from '../../base/aside.ts';
 import { cmp, neg } from '../../base/dec.ts';
 import { whatGoes } from '../../base/reviews.ts';
@@ -41,6 +42,7 @@ import {
   sendReviewed,
   soldPage,
   useCuts,
+  useFigures,
   useReview,
   useWatchBook,
   type Going,
@@ -114,13 +116,13 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
       cut ? undefined : said,
       title,
       () => put('sending'),
-      (out, words, d, since) => {
+      (out, words, d, times) => {
         put('sent');
-        afterLift(() => open({ k: 'done', draft: d, out, words, since }, at));
+        afterLift(() => open({ k: 'done', draft: d, out, words, ...times }, at));
       },
     );
   };
-  const v = r?.preview,
+  const v = useFigures(draft, { r, no, step, retired }),
     sums = shownOpenSums(v),
     own = v ? marginRows(m, v) : null,
     stop = reviewStop(draft, v),
@@ -128,6 +130,8 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
     past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
+    openPos = useKnown(plug.positions)?.find((p) => p.market === market),
+    stopSide = draftExitSide(draft, openPos?.side, m?.kind === 'spot'),
     ends = endsAt(v, (x) => priced(m, x)),
     cuts = useCuts(draft, v, m?.kind === 'spot'),
     title = cuts ?? draftTitle(whatGoes(draft, v), b, m?.kind === 'spot', (one) => baseOf(plug, one)),
@@ -173,11 +177,11 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
           {v.arrives ? fact('You get', arrives(v.arrives)) : null}
           {stop.at
             ? fact(
-                far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at)),
+                far ? STOP_SAYS.ahead('stop', priced(m, stop.at), stopSide) : STOP_SAYS.at(priced(m, stop.at), stopSide),
                 <span className={tone(stop.makes)}>{makes(stop.makes)}</span>,
               )
             : exitsOf(v) && draft.do !== 'cancel' && m?.kind !== 'spot'
-              ? fact('Stop', <span className="warn">none, all of it can go</span>)
+              ? fact(stopSide ? stopCap(stopSide) : 'Auto-exit', <span className="warn">none, all of it can go</span>)
               : null}
           {past.stop ? fact(STOP_SAYS.since, <span className={tone(past.stop)}>{makes(past.stop)}</span>) : null}
           {stop.other
@@ -185,11 +189,16 @@ export function PhoneSure({ draft: asked, at, said }: { draft: Draft; at: number
             : null}
           {stop.reach
             ? fact(
-                STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price)),
+                STOP_SAYS.reach(stop.reach, priced(m, stop.reach.price), stopSide),
                 <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>,
               )
             : null}
-          {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
+          {stop.whole
+            ? fact(
+                `The whole trade at its ${stopSide ? `${stopNoun(stopSide)}s` : 'auto-exits'}`,
+                <span className={tone(stop.whole)}>{makes(stop.whole)}</span>,
+              )
+            : null}
           {target.at
             ? fact(
                 near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`,

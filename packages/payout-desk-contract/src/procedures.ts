@@ -131,7 +131,11 @@ export const FIRM_READ = defineProcedure({
   access,
   refusals: KEY,
   /** `key` is the one that asks, so that whoever was given only a key knows what it may do and when it ends. Nothing about the others. */
-  output: firmSchema.extend({ key: z.object({ scope: z.enum(['session', 'full', 'prepare']), expiresAt: fields.instant }) }),
+  output: firmSchema.extend({
+    /** The USDC in the firm's wallet now. Null when the network did not answer. */
+    holds: fields.amountOut.nullable(),
+    key: z.object({ scope: z.enum(['session', 'full', 'prepare']), expiresAt: fields.instant }),
+  }),
 });
 
 export const FIRM_SETTINGS = defineProcedure({

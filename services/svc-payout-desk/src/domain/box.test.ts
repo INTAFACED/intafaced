@@ -10,7 +10,7 @@ interface Seen {
   lines: Array<{ line: number; name: string | null; reference: string | null; address: string; amount: string }>;
   problems: Problem[];
 }
-const page: { csvOf: (p: Seen) => string } = await import(new URL('../../public/common.js', import.meta.url).href);
+const page: { csvOf: (p: Seen) => string } = await import(new URL('../../page/csv.js', import.meta.url).href);
 /** As the desk shows it. */
 const view = (lines: readonly ReadLine[], problems: Problem[]): Seen => ({
   problems,

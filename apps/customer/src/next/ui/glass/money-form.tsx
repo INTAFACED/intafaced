@@ -79,7 +79,7 @@ export function isEmpty(places: readonly Place[] | null, gaps: readonly Gap[] | 
  * What stands in the form. A page that was opened from anywhere (a route, a person, the line at the top) fills it in.
  * Nothing can be moved out of an empty wallet, so the form then begins with bringing money in, but never under the hand of somebody who began already.
  */
-export function useTill(page: Page | undefined, empty: boolean | null = null): [Till, Set] {
+export function useTill(page: Page | undefined, empty: boolean | null = null): [t: Till, set: Set, fresh: boolean] {
   const [t, put] = useState(START),
     was = useRef<Page | undefined>(undefined),
     begun = useRef(false),
@@ -104,7 +104,8 @@ export function useTill(page: Page | undefined, empty: boolean | null = null): [
     begun.current = true;
     if (empty) set({ mode: 'add', from: 'trading', to: 'wallet' });
   });
-  return [t, set];
+  // Nobody chose anything yet, so which form comes first is still open until the wallet is read.
+  return [t, set, !page && t === START && !begun.current];
 }
 /** What the form says, as the engine takes it. */
 export function draftOf(plug: Plug, t: Till): MoneyDraft | null {
@@ -379,7 +380,7 @@ function Bright({
   );
 }
 
-export function Form({ t, set }: { t: Till; set: Set }): JSX.Element {
+export function Form({ t, set, unsure }: { t: Till; set: Set; unsure?: boolean }): JSX.Element {
   const plug = usePlug(),
     open = useOpen();
   useKnown(plug.money?.ways);
@@ -388,6 +389,21 @@ export function Form({ t, set }: { t: Till; set: Set }): JSX.Element {
   const go = (d: MoneyDraft | null, ok: boolean): void => {
     if (d && ok) open('go', { k: 'suremoney', draft: d }, true);
   };
+  // It opened on "Withdraw" and slid over to "Add money" once the empty wallet was read. A slow answer never keeps the form away.
+  const [holds, letGo] = useState(true);
+  useEffect(() => {
+    if (!unsure) return;
+    const late = setTimeout(() => letGo(false), 2500);
+    return () => clearTimeout(late);
+  }, [unsure]);
+  if (unsure && holds)
+    return (
+      <div className="m-form">
+        <p className="m-note" role="status">
+          Reading your wallet…
+        </p>
+      </div>
+    );
   return (
     <div className="m-form" data-open={(t.mode !== 'add' && t.text !== '') || undefined}>
       <Lens<Mode>

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** The desk stands on what it knew at the last visit until the newest is read. TEST figures. */
-import { act, Activity } from 'react';
+import { act, Activity, useLayoutEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cell } from '../../../live/cell';
@@ -186,6 +186,51 @@ test('a visit waits for a fresh balance once and labels a late one, even on a re
   } finally {
     vi.useRealTimers();
   }
+});
+
+// Catches: whoever has nothing open saw "Opening…" in the table each time the desk came, for up to a third of a second (27 Dec 2026).
+test('an empty table has its first steps in hand before anybody sees the desk', async () => {
+  const at = Date.now(),
+    none = { is: 'known', value: [], at } as const,
+    frames: string[] = [],
+    First = () => {
+      useLayoutEffect(() => void frames.push(document.querySelector('section')!.textContent!), []);
+      return null;
+    },
+    plug = partial<Plug>({
+      mode: 'test',
+      who: known({ as: 'person', name: 'TEST', blocked: null }),
+      watchlist: Object.assign(known(['ETH-PERP']), { set: vi.fn() }),
+      lately: known({}),
+      markets: known([partial<Market>({ id: 'ETH-PERP', base: 'ETH', kind: 'perp', open: true, group: 'crypto', priceStep: () => '1' })]),
+      quotes: known({}),
+      quote: () => known(partial<Quote>({ mark: '10', change24h: '0' })),
+      candles: () => ({ ...known([]), older: async () => false }),
+      account: known(account('0')),
+      positions: live<readonly Position[]>(none),
+      orders: live<readonly Order[]>(none),
+    }),
+    show = (mode: 'visible' | 'hidden') =>
+      act(async () =>
+        root.render(
+          <Engine.Provider value={plug}>
+            <Shell.Provider value={{ popup: () => {}, go: () => {}, market: 'ETH-PERP' } as never}>
+              <Activity mode={mode}>
+                <TicketLink>
+                  <Ledger type="Positions" />
+                </TicketLink>
+                <First />
+              </Activity>
+            </Shell.Provider>
+          </Engine.Provider>,
+        ),
+      );
+  await show('hidden');
+  expect(frames).toEqual([]);
+  await show('visible');
+  expect(frames).toHaveLength(1);
+  expect(frames[0]).toContain('Add money');
+  expect(frames[0]).not.toContain('Opening…');
 });
 
 // Catches: small market lists starving order reviews with one history request per row (#17238, #17280, #18398).

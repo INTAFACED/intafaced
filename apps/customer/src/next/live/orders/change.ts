@@ -8,6 +8,7 @@ import { canonical, entryKeyOf, keys, sentTogether, type ExitLeg, type OrderInte
 import type { Draft, Preview } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
+import { freed } from './aside';
 import { positionIn, withMoreFree, type Facts } from './facts';
 import { exitsOf, isExit, kindOf, orderFill } from './guards';
 import { owes } from './keep';
@@ -27,7 +28,7 @@ export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const locked = dec(order.locked) ?? ZERO;
   // A sale of a coin keeps the coin aside, and no dollars.
   const inCoin = isCoin(f) && order.side === 'sell';
-  const summary = f.summary && !inCoin ? withMoreFree(f.summary, locked) : f.summary;
+  const summary = f.summary && !inCoin ? withMoreFree(f.summary, isCoin(f) ? locked : freed([order], f)) : f.summary;
   const { coins } = f;
   const back = coins && (inCoin ? { ...coins, coin: add(coins.coin, locked) } : { ...coins, dollars: add(coins.dollars, locked) });
   return {
@@ -212,11 +213,11 @@ export function judge(
   if (!fine.rests) return AT_ONCE(price);
   const now = blank(f);
   // The figures before the change are those with the order as it is.
-  const [free, others, locked] = [dec(now.before.free), dec(now.before.marginUsed), dec(order.locked) ?? ZERO];
+  const [free, others, keeps] = [dec(now.before.free), dec(now.before.marginUsed), freed([order], { ...f, orders: [...f.orders, order] })];
   const before = {
     ...now.before,
-    free: free === null ? null : str(sub(free, locked)),
-    marginUsed: others === null ? null : str(add(others, locked)),
+    free: free === null || keeps === null ? null : str(sub(free, keeps)),
+    marginUsed: others === null || keeps === null ? null : str(add(others, keeps)),
   };
   return { preview, before: (made) => ({ ...made, before }), ...('ending' in fine ? { ending: fine.ending } : {}) };
 }

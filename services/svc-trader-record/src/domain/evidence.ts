@@ -22,7 +22,8 @@ export const isFill = (event: Event): event is Fill => event.kind === 'fill';
 export const isTransfer = (event: Event): event is Transfer => event.kind === 'transfer';
 export const show = (amount: Amount): string => formatAmount(amount);
 export const usd = (amount: Amount): string => {
-  const cents = (abs(amount) + CENT / 2n) / CENT;
+  // Cut like every dollar of the tables, so that a sentence names the same amount as they do.
+  const cents = abs(amount) / CENT;
   return `${amount < ZERO && cents > 0n ? '-' : ''}$${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`;
 };
 export const nearest = (amount: Amount): Amount => ((amount + (amount < ZERO ? -CENT / 2n : CENT / 2n)) / CENT) * CENT;

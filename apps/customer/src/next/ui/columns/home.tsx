@@ -3,6 +3,7 @@ import { coinAtStops } from '../../base/if-moved.ts';
 import { stopRisk } from '../../base/held.ts';
 import { coverOf, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
+import { stopNoun } from '../../base/stop-words.ts';
 import { alertStateLabel } from '../../base/alerts.ts';
 import type { Alerts } from '../../plug/markets.ts';
 import type { Gap, Move } from '../../plug/money.ts';
@@ -141,17 +142,19 @@ export function waitingFor(plug: Plug, timed = false) {
       (plug.owned && known(plug.money?.gaps?.read())?.some((g) => !g.aside && g.id === 'trading')) ||
       positions?.some((p) => p.guardsRead !== 'known') ||
       known(plug.owned?.read())?.some((c) => c.stopsRead !== 'known');
+  const hasShort = Boolean(positions?.some((p) => p.side === 'short'));
+  const guard = hasShort ? 'auto-close' : 'auto-sell';
   const none = fired?.fired
     ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)
     : blind
       ? `${baseOf(plug, blind.market)} alert, ${alertStateLabel(blind)}`
       : unread
-        ? 'Some stops and targets aren’t known right now.'
+        ? `Some ${guard}s and targets aren’t known right now.`
         : timed
           ? known(plug.money?.moves.read())?.some((m) => m.unread)
             ? 'Reading what waits…'
             : 'Nothing waits for a time or a price.'
-          : 'No stop, target, order or alert waits for a price.';
+          : `No ${guard}, target, order or alert waits for a price.`;
   return { what: 'What waits', of, none };
 }
 
@@ -210,7 +213,7 @@ export function soon(plug: Plug): Soon[] {
           near: far(p.market, e.trigger),
           market: p.market,
           face: face(p.market),
-          name: `${baseOf(plug, p.market)} ${what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
+          name: `${baseOf(plug, p.market)} ${what === 'stop' ? stopNoun(p.side) : what}${what === 'stop' && c.is === 'part' ? `, ${shareCovered(c, p.size)} of it` : ''}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
           brings: read.is === 'known' ? tradeAhead(p, what, dangers) : null,
@@ -224,7 +227,7 @@ export function soon(plug: Plug): Soon[] {
         near: far(x.market, x.stop.trigger),
         market: x.market,
         face: face(x.market),
-        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial stop' : 'stop'}`,
+        name: `${x.asset} you own, ${x.stop.covers != null && cmp(x.stop.covers, '1') < 0 ? 'partial auto-sell' : 'auto-sell'}`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
         brings: coins?.is === 'known' ? coinAhead(x) : null,

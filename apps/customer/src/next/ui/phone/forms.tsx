@@ -56,6 +56,7 @@ import {
   plain,
   priced,
   stepOf,
+  useDoor,
   useStepOf,
   tone,
   typedNumber,
@@ -529,7 +530,9 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
   function changeStop() {
     expand(true);
     requestAnimationFrame(() => {
-      const input = body.current?.querySelector<HTMLInputElement>('[aria-label="Stop, a price"]');
+      const input = body.current?.querySelector<HTMLInputElement>(
+        '[aria-label="Auto-sell, a price"], [aria-label="Auto-close, a price"], [aria-label="Stop, a price"]',
+      );
       input?.focus();
       input?.select();
     });
@@ -550,7 +553,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     byLoss = by === 'loss' && !against,
     lever = pulled || (byLoss && !same ? LOSS_LEVERAGE : String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER))),
     byRisk = (by === 'risk' || byLoss) && !against,
-    free = useFreeIn(account, m, same?.marginMode);
+    free = useFreeIn(account, m, same, String(lever), side);
   // Its book, for what an order now would pay. It also keeps this market in front: without that nobody reads its day, which the stop is worked out from.
   useLive(byLoss ? plug.book(market) : NOT_YET);
   // A close ending elsewhere must not put the default risk back on the button.
@@ -654,7 +657,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     () => [
       ...marks.filter((x) => x.kind !== 'stop' && x.kind !== 'target'),
       ...(stopAt && stopAt !== 'none'
-        ? [{ price: stopAt, word: 'Stop', kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
+        ? [{ price: stopAt, word: stopCap(side), kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
         : []),
       ...(targetAt ? [{ price: targetAt, word: 'Target', kind: edit === 'target' ? ('new' as const) : ('target' as const) }] : []),
       // Only the price that is being set has a handle: the finger moves that one, wherever it is put.
@@ -668,7 +671,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           ]
         : []),
     ],
-    [marks, stopAt, targetAt, edit, limit, up],
+    [marks, stopAt, targetAt, edit, limit, up, side],
   );
   const s = atStop(v),
     t = winsAt(v),
@@ -718,7 +721,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         />
         {byLoss && <div className="lossQuestion">{LOSS_QUESTION}</div>}
         <Amount
-          label={byLoss ? LOSS_QUESTION : byRisk ? 'Loss at the stop' : 'Worth'}
+          label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : 'Worth'}
           unit="$"
           text={text}
           set={(value) => {
@@ -769,7 +772,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             </div>
             <div className="f-ends">
               <End
-                name="Stop"
+                name={stopCap(side)}
                 on={edit === 'stop'}
                 pick={() => turn('stop')}
                 text={stop}
@@ -866,10 +869,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
               <Fact
                 name={
                   stopAt !== 'none'
-                    ? `If the stop fires, ${far(stopAt, from)}`
+                    ? `If the ${stopNoun(side)} fires, ${far(stopAt, from)}`
                     : end
-                      ? 'Without a stop, at its liquidation'
-                      : 'Without a stop'
+                      ? `Without an ${stopNoun(side)}, at its liquidation`
+                      : `Without an ${stopNoun(side)}`
                 }
                 warn={stopAt === 'none'}
               >
@@ -965,13 +968,13 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             <>
               {stopAt === 'none' ? (
                 end ? (
-                  `Without a stop ${makes(end)} or more at its liquidation`
+                  `Without an ${stopNoun(side)} ${makes(end)} or more at its liquidation`
                 ) : all ? (
-                  `Without a stop all of ${cash(all)} can go`
+                  `Without an ${stopNoun(side)} all of ${cash(all)} can go`
                 ) : null
               ) : s ? (
                 <>
-                  If the stop fires <i className={tone(s)}>{makes(s)}</i>
+                  If the {stopNoun(side)} fires <i className={tone(s)}>{makes(s)}</i>
                 </>
               ) : null}
               {t ? (
@@ -1323,9 +1326,11 @@ export function ExitForm({
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...all.filter((x) => x.kind !== what || x.of !== market),
-      ...(price ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false), kind: 'new' as const }] : []),
+      ...(price
+        ? [{ price, word: onLine(what, changed ? { moves: !!now } : null, null, false, p?.coin ? 'coin' : p?.side), kind: 'new' as const }]
+        : []),
     ],
-    [all, price, what, market, changed, now],
+    [all, price, what, market, changed, now, p?.coin, p?.side],
   );
   if (!p)
     return m?.kind === 'spot' ? (
@@ -1631,6 +1636,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
     look = price ? bells?.look({ market, price, note: note.trim() || null }) : null,
     past = price ? bells?.would?.({ market, price }) : null,
     bad = no ?? look?.problem ?? null,
+    door = useDoor(),
     ready = !!price && !bad && !!bells;
   const lines = useMemo<readonly Mark[]>(
       () => [...all, ...(price ? [{ price, word: 'Tell me', kind: 'new' as const }] : [])],
@@ -1785,7 +1791,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         ) : null}
         <div className="sh-end" />
       </div>
-      <GoBar off={!ready} press={go} note={only}>
+      <GoBar off={!ready} press={go} step={door} note={door ? 'Sign in first. An alert is kept with your account.' : only}>
         Set it
       </GoBar>
     </>

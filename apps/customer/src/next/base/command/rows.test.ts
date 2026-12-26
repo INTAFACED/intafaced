@@ -271,7 +271,7 @@ it('never offers a close or market order under stop, target or alert phrases eve
   box.type('remove target eth');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the target away');
   box.type('cancel stop eth');
-  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the stop away');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the auto-sell away');
 });
 
 // Catches: the command box falling back to a runnable suggestion once the prefilled form refuses an explicit number.
@@ -910,8 +910,8 @@ it('answers for the account on screen while somebody only looks at it, says whos
   for (const asked of ['Am I in trouble?', 'Am I at risk?', 'Should I worry?', 'Are any trades without a stop?'])
     expect(says(asked, [ant]), asked).toEqual(both('This account: ANT has no auto-sell.'));
   expect(says('Bin ich in Gefahr?', [ant])).toEqual(both('Dieses Konto: ANT hat keinen Auto-Verkauf.'));
-  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has a stop for all of it.'));
-  expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its stops couldn’t be read.'));
+  expect(says('Am I safe?', [{ ...ant, ...covered }])).toEqual(both('This account: every trade has an auto-sell for all of it.'));
+  expect(says('Am I safe?', [{ ...ant, guardsRead: 'unknown' }])).toEqual(both('This account: its auto-sells couldn’t be read.'));
   expect(says('Am I safe?', [])).toEqual(both('This account has no open trades.'));
 });
 
@@ -1240,7 +1240,7 @@ it('says what can still hurt, and not what today already cost', () => {
   const walk = partial<Walk>({ is: 'go', covered: true });
   const both = [partial<Position>({}), partial<Position>({})];
   expect(said({ line: offer, positions: both, orders: [], dangers: [stop('96057.28'), stop('71000')], walk })).toBe(
-    'If both stops are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
+    'If both auto-sells are hit, your account drops by about $167,058 from here. A sudden jump can cost more.',
   );
   const reached = { ...offer, words: 'You’ve lost $62,000 today, past your $61,900 limit.', button: 'OK', press: null };
   expect(said({ line: reached, positions: both, orders: [], walk })).toBe('No. You’ve lost $62,000 today, past your $61,900 limit.');

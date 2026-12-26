@@ -108,16 +108,22 @@ describe('4: a fee that can be read two ways', () => {
     const { finding, split } = fees('18', '4.5', `0x${'a'.repeat(40)}`);
     expect([finding.outcome, split.unclear.size, split.unconfirmed.size]).toEqual(['passed', 0, 0]);
   });
-  it('without one, page one says how much nobody confirms, and it is signed', async () => {
-    const trader = plain('f401').trade(at(4, 5), 'BTC', 'B', '60000', '0.1', { appBps: '5' });
+  it.each([
+    ['60000', '3'],
+    // Rounded it would be $3.01, and the sum beside it says 3.00.
+    ['60111', '3.00555'],
+  ])('without one, page one says how much nobody confirms, the same as the sum, and it is signed: at %s', async (price, fee) => {
+    const trader = plain('f401').trade(at(4, 5), 'BTC', 'B', price, '0.1', { appBps: '5' });
     const account = trader.account();
     Object.assign(account, { signed: account.signed.filter((s) => s.action.type !== 'order'), appFiles: {} });
     const r = await assess(account, null);
     expect(r.verdict.signable).toBe(true);
-    expect(r.result.split.notConfirmed).toEqual({ trades: 1, fees: '3' });
+    expect(r.result.split.notConfirmed).toEqual({ trades: 1, fees: fee });
     expect(r.result.statement).toContain(
       'Hyperliquid says apps took $3.00. For $3.00 of that, in 1 trade marked "app not confirmed", neither the app nor a signed order confirms it. The fees in total are not affected.',
     );
+    const inTables = r.result.tables.flatMap((table) => table.rows).filter((row) => /app fees/i.test(row.says) && row.amount !== null);
+    expect(inTables.map((row) => row.amount!.replace('-', ''))).toContain('3.00');
     expect(r.rows.filter((row) => row.app === 'app not confirmed')).toHaveLength(1);
   });
 });

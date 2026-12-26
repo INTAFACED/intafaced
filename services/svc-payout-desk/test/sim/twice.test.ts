@@ -95,7 +95,7 @@ it('a list from a file, put back from the box unchanged: the same lines and the 
   const before = await payoutView(app, { id });
   expect(await about(id)).toEqual(['3 in_open_payout', '6 address_twice']);
   await ask(app, holder, id);
-  const { csvOf }: { csvOf: (p: Payout) => string } = await import(new URL('../../public/common.js', import.meta.url).href);
+  const { csvOf }: { csvOf: (p: Payout) => string } = await import(new URL('../../page/csv.js', import.meta.url).href);
   await changeList(app, { holder, id, input: { version: 1, list: { csv: csvOf(before) } } });
   const plain = (p: Payout) => [p.problems, p.total, p.listHash, p.lines.map(({ receiptUrl: _r, state: _s, ...l }) => l)];
   expect(plain(await payoutView(app, { id }))).toEqual(plain(before));

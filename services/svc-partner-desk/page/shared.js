@@ -235,13 +235,16 @@ export function Enter(words, side, run, box) {
 export const linkFor = (desk, post) => `${location.origin}/#invite=${desk.inviteCode}${post ? `&post=${post}` : ''}`;
 
 /** What a leader is told about somebody, said once and drawn as it stands in the leader's list. Two sentences: what they see, and what nobody can hide. */
-/** The service's own sentence, with the group's name in it. */
-export const Told = (group) => group.terms.words.find((w) => w.startsWith('Your leader sees'))?.replace('Your leader', group.name) ?? null;
-export const AsSeen = (name) =>
+/** Who leads, by the name they wrote. It is the leader who sees something, never the group. */
+export const Leader = (group) => group.ledBy ?? 'Your leader';
+/** The service's own sentence, with the leader's name in it. */
+export const Told = (group) =>
+  group.terms.words.find((w) => w.startsWith('Your leader sees'))?.replace('Your leader', Leader(group)) ?? null;
+export const AsSeen = (group) =>
   h(
     'div.as-seen',
     null,
-    h('small', null, `All ${name} sees of a member:`),
+    h('small', null, `All ${group.ledBy ?? 'your leader'} sees of a member:`),
     h(
       'div.item',
       null,

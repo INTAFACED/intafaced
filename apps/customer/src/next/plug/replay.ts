@@ -49,7 +49,10 @@ export interface ReplayPosition {
   readonly leverage: number;
   readonly marginMode: 'cross' | 'isolated';
   readonly unrealisedPnl: Dec;
+  /** Null alone means unknown. */
   readonly liquidationPrice: Dec | null;
+  /** The engine ruled it out: no price takes this position. */
+  readonly noLiquidation?: true;
 }
 
 export interface ReplayOrder {

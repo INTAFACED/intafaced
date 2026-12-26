@@ -61,3 +61,25 @@ export function thinLine(): boolean {
   const line = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   return !!line?.saveData || /2g|3g/.test(line?.effectiveType ?? '');
 }
+/** So long it waits at most: a page out of sight draws no picture. */
+const DRAWN_MS = 100;
+/** Right after the next picture was drawn. What was said just before stands on the screen by then, however long this takes. */
+export function afterNextPicture(go: () => void): void {
+  let went = false;
+  const once = (): void => {
+    if (went) return;
+    went = true;
+    clearTimeout(late);
+    go();
+  };
+  const late = setTimeout(once, DRAWN_MS);
+  requestAnimationFrame(() => {
+    // a task of its own comes after the picture that this frame draws
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      once();
+    };
+    port2.postMessage(null);
+  });
+}

@@ -1,15 +1,94 @@
-/** Builds the wallet for practice into `dist/page`: one file, with the signing that viem itself does. `pnpm build` runs it after the service. */
-import { join } from 'node:path';
-import { build } from 'esbuild';
+/**
+ * Builds the page into `dist/page`: the glass, the letters and the presses come from the app as it is in this checkout, so the two never drift apart. The
+ * wallet for practice is a file of its own, because only practice hands it out.
+ * `node page/make.mjs <the app> <packages/ui> [another folder to write to]`, and `pnpm build` does it after the service itself.
+ */
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { build, transformSync } from 'esbuild';
 
 const here = import.meta.dirname;
-await build({
-  entryPoints: [join(here, 'practice-wallet.js')],
-  outfile: join(here, '../dist/page/practice-wallet.js'),
+const [customer, , elsewhere] = process.argv.slice(2);
+if (!customer) throw new Error('It has to be told where the app is: see `build` in package.json');
+const app = resolve(customer, 'src/next/ui');
+const out = resolve(elsewhere ?? join(here, '../dist/page'));
+const read = (file) => readFileSync(file, 'utf8');
+
+// Night, worked out by the app's own tone.ts.
+const tone = read(join(app, 'glass/tone.ts'));
+const maker = tone.slice(tone.indexOf('export const TONES'), tone.indexOf('\n}\n', tone.indexOf('function make(')) + 3);
+if (!maker.includes('function make(')) throw new Error('tone.ts has another shape now: the page cannot take its colours from it');
+const { code } = transformSync(
+  `type Rgb = readonly [number, number, number];\n${maker}\nexport const night = make({ tone: 'night', h: null, strong: 1, light: 1, k: 1, coins: 'quiet' });`,
+  {
+    loader: 'ts',
+  },
+);
+const { night } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+
+const logo = /d="([^"]+)"/.exec(read(join(customer, 'public/brand/mark.svg')))[1];
+/** What the page takes from the app as values. */
+const tint = { streams: night.streams, ink: night.ink, base: night.base, fill: night.fill, rim: night.rim };
+const look = `export const LOGO_PATH = ${JSON.stringify(logo)}; export const TINT = ${JSON.stringify(tint)};`;
+const {
+  outputFiles: [js],
+} = await build({
+  stdin: { contents: `import './page.js'; import './glass.ts';`, resolveDir: here },
   bundle: true,
+  write: false,
+  format: 'esm',
   minify: true,
-  format: 'iife',
-  platform: 'browser',
   target: 'es2022',
-  logLevel: 'warning',
+  plugins: [
+    {
+      name: 'from the app',
+      setup(b) {
+        b.onResolve({ filter: /^made:look$/ }, ({ path }) => ({ path, namespace: 'made' }));
+        b.onLoad({ filter: /.*/, namespace: 'made' }, () => ({ loader: 'js', contents: look }));
+        b.onResolve({ filter: /^app:/ }, ({ path }) => ({ path: join(app, path.slice(4)) }));
+      },
+    },
+  ],
 });
+
+const glass = read(join(app, 'glass/glass.css')).replace(/@font-face \{[\s\S]*?\n\}/, '');
+const shared = glass.indexOf('/* ---- Home */');
+if (shared < 0) throw new Error('glass.css has another shape now: where its shared part ends is not known');
+const css = transformSync(
+  [
+    `@font-face{font-family:Glass;src:url(/assets/glass.woff2) format('woff2');font-weight:200 900;font-stretch:75% 125%}`,
+    `:root{${Object.entries(night.css)
+      .map(([name, value]) => `${name}:${value}`)
+      .join(';')}}`,
+    'body{margin:0}',
+    glass.slice(0, shared),
+    read(join(app, 'press.css')),
+    read(join(app, 'glass/primary.css')),
+    read(join(here, 'family.css')),
+    read(join(here, 'payout.css')),
+  ].join('\n'),
+  { loader: 'css', minify: true },
+).code;
+
+const {
+  outputFiles: [wallet],
+} = await build({
+  entryPoints: [join(here, 'practice-wallet.js')],
+  bundle: true,
+  write: false,
+  format: 'iife',
+  minify: true,
+  target: 'es2022',
+});
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+writeFileSync(join(out, 'page.js'), js.text);
+writeFileSync(join(out, 'practice-wallet.js'), wallet.text);
+writeFileSync(join(out, 'test-wallet.js'), readFileSync(join(here, 'test-wallet.js')));
+writeFileSync(join(out, 'page.css'), css);
+writeFileSync(join(out, 'glass.woff2'), readFileSync(join(app, 'glass/glass.woff2')));
+writeFileSync(
+  join(out, 'index.html'),
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><title>Payout desk · INTAFACED</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/assets/page.css"><script src="/assets/test-wallet.js"></script><script type="module" src="/assets/page.js"></script></head><body><canvas class="pool"></canvas><div class="glass" id="app"></div></body></html>\n`,
+);
