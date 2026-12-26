@@ -580,3 +580,45 @@ it('only offers the current safe-money move, and never an external send or an un
   }
   box.close();
 });
+
+// Catches: "No. You’ve lost $50,200 today with no daily limit." with nothing to press for it, and Enter on "Forget that I use this" (seen on the
+// beta, once both stops stood).
+it('sets the day’s own limit from the answer that misses it, by the review of “day limit”', () => {
+  const offer: import('../../plug/lines.ts').Line = {
+    id: 'day:offer',
+    moment: 'day',
+    urgency: 'day-limit',
+    words: 'You’ve lost $50,200 today with no daily limit.',
+    button: 'Set $64,950 limit',
+    press: { open: 'day-limit', most: '64950' },
+    until: null,
+    stake: '50200',
+  };
+  let shown = offer;
+  const plug = basePlug({
+    lines: partial<NonNullable<Plug['lines']>>({ on: true, now: { ...live(shown), read: () => live(shown).read() } }),
+    rest: partial<NonNullable<Plug['rest']>>({
+      before: () => ({ takes: [], refused: null }),
+      do: async () => ({ done: true }) as never,
+      rules: live(
+        partial<import('../../plug/rest.ts').Rules>({
+          dayLoss: { now: null, coming: null },
+          today: { lost: '50200', trades: null, until: 2 },
+        }),
+      ),
+    }),
+  });
+  const box = new Command(plug, { here: () => ETH.id, open: () => undefined });
+  box.open('Am I safe?');
+  const row = box.read().rows[0]!;
+  expect([row.title, row.acts?.map(({ title }) => title)]).toEqual([
+    'No. You’ve lost $50,200 today with no daily limit.',
+    ['Set $64,950 limit'],
+  ]);
+  box.run(row);
+  expect([box.read().step, box.read().ask?.ask.title, box.read().ask?.ask.go]).toEqual(['ask', 'Day limit 64,950 USDC', 'Set it']);
+  shown = { ...offer, unread: true };
+  box.type('Can I sleep?');
+  expect(box.read().acts.filter(({ id }) => id === 'limit')).toHaveLength(0);
+  box.close();
+});
