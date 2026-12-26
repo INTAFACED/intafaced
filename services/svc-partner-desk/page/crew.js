@@ -5,17 +5,17 @@
  */
 import { onPrice, orderFor } from './market.js';
 import { allowKey } from './person.js';
-import { api, isPractice } from './service.js';
+import { api, settings } from './service.js';
 import { addressOf, newKey, signMessage, signTyped } from './signing.js';
 
 const CHAIN = 421614;
 /** What each of them buys or sells, in dollars. The last one hasn't signed the fee yet, as in every real group. */
 const PEOPLE = [
-  { side: 'buy', coin: 'BTC', usd: '4200' },
-  { side: 'sell', coin: 'ETH', usd: '1500' },
-  { side: 'buy', coin: 'SOL', usd: '650' },
-  { side: 'buy', coin: 'BTC', usd: '2400' },
-  { side: 'sell', coin: 'HYPE', usd: '320' },
+  { side: 'buy', coin: 'BTC', usd: '41000' },
+  { side: 'sell', coin: 'ETH', usd: '18500' },
+  { side: 'buy', coin: 'SOL', usd: '9200' },
+  { side: 'buy', coin: 'BTC', usd: '26000' },
+  { side: 'sell', coin: 'HYPE', usd: '7600' },
   null,
 ];
 export const CREW = PEOPLE.length;
@@ -66,7 +66,7 @@ async function one(group, inviteCode, wish) {
 
 /** Lets them in one after the other. `say` hears how many are through. Whoever is in stays, also when the next one can't get in. */
 export async function bringIn(inviteCode, say) {
-  if (!isPractice()) throw new Error('Only where the money isn’t real.');
+  if (!(await settings()).practice) throw new Error('Only where the money isn’t real.');
   const group = await api('GET', `/v1/invites/${encodeURIComponent(inviteCode)}`);
   for (const [n, wish] of PEOPLE.entries()) {
     say(n);

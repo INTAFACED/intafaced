@@ -110,8 +110,6 @@ it('six made-up people join and trade at one press, and whoever leads closes the
   vi.stubGlobal('fetch', (path: string, init: RequestInit) => real(new URL(path, base), init));
   const through: number[] = [];
   try {
-    const { settings } = (await import('../../page/service.js')) as { settings(): Promise<unknown> };
-    await settings();
     const { bringIn } = await import('../../page/crew.js');
     await bringIn(desk.inviteCode, (n) => through.push(n));
   } finally {
@@ -121,9 +119,9 @@ it('six made-up people join and trade at one press, and whoever leads closes the
   expect(kept).not.toHaveBeenCalled();
   const statement = await until('the close', () => leader.closeToday(desk.id), { good: (s) => s.state === 'closed', seconds: 60 });
   expect(statement).toMatchObject({ result: 'matched', recipients: [{ address: leader.address, difference: '0' }] });
-  // Dollars 9,070 were traded in five trades, 0.025% of it is the app fee and 60% of that is the leader's: a little less, because sizes are cut.
-  expect(Number(statement.earned)).toBeGreaterThan(1.3);
-  expect(Number(statement.earned)).toBeLessThan(1.37);
+  // About $102,300 were traded in five trades. The app fee is 0.025% of it, and 60% of that is the leader's.
+  expect(Number(statement.earned)).toBeGreaterThan(15.2);
+  expect(Number(statement.earned)).toBeLessThan(15.45);
   const view = await leader.desk(desk.id);
   expect(view.group).toEqual({ members: 6, feeSigned: 5, trading: 5 });
   expect(view.earned.total).toBe(statement.earned);

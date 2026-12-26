@@ -197,7 +197,6 @@ export function makeGroup() {
       ? [
           ' Or see a full group: ',
           h('button.text', { type: 'button', onclick: () => void fill() }, 'let six made-up people join and trade'),
-          '.',
         ]
       : null;
   const tryIt = Press('Join it as a member', () => go('member', { code: desk.inviteCode }), '.main-do.slim');
